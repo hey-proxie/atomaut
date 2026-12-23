@@ -1,14 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `main` here is handed `claimedRows`, `git`, `run`, `runAcceptance` and `prHead` as seams, so nothing reaches the real `gh`
 /**
- * agent-org#744 (chairman, a11ign#4437, 2026-10-10): `pr:open` refuses `Closes: none` on a claimed row's own branch, in ANY declared tracker, before
- * anything is sent. Fifteen worker panes held a slot each, none working, after pull requests written `Closes: none -- <reason>` had merged: the
- * refusal CI makes read only the default tracker's rows, and ran only after the merge could no longer be told apart from the worker's own habit.
- *
- * Its own file, and not a block in `pr-open.test.ts`, for the reason `pr-open-region.test.ts` gives: that file's coverage is not refused by the
- * token-less acceptance job on this row's account.
- *
- * Every fact is injected: the claim records are written by the REAL writer (`claimRecordComment`), so a change to the record's format reaches this
- * test rather than a hand-copied string.
+ * This is its own file because the token-less acceptance job refuses the coverage of `pr-open.test.ts`.
+ * Claim records come from the real writer, `claimRecordComment`, so a change to the record's format reaches this test rather than a hand-copied string.
  */
 import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
@@ -20,7 +14,6 @@ import { lookupClaimedRowsOfTrackers, type ClaimedRow, type ClaimedRows } from "
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
-// The code host is the fake one (A11-160, step 9): what `pr-open` asks of it is a named operation of its rows, and a fake answers `fake-...` argument lists that name the step.
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
 
@@ -37,7 +30,14 @@ const CLOSES_BODY = NONE_BODY.replace("Closes: none -- the live reading is a lat
 
 interface Drive { code: number; sent: string[][]; acceptance: number; asked: string[]; out: string; err: string }
 
-/** `main` with every seam injected; `trackers` maps a tracker's repository to its rows, or `null` for one that cannot be read. */
+/**
+ * `main` with every seam injected; `options.trackers` maps a tracker's repository to its rows, or `null` for one that cannot be read.
+ * @param body the pull request body under test
+ * @param options what the drive is set up with
+ * @param options.trackers the open claimed rows of each tracker's repository, or null for one that cannot be read
+ * @param options.branch the branch the pull request is opened from
+ * @param options.wired whether the claimedRows seam is given to main
+ */
 function drive(body: string, { trackers, branch = BRANCH, wired = true }: { trackers: Record<string, ClaimedRow[] | null>; branch?: string; wired?: boolean }): Drive {
   const sent: string[][] = [];
   const asked: string[] = [];

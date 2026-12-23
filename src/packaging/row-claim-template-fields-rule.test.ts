@@ -4,14 +4,11 @@
  * marks Region, Acceptance and Open-check `required`, but that is a GitHub issue FORM and applies only in
  * the web UI -- every row here is filed with `gh issue create --body`, which bypasses it entirely.
  * Measured 2026-09-09: 39 of ~65 open rows had no Open-check.
+ *
+ * No test here calls `gh`: both functions tested are pure over a string and `REQUIRED_FIELDS`.
  */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// template-fields-rule.ts imports `gh` from `lookups.ts`, so the acceptance classifier charges this
-// whole file for a token via `REQUIRED_FIELDS -> gh -> lookups.ts:26` -- measured, refused this row's own
-// acceptance command as filed. No test here calls `gh`: every test passes a literal string body straight
-// into `missingTemplateFields`/`templateFieldsReason`, both pure functions over that string and
-// `REQUIRED_FIELDS` (a plain constant), so reaching `gh` is not part of what this file tests.
 import { declareWalkScope } from "../lib/walk-scope.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -19,17 +16,13 @@ import {
   REQUIRED_FIELDS, missingTemplateFields, templateFieldsReason,
 } from "../row-claim/template-fields-rule.ts";
 
-// #929: THIS GUARD READS ONLY `packages/agent-org`, so a diff that cannot reach it need not run this file.
-// Undeclared means unbounded, which is why the selector runs 173 always-run guards on every pull
-// request. The declaration is ENFORCED rather than trusted: `declareWalkScope` observes what this
-// file actually reads and fails it here if anything lands outside the scope -- so a scope that is
-// too narrow is loud, never a guard that silently stopped running.
-// #2616: `.agent-org` IS IN THE SCOPE because importing `repo-identity.mjs` now reads the project's declaration, `.agent-org/project.json`;
-// the read is real, so a change to it correctly reaches this file.
+/**
+ * The files this guard reads: a diff outside them need not run it, and an undeclared guard runs on every pull request.
+ * `declareWalkScope` fails this file if it reads anything outside this list, so a scope that is too narrow is loud.
+ * `.agent-org` is in it because importing `repo-identity.mjs` reads `.agent-org/project.json`, so a change to that file reaches this file.
+ */
 export const WALK_SCOPE = ["packages/agent-org", ".agent-org"];
 await declareWalkScope(import.meta.url);
-
-// --- missingTemplateFields: THE VERDICT, PURE ---
 
 test("#707's own shape: a body with no Open-check reports exactly that field missing", () => {
   const body = "## Region\n\npackages/lab/src/packaging/foo.ts\n\n## Acceptance\n\n```\nnpx tsx --test x\n```\n";
@@ -60,8 +53,6 @@ test("an inline `Field:` line (no heading) also counts as stated -- the same two
     + "Open-check: gh issue view 707 --json state\n";
   assert.deepEqual(missingTemplateFields(body), []);
 });
-
-// --- templateFieldsReason: the REFUSAL, naming the field(s) ---
 
 test("templateFieldsReason names each missing field, and the issue number", () => {
   const reason = templateFieldsReason("prose, no headings", 707);

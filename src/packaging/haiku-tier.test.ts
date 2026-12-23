@@ -1,9 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the claimer's row read is an injected `readRow`, and every launch is built from a fixture row; nothing here reaches `gh` (agent-org#468)
 /**
- * `packages/agent-org/src/worker-profile.ts`'s Haiku tier and `trace/haiku-tier-report.ts` (a11ign/a11ign#4382, the chairman's spend trial).
- *
- * EVERY CLAIM HERE HAS A POSITIVE AND A NEGATIVE CONTROL: a `tier:haiku` row that gets the profile beside the same row that does not, a switch that
- * is on beside the three ways it is off, and a stop rule that trips on a fixture built to trip EXACTLY ONE condition beside the baseline that trips none.
+ * `readClosedRows` reads the window as a connection of the rows UPDATED since it opened, not the newest CREATED, which never reaches a row closed early in it.
  */
 import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -132,23 +130,36 @@ test("the claimer's tier reads the claimed row; a row it cannot read gets the or
   assert.equal(refusedAgent.tier?.(claimed), null, "a label with no model gets the ordinary profile -- and never the Haiku one beside it, though the row carries tier:haiku and the switch is on");
 });
 
-// --- the report
-
 const HOUR = 3_600_000;
 const T0 = Date.UTC(2026, 9, 10);
 const REPO = "a11ign/agent-org";
 
 type Fixture = { number: number; haiku: boolean; closedAt: number; rejections?: number; compactions?: number; bulk?: boolean; oversize?: boolean; merged?: boolean };
 
-/** What `gh issue list --json closedByPullRequestsReferences` returns for a pull request's repository: `{id, name, owner: {id, login}}`, with NO `nameWithOwner` (agent-org#530). */
+/**
+ * What `gh issue list --json closedByPullRequestsReferences` returns for a pull request's repository: `{id, name, owner: {id, login}}`, with NO `nameWithOwner`.
+ *
+ * @param repo the repository as `login/name`
+ */
 const ghRepository = (repo: string) => { const [login, name] = repo.split("/"); return { id: "R_kgDOfixture", name, owner: { id: "O_kgDOfixture", login } }; };
 const ghIssue = (row: Fixture) => ({ number: row.number, labels: row.haiku ? [{ name: HAIKU_TIER_LABEL }] : [{ name: "ready" }], closedAt: new Date(row.closedAt).toISOString(),
   closedByPullRequestsReferences: [{ number: row.number, repository: ghRepository(REPO) }] });
 
-/** Every fixture row goes through `closedRowOf` on the shape `gh` really returns, so the whole suite reads a pull request's repository as the live report does. */
+/**
+ * Every fixture row goes through `closedRowOf` on the shape `gh` really returns, so the whole suite reads a pull request's repository as the live report does.
+ *
+ * @param row the fixture row
+ */
 const closedRow = (row: Fixture) => closedRowOf(ghIssue(row));
 
-/** `count` rows of one tier, closed an hour apart from T0, taking `tweak` to differ from the baseline. */
+/**
+ * `count` rows of one tier, closed an hour apart from T0, taking `tweak` to differ from the baseline.
+ *
+ * @param given the tier the rows are in
+ * @param given.haiku whether the rows are Haiku rows
+ * @param count how many rows to make
+ * @param tweak the changes a row makes to differ from the baseline, by its index
+ */
 function rows({ haiku }: { haiku: boolean }, count: number, tweak: (i: number) => Partial<Fixture> = () => ({})): Fixture[] {
   return Array.from({ length: count }, (_, i) => ({ number: (haiku ? 1000 : 2000) + i, haiku, closedAt: T0 + (i + 1) * HOUR, ...tweak(i) }));
 }
@@ -163,13 +174,17 @@ function verdictsOf(all: Fixture[], now = T0 + 100 * HOUR) {
   return { lines, tripped: verdicts.filter((v) => v.tripped === true).map((v) => v.id), unreadable: verdicts.filter((v) => v.tripped === null).map((v) => v.id) };
 }
 
-/** One closed row and the store events it leaves: its turns (priced by model), compactions, and its pull request's reviews and merge. */
+/**
+ * One closed row and the store events it leaves: its turns (priced by model), compactions, and its pull request's reviews and merge.
+ * A `bulk` row's extra turn is as large as a Haiku prompt may be, so it is dear on Sonnet and still cheap on Haiku; an `oversize` row's is one token past the ceiling.
+ *
+ * @param row the fixture row
+ */
 function events(row: Fixture) {
   const model = row.haiku ? HAIKU_MODEL_ID : "claude-sonnet-5-5";
   const turn = (i: number, tokens = { input: 1000, output: 100, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 }) =>
     ({ id: `t${row.number}-${i}`, kind: "turn", source: "transcript", at: T0 + row.number + i, session: `worker-${row.number}`, row: row.number, pr: null, repo: null, model, tokens });
   const big = (input: number) => turn(2, { input, output: 1, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 });
-  // `bulk` is a turn as large as a Haiku prompt may be (priced by the model, so it is dear on Sonnet and still cheap on Haiku); `oversize` is one a token past the ceiling.
   const turns = [turn(0), turn(1), ...(row.oversize ? [big(HAIKU_PROMPT_CEILING_TOKENS + 1)] : []), ...(row.bulk ? [big(HAIKU_PROMPT_CEILING_TOKENS - 1000)] : [])];
   const compactions = Array.from({ length: row.compactions ?? 0 }, (_, i) => ({ id: `c${row.number}-${i}`, kind: "compaction", source: "transcript", at: T0 + i, session: `worker-${row.number}`, row: row.number, pr: null, repo: null }));
   const github = (kind: string, key: string, extra = {}) => ({ id: `gh:${REPO}#${row.number}:${kind}:${key}`, kind, source: "github", at: T0, session: "github", row: null, pr: row.number, repo: null, ...extra });
@@ -189,17 +204,12 @@ test("the baseline fixture (eight rows a side, nothing wrong) trips no condition
 
 test("each of (a) to (e) is tripped by a fixture that trips exactly that one", () => {
   const tweakHaiku = (tweak: (i: number) => Partial<Fixture>) => [...rows({ haiku: true }, MIN_RATE_ROWS, tweak), ...rows({ haiku: false }, MIN_RATE_ROWS)];
-  // (a) 4 of 8 Haiku rows need a rework: 50% against 100% is 50 points; one rejection each keeps (b) at 0.5, which is not above 0.5.
   assert.deepEqual(verdictsOf(tweakHaiku((i) => ({ rejections: i < 4 ? 1 : 0 }))).tripped, ["a"]);
-  // (b) every Haiku row is rejected once and the others never: 1.0 above the others' 0, with the rate fixture below the minimum so (a) cannot decide.
   const fewHaiku = [...rows({ haiku: true }, 4, () => ({ rejections: 1 })), ...rows({ haiku: false }, 4)];
   assert.deepEqual(verdictsOf(fewHaiku).tripped, ["b"]);
-  // (c) one Haiku worker compacting 11 times; and separately one turn recorded above the prompt ceiling.
   assert.deepEqual(verdictsOf(tweakHaiku((i) => ({ compactions: i === 0 ? 11 : 0 }))).tripped, ["c"]);
   assert.deepEqual(verdictsOf(tweakHaiku((i) => ({ oversize: i === 0 }))).tripped, ["c"]);
-  // (d) no saving: every Haiku row spends a prompt-ceiling turn the Sonnet rows do not, so its cost is not 40% below.
   assert.deepEqual(verdictsOf(tweakHaiku(() => ({ bulk: true }))).tripped, ["d"]);
-  // (e) three Haiku rows closed, and the 72 hours have run.
   const few = [...rows({ haiku: true }, 3), ...rows({ haiku: false }, MIN_RATE_ROWS)];
   assert.deepEqual(verdictsOf(few).tripped, ["e"]);
 });
@@ -237,7 +247,6 @@ test("a closing pull request's repo is built from owner.login and name, the shap
   assert.deepEqual(row.pr, { repo: REPO, number: 1000 });
   assert.equal(row.haiku, true);
   assert.equal(measuresOf(row, repriceEvents(events({ number: 1000, haiku: true, closedAt: T0 + HOUR }) as unknown as TraceEvent[])).merged, true);
-  // the negative control: the bare name `gh` also returns is not the repo the store's event ids carry, and finds no merge.
   const bare = measuresOf({ ...row, pr: { repo: "agent-org", number: 1000 } }, repriceEvents(events({ number: 1000, haiku: true, closedAt: T0 + HOUR }) as unknown as TraceEvent[]));
   assert.equal(bare.merged, false);
 });
@@ -249,18 +258,17 @@ test("closedRowOf still takes a nameWithOwner where one is given, takes no pull 
   assert.throws(() => closedRowOf({ ...withOwner, closedByPullRequestsReferences: [{ number: 70, repository: { name: "lab" } }] }), /#7: .*no repository.*keys: name/);
 });
 
-// --- the read of the closed rows (agent-org#707, #5076)
-// Since A11-160 (step 8) these cases run on the fake code host's rows: `readClosedRows` asks the code host for the closed rows of a window (`readRowsSince`) and KEEPS those whose own `closedAt` falls inside it. What the caller
-// ASKS (the connection, the order, the window, the pages it may walk) is read off the operation's request; how the GitHub plugin pages that connection and refuses a window longer than its pages is held beside the operation
-// (`plugins/github/rows/trace-rows.test.ts`, moved from this file).
-
 afterEach(() => forgetActivation());
 
-/** The fake code host in place, holding `all` as CLOSED rows (`closedAt`, and the labels a Haiku row carries); `asked` is every request the closed-row read made of it. */
+/**
+ * The fake code host in place, holding `all` as CLOSED rows (`closedAt`, and the labels a Haiku row carries); `asked` is every request the closed-row read made of it.
+ * The fake lists a window by a row's creation time, and every row here is created inside it, so only `closedAt` decides what the report keeps.
+ *
+ * @param all the closed rows the host holds
+ */
 function closedWorld(all: { number: number; haiku: boolean; closedAt: number }[]) {
   const host = createFakeCodeHost();
   const watched = watchedRows(host);
-  // The fake lists a window by a row's creation time; every row here is created inside the window, so only `closedAt` decides what the report keeps.
   const createdAt = new Date(T0 + 50 * HOUR).toISOString();
   for (const row of all) {
     host.rowsWorld.rows.set(row.number, fakeRow(host.rowsWorld, row.number, { state: "CLOSED", labels: [row.haiku ? HAIKU_TIER_LABEL : "ready"], createdAt, closedAt: new Date(row.closedAt).toISOString() }));
@@ -284,7 +292,6 @@ test("a row closed inside the window is read however long ago it was opened, one
   assert.ok(!rowsRead.some((row) => row.number === 20), "a row closed before the window is not read");
   assert.equal(rowsRead.length, 351);
   assert.equal(rowsRead.find((row) => row.number === EARLY)?.haiku, true, "the row keeps the tier label it carries");
-  // The window is read as a connection of the rows UPDATED since it opened (not the newest CREATED, which never reaches #10) and the read may walk the ten pages `CLOSED_ROWS_LIMIT` is.
   assert.equal(asked().length, 1, "one read of the code host");
   assert.deepEqual([asked()[0].kind, asked()[0].states, asked()[0].orderBy, asked()[0].repo, asked()[0].since, asked()[0].maxPages],
     ["issues", ["CLOSED"], "UPDATED_AT", REPO_OF_TRACKER, new Date(T0).toISOString(), CLOSED_ROWS_LIMIT / 100]);
@@ -295,11 +302,11 @@ test("a row closed inside the window is read however long ago it was opened, one
 
 test("the read selects by closing time, not by update time: a row UPDATED in the window but closed outside it is not read, and the ends are read to the second", () => {
   const { asked } = closedWorld([
-    { number: 1, haiku: false, closedAt: T0 - 10 * HOUR }, // closed before the window, commented on inside it
-    { number: 2, haiku: false, closedAt: T0 + 2000 },      // inside: after the second `from` falls in
-    { number: 3, haiku: false, closedAt: T0 + HOUR },      // inside: the same second as `to`
-    { number: 4, haiku: false, closedAt: T0 + HOUR + 1000 }, // after `to`
-    { number: 5, haiku: false, closedAt: T0 + 500 },       // before the second `from` falls in
+    { number: 1, haiku: false, closedAt: T0 - 10 * HOUR },
+    { number: 2, haiku: false, closedAt: T0 + 2000 },
+    { number: 3, haiku: false, closedAt: T0 + HOUR },
+    { number: 4, haiku: false, closedAt: T0 + HOUR + 1000 },
+    { number: 5, haiku: false, closedAt: T0 + 500 },
   ]);
   const read = readClosedRows(T0 + 1500, T0 + HOUR + 999);
   assert.deepEqual(read.map((row) => row.number).sort(), [2, 3]);

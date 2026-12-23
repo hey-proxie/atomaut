@@ -42,10 +42,16 @@ type Site = { file: string; args: string };
 const describe = (site: Site) => `${site.file}: ${site.args.trim()}`;
 const isDisarm = (site: Site) => /"--disable-auto"/.test(site.args);
 
-/** The sites that name a method this repository does not allow. */
+/**
+ * The sites that name a method this repository does not allow.
+ * @param sites the gh pr merge call sites to check
+ */
 const forbiddenMethod = (sites: Site[]) => sites.filter((s) => /"--squash"|"--rebase"/.test(s.args)).map(describe);
 
-/** The sites that arm or merge without stating `--merge`, a disarm being exempt. */
+/**
+ * The sites that arm or merge without stating `--merge`, a disarm being exempt.
+ * @param sites the gh pr merge call sites to check
+ */
 const methodUnnamed = (sites: Site[]) => sites.filter((s) => !isDisarm(s) && !/"--merge"/.test(s.args)).map(describe);
 
 /** THE CALLS MOVED INTO THE GITHUB PLUGIN (A11-160), so the population is the tool's source and the plugins'. */
@@ -61,7 +67,6 @@ test("the sweep FINDS the call sites -- a floor, because an empty population pas
   assert.ok(sites.length >= 5,
     `expected at least the five known gh pr merge call sites, found ${sites.length}. If the call shape `
     + "changed, this regex now sweeps an empty population and every assertion below passes vacuously.");
-  // Five sites in four files: the hold's operations (`plugins/github/rows/pr-hold-calls.ts`, A11-160 step 9) hold the arm AND the disarm. The arm of `arm-pr` and of the sweep is ONE operation of the code host (`armPullAuto`), the merge queue's merge another, and the disarm of a red leg a third.
   const files = sites.map((s) => s.file);
   for (const expected of ["plugins/github/rows/arming.ts", "plugins/github/rows/merge-guard-reads.ts", "plugins/github/rows/auto-merge-disarm.ts", "plugins/github/rows/pr-hold-calls.ts"]) {
     assert.ok(files.includes(expected), `${expected} carries a gh pr merge call and the sweep must reach it`);
@@ -88,13 +93,10 @@ test("--disable-auto is exempt, and deliberately so -- it names no method becaus
     "a disarm takes no merge method; requiring one here would be the guard firing on the honest use");
 });
 
-// ---- POSITIVE CONTROL: a planted fixture through the SAME sweep and predicates the real tree goes through
-
 const PLANTED = [
   { path: "src/arm-pr.ts", text: 'gh(["pr", "merge", "--auto", "--merge", number, "--repo", repo], run);' },
   { path: "plugins/github/rows/arming.ts", text: 'run(["pr", "merge", "--auto", "--merge", String(number), "--repo", repo]);' },
   { path: "plugins/github/rows/squashes.ts", text: 'run(["pr", "merge", "--auto", "--squash", String(number)]);' },
-  // The exact shape of the command that left #706 unarmed.
   { path: "src/squashes.mjs", text: 'gh(["pr", "merge", "--auto", "--squash", String(number)]);' },
   { path: "src/rebases.mjs", text: 'io.gh(["pr", "merge", String(pr.number), "--rebase"]);' },
   { path: "src/silent.mjs", text: 'gh(["pr", "merge", "--auto", String(number)]);' },

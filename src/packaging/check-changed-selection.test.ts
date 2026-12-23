@@ -1,15 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads and writes files in temporary directories and runs `git` in repositories this file builds; nothing reaches `gh`, `herdr` or the network
-/**
- * `npm run check:changed` CHECKS A CHANGE AND NOT THE WHOLE TREE (A11-307), AND THE TESTS IT SELECTS CANNOT MISS ONE THAT COVERS THE CHANGE.
- *
- * `scripts/rstest/import-graph.ts` and `select-tests.ts` choose the test files. Each case here builds a small tree in a temporary directory and names what is selected, and why:
- *   - a leaf module's change selects every test that imports it, directly or through any number of files (the three-hop chain is the case a one-hop walk fails);
- *   - a changed test runs itself, a test that names a changed file's path runs, a deleted file is still found through the specifier its importers kept;
- *   - a change the graph cannot follow FALLS BACK to the whole suite, one case per fallback, and the runner's setup files equal the rstest config's (a new one cannot be forgotten);
- *   - the lint scope is the changed files ESLint has a config for, and the whole tree when a lint input changed;
- *   - a tree reader is a test that lists the REPOSITORY, not one it made (HEY-54): a temporary directory is not, and a path the file cannot account for is;
- *   - on a real git repository: committed, staged, unstaged, untracked and deleted files are all changed, and the output says how many tests run out of how many, and why.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

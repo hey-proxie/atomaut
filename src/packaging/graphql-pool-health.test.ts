@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- #3448. The reading is pure, `readRowsOffBoard` is handed a fake `run`, and `orgHealthNow` is handed every read as a seam; nothing here spends a point.
 /**
  * #3448: A POOL BELOW A FIFTH OF ITS LIMIT IS A HEALTH SIGNAL, NAMING THE ACCOUNT, THE POOL AND THE RESET.
@@ -5,6 +6,7 @@
  * 2026-10-04: `a11ign-ai-leads` spent all 5,000 GraphQL points in the hour from 11:57Z and three standing seats slept on the reset at once, with nothing in the org
  * knowing why. `gh api rate_limit` said 4,882 left at the same moment (#1967), so the reading comes from a real call's own answer: the `rateLimit` field of the
  * off-board query the tick was sending anyway, which is never charged. THE FRACTION IS WRITTEN OUT AS 20% HERE, never as `POOL_LOW_FRACTION`.
+ * The `teamAccess` stub in the last test keeps a project that declares `teamAccess` from making the live `gh api` read.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -91,7 +93,6 @@ test("#3448 (3): the org-health tick raises a low pool to ceo, is silent about a
   const tick = (pools: unknown) => orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: [], decideArgs, decided: decide({ prs: [], readyRows: [] } as never), pools } as never,
     { now: NOW, lastMergedAt: () => NOW, log: (line: string) => lines.push(line), readCaptures: (() => undefined) as never,
       readLabJobs: () => [], readWaits: (() => ({ facts: new Map(), stale: [], bare: [], manual: 0 })) as never,
-      // #3672: no remote: a project that declares `teamAccess` would otherwise make the live `gh api` read here
       teamAccess: () => undefined }) as { subject: string; session: string }[];
   assert.deepEqual(tick([pool(10)]).filter((o) => o.subject === SIGNALS.POOL_LOW).map((o) => o.session), ["ceo"], "POSITIVE CONTROL: a low pool is an order to ceo");
   assert.deepEqual(tick([pool(4000)]).filter((o) => o.subject === SIGNALS.POOL_LOW), []);

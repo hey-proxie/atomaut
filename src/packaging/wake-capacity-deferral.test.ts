@@ -1,11 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here reaches `gh`: the report is a pure function and the one child process is `finishTick` over injected arguments
 /**
- * a11ign/a11ign#3266: A READY ROW WAITING FOR A FREE ENGINEER SEAT IS `DEFERRED`, NOT `nowhere to go`.
- *
- * #3029 did this for a seat mid-turn. The same summary kept counting a queue longer than the seats: on 2026-10-03 11:57Z to 15:20Z 54 ticks wrote
- * `N order(s) had nowhere to go` and 43 of them carried a `ready-row-unclaimed` refusal in which EVERY seat read `working` or `has held #n`, each
- * claimed within minutes. The fixtures below are that journal's own lines. THE LIMIT IS WRITTEN OUT AS 30 MINUTES, never as the constant: a test
- * built from `CAPACITY_WAIT_LIMIT_MS` moves with it, so changing the limit would leave it green.
+ * THE LIMIT IS WRITTEN OUT AS 30 MINUTES, never as the constant: a test built from `CAPACITY_WAIT_LIMIT_MS` moves with it, so changing the limit would leave it green.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -103,8 +99,6 @@ test("#3266: a seat mid-turn keeps its own limit and wording (#3029, fifteen min
   assert.equal(refusalReport([busy, ALLOWED], at(35)).undelivered.length, 2, "past the half hour both are overdue");
 });
 
-// --- a gone author's order, reached through `routeWithFallback` (a11ign/a11ign#3814)
-
 const TRUNK_KEY = "worker-3776/trunk-red/pr-3795/eae7806c";
 const GONE = `no workspace labelled "worker-3776"; and the fallback "engineers": `;
 const GONE_ALLOWED = `${TRUNK_KEY}: ${GONE}no engineer is idle and allowed to claim (worker-3566=${spentSeen([3566])}, worker-3749=working)`;
@@ -135,8 +129,6 @@ test("#3814 POSITIVE CONTROL: the same line with a seat idle, a `; no spawn:` ta
   assert.deepEqual(faults, faulty);
 });
 
-// --- the retro reads the same journal
-
 test("#3266 DONE-WHEN 3: `idleStats` counts a `ready-row-unclaimed` offer in both forms, so the idle-minutes figure is the same on the same journal", () => {
   const tick = (...messages: string[]) => ["Starting a11ign-work-tick.service - tick", ...messages];
   const old = idleStats([
@@ -151,20 +143,26 @@ test("#3266 DONE-WHEN 3: `idleStats` counts a `ready-row-unclaimed` offer in bot
   assert.deepEqual(now, old);
 });
 
-// --- the whole tick, as a process: the exit code is part of the claim
-
 function inTmp<T>(body: (dir: string) => T): T {
   const dir = mkdtempSync(join(tmpdir(), "wake-capacity-"));
   try { return body(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
-/** `tick` with the refusal already remembered as first deferred `minutes` ago, the way the ledger keeps it. */
+/**
+ * `tick` with the refusal already remembered as first deferred `minutes` ago, the way the ledger keeps it.
+ * @param dir the temporary folder that holds the ledger
+ * @param minutes how long ago the refusal was first deferred
+ */
 function tickAfterDeferral(dir: string, minutes: number) {
   writeFileSync(join(dir, "wake-deferred"), `${KEY}\t${Date.now() - minutes * MINUTE}\n`);
   return tick(dir, [ALLOWED]);
 }
 
-/** `finishTick` over the given refusals in a child process (it ends with `process.exit`), against a ledger in `dir`. */
+/**
+ * `finishTick` over the given refusals in a child process (it ends with `process.exit`), against a ledger in `dir`.
+ * @param dir the temporary folder that holds the ledger
+ * @param gateRefused the refusal lines the gate sent back
+ */
 function tick(dir: string, gateRefused: string[]) {
   const code = `import { finishTick } from ${JSON.stringify(WAKE)};
     finishTick({ handed: { sent: [], refused: [], ids: [], busied: new Set() }, sent: [],

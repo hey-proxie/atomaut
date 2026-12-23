@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` here is a stub on PATH or an injected seam; nothing imported reaches the real one
 /**
  * #2407: ONE INSTANCE, ONE ROW -- `row-claim`'s half (`ceo`, on the chairman's direction of 2026-09-24). The router's
@@ -31,8 +32,6 @@ import { connectionOf } from "./rows-by-label-fixtures.ts";
 const ROW = 2407;
 const REFUSAL = /one instance, one row/;
 
-// --- THE RULE ---
-
 test("#2407 (3): a spare that holds or has held another row is refused, and the reason says what to do instead", () => {
   const reason = oneRowReason("worker-4", ROW, { spare: true, rows: [2378] });
   assert.ok(reason);
@@ -52,8 +51,6 @@ test("#2407 (3) POSITIVE CONTROLS: the same fixture is not refused with no other
   assert.equal(oneRowReason("worker-4", ROW, { spare: true, rows: [ROW, ROW] }), null);
 });
 
-// --- THROUGH `claimRow`: NOTHING IS WRITTEN ON A REFUSAL, AND RESUMING IS NOT A NEW ROW ---
-
 afterEach(() => forgetActivation());
 
 const noGh = (cmd: string): string => { throw new Error(`a claim reached \`${cmd}\` through its run: GitHub is the code host's`); };
@@ -65,6 +62,9 @@ const claimAs = (session: string, instance: { spare: boolean; rows: number[] }, 
  * The fake code host holding one row that is `ready` (or already the session's), which carries the claiming session's labels once the claim has written them. Its body and `blockedBy` reads fail: those
  * lookups return null and the claim's checks fail OPEN, which is what lets this fixture reach the one check under test without a seeded answer for each. `noGh` is the claim's `run`: it is for `git` and the
  * board snapshot, which `moveStatus` stands in for.
+ * @param session the session that claims the row
+ * @param options how the row starts
+ * @param options.alreadyMine true when the row already carries this session's label and in-progress
  */
 function claimFake(session: string, { alreadyMine = false } = {}) {
   const host = createFakeCodeHost();
@@ -96,15 +96,11 @@ test("#2407 (3) POSITIVE CONTROLS through `claimRow`: a fresh spare claims, a st
     "a caller that does not say is asked about nothing: the CLI is what asks");
 });
 
-// --- THE CLI, AS A PROCESS: THE INSTANCE'S LIFE, CLAIM -> REVIEW -> CLOSE -> A SECOND CLAIM ---
-//
-// In a COPY OF ITS OWN CLOSURE, as `wake-drain.test.ts` does and for its reason (#2394): the CLI refuses first of all
-// when it cannot ask whether its rule is current, and the acceptance job's clone has no `origin/main`. The copy is of
-// the WORKING TREE, so a mutation made there is the one under test.
 const ROW_CLAIM_ENTRY = fileURLToPath(new URL("../row-claim.ts", import.meta.url));
 const SESSIONS_JSON = ".agent-org/roles/sessions.json";
-// `HELD_ROWS` is the connection's answer to the one by-label read the claim makes of every `in-progress` row (#5039, `gh api graphql ... -F label=in-progress`):
-// the rows the instance holds NOW, each carrying its `session:<me>` label, which the claim tells from other instances' rows by itself.
+/**
+ * `HELD_ROWS` is the connection's answer to the one by-label read the claim makes of `in-progress` rows, so it lists the rows the instance holds now, each with its session label.
+ */
 const GH_READY_ROW = `#!/bin/sh
 case "$*" in
   *"api graphql"*"label=in-progress"*) printf '%s' "\${HELD_ROWS}" ;;
@@ -114,21 +110,13 @@ case "$*" in
 esac
 `;
 
-// #2606: `git commit` in the fixture forks a DETACHED `git maintenance run --auto --detach` once the repo holds 100
-// loose objects (observed with GIT_TRACE2_EVENT on git 2.53: a `child_start` of exactly that argv). That child is the
-// probable writer of the ENOTEMPTY on `.git` (CI run 36219190351, attempts 1-3, held #2605 red): its spawn was observed,
-// its writing during a teardown was not, and CI's loose-object count was not read. Two independent defences, each pinned below:
-// the fixture repo never auto-maintains, and the removal is retried WHOLE while something is still writing.
-// `rmSync`'s own `maxRetries` is NOT the second defence: measured on Node 22.22.1, it re-runs the `rmdir` without
-// emptying the directory again, so a file the writer created after the scan keeps it failing ENOTEMPTY for every retry
-// (10 retries, 5.5s, then the same error). Only running the whole removal again sees the new entry.
 const TEARDOWN_ATTEMPTS = 20;
 const TEARDOWN_PAUSE_MS = 100;
 
-// The writer is a separate process that keeps creating files under the fixture's `.git` for a while, which is the shape
-// of the detached maintenance child without depending on git's threshold. WITHOUT the whole-removal retry the bare `rmSync` throws ENOTEMPTY.
-// (#3256) The sub-directory is made WITHOUT `recursive`, which would re-create `objects`, `.git`, `checkout` and the fixture itself after
-// the removal under test had finished (the same defect #3233 fixed in wake-drain.test.ts), so the control failed when the machine was busy.
+/**
+ * The writer is a separate process that keeps creating files under the fixture's `.git`, the shape of the detached maintenance child without depending on git's threshold.
+ * Its sub-directory is made without `recursive`, because a recursive one would re-create the fixture after the removal under test had finished.
+ */
 const GIT_WRITER = `
   const { writeFileSync, mkdirSync } = require("node:fs");
   const dir = process.argv[1];
@@ -173,7 +161,14 @@ test("#2606: the fixture repo is created with auto-maintenance OFF, so no detach
 
 const refusedFor = (ran: ReturnType<typeof claimProcess>) => REFUSAL.test(ran.stdout);
 
-/** `row-claim claim 2407` as `session`, with the registry beside a wake ledger under HOME and `held` labelled on GitHub. */
+/**
+ * `row-claim claim 2407` as `session`, with the registry beside a wake ledger under HOME and `held` labelled on GitHub.
+ * While a row is in review its label still names the instance, and no tick has recorded it yet; once it closes, the registry is the only account of it.
+ * @param session the instance that runs the claim
+ * @param options what the instance holds or has recorded
+ * @param options.registry the registry file's entries for the instance, or null for no registry
+ * @param options.held the row numbers the instance holds, each labelled on GitHub
+ */
 function claimProcess(session: string, { registry = null, held = [] }: { registry?: Record<string, unknown> | null; held?: number[] }) {
   const dir = mkdtempSync(join(tmpdir(), "row-claim-one-row-"));
   try {
@@ -194,6 +189,11 @@ function claimProcess(session: string, { registry = null, held = [] }: { registr
   }
 }
 
+/**
+ * The whole removal is retried while something is still writing, because `rmSync`'s own `maxRetries` re-runs `rmdir` without emptying the directory again (measured on Node 22.22.1), so a file written after the scan fails every retry.
+ * Only running the whole removal again sees the new entry.
+ * @param dir the fixture directory to remove
+ */
 function removeFixture(dir: string): void {
   for (let attempt = 1; ; attempt++) {
     if (removeOnce(dir, attempt)) return;
@@ -211,11 +211,15 @@ function removeOnce(dir: string, attempt: number): boolean {
   }
 }
 
+/**
+ * The copy is of the working tree, so a mutation made there is the one under test, and it is a repo of its own, since the CLI refuses when it cannot ask whether its rule is current and an acceptance clone has no `origin/main`.
+ * The fixture repo never auto-maintains, because `git commit` forks a detached maintenance child once a repo holds 100 loose objects, and that child can write into `.git` while the removal runs.
+ * The rule directory is reached by a string that `localImports` cannot read.
+ * @param copyRoot the directory the copy of the tool and project is made in
+ */
 function copyClosureAsRepo(copyRoot: string): { entry: string; env: Record<string, string> } {
-  // The rule directory is reached by a string `localImports` cannot read (see `copied-tool-fixture.ts` for the project's side).
   const rules = readdirSync(toolFile("src/row-claim")).map((name) => toolFile(`src/row-claim/${name}`));
   const copy = copyToolAndProject(ROW_CLAIM_ENTRY, importClosure(ROW_CLAIM_ENTRY, rules), copyRoot);
-  // The roster is the project's (a copy of its real one): the CLI reads it, and the project declaration and host come from the helper.
   mkdirSync(join(copyRoot, dirname(SESSIONS_JSON)), { recursive: true });
   copyFileSync(join(HOME_CHECKOUT, SESSIONS_JSON), join(copyRoot, SESSIONS_JSON));
   const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args],
@@ -230,12 +234,10 @@ function copyClosureAsRepo(copyRoot: string): { entry: string; env: Record<strin
 }
 
 test("#2407 (1) THE COMMAND: an instance through claim, review and close is refused a second claim -- from the labels AND from the registry", () => {
-  // IN REVIEW: the first row is still labelled `session:worker-9`, and no tick has recorded it yet.
   const inReview = claimProcess("worker-9", { held: [2378] });
   assert.match(inReview.stdout, /NOT CLAIMED: one instance, one row: worker-9 holds or has held #2378/, `stdout ${inReview.stdout} stderr ${inReview.stderr}`);
   assert.equal(inReview.status, 1);
 
-  // CLOSED: the label is gone, and the registry a tick kept is the only account of what the instance did.
   const closed = claimProcess("worker-9", { registry: { "worker-9": { spawnedAt: 1, rows: [2378] } } });
   assert.match(closed.stdout, /NOT CLAIMED: one instance, one row/, `the closed row is still a row this instance held; got ${closed.stdout}`);
   assert.equal(closed.status, 1);

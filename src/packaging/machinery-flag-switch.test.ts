@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the state directory is a throwaway one; nothing reaches GitHub, git, herdr or the fleet
 /**
  * agent-org#1061: AN OPERATOR CAN TURN A MACHINERY FLAG ON WITH A COMMAND.
@@ -18,14 +19,14 @@ import { main, FLAG_REGISTRY } from "../machinery-flag.ts";
 import { BOARD_TRUTH_PAIR_FLAG } from "../org-health/board-truth-and-access-readings.ts";
 import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
 import { emptyCanaryState, machineryFlagOn, type CanaryState } from "../org-health/fleet-build-readings.ts";
-import { withMachineryFlag } from "../org-health.ts"; // agent-org#1670
+import { withMachineryFlag } from "../org-health.ts";
 import { readReenqueueState, REENQUEUE_EJECTED_FLAG, REENQUEUE_INFRA_FLAG } from "../work-gate/causes/pr-ejected.ts";
 import { CHAIN_WAIT_FLAG } from "../work-gate/causes/org-health-chain-wait.ts";
 import { CLOSED_UNDER_HALF_FLAG } from "../work-gate/causes/rows-closed-under-half.ts";
 import { CHAIRMAN_REFUSAL_FLAG } from "../work-gate/causes/rows-offer.ts";
 import { OWNERLESS_ASK_FLAG } from "../work-gate/pr-orders.ts";
-import { VERDICT_DELIVERY_FLAG } from "../review/review-trust.ts"; // agent-org#1649
-import { SESSION_PR_OUTSIDE_FLAG } from "../work-gate/outside-session-pr.ts"; // agent-org#1667
+import { VERDICT_DELIVERY_FLAG } from "../review/review-trust.ts";
+import { SESSION_PR_OUTSIDE_FLAG } from "../work-gate/outside-session-pr.ts";
 import { PACING_FLAG } from "../work-gate/pacing.ts";
 import { REFUSE_AUTHOR_FALLBACK_FLAG } from "../gh-author-fallback.ts";
 import { PR_OWNER_ROUTING_FLAG, ROW_REVIEW_SKILL_FLAG } from "../work-gate/pr-orders/pr-gate-readings.ts";
@@ -41,7 +42,12 @@ const SESSION = "worker-agent-org-1061";
 const T0 = Date.parse("2026-10-12T09:00:00Z");
 const REFUSED = 2;
 
-/** Runs the command against `dir`, capturing what it said; `now` is fixed so the record's time is checkable. */
+/**
+ * Runs the command against `dir`, capturing what it said; `now` is fixed so the record's time is checkable.
+ * @param dir the state directory the command writes to
+ * @param argv the command's arguments, as the operator types them
+ * @param now the time the record is stamped with
+ */
 function run(dir: string, argv: string[], now = T0) {
   const out: string[] = [];
   const err: string[] = [];
@@ -49,7 +55,10 @@ function run(dir: string, argv: string[], now = T0) {
   return { code, out: out.join(""), err: err.join("") };
 }
 
-/** The reader the gate uses for `queue.reenqueueEjected`, on the same directory; its log is silenced, since a malformed file is a case below. */
+/**
+ * The reader the gate uses for `queue.reenqueueEjected`, on the same directory; its log is silenced.
+ * @param dir the state directory the flag is read from
+ */
 const reenqueueOn = (dir: string) => machineryFlagOn(readReenqueueState(dir, () => {}), REENQUEUE_EJECTED_FLAG);
 
 test("(1) `on` makes the reader read the flag ON, `off` makes it read OFF, and the flag is OFF before anything is switched", () => {

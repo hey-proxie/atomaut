@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: nothing here reaches a remote -- every fact the comparison reads (the tag list, the clock, each runner's version) is injected, and the readers are handed fixtures
 /**
  * #3533: THE ORG KNOWS WHICH `agent-org` EVERY RUNNER RUNS, AND WHETHER IT IS THE NEWEST. The measured failure: the host ran `v0.22.0` while a11ign's repository still resolved `0.7.8`, and a
@@ -5,6 +6,7 @@
  * differs from (3) only in the newest tag's AGE.
  *
  * Numbers refer to the row's Acceptance list.
+ * `org-health.ts` resolves the project it serves at import, so the host file is set before the tool is imported (the `../org-health` imports below), and `host-units.ts` runs in a child because it calls `git log --all`, which would add a history requirement to importing it.
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -16,7 +18,6 @@ import { join } from "node:path";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
-// `org-health.ts` resolves the project it serves at import, so the host file is set FIRST and the tool imported AFTER it (the recorded fixture project `org-health.test.ts` explains, #3233).
 const SCRATCH = mkdtempSync(join(tmpdir(), "tool-version-agreement-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
@@ -33,7 +34,10 @@ const { agreement, agreementReport, releaseCycleMs, shippedReleaseCycleMs, readW
 
 const MINUTE = 60_000;
 const NOW = Date.parse("2026-10-04T20:00:00Z");
-/** Written out as 13 minutes, never as `shippedReleaseCycleMs()`: the derivation is pinned on its own below, and a test that reads the constant it checks passes whatever it is. */
+/**
+ * Written out as 13 minutes, never as `shippedReleaseCycleMs()`: the derivation is pinned on its own below, and a test that reads the constant it checks passes whatever it is.
+ * It must exceed the update path's own latency: the median gap between releases is not the cycle, or one of them would fire on every tick.
+ */
 const CYCLE = 13 * MINUTE;
 const TAGS = ["v0.9.0", "v0.21.3", "v0.22.0"];
 const NEWEST_OLD = NOW - 30 * MINUTE;
@@ -41,8 +45,22 @@ const NEWEST_FRESH = NOW - 5 * MINUTE;
 
 type Fact = Parameters<typeof agreement>[0]["runners"][number];
 const tool = (version: string | null, extra: object = {}): Fact => ({ kind: "tool", runner: "tool checkout /host/atomaut", version, ...extra });
+/**
+ * While the project's `main` still declares the dependency, a worktree with nothing resolved is no signal; once it does not, a resolved copy is a signal whatever its version.
+ * @param path the worktree's directory
+ * @param resolved the version its copy resolves to, or null when none is linked
+ * @param options the worktree's reading options
+ * @param options.declared whether the project's `main` still declares the dependency
+ */
 const worktree = (path: string, resolved: string | null, { declared = true }: { declared?: boolean } = {}): Fact => ({ kind: "worktree", runner: path, resolved, declared });
 const ci = (version: string | null): Fact => ({ kind: "ci", runner: "last completed ci.yml run on main (#1)", version });
+/**
+ * A newest tag whose age could not be read (`newestCutAt: null`) makes a difference unknown: never a signal on a guess, never agreement.
+ * @param runners the facts read from each runner
+ * @param over the tags and the newest tag's cut time, replacing the defaults
+ * @param over.tags the release tags the checkout lists, or null when unreadable
+ * @param over.newestCutAt when the newest tag was cut, in milliseconds, or null when unknown
+ */
 const read = (runners: Fact[], over: { tags?: string[] | null; newestCutAt?: number | null } = {}) =>
   agreement({ now: NOW, tags: TAGS, newestCutAt: NEWEST_OLD, runners, cycleMs: CYCLE, ...over });
 
@@ -52,7 +70,6 @@ test("THE CYCLE IS DERIVED FROM THE TIMER UNIT, never typed in: the interval, th
   assert.equal(releaseCycleMs("[Timer]\nOnUnitActiveSec=90s\n"), (90 + 9 * 60 + 90) * 1000);
   assert.throws(() => releaseCycleMs("[Timer]\nOnBootSec=2min\n"), /OnUnitActiveSec/, "a unit with no interval refuses rather than guessing a cycle");
   assert.equal(shippedReleaseCycleMs(), CYCLE, "the shipped `host/work-tick.timer.in` is the 2-minute tick");
-  // It must exceed the update path's own latency: the median gap between releases (10.9 minutes) is NOT the cycle, and one of them would fire on every tick.
   assert.ok(CYCLE > 9 * MINUTE + 2 * MINUTE, "longer than the tag lag plus a tick");
 });
 
@@ -89,9 +106,7 @@ test("(4) a worktree resolving 0.7.8 names that worktree's path; none gives no s
   assert.equal(behind.signals[0].version, "0.7.8");
   assert.equal(behind.signals[0].kind, "worktree");
 
-  // BEFORE the removal row the project's `main` still declares the dependency: nothing resolved is nothing to read.
   assert.deepEqual(read([worktree("/w/none", null, { declared: true })]).signals, []);
-  // AFTER it (`declared: false`): still no signal for none, and a signal for a copy that RETURNED -- even one at the newest tag, and even when the newest tag is brand new.
   assert.deepEqual(read([worktree("/w/none", null, { declared: false })]).signals, []);
   const returned = read([worktree("/w/back", "0.22.0", { declared: false })], { newestCutAt: NEWEST_FRESH });
   assert.equal(returned.signals.length, 1, "a resolved copy where none is expected is the signal, whatever its version");
@@ -123,11 +138,9 @@ test("(5) a CI run that names no version is UNKNOWN, a tag list with no stable t
   assert.equal(unread.readings[0].verdict, "unread");
   assert.match(agreementReport(unread, NOW), /\/w\/denied.*UNREAD.*EACCES/);
 
-  // A newest tag whose age could not be read makes a DIFFERENCE unknown: never a signal on a guess, never agreement.
   const ageless = read([tool("v0.21.3")], { newestCutAt: null });
   assert.equal(ageless.readings[0].verdict, "unknown");
   assert.deepEqual(ageless.signals, []);
-  // A tool checkout at no release names its commit and differs from the newest tag.
   const detached = read([tool(null, { commit: "abc1234" })]);
   assert.equal(detached.signals.length, 1);
   assert.match(detached.signals[0].detail, /at no release \(abc1234\)/);
@@ -147,7 +160,6 @@ test("(6) host:check and org-health print the same reading for the same facts --
   assert.equal(reading.discriminator, `${SIGNALS.TOOL_VERSION}@v0.22.0`);
   for (const runner of ["tool checkout /host/atomaut", "/home/agent/repos/wt-1127"]) assert.ok(reading.detail.includes(runner), `the tick names ${runner}`);
 
-  // host:check's finding is `agreementReport` of the SAME result. `host-units.ts` is run in a CHILD (it calls `git log --all`, so importing it would derive a `history` requirement, #2174).
   const script = join(SCRATCH, "findings.mjs");
   writeFileSync(script, `const { toolVersionNotes } = await import(process.argv[2]);
 const { toolVersionFindings } = await import(process.argv[3]);

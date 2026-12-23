@@ -1,10 +1,14 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: #2999 -- nothing here runs `gh`, `git` or `herdr`; the listing, the host and the memory are literal objects handed to the pure readers.
 /**
  * #2999: AN IDLE CLAIMANT THAT DECLARED NO WAIT IS A STALL, AND ITS WAIT IS A FIELD OR IT IS NAMED ONE.
  *
  * Twelve sessions sat idle for hours and each named its wait in a terminal nobody reads. THE CONTROL FOR EVERY "NOT A STALL" ASSERTION IS THE SAME
  * FIXTURE WITH THE ONE FIELD REMOVED: a holder with a reviewer requested is not a stall only because the same holder with none IS one, and each
- * wait kind clears it only because the identical input without that kind stalls. Nothing here is asserted against an empty population.
+ * wait kind clears it only because the identical input without that kind stalls.
+ * A caller that hands over no `failingChecks` reads its pull request as not red.
+ * `idle-claimant.ts` imports neither `red-pr.ts` nor `pr-hold-state.ts`, because each imports back into it and that cycle failed the file under `rstest`, so the caller hands the red answer in.
+ * A pending check is a wait only for a holder that declared `waiting-ci`: the declaration is what is read, and the check must still be true.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -38,8 +42,6 @@ const reading = (over: { waitKinds?: string[]; prs?: object[]; agents?: unknown;
   idleClaimantReading({ session: "worker-9", waitKinds: over.waitKinds ?? [], prs: (over.prs ?? []) as never },
     { now: NOW, agents: (over.agents === undefined ? listing("idle") : over.agents) as never, idleSince: over.idleSince === undefined ? ago(50) : over.idleSince });
 
-// --- Acceptance 1: the instance
-
 test("#2999 (1) a holder idle 50 min whose PR is green with a reviewer requested is NOT a stall -- and the same holder with NO reviewer IS", () => {
   const withReviewer = reading({ prs: [GREEN_PR], agents: listing("idle", [{ label: "reviewer-2968", status: "working" }]) });
   assert.deepEqual(withReviewer, { kind: "waiting", fields: ["review-requested"] });
@@ -71,8 +73,6 @@ test("#2999 an idle holder short of N is `watching`, and N itself is the stall (
   assert.equal(IDLE_CLAIMANT_MINUTES, 30);
 });
 
-// --- Acceptance 2: each wait kind clears it, one case per entry of the exported set
-
 const PR_WITH_REVIEWER = { prs: [GREEN_PR], agents: listing("idle", [{ label: "reviewer-2968", status: "idle" }]) };
 const CASE: Record<string, Parameters<typeof reading>[0]> = {
   "blocked-by": { waitKinds: ["blocked-by"] },
@@ -84,7 +84,6 @@ const CASE: Record<string, Parameters<typeof reading>[0]> = {
   "checks-pending": { prs: [{ ...GREEN_PR, checksPending: true }] },
   "review-approved": { prs: [{ ...GREEN_PR, reviewDecision: "APPROVED" }] },
   "awaiting-evidence": { prs: [{ ...GREEN_PR, labels: [{ name: EVIDENCE_LABEL }] }] },
-  // #3569: an external event with a GitHub referent, held through `pr:hold --until`.
   "pr-held": { prs: [{ ...GREEN_PR, labels: [{ name: `${HOLD_PREFIX}worker-9` }] }] },
 };
 
@@ -109,8 +108,6 @@ test("#2999 `awaiting-evidence` is the gate's own label, and `blocked` (a claim 
   assert.equal(Object.hasOwn(WAIT_FIELDS, "blocked"), false);
 });
 
-// --- Acceptance 3: working / blocked never trip it, a partial listing is `unknown`
-
 test("#2999 (3) a `working` or `blocked` session never trips it, and the same holder `idle` does", () => {
   assert.equal(reading({ agents: listing("idle") }).kind, "stall");
   for (const status of ["working", "blocked", "unknown"]) {
@@ -127,8 +124,6 @@ test("#2999 (3) a PARTIAL listing is `unknown`, never a stall (#2465) -- even wh
   assert.equal(reading({ agents: listing("idle") }).kind, "stall", "the control: the complete listing of the same holder stalls");
 });
 
-// --- Acceptance 4: the text names the field spellings
-
 test("#2999 (4) the nudge names every row-field spelling and the pull-request waits, so `name your wait` never means `write it in the terminal`", () => {
   const text = idleNudgePrompt({ row: 2999, branch: "agent/x-2999", idleMinutes: 50, releaseMinutes: 120, canRelease: true });
   const rowSpellings = Object.values(WAIT_FIELDS).filter((f) => f.on === "row").map((f) => f.spelling);
@@ -141,8 +136,6 @@ test("#2999 (4) the nudge names every row-field spelling and the pull-request wa
   assert.doesNotMatch(idleNudgePrompt({ row: 1, branch: null, idleMinutes: 50, releaseMinutes: 120, canRelease: false }), /RELEASED/,
     "and one holding a pull request is not told a threat that will not be carried out");
 });
-
-// --- the nudge and the second reading, through `claimReading`
 
 const facts = (over: object = {}) => ({ row: 2999, session: "worker-9", claimedAt: ago(60), branch: "agent/x-2999", worktree: null,
   comment: null, commit: () => null, push: () => null, file: () => null, work: () => ({ state: "none", dirty: 0, unpushed: 0 }),
@@ -209,18 +202,10 @@ test("#2999 before the clock's own interval a remembered idle nudge is HELD as `
 test("#2999 a holder with an open PR is NEVER released by the idle reading (agent-org#805: it is `pr-owned`, not `nudged`)", () => {
   const pr = { number: 2968, reviewDecision: "REVIEW_REQUIRED", labels: [], checksPending: false };
   const told = { nudgedAt: ago(400), deliveredAt: ago(300), idle: true };
-  // delivered 300 minutes ago and idle since ago(50): ONE unanswered nudge, so the next nudge and not a release
   const held = claimReading(facts({ openPrs: 1, ownPrs: [pr], claimedAt: ago(500) }), ctx({ nudge: told }));
   assert.equal(held.kind, "pr-owned", "agent-org#805: an open PR is pr-owned, so the told memory neither releases it nor reads as a nudge");
   assert.equal(claimReading(facts({ claimedAt: ago(500) }), ctx({ nudge: told })).kind, "release", "the control: the same memory on a holder with no PR releases");
 });
-
-// --- agent-org#743 (a11ign#4437): A RED PULL REQUEST IS TOLD WITHIN M, WHATEVER WAS DECLARED, AND THREE UNANSWERED NUDGES RELEASE
-//
-// THE CONTROL FOR EVERY "NOT NUDGED" IS THE SAME FIXTURE WITH ONE THING CHANGED: a `waiting-review` holder is excused only because the same holder with a red check is not,
-// the count releases only at the third because the second is a nudge, and a commit resets it only because the same nudge with none is counted on.
-// MUTATION (run by hand, on the PR): `redOwnPrs` always empty fails (1), (2) and the order text; always non-empty fails the GREEN controls; `MAX_UNANSWERED_NUDGES` read as 2
-// fails (4)'s second-does-not; a `progress` that counts a comment fails (5)'s comment control; one that ignores a commit fails (5)'s reset.
 
 const CHECK = { startedAt: "2026-10-02T11:00:00Z", completedAt: "2026-10-02T11:10:00Z" };
 const RED = [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE", ...CHECK }];
@@ -254,7 +239,6 @@ test("#743 (1) `waiting-ci` is voided by a red check too, `done` is not, and a d
 test("#743 (1) the clock for a red pull request is M (10 minutes) with or without a declaration, and N (30) for the green one; a young red pull request has no grace", () => {
   assert.equal(STOPPED_CLAIMANT_MS / MIN, 10);
   assert.equal(claimReading(onPr(redPr(), { declared: declare("waiting-ci") }), ctx({ idleSince: ago(5) })).kind, "idle-watch", "5 minutes idle: not yet");
-  // no declaration read at all (the gate could not ask): the older N was 30
   assert.equal(claimReading(onPr(redPr()), ctx({ idleSince: ago(11) })).kind, "nudge", "red: told at 11 minutes");
   assert.equal(claimReading(onPr(redPr(GREEN)), ctx({ idleSince: ago(11) })).kind, "pr-owned", "CONTROL (agent-org#805): the same holder green is never a nudge, whatever its idle time");
   assert.equal(idleLimitMs({ built: true, prs: withRedChecks([redPr()]) as never }), STOPPED_CLAIMANT_MS);
@@ -277,8 +261,6 @@ test("#743 (1) what a red check does NOT void: a pull request's own `awaiting-ev
 });
 
 test("#743 (1) ONE DECIDER, NO CYCLE: `idle-claimant.ts` imports neither `red-pr.ts` nor `pr-hold-state.ts`, and the red it reads is `brokenChecks`' answer, derived by `claim-stall.ts`", () => {
-  // the review of #1151: `idle-claimant.ts` -> `red-pr.ts` -> `pr-hold-state.ts` -> `idle-claimant.ts` failed at the top of the file under `rstest`; and
-  // `org-health.test.ts` (#2956) fails a second list of red conclusions in this file, so the answer is handed in, as `checksPending` is.
   const source = readFileSync(new URL("../claims/idle-claimant.ts", import.meta.url), "utf8");
   const imports = [...source.matchAll(/^import\s[^;]*?from\s+"([^"]+)"/gm)].map((m) => m[1]);
   for (const reaching of ["./red-pr.ts", "./pr-hold-state.ts"]) assert.ok(!imports.includes(reaching), `idle-claimant.ts must not import ${reaching}`);
@@ -294,7 +276,6 @@ test("#743 (1) ONE DECIDER, NO CYCLE: `idle-claimant.ts` imports neither `red-pr
     return expected.length;
   });
   assert.ok(answers.some((n) => n > 0) && answers.some((n) => n === 0), "CONTROL: the fixtures are not all one answer");
-  // a caller that hands over no `failingChecks` (`org-health.ts`, `idle-claim-incident.ts`) reads the pull request as not red, as it did before #743
   assert.deepEqual(redOwnPrs([redPr(RED)] as never), []);
   assert.equal(idleLimitMs({ built: true, prs: [redPr(RED)] as never }), IDLE_CLAIMANT_MS);
 });
@@ -403,16 +384,22 @@ test("#743 (2) a holder with a RED pull request is counted, a GREEN one is not n
     /RED: agent-org#38 \(`gate`, `ts`\)/, "a pull request in another tracked repository is named by its key");
 });
 
-// --- the gate wiring: one decider for "has a wait field"
-
 const BRANCH = "agent/x-2999";
 const claimRow = (body: string, labels: string[] = []) => ({ number: 2999, title: "row", body, blockedBy: { nodes: [] },
   labels: ["in-progress", "session:worker-9", ...labels].map((name) => ({ name })) });
 const claimComment = { body: claimRecordComment({ session: "worker-9", branch: BRANCH, worktree: "../wt-2999" }), createdAt: new Date(ago(200)).toISOString(),
   author: { login: "a11ign-ai-workers" } };
+/**
+ * A clean, absent tree: the holder holds nothing, so a declared wait releases it rather than leaving it holding a slot.
+ */
 const noGit = { git: () => ({ status: 0, out: "" }), exists: () => false, mtime: () => null };
 
-/** #460: `gateTick` over a state directory in which `worker-9` declared `declaration` 100 minutes ago (the claim is 200 old, so it is fresh). */
+/**
+ * Runs `gateTick` over a state directory in which `worker-9` declared `declaration` 100 minutes ago.
+ * @param row the row, as `claimRow` builds it
+ * @param declaration what `worker-9` declared, without its session and time
+ * @param options the options `gateTick` takes, except the state directory, which this sets
+ */
 function declaredTick(row: object, declaration: Omit<Declaration, "session" | "at">, options: Omit<Parameters<typeof gateTick>[1], "stateDir"> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "idle-claimant-declared-"));
   try {
@@ -429,7 +416,10 @@ function gateTick(row: object, { prs = [] as object[], agents = listing("idle"),
     read: () => JSON.parse(JSON.stringify(memory)), write: () => undefined } as never) as { prompt: string; cause: string; release?: { why: string } }[];
 }
 
-/** the orders that ASK the holder something: #4637 releases a holder holding nothing on a declared wait, and a release is not a nudge */
+/**
+ * The orders that ask the holder something. A release is not a nudge: a holder holding nothing on a declared wait is released instead.
+ * @param orders the gate's orders; a release carries a `release` field
+ */
 const nudgesOf = (orders: { release?: unknown }[]) => orders.filter((o) => o.release === undefined);
 
 test("#2999 through the gate: a row carrying a future `Not-before:` or `needs:chairman` is not nudged, and the same row without one IS", () => {
@@ -437,7 +427,6 @@ test("#2999 through the gate: a row carrying a future `Not-before:` or `needs:ch
   assert.equal(nudgesOf(gateTick(claimRow("Not-before: 2099-01-01"))).length, 0);
   assert.equal(nudgesOf(gateTick(claimRow("", ["needs:chairman"]))).length, 0);
   assert.equal(nudgesOf(gateTick(claimRow("", ["answer:product-manager"]))).length, 0, "an answer owed by ANOTHER session is a wait");
-  // #4637: this holder holds nothing (`noGit` reads a clean, absent tree), so the same three waits RELEASE it instead of leaving it holding a slot
   for (const wait of [claimRow("Not-before: 2099-01-01"), claimRow("", ["needs:chairman"]), claimRow("", ["answer:product-manager"])]) {
     assert.deepEqual(gateTick(wait).map((o) => o.release?.why), ["wait"]);
   }
@@ -450,7 +439,6 @@ test("#2999 through the gate (agent-org#805): an open PR is never nudged for its
   const newer = { name: "gate", status: "IN_PROGRESS", startedAt: "2026-10-02T10:20:00Z", completedAt: "0001-01-01T00:00:00Z" };
   const pr = (statusCheckRollup: object[]) => ({ number: 2968, headRefName: BRANCH, reviewDecision: "REVIEW_REQUIRED", labels: [], statusCheckRollup });
   const waitingCi = { state: "waiting-ci" as const, pr: { number: 2968 } };
-  // #460: a pending check is a wait only for a holder that DECLARED `waiting-ci` (the declaration is what is read; the check is what must still be true)
   assert.equal(declaredTick(claimRow(""), waitingCi, { prs: [pr([stale, done])] }).length, 0, "agent-org#805: an open PR is never nudged, whichever run is the newest");
   assert.equal(declaredTick(claimRow(""), waitingCi, { prs: [pr([done, newer])] }).length, 0, "agent-org#805: the pending run NEWER than the completed one does not make it a nudge either");
   assert.equal(declaredTick(claimRow(""), waitingCi, { prs: [] }).length, 1, "CONTROL: with no open PR the declared wait has lapsed and the holder is nudged");

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `herdr` and claim here is an injected seam; nothing imported spawns the real one
 /**
  * #3546: A SPAWNED ENGINEER'S FIRST PROMPT IS CONFIRMED SUBMITTED, AND A REFUSED WAKE IS NEVER LOGGED DELIVERED.
@@ -54,7 +55,13 @@ function claimer() {
   };
 }
 
-/** A `herdr` that is one pane: it records every call and answers `agent get` from the state the calls leave it in. */
+/**
+ * A `herdr` that is one pane: it records every call and answers `agent get` from the state the calls leave it in.
+ * @param given how the pane behaves, as the live one did
+ * @param given.promptStartsTurn whether the typed prompt starts a turn on its own
+ * @param given.enterStartsTurn whether one Enter submits what is in the box
+ * @param given.ready what the pane reports as `interactive_ready`
+ */
 function pane({ promptStartsTurn, enterStartsTurn = false, ready = true }: Pane) {
   const calls: string[][] = [];
   let status = "idle";
@@ -130,12 +137,13 @@ test("the bounds are the ones the row names: 30 s to be ready, 30 s to start a t
     `the gate waited ${total} ms in all, not unbounded and not short`);
 });
 
-// --- a refusal is never reported as delivery
-
 const STANDING = [{ label: "product-manager", status: "idle" }];
 const TO_PM = { session: "product-manager", causeKey: "product-manager/answer-owed/row-1", prompt: "p" };
 
-/** A seat whose `/clear` is refused with herdr's own error on stderr, as `execFileSync` raises it. */
+/**
+ * A seat whose `/clear` is refused with herdr's own error on stderr, as `execFileSync` raises it.
+ * @param code the error code herdr answers with, such as `agent_not_found` or `agent_blocked`
+ */
 function refusingClear(code: string) {
   const calls: string[][] = [];
   const run = (args: string[]) => {

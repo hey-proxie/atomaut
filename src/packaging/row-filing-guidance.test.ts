@@ -1,18 +1,5 @@
 /**
- * #871: THE TWO FILING RULES THAT ARE ABOUT A PARSER, PINNED TO THE PARSER.
- *
- * `docs/row-filing.md` now carries two rules whose whole justification is what a machine does with a
- * section a person wrote: a Region's exclusion sentence DECLARES the path it denies, and an Acceptance
- * saying `npm test` names a command the tokenless, corpus-less acceptance job cannot run.
- *
- * THE FIRST RULE IS AN ASSERTION ABOUT CODE, SO IT IS PINNED TO THE CODE. A rule justified by a parser's
- * behaviour and not pinned to it is a claim nobody re-checks; when `declaredRegionFiles` learns to read
- * negation -- which the guidance explicitly argues against, but which somebody may still do -- this test
- * fails and the guidance is corrected in the same commit rather than quietly becoming false.
- *
- * The measured incident: #848's Region said "`.github/workflows/ready-label-audit.yml` is NOT in this
- * region", `declaredRegionFiles` returned that path anyway, and `fileOverlapReason` refused another
- * session's claim on #849 over a file #848 had no intention of touching.
+ * The assertions below name the rule the page states, never an incident number, a branch name or a count: pinning one would leave a guard whose subject can vanish while it stays green.
  */
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
@@ -27,11 +14,14 @@ const GUIDANCE = join(HOME_CHECKOUT, "docs/row-filing.md");
 const guidance = () => readFileSync(GUIDANCE, "utf8");
 
 /**
- * #848's Region as it was actually written, reduced to its shape: a fenced list of paths the change
+ * The Region as it was actually written, reduced to its shape: a fenced list of paths the change
  * touches, then a sentence excluding one. The exclusion names a REAL path so the assertion below is about
  * the grammar rather than about a string the extractor would never have matched.
  */
 const EXCLUDED = ".github/workflows/ready-label-audit.yml";
+/**
+ * The Region must declare its own path too, or the assertion would pass for any text, since an empty Region proves nothing about the grammar.
+ */
 const BODY_WITH_AN_EXCLUSION_IN_ITS_REGION = [
   "## Region",
   "",
@@ -49,8 +39,6 @@ const BODY_WITH_AN_EXCLUSION_IN_ITS_REGION = [
 test("an exclusion sentence inside a Region DECLARES the path it denies", () => {
   const declared = declaredRegionFiles(BODY_WITH_AN_EXCLUSION_IN_ITS_REGION);
 
-  // The mutation guard: the fixture's Region must carry a real declaration too, or this test would pass
-  // for any text at all -- asserting about an empty Region proves nothing about the grammar.
   assert.ok(declared, "the fixture must have a Region section at all, not CANNOT_ASK");
   assert.ok(declared.includes("packages/agent-org/src/ready-label-audit.ts"),
     "the fixture's Region must genuinely declare its own path, or this assertion is vacuous");
@@ -70,7 +58,9 @@ test("moving the exclusion under its own heading is what actually removes the de
     "the Region declares only what the change touches once the exclusion is a section of its own");
 });
 
-/** #1604: these subtests read a11ign's own `docs/row-filing.md` (docs/project-tree-dependency.md, row 1604). The fixture project's copy is a one-line stub, so they skip there and run wherever the tracked `packages/` tree is present. */
+/**
+ * These subtests read a11ign's own `docs/row-filing.md`. The fixture project's copy is a one-line stub, so they skip there and run wherever the tracked `packages/` tree is present.
+ */
 const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
   : "the fixture's docs/row-filing.md is a one-line stub: these assert a11ign's own filing guidance text, which only the a11ign checkout carries";
 
@@ -91,21 +81,7 @@ test("the guidance states both rules, each with the mechanism rather than only t
 });
 
 /**
- * #1163: THE TWO SENTENCES ADDED 2026-09-12, EACH EARNED BY A ROW REFUSED OR CORRECTED THAT DAY.
- *
- * Asserted by their LOAD-BEARING PARTS rather than as frozen strings. A test pinning a whole sentence
- * fails on a comma and teaches the next person to edit the test instead of the prose -- which is the same
- * failure as a guard that reports the file it was pointed at rather than the property it was written for.
- */
-/**
- * WHITESPACE IS COLLAPSED IN EVERY ASSERTION BELOW, and this unit needed the lesson three separate times
- * before it stuck: `guidanceDrift`'s own patterns missed `does not mean\nunimportant`, this test missed
- * `An\nacceptance names the files that must RUN`, and only the third write got it right first time.
- *
- * **A prose assertion against a WRAPPED file is matching a line, not a sentence.** The page wraps at 110
- * characters and the phrases worth pinning are longer than the gap left at the end of a line, so the
- * probability that a load-bearing phrase spans a wrap is high rather than incidental -- and the failure is
- * a silent non-match, which reads exactly like the prose being absent.
+ * The guidance page wraps at 110 characters, so a load-bearing phrase often spans a line break, and a match on the raw text fails silently, reading as an absent phrase.
  */
 const flat = () => guidance().replace(/\s+/g, " ");
 
@@ -158,8 +134,6 @@ testEach("#1163: `out-of-release` is stated as answering ONE question, with impo
 }, { skip: SKIP_FIXTURE });
 
 test("#1163: `out-of-release` keeps the collapsed phrase in the raw file too, so the collapse is not a weakening", { skip: SKIP_FIXTURE }, () => {
-  // WHITESPACE COLLAPSED FIRST, because markdown wraps and every one of these spans a line break somewhere.
-  // The live check learned this by failing on this page: `does not mean\nunimportant` matched nothing.
   assert.ok(/does not mean\s+unimportant/.test(guidance()) === true,
     "sanity: the phrase really is in the raw file too, so the collapse above is convenience and not a "
     + "weakening -- if this ever fails the assertions above are passing on a normalisation artefact");
@@ -175,15 +149,7 @@ test("#1163: the guidance says the milestone description is COMPARED, not merely
 });
 
 /**
- * #2037: WHAT MAKES AN OPEN-CHECK RE-CHECKABLE LATER -- two rules, one defect wearing two costumes: a
- * green read off a PROXY and reported as a statement about BEHAVIOUR. A grep for an implementation shape
- * and a command against a ref that has since moved both return a number that is honest about the wrong
- * thing, and both were paid for twice before the page said so.
- *
- * NOTHING BELOW NAMES AN INCIDENT NUMBER, A BRANCH NAME OR A COUNT. Pinning "#2030" or the branch the
- * stale measurement used would be this row's own defect re-shipped with a guard on it: an assertion whose
- * subject can vanish while the assertion stays green. The RULE is the property under test; the prose is
- * free to carry the incident, and should.
+ * An open-check names a behaviour that flips, because a green read off a proxy (a grep for an implementation shape, or a command against a ref that has since moved) is an honest number about the wrong thing.
  */
 const RULE_A_FLIPS = /an open-check names a behaviour that flips/i;
 const RULE_A_NOT_A_SHAPE = /never a grep for an implementation shape/i;
@@ -226,9 +192,6 @@ test("#2037: a reading against live origin names its ref, and says whether the r
 test("#2037 MUTATION: removing OR inverting either rule must go red", { skip: SKIP_FIXTURE }, () => {
   const text = flat();
 
-  // The inversion direction is the one that matters. A guard that merely checks the words "open-check" or
-  // "origin" appear survives a page that recommends the defect, and each inversion below keeps every
-  // distinctive noun in place while reversing what the sentence says to do.
   const mutations = [
     ["Rule A removed", RULE_A_NOT_A_SHAPE, "and that is all the guidance says"],
     ["Rule A inverted", RULE_A_NOT_A_SHAPE, "or a grep for an implementation shape, whichever is quicker"],

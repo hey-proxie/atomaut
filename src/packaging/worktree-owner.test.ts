@@ -20,8 +20,10 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { HOME_CHECKOUT } from "../project-config.ts";
 import { stampWorktree, worktreeOwner, whoseWorktree, OWNER_FILE } from "../worktree-owner.ts";
 
-// The PROJECT's checkout: the stamp file is ignored by the project's `.gitignore` (the "reads CLEAN" test below depends on it), and the worktrees are
-// the project's.
+/**
+ * The project's checkout, whose worktrees the tests make.
+ * Its `.gitignore` must ignore the stamp file: an unignored stamp would make every stamped worktree read dirty, so none would ever be safe to prune.
+ */
 const REPO = HOME_CHECKOUT;
 const git = (...args: string[]) =>
   execFileSync("git", args, { cwd: REPO, env: sandboxGitEnv(), encoding: "utf8" });
@@ -43,7 +45,10 @@ test("#1128: two worktrees stamped differently, and the answer names the right o
       "the answer must name the OTHER session, not merely say 'not yours' -- the incident's reviewer "
       + "needed to know whom they were about to disturb");
   } finally {
-    [treeA, treeB].forEach((w) => { try { git("worktree", "remove", "--force", w); } catch { /* already gone */ } });
+    [treeA, treeB].forEach((tree) => { try { git("worktree", "remove", "--force", tree); } catch {
+      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+      // already gone
+    } });
     rmSync(base, { recursive: true, force: true });
   }
 });
@@ -60,15 +65,15 @@ test("#1128 MUTATION TARGET: stamped with the WRONG session, the answer changes"
       "the stamp is what is read, not the asker -- if these do not move together the command answers "
       + "the same whatever the file says");
   } finally {
-    try { git("worktree", "remove", "--force", worktree); } catch { /* already gone */ }
+    try { git("worktree", "remove", "--force", worktree); } catch {
+      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+      // already gone
+    }
     rmSync(base, { recursive: true, force: true });
   }
 });
 
 test("#1128: UNSTAMPED is its own answer, and it is not 'free'", () => {
-  // The third state, and the one every tree made before this shipped will give. A caller reading it as
-  // unowned has made the substitution this row is about -- `whose tree is this` answered with
-  // `is anyone using it`, which is the ACTIVE column's lesson one door along.
   assert.equal(worktreeOwner("/no/such/worktree"), null);
   const said = whoseWorktree("/no/such/worktree", "worker-capture");
   assert.match(said, /UNSTAMPED/);
@@ -85,7 +90,12 @@ test("#1128: an empty stamp file is UNSTAMPED, not an owner named the empty stri
   } finally { rmSync(base, { recursive: true, force: true }); }
 });
 
-/** The CLI, run the way a session runs it -- argv and env, never the exported functions. */
+/**
+ * The CLI, run the way a session runs it -- argv and env, never the exported functions.
+ *
+ * @param args the command-line arguments, as a session would type them
+ * @param env the environment variables the process is given, on top of the test's own
+ */
 function cli(args: string[], env: Record<string, string | undefined>) {
   const result = spawnSync(process.execPath, [fileURLToPath(new URL("../worktree-owner.ts", import.meta.url)), ...args],
     { encoding: "utf8", env: { ...process.env, ...sandboxGitEnv(), ...env } });
@@ -94,9 +104,6 @@ function cli(args: string[], env: Record<string, string | undefined>) {
 
 test("#1128 THE CALLER: `--stamp` writes the stamp, and the read then names the session that wrote it",
   () => {
-    // worker-judge's finding on #1244: the writer was exported and unreached, so every tree answered
-    // UNSTAMPED forever and the feature was indistinguishable from its own absence. This drives the
-    // round trip through the COMMAND, because "a caller exists" is the claim under review.
     const base = mkdtempSync(join(tmpdir(), "owner-cli-"));
     const worktree = join(base, "tree");
     try {
@@ -110,15 +117,15 @@ test("#1128 THE CALLER: `--stamp` writes the stamp, and the read then names the 
         "the reader must see what the writer wrote, through the filesystem rather than through a shared "
         + "variable -- two processes are the whole point");
     } finally {
-      try { git("worktree", "remove", "--force", worktree); } catch { /* already gone */ }
+      try { git("worktree", "remove", "--force", worktree); } catch {
+        // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+        // already gone
+      }
       rmSync(base, { recursive: true, force: true });
     }
   });
 
 test("#1128: `--stamp` with no A11Y_SESSION REFUSES and writes nothing", () => {
-  // A stamp naming nobody is worse than no stamp: it turns the honest UNSTAMPED answer into a confident
-  // wrong one, and the next reader cannot tell them apart. The refusal is the interesting half of the
-  // writer, so it is driven rather than read.
   const base = mkdtempSync(join(tmpdir(), "owner-nosession-"));
   try {
     const refused = cli(["--stamp", base], { A11Y_SESSION: undefined });
@@ -130,14 +137,11 @@ test("#1128: `--stamp` with no A11Y_SESSION REFUSES and writes nothing", () => {
   } finally { rmSync(base, { recursive: true, force: true }); }
 });
 
-// The entry this test drives is the project's own `.gitignore`. A project with none (the fixture commits a bare tree) has no ignore rule for the
-// stamp to be checked against, so the test is skipped by name there; wherever the project has a `.gitignore`, it runs.
+/**
+ * The clean-check test drives the project's own `.gitignore`. A project with none has no ignore rule to check, so that test is skipped by name there.
+ */
 const PROJECT_HAS_GITIGNORE = existsSync(join(REPO, ".gitignore"));
 (PROJECT_HAS_GITIGNORE ? test : test.skip)("#1128: a stamped worktree still reads CLEAN to `git status --porcelain`", () => {
-  // NOT COSMETIC. `prune-worktrees.ts`'s `isWorkingTreeClean` is exactly `git status --porcelain`, which
-  // counts untracked files -- so an unignored stamp would make every stamped tree read dirty and no tree
-  // would ever be reported safe to delete again. The remedy is the `.gitignore` entry, and this drives it
-  // rather than trusting that the entry is spelled right.
   const base = mkdtempSync(join(tmpdir(), "owner-clean-"));
   const worktree = join(base, "tree");
   try {
@@ -151,7 +155,10 @@ const PROJECT_HAS_GITIGNORE = existsSync(join(REPO, ".gitignore"));
       "the stamp must be invisible to the clean check -- if this fails, `.a11y-owner` is missing from "
       + ".gitignore and every worktree prune now reports work that does not exist");
   } finally {
-    try { git("worktree", "remove", "--force", worktree); } catch { /* already gone */ }
+    try { git("worktree", "remove", "--force", worktree); } catch {
+      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+      // already gone
+    }
     rmSync(base, { recursive: true, force: true });
   }
 });

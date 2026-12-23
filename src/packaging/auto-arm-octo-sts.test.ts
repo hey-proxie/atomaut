@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads two files of this repository and matches the policy's patterns against claim values measured on a11ign/a11ign#4191.
 /**
  * a11ign/a11ign#4199: `auto-arm.yml` ARMS WITH AN OCTO STS TOKEN, AND THE POLICY BEHIND IT HOLDS ONLY WHAT ARMING NEEDS.
@@ -8,6 +9,8 @@
  *     claim (v0.11.2 README), which `fullMatch` reproduces.
  *   - the WORKFLOW: the job mints before it uses, holds `id-token: write` and no other write, reads no stored token, falls back to nothing, and
  *     carries no `token-reach` probe of the token it no longer reads.
+ * `relay` holds GITHUB_TOKEN on purpose: it mints nothing and only dispatches.
+ * The policy admits no pull_request_target claim: GitHub refuses to start that trigger on a public repository, and no job here runs on it.
  */
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
@@ -18,11 +21,19 @@ import { fileURLToPath } from "node:url";
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const read = (path: string) => readFileSync(`${ROOT}${path}`, "utf8");
 const withoutComments = (text: string) => text.split("\n").filter((line) => !/^\s*#/.test(line)).join("\n");
-/** One job's block of a comment-stripped workflow, from its two-space key to the next job's. */
+/**
+ * One job's block of a comment-stripped workflow, from its two-space key to the next job's.
+ * @param code the workflow text with its comment lines removed
+ * @param name the job's key, as the workflow spells it
+ */
 const jobBlock = (code: string, name: string) => new RegExp(`^ {2}${name}:\\n[\\s\\S]*?(?=^ {2}[a-z-]+:\\n|(?![\\s\\S]))`, "m").exec(code)?.[0] ?? "";
 
 const fullMatch = (pattern: string, value: string) => new RegExp(`^(?:${pattern})$`).test(value);
-/** The value of a top-level or nested `key: value` line of the policy; the policy is flat enough that a parser would add nothing. */
+/**
+ * The value of a top-level or nested `key: value` line of the policy; the policy is flat enough that a parser would add nothing.
+ * @param text the policy file's text
+ * @param key the field's name, as the policy spells it
+ */
 const field = (text: string, key: string) => new RegExp(`^\\s*${key}:\\s*(.+?)\\s*$`, "m").exec(withoutComments(text))?.[1];
 
 const REPOSITORY_SUB = "repo:hey-proxie@365637711/atomaut@1388747923";
@@ -35,7 +46,14 @@ const POLICY = {
   event_name: field(policyText, "event_name")!,
 };
 
-/** Whether a policy would mint for a token with these claims. */
+/**
+ * Whether a policy would mint for a token with these claims.
+ * @param policy the three patterns the policy accepts
+ * @param claims the token's claims, as Octo STS reads them
+ * @param claims.sub the token's subject claim
+ * @param claims.job_workflow_ref the workflow ref the job ran from
+ * @param claims.event_name the event that started the run
+ */
 function mints(policy: typeof POLICY, claims: { sub: string; job_workflow_ref: string; event_name: string }): boolean {
   return fullMatch(policy.subject_pattern, claims.sub)
     && fullMatch(policy.job_workflow_ref, claims.job_workflow_ref)
@@ -50,7 +68,6 @@ test("a11ign/a11ign#4199: the policy grants pull-request write, contents write a
 test("a11ign/a11ign#4199: the policy mints for the runs of main's copy of this workflow and refuses the ones that are not its own", () => {
   const sub = (tail: string) => `${REPOSITORY_SUB}:${tail}`;
   const accepted = [
-    // a11ign/a11ign#4969: `relay` dispatches `main`'s copy, and `arm-approved` mints as that run.
     ["workflow_dispatch on main", { sub: sub("ref:refs/heads/main"), job_workflow_ref: `${WORKFLOW}@refs/heads/main`, event_name: "workflow_dispatch" }],
   ] as const;
   for (const [label, claims] of accepted) assert.ok(mints(POLICY, claims), `${label} must mint`);
@@ -58,13 +75,11 @@ test("a11ign/a11ign#4199: the policy mints for the runs of main's copy of this w
   const refused = [
     ["another workflow in this repository", { sub: sub("ref:refs/heads/main"), job_workflow_ref: "hey-proxie/atomaut/.github/workflows/ci.yml@refs/heads/main", event_name: "pull_request_target" }],
     ["a push on main, which this workflow does not run on", { sub: sub("ref:refs/heads/main"), job_workflow_ref: `${WORKFLOW}@refs/heads/main`, event_name: "push" }],
-    // THE GAP a11ign/a11ign#4287's REVIEW CLOSED: a branch's own copy of the file must not mint, whatever its sub says.
     ["pull_request, the branch's copy of the file", { sub: sub("pull_request"), job_workflow_ref: `${WORKFLOW}@refs/pull/12/merge`, event_name: "pull_request" }],
     ["a dispatch on another branch", { sub: sub("ref:refs/heads/agent/x"), job_workflow_ref: `${WORKFLOW}@refs/heads/agent/x`, event_name: "workflow_dispatch" }],
     ["pull_request_review, the branch's copy of the file (why `relay` mints nothing)", { sub: sub("pull_request"), job_workflow_ref: `${WORKFLOW}@refs/pull/12/merge`, event_name: "pull_request_review" }],
     ["a pull_request event, even carrying main's workflow ref (the event is pinned too)", { sub: sub("pull_request"), job_workflow_ref: `${WORKFLOW}@refs/heads/main`, event_name: "pull_request" }],
     ["pull_request_target claims carrying a branch's workflow ref", { sub: sub("pull_request"), job_workflow_ref: `${WORKFLOW}@refs/pull/12/merge`, event_name: "pull_request_target" }],
-    // GitHub refuses to start `pull_request_target` on a public repository by default (2026-12-04), and the chairman left that on: no job here runs on it, so the policy admits it no more.
     ["pull_request_target, even as main's copy", { sub: sub("pull_request"), job_workflow_ref: `${WORKFLOW}@refs/heads/main`, event_name: "pull_request_target" }],
     ["another repository's id", { sub: "repo:hey-proxie@365637711/other@1:ref:refs/heads/main", job_workflow_ref: `${WORKFLOW}@refs/heads/main`, event_name: "pull_request_target" }],
     ["the name-form subject, which never matches (a11ign/a11ign#4191)", { sub: "repo:hey-proxie/atomaut:ref:refs/heads/main", job_workflow_ref: `${WORKFLOW}@refs/heads/main`, event_name: "pull_request_target" }],
@@ -104,7 +119,6 @@ testEach("a11ign/a11ign#4199: only arm-approved mints, for this identity; a pull
 });
 
 test("a11ign/a11ign#4199: the minting jobs hold the OIDC request and no write, and nothing reads a stored token or falls back to github.token", () => {
-  // `relay` (a11ign/a11ign#4969) is the one job that holds `GITHUB_TOKEN`, deliberately: it mints nothing and only dispatches; its own test is below.
   const whole = withoutComments(read(".github/workflows/auto-arm.yml"));
   const code = whole.replace(jobBlock(whole, "relay"), "");
   assert.notEqual(code, whole, "relay is present and was set aside, so this test is not reading a file without it");

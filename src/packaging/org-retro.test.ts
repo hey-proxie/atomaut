@@ -1,14 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `org-retro.ts` calls `gh`, `journalctl` and reads transcripts only inside `readAll`, which every test here replaces with a fixture seam, except the idle-claimed-hours reads, which run on the fake code host's rows and pull requests (A11-160, step 8); nothing imported reaches the real one
 /**
- * `packages/agent-org/src/org-retro.ts` and its wiring in `work-gate.ts`, #2938: THE DAILY RETROSPECTIVE. Once per UTC date the gate hands `ceo`
- * the last 24 hours' numbers, already computed, and `ceo` is ordered to find the CLASS behind each number that worsened.
+ * `packages/agent-org/src/org-retro.ts` and its wiring in `work-gate.ts`: the daily retrospective. Once per UTC date the gate hands `ceo` the last 24 hours' numbers, already computed, and `ceo` is ordered to find the class behind each number that worsened.
  *
- * EVERY NUMBER BELOW IS CHECKED BY HAND AGAINST A FIXTURE WINDOW, written out as a literal. A test built from the module's own constants moves
- * with them: `TICK_MINUTES` is 2 here as a literal so that dropping the idle-minute term, or changing the tick, goes red.
- *
- * THE POSITIVE CONTROL IS THE 2026-10-01 WINDOW: zero merges, and #2824 offered and refused for 211 ticks (`UNDELIVERED engineers/ready-row-unclaimed/2824`,
- * counted from `a11ign-work-tick.service`'s journal in #2845). It must report a stall AND a non-zero idle-minute figure; every "not offered / not counted"
- * below is only worth anything because that window IS read as a stall through the same entry.
+ * Every expected number is a literal, not taken from the module's constants, so that changing a constant turns the test red.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -37,7 +32,7 @@ afterEach(() => forgetActivation());
 
 const HOUR_MS = 3_600_000;
 const NOW = Date.parse("2026-10-02T00:00:00Z");
-const SINCE = NOW - 24 * HOUR_MS; // 2026-10-01T00:00:00Z
+const SINCE = NOW - 24 * HOUR_MS;
 const WINDOW = { since: SINCE, until: NOW };
 const at = (iso: string) => Date.parse(iso);
 
@@ -46,8 +41,6 @@ const HUMAN_CHANGE = { key: "pr:2883", number: 2883, title: "a hand fix", at: "2
 const HAND_FIXES_ONE = readHandFixLedger({ read: () => [HUMAN_CHANGE], now: new Date(NOW) });
 const HAND_FIXES_REFUSED = readHandFixLedger({ read: () => { throw new Error("gh: HTTP 403"); }, now: new Date(NOW) });
 
-// --- the journal fixture: `journalctl -o short-iso`, one tick = systemd's start line + the node lines
-
 const row = (when: string, unit: string, message: string) => `${when} agents ${unit}[1]: ${message}`;
 const tick = (when: string, lines: string[]) =>
   [row(when, "systemd", "Starting a11ign-work-tick.service - a11ign: ask work-gate whether there is work..."), ...lines.map((line) => row(when, "node", line))].join("\n");
@@ -55,7 +48,7 @@ const IDLE_OFFER = (rowNo: number) => `UNDELIVERED engineers/ready-row-unclaimed
 
 /** Hand-checked: five ticks in the window, one before it. Ticks 2, 3 and 5 carry an idle offer (tick 3 carries TWO, which still count once). */
 const JOURNAL = [
-  tick("2026-09-30T23:58:00+00:00", [IDLE_OFFER(2824)]), // BEFORE the window: never counted
+  tick("2026-09-30T23:58:00+00:00", [IDLE_OFFER(2824)]),
   tick("2026-10-01T10:00:00+00:00", ["WOKE worker-1 <- engineers/ready-row-unclaimed/1 (STARTED sonnet/high)"]),
   tick("2026-10-01T10:02:00+00:00", [IDLE_OFFER(2824), "RELEASED #1 (worker-1, merged): worktree KEPT at /home/agent/repos/wt-1"]),
   tick("2026-10-01T10:04:00+00:00", [IDLE_OFFER(2824), IDLE_OFFER(2940), "RELEASED #2 (worker-2, gone): worktree KEPT at /x", "UNDELIVERED engineers/pr-checks-failing/9: nowhere"]),
@@ -63,7 +56,7 @@ const JOURNAL = [
   tick("2026-10-01T10:08:00+00:00", [IDLE_OFFER(2824), "RELEASED #3 (worker-3, blocked): nothing kept", "RELEASED #4 (worker-4, gone): worktree KEPT at /y"]),
 ].join("\n");
 
-/** #1650: these subtests read a11ign's own ci.yml or ceo.md (docs/project-tree-dependency.md, row 1650). The fixture's ci.yml has no `deliberateRefusals` job, and its ceo.md has no "The daily retrospective" section, so the section and the bounds are absent there. */
+/** These subtests read a11ign's own ci.yml and ceo.md. The fixture's ci.yml has no `deliberateRefusals` job and its ceo.md has no "The daily retrospective" section, so the section and the bounds are absent there. */
 const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
   : "the fixture's ci.yml has no deliberateRefusals job and its ceo.md has no \"The daily retrospective\" section: these subtests read a11ign's own text, which only the a11ign checkout carries";
 
@@ -79,14 +72,12 @@ test("claim-stall voidings: only the reasons that are a claim that stopped movin
   assert.deepEqual(releases, { voided: 2, byReason: { gone: 2 }, otherReleases: { blocked: 1 } }, "#1 merged is a row finishing, and blocked is a declared wait: neither is a voiding");
 });
 
-// --- the ledger fixture: the SHAPE the live wake ledger has, `<epochMs>\t<causeKey>[\t<recipient>]`, markers carrying their key second
-
 const ledgerLine = (iso: string, ...fields: string[]) => `${[at(iso), ...fields].join("\t")}\n`;
 const LEDGER = [
-  ledgerLine("2026-09-30T20:00:00Z", "ceo/org-stalled/40"), // outside the window
+  ledgerLine("2026-09-30T20:00:00Z", "ceo/org-stalled/40"),
   ledgerLine("2026-10-01T09:00:00Z", "ceo/org-stalled/12"),
   ledgerLine("2026-10-01T15:00:00Z", "ceo/org-stalled/9", "ceo"),
-  ledgerLine("2026-10-01T15:30:00Z", "RESET", "ceo/org-stalled/9"), // a marker is not a delivery
+  ledgerLine("2026-10-01T15:30:00Z", "RESET", "ceo/org-stalled/9"),
   ledgerLine("2026-10-01T11:00:00Z", "worker-5/claim-stalled/5", "worker-5"),
   ledgerLine("2026-10-01T12:00:00Z", "ceo/org-health/merge-gap:2026-10-01T10"),
   ledgerLine("2026-10-01T14:00:00Z", "ceo/org-health/merge-gap:2026-10-01T10"),
@@ -101,13 +92,11 @@ test("stalls and org-health offers are read from the ledger's DELIVERIES inside 
   assert.deepEqual(stats.healthBySignal, { "merge-gap": 2, "red-age": 1 });
 });
 
-// --- merged PRs, red PRs, tokens
-
 const MERGED = [
-  { number: 1, createdAt: "2026-10-01T10:00:00Z", mergedAt: "2026-10-01T10:30:00Z" }, // 30 min
-  { number: 2, createdAt: "2026-10-01T11:00:00Z", mergedAt: "2026-10-01T12:00:00Z" }, // 60 min
-  { number: 3, createdAt: "2026-10-01T12:00:00Z", mergedAt: "2026-10-01T12:10:00Z" }, // 10 min
-  { number: 4, createdAt: "2026-09-30T22:00:00Z", mergedAt: "2026-09-30T23:00:00Z" }, // outside the window
+  { number: 1, createdAt: "2026-10-01T10:00:00Z", mergedAt: "2026-10-01T10:30:00Z" },
+  { number: 2, createdAt: "2026-10-01T11:00:00Z", mergedAt: "2026-10-01T12:00:00Z" },
+  { number: 3, createdAt: "2026-10-01T12:00:00Z", mergedAt: "2026-10-01T12:10:00Z" },
+  { number: 4, createdAt: "2026-09-30T22:00:00Z", mergedAt: "2026-09-30T23:00:00Z" },
 ];
 
 test("PRs merged and the median open-to-merge: 3 in the window, median of 10, 30 and 60 minutes is 30", () => {
@@ -118,10 +107,10 @@ test("PRs merged and the median open-to-merge: 3 in the window, median of 10, 30
 
 const check = (name: string, conclusion: string, completedAt: string) => ({ name, conclusion, completedAt });
 const OPEN_PRS = [
-  { number: 10, statusCheckRollup: [check("ci", "FAILURE", "2026-10-01T22:00:00Z"), check("lint", "FAILURE", "2026-10-01T23:00:00Z")] }, // red since 22:00: 120 min
-  { number: 11, statusCheckRollup: [check("ci", "FAILURE", "2026-10-01T21:00:00Z"), check("ci", "SUCCESS", "2026-10-01T21:30:00Z")] }, // re-run passed: not red
-  { number: 12, statusCheckRollup: [check("ci", "FAILURE", "2026-10-01T23:30:00Z")] }, // 30 min
-  { number: 13, statusCheckRollup: [{ name: "ci", conclusion: "", completedAt: "" }] }, // still running
+  { number: 10, statusCheckRollup: [check("ci", "FAILURE", "2026-10-01T22:00:00Z"), check("lint", "FAILURE", "2026-10-01T23:00:00Z")] },
+  { number: 11, statusCheckRollup: [check("ci", "FAILURE", "2026-10-01T21:00:00Z"), check("ci", "SUCCESS", "2026-10-01T21:30:00Z")] },
+  { number: 12, statusCheckRollup: [check("ci", "FAILURE", "2026-10-01T23:30:00Z")] },
+  { number: 13, statusCheckRollup: [{ name: "ci", conclusion: "", completedAt: "" }] },
 ];
 
 test("red-PR age: from the earliest failing check of its NEWEST run per name; median, max and which PR", () => {
@@ -129,8 +118,6 @@ test("red-PR age: from the earliest failing check of its NEWEST run per name; me
   assert.deepEqual(red, { count: 2, medianMinutes: 75, oldest: { number: 10, minutes: 120 }, held: [] }, "(120 + 30) / 2 = 75; #11's re-run passed and #13 is running");
   assert.deepEqual(redPrStats([], NOW), { count: 0, medianMinutes: null, oldest: null, held: [] });
 });
-
-// --- #2954: a PR red ON PURPOSE is not a broken one, and the hand-fix line is a reading, not a file
 
 const labelled = (labels: string[], checks: ReturnType<typeof check>[]) => ({ number: 2883, labels: labels.map((name) => ({ name })), statusCheckRollup: checks });
 const HOLD = "hold:product-manager";
@@ -182,14 +169,15 @@ test("the hand-fix line is the ledger's own: one human-authored change prints 1,
   assert.doesNotMatch(refused, /HAND FIXES[^\n]*: 0\b/);
 });
 
-// --- THE CLASS: every file the report reads from the state directory is a file somebody writes
-
 const ATOMAUT_SRC = new URL("../", import.meta.url);
 /** The scan's own subject: it reads files and is not the writer it looks for. Excluded in CODE, here, and not by an entry in a list it also matches. */
 const SELF = "org-retro.ts";
 const WRITE_CALL = /\b(writeFileSync|appendFileSync|renameSync)\(/;
 
-/** Every `${stateDir}/<name>` (or `${dir}/<name>`) a source reads. */
+/**
+ * Every `${stateDir}/<name>` (or `${dir}/<name>`) a source reads. It cannot see a file joined from a variable, such as `join(stateDir, READINGS_FILE)`: the round trip in a test is what proves that one is written.
+ * @param source the text of one source file
+ */
 function stateFilesRead(source: string): string[] {
   return [...new Set([...blankComments(source).matchAll(/\$\{\w+\}\/([a-z][\w.-]*)/g)].map((m) => m[1]))];
 }
@@ -200,7 +188,11 @@ function sourceFiles(dir: URL): { name: string; text: string }[] {
     .map((e) => ({ name: e.name, text: readFileSync(join(e.parentPath, e.name), "utf8") }));
 }
 
-/** The names with no writer: no other source file names the file in code AND calls a write function. Comments are blanked, so a name that survives only in a header is no writer. */
+/**
+ * The names with no writer: no other source file names the file in code AND calls a write function. Comments are blanked, so a name that survives only in a header is no writer.
+ * @param names the file names read from the state directory
+ * @param writers the other source files, with their text
+ */
 function readButNeverWritten(names: string[], writers: { text: string }[]): string[] {
   return names.filter((name) => !writers.some((w) => blankComments(w.text).includes(name) && WRITE_CALL.test(blankComments(w.text))));
 }
@@ -226,9 +218,9 @@ test("the scan notices the fault it exists for, and stops complaining when it is
 });
 
 const TURNS = [
-  { at: at("2026-10-01T10:00:00Z"), fresh: 100, cacheRead: 900, cacheWrite: 0, output: 50, thinking: 0 }, // 1,050
-  { at: at("2026-10-01T11:00:00Z"), fresh: 10, cacheRead: 0, cacheWrite: 20, output: 5, thinking: 15 }, // 50
-  { at: at("2026-09-30T11:00:00Z"), fresh: 1_000_000, cacheRead: 0, cacheWrite: 0, output: 0, thinking: 0 }, // outside
+  { at: at("2026-10-01T10:00:00Z"), fresh: 100, cacheRead: 900, cacheWrite: 0, output: 50, thinking: 0 },
+  { at: at("2026-10-01T11:00:00Z"), fresh: 10, cacheRead: 0, cacheWrite: 20, output: 5, thinking: 15 },
+  { at: at("2026-09-30T11:00:00Z"), fresh: 1_000_000, cacheRead: 0, cacheWrite: 0, output: 0, thinking: 0 },
 ];
 
 test("tokens: every token the model handled in the window, cache reads included, per merged PR", () => {
@@ -236,8 +228,6 @@ test("tokens: every token the model handled in the window, cache reads included,
   const report = buildReport({ merged: MERGED, openPrs: OPEN_PRS, journal: JOURNAL, ledger: LEDGER, turns: TURNS, handFixes: HAND_FIXES_ONE }, NOW);
   assert.match(renderReport(report), /Tokens per merged PR: 367 \(1,100 tokens over 2 turns/, "1,100 / 3 merged = 366.67");
 });
-
-// --- the whole report from the fixture window
 
 test("the report computes each number from the fixture window with its hand-checked answer", () => {
   const text = renderReport(buildReport({ merged: MERGED, openPrs: OPEN_PRS, journal: JOURNAL, ledger: LEDGER, turns: TURNS, handFixes: HAND_FIXES_ONE }, NOW));
@@ -267,8 +257,6 @@ test("zero merges with a PR list that READ fine, and zero tokens-per-PR, never d
   assert.match(text, /Red PRs now: 0/, "a list that read and holds no red PR is a real zero");
 });
 
-// --- THE POSITIVE CONTROL: the 2026-10-01 window
-
 test("POSITIVE CONTROL: the 2026-10-01 window (zero merges, #2824 refused for 211 ticks) reports a stall and a non-zero idle-minute figure", () => {
   const TICKS = 211;
   const ticks = Array.from({ length: TICKS }, (_, i) =>
@@ -279,8 +267,6 @@ test("POSITIVE CONTROL: the 2026-10-01 window (zero merges, #2824 refused for 21
   assert.match(text, /STALL: no PR merged in the window; a claimable row waited 422 idle minutes through it/, "211 ticks x 2 minutes");
   assert.match(text, /Idle minutes while a claimable row existed: 422 \(211 of 211 ticks/);
 });
-
-// --- the offer: once per UTC date
 
 const OFFER_NOW = at("2026-10-02T01:00:00Z");
 const LATER_SAME_DATE = at("2026-10-02T17:30:00Z");
@@ -331,8 +317,6 @@ test("a report that throws offers nothing and says so on stderr, rather than sto
   assert.match(said.join(""), /org-retro: could not build today's retrospective \(boom\) -- no org-retrospective order this tick\./);
 });
 
-// --- the prompt, the role text, the classification
-
 test("the prompt carries the numbers, the class-fix instruction and the #928 destination", () => {
   const order = retrospectiveOrder("2026-10-02", "THE NUMBERS");
   assert.match(order.prompt, /THE NUMBERS/);
@@ -350,7 +334,11 @@ test("the prompt names the paused line after the class-fix instruction: a paused
   assert.match(PAUSED_NUMBER_INSTRUCTION, /^A number marked `paused` is not a class to file a row for/);
 });
 
-/** A section of a markdown file: its heading line to the next `## ` heading. Null when absent -- the positive control below is what makes that visible. */
+/**
+ * A section of a markdown file: its heading line to the next `## ` heading, or null when absent. The extraction must not be satisfiable by a copy elsewhere: another section holding the phrase must not make this one pass.
+ * @param markdown the whole text of a markdown file
+ * @param heading the text after `## ` on the section's heading line
+ */
 function section(markdown: string, heading: string): string | null {
   const lines = markdown.split("\n");
   const start = lines.findIndex((line) => line.startsWith(`## ${heading}`));
@@ -368,7 +356,6 @@ test("ceo.md names the duty IN ITS OWN SECTION, not merely somewhere in the file
   assert.match(own!, /#928/);
   assert.match(own!, /nothing tripped/);
   assert.match(own!, /org-retro\.(mjs|ts)/);
-  // The extraction must NOT be satisfiable by a copy elsewhere: another section holding the phrase must not make this one pass.
   const elsewhere = CEO_ROLE.replace(own!, "");
   assert.equal(section(elsewhere, "The daily retrospective"), null, "removing the section removes the heading it is found by");
   assert.equal(section("## Other\nfind the CLASS and file a `ready` row for the class fix\n", "The daily retrospective"), null);
@@ -391,14 +378,18 @@ test("`org-retrospective` is a declared JUDGMENT cause with a profile, and not a
   assert.equal(PROFILES[RETRO_CAUSE]?.kind, "claude");
 });
 
-// --- #2955: THE REPORT HAS A YESTERDAY
-
-/** The hand-checked yesterday: `ceo`'s 2026-10-02 retrospective numbers (#928), every one a literal. */
+/** The hand-checked yesterday: `ceo`'s 2026-10-02 retrospective numbers, every one a literal. */
 const YESTERDAY = { date: "2026-10-01", numbers: { prsMerged: 46, medianOpenToMergeMinutes: 37, idleMinutes: 470, orgStalledWakes: 1, claimStalledWakes: 4, claimStallVoidings: 4,
   orgHealthOffers: 0, redPrs: 1, tokensPerMergedPr: 10_393_972, handFixes: 0 } };
 const readingsText = (...entries: object[]) => entries.map((e) => JSON.stringify(e)).join("\n") + "\n";
 
-/** `n` ticks that each offered a Ready row nobody could take, so idle minutes are `2 * n` (the literal tick length), and `merged` PRs merged inside the window. */
+/**
+ * `idleTicks` ticks that each offered a Ready row nobody could take, so idle minutes are `2 * idleTicks` (the literal tick length), and `merged` PRs merged inside the window.
+ * @param given the counts and the readings the fixture report is built from
+ * @param given.idleTicks how many ticks offered an idle row
+ * @param given.merged how many pull requests merged in the window
+ * @param given.readings the parsed readings file, undefined when no read was made
+ */
 function reportWith({ idleTicks, merged, readings }: { idleTicks: number; merged: number; readings: ReturnType<typeof parseReadings> | undefined }) {
   const journal = Array.from({ length: idleTicks }, (_, i) => tick(`${new Date(SINCE + (i + 1) * 60_000).toISOString().slice(0, 19)}+00:00`, [IDLE_OFFER(2824)])).join("\n");
   const prs = Array.from({ length: merged }, (_, i) => ({ number: i + 1, createdAt: "2026-10-01T10:00:00Z", mergedAt: "2026-10-01T10:30:00Z" }));
@@ -413,7 +404,6 @@ test("POPULATION FROM THE REPORT: every number it carries has a declared directi
   assert.deepEqual(undeclaredDirections(report.numbers), [], "every number the report carries is in the direction table");
   for (const id of ids) assert.match(NUMBERS.find((n) => n.id === id)?.better ?? "", /^(lower|higher)$/, `${id} declares which way is better`);
   assert.deepEqual(NUMBERS.map((n) => n.id).filter((id) => !ids.includes(id)), [], "and no table entry is dead: each one is a number the report carries");
-  // The population is also read back from the PRINTED report, so a number that was computed and never shown cannot pass.
   const printed = renderReport(report).split("\nAgainst ")[1].split("\n").filter((line) => line.startsWith("- "));
   assert.equal(printed.length, ids.length, "one verdict line per number the report carries");
   for (const { label } of NUMBERS) assert.ok(printed.some((line) => line.startsWith(`- ${label}: `)), `${label} is printed with a verdict`);
@@ -487,10 +477,8 @@ test("delivering the offer appends exactly one line per UTC date, and a manual r
   assert.deepEqual(lines().map((line) => JSON.parse(line).date), ["2026-10-02", "2026-10-03"], "the next UTC date writes its own");
   assert.match(retrospectiveTick({ now: NEXT_DATE, stateDir: dir, read: read as never, log: () => undefined, readLedger: () => "", readUntiered: () => null })[0].prompt, /Against the previous reading, 2026-10-02:/,
     "and the order the model reads carries the comparison with the line just written");
-  // The writer and the reader share ONE path: the scan above cannot see `join(stateDir, READINGS_FILE)`, so this round trip is what proves someone writes what is read.
   assert.equal(readReadings(path).entries.length, 2);
   assert.equal(recordReading({ stateDir: dir, date: "2026-10-03", numbers: {} }), "already recorded");
-  // A file the disk would not read is left alone, never appended to blind: here the "file" is a directory, which reads as EISDIR and not as a first day.
   const blocked = tmpDir("org-retro-");
   mkdirSync(join(blocked, READINGS_FILE));
   assert.equal(recordReading({ stateDir: blocked, date: "2026-10-09", numbers: {} }), "not recorded");
@@ -503,7 +491,6 @@ test("a readings file with no line that parses is left as it is, not appended to
   assert.equal(recordReading({ stateDir: dir, date: "2026-10-09", numbers: { prsMerged: 1 } }), "not recorded");
   assert.equal(readFileSync(path, "utf8"), "not json\n", "the corruption is not masked by a valid line beside it");
   assert.equal(readReadings(path).status, "unreadable", "so the next report still says unknown, never a baseline built on the line we wrote");
-  // The other side: one bad line among good ones is still a file that reads, and today's line is appended.
   writeFileSync(path, `not json\n${JSON.stringify({ date: "2026-10-01", numbers: { prsMerged: 5 } })}\n`);
   assert.equal(recordReading({ stateDir: dir, date: "2026-10-09", numbers: { prsMerged: 1 } }), "recorded");
 });
@@ -531,16 +518,12 @@ test("a manual run of the CLI reads the previous line and writes nothing", () =>
   mkdirSync(stateDir, { recursive: true });
   const path = join(stateDir, READINGS_FILE);
   writeFileSync(path, readingsText(YESTERDAY));
-  // PATH is empty so `gh`, `journalctl` and `git` cannot be found: every read is refused, which is `unknown`, and nothing real is reached.
-  // The child finds the project the way this file does: through the host file, which a stripped environment would otherwise lose.
   const out = execFileSync(process.execPath, [new URL("../org-retro.ts", import.meta.url).pathname, "--now=2026-10-02T00:00:00Z"],
     { encoding: "utf8", env: { HOME: home, PATH: "", ATOMAUT_HOST: hostFileWithoutStateDir() } });
   assert.match(out, /Against the previous reading, 2026-10-01:/, "it compared against the line");
   assert.equal(readFileSync(path, "utf8"), readingsText(YESTERDAY), "and wrote nothing");
   assert.deepEqual(readdirSync(stateDir), [READINGS_FILE], "not even another file");
 });
-
-// --- #4957: WORKER-HOURS IDLE ON A CLAIMED ROW, on every declared tracker
 
 /** A project with TWO trackers and one code repository, and the fake code host over it: six of the holders sit on the second tracker, so a read of the home tracker alone reads 60. */
 const TWO_TRACKERS = { tracker: [{ key: "a11ign", repo: "a11ign/a11ign" }, { key: "agent-org", repo: "a11ign/agent-org" }], code: [{ key: "a11ign", repo: "a11ign/a11ign" }] } as never;
@@ -560,8 +543,11 @@ function idleReading({ holders, prs = [], declare = {}, ledger = "" }: { holders
 }
 
 /**
- * The fake code host over the two trackers (A11-160, step 8): each holder is an open row of its tracker carrying the claim label and its `session:` label, with the claim record among its comments (an undated claim has none);
+ * The fake code host over the two trackers: each holder is an open row of its tracker carrying the claim label and its `session:` label, with the claim record among its comments (an undated claim has none);
  * the project's code repository (the first tracker's) holds the open pull requests, each labelled with its holder's session, and no merged one.
+ * @param given the claimed rows and the open pull requests to fake
+ * @param given.holders the claimed rows, each with its tracker index, row number, session and claim time
+ * @param given.prs the open pull requests, each with its holder's session
  */
 function codeHostOf({ holders, prs }: { holders: { tracker: number; row: number; session: string; claimedAt: number }[]; prs: { session: string }[] }) {
   const host = withRepositoryReads(createFakeCodeHost());

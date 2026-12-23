@@ -15,6 +15,7 @@
  *
  * POSITIVE CONTROL: the a11ign cause list is asserted to contain `fleet-batch-due`, so a declaration that
  * lost it (moved to the plugin but never wired back in) cannot equal the recorded lists.
+ * A brief is a file in the declared roles directory, and the gate copies the checkout's `docs/` into the tool's directory, so `docs/messaging.md` is there but is not a brief.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -30,11 +31,10 @@ import { parseRolesDir, homeRolesDir, roleBriefPath } from "../project-roles.ts"
 import { trackedTopLevelDirs } from "../region-paths.ts";
 import { testEach } from "../lib/test-each.ts";
 
-// A mutation reaches into a shape the fixture's own type would otherwise pretend is optional, the same
-// tradeoff `project-config.test.ts` accepts for the identical reason.
+/**
+ * A mutation reaches into a shape the fixture's own type would otherwise pretend is optional, the same tradeoff `project-config.test.ts` accepts for the identical reason.
+ */
 type Loose = any;
-
-// --- 1a. `declareCause`: ONE declaration, and it refuses rather than defaulting
 
 /** #1650: these subtests compare the cause lists with a11ign's project-declared causes (docs/project-tree-dependency.md, row 1650). The fixture declares no cause module, so the list is the tool's own and lacks those causes (`fleet-batch-due` among them); the fixture test above pins the tool's 30. */
 const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
@@ -54,14 +54,12 @@ function roleBriefInMissingDir(): unknown {
   try {
     mkdirSync(join(root, ".agent-org"), { recursive: true });
     writeFileSync(join(root, ".agent-org/project.json"), JSON.stringify({ roles: { dir: ".agent-org/roles" } }));
-    // No `.agent-org/roles/` directory is created: the declaration names a directory that is not there.
     return roleBriefPath("engineer.md", root);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 }
 
-/** Each attempt must be REFUSED: by the named class, naming the named field and value, with a message that matches. */
 testEach("a refusal is REFUSED naming what it refuses", [
   {
     name: "a cause declared with a missing or unknown GROUP is REFUSED naming it",
@@ -101,8 +99,6 @@ test("a cause declared with a missing PROFILE is REFUSED naming it", () => {
   }
 });
 
-// --- 1b. the four lists, COMPUTED from a list of declarations, pure and injectable
-
 const FIXTURE = [
   declareCause("a", GROUPS.ACTION, { kind: "claude", model: "sonnet", effort: "high", why: "w" }),
   declareCause("b", GROUPS.ACTION_START, { kind: "claude", model: "sonnet", effort: "high", why: "w" }),
@@ -127,8 +123,6 @@ test("declaredCauses combines lists and REFUSES a cause declared twice", () => {
   });
 });
 
-// --- 2. the classification: 30 tool / 1 project, asserted by value, not merely by count
-
 test("the tool's own causes name NO project cause: `fleet-batch-due` is not among them", () => {
   const tool = causesOf(TOOL_CAUSE_DECLARATIONS);
   assert.equal(tool.length, 47,
@@ -144,8 +138,6 @@ test("a fixture project with NO project cause yields the tool's 30 causes intact
   assert.deepEqual(causesOf(combined), causesOf(TOOL_CAUSE_DECLARATIONS));
   assert.ok(!causesOf(combined).includes("fleet-batch-due"), "no fleet, no fleet cause");
 });
-
-// --- 1c. the four EXPORTED lists equal today's, by value, one assertion per list
 
 const EXPECTED_CAUSES = ["answer-given", "answer-label-unexplained", "answer-owed", "awaiting-evidence-stale", "backlog-aged-unpromoted",
   "blocked-unexaminable", "blocker-cleared", "chairman-answered", "chairman-blocked", "claim-stalled", "claimed-row-amended",
@@ -186,15 +178,12 @@ test("PROFILES (re-exported by worker-profile.ts) has one entry per cause, each 
   }
 });
 
-// POSITIVE CONTROL: a declaration that lost `fleet-batch-due` cannot equal the recorded lists above.
 test("POSITIVE CONTROL: the a11ign cause list is asserted to contain `fleet-batch-due`", { skip: SKIP_FIXTURE }, () => {
   assert.ok(CAUSES.includes("fleet-batch-due"));
   assert.ok(JUDGMENT_CAUSES.includes("fleet-batch-due"));
   assert.ok(START_CAUSES.includes("fleet-batch-due"));
   assert.ok("fleet-batch-due" in PROFILES);
 });
-
-// --- 1d. the plugin module's own shape, PURE
 
 test("parseProjectCauseModule reads `causes.module`, ABSENT reads as none, and refuses a malformed one", () => {
   assert.equal(parseProjectCauseModule({ schema: 1 }), undefined, "no `causes` field: no plugin, no project cause");
@@ -206,8 +195,6 @@ test("parseProjectCauseModule reads `causes.module`, ABSENT reads as none, and r
     });
   }
 });
-
-// --- 2a. role briefs: read from the DECLARED directory, refused when missing
 
 test("a11ign's declaration names `.agent-org/roles`, read through `homeRolesDir`", () => {
   assert.equal(homeRolesDir(), ".agent-org/roles");
@@ -230,16 +217,12 @@ test("roleBriefPath resolves a real brief under the declared directory, and the 
 });
 
 
-// --- 2b. the tool's own tree ships no role brief
-
 test("the tool's tree ships no role brief: `packages/agent-org/docs/roles` is gone", () => {
   assert.ok(!existsSync(join(HOME_CHECKOUT, "packages/agent-org/docs/roles")),
     "the 33 role files moved out of the tool's own package (ADR 0040, decision 1, surface 3)");
 });
 
 test("no `.md` role brief lives under `packages/agent-org/src` or `packages/agent-org/docs`", () => {
-  // A brief is a file the project's declared roles directory holds, by name. The gate's layout copies this checkout's `docs/` into the tool's
-  // directory (agent-org#659), so `docs/messaging.md` is there and is the tool's own document, not a brief: "any `.md`" counted it.
   const briefNames = new Set(readdirSync(join(HOME_CHECKOUT, homeRolesDir())).filter((name) => name.endsWith(".md")));
   const walk = (dir: string): string[] => (existsSync(dir)
     ? readdirSync(dir, { withFileTypes: true }).flatMap((e) =>

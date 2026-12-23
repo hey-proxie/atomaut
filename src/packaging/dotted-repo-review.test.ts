@@ -1,12 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the host file, the project declaration and git are all fakes or a temporary directory; nothing is spawned and no pull request is read (A11-292)
 /**
- * A11-292: A DECLARED REPOSITORY WHOSE NAME HOLDS WHAT A KEY CANNOT (`a11ign/.github`) WAS NEVER REVIEWED.
- *
- * The project declares it under the key `github` (a key is `[a-z0-9-]`), so its reviewer's seat is `reviewer-github-6`; the host lists its clone under the repository's NAME, `.github`
- * (what `git clone` makes). The clone was looked up by the key alone, so `reviewCloneOf("github")` refused -- `declares no absolute \`clones.github\` path` -- every tick, and .github #6
- * waited more than twenty hours. Until this was fixed the chairman's session had `clones.github` added by hand.
- *
- * The project this file runs against is the recorded keyed-repo-review fixture with `github` declared in a temporary copy, and the host is a temporary file: neither is a11ign's live file (#3233).
+ * The project and the host file are temporary copies, never a11ign's live files.
+ * The primary has no declared clone, so a clone named `a11ign` is not its reviewer's checkout.
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -83,11 +79,8 @@ test("A11-292: the key's own clone is asked first, so the hand-added alias `clon
 });
 
 test("A11-292: the name finds a clone only for the repository the key declares, and never the primary's or another declared repository's", () => {
-  // The primary has no declared clone: its repository is `a11ign/a11ign`, and a clone named `a11ign` is not its reviewer's checkout.
   assert.match(String(refusalOf(reviewCloneOf("", hostOf({ a11ign: "/repos/a11y-witness" })))), /declares no absolute `clones.` path/);
-  // A key that names no declared repository falls back to nothing.
   assert.match(String(refusalOf(reviewCloneOf("nothing", hostOf({ ".github": DOT_CLONE })))), /declares no absolute `clones.nothing` path$/);
-  // The refusal for a declared key says both names it looked under.
   assert.match(String(refusalOf(reviewCloneOf("github", hostOf({})))), /declares no absolute `clones.github` path \(nor `clones..github`, the name of the declared repository\)$/);
   assert.match(String(refusalOf(cloneOfKey("github", { ...hostOf({}), declared: () => [] }))), /declares no absolute `clones.github` path$/, "with no declaration to read, the key alone is asked");
 });
@@ -95,7 +88,6 @@ test("A11-292: the name finds a clone only for the repository the key declares, 
 test("A11-292: a repository name that is another declared repository's key finds no clone", () => {
   const code = [{ key: "lib", repo: "a11ign/other" }, { key: "tools", repo: "a11ign/lib" }];
   assert.deepEqual(cloneOfDeclared({ lib: "/repos/other" }, "tools", code), { tried: ["tools"] }, "clones.lib is the checkout of the key `lib`, not of a11ign/lib");
-  // ... nor a clone named for the PRIMARY's repository, nor for another declared repository of the same name under another owner.
   const primary = [{ key: "", repo: "a11ign/a11ign" }, { key: "x", repo: "other/a11ign" }, { key: "y", repo: "one/same" }, { key: "z", repo: "two/same" }];
   assert.deepEqual(cloneOfDeclared({ a11ign: "/repos/a11y-witness", same: "/repos/same" }, "x", primary), { tried: ["x"] }, "clones.a11ign is the primary's checkout");
   assert.deepEqual(cloneOfDeclared({ same: "/repos/same" }, "y", primary), { tried: ["y"] }, "two repositories of one name share no clone");

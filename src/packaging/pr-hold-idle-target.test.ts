@@ -1,16 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the decisions are pure, and the take runs the real CLI over the fake code host in a child process with no `gh` on its PATH.
 /**
- * A HOLD THAT WAITS FOR A ROW NOBODY IS WORKING NEVER ENDS, SO THE TAKE REFUSES IT, AND A HOLD ALREADY IN FORCE IS AN INCIDENT AFTER 15 MINUTES (#4661, class
- * `hold-on-idle-row`, chairman).
- *
- * THE INCIDENT (2026-10-09): agent-org#550 was green and APPROVED and was held `--until closed a11ign/a11ign#4524` under "the chairman row lands first". #4524 was
- * `ready` and UNCLAIMED with no pull request, so nothing could ever close it; the chairman's session lifted the hold by hand. `untilOf` checks the GRAMMAR of
- * `--until` and nothing asked whether the condition could come true.
- *
- * THE POSITIVE CONTROLS are the non-empty cases every refusal is read against: the same hold on the same row IS taken once the row carries `in-progress`, a
- * `session:` label or an open pull request, and the same line with `manual` is taken. Without them "nothing was written" passes for a command that writes
- * nothing anywhere. The CLI half drives the real `pr-hold.ts` over the fake code host (A11-160, step 9) and reads the operations it asked, because "the label call is
- * never reached" is a claim about calls, which a unit test of the decision cannot make.
+ * A hold that waits for a row nobody is working never ends, so the take refuses it.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -23,8 +14,6 @@ const FIRST = "a11ign/a11ign";
 const KEYED = "a11ign/agent-org";
 const MINUTE = 60_000;
 const NOW = Date.parse("2026-10-09T22:00:00Z");
-
-// --- the decision: pure, facts in and a reason out
 
 const waitOf = (value: string) => parseWaits(`Waiting-for: ${value}`)[0];
 const target = (value: string, fact: Partial<HoldTarget["fact"]> = {}): HoldTarget => ({
@@ -54,8 +43,6 @@ test("the question does not apply to a `manual`, `merged`, `labelled` or `unlabe
   assert.equal(holdTargetIdleReason(target(`unlabelled hold ${FIRST}#4524`), facts), null);
   assert.equal(holdTargetIdleReason(target(`closed ${FIRST}#4524`, { state: "closed" }), facts), null);
 });
-
-// --- the detector: a hold already in force
 
 const HELD = { pr: { number: 550, repo: KEYED }, labels: ["hold:ceo"] };
 const heldSince = (minutesAgo: number) => ({ ...HELD, since: NOW - minutesAgo * MINUTE });
@@ -98,8 +85,6 @@ test("not an incident: no hold in force, a hold with no date, a claimed target, 
   assert.equal(idleHoldIncident(heldSince(60), justReleased, { now: NOW, ...inForce }), null, "the clock starts at the target's last change, never earlier than the hold");
 });
 
-// --- the take: the real CLI over the fake code host
-
 /** What the code host holds of the row the hold waits on: its state and labels, and the pull requests of atomaut that close it (by number: the same row, `a11ign/a11ign#4524`). */
 type TargetRow = { state?: "OPEN" | "CLOSED", labels: string[], closedBy?: number[] };
 
@@ -110,6 +95,8 @@ const UNTIL_4524 = `closed ${FIRST}#4524`;
 /**
  * Takes a hold on agent-org#550 over the fake code host, which holds that pull request (armed, unlabelled), the rows in `rows` (by `repo#n`, `n` for agent-org's own) and the open pull requests that close the
  * first repository's #4524; every row it does not hold is one it cannot read. Returns what the command said, the pull request afterwards and every operation of the code host it asked.
+ * @param rows the code host's rows, keyed by `repo#n` (`n` alone for agent-org's own)
+ * @param argv the command-line words after the pull request number
  */
 function take(rows: Record<string, TargetRow>, ...argv: string[]) {
   const closing = Object.fromEntries(Object.values(rows).flatMap((row) => row.closedBy ?? []).map((number) => [number, { closes: [`${FIRST}#4524`] }]));

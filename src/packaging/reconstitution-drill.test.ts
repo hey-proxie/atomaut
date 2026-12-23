@@ -1,15 +1,8 @@
-// THE CONTINGENCY DRILL'S ACCEPTANCE TEST, EXTENDING THE EXISTING ONE RATHER THAN REPLACING IT.
-//
-// `.agent-org/roles/README.md`'s "contingency drill" section already names the acceptance test for the role
-// system: a fresh clone producing every agent's first message from the repo alone. Until this unit that
-// was five lines of `cat`/`git clone` typed by a human. `packages/agent-org/src/reconstitution-drill.ts` is the same
-// drill as a command, extended to also compose the accumulated memory into each message -- and this file
-// is that script's own test, not a restatement of `roles-readme.test.ts`'s roster/completeness checks,
-// which stay exactly where they are and keep doing their own job.
-//
-// Runs the real script against the checkout the tool serves (offline, fast, what CI can do) -- the `--clone` path is
-// exercised manually per the drill instructions in README.md, never automated here, because a real clone
-// over the network is exactly the kind of check this repo's own rules say does not belong in a unit test.
+/**
+ * The `--clone` path is run by hand per the drill instructions in README.md, never here, because a real clone over the network does not belong in a unit test.
+ * The synthetic checkout in the mutation test is built under `os.tmpdir()`, never the real `.agent-org/roles/` tree, so no real agent's file is touched mid-run.
+ * A floor, not a target: the organisation does not shrink to zero as a happy path.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -19,8 +12,7 @@ import { HOME_CHECKOUT } from "../project-config.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { trackedTopLevelDirs } from "../region-paths.ts";
 
-// THE PROJECT THE TOOL SERVES, not the working directory: the roster, the first messages and the memory index live in the project's
-// `.agent-org/roles/`, and the tool's own checkout holds none. In the project's layout the two are the same directory.
+/** The project the tool serves, not the working directory: the roster, first messages and memory index live in the project's `.agent-org/roles/`, and the tool's own checkout holds none. */
 const REAL_CHECKOUT = HOME_CHECKOUT;
 
 /** #1650: these subtests run the reconstitution drill against the real checkout, which must carry .agent-org/roles/README.md. The fixture project has no roles/README.md, so the drill refuses there by design. */
@@ -30,8 +22,6 @@ const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
 test("the drill runs against this checkout and produces a message for every roster agent", { skip: SKIP_FIXTURE }, () => {
   const report = runDrill(REAL_CHECKOUT);
   assert.ok(report.ok, "the drill refused against the real checkout -- .agent-org/roles/README.md must be unreadable");
-  // A floor, not a target -- same reasoning as roles-readme.test.ts's own roster guard: the organisation
-  // does not shrink to zero as a happy path.
   assert.ok(report.agents.length >= 6,
     `expected at least 6 agents from the real roster, found ${report.agents.length}`);
   for (const a of report.agents) {
@@ -45,7 +35,7 @@ test("every agent's composed message includes the memory section, when memory ex
   assert.ok((report.memoryEntryCount ?? 0) > 0,
     ".agent-org/roles/memory/MEMORY.md produced zero entries against the real checkout -- the migration itself may be missing");
   for (const agent of report.agents) {
-    if (!agent.message) continue; // a genuine gap (missing message block) is its own assertion below
+    if (!agent.message) continue;
     assert.match(agent.message, /MEMORY\.md/,
       `${agent.agent}'s composed message does not mention the memory index -- "with memory included" is not being met`);
   }
@@ -53,27 +43,18 @@ test("every agent's composed message includes the memory section, when memory ex
 
 test("a roster agent with no role file is reported as a gap, not silently dropped", () => {
   const report = runDrill(REAL_CHECKOUT);
-  // Mirrors roles-readme.test.ts's live finding rather than assuming it: whichever roles are currently
-  // unwritten must show up here too, by the SAME real signal (existsSync), read independently.
   const stillMissing = report.agents.filter((a) => a.gaps.some((g) => g.startsWith("role file missing")));
   for (const a of stillMissing) {
     assert.ok(a.message, `${a.agent} has a missing role file but no composed message -- the two checks must not conflate`);
   }
 });
 
-/**
- * MUTATION HALF, against a synthetic checkout built under `os.tmpdir()` -- never the real `.agent-org/roles/`
- * tree, for the same reason `roles-readme.test.ts`'s own mutation test gives: a shared, git-hooked
- * checkout should not have a real agent's file deleted even temporarily mid-test-run.
- */
 test("MUTATION: a missing README, a missing message block, and a missing memory index are each caught", () => {
   const dir = tmpDir("reconstitution-drill-mutation-");
 
-  // 1. No README at all -- the drill must refuse cleanly, not throw.
   const emptyReport = runDrill(dir);
   assert.equal(emptyReport.ok, false, "a checkout with no .agent-org/roles/README.md must be reported as a gap, not silently pass");
 
-  // 2. A README with a roster row but no matching "first message" block, and no memory index.
   mkdirSync(join(dir, ".agent-org", "roles"), { recursive: true });
   writeFileSync(join(dir, ".agent-org", "roles", "README.md"),
     "# If this machine is lost\n\n## The roster\n\n"
@@ -90,7 +71,6 @@ test("MUTATION: a missing README, a missing message block, and a missing memory 
   assert.equal(noMessageReport.agents[0].message, null, "a missing message block must not fabricate a message");
   assert.equal(noMessageReport.memoryEntryCount, 0, "a checkout with no memory index must report zero entries, not throw");
 
-  // 3. Add the message block and a memory index -- both gaps must clear.
   writeFileSync(join(dir, ".agent-org", "roles", "README.md"),
     "# If this machine is lost\n\n## The roster\n\n"
     + "| role | agent name | file | reports to |\n|---|---|---|---|\n"

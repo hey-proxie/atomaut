@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here reaches `gh`: `offeredByShare` is handed a temporary state directory and a recording `shareLog`
 /**
  * #3929: THE `NO PRODUCT ROW OFFERABLE` LINE IS PRINTED WHEN ITS STATE CHANGES, NOT ON EVERY TICK THE SHELF IS EMPTY.
@@ -130,7 +131,6 @@ test("a memory file that is absent, empty or unparseable prints, and never throw
 test("a memory that cannot be written prints every time and never throws", () => {
   const dir = mkdtempSync(join(tmpdir(), "product-share-once-"));
   try {
-    // A directory that is a FILE: the write fails at once with ENOTDIR.
     writeFileSync(join(dir, "not-a-directory"), "");
     const lines: string[] = [];
     const pass = (now: number) => offeredByShare([ORG], { starts: starts(1), declaration: DECLARATION, shareLog: (line: string) => lines.push(line), shareMemory: { stateDir: join(dir, "not-a-directory"), now } });

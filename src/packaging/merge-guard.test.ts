@@ -1,17 +1,5 @@
 /**
- * `mergeReadiness` AND `mergeSafetyVerdict` -- THE COMPOSITIONS, not the rules.
- *
- * #455 split each individual refusal rule into its own module under `packages/agent-org/src/merge-guard/`, each with its
- * own direct test (`merge-guard-base-rule.test.ts`, `-head-tip-rule`, `-checks-rule`, `-staleness-rule`,
- * `-ancestry-rule`, `-claimed-row-rule`, `-pr-hold-rule`, plus the shared `-reason-kind`, `-lookups` and
- * `-reconciliation` modules). What belongs HERE is what a single rule's own test cannot show: that the
- * ENTRY POINT actually composes all eight into one verdict, that two rules combine correctly rather than
- * one masking the other, and the two properties that are facts about the composed file rather than about
- * any one rule -- it never reads `mergeStateStatus`, and its ancestry fetch is correctly oriented.
- *
- * "Rules in one file are not read together; rules in separate files with separate tests are at least
- * separable" is the plan's own reasoning for the split (#455) -- these tests are what proves separable
- * did not become "never composed at all".
+ * An empty lookup must never read as the safest verdict, so `[]` and `null` stay different answers. Timestamps are not a sound containment check: a seven-second clock gap happened to land on the right side. The #165 values are fixed because that branch is deleted and main has moved on. `mergeSafetyVerdict` composes head-vs-tip only, because a required CI job runs mid-workflow and a version with ancestry and claims refused the normal case. A guard that read `mergeStateStatus` would share the failure it checks, and no behavioural test can see a field read just to cross-check, so the source is scanned. Every `behindBy` fixture is injected, so a reversed compare in the real fetch would pass them all.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -27,12 +15,13 @@ const AFTER = "2026-09-07T00:45:35Z";
 const BEFORE = "2026-09-07T00:08:02Z";
 
 const HEAD = "d5c2436601abcdef";
+/**
+ * Every fixture passes `branchTip: HEAD` unless it tests the head/tip mismatch, otherwise each would trip that reason, since `headRefOid` and a real branch tip are two facts that must be asked to agree.
+ * @param over the fields that differ from an open PR against main
+ */
 const pr = (over: object = {}) => ({
   number: 148, state: "OPEN", baseRefName: "main", headRefOid: HEAD, ...over,
 });
-// `branchTip: HEAD` on every fixture below that is not itself testing #294 -- otherwise every one of
-// them would trip the head/tip-mismatch reason, since `pr()`'s `headRefOid` and a real branch tip are two
-// different facts that must be asked to agree.
 const green = (at = AFTER) => REQUIRED.map((name) => ({
   name, status: "completed", conclusion: name === "ts" ? "success" : "skipped", completedAt: at,
 }));
@@ -57,8 +46,6 @@ test("A GENUINELY GREEN PR AGAINST main IS ACCEPTED — so composing eight rules
 });
 
 test("`[]` AND `null` ARE DIFFERENT ANSWERS, and this is the sharpest case in the file", () => {
-  // "nothing ran" and "I could not ask" demand opposite responses. A lookup that fell through to an empty
-  // array would report the safest-looking verdict for the least examined PR -- this repo's oldest defect.
   const nothingRan = mergeReadiness({ pr: pr(), required: REQUIRED, runs: [], mainTipIso: MAIN_TIP,
     behindBy: 0, branchTip: HEAD });
   assert.equal(nothingRan.code, 1, "an empty list is a FINDING");
@@ -80,7 +67,6 @@ test("every failed lookup is inconclusive, and all of them are named at once", (
 });
 
 test("the two staleness faults stay separable when composed -- neither rule masks the other", () => {
-  // `behindBy: 0` with old runs is the #135 shape and must still print the timestamps.
   const oldRuns = mergeReadiness({
     pr: pr(), required: REQUIRED, runs: green(BEFORE), mainTipIso: MAIN_TIP, behindBy: 0,
     branchTip: HEAD,
@@ -88,12 +74,6 @@ test("the two staleness faults stay separable when composed -- neither rule mask
   assert.match(oldRuns.reasons.join("\n"), /PREDATES/);
   assert.doesNotMatch(oldRuns.reasons.join("\n"), /DOES NOT CONTAIN/);
 
-  // AND THE THIRD CASE, WHICH IS THE WORST TO NOTICE: right answer, unsound method, both rules firing.
-  //
-  // #137, measured 2026-09-07 and used here as the fixture rather than invented numbers: newest run
-  // 01:38:32Z against a `main` tipped 01:38:39Z, and `behind_by` 1. The clock refused it correctly on a
-  // SEVEN-SECOND margin -- a gap that decided a question about commit containment and happened to land on
-  // the right side.
   const both = mergeReadiness({
     pr: pr(), required: REQUIRED, runs: green("2026-09-07T01:38:32Z"),
     mainTipIso: "2026-09-07T01:38:39Z", behindBy: 1,
@@ -105,8 +85,6 @@ test("the two staleness faults stay separable when composed -- neither rule mask
 });
 
 test("THE REAL #165 INCIDENT, COMPOSED AT FULL FIDELITY: today's guard refuses it, by ancestry alone", () => {
-  // Re-derived from immutable sources (#182's own account) rather than replayed live -- #165's branch is
-  // deleted and `main` has moved many times since. Every value below was read once.
   const verdict = mergeReadiness({
     pr: { number: 165, state: "OPEN", baseRefName: "main",
       headRefOid: "56c34b683e550155816872dedd2364e4d397aedb" },
@@ -164,12 +142,13 @@ test("a PR that is not open is annotated rather than silently judged as if it we
 });
 
 /**
- * #249 AND #266, COMPOSED TOGETHER: a claimed row this PR would close, and a hold on the PR ITSELF, are
- * two independent rules over two independent label sources -- a row's labels, and the PR's own. Each
- * rule's own test file drives its full state space; this proves the composition keeps them apart.
+ * #249 and #266 are two independent rules over two independent label sources, a claimed row's labels and the PR's own.
  */
 const HELD_BASE = { pr: pr(), required: REQUIRED, runs: green(), mainTipIso: MAIN_TIP, behindBy: 0,
   branchTip: HEAD };
+/**
+ * A row's claim keeps its `session:` label; on a PR a `session:` label is ownership, not a hold.
+ */
 const CLOSES_CLAIMED = [{ number: 237, title: "example row", labels: ["in-progress", "session:worker-judge", "started"] }];
 
 test("the composed baseline is READY before either #249 or #266 fires -- or the refusals below prove nothing", () => {
@@ -178,9 +157,6 @@ test("the composed baseline is READY before either #249 or #266 fires -- or the 
 });
 
 test("#249 and #266 fire independently when composed, and stay two sentences", () => {
-  // `hold:` since 2026-09-09: `session:` on a PR is OWNERSHIP and no longer a hold. The row in
-  // CLOSES_CLAIMED still carries `session:worker-judge` deliberately -- a ROW's claim vocabulary is
-  // unchanged, and this test composing both is what proves the two are read by different predicates.
   const verdict = mergeReadiness({ ...HELD_BASE, prLabels: ["hold:dispatcher"], closes: CLOSES_CLAIMED,
     session: "worker-capture" });
   assert.equal(verdict.code, 1);
@@ -200,13 +176,6 @@ test("a FAILED prLabels lookup is CANNOT_ASK, never READY", () => {
   assert.match(verdict.reasons[0], /could not read this PR's own labels/);
 });
 
-/**
- * #298 (unit 1): `mergeSafetyVerdict` is the narrower, self-reference-safe composition a required CI job
- * runs mid-workflow -- head-vs-tip (#294) ONLY. Ancestry (#182) and the claimed-row rule (#262) are
- * DELIBERATELY not composed in here, and these are the regressions this file exists to pin: `dispatcher`
- * drove an earlier version of this function (which did include both) against the real, moving PR queue
- * and measured it refusing the NORMAL case on both counts.
- */
 test("mergeSafetyVerdict: READY when head-vs-tip is clean", () => {
   const verdict = mergeSafetyVerdict({ pr: pr(), branchTip: HEAD });
   assert.equal(verdict.code, 0, `expected READY, got: ${verdict.reasons.join(" | ")}`);
@@ -225,30 +194,16 @@ test("MUTATION target: mergeSafetyVerdict is CANNOT_ASK, never READY, when branc
 });
 
 test("mergeSafetyVerdict: THE #182 REGRESSION -- a PR far behind main is still READY, ancestry is CLI advice, never a CI refusal", () => {
-  // The shape `dispatcher` measured live: 13 of 13 open PRs behind `main` at once, with merges landing
-  // roughly one a minute. `mergeSafetyVerdict` does not even ask for `behindBy` -- there is no argument
-  // here that could smuggle ancestry back in by accident.
   const verdict = mergeSafetyVerdict({ pr: pr(), branchTip: HEAD });
   assert.equal(verdict.code, 0);
   assert.deepEqual(Object.keys(verdict).sort(), ["code", "reasons"].sort());
 });
 
 test("mergeSafetyVerdict: THE #262 REGRESSION -- closing a row THIS PR's own author claimed is still READY", () => {
-  // `dispatcher` measured 10 of 13 open PRs closing a row their own author held -- the ordinary
-  // worker-owned shape. `mergeSafetyVerdict` takes no `closes`/`session` at all, so this cannot regress
-  // by someone quietly wiring the claim check back in with `session: null`.
   const verdict = mergeSafetyVerdict({ pr: pr(), branchTip: HEAD });
   assert.equal(verdict.code, 0, "a PR closing its own claimed row must never be refused by the CI gate");
 });
 
-/**
- * AND THE ONE THAT MATTERS MOST: the composed file must not consult the field it exists to distrust.
- *
- * `mergeStateStatus` is what reported #148 as the greenest PR on the board. A guard that read it would
- * share a failure mode with the thing it is checking. Asserted against source, because no behavioural
- * test can see a field being consulted "just to cross-check" -- and now that the rules live in eight
- * separate files, EVERY one of them is scanned, not just the entry point.
- */
 test("no file in the merge-guard tree reads mergeStateStatus, not even to cross-check", () => {
   const files = [
     "../merge-guard.ts",
@@ -262,15 +217,11 @@ test("no file in the merge-guard tree reads mergeStateStatus, not even to cross-
     "../merge-guard/armed-race-rule.ts",
     "../merge-guard/lookups.ts",
     "../merge-guard/reconciliation.ts",
-    // A11-160 (step 5): the guard's reads moved into the GitHub plugin, so the file that makes them is scanned too.
     "../../plugins/github/rows/merge-guard-reads.ts",
   ];
   for (const file of files) {
     const src = readFileSync(new URL(file, import.meta.url), "utf8");
     const code = src.split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line)).join("\n");
-    // TARGETS THE READ, NOT THE WORD -- a guard that forbids NAMING the hazard makes the hazard harder to
-    // document, which is the opposite of the point. The two patterns below are the only ways any of these
-    // files could actually consult it: ask GitHub for the field, or read it off an object.
     assert.doesNotMatch(code, /--json[^\n]*mergeStateStatus/,
       `${file}: requesting the field at all invites the next reader to use it`);
     assert.doesNotMatch(code, /\.mergeStateStatus\b/,
@@ -279,15 +230,6 @@ test("no file in the merge-guard tree reads mergeStateStatus, not even to cross-
   }
 });
 
-/**
- * THE ORIENTATION SEAM (#188): every `behindBy` in this file's own fixtures above is INJECTED, so a
- * reversed `compare/<head>...main` in the real fetch would leave every one of them green while
- * production read the wrong number. There are TWO callers -- `merge-guard.ts`'s own `facts()` (the
- * ancestry rule's input) and `armed-race-rule.ts`'s `lookupArmedPrStatus` (#442's behind-by check) --
- * and since A11-160 (step 5) BOTH ask the code host's ONE `behindByOf`, so the orientation is written
- * once, in the GitHub plugin. Scanned from both sides: each caller asks for the number of the HEAD it
- * read (never of `main`), and the one fetch is oriented main...head.
- */
 test("both real behindBy fetches are oriented main...head, never the reverse (#188)", () => {
   for (const file of ["../merge-guard.ts", "../merge-guard/armed-race-rule.ts"]) {
     const src = readFileSync(new URL(file, import.meta.url), "utf8");
@@ -303,8 +245,6 @@ test("both real behindBy fetches are oriented main...head, never the reverse (#1
     "the reversed orientation returns a different, equally plausible-looking number for the same pair");
 });
 
-// #1009: the waiting case AT THE MERGE PATH. `LIVE_SHAPE` is #1008's head at 23:3xZ, imported rather
-// than retyped -- see `merge-guard-checks-rule.test.ts` for the population and why it lives there.
 /** `mergeReadiness`'s other inputs, all benign, so only the check-run population is under test. */
 const readinessInputs = {
   pr: { number: 1, state: "open", baseRefName: "main", headRefOid: "d5c2436601abcdef" },
@@ -318,9 +258,5 @@ test("#1009 CONSUMER: `merge-guard` renders the waiting case as a wait, not an a
   assert.doesNotMatch(joined, /NEVER RAN/,
     `the merge path still reports an absence: ${JSON.stringify(waiting.reasons)}`);
   assert.match(joined, /STILL RUNNING:.*\bgate\b/, "it must name the context it is waiting on");
-
-  // AND IT STILL REFUSES. A wait is not a pass: merging while the one required context has reached no
-  // verdict is the thing the guard exists to stop, and #1007 makes the same point one case over.
   assert.notEqual(waiting.code, 0, "a wait must not become a merge");
 });
-

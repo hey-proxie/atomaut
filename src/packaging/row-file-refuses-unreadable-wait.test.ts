@@ -1,13 +1,9 @@
+/**
+ * Every case goes through `fileRefusalReason` or `promoteRefusalReason`, never the new predicate alone, so a predicate that is right but not wired in fails here.
+ * A `Waiting-for:` the gate cannot read is refused where it is written, because `parseWaits` keeps it as unreadable and nothing acts on one.
+ */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// #4229: A `Waiting-for:` THE GATE CANNOT READ IS REFUSED WHERE IT IS WRITTEN. #4090 was parked 2026-10-08T09:37Z on a sentence; the condition
-// was true at 10:22Z and the row sat about ten hours, because `parseWaits` keeps such a line as `unreadable` and nothing acts on one.
-//
-// EVERY CASE GOES THROUGH `fileRefusalReason` (what `createIssue` calls) or `promoteRefusalReason` (what `--promote=` and `--board=` call through
-// `promoteGate`), never the new predicate on its own, so a predicate that is right and not wired in is red here.
-//
-// POSITIVE CONTROLS, NAMED: case 2 is the non-empty population (every form the gate reads is ACCEPTED, so case 1's refusals cannot be
-// "everything with a Waiting-for line is refused"); case 3 pairs a body with no line and one with the line inside a fence, both accepted.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -22,7 +18,6 @@ const COMPLETE_BODY = "## Region\n\nscripts/foo.ts\n\n"
   + "## Open-check\n\n```\ngh issue view 735 --json state\n```\n";
 const withWait = (line: string) => `${COMPLETE_BODY}\n${line}\n`;
 
-/** #4090's own line, from the row's body (it was parked 09:37Z on it). */
 const STATE_4090 = "Waiting-for: ceo's dispatched run https://github.com/a11ign/zz-throwaway-nightly-4090/actions/runs/37757279386 ends and its three readings "
   + "(run id, wall-clock, the 'N captures, about X minutes' line) are posted on this row";
 
@@ -56,7 +51,7 @@ test("2. POSITIVE CONTROL: every form the gate reads, and `manual`, is accepted,
   assert.ok(WAIT_STATES.length > 0);
 });
 
-/** `--promote=` reads the Region's top-level directory on `origin/main` of the checkout (#855), and the acceptance fixture is a fresh `git init` with no remote, so there is no `origin/main` to read. */
+/** `--promote=` reads the Region's directory on `origin/main` of the checkout, which the acceptance fixture (a fresh `git init` with no remote) does not have. */
 const SKIP_NO_ORIGIN = (() => {
   try {
     execFileSync("git", ["-C", HOME_CHECKOUT, "rev-parse", "--verify", "--quiet", "origin/main"], { stdio: "ignore", env: sandboxGitEnv() });

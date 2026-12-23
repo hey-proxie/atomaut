@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: lookupClosingIssues
-// #827. Every fact this file feeds a decider is INJECTED, and the three CLI tests run the script against a fake
-// `gh` first on PATH that answers from files, so nothing here reaches GitHub. The closure walk still finds
-// `lookups.ts`'s `gh` through `closes-mismatch-check.ts`'s import; reaching it live is not what is tested.
 /**
  * #549: a PR body can declare `Closes: none` and still close two issues, and nothing compared what the
  * author DECLARED against what GitHub RESOLVED. Measured live, same day: #545 declared `none` and closed
@@ -10,6 +8,8 @@
  * These fixtures are the ones the issue itself names, driving `closesMismatchReport` directly with an
  * INJECTED `resolved` array rather than a live `closingIssuesReferences` query -- the same "inject the
  * fact, never fetch it" shape every other `merge-guard/*-rule.test.ts` file already uses.
+ * The fake gh on PATH answers the three CLI tests, so nothing here reaches GitHub.
+ * Reaching lookups.ts's gh through closes-mismatch-check.ts's import is not what is tested.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -27,7 +27,6 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 const NONE: ClosesDeclaration = { kind: "none", reason: "docs-only change" };
 const CLOSES = (numbers: number[]): ClosesDeclaration => ({ kind: "closes", numbers });
 
-// --- findClosingPhrase ---
 
 test("findClosingPhrase: finds a real `closes #N` line, case-insensitively, and names the line number", () => {
   const body = "Some prose.\n\nThe wiring PR (#530) closes #494 once it lands.\n\nMore prose.";
@@ -53,7 +52,6 @@ test("findClosingPhrase: a bare mention with no closing keyword at all is not fo
   assert.equal(findClosingPhrase(body, 510), null);
 });
 
-// --- closesMismatchReport: the issue's own four fixtures, verbatim ---
 
 test("#549 FIXTURE 1: declared none + resolved [492,494] -> REFUSED, naming both", () => {
   const body = "Closes: none — cleanup only.\n\nThe wiring PR (#530) closes #494.\n"
@@ -64,7 +62,6 @@ test("#549 FIXTURE 1: declared none + resolved [492,494] -> REFUSED, naming both
     assert.equal(report.reasons.length, 2);
     assert.ok(report.reasons.some((r) => r.includes("#492")));
     assert.ok(report.reasons.some((r) => r.includes("#494")));
-    // THE DIFFERENCE, NOT JUST THAT THERE IS ONE -- the issue's own acceptance line.
     assert.ok(report.reasons.some((r) => /line \d+/.test(r)),
       "at least one reason must point at the actual line, not just the number");
   }
@@ -90,7 +87,6 @@ test("#549 FIXTURE 4: declared none + resolved [] -> allowed", () => {
   assert.deepEqual(report, { ok: true });
 });
 
-// --- The `resolved` order/set does not matter, and a lookup FAILURE is a distinct, never-clean state ---
 
 test("resolved order is irrelevant -- this is a SET comparison, not a sequence one", () => {
   const report = closesMismatchReport(CLOSES([497, 510]), [510, 497], "Closes #497, #510");
@@ -105,7 +101,6 @@ test("resolved: null (the lookup failed) is CANNOT ASK, never treated as a clean
   }
 });
 
-// --- missing/malformed declarations are this comparison's non-concern -- closesDeclarationReport's job ---
 
 test("a MISSING declaration is treated as declaring nothing, for this comparison only", () => {
   const report = closesMismatchReport({ kind: "missing" }, [], "no closes line at all");
@@ -122,7 +117,6 @@ test("a MALFORMED declaration is treated as declaring nothing, for this comparis
   assert.deepEqual(report, { ok: true });
 });
 
-// --- MUTATION TARGET: the comparison must run in BOTH directions, not just one ---
 
 test("#549 MUTATION TARGET: an accidental closure with NO declared numbers at all is still caught -- not "
   + "only when some numbers were declared", () => {
@@ -131,8 +125,6 @@ test("#549 MUTATION TARGET: an accidental closure with NO declared numbers at al
 });
 
 test("#549 MUTATION TARGET: extra undeclared closures alongside correctly-declared ones are still named", () => {
-  // #510 was declared and correctly resolved; #999 was never declared but GitHub resolves it anyway --
-  // both real, independent facts, and only the second is a fault.
   const report = closesMismatchReport(CLOSES([510]), [510, 999], "Closes #510");
   assert.equal(report.ok, false);
   if (report.ok === false) {
@@ -141,8 +133,6 @@ test("#549 MUTATION TARGET: extra undeclared closures alongside correctly-declar
   }
 });
 
-// --- MUTATION TARGET: a well-formed PR must NEVER be refused -- a false refusal stops the whole queue,
-// not just this row, since this check runs unconditionally in mergeSafety's required `gate` context ---
 
 test("#549 MUTATION TARGET: a genuinely clean PR (declared matches resolved, several numbers, any order) "
   + "is never refused -- this is the failure mode that stops the pipeline, not just one row", () => {
@@ -159,7 +149,6 @@ test("#549 MUTATION TARGET: a genuinely clean PR (declared matches resolved, sev
   }
 });
 
-// --- #2810: GitHub resolving NOTHING for every recent PR is a repo-wide condition, not this body ---
 
 const sibling = (number: number, resolved: number[] = []) => ({ number, resolved });
 const THREE_DEAD = [sibling(1), sibling(2), sibling(3)];
@@ -235,10 +224,20 @@ test("#2822 DONE-WHEN 2 POSITIVE CONTROLS: every other mismatch keeps exit 1 and
   assert.doesNotMatch(refusal(partial).lines.join("\n"), /WARNING|repo-wide/);
 });
 
-// --- the whole CLI against a fake `gh`, so the exit code is read from a real process ---
 
+/**
+ * The tool is resolved from this file, since it sits at packages/agent-org/ in the project and at the root of its own checkout.
+ */
 const CHECK_CLI = fileURLToPath(new URL("../closes-mismatch-check.ts", import.meta.url));
 
+/**
+ * The check runs in an empty scratch directory: it reads the pull request's added .acceptance/ files relative to its working directory, and from the tool's own directory a merge-commit HEAD names files that directory does not hold.
+ * siblingQuery is null when the check never asked, since the sibling query runs only when this PR's own facts already fit.
+ * @param ghAnswers what the fake gh answers, for the PR under test and for its siblings
+ * @param ghAnswers.own the issue numbers the PR under test closes, as GitHub resolves them
+ * @param ghAnswers.open the open pull requests the siblings are read from, or `fail`
+ * @param body the PR body the check reads
+ */
 function runCheck(ghAnswers: { own: number[]; open: unknown[] | "fail" }, body = "Closes #2810") {
   const dir = tmpDir("closes-check-");
   const fake = join(dir, "gh");
@@ -254,13 +253,10 @@ case "$*" in
 esac
 `);
   chmodSync(fake, 0o755);
-  // Resolved from this file, not the working directory: the tool sits at `packages/agent-org/` in the project and at the root of its own checkout.
-  // `cwd: dir`, an empty scratch directory: the check reads the pull request's added `.acceptance/` files relative to its working directory, and from the
-  // tool's own directory (`packages/agent-org/` in the project) a merge-commit HEAD names files this directory does not hold, which is an ENOENT.
   const result = spawnSync(process.execPath, [CHECK_CLI, "2810"], {
     cwd: dir, encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, PR_BODY: body },
   });
-  return { status: result.status, out: result.stdout, // null when the check never asked: the sibling query is skipped unless this PR's own facts already fit
+  return { status: result.status, out: result.stdout,
     siblingQuery: existsSync(join(dir, "sibling-query.txt")) ? readFileSync(join(dir, "sibling-query.txt"), "utf8") : null };
 }
 
@@ -302,10 +298,7 @@ test("#2822 CLI: a PARTIAL resolution is refused while the condition is repo-wid
   assert.match(out, /you declared #2811, but GitHub will NOT close it/);
 });
 
-// --- #2830: the siblings are read from OPEN and MERGED PRs, so one open pre-outage PR cannot veto the pass ---
 
-// The shape read at 2026-09-30T12:34Z for #2826: newest first, #2805 (open, opened before the outage) still resolves
-// #2790, and the one merged PR in the newest 3 (#2821) resolves none. Read OPEN-only, #2805 sat in the window.
 const STUCK_WINDOW = (mergedResolved: number[]) => [
   openPr(2829, "Closes #2827"), openPr(2828, "Closes #2823"), openPr(2826, "Closes #2783"),
   openPr(2821, "Closes #2782", mergedResolved), openPr(2805, "Closes #2790", [2790]),

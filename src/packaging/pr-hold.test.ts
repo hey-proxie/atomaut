@@ -5,15 +5,11 @@
  * same nothing as taking a free one. That is this repo's most-recorded shape — an operation whose
  * success says nothing about what it did — so the decision is a pure function with three distinct
  * outcomes, and the two that matter cannot be produced on demand against a live API.
+ * The unit tests call only pure functions, so none reaches gh; the tests that run the CLI do so over a gh stub.
+ * A steal names the holders it displaces and then reads the labels back, because two label writes can half-succeed and a zero exit only means the request was accepted.
  */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// #827. Every function this file exercises is PURE -- `holdDecision`, `armVerdict`,
-// `disarmVerdict` and the `REARM_LABEL` constant all take fixtures and return verdicts. `pr-hold.ts`'s
-// `gh` helper is reached by the closure walk because it lives in the same module, never because these
-// tests call it: `takeHold` and `releaseHold`, the two functions that do, appear in this file only
-// inside an assertion message. The declaration is verified against the entry's own code, so a wrong one
-// is refused as its own state rather than trusted.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -34,8 +30,6 @@ test("an unheld PR is taken, and says it was unheld", () => {
 });
 
 test("a PR you already hold is a NO-OP, not a second take", () => {
-  // Re-running `pr:hold` on your own PR is what a loop does on every pass. It must be free and silent
-  // rather than an error, or the command gets dropped from the loop that most needs it.
   const decision = holdDecision({ holders: ["worker-capture"], session: "worker-capture", steal: false });
   assert.equal(decision.act, false);
   assert.equal(decision.code, 0, "already holding it is success, not refusal");
@@ -59,31 +53,12 @@ test("--steal acts, and SAYS WHOSE hold it took — the whole point of not being
 });
 
 test("a PR held by me AND somebody else is still a collision", () => {
-  // The state after a botched hand-over. Reading it as 'I hold it' would be the reassuring answer and
-  // the wrong one -- two holders is exactly the condition this row exists to make visible.
   const decision = holdDecision({ holders: ["worker-capture", "dispatcher"], session: "worker-capture", steal: false });
   assert.equal(decision.act, false);
   assert.equal(decision.code, 1);
   assert.match(decision.message, /dispatcher/);
 });
 
-/**
- * A STEAL THAT DOES NOT DISPLACE IS THE DEFECT THIS COMMAND EXISTS TO PREVENT, ONE LEVEL UP.
- *
- * Found by `dispatcher` running `--steal` against the real PR within a minute of it being pushed:
- *
- *     #268: STEALING from worker-capture — say why to them
- *     #268 is now held by dispatcher.
- *     $ gh pr view 268 --json labels  ->  session:worker-capture, session:dispatcher    BOTH
- *
- * So the thief was simultaneously a holder and REFUSED by `merge-guard`, and the refusal named somebody
- * who no longer thought they held it. `--steal` exists because `--add-label` is idempotent and therefore
- * says nothing about what happened; the fix said nothing about what happened either.
- *
- * The tests above could not have caught it — they exercise the DECISION and the defect was in the WRITE.
- * `displaces` is what makes the write checkable here; the command also reads the labels back afterwards,
- * because two writes can half-succeed and `gh pr edit` exiting 0 means the request was accepted.
- */
 test("a steal NAMES who it displaces, so the caller can actually remove them", () => {
   const decision = holdDecision({ holders: ["dispatcher"], session: "worker-capture", steal: true });
   assert.equal(decision.act, true);
@@ -101,7 +76,6 @@ test("taking an UNHELD PR displaces nobody — no spurious removals", () => {
 });
 
 test("a REFUSED take displaces nobody, however many hold it", () => {
-  // The refusal path must not report work it is about to decline to do.
   const decision = holdDecision({ holders: ["dispatcher"], session: "worker-capture", steal: false });
   assert.equal(decision.act, false);
   assert.deepEqual(decision.displaces, []);
@@ -112,13 +86,6 @@ test("your own label is never in `displaces` — re-stealing must not remove you
   assert.deepEqual(decision.displaces, ["dispatcher"],
     "removing your own label as part of taking the hold would end with the PR unheld");
 });
-
-// --- A RELEASE THAT LEAVES A PR UNARMED IS A HOLD THAT OUTLIVES ITS REASON ---
-//
-// Measured on #816 at 15:45Z 2026-09-09: `pr:hold` took the hold and disarmed correctly, read back null;
-// `--release` removed the label and left `auto_merge` null. The PR was then free, green and unarmed,
-// with nothing on it saying it was waiting — the state the README calls the most dangerous, because
-// there is no longer anything to notice.
 
 test("armVerdict reads the STATE, not the exit code — non-null autoMergeRequest is the only proof", () => {
   assert.equal(armVerdict({ autoMergeRequest: { mergeMethod: "MERGE" } }).armed, true);
@@ -135,11 +102,6 @@ test("MUTATION: an UNREADABLE PR is not armed either — unverified is not armed
   assert.equal(armVerdict(null).armed, false);
 });
 
-/**
- * The take disarms unconditionally, so by release time "was armed and I turned it off" and "was never
- * armed" have the same end state. Re-arming on the strength of the wrong one arms a PR nobody armed,
- * which is the failure pointed in the dangerous direction — so the take RECORDS what it found.
- */
 test("the re-arm label is a real, distinct label — the take records what the release cannot recover", () => {
   assert.equal(REARM_LABEL, "rearm-on-release");
   assert.ok(!REARM_LABEL.startsWith("session:"),
@@ -153,13 +115,6 @@ test("armVerdict and disarmVerdict are OPPOSITE readings of the same field, not 
   assert.equal(armVerdict({ autoMergeRequest: null }).armed, false);
   assert.equal(disarmVerdict({ autoMergeRequest: null }).disarmed, true);
 });
-
-// --- MERGED IS NOT DISARMED, AND MERGED IS NOT UNARMED ---
-//
-// `autoMergeRequest` reads null on a MERGED PR exactly as it does on a disarmed one, and the field
-// cannot tell you which. Measured live on #845, 2026-09-09 17:25:53Z: `arm-pr` reported "armed #845",
-// the PR merged four seconds later, and three separate reads across two APIs then reported NOT-ARMED.
-// I spent several minutes treating a successful arm as a broken tool.
 
 test("MUTATION: a MERGED PR is not `disarmed` -- reporting it so makes takeHold announce a hold over a "
   + "PR that has already landed", () => {
@@ -190,23 +145,6 @@ test("CONTROL: the ordinary readings are untouched -- null is disarmed, non-null
     "and an unreadable PR keeps whatever it meant before -- this row does not change that question");
 });
 
-/**
- * THE MARKER IS THE ONLY THING THAT SURVIVES FROM THE HOLD TO THE RELEASE, and on 2026-09-09 it did not
- * land at all.
- *
- * `gh pr edit --add-label` REFUSES a label the repository does not have — `'rearm-on-release' not found`
- * — and #822 shipped the label's name without creating it. The write threw, its result was never
- * inspected, and `pr:release` then printed *"it carried no `rearm-on-release`, so it was already unarmed
- * when the hold was taken"*: a true sentence about a label that was never written, and a PR left unarmed
- * with nothing on it saying why.
- *
- * Measured on #862, live: held, disarmed, released, not re-armed — the exact failure #822 was written to
- * prevent, reintroduced by a missing label.
- *
- * The hold label three lines above it was read back deliberately in that same change. The second write
- * in the same function was not: a fix at one of two call sites, inside the change that was about reading
- * writes back.
- */
 test("#822's two writes are verified the SAME WAY -- the source proves the marker is read back, not "
   + "trusted to `gh pr edit`'s exit code", () => {
   const src = readFileSync(
@@ -227,20 +165,18 @@ test("#822's two writes are verified the SAME WAY -- the source proves the marke
     + "consequence, and a message naming only the failed write does not tell the operator that");
 });
 
-// --- #1481: THROUGH THE REAL CLI, over the fake code host. A --steal that removed another session's hold and then failed to add its own exited 1 -- REFUSED, "nothing done" -- measured at 8244cf0f.
-// The fake keeps the PR's labels, so each test reads what actually LANDED, not what was said. A11-160 (step 9): the command runs as a process (`pr-hold.ts` ends in `main()`), and the code host it asks is the
-// fake's (`holdOverFake`), seeded with the pull request and told which write to refuse; nothing here answers GitHub's text for a `gh` command. How GitHub words an answer and which argument list a write is are
-// `plugins/github/rows/pullwork-rows.test.ts`, and two cases stay over a `gh` on PATH at the end of this file: the command end to end through the real plugin.
-
 const PR_HOLD_CLI = fileURLToPath(new URL("../pr-hold.ts", import.meta.url));
-// The exit code pr-hold.ts header documents for DISPLACED_NOT_HELD.
+/** The exit code pr-hold.ts documents for DISPLACED_NOT_HELD. */
 const DISPLACED_NOT_HELD_EXIT = 3;
 const PR = "9001";
 const FIRST = "a11ign/a11ign";
 const PROJECT = { first: FIRST, keyed: {} };
 const LABEL_WRITE = `editHeldPullLabel #${PR}`;
 
-/** The label writes the command asked of the code host, in order, as `add hold:x` / `remove hold:x`. */
+/**
+ * The label writes the command asked of the code host, in order, as `add hold:x` / `remove hold:x`.
+ * @param asked the calls the command made on the code host, in order
+ */
 const labelWrites = (asked: string[]) => asked.flatMap((call) => /^editHeldPullLabel (add|remove) (\S+)/.exec(call)?.slice(1).join(" ") ?? []);
 
 /** Runs `pr-hold.ts` for PR 9001 over the fake code host holding `pull` (and what else `repository` says), with `argv` after the number. */
@@ -302,10 +238,6 @@ test("#1481: the header documents exit 3, DISPLACED_NOT_HELD", () => {
   assert.match(header, /^ \*\s+3\s+DISPLACED_NOT_HELD -- a --steal REMOVED another session's hold/m);
 });
 
-// --- #3862: the FIRST hold by a session adds a label the repository does not have yet. `gh pr edit --add-label`
-// answers `'hold:<session>' not found` and the take died with a Node stack, so every new session created its
-// label by hand. The world's `repoLabels` is what makes "not found" happen: an add of a label it lacks is refused unless the caller asked for the label to be made. ---
-
 test("#3862 ACCEPTANCE: the first hold by a session ASKS for its label to be made, with the description the hand-made ones carry, and holds the PR", () => {
   const result = holdOver({}, { repoLabels: ["lane:any"] }, "--session=worker-new");
   assert.equal(result.status, 0, result.stderr);
@@ -329,12 +261,12 @@ test("#3862: a refusal of the add is raised, exit 1 `REFUSED-nothing-done`, and 
   assert.deepEqual(result.labels, []);
 });
 
-// --- the command END TO END through the real plugin, over a `gh` first on PATH that keeps the PR's labels in a state file (a process stub is the only way to test a CLI against the program it starts) ---
-
 const EXECUTABLE = 0o755;
 
-
-/** The stub: `pr view --json labels` reads the state; `pr edit` writes it, or exits 1 where the state says to. */
+/**
+ * The stub: `pr view --json labels` reads the state; `pr edit` writes it, or exits 1 where the state says to.
+ * A process stub is the only way to test a CLI against the program it starts.
+ */
 const STUB_GH = `#!/usr/bin/env node
 const fs = require("fs");
 const path = require("path");
@@ -379,7 +311,12 @@ process.exit(1);
 /** `repoLabels`, when given, is the set of labels the repository HAS: `pr edit --add-label` of any other answers "not found", as `gh` does. */
 type HoldStubState = { labels: string[], failAdd?: boolean, failRemoveOf?: string, repoLabels?: string[], failCreate?: boolean };
 
-/** Runs `pr-hold.ts` for PR 9001 with the stub first on PATH and no token in the environment. */
+/**
+ * Runs `pr-hold.ts` for PR 9001 with the stub first on PATH and no token in the environment.
+ * The host's declaration is passed through, because without it the CLI refuses before it calls gh.
+ * @param state the PR's labels and the failure switches the stub reads
+ * @param argv the command's arguments after the PR number
+ */
 function withStubbedHold(state: HoldStubState, ...argv: string[]) {
   const dir = mkdtempSync(join(tmpdir(), "pr-hold-1481-"));
   try {
@@ -388,7 +325,6 @@ function withStubbedHold(state: HoldStubState, ...argv: string[]) {
     chmodSync(join(dir, "gh"), EXECUTABLE);
     const spawned = spawnSync(process.execPath, [PR_HOLD_CLI, PR, ...argv],
       { encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH ?? ""}`, HOME: process.env.HOME ?? "",
-        // Without the host's declaration the CLI refuses before it ever calls `gh`, so the stub's argv.log is never written: a tool checkout has no project beside it.
         ...(process.env.ATOMAUT_HOST && { ATOMAUT_HOST: process.env.ATOMAUT_HOST }) } });
     const after = JSON.parse(readFileSync(join(dir, "state.json"), "utf8")) as
       { labels: string[]; comments?: string[]; repoLabels?: string[]; descriptions?: Record<string, string> };

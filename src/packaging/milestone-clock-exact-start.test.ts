@@ -1,12 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- importing `work-gate.ts` reaches `defaultRun` (`execFileSync("gh", ...)`), and this file never lets it run: `orgHealthNow` is handed the clock, the last merge, the exact-start read, the fleet reading, the lab-job read, the waits and the log, and `readMilestoneMoves` reads the events and the closed pull requests from the fake code host's rows (A11-160, step 6).
 /**
- * THE PRIMARY MILESTONE'S CLOCK STARTS AT THE REAL LAST MOVE (#4295, part of #4231). #4231 started it at the last merge the tick already holds, a proxy that is later than the
- * milestone's own last move whenever anything else merged (silent) and EARLIER than it when a claim was released or a pull request closed with no merge (a false alarm to `ceo`).
- * The row: when the proxy has ALREADY tripped, ONE conditional read takes the latest of the milestone's claim endings, row closings and pull-request closings, and the reading is made again.
- *
- * `moves` below is the seam for that read (`readMilestoneMoves`): `orgHealthNow` is the function the tick calls, so these run it, and the second half runs the read itself over the fake code host's rows.
- * THE POSITIVE CONTROL is the first test, which TRIPS at 121 minutes with nothing newer than the merge; every "clear" differs from it by one thing: the move, 30 minutes ago.
- * The 120 is written out as `120`, never as `MILESTONE_CLOCK_MINUTES`, so moving the constant turns a test red.
+ * The 120-minute bound is written out as `120` and never as `MILESTONE_CLOCK_MINUTES`, so moving the constant turns these tests red.
+ * The exact-start read is conditional, made only once the merge proxy has tripped.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -24,9 +20,9 @@ const ago = (minutes: number) => NOW - minutes * MINUTE_MS;
 
 const PRIMARY = { number: 10, title: "v3 — Ready for a first outside adopter", dueOn: null, description: "THE PRIMARY GOAL.\n\nPrimary: yes" };
 
-// #4378: the project declares which repositories are `adopterFacing: false` (a11ign/a11ign at the pin), and from then on the primary milestone's clock counts a row only
-// when its Region names an adopter-facing path -- a row with no readable Region is "unknown", never counted, so the milestone reads as no open row. Every row here carries
-// one under `packages/cli/`, a releasable path of the project's own repository, so each is the adopter-facing row the clock was written to count.
+/**
+ * The primary clock counts a row only when its Region names an adopter-facing path, and a row with no readable Region is never counted. Every fixture row carries this Region, under `packages/cli/`, so each one is counted.
+ */
 const ADOPTER_REGION = "## Region\n\n```\npackages/cli/src/example.ts\n```\n";
 const withRegion = (body: string) => (body === "" ? ADOPTER_REGION : `${body}\n\n${ADOPTER_REGION}`);
 
@@ -40,7 +36,14 @@ const threeRows = (idle: number): Row[] => [row(101, ["parked", "lane:any"], idl
 const decideArgs = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
 
 type Moves = { at: number | null } | null | "throws";
-/** One org-health tick as `main` runs it; `moves` is what the exact-start read answers, and `asked` records every call to it. */
+/**
+ * One org-health tick as `main` runs it; `asked` records every call to the exact-start read.
+ *
+ * @param given the tick's inputs
+ * @param given.rows the open rows the tick reads, or null when they cannot be read
+ * @param given.lastMerge minutes since the last merge, or null when the merge cannot be read
+ * @param given.moves what the exact-start read answers: a move time, null, or "throws"
+ */
 function tick({ rows, lastMerge = 600, moves = { at: null } }: { rows: Row[] | null; lastMerge?: number | null; moves?: Moves }) {
   const said: string[] = [];
   const asked: unknown[] = [];
@@ -52,8 +55,6 @@ function tick({ rows, lastMerge = 600, moves = { at: null } }: { rows: Row[] | n
   );
   return { clock: orders.filter((order: { subject: string }) => order.subject === SUBJECT), orders, said, asked };
 }
-
-// --- the exact start
 
 test("POSITIVE CONTROL: nothing newer than the merge still TRIPS at 121 minutes, and the extra read was asked once", () => {
   const { clock, asked } = tick({ rows: threeRows(121), lastMerge: 180, moves: { at: null } });
@@ -79,8 +80,6 @@ test("a merge NEWER than the move wins: the later of the two starts the clock", 
   assert.equal(tick({ rows: threeRows(121), lastMerge: 130, moves: { at: ago(180) } }).clock.length, 1);
 });
 
-// --- the extra read is made only when the cheap gates tripped
-
 test("a clear milestone makes ZERO extra calls: a merge 30 minutes ago, rows newer than 120 minutes, a claimed row, no primary milestone, a refused merge read", () => {
   const claimed = threeRows(121);
   claimed[2] = row(103, ["in-progress", "session:worker-103"], 121);
@@ -94,8 +93,6 @@ test("a clear milestone makes ZERO extra calls: a merge 30 minutes ago, rows new
   }
 });
 
-// --- an unreadable extra read is UNKNOWN
-
 test("an unreadable extra read (null, or a throw) is UNKNOWN: no order, said on the log, never clear", () => {
   for (const moves of [null, "throws"] as const) {
     const { clock, said } = tick({ rows: threeRows(121), lastMerge: 180, moves });
@@ -103,8 +100,6 @@ test("an unreadable extra read (null, or a throw) is UNKNOWN: no order, said on 
     assert.ok(said.some((line) => line.includes(`${SUBJECT} UNKNOWN`) && line.includes("not read as clear")), `${moves}: says so`);
   }
 });
-
-// --- the other orders' ALSO TRIPPED line follows the clock
 
 test("the other orders' `ALSO TRIPPED` line stops naming the clock when the exact start clears it, and keeps it when it still trips", () => {
   const stillTripped = tick({ rows: threeRows(121), lastMerge: 600, moves: { at: null } });
@@ -119,8 +114,6 @@ test("the other orders' `ALSO TRIPPED` line stops naming the clock when the exac
   assert.ok(clearedOthers.every((order: { prompt: string }) => !order.prompt.includes(SUBJECT)), "but none names a clock that no longer trips");
 });
 
-// --- the read itself, over a fake gh
-
 type Event = { at: string; event: string; label?: string; milestone?: number; pr?: boolean };
 type Pull = { at: string; closedAt: string; body: string };
 const OPEN_ROWS = [101, 102, 103];
@@ -130,7 +123,14 @@ const pull = (minutes: number, body = "Closes a11ign/a11ign#102"): Pull => ({ at
 
 const read = (gh: ReturnType<typeof fakeGh>, repos = ["a11ign/agent-org"]) =>
   readMilestoneMoves({ primary: 10, openRows: OPEN_ROWS, since: SINCE }, { run: gh.run, tracker: "a11ign/a11ign", repos });
-/** The fake code host's tracker events and each repository's closed pull requests, a page at a time; `refuse` names the read (`events` or `pulls`) that fails. */
+/**
+ * The fake code host's tracker events and each repository's closed pull requests, a page at a time.
+ *
+ * @param given the fake's contents and the read that fails
+ * @param given.events the tracker's issue events
+ * @param given.pulls the closed pull requests, keyed by repository
+ * @param given.refuse the read that fails, `events` or `pulls`, or empty for none
+ */
 function fakeGh({ events = [] as Event[], pulls = {} as Record<string, Pull[]>, refuse = "" }) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;

@@ -1,10 +1,5 @@
 /**
- * #394: A BACKSTOP FOR THE CLOSE-ROWS PATH (close-rows.yml until #909, now the project's trunk.yml closeRows job), WHICH FIRED FOR SOME MERGES AND NOT OTHERS FOR AN UNEXPLAINED
- * REASON. `mergedPrsInWindow` and `closeOnePr` run on the fake code host's rows, and the query the sweep asks of GitHub is held by the plugin's test
- * (`plugins/github/rows/closing-merged-window.test.ts`); `main()`'s CLI behaviour (unknown flags, missing GITHUB_REPOSITORY) is driven for real, the same
- * way `queue-stalled.test.ts` and `auto-arm-sweep.ts`'s siblings are. `closurePlan` itself (imported from
- * close-rows-for-merged-pr.ts, never re-derived) already has its own tests -- this file does not repeat
- * them, only proves the sweep wires to the real thing rather than a copy.
+ * closurePlan has its own tests, so this file only proves the sweep uses the real closurePlan rather than a copy that could drift from it.
  */
 import { afterEach, test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
@@ -20,24 +15,31 @@ import { fakeRow, type FakeRowPull } from "../plugins/fakes/code-host-rows.ts";
 
 afterEach(() => forgetActivation());
 
-/** CAPTURED, not composed: the reason `moveProjectStatus` gave for #1299 in trunk run 34769927592 (`02ae7420`). */
+/** Captured verbatim from a real run, not composed, so the bridge test checks the wording that really comes back. */
 const CAPTURED_PROJECT_UNREADABLE = "could not move #1299's Status to \"Done\" -- board-snapshot: could not read "
   + "Project 1 items -- refusing to snapshot a partial board. NOT_FOUND (organization.projectV2): Could not resolve to a "
   + "ProjectV2 with the number 2.";
-/** A refusal classified by the real `refusalCause`, never a hand-typed cause. */
+/**
+ * A refusal classified by the real `refusalCause`, never a hand-typed cause.
+ * @param row the row the refusal is about
+ * @param message the refusal's own text
+ */
 const refusal = (row: number, message: string) => ({ row, cause: refusalCause(message), message });
-/** A `settle` that refuses exactly one row, for `message`, and settles every other. */
+/**
+ * A `settle` that refuses exactly one row, for `message`, and settles every other.
+ * @param row the one row that is refused
+ * @param message the refusal text for that row
+ */
 const refuseOnly = (row: number, message: string) => (n: number) =>
   (n === row ? { settled: false, refused: [refusal(n, message)] } : { settled: true, refused: [] });
 
-// The script is the TOOL's own, `src` up one.
 const SCRIPT = fileURLToPath(new URL("../close-rows-sweep.ts", import.meta.url));
 
-// --- mergedPrsInWindow: the window and the list, over the fake code host's merged pull requests ---
-// #5076: the list is the code host's read of the MERGED pull requests, kept by `mergedAt`. What it asks of GitHub (a connection of MERGED pull requests, never a search; the base filter) is the plugin's
-// `closing-merged-window.test.ts`.
-
-/** A merged pull request of the world. */
+/**
+ * A merged pull request of the world.
+ * @param number the pull request's number
+ * @param mergedAt the ISO time it merged
+ */
 const mergedPull = (number: number, mergedAt: string): FakeRowPull => ({ number, body: "", headRefName: `agent/x-${number}`, labels: [], isDraft: false, armed: false, merged: true, mergedAt, createdAt: mergedAt, comments: [] });
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 /** The fake code host with `pulls` as its merged pull requests, substituted. */
@@ -69,29 +71,19 @@ test("mergedPrsInWindow: a read that fails THROWS, never an empty list that read
   assert.deepEqual(mergedPrsInWindow("owner/repo", 45), [], "control: an answered empty window IS []");
 });
 
-// --- closurePlan is REUSED, not re-derived -- proven by import identity, not by re-testing its logic ---
-
 test("close-rows-sweep imports the SAME closurePlan close-rows-for-merged-pr.ts uses, not a copy", () => {
-  // If this were a re-derived copy, editing one file's decision would silently leave the other's
-  // unchanged -- the exact "fact stated twice" shape #394's own header names. Proven by behavioural
-  // identity on a case closurePlan's own tests already cover: a mix of OPEN and already-closed issues.
   const result = closurePlan([{ number: 1, state: "OPEN" }, { number: 2, state: "CLOSED" }]);
   assert.deepEqual(result,
     { close: [{ number: 1, labels: [] }], already: [{ number: 2, labels: [] }], skip: [], none: false, owed: [] });
 });
 
-// --- IDEMPOTENCY: running against the same issues twice closes nothing the second time ---
-
 test("ACCEPTANCE (#394, criterion 2): the sweep is idempotent -- a second closurePlan call against "
   + "issues already closed reports ALREADY CLOSED for all of them, closes nothing new", () => {
   const firstPass = closurePlan([{ number: 10, state: "OPEN" }]);
   assert.deepEqual(firstPass, { close: [{ number: 10, labels: [] }], already: [], skip: [], none: false, owed: [] });
-  // After #10 is closed (simulated: its state is now CLOSED, as it would be on GitHub after the first run)
   const secondPass = closurePlan([{ number: 10, state: "CLOSED" }]);
   assert.deepEqual(secondPass, { close: [], already: [{ number: 10, labels: [] }], skip: [], none: false, owed: [] });
 });
-
-// --- the CLI, guarded like every other argv-reading script here ---
 
 testEach("close-rows-sweep.ts refuses what it cannot run", [
   { name: "an unknown flag rather than silently ignoring it", argv: ["--bogus"], unset: [], stderr: /unknown flag --bogus/, message: "an unknown flag must exit non-zero, not silently run the default window" },
@@ -111,9 +103,10 @@ testEach("close-rows-sweep.ts refuses what it cannot run", [
   assert.ok(threw, invocation.message);
 });
 
-// --- #1299: a closed row whose Status did not move is a failed repair -- named, and never EXIT.DONE ---
-
-/** One sweep of PR 1 over a freshly seeded world: a close flips the world's row, so each sweep starts from the rows as they were. */
+/**
+ * One sweep of PR 1 over a freshly seeded world: a close flips the world's row, so each sweep starts from the rows as they were.
+ * @param deps the strip and settle functions the sweep runs with
+ */
 const sweepTwoRows = (deps: Parameters<typeof closeOnePr>[2]) => {
   prDeclaringTwoRows();
   return closeOnePr(1, "o/r", deps);
@@ -131,9 +124,6 @@ function prDeclaringTwoRows() {
   substituteCodeHost(host);
   return world;
 }
-
-// --- #1877: the sweep's own path to the identical `skip` bucket -- proven end to end through closeOnePr,
-// never re-deriving the decision closurePlan already makes (this file's own header rule).
 
 /** The fake code host for a merged PR whose one declared row is OPEN but was reopened after this PR's own mergedAt. */
 function prDeclaringReopenedRow() {
@@ -176,7 +166,6 @@ test("#1299 ACCEPTANCE: a refused Status move is NAMED and exits STATUS_NOT_MOVE
   assert.equal(exit.code, EXIT.STATUS_NOT_MOVED, "a sweep that moved no Status must not report the axis repaired");
   assert.match(exit.lines.join("\n"), /Status NOT moved for 1: #21\b/, "named by number, never counted");
 
-  // POSITIVE CONTROL, same fixture: every move settling exits DONE, so this cannot be met by a sweep that always fails.
   const allSettled = sweepTwoRows({ strip, settle: () => ({ settled: true, refused: [] }) });
   assert.deepEqual(allSettled, { failed: [], unsettled: [], skipped: [] });
   assert.deepEqual(sweepExit(allSettled), { code: EXIT.DONE, lines: [] });

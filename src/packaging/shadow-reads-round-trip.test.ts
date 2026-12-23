@@ -1,5 +1,6 @@
-// Row #2849, constraint 4: the tapped `args` must survive a JSON round trip, so a `Map` or a `Date` added to `decide`'s arguments
-// later fails HERE and not in a 48-hour shadow window. Its own file because it CALLS `decide` (see `shadow-reads.test.ts`'s header).
+/**
+ * The tapped arguments must survive a JSON round trip: a Map or a Date added to decide's arguments fails here, not in a 48-hour shadow window.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -20,9 +21,12 @@ const FIXTURE_ARGS = () => ({
   promotableRows: [], chairmanBlocked: [], prFiles: [], drain: false,
 });
 
-// CONSTRAINT 4. `decide` is handed plain arrays and objects today, and also reads `Date.now()` itself, so the clock is pinned for
-// the two calls: what is compared is the arguments' survival of JSON, not the time between two reads.
-const survives = (args: unknown) => {
+/**
+ * Checks that the arguments survive a JSON round trip and that decide answers the same for the copy.
+ * The clock is pinned so that only the round trip can differ between the two calls.
+ * @param args the tick's arguments, as decide is handed them
+ */
+const survives =(args: unknown) => {
   const now = Date.now;
   Date.now = () => FIRST_TICK;
   try {
@@ -41,19 +45,15 @@ test("the JSON round trip of `args` leaves `decide`'s answer unchanged on a fixt
   assert.equal(JSON.stringify(args), before, "and `decide` did not mutate its arguments, which the tap records AFTER the call");
   assert.ok(decide(args as Parameters<typeof decide>[0]).length > 0, "the fixture makes `decide` say something, so equal-and-empty is not the whole test");
 
-  // A `Map` in the arguments serialises to `{}`, which is what a later change would do to a window nobody is watching.
   const withMap = { ...FIXTURE_ARGS(), prFiles: new Map([[7, ["a.ts"]]]) as unknown as never[] };
   assert.throws(() => survives(withMap), "a Map in `args` FAILS the round-trip check");
   const withDate = { ...FIXTURE_ARGS(), when: new Date(FIRST_TICK) };
   assert.throws(() => survives(withDate), "and so does a Date");
 });
 
-// --- #2858: the tap must write what `decide` NEEDS, and not only something that parses
-// `decide`'s `closings` is a `Map`, and `blockerClearedOrders` backs off on its CONTENT. Reviving only the type (an empty Map) replays 1 order against 2,
-// so the equality below is made on a fixture in which a blocker is clearing and the order depends on what is in the map.
 const CLOSED_AN_HOUR_AGO = FIRST_TICK - 3_600_000;
 
-/** A tick in which row 2900, held by `worker-2900`, has its last blocker (#2846) closed an hour ago: a `blocker-cleared` order, staged by `closings`. */
+/** A tick in which row 2900, held by `worker-2900`, has its last blocker (#2846) closed an hour ago: a `blocker-cleared` order, staged by `closings`. Its closings map decides the order, so a revived empty map gives a different answer. */
 const CLEARING_ARGS = () => ({
   ...FIXTURE_ARGS(),
   openRows: [{ number: 2900, labels: [{ name: "in-progress" }, { name: "session:worker-2900" }], blockedBy: { nodes: [{ number: 2846, state: "CLOSED" }] } }],

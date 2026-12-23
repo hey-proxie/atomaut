@@ -56,7 +56,10 @@ test("claimedCloseCoveredBy: covers only the rows the name actually holds, among
   assert.deepEqual([...covered], [237]);
 });
 
-/** The dispatcher's closing-claim reasons for CLOSES_CLAIMED, run through the override with the name a test confirms (or none). */
+/**
+ * The dispatcher's closing-claim reasons for CLOSES_CLAIMED, run through the override with the name a test confirms (or none).
+ * @param allowClaimedClose the session name a test confirms as covering the row, or null for none
+ */
 function overrideFor(allowClaimedClose: string | null) {
   const verdict = { reasons: closingClaimReasons(CLOSES_CLAIMED, "dispatcher") };
   return applyAllowClaimedClose(verdict, CLOSES_CLAIMED, allowClaimedClose);

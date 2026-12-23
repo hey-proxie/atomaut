@@ -1,6 +1,11 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every command here is `git`, in a throwaway repository this test creates and deletes.
-// Nothing reaches GitHub, and nothing reads this repository's own object database except the two
-// derivation tests at the bottom, which only READ the checkout's source files.
+/**
+ * Nothing reaches GitHub, and nothing reads this repository's own object database except the two derivation tests, which only READ the checkout's source files.
+ * A two-dot diff would include the author's own commits, so the refusal compares by three-dot range and names only what origin/main moved: a message that accuses the reader of their own change gets argued with.
+ * The rule directory stays in the pathspec because the closure walker can miss a rule module, and its error runs toward not refusing.
+ * A constant directory cannot go stale with the tree, so it still refuses when the walker is blind.
+ */
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -27,12 +32,28 @@ const at = (path: string) => (PREFIX === "" ? path : `${PREFIX}/${path}`);
 
 const setRef = (root: string, ref: string, sha: string) =>
   execFileSync("git", ["update-ref", ref, sha], { cwd: root, env: sandboxGitEnv(), stdio: "pipe" });
-/** A release the host can run: the tag `update-tool` selects by, cut at `sha`. */
+/**
+ * A release the host can run: the tag `update-tool` selects by, cut at `sha`. A pre-release tag or a moving name such as `latest` is never a release.
+ * @param root the repository the tag is cut in
+ * @param sha the commit the tag points at
+ * @param name the tag's name, `v1.0.0` unless given
+ */
 const release = (root: string, sha: string, name = "v1.0.0") =>
   execFileSync("git", ["tag", name, sha], { cwd: root, env: sandboxGitEnv(), stdio: "pipe" });
 const detach = (root: string, sha: string) =>
   execFileSync("git", ["checkout", "--quiet", "--detach", sha], { cwd: root, env: sandboxGitEnv(), stdio: "pipe" });
-/** Commits `base`, then `moved`, each a [path, text] pair, with origin/main at each in turn: the checkout's own history is left as it was. */
+/**
+ * Commits `base`, then `moved`, each a [path, text] pair, with origin/main at each in turn: the checkout's own history is left as it was.
+ * @param repo the synthetic repository and its commit function
+ * @param repo.root the repository's work tree
+ * @param repo.commit the function that commits one file and returns its SHA
+ * @param base the [path, text] pair of the first commit
+ * @param base.0 the file the first commit writes
+ * @param base.1 the text the first commit writes
+ * @param moved the [path, text] pair of the second commit
+ * @param moved.0 the file the second commit writes
+ * @param moved.1 the text the second commit writes
+ */
 function movedOnOrigin(repo: { root: string, commit: (path: string, text: string) => string }, [basePath, baseText]: [string, string], [movedPath, movedText]: [string, string]) {
   const base = repo.commit(basePath, baseText);
   setRef(repo.root, "refs/remotes/origin/main", base);
@@ -41,7 +62,14 @@ function movedOnOrigin(repo: { root: string, commit: (path: string, text: string
   return { base, moved };
 }
 
-/** Commits `text` to `rule`, points origin/main at it and cuts a release there: a move the checkout is behind on. Returns the SHA. */
+/**
+ * Commits `text` to `rule`, points origin/main at it and cuts a release there: a move the checkout is behind on. Returns the SHA.
+ * @param repo the synthetic repository and its commit function
+ * @param repo.root the repository's work tree
+ * @param repo.commit the function that commits one file and returns its SHA
+ * @param rule the rule file the move changes
+ * @param text the new contents of that file
+ */
 function releaseMove(repo: { root: string, commit: (path: string, text: string) => string }, rule: string, text: string): string {
   const moved = repo.commit(rule, text);
   setRef(repo.root, "refs/remotes/origin/main", moved);
@@ -54,7 +82,6 @@ const SPEC = ["packages/agent-org/src/row-claim.ts", "packages/agent-org/src/row
 
 type Repo = ReturnType<typeof syntheticRepo>;
 
-/** Both refusals of a checkout behind origin/main: the BEHIND count and file, and the release's own move, never the author's edit. */
 testEach("#1014: a checkout BEHIND origin/main is REFUSED", [
   {
     name: "a checkout BEHIND on a rule file refuses, naming the count and the file that moved",
@@ -65,7 +92,7 @@ testEach("#1014: a checkout BEHIND origin/main is REFUSED", [
       detach(root, base);
       const moved = commit("packages/agent-org/src/row-claim/own-pr-health-rule.ts", "export const inBuildReason = () => 'B2';\n");
       setRef(root, "refs/remotes/origin/main", moved);
-      release(root, moved); // the host can run the change: it is IN a release, and this checkout sits where it was
+      release(root, moved);
       detach(root, base);
     },
     check: (reason: string) => {
@@ -76,9 +103,6 @@ testEach("#1014: a checkout BEHIND origin/main is REFUSED", [
     },
   },
   {
-    // worker-judge, reviewing #1044: a two-dot diff includes the author's commits, so a branch that
-    // legitimately edits a rule file would be told its own work had `Moved:`. A message that accuses the
-    // reader of their own change gets argued with rather than followed.
     name: "the refusal names what ORIGIN/MAIN moved, never the author's own edit to a rule file",
     okMessage: "still behind on the release's change, so it still refuses",
     arrange: ({ root, commit }: Repo) => {
@@ -87,7 +111,6 @@ testEach("#1014: a checkout BEHIND origin/main is REFUSED", [
         ["packages/agent-org/src/row-claim/blocked-by-rule.ts", "export const resolveBlockedByOverride = () => null;\n"]);
       release(root, moved);
       detach(root, base);
-      // the author's own work, on top of a checkout that is behind: a rule file they are editing on purpose
       commit("packages/agent-org/src/row-claim/template-fields-rule.ts", "export const templateFieldsReason = () => 'mine';\n");
     },
     check: (reason: string) => {
@@ -137,7 +160,7 @@ test("#1014: NO origin/main is CANNOT ASK, never 'up to date' -- the answer this
     const { root, commit } = syntheticRepo();
     try {
       const base = commit("packages/agent-org/src/row-claim.ts", "export const claim = () => null;\n");
-      detach(root, base); // no refs/remotes/origin/main at all
+      detach(root, base);
 
       const reason = staleRuleReason({ repoRoot: root, files: SPEC });
       assert.ok(reason, "a checkout that cannot compare must say so rather than assume the happy answer");
@@ -156,9 +179,6 @@ test("#1014: MUTATION TARGET -- comparing the checkout against ITSELF must stop 
       release(root, moved);
       detach(root, base);
 
-      // The mutation the row declares: swap `HEAD..<release>` for a range that cannot see a difference.
-      // Driven here as an INJECTED `run` so the mutation is expressed rather than described -- if this
-      // assertion did not hold, a guard comparing HEAD to HEAD would pass every test above.
       const blind = (args: string[]) => execFileSync("git",
         args.map((a) => (a === "HEAD..refs/tags/v1.0.0" ? "HEAD..HEAD" : a === "refs/tags/v1.0.0" ? "HEAD" : a)),
         { cwd: root, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
@@ -171,8 +191,6 @@ test("#1014: MUTATION TARGET -- comparing the checkout against ITSELF must stop 
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
 
-// --- agent-org#889: the comparison is with the release the host can run, not with origin/main ---
-
 test("#889: a rule file on main that NO release holds yet does not refuse -- and is logged by name", () => {
   const { root, commit } = syntheticRepo();
   try {
@@ -180,7 +198,7 @@ test("#889: a rule file on main that NO release holds yet does not refuse -- and
     release(root, base);
     const unreleased = commit("packages/agent-org/src/row-claim/own-pr-health-rule.ts", "export const inBuildReason = () => 'merged, not released';\n");
     setRef(root, "refs/remotes/origin/main", unreleased);
-    detach(root, base); // the host's tool checkout: AT the newest release, with main ahead of it on a rule file
+    detach(root, base);
 
     const logged: string[] = [];
     assert.equal(staleRuleReason({ repoRoot: root, files: SPEC, log: (line: string) => logged.push(line) }), null,
@@ -189,7 +207,6 @@ test("#889: a rule file on main that NO release holds yet does not refuse -- and
     assert.match(logged[0], /own-pr-health-rule\.ts/, "naming the unreleased file");
     assert.match(logged[0], /v1\.0\.0/, "and the release it is not in");
 
-    // THE OTHER DIRECTION, the same fixture with the release cut at main: the file is IN a release the checkout lacks, and it refuses.
     release(root, unreleased, "v1.0.1");
     assert.match(staleRuleReason({ repoRoot: root, files: SPEC, log: () => {} }) as string, /1 COMMIT\(S\) BEHIND THE RELEASE THE HOST RUNS \(v1\.0\.1\)/);
   } finally { rmSync(root, { recursive: true, force: true }); }
@@ -215,7 +232,7 @@ test("#889: the release is the NEWEST tag by number, and a checkout behind it is
     const base = commit(rule, "export const runnerReason = () => null;\n");
     release(root, base, "v0.9.0");
     const inRelease = commit("packages/agent-org/src/row-claim/blocked-by-rule.ts", "export const resolveBlockedByOverride = () => null;\n");
-    release(root, inRelease, "v0.10.0"); // lexically BEFORE v0.9.0: the order is numeric
+    release(root, inRelease, "v0.10.0");
     const unreleased = commit("packages/agent-org/src/row-claim/template-fields-rule.ts", "export const templateFieldsReason = () => null;\n");
     setRef(root, "refs/remotes/origin/main", unreleased);
     detach(root, base);
@@ -233,7 +250,6 @@ test("#889: NO release tag cannot tell the release from main: let through and LO
     const { base, moved } = movedOnOrigin({ root, commit }, ["packages/agent-org/src/row-claim/runner-rule.ts", "export const runnerReason = () => null;\n"],
       ["packages/agent-org/src/row-claim/runner-rule.ts", "export const runnerReason = () => 'no';\n"]);
     detach(root, base);
-    // A tag that is not a release is not one: a pre-release and a moving name are never selected (`release-tag.ts`).
     release(root, moved, "v1.0.0-rc1");
     release(root, moved, "latest");
 
@@ -244,8 +260,6 @@ test("#889: NO release tag cannot tell the release from main: let through and LO
     assert.match(logged[0], /runner-rule\.ts/, "naming the files it saw");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
-
-// --- the file list: derived from THIS repository, and what happens when the derivation fails ---
 
 test("#1014: the rule-file list is DERIVED from row-claim's own import closure, not typed", () => {
   const derived = ruleFiles(resolve(TOOL_ROOT, "src/row-claim.ts"), REPO);
@@ -262,24 +276,18 @@ test("#1014: the rule-file list is DERIVED from row-claim's own import closure, 
 
 test("#1014: a BLINDED closure walker still refuses -- the one tree this guard is for is the one whose "
   + "walker cannot be trusted", () => {
-  // Not hypothetical. Measured 2026-09-12 in a worktree at `6dee44a4`, a main from before #1019 fixed
-  // `stripComments`: `localImports("packages/agent-org/src/row-claim.ts")` returned 0 there, so the derivation produced
-  // ONLY the entry and five rule modules were invisible. The error runs toward NOT refusing, which is this
-  // row's own defect arriving inside this row's own fix.
   const blinded = rulePathspec(resolve(TOOL_ROOT, "src/row-claim.ts"), REPO, { imports: () => [] });
   assert.deepEqual(blinded, [at("src/row-claim.ts"), at("src/row-claim/")],
     "the derivation collapses to the entry, and the RULE DIRECTORY is what is left holding it");
 
   const { root, commit } = syntheticRepo();
   try {
-    commit("packages/agent-org/src/row-claim.ts", "export const claim = () => null;\n"); // tracked, so the entry-only pathspec below is one that matches (#3041)
+    commit("packages/agent-org/src/row-claim.ts", "export const claim = () => null;\n");
     const { base, moved } = movedOnOrigin({ root, commit }, ["packages/agent-org/src/row-claim/template-fields-rule.ts", "export const templateFieldsReason = () => null;\n"],
       ["packages/agent-org/src/row-claim/template-fields-rule.ts", "export const templateFieldsReason = () => 'x';\n"]);
     release(root, moved);
     detach(root, base);
 
-    // A rule module moved and the walker never named it. The directory prefix is a constant, so it cannot
-    // go stale with the tree -- and it is the only reason this refuses.
     assert.ok(staleRuleReason({ repoRoot: root, files: blinded }),
       "a rule module the walker could not see still has to stop the verdict");
     assert.equal(staleRuleReason({ repoRoot: root, files: ["packages/agent-org/src/row-claim.ts"] }), null,
@@ -293,6 +301,7 @@ test("#1014: a BLINDED closure walker still refuses -- the one tree this guard i
  * throwaway repository at `<prefix>src/row-claim/`, then IMPORTED FROM THERE, so `import.meta.url` is the fixture's and `staleRuleReason()` is
  * called with no options -- exactly how `row-claim.ts` calls it. A test that passes `repoRoot` or `files` never reaches the layout decision, which
  * is the one #3041 got wrong (the claim of a spawned engineer died on `ENOENT ... /home/agent/packages/agent-org/src/row-claim.ts`).
+ * @param prefix the directory the guard is committed under: empty for the standalone layout, `packages/agent-org/` in the monorepo
  */
 async function guardInTool(prefix: string) {
   const { root, commit } = syntheticRepo();
@@ -308,6 +317,8 @@ async function guardInTool(prefix: string) {
 /**
  * An import of a path built at run time, which rstest cannot resolve as a bare absolute path (it looks for the module under its own dist) but imports as a `file:` URL.
  * The query keeps one fixture's copy from being another's (`import.meta.url` is the point of these tests).
+ * @param path the absolute path of the module to import
+ * @param query the query string that keeps one fixture's copy apart from another's
  */
 function importFresh(path: string, query: string) {
   return import(`${pathToFileURL(path).href}?${query}`);
@@ -397,12 +408,15 @@ test("#3041: a directory that is not a git work tree is CANNOT ASK by name, not 
 const SHA = "fdb27f9190678ff9ab77806a839915c15011717c";
 const PNPM_DIR = (sha: string) => `node_modules/.pnpm/agent-org@https+++codeload.github.com+a11ign+agent-org+tar.gz+${sha}_typescript@6.0.3/node_modules/agent-org`;
 
+/**
+ * Writes the guard and its modules under `dir` and imports the guard from there. The imported modules are transpiled to JavaScript, because Node 24 will not strip types under node_modules.
+ * The guard reads row-claim.ts and the rule file as text, so those two stay TypeScript. The guard is a leaf and spawns no `gh`, so the question for GitHub is handed to it by its caller.
+ * @param dir the install directory the tool is written under
+ */
 async function guardInstalled(dir: string = PNPM_DIR(SHA)) {
   const { root, commit } = syntheticRepo();
   setRef(root, "refs/remotes/origin/main", commit("package.json", "{}\n"));
   const source = (rel: string) => readFileSync(join(TOOL_ROOT, rel), "utf8");
-  // The modules IMPORTED are written as the JavaScript a build would ship: Node 24 will not strip the types of a `.ts` under node_modules (#4389), which is
-  // the measured reason the tool runs from a checkout now. The guard READS `row-claim.ts` and the rule file as text, so those two stay the TypeScript they are.
   const built = (rel: string) => ts.transpileModule(source(rel), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, rewriteRelativeImportExtensions: true } }).outputText;
   const files = { "package.json": '{"type":"module"}\n',
     "src/row-claim/stale-rule-guard.js": built("src/row-claim/stale-rule-guard.ts"),
@@ -434,7 +448,6 @@ test("#3188: the installed layout names the install and never answers 'matches n
     assert.match(unreadable, /INSTALLED copy/);
     assert.doesNotMatch(unreadable, /matches no tracked file/, "the refusal this row exists to remove");
 
-    // A11-160: the guard is a leaf and spawns no `gh`, so the question for GitHub is HANDED to it (the code host's `compareShaWithMain`, aimed at `REPOSITORY`). A caller that hands none cannot ask, and says so by name.
     const unasked = guard.staleRuleReason();
     assert.match(unasked, /CANNOT ASK.*INSTALLED copy[\s\S]*nothing was given to ask GitHub with/, "named, so a caller that forgot the question is not read as a network outage");
     assert.equal(guard.REPOSITORY, "a11ign/agent-org", "the repository the caller aims the code host's compare at");

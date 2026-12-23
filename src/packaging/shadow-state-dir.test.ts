@@ -1,25 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// Nothing here reaches the network or a real `gh`. Each reading is a child `node` importing the tool's own modules with `HOME` pointed at a
-// path that is not the real one, against directories this file makes in a temp directory and deletes.
-
 /**
- * #2623 DONE-WHEN 6: THE EXTRACTED GATE READS `A11IGN_SHADOW_STATE_DIR`.
- *
- * `decide(args)` has no state-directory parameter, so the shadow-window runner (#2846) hands the candidate its COPY of the state directory
- * through that variable, and "the candidate reads the copy" is true only once the gate's own state paths consult it. They did not: the drain
- * marker, the reviewer state and the shadow gate's live directory are constants computed at import from `stateEntryPath`, and it knew only
- * `host.json`. So the seam is `stateEntryPath`, and three things are pinned:
- *
- *   1. SET AND USABLE: all four readers (`DRAIN_MARKER`, `REVIEWER_STATE_DIR`, `LIVE_STATE_DIR`, the wake ledger) resolve under the copy, ahead
- *      of whatever `host.json` declares.
- *   2. SET AND UNUSABLE REFUSES, naming the path, never falling back. A variable that leaked into the LIVE tick would otherwise move its
- *      drain marker and reviewer state without a word. "Usable" is "carries the marker the runner writes", the runner's own test for a
- *      directory it may empty.
- *   3. UNSET IS TODAY'S BEHAVIOUR (`host-state-dir-wiring.test.ts` pins the strings; here the control is that the copy is NOT among them).
- *
- * The last test runs the runner end to end with the REAL `work-gate.ts` imported by the candidate, because the first three read the seam and
- * only this one reads the seam as the runner arranges it.
+ * Nothing here reaches the network or a real `gh`: each reading is a child `node` importing the tool's modules with `HOME` pointed at a path that is not the real one, against directories this file makes in a temp directory and deletes.
+ * A variable that leaked into the live tick would otherwise move its drain marker and reviewer state without a word, so a set but unusable variable is refused, never a fallback.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -35,8 +18,10 @@ import { HOME_CHECKOUT } from "../project-config.ts";
 const SRC = fileURLToPath(new URL("../", import.meta.url));
 const FIXTURE_HOME = "/home/fixture";
 const STDERR_EXCERPT = 400;
-/** The fixture project's checkout must hold a `project.json`, because `project-config.ts` reads it from the host's primary (#2873).
- * This file reads the four state paths, not the vocabulary, so a11ign's own checkout stands in for the fixture's. */
+/**
+ * The fixture project's checkout must hold a `project.json`, because `project-config.ts` reads it from the host's primary.
+ * This file reads the four state paths, not the vocabulary, so a11ign's own checkout stands in for the fixture's.
+ */
 const PRIMARY_CHECKOUT = HOME_CHECKOUT;
 
 const READER = `
@@ -54,7 +39,10 @@ function withRoot(body: (root: string) => void) {
   try { body(root); } finally { rmSync(root, { recursive: true, force: true }); }
 }
 
-/** A directory the way the runner leaves one: made, with its marker written. */
+/**
+ * A directory the way the runner leaves one: made, with its marker written. The marker is the runner's own test for a directory it may empty, so a directory without it is refused.
+ * @param root the directory the copy is made in
+ */
 function runnerCopy(root: string) {
   const copy = join(root, "copy");
   mkdirSync(copy);
@@ -62,10 +50,15 @@ function runnerCopy(root: string) {
   return copy;
 }
 
-/** Import the four readers with `shadowDir` as the variable (or unset), and a host that declares `stateDir` only when `hostStateDir` is given. */
+/**
+ * Import the four readers with `shadowDir` as the variable (or unset), and a host that declares `stateDir` only when `hostStateDir` is given.
+ * The runner hands the candidate its copy through this variable, because `decide` has no state-directory parameter. A host is always written, since the tool finds its project through it and a standalone tool has no other way.
+ * @param root the directory `host.json` is written in
+ * @param shadowDir the value of the variable, or undefined to leave it unset
+ * @param hostStateDir the `stateDir` the host declares, when the case declares one
+ */
 function readFour(root: string, shadowDir: string | undefined, hostStateDir?: string) {
   const env: Record<string, string | undefined> = { ...process.env, HOME: FIXTURE_HOME, ATOMAUT_HOST: undefined, [SHADOW_STATE_DIR_ENV]: shadowDir };
-  // Always a host: the tool finds its project through it (a standalone tool has no other way), `stateDir` only when the case declares one.
   const file = join(root, "host.json");
   writeFileSync(file, JSON.stringify({
     schema: 1, home: "/srv/acme", binDir: "/srv/acme/bin", primary: "widgets", ...(hostStateDir === undefined ? {} : { stateDir: hostStateDir }),
@@ -135,7 +128,6 @@ test("end to end: the runner hands the REAL gate's state paths its copy, and the
     mkdirSync(join(live, READS_DIR), { recursive: true });
     const tickMs = Date.UTC(2026, 9, 1, 8, 0, 0);
     writeFileSync(join(live, READS_DIR, `${tickMs}.json`), JSON.stringify({ tick: tickMs, args: { prs: [], readyRows: [] }, orders: [] }));
-    // The candidate IS the real gate, wrapped only so the paths it resolved at import come back as an order the record can carry.
     const candidate = join(root, "candidate.mjs");
     writeFileSync(candidate, `import { decide as real } from ${JSON.stringify(`${SRC}work-gate/tick/tick-decisions-and-flags.ts`)};
 import { REVIEWER_STATE_DIR } from ${JSON.stringify(`${SRC}work-gate/vocabulary.ts`)};

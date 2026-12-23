@@ -1,20 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every read and write goes through the fake code host; nothing here reaches GitHub, git, herdr or the fleet
-//
-// A11-160 (step 5): the arming doors' DECISION about a pull request the merge queue ejected is core's, and runs on the fake code host's world (a pull request that carries the time of its ejection, or none). How the
-// timeline of the queue is READ -- #3460's real nodes, a push since, another reason, a live entry, an answer with no history -- is the GitHub plugin's (`plugins/github/rows/armed-state.test.ts`), and the sweep as a real process over
-// a stub `gh` is the plugin's end to end (`plugins/github/rows/arm-refuses-an-ejected-pr-process.test.ts`).
-/**
- * #3487: A PULL REQUEST THE MERGE QUEUE EJECTED FOR `failed_checks` IS NOT ARMED AGAIN WHILE ITS HEAD IS UNMOVED.
- *
- * Measured 2026-10-04 on `a11ign/a11ign#3460` (approved, CLEAN, head `11aa53a` throughout): `a11ign-ci` armed it four times
- * and the queue ejected it four times, each pass about seven minutes of CI on a run that could only fail the same way. The
- * reader (`queueEjectionOf`) existed and was tested; its only caller was the gate, which REPORTS. The two doors that ARM
- * did not ask it, which is #2046's one-place-decides rule again. Both now reach it through `ejectionVerdict`.
- *
- * THE FIXTURE IS #3460: its last removal from the queue, 14:48:06Z, with nothing pushed since. The controls change ONE thing each, so the refusal cannot pass by never being reached.
- *
- * THE MUTANT is the tree before this row (`v0.14.0`, or `origin/main` at the branch point): every refusal case here arms the ejected PR there, so this file goes red there. The run is pasted on the row.
- */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { runArmPr, EXIT } from "../arm-pr.ts";
@@ -33,8 +18,6 @@ afterEach(() => forgetActivation());
 /** What #3460 looked like to the queue, and the one thing each control changes. */
 type Case = { ejectedAt?: string | null; queued?: boolean; unread?: boolean; refuse?: Error };
 const EJECTED_3460: Case = { ejectedAt: LAST_REMOVAL };
-
-// --- the shared decision ---
 
 test("#3487 (1): #3460's ejection reads EJECTED, and the reason carries the ejection time and the remedy", () => {
   world3460(EJECTED_3460);
@@ -71,8 +54,6 @@ test("#3487 (4): a refused read is `cannot-ask` -- not clear, and not ejected --
   }
 });
 
-// --- door one: the per-PR `arm` job ---
-
 function driveArm(scenario: Case) {
   const { pull } = world3460(scenario);
   const said: string[] = [];
@@ -81,7 +62,10 @@ function driveArm(scenario: Case) {
   return { code, said: said.join("\n"), merged: pull.armed };
 }
 
-/** The fake code host with pull request #3460 (an org-less author, the row it closes unblocked) in the state `scenario` says. */
+/**
+ * The fake code host with pull request #3460 (an org-less author, the row it closes unblocked) in the state `scenario` says.
+ * @param scenario the Case that sets #3460's ejection time, queue entry and failures
+ */
 function world3460(scenario: Case) {
   const host = createFakeCodeHost();
   const { rowsWorld: world } = host;
@@ -115,8 +99,6 @@ test("#3487 (4) arm-pr: a refused read does not arm and exits CANNOT_ASK, the co
     assert.equal(out.code, EXIT.CANNOT_ASK);
   }
 });
-
-// --- door two: the sweep's decider (the sweep as a real process is the plugin's end-to-end test) ---
 
 test("#3487 sweep: `refusalBeforeArming` -- ejected is refused, a push since is clear, a refused read is `cannot-ask`", () => {
   const ask = (scenario: Case) => {

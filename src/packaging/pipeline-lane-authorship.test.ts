@@ -1,28 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// Every `gh` call in this file is a fixture: `main` takes an injected `login`, `loginThrough` asks the fake code host's rows who `gh` authors as (A11-160, step 9: the login, and the reasons no read could
-// say it, are `world.tail.pullwork`'s), and `runArmPr` and `authorshipVerdict` run on the fake code host's world (steps 5 and 9: the file list of the pull request is the world's too).
-// How the two reads are made and in what order (`api user`, then the GraphQL viewer) and what each failure says is `plugins/github/rows/pullwork-rows.test.ts`.
-// The sweep as a real process over a stub `gh` first on PATH is the plugin's end-to-end test (`plugins/github/rows/pipeline-lane-authorship-process.test.ts`).
 /**
- * #3254, #1756 RULING ITEM 7: `ceo`, `product-manager` and `orchestrator` do not author pull requests touching
- * `.github/workflows/`, and nothing made that true. Four PRs from `a11ign-ai-leads` touched the pipeline in about a day
- * (#3238, #3196, #3109, #3066), three of them for rows (#3211, #3180, #3054) that `laneLabelsFor` had filed `lane:ceo`,
- * which `laneReason` refuses every OTHER session at claim time -- so the practice could not be followed.
- *
- * TWO DEFECTS, ONE CAUSE, SO ONE FILE:
- *   1. the filing derivation reserved a path-only pipeline row for its REVIEWER (`laneLabelsFor`);
- *   2. with that fixed, nothing stopped the leads login opening or arming a pipeline PR anyway.
- *
- * WHICH DOOR. `arm-pr` runs in CI on the PR's OWN event, so a bare `gh pr create` cannot walk around it; `pr-open` is only
- * the door the org's sessions use, and so is the early, cheap half. `auto-arm-sweep` arms every open PR on the same event,
- * so a refusal in `arm-pr` alone would be undone one job later: it asks the same predicate.
- *
- * THERE IS NO OVERRIDE, and the controls below assert the ABSENCE rather than assume it: a body line, a label or an
- * extra argument of any spelling leaves the refusal where it was.
- *
- * The lane data is built here, never read from the project's own `docs/lane-ownership.json`: a test that read it would
- * pass or fail on whether the project had merged its `reviewOnly` field, and the tool's suite must not depend on that.
+ * Every `gh` call in this file is a fixture on the fake code host: nothing here may run a real `gh`.
  */
 import { afterEach, test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
@@ -39,7 +18,6 @@ import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
 import { main, EXIT_NOTHING_SENT, loginThrough } from "../pr-open.ts";
 import { testEach } from "../lib/test-each.ts";
 
-// The code host is the fake one (A11-160, step 9): what `pr-open` asks of it is a named operation of its rows, and a fake answers `fake-...` argument lists that name the step.
 let host = createFakeCodeHost();
 beforeEach(() => { host = createFakeCodeHost(); substituteCodeHost(host); });
 
@@ -51,9 +29,11 @@ const CARVED_OUT = ".github/workflows/consumer-gate.yml";
 const PIPELINE = { lane: "the pipeline", owner: "ceo", branchPrefixes: ["ceo/"], paths: [".github/workflows/"],
   why: "trunk health", except: [CARVED_OUT], reviewOnly: true };
 const DOCS = { lane: "docs", owner: "pm", branchPrefixes: ["pm/"], paths: ["docs/"], why: "docs" };
+/**
+ * The lane data is built here, never read from the project's `docs/lane-ownership.json`: a test that read it would pass or fail on whether the project had merged its `reviewOnly` field.
+ */
 const LANES = { lanes: [PIPELINE] };
 
-// --- 1. the derivation: a review-only lane protects REVIEW, so a path-only row is anybody's ---
 
 test("#3254 (1): a Region whose only lane-matching paths are in .github/workflows/ derives lane:any", () => {
   assert.deepEqual(laneLabelsFor([WORKFLOW], LANES), ["lane:any"]);
@@ -76,8 +56,6 @@ test("#3254 (1) POSITIVE CONTROL: the SAME lane WITHOUT reviewOnly still derives
   assert.deepEqual(laneLabelsFor([WORKFLOW], { lanes: [ownerOnly] }), ["lane:ceo"]);
   assert.equal(_dropped, true, "the control really did remove the flag");
 });
-
-// --- 2. the predicate: who may author into a review-only lane ---
 
 test("#3254 (2): the owner's login authoring a PR that touches a non-carved-out lane path is refused, naming the row and the ruling", () => {
   const refusal = laneAuthorshipRefusal({ author: LEADS, files: ["README.md", WORKFLOW], lanes: LANES });
@@ -125,13 +103,20 @@ test("#3254 (3), THE ABSENCE OF AN OVERRIDE IS ASSERTED: no spelling of one chan
   }
 });
 
-// --- the door every pipeline PR passes through: arm-pr, driven with real shapes ---
-
 afterEach(() => forgetActivation());
 
 /**
- * Drives `runArmPr` for a PR by `author` touching `files`, with `body` and `labels` on it, on the fake code host's world: pull request #7 (with those files) and the one row it closes. The deliberate-refusal verdict, which reads GitHub's own JSON through helpers that have not moved either, is the head-against-tip rule
- * of a11ign's `deliberateRefusals` job (`mergeSafetyVerdict`, agent-org#1501) over the recorded head `abc123` and the branch's real `tip`: the same refusal, with its reason, for an org author.
+ * Drives `runArmPr` for pull request 7 by `given.author` touching `given.files`, on the fake code host's world, with the one row it closes.
+ * The deliberate verdict stands in for a11ign's `deliberateRefusals` job, the head-against-tip rule that both unattended doors ask.
+ * `arm-pr` is the door a bare `gh pr create` cannot walk around, because CI runs it on the PR's own event; `auto-arm-sweep` asks the same predicate.
+ * No override exists: a body line, a label or an argument leaves its refusal where it was.
+ * @param given the pull request's author, files, body, labels, lanes and tip
+ * @param given.author the login the pull request is opened as
+ * @param given.files the paths the pull request changes
+ * @param given.body the pull request's body, `Closes #1` by default
+ * @param given.labels the labels on the pull request
+ * @param given.lanes the lane file arm-pr reads, or null for none
+ * @param given.tip the branch's real tip commit, which the recorded head must match
  */
 function driveArm({ author, files, body = "Closes #1", labels = [] as string[], lanes = LANES, tip = "abc123" }: {
   author: string; files: string[]; body?: string; labels?: string[]; lanes?: typeof LANES | null; tip?: string }) {
@@ -207,11 +192,14 @@ test("#3254: a HELD PR is not armed and is not refused -- the refusal speaks onl
   assert.doesNotMatch(out.said, /Ruling item 7/);
 });
 
-// --- pr-open: the cheap early half, before anything runs or is sent ---
-
 const ARGS = ["--head", "agent/x", "--body", "Acceptance:\n```bash\ntrue\n```\nCloses: none — a test"];
 
-/** `main` for `create` over a diff of `files`, as `login`, reporting the exit code and whether anything was SENT. */
+/**
+ * `main` for `create` over a diff of `files`, as `login`, reporting the exit code and whether anything was SENT.
+ * `main` checks authorship before the body, so a bare body that fails acceptance later leaves the authorship refusals as the only ones that can appear.
+ * @param files the paths the diff changes
+ * @param login reads the identity the diff is opened as
+ */
 function drivePrOpen(files: string[], login: () => string) {
   const sent: string[][] = [];
   const err: string[] = [];
@@ -255,16 +243,20 @@ test("#3254: a login pr-open cannot read REFUSES a pipeline diff -- unreadable i
   assert.match(out.said, /could not say who is opening it/);
 });
 
-// --- #811: an installation token cannot answer `gh api user`; the identity comes from the GraphQL viewer ---
-
 const BOT = "a11ign-workers[bot]";
 const ACCESS_403 = "`gh api user`: gh: Resource not accessible by integration (HTTP 403)";
 
 /** The runner `loginThrough` is handed: the fake code host's rows ignore it, and a program here would be a read made past them. */
 const NO_PROGRAM = (): string => { throw new Error("the code host's rows answer the login; no program is run here"); };
-/** The login the code host will say `gh` authors as. */
+/**
+ * Sets the login the fake code host says `gh` authors as.
+ * @param login the login the code host will answer with
+ */
 const asLogin = (login: string): void => { host.rowsWorld.tail.pullwork.login = login; };
-/** No read can say it, for these reasons (one per read, as the code host answers them). */
+/**
+ * No read can say the login, for these reasons.
+ * @param failures one message per read that could not say it, as the code host answers them
+ */
 const unreadable = (...failures: string[]): void => { host.rowsWorld.tail.pullwork.login = null; host.rowsWorld.tail.pullwork.loginFailures = failures; };
 
 test("#811 (1): an installation token's identity opening a diff into .github/workflows/ is NOT refused", () => {
@@ -272,8 +264,6 @@ test("#811 (1): an installation token's identity opening a diff into .github/wor
   let asked = 0;
   const out = drivePrOpen([WORKFLOW], () => { asked += 1; return loginThrough(NO_PROGRAM); });
   assert.equal(asked, 1, "the identity was read");
-  // authorship is checked BEFORE the body (`main`), and this fixture's bare body fails the later acceptance check, so "not
-  // refused" is the absence of the authorship refusals, as at #3254 (3) -- and `asked` above proves the identity was read.
   assert.doesNotMatch(out.said, /Ruling item 7|could not say who|review-only lane/);
 });
 
@@ -316,10 +306,9 @@ test("#811 (4): the login the code host says is the login `loginThrough` answers
   assert.equal(loginThrough(NO_PROGRAM, "managers"), WORKERS, "a role is the fallback of a login nobody can say, never an override of one");
 });
 
-// --- #816: the managers App's bot login owns `ceo`'s lane; the workers' does not ---
-
 const MANAGERS_BOT = "a11ign-managers[bot]";
-const MANAGERS_BARE = "a11ign-managers"; // a GraphQL `Bot` author without the suffix
+/** The managers App's login as a GraphQL `Bot` author spells it, without the suffix. */
+const MANAGERS_BARE = "a11ign-managers";
 
 test("#816 (1): the managers App's login, in each spelling, authoring into .github/workflows/ is refused at pr:open", () => {
   for (const login of [MANAGERS_BOT, MANAGERS_BARE]) {
@@ -351,9 +340,8 @@ test("#816 (3): every App role is accounted for -- its bot login owns a role in 
   }
 });
 
-// --- #796: the managers App in `gh pr list`'s spelling, and a role the wrapper knows when no read can say the login ---
-
-const MANAGERS_APP = "app/a11ign-managers"; // `gh pr list --json author`'s spelling, as `dependabot` is in `dependency-bot-login.ts`
+/** The managers App's login in the spelling `gh pr list --json author` gives it. */
+const MANAGERS_APP = "app/a11ign-managers";
 
 test("#796 (1): `app/a11ign-managers` is the owner's login too -- refused by the predicate, and `ownsReviewOnlyLane` is true for all four spellings", () => {
   assert.ok(laneAuthorshipRefusal({ author: MANAGERS_APP, files: [WORKFLOW], lanes: LANES }));
@@ -370,7 +358,6 @@ test("#796 (2): a login NEITHER read answers, with a role the wrapper declares, 
   assert.match(managers.said, /#1756 Ruling item 7/, "the lane check decided, not the could-not-say refusal");
   assert.doesNotMatch(managers.said, /could not say who is opening it/);
 
-  // POSITIVE CONTROL: the same diff and the same unreadable reads, a role that owns no lane, is not refused for authorship
   for (const role of ["workers", "scheduler", "reviewer"]) {
     const out = drivePrOpen([WORKFLOW], () => loginThrough(NO_PROGRAM, role));
     assert.doesNotMatch(out.said, /Ruling item 7|could not say who is opening it/, role);
@@ -405,8 +392,6 @@ test("#816: arm-pr refuses the managers App's login in both spellings, and arms 
   assert.equal(driveArm({ author: BOT, files: [WORKFLOW] }).merged, true);
 });
 
-// agent-org#1501: the receiving side of a11ign#5460. Both unattended doors ask what a11ign's `deliberateRefusals` job asked, so a head that is not the
-// branch's recorded tip is refused ARMING (nothing merges), with the reason the job gave, and the same PR with its tip recorded is armed (the control).
 test("#1501: arm-pr REFUSES to arm an org PR whose head is not the branch tip -- no merge call, and the job's reason", () => {
   const stale = driveArm({ author: WORKERS, files: ["README.md"], tip: "def456" });
   assert.equal(stale.merged, false, stale.said);
@@ -420,7 +405,6 @@ test("#1501: arm-pr REFUSES to arm an org PR whose head is not the branch tip --
 });
 
 test("#1501: a PR by no org identity is not asked about its head -- the refusal never reaches an outside contributor", () => {
-  // The verdict itself (not the stand-in `driveArm` hands arm-pr): a caller that already holds an author who is no org identity is spared every read and is clear.
   const asked: string[][] = [];
   const verdict = deliberateRefusalVerdict({ number: 7, repo: "a11ign/a11ign", author: "an-outside-contributor", run: (args) => { asked.push(args); throw new Error("must not be asked"); } });
   assert.deepEqual(verdict, { kind: "clear" });

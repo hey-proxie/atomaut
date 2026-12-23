@@ -1,20 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: `decide` over in-memory pull requests and the identities passed in, and `machineryValues` over in-memory facts; nothing here reaches `gh`, `git` or the network
 /**
- * agent-org#1648: A RED PULL REQUEST THE CHAIRMAN OPENED WITH NO SESSION ON IT REACHES A READER, OR IT IS A HEALTH SIGNAL.
- *
- * With `prs.ownerRouting` ON, a chairman-authored pull request loses every follow-up (`withholdOutsideFollowUps`), its red build included, and
- * `ownerOfPr` names no session for it. With `prs.ownerlessAsk` ON the red build's order is kept and addressed to `orchestrator`. With it OFF,
- * the pull request is withheld as it was, and `ownerless-pr-unreached` counts it once it has gone `UNQUEUED_MINUTES` unreached.
- *
- * THE ORDER PATH IS `decide`, as in `pr-owner-routing.test.ts`: the withholding is its last step. Every ask is run against the flag-off control, where the
- * same pull request still earns its red order from the producer, so an empty result with the flag on is the filter's and not an empty fixture's.
- *
- * MUTATIONS (the row's Done-when, run by hand and recorded on the row): (a) withholding the ownerless red build instead of asking it turns the first
- * test red; (b) asking a pull request that has a live `session:` label turns the label control red; (c) the signal reading 14 minutes as 15 turns the
- * clock test red.
- *
- * agent-org#1671: the ask also reaches a pull request under `ceo` or `owner-gone`, and an approved one out of the queue past `UNQUEUED_MINUTES`, and a green
- * ejection kept as the owner's. Each order names the pull request, its owner source and the minutes, and an OUTSIDE pull request is never asked under `ceo`.
+ * The order path is `decide`, as in `pr-owner-routing.test.ts`: the withholding is its last step.
+ * A queue ejection follows an approval, since REVIEW_REQUIRED would read as AWAITING_REVIEW before EJECTED in `stallReasonOf`.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -169,7 +157,6 @@ test("CLOCK: an approved pull request is asked at 15 minutes and one second, and
 });
 
 test("GREEN EJECTION: a green pull request the queue ejected, with no label, is asked of orchestrator; with a live label it is not", () => {
-  // A queue ejection follows an approval: REVIEW_REQUIRED would read as AWAITING_REVIEW before EJECTED (`stallReasonOf`), so the fixture is approved.
   const ejection = { removedAt: "2026-10-16T16:40:00Z" };
   const approvedReviews = { reviewDecision: "APPROVED", reviews: [{ state: "APPROVED", submittedAt: "2026-10-16T16:30:00Z" }] };
   const unlabelled = [prOf(1653, { ...CHAIRMAN_AUTHOR, ...approvedReviews, statusCheckRollup: GREEN, ejection })];

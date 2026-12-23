@@ -1,9 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the world of the fake code host: no `gh`, no network
 /**
- * THE FAKE CODE HOST'S WORLD FOR agent-org#992 / #1278: ONE LAB PULL REQUEST WHOSE CROSS-REPO LEG MAY BE RED. Shared by `cross-repo-red-refusal.test.ts` and `cross-repo-red-disarms.test.ts`, which drive `runArmPr`
- * and the sweep's `refusalBeforeArming` over it (A11-160, step 5: those two doors' reads and writes are the code host's, so their tests seed its world instead of answering `gh`'s arguments).
- *
- * lab#81 (a11ign#5078, ADR 0045 cut 1): on its head `e929f712` the check run `checks (cross-repo)` reads `failure` and `gate` reads `success`; the newest `push` run on lab's `main`, 38151939490 at `77283f6e`, has the leg `success`.
+ * The fake code host's world for one lab pull request whose cross-repo leg may be red, shared by `cross-repo-red-refusal.test.ts` and `cross-repo-red-disarms.test.ts`.
+ * Those tests seed this world rather than answer `gh`'s arguments, because the doors they drive read and write through the code host.
  * A read that cannot be made is an `Error` in the map that holds it (`world.ci`), or an operation named in `world.failures`.
  */
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -22,7 +21,11 @@ export const FILES = ["packages/lab/src/packaging/every-test-file-is-run.test.ts
 export const BODY = "Closes a11ign/a11ign#5078\n\nADR 0045 cut 1.";
 export const DECLARED_BODY = `${BODY}\nCross-repo-red: A11-123\n`;
 
-/** One `FAIL` line in rstest's form (directory, file name and `>` painted apart), for the leg of a synthetic run. */
+/**
+ * One `FAIL` line in rstest's form (directory, file name and `>` painted apart), for the leg of a synthetic run.
+ * @param file the test file path the line names
+ * @param job the job the line belongs to, the leg by default
+ */
 export const failLine = (file: string, job = LEG) => {
   const slash = file.lastIndexOf("/");
   return `${job}\t${STEP}\t2026-10-11T15:35:54.0000000Z ^[[41m^[[37m^[[1m FAIL ^[[22m^[[39m^[[49m ^[[90m${file.slice(0, slash + 1)}^[[39m^[[36m${file.slice(slash + 1)}^[[39m ^[[2m>^[[22m a test of it`;
@@ -49,26 +52,33 @@ export const LAB81_LEG_LOG_LINES = [
   "checks (cross-repo)\tThe tests of this leg\t2026-10-11T15:52:42.1993362Z ##[error]Process completed with exit code 1.",];
 export const LAB81_LEG_LOG = LAB81_LEG_LOG_LINES.join("\n");
 
+/**
+ * `prLeg` is the PR head's leg conclusion, `null` when the head has no cross-repo check run; `trunkLeg` is the same for the newest trunk run.
+ * `totalCount` is how many check runs exist, for when a page was not read.
+ */
 export type LabOptions = {
-  prLeg?: string | null;             // the PR head's leg conclusion; `null` = the head has no cross-repo check run
+  prLeg?: string | null;
   prLog?: string | Error;
-  trunkLeg?: string | null;          // the newest trunk run's leg conclusion; `null` = that run has no cross-repo job
+  trunkLeg?: string | null;
   trunkLog?: string | Error;
-  comments?: string[];               // comments already on the pull request
+  comments?: string[];
   body?: string;
-  totalCount?: number;               // how many check runs exist, when a page was not read
+  totalCount?: number;
   seat?: { armed: boolean; queued: boolean; merged: boolean };
   /** Operations that throw `HTTP 502` when asked: by name. */
   refuse?: string[];
 };
 
-/** The fake code host (substituted as the process's) holding lab#81 and what the cross-repo-red verdict reads about it. */
+/**
+ * The fake code host (substituted as the process's) holding lab#81 and what the cross-repo-red verdict reads about it.
+ * The row the pull request closes lives in the primary's tracker, while a bare `#7` in the declaration lives in the lab's.
+ * @param options the pull request's head and trunk states, its logs, comments and refusals, each field as `LabOptions` describes it, defaults included
+ */
 export function labWorld(options: LabOptions = {}) {
   const { prLeg = "failure", prLog = logOf(...FILES), trunkLeg = "success", trunkLog = "", comments = [], body = BODY, seat = { armed: false, queued: false, merged: false } } = options;
   const host = createFakeCodeHost();
   const { rowsWorld: world } = host;
   world.repo = LAB;
-  // The row the pull request closes lives in the primary's tracker, unblocked and with no session label; a bare `#7` of the declaration lives in the lab's.
   world.foreignRows.set(`${PRIMARY}#5078`, fakeRow(world, 5078));
   const pull = fakePull(world, 81, { body, author: "worker-1", headRefOid: PR_HEAD, comments: [...comments], armed: seat.armed, merged: seat.merged });
   if (seat.queued) world.queue.entries = [{ state: "QUEUED", enqueuedAt: "2026-10-13T10:00:00Z", position: 1, headSha: PR_HEAD, pull: 81, pullId: "PR_fake_81" }];

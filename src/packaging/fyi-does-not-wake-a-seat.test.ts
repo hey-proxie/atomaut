@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: clearContext -- every herdr call is the injected `run` or a shell stub on PATH; nothing here reaches gh
 /**
  * #3562 (chairman, 2026-10-04): AN FYI NEVER WAKES OR CLEARS A LEAD SEAT.
@@ -74,8 +75,6 @@ const quietly = <T>(body: () => T): T => {
 const send = (label: string, stance: string, queue: string, run: (args: string[]) => string, labels = [label]) => quietly(() => promptOrQueue({
   run, label, text: FYI_TEXT, agents: agents(labels), path: queue, stance: stance as never, sender: "liaison", sleep: noSettle, contextRoot: NO_TRANSCRIPTS }));
 
-// --- THE SENDER'S SIDE: `prompt:session`
-
 test("#3562 (b) an UNDECLARED order to an IDLE lead seat is queued and nothing is typed: no wake, no /clear", () => {
   inDir((dir, queue) => {
     const recording = recorder();
@@ -137,13 +136,10 @@ test("#3562 a reviewer instance still gets an UNDECLARED order at once: it is th
 test("#3562 an unknown seat name is still refused, not held: a typo is not a seat that will have a next order", () => {
   inDir((_dir, queue) => {
     const recording = recorder();
-    // `ceo` is a lead seat the roster knows, but herdr lists no session by that name, so there is nothing for an FYI to ride to.
     assert.equal(send("ceo", STANCE.UNDECLARED, queue, recording.run, ["liaison"]), EXIT.REFUSED);
     assert.deepEqual(readHandoffs(queue), []);
   });
 });
-
-// --- THE PREDICATES
 
 test("#3562 only a lead seat holds an FYI, and only an order that declares no decision", () => {
   for (const seat of ["ceo", "product-manager", "orchestrator", "liaison"]) assert.equal(isLeadSeat(seat), true, seat);
@@ -179,7 +175,6 @@ test("#3562 ridingGateOrders: the FYI is added to the order for ITS seat only, a
   assert.equal(carrying[1].prompt, "other", "another seat's order carries nothing");
   assert.deepEqual([...rides], [["ceo/k", ["f1"]]]);
 
-  /** What `retireRiddenFyis` asked the queue to drop: one entry per `drop` call, so "nothing" is `[]`. */
   const retired = (ids: string[] | undefined, recipient: string | undefined): string[][] => {
     const calls: string[][] = [];
     retireRiddenFyis(ids, recipient, "q", (_path, dropping) => { calls.push([...dropping]); });
@@ -189,8 +184,6 @@ test("#3562 ridingGateOrders: the FYI is added to the order for ITS seat only, a
   assert.deepEqual(retired(rides.get("ceo/k"), undefined), [["f1"]]);
   assert.deepEqual(retired(undefined, undefined), [], "an order that carried nothing retires nothing");
 });
-
-// --- THE TICK: the real entry point, herdr stubbed on PATH
 
 /** herdr with `ceo` idle and ready; every call is appended to `$0.log` as its arguments joined by 0x1f and ended by 0x1e, so a MULTI-LINE order stays one record. */
 const HERDR = "#!/bin/sh\n{ printf '%s\\037' \"$@\"; printf '\\036'; } >> \"$0.log\"\ncase \"$*\" in\n"

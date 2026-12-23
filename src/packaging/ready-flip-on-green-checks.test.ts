@@ -1,14 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- #3448. `decide` and `requiredWhenNeeded` are pure over the pull requests and the required list handed to them, and `performActions` marks ready through the fake code host's rows (A11-160, step 6), which record the pull request they were asked to.
-/**
- * #3448: A CONVINCED DRAFT WITH SETTLED GREEN REQUIRED CHECKS AT ITS HEAD IS MARKED READY BY THE GATE, WHATEVER ITS VERIFY STAMP SAYS.
- *
- * #3406 sat green, approved and a draft for hours: its stamp was RED ("no worktree ... is at head") because its author's worktree is not on the
- * host that stamps, so the gate ordered the author to run `verify` -- and the author's seat was busy. The stamp stays the rule for OPENING ready
- * (`pr-open-requires-verify-stamp.test.ts`, unchanged); over a pull request that is already a convinced draft, CI's own verdict on the required
- * checks stands in for it.
- *
- * Every negative differs from the positive control in exactly one field, so each "no flip" could have been a flip.
- */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
@@ -29,7 +20,10 @@ type Pr = Record<string, unknown>;
 type Order = { session: string, cause: string, prompt: string, action?: { kind: string, pr: number } };
 
 const verdict = (head: string, by: string, word: string) => ({ body: `Review of #7 at \`${head.slice(0, 8)}\`, by \`${by}\`: ${word}.` });
-/** The positive control: a convinced draft at HEAD, a RED stamp, and the one required check green at HEAD. */
+/**
+ * The positive control: a convinced draft at HEAD, a RED stamp, and the one required check green at HEAD.
+ * @param over the fields a test sets differently from the positive control
+ */
 const draft = (over: Pr = {}): Pr => ({
   number: 7, isDraft: true, headRefOid: HEAD, body: "b", headRefName: "agent/x",
   statusCheckRollup: GREEN, author: { login: "a11ign-ai-workers" }, isCrossRepository: false, labels: [{ name: "session:worker-1" }],
@@ -37,7 +31,13 @@ const draft = (over: Pr = {}): Pr => ({
 });
 
 const noFlip = (pr: Pr, required: string[] | null = REQUIRED) => tick(pr, required).calls;
-/** What the tick does with the pull request: the orders `decide` builds, and then what `performActions` runs and delivers. */
+/**
+ * What the tick does with the pull request: the orders `decide` builds, and then what `performActions` runs and delivers.
+ * Over a convinced draft, CI's verdict on the required checks stands in for the verify stamp, which is red when the author's worktree is not on the stamping host.
+ * The rollup is the current head's, so a verdict at an older head does not count; the author's own verdict wakes product-manager, because a human should look, and a running check wakes nobody.
+ * @param pr the pull request as the code host reports it
+ * @param required the required check names, or null when they were not read
+ */
 function tick(pr: Pr, required: string[] | null = REQUIRED) {
   const orders = decide({ prs: [pr], readyRows: [], required }) as Order[];
   const host = createFakeCodeHost();
@@ -61,7 +61,6 @@ test("#3448 (1): the same with NO stamp at all is marked ready, as it always was
 test("#3448 (1): one field differing from the positive control withholds the flip", () => {
   const redRequired = draft({ statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE" }] });
   const running = draft({ statusCheckRollup: [{ name: "gate", status: "IN_PROGRESS", conclusion: null }] });
-  // The pull request moved on: its checks are for a head the verdict was not posted at. The rollup is the current head's, so the verdict names an OLDER one.
   const olderHead = draft({ comments: [verdict(OLDER, "reviewer-7", "convinced")] });
   const ownVerdict = draft({ comments: [verdict(HEAD, "a11ign-ai-workers", "convinced")] });
   const notConvinced = draft({ comments: [verdict(HEAD, "reviewer-7", "not convinced")] });
@@ -69,7 +68,6 @@ test("#3448 (1): one field differing from the positive control withholds the fli
     "the verdict is at an older head": olderHead, "the verdict is the author's own": ownVerdict, "the verdict is not convinced": notConvinced })) {
     assert.deepEqual(tick(pr).calls, [], `${why}: no \`gh pr ready\``);
   }
-  // The author's own verdict still wakes product-manager (a human should look), and a running check wakes nobody: the positive control above is what shows these ticks could have flipped.
 });
 
 test("#3448 (1): the stamp stays the rule when CI's verdict on the required checks was not READ, or names no check on this head", () => {

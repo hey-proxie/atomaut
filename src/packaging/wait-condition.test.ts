@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- importing `work-gate.ts` reaches `defaultRun`, and this file never lets it run: the references a wait names are read from the fake code host's rows (a world held in memory), `orgHealthNow` is handed the clock, the last merge and the log, and the one process test refuses `--until` before the command reads a label
 /**
  * `packages/agent-org/src/wait-condition.ts` and its wiring, #2996: A DECLARED WAIT NAMES THE CONDITION IT WAITS FOR, AND THE TICK RE-READS IT.
@@ -48,7 +49,12 @@ const open2867: Facts = { items: { "#2867": { state: "open", labels: [], resolve
 
 const marker = (lines: string, at: number) => ({ author: { login: "a11ign-ai-workers" }, createdAt: ISO(at), body: `${WAIT_MARKER}\nHeld by \`ceo\`.\n${lines}` });
 
-/** The #2988 shape: held by ceo, red ONLY on the hold's own two jobs since three hours ago, opened by the shared account. */
+/**
+ * The #2988 shape: held by ceo, red ONLY on the hold's own two jobs since three hours ago, opened by the shared account.
+ *
+ * @param comments the PR's comments, the wait markers among them
+ * @param extra fields that replace the PR's defaults
+ */
 const heldPr = (comments: unknown[], extra: Record<string, unknown> = {}) => ({
   number: 2988, headRefOid: "24b0e94f00000000", isDraft: false, headRefName: "agent/some-slug", labels: [{ name: "hold:ceo" }], closingIssuesReferences: [],
   author: { login: "a11ign-ai-workers" }, body: "", comments, updatedAt: ISO(NOW - 5 * HOUR_MS),
@@ -56,8 +62,6 @@ const heldPr = (comments: unknown[], extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 const ROWS = [{ number: 11, labels: [{ name: "in-progress" }, { name: "session:worker-11" }] }];
-
-// --- the grammar
 
 test("the grammar's item states are the four #2996 names, and each round-trips through parseWaits (the release states are #4005's, in wait-release-states.test.ts)", () => {
   assert.deepEqual([...WAIT_STATES].slice(0, 4), ["closed", "merged", "labelled", "unlabelled"]);
@@ -110,8 +114,6 @@ test("conditionHolds: true is the reason gone, false is it standing, null is can
   assert.equal(conditionHolds(parseWaits("Waiting-for: soon")[0], facts), null);
 });
 
-// --- (1) the incident
-
 test("POSITIVE CONTROL, THE INCIDENT: hold:ceo + `Waiting-for: closed #2867` with #2867 CLOSED is a stale-wait naming the PR, the setter ceo and the field to remove", () => {
   const pr = heldPr([marker("Waiting-for: closed #2867", NOW - 8 * HOUR_MS)]);
   const items = [waitItemOf(pr, "pr")];
@@ -151,9 +153,12 @@ test("setterOf: the hold's session, else the row's lane owner, else product-mana
   assert.equal(setterOf(waitItemOf({ number: 1, labels: [] }, "row")), "product-manager");
 });
 
-// --- (2) the exemption bites
-
-/** red-pr-unattended exactly as `orgHealthNow` reads it: `redPrFacts` over the gate's own orders, with the hold's excuse asked of the condition. */
+/**
+ * red-pr-unattended exactly as `orgHealthNow` reads it: `redPrFacts` over the gate's own orders, with the hold's excuse asked of the condition.
+ *
+ * @param pr the held PR as the gate reads it
+ * @param facts the states of the items its waits name
+ */
 function redReadingFor(pr: Record<string, unknown>, facts: Facts) {
   const prs = withPrOwners([pr] as never, ROWS as never, () => null);
   const decided = decide({ prs, readyRows: [], openRows: ROWS } as never);
@@ -199,8 +204,6 @@ test("holdReasonOf: the NEWEST marker is the reason, so a hold taken with none s
   assert.equal(holdReasonOf(heldPr([marker("Waiting-for: soon", NOW)])).reason, "none", "unreadable is no reason");
 });
 
-// --- (3) every wait FIELD kind
-
 const KIND_CASES: Record<string, Record<string, unknown>> = {
   "Not-before": { body: "Not-before: 2026-10-03T18:27:56Z\n" },
   "Fleet-hold-until": { body: "Fleet-hold-until: 2026-10-03T18:27:56Z\n" },
@@ -235,8 +238,6 @@ test("a clock already in the past is not a wait field", () => {
   assert.deepEqual(waitFieldsOf(waitItemOf({ number: 1, body: "Not-before: 2026-10-01\nFleet-hold-until: 2026-10-01T00:00:00Z\n" }, "row"), NOW), []);
 });
 
-// --- (4) a condition the gate cannot read
-
 test("`Waiting-for: soon` is wait-without-reason, never a pass; `manual` is counted and not bare", () => {
   const soon = waitItemOf(heldPr([], { body: "Waiting-for: soon\n" }), "pr");
   const bare = bareWaits({ items: [soon], now: NOW });
@@ -259,8 +260,6 @@ test("wait-without-reason: quiet 3 h is clear, 5 h trips, an undated item is unk
   assert.equal(waitWithoutReasonReading({ now: NOW, bare: bareAt(null) as never }).status, "unknown");
   assert.equal(waitWithoutReasonReading({ now: NOW, bare: null }).status, "unknown");
 });
-
-// --- the readings and the gate's tick
 
 test("the constants are the row's: 4 hours and 30 minutes", () => {
   assert.equal(MANUAL_WAIT_HOURS, 4);
@@ -302,6 +301,12 @@ function fakeGh(issues: Record<number, typeof ISSUE_2867>) {
 }
 const ISSUE_2867 = { state: "closed", closed_at: ISO(NOW - 4 * HOUR_MS), updated_at: ISO(NOW - 4 * HOUR_MS), merged_at: null, labels: [] as string[] };
 
+/**
+ * The release is stubbed to fail, so the gate's own lift of a resolved hold does not replace the order and signal tested here. teamAccess is stubbed because a project that declares it would make a live gh api read.
+ *
+ * @param prsRead the open PRs as the gate reads them
+ * @param run the gh stand-in, which throws if a read reaches it
+ */
 function tick(prsRead: unknown[], run: (args: string[]) => string) {
   const said: string[] = [];
   const prs = withPrOwners(prsRead as never, ROWS as never, () => null);
@@ -310,10 +315,7 @@ function tick(prsRead: unknown[], run: (args: string[]) => string) {
   const orders = orgHealthNow({ prsRead, readyRead: [], openRowsRead: [], decideArgs, decided } as never,
     { now: NOW, lastMergedAt: () => NOW - HOUR_MS, log: (line: string) => said.push(line), readCaptures: (() => undefined) as never, readRefusals: () => [],
       readWaits: ((args: never) => waitTickFacts({ ...(args as Parameters<typeof waitTickFacts>[0]), run })) as never,
-      // #3364: the gate would LIFT these holds itself; a release that fails is the fallback, so the order and the signal below are still the ones tested here
-      // (`gate-lifts-resolved-holds.test.ts` owns the lift).
       release: (() => false) as never,
-      // #3672: no remote: a project that declares `teamAccess` would otherwise make the live `gh api` read here, and this file asserts nothing about it
       teamAccess: () => undefined });
   return { orders: orders as { session: string; cause: string; subject: string; prompt: string }[], said };
 }
@@ -355,8 +357,6 @@ test("refFactOf: merged_at tells a merge from a close, and a state it does not k
   assert.deepEqual(refFactOf({ state: "open", updated_at: ISO(NOW), labels: [{ name: "a" }] }), { state: "open", labels: ["a"], resolvedAt: null, changedAt: NOW });
   assert.equal(refFactOf({ state: "weird" }), null);
 });
-
-// --- pr:hold --until
 
 test("pr:hold refuses an --until outside the grammar BEFORE it reads or writes anything", () => {
   const run = spawnSync("node", [HOLD_ENTRY, "2988", "--session=ceo", "--until=soon"], { encoding: "utf8", timeout: 20_000 });

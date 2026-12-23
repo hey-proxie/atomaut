@@ -287,7 +287,7 @@ const PLANTED_FILES: [string, string][] = [
   ["package.json", "{ \"type\": \"module\" }\n"],
   ["node_modules/@a11ign/screenreader-fleet/package.json", "{ \"name\": \"@a11ign/screenreader-fleet\", \"exports\": { \"./cli-flags\": \"./cli-flags.mjs\" } }\n"],
   ["node_modules/@a11ign/screenreader-fleet/cli-flags.mjs", "export const refuseUnknownFlags = () => {};\n"],
-  ["tool/package.json", "{ \"name\": \"agent-org\", \"type\": \"module\", \"exports\": { \"./leak-patterns\": \"./leak.mjs\" } }\n"],
+  ["tool/package.json", "{ \"name\": \"atomaut\", \"type\": \"module\", \"exports\": { \"./leak-patterns\": \"./leak.mjs\" } }\n"],
   ["tool/leak.mjs", "export const assertNoLeakInArgv = () => {};\nexport const leakRefusalReason = () => null;\n"],
   ["harness.mjs", HARNESS],
 ];

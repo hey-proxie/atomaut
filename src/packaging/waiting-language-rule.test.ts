@@ -1,21 +1,17 @@
 /**
- * RULE: DOES THIS ROW'S BODY WAIT IN PROSE WHILE DECLARING NO NATIVE `blocked-by`/`blocking` LINK? --
- * #1832, follow-up implementation for `ceo`'s ruling on #1734 (2026-09-19T11:32:02Z, "Adopt C"). See
- * `packages/agent-org/src/row-claim/waiting-language-rule.ts` for the full account: a warning, never a
- * refusal, printed by `row-file.ts` alongside `directoryRegionWarning` and `unrecognisedRegionWarning`.
+ * The space form of the blocker flags is the same declaration as the `=` form, since `gh issue create --help` gives its example that way.
  */
 import { declareWalkScope } from "../lib/walk-scope.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { waitingLanguageWarning } from "../row-claim/waiting-language-rule.ts";
 
-// #929: THIS GUARD READS ONLY `packages/agent-org`, so a diff that cannot reach it need not run this file.
-// #2619 (child 3d of #69): `.agent-org` joins the scope -- `waiting-condition.ts` now imports
-// `ANSWER_PREFIX` from `project-vocabulary.ts`, which reads `.agent-org/project.json` at import time.
+/**
+ * This guard reads only `packages/agent-org`, so a diff that cannot reach it need not run this file.
+ * `.agent-org` is in the scope because `waiting-condition.ts` imports `ANSWER_PREFIX` from `project-vocabulary.ts`, which reads `.agent-org/project.json` at import time.
+ */
 export const WALK_SCOPE = ["packages/agent-org", ".agent-org"];
 await declareWalkScope(import.meta.url);
-
-// --- each of the three named patterns alone triggers the warning ---
 
 test("\"waits for\" alone triggers the warning", () => {
   const body = "## Region\n\nfoo\n\nThis work waits for #1734 to close before it can start.\n";
@@ -47,14 +43,10 @@ test("\"after the ... merges\" alone triggers the warning", () => {
   assert.ok(waitingLanguageWarning(body, []));
 });
 
-// --- a body with waiting language plus `## Not-before:` does not warn ---
-
 test("waiting language plus a `## Not-before:` field does not warn", () => {
   const body = "This row waits for the freeze to lift.\n\n## Not-before: 2026-10-01\n";
   assert.equal(waitingLanguageWarning(body, []), null);
 });
-
-// --- a body with waiting language plus --blocked-by=/--blocking= in argv does not warn ---
 
 test("waiting language plus --blocked-by= in argv does not warn", () => {
   const body = "This row is blocked by the migration finishing first.";
@@ -66,12 +58,6 @@ test("waiting language plus --blocking= in argv does not warn", () => {
   assert.equal(waitingLanguageWarning(body, ["--blocking=900"]), null);
 });
 
-/**
- * #1977: THE SPACE FORM IS THE SAME DECLARATION. `gh issue create --help`'s own example is
- * `--blocked-by 200,201 --blocking 300`, and filing #1976 with `--blocked-by 1953` wrote the edge
- * (`gh issue view 1976 --json blockedBy` -> `{"blockedBy":[1953]}`) while this warning fired anyway. The
- * two cases below are the positive control for the fix: before it, both warned.
- */
 test("#1977: waiting language plus `--blocked-by N` (space form) does not warn", () => {
   const body = "This row waits: it is blocked by #1953.";
   assert.equal(waitingLanguageWarning(body, ["--blocked-by", "1953"]), null);
@@ -87,8 +73,6 @@ test("#1977: the space form is read mid-argv, not only as the last flag", () => 
   assert.equal(
     waitingLanguageWarning(body, ["--title", "t", "--blocked-by", "1953", "--label", "ready"]), null);
 });
-
-// --- a flag with no VALUE declares nothing, and still warns (`declaresRelease`'s own rule) ---
 
 test("#1977: a trailing bare `--blocked-by` with no value still warns", () => {
   const body = "This row is blocked by the migration finishing first.";
@@ -109,8 +93,6 @@ test("#1977: a flag whose NAME merely starts with the blocker flag is not one --
   const body = "This row waits for #900 to close.";
   assert.ok(waitingLanguageWarning(body, ["--blocking-only=x"]));
 });
-
-// --- negative cases: "after" or "waits" (or "blocked") in ordinary prose, no blocking sense ---
 
 test("\"waits\" with no blocking sense does not warn", () => {
   const body = "The animation waits half a second before fading in.";
@@ -136,8 +118,6 @@ test("prose naming nothing to link to yet does not warn -- #1734's own 11:28Z ta
   const body = "worker-4: I cannot capture.";
   assert.equal(waitingLanguageWarning(body, []), null);
 });
-
-// --- the warning itself names the remedy ---
 
 test("the warning names both native doors -- --blocked-by and Not-before", () => {
   const warning = waitingLanguageWarning("This row waits for #1734 to close.", []);

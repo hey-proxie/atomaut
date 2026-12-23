@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// Nothing here reaches the network or a real `gh`. The tick under test runs from a temporary `src/` whose `work-gate.ts` and `wake.ts`
-// are stubs, with the PATH pointed at an empty directory, so no `herdr` is found and no order can reach a session.
 
 /**
  * #3038: A TICK THAT CRASHES EXITS WITH A CODE NOTHING READS AS SUCCESS, AT ALL THREE LAYERS.
@@ -9,6 +7,7 @@
  * On 2026-10-02 the work-tick unit ran 63 ticks that each died on `ENOENT: open '.../project.json'` at import time, and each was journalled
  * `Finished`: node exits `1` on any uncaught exception, and `1` is the contract's ATTENTION, which the unit declares a success
  * (`SuccessExitStatus=0 1 2`). The same collision lives in the gate child (`GATE.WORK` is `1`) and in the `ExecStartPre=-` update step.
+ * Nothing here reaches the network or a real `gh`.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -24,7 +23,12 @@ import { EXIT, GATE, afterGate } from "../work-tick.ts";
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 const PRELOAD = join(SRC, "lib", "crash-exit.ts");
 
-/** Run a temporary entry module under node, with or without the preload. */
+/**
+ * Run a temporary entry module under node, with or without the preload.
+ * @param body the source of the entry module
+ * @param options how the entry runs
+ * @param options.preload true to load the crash-exit preload before the entry
+ */
 function runEntry(body: string, { preload }: { preload: boolean }) {
   const dir = mkdtempSync(join(tmpdir(), "crash-exit-"));
   try {
@@ -98,16 +102,20 @@ test("#3038: a unit's script is still found behind node's own leading options, a
 });
 
 /**
- * A tool checkout of one file's worth: the real `work-tick.ts` COPIED (it finds its children beside itself, so a symlink would find the real
- * ones), every other entry of `src/` linked, and `work-gate.ts` and `wake.ts` written as stubs. `wake.ts` re-exports the real module so
- * `work-tick.ts`'s imports resolve, and leaves a marker file when it RUNS as the child (not when the tick merely imports it).
+ * A tool checkout of one file's worth: the real `work-tick.ts` is COPIED, because it finds its children beside itself and a symlink would find the real ones, with every other entry of `src/` linked.
+ * `work-gate.ts` and `wake.ts` are stubs, and `wake.ts` re-exports the real module and leaves a marker only when it RUNS as the child, not when the tick merely imports it.
+ * The empty PATH and `GH_CONFIG_DIR` keep herdr and GitHub unreached, and `--ledger` keeps a real queued order out of a quiet tick.
+ * Without the stub `package.json`, tsx reads a loose .ts as CommonJS, and a .mjs it reaches then fails on its top-level await.
+ * @param options how the stubs behave
+ * @param options.gate the source written as the work-gate stub
+ * @param options.wake the statements the wake stub runs when it runs as the child
  */
 function tickWith({ gate, wake }: { gate: string; wake: string }) {
   const dir = mkdtempSync(join(tmpdir(), "tick-crash-"));
   try {
     const src = join(dir, "src");
     mkdirSync(src);
-    writeFileSync(join(src, "package.json"), '{"type":"module"}'); // tsx reads a loose .ts as CommonJS without it, and a .mjs it reaches then fails on its top-level await
+    writeFileSync(join(src, "package.json"), '{"type":"module"}');
     const own = new Set(["work-tick.ts", "work-gate.ts", "wake.ts"]);
     for (const name of readdirSync(SRC).filter((entry) => !own.has(entry))) symlinkSync(join(SRC, name), join(src, name));
     copyFileSync(join(SRC, "work-tick.ts"), join(src, "work-tick.ts"));
@@ -118,9 +126,8 @@ function tickWith({ gate, wake }: { gate: string; wake: string }) {
       + `import { writeFileSync } from "node:fs";\nimport { fileURLToPath } from "node:url";\n`
       + `if (process.argv[1] === fileURLToPath(import.meta.url)) {\n  writeFileSync(${JSON.stringify(marker)}, "ran");\n  ${wake}\n}\n`);
     mkdirSync(join(dir, "empty"));
-    // `--ledger=<path>` (the `=` form is the only one `flagValue` reads) puts the handoff queue beside it, so a real queued order cannot make a quiet tick deliver.
     const ran = spawnSync(process.execPath, [join(src, "work-tick.ts"), `--ledger=${join(dir, "ledger.jsonl")}`], {
-      encoding: "utf8", cwd: dir, env: { ...process.env, PATH: join(dir, "empty"), GH_CONFIG_DIR: "" }, // (#4148) none: a tick given an account directory probes GitHub and writes a read-cache under it; these tests must do neither
+      encoding: "utf8", cwd: dir, env: { ...process.env, PATH: join(dir, "empty"), GH_CONFIG_DIR: "" },
 
     });
     return { ran, wakeRan: existsSync(marker) };
@@ -149,8 +156,6 @@ test("#3038 (positive control): a quiet tick still exits 0 and wakes nobody", ()
   const { ran, wakeRan } = tickWith({ gate: "process.exit(0);", wake: "process.exit(0);" });
   assert.equal(ran.status, EXIT.QUIET, ran.stderr);
   assert.equal(wakeRan, false, ran.stderr);
-  // #3443: the FIRST line of a tick names the atomaut version that made its decisions, so a journal read says which. This child has no `git` on its PATH,
-  // so the line it can print is the "unreadable" one -- which is the proof that a version that cannot be read is SAID and does not stop the tick.
   assert.match(ran.stdout.split("\n")[0], /^atomaut (v\d+\.\d+\.\d+|\(at no release tag: \w+\)|\(version unreadable: .+\))$/, ran.stdout);
 });
 
