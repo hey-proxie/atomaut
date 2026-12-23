@@ -5,17 +5,19 @@
  * The incident row is the only state: nothing is kept in a file.
  */
 import { CLAIM_LABEL } from "./claims/claim-labels.ts";
-import { REPO } from "./project-identity.ts";
-import { PROJECT_NUMBER, PROJECT_OWNER } from "./board-snapshot-scope.ts";
-import { BACKLOG_LABEL, OUT_OF_RELEASE_LABEL } from "./project-vocabulary.ts";
-import { boardFiledRow } from "./ticket-port/board-filed-row.ts";
 import { rows } from "./plugins/rows.ts";
-import type { RecentRunRead, SharedFailureRowRead } from "./plugins/contracts/code-host-rows-classes.ts";
-import { decide, MAX_STATE_BYTES, type DecisionDeps, type Question } from "./decision-provider.ts";
+import type { RecentRunRead, RedCheckRead } from "./plugins/contracts/code-host-rows-classes.ts";
+import { decide, MAX_STATE_BYTES, type Decision, type DecisionDeps, type Question } from "./decision-provider.ts";
 import { CI_CLASS, ERROR_LINE, FAILING_ASSERTION, LOG_LINES_KEPT, LOG_TIMESTAMP, NOT_THE_FAILURE, rateLimitOrLostRunner, READS_OUTSIDE, withoutColour } from "./ci-log-lines.ts";
 import { attempt } from "./lib/attempt.ts";
+import { MAX_LINE_CHARS, type HeldOrder, type OrderLike, type ReleasedOrder, type RedPr, type Run, type SharedGroup, type Standing } from "./ci-failure-class/shared-failure-groups.ts";
+import { HOLD_MAX_MS, markerOf, readRows, recordIncident, refreshFixed, refusedOf, standingOf, type IncidentRow } from "./ci-failure-class/shared-failure-rows.ts";
+import { holdSharedFailures, notedAs } from "./ci-failure-class/shared-failure-groups.ts";
 
 export { CI_CLASS, ERROR_LINE, LOG_TIMESTAMP, NOT_THE_FAILURE, rateLimitOrLostRunner, READS_OUTSIDE };
+export type { FailureSignature, RedCheck, RedPr, Run, SharedGroup } from "./ci-failure-class/shared-failure-groups.ts";
+export { holdSharedFailures, notedAs, readSignature, sharedFailureGroups, touchesDiff } from "./ci-failure-class/shared-failure-groups.ts";
+export { recordIncident, refreshFixed, readRows, SHARED_FAILURE_LABEL, standingOf } from "./ci-failure-class/shared-failure-rows.ts";
 
 export const CI_FAILURE_CLASSES = Object.freeze(["own-defect", "flaky", "another-repository-changed", "infrastructure", "stale-merge-ref"] as const);
 export type CiFailureClass = (typeof CI_FAILURE_CLASSES)[number];
@@ -23,7 +25,6 @@ type CiFailureRoute = "owner" | "rerun-once" | "cross-repo-incident" | "rerun-af
 
 /** At most this many error lines are sent, so the state stays a few fields and never a log. */
 export const MAX_ERROR_LINES = 40;
-const MAX_LINE_CHARS = 160;
 /** Room left under the decision seam's own state limit for the fields that are not error lines. */
 const FACTS_HEADROOM_BYTES = 512;
 const QUESTION = "class";
@@ -107,8 +108,17 @@ const isClass = (value: unknown, failure: CiFailure): value is CiFailureClass =>
 export async function classifyCiFailure(failure: CiFailure, deps: DecisionDeps): Promise<CiFailureDecision> {
   const fallback = fallbackClass(failure);
   const question: Question = { type: "choice", instructions: INSTRUCTIONS, criteria: criteriaFor(failure), fallback };
-  const state = stateOf(failure, trimErrorLines(failure.errorLines));
-  const decision = await decide("ci-failure-class", state, { [QUESTION]: question }, deps);
+  const decision = await decide("ci-failure-class", stateOf(failure, trimErrorLines(failure.errorLines)), { [QUESTION]: question }, deps);
+  return decisionOf(failure, fallback, decision);
+}
+
+/**
+ * The decision the classifier returns: the provider's class when it is one the failure may take, the fallback otherwise, with the route the class names.
+ * @param failure the red check's facts
+ * @param fallback the class the rule gives
+ * @param decision what the decision seam answered
+ */
+function decisionOf(failure: CiFailure, fallback: CiFailureClass, decision: Decision): CiFailureDecision {
   const answer = decision.answers[QUESTION];
   const failureClass = isClass(answer.value, failure) ? answer.value : fallback;
   return {
@@ -127,15 +137,24 @@ export async function classifyCiFailure(failure: CiFailure, deps: DecisionDeps):
  */
 export function trimErrorLines(lines: readonly string[]): string[] {
   const kept: string[] = [];
-  let bytes = FACTS_HEADROOM_BYTES;
   for (const raw of lines) {
-    const line = withoutColour(raw).trim().slice(0, MAX_LINE_CHARS);
-    if (line === "") continue;
-    bytes += Buffer.byteLength(JSON.stringify(line)) + 1;
-    if (kept.length >= MAX_ERROR_LINES || bytes > MAX_STATE_BYTES) break;
-    kept.push(line);
+    if (!keepLine(kept, raw)) break;
   }
   return kept;
+}
+
+function keepLine(kept: string[], raw: string): boolean {
+  const line = withoutColour(raw).trim().slice(0, MAX_LINE_CHARS);
+  if (line === "") return true;
+  if (kept.length >= MAX_ERROR_LINES || bytesWith(kept, line) > MAX_STATE_BYTES) return false;
+  kept.push(line);
+  return true;
+}
+
+/** The bytes the state would take with `line` kept after `kept`: the headroom, each kept line's JSON bytes and a separator, and the line's own. */
+function bytesWith(kept: readonly string[], line: string): number {
+  const keptBytes = kept.reduce((bytes, each) => bytes + Buffer.byteLength(JSON.stringify(each)) + 1, FACTS_HEADROOM_BYTES);
+  return keptBytes + Buffer.byteLength(JSON.stringify(line)) + 1;
 }
 
 /**
@@ -209,19 +228,25 @@ const recent = (run: WorkflowRun, now: number): boolean => now - Date.parse(Stri
 export function readCiFailure({ repo, number, head8 }: RedPullRequest, gh: Gh, now: number = Date.now(), flags: { assertionsOnly: boolean } = CI_CLASS): CiFailure | null {
   const red = rows().redCheckOf({ repo, number, head8, run: gh });
   if (red === null) return null;
+  return failureOf(red, { repo, gh, now, flags });
+}
+
+type ReadScope = { repo: string; gh: Gh; now: number; flags: { assertionsOnly: boolean } };
+
+function failureOf(red: RedCheckRead, scope: ReadScope): CiFailure {
+  return { ...recentFactsOf(red, scope), rerunAlready: red.runAttempt > 1, ...(STALE_MERGE_REF.test(withoutColour(red.log)) ? { staleMergeRef: true } : {}) };
+}
+
+function recentFactsOf(red: RedCheckRead, scope: ReadScope) {
   const log = withoutColour(red.log);
   const errorLines = log.split("\n").filter((line) => ERROR_LINE.test(line)).slice(-LOG_LINES_KEPT);
+  return { errorLines, ...runFactsOf(red, scope), readsOutsideRepository: errorLines.some((line) => READS_OUTSIDE.test(line)), rateLimitOrRunnerLost: rateLimitOrLostRunner(log, scope.flags) };
+}
+
+function runFactsOf(red: RedCheckRead, { repo, gh, now }: ReadScope): { redOnMain: boolean; redOnOtherPrs: boolean } {
   const onMain = rows().recentRunsOf({ repo, kind: "on-main", limit: MAIN_RUNS_LISTED, run: gh });
   const failing = rows().recentRunsOf({ repo, kind: "failing-for-pull-requests", limit: RUNS_LISTED, run: gh });
-  return {
-    errorLines,
-    redOnMain: redOnMainNow(onMain, red.workflow, now),
-    redOnOtherPrs: redOnOtherPrsNow(failing, { workflow: red.workflow, branch: red.branch, now }),
-    readsOutsideRepository: errorLines.some((line) => READS_OUTSIDE.test(line)),
-    rateLimitOrRunnerLost: rateLimitOrLostRunner(log, flags),
-    rerunAlready: red.runAttempt > 1,
-    ...(STALE_MERGE_REF.test(log) ? { staleMergeRef: true } : {}),
-  };
+  return { redOnMain: redOnMainNow(onMain, red.workflow, now), redOnOtherPrs: redOnOtherPrsNow(failing, { workflow: red.workflow, branch: red.branch, now }) };
 }
 
 /**
@@ -272,140 +297,9 @@ export function classNote(decision: CiFailureDecision): string {
 }
 
 
-export const SHARED_FAILURE_LABEL = "ci-shared-failure";
-/** A fix this young is still the notified PRs' to refresh; the detector waits this long before it takes a PR nobody noted. */
-const REFRESH_GRACE_MS = 10 * 60 * 1000;
-const MAX_SIGNATURE_READS = 12;
-const MAX_INCIDENT_ROWS = 20;
-/** The runner's own steps: a failure here is never the PR's diff, so ONE PR in one is enough. */
-const RUNNER_SETUP_STEP = /^(set up job|initialize containers|complete job|checkout|run actions\/checkout)/i;
-/** Plus the steps that fetch what the PR did not write (the atomaut tool install, #4988): two PRs failing one of these the same way share it. */
-const SETUP_STEP = /^(set up|setup|install|initialize containers|complete job|post |checkout|run actions\/|download|restore|cache)/i;
-/** The roll-up job reports OTHER jobs' results, so its failure is every failure's echo: it names no cause (#5098). By name, by step, and by the line its script prints. */
-const AGGREGATOR_CHECK = /(^|[\s/])gate$/i;
-const AGGREGATOR_STEP = /^every job (?:that )?ran\b/i;
-const AGGREGATOR_LINE = /##\[group\]Run for result in|\ba job reported\b|\breported '[^']*', not success/;
-/** What a test runner prints for the test that failed, which names the file: rstest/vitest `FAIL file > name`, TAP `not ok`. */
-const TEST_FAILURE = /^(?:##\[error\]|FAIL\b|not ok\b)/;
-const FILE_WINDOW_LINES = 30;
-const SOURCE_FILE = /((?:[\w@.-]+\/)*[\w@.-]+\.(?:tsx?|mts|cts|jsx?|mjs|cjs|py|rb|go|rs|sh|ya?ml|json))\b/;
-/** An OPEN incident row older than this with no claim is named in the gate's log (#1557). It does NOT release its holds: a hold waits for the row to close. */
-const HOLD_MAX_MS = 15 * 60 * 1000;
-/** A closed incident's signature is not filed again for this long, unless a PR the row never named joins it. */
-const QUIET_AFTER_CLOSE_MS = 24 * 60 * 60 * 1000;
-const CHANGED_FILES_PAGE = 100;
-const SIGNATURE_NOISE: readonly [RegExp, string][] = [
-  [/\d{4}-\d\d-\d\dT[\d:.]+Z\s*/g, ""], [/##\[error\]/g, ""], [/\b[0-9a-f]{7,40}\b/g, "<sha>"], [/\/home\/runner\/work\/\S*/g, "<path>"], [/\d+/g, "#"],
-];
-
-export type Run = (args: string[]) => string;
-/** One red Actions check of an open pull request, as the rollup carries it. */
-export type RedCheck = { name: string; detailsUrl: string; completedAt?: string };
-/** An open pull request with red checks: `ref` is the order's own subject (`pr-7`, `pr-agent-org#7`), `repo` is `owner/name`. */
-export type RedPr = { ref: string; repo: string; number: number; checks: RedCheck[]; headBehind?: boolean };
-/** `file` is the source file the failure names (`null` when the log names none): it decides whether a match is outside the PR's diff, so it is part of the key unless the step is setup. */
-export type FailureSignature = { check: string; step: string; line: string; file: string | null };
-
-const normalise = (line: string): string => SIGNATURE_NOISE.reduce((text, [pattern, to]) => text.replace(pattern, to), withoutColour(line)).trim().slice(0, MAX_LINE_CHARS);
-const isSetup = (signature: FailureSignature): boolean => SETUP_STEP.test(signature.step);
-/**
- * The key two failures share when they are the same failure. A setup step's file is incidental (a path in an npm error), so only another step's file is part of it.
- * @param signature the failure's signature
- */
-const signatureKey = (signature: FailureSignature): string =>
-  `${signature.check} | ${signature.step} | ${signature.line}${isSetup(signature) || signature.file === null ? "" : ` | ${signature.file}`}`;
-const isAggregator = (check: Pick<RedCheck, "name">): boolean => AGGREGATOR_CHECK.test(check.name);
-/**
- * The checks that can name a cause: the roll-up is left out.
- * @param pr the red pull request
- */
-const causes = (pr: RedPr): RedCheck[] => pr.checks.filter((check) => !isAggregator(check));
-
-/** `prs` are the orders' subjects; `noted` the same pull requests as `owner/name#n`, which is how an incident row names them. */
-export type SharedGroup = { key: string; signature: FailureSignature; prs: string[]; noted: string[] };
-export const notedAs = (pr: Pick<RedPr, "repo" | "number">): string => `${pr.repo}#${pr.number}`;
-
-/** Filter-cheap: only a PR with a red check name that is red on two PRs is worth a log read (whether ALL its red checks are shared is decided after). A lone red PR costs no read, so a lone setup failure is today's order. The roll-up is no check.
- * @param prs the red pull requests
- */
-const candidates = (prs: readonly RedPr[]): RedPr[] => {
-  const seen = new Map<string, number>();
-  for (const pr of prs) for (const name of new Set(causes(pr).map((c) => c.name))) seen.set(name, (seen.get(name) ?? 0) + 1);
-  return prs.filter((pr) => causes(pr).some((c) => (seen.get(c.name) ?? 0) >= 2));
-};
-
-type HeldOrder = { subject: string; session: string; key: string };
-type ReleasedOrder = { subject: string; session: string; key: string; why: "closed" | "unrecorded"; line: string };
-/**
- * What the rows say about a group: hold it (no row yet, or an open row), or release it because its row was closed or could not be filed (a hold with no row behind it is
- * exactly the hold #5098 forbids).
- */
-type Standing = { hold: true } | { hold: false; why: ReleasedOrder["why"]; row?: number };
-type OrderLike = { cause?: string; subject?: string; session?: string; discriminator?: string; prompt?: string };
-
-const RELEASE_REASON: Readonly<Record<ReleasedOrder["why"], string>> = {
-  closed: "its incident row was closed",
-  unrecorded: "its incident row could not be filed",
-};
-const releasedWords = (group: SharedGroup, standing: Extract<Standing, { hold: false }>): string =>
-  `SHARED-FAILURE HOLD RELEASED (${standing.row === undefined ? "" : `#${standing.row}: `}${RELEASE_REASON[standing.why]}): this red is NOT being held for an incident, so it is yours to read. `
-  + `The failing job \`${group.signature.check}\`, step \`${group.signature.step}\`, says: ${group.signature.line}`;
-
-const hashOf = (key: string): string => {
-  let hash = 0;
-  for (const ch of key) hash = (Math.imul(hash, 31) + ch.charCodeAt(0)) >>> 0;
-  return hash.toString(16).padStart(8, "0");
-};
-const markerOf = (key: string): string => `<!-- ${SHARED_FAILURE_LABEL}:${hashOf(key)} -->`;
-const PRS_LINE = /^Shared-failure-prs: (.*)$/m;
-const FAILED_LINE = /^Refresh-failed: (.*)$/m;
-const REFRESHED_LINE = /^Refreshed-at: /m;
-const CHECK_LINE = /^Check: (.*)$/m;
-const listOf = (body: string, line: RegExp): string[] => (line.exec(body)?.[1] ?? "").split(",").map((s) => s.trim()).filter((s) => s !== "");
-
-type IncidentRow = SharedFailureRowRead;
-/**
- * #5039: THE INCIDENT ROWS, READ WITHOUT SEARCH (see rows-by-label.ts), and a FAILED READ THROWS: it used to answer `[]`, which read as "no
- * incident row", so a tick that could not list them filed a second row for the same failure. The two callers that file or join catch it.
- * @param run the gh reader
- * @param state whether the open or the closed rows are read
- */
-export const readRows = (run: Run, state: "open" | "closed"): IncidentRow[] =>
-  rows().sharedFailureRowsOf({ label: SHARED_FAILURE_LABEL, state, newest: MAX_INCIDENT_ROWS, run });
-
-const bodyOf = (group: SharedGroup, prs: readonly string[]): string => [
-  `A failure shared by ${prs.length} open pull request(s), found by the gate: one incident, and the workers of these PRs are not woken for it.`, "",
-  "SIGNAL for `orchestrator`: the pull requests this row names are HELD until it closes, so the fix to the shared failure is the work. It is on the board at Backlog so the failure is visible and can be routed.", "",
-  `Check: ${group.signature.check}`, `Step: ${group.signature.step}`, `First error line: ${group.signature.line}`, "",
-  `Shared-failure-prs: ${prs.join(", ")}`, "",
-  "When the pull request that closes this row MERGES, the gate updates each PR above from main so CI runs against the fix. Close this row with the fix's `Closes`.", markerOf(group.key),
-].join("\n");
-
-const BOARD_STATUS = "Backlog";
-const parseRef = (ref: string): { repo: string; number: number } | null => {
-  const match = /^([^/\s]+\/[^#\s]+)#(\d+)$/.exec(ref);
-  return match === null ? null : { repo: match[1], number: Number(match[2]) };
-};
-
-const mergedFixAt = (row: IncidentRow, run: Run): number | null => {
-  for (const pr of row.closedBy) {
-    const mergedAt = mergedAtOfClosedPr({ pr, run });
-    if (mergedAt !== null) return mergedAt;
-  }
-  return null;
-};
-
-const mergedAtOfClosedPr = ({ pr, run }: { pr: { number: number; repo?: string }; run: Run }): number | null => {
-  try {
-    const mergedAt = rows().pullMergedAtOf({ repo: String(pr.repo), number: pr.number, run });
-    if (mergedAt !== null) return Date.parse(mergedAt);
-    return null;
-  } catch {
-    return null;
-  }
-};
-
-const refusedOf = (incidents: readonly IncidentRow[]): string[] => incidents.flatMap((row) => listOf(String(row.body), FAILED_LINE));
+/** The tick's dependencies: the red pull requests, the gh reader, and optionally the line writer and the clock. */
+type TickDeps = { prs: readonly RedPr[]; run: Run; log?: (line: string) => void; nowMs?: number };
+type TickResult<Order> = { orders: Order[]; held: HeldOrder[]; released: ReleasedOrder[]; refreshed: string[] };
 
 /**
  * THE TICK'S ONE CALL. Refresh what a merged fix owes, hold what a shared failure owes nobody, file or join the incident, and return what remains. Never throws: a tick that cannot
@@ -419,353 +313,44 @@ const refusedOf = (incidents: readonly IncidentRow[]): string[] => incidents.fla
  * @param deps.log the line writer
  * @param deps.nowMs the instant now, in milliseconds
  */
-export function sharedFailureTick<Order extends OrderLike>(
-  orders: readonly Order[], deps: { prs: readonly RedPr[]; run: Run; log?: (line: string) => void; nowMs?: number },
-): { orders: Order[]; held: HeldOrder[]; released: ReleasedOrder[]; refreshed: string[] } {
+export function sharedFailureTick<Order extends OrderLike>(orders: readonly Order[], deps: TickDeps): TickResult<Order> {
   const log = deps.log ?? ((line: string) => void process.stderr.write(line));
   const nowMs = deps.nowMs ?? Date.now();
-  try {
-    const { refreshed, refused } = refreshFixed({ run: deps.run, log, nowMs, open: deps.prs });
-    for (const ref of refreshed) log(`ci-shared-failure: updated ${ref} from main (its incident's fix merged) -- no worker woken\n`);
-    const incidents = { open: readRows(deps.run, "open"), closed: readRows(deps.run, "closed"), nowMs };
-    const standing = (group: SharedGroup): Standing => {
-      const said = standingOf(group, incidents);
-      return said.hold && recordIncident(group, { run: deps.run, log }) === null ? { hold: false, why: "unrecorded" } : said;
-    };
-    const waiting = new Set(deps.prs.filter((pr) => refreshed.includes(notedAs(pr))).map((pr) => pr.ref));
-    const pending = orders.filter((o) => !(o.cause === "pr-checks-failing" && waiting.has(String(o.subject))));
-    const out = holdSharedFailures(pending, { prs: deps.prs, run: deps.run, refused: [...refused, ...refusedOf([...incidents.open, ...incidents.closed])], standing });
-    if (out.held.length > 0) log(`ci-shared-failure: holding ${out.held.length} red order(s) of a shared failure:${out.held.map((h) => ` ${h.subject}`).join("")}\n`);
-    if (out.released.length > 0) log(`ci-shared-failure: released ${out.released.length} red order(s), their hold is over:${out.released.map((r) => ` ${r.subject} (${r.why})`).join("")}\n`);
-    for (const key of new Set(out.held.map((h) => h.key))) noteUnclaimedHeldRow({ key, open: incidents.open, nowMs, log });
-    return { orders: out.orders, held: out.held, released: out.released, refreshed };
-  } catch (error) {
-    log(`ci-shared-failure: could not run (${String((error as Error).message).split("\n")[0]}); the orders go out as they were\n`);
-    return { orders: [...orders], held: [], released: [], refreshed: [] };
-  }
+  const tick = attempt(() => holdTick(orders, { ...deps, log, nowMs }));
+  if (tick.ok) return tick.value;
+  log(`ci-shared-failure: could not run (${String((tick.error as Error).message).split("\n")[0]}); the orders go out as they were\n`);
+  return { orders: [...orders], held: [], released: [], refreshed: [] };
 }
 
-function noteUnclaimedHeldRow({ key, open, nowMs, log }: { key: string; open: IncidentRow[]; nowMs: number; log: (line: string) => void }): void {
+function holdTick<Order extends OrderLike>(orders: readonly Order[], deps: TickDeps & { log: (line: string) => void; nowMs: number }): TickResult<Order> {
+  const { log, nowMs } = deps;
+  const { refreshed, refused } = refreshFixed({ run: deps.run, log, nowMs, open: deps.prs });
+  for (const ref of refreshed) log(`ci-shared-failure: updated ${ref} from main (its incident's fix merged) -- no worker woken\n`);
+  const incidents = { open: readRows(deps.run, "open"), closed: readRows(deps.run, "closed"), nowMs };
+  const waiting = new Set(deps.prs.filter((pr) => refreshed.includes(notedAs(pr))).map((pr) => pr.ref));
+  const pending = orders.filter((o) => !(o.cause === "pr-checks-failing" && waiting.has(String(o.subject))));
+  const out = holdSharedFailures(pending, { prs: deps.prs, run: deps.run, refused: [...refused, ...refusedOf([...incidents.open, ...incidents.closed])], standing: standingOfGroup(deps.run, log, incidents) });
+  noteHoldTick(out, { open: incidents.open, nowMs, log });
+  return { orders: out.orders, held: out.held, released: out.released, refreshed };
+}
+
+function standingOfGroup(run: Run, log: (line: string) => void, incidents: { open: readonly IncidentRow[]; closed: readonly IncidentRow[]; nowMs: number }): (group: SharedGroup) => Standing {
+  return (group) => {
+    const said = standingOf(group, incidents);
+    return said.hold && recordIncident(group, { run, log }) === null ? { hold: false, why: "unrecorded" } : said;
+  };
+}
+
+function noteHoldTick(out: { held: HeldOrder[]; released: ReleasedOrder[] }, scope: { open: readonly IncidentRow[]; nowMs: number; log: (line: string) => void }): void {
+  if (out.held.length > 0) scope.log(`ci-shared-failure: holding ${out.held.length} red order(s) of a shared failure:${out.held.map((h) => ` ${h.subject}`).join("")}\n`);
+  if (out.released.length > 0) scope.log(`ci-shared-failure: released ${out.released.length} red order(s), their hold is over:${out.released.map((r) => ` ${r.subject} (${r.why})`).join("")}\n`);
+  for (const key of new Set(out.held.map((h) => h.key))) noteUnclaimedHeldRow({ key, open: scope.open, nowMs: scope.nowMs, log: scope.log });
+}
+
+function noteUnclaimedHeldRow({ key, open, nowMs, log }: { key: string; open: readonly IncidentRow[]; nowMs: number; log: (line: string) => void }): void {
   const row = open.find((r) => r.body.includes(markerOf(key)));
   const isOldUnclaimedRow = row !== undefined && !(row.labels ?? []).includes(CLAIM_LABEL) && nowMs - Date.parse(String(row.createdAt)) >= HOLD_MAX_MS;
   if (isOldUnclaimedRow) {
     log(`ci-shared-failure: incident #${row.number} has been open ${HOLD_MAX_MS / 60_000} minutes with no claim; its held pull requests wait for it to close, and no worker is woken\n`);
-  }
-}
-
-/**
- * THE FIX REFRESHES ITS VICTIMS. Each closed incident row not yet `Refreshed-at` whose closing pull request
- * merged is handled once: its noted PRs, still open and behind, are updated; a refusal is written as `Refresh-failed:`; then the row is stamped. Returns what was refreshed and what refused.
- * @param args the gh reader, the log, the clock and the open red pull requests
- * @param args.run the gh reader
- * @param args.log the line writer
- * @param args.nowMs the instant now, in milliseconds
- * @param args.open the open red pull requests
- */
-export function refreshFixed({ run, log, nowMs = Date.now(), open = [] }: {
-  run: Run; log: (line: string) => void; nowMs?: number; open?: readonly RedPr[];
-}): { refreshed: string[]; refused: string[] } {
-  const refreshed: string[] = [];
-  const refused: string[] = [];
-  for (const row of readRows(run, "closed").filter((r) => !REFRESHED_LINE.test(String(r.body)))) {
-    const mergedAt = mergedFixAt(row, run);
-    if (mergedAt === null) continue;
-    const noted = listOf(row.body, PRS_LINE);
-    const late = nowMs - mergedAt >= REFRESH_GRACE_MS ? lateVictims(row, { open, mergedAt, run }).filter((ref) => !noted.includes(ref)) : [];
-    const failed: string[] = [];
-    [...noted, ...late].forEach((ref) => {
-      const parsed = parseRef(ref);
-      if (parsed === null) return;
-      if (!stillOpenAndBehind(parsed.repo, parsed.number, run)) return;
-      (updateBranch(parsed.repo, parsed.number, run) ? refreshed : failed).push(ref);
-    });
-    refused.push(...failed);
-    stamp(row, { late, failed, run, log, nowMs });
-  }
-  return { refreshed, refused };
-}
-
-function stamp(row: IncidentRow, { late, failed, run, log, nowMs }: { late: string[]; failed: string[]; run: Run; log: (line: string) => void; nowMs: number }): void {
-  const prior = listOf(row.body, FAILED_LINE);
-  const lines = [
-    ...(late.length > 0 ? [`Late-victims: ${late.join(", ")}`] : []),
-    ...(failed.length + prior.length > 0 ? [`Refresh-failed: ${[...new Set([...prior, ...failed])].join(", ")}`] : []),
-    `Refreshed-at: ${new Date(nowMs).toISOString()}`,
-  ];
-  const stamped = attempt(() => rows().setRowBody({ number: row.number, body: `${row.body}\n\n${lines.join("\n")}`, run }));
-  if (!stamped.ok) log(`ci-shared-failure: refreshed but could not stamp #${row.number} (${String((stamped.error as Error).message).split("\n")[0]}); the next tick tries again\n`);
-}
-
-/**
- * Open PRs red on the incident's check since BEFORE the fix merged, whose failure matches the incident's: the ones nobody noted.
- * @param row the incident row
- * @param args the open red pull requests, the fix's merge instant and the gh reader
- * @param args.open the open red pull requests
- * @param args.mergedAt the instant the fix merged, in milliseconds
- * @param args.run the gh reader
- */
-function lateVictims(row: IncidentRow, { open, mergedAt, run }: { open: readonly RedPr[]; mergedAt: number; run: Run }): string[] {
-  const check = CHECK_LINE.exec(row.body)?.[1]?.trim();
-  const wanted = /^First error line: (.*)$/m.exec(row.body)?.[1]?.trim();
-  if (check === undefined || wanted === undefined) return [];
-  return open.filter((pr) => pr.checks.some((c) => c.name === check && Date.parse(String(c.completedAt)) < mergedAt && readSignature(c, run)?.line === wanted)).map(notedAs);
-}
-
-/**
- * The failing step and the failing line of one job, or `null` when either read was refused, the job has no failed step, or it is a ROLL-UP (it reports other jobs, so it has no
- * failure of its own). Normalised, so two runs compare equal.
- * @param check the red check
- * @param run the gh reader
- */
-export function readSignature(check: RedCheck, run: Run): FailureSignature | null {
-  const job = rows().jobOfCheckUrl(check.detailsUrl);
-  if (job === null || isAggregator(check)) return null;
-  try {
-    const failedStep = rows().jobFailedStepOf({ ...job, run });
-    if (failedStep === null || AGGREGATOR_STEP.test(failedStep)) return null;
-    const lines = withoutColour(rows().jobLogTextOf({ ...job, run })).split("\n");
-    const at = failureLine(lines);
-    if (at < 0 || AGGREGATOR_LINE.test(lines[at])) return null;
-    return { check: check.name, step: failedStep, line: normalise(lines[at]), file: failingFile(lines, at) };
-  } catch {
-    return null;
-  }
-}
-
-/**
- * The log line that IS the failure: a test runner's or an `##[error]` line first, else the first error-looking line that is not a warning or an echoed command (#5098).
- * @param lines the job's log lines
- */
-function failureLine(lines: readonly string[]): number {
-  const text = (line: string) => line.replace(LOG_TIMESTAMP, "").trim();
-  const plausible = lines.map((line, at) => [at, text(line)] as const).filter(([, line]) => ERROR_LINE.test(line) && !NOT_THE_FAILURE.test(line));
-  const named = plausible.find(([, line]) => TEST_FAILURE.test(line)) ?? plausible[0];
-  return named?.[0] ?? lines.findIndex((line) => ERROR_LINE.test(line));
-}
-
-/**
- * The first source file named from the failing line on, as the repository writes it (the runner's checkout prefix and any `:line:col` removed); `null` when none is named.
- * @param lines the job's log lines
- * @param from the index of the failing line
- */
-function failingFile(lines: readonly string[], from: number): string | null {
-  for (const line of lines.slice(from, from + FILE_WINDOW_LINES)) {
-    const found = SOURCE_FILE.exec(line.replace(LOG_TIMESTAMP, ""))?.[1];
-    if (found === undefined || found.includes("node_modules/")) continue;
-    return found.replace(/^.*?\/work\/[^/]+\/[^/]+\//, "").replace(/^\.\//, "");
-  }
-  return null;
-}
-
-/**
- * Whether the pull request is still open and behind main. A pull request whose state cannot be read is not touched.
- * @param repo the pull request's repository
- * @param number the pull request's number
- * @param run the gh reader
- */
-function stillOpenAndBehind(repo: string, number: number, run: Run): boolean {
-  try {
-    return (rows().openPullBehindBy({ repo, number, run }) ?? 0) > 0;
-  } catch {
-    return false;
-  }
-}
-/**
- * `PUT update-branch` for one pull request, `true` when GitHub accepted it, `false` when it refused (a conflict) -- never throws.
- * @param repo the pull request's repository
- * @param number the pull request's number
- * @param run the gh reader
- */
-function updateBranch(repo: string, number: number, run: Run): boolean {
-  try {
-    rows().updatePullBranch({ repo, number, run });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * File the incident row for `group`, or add its PRs to the open one. Returns the row number, or `null` when `gh` refused (the next tick retries).
- * A row whose board was refused is not reported filed, so the next tick joins it and boards it.
- * @param group the shared failure and the pull requests it holds
- * @param args the gh reader and the log
- * @param args.run the gh reader
- * @param args.log the line writer
- */
-export function recordIncident(group: SharedGroup, { run, log }: { run: Run; log: (line: string) => void }): number | null {
-  try {
-    const found = readRows(run, "open").find((row) => String(row.body).includes(markerOf(group.key)));
-    if (found === undefined) return fileIncident(group, run);
-    const noted = listOf(found.body, PRS_LINE);
-    const merged = [...new Set([...noted, ...group.noted])];
-    if (merged.length !== noted.length) rows().setRowBody({ number: found.number, body: bodyOf(group, merged), run });
-    if (!healBoard(found, run, log)) return null;
-    return found.number;
-  } catch (error) {
-    log(`ci-shared-failure: could not file or join the incident for ${group.key} (${String((error as Error).message).split("\n")[0]}); the next tick retries\n`);
-    return null;
-  }
-}
-
-/**
- * A row filed before #5405, or one whose boarding was refused, carries no release declaration: board it now. The row exists, so a refusal is logged, not thrown. Returns `false` when the board was refused.
- * @param row the incident row
- * @param run the gh reader
- * @param log the line writer
- */
-function healBoard(row: IncidentRow, run: Run, log: (line: string) => void): boolean {
-  if (row.labels?.includes(OUT_OF_RELEASE_LABEL)) return true;
-  try {
-    boardIncident(row.number, run);
-    return true;
-  } catch (error) {
-    log(`ci-shared-failure: could not board #${row.number} (${String((error as Error).message).split("\n")[0]}); the next tick retries\n`);
-    return false;
-  }
-}
-
-/**
- * Boards the incident row on the home board. A row filed without its board card trips `row-off-board`, and nothing else can board it.
- * The card is added only when the issue is not on the board at all, since a second item-add is refused or duplicates it.
- * The labels go last, so a row carrying `out-of-release` already has its Status.
- * @param number the incident row's number
- * @param run the gh reader
- */
-function boardIncident(number: number, run: Run): void {
-  boardFiledRow({ repo: REPO, number, owner: PROJECT_OWNER, projectNumber: PROJECT_NUMBER, status: BOARD_STATUS, labels: [BACKLOG_LABEL, OUT_OF_RELEASE_LABEL], run });
-}
-
-/**
- * Files the incident row and boards it. A refused board throws, so the row is NOT reported filed: the next tick finds it by its marker and boards it then.
- * @param group the shared failure and the pull requests it holds
- * @param run the gh reader
- */
-function fileIncident(group: SharedGroup, run: Run): number | null {
-  const title = `CI failure shared by ${group.prs.length} PRs: ${group.signature.check}: ${group.signature.line}`.slice(0, 120);
-  const number = rows().fileSharedFailureRow({ label: SHARED_FAILURE_LABEL, description: "One CI failure shared by several open pull requests", title, body: bodyOf(group, group.noted), run });
-  if (number !== null) boardIncident(number, run);
-  return number;
-}
-
-/**
- * WHAT THE ROWS SAY ABOUT `group` (#5098). The hold used to be recomputed from the live reds every tick, so closing the row released nothing: the same signature matched again, no OPEN
- * row carried its marker, and a fresh row was filed. A hold is now a reading of the row: an OPEN row holds until it closes, whatever its age and whether or not it is claimed (#1557: an
- * unclaimed row released every held worker at 15 minutes, which is the wake-up this file exists to stop). A row CLOSED within {@link QUIET_AFTER_CLOSE_MS} releases at once, unless a PR
- * it never named has joined.
- * @param group the shared failure and the pull requests it holds
- * @param args the open and closed incident rows and the clock
- * @param args.open the open incident rows
- * @param args.closed the closed incident rows
- * @param args.nowMs the instant now, in milliseconds
- */
-export function standingOf(group: SharedGroup, { open, closed, nowMs }: { open: readonly IncidentRow[]; closed: readonly IncidentRow[]; nowMs: number }): Standing {
-  const marker = markerOf(group.key);
-  if (open.some((r) => r.body.includes(marker))) return { hold: true };
-  const quiet = closed.find((r) => r.body.includes(marker) && nowMs - Date.parse(String(r.closedAt)) < QUIET_AFTER_CLOSE_MS
-    && group.noted.every((ref) => listOf(r.body, PRS_LINE).includes(ref)));
-  return quiet === undefined ? { hold: true } : { hold: false, why: "closed", row: quiet.number };
-}
-
-/**
- * HOLD, DO NOT WAKE: the settled-red `pr-checks-failing` orders of a shared failure are withheld and everything else goes out unchanged. `refused` are the PRs whose refresh was refused,
- * which are never held again. `standing` is what the incident rows say about a group (absent: hold it); a RELEASED group's orders go out carrying the failing job's own line (#5098).
- * Pure given `run`.
- * @param orders the orders the tick would send
- * @param args the pull requests, the gh reader, the refused ones and the standing of each group
- * @param args.prs the red open pull requests
- * @param args.run the gh reader
- * @param args.refused the pull requests whose refresh was refused
- * @param args.standing what the incident rows say about a group
- */
-export function holdSharedFailures<Order extends OrderLike>(
-  orders: readonly Order[], { prs, run, refused = [], standing = () => ({ hold: true }) }: { prs: readonly RedPr[]; run: Run; refused?: readonly string[]; standing?: (group: SharedGroup) => Standing },
-): { orders: Order[]; held: HeldOrder[]; released: ReleasedOrder[]; groups: SharedGroup[] } {
-  const ordered = new Set(orders.filter((o) => o.cause === "pr-checks-failing" && o.discriminator !== "hung-check" && o.discriminator !== "ejected").map((o) => o.subject));
-  const open = candidates(prs.filter((pr) => ordered.has(pr.ref)));
-  const released = new Set(prs.filter((pr) => refused.includes(notedAs(pr))).map((pr) => pr.ref));
-  const changed = new Map<string, string[] | null>();
-  const changedOf = (pr: RedPr) => (changed.has(pr.ref) ? changed : changed.set(pr.ref, changedFiles(pr, run))).get(pr.ref)!;
-  const groups = sharedFailureGroups(open, (check) => readSignature(check, run), changedOf);
-  const standings = new Map<string, Standing>();
-  const standingFor = (group: SharedGroup): Standing => standings.get(group.key) ?? standings.set(group.key, standing(group)).get(group.key)!;
-  const groupOf = new Map(groups.flatMap((g) => g.prs.filter((ref) => !released.has(ref)).map((ref) => [ref, g] as const)));
-  const held: HeldOrder[] = [];
-  const freed: ReleasedOrder[] = [];
-  const kept = orders.flatMap((order): Order[] => {
-    const group = order.cause === "pr-checks-failing" ? groupOf.get(String(order.subject)) : undefined;
-    if (group === undefined) return [order];
-    const verdict = standingFor(group);
-    if (verdict.hold) { held.push({ subject: String(order.subject), session: String(order.session), key: group.key }); return []; }
-    freed.push({ subject: String(order.subject), session: String(order.session), key: group.key, why: verdict.why, line: group.signature.line });
-    return [{ ...order, prompt: `${order.prompt === undefined ? "" : `${order.prompt}\n\n`}${releasedWords(group, verdict)}` }];
-  });
-  return { orders: kept, held, released: freed, groups };
-}
-
-/**
- * THE GROUPS OF THE TICK. A check name red on two or more of `prs` is read (one job each, at most {@link MAX_SIGNATURE_READS}); a group is the PRs whose signature key is equal and which
- * number two or more, or one PR whose failing step is the runner's own setup. A PR is in a group only when EVERY one of its red checks is (a second, own failure sends its order).
- *
- * #5098: THE FAILURE MUST BE OUTSIDE THE DIFF. A setup step is. Any other step is shared only when its signature names a file, `changedOf` could read every PR's changed files, and
- * none of them touches that file; a PR that does is left out, so a group of one is no group. The roll-up check is not one of a PR's red checks at all.
- * @param prs the red open pull requests
- * @param read the failure signature of one red check, or `null`
- * @param changedOf the files a pull request changes, or `null` when unknown
- */
-export function sharedFailureGroups(
-  prs: readonly RedPr[], read: (check: RedCheck) => FailureSignature | null, changedOf: (pr: RedPr) => readonly string[] | null = () => null,
-): SharedGroup[] {
-  let reads = 0;
-  const keyed = new Map<string, { signature: FailureSignature; prs: Set<string> }>();
-  const unshared = new Set<string>();
-  for (const pr of prs) {
-    causes(pr).forEach((check) => {
-      const signature = reads < MAX_SIGNATURE_READS ? (reads++, read(check)) : null;
-      if (signature === null) { unshared.add(pr.ref); return; }
-      const group = keyed.get(signatureKey(signature)) ?? { signature, prs: new Set<string>() };
-      group.prs.add(pr.ref);
-      keyed.set(signatureKey(signature), group);
-    });
-  }
-  const byRef = new Map(prs.map((pr) => [pr.ref, pr]));
-  const outsideDiff = (signature: FailureSignature, refs: Set<string>): string[] => [...refs].filter((ref) => {
-    if (isSetup(signature)) return true;
-    const changed = signature.file === null ? null : changedOf(byRef.get(ref)!);
-    return signature.file !== null && changed !== null && !touchesDiff(signature.file, changed);
-  });
-  const shared = [...keyed.entries()].map(([key, g]) => ({ key, signature: g.signature, refs: outsideDiff(g.signature, g.prs) }))
-    .filter((g) => g.refs.length >= 2 || (g.refs.length === 1 && RUNNER_SETUP_STEP.test(g.signature.step)));
-  const sharedRefs = new Map<string, number>();
-  for (const g of shared) for (const ref of g.refs) sharedRefs.set(ref, (sharedRefs.get(ref) ?? 0) + 1);
-  const redCount = new Map(prs.map((pr) => [pr.ref, causes(pr).length]));
-  const whole = (ref: string) => !unshared.has(ref) && (sharedRefs.get(ref) ?? 0) === redCount.get(ref);
-  const noted = new Map(prs.map((pr) => [pr.ref, notedAs(pr)]));
-  return shared.map((g) => ({ key: g.key, signature: g.signature, prs: g.refs.filter(whole) }))
-    .filter((g) => g.prs.length > 0).map((g) => ({ ...g, noted: g.prs.map((ref) => noted.get(ref)!) }));
-}
-
-/**
- * Does this failing file belong to what the PR changed: the file itself, or the source/test beside it (`foo.ts` and `foo.test.ts` cover each other)?
- * @param file the failing file
- * @param changed the files the pull request changes
- */
-export function touchesDiff(file: string, changed: readonly string[]): boolean {
-  const bare = (path: string) => path.replace(/\.(?:test|spec)(?=\.[^./]+$)/, "");
-  const same = (a: string, b: string) => a === b || a.endsWith(`/${b}`) || b.endsWith(`/${a}`);
-  return changed.some((path) => same(bare(path), bare(file)));
-}
-
-/**
- * The files a pull request changes, or `null` when the read was refused or the page is full (a truncated list proves nothing about a file it does not show).
- * @param pr the red pull request
- * @param run the gh reader
- */
-function changedFiles(pr: RedPr, run: Run): string[] | null {
-  try {
-    const files = rows().changedFilesPageOf({ repo: pr.repo, number: pr.number, perPage: CHANGED_FILES_PAGE, run });
-    return files !== null && files.length < CHANGED_FILES_PAGE ? files : null;
-  } catch {
-    return null;
   }
 }
