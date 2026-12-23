@@ -72,6 +72,7 @@ import type { RoundOptions } from "./queue/queue-cap.ts";
 import { answerQueue, type QueueAnswer } from "./pool-merge-queue.ts";
 import { keepQueueHeads, recordQueueHeads } from "./queue/queue-merge-queue.ts";
 import { sweepMergeHolds } from "./merge-holds/sweep.ts";
+import { isPersonHeld, watchPersonHolds } from "./merge-holds/person.ts";
 import { foreignRedsOf, type ForeignReds } from "./pool-foreign-checks.ts";
 import { reseatRuns } from "./pool-reseat.ts";
 import { reconcileExposure } from "./pool-exposure.ts";
@@ -197,12 +198,18 @@ async function beginFeedbackWatch(ctx: PoolContext): Promise<FeedbackReads | nul
   clearOverStaleBlocks(ctx);
   await settleQueuedRounds(ctx);
   const finished = ctx.store.get().entries.filter((entry) => entry.phase === "finished" && openPulls(entry).length > 0);
-  syncUnreadPulls(ctx);
+  await noteFinishedPulls(ctx, finished);
   if (finished.length === 0) return null;
   const self = await selfLoginOf(ctx);
   if (self === null) return null;
   const reads = await readFeedback(ctx, finished, self);
   return { reads, foreign: foreignRedsOf(ctx, reads.map(({ entry, reads: pulls }) => ({ entry, open: pulls.filter((pull): pull is { url: string; read: PullFeedback } => pull.read?.state === "open") }))) };
+}
+
+/** What `ctx` notes of the pull requests of the `finished` runs before any is answered: the unread ones, and who holds which. A person's hold is read with no finished run too, as it outlives the run it was made on (HEY-305). */
+async function noteFinishedPulls(ctx: PoolContext, finished: readonly Entry[]): Promise<void> {
+  syncUnreadPulls(ctx);
+  await watchPersonHolds(ctx, finished);
 }
 
 /**
@@ -1313,7 +1320,7 @@ function routeStandoff(ctx: PoolContext, key: string): boolean {
  * throws is said, as the sweep's own failure is, and not left to be an unhandled rejection of the process. Answers the run as the queue holds it afterwards, or undefined when it is no longer finished.
  */
 async function mergeBaseOf(ctx: PoolContext, entry: Entry, open: readonly { url: string; read: PullFeedback }[]): Promise<Entry | undefined> {
-  for (const pull of open) {
+  for (const pull of unheld(ctx, open)) {
     // The run is looked at as the queue holds it for each pull request: a Stop or a Remove that landed while the last update was asked is not brought up to date.
     const current = finishedNow(ctx, entry);
     if (current === undefined) return undefined;
@@ -1372,6 +1379,9 @@ function recordWithoutRound(ctx: PoolContext, entry: Entry, checks: CheckAnswer,
   recordQueueAnswer(ctx, entry, removals.withoutRound);
 }
 
+/** The `pulls` no person holds by the record of `ctx`. A held one is not merging on purpose, so it is given no mark of being stuck, and no base is merged into it: that would be a new commit, whose review would lift the hold (HEY-305). */
+const unheld = <Pull extends { url: string }>(ctx: PoolContext, pulls: readonly Pull[]): readonly Pull[] => pulls.filter(({ url }) => !isPersonHeld(ctx.settings.stateDir, url));
+
 /**
  * Record the head each pull request the watch read is at, and whether it is approved there (`pullHeads`, A11-153) with what the read said of its readiness to merge (A11-179): written only when it
  * changes, as the files are. A pull request that merged or closed since the board last asked the tracker keeps its record, so the run does not read "not read yet" for the minutes before the tracker says so.
@@ -1381,7 +1391,7 @@ function recordWithoutRound(ctx: PoolContext, entry: Entry, checks: CheckAnswer,
 async function recordHeads(ctx: PoolContext, entry: Entry, readable: readonly { url: string; read: PullFeedback }[]): Promise<void> {
   const key = entry.ticket.key;
   followUpdatesFromMain(ctx, entry, readable);
-  const reads = Object.fromEntries(readable.map(({ url, read }) => [url, read]));
+  const reads = Object.fromEntries(unheld(ctx, readable).map(({ url, read }) => [url, read]));
   const marked = await markedHeads(rememberedHeadsOf(ctx, readable), reads, entry.pullHeads, ctx.now(), (repository) => mergeFlowOf(ctx, repository));
   const heads = stampedBlocks(withMergeableForBlocked(marked, entry), entry.pullHeads, ctx.now());
   if (JSON.stringify(heads) !== JSON.stringify(entry.pullHeads ?? {})) update(ctx, (queue) => recordPullHeads(queue, key, heads, ctx.now()));

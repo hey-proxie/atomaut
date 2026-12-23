@@ -4,6 +4,7 @@ import { pullLabel } from "./board-view/pull-label.ts";
 import type { MergedStep, StepBase } from "./board-view/plan-steps.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { log, update } from "./pool-state.ts";
+import { queueNextPass, passesDue, type PassDue } from "./queue/queue-next-pass.ts";
 import { nextStepRuns, queueNextStep } from "./queue/queue-next-step.ts";
 import { recordStepBranches } from "./queue/queue-step-branches.ts";
 import { answerStepReview, recordStepEnded, recordStepReview, stackedStepRuns, type StackedStep } from "./queue/queue-stacked-step.ts";
@@ -25,6 +26,7 @@ export async function queueSteps(ctx: PoolContext): Promise<void> {
   await settleStepBases(ctx);
   answerStepReviews(ctx);
   queueNextSteps(ctx);
+  queueNextPasses(ctx);
   queueStackedSteps(ctx);
   const queue = ctx.store.get();
   const recorded = recordStepBranches(queue);
@@ -45,6 +47,17 @@ function queueMergedStep(ctx: PoolContext, key: string, step: MergedStep): void 
   update(ctx, (queue) => queueNextStep(queue, key, step, ctx.now()));
   const counted = step.counted ? `the Partial line named no step; counted as step ${step.step} of ${step.of}; ` : `step ${step.step} of ${step.of} merged; `;
   log(`${key}: ${counted}step ${step.step + 1} queued`);
+}
+
+/** Queue what follows each finished pass of a repeating step (HEY-301), or hand the run to a person at the limit, and say so in the log. Run on every sweep of the pool `ctx`, beside `nextStepRuns`. */
+function queueNextPasses(ctx: PoolContext): void {
+  for (const due of passesDue(ctx.store.get())) queuePass(ctx, due);
+}
+
+/** Do what `due` says of its run in the pool `ctx`, and log it. */
+function queuePass(ctx: PoolContext, due: PassDue): void {
+  update(ctx, (queue) => queueNextPass(queue, due, ctx.now()));
+  log(`${due.entry.ticket.key}: ${due.said}`);
 }
 
 /**

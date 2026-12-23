@@ -26,9 +26,9 @@ export function checkedRuns(queue: Queue): CheckedRun[] {
   return queue.entries.filter(isOpenCheckedRun).sort((one, other) => (one.finishedAt ?? 0) - (other.finishedAt ?? 0));
 }
 
-/** Whether `entry` is a finished `checked` run whose ticket is not known to be closed. */
+/** Whether `entry` is a finished `checked` run whose ticket is not known to be closed. One the board handed back (HEY-301) is left out: `needs_attention` lists it already. */
 const isOpenCheckedRun = (entry: Entry): entry is CheckedRun =>
-  entry.phase === "finished" && entry.outcome?.kind === "checked" && entry.closedByBoard !== true && !SETTLED.has(entry.trackerState ?? "");
+  entry.phase === "finished" && entry.outcome?.kind === "checked" && entry.handedBack === undefined && entry.closedByBoard !== true && !SETTLED.has(entry.trackerState ?? "");
 
 /** The item of the run `run`, whose ticket stays open with `left`, which `who` acts on. */
 export function itemOf(run: CheckedRun, { left, who }: Left): BoardSignal {

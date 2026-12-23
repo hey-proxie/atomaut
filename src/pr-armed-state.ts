@@ -6,13 +6,10 @@
 //
 // It used to be leaf-shaped, importing nothing, because both arming doors ran under a bare `actions/checkout`. They still do: the delegates load the code host from the checkout's own `plugins/github` by
 // `require` (`src/plugins/code-host-slot.ts`), which needs no install and no build.
-import { join } from "node:path";
 import { delegate, delegates } from "./plugins/rows.ts";
-import { declaredGhAccount } from "./gh-identity.ts";
-import { GITHUB_ROLES, homeHostConfig, roleIdentity, type GithubRole, type HostConfig } from "./host-config.ts";
+import { boardAccounts } from "./board-accounts.ts";
 import { personHoldOf, personHoldWords } from "./person-hold.ts";
 import type { QueueEjection } from "./plugins/contracts/code-host-rows.ts";
-import { REVIEWER_GH_CONFIG_DIR } from "./reviewer-gh-config-dir.ts";
 
 export const { armedQueryArgs, armedFromApi, armedReason, ejectionQueryArgs, queueEjectionOf } = delegates("armedQueryArgs", "armedFromApi", "armedReason", "ejectionQueryArgs", "queueEjectionOf");
 
@@ -68,32 +65,4 @@ function heldVerdict(number: string | number, { holdEvents }: QueueEjection): { 
   const hold = holdEvents === undefined ? null : personHoldOf({ ...holdEvents, own: boardAccounts() });
   return hold === null ? { kind: "clear" }
     : { kind: "held", why: `#${number} is ${personHoldWords(hold)}; it stays until a person marks it ready or a new commit is reviewed` };
-}
-
-/** The `gh` config directory each role's login is held in on a host with user accounts. */
-const ACCOUNT_DIRS: Partial<Record<GithubRole, (host: HostConfig) => string>> = {
-  workers: (host) => join(host.gh.workers, "gh"), managers: (host) => join(host.gh.leads, "gh"), reviewer: () => REVIEWER_GH_CONFIG_DIR,
-};
-
-/**
- * The accounts the board itself acts as: each role's App slug, or, for a role on a user account, the login its `gh` directory holds. NOT `declaredIdentities`, which also lists the chairman's logins, and those are a person's.
- * A `host` with no readable declaration has none, so everyone is a person.
- */
-export function boardAccounts(host: HostConfig | null = declaredHost()): string[] {
-  if (host === null) return [];
-  return GITHUB_ROLES.flatMap((role) => {
-    const identity = roleIdentity(host, role);
-    if (identity.mode === "github-apps") return identity.slug ? [identity.slug] : [];
-    const dir = ACCOUNT_DIRS[role]?.(host);
-    const login = dir === undefined ? null : declaredGhAccount({ env: { GH_CONFIG_DIR: dir }, host }).login;
-    return login === null ? [] : [login];
-  });
-}
-
-function declaredHost(): HostConfig | null {
-  try {
-    return homeHostConfig();
-  } catch {
-    return null;
-  }
 }

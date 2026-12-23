@@ -24,7 +24,8 @@ import { infrastructureCause, QUOTED_LINES, readCheck, registryCause } from "./p
 import type { PoolContext } from "./pool-context.ts";
 import { log, messageOf } from "./pool-state.ts";
 import { type FailedRead, queueStep, type QueueEvent, type QueuePull, type QueueRound, type QueueStep, type ReadJob } from "./pr-state-machine.ts";
-import { isHeldForRound } from "./merge-holds/sweep.ts";
+import { holdNoteOf } from "./merge-holds/person.ts";
+import { isHeld } from "./merge-holds/store.ts";
 import { isRefusalNote, stackMergeRequestOf } from "./stack-merge.ts";
 import { conflictLine } from "./worker-files.ts";
 import { queueRegenerationWords } from "./generated-files/conflict-words.ts";
@@ -159,8 +160,11 @@ export async function answerQueue(ctx: PoolContext, entry: Entry, open: readonly
   return { feedback: feedback.length === 0 ? null : feedback.join("\n"), conflict: conflict.length === 0 ? null : conflict.join("\n"), heads, withoutRound };
 }
 
-/** The answer for one open pull request, given the record the entry holds for it: the machine's steps, made one after the other until it answers, each step's lines logged first. */
-async function answerPull(ctx: PoolContext, entry: Entry, pull: Pull, known: QueueHead | undefined): Promise<PullAnswer> {
+/** The answer for one open pull request, given the record the entry has `kept` for it: the machine's steps, made one after the other until it answers, each step's lines logged first. A held one is not answered (HEY-305): nothing is asked of the arm bot, so none of its counts is spent, and no round is started for a removal somebody made on purpose. */
+async function answerPull(ctx: PoolContext, entry: Entry, pull: Pull, kept: QueueHead | undefined): Promise<PullAnswer> {
+  const known = kept?.holding === undefined ? kept : kept.holding.before;
+  const note = holdNoteOf(ctx.settings.stateDir, pull.url);
+  if (note !== null) return { record: heldRecord(pull, note, known) };
   const seen = queuePullOf(ctx, entry, pull);
   let step = queueStep(seen, { on: "watch", known });
   for (;;) {
@@ -170,10 +174,14 @@ async function answerPull(ctx: PoolContext, entry: Entry, pull: Pull, known: Que
   }
 }
 
+/** The record that puts the `note` of a hold on the card of the pull request `read`, keeping the one the board had (`before`) for when nothing holds it. PURE. */
+const heldRecord = ({ read }: Pull, note: string, before: QueueHead | undefined): QueueHead =>
+  ({ head: read.head ?? "", step: "named", removals: before?.removals ?? 0, note, holding: before === undefined ? {} : { before } });
+
 /** Make what a step names, and return what the code host answered, as the machine's next event. */
 async function perform(ctx: PoolContext, entry: Entry, url: string, step: Exclude<QueueStep, { do: "answer" }>): Promise<QueueEvent> {
   switch (step.do) {
-    case "release": return { on: "released", record: step.record, why: await releaseUnlessHeldForRound(ctx, url) };
+    case "release": return { on: "released", record: step.record, why: await releaseUnlessHeld(ctx, url) };
     case "read-runs": return { on: "runs", known: step.known, runs: await readRuns(ctx, url, step.known.retry.runs), now: ctx.now() };
     case "read-failure": return { on: "failure", seen: await readFailed(ctx, url, step) };
     case "read-jobs": {
@@ -190,11 +198,11 @@ async function perform(ctx: PoolContext, entry: Entry, url: string, step: Exclud
   }
 }
 
-/** {@link releaseRefusal} of the pull request at `url` through `ctx`, but with nothing asked while a round holds it (HEY-305): the label stays until the sweep lifts it. A record that cannot be read refuses, so the next watch asks again. */
-async function releaseUnlessHeldForRound(ctx: PoolContext, url: string): Promise<string | null> {
-  const forRound = isHeldForRound(ctx.settings.stateDir, url);
-  if (forRound === null) return "the record of pull requests held for a round cannot be read";
-  return forRound ? null : releaseRefusal(ctx, url);
+/** {@link releaseRefusal} of the pull request at `url` through `ctx`, but with nothing asked while a round or a person holds it (HEY-305): the label stays until the sweep lifts it. A record that cannot be read refuses, so the next watch asks again. */
+async function releaseUnlessHeld(ctx: PoolContext, url: string): Promise<string | null> {
+  const held = isHeld(ctx.settings.stateDir, url);
+  if (held === null) return "the record of held pull requests cannot be read";
+  return held ? null : releaseRefusal(ctx, url);
 }
 
 /** Write a passed rerun's tests to the flake log, with its run, the head and the pull request: a log that cannot be written is said and does not keep the pull request out of the queue. */

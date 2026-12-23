@@ -31,7 +31,7 @@ export type StartPlace = Readonly<{ place: number; reason: string; keepsSlot?: t
 
 /** The fields of a queue entry the board reads. */
 export type ViewEntry = Readonly<{
-  ticket: Readonly<{ key: string; url?: string; branch?: string }>; phase: string; outcome?: Readonly<{ kind: string; prs?: readonly PullRef[]; edit?: ViewEdit; reason?: string; where?: string; unreadable?: boolean; escalation?: string }>; waiting?: boolean;
+  ticket: Readonly<{ key: string; url?: string; branch?: string }>; phase: string; outcome?: Readonly<{ kind: string; prs?: readonly PullRef[]; edit?: ViewEdit; reason?: string; where?: string; unreadable?: boolean; escalation?: string; finished?: boolean; left?: string }>; waiting?: boolean;
   /** What the first line of the dialog a waiting run sits on says, when the pool could read one (A11-174). */
   prompt?: string;
   /** Set while the run's worker is out of Claude allowance (A11-434): the message, when the allowance returns (ms) and when the run was first held (ms). */

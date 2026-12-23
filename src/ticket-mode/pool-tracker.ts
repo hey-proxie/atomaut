@@ -15,6 +15,7 @@ import { queueSteps } from "./pool-step-stack.ts";
 import { clearHandMerged, mayMoveBase, releaseSettledStack, stackBaseOf } from "./pool-stack-base.ts";
 import { noteAfterMerge } from "./after-merge/list-comment.ts";
 import { moveOutcomeHeads } from "./queue/queue-pull-heads.ts";
+import { askRefusal } from "./merge-holds/person.ts";
 import { log, messageOf, update } from "./pool-state.ts";
 import { restoreStranded } from "./pool-settle.ts";
 import { resumeTicketWaits } from "./pool-cap.ts";
@@ -73,6 +74,8 @@ export async function refreshTracker(ctx: PoolContext): Promise<void> {
   // A parked needs-human run whose pull requests merged lets go of its workspace, which the next-step and plan-count sweeps below require (A11-258).
   await releaseMergedBlockers(ctx);
   await readPlanSteps(ctx);
+  // A pull request closed without merging holds work no branch has: it is listed, kept and posted on its ticket (A11-249). Ahead of the next steps, since the next pass of a repeating step replaces the run that holds it (HEY-301).
+  await recordClosedWork(ctx);
   await queueSteps(ctx);
   await completeMerged(ctx);
   await noteAfterMerge(ctx);
@@ -85,8 +88,6 @@ export async function refreshTracker(ctx: PoolContext): Promise<void> {
   }
   // Last, so a restore the tracker is slow to answer delays none of the reads above.
   await restoreStranded(ctx);
-  // A pull request closed without merging holds work no branch has: it is listed, kept and posted on its ticket (A11-249). After the reads above, since each one costs a code host read and a comment.
-  await recordClosedWork(ctx);
   // The heads of the queued runs' stacked blockers come after the tracker's own reads: a git read per branch must not delay them.
   const queued = store.get().entries.filter((entry) => entry.phase === "queued").map((entry) => entry.ticket.key);
   if (headsToRead(ctx, queued)) await readHeads(ctx, queued);
@@ -303,11 +304,19 @@ async function sweepStackMerges(ctx: PoolContext, entry: Entry, urls: readonly s
 async function mergeNoteOf({ ctx, entry, url, skip, read }: { ctx: PoolContext; entry: Entry; url: string; skip: ReadonlySet<string>; read: Map<string, StackMergeFacts | null> }): Promise<string | null> {
   const { now, stackMergeAsked } = ctx;
   if (skip.has(url) || !isPullReadyToMerge(entry, url)) return null;
+  if (isNotToBeAsked(ctx, url)) return keptNoteOf(entry, url);
   const facts = await factsOf(ctx, url, read);
   if (facts === null) return keptNoteOf(entry, url);
   const step = stackMergeStep({ url, facts, ready: entry.pullHeads?.[url]?.head === facts.head, asked: stackMergeAsked.get(url), now: now() });
   const refused = step.ask ? await askArmBot(ctx, url, facts.head) : null;
   return refused ?? step.note;
+}
+
+/** Whether a person holds the pull request at `url`, by `ctx`'s record, so the arm bot is not asked about it, which is then said (HEY-305). */
+function isNotToBeAsked(ctx: PoolContext, url: string): boolean {
+  const held = askRefusal(ctx.settings.stateDir, url);
+  if (held !== null) log(`${url}: the arm bot is not asked to merge it: ${held}`);
+  return held !== null;
 }
 
 function keptNoteOf(entry: Entry, url: string): string | null {

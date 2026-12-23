@@ -30,6 +30,7 @@ import { IDLE_RESUME_MS } from "../ticket-mode/idle-limit.ts";
 import { explainedBy } from "../ticket-mode/stalls/detect.ts";
 import type { BoardSignal } from "../ticket-mode/board-signals/store.ts";
 import type { FilingsView } from "../ticket-mode/board-filing/route.ts";
+import { idlePassOf } from "../ticket-mode/queue/queue-pass-ending.ts";
 import { withGroupedFilings } from "./attention/filing-items.ts";
 import { findingsBacklogItems } from "./attention/findings-backlog.ts";
 import { ATTENTION_LANES, type AttentionLane, laneOf } from "./attention/lanes.ts";
@@ -333,6 +334,7 @@ function needsYouAct(entry: ViewEntry): string {
   const key = entry.ticket.key;
   if (entry.phase !== "finished") return `${paneShows(entry)}answer the dialog${answersWith(entry)}`;
   if (entry.mergeNote !== undefined) return "no board action: a person merges it, or decides why it is not merging";
+  if (entry.handedBack !== undefined && idlePassOf(entry) !== null) return `${QUEUE_ACT(key)} starts the next pass; or close the ticket if the loop is done`;
   return `record the person's decision in the ticket's Decisions, then retry(key: "${key}") or respond(key: "${key}"); or dismiss(key: "${key}", confirm: true) once nothing is left for the run`;
 }
 

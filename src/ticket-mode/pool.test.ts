@@ -3284,7 +3284,7 @@ test("with no tickets.publish, Publish starts no run and posts nothing: the requ
   assert.match(publish.failure ?? "", /tickets\.publish/, "the failure names the setting");
   assert.equal(ctx.fakeHerdr.calls.some((args) => args.includes("start")), false, "no publish agent starts");
   assert.equal(existsSync(join(publishDir(ctx.settings, publish.id), "brief.md")), false, "no publish run folder is written");
-  assert.deepEqual([gh.host.calls.filter((call) => !call.startsWith("holdFromQueue ")), gh.host.reviewRequests, gh.host.armed, gh.host.retargets, gh.host.checksAndClaims.reruns], [[], [], [], [], []], "GitHub is not asked or written to: no call, no review requested, no merge armed, no base moved, no check rerun; the lift of a round's merge hold (HEY-305) is not Publish's");
+  assert.deepEqual([gh.host.calls.filter((call) => !/^(holdFromQueue|refreshPull|readPullRecord) /.test(call)), gh.host.reviewRequests, gh.host.armed, gh.host.retargets, gh.host.checksAndClaims.reruns], [[], [], [], [], []], "GitHub is not asked or written to: no call, no review requested, no merge armed, no base moved, no check rerun; the lift of a round's merge hold (HEY-305) is not Publish's");
   assert.equal(runStatus(ctx.entry("NBF-1")), "ready-to-merge", "the run stays Ready to merge, unpublished");
 });
 

@@ -13,6 +13,7 @@ import type { QueueHead } from "./board-view/queue-head.ts";
 import { REVIEWER_LOGIN } from "./reviewer-port.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { registryCause } from "./pool-checks.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
 import { answerQueue, HOLD_AFTER, MAX_REARMS } from "./pool-merge-queue.ts";
 import type { PoolContext } from "./pool-context.ts";
 import type { Entry, Outcome } from "./queue/queue-entries-and-outcomes.ts";
@@ -92,7 +93,7 @@ test("A11-264: the brief says its own head is red too when it is, and leaves the
 test("A11-264: every failed job failing for an infrastructure reason starts no round and reruns nothing; a code host that cannot ask the arm bot names it on the card", async () => {
   const plain = world({ logs: { [MIDDLEWARE]: RUNNER_LOST }, runs: [failure([{ name: "middleware", step: STEP, detailsUrl: MIDDLEWARE }])] });
   const host = { ...plain.host, requestStackMerge: undefined } as unknown as PoolContext["codeHost"];
-  const answer = await answerQueue({ codeHost: host } as PoolContext, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0))) }]);
+  const answer = await answerQueue({ codeHost: host, settings: { stateDir: tmpDir("merge-queue-") } } as unknown as PoolContext, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0))) }]);
   assert.equal(answer.feedback, null);
   assert.deepEqual(answer.heads[URL], { head: HEAD, step: "named", removals: 1, jobs: ["middleware"], note: "removed from the merge queue: middleware failed for an infrastructure reason (a runner was lost or a rate limit was hit)" });
   assert.deepEqual(answer.withoutRound, answer.heads, "and the record is kept without a round, so the card names it");
@@ -153,7 +154,7 @@ test("A11-264: a hold the code host refuses is said on the card and asked for ag
   const retried = await answerQueue(ctx, entryWith(refused.heads), [{ url: URL, read }]);
   assert.deepEqual([retried.heads[URL]?.held, retried.heads[URL]?.note, host.queues.holds], [true, "removed from the merge queue 3 times: middleware", [{ url: URL, on: true }]]);
   const plain = { ...host, holdFromQueue: undefined } as unknown as PoolContext["codeHost"];
-  assert.match((await answerQueue({ codeHost: plain } as PoolContext, entryWith(answered), [{ url: URL, read }])).heads[URL]?.note ?? "", /could not be held from the queue \(the code host cannot hold a pull request\)/, "a code host that cannot hold says so");
+  assert.match((await answerQueue({ codeHost: plain, settings: { stateDir: tmpDir("merge-queue-") } } as unknown as PoolContext, entryWith(answered), [{ url: URL, read }])).heads[URL]?.note ?? "", /could not be held from the queue \(the code host cannot hold a pull request\)/, "a code host that cannot hold says so");
 });
 
 test("A11-264: the hold lifts when the head changes", async () => {
@@ -520,7 +521,7 @@ test("A11-295: a round handed back at the cap, and one that ended asking a perso
 test("A11-295: a code host that cannot ask the arm bot keeps the round for a registry error, and a brief promises a re-arm only when the board will make one", async () => {
   const plain = world({ logs: { [MIDDLEWARE]: ETARGET }, runs: [lost()] });
   const host = { ...plain.host, requestStackMerge: undefined } as unknown as PoolContext["codeHost"];
-  const answer = await answerQueue({ codeHost: host } as PoolContext, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0))) }]);
+  const answer = await answerQueue({ codeHost: host, settings: { stateDir: tmpDir("merge-queue-") } } as unknown as PoolContext, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0))) }]);
   assert.match(answer.feedback ?? "", /^middleware failed at step "The Dependabot config is what the toolchain generates":\n  npm error code ETARGET$/m, "as before A11-295: the code's round");
   assert.doesNotMatch(answer.feedback ?? "", /push nothing/, "and it is not told the board will arm the pull request again");
   const asks = world();

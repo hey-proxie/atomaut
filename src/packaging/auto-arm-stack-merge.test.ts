@@ -55,6 +55,8 @@ for arg in "$@"; do
   case "$arg" in repos/*) endpoint=$arg;; esac
   prev=$arg
 done
+# The timeline a person's hold is read from (HEY-305) holds nothing here: \`auto-arm-person-hold.test.ts\` is its test.
+if [ "$2" = graphql ]; then printf '%s\\n' '{"data":{"repository":{"pullRequest":{"headRefOid":"h","timelineItems":{"nodes":[]}}}}}'; exit 0; fi
 if [ "$1" = api ]; then key="$method $endpoint"; else key="$1 $2"; fi
 n=$(cat "$dir/count" 2>/dev/null | grep -c "^$key\\$" || true)
 printf '%s\\n' "$key" >> "$dir/count"

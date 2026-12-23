@@ -1,12 +1,16 @@
 /**
- * The pass that keeps the code host's holds as the queue wants them (HEY-305). It calls the host only where the queue and the record differ, so a steady board makes no calls; a refused call is said and made again on the next pass.
+ * The pass that keeps the code host's holds as the queue and the people want them (HEY-305). It calls the host only where they differ from the record, so a steady board makes no calls; a refused call is said and made again on the next pass.
  *
  * @module
  */
+import { withoutKeys } from "../../lib/without-keys.ts";
+import type { PersonHold } from "../../person-hold.ts";
 import { log, messageOf } from "../pool-state.ts";
 import type { PoolContext } from "../pool-context.ts";
-import { holdChanges, type HoldChanges, type Holds } from "./decide.ts";
-import { readHolds, writeHolds } from "./store.ts";
+import { joinRunning } from "../pool-reads.ts";
+import { holdChanges, type HoldChanges } from "./decide.ts";
+import { readPersonHold } from "./person-read.ts";
+import { amendHolds, recordedHolds, without } from "./store.ts";
 
 /** One of the two things the code host is asked of a hold: whether it is to be `on`, and `what` a refusal says could not be done. */
 type Ask = Readonly<{ on: boolean; what: string }>;
@@ -14,75 +18,89 @@ type Ask = Readonly<{ on: boolean; what: string }>;
 const HOLD: Ask = { on: true, what: "held from the merge queue" };
 const RELEASE: Ask = { on: false, what: "released" };
 
-/** Place and lift what the queue of `ctx` asks, or null when there is nothing to do, so a quiet pass takes no turn of the event loop. */
+/** What {@link recordedPersonOf} answers when no person's hold is on record. */
+const NOBODY = JSON.stringify(null);
+
+const SWEEPING = new WeakMap<object, Promise<void>>();
+
+/** Place and lift what the queue of `ctx` and its people ask, or null when there is nothing to do, so a quiet pass takes no turn of the event loop. */
 export function sweepMergeHolds(ctx: PoolContext): Promise<void> | null {
   if (ctx.codeHost.holdFromQueue === undefined) return null;
   const held = recordedHolds(ctx.settings.stateDir);
   if (held === null) return null;
   const changes = holdChanges(ctx.store.get(), held);
-  const count = changes.place.length + changes.lift.length + changes.forget.length;
-  return count === 0 ? null : apply(ctx, changes, held).catch((err: unknown) => log(`the record of held pull requests could not be written: ${messageOf(err)}`));
+  const count = changes.place.length + changes.lift.length + changes.forget.length + changes.claim.length;
+  return count === 0 ? null : joinRunning(SWEEPING, ctx, () => apply(ctx, changes).catch((err: unknown) => log(`the record of held pull requests could not be written: ${messageOf(err)}`)));
 }
 
-/** Whether a round holds the pull request at `url`, by the record in `stateDir`, or null when the record cannot be read, so no other reason may lift the label. */
-export function isHeldForRound(stateDir: string, url: string): boolean | null {
-  const held = recordedHolds(stateDir);
-  return held === null ? null : held[url] !== undefined;
-}
-
-/** The record in `stateDir`, or null, said on the log, when it cannot be read: then no hold is placed or lifted. */
-function recordedHolds(stateDir: string): Holds | null {
-  try {
-    return readHolds(stateDir);
-  } catch (err) {
-    log(`the record of held pull requests could not be read, so no hold was placed or lifted: ${messageOf(err)}`);
-    return null;
+/** Make the changes (`place`, `lift`, `forget`, `claim`) through `ctx`, writing the record after each one, a refused hold included. */
+async function apply(ctx: PoolContext, { place, lift, forget, claim }: HoldChanges): Promise<void> {
+  if (forget.length + claim.length > 0) {
+    amendHolds(ctx.settings.stateDir, (holds) => claim.reduce((all, url) => ({ ...all, [url]: withoutKeys(all[url], "forPerson") }), forget.reduce(without, holds)));
   }
+  for (const each of place) await placed(ctx, each);
+  for (const url of lift) await lifted(ctx, url);
 }
 
-/** Make the changes (`place`, `lift`, `forget`) to what is `held` through `ctx`, writing the record after each one, a refused hold included. */
-async function apply(ctx: PoolContext, { place, lift, forget }: HoldChanges, held: Holds): Promise<void> {
-  let holds = forget.reduce(without, held);
-  if (forget.length > 0) writeHolds(ctx.settings.stateDir, holds);
-  for (const each of place) holds = await placed(ctx, holds, each);
-  for (const url of lift) holds = await lifted(ctx, holds, url);
+/** Place the hold on `url` for the ticket `key` through `ctx`, and record whether the host took it. */
+async function placed(ctx: PoolContext, { url, key }: { url: string; key: string }): Promise<void> {
+  if (await mayHaveLetGo(ctx, url)) return lifted(ctx, url);
+  const why = await refusalOfAsk(ctx, url, HOLD);
+  const refusal = why === null ? {} : { refused: true as const, why };
+  amendHolds(ctx.settings.stateDir, (holds) => ({ ...holds, [url]: { ...(holds[url] === undefined ? {} : withoutKeys(holds[url], "refused", "why")), key, since: ctx.now(), ...refusal } }));
+  if (why === null) log(`${key}: ${url} is held from the merge queue`);
 }
 
-/** `holds` with the hold on `url` for the ticket `key` placed and recorded, or `holds` when the host of `ctx` did not take it. */
-async function placed(ctx: PoolContext, holds: Holds, { url, key }: { url: string; key: string }): Promise<Holds> {
-  const hold = { key, since: ctx.now() };
-  if (!(await isDone(ctx, url, HOLD))) return recorded(ctx, { ...holds, [url]: { ...hold, refused: true } });
-  log(`${key}: ${url} is held from the merge queue while its round is due`);
-  return recorded(ctx, { ...holds, [url]: hold });
+/**
+ * Whether the hold on `url` was a person's alone and the person, asked through `ctx`, no longer holds it, or cannot be asked: holding it again would take out of the queue what they have just put in.
+ */
+async function mayHaveLetGo(ctx: PoolContext, url: string): Promise<boolean> {
+  if (recordedHolds(ctx.settings.stateDir)?.[url]?.forPerson !== true) return false;
+  ctx.codeHost.refreshPull?.(url);
+  const read = await readPersonHold(ctx, url);
+  return read === "unread" || (read !== "untold" && (read.state !== "open" || read.hold === null));
 }
 
-/** `holds` with the hold on `url` lifted and recorded, or `holds` when the host of `ctx` did not take it. */
-async function lifted(ctx: PoolContext, holds: Holds, url: string): Promise<Holds> {
-  if (!(await isDone(ctx, url, RELEASE))) return holds;
-  log(`${holds[url].key}: the hold on ${url} is lifted`);
-  return recorded(ctx, without(holds, url));
+/**
+ * Lift the hold on `url` through `ctx`, unless a person holds the pull request now: that is read here, at the last moment, so a person who drafted it while a round ran keeps it held. One that cannot be read is left held, and asked again.
+ */
+async function lifted(ctx: PoolContext, url: string): Promise<void> {
+  const before = recordedPersonOf(ctx, url);
+  ctx.codeHost.refreshPull?.(url);
+  const read = await readPersonHold(ctx, url);
+  if (read === "unread") return;
+  const hold = read === "untold" || read.state !== "open" ? null : read.hold;
+  if (hold !== null) leftToPerson(ctx, url, hold);
+  else await released(ctx, url, before);
 }
 
-/** Write `holds` to the record of `ctx`, and answer them. */
-function recorded(ctx: PoolContext, holds: Holds): Holds {
-  writeHolds(ctx.settings.stateDir, holds);
-  return holds;
+/** The person's hold `ctx` has on record for `url`, as text to compare. */
+const recordedPersonOf = (ctx: PoolContext, url: string): string => JSON.stringify(recordedHolds(ctx.settings.stateDir)?.[url]?.person ?? null);
+
+/** Record that the hold on `url` is now the person's `hold` alone, through `ctx`. */
+function leftToPerson(ctx: PoolContext, url: string, hold: PersonHold): void {
+  amendHolds(ctx.settings.stateDir, (holds) => ({ ...holds, [url]: { ...holds[url], person: hold, forPerson: true } }));
 }
 
-/** `holds` without the one on `url`. */
-function without(holds: Holds, url: string): Holds {
-  return Object.fromEntries(Object.entries(holds).filter(([each]) => each !== url));
+/** Take the hold on `url` off the code host of `ctx`, and off the record once the host has. A person's hold recorded since `before` was read, while the host was asked, keeps the record, and the label is put back on the next pass. */
+async function released(ctx: PoolContext, url: string, before: string): Promise<void> {
+  const key = recordedHolds(ctx.settings.stateDir)?.[url]?.key;
+  if ((await refusalOfAsk(ctx, url, RELEASE)) !== null) return;
+  log(`${key}: the hold on ${url} is lifted`);
+  const since = recordedPersonOf(ctx, url);
+  const isHeldAnew = since !== NOBODY && since !== before;
+  amendHolds(ctx.settings.stateDir, (holds) => (isHeldAnew ? { ...holds, [url]: { ...holds[url], refused: true, forPerson: true } } : without(holds, url)));
 }
 
-/** Make the `ask` of the code host of `ctx` for the pull request at `url`, and answer whether it is now so: a refusal is said on the log. */
-async function isDone(ctx: PoolContext, url: string, ask: Ask): Promise<boolean> {
-  const refusal = await refusalOfAsk(ctx, url, ask);
+/** Why the code host of `ctx` did not do the `ask` for the pull request at `url`, or null once it has. A refusal is said on the log. */
+async function refusalOfAsk(ctx: PoolContext, url: string, ask: Ask): Promise<string | null> {
+  const refusal = await answerOf(ctx, url, ask);
   if (refusal !== null) log(`${url} could not be ${ask.what}: ${refusal}`);
-  return refusal === null;
+  return refusal;
 }
 
-/** Why the code host of `ctx` did not do the `ask` for the pull request at `url`, which says whether it is to be `on`, or null once it has. */
-async function refusalOfAsk(ctx: PoolContext, url: string, { on }: Ask): Promise<string | null> {
+/** What the code host of `ctx` answers the `ask` for the pull request at `url`, which says whether it is to be `on`: null once it is so, else why not. */
+async function answerOf(ctx: PoolContext, url: string, { on }: Ask): Promise<string | null> {
   try {
     return (await ctx.codeHost.holdFromQueue!(url, on)) ? null : "it is not so on the read back";
   } catch (err) {

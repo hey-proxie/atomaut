@@ -13,8 +13,8 @@ import type { PoolContext } from "../pool-context.ts";
 import { answerQueue } from "../pool-merge-queue.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { mergeHoldsPath, readHolds, writeHolds } from "./store.ts";
-import { isHeldForRound, sweepMergeHolds } from "./sweep.ts";
+import { isHeld, mergeHoldsPath, readHolds, writeHolds } from "./store.ts";
+import { sweepMergeHolds } from "./sweep.ts";
 
 const REPO = "hey-proxie/atomaut";
 const URL = `https://github.com/${REPO}/pull/2603`;
@@ -28,7 +28,7 @@ function world(entry: Entry | null = round()) {
   host.seedPull(REPO, 2603);
   let queue = { entries: entry === null ? [] : [entry] } as unknown as Queue;
   const stateDir = tmpDir("merge-holds-");
-  const ctx = { codeHost: host, store: { get: () => queue }, settings: { stateDir }, now: () => 5 } as unknown as PoolContext;
+  const ctx = { codeHost: host, store: { get: () => queue }, settings: { stateDir }, ownLogin: { value: null }, now: () => 5 } as unknown as PoolContext;
   return { host, ctx, stateDir, set: (next: Entry | null) => { queue = { entries: next === null ? [] : [next] } as unknown as Queue; }, pass: async () => { await sweepMergeHolds(ctx); return host.queues.holds.splice(0); } };
 }
 
@@ -80,7 +80,7 @@ test("HEY-305: a refused hold is asked again on the next pass", async () => {
   const board = world();
   board.host.queues.holdRefusal = "HTTP 403";
   await board.pass();
-  assert.deepEqual(readHolds(board.stateDir), { [URL]: { key: "HEY-299", since: 5, refused: true } });
+  assert.deepEqual(readHolds(board.stateDir), { [URL]: { key: "HEY-299", since: 5, refused: true, why: "HTTP 403" } });
   board.host.queues.holdRefusal = null;
   assert.deepEqual(await board.pass(), [{ url: URL, on: true }]);
   assert.deepEqual(readHolds(board.stateDir), { [URL]: { key: "HEY-299", since: 5 } });
@@ -112,7 +112,7 @@ test("HEY-305: a record that cannot be read places and lifts nothing, and holds 
   writeHolds(board.stateDir, {});
   writeFileSync(mergeHoldsPath(board.stateDir), "not json");
   assert.deepEqual(await board.pass(), []);
-  assert.equal(isHeldForRound(board.stateDir, URL), null);
+  assert.equal(isHeld(board.stateDir, URL), null);
 });
 
 test("HEY-305: the pool's pass holds the pull request of a queued round", async () => {

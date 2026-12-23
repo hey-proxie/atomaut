@@ -8,6 +8,8 @@ import type { PoolContext } from "./pool-context.ts";
 import { retargetStacked } from "./pool-tracker.ts";
 import { retargetNote } from "./board-view/pull-status-and-notes.ts";
 import { STACK_MERGE_ASK_AGAIN_MS } from "./stack-merge.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
+import { writeHolds } from "./merge-holds/store.ts";
 
 const REPOSITORY = "a11ign/agent-org";
 const BOTTOM = fakePullUrl(REPOSITORY, 1872);
@@ -33,9 +35,10 @@ function world(over: { run?: (urls: readonly string[]) => Entry; codeHost?: (hos
   const run = over.run?.(urls) ?? finishedRun(urls, { [BOTTOM]: ready(BOTTOM_HEAD), [ABOVE]: ready(ABOVE_HEAD) });
   let queue: Queue = { entries: [run] } as unknown as Queue;
   const clock = { at: 1_000_000 };
-  const ctx = { codeHost: over.codeHost?.(host) ?? host, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, now: () => clock.at, stackMergeAsked: new Map(), mergeFlows: new Map() } as unknown as PoolContext;
+  const stateDir = tmpDir("stack-merge-");
+  const ctx = { settings: { stateDir }, codeHost: over.codeHost?.(host) ?? host, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, now: () => clock.at, stackMergeAsked: new Map(), mergeFlows: new Map() } as unknown as PoolContext;
   const entry = (): Entry => queue.entries[0];
-  return { host, ctx, clock, entry, queue: () => queue, sweep: () => retargetStacked(ctx) };
+  return { host, ctx, stateDir, clock, entry, queue: () => queue, sweep: () => retargetStacked(ctx) };
 }
 
 /** A finished run with `urls` open, each approved and green at the head the fake holds for it (`heads`), unless `pullHeads` says otherwise. */
@@ -223,4 +226,14 @@ test("A11-238: a run that is not finished, or that holds no open pull request, i
   const merged = world({ run: (urls) => finishedRun(urls, {}, { pullStates: Object.fromEntries(urls.map((url) => [url, "merged"])) }) });
   await merged.sweep();
   assert.deepEqual(merged.host.calls, []);
+});
+
+test("HEY-305: a pull request a person holds is not handed to the arm bot, and is once they let go", async () => {
+  const { host, sweep, stateDir } = world();
+  writeHolds(stateDir, { [BOTTOM]: { key: "A11-198", since: 1, person: { by: "DanBeckDev", how: "draft", at: "2026-12-22T23:27:56Z" } } });
+  await sweep();
+  assert.deepEqual(requested(host), []);
+  writeHolds(stateDir, {});
+  await sweep();
+  assert.deepEqual(requested(host), [`${REPOSITORY}#1872`]);
 });
