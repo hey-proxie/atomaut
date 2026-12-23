@@ -540,7 +540,7 @@ export function createBoard(deps: BoardDeps) {
   /**
    * Add tickets to the queue as Queue does, with `choice`, and planned first when `plan` is on, then wake the pool. The one place a queue add is made. A ticket already on the
    * queue is left as it is, unless `again` is set, which is a person's Queue: it is queued again on `choice` (A11-543), unless `keepExisting` is set, which leaves it on the choice it has. The choices answer each ticket as the queue holds it now.
-   * With an `origin` (the idle fill, A11-559) the `queued` event of each ticket this adds says the board queued it, and why.
+   * With an `origin` (the idle fill, A11-559, or the operator run, HEY-324) the `queued` event of each ticket this adds says the board queued it, and why, and marks a filed finding.
    */
   function queueTickets(tickets: readonly Ticket[], choice: RunChoice, { plan, again = false, keepExisting = false, origin }: { plan: boolean; again?: boolean; keepExisting?: boolean; origin?: QueuedOrigin }): readonly QueuedChoice[] {
     const first = plan ? planFirst(tickets) : null;
@@ -1263,6 +1263,7 @@ async function terminalPairRoute(board: Board): Promise<[number, unknown]> {
 
 /**
  * The queue's tickets: checked as the board checks them wherever it queues, then queued again on the request's choice, and answered as the queue's view with each ticket's choice.
+ * A body with `by: "operator"` is the operator run's (HEY-324): the runs it adds are logged as queued by the board.
  *
  * @param board the board the tickets are queued on
  * @param body the request as the route was sent it

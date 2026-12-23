@@ -2,7 +2,7 @@
 /**
  * The board's idle fill (A11-559): once free slots have stayed free for more than 15 minutes with no queued run able to start, the board queues ready tickets from the tracker on the saved model and effort, within a daily cap.
  * The tracker is asked only then (`labelled`, one paged read), never on each sweep. Each run it queues is logged `queued by=board reason=idle-fill`, counted in the ledger (`ledger.ts`), and, at the cap, listed by
- * `needs_attention` as `idle-fill-cap`. THE DECISIONS ARE `detect.ts`'s: this file reads the tracker and the queue, asks them, and acts.
+ * `needs_attention` as `idle-fill-cap`. A finding the filing pass parked (HEY-324) is left in the backlog. THE DECISIONS ARE `detect.ts`'s: this file reads the tracker and the queue, asks them, and acts.
  */
 import type { BoardSignal } from "../board-signals/store.ts";
 import { firstLine } from "../dependency-updates/context.ts";

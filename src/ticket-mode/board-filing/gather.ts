@@ -2,7 +2,7 @@
 /**
  * What a filing pass finds unsettled (HEY-265): the detector items that are due, the findings and writer requests of the runs on the queue, and those of runs that left it, as long as the last pass held them. What the daily cap does not
  * govern is settled here and not answered: a finding in an escalation item's area is held for a person before any other rule, a moved repository's goes to the board that owns it, one that names a ticket is related to that ticket, and one
- * whose step has happened is dropped.
+ * whose step has happened is dropped. A run that left the queue is also read when a person released a finding of it that the board dropped (HEY-324).
  */
 import { join } from "node:path";
 import { toolPinOf } from "../pool-pin.ts";

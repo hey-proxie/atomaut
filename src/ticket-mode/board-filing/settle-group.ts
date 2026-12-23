@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * What a filing pass does with each group it has gathered (HEY-265): hold it when a guard rail does, else merge it into the ticket that already says it, else file it as one ticket. A group that stays held is compared with the tracker too,
- * when it is first held and then once a day, so a duplicate leaves the list without waiting for the cap.
+ * when it is first held and then once a day, so a duplicate leaves the list without waiting for the cap. Just before a finding is searched for, its finder's Decisions and its line of descent are read (HEY-324, `descent/`).
  *
  * NOTHING IS LOST TO A FAILURE. A search, a relation, a comment or a filing the tracker does not take leaves the finding held, and it is tried again.
  */
