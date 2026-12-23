@@ -46,43 +46,47 @@ function twoPoolsOf(root: string) {
 
 /**
  * One fake GitHub for every pool: a pull request on `REPO` at `HEAD` with green checks, as the code host holds it (the fake), and the statuses on each head, which its claim operations read and write.
- * A status is written at the clock's time, and read back among the entries under the claim's context. `refuse` makes the write of a status fail as
+ * A status is written at the clock's time, and read back among the entries under the claim's context, except by the first `hide` reads after it, as GitHub answers a read made a moment after a write (HEY-337). `refuse` makes the write of a status fail as
  * GitHub's 403 does for an App with no "Commit statuses" permission (A11-172); `rival` puts a second pull request first in the sweep, at head `OTHER_HEAD`, with a live claim of `RIVAL`.
  */
 function githubOf(clock: { now: number }, { rival = false }: { rival?: boolean } = {}) {
-  const statuses: { id: number; sha: string; context: string; created_at: string; description: string }[] = [];
-  const state = { refuse: null as string | null, writes: [] as string[] };
+  const statuses: { id: number; sha: string; context: string; created_at: string; description: string; hiddenFrom?: number }[] = [];
+  const state = { refuse: null as string | null, hide: 0, writes: [] as string[] };
   const host = createFakeCodeHost();
   if (rival) {
     host.seedPull(REPO, 8, { head: OTHER_HEAD, settled: true, trust: "inside" });
     statuses.push({ id: 1, sha: OTHER_HEAD, context: "agent-org/review", created_at: new Date(clock.now).toISOString(), description: claimDescriptionOf({ instance: RIVAL, now: clock.now }) });
   }
   host.seedPull(REPO, 7, { head: HEAD, settled: true, trust: "inside" });
-  host.readReviewClaims = async (_repository, head) => ({
-    entries: statuses.filter((status) => status.sha === head && status.context === "agent-org/review").map((status) => ({ id: status.id, description: status.description, created: Date.parse(status.created_at) })),
-  });
+  host.readReviewClaims = async (_repository, head) => {
+    const listed = statuses.filter((status) => status.sha === head && status.context === "agent-org/review");
+    const entries = listed.filter((status) => !status.hiddenFrom).map((status) => ({ id: status.id, description: status.description, created: Date.parse(status.created_at) }));
+    for (const status of listed) if (status.hiddenFrom) status.hiddenFrom -= 1;
+    return { entries };
+  };
   host.writeReviewClaim = async ({ head, description }) => {
     state.writes.push(`${head}: ${description}`);
     if (state.refuse !== null) return `gh: ${state.refuse} (HTTP 403)`;
-    statuses.push({ id: statuses.length + 1, sha: head, context: "agent-org/review", created_at: new Date(clock.now).toISOString(), description });
+    statuses.push({ id: statuses.length + 1, sha: head, context: "agent-org/review", created_at: new Date(clock.now).toISOString(), description, hiddenFrom: state.hide });
     return null;
   };
   for (const other of ["a11ign/control", "a11ign/plugin", "a11ign/nbl-ui-netbox"]) host.seedRepository(other);
   return { statuses, host, state };
 }
 
-/** One instance's pool on the shared GitHub and herdr: its own memory, its own name, and a reviewer port that starts into the shared herdr and counts starts. */
-function poolOf({ instance, github, status, spawns, clock, root, refuseSpawn }: {
+/** One instance's pool on the shared GitHub and herdr: its own memory, its own name, and a reviewer port that starts into the shared herdr and counts starts. Each wait the port asks for is put in `waited` and ends at once. */
+function poolOf({ instance, github, status, spawns, clock, root, refuseSpawn, waited = [] }: {
   instance: string; github: ReturnType<typeof githubOf>; status: Map<string, string>; spawns: string[]; clock: { now: number }; root: string;
   /** The refusal this pool's spawn answers with, when its reviewer must not start. */
   refuseSpawn?: string;
+  waited?: number[];
 }): PoolContext {
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: join(root, instance), tickets: { drafts: false, reviewer: "atomic", instance } });
   // The instances seen are one record, shared by the port that records them and the pool that writes them, as the server wires them.
   const seen = new Map<string, number>();
   const heads = new Map<string, string>();
   const reviewerPort = atomicReviewerPort({ session: "tickets", instance, seen, heads, run: herdrOf(status), codeHost: github.host, mint: async () => null,
-    clones: settings.clones, now: () => clock.now, checkout: async () => ({ path: "/work/pr-7", head: HEAD }),
+    clones: settings.clones, now: () => clock.now, sleep: async (ms) => { waited.push(ms); }, checkout: async () => ({ path: "/work/pr-7", head: HEAD }),
     spawn: async (order) => {
       if (refuseSpawn !== undefined) return { refusal: refuseSpawn };
       spawns.push(order.session);
@@ -148,6 +152,53 @@ test("A11-149: a reviewer that cannot start gives its claim up, so another insta
   await reviewNewHeads(poolB);
   assert.deepEqual(spawns, ["reviewer-7"], "the other instance starts its reviewer without waiting for the lease");
   assert.equal(pullReviewText(poolB.pullReads.get(PR_URL)!), "reviewing");
+});
+
+/** One pool on its own GitHub, whose statuses the first `hide` reads after each write do not show, with the waits its port asks for; the gate is loaded first. */
+async function laggingPoolOf({ hide }: { hide: number }) {
+  await loadReviewerGate();
+  const clock = { now: Date.UTC(2026, 11, 23, 9) };
+  const github = githubOf(clock);
+  github.state.hide = hide;
+  const spawns: string[] = [];
+  const waited: number[] = [];
+  const pool = poolOf({ instance: "pool-a", github, status: new Map(), spawns, clock, waited, root: tmpDir("review-claim-lagging-") });
+  return { clock, github, spawns, waited, pool };
+}
+
+test("HEY-337: a claim the first read back does not show and a later one does starts one reviewer, and releases nothing", async () => {
+  const { github, spawns, waited, pool } = await laggingPoolOf({ hide: 1 });
+  await reviewNewHeads(pool);
+  assert.deepEqual(spawns, ["reviewer-7"]);
+  assert.equal(github.state.writes.length, 1, "the claim alone is written");
+  assert.deepEqual(waited, [500]);
+  assert.equal(pullReviewText(pool.pullReads.get(PR_URL)!), "reviewing");
+});
+
+test("HEY-337: another board's claim on the read back starts none, at once, although this board's own is not showing", async () => {
+  const { clock, github, spawns, waited, pool } = await laggingPoolOf({ hide: 1 });
+  const write = github.host.writeReviewClaim;
+  github.host.writeReviewClaim = async (claim) => {
+    github.statuses.push({ id: 0, sha: HEAD, context: "agent-org/review", created_at: new Date(clock.now).toISOString(), description: claimDescriptionOf({ instance: RIVAL, now: clock.now }) });
+    return write(claim);
+  };
+  await reviewNewHeads(pool);
+  assert.deepEqual(spawns, []);
+  assert.deepEqual(waited, []);
+  assert.match(pullReviewText(pool.pullReads.get(PR_URL)!), /^not reviewed: another instance \(`pool-rival`\) holds the review/);
+});
+
+test("HEY-337: a claim that never shows starts none, is released and logged, and the next sweep starts one once a claim shows", async () => {
+  const { github, spawns, waited, pool } = await laggingPoolOf({ hide: Infinity });
+  const lines = await logged(() => reviewNewHeads(pool));
+  assert.deepEqual(spawns, []);
+  assert.deepEqual(waited, [500, 1_000, 2_000, 2_000]);
+  assert.match(github.statuses.at(-1)!.description, /^released by pool-a at /);
+  assert.ok(lines.some((line) => line.includes("the claim was not on the head after it was written, read back 5 times")), lines.join(""));
+  github.state.hide = 0;
+  for (const written of github.statuses) written.hiddenFrom = 0;
+  await reviewNewHeads(pool);
+  assert.deepEqual(spawns, ["reviewer-7"]);
 });
 
 /** One pool alone on its GitHub, over a pull request whose claim GitHub refuses to write, with a second pull request held by `RIVAL` when `rival`; the gate is loaded first. */
