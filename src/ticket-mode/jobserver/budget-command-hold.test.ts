@@ -2,14 +2,13 @@
 // no-token: none -- a socket in a throwaway folder over a desk in memory; the command to run is never started
 /** HEY-339: `atomaut budget` tries the board again before it estimates, and the board learns of every share that still runs */
 import assert from "node:assert/strict";
-import { createServer, type Socket } from "node:net";
 import { test } from "node:test";
-import { command, GB, serveOn } from "./budget-command.test.support.ts";
+import { command, GB, serveOn, silentBoard } from "./budget-command.test.support.ts";
 import { JOBS_ENV, main } from "./budget-command.ts";
 import type { CommandDeps } from "./budget-host.ts";
 import { NOT_ANSWERING } from "./budget-share.ts";
 import { connectJobserver } from "./client.ts";
-import { closedAfter, madeUpDesk, socketPath, UNIT_A, until } from "./desk.test.support.ts";
+import { closedAfter, madeUpDesk, UNIT_A, until } from "./desk.test.support.ts";
 import { serveJobserver } from "./socket.ts";
 
 const shortPause = (): Promise<void> => new Promise((done) => setTimeout(done, 1));
@@ -56,13 +55,10 @@ test("HEY-339: an ask that waits when the board restarts waits on the new one, h
   const { deps, desk, path, err, ran } = made;
   const first = await serveJobserver(path, desk);
   desk.acquire({ pid: 2, name: "other", jobs: 12 }, () => {});
-  let clock = 0;
-  const real = performance.now.bind(performance);
-  performance.now = () => clock;
-  closedAfter(() => void (performance.now = real));
+  const clock = heldClock();
   const running = main(["run", "--name=suite", "--jobs=4", "--", "make"], { ...deps, pause: shortPause });
   await until(() => err.some((line) => line.includes("waiting")));
-  clock = 180_000;
+  clock.now = 180_000;
   const next = madeUpDesk();
   next.desk.acquire({ pid: 2, name: "other", jobs: 12 }, () => {});
   await first.close();
@@ -75,31 +71,9 @@ test("HEY-339: an ask that waits when the board restarts waits on the new one, h
   assert.ok(err.every((line) => !line.includes(NOT_ANSWERING)), err.join("\n"));
 });
 
-/** The path of a board that takes each connection and never answers, until the test ends. */
-async function silentBoard(): Promise<string> {
-  const path = socketPath();
-  const open = new Set<Socket>();
-  const server = createServer((socket) => void open.add(socket.resume()));
-  await new Promise<void>((done) => server.listen(path, done));
-  closedAfter(() => {
-    for (const socket of open) socket.destroy();
-    server.close();
-  });
-  return path;
-}
-
-/** A clock that stands until the test under way moves it, read by `performance.now`. */
-function heldClock(): { now: number } {
-  const clock = { now: 0 };
-  const real = performance.now.bind(performance);
-  performance.now = () => clock.now;
-  closedAfter(() => void (performance.now = real));
-  return clock;
-}
-
 test("HEY-339: a board that never answers, whose first attempt used up the 10 s, gets exactly one retry", async () => {
   const { deps } = await command({ served: false });
-  const path = await silentBoard();
+  const { path } = await silentBoard();
   const clock = heldClock();
   const pauses: number[] = [];
   let attempts = 0;
@@ -111,3 +85,12 @@ test("HEY-339: a board that never answers, whose first attempt used up the 10 s,
   assert.equal(await main(["acquire", "--name=suite"], { ...deps, connect, pause: async (ms) => void pauses.push(ms) }), 0);
   assert.deepEqual([attempts, pauses], [2, [1000]]);
 });
+
+/** A clock that stands until the test under way moves it, read by `performance.now`. */
+function heldClock(): { now: number } {
+  const clock = { now: 0 };
+  const real = performance.now.bind(performance);
+  performance.now = () => clock.now;
+  closedAfter(() => void (performance.now = real));
+  return clock;
+}

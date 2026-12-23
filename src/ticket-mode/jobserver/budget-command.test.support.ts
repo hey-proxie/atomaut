@@ -1,4 +1,5 @@
 /** The dependencies of `atomaut budget` over a made-up desk on a real socket, on a host a test describes. */
+import { createServer, type Socket } from "node:net";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import type { CommandDeps } from "./budget-host.ts";
 import type { ShareSeams } from "./budget-share.ts";
@@ -61,4 +62,17 @@ function seamsOf(seen: Seen): ShareSeams {
     local: async () => ({ jobs: 4, memoryBytes: 3 * GB, state: "calm", reason: "this machine" }),
     pause: async () => {},
   };
+}
+
+/** A board that takes each connection and never answers, until the test ends: its `path`, and the connections still `open`. */
+export async function silentBoard(): Promise<Readonly<{ path: string; open: ReadonlySet<Socket> }>> {
+  const path = socketPath();
+  const open = new Set<Socket>();
+  const server = createServer((socket) => void open.add(socket.on("close", () => open.delete(socket)).resume()));
+  await new Promise<void>((done) => server.listen(path, done));
+  closedAfter(() => {
+    for (const socket of open) socket.destroy();
+    server.close();
+  });
+  return { path, open };
 }

@@ -2,7 +2,6 @@
 // no-token: none -- a socket in a throwaway folder over a desk in memory; the command to run is never started
 /** HEY-143: `atomaut budget` prints what may be used, takes and gives back leases, and runs a command under one; a board that does not answer never blocks it */
 import assert from "node:assert/strict";
-import { createServer, type Socket } from "node:net";
 import { test } from "node:test";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { parseSize } from "./budget-args.ts";
@@ -10,10 +9,10 @@ import { JOBS_ENV, main, MEMORY_ENV, RUN_ENV, SHARE_ENV } from "./budget-command
 import type { CommandDeps } from "./budget-host.ts";
 import { NOT_ANSWERING } from "./budget-share.ts";
 import { connectJobserver } from "./client.ts";
-import { command, GB, type Host, type Run } from "./budget-command.test.support.ts";
+import { command, GB, silentBoard, type Host, type Run } from "./budget-command.test.support.ts";
 import { HOLD_RETRY_MS } from "./share-hold.ts";
 import { FLOOR, hostSample } from "../host-pressure/samples.test.support.ts";
-import { closedAfter, socketPath, UNIT_A, until } from "./desk.test.support.ts";
+import { UNIT_A, until } from "./desk.test.support.ts";
 
 const LOCAL = new RegExp(`^budget: ${NOT_ANSWERING} \\(.+\\)$`);
 
@@ -98,14 +97,7 @@ test("HEY-143: with no board, acquire grants a local lease and release is nothin
 
 test("HEY-143: a board that takes the connection and does not answer is left, the connection closed and the share local", async () => {
   const { deps, out, err } = await command({ served: false });
-  const path = socketPath();
-  const open = new Set<Socket>();
-  const silent = createServer((socket) => void open.add(socket.on("close", () => open.delete(socket)).resume()));
-  await new Promise<void>((done) => silent.listen(path, done));
-  closedAfter(() => {
-    for (const socket of open) socket.destroy();
-    silent.close();
-  });
+  const { path, open } = await silentBoard();
   assert.equal(await main(["acquire", "--name=suite"], { ...deps, connect: () => connectJobserver(path, 50) }), 0);
   assert.deepEqual(out, ["local"]);
   assert.match(err[0]!, LOCAL);
