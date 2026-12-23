@@ -11,7 +11,7 @@ import { tmpDir } from "../../src/lib/tmp-fixture.ts";
 import { REPO } from "../../src/project-identity.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../../src/ticket-mode/reviewer-port.ts";
 import { newPoolContext } from "../../src/ticket-mode/pool-context.ts";
-import { rereviewOnAsk, reviewNewHeads, startGreenReviewers, startGreenReviewersOf } from "../../src/ticket-mode/pool-reviewers.ts";
+import { oneLookAtATime, rereviewOnAsk, reviewNewHeads, startGreenReviewers, startGreenReviewersOf } from "../../src/ticket-mode/pool-reviewers.ts";
 import { claimWaitsHeardBy, goingOnWhileClaimsWait, REVIEW_SWEEP_MS } from "../../src/ticket-mode/claim-retry.ts";
 import { FEEDBACK_MS } from "../../src/ticket-mode/server.ts";
 import { parseTicketSettings } from "../../src/ticket-mode/settings.ts";
@@ -32,6 +32,7 @@ const urlOf = (number: number): string => `https://github.com/${REPO}/pull/${num
 /** The pull request whose claim is hidden, first in every sweep, and the one after it. */
 const SLOW = 7;
 const NEXT = 8;
+const OTHER = 9;
 const headOf = (number: number): string => `h${number}`;
 const NOW = Date.UTC(2026, 11, 23, 9);
 /** The GB over the host's floor that one reviewer fits in and two do not. */
@@ -166,16 +167,17 @@ async function twoAnsweredPulls() {
   await pool.reviewNewHeads();
   for (const url of urls) host.pullAt(url)!.replies = [{ author: "worker-bot", at: NOW + 2, url: `${url}#c`, text: "This is not a defect in this diff." }];
   waiting.on = true;
-  return { pool, reviewer, urls, held, rounds: () => made.store.get().entries[0]!.rounds };
+  return { pool, host, reviewer, urls, held, rounds: () => made.store.get().entries[0]!.rounds };
 }
 
 test("HEY-337: two pull requests of one run do not both take its last re-review round while the first claim waits", async () => {
-  const { pool, reviewer, urls, held, rounds } = await twoAnsweredPulls();
+  const { pool, host, reviewer, urls, held, rounds } = await twoAnsweredPulls();
+  const unrelated = host.seedPull(REPO, OTHER, { head: headOf(OTHER), settled: true, trust: "inside" }).url;
   const running = watched(pool.reviewNewHeads());
-  for (let turns = 0; turns < 200; turns += 1) await turn();
+  await until(() => reviewer.started.some(({ pr }) => pr === unrelated), "the sweep goes on past the sibling that waits for the round");
   held.resolve();
   await running.done;
-  assert.deepEqual(reviewer.started.slice(2).map(({ pr }) => pr), [urls[0]]);
+  assert.deepEqual(reviewer.started.slice(2).map(({ pr }) => pr), [unrelated, urls[0]]);
   assert.equal(rounds(), MAX_FEEDBACK_ROUNDS);
 });
 
@@ -228,6 +230,18 @@ test("HEY-337: a second sweep does not stand behind a look whose claim is waitin
   await until(() => pool.pullReads.get(urlOf(NEXT))?.reviewing === true, "the full sweep reaches the second pull request");
   letGo();
   await Promise.all([green.done, every.done]);
+  assert.deepEqual(spawns, [`reviewer-${NEXT}`, `reviewer-${SLOW}`]);
+});
+
+test("HEY-337: a sweep goes on past a pull request another caller is looking at", async () => {
+  const { pool, spawns, letGo } = await slowClaimPool();
+  const other = gate();
+  const look = oneLookAtATime(pool, urlOf(SLOW), () => other.promise);
+  const running = watched(reviewNewHeads(pool));
+  await until(() => spawns.length > 0, "the next pull request's reviewer starts meanwhile");
+  letGo();
+  other.resolve();
+  await Promise.all([look, running.done]);
   assert.deepEqual(spawns, [`reviewer-${NEXT}`, `reviewer-${SLOW}`]);
 });
 

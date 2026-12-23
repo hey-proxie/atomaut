@@ -1196,7 +1196,15 @@ async function rereviewFor(ctx: PoolContext, reviewer: ReviewerPort, url: string
  */
 function oneRoundAtATime<T>(ctx: PoolContext, url: string, answer: () => Promise<T>): Promise<T> {
   const held = heldBy(ctx, url);
-  return held === undefined ? answer() : oneLookAtATime(ctx, `rounds of ${held.ticket.key}`, answer);
+  if (held === undefined) return answer();
+  const rounds = `rounds of ${held.ticket.key}`;
+  leaveIfTaken(ctx, url, rounds);
+  return oneLookAtATime(ctx, rounds, answer);
+}
+
+/** Lets a sweep that listens for `url` in the pool `ctx` go on when the look about to be made has to queue behind the one under way at `key`, which may be waiting for a claim (HEY-337). */
+function leaveIfTaken(ctx: PoolContext, url: string, key: string): void {
+  if (LOOKING.get(ctx)?.has(key) === true) claimWaitsHeardBy(ctx, url)?.();
 }
 
 /** Starts the re-review that what answered the review `answered` of the head of `on` asks for, when something did and its run has a round for it; `look` is the head's last and `block` the standing one. */
@@ -1720,6 +1728,7 @@ async function reviewOpenUrls({ ctx, listed, urls, take }: { ctx: PoolContext; l
 
 async function reviewOpenUrl(ctx: PoolContext, reviewer: ReviewerPort, url: string): Promise<void> {
   const before = ctx.pullReads.get(url)?.unposted ?? null;
+  leaveIfTaken(ctx, url, url);
   const pulled = await reviewPull(ctx, reviewer, url);
   if (pulled === null) { log(`${url}: its reviewer could not be checked, the next sweep asks again`); return; }
   // Said when it changes: a verdict that stays unposted is one line, not one per sweep.
@@ -1772,7 +1781,9 @@ async function reviewGreenHead(ctx: PoolContext, url: string): Promise<void> {
   const key = `${url}@${state.head}`;
   const open = !reviewPostedAt(state.reviews, state.head) && !reviewerStarted.has(key) && !refusedHeads.has(key) && !ctx.reviewerMemory.carried.has(key);
   const due = ctx.fit.owed.has(key) || (open && (state.settled || await onlyApprovalRed(ctx, state)));
-  if (due) await reviewPull(ctx, reviewer, url, { state, early: true });
+  if (!due) return;
+  leaveIfTaken(ctx, url, url);
+  await reviewPull(ctx, reviewer, url, { state, early: true });
 }
 
 /**
