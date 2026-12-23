@@ -214,7 +214,6 @@ test("HEY-304: a command that only mentions a call still passes when the reader 
 test("HEY-304: a long pipeline and a long run of git options are judged in bounded time", () => {
   const started = Date.now();
   toolVerdict("Bash", { command: `${"x | ".repeat(6000)}x` }, {});
-  toolVerdict("Bash", { command: `${"x | ".repeat(6000)}ready-run` }, {});
   heldCommand(`docker x 'git ${"--a ".repeat(40)}x'`);
   assert.ok(Date.now() - started < 10_000);
 });
@@ -243,6 +242,12 @@ test("HEY-332: a gh pr ready with no argument is refused when it may be given on
   const held = ["echo 12 | xargs gh pr ready", "parallel gh pr ready ::: 12", "echo 12 | xargs sh -c 'gh pr ready'", "gh -R o/r pr ready", "gh pr ready --repo=o/r", "gh pr ready -Ro/r"];
   for (const command of held) assert.match(verdict(dir, command).say.join("\n"), READY_WHY, command);
   assert.equal(verdict(dir, "cd x && gh pr ready 2>&1 | tail").code, 0);
+});
+
+test("HEY-332: a long pipeline that mentions a board file is judged in bounded time", () => {
+  const started = Date.now();
+  assert.equal(toolVerdict("Bash", { command: `${"x | ".repeat(6000)}grep ready-run f` }, {}).code, 0);
+  assert.ok(Date.now() - started < 10_000);
 });
 
 /** A run in `<state>/tickets/HEY-1`, and the exit code of the hook on a command of its, run in `cwd` (a worktree of its when absent). */

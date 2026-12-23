@@ -67,7 +67,7 @@ export function mayWriteBoardFile(command: string, { files, sure, place }: Board
   const judged: Judged = { names, scripts, variables: new Map() };
   const given = seen.map((each) => noteAndFill(each, judged));
   if (given.some((each) => writesByPath(each, judged))) return true;
-  return (!sure || given.some((each) => isGivenCode(each, judged))) && reachesBoardFolders(command, names, place);
+  return (!sure || isCodeRun(given, judged)) && reachesBoardFolders(command, names, place);
 }
 
 /** The commands `command` runs, in reading order, and the texts the reader read as scripts. */
@@ -199,12 +199,12 @@ function pathsGiven({ words, seen }: Given): readonly string[] {
   return words.some((word) => baseName(word) === "xargs") ? [...own, ...seen.upstream().flatMap((before) => before.words)] : own;
 }
 
-/** Whether a program that may run it is `given` text that has one of the board's `names`, is no plain path and is not among the `scripts` read. */
-function isGivenCode(given: Given, { names, scripts }: Judged): boolean {
-  if (!mayAct(given)) return false;
+/** Whether a program of `given` that may run it is given text that has one of the board's `names`, is no plain path and is not among the `scripts` read. What is piped to a command is walked only when some command holds such text: the walk grows with the square of a pipeline's length. */
+function isCodeRun(given: readonly Given[], { names, scripts }: Judged): boolean {
   const isCode = (text: string): boolean => names.named.test(text) && !names.isPath(text) && !scripts.has(text);
-  const textsOf = (command: ShellCommand): string[] => [...command.words, ...command.hereStrings, ...command.heredocs.map(({ body }) => body)];
-  return textsOf(given.seen.command).some(isCode) || given.seen.upstream().some((before) => textsOf(before).some(isCode));
+  const textsOf = ({ words, hereStrings, heredocs }: ShellCommand): string[] => [...words, ...hereStrings, ...heredocs.map(({ body }) => body)];
+  const coded = new Set(given.map(({ seen }) => seen.command).filter((command) => textsOf(command).some(isCode)));
+  return coded.size > 0 && given.some((each) => mayAct(each) && (coded.has(each.seen.command) || each.seen.upstream().some((before) => coded.has(before))));
 }
 
 /** Whether unread code in `command`, which has a board file `named`, can reach it at its real place, run in `cwd` by the run of `ticketDir`. With no ticket folder to tell by, it may. */
