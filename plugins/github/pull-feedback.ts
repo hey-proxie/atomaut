@@ -2,11 +2,12 @@
 // from anyone but the board's own account, and its failing checks. Read from the repository's snapshot (`pull-snapshot.ts`, A11-365), so this file asks GitHub for no pull request of its own; `readOwnLogin` is handed the plugin's `gh`. It moved here from
 // `src/ticket-port/` with the rest of ticket mode's GitHub reads (A11-160). Which checks are red is core's to decide (`red-pr.ts`, #2956, which row mode shares), so this file
 // asks the `policy` it is given, since a plugin imports core's types only (ADR 0001).
-import type { FailingCheck, PullFeedback, PullQueue, QueueRemoval, ReviewDecision } from "../../src/plugins/contracts/code-host.ts";
+import { jobOfDetails } from "./check-runs.ts";
+import type { FailingCheck, PullFeedback, PullQueue, QueueRemoval, ReviewDecision, RunningCheck } from "../../src/plugins/contracts/code-host.ts";
 import type { CommentReview, ReviewCommentMatcher } from "../../src/plugins/contracts/review-comments.ts";
 import type { CodeHostPolicy } from "../../src/plugins/manifest.ts";
 import type { AsyncGh } from "./gh.ts";
-import { flowGateOf, MAX_FILE_PAGES, rollupOf, type PullSnapshots, type RepoFlow } from "./pull-snapshot.ts";
+import { flowGateOf, MAX_FILE_PAGES, requiredNamesOf, rollupOf, type PullSnapshots, type RepoFlow } from "./pull-snapshot.ts";
 
 export type { FailingCheck, PullFeedback };
 
@@ -26,7 +27,7 @@ const UNCONCLUDED_STATUSES: ReadonlySet<string> = new Set(["PENDING", "EXPECTED"
 const FAILED_STATUSES: ReadonlySet<string> = new Set(["FAILURE", "ERROR"]);
 
 type Login = { login?: string } | null;
-export type Check = { __typename?: string; name?: string; context?: string; conclusion?: string | null; state?: string; startedAt?: string | null;
+export type Check = { __typename?: string; name?: string; context?: string; status?: string; conclusion?: string | null; state?: string; startedAt?: string | null;
   completedAt?: string | null; createdAt?: string; detailsUrl?: string | null; isRequired?: boolean };
 
 /** {@link readOwnLogin} without holding the process still (A11-356). */
@@ -292,6 +293,8 @@ function feedbackOf(pr: Record<string, any>, self: string, alsoIgnore: readonly 
     // The reviewer's own verdict counts for readiness, which is why this leaves out the workers' account alone.
     verdictAtHead: verdictAtHeadOf(pr, head, self),
     pendingRequired: pendingRequired(contexts, policy, flowRequires),
+    running: runningChecks(contexts, new Set([...requiredNamesOf(pr.baseRef), ...flowRequires])),
+    cancelled: cancelledChecks(contexts, policy),
     body: typeof pr.body === "string" ? pr.body : "",
     ...queueFeedback(pr),
   };
@@ -381,12 +384,45 @@ function requiredNames(contexts: readonly Check[], flowRequires: readonly string
  * under way replaces the failure it re-runs. A required check that has no run on the head yet is not in the rollup and is not named.
  */
 function pendingRequired(contexts: readonly Check[], policy: CodeHostPolicy, flowRequires: readonly string[]): string[] {
+  const required = requiredNames(contexts, flowRequires);
+  const unpassed = (run: Check): boolean => (run.state !== undefined ? UNCONCLUDED_STATUSES.has(run.state) : run.conclusion === null || run.conclusion === undefined || NOT_PASSED_CONCLUSIONS.has(run.conclusion));
+  return newestRuns(contexts, policy).filter((run) => (required === null || required.has(run.name ?? "")) && unpassed(run)).map(({ name }) => name ?? "");
+}
+
+/**
+ * The checks of `contexts` in progress that hold the pull request (contract 4.17): the ones in `required`, and the jobs of a workflow run that holds one of them, a cancelled one of an earlier attempt included, since a rerun keeps the run's id. Every check in progress when a required check has no
+ * run on the head yet, because the jobs it waits for cannot be told from the rest, and when none is required. A check that has no start time yet is not listed.
+ */
+export function runningChecks(contexts: readonly Check[], required: ReadonlySet<string>): RunningCheck[] {
+  const holding = contexts.filter((check) => required.has(nameOf(check)));
+  const seen = new Set(holding.map(nameOf));
+  const watchesAll = required.size === 0 || [...required].some((name) => !seen.has(name));
+  const runs = new Set(holding.map(runOf).filter((run) => run !== null));
+  const isWatched = (check: Check): boolean => watchesAll || seen.has(nameOf(check)) || runs.has(runOf(check) ?? "");
+  return contexts.filter((check) => check.status === "IN_PROGRESS" && isWatched(check)).flatMap((check) => {
+    const startedAt = time(check.startedAt);
+    return startedAt === null ? [] : [{ name: nameOf(check), startedAt, detailsUrl: check.detailsUrl ?? null }];
+  });
+}
+
+/** The workflow run the details address of `check` names, as one text to compare, or null for an address that names none. PURE. */
+function runOf(check: Check): string | null {
+  const job = jobOfDetails(check.detailsUrl ?? "");
+  return job === null ? null : `${job.repo}#${job.runId}`;
+}
+
+/** The checks of `contexts` whose newest attempt in a workflow run was cancelled, one for each such run (contract 4.17), as `policy` says which of two is newer: a duplicate run's green or cancel says nothing of the other run. PURE. */
+function cancelledChecks(contexts: readonly Check[], policy: CodeHostPolicy): FailingCheck[] {
+  const runs = new Set(contexts.map(runOf));
+  return [...runs].flatMap((run) => newestRuns(contexts.filter((check) => runOf(check) === run), policy)).filter(({ conclusion }) => conclusion === "CANCELLED").map((check) => ({ name: nameOf(check), detailsUrl: check.detailsUrl ?? null }));
+}
+
+/** The newest run of each check of `contexts`, a commit status read as a run, as `policy` says which of two is newer. PURE. */
+function newestRuns(contexts: readonly Check[], policy: CodeHostPolicy): Check[] {
   const newest = new Map<string, Check>();
   for (const run of asCheckRuns(contexts)) {
     const seen = newest.get(run.name ?? "");
     if (seen === undefined || policy.isAtLeastAsNew(run, seen)) newest.set(run.name ?? "", run);
   }
-  const required = requiredNames(contexts, flowRequires);
-  const unpassed = (run: Check): boolean => (run.state !== undefined ? UNCONCLUDED_STATUSES.has(run.state) : run.conclusion === null || run.conclusion === undefined || NOT_PASSED_CONCLUSIONS.has(run.conclusion));
-  return [...newest.values()].filter((run) => (required === null || required.has(run.name ?? "")) && unpassed(run)).map(({ name }) => name ?? "");
+  return [...newest.values()];
 }

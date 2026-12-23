@@ -17,6 +17,7 @@ import type { PullFeedback } from "../plugins/contracts/code-host.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 import { reviewAtHead } from "./pool-settle.ts";
 import type { PoolContext } from "./pool-context.ts";
+import { holdsCancelledRuns, overrunAt } from "./overrun/overrun-step.ts";
 import { log, update } from "./pool-state.ts";
 import { replace, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { logEvent, logOf, shortReason, type RunEvent } from "./queue/run-log.ts";
@@ -47,7 +48,7 @@ export const recordCancelledStops = (queue: Queue, key: string, stops: Readonly<
 
 /**
  * What the board does about one open pull request of a finished run that sits BLOCKED behind cancelled runs of its required checks: it asks the code host to rerun the first one, on a head where no run of that workflow is in progress, and logs it. It does nothing for a
- * host that cannot rerun a whole run (`rerunRuns` absent). At most `MAX_CANCELLED_RERUNS` (`pr-state-machine.ts`) reruns are taken for a head: when the cancelled runs block it past them, the board logs the stop once and the card says so (A11-403). A refusal is logged with its reason, and the
+ * host that cannot rerun a whole run (`rerunRuns` absent), or at a head where the board cancelled the run itself for a check that ran too long, whose one rerun is not made here, while it is stopping that check or the check is still cancelled or running (HEY-278). At most `MAX_CANCELLED_RERUNS` (`pr-state-machine.ts`) reruns are taken for a head: when the cancelled runs block it past them, the board logs the stop once and the card says so (A11-403). A refusal is logged with its reason, and the
  * next watch asks again until {@link MAX_REFUSALS}.
  */
 export async function rerunCancelledGate(ctx: PoolContext, entry: Entry, pull: OpenPull): Promise<void> {
@@ -55,7 +56,8 @@ export async function rerunCancelledGate(ctx: PoolContext, entry: Entry, pull: O
   const key = entry.ticket.key;
   const runs = cancelledGateRuns(pull.read);
   const { head } = pull.read;
-  if (runs.length > 0 && head !== null) await actOn(ctx, key, pull, { runs, head });
+  const isStoppedForOverrun = holdsCancelledRuns(overrunAt(entry.checkHeads?.[pull.url], head), pull.read);
+  if (runs.length > 0 && head !== null && !isStoppedForOverrun) await actOn(ctx, key, pull, { runs, head });
   showStop(ctx, entry, pull);
 }
 

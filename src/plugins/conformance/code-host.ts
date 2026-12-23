@@ -54,6 +54,8 @@ const MISSING_RUN_ID = 2_000_000_000;
 const MISSING_REPOSITORY = "no-such-owner/no-such-repository";
 /** A path no repository holds (contract 4.5). */
 const MISSING_PATH = "no-such-path-a11-505/none.md";
+/** An address that names no job and no run. */
+const NO_JOB = "https://example.invalid/checks/not-a-job";
 /** A workflow file no repository holds (contract 4.16). */
 const MISSING_WORKFLOW = "no-such-workflow-hey-303.yml";
 
@@ -129,12 +131,17 @@ const ALWAYS: Readonly<Record<string, (subject: Subject) => unknown>> = {
       expect(feedback.pendingRequired === undefined || (Array.isArray(feedback.pendingRequired) && feedback.pendingRequired.every(isString)), "feedback.pendingRequired, when the host says it, must be a list of check names (contract 1.13)");
       expect(feedback.body === undefined || isString(feedback.body), "feedback.body, when the host says it, must be text (contract 1.13)");
     };
+    const checksShape = () => {
+      expect(feedback.running === undefined || (Array.isArray(feedback.running) && feedback.running.every(({ name, startedAt, detailsUrl }) => isString(name) && Number.isFinite(startedAt) && (detailsUrl === null || isString(detailsUrl)))), "feedback.running, when the host says it, must be a list of { name, startedAt, detailsUrl } (contract 4.17)");
+      expect(feedback.cancelled === undefined || (Array.isArray(feedback.cancelled) && feedback.cancelled.every(({ name, detailsUrl }) => isString(name) && (detailsUrl === null || isString(detailsUrl)))), "feedback.cancelled, when the host says it, must be a list of { name, detailsUrl } (contract 4.17)");
+    };
     const queueShape = () => {
       expect(feedback.queue === undefined || (isObject(feedback.queue) && typeof feedback.queue.queued === "boolean" && Array.isArray(feedback.queue.removals)
         && feedback.queue.removals.every((removal) => isString(removal.reason) && Number.isFinite(removal.at) && (removal.actor === null || isString(removal.actor)) && (removal.groupCommit === null || isString(removal.groupCommit)))),
       "feedback.queue, when the host says it, must be { queued, removals: [{ at, reason, actor, groupCommit }] } (contract 1.21)");
     };
     shape();
+    checksShape();
     queueShape();
     const isCommentReview = (named: unknown): boolean => named === undefined || named === null || (isObject(named) && isString(named.author) && Number.isFinite(named.at) && isString(named.url));
     expect(isCommentReview(feedback.commentReviewAtHead), "feedback.commentReviewAtHead, when the host says it, must be { author, at, url } or null (contract 4.2)");
@@ -704,6 +711,16 @@ const CONDITIONAL: Readonly<Record<string, Conditional<Subject>>> = {
       expect(await host.readWorkflowStanding!(MISSING_REPOSITORY, "release.yml") === null, "readWorkflowStanding must answer null for a repository it cannot read: null is never 'it has no such workflow'");
       expect((await host.readWorkflowStanding!(probe.repository, MISSING_WORKFLOW))?.kind === "none", "readWorkflowStanding must answer { kind: \"none\" } for a workflow the repository has none of");
     },
+  },
+  "readUsualDurations answers null for an address that names no job": {
+    applies: ({ host }) => typeof host.readUsualDurations === "function",
+    reason: "the code host has no readUsualDurations, which is optional (contract 4.17)",
+    run: async ({ host }) => expect(await host.readUsualDurations!(NO_JOB) === null, "readUsualDurations must answer null for an address that names no job: null is never 'it never ran'"),
+  },
+  "cancelRuns of no runs cancels nothing and says so": {
+    applies: ({ host }) => typeof host.cancelRuns === "function",
+    reason: "the code host has no cancelRuns, which is optional (contract 4.17)",
+    run: async ({ host }) => expect(await host.cancelRuns!([]) === null && await host.cancelRuns!([NO_JOB]) === null, "cancelRuns must answer null for no addresses, and leave out an address that names no run"),
   },
   "readBranchCi answers null for a repository it cannot read": {
     applies: ({ host }) => typeof host.readBranchCi === "function",
