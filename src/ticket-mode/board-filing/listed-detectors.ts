@@ -10,7 +10,7 @@ import { type FilingLedger, isFiled } from "./ledger.ts";
 import type { FilingMarks } from "./marks.ts";
 
 /** What says which detector items are settled: the person's marks, the filing ledger and the time (ms). */
-export type Settled = Readonly<{ marks: FilingMarks; ledger: FilingLedger; now: number }>;
+type Settled = Readonly<{ marks: FilingMarks; ledger: FilingLedger; now: number }>;
 
 /**
  * The listed detector items of the board in `stateDir` that are not settled, each as a held filing of its own. A file that cannot be read THROWS.

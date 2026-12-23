@@ -395,11 +395,11 @@ function resolvedIds(held: readonly HeldEntry[], ids: unknown): readonly string[
  */
 const isIds = (value: readonly string[] | Answer): value is readonly string[] => typeof value[0] === "string";
 
-/** What resolves a named id: the held id it names, or the refusal. */
+/** What resolves a named id: the id it names, or the refusal. */
 type Resolved = Readonly<{ id: string }> | Readonly<{ refusal: Answer }>;
 
 /**
- * The held id that `named` names: the id itself, or the one held id it is a prefix of.
+ * The id among `filings` that `named` names: the id itself, or the one id it is a prefix of.
  * @param filings the filings that the action can name
  * @param named what the caller named
  * @param unknown the sentence that refuses an id that names none
