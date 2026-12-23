@@ -2,6 +2,7 @@
 /**
  * module: the board's side of following a ticket's priority (HEY-312): the read of the runs' tickets, and the write and the log of a change
  */
+import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { TicketSource, TicketText } from "../../plugins/contracts/tracker.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { log, update } from "../pool-state.ts";
@@ -16,9 +17,21 @@ export async function textsFollowingPriorities(ctx: PoolContext, read: NonNullab
   const unfinished = ctx.store.get().entries.filter(({ phase }) => phase !== "finished").map(({ ticket }) => ticket.key);
   const keys = [...new Set([...watched, ...unfinished])];
   if (keys.length === 0) return new Map();
-  const texts = await read(keys);
+  const texts = await readTexts(read, keys, watched);
   followPriorities(ctx, texts);
   return texts;
+}
+
+/**
+ * What `read` gives for `keys`. When it throws and `keys` asks for more than the `watched` ones, those are asked for alone, so one other ticket that cannot be read does not stop their descriptions being followed. THROWS when `keys` asks for
+ * no more, or the `watched` ones cannot be read either.
+ */
+async function readTexts(read: NonNullable<TicketSource["texts"]>, keys: readonly string[], watched: readonly string[]): Promise<ReadonlyMap<string, TicketText>> {
+  const all = await attemptAsync(() => read(keys));
+  if (all.ok) return all.value;
+  if (keys.length === new Set(watched).size) throw all.error;
+  log(`the tickets of every unfinished run could not be read, so only the watched runs' are asked for until the next refresh: ${messageOf(all.error)}`);
+  return watched.length === 0 ? new Map() : read(watched);
 }
 
 /** Move each run on the queue of `ctx` to the priority `texts` gives its ticket, and say each change. The queue is written only when one changed. */

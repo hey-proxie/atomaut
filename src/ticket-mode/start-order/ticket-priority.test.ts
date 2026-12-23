@@ -138,6 +138,22 @@ test("HEY-312: a tracker that gives no priority, has no such ticket or fails the
   });
 });
 
+test("HEY-312: a ticket that cannot be read does not stop the watched runs' tickets being read", async () => {
+  const asked: string[][] = [];
+  const made = onOneSlot(["NBF-1", "NBF-2"], {
+    wrap: (tracker) => ({ ...tracker, texts: async (keys) => {
+      asked.push([...keys]);
+      if (keys.includes("NBF-2")) throw new Error("NBF-2 is refused");
+      return tracker.texts!(keys);
+    } }),
+  });
+  made.change("NBF-1", { phase: "running", briefedAgainst: ticketReadOf({ description: "" }, 0) });
+  made.tracker.setPriority("NBF-1", URGENT);
+  const said = await logged("could not be read", () => made.pool.refreshTracker());
+  assert.equal(said.length, 1);
+  assert.deepEqual([asked, priorityOf(made, "NBF-1")], [[["NBF-1", "NBF-2"], ["NBF-1"]], URGENT]);
+});
+
 test("HEY-312: a finished run is not asked about for its priority", async () => {
   const asked: string[][] = [];
   const made = onOneSlot(["NBF-1", "NBF-2"], {
