@@ -81,19 +81,23 @@ export function liveDeps(say: (line: string) => void = printDiagnostic, project:
     switches: readSwitches(decisionSwitchesPath(project.settings), { diagnostic: say, state: processState, read: readFileSync }),
     onRunner: process.env.GITHUB_ACTIONS === "true",
     say,
-    declaration: () => {
-      try { return readFileSync(join(project.settings, PROJECT_DECLARATION_PATH), "utf8"); } catch { return null; }
-    },
+    declaration: () => readDeclarationText(project.settings),
     scriptExists: (script) => existsSync(join(root, script)),
-    run: (declared, extra) => {
-      const child = spawnSync(process.execPath, [join(root, declared.script), ...declared.args, ...extra], { cwd: root, encoding: "utf8", timeout: CHILD_TIMEOUT_MS, stdio: ["ignore", "pipe", "pipe"] });
-      if (child.stdout) process.stdout.write(child.stdout);
-      if (child.stderr) process.stderr.write(child.stderr);
-      const said = firstLine(child.stderr) || firstLine(child.stdout);
-      return { code: child.status, line: `exit ${child.status ?? "none (timed out or not started)"}${said === "" ? "" : ` -- ${said}`}` };
-    },
+    run: (declared, extra) => runDeclaredScript(root, declared, extra),
   };
 }
+
+const readDeclarationText = (settings: string): string | null => {
+  try { return readFileSync(join(settings, PROJECT_DECLARATION_PATH), "utf8"); } catch { return null; }
+};
+
+const runDeclaredScript = (root: string, declared: Declared, extra: string[]): { code: number | null; line: string } => {
+  const child = spawnSync(process.execPath, [join(root, declared.script), ...declared.args, ...extra], { cwd: root, encoding: "utf8", timeout: CHILD_TIMEOUT_MS, stdio: ["ignore", "pipe", "pipe"] });
+  if (child.stdout) process.stdout.write(child.stdout);
+  if (child.stderr) process.stderr.write(child.stderr);
+  const said = firstLine(child.stderr) || firstLine(child.stdout);
+  return { code: child.status, line: `exit ${child.status ?? "none (timed out or not started)"}${said === "" ? "" : ` -- ${said}`}` };
+};
 
 /**
  * The child's own exit code when it ran, since a script's 1 is a verdict and its 2 is "could not ask". Otherwise 0 when nothing ran for a reason that is not a fault, and 2 for one that is.
@@ -112,20 +116,32 @@ export function exitCodeOf(result: OutsideReportsResult): number {
  * @param deps the reads and the child runner
  */
 export function outsideReport(name: string, extra: string[], deps: OutsideReportsDeps): OutsideReportsResult {
-  if (!outsideReportsOn(deps.switches)) return { ran: false, why: "off" };
-  const report = REPORTS[name];
-  if (report === undefined) return { ran: false, why: "unknown-report", detail: `${name} is not one of ${Object.keys(REPORTS).join(", ")}` };
-  if (report.where === "host" && deps.onRunner) return { ran: false, why: "wrong-place", detail: `${name} runs on the host, not under GitHub Actions: it ${report.why}` };
-  const text = deps.declaration();
-  if (text === null) return { ran: false, why: "declaration-unusable", detail: "the project declaration could not be read" };
-  const declared = declaredReport(text, name);
-  if (declared === "undeclared") return { ran: false, why: "undeclared", detail: `the project declares no units.reports.${name}` };
-  if ("refusal" in declared) return { ran: false, why: "declaration-unusable", detail: declared.refusal };
+  const refused = refusalBeforeDeclaration(name, deps);
+  if (refused !== undefined) return refused;
+  const declared = declaredOrRefusal(name, deps);
+  if ("ran" in declared) return declared;
   if (!deps.scriptExists(declared.script)) return { ran: false, why: "script-missing", detail: `${declared.script} is not in the project's checkout` };
   const outcome = deps.run(declared, extra);
   deps.say(`outside-reports: ${name}: ${outcome.line}`);
   return { ran: true, ...outcome };
 }
+
+const refusalBeforeDeclaration = (name: string, deps: OutsideReportsDeps): OutsideReportsResult | undefined => {
+  if (!outsideReportsOn(deps.switches)) return { ran: false, why: "off" };
+  const report = REPORTS[name];
+  if (report === undefined) return { ran: false, why: "unknown-report", detail: `${name} is not one of ${Object.keys(REPORTS).join(", ")}` };
+  if (report.where === "host" && deps.onRunner) return { ran: false, why: "wrong-place", detail: `${name} runs on the host, not under GitHub Actions: it ${report.why}` };
+  return undefined;
+};
+
+const declaredOrRefusal = (name: string, deps: OutsideReportsDeps): Declared | OutsideReportsResult => {
+  const text = deps.declaration();
+  if (text === null) return { ran: false, why: "declaration-unusable", detail: "the project declaration could not be read" };
+  const declared = declaredReport(text, name);
+  if (declared === "undeclared") return { ran: false, why: "undeclared", detail: `the project declares no units.reports.${name}` };
+  if ("refusal" in declared) return { ran: false, why: "declaration-unusable", detail: declared.refusal };
+  return declared;
+};
 
 /**
  * Whether the flag is on. Anything but the boolean true is off, and the flag is read with the same reader as routing.haikuDefault.
@@ -142,8 +158,8 @@ export function outsideReportsOn(switches: Readonly<Record<string, boolean | und
  * @returns the declared script, "undeclared" when the project names no such report, or a reason the declaration cannot be used
  */
 export function declaredReport(text: string, name: string): Declared | "undeclared" | { refusal: string } {
-  let parsed: any;
-  try { parsed = JSON.parse(text); } catch { return { refusal: "the project declaration is not valid JSON" }; }
+  const parsed: any = parseDeclarationJson(text);
+  if (parsed === undefined) return { refusal: "the project declaration is not valid JSON" };
   const entry = parsed?.units?.reports?.[name];
   if (entry === undefined) return "undeclared";
   if (!scriptPathUsable(entry?.script)) return { refusal: `units.reports.${name}.script must be a path inside the project, not a flag, an absolute path or one that climbs out` };
@@ -151,5 +167,13 @@ export function declaredReport(text: string, name: string): Declared | "undeclar
   if (!Array.isArray(args) || args.some((arg) => typeof arg !== "string")) return { refusal: `units.reports.${name}.args must be a list of strings` };
   return { script: entry.script, args };
 }
+
+/**
+ * The text parsed as JSON, or undefined when it is not JSON, since JSON.parse never returns undefined.
+ * @param text the declaration file's text
+ */
+const parseDeclarationJson = (text: string): unknown => {
+  try { return JSON.parse(text); } catch { return undefined; }
+};
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

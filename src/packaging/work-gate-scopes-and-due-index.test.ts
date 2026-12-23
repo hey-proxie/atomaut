@@ -165,15 +165,20 @@ test("a remembered list older than the reconcile is read whole", () => {
  * @param read the read to run while stderr is caught
  */
 function stderrOf(read: () => unknown): string {
+  const sink = redirectStderr();
+  try {
+    read();
+    return sink.text();
+  } finally {
+    sink.restore();
+  }
+}
+
+function redirectStderr() {
   const write = process.stderr.write;
   let said = "";
   process.stderr.write = ((chunk: string | Uint8Array) => { said += String(chunk); return true; }) as typeof process.stderr.write;
-  try {
-    read();
-  } finally {
-    process.stderr.write = write;
-  }
-  return said;
+  return { text: () => said, restore: () => { process.stderr.write = write; } };
 }
 
 test("a repository with no open pull requests says nothing about reading whole: an empty list is never remembered, so its old entry ages for as long as it stays empty", () => {
@@ -234,22 +239,35 @@ test("NEGATIVE CONTROL: another repository's read stays whole even when a scopes
   assert.deepEqual(named(calls).map((call) => call.split(" ")[0]), ["list"]);
 });
 
+function withTickScopesEnv(tickScopesPath: string, read: () => void) {
+  const restore = overrideTickScopesEnv(tickScopesPath);
+  try {
+    read();
+  } finally {
+    restore();
+  }
+}
+
+function overrideTickScopesEnv(value: string) {
+  const before = process.env[TICK_SCOPES_ENV];
+  process.env[TICK_SCOPES_ENV] = value;
+  return () => {
+    if (before === undefined) delete process.env[TICK_SCOPES_ENV];
+    else process.env[TICK_SCOPES_ENV] = before;
+  };
+}
+
 test("the tick's variable is read from the environment, under the name the tick hands it", () => {
   const root = dir();
   const memoryPath = seeded(root, [pr(7), pr(5)]);
   const tickScopesPath = scopesFile(root, [{ repo: REPO, kind: "pr", number: 5 }]);
-  const before = process.env[TICK_SCOPES_ENV];
-  process.env[TICK_SCOPES_ENV] = tickScopesPath;
-  try {
+  withTickScopesEnv(tickScopesPath, () => {
     const { run, calls } = recorder({ list: [], views: { 5: { ...pr(5), state: "OPEN" } } });
     readPrs(run, null, { home: true, memoryPath, nowMs: NOW });
     // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
     // Mutation: the gate reads a different variable name than `work-tick.ts` hands it -> a whole `pr list` appears here and the test is red.
     assert.deepEqual(named(calls), ["view 5"]);
-  } finally {
-    if (before === undefined) delete process.env[TICK_SCOPES_ENV];
-    else process.env[TICK_SCOPES_ENV] = before;
-  }
+  });
 });
 
 test("the due-index file is the one the tick reads", () => {
@@ -386,18 +404,13 @@ test("a list at the row cap may be cut, so it records nothing and keeps what an 
 
 test("a due-index that cannot be written is said and the rows are still returned", () => {
   const root = dir();
-  const said: string[] = [];
-  const write = process.stderr.write.bind(process.stderr);
-  process.stderr.write = ((text: string) => { said.push(String(text)); return true; }) as typeof process.stderr.write;
-  try {
+  const said = stderrOf(() => {
     writeFileSync(join(root, "blocker"), "");
     open(DATED);
     const rows = readOpenRows(noRun, null, { webhook: true, dueIndexPath: join(root, "blocker", "due-index.json") });
     assert.equal(rows?.length, 1);
-  } finally {
-    process.stderr.write = write;
-  }
-  assert.match(said.join(""), /the due instants could not be recorded/);
+  });
+  assert.match(said, /the due instants could not be recorded/);
 });
 
 test("the gate's own reads are ambient, and a lane aimed at another repository is not, so only the checkout's repository is narrowed or recorded", () => {

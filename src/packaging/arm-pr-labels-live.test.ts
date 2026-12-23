@@ -30,6 +30,20 @@ test("#2403: a generated family label is classified, a non-canonical spelling an
     "session:worker-3", "session:mystery"]), ["session:mystery", "session:worker-09", "session:worker-3"]);
 });
 
+/**
+ * The session labels GitHub has, or undefined when `gh` cannot be asked.
+ */
+const existingSessionLabels = (): string[] | undefined => {
+  try {
+    return JSON.parse(execFileSync("gh",
+      ["label", "list", "--repo", "a11ign/a11ign", "--limit", "200", "--json", "name"],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))
+      .map((label: { name: string }) => label.name).filter((n: string) => n.startsWith("session:"));
+  } catch {
+    return undefined;
+  }
+};
+
 test("#1000: every `session:*` label that EXISTS is classified -- asked of GitHub, skipped honestly", () => {
   if (process.env.A11Y_CHECK_SESSION_LABELS !== "1") {
     console.log("  NOT RUN: the label coverage check is opt-in -- `A11Y_CHECK_SESSION_LABELS=1 npx tsx "
@@ -37,13 +51,8 @@ test("#1000: every `session:*` label that EXISTS is classified -- asked of GitHu
       + "disjointness test in arm-pr.test.ts ran; nothing here checked that the two lists COVER them.");
     return;
   }
-  let labels: string[];
-  try {
-    labels = JSON.parse(execFileSync("gh",
-      ["label", "list", "--repo", "a11ign/a11ign", "--limit", "200", "--json", "name"],
-      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))
-      .map((label: { name: string }) => label.name).filter((n: string) => n.startsWith("session:"));
-  } catch {
+  const labels = existingSessionLabels();
+  if (labels === undefined) {
     console.log("  SKIPPED: `gh label list` could not be asked (no token here). NOT a pass -- the "
       + "disjointness test in arm-pr.test.ts still ran, but nothing checked that the two lists COVER the labels that "
       + "exist. Run this locally with a token before trusting the split.");

@@ -23,7 +23,7 @@ import { CHAIRMAN_LABEL_NOT_CHAIRMAN_KIND, FAILURE_LEDGER_FILE, parseFailureLedg
 import { REPO } from "../project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import { fakeRow, type FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";
 
 const CHAIRMAN = "DanBeckDev";
 const CEO = "a11ign-managers[bot]";
@@ -63,9 +63,14 @@ afterEach(() => forgetActivation());
  */
 function withDir<T>(body: (dir: string) => T): T {
   const dir = mkdtempSync(join(tmpdir(), "work-gate-emergency-priority-"));
+  const restoreStderr = silenceStderr();
+  try { return body(dir); } finally { restoreStderr(); rmSync(dir, { recursive: true, force: true }); }
+}
+
+function silenceStderr(): () => void {
   const write = process.stderr.write.bind(process.stderr);
   process.stderr.write = (() => true) as typeof process.stderr.write;
-  try { return body(dir); } finally { process.stderr.write = write; rmSync(dir, { recursive: true, force: true }); }
+  return () => { process.stderr.write = write; };
 }
 
 function tick(rows: Row[], { dir, seeded, emergency = ON, minutes = 0 }: { dir: string; seeded: World; emergency?: EmergencyPriorityOption; minutes?: number }) {
@@ -87,20 +92,11 @@ function holdWorld(seeded: World): void {
   let minute = 0;
   for (const [label, byRow] of Object.entries(seeded.actors)) {
     for (const [row, lines] of Object.entries(byRow)) {
-      const events = fake.gate.events.get(Number(row));
-      const kept = events instanceof Error || events === undefined ? [] : events;
-      lines.split("\n").filter((line) => line !== "").forEach((actor) => {
-        minute += 1;
-        kept.push({ event: "labeled", label, actor: actor === "null" ? null : actor, at: new Date(T0 - 60 * 60_000 + minute * 60_000).toISOString() });
-      });
-      fake.gate.events.set(Number(row), kept);
+      minute = seedLabelEvents(fake, { label, row: Number(row), lines, minute });
     }
   }
   for (const [ref, item] of Object.entries(seeded.items)) {
-    const [repo, number] = ref.split("#");
-    const incident = fakeRow(fake, Number(number), { state: item.state === "open" ? "OPEN" : "CLOSED", labels: item.labels, body: item.body });
-    if (repo === "") fake.rows.set(Number(number), incident);
-    else fake.foreignRows.set(`${repo}#${number}`, incident);
+    seedIncidentItem(fake, ref, item);
   }
   const rows = host.rows!;
   for (const name of ["newestLabellerOf", "incidentItemOf", "rowBodyOf"] as const) {
@@ -111,6 +107,26 @@ function holdWorld(seeded: World): void {
   rows.removeLabelFromRow = (request) => { seeded.writes.push(["removeLabelFromRow", request.number, request.label]); remove(request); };
   substituteCodeHost(host);
 }
+
+function seedLabelEvents(fake: FakeRowsWorld, { label, row, lines, minute }: { label: string; row: number; lines: string; minute: number }): number {
+  const events = fake.gate.events.get(row);
+  const kept = events instanceof Error || events === undefined ? [] : events;
+  let next = minute;
+  lines.split("\n").filter((line) => line !== "").forEach((actor) => {
+    next += 1;
+    kept.push({ event: "labeled", label, actor: actor === "null" ? null : actor, at: new Date(T0 - 60 * 60_000 + next * 60_000).toISOString() });
+  });
+  fake.gate.events.set(row, kept);
+  return next;
+}
+
+function seedIncidentItem(fake: FakeRowsWorld, ref: string, item: World["items"][string]) {
+  const [repo, number] = ref.split("#");
+  const incident = fakeRow(fake, Number(number), { state: item.state === "open" ? "OPEN" : "CLOSED", labels: item.labels, body: item.body });
+  if (repo === "") fake.rows.set(Number(number), incident);
+  else fake.foreignRows.set(`${repo}#${number}`, incident);
+}
+
 const entriesIn = (dir: string) => existsSync(join(dir, FAILURE_LEDGER_FILE)) ? parseFailureLedger(readFileSync(join(dir, FAILURE_LEDGER_FILE), "utf8")) : [];
 const numbersOf = (orders: { subject: string }[]) => orders.map((order) => order.subject);
 
