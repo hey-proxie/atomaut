@@ -13,6 +13,7 @@ import { dismiss as dismissRun, remove as removeQueued, retry as retryQueued } f
 import { retryRefusal } from "./queue/queue-retry-refusal.ts";
 import { refusal } from "./local-http.ts";
 import { logEvent, logOf } from "./queue/run-log.ts";
+import { loadLedger, saveLedger, withDescent } from "./board-filing/ledger.ts";
 import { checkGhWrapperAtStart, STOPPED_BEFORE_QUEUEING, createBoard, runNodeProgram, dependencyUpdatesOf, FEEDBACK_MS, holdsKey, idleBlockersOf, REVIEW_START_MS, retroOf, startFeedbackSweeps, type BoardDeps } from "./server.ts";
 import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
 import { DEPENDENCY_PULL_AUTHOR } from "../plugins/contracts/code-host.ts";
@@ -1947,4 +1948,15 @@ test("A11-559: /api/queue sends the idle fill's count of the day beside its cap,
   const off = board(4747, { idleFill: { enabled: false, perDay: 3 } });
   const [, offQueue] = await off.api("GET", "/api/queue", {}) as [number, any];
   assert.deepEqual(offQueue.idleFill, { on: false, count: 0, cap: 3 });
+});
+
+test("HEY-324: a queue request from the operator run is logged as the board's own, and a filed finding is marked so", async () => {
+  const served = board();
+  const { stateDir } = served.settings;
+  saveLedger(stateDir, withDescent(loadLedger(stateDir), "NBF-1", { line: ["NBF-9"], title: "A find", at: 1, parked: false }));
+  await served.api("GET", "/api/tickets", {});
+  const [status] = await served.api("POST", "/api/queue", { keys: ["NBF-1"], model: "sonnet", effort: "high", by: "operator" }) as [number, unknown];
+  assert.equal(status, 200);
+  const queued = logOf(served.store.get(), "NBF-1").find(({ kind }) => kind === "queued");
+  assert.deepEqual(queued?.kind === "queued" && { by: queued.by, reason: queued.reason, finding: queued.finding }, { by: "board", reason: "operator", finding: true });
 });
