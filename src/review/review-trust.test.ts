@@ -137,7 +137,7 @@ test("#1311: the door the gate posts through is the door the host installs -- on
   // host-units reads git history, so this test does not import it (the history ratchet in src/packaging/work-gate.test.ts). It reads
   // the one definition the gate and the host both call, and checks host-units re-exports that definition rather than writing its own.
   const hostUnits = moduleSource("host-units.ts");
-  assert.match(hostUnits, /import \{ reviewerDoorPath \} from "\.\.\/reviewer-door-path\.ts";/);
+  assert.match(hostUnits, /import \{ reviewerDoorPath \} from "\.\.\/reviewer\/reviewer-door-path\.ts";/);
   assert.match(hostUnits, /export \{ reviewerDoorPath \};/);
   assert.doesNotMatch(hostUnits, /export function reviewerDoorPath/);
   assert.equal(reviewerDoorPath({ reviewerBin: "/x/bin" }), "/x/bin/pr-review-verdict");
