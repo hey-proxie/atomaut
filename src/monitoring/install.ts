@@ -290,7 +290,7 @@ function liveSeams(): Seams {
   return {
     ...COMMANDS,
     fetchVector: (path) => fetchVector(path),
-    readsWholeJournal: () => readsWholeJournal(),
+    readsWholeJournal,
     settle: () => sleep(SETTLE_MS),
     viewerToken: (dir) => makeViewerToken(dir, GRAFANA_URL),
     scan: async () => (await scanJournal("-24h")).report(),

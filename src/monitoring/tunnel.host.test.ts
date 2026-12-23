@@ -182,6 +182,22 @@ async function eventually(what: string, holds: () => boolean, withinMs = 60 * SE
   }
 }
 
+/** A forward through the tunnel's key, logged in with what `login` adds to `ssh`, to a Unix socket in `dir` gets no answer from it. */
+async function refusesSocket(dir: string, login: (...args: string[]) => string[]): Promise<void> {
+  const path = join(dir, "s.sock");
+  let reached = 0;
+  const service = createListener((socket) => { reached += 1; socket.end("reached"); }).listen(path);
+  cleanups.push(() => service.close());
+  const local = await freePort();
+  const forward = spawn("ssh", login("-N", "-L", `127.0.0.1:${local}:${path}`, "tunnel"), { stdio: ["ignore", "ignore", "pipe"] });
+  cleanups.push(() => forward.kill("SIGKILL"));
+  let refusal = "";
+  forward.stderr?.on("data", (chunk) => { refusal += String(chunk); });
+  await answers("127.0.0.1", local);
+  await eventually("the socket forward is refused", () => refusal.includes("open failed"));
+  assert.equal(reached, 0);
+}
+
 describe("the monitoring tunnel", () => {
   test("the address changes: the lines arrive again within 5 minutes, at the host with the pinned key", { skip, timeout: LIMIT_MS + 60 * SECOND_MS }, async () => {
     const made = await world();
@@ -216,7 +232,7 @@ describe("the monitoring tunnel", () => {
     });
   }
 
-  test("the key runs no command of its holder's and opens no other port either way", { skip, timeout: 120 * SECOND_MS }, async () => {
+  test("the key runs no command of its holder's, opens no other port either way and reaches no Unix socket", { skip, timeout: 120 * SECOND_MS }, async () => {
     const made = await world();
     await startSshd(made.shipper.dir, made.shipper.sshd);
     const login = (...args: string[]) => ["-F", join(made.store, "tunnel.ssh_config"), "-o", `UserKnownHostsFile=${join(made.store, "tunnel.known_hosts")}`, ...args];
@@ -237,6 +253,7 @@ describe("the monitoring tunnel", () => {
     forward.stderr?.on("data", (chunk) => { refusal += String(chunk); });
     await answers("127.0.0.1", local);
     await eventually("the local forward is refused", () => refusal.includes("administratively prohibited"));
+    await refusesSocket(made.store, login);
   });
 
   test("the release ends the recorded sshd only: not another program, and not a later process with the number", { skip }, async () => {

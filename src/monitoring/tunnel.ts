@@ -146,10 +146,10 @@ function pinnedKey({ hostKey }: StoreTunnel, { login, place, seams }: PinSources
   if (hostKey !== null) return publicKey(hostKey, "--host-key");
   const own = join(place.dir, "tunnel.known_hosts");
   const held = existsSync(own) ? readFileSync(own, "utf8") : "";
-  return ed25519In(held.startsWith(`${login.alias} `) ? held : trusted(login.alias, place, seams));
+  return ed25519In(held.startsWith(`${login.alias} `) ? held : trustedLines(login.alias, place, seams));
 }
 
-function trusted(name: string, place: TunnelPlace, seams: TunnelSeams): string {
+function trustedLines(name: string, place: TunnelPlace, seams: TunnelSeams): string {
   const file = join(place.sshDir, "known_hosts");
   return existsSync(file) ? linesFor(name, file, seams) : "";
 }

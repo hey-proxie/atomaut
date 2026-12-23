@@ -35,7 +35,7 @@ Three steps join a shipper to the store. Here the store is `ai-server` and the s
    node ~/.atomaut/tool/current/src/monitoring/install.ts --role=shipper --tunnel-key="ssh-ed25519 AAAA..."
    ```
 
-   It prints one line for `~/.ssh/authorized_keys`, which you paste there, in place of any line that holds the same key (sshd takes the first). The line lets the key open the two ports and run one script, `release-tunnel.sh`. It also prints step 3's command, with the shipper's own host key.
+   It prints one line for `~/.ssh/authorized_keys`, which you paste there, in place of any line that holds the same key (sshd takes the first). The line lets the key open the two ports and run one script, `release-tunnel.sh`. It cannot open a connection from the shipper to a port or a Unix socket there. It can still create a Unix socket of its own on the shipper: only `AllowStreamLocalForwarding` in the shipper's `sshd` settings stops that. It also prints step 3's command, with the shipper's own host key.
 
 3. On the store, run that command:
 

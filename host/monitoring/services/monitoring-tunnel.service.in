@@ -10,7 +10,7 @@ StartLimitIntervalSec=0
 ExecStart=/bin/sh "@DIR@/tunnel.sh"
 Restart=always
 RestartSec=30
-# While the other host is away, each start searches the network: fewer, the longer it lasts.
+# While the other host is away, each start searches the network: the wait grows to 2 minutes, and may stay there until the unit is restarted by hand.
 RestartSteps=4
 RestartMaxDelaySec=2min
 
