@@ -234,7 +234,7 @@ test("`holdHolderOrdersNow` forgets a released hold's memory in the file, and to
 
 test("the tick calls it: `main()` in work-gate.ts spreads `holdHolderOrdersNow` into the orders, over the pull requests it already read", () => {
   const gate = workGateSource();
-  const calls = gate.match(/\.\.\.holdHolderOrdersNow\(\{ prs: prs === null \? null : \[\.\.\.prs, \.\.\.pullRequestsOfOthers\(otherScopes\)\] \}\)/g) ?? [];
+  const calls = gate.match(/\.\.\.holdHolderOrdersNow\(\{ prs: tick\.prs === null \? null : \[\.\.\.tick\.prs, \.\.\.pullRequestsOfOthers\(tick\.otherScopes\)\] \}\)/g) ?? [];
   assert.equal(calls.length, 1, "exactly one call in the tick, so a deleted wiring is a red test and not a silent gate");
 });
 

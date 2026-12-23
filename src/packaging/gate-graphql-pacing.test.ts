@@ -142,7 +142,7 @@ test("agent-org#1417: the call sites decide through the helpers, and orgHealth s
   const gate = workGateSource().replace(/\s+/g, " ");
   assert.match(gate, /const wanted = otherScopesForTick\(run, scopes, tickPacing\(\)\)/);
   assert.match(gate, /const eventUnread = eventUnreadForTick\(pacing, defaultRun, declaredOthers\)/);
-  assert.match(gate, /orgHealthSkipped\(pacing, \{ primaryRead \}\) \? \[\] : orgHealthTogether/, "orgHealth stays on the reserve");
+  assert.match(gate, /orgHealthSkipped\(tick\.pacing, \{ primaryRead: tick\.primaryRead \}\) \? \[\] : orgHealthTogether/, "orgHealth stays on the reserve");
   assert.doesNotMatch(gate, /tickPacing\(\)\.paced \? \[\]/);
 });
 

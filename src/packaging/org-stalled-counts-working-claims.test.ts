@@ -103,7 +103,7 @@ test("a refused open-rows read stays refused whatever the listing says (#1286)",
 test("main hands the switch the listing the follow-ups already read, and makes no new herdr call for it", () => {
   const source = workGateSource();
   const call = [...source.matchAll(/deadMansSwitch\(\{[^}]*\}\)/g)].map(([text]) => text).find((c) => /agents:/.test(c)) ?? "";
-  const name = call.match(/agents:\s*(\w+)/)?.[1] ?? "";
+  const name = call.match(/agents:\s*tick\.(\w+)/)?.[1] ?? "";
   assert.ok(name, "main must pass the listing into the switch");
   assert.match(source, new RegExp(`const \\{[^}]*\\bagents: ${name}\\b[^}]*\\} = readOpenRowFollowUps\\(allOpen\\);`), `${name} must be the follow-ups' own listing`);
   assert.equal(source.match(/"workspace", "list"/g)?.length, 2, "the gate lists herdr's workspaces where it did before (`liveWorkspaceLabels` and the worker probe); the switch adds none");

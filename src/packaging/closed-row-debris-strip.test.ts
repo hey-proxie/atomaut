@@ -276,7 +276,7 @@ test("#3883 (8) ONE COPY: the gate strips through the leaf, the close path re-ex
   assert.match(said[1], /^SWEEP: #1 closed but COULD NOT STRIP in-progress -- HTTP 502$/);
   const gate = workGateSource();
   assert.doesNotMatch(gate, /from "\.\/close-rows-for-merged-pr\.ts"/, "its import closure must stay loadable with no roles dir (#2174)");
-  assert.match(gate, /import \{ stripClaimLabelsVia \} from "\.\/claims\/claim-label-strip\.ts"/);
+  assert.match(gate, /import \{ stripClaimLabelsVia \} from "\.\.\/claims\/claim-label-strip\.ts"/);
   assert.match(gate, /const strippedClosedClaims = stripClosedClaims\(closedClaimLabels\)/, "and main acts on what the wave read");
 });
 

@@ -185,7 +185,7 @@ test("an order that is not the overdue list is left alone, whoever it is for", (
 
 test("the gate's `main` passes its orders through the settle, after the dead man's switch and before the suppression", () => {
   const source = workGateSource();
-  const switchAt = source.indexOf("...deadMansSwitch({ orders,");
-  const callAt = source.indexOf("quietOrgHealth(settleOverdueLists(orders, { portFor: portOf })");
+  const switchAt = source.indexOf("...deadMansSwitch({ orders: tick.orders,");
+  const callAt = source.indexOf("quietOrgHealth(settleOverdueLists(tick.orders, { portFor: portOf })");
   assert.ok(switchAt > 0 && callAt > switchAt, "the call site exists, and sits after the dead man's switch has read the orders");
 });
