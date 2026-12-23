@@ -1,5 +1,0 @@
----
-"atomaut": patch
----
-
-A folder of results no longer holds one run behind another (HEY-319): `tickets.neverHold` names paths that never hold a run, a plan's claim on another ticket's own folder is ignored and the planner told once, and a queued run's reservation covers files only.
