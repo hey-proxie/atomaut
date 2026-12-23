@@ -834,7 +834,6 @@ function keepingOwnEnv(env: Env, own: UnitEnvironment | null): Env {
 function installUnit(name: ServiceName, { unit, warn = console.error }: { unit: Unit; warn?: (line: string) => void }, deps: ServiceDeps): void {
   prepareUnit(unit, deps);
   if (name !== UPDATER) stopOldUnits(name, deps);
-  freePort(name, unit, deps);
   writeAndStart(name, unit, deps);
   if (name === UPDATER) stopOldUnits(name, deps);
   deleteOldUnits(name, deps, warn);
@@ -942,6 +941,7 @@ function installSystemd(name: ServiceName, unit: Unit, deps: ServiceDeps): void 
   must(deps.run("systemctl", ["--user", "enable", unit.id]), `systemctl --user enable ${unit.id}`);
   for (const path of oldUnitFiles(name, deps).toReversed()) deps.run("systemctl", ["--user", "disable", basename(path)]);
   const verb = name === "herdr" ? "start" : "restart";
+  freePort(name, unit, deps);
   resetFailed(unit.id, deps);
   must(deps.run("systemctl", ["--user", verb, unit.id]), `systemctl --user ${verb} ${unit.id}`);
 }
@@ -1152,7 +1152,6 @@ export function activeForMs(name: ServiceName, deps: ServiceDeps, uptimeMs: numb
 export function reloadService(name: ServiceName, deps: ServiceDeps): void {
   const unit = unitFor(name, deps);
   prepareUnit(unit, deps);
-  freePort(name, unit, deps);
   const previous = deps.read(unit.path);
   if (unit.companion !== null) deps.write(unit.companion.path, unit.companion.text);
   deps.write(unit.path, unit.text);
@@ -1160,6 +1159,7 @@ export function reloadService(name: ServiceName, deps: ServiceDeps): void {
     loadLaunchd({ name, unit, deps }, previous);
   } else {
     must(deps.run("systemctl", ["--user", "daemon-reload"]), "systemctl --user daemon-reload");
+    freePort(name, unit, deps);
     restartUnit(unit.id, deps);
   }
 }

@@ -2,7 +2,8 @@
  * The server that holds the terminal's port from outside its unit (HEY-296): ended when it is a copy atomaut installed before, else said and left alone.
  *
  * AN OLDER COPY OF THE TERMINAL KEEPS THE PORT, so the unit restarts until its limit and the terminal in use stays the old release. It is ours only when ALL of these hold: it belongs to this user and is
- * outside the terminal unit's own cgroup; it, or its child, listens on the unit's port; and its environment has the unit's own four names (`SAME_AS_UNIT`), a combination `terminal.ts` alone sets.
+ * outside the terminal unit's own cgroup; it, or its child, listens on the unit's port; and its environment has the unit's own four names (`SAME_AS_UNIT`), a combination `terminal.ts` alone sets. A child that
+ * listens must pass too: no process that fails a condition is signalled.
  * Anything else, or anything that cannot be read, is never signalled: one line says the pid, its program's folder and the condition that failed. No value of its environment is printed.
  * @module
  */
@@ -101,12 +102,12 @@ const named = ({ pid, facts }: Target): string => `pid ${pid} (program folder ${
 
 const isInUnit = ({ cgroup }: ProcessFacts, { cgroup: unit }: Judging): boolean => cgroup !== null && unit !== null && unit !== "" && (cgroup === unit || cgroup.startsWith(`${unit}/`));
 
-/** The parent of the `listening` process when `judging` finds it ours too (the launcher, which could start the server again), else the listener when it is, else null. */
+/** Null when `judging` finds the `listening` process not ours, whatever its parent is. Else its parent when that is ours too (the launcher, which could start the server again), else the listener. */
 function topmostOurs(listening: Target, judging: Judging): Target | null {
+  if (whyNotOurs(listening.facts, judging) !== null) return null;
   const { ppid } = listening.facts;
   const parent = ppid > 1 ? judging.host.process(ppid) : null;
-  if (parent !== null && whyNotOurs(parent, judging) === null) return { pid: ppid, facts: parent };
-  return whyNotOurs(listening.facts, judging) === null ? listening : null;
+  return parent !== null && whyNotOurs(parent, judging) === null ? { pid: ppid, facts: parent } : listening;
 }
 
 /** The first condition the process of `facts` fails in `judging`, or null when it is ours. */

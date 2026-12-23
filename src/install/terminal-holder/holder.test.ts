@@ -93,3 +93,9 @@ test("HEY-296: a copy that does not end is said, and counts as not ended", () =>
   assert.equal(ended, false);
   assert.match(made.said[0] ?? "", /did not end$/);
 });
+
+test("HEY-296: a listening child that is not ours is not signalled, and nor is the parent that matches", () => {
+  const { ended, signals, said } = free({ processes: [[LAUNCHER, oldCopy()], [SERVER, oldCopy({ ppid: LAUNCHER, environment: null })]] });
+  assert.deepEqual([ended, signals], [false, []]);
+  assert.match(said[0] ?? "", /^port 7318 is held by pid 101 .* which was not ended: its environment cannot be read$/);
+});

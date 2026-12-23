@@ -106,3 +106,11 @@ test("HEY-296: on macOS, and for another service, no port is read", () => {
   restartService("terminal", { ...made.deps, platform: "darwin", run: () => ({ status: 0, stdout: "", stderr: "" }) });
   assert.deepEqual(made.ports, []);
 });
+
+([["start", (deps: ServiceDeps) => startService("terminal", deps)], ["reload", async (deps: ServiceDeps) => reloadService("terminal", deps)]] as const).forEach(([what, act]) => {
+  test(`HEY-296: a ${what} that the service manager refuses before the restart ends nothing, since nothing would replace the copy`, async () => {
+    const made = machine();
+    await assert.rejects(act({ ...made.deps, run: () => ({ status: 1, stdout: "", stderr: "Failed to connect to bus" }) }), /daemon-reload failed/);
+    assert.deepEqual(made.signals, []);
+  });
+});
