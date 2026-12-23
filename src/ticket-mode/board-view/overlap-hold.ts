@@ -10,6 +10,8 @@ import { blockingHits } from "./overlap-stack.ts";
 import { isSmallReviewOverlap } from "./small-review-overlap.ts";
 import { parsePull } from "./pull-url.ts";
 import { mergesWithoutHarm } from "./merges-without-harm.ts";
+import { neverHolds } from "./never-holds.ts";
+import { otherTicketFolder } from "./other-ticket-folder.ts";
 import { waitsOnPerson } from "./person-wait.ts";
 import { openPulls, type ViewEntry } from "./view-types-and-filters.ts";
 import { repoOf, sequencedBlockers, waitersOn } from "./waits-on.ts";
@@ -22,9 +24,13 @@ export const repoPath = (path: string): [string, string] => {
 
 /**
  * Whether a repository-prefixed `path` counts for overlap for the run `entry`: it names a file, two changes to it do not merge without harm ({@link mergesWithoutHarm}, HEY-297), and it is not a file its repository declares generated
- * (`entry.generated`, A11-558), which a command rebuilds. PURE.
+ * (`entry.generated`, A11-558), which a command rebuilds, or one the board's `tickets.neverHold` names (`entry.neverHold`, HEY-319). PURE.
  */
-const countsForOverlap = (entry: Pick<ViewEntry, "generated">, path: string): boolean => isWrittenByWork(entry, path) && !mergesWithoutHarm(repoPath(path)[1]);
+const countsForOverlap = (entry: Pick<ViewEntry, "generated" | "neverHold">, path: string): boolean =>
+  isWrittenByWork(entry, path) && !mergesWithoutHarm(repoPath(path)[1]) && !neverHolds(entry.neverHold ?? [], path);
+
+/** `paths`, claimed by the plan of the run `entry`, without those in another ticket's folder ({@link otherTicketFolder}, HEY-319). Only a plan's claim is dropped: what a commit or a pull request really changes there still counts. PURE. */
+const ownPlanPaths = (entry: ViewEntry, paths: readonly string[]): string[] => paths.filter((path) => otherTicketFolder(entry.ticket.key, path) === null);
 
 /** Whether a repository-prefixed `path` is a file the work of the run `entry` writes by hand: it names a file of its work ({@link namesWorkFile}) that its repository does not declare generated. PURE. */
 const isWrittenByWork = (entry: Pick<ViewEntry, "generated">, path: string): boolean => namesWorkFile(path) && !(entry.generated ?? []).includes(path);
@@ -35,9 +41,12 @@ function namesWorkFile(path: string): boolean {
   return inRepo !== "" && !SCAFFOLD_DIRS.some((dir) => inRepo.startsWith(dir));
 }
 
-/** Whether `paths` name files and none of them counts for the run `entry` ({@link countsForOverlap}): the files the work changes are known and none is contested, so it claims nothing and not its whole repository (A11-558, HEY-297). PURE. */
-const namesOnlyUncontested = (entry: Pick<ViewEntry, "generated">, paths: readonly string[]): boolean =>
-  paths.some(namesWorkFile) && !paths.some((path) => countsForOverlap(entry, path));
+/**
+ * Whether the plan paths `planned` and the changed files `changed` name files and none of them counts for the run `entry` ({@link countsForOverlap}, and {@link ownPlanPaths} for the plan's): the files the work changes are known
+ * and none is contested, so it claims nothing and not its whole repository (A11-558, HEY-297). PURE.
+ */
+const namesOnlyUncontested = (entry: ViewEntry, planned: readonly string[], changed: readonly string[]): boolean =>
+  [...planned, ...changed].some(namesWorkFile) && ![...ownPlanPaths(entry, planned), ...changed].some((path) => countsForOverlap(entry, path));
 
 /** Every file each open pull request of the run `entry` changes, each in the repository that pull request is in. PURE. */
 const pulledPaths = (entry: ViewEntry): string[] =>
@@ -195,7 +204,7 @@ export function holderClaimOf(entry: ViewEntry): Claim {
 
 /** Whether the files of `entry` are known without reading its worktree: it is not at work, it is planning, or its plan, its pull requests and the files it has `committed` name only files no run contests (A11-558, HEY-297). PURE. */
 const knowsItsFiles = (entry: ViewEntry, committed: readonly string[]): boolean =>
-  !isLive(entry) || entry.plan !== undefined || namesOnlyUncontested(entry, [...heldPlanPaths(entry), ...pulledPaths(entry), ...committed]);
+  !isLive(entry) || entry.plan !== undefined || namesOnlyUncontested(entry, heldPlanPaths(entry), [...pulledPaths(entry), ...committed]);
 
 /** The paths of {@link namedRegionPaths} that count for overlap for the run `entry`. PURE. */
 const regionPathsOf = (entry: ViewEntry): string[] => namedRegionPaths(entry).filter((path) => countsForOverlap(entry, path));
@@ -214,7 +223,7 @@ function namedRegionPaths(entry: ViewEntry): string[] {
  * A run's footprint: the paths its plan says its work touches (for a run on a step of a multi-step plan, that step's, see {@link heldPlanPaths}), and the files each of its open pull requests changes ({@link pullFootprintOf}). PURE.
  */
 export function footprintOf(entry: ViewEntry): string[] {
-  return [...heldPlanPaths(entry), ...pullFootprintOf(entry)].filter((path) => countsForOverlap(entry, path));
+  return [...ownPlanPaths(entry, heldPlanPaths(entry)), ...pullFootprintOf(entry)].filter((path) => countsForOverlap(entry, path));
 }
 
 /**
@@ -270,14 +279,15 @@ function overlapOf(own: string, theirs: string, { waiting, holder }: Pair): Over
 /**
  * What a queued run claims (A11-374), from the first source that names a file: the paths of its plan (for a queued step of a multi-step plan, its step's when the plan lists any for it, and not the whole plan's, A11-175), else the
  * files of its open pull requests, else the paths its ticket's Region names, else its whole repository. Of that source it claims the files that count ({@link countsForOverlap}), so one that names only files no run contests claims
- * nothing (HEY-297). Nothing for a run that holds no path (see {@link pathless}), one started anyway past its overlap (`overlapOverride`), and one whose repository is not known. PURE.
+ * nothing (HEY-297). A plan that names only another ticket's folder still names files: it claims nothing, and does not fall back to a wider source (HEY-319). Nothing for a run that holds no path (see {@link pathless}), one started anyway past its overlap (`overlapOverride`), and one whose repository is not known. PURE.
  */
 export function claimOf(entry: ViewEntry): Claim {
   if (pathless(entry) || entry.overlapOverride !== undefined) return NO_CLAIM;
-  const sources = [currentStepPaths(entry) ?? entry.paths ?? [], pulledPaths(entry), namedRegionPaths(entry)];
+  const planned = currentStepPaths(entry) ?? entry.paths ?? [];
+  const sources = [planned, pulledPaths(entry), namedRegionPaths(entry)];
   const named = sources.find((paths) => paths.some(namesWorkFile));
   if (named === undefined) return { paths: [], repoWide: repoOf(entry) };
-  const paths = named.filter((path) => countsForOverlap(entry, path));
+  const paths = (named === planned ? ownPlanPaths(entry, named) : named).filter((path) => countsForOverlap(entry, path));
   return paths.length > 0 ? { paths, repoWide: null } : NO_CLAIM;
 }
 

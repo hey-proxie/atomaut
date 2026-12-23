@@ -32,7 +32,7 @@ export function followOverlaps(ctx: PoolContext): void {
   const { entries } = ctx.store.get();
   // Only a run whose Region was never read: the ticket text the queue holds is the one the run was queued with, and the board's later reads of the tracker (`followTicketTexts`) are newer than it.
   for (const entry of entries) if (entry.regionPaths === undefined && isQueuedOrLive(entry)) noteRegion(ctx, entry.ticket.key, entry.ticket.description);
-  const next = dropSettledOverlapStacks(stampGenerated(ctx, ctx.store.get()));
+  const next = dropSettledOverlapStacks(stampNeverHold(ctx, stampGenerated(ctx, ctx.store.get())));
   if (next !== ctx.store.get()) update(ctx, () => next);
 }
 
@@ -44,6 +44,19 @@ function stampGenerated(ctx: PoolContext, queue: Queue): Queue {
   const declared = declaredPaths(ctx);
   const stamped = queue.entries.map((entry) => (sameList(entry.generated ?? [], declared) ? entry : withGenerated(entry, declared)));
   return stamped.some((entry, at) => entry !== queue.entries[at]) ? { ...queue, entries: stamped } : queue;
+}
+
+/** Stamp each run of `queue` with the `tickets.neverHold` of the pool `ctx` (HEY-319), as {@link stampGenerated} does the generated files: a run already holding the setting is left as it is, and one holding entries the setting no longer has drops them. */
+function stampNeverHold(ctx: PoolContext, queue: Queue): Queue {
+  const named = ctx.settings.neverHold ?? [];
+  const stamped = queue.entries.map((entry) => (sameList(entry.neverHold ?? [], named) ? entry : withNeverHold(entry, named)));
+  return stamped.some((entry, at) => entry !== queue.entries[at]) ? { ...queue, entries: stamped } : queue;
+}
+
+/** The run `entry` with `named` as its never-hold entries, or without the field when there are none. PURE. */
+function withNeverHold(entry: Entry, named: readonly string[]): Entry {
+  const rest = withoutKeys(entry, "neverHold");
+  return named.length === 0 ? rest : { ...rest, neverHold: named };
 }
 
 /** The run `entry` with `declared` as its generated files, or without the field when there are none. PURE. */

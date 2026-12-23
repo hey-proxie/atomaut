@@ -587,7 +587,7 @@ const settleFailed = (entry: Entry) => (err: unknown): void => log(`${entry.batc
  * What a plan is checked against besides its files being plain markdown: the pull requests its brief listed and the addresses the stop hook's one automatic retry named for them (A11-207), and the paths other
  * tickets held when the brief was written and whether the retry for a folder claim was made (A11-212), and the description the planner read, which the plan is held to follow the Decisions of (A11-250).
  */
-type PlanChecks = Readonly<{ given?: readonly string[]; retried?: readonly string[]; claims?: readonly HeldClaim[]; claimsProblem?: string; claimsRetried?: boolean; description?: string; screen?: Pick<Ticket, "description" | "labels">; closed?: readonly KeptClosedWork[] }>;
+type PlanChecks = Readonly<{ key: string; given?: readonly string[]; retried?: readonly string[]; claims?: readonly HeldClaim[]; claimsProblem?: string; claimsRetried?: boolean; description?: string; screen?: Pick<Ticket, "description" | "labels">; closed?: readonly KeptClosedWork[] }>;
 
 /**
  * A refused plan: the board's words, and `planner` when its planner can fix it, with the plan's moves when the refusal is of its `## After-merge checks` section (A11-288). `contradicts` marks a plan that states a conflict
@@ -616,7 +616,7 @@ const movedOn = (queue: Queue, { key, briefed }: Pick<Moving, "key" | "briefed">
 
 /** What the plan of the ticket `key`, written by the run whose files are in `runDir`, is checked against; `given` are the pull requests its entry was briefed with. */
 const checksFor = (runDir: string, key: string, given: readonly string[] | undefined, read: TicketRead | undefined, ticket: Ticket, closed: readonly KeptClosedWork[]): PlanChecks =>
-  ({ closed, ...(given === undefined ? {} : { given }), retried: retriedFor(runDir, key), ...claimsFor(runDir), claimsRetried: existsSync(join(runDir, CLAIMS_RETRIED_FILE)), ...(read === undefined ? {} : { description: read.description }),
+  ({ key, closed, ...(given === undefined ? {} : { given }), retried: retriedFor(runDir, key), ...claimsFor(runDir), claimsRetried: existsSync(join(runDir, CLAIMS_RETRIED_FILE)), ...(read === undefined ? {} : { description: read.description }),
     screen: { description: read?.description ?? ticket.description, labels: ticket.labels } });
 
 /**
@@ -708,12 +708,12 @@ function attachFailed(ctx: PoolContext, entry: Entry, { err, failed, files, give
 
 /**
  * The files a planning run left in `planDir` to attach, and the Before-merge lines the plan moves to After merge (A11-275), or why they cannot be. Only plain markdown files are taken: a planning run is
- * unattended, so a link in its folder could point the board at a secret it would then upload. A plan that claims a folder another queued or running ticket writes into is refused, naming the narrower paths (A11-212),
+ * unattended, so a link in its folder could point the board at a secret it would then upload. A plan that claims a folder another queued or running ticket writes into is refused, naming the narrower paths (A11-212), except that a claim on a folder of a ticket other than `key` is ignored (HEY-319),
  * and so is a move the board cannot write: a line the ticket does not hold under `### Before merge`, a reason that is not one of the three, or a missing or over-long `who`. So is a plan that leaves an After-merge line
  * naming nobody out of its `## After-merge checks` section, or names a runner there the board cannot record (A11-277). A refusal the planner can fix carries `planner`: it is sent back to the planner (A11-288, A11-484),
  * not ended on, and the After-merge checks one carries the plan's moves too. A plan folder the board cannot read, a claims file it cannot read and a plan that says it conflicts with a person's decision are not the planner's.
  */
-function planFiles(planDir: string, { given = [], retried = [], claims = [], claimsProblem, claimsRetried = false, description, screen, closed = [] }: PlanChecks = {}): { files: string[]; moves: Move[] } | Refused {
+function planFiles(planDir: string, { key, given = [], retried = [], claims = [], claimsProblem, claimsRetried = false, description, screen, closed = [] }: PlanChecks): { files: string[]; moves: Move[] } | Refused {
   const names = existsSync(planDir) ? readdirSync(planDir).sort() : [];
   if (names.length === 0) return { refusal: `the planning run wrote no plan in ${planDir}` };
   const odd = names.find((name) => {
@@ -726,7 +726,7 @@ function planFiles(planDir: string, { given = [], retried = [], claims = [], cla
   if (textRung !== null) return textRung;
   const movesRung = planMovesRungs(texts, { description, screen });
   if ("refusal" in movesRung) return movesRung;
-  const claimsRung = planClaimsRungs(texts, { claims, claimsProblem, claimsRetried });
+  const claimsRung = planClaimsRungs(texts, { key, claims, claimsProblem, claimsRetried });
   if (claimsRung !== null) return claimsRung;
   return { files: names.map((name) => join(planDir, name)), moves: movesRung.moves };
 }
@@ -758,10 +758,10 @@ function planMovesRungs(texts: readonly string[], { description, screen }: { des
   return { moves: moved.moves };
 }
 
-function planClaimsRungs(texts: readonly string[], { claims, claimsProblem, claimsRetried }: { claims: readonly HeldClaim[]; claimsProblem: string | undefined; claimsRetried: boolean; }): Refused | null {
+function planClaimsRungs(texts: readonly string[], { key, claims, claimsProblem, claimsRetried }: { key: string; claims: readonly HeldClaim[]; claimsProblem: string | undefined; claimsRetried: boolean; }): Refused | null {
   // A claims file that is there and cannot be read is no list of nothing: the plan is not attached unchecked.
   if (claimsProblem !== undefined) return { refusal: claimsProblem };
-  const folders = folderClaimMisses(texts.flatMap(planClaimPaths), claims);
+  const folders = folderClaimMisses(texts.flatMap((text) => planClaimPaths(text, key)), claims);
   if (folders.length > 0) return fixableByPlanner(claimsRetried ? folderClaimRetriedRefusal(folders) : folderClaimRefusal(folders));
   return null;
 }
@@ -1008,7 +1008,7 @@ async function attachFiles(ctx: PoolContext, key: string, dir: string): Promise<
   const { source } = ctx;
   const member = entryOf(ctx, key);
   const read = member === undefined ? undefined : planReadOf(member);
-  const found = planFiles(dir, member === undefined ? {} : checksFor(runPlace(ctx, member).dir, key, member.findingsGiven, read, member.ticket, closedWorkOf(ticketDir(ctx.settings, key))));
+  const found = planFiles(dir, member === undefined ? { key } : checksFor(runPlace(ctx, member).dir, key, member.findingsGiven, read, member.ticket, closedWorkOf(ticketDir(ctx.settings, key))));
   if ("refusal" in found) return found.contradicts === true ? { outcome: contradictsOutcome(found.refusal) } : replanThen(found.refusal);
   if (source.attachPlan === undefined) return { outcome: { kind: "needs-human", reason: `${NO_PLANS}: attach the files in ${dir} by hand` } };
   try {

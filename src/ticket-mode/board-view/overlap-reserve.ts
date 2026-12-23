@@ -71,13 +71,19 @@ function oldestHolding(entry: ViewEntry, entries: readonly ViewEntry[]): Holding
 /** Whether the reservation of `run`, whose claim is `claim`, covers all of it: it claims a repository, its wait names no file now, or none was recorded yet (a queue saved before HEY-297). PURE. */
 const reservesWholeClaim = (run: ViewEntry, claim: Claim): boolean => claim.repoWide !== null || run.waitedUnnamed === true || run.waitedPaths === undefined;
 
+/** Whether the claimed `path` is a file: a folder's ends in `/`. PURE. */
+const isFile = (path: string): boolean => !path.endsWith("/");
+
 /**
- * What the reservation of `run` covers (HEY-297): of its claim, the paths it has waited on in this wait, so a plan the board rewrote drops from it what the plan dropped; or its whole claim ({@link reservesWholeClaim}). The list only grows while
- * the wait lasts, so a newer run takes each path of its claim from it at most once, and the oldest run does not starve. PURE.
+ * What the reservation of `run` covers (HEY-297): the whole repository where the run claims it; else the FILES of its claim it has waited on in this wait, so a plan the board rewrote drops from it what the plan dropped, or every file of its
+ * claim ({@link reservesWholeClaim}). A folder claim is never reserved, since a queued run holds no other by one alone (HEY-319). The list only grows while the wait lasts, so a newer run takes each file of its claim from it at most once,
+ * and the oldest run does not starve. PURE.
  */
 function reservedClaim(run: ViewEntry): Claim {
   const claim = claimOf(run);
-  return reservesWholeClaim(run, claim) ? claim : { paths: sharedPaths(claim.paths, run.waitedPaths ?? []), repoWide: null };
+  if (claim.repoWide !== null) return claim;
+  const paths = reservesWholeClaim(run, claim) ? claim.paths : sharedPaths(claim.paths, run.waitedPaths ?? []);
+  return { paths: paths.filter(isFile), repoWide: null };
 }
 
 /** Whether `reserving` is a run other than `entry`, not sequenced with it on purpose, and older than it, so that its reservation may hold `entry` back. `entries` is the queue. PURE. */
@@ -133,18 +139,22 @@ export function reservationNote(reservation: Reservation): string {
   return reservation.repoWide === undefined ? `${lead}: both touch ${namedPaths(reservation.overlaps)}` : `${lead}: same repository, files not known`;
 }
 
-/** The repository-prefixed paths the reservation of `run` covers where it is narrower than the run's claim, or null when `run` holds no reservation or one on its whole claim. PURE. */
+/** The repository-prefixed files the reservation of `run` covers, or null when `run` holds no reservation or one on a whole repository. PURE. */
 export function narrowReservationOf(run: ViewEntry): readonly string[] | null {
-  return isReserving(run) && !reservesWholeClaim(run, claimOf(run)) ? reservedClaim(run).paths : null;
+  if (!isReserving(run)) return null;
+  const { paths, repoWide } = reservedClaim(run);
+  return repoWide === null ? paths : null;
 }
 
 /** What the card of the queued run `entry` says of the reservation it holds, naming the files it covers, or null when it holds none. PURE. */
 export function holdsNote(entry: ViewEntry): string | null {
   if (!isReserving(entry)) return null;
   const lead = `Holds a reservation since ${utcClock(entry.reservedSince)} UTC`;
+  const { paths, repoWide } = reservedClaim(entry);
+  const files = [...new Set(paths.map(inRepoPath))];
+  if (repoWide === null && files.length === 0) return null;
   if (reservesWholeClaim(entry, claimOf(entry))) return `${lead}: newer runs that touch its files wait for it`;
-  const files = [...new Set(reservedClaim(entry).paths.map(inRepoPath))];
-  return files.length === 0 ? null : `${lead} on ${namedPaths(files)}: newer runs that touch ${files.length === 1 ? "it" : "them"} wait`;
+  return `${lead} on ${namedPaths(files)}: newer runs that touch ${files.length === 1 ? "it" : "them"} wait`;
 }
 
 /** `ms` as the time of day in UTC, `23:36`. PURE. */

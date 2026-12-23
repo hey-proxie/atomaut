@@ -283,12 +283,15 @@ test("HEY-297: the page is sent the files a reservation covers, so it words the 
   assert.equal(reservedBy(sent[2], sent), null);
 });
 
-test("HEY-297: a run that claims a folder reserves the folder, so newer runs cannot take its other files one after another", () => {
+test("HEY-319: a queued run's folder claim holds nobody, and its card names no folder as reserved", () => {
   const folder = "agent-org:src/";
   const base = running(queued({ R: [FILE_A], T1: [folder], T2: [FILE_B] }), "R");
   const reserved = [0, 40].reduce((queue, at) => passAt(queue, at), base);
   assert.deepEqual(entryOf(reserved, "T1").waitedPaths, [folder]);
-  assert.equal(reservedBy(entryOf(reserved, "T2"), reserved.entries)?.key, "T1");
+  assert.equal(reservedBy(entryOf(reserved, "T2"), reserved.entries), null);
+  assert.equal(waitNote(entryOf(reserved, "T1"), reserved.entries), "Waits on R: both touch src/a.ts; a folder claim, not a shared file: narrow T1's `src/` in its plan");
+  const unnamed = reserved.entries.map((entry) => (entry.ticket.key === "T1" ? { ...entry, waitedUnnamed: true as const } : entry));
+  assert.equal(reservedBy(unnamed[2], unnamed), null, "and none when its wait names no file");
 });
 
 test("HEY-297: the idle fill counts a reserving run as holding what it reserves, and no other file of its plan", () => {

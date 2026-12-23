@@ -343,11 +343,16 @@ Ticket mode is two services, both on `127.0.0.1`:
   contests only its own step's paths.
   **What holds no run (HEY-297).** A path under the root `docs/`, a `.md` file and a test file (`.test.` or `.spec.` in its name, `test_*.py`, `*_test.py`, `*_test.go`, or inside a `test`, `tests` or `__tests__` folder)
   hold no run, as a file the repository declares generated does: a clash in one is settled by the rebase the run makes anyway. A run whose plan names only such files claims nothing, and not its repository.
+  **Folders that never hold a run (HEY-319).** `tickets.neverHold` names paths that never hold one, such as `["middleware/results/**"]`: `<folder>/**` (the folder's claim and everything under it) or one file, each for every repository
+  or, as `<repo>:<path>`, for one. A path under one of them counts for no plan, Region, commit or pull request, and a planner is not shown it. A wider claim, such as `middleware/`, still holds. **A plan's claim on another ticket's own
+  folder holds nothing either:** a folder whose name starts with another ticket key of the same team (`results/a11-865/` in the plan of A11-891). The planner is told once; the plan's text is not edited, and what a commit or a pull
+  request really changes there still counts.
   **One shared file in review holds no run either (HEY-297).** A queued run starts when every run that blocks it is not at work and has an open pull request whose files are read and whole, and all of them together
   share exactly one file with it, which is not a folder. The later run is brought up to date by the conflict round. Two or more shared files, or one shared with a run at work, still hold.
   **A wait that lasts earns a reservation (A11-556, HEY-297).** After `tickets.overlapReserveMinutes` a waiting run holds a reservation on the files it has waited on, not on every file of its plan, and no newer queued run
   that touches one of them starts ahead of it. The list only grows while the wait lasts, so the oldest run does not starve. Its card reads "Holds a reservation since 23:40 UTC on src/a.ts: newer runs that touch it wait", and the
-  held run's "Reserved by <key> since <time> UTC: both touch <files>". A wait that names no file reserves the run's whole claim.
+  held run's "Reserved by <key> since <time> UTC: both touch <files>". A wait that names no file reserves every file of the run's claim.
+  **A reservation covers files only (HEY-319).** A queued run holds no other by a folder claim alone, so a run whose reservation covers no file shows no "Holds a reservation" note. A run whose files are not known reserves its whole repository, as before.
   **The board says when it stands idle on held work (HEY-297).** When a slot has been free for 10 minutes with runs queued and none of them startable, on a board that is neither paused nor holding on purpose,
   `needs_attention` lists one `queue-held` item: "2 slots are free and none of 8 queued runs can start, for 14 min: src/mcp/needs-attention.ts holds 4 of them (HEY-284 has it)", with `start_anyway` for the oldest run held on that file,
   or the ticket to wait for. When no run waits on a file it names the ticket that blocks the most runs. `node src/ticket-mode/idle-queue/minutes.ts --days=<n>`, run in a checkout on the board's host, prints the minutes of each UTC day with a free slot,

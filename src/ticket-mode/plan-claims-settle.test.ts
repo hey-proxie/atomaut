@@ -131,3 +131,10 @@ test("A11-212: a claims file that cannot be read refuses the plan the same way",
   assert.match(reasonOf(entry("A11-212").outcome), /the list of paths other tickets held \(.*claims-given\.json\) cannot be read \(.*\), so the plan's folder claims cannot be checked/);
   assert.deepEqual(attached, []);
 });
+
+test("HEY-319: a plan that claims another ticket's own folder is attached, the claim ignored, although another ticket writes in it", async () => {
+  const { attached, end, sentBack } = await planning();
+  await end(planOf("atomaut:ui/src/shell/a11-196/", "atomaut:ui/captures/settings/"));
+  assert.equal(sentBack(), "");
+  assert.equal(attached.length, 1);
+});
