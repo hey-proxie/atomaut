@@ -99,7 +99,39 @@ function endOrLeave(listening: Target, judging: Judging): boolean {
   return false;
 }
 
-const named = ({ pid, facts }: Target): string => `pid ${pid} (program folder ${facts.folder ?? "unreadable"})`;
+function named({ pid, facts }: Target): string {
+  const { unit } = serviceOf(facts.cgroup);
+  return `pid ${pid}${unit === null ? "" : ` of ${unit}`} (program folder ${facts.folder ?? "unreadable"})`;
+}
+
+/** The service a control group is in, or null: `isUserUnit` says the user's own manager runs it, so `systemctl --user` acts on it. */
+export type Service = Readonly<{ unit: string | null; isUserUnit: boolean }>;
+
+/**
+ * The systemd service of a process in `cgroup`: the last `.service` of it. Under a user's manager only what is below `user@<uid>.service` counts, so a process of a session's scope is in no service, and never in the manager itself. PURE.
+ * @param cgroup the process's control group, or null when it cannot be read
+ */
+export function serviceOf(cgroup: string | null): Service {
+  const parts = (cgroup ?? "").split("/");
+  const manager = parts.findIndex((part) => /^user@\d+\.service$/.test(part));
+  const unit = parts.slice(manager + 1).findLast((part) => part.endsWith(".service")) ?? null;
+  return { unit, isUserUnit: unit !== null && manager >= 0 };
+}
+
+/** Who holds a port: the user, and the process and its service where they can be seen. */
+export type PortHolder = Service & Readonly<{ uid: number; pid: number | null }>;
+
+/**
+ * Who listens on `port` from outside the unit `unitId`, or null when nobody does or the listeners cannot be read. It signals nothing.
+ * @param port the unit's port
+ * @param unitId the unit whose own processes are passed over
+ * @param host the machine's reads
+ */
+export function portHolder(port: number, unitId: string, host: Pick<PortHost, "listeners" | "process">): PortHolder | null {
+  const holders = (host.listeners(port) ?? []).map(({ uid, pid }) => ({ uid, pid, cgroup: pid === null ? null : (host.process(pid)?.cgroup ?? null) }));
+  const outside = holders.find(({ cgroup }) => !(cgroup ?? "").split("/").includes(unitId));
+  return outside === undefined ? null : { uid: outside.uid, pid: outside.pid, ...serviceOf(outside.cgroup) };
+}
 
 const isInUnit = ({ cgroup }: ProcessFacts, { cgroup: unit }: Judging): boolean => cgroup !== null && unit !== null && within(cgroup, unit);
 
