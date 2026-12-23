@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import type { CodeHost } from "../plugins/contracts/code-host.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "tool-version-agreement-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -63,6 +64,27 @@ const ci = (version: string | null): Fact => ({ kind: "ci", runner: "last comple
  */
 const read = (runners: Fact[], over: { tags?: string[] | null; newestCutAt?: number | null } = {}) =>
   agreement({ now: NOW, tags: TAGS, newestCutAt: NEWEST_OLD, runners, cycleMs: CYCLE, ...over });
+
+function withCodeHost(host: CodeHost, check: () => void): void {
+  const restore = installCodeHost(host);
+  try {
+    check();
+  } finally {
+    restore();
+  }
+}
+
+function installCodeHost(host: CodeHost): () => void {
+  substituteCodeHost(host);
+  return forgetActivation;
+}
+
+function assertUnreadableTags(tags: string[] | null): void {
+  const unreadable = read([tool("v0.22.0"), ci("v0.22.0")], { tags });
+  assert.notEqual(unreadable.unreadable, null, `tags ${JSON.stringify(tags)}`);
+  assert.deepEqual(unreadable.readings.map((r) => r.verdict), ["unread", "unread"], "no newest tag to compare to is not agreement");
+  assert.match(agreementReport(unreadable, NOW), /UNREADABLE/);
+}
 
 test("THE CYCLE IS DERIVED FROM THE TIMER UNIT, never typed in: the interval, the tag lag, one more tick", () => {
   assert.equal(releaseCycleMs("[Timer]\nOnBootSec=2min\nOnUnitActiveSec=2min\n"), CYCLE, "2 + 9 + 2 minutes");
@@ -127,12 +149,7 @@ test("(5) a CI run that names no version is UNKNOWN, a tag list with no stable t
   assert.match(unnamed.readings[0].detail, /UNKNOWN/);
   assert.deepEqual(unnamed.signals, []);
 
-  for (const tags of [["v0.22.0-rc.1", "latest", "0.22.0"], [], null]) {
-    const unreadable = read([tool("v0.22.0"), ci("v0.22.0")], { tags });
-    assert.notEqual(unreadable.unreadable, null, `tags ${JSON.stringify(tags)}`);
-    assert.deepEqual(unreadable.readings.map((r) => r.verdict), ["unread", "unread"], "no newest tag to compare to is not agreement");
-    assert.match(agreementReport(unreadable, NOW), /UNREADABLE/);
-  }
+  for (const tags of [["v0.22.0-rc.1", "latest", "0.22.0"], [], null]) assertUnreadableTags(tags);
 
   const unread = read([{ kind: "worktree", runner: "/w/denied", unreadable: "EACCES: permission denied" }, tool("v0.22.0")]);
   assert.equal(unread.readings[0].verdict, "unread");
@@ -206,8 +223,7 @@ test("the worktree reader reads THROUGH node_modules, tells none from unreadable
 
 test("the CI reader: the lockfile's version while it is pinned, the resolver line after, UNKNOWN for a run that names neither, and a log is read once", () => {
   const host = createFakeCodeHost();
-  substituteCodeHost(host);
-  try {
+  withCodeHost(host, () => {
     const { plumbing } = host.rowsWorld.tail;
     const logReads = () => host.rowsWorld.calls.filter((call) => call.startsWith("ciRunLogOf")).length;
     plumbing.ciRuns.set("a11ign/a11ign", { id: 77, sha: "a".repeat(40), createdAt: "2026-10-04T10:00:00Z", event: "merge_group" });
@@ -237,15 +253,12 @@ test("the CI reader: the lockfile's version while it is pinned, the resolver lin
     assert.match(refused.unreadable ?? "", /HTTP 403 rate limit/, "any other refusal is UNREAD and says why");
     assert.match(refused.runner, /#77/, "and keeps the run's name");
     assert.ok(RESOLVER_LINE.test("x agent-org resolved v1.2.3"));
-  } finally {
-    forgetActivation();
-  }
+  });
 });
 
 test("the release's date: the code host's, else null when it carries none, and a refusal is no date", () => {
   const host = createFakeCodeHost();
-  substituteCodeHost(host);
-  try {
+  withCodeHost(host, () => {
     const published = Date.parse("2026-10-04T20:15:29Z");
     host.rowsWorld.tail.plumbing.releases.set("o/r@v0.22.0", published);
     const noLocal = (args: string[]) => (args[0] === "ls-remote" ? "sha\trefs/tags/v0.22.0\n" : (() => { throw new Error("no such ref"); })());
@@ -256,17 +269,14 @@ test("the release's date: the code host's, else null when it carries none, and a
     assert.equal(lib.readRemoteTags({ tool: "/t" }, { git: noLocal, repo: "o/r" }).newestCutAt, null, "and a refusal is none");
     const local = (args: string[]) => (args[0] === "ls-remote" ? "sha\trefs/tags/v0.22.0\n" : "1759608926\n");
     assert.equal(lib.readRemoteTags({ tool: "/t" }, { git: local, repo: "o/r" }).newestCutAt, 1759608926000, "the checkout's own date wins and the release is not asked");
-  } finally {
-    forgetActivation();
-  }
+  });
 });
 
 test("A11-160: the gh this module reads GitHub through is the code host's runner, asked with the 30 s cut, the 64 MiB buffer and the role's environment it has always had, and its stderr kept to the failure", () => {
   const host = createFakeCodeHost();
   const asked: unknown[] = [];
   const answers: string[][] = [];
-  substituteCodeHost({ ...host, rows: { ...host.rows!, runnerWith: (request) => { asked.push(request); return (args) => { answers.push([...args]); return "out"; }; } } });
-  try {
+  withCodeHost({ ...host, rows: { ...host.rows!, runnerWith: (request) => { asked.push(request); return (args) => { answers.push([...args]); return "out"; }; } } }, () => {
     assert.equal(lib.ghWith({ ATOMAUT_GH_ROLE: "reviewer" })(["api", "x"]), "out");
     assert.equal(lib.defaultGh(["run", "view", "1"]), "out");
     assert.deepEqual(asked, [
@@ -274,7 +284,5 @@ test("A11-160: the gh this module reads GitHub through is the code host's runner
       { env: {}, timeoutMs: 30_000, maxBuffer: 64 * 1024 * 1024, echo: false },
     ], "the policy this module asks the code host for: the cut, the buffer, the overlay, and nothing let through to the terminal");
     assert.deepEqual(answers, [["api", "x"], ["run", "view", "1"]], "and the arguments are the caller's, whole");
-  } finally {
-    forgetActivation();
-  }
+  });
 });

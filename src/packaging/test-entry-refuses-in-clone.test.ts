@@ -51,6 +51,15 @@ function stubDir(scratch: string): string {
   return dir;
 }
 
+function withScratchDir(prefix: string, check: (scratch: string) => void): void {
+  const scratch = mkdtempSync(join(tmpdir(), prefix));
+  try {
+    check(scratch);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
 test("pnpm test is the entry, not the suite's command", () => {
   const pkg = JSON.parse(readFileSync(join(TOOL_ROOT, "package.json"), "utf8"));
   assert.equal(pkg.scripts.test, "node scripts/test-entry.ts");
@@ -58,51 +67,39 @@ test("pnpm test is the entry, not the suite's command", () => {
 
 test("outside a laid project the entry refuses: non-zero, names CI's command and the narrow form, and never starts the suite", () => {
   assert.ok(ciCommand, "ci.yml no longer carries the laid-out suite command this test reads");
-  const scratch = mkdtempSync(join(tmpdir(), "test-entry-clone-"));
-  try {
+  withScratchDir("test-entry-clone-", (scratch) => {
     const entry = entryAt(join(scratch, "clone"));
     const { status, output } = runEntry(entry, scratch);
     assert.notEqual(status, 0, output);
     assert.ok(output.includes(ciCommand), `the refusal must name CI's command, read from ci.yml:\n${output}`);
     assert.ok(output.includes(`\npnpm exec rstest ${SUITE_ARGS} <changed test files>`), `the refusal must name the narrow form, with no host to set:\n${output}`);
     assert.ok(!output.includes("STUB"), `the suite must not start from a clone:\n${output}`);
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
-  }
+  });
 });
 
 test("a laid project by ATOMAUT_TOOL_REPO starts the suite as before, with the same arguments, and passes its exit status through", () => {
-  const scratch = mkdtempSync(join(tmpdir(), "test-entry-env-"));
-  try {
+  withScratchDir("test-entry-env-", (scratch) => {
     const entry = entryAt(join(scratch, "clone"));
     const { status, output } = runEntry(entry, scratch, { ATOMAUT_TOOL_REPO: join(scratch, "checkout") });
     assert.equal(status, STUB_EXIT, output);
     assert.ok(output.includes(`STUB rstest ${SUITE_ARGS}`), output);
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
-  }
+  });
 });
 
 test("a host declaration by ATOMAUT_HOST (the fixture project CI names) is laid, and starts the suite", () => {
-  const scratch = mkdtempSync(join(tmpdir(), "test-entry-host-"));
-  try {
+  withScratchDir("test-entry-host-", (scratch) => {
     const entry = entryAt(join(scratch, "clone"));
     const { status, output } = runEntry(entry, scratch, { ATOMAUT_HOST: join(scratch, "project", ".agent-org", "host.json") });
     assert.equal(status, STUB_EXIT, output);
     assert.ok(output.includes(`STUB rstest ${SUITE_ARGS}`), output);
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
-  }
+  });
 });
 
 test("a tool at packages/agent-org under a project is laid even without ATOMAUT_TOOL_REPO, and starts the suite", () => {
-  const scratch = mkdtempSync(join(tmpdir(), "test-entry-path-"));
-  try {
+  withScratchDir("test-entry-path-", (scratch) => {
     const entry = entryAt(join(scratch, "project", "packages", "agent-org"));
     const { status, output } = runEntry(entry, scratch);
     assert.equal(status, STUB_EXIT, output);
     assert.ok(output.includes(`STUB rstest ${SUITE_ARGS}`), output);
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
-  }
+  });
 });
