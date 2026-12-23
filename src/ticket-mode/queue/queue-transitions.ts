@@ -1,4 +1,5 @@
 import { openPulls, pullsOf, type CheckHead, type StackBaseRecord } from "../board-view/view-types-and-filters.ts";
+import { earlierPullsOf } from "../board-view/plan-steps.ts";
 import { listedOpenPulls } from "../board-view/listed-pulls.ts";
 import { overlapWait } from "../board-view/overlap-hold.ts";
 import { reservedBy } from "../board-view/overlap-reserve.ts";
@@ -575,7 +576,7 @@ export function recordPullStates(queue: Queue, pulls: ReadonlyMap<string, Readon
  */
 function turnedMerged(queue: Queue, entry: Entry, states: Readonly<Record<string, PullState>>): string[] {
   if (entry.phase !== "finished") return [];
-  const earlier = new Set([...(entry.steps ?? []).flatMap(({ prs }) => prs), ...(entry.continues?.prs ?? [])]);
+  const earlier = earlierPullsOf(entry);
   return Object.keys(states).filter((url) => states[url] === "merged" && entry.pullStates?.[url] !== "merged" && !earlier.has(url)
     && !logHas(queue, entry.ticket.key, (event) => event.kind === "merged" && event.url === url));
 }

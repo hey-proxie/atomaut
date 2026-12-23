@@ -5,6 +5,7 @@
 // So the code host is asked which pull requests name the ticket (`pullsNaming`, contract 1.18), and the answer is narrowed here to the ones that are the ticket's: a pull request that only mentions the key in passing ("holds step 2 until A11-240
 // has merged") is not. Only a `Closes` or `Refs` line that names the key counts, the lines `pr:open` makes a worker write. A host without the read, or one that cannot be asked, gives none, and everything is as it was: the board's own record is all there is.
 
+import { earlierPullsOf } from "./board-view/plan-steps.ts";
 import { type OpenedPull } from "./brief-ticket-text.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { readFeedbackOf } from "./read-feedback.ts";
@@ -56,7 +57,7 @@ async function readOpened(ctx: PoolContext, entry: Entry): Promise<readonly Open
 
 /** The host's list and the entry's own record, each pull request once, by address. The pull requests of the plan steps already merged, and of the earlier runs this one continues (HEY-301), are left out: the brief lists them itself. */
 function candidatesOf(entry: Entry, listed: readonly NamingPull[]): Candidate[] {
-  const earlier = new Set([...(entry.steps ?? []).flatMap(({ prs }) => prs), ...(entry.continues?.prs ?? [])]);
+  const earlier = earlierPullsOf(entry);
   const fromHost = listed.filter(({ url }) => !earlier.has(url)).map(({ url, repo, state, body }): Candidate => ({ url, repo, state, body }));
   const seen = new Set([...earlier, ...fromHost.map(({ url }) => url)]);
   const recorded = pullsOf(entry).filter(({ url }) => !seen.has(url)).map(({ url, repo }): Candidate => {

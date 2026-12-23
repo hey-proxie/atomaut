@@ -5,7 +5,7 @@
 // pull requests merged, the board reads their bodies (`pool-pull-declarations.ts`), and the merged pull request's declaration decides: `Closes <KEY>` drops the outcome's `partial`, a `Partial:` line replaces it, and a
 // body that declares nothing leaves the outcome as it is. Every reader of `partial` then follows the pull request. Where the declaration overruled the outcome, the run records both, and the card names them.
 import { settledByPulls } from "../board-view/pull-settled.ts";
-import { mergedUrlsOf, repeatingStepOf, stepNamed } from "../board-view/plan-steps.ts";
+import { earlierPullsOf, mergedUrlsOf, repeatingStepOf, stepNamed } from "../board-view/plan-steps.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "../board-view/pull-declared.ts";
 import { replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
@@ -35,7 +35,7 @@ export const declarationsDue = (queue: Queue): Entry[] => queue.entries.filter((
  * the plan steps merged before this run and of the earlier runs it continues (the earlier passes of a repeating step, HEY-301). The outcome can leave one out (A11-370's listed one of its two), the tracker's link is the one record that holds it. One that closed unmerged is no work of the run. PURE.
  */
 export function runPullUrls(entry: Entry): string[] {
-  const earlier = new Set([...(entry.steps ?? []).flatMap(({ prs }) => prs), ...(entry.continues?.prs ?? [])]);
+  const earlier = earlierPullsOf(entry);
   const own = pullsOf(entry).map(({ url }) => url);
   const linked = Object.entries(entry.pullStates ?? {}).filter(([url, state]) => (state === "merged" || state === "open") && !earlier.has(url)).map(([url]) => url);
   return [...new Set([...own, ...linked])];

@@ -141,6 +141,11 @@ export function wordsAfterPass(words: string): string {
   return found === null ? "" : words.slice(found.index + found[0].length);
 }
 
+/** The pull requests that are work of runs before `entry`, so none of its own: those of the plan steps already merged, and those of the earlier runs it continues (the earlier passes of a repeating step, HEY-301). PURE. */
+export function earlierPullsOf(entry: Pick<ViewEntry, "steps" | "continues">): Set<string> {
+  return new Set([...(entry.steps ?? []).flatMap(({ prs }) => prs), ...(entry.continues?.prs ?? [])]);
+}
+
 /** Every pull request the run `entry` has merged of its loop, each once (HEY-301): the ones earlier passes merged, when the board queued it as a pass, then its own. A run that is no pass has only its own. PURE. */
 export function loopPullsOf(entry: ViewEntry): string[] {
   const earlier = repeatingStepOf(entry.continues?.remains ?? "") === null ? [] : (entry.continues?.prs ?? []);
