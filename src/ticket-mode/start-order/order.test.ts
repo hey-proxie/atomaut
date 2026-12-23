@@ -7,6 +7,7 @@ import { requeueForUpdate } from "../queue/queue-pins.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket } from "../source.ts";
 import { logEvent } from "../queue/run-log.ts";
+import { markStarting } from "../queue/queue-transitions.ts";
 import { startPlaces } from "./start-place.ts";
 
 const NOW = Date.UTC(2026, 11, 22, 15, 10);
@@ -184,4 +185,22 @@ test("HEY-325: the place of an approved round says what it is", () => {
   const reason = (over: Partial<Entry>): string | undefined => startPlaces(queueOf([queued("ROUND", [HIGH, MINUTE], over)]), NOW).get("ROUND")?.reason;
   assert.equal(reason(APPROVED), "high, a Decisions round for an approved pull request");
   assert.equal(reason({ ...FEEDBACK_ROUND, approvedPulls: true }), "high, a feedback round for an approved pull request");
+});
+
+test("HEY-325: a new ticket waiting on a running run's files moves no approved round ahead of a higher priority", () => {
+  const running = queued("RUNNING", [NONE, MINUTE], { phase: "running", repos: ["atomaut"], paths: ["atomaut:src/a.ts"] });
+  const held = queued("HELD", [MEDIUM, 2 * DAY], { repos: ["atomaut"], paths: ["atomaut:src/a.ts"] });
+  const entries = [running, held, queued("HIGH", [HIGH, MINUTE]), queued("ROUND", [MEDIUM, MINUTE], APPROVED)];
+  assert.equal(nextStarts(queueOf(entries, 2), 0, 4, NOW)[0]?.ticket.key, "HIGH");
+});
+
+test("HEY-325: an approved round does not pass a batch that holds a higher priority", () => {
+  const batched = (key: string, priority: number): Entry => queued(key, [priority, MINUTE], { batch: "b1", plan: { model: "opus", effort: "high" } });
+  const entries = [batched("B-LOW", LOW), batched("B-HIGH", HIGH), queued("ROUND", [LOW, MINUTE], APPROVED)];
+  assert.equal(nextStarts(queueOf(entries), 0, 4, NOW)[0]?.ticket.key.startsWith("B-"), true);
+});
+
+test("HEY-325: a round that starts loses its approved mark", () => {
+  const started = markStarting(queueOf([queued("ROUND", [HIGH, MINUTE], APPROVED)]), "ROUND", NOW);
+  assert.equal(started.entries[0].approvedPulls, undefined);
 });

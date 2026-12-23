@@ -49,7 +49,7 @@ test("HEY-325: a talk session and a run that is not a round are not marked", () 
   assert.equal(markAfter({ [ONE]: "approved", [TWO]: "approved" }, { phase: "running" }), undefined);
 });
 
-test("HEY-325: the board's watch marks the queued round of an approved pull request", async () => {
+test("HEY-325: the pass that fills slots marks a round queued since the last watch", async () => {
   const tracker = trackerWith("## Why\n\nScore it.");
   const body = `**Review of #1 at \`${HEAD}\`, by reviewer-1: convinced (CI run 41)**\n\nReasons.\n`;
   const run = await standoffRun({ first: { state: "APPROVED", body }, login: APP_LOGIN, tracker });
@@ -57,7 +57,7 @@ test("HEY-325: the board's watch marks the queued round of an approved pull requ
   run.fixture.store.set({ ...queue, max: 0, entries: [{ ...queue.entries[0], phase: "queued", review: [{ repo: "nbl-ui-netbox", url: run.url }] }] });
   clock.ms += MINUTE;
   await run.pool.reviewNewHeads();
-  await run.pool.watchFeedback();
+  await run.pool.tick();
   await settled();
   assert.equal(run.entry().approvedPulls, true);
 });
