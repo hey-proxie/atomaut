@@ -217,8 +217,8 @@ export async function evaluateOne(pr: EvalPr, deps: EvalDeps, { workDir, model, 
     const diff = deps.readDiff(pr.repo, pull.baseRefOid, pull.headRefOid);
     if (diff.trim() === "") return unread("unread: the diff is empty");
     deps.checkout(pr.repo, pull.headRefOid, tree);
-    installSkill(tree, skillSource);
-    const reply = await deps.review({ cwd: tree, prompt: reviewPrompt(writeInputs(dir, pull, row, diff)), model, effort });
+    const skill = join(installSkill(tree, skillSource), "SKILL.md");
+    const reply = await deps.review({ cwd: tree, prompt: reviewPrompt({ ...writeInputs(dir, pull, row, diff), skill }), model, effort });
     writeFileSync(join(dir, "review.md"), reply);
     const got = verdictOf(reply);
     if (got === null) return { pr, got, agreed: false, note: `no verdict in the reply (kept at ${join(dir, "review.md")})`, reply };
@@ -292,12 +292,13 @@ export function writeInputs(dir: string, pr: PullRequest, row: Row, diff: string
 }
 
 /**
- * The prompt a reviewer is given. It NAMES the skill (Codex runs one only when the prompt says so, and a `review-agent` skill of its own exists), points at the files, and says
- * nothing may be posted. It states no label.
+ * The prompt a reviewer is given. It NAMES the skill (Codex runs one only when the prompt says so, and a `review-agent` skill of its own exists) AND THE FILE: a host where `host:install` has run offers its own `row-review` beside the
+ * checkout's, and a run that reads that one measures the wrong text (HEY-302). It points at the other files and says nothing may be posted. It states no label.
  */
-export function reviewPrompt(inputs: { pullRequest: string; row: string; diff: string; }): string {
+export function reviewPrompt(inputs: { pullRequest: string; row: string; diff: string; skill: string; }): string {
   return [
     "Review a pull request with the `row-review` skill. This is an OFFLINE evaluation: post nothing, run no `gh` command and change nothing.",
+    `- The skill to follow: ${inputs.skill}. Read all of it first. The host may hold another skill of the same name: do not use that one.`,
     `- The pull request (title and body): ${inputs.pullRequest}`,
     `- The row it closes (its Done-when, Change, Region and Acceptance are the spec): ${inputs.row}`,
     `- The diff, merge base to head: ${inputs.diff}`,

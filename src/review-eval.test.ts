@@ -148,6 +148,7 @@ test("evaluateOne: the reviewer is handed the three files and the skill, and an 
   assert.ok(skill, "the skill under test is in the reviewed tree");
   assert.match(prompt, /`row-review` skill/);
   assert.match(prompt, /post nothing/);
+  assert.match(prompt, /^- The skill to follow: \S*\/head\/\.agents\/skills\/row-review\/SKILL\.md\./m, "the checkout's file by its path, not whichever `row-review` the host holds");
   for (const name of ["pull-request.md", "row.md", "diff.patch"]) assert.ok(prompt.includes(name), `the prompt names ${name}`);
   const files = Object.fromEntries(["pull-request.md", "row.md", "diff.patch"].map((name) => [name, readFileSync(/- [^:\n]+: (\S*[/])?(?=)/.test(prompt) ? (prompt.split("\n").find((line) => line.includes(name)) as string).replace(/^.*: /, "") : "", "utf8")]));
   assert.match(files["pull-request.md"], /title of a11ign\/agent-org#1138/);
@@ -160,7 +161,7 @@ test("evaluateOne: the prompt carries no label, so the same pull request is aske
   for (const label of ["convinced", "not convinced"] as const) {
     const deps = world(() => "VERDICT: convinced");
     await evaluateOne({ ...ONE, label }, deps, { workDir: workDir(), model: REVIEWER_MODEL, effort: REVIEWER_EFFORT });
-    prompts.push(deps.asked[0].replace(/\/[^\s]*\/(pull-request\.md|row\.md|diff\.patch)/g, "$1"));
+    prompts.push(deps.asked[0].replace(/\/[^\s]*\/(pull-request\.md|row\.md|diff\.patch|SKILL\.md)/g, "$1"));
   }
   assert.equal(prompts[0], prompts[1]);
 });
