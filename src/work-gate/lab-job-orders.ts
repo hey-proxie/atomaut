@@ -17,7 +17,8 @@ const MINUTE_MS = 60_000;
 export const RECORD_WAKE_WINDOW_MS = 90 * MINUTE_MS;
 
 /**
- * The record's shape is a contract with `run-job.yml`, which cannot be imported: `packages/control` has no dependencies and runs from a raw checkout. `lab-job.test.ts` pins the field names this file reads against that playbook's text.
+ * The record's shape is a contract with `run-job.yml`, which lives in `a11ign/control` and cannot be imported: nothing in this repository
+ * checks these field names against the playbook's.
  */
 export type LabJobRecord = { schema: number, job: string, row: number, invocation: string, outcome: string, exit: number,
               commit?: string, host?: string, finishedAt: string };
