@@ -8683,11 +8683,6 @@
       "count": 1
     }
   },
-  "ui/src/api/use-poll.test.tsx": {
-    "max-lines": {
-      "count": 1
-    }
-  },
   "ui/src/new-ticket/use-writer-runs.ts": {
     "max-lines-per-function": {
       "count": 1
@@ -8721,20 +8716,6 @@
   "ui/src/run-detail/RunDetailPage.tsx": {
     "max-lines-per-function": {
       "count": 2
-    }
-  },
-  "ui/src/run-detail/run-detail-model.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 13
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 71
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "max-params": {
-      "count": 1
     }
   },
   "ui/src/run-detail/use-talk.ts": {
