@@ -46,5 +46,7 @@ test("A11-279: lostKeys never counts TMPDIR: a run started before runs had a pri
   assert.equal(wanted.TMPDIR, "/base/run-t-A11-1");
   assert.deepEqual(lostKeys(wanted, { ATOMAUT_TICKET: "A11-1", ATOMAUT_TICKET_BRANCH: "a11-1", ATOMAUT_TICKET_HOST: "/h.json" }), []);
   assert.deepEqual(lostKeys(wanted, { ...wanted, TMPDIR: "/tmp/other" }), []);
+  assert.equal(wanted.NODE_COMPILE_CACHE, "/base/run-t-A11-1/node-compile-cache", "HEY-320: the run's compile cache is inside its TMPDIR");
+  assert.deepEqual(lostKeys(wanted, { ...wanted, NODE_COMPILE_CACHE: "/home/x/.cache/node-compile-cache" }), [], "HEY-320: nor is the cache, which a run started before it holds otherwise");
   assert.deepEqual(lostKeys(wanted, {}), ["ATOMAUT_TICKET", "ATOMAUT_TICKET_BRANCH", "ATOMAUT_TICKET_HOST"]);
 });

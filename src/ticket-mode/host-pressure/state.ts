@@ -10,6 +10,7 @@
  * cores is, when the host stalls and every stall there is, is the board's; and then until it is back under the cores or something else stalls, since the 1-minute load falls long after the stall that made it.
  * Pressure does not ease over those samples once all that pressed is the board's: it holds nothing from that look on. After memory pressed it eases as ever, whatever the board stalls meanwhile.
  */
+import { IO_FULL_MARK } from "./io-full-mark.ts";
 import type { OwnResource } from "../board-load/share.ts";
 import type { HostSample, Resource } from "./sample.ts";
 
@@ -28,7 +29,7 @@ export const QUIET_SAMPLES = 3;
 export const LOW_AVAILABLE_SHARE = 0.05;
 
 /** The figures the pressure watch (HEY-159) holds the host against, which are the marks below: io full for `pressure`, and cpu some for `busy`. */
-export const IO_FULL_MARK = 10;
+export { IO_FULL_MARK };
 export const CPU_SOME_MARK = 40;
 
 /** One mark: what it is called, the figure a sample has, and the line it is held against. */
