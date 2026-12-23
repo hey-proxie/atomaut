@@ -8,13 +8,10 @@ import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { REPO } from "./project-identity.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { rows } from "./plugins/rows.ts";
+import type { BranchedPullState, PullState } from "./plugins/contracts/code-host-rows-facts.ts";
 import { regionPathsFromBody, declaredRegionFiles, declaresNoCommit } from "./region-paths.ts";
 import { BLOCKED_LABEL } from "./project-vocabulary.ts";
-
-/**
- * The exit codes. BLOCKED names what blocks the row, because "wait" and "wait for X" are different instructions. CANNOT_ASK is INCONCLUSIVE and never startable: reporting an unaskable question as clear is how a worker loses an evening at step 1.
- */
-const EXIT = { STARTABLE: 0, BLOCKED: 1, CANNOT_ASK: 2 };
+import { EXIT, contendedVerdict, examinedNothing, finishedRowVerdict, lookupFailedVerdict, obstructionLines, startableLines } from "./row-reachability/verdict-lines.ts";
 
 const git: (args: string[]) => string = (args): string => execFileSync("git", args,
   { encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
@@ -55,13 +52,17 @@ let prMap: Map<string, string[]> | undefined;
  */
 export const onMain = (path: string, deps?: { run?: (args: string[]) => string; }): boolean => {
   assertOriginMainReadable(deps);
+  return blobExistsOnMain(path, deps);
+};
+
+function blobExistsOnMain(path: string, deps?: { run?: (args: string[]) => string; }): boolean {
   try {
     (deps?.run ?? git)(["cat-file", "-e", `origin/main:${path}`]);
     return true;
   } catch {
     return false;
   }
-};
+}
 
 /** Proved once per process: the ref either resolves here or nothing below can ask. */
 let originMainProved: boolean | null = null;
@@ -94,24 +95,40 @@ export function proveOriginMainReadable(deps?: { run?: (args: string[]) => strin
  */
 function main() {
   refuseUnknownFlags(["--row"], { entry: import.meta.url, command: "node packages/agent-org/src/row-reachability.ts" });
-  const argv = process.argv.slice(2);
-  const row = Number(argv.map((a) => a.replace(/^--row=/, "")).find((a) => /^\d+$/.test(a)));
-  if (!row) {
-    console.error("Usage: node packages/agent-org/src/row-reachability.ts <issue-number>\n"
-      + "Answers whether a row can be STARTED today, computed from the tree rather than from its labels.");
-    process.exit(EXIT.CANNOT_ASK);
-  }
-  let verdict;
-  try {
-    verdict = startability(facts(row));
-  } catch (error) {
-    verdict = startability({ row, subjectsMissing: null, heldRegions: null,
-      examined: { paths: 0, symbols: 0 } });
-    verdict.lines.push(`  ${String(error).slice(0, 200)}`);
-  }
+  const row = rowFromArgv(process.argv.slice(2));
+  if (!row) exitWithUsage();
+  printVerdict(verdictOf(row));
+}
+
+function rowFromArgv(argv: string[]): number {
+  return Number(argv.map((a) => a.replace(/^--row=/, "")).find((a) => /^\d+$/.test(a)));
+}
+
+function exitWithUsage(): void {
+  console.error("Usage: node packages/agent-org/src/row-reachability.ts <issue-number>\n"
+    + "Answers whether a row can be STARTED today, computed from the tree rather than from its labels.");
+  process.exit(EXIT.CANNOT_ASK);
+}
+
+function printVerdict(verdict: { code: number; lines: string[]; }): void {
   const write = verdict.code === EXIT.STARTABLE ? console.log : console.error;
   for (const line of verdict.lines) write(line);
   process.exit(verdict.code);
+}
+
+function verdictOf(row: number): { code: number; lines: string[]; } {
+  try {
+    return startability(facts(row));
+  } catch (error) {
+    return unreadableVerdict(row, error);
+  }
+}
+
+function unreadableVerdict(row: number, error: unknown): { code: number; lines: string[]; } {
+  const verdict = startability({ row, subjectsMissing: null, heldRegions: null,
+    examined: { paths: 0, symbols: 0 } });
+  verdict.lines.push(`  ${String(error).slice(0, 200)}`);
+  return verdict;
 }
 
 /**
@@ -128,6 +145,11 @@ function facts(row: number) {
   return { row, blockedLabel, state, closedAt, ...subjectAndRegionFacts(body) };
 }
 
+type SubjectReaders = {
+  run?: (args: string[]) => string; refs?: () => string[]; state?: (ref: string) => string;
+  regionFiles?: (body: string) => string[] | null;
+};
+
 /**
  * The git-side half of the facts, given the row's body so a test can pass a real body without a live fetch. The check asks whether the row's subject exists on main, not whether anyone else is editing its files: a subject missing from main scores clear to a naive check. A symbol absent from main but present on another ref means the subject has not landed. Prose paths (.md) are not searched for symbols, since a README has none, but they stay counted: dropping them silently told a docs row it named no source path. The declared region answers the contention question, since it is what the row intends to change, while the subject is searched tree-wide on purpose. The extraction lives in region-paths.ts, a leaf module, so row-claim/file-overlap-rule.ts reads the same one without importing this file, whose cli-flags import fails before pnpm install. The ref count travels with the verdict, since an empty ref list proves nothing. The PR state comes from the injected stateOf, so a test that passes it never spawns gh.
  *
@@ -138,33 +160,45 @@ function facts(row: number) {
  * @param deps.state the PR state of a ref
  * @param deps.regionFiles the declared region files of the body
  */
-export function subjectAndRegionFacts(body: string, deps: {
-    run?: (args: string[]) => string; refs?: () => string[]; state?: (ref: string) => string;
-    regionFiles?: (body: string) => string[] | null;
-} = {}) {
-  const { run = git, refs: refsOf = unmergedRefs, state: stateOf = prState,
-    regionFiles = declaredRegionFiles } = deps;
+export function subjectAndRegionFacts(body: string, deps: SubjectReaders = {}) {
+  const { run = git, refs: refsOf = unmergedRefs, state: stateOf = prState, regionFiles = declaredRegionFiles } = deps;
   const named = regionPathsFromBody(body);
-  const paths = named.filter((path) => !path.endsWith(".md"));
-  const prose = named.filter((path) => path.endsWith(".md"));
   const symbols = unique([...body.matchAll(SYMBOL_IN_PROSE)].map((m) => m[1]));
   const declared = regionFiles(body);
   const refs = refsOf();
-
   const present = (declared ?? []).filter((path) => onMain(path, { run }));
+  const subjectsMissing = subjectsNotOnMain({ symbols, refs, run, stateOf });
+  const heldRegions = heldRegionsFor({ present, refs, run, stateOf });
+  return { subjectsMissing, heldRegions, examined: examinedOf({ body, named, symbols, declared, refs }) };
+}
+
+function examinedOf({ body, named, symbols, declared, refs }: {
+  body: string; named: string[]; symbols: string[]; declared: string[] | null; refs: string[];
+}) {
+  const paths = named.filter((path) => !path.endsWith(".md"));
+  const prose = named.filter((path) => path.endsWith(".md"));
+  return { paths: paths.length, symbols: symbols.length, prose: prose.length, refs: refs.length,
+    region: declared === null ? null : declared.length, declaredNoCommit: declaresNoCommit(body) };
+}
+
+function subjectsNotOnMain({ symbols, refs, run, stateOf }: {
+  symbols: string[]; refs: string[]; run: (args: string[]) => string; stateOf: (ref: string) => string;
+}) {
   const subjectsMissing = [];
   for (const name of symbols) {
-    if (symbolOnMain(name, { run })) continue;
-    const carriers = unique(refsCarryingSymbol(name, refs, { run }));
-    if (carriers.length > 0) {
-      subjectsMissing.push({ name, refs: carriers.map((ref) => `${ref} (${stateOf(ref)})`) });
-    }
+    const missing = subjectNotOnMain(name, refs, { run, stateOf });
+    if (missing) subjectsMissing.push(missing);
   }
+  return subjectsMissing;
+}
 
-  const heldRegions = heldRegionsFor({ present, refs, run, stateOf });
-  return { subjectsMissing, heldRegions,
-    examined: { paths: paths.length, symbols: symbols.length, prose: prose.length, refs: refs.length,
-      region: declared === null ? null : declared.length, declaredNoCommit: declaresNoCommit(body) } };
+function subjectNotOnMain(name: string, refs: string[], { run, stateOf }: {
+  run: (args: string[]) => string; stateOf: (ref: string) => string;
+}) {
+  if (symbolOnMain(name, { run })) return null;
+  const carriers = unique(refsCarryingSymbol(name, refs, { run }));
+  if (carriers.length === 0) return null;
+  return { name, refs: carriers.map((ref) => `${ref} (${stateOf(ref)})`) };
 }
 
 /**
@@ -252,28 +286,45 @@ function prState(ref: string) {
   const branch = ref.replace(/^origin\//, "");
   const known = prStateMap().get(branch);
   if (known) return known.join(", ");
+  return branchPrState(branch);
+}
+
+function branchPrState(branch: string): string {
   try {
-    const found = rows().pullStatesOfBranchIn({ repo: REPO, branch });
-    if (found.length === 0) return "no PR";
-    return found.map((pr) => `PR #${pr.number} ${pr.state}`).join(", ");
+    return describePulls(rows().pullStatesOfBranchIn({ repo: REPO, branch }));
   } catch {
     return "PR state unreadable";
   }
 }
 
+function describePulls(found: PullState[]): string {
+  if (found.length === 0) return "no PR";
+  return found.map((pr) => `PR #${pr.number} ${pr.state}`).join(", ");
+}
+
 function prStateMap() {
   if (prMap) return prMap;
-  prMap = new Map();
+  prMap = loadPrStates();
+  return prMap;
+}
+
+function loadPrStates(): Map<string, string[]> {
+  const loaded = new Map<string, string[]>();
   try {
-    for (const pr of rows().pullStatesOf({ repo: REPO, limit: 400 })) {
-      const key = pr.headRefName;
-      prMap.set(key, [...(prMap.get(key) ?? []), `PR #${pr.number} ${pr.state}`]);
-    }
+    addPrStates(loaded, rows().pullStatesOf({ repo: REPO, limit: 400 }));
+    return loaded;
   } catch {
     // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // an unreadable listing leaves the map EMPTY, so every ref falls through to its own query rather than being reported as no PR on the strength of a failed call
+    return loaded;
   }
-  return prMap;
+}
+
+function addPrStates(loaded: Map<string, string[]>, pulls: BranchedPullState[]): void {
+  for (const pr of pulls) {
+    const key = pr.headRefName;
+    loaded.set(key, [...(loaded.get(key) ?? []), `PR #${pr.number} ${pr.state}`]);
+  }
 }
 
 /**
@@ -294,22 +345,29 @@ function heldRegionsFor({ present, refs, run, stateOf }: {
         stateOf: (ref: string) => string;
     }): { path: string; refs: string[]; openPrs: string[]; }[] {
   const heldRegions: { path: string; refs: string[]; openPrs: string[]; }[] = [];
-  const changed = (range: string[], path: string) => {
-    try {
-      return run(["diff", "--numstat", ...range, "--", path]).trim().length > 0;
-    } catch { return false; }
-  };
   for (const path of present) {
-    const holders = refs.filter((ref) => changed([`origin/main...${ref}`], path)
-      && changed(["origin/main", ref], path));
-    const live = holders.map((ref) => ({ ref, state: stateOf(ref) }))
-      .filter(({ state }) => !/\bMERGED\b/.test(state));
-    if (live.length > 0) {
-      heldRegions.push({ path, refs: heldRefsSummary(live),
-        openPrs: live.filter(({ state }) => /\bOPEN\b/.test(state)).map(({ ref }) => ref) });
-    }
+    const held = heldRegionOf({ path, refs, run, stateOf });
+    if (held) heldRegions.push(held);
   }
   return heldRegions;
+}
+
+function heldRegionOf({ path, refs, run, stateOf }: {
+  path: string; refs: string[]; run: (args: string[]) => string; stateOf: (ref: string) => string;
+}) {
+  const holders = refs.filter((ref) => changedUnder(run, [`origin/main...${ref}`], path)
+    && changedUnder(run, ["origin/main", ref], path));
+  const live = holders.map((ref) => ({ ref, state: stateOf(ref) }))
+    .filter(({ state }) => !/\bMERGED\b/.test(state));
+  if (live.length === 0) return null;
+  return { path, refs: heldRefsSummary(live),
+    openPrs: live.filter(({ state }) => /\bOPEN\b/.test(state)).map(({ ref }) => ref) };
+}
+
+function changedUnder(run: (args: string[]) => string, range: string[], path: string): boolean {
+  try {
+    return run(["diff", "--numstat", ...range, "--", path]).trim().length > 0;
+  } catch { return false; }
 }
 
 /**
@@ -322,14 +380,31 @@ export function heldRefsSummary(live: { ref: string; state: string; }[]): string
   const rest = live.filter(({ state }) => !/\bOPEN\b/.test(state));
   const named = open.map(({ ref, state }) => `${ref} (${state})`);
   if (rest.length === 0) return named;
+  const tail = mergeCostSummary(rest);
+  return named.length > 0 ? [...named, `and ${tail}`] : [tail];
+}
+
+function mergeCostSummary(rest: { state: string; }[]): string {
   const closed = rest.filter(({ state }) => /\bCLOSED\b/.test(state)).length;
   const unproposed = rest.length - closed;
   const parts = [];
   if (unproposed > 0) parts.push(`${unproposed} with no PR`);
   if (closed > 0) parts.push(`${closed} whose PR is CLOSED`);
-  const tail = `${rest.length} branch(es) (${parts.join(", ")}) -- a merge cost, nobody to wait for`;
-  return named.length > 0 ? [...named, `and ${tail}`] : [tail];
+  return `${rest.length} branch(es) (${parts.join(", ")}) -- a merge cost, nobody to wait for`;
 }
+
+type StartabilityFacts = {
+  row: number;
+  subjectsMissing: { name: string; refs: string[]; }[] | null;
+  heldRegions: { path: string; refs: string[]; openPrs?: string[]; }[] | null;
+  blockedLabel?: boolean;
+  state?: string | null;
+  closedAt?: string | null;
+  examined: {
+    paths: number; symbols: number; prose?: number; refs?: number;
+    region?: number | null; declaredNoCommit?: boolean;
+  };
+};
 
 /**
  * The verdict from the facts. A null lookup means it failed and is never read as an empty answer. It reports and never refuses a claim: a check that blocks on an inference this coarse gets bypassed and then is not consulted at all. A closed row gets no verdict at all, since a note beside a green light is still a green light. The answer is computed when it is asked and not recorded as a label, because a hand-applied label drifts once its branch merges and then reads as current.
@@ -340,231 +415,18 @@ export function heldRefsSummary(live: { ref: string; state: string; }[]): string
  * @param checked.heldRegions the declared paths that unmerged branches hold, or null when a lookup failed
  * @param checked.blockedLabel whether the row carries the blocked label
  * @param checked.examined how much was examined, as counts
- * @param checked.examined.paths the count of paths examined
- * @param checked.examined.symbols the count of symbols examined
- * @param checked.examined.prose the count of prose paths named
- * @param checked.examined.refs the count of unmerged refs examined
- * @param checked.examined.region the count of declared region entries, or null when there is no Region
- * @param checked.examined.declaredNoCommit whether the row declared that it has no files
  * @param checked.state the issue state
  * @param checked.closedAt when the issue closed
  */
-export function startability({ row, subjectsMissing, heldRegions, examined, blockedLabel,
-  state, closedAt }: {
-        row: number;
-        subjectsMissing: { name: string; refs: string[]; }[] | null;
-        heldRegions: { path: string; refs: string[]; openPrs?: string[]; }[] | null;
-        blockedLabel?: boolean;
-        state?: string | null;
-        closedAt?: string | null;
-        examined: {
-            paths: number; symbols: number; prose?: number; refs?: number;
-            region?: number | null; declaredNoCommit?: boolean;
-        };
-    }): { code: number; lines: string[]; } {
-  if (state && state !== "OPEN") {
-    return { code: EXIT.BLOCKED, lines: [
-      `#${row} IS ${state}${closedAt ? ` (${closedAt})` : ""} — there is nothing to start.`,
-      "  Region and symbol checks say nothing here: a finished row's region is clear and its symbols are",
-      "  on `main` BECAUSE the work landed. That reads exactly like a green light, and is why this",
-      "  refuses to print one.",
-    ] };
-  }
-  if (subjectsMissing === null || heldRegions === null) {
-    return { code: EXIT.CANNOT_ASK, lines: [
-      `CANNOT SAY whether #${row} is startable: a lookup failed.`,
-      "  INCONCLUSIVE, not clear. Reporting an unaskable question as startable is how somebody loses an",
-      "  evening discovering it at step 1, which is the whole reason this check exists.",
-    ] };
-  }
+export function startability({ row, subjectsMissing, heldRegions, examined, blockedLabel, state, closedAt }: StartabilityFacts): { code: number; lines: string[]; } {
+  if (state && state !== "OPEN") return finishedRowVerdict(row, state, closedAt);
+  if (subjectsMissing === null || heldRegions === null) return lookupFailedVerdict(row);
   const nothingToCheck = examinedNothing(row, examined);
   if (nothingToCheck) return nothingToCheck;
-
-  const lines = [];
-  if (blockedLabel) {
-    lines.push(`CARRIES THE \`blocked\` LABEL: somebody has recorded that this row waits on something.`,
-      "  This tool checks regions and symbols; a row blocked by another ROW is invisible to both, which is",
-      "  why the label is read rather than inferred from the prose that states it.");
-  }
-  for (const { name, refs } of subjectsMissing) {
-    lines.push(`SUBJECT NOT ON main: \`${name}\` exists only on ${refs.join(", ")}.`,
-      "  The row is about code that has not landed. Building on `main` finds nothing to change; building",
-      "  on that branch means editing somebody's open work. Wait for it, or take the row WITH its branch.");
-  }
-  for (const { path, refs } of heldRegions) {
-    lines.push(`REGION HELD: \`${path}\` has unmerged changes on ${refs.join(", ")}.`,
-      "  Startable, but you will merge against them. Worth knowing before you begin, not at review.");
-  }
+  const lines = obstructionLines({ blockedLabel, subjectsMissing, heldRegions });
   if (subjectsMissing.length > 0 || blockedLabel) return { code: EXIT.BLOCKED, lines };
   if (heldRegions.length > 0) return { code: EXIT.STARTABLE, lines: [...lines, ...contendedVerdict(row, heldRegions)] };
   return { code: EXIT.STARTABLE, lines: startableLines(row, examined) };
-}
-
-/**
- * NOTHING TO CHECK — and "named nothing" and "named PROSE" are two different sentences (#228).
- *
- * The `.md` filter is correct: there is no symbol to verify in a README, and pretending to check one
- * would be worse than saying nothing. But dropping prose paths silently made this tell a docs row it
- * "names no source path" when it named one, in a Region field filled in correctly -- sending its author
- * to fix something that is not broken.
- *
- * Extracted from `startability` because adding the second branch took that function past the complexity
- * ceiling, which is the lint rule doing its job rather than an obstacle to route around.
- *
- * A region of only directories counts as examined, and a row that declared it has no files has said so, which is an answer rather than a gap.
- *
- * @param row the issue number
- * @param examined what the checks examined, as startability takes it
- * @param examined.paths the count of paths examined
- * @param examined.symbols the count of symbols examined
- * @param examined.prose the count of prose paths named
- * @param examined.refs the count of unmerged refs examined
- * @param examined.region the count of declared region entries, or null when there is no Region
- * @param examined.declaredNoCommit whether the row declared that it has no files
- * @returns null when there IS something to check.
- */
-function examinedNothing(row: number, examined: { paths: number; symbols: number; prose?: number; refs?: number; region?: number | null; declaredNoCommit?: boolean; }): { code: number; lines: string[]; } | null {
-  const isExamined = examined.paths > 0 || examined.symbols > 0 || (examined.region ?? 0) > 0;
-  if (isExamined) return null;
-  if (examined.declaredNoCommit) return null;
-  if ((examined.prose ?? 0) > 0) {
-    return { code: EXIT.CANNOT_ASK, lines: [
-      `CANNOT SAY whether #${row} is startable: it names ${examined.prose} document(s) and no source `
-      + "path or symbol.",
-      "  Its Region is prose, and this checks code: there is no symbol to look for in a README, and",
-      "  pretending to verify one would be worse than saying nothing.",
-      "  NOT a missing Region: do not add one. Judge a docs row by reading it.",
-    ] };
-  }
-  return { code: EXIT.CANNOT_ASK, lines: [
-    `CANNOT SAY whether #${row} is startable: it names no source path and no symbol this can check.`,
-    "  A row with no Region and no backticked identifier gives this nothing to examine, and reporting",
-    "  STARTABLE having examined nothing is the defect this repo records most.",
-  ] };
-}
-
-/**
- * #1054: "A MERGE COST, NOT A BLOCKER" IS TRUE OF A DEAD BRANCH AND FALSE OF AN OPEN PR.
- *
- * The old line said it of both. A closed PR or an unproposed branch is exactly a merge cost -- nobody is
- * coming, you resolve it once. An OPEN PR is the thing B4 refuses a claim over: `row-claim claim` will
- * not let this row start while that PR is open, and telling a reader it is merely a merge cost sends them
- * to a refusal they were just assured would not happen.
- *
- * This still does not RUN B4 -- it cannot, from here -- so it names the rule and what it will say rather
- * than pretending to have applied it.
- * @param row the issue number
- * @param heldRegions the declared paths held by unmerged branches, with the refs that hold them and their open PRs
- */
-function contendedVerdict(row: number, heldRegions: { path: string; refs: string[]; openPrs?: string[]; }[]): string[] {
-  const contested = heldRegions.filter(({ openPrs }) => (openPrs ?? []).length > 0);
-  if (contested.length === 0) {
-    return [`#${row} is STARTABLE -- its subject is on \`main\`.`,
-      "  The contention above is a merge cost, not a blocker: no OPEN pull request is in its region."];
-  }
-  const paths = contested.map(({ path }) => `\`${path}\``).join(", ");
-  return [`#${row}'s subject is on \`main\`, but ${paths} ${contested.length === 1 ? "is" : "are"} held `
-    + "by an OPEN pull request.",
-  "  EXPECT `row-claim claim` TO REFUSE THIS. B4 -- no two open pull requests touch the same file -- is",
-  "  PREDICTED here from the OPEN PR above, and RUN by `row-claim check`, which prints its own refusal",
-  "  below this block (#1063). Run standalone, this script gives you the prediction and not the rule.",
-  "  Sequence with that PR's author. Narrowing the Region to route around it is not a remedy."];
-}
-
-/**
- * #1054: THE CLEAN VERDICT'S OWN WORDING, extracted so `startability` stays under the complexity ceiling
- * and so the two claims it makes can be read apart from each other.
- *
- * The region sentence is stated ONLY when a region was actually examined. It used to be unconditional,
- * and a row whose Region this file could not read got "no unmerged branch is in its region" over a set of
- * zero -- a positive claim about an empty population, which is the defect this file's own
- * `examinedNothing` header calls the one this repo records most.
- *
- * AND IT NAMES THE RULE IT DID NOT RUN. This verdict is what a reader consults before `row-claim claim`,
- * and `claim` additionally applies B4 -- no two open PRs touching one file -- which lives on the claim
- * path and is not reachable from here. A pre-check that answers in the deciding rule's vocabulary and
- * omits the deciding rule is worse than no pre-check, because nothing tells the reader to ask again.
- * @param row the issue number
- * @param examined what the checks examined, as startability takes it
- * @param examined.paths the count of paths examined
- * @param examined.symbols the count of symbols examined
- * @param examined.prose the count of prose paths named
- * @param examined.refs the count of unmerged refs examined
- * @param examined.region the count of declared region entries, or null when there is no Region
- * @param examined.declaredNoCommit whether the row declared that it has no files
- */
-function startableLines(row: number, examined: { paths: number; symbols: number; prose?: number; refs?: number; region?: number | null; declaredNoCommit?: boolean; }): string[] {
-  const counted = `${examined.paths} path(s), ${examined.symbols} symbol(s), `
-    + `${examined.region ?? 0} declared region entr(ies), ${examined.refs ?? 0} unmerged ref(s) examined`;
-  const emptyRegionClause = examined.declaredNoCommit
-    ? "and it declares no files, so no branch can be in its region"
-    : "and its region was NOT examined";
-  const regionClause = (examined.region ?? 0) > 0
-    ? "and no unmerged branch is in its region"
-    : emptyRegionClause;
-  return [
-    `#${row} is STARTABLE: every symbol it names is on \`main\`, ${regionClause} (${counted}).`,
-    ...unsearchedPopulationNote(examined.refs ?? 0),
-    ...unreadRegionNote(examined.region, { declaredNoCommit: examined.declaredNoCommit }),
-    `  This checks SYMBOLS, this row's DECLARED region against unmerged branches, and the \`${BLOCKED_LABEL}\``,
-    "  label. It does NOT run B4 -- whether an OPEN PR already touches one of these files. `row-claim",
-    "  check` runs that separately (#1063) and prints its refusal beside this verdict; run through",
-    "  `row-claim`, not this script directly, or the B4 half is missing.",
-    "  A row can still be blocked by something none of these express -- an unstated dependency, a "
-      + "decision",
-    "  nobody has taken -- so STARTABLE means \"nothing I can see\", never \"nothing blocks this\".",
-  ];
-}
-
-/**
- * #1054: A CONTENTION ANSWER WITH NO POPULATION BEHIND IT, SAID RATHER THAN PRINTED AS CLEAN.
- *
- * The same shape as `unsearchedPopulationNote` above, one population along. "No unmerged branch is in its
- * region" is a claim about a set, and it is true and worthless when the set is empty -- which happened
- * every time a row declared its Region as a bare directory, because the extractor this file used could
- * not see one.
- *
- * `null` means the body has NO Region section at all, which is a different sentence again: nothing was
- * declared, so nothing was skipped.
- *
- * #2177: THREE STATES, THREE SENTENCES. A row that DECLARED `its deliverable is not a commit` has an empty
- * region set as its ANSWER, not a gap: nothing holds its region because nothing can. Telling its claimant
- * to "check the section names files" sends them to add paths that do not exist, which `row-file` would
- * then reserve under B4 for a row that changes nothing. The declaration is the one `row-file` demands,
- * read through the same `declaresNoCommit`.
- * @param region the declared region entries, or null when the body has no Region section
- * @param opts the options
- * @param opts.declaredNoCommit whether the row declared that it has no files
- */
-function unreadRegionNote(region: number | null | undefined, { declaredNoCommit = false }: { declaredNoCommit?: boolean; } = {}): string[] {
-  if (region === null || region === undefined) {
-    return ["  NOTE: this row declares no `## Region` section, so the region half asked nothing. The "
-      + "symbol verdict above stands on its own."];
-  }
-  if (region > 0) return [];
-  if (declaredNoCommit) {
-    return ["  NOTE: this row's `## Region` declares `its deliverable is not a commit`, so it holds no files and "
-      + "no branch can be in its region. That is the answer, not a gap: there is nothing to add and nothing "
-      + "to wait for on the region half."];
-  }
-  return ["  NOTE: this row's `## Region` section yielded NO path this could read, so the region half "
-    + "searched an empty set. Check the section names files or directories (a directory ends in `/`); "
-    + "until it does, read the region line as \"not asked\" rather than as \"clear\"."];
-}
-
-/**
- * #772: ZERO REFS IS A NARROWER ANSWER, NOT A CLEANER ONE.
- *
- * `unmergedRefs()` reads what this checkout has FETCHED, not what the remote holds, so a fresh clone
- * searches nothing: every symbol comes back carried by nobody and every region unheld. The verdict is
- * still the honest one available here — what it must not do is read like a search that happened.
- * @param refs the number of unmerged remote refs this checkout has fetched
- */
-function unsearchedPopulationNote(refs: number): string[] {
-  if (refs > 0) return [];
-  return ["  NOTE: this checkout has fetched NO unmerged remote branches, so the subject and region "
-    + "searches had nothing to look at. `git fetch origin` and ask again for an answer with a population "
-    + "behind it."];
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

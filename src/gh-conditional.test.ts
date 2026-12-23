@@ -17,6 +17,18 @@ const ETAG = 'W/"abc123"';
 const HEAD = { commit: { sha: "9f2c1d0" } };
 const scratch = () => mkdtempSync(join(tmpdir(), "gh-conditional-"));
 
+function assertValidatorsSurviveRestart(out: string) {
+  const github = fakeGitHub(ETAG, HEAD);
+  const tick1 = { held: new Map() as Validators };
+  conditionalGate({ held: tick1.held, ask: github.ask, now: 1 }).read("repos/a11ign/a11ign/branches/main", (branch) => branch.commit.sha);
+  saveValidators({ out, held: tick1.held, now: 1 });
+
+  const fresh = conditionalGate({ held: readValidators(out), ask: github.ask, now: 2 });
+  fresh.read("repos/a11ign/a11ign/branches/main", (branch) => branch.commit.sha);
+  assert.deepEqual(github.sent, [null, ETAG]);
+  assert.equal(fresh.reads.notModified, 1);
+}
+
 /**
  * A fake GitHub for ONE path: 200 with `etag` the first time, and a 304 to that ETag after. Records what each request carried.
  * @param etag the validator the first reply gives
@@ -45,22 +57,7 @@ test("(a) a repeated unchanged URL sends the stored ETag and answers the 304 fro
   assert.equal(second.reads.notModified, 1);
 });
 
-test("(a) the validators survive a restart: a new process reads them from disk and still gets the 304", () => {
-  const out = scratch();
-  try {
-    const github = fakeGitHub(ETAG, HEAD);
-    const tick1 = { held: new Map() as Validators };
-    conditionalGate({ held: tick1.held, ask: github.ask, now: 1 }).read("repos/a11ign/a11ign/branches/main", (branch) => branch.commit.sha);
-    saveValidators({ out, held: tick1.held, now: 1 });
-
-    const fresh = conditionalGate({ held: readValidators(out), ask: github.ask, now: 2 });
-    fresh.read("repos/a11ign/a11ign/branches/main", (branch) => branch.commit.sha);
-    assert.deepEqual(github.sent, [null, ETAG]);
-    assert.equal(fresh.reads.notModified, 1);
-  } finally {
-    rmSync(out, { recursive: true, force: true });
-  }
-});
+test("(a) the validators survive a restart: a new process reads them from disk and still gets the 304", () => withStore((out) => assertValidatorsSurviveRestart(out)));
 
 test("(a) positive control: a path with no kept ETag is asked without one, and a changed body is read as new", () => {
   const github = fakeGitHub(ETAG, HEAD);
@@ -114,18 +111,17 @@ test("(c) positive control: the budget reports its spend by cause, and the defau
 test("the flag is a marker file: present turns the REST path on, absent leaves the GraphQL reads as they were", () => {
   assert.equal(restConditionalOn("/some/where/gate-rest-conditional", () => true), true);
   assert.equal(restConditionalOn("/some/where/gate-rest-conditional", () => false), false);
-  const dir = scratch();
-  try {
-    const marker = join(dir, "gate-rest-conditional");
-    assert.equal(restConditionalOn(marker), false);
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(marker, "");
-    assert.equal(existsSync(marker), true);
-    assert.equal(restConditionalOn(marker), true);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  withStore((dir) => assertMarkerTurnsRestOn(dir));
 });
+
+function assertMarkerTurnsRestOn(dir: string) {
+  const marker = join(dir, "gate-rest-conditional");
+  assert.equal(restConditionalOn(marker), false);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(marker, "");
+  assert.equal(existsSync(marker), true);
+  assert.equal(restConditionalOn(marker), true);
+}
 
 /** A metered run over a fake gh that answers `output` to each call and records the call in `sent`, with a budget of `cap` points. */
 function meteredFake(output: string, cap: number) {
@@ -293,18 +289,31 @@ test("(e) flag off reads as today: one pr list, no REST ask, and nothing kept", 
   assert.equal(existsSync(join(dir, "kept-reads.json")), false);
 }));
 
-test("(e) a REST read that fails is said and read as today; a refused list is null, never empty", () => withStore((dir) => {
-  const world = github(worldOf(5));
+/** Runs `body` and returns its result with what stderr was written during it. */
+function capturingStderr<T>(body: () => T): { result: T; said: string } {
   const said: string[] = [];
+  const restore = redirectStderr(said);
+  try {
+    return { result: body(), said: said.join("") };
+  } finally {
+    restore();
+  }
+}
+
+/** Makes what stderr writes go into `said`; the returned function puts the real stderr back. */
+function redirectStderr(said: string[]): () => void {
   const write = process.stderr.write.bind(process.stderr);
   process.stderr.write = ((line: string) => { said.push(line); return true; }) as typeof process.stderr.write;
-  try {
-    const read = readPrs(world.run, { ...via(world, dir, T0), ask: () => { throw new Error("gh api: HTTP 502"); } });
-    assert.equal(read?.length, 5, "the read as it always was");
-    assert.match(said.join(""), /conditional read of a11ign\/example's pull requests failed \(gh api: HTTP 502\)/);
-  } finally {
+  return () => {
     process.stderr.write = write;
-  }
+  };
+}
+
+test("(e) a REST read that fails is said and read as today; a refused list is null, never empty", () => withStore((dir) => {
+  const world = github(worldOf(5));
+  const { result: read, said } = capturingStderr(() => readPrs(world.run, { ...via(world, dir, T0), ask: () => { throw new Error("gh api: HTTP 502"); } }));
+  assert.equal(read?.length, 5, "the read as it always was");
+  assert.match(said, /conditional read of a11ign\/example's pull requests failed \(gh api: HTTP 502\)/);
   const refusing = readPrs(() => { throw new Error("gate-budget: refused"); }, via(world, dir, T0));
   assert.equal(refusing, null);
 }));
@@ -338,12 +347,15 @@ test("(e) a rehearsal's [] over a store that holds details never erases them, th
  */
 const withGateOn = <T>(world: ReturnType<typeof github>, dir: string, body: () => T): T => {
   useConditionalSource((repo) => ({ ask: world.ask, dir, now: T0, repo: repo ?? REPO }));
+  return clearingConditionalSource(body);
+};
+function clearingConditionalSource<T>(body: () => T): T {
   try {
     return body();
   } finally {
     useConditionalSource(null);
   }
-};
+}
 const aWave = (run: (args: string[]) => string) => ({ batch: (sent: { args: string[] }[]) => sent.map((call) => ({ stdout: run(call.args) })) });
 
 test("(d) THE PRODUCTION PATH: a run that stands for gh is read conditionally through the first wave's rehearsal and replay; one that does not is read as today", () => withStore((dir) => {
@@ -376,18 +388,11 @@ test("(d) THE PRODUCTION PATH: a changed pull request is named in the rehearsal 
   world.prs[3].updated = "2026-10-12T05:09:00Z";
   world.prs[8].sha = "sha9-moved";
 
-  const noted: string[] = [];
-  const write = process.stderr.write.bind(process.stderr);
-  process.stderr.write = ((line: string) => { noted.push(line); return true; }) as typeof process.stderr.write;
-  let next: any[];
-  try {
-    next = withGateOn(world, dir, () => readWithFirstWaveTogether((read) => readPrs(read), gh, wave.batch as never)) as any[];
-  } finally {
-    process.stderr.write = write;
-  }
+  const { result, said } = capturingStderr(() => withGateOn(world, dir, () => readWithFirstWaveTogether((read) => readPrs(read), gh, wave.batch as never)));
+  const next = result as any[];
   assert.deepEqual(viewed(world.calls).sort(), [4, 9], "exactly the two that moved");
   assert.equal(world.calls.filter((call) => call[1] === "list").length, 0, "the rehearsal's stand-in answers did not turn into a whole list");
-  assert.equal(noted.join(""), "", "and nothing was said");
+  assert.equal(said, "", "and nothing was said");
   assert.equal(next[3].updatedAt, "2026-10-12T05:09:00Z");
   assert.equal(next[8].headRefOid, "sha9-moved");
 }));
@@ -475,12 +480,20 @@ test("(f) the tick's lines carry the spend by cause and the 304 share, the lines
 
 test("(f) the held budget is charged by defaultRun and by runBatch, so a batched read cannot pass the cap", () => {
   holdTickBudget(budgetOf({ cap: 0 }));
+  thenReleaseTickBudget(() => assertHeldBudgetRefuses());
+});
+
+function thenReleaseTickBudget(body: () => void) {
   try {
-    assert.throws(() => defaultRun(["pr", "list"]), /gate-budget: refused `gh pr list`/);
-    const answers = runBatch([{ args: ["pr", "list"], repo: undefined }, { args: ["issue", "list"], repo: undefined }]);
-    assert.equal(answers.length, 2);
-    assert.ok(answers.every((answer) => "failed" in answer && /gate-budget: refused/.test(answer.stderr)), "each batched read is refused, and none was sent");
+    body();
   } finally {
     holdTickBudget(null);
   }
-});
+}
+
+function assertHeldBudgetRefuses() {
+  assert.throws(() => defaultRun(["pr", "list"]), /gate-budget: refused `gh pr list`/);
+  const answers = runBatch([{ args: ["pr", "list"], repo: undefined }, { args: ["issue", "list"], repo: undefined }]);
+  assert.equal(answers.length, 2);
+  assert.ok(answers.every((answer) => "failed" in answer && /gate-budget: refused/.test(answer.stderr)), "each batched read is refused, and none was sent");
+}

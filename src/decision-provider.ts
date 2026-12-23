@@ -9,6 +9,8 @@ import { dirname, join } from "node:path";
 import { projectRootOrRefuse } from "./lib/settings-root.ts";
 import { DEFAULT_TRIAGE_MIN_CONFIDENCE } from "./host-config.ts";
 import { askProvider, printDiagnostic, processState, TRIAGE_UNAVAILABLE, type Described, type ProviderQuestion, type TriageDeps } from "./triage-provider.ts";
+import { OUTCOME_ASKED } from "./decision-provider/decision-log-reading.ts";
+export { decisionsIn, OUTCOME_ASKED, type LoggedDecision } from "./decision-provider/decision-log-reading.ts";
 
 export const DECISION_USES = Object.freeze(["model-routing", "wake-triage", "ci-failure-class", "failure-class-match", "duplicate-row", "review-depth", "spec-review", "orders-verifiable"] as const);
 export type DecisionUse = (typeof DECISION_USES)[number];
@@ -18,8 +20,6 @@ const SWITCHES_FILE = join(".agent-org", "decisions.json");
 const FLOORS_NAME = "confidence-floors.json";
 /** A `score` has this many levels, level 1 first; the API reads them by position from zero and answers on that scale. */
 export const SCORE_LEVELS = 5;
-/** The `outcome` of a REQUEST line: the provider was asked and nothing has come of it. An OUTCOME line's is the caller's label, and a still-open decision reads as this one. */
-export const OUTCOME_ASKED = "asked";
 const MIN_SCORE = 1;
 const MAX_SCORE = MIN_SCORE + SCORE_LEVELS - 1;
 
@@ -95,19 +95,27 @@ export function readSwitches(path: string, env: Env): Switches {
  * @param env.read the reader the file is read with
  */
 function readSwitchesChecked(path: string, { diagnostic, state, read }: Env): { switches: Switches; unusable: boolean } {
-  let parsed: unknown;
+  const file = readJsonFile(path, read);
+  if (file.kind === "absent") return { switches: {}, unusable: false };
+  if (file.kind === "unreadable") return switchesFileRefused(`${path} could not be read as JSON`, { diagnostic, state });
+  if (!isRecord(file.value) || Object.values(file.value).some((v) => typeof v !== "boolean")) return switchesFileRefused(`${path} is not an object of booleans`, { diagnostic, state });
+  return { switches: file.value as Switches, unusable: false };
+}
+
+/** A file read as JSON: `absent` when there is no file, `unreadable` when it could not be read or parsed, else the `value` it held. */
+type JsonFile = { kind: "absent" } | { kind: "unreadable" } | { kind: "parsed"; value: unknown };
+
+function readJsonFile(path: string, read: typeof readFileSync): JsonFile {
   try {
-    parsed = JSON.parse(String(read(path, "utf8")));
+    return { kind: "parsed", value: JSON.parse(String(read(path, "utf8"))) };
   } catch (err) {
-    if ((err as { code?: string })?.code === "ENOENT") return { switches: {}, unusable: false };
-    warnSwitchesOnce(`${path} could not be read as JSON`, { diagnostic, state });
-    return { switches: {}, unusable: true };
+    return (err as { code?: string })?.code === "ENOENT" ? { kind: "absent" } : { kind: "unreadable" };
   }
-  if (!isRecord(parsed) || Object.values(parsed).some((v) => typeof v !== "boolean")) {
-    warnSwitchesOnce(`${path} is not an object of booleans`, { diagnostic, state });
-    return { switches: {}, unusable: true };
-  }
-  return { switches: parsed as Switches, unusable: false };
+}
+
+function switchesFileRefused(what: string, sink: WarningSink): { switches: Switches; unusable: boolean } {
+  warnSwitchesOnce(what, sink);
+  return { switches: {}, unusable: true };
 }
 
 function warnSwitchesOnce(what: string, sink: WarningSink): void {
@@ -163,12 +171,13 @@ const PROBABILITY_SLACK = 0.05;
  * A request line is written when the provider is asked, not folded into one line at outcome time, because class-match records a human's keep or removal days later in another
  * process, and a decision that never got an outcome would then leave nothing. The log keeps the state's field names and never its values.
  *
- * @param decision the decision the line records
- * @param state the state the provider was asked about
- * @param deps the caller's dependencies, whose `id` the line names
- * @param at the time the line is stamped with
+ * @param seams the decision, the state it was made from, the caller's dependencies and the time
+ * @param seams.decision the decision the line records
+ * @param seams.state the state the provider was asked about
+ * @param seams.deps the caller's dependencies, whose `id` the line names
+ * @param seams.at the time the line is stamped with
  */
-const logged = (decision: Decision, state: Readonly<Record<string, unknown>>, deps: DecisionDeps, at: number) => ({
+const logged = ({ decision, state, deps, at }: { decision: Decision; state: Readonly<Record<string, unknown>>; deps: DecisionDeps; at: number }) => ({
   use: decision.use,
   ...(deps.id === undefined ? {} : { id: deps.id }),
   fields: Object.keys(state),
@@ -193,24 +202,35 @@ const logged = (decision: Decision, state: Readonly<Record<string, unknown>>, de
  */
 export async function decide(use: DecisionUse, state: Readonly<Record<string, unknown>>, questions: Readonly<Record<string, Question>>, deps: DecisionDeps): Promise<Decision> {
   try {
-    return await decideAsked(use, state, questions, deps);
+    return await decideAsked({ use, state, questions, deps });
   } catch {
     (deps.diagnostic ?? printDiagnostic)(`atomaut: decision-provider: the ${use} decision failed, so it takes its deterministic rule`);
     return unasked(use, questions, "the decision read failed");
   }
 }
 
-async function decideAsked(use: DecisionUse, state: Readonly<Record<string, unknown>>, questions: Readonly<Record<string, Question>>, deps: DecisionDeps): Promise<Decision> {
-  const { host, diagnostic = printDiagnostic, state: processLocal = processState, read = readFileSync, now = Date.now } = deps;
+type DecideCall = { use: DecisionUse; state: Readonly<Record<string, unknown>>; questions: Readonly<Record<string, Question>>; deps: DecisionDeps };
+
+async function decideAsked({ use, state, questions, deps }: DecideCall): Promise<Decision> {
+  const env = envOf(deps);
   const early = earlyRefusal(use, questions, deps);
   if (early !== null) return early;
-  const { switches, unusable } = switchesOf(deps, { diagnostic, state: processLocal, read });
+  const { switches, unusable } = switchesOf(deps, env);
   if (switches[use] !== true) return unasked(use, questions, unusable ? "the use is switched off: the switches file could not be used" : "the use is switched off");
   if (Buffer.byteLength(JSON.stringify(state)) > MAX_STATE_BYTES) return unasked(use, questions, "the state is too large to send");
-  const floors = floorsOf(deps.switchesPath, { diagnostic, state: processLocal, read });
+  return askedDecision({ use, state, questions, deps, env });
+}
+
+function envOf(deps: DecisionDeps): Env {
+  const { diagnostic = printDiagnostic, state = processState, read = readFileSync } = deps;
+  return { diagnostic, state, read };
+}
+
+async function askedDecision({ use, state, questions, deps, env }: DecideCall & { env: Env }): Promise<Decision> {
+  const floors = floorsOf(deps.switchesPath, env);
   const reply = await askProvider({ state, questions: Object.fromEntries(Object.entries(questions).map(([name, q]) => [name, wire(q)])) }, deps);
-  const decision = "failed" in reply ? unasked(use, questions, reply.failed) : answered(use, questions, reply.answers, host.triage?.minConfidence ?? DEFAULT_TRIAGE_MIN_CONFIDENCE, floors);
-  writeIfAsked({ decision, state, deps, now, diagnostic, asked: !("failed" in reply) || reply.failed !== TRIAGE_UNAVAILABLE });
+  const decision = "failed" in reply ? unasked(use, questions, reply.failed) : answered({ use, questions, raw: reply.answers, floorDefault: deps.host.triage?.minConfidence ?? DEFAULT_TRIAGE_MIN_CONFIDENCE, floors });
+  writeIfAsked({ decision, state, deps, now: deps.now ?? Date.now, diagnostic: env.diagnostic, asked: !("failed" in reply) || reply.failed !== TRIAGE_UNAVAILABLE });
   return decision;
 }
 
@@ -239,7 +259,7 @@ function floorsOf(path: string | undefined, env: Env): Floors {
  * @param seams.asked whether the provider was actually asked
  */
 function writeIfAsked({ decision, state, deps, now, diagnostic, asked }: { decision: Decision; state: Readonly<Record<string, unknown>>; deps: DecisionDeps; now: () => number; diagnostic: (line: string) => void; asked: boolean; }): void {
-  if (asked && deps.logPath !== undefined) writeLine(deps.logPath, logged(decision, state, deps, now()), diagnostic);
+  if (asked && deps.logPath !== undefined) writeLine(deps.logPath, logged({ decision, state, deps, at: now() }), diagnostic);
 }
 
 /**
@@ -272,8 +292,10 @@ function switchesOf(deps: DecisionDeps, env: Env): { switches: Switches; unusabl
   return { switches: deps.switches ?? file?.switches ?? {}, unusable: file?.unusable ?? false };
 }
 
-function answered(use: DecisionUse, questions: Readonly<Record<string, Question>>, raw: Record<string, unknown>, floorDefault: number, floors: Floors): Decision {
-  const answers = Object.fromEntries(Object.entries(questions).map(([name, q]) => [name, settle(q, raw[name], floors.get(`${use}.${name}`), floorDefault)]));
+type AnswerCall = { use: DecisionUse; questions: Readonly<Record<string, Question>>; raw: Record<string, unknown>; floorDefault: number; floors: Floors };
+
+function answered({ use, questions, raw, floorDefault, floors }: AnswerCall): Decision {
+  const answers = Object.fromEntries(Object.entries(questions).map(([name, q]) => [name, settle({ question: q, raw: raw[name], calibrated: floors.get(`${use}.${name}`), floorDefault })]));
   const all = Object.values(answers);
   const fellBack = all.some((a) => a.fellBack);
   if (all.every((a) => a.confidence === undefined)) return { use, via: "none", fellBack, reason: all[0]?.reason, answers };
@@ -285,12 +307,13 @@ function answered(use: DecisionUse, questions: Readonly<Record<string, Question>
  * p >= 0.5 + floor / 2 of a binary choice, so model-routing thresholds the probabilities by what a wrong answer costs instead.
  * `calibrated` is the question's floor from the calibration file, when it has one; a question's own `minConfidence` still beats it, and the host's `floorDefault` is the last word.
  *
- * @param question the question being answered
- * @param raw the provider's reply for this question, not yet checked
- * @param calibrated the question's calibrated floor, or undefined when it has none
- * @param floorDefault the host's floor, used when the question has none of its own
+ * @param seams the question, the provider's reply for it, its calibrated floor and the host's floor
+ * @param seams.question the question being answered
+ * @param seams.raw the provider's reply for this question, not yet checked
+ * @param seams.calibrated the question's calibrated floor, or undefined when it has none
+ * @param seams.floorDefault the host's floor, used when the question has none of its own
  */
-function settle(question: Question, raw: unknown, calibrated: number | undefined, floorDefault: number): Answer {
+function settle({ question, raw, calibrated, floorDefault }: { question: Question; raw: unknown; calibrated: number | undefined; floorDefault: number }): Answer {
   const read = readAnswer(question, raw);
   if (read === undefined) return { value: question.fallback, fellBack: true, reason: `the API's answer was not ${question.type === "choice" ? "a choice" : "a score from 1 to 5"} with a confidence` };
   const floor = question.minConfidence ?? calibrated ?? floorDefault;
@@ -362,20 +385,22 @@ function probabilityKey(question: Question, key: string): string | undefined {
  * @param env.read the reader the file is read with
  */
 function readFloors(path: string, { diagnostic, state, read }: Env): Floors {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(String(read(path, "utf8")));
-  } catch (err) {
-    if ((err as { code?: string })?.code === "ENOENT") return new Map();
+  const file = readJsonFile(path, read);
+  if (file.kind === "absent") return new Map();
+  if (file.kind === "unreadable" || isMalformedFloors(file.value)) {
     warnFloorsOnce(path, { diagnostic, state });
     return new Map();
   }
-  const isMalformedProbabilities = !isRecord(parsed) || Object.values(parsed).some((v) => typeof v !== "number" || !(v >= 0 && v <= 1));
-  if (isMalformedProbabilities) {
-    warnFloorsOnce(path, { diagnostic, state });
-    return new Map();
-  }
-  return new Map(Object.entries(parsed as Record<string, number>));
+  return new Map(Object.entries(file.value as Record<string, number>));
+}
+
+/**
+ * Whether a floors file's value is not an object of numbers from 0 to 1.
+ *
+ * @param value the value read from the floors file
+ */
+function isMalformedFloors(value: unknown): boolean {
+  return !isRecord(value) || Object.values(value).some((v) => typeof v !== "number" || !(v >= 0 && v <= 1));
 }
 
 function warnFloorsOnce(path: string, sink: WarningSink): void {
@@ -412,71 +437,4 @@ function writeLine(path: string, line: object, diagnostic: (line: string) => voi
 export function recordOutcome(use: DecisionUse, id: string, outcome: string, deps: Pick<DecisionDeps, "logPath" | "now" | "diagnostic">, reason?: string): void {
   if (deps.logPath === undefined) return;
   writeLine(deps.logPath, { use, id, outcome, ...(reason === undefined ? {} : { reason }), at: (deps.now ?? Date.now)() }, deps.diagnostic ?? printDiagnostic);
-}
-
-/** One routing as the log reads: `at` is the REQUEST's when there was one, `asked` says whether the provider was ever asked, and `outcome` is {@link OUTCOME_ASKED} while none has come. */
-export type LoggedDecision = { use: string; id?: string; at: number; asked: boolean; outcome: string; reason?: string };
-
-const isLine = (value: unknown): value is Record<string, unknown> & { use: string; at: number } =>
-  isRecord(value) && typeof value.use === "string" && typeof value.at === "number";
-
-/**
- * ONE ENTRY PER ROUTING, whichever shape wrote its lines. A request line (it has `answers`, with or without the `outcome: "asked"` it has carried since #4754) opens an entry, and the
- * next outcome line of the same `use` and `id` closes it; an outcome line with nothing open is a routing nobody asked the provider about (an override, a fallback with the use off)
- * and is an entry of its own; a request never closed stays `asked`. Pairing is by `use`, `id` and file order, which is time order because the log is only ever appended. Lines
- * that are not a use and a time are skipped, so a half-written tail does not stop the count.
- *
- * @param lines the log's lines in file order, each as read from the file
- */
-export function decisionsIn(lines: readonly unknown[]): LoggedDecision[] {
-  const decisions: LoggedDecision[] = [];
-  const open = new Map<string, LoggedDecision[]>();
-  for (const line of lines) {
-    if (!isLine(line)) continue;
-    const id = typeof line.id === "string" ? line.id : undefined;
-    const key = `${line.use}\u0000${id ?? ""}`;
-    if (isRecord(line.answers)) {
-      openRequestLine({ decisions, open, line, id, key });
-      continue;
-    }
-    closeOutcomeLine({ decisions, open, line, id, key });
-  }
-  return decisions;
-}
-
-/**
- * A REQUEST line opens an entry: it goes to `decisions`, and when it names an `id` it also goes on `open`'s
- * list for its key, for the outcome line of the same `use` and `id` that closes it.
- *
- * @param seams the log being read and the line being read
- * @param seams.decisions the entries collected so far, in file order
- * @param seams.open the entries still open, by `use` and `id`
- * @param seams.line the request line, already known to be a line and to carry `answers`
- * @param seams.id the line's `id`, when it names one
- * @param seams.key the line's pairing key, `use` and `id`
- */
-function openRequestLine({ decisions, open, line, id, key }: { decisions: LoggedDecision[]; open: Map<string, LoggedDecision[]>; line: Record<string, unknown> & { use: string; at: number; }; id: string | undefined; key: string; }): void {
-  const request: LoggedDecision = { use: line.use, ...(id === undefined ? {} : { id }), at: line.at, asked: true, outcome: OUTCOME_ASKED };
-  decisions.push(request);
-  if (id !== undefined) open.set(key, [...(open.get(key) ?? []), request]);
-}
-
-/**
- * An OUTCOME line closes the open request of its `use` and `id` when one is open, and is an entry of its
- * own when none is. A line with no `outcome` is not a routing and is skipped.
- *
- * @param seams the log being read and the line being read
- * @param seams.decisions the entries collected so far, in file order
- * @param seams.open the entries still open, by `use` and `id`
- * @param seams.line the outcome line, already known to be a line and to carry no `answers`
- * @param seams.id the line's `id`, when it names one
- * @param seams.key the line's pairing key, `use` and `id`
- */
-function closeOutcomeLine({ decisions, open, line, id, key }: { decisions: LoggedDecision[]; open: Map<string, LoggedDecision[]>; line: Record<string, unknown> & { use: string; at: number; }; id: string | undefined; key: string; }): void {
-  const outcome = typeof line.outcome === "string" ? line.outcome : undefined;
-  if (outcome === undefined) return;
-  const reason = typeof line.reason === "string" ? { reason: line.reason } : {};
-  const request = id === undefined ? undefined : open.get(key)?.shift();
-  if (request !== undefined) Object.assign(request, { outcome, ...reason });
-  else decisions.push({ use: line.use, ...(id === undefined ? {} : { id }), at: line.at, asked: false, outcome, ...reason });
 }

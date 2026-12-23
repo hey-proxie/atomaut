@@ -6,20 +6,20 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { basename, delimiter, dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { sandboxGitEnv } from "../src/lib/git-env.ts";
 import { withoutKeys } from "../src/lib/without-keys.ts";
 import { buildVersion, fetchMirror, mirrorGit, seedMirror, swapCurrent, withUpdateLock, type Exec } from "../src/install/tool-install.ts";
 import { clearDrain, drainPath, readDrain, writeDrain } from "../src/install/update-drain.ts";
-import { toolDir } from "../src/install/tool-versions.ts";
 import { update, type UpdateDeps } from "../src/install/update.ts";
 import { captureHost } from "../src/ticket-mode/capture.ts";
 import type { PageReport } from "../src/ticket-mode/page-reports.ts";
 import { pageReportsPath, readPageReports } from "../src/ticket-mode/page-reports-file.ts";
 import { pairingCode } from "../src/ticket-mode/pair-command.ts";
 import { HOST_FILE_ENV, readTicketSettings } from "../src/ticket-mode/settings.ts";
+import { layoutOf, liveRuns, portsOf, servicesEnv, startServices, stopServices, type Layout } from "./board-update-check-run.ts";
 
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const BOARD_KEY = "0123456789abcdef".repeat(3);
@@ -30,19 +30,6 @@ const QUICK_DOWN_MS = 8 * SECOND_MS;
 const WAIT_MS = 30 * SECOND_MS;
 const RELOAD_MS = 15 * SECOND_MS;
 const DRAIN_WAIT_MS = 150 * SECOND_MS;
-
-/**
- * Where everything of one run lives, from its folder alone, so the child that applies an update finds it again.
- * @param dir the run's throwaway folder
- */
-function layoutOf(dir: string) {
-  const org = join(dir, "org");
-  return {
-    dir, org, tool: toolDir({ ATOMAUT_HOME: org }, join(dir, "home")), remote: join(dir, "remote"), state: join(dir, "state"), stub: join(dir, "stub"), hostPath: join(dir, "host.json"),
-    queuePath: join(dir, "state", "tickets", "queue.json"), panePid: join(dir, "pane.pid"), pids: join(dir, "services.json"), ports: join(dir, "ports.json"), log: join(dir, "update.log"),
-  };
-}
-type Layout = ReturnType<typeof layoutOf>;
 
 const sleep = (ms: number): Promise<void> => new Promise((done) => { setTimeout(done, ms); });
 const sleepSync = (ms: number): void => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
@@ -64,51 +51,14 @@ const install: Exec = (_file, _args, options) => {
 
 const OFFLINE = { releases: () => null, exec: () => { throw new Error("no network in this check"); } };
 
-const servicesEnv = (layout: Layout): NodeJS.ProcessEnv => ({
-  ...process.env, ATOMAUT_HOME: layout.org, [HOST_FILE_ENV]: layout.hostPath, HOME: join(layout.dir, "home"), XDG_CONFIG_HOME: join(layout.dir, "xdg"), PATH: `${layout.stub}${delimiter}${process.env.PATH ?? ""}`,
-});
-
-const portsOf = (layout: Layout): { port: number; uiPort: number } => JSON.parse(readFileSync(layout.ports, "utf8")) as { port: number; uiPort: number };
-
 /**
  * `update()` as the command runs it: under the update lock, with the real build, swap and drain, and the services restarted by stopping both, holding them down, and starting both on `current`.
  * @param layout the run's layout
  * @param downMs how long the services stay down, in ms
  */
 function applyUpdate(layout: Layout, downMs: number): void {
-  const env = { ATOMAUT_HOME: layout.org } as NodeJS.ProcessEnv;
-  const git = mirrorGit(layout.tool);
-  const drainFile = drainPath(env, join(layout.dir, "home"));
-  let restarted = false;
   const said: string[] = [];
-  const deps: UpdateDeps = {
-    root: join(layout.tool, "versions", "v0.273.0"), git,
-    fetch: (channel) => fetchMirror(git, channel),
-    build: (name, ref) => buildVersion({ tool: layout.tool, name, ref, exec: install, pnpm: (args) => ({ command: "pnpm", args }), ui: OFFLINE }),
-    completeUi: (name) => ({ state: "present", folder: join(layout.tool, "versions", name) }),
-    swap: (name) => swapCurrent(layout.tool, name),
-    current: () => { try { return readlinkName(join(layout.tool, "current")); } catch { return null; } },
-    pinned: () => undefined,
-    state: () => "running",
-    restartsItself: () => false,
-    restart: (name) => {
-      said.push(`restart ${name}`);
-      if (restarted) return;
-      restarted = true;
-      stopServices(layout);
-      sleepSync(downMs);
-      startServices(layout);
-    },
-    liveRuns: () => liveRuns(layout),
-    inUse: () => [join(layout.tool, "versions", "v0.273.0")],
-    prune: () => [],
-    migrate: () => [],
-    drain: { read: () => readDrain(drainFile), write: (record) => writeDrain(drainFile, record), clear: () => clearDrain(drainFile) },
-    released: () => "attached", startingRuns: () => 0, pause: sleepSync,
-    maxDeferHours: 2, now: () => Date.now(), status: { write: () => undefined }, upkeep: () => [], conventions: () => ({ said: [], failed: [] }), hostInstall: () => ({ said: [], failed: [] }), hostCheckHistory: () => ({ said: [], failed: [] }), herdr: () => ({ said: [], failed: [], newFailures: 0 }),
-    watchdog: () => ({ said: [], failed: [] }), runsSlice: () => ({ said: [], failed: [] }), repair: { diagnose: async () => [], runsLive: () => false },
-    out: { log: (line: string) => said.push(line), error: (line: string) => said.push(`error: ${line}`) },
-  };
+  const deps = updateDepsOf(layout, downMs, said);
   try {
     const moved = withUpdateLock(layout.tool, () => update({ version: undefined, channel: "release" }, deps));
     said.push(`moved: ${moved}`);
@@ -117,35 +67,68 @@ function applyUpdate(layout: Layout, downMs: number): void {
   }
 }
 
-/**
- * The live runs of the throwaway queue, which `update` reads to decide whether a breaking release drains.
- * @param layout the run's layout
- */
-function liveRuns(layout: Layout): number {
-  const queue = JSON.parse(readFileSync(layout.queuePath, "utf8")) as { entries: { phase: string }[] };
-  return queue.entries.filter((entry) => entry.phase === "running" || entry.phase === "starting").length;
+function updateDepsOf(layout: Layout, downMs: number, said: string[]): UpdateDeps {
+  const env = { ATOMAUT_HOME: layout.org } as NodeJS.ProcessEnv;
+  const git = mirrorGit(layout.tool);
+  const drainFile = drainPath(env, join(layout.dir, "home"));
+  return {
+    ...releaseSeams(layout, git),
+    ...restartSeams(layout, downMs, said),
+    ...drainSeams(drainFile),
+    ...checkSeams(),
+    out: { log: (line: string) => said.push(line), error: (line: string) => said.push(`error: ${line}`) },
+  };
 }
 
-function stopServices(layout: Layout): void {
-  if (!existsSync(layout.pids)) return;
-  for (const pid of JSON.parse(readFileSync(layout.pids, "utf8")) as number[]) {
-    try { process.kill(pid, "SIGTERM"); } catch {
-      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-      // already gone
-    }
-  }
+function releaseSeams(layout: Layout, git: ReturnType<typeof mirrorGit>): Pick<UpdateDeps, "root" | "git" | "fetch" | "build" | "completeUi" | "swap" | "current"> {
+  return {
+    root: join(layout.tool, "versions", "v0.273.0"), git,
+    fetch: (channel) => fetchMirror(git, channel),
+    build: (name, ref) => buildVersion({ tool: layout.tool, name, ref, exec: install, pnpm: (args) => ({ command: "pnpm", args }), ui: OFFLINE }),
+    completeUi: (name) => ({ state: "present", folder: join(layout.tool, "versions", name) }),
+    swap: (name) => swapCurrent(layout.tool, name),
+    current: () => { try { return readlinkName(join(layout.tool, "current")); } catch { return null; } },
+  };
 }
 
-/**
- * Starts `ticket:serve` and `ticket:ui` through `current`, so each runs on the folder `current` names now, and records their pids.
- * @param layout the run's layout
- */
-function startServices(layout: Layout): ChildProcess[] {
-  const bin = join(layout.tool, "current", "src", "bin.ts");
-  const children = ["ticket:serve", "ticket:ui"].map((command) => spawn(process.execPath, [bin, command, ...(command === "ticket:ui" ? ["--no-open"] : [])], { env: servicesEnv(layout), stdio: "ignore", detached: true }));
-  for (const child of children) child.unref();
-  writeFileSync(layout.pids, JSON.stringify(children.map((child) => child.pid)));
-  return children;
+function restartSeams(layout: Layout, downMs: number, said: string[]): Pick<UpdateDeps, "pinned" | "state" | "restartsItself" | "restart" | "liveRuns" | "inUse" | "prune" | "migrate"> {
+  return {
+    pinned: () => undefined,
+    state: () => "running",
+    restartsItself: () => false,
+    restart: restartOnce(layout, downMs, said),
+    liveRuns: () => liveRuns(layout),
+    inUse: () => [join(layout.tool, "versions", "v0.273.0")],
+    prune: () => [],
+    migrate: () => [],
+  };
+}
+
+function restartOnce(layout: Layout, downMs: number, said: string[]): (name: string) => void {
+  let restarted = false;
+  return (name) => {
+    said.push(`restart ${name}`);
+    if (restarted) return;
+    restarted = true;
+    stopServices(layout);
+    sleepSync(downMs);
+    startServices(layout);
+  };
+}
+
+function drainSeams(drainFile: string): Pick<UpdateDeps, "drain" | "released" | "startingRuns" | "pause" | "maxDeferHours" | "now" | "status"> {
+  return {
+    drain: { read: () => readDrain(drainFile), write: (record) => writeDrain(drainFile, record), clear: () => clearDrain(drainFile) },
+    released: () => "attached", startingRuns: () => 0, pause: sleepSync,
+    maxDeferHours: 2, now: () => Date.now(), status: { write: () => undefined },
+  };
+}
+
+function checkSeams(): Pick<UpdateDeps, "upkeep" | "conventions" | "hostInstall" | "hostCheckHistory" | "herdr" | "watchdog" | "runsSlice" | "repair"> {
+  return {
+    upkeep: () => [], conventions: () => ({ said: [], failed: [] }), hostInstall: () => ({ said: [], failed: [] }), hostCheckHistory: () => ({ said: [], failed: [] }), herdr: () => ({ said: [], failed: [], newFailures: 0 }),
+    watchdog: () => ({ said: [], failed: [] }), runsSlice: () => ({ said: [], failed: [] }), repair: { diagnose: async () => [], runsLive: () => false },
+  };
 }
 
 const readlinkName = (link: string): string => basename(readlinkSync(link));

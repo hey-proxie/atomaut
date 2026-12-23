@@ -1,26 +1,15 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { signalGroup, stopGroup } from "../src/lib/stop-child.ts";
-import { captureHost, HERDR_STUB } from "../src/ticket-mode/capture.ts";
 import type { HealthView, RequestHealthView } from "../src/ticket-mode/health-route.ts";
 import type { LoopReading } from "../src/ticket-mode/loop-delay.ts";
 import { HOLD_MS } from "../src/ticket-mode/health-figures.ts";
-import { HOST_FILE_ENV } from "../src/ticket-mode/settings.ts";
+import { BOARD_KEY, boardHoldIn, CHECKOUT, GH_SECONDS, HERDR_SECONDS, SWEEP_MS, throwaway } from "./loop-load-stand-ins.ts";
+export { HOLD_LOG, type GhHold } from "./loop-load-stand-ins.ts";
 
-const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..");
-/** The suite's offline `fetch` but for how it refuses (`loop-load-fetch.ts`), preloaded into the instance: the tracker's reads are refused at once, and never reach Linear with the placeholder key. */
-const OFFLINE = new URL("./loop-load-fetch.ts", import.meta.url).href;
-const BOARD_KEY = "0123456789abcdef".repeat(3);
-/** How long the stand-in `gh` takes per call, in seconds: the ticket's 2 s. */
-const GH_SECONDS = 2;
-/** How long the stand-in `herdr` takes per call, in seconds: past the 100 ms a synchronous call is counted as a hold at (`HOLD_MS`), and about what a loaded host takes. */
-const HERDR_SECONDS = 0.15;
-/** The tick, the tracker refresh and the feedback sweeps, all this often, so background work is always running while the reads are made. */
-const SWEEP_MS = 1_000;
 const ROUNDS = 20;
 const ROUND_GAP_MS = 250;
 /** No round starts after this long, so a run against an instance that holds every read still ends within its caller's few minutes: it then fails, with the rounds it made. */
@@ -66,25 +55,7 @@ export const ROUTES = ["/api/config", "/api/settings", "/api/plugins", "/api/pic
  */
 export const BOARD_THREAD_ROUTES: readonly string[] = ["/api/session-asks", "/api/board-signals", "/api/filings", PULL_RECORD_READ, BOARD_LOG_READ, HOST_READ, BUDGET_READ, PANE_READ, PAGE_ADDRESS_READ, SETTINGS_KEYS_READ, DOCTOR_READ, REPO_FILE_READ, ERRORS_READ];
 
-/** The file in the throwaway folder where the held call of the board thread (`loop-load-hold.ts`) says it began. */
-export const HOLD_LOG = "board-thread-hold.log";
-/** The preload that holds the board thread when the test asks (`loop-load-hold.ts`). */
-const HOLD_PRELOAD = new URL("./loop-load-hold.ts", import.meta.url).href;
-
 const sleep = (ms: number): Promise<void> => new Promise((done) => { setTimeout(done, ms); });
-
-/** The longest a gated stand-in `gh` waits for its gate, in 50 ms polls (5 minutes): past any test's own timeout, so it never returns on its own while a test runs, and a test that dies without opening the gate still leaves no `gh` behind for long. */
-const GATE_POLLS = 6_000;
-
-/**
- * How the stand-ins hold: `gh` (for GH_SECONDS) and `herdr` (for HERDR_SECONDS, every call) with `"sleep"`, as the script's timed run does, or the gated ones until the file `gate` exists, which is how a test holds a `gh` call and the tick's `herdr agent list`
- * for exactly as long as it reads and so measures nothing with a clock. Both are asynchronous calls of the board thread, so they hold nothing of it.
- */
-export type GhHold = Readonly<{ kind: "sleep" }> | Readonly<{ kind: "gate"; gate: string; doneLog: string }>;
-
-/** The variables the preload that holds the board thread reads (`loop-load-hold.ts`): the file that starts the hold, the gate that ends it and the log it writes. */
-type BoardHold = Readonly<{ env: Readonly<Record<string, string>> }>;
-const boardHoldIn = (dir: string): BoardHold => ({ env: { LOOP_LOAD_HOLD_START: join(dir, "board-thread.start"), LOOP_LOAD_HOLD_GATE: join(dir, "gh.gate"), LOOP_LOAD_HOLD_LOG: join(dir, HOLD_LOG) } });
 
 const round = (ms: number): number => Math.round(ms);
 
@@ -190,11 +161,15 @@ export async function readRounds(port: number, { rounds, forMs }: RoundLimits = 
     health = await readRound(port, times, health);
     await sleep(ROUND_GAP_MS);
   }
-  const routes = ROUTES.map((route) => {
+  const routes = routeTimesOf(times);
+  return { routes, health, rounds: done };
+}
+
+function routeTimesOf(times: ReadTimes): RouteTimes[] {
+  return ROUTES.map((route) => {
     const { ms, statuses } = times.get(route) ?? { ms: [], statuses: [] };
     return { route, p50Ms: round(percentile(ms, 50)), p99Ms: round(percentile(ms, 99)), maxMs: round(Math.max(...ms)), statuses: [...new Set(statuses)] };
   });
-  return { routes, health, rounds: done };
 }
 
 type ReadTimes = Map<string, { ms: number[]; statuses: number[] }>;
@@ -271,25 +246,39 @@ export async function waitFor(what: string, holds: () => boolean | Promise<boole
  * @param options.holdsBoardThread whether the instance loads the preload that holds the board thread
  */
 export async function startThrowawayInstance(dir: string, { gated = false, holdsBoardThread = false }: Readonly<{ gated?: boolean; holdsBoardThread?: boolean }> = {}): Promise<Throwaway> {
-  const port = await freePort();
-  const uiPort = await portApartFrom(port);
+  const { port, uiPort } = await freePorts();
   const gate = join(dir, "gh.gate");
   const ghDoneLog = join(dir, "gh.done.log");
-  const { env, ghLog, herdrLog } = throwaway(dir, port, uiPort, gated ? { kind: "gate", gate, doneLog: ghDoneLog } : { kind: "sleep" }, holdsBoardThread ? boardHoldIn(dir) : null);
+  const { env, ghLog, herdrLog } = throwaway({ dir, port, uiPort, hold: gated ? { kind: "gate", gate, doneLog: ghDoneLog } : { kind: "sleep" }, boardHold: holdsBoardThread ? boardHoldIn(dir) : null });
   const releaseGh = () => { if (gated || holdsBoardThread) writeFileSync(gate, ""); };
   const holdBoardThread = () => { writeFileSync(join(dir, "board-thread.start"), ""); };
+  const { instance, output, unfollow } = spawnInstance(env);
+  const stop = stopperOf({ instance, releaseGh, unfollow });
+  await awaitAnswerOrExit({ port, uiPort, instance, output, stop });
+  return { port, key: BOARD_KEY, dir, env, ghLog, herdrLog, ghDoneLog, releaseGh, holdBoardThread, stop };
+}
+
+async function freePorts(): Promise<{ port: number; uiPort: number }> {
+  const port = await freePort();
+  const uiPort = await portApartFrom(port);
+  return { port, uiPort };
+}
+
+function spawnInstance(env: NodeJS.ProcessEnv): { instance: ChildProcess; output: OutputTail; unfollow: () => void } {
   const instance: ChildProcess = spawn(process.execPath, [join(CHECKOUT, "src", "bin.ts"), "ticket:serve"], { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
   const unfollow = followCaller(instance);
   const output = new OutputTail();
   instance.stdout?.on("data", (chunk: Buffer) => { output.append("stdout", chunk.toString()); });
   instance.stderr?.on("data", (chunk: Buffer) => { output.append("stderr", chunk.toString()); });
-  const stop = async (): Promise<void> => {
+  return { instance, output, unfollow };
+}
+
+function stopperOf({ instance, releaseGh, unfollow }: { instance: ChildProcess; releaseGh: () => void; unfollow: () => void }): () => Promise<void> {
+  return async (): Promise<void> => {
     releaseGh();
     unfollow();
     if (!(await stopGroup(instance, STOP_GRACE_MS))) process.stderr.write(`loop-load: a process of the instance's group ${instance.pid} is still there after it was killed\n`);
   };
-  await awaitAnswerOrExit({ port, uiPort, instance, output, stop });
-  return { port, key: BOARD_KEY, dir, env, ghLog, herdrLog, ghDoneLog, releaseGh, holdBoardThread, stop };
 }
 
 export type StartWait = Readonly<{ port: number; uiPort: number; instance: ChildProcess; output: OutputTail; stop: () => Promise<void> }>;
@@ -360,52 +349,6 @@ function freePort(): Promise<number> {
 }
 
 /**
- * The throwaway host file, board key and stand-ins in `dir`, and the environment the instance runs in.
- * The stand-ins keep the run off GitHub, herdr and the tailnet, and the systemctl one answers at once, because the tick's read of herdr's start is asynchronous.
- * @param dir the throwaway folder
- * @param port the instance's port
- * @param uiPort the port of the board's page
- * @param hold how the `gh` stand-in holds its calls
- * @param boardHold the variables that hold the board thread, or null when it is not held
- */
-function throwaway(dir: string, port: number, uiPort: number, hold: GhHold, boardHold: BoardHold | null): Readonly<{ env: NodeJS.ProcessEnv; ghLog: string; herdrLog: string }> {
-  const stateDir = join(dir, "state");
-  const stub = join(dir, "stub");
-  mkdirSync(join(stateDir, "tickets"), { recursive: true });
-  mkdirSync(stub, { recursive: true });
-  const host = captureHost({ checkout: CHECKOUT, stateDir, binDir: join(dir, "bin"), port, uiPort, keyPath: join(dir, "linear-key") });
-  const hostPath = join(dir, "host.json");
-  writeFileSync(hostPath, JSON.stringify(host), { mode: 0o600 });
-  writeFileSync(join(dir, "linear-key"), "placeholder\n", { mode: 0o600 });
-  writeFileSync(join(stateDir, "tickets", "board.key"), `${BOARD_KEY}\n`, { mode: 0o600 });
-  for (const program of ["gh", "tailscale"]) writeFileSync(join(stub, program), standIn(program, join(dir, `${program}.log`), hold));
-  const herdrHold = hold.kind === "gate" ? `case "$*" in *"agent list"*)\n${holdLines(hold)}esac\n` : `sleep ${HERDR_SECONDS}\n`;
-  writeFileSync(join(stub, "herdr"), HERDR_STUB.replace("#!/bin/sh\n", `#!/bin/sh\necho "$*" >> '${join(dir, "herdr.log")}'\n${herdrHold}`));
-  writeFileSync(join(stub, "systemctl"), `#!/bin/sh\n# loop-load's throwaway systemctl: it logs its arguments and reaches no service manager.\necho "$*" >> '${join(dir, "systemctl.log")}'\nexit 0\n`);
-  for (const program of ["gh", "tailscale", "herdr", "systemctl"]) chmodSync(join(stub, program), 0o755);
-  const env = { ...process.env, [HOST_FILE_ENV]: hostPath, XDG_CONFIG_HOME: join(dir, "xdg"), PATH: `${stub}${delimiter}${process.env.PATH ?? ""}`,
-    NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${OFFLINE}`, ...(boardHold === null ? [] : [`--import=${HOLD_PRELOAD}`])].filter(Boolean).join(" "),
-    ...boardHold?.env, ATOMAUT_TICK_MS: String(SWEEP_MS), ATOMAUT_TRACKER_MS: String(SWEEP_MS), ATOMAUT_FEEDBACK_MS: String(SWEEP_MS) };
-  return { env, ghLog: join(dir, "gh.log"), herdrLog: join(dir, "herdr.log") };
-}
-
-/** The shell lines that hold a call as `hold` says: a sleep of GH_SECONDS, or a wait on the gate file, after which the call is logged to `hold.doneLog`. */
-function holdLines(hold: GhHold): string {
-  return hold.kind === "gate" ? `i=0\nwhile [ ! -e '${hold.gate}' ] && [ "$i" -lt ${GATE_POLLS} ]; do sleep 0.05; i=$((i + 1)); done\necho "$*" >> '${hold.doneLog}'\n` : `sleep ${GH_SECONDS}\n`;
-}
-
-/**
- * A stand-in that appends its arguments to `log`, and for `gh` holds as `hold` says and answers `[]`. A gated `gh` also appends its arguments to `hold.doneLog` when it returns.
- * @param program the stand-in's program name
- * @param log the file its arguments are appended to
- * @param hold how it holds its calls
- */
-function standIn(program: string, log: string, hold: GhHold): string {
-  const answer = program === "gh" ? `${holdLines(hold)}echo '[]'\n` : "";
-  return `#!/bin/sh\n# loop-load's throwaway ${program}: it logs its arguments and reaches nothing.\necho "$*" >> '${log}'\n${answer}exit 0\n`;
-}
-
-/**
  * Keeps the instance, which leads a group of its own, ending with its caller, as it did in the caller's group: a signal that ends the caller (a person's Ctrl-C, a closed terminal, a
  * runner's SIGTERM) is passed to the instance's group, which shuts down as it would have, and the caller then ends of it as it would have; a caller that exits without stopping the
  * instance (a script that throws) sends its group SIGTERM. Answers how to stop following, which `stop` does. A SIGKILL of the caller reaches neither, as before.
@@ -415,19 +358,27 @@ function standIn(program: string, log: string, hold: GhHold): string {
 function followCaller(instance: ChildProcess): () => void {
   const pgid = instance.pid;
   if (pgid === undefined) return () => undefined;
+  return followGroupOf(pgid);
+}
+
+function followGroupOf(pgid: number): () => void {
   const onExit = (): void => { signalGroup(pgid, "SIGTERM"); };
-  const handlers = CALLER_ENDING_SIGNALS.map((signal) => [signal, (): void => {
-    unfollow();
-    signalGroup(pgid, signal);
-    if (process.listenerCount(signal) === 0) process.kill(process.pid, signal);
-  }] as const);
-  function unfollow(): void {
+  const handlers = CALLER_ENDING_SIGNALS.map((signal) => [signal, groupEnderOf(pgid, signal, () => unfollow())] as const);
+  const unfollow = (): void => {
     process.removeListener("exit", onExit);
     for (const [signal, handler] of handlers) process.removeListener(signal, handler);
-  }
+  };
   process.once("exit", onExit);
   for (const [signal, handler] of handlers) process.once(signal, handler);
   return unfollow;
+}
+
+function groupEnderOf(pgid: number, signal: NodeJS.Signals, unfollow: () => void): () => void {
+  return (): void => {
+    unfollow();
+    signalGroup(pgid, signal);
+    if (process.listenerCount(signal) === 0) process.kill(process.pid, signal);
+  };
 }
 
 /**
@@ -442,16 +393,22 @@ function followCaller(instance: ChildProcess): () => void {
 export function report({ routes, health, rounds, ghCalls, pass }: Result): string {
   const lines = [`${rounds} of ${ROUNDS} rounds of every read in ${READS_FOR_MS / 1000} s, with a ${GH_SECONDS} s gh, a ${HERDR_SECONDS * 1000} ms herdr and the sweeps every ${SWEEP_MS} ms (${ghCalls} gh calls):`, "",
     "route                     p50 ms   p99 ms   max ms   status"];
-  for (const { route, p50Ms, p99Ms, maxMs, statuses } of routes) {
-    const mark = BOARD_THREAD_ROUTES.includes(route) ? "   board thread, not bounded" : p99Ms >= READ_LIMIT_MS ? "   OVER" : "";
-    lines.push(`${route.padEnd(25)} ${String(p50Ms).padStart(6)}   ${String(p99Ms).padStart(6)}   ${String(maxMs).padStart(6)}   ${statuses.join(",")}${mark}`);
-  }
+  lines.push(...routeLines(routes));
   lines.push("", ...loopLines(health));
   lines.push("", "the five sites that held the board loop the longest:");
   for (const site of health?.blocking.slice(0, 5) ?? []) lines.push(`  ${site.site} (${site.program}): ${site.count} calls, ${site.totalMs} ms in all, the longest ${site.maxMs} ms`);
   lines.push("", pass ? `PASS: every read the request thread answers has a p99 under ${READ_LIMIT_MS} ms, it spawned nothing synchronously, and the board thread held its loop ${HOLD_MS} ms or more 0 times`
     : `FAIL: a read's p99 is ${READ_LIMIT_MS} ms or more, the request thread spawned synchronously, the board thread held its loop (syncHolds.lastHour is not 0), or the rounds did not all fit in ${READS_FOR_MS / 1000} s`);
   return `${lines.join("\n")}\n`;
+}
+
+function routeLines(routes: readonly RouteTimes[]): string[] {
+  const lines: string[] = [];
+  for (const { route, p50Ms, p99Ms, maxMs, statuses } of routes) {
+    const mark = BOARD_THREAD_ROUTES.includes(route) ? "   board thread, not bounded" : p99Ms >= READ_LIMIT_MS ? "   OVER" : "";
+    lines.push(`${route.padEnd(25)} ${String(p50Ms).padStart(6)}   ${String(p99Ms).padStart(6)}   ${String(maxMs).padStart(6)}   ${statuses.join(",")}${mark}`);
+  }
+  return lines;
 }
 
 /**
