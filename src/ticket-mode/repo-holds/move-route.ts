@@ -161,7 +161,7 @@ async function move(asked: Asked): Promise<Answer> {
 const earlierMove = (deps: MoveRouteDeps, key: string): Refiled | undefined => find(deps.store.get(), key)?.refiled ?? moveRecordOf(deps.stateDir, key);
 
 /**
- * Why the ticket stays here, or undefined when it can be moved: a run that is live, a talk session or being published, work its run has done that the move would lose, or a tracker that could not then close it. PURE.
+ * Why the ticket stays here, or undefined when it can be moved: a run that is live, a talk session or being published, work its run has done that the move would lose, or a tracker that could not then close it.
  *
  * @param deps the tracker and the queue
  * @param key the ticket's key
