@@ -10,7 +10,8 @@ import assert from "node:assert/strict";
 import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ledgerAccountOf, parseLedger, spenderPhraseFor, topSpender } from "./gh-ledger.ts";
+import { ledgerAccountOf, spenderPhraseFor, topSpender } from "./gh-ledger/top-spender.ts";
+import { parseLedger } from "./gh-ledger/parse-ledger.ts";
 import { tmpDirForFile } from "./lib/tmp-fixture.ts";
 
 // `org-health.ts` resolves the checkout it serves when it is imported (`org-health-auto-off-refusal.test.ts` says why): the host file is set FIRST, the tool imported AFTER it.

@@ -10,7 +10,7 @@
 //
 // THE QUESTION IS "CALLS IN THE WINDOW, AND NONE OF THEM AS THE APP". A role that made no call in the window is NOT an incident (nothing to be silent about), and neither is a ledger nobody could read:
 // both are an empty list here, which is `silent: []` and not "every role is fine" -- the caller says an unreadable ledger on its own channel.
-import { parseLine, type LedgerEntry } from "./gh-ledger.ts";
+import { parseLine, type LedgerEntry } from "./gh-ledger/parse-ledger.ts";
 import type { GithubRole } from "./host-config.ts";
 import type { FailureEvent } from "./failure-ledger.ts";
 

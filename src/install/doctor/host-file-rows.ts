@@ -1,0 +1,123 @@
+// @ts-check
+/**
+ * CHECK THE HOST FILE, AND FIX ITS OLD KEYS.
+ */
+
+import { type TicketSettings, parseTicketSettings } from "../../ticket-mode/settings.ts";
+import type { DoctorDeps } from "./doctor-deps.ts";
+import { type Check, withRepair, failed, ok } from "./check-row.ts";
+import { hostFilePath, readOrNull } from "../paths.ts";
+import type { Repair } from "../../plugins/manifest.ts";
+import type { ProviderBlock } from "../../ticket-mode/providers.ts";
+import { hasTicketOnlyShape } from "../../ticket-mode/ticket-only-shape.ts";
+import { describeMoves, writeHostFix, type HostFix, planHostFix } from "../migrate-host.ts";
+import { statSync } from "node:fs";
+
+export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * One FAIL row per old key the file still reads (A11-144): the key, and its place under `tickets.providers`. A host file with none is green here. The
+ * fix is the same for every row, so the person runs it once.
+ */
+export function aliasChecks(settings: TicketSettings | null, deps: DoctorDeps): Check[] {
+  if (settings === null) return [];
+  const repair = deps.repairs === undefined ? undefined : aliasRepair(hostPathOf(deps));
+  return settings.providers.aliases.map(({ old, new: place, stale }) => withRepair(failed(`alias ${old}`,
+    `${old} is read as an alias; its place is ${place}${stale ? ", where its value already is, so it only needs removing" : ""}`, "atomaut doctor --fix"), repair));
+}
+
+/** The host file's path, as every reader finds it. */
+function hostPathOf(deps: DoctorDeps): string {
+  return hostFilePath(deps.env, deps.home, (file) => textOrNull(deps, file));
+}
+
+export function textOrNull(deps: DoctorDeps, file: string): string | null {
+  try {
+    return deps.readFile(file);
+  } catch {
+    return null;
+  }
+}
+
+/** The old keys' repair (A11-144): each moved into its provider block, the old file kept beside it. One repair for every alias row, so it runs once. `--dry-run` previews the moves and the diff. */
+function aliasRepair(path: string): Repair {
+  const moved = async (options: { dryRun: boolean }) => {
+    const fixed = await fixHostFile(path, { ...options, now: new Date() });
+    return { ok: !fixed.refused, line: fixed.lines.join("\n") };
+  };
+  return { says: "move the old keys into tickets.providers, keeping the old host file beside it", run: () => moved({ dryRun: false }), preview: () => moved({ dryRun: true }) };
+}
+
+/** The host file's text, or null when it cannot be read: the file a worker's `gh` account is named in. */
+export function hostText(deps: DoctorDeps): string | null {
+  try {
+    return deps.readFile(hostPathOf(deps));
+  } catch {
+    return null;
+  }
+}
+
+/** The provider block `block` of the host file, when it is one the settings reader takes: an object that names its `provider`. */
+export function namedBlock(host: Readonly<Record<string, unknown>>, block: ProviderBlock): Readonly<Record<string, unknown>> | null {
+  const tickets = isRecord(host.tickets) ? host.tickets : {};
+  const found = isRecord(tickets.providers) ? tickets.providers[block] : undefined;
+  return isRecord(found) && typeof found.provider === "string" ? found : null;
+}
+
+/**
+ * `noProject` is true only for a host file that read, parsed and was accepted, and that has the ticket-only shape (`hasTicketOnlyShape`: `tickets`, no
+ * `primary`, no projects): a machine that runs only the ticket board keeps `clones` and `tickets` and installs no `gh` wrapper, which is rendered from the
+ * project's `host.json`. A file that failed any step is not that: the check says why. A host with projects and no `primary` is not that either: its place row
+ * shows the refusal the project readers give it.
+ */
+export function hostCheck(deps: DoctorDeps): HostReading {
+  const path = hostPathOf(deps);
+  const text = textOrNull(deps, path);
+  if (text === null) return { check: failed("host file", `${path} cannot be read`, "run `atomaut onboard`"), settings: null, noProject: false };
+  return parsedHostCheck(deps, path, text);
+}
+
+type HostReading = { check: Check; settings: TicketSettings | null; noProject: boolean };
+
+function parsedHostCheck(deps: DoctorDeps, path: string, text: string): HostReading {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return acceptedHost(deps, path, parsed);
+  } catch (err) {
+    // A file the reader refuses may still hold old keys, which the move plans from the raw JSON, as `--fix` always did (A11-144).
+    const refused = failed("host file", `${path}: ${(err as Error).message}`, `fix the field it names, or run \`atomaut onboard\``);
+    return { check: withRepair(refused, deps.repairs === undefined ? undefined : aliasRepair(path)), settings: null, noProject: false };
+  }
+}
+
+function acceptedHost(deps: DoctorDeps, path: string, parsed: unknown): HostReading {
+  const settings = parseTicketSettings(parsed, deps.home, undefined, deps.agentOrgPlugins.catalog());
+  return { check: ok("host file", `${path}: ${Object.keys(settings.clones).length} repositories`), settings, noProject: hasTicketOnlyShape(parsed) };
+}
+
+/**
+ * The old keys' repair (A11-144): moves the host file's old keys into the provider blocks, with a backup beside it. `--dry-run` says what it would move and
+ * writes nothing. Returns the lines to print, and whether the run was refused. A file with no old key to move is refused too: the only caller repairs a failed row,
+ * and moving nothing leaves that row failed, so it is not said to be repaired (A11-500).
+ */
+async function fixHostFile(path: string, { dryRun, now }: { dryRun: boolean; now: Date }): Promise<{ lines: string[]; refused: boolean }> {
+  const text = readOrNull(path);
+  if (text === null) return { lines: [`${path} cannot be read`], refused: true };
+  const fix = await plannedOrWhy(text);
+  if (fix.kind === "unplanned") return { lines: [`${path} is not a host file doctor can migrate: ${fix.reason}`], refused: true };
+  if (fix.kind === "nothing") return { lines: [`${path}: ${fix.reason}; nothing is written`], refused: true };
+  if (fix.kind === "refused") return { lines: [`${path}: ${fix.reason}`], refused: true };
+  const moves = describeMoves(fix.moves).map((line) => `  ${line}`);
+  if (dryRun) return { lines: [`${path}: would move, and nothing is written:`, ...moves, "diff:", ...fix.lines], refused: false };
+  const backup = writeHostFix(path, text, fix.text, statSync(path).mode & 0o777, now);
+  return { lines: [`${path}: moved, and the old file is kept at ${backup}:`, ...moves], refused: false };
+}
+
+/** The move planned for a host file's `text`, or `unplanned` with the reason the planner threw. */
+async function plannedOrWhy(text: string): Promise<HostFix | { kind: "unplanned"; reason: string }> {
+  try {
+    return await planHostFix(text);
+  } catch (err) {
+    return { kind: "unplanned", reason: (err as Error).message };
+  }
+}

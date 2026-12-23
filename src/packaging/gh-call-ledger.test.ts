@@ -14,7 +14,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { callerScript, SESSION_SHELL, parseLedger, parseLine, renderReport, topCallers } from "../gh-ledger.ts";
+import { callerScript, SESSION_SHELL, renderReport, topCallers } from "../gh-ledger/top-callers.ts";
+import { parseLedger, parseLine } from "../gh-ledger/parse-ledger.ts";
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 
 const STUB_EXIT = 7; // a status nothing else here returns, so it can only have come from the stub

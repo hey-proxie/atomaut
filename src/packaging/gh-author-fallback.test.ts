@@ -22,7 +22,7 @@ import { MACHINERY_SIGNALS } from "../org-health/hold-and-rerun-readings.ts";
 import { parseHostConfig } from "../host-config.ts";
 import { authorFallbackTimes } from "../work-gate/causes/org-health-github-incident.ts";
 import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
-import { parseLine } from "../gh-ledger.ts";
+import { parseLine } from "../gh-ledger/parse-ledger.ts";
 import { SUPPORTED_SCHEMA } from "../project-config.ts";
 import { authorFallbackRefusalOn, REFUSE_AUTHOR_FALLBACK_FLAG } from "../../plugins/github/author-flag.ts";
 import { renderWrapper } from "../../plugins/github/wrapper.ts";

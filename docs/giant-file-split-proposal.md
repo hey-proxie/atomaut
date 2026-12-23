@@ -1,5 +1,7 @@
 # Splitting the two giant files
 
+**The 500-line limit is now firm ([`lint-burndown.md`](lint-burndown.md), HEY-336): the advice below to leave `row-claim.ts` whole, or to put it behind a re-export shim, no longer holds.**
+
 This is a proposal, not a change. It answers "how would the two giant files be split, in what order, at what risk" so the split can be approved -- or declined -- before any code moves. Both files are already recorded, not hidden: each carries a `max-lines` entry in `eslint-suppressions.json`, and `docs/lint-burndown.md` sequences `max-lines` as ticket #2. Splitting is therefore optional organizational work, not a fix the lint is waiting on.
 
 The two files, as they stand at `a640c3c38`:

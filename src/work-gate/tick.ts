@@ -4,7 +4,7 @@ import { todayIso } from "../waiting-condition.ts";
 import { subjectRef } from "../review-attribution.ts";
 import { REPEAT_TICKS, normaliseLine, type RepeatingGroup } from "../repeating-lines.ts";
 import { redSinceOf } from "../org-health/overdue-readings.ts";
-import { ghQueueTick } from "../gh-ledger.ts";
+import { ghQueueTick } from "../gh-ledger/queue-tick.ts";
 import { isBrokenRed } from "../red-pr.ts";
 import { holdersOf } from "../pr-hold-state.ts";
 import { REPO } from "../project-identity.ts";

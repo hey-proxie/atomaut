@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
-import { isAppLogin, spenderPhraseFor } from "../gh-ledger.ts";
+import { isAppLogin, spenderPhraseFor } from "../gh-ledger/top-spender.ts";
 import { attempt } from "../lib/attempt.ts";
 import { GITHUB_ROLES, homeHostConfig, roleIdentity, type HostConfig } from "../host-config.ts";
 import { APPROVED_DIRTY_MINUTES, APPROVED_DIRTY_SIGNAL, HOLDS_PER_PR, HOLDS_PER_PR_SIGNAL, SAME_WAY_RERUN_SIGNAL, type DirtyPr, type PoolReading } from "./claim-and-tick-readings.ts";

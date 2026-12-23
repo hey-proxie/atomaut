@@ -1,0 +1,210 @@
+// @ts-check
+/**
+ * THE DOCTOR'S QUESTIONS ANSWERED ON THE REAL MACHINE.
+ */
+
+import type { DoctorDeps } from "./doctor-deps.ts";
+import { defaultServiceDeps, serviceState, unitProblem, areUpdatesOff } from "../service.ts";
+import { homedir } from "node:os";
+import { spawnSync } from "node:child_process";
+import { readFileSync, statSync, existsSync, existsSync as pathExists } from "node:fs";
+import { realExec, realExecAsync, realProbe, realPlace } from "../../plugins/active.ts";
+import { hostHerdrPlace } from "../herdr-place.ts";
+import { readUpdateStatus, updateStatusPath } from "../update-safety.ts";
+import { runHerdr, readHerdrStatus, herdrStatusPath } from "../herdr-upkeep.ts";
+import { readShellCommand, realShellDeps } from "../shell-command.ts";
+import { toolDir, versionNameOf, runningToolVersion } from "../tool-versions.ts";
+import { readOrNull, TOOL_ROOT, hostFilePath, type Env } from "../paths.ts";
+import { join, delimiter } from "node:path";
+import { herdrConfigDir } from "../terminal.ts";
+import { readHerdrCopies } from "../herdr-copies.ts";
+import { readDrain, drainPath } from "../update-drain.ts";
+import { readQueue } from "../instance-queue.ts";
+import { runVersions } from "../../ticket-mode/queue/queue-pins.ts";
+import { longWaits } from "../../ticket-mode/board-view/long-waits.ts";
+import { readWaitDays } from "../doctor-wait-days.ts";
+import { readSpans } from "../doctor-spans.ts";
+import { findBuild, buildCandidates, UI_BUILD_DIR } from "../../ticket-mode/ui-build.ts";
+import { declaresUiBuild } from "../ui-asset.ts";
+import { pluginCopiesOf } from "../../ticket-mode/pool-pin.ts";
+import { pluginProblems } from "../../ticket-mode/plugins.ts";
+import { gateHelpers } from "../../plugins/reviewing-gate.ts";
+import { loadedCodeHost } from "../../plugins/code-host-slot.ts";
+import { readOrganisation, unclonedOf } from "../../ticket-mode/org-repos.ts";
+import { warmOrigins, readReviewerMemory, reviewerMemoryPath, splitHeadKey } from "../../ticket-mode/reviewer-port.ts";
+import { flakesViewOf, flakesPath } from "../../ticket-mode/flakes.ts";
+import { chromiumReport } from "../chromium.ts";
+import { defaultCatalog } from "../../plugins/registry.ts";
+import { loadEnabled } from "../../plugins/loader.ts";
+import { messagingStateOfFile, messagingChecksOfFile } from "../../plugins/messaging-state.ts";
+import { realRepairSeams } from "../doctor-repair.ts";
+import type { DeclaredProject } from "../../plugins/manifest.ts";
+import { pinnedPnpm } from "../pnpm.ts";
+import { viewOfFile, watchdogPath } from "../../ticket-mode/watchdog-record.ts";
+import type { HealthFigures } from "../../ticket-mode/health-figures.ts";
+import type { Watch } from "../../ticket-mode/reliability/watch.ts";
+import { loadWatches, reliabilityWatchesPath } from "../../ticket-mode/reliability/store.ts";
+import { request } from "node:http";
+import { mirrorTags, mirrorGit } from "../tool-install.ts";
+import { isReleaseTag } from "../../lib/release-tag.ts";
+import { sandboxGitEnv } from "../../lib/git-env.ts";
+
+const ANSWER_TIMEOUT_MS = 2000;
+
+/** The doctor's readings of this machine, each the real one: what `atomaut doctor` asks, and what onboard asks when it ends (A11-145). */
+export function defaultDoctorDeps(): DoctorDeps {
+  const services = defaultServiceDeps();
+  return {
+    env: process.env, home: homedir(),
+    nodeVersion: () => {
+      const result = spawnSync("node", ["--version"], { encoding: "utf8" });
+      return result.status === 0 ? result.stdout.trim() : null;
+    },
+    which: (name) => which(name), readFile: (path) => readFileSync(path, "utf8"), exec: realExec, execAsync: realExecAsync,
+    mode: (path) => { try { return statSync(path).mode & 0o777; } catch { return null; } },
+    ownedByUser: (path) => { try { return statSync(path).uid === process.getuid?.(); } catch { return null; } },
+    serviceState: (name) => serviceState(name, services), answers: (port) => answers(port),
+    healthy: (port) => answers(port, "/api/health", { healthy: true }),
+    unitProblem: (name) => unitProblem(name, services),
+    pnpmVersion: pinnedPnpmReading,
+    probe: realProbe, fetch: (input, init) => fetch(input, init),
+    hostPlace: realPlace,
+    platform: process.platform,
+    arch: process.arch,
+    herdrPlace: (session) => hostHerdrPlace(services, session),
+    updateStatus: () => readUpdateStatus(updateStatusPath(process.env, homedir())), updatesOff: () => areUpdatesOff(services),
+    herdrIntegrations: () => runHerdr(["integration", "status"]),
+    shellCommand: () => readShellCommand(realShellDeps(process.env, homedir(), toolDir(process.env, homedir()))),
+    herdrVersion: () => {
+      const result = runHerdr(["--version"]);
+      return result.status === 0 ? result.stdout.trim() : null;
+    },
+    herdrPlugins: () => readOrNull(join(herdrConfigDir(process.env, homedir()), "plugins.json")),
+    herdrPluginCopies: () => {
+      const configDir = herdrConfigDir(process.env, homedir());
+      return readHerdrCopies(configDir, readOrNull(join(configDir, "plugins.json")));
+    },
+    exists: existsSync,
+    herdrStatus: () => readHerdrStatus(herdrStatusPath(process.env, homedir())),
+    drain: () => readDrain(drainPath(process.env, homedir())),
+    runs: () => {
+      const queue = readQueue();
+      return queue === null ? null : runVersions(queue);
+    },
+    longWaits: () => {
+      const queue = readQueue();
+      return queue === null ? null : longWaits(queue.entries, Date.now());
+    },
+    waitDays: () => readWaitDays(),
+    spans: () => readSpans(),
+    uiBuild: () => ({ found: findBuild(buildCandidates()), declared: declaresUiBuild(TOOL_ROOT), looked: join(TOOL_ROOT, UI_BUILD_DIR), version: versionNameOf(TOOL_ROOT) }),
+    instanceVersion: () => runningToolVersion(),
+    pluginCopies: (wanted) => pluginCopiesOf(wanted, homedir()),
+    releaseTags: localReleaseTags,
+    plugins: (input) => pluginProblems(input),
+    reviewing: gateHelpers(),
+    unclonedRepositories: (clones) => {
+      const codeHost = loadedCodeHost();
+      const organisation = readOrganisation(clones, codeHost);
+      return "unreadable" in organisation ? organisation : { uncloned: unclonedOf(organisation.repositories, clones, codeHost).map(({ fullName }) => fullName) };
+    },
+    currentRepositoryName: (repository) => currentNameOf(repository),
+    declaredRepositories: async () => (await import("../../project-config.ts")).homeProjectDeclaration().code, cloneRemotes: (clones) => warmOrigins(clones),
+    declaredProject: readDeclarationNow,
+    reviewerRefusals: (stateDir) => [...readReviewerMemory(reviewerMemoryPath(stateDir)).memory.refusals].map(([key, { count, reason }]) => ({ ...splitHeadKey(key), count, reason })),
+    flakes: (stateDir) => flakesViewOf(flakesPath(stateDir), Date.now()),
+    chromium: () => chromiumReport(), ...boardHealthReaders(), reliabilityWatches: reliabilityWatchesOf,
+    agentOrgPlugins: {
+      catalog: defaultCatalog,
+      load: (providers, catalog, pluginDeps, blocks) => loadEnabled(providers, catalog, pluginDeps, undefined, blocks),
+      messaging: () => messagingStateOfFile(hostFilePath(process.env, homedir(), readOrNull)),
+      messagingChecks: () => messagingChecksOfFile(hostFilePath(process.env, homedir(), readOrNull), { env: process.env, home: homedir() }),
+    },
+    now: () => Date.now(),
+    repairs: realRepairSeams({ env: process.env, home: homedir(), platform: process.platform, arch: process.arch }),
+  };
+}
+
+/** What the live code host calls `repository` now, or `undefined` when it cannot be asked (contract 4.9 or older). */
+async function currentNameOf(repository: string): Promise<string | null | undefined> {
+  const codeHost = loadedCodeHost();
+  return codeHost.currentRepositoryName?.(repository);
+}
+
+/** The project's declaration, read now and not by `homeProjectDeclaration`, which reads it once: the diagnosis after a repair must see the board number it wrote (HEY-8). */
+async function readDeclarationNow(): Promise<DeclaredProject> {
+  const { HOME_SETTINGS, readProjectDeclaration } = await import("../../project-config.ts");
+  return readProjectDeclaration(HOME_SETTINGS);
+}
+
+function pinnedPnpmReading(): ReturnType<DoctorDeps["pnpmVersion"]> {
+  try {
+    const { command, args, via } = pinnedPnpm(["--version"]);
+    return { version: versionPrintedBy(command, args), via };
+  } catch {
+    return { version: null, via: null };
+  }
+}
+
+function versionPrintedBy(command: string, args: readonly string[]): string | null {
+  const result = spawnSync(command, args, { encoding: "utf8", timeout: 120_000, env: { ...process.env, COREPACK_ENABLE_DOWNLOAD_PROMPT: "0" } });
+  return result.status === 0 ? result.stdout.trim() : null;
+}
+
+/** What doctor reads of the board's health (A11-363): the figures the instance serves, and the watchdog's record in the state directory. */
+function boardHealthReaders(): Pick<DoctorDeps, "boardFigures" | "watchdog"> {
+  return {
+    boardFigures: boardFiguresOf,
+    watchdog: (stateDir) => viewOfFile(watchdogPath(stateDir), Date.now()),
+  };
+}
+
+/** The figures the instance on `port` serves at `/api/health`, or null when it does not answer in time or serves none. */
+async function boardFiguresOf(port: number): Promise<HealthFigures | null> {
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(ANSWER_TIMEOUT_MS) });
+    return response.ok ? ((await response.json()) as { figures?: HealthFigures | null }).figures ?? null : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The reliability watches the board keeps in `stateDir` (A11-366), or null when it keeps none or the file cannot be read: the instance's own rows say what is wrong with its state. */
+function reliabilityWatchesOf(stateDir: string): readonly Watch[] | null {
+  try {
+    const { watches } = loadWatches(reliabilityWatchesPath(stateDir));
+    return Object.keys(watches).length === 0 ? null : Object.values(watches);
+  } catch {
+    return null;
+  }
+}
+
+/** Whether 127.0.0.1:`port` answers `path`: with anything, or with a 2xx when `healthy`. */
+function answers(port: number, path = "/", { healthy = false }: { healthy?: boolean; } = {}): Promise<boolean> {
+  return new Promise((done) => {
+    const call = request({ host: "127.0.0.1", port, path, method: "GET", timeout: ANSWER_TIMEOUT_MS }, (response) => {
+      response.resume();
+      const status = response.statusCode ?? 0;
+      done(!healthy || (status >= 200 && status < 300));
+    });
+    call.on("timeout", () => call.destroy());
+    call.on("error", () => done(false));
+    call.end();
+  });
+}
+
+function which(name: string, env: Env = process.env): string | null {
+  for (const dir of (env.PATH ?? "").split(delimiter)) {
+    if (dir !== "" && existsSync(join(dir, name))) return join(dir, name);
+  }
+  return null;
+}
+
+/** The release tags this install holds, read with git and no network: the mirror's when the install is in version folders, else the checkout's. None when git cannot be run. */
+function localReleaseTags(): string[] {
+  const mirror = toolDir(process.env, homedir());
+  const tags = pathExists(join(mirror, "repo.git", "HEAD")) ? (() => { try { return mirrorTags(mirrorGit(mirror)); } catch { return null; } })() : null;
+  if (tags !== null) return tags.filter((name) => isReleaseTag(name));
+  const result = spawnSync("git", ["-C", TOOL_ROOT, "tag", "--list"], { encoding: "utf8", env: sandboxGitEnv() });
+  return result.status === 0 ? result.stdout.split("\n").filter((name) => isReleaseTag(name)) : [];
+}

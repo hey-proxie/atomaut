@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { parseLine } from "./gh-ledger.ts";
+import { parseLine } from "./gh-ledger/parse-ledger.ts";
 import { tmpDir, tmpDirForFile } from "./lib/tmp-fixture.ts";
 
 // `host-config.ts` resolves the project's checkout from `$ATOMAUT_HOST` or the working directory AT IMPORT, so the host file is named first and the

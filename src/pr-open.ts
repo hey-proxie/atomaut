@@ -78,7 +78,7 @@ import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 import { rows } from "./plugins/rows.ts";
 import { gh as ghRead } from "./board-data.ts";
 import { VERIFY_STATE, readVerifyStamp, verifyRefusalLine } from "./verify-stamp.ts";
-import { QUEUED_EXIT, attachFollowUps } from "./gh-ledger.ts";
+import { QUEUED_EXIT, attachFollowUps } from "./gh-ledger/retry-queue.ts";
 import { claimedBranchReport, lookupClaimedRowsOfTrackers, trackerReposFor, type ClaimedRow, type ClaimedRows } from "./closes-mismatch-check.ts";
 import { STANDARD_MACHINERY_SIGNALS } from "./org-health/fleet-build-readings.ts"; // a11ign#5100: the signals a `Health-signals:` line may name
 import { readTicketContext, ticketBodyReports, ticketChecks, type TicketContext } from "./ticket-mode/pr-open-ticket.ts";

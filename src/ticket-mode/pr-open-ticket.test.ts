@@ -11,7 +11,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { acceptanceFileForBranch } from "../acceptance-file.ts";
-import { QUEUED_EXIT as EXIT_QUEUED } from "../gh-ledger.ts";
+import { QUEUED_EXIT as EXIT_QUEUED } from "../gh-ledger/retry-queue.ts";
 import { REPO } from "../project-identity.ts";
 import { declaredRegionFiles } from "../region-paths.ts";
 import { parseTicketSettings } from "./settings.ts";

@@ -12,7 +12,8 @@
 // `toolWindows`, `keyCalls` and `viaShell`, is deleted. A line with no id is a unit or script outside any session, or was written before the wrapper named its session (the ledgers keep 2 MiB, so those age out); it is
 // `unkeyed: "script"` and is never joined by time: a unit's calls on whichever session happened to be waiting would be a guess, and a call must be a measurement or it is unkeyed.
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { callerScript, parseLine } from "../gh-ledger.ts";
+import { callerScript } from "../gh-ledger/top-callers.ts";
+import { parseLine } from "../gh-ledger/parse-ledger.ts";
 import { fingerprint, HEAD_BYTES, planRead } from "./ingest-state.ts";
 import type { FileState, IngestState } from "./ingest-state.ts";
 import { appendToStore } from "./store.ts";

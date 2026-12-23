@@ -18,7 +18,9 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDir, tmpDirForFile } from "./lib/tmp-fixture.ts";
-import { parseLedger, recordPoolAlarms, settle, sessionAlarms } from "./gh-ledger.ts";
+import { parseLedger } from "./gh-ledger/parse-ledger.ts";
+import { recordPoolAlarms, sessionAlarms } from "./gh-ledger/pool-alarms.ts";
+import { settle } from "./gh-ledger/settle-points.ts";
 
 const WRAPPER_TEXT = readFileSync(fileURLToPath(new URL("../plugins/github/wrapper/gh", import.meta.url)), "utf8");
 const WRAPPER = (() => {
