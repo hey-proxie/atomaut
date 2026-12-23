@@ -1,0 +1,28 @@
+# A host that has sent no numbers for 10 minutes (HEY-295). The numbers stop whether its tunnel, its Vector or the host is down.
+# It looks 7 days back, because a plain `host_load1` disappears with the host and the alert would then stay silent. A host taken away for good ends by itself after those 7 days.
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: host-silent
+    folder: Monitoring
+    interval: 1m
+    rules:
+      - uid: host-silent
+        title: A host sends no numbers
+        condition: B
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels: { rule: host-silent, unit: monitoring-tunnel, kind: host-silent }
+        annotations: { summary: "No numbers from {{ $labels.host }} for 10 minutes: its tunnel, its Vector or the host is down" }
+        data:
+          - refId: A
+            datasourceUid: victoriametrics
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              refId: A
+              instant: true
+              expr: max by (host) (time() - tlast_over_time(host_load1[7d]))
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: threshold, expression: A, conditions: [{ evaluator: { type: gt, params: [600] } }] }
