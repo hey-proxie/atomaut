@@ -304,3 +304,19 @@ test("HEY-339: a hold for a process that is gone is refused, and one after share
   assert.ok(held.ok);
   assert.deepEqual(desk.leases().map(({ id }) => id), [held.lease.id]);
 });
+
+/** Put back by `hold` an elastic lease started with `startedJobs`, then ask its share while `running`: the answer is for what runs, on the same lease. */
+function assertCorrected({ startedJobs, running }: Readonly<{ startedJobs: number; running: number }>): void {
+  const { desk } = madeUpDesk();
+  const elastic = { startedJobs, perJobBytes: GB };
+  const held = desk.hold({ pid: 1, name: "replay", jobs: startedJobs, memoryBytes: startedJobs * GB, at: 0, elastic });
+  assert.ok(held.ok);
+  const answer = desk.share({ pid: 1, name: "replay", at: 0, startedJobs, perJobBytes: GB, running });
+  assert.equal(answer.ok && answer.jobs, running);
+  assert.deepEqual(desk.leases().map(({ id, jobs }) => [id, jobs]), [[held.lease.id, running]]);
+}
+
+test("HEY-339: an elastic lease that hold put back is corrected by the next share to what its command runs, grown or shrunk", () => {
+  assertCorrected({ startedJobs: 2, running: 8 });
+  assertCorrected({ startedJobs: 8, running: 1 });
+});

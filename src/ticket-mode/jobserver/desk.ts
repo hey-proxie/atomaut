@@ -151,7 +151,7 @@ export class Desk {
 
   /** Resize the elastic lease of the process `ask` names to its share now, and give those who wait their turn. */
   share(ask: ShareAsk): ShareAnswer {
-    const found = this.#ledger.find((lease) => lease.pid === ask.pid && lease.detached !== true) ?? this.#takenBackOn(ask);
+    const found = this.#elasticHolderOf(ask);
     if (found === null) return { ok: false, reason: `no process ${ask.pid}` };
     if (!isElastic(found)) return { ok: false, reason: `the lease of process ${ask.pid} is fixed` };
     const lease = withMost(found, ask.jobs);
@@ -181,7 +181,13 @@ export class Desk {
     const asker = { pid, unit: this.#seams.unitOf(pid) };
     const has = { pid, name, ...(scope === undefined ? {} : { scope }), ...(asked === undefined ? {} : { jobs: asked }), ...(single === true ? { single } : {}) };
     const made = this.#leaseOf({ asker, ask: has }, { jobs, memoryBytes });
-    return { ...made, at, ...(baselineBytes === undefined ? {} : { baselineBytes }), ...(elastic === undefined ? {} : { elastic }) };
+    return { ...made, at, ...(baselineBytes === undefined ? {} : { baselineBytes }), ...(elastic === undefined ? {} : { elastic, recalled: true as const }) };
+  }
+
+  /** The lease of the process `ask` names, corrected or made again when the board does not know it as it is; null when that process is gone. */
+  #elasticHolderOf(ask: ShareAsk): Lease | null {
+    const held = this.#ledger.find((lease) => lease.pid === ask.pid && lease.detached !== true);
+    return held === undefined ? this.#takenBackOn(ask) : this.#corrected(held, ask);
   }
 
   /** The leases that hold far less than the host could give. */
@@ -235,15 +241,25 @@ export class Desk {
   /** A lease made again for the elastic holder that `ask` names, which a restarted board holds none for, on the ledger; null when that process is gone. */
   #takenBackOn(ask: ShareAsk): Lease | null {
     if (!this.#seams.isAlive(ask.pid)) return null;
+    const lease = this.#madeAgain(ask);
+    this.#add(lease);
+    return lease;
+  }
+
+  /** The lease `held` as `ask` says it is: one that `hold` put back knows only what it started with, so it is made again from what its holder runs now. */
+  #corrected(held: Lease, ask: ShareAsk): Lease {
+    return held.recalled === true ? { ...this.#madeAgain(ask), id: held.id, baselineBytes: held.baselineBytes } : held;
+  }
+
+  /** The elastic lease that `ask` names, made from what its holder says. */
+  #madeAgain(ask: ShareAsk): Lease {
     const { pid, name, scope, most, startedJobs, perJobBytes, running } = ask;
     const unread = "unavailable" in this.#seams.look().sample;
     const jobs = Math.max(1, running, unread ? startedJobs : 0);
     const asker = { pid, unit: this.#seams.unitOf(pid) };
     const again = { pid, name, ...(scope === undefined ? {} : { scope }), ...(most === undefined ? {} : { jobs: most }) };
     const made = this.#leaseOf({ asker, ask: again }, { jobs, memoryBytes: Math.round(jobs * perJobBytes) });
-    const lease = { ...made, at: ask.at, elastic: { startedJobs, perJobBytes, ...(most === undefined ? {} : { most }) } };
-    this.#add(lease);
-    return lease;
+    return { ...made, at: ask.at, elastic: { startedJobs, perJobBytes, ...(most === undefined ? {} : { most }) } };
   }
 
   /** Put `lease` on the ledger. */
