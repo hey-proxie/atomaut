@@ -48,19 +48,30 @@ test("#967 THE DEFINITION LINE: a signature is top-level text, so blanking bodie
   }
 });
 
+function assertImportedReaderIsCharged(dir: string): void {
+  const hits = deriveClosureRequirements(join(dir, "entry.test.ts"));
+  assert.equal(hits.length, 1, `expected the imported reader to be charged: ${JSON.stringify(hits)}`);
+  assert.equal(hits[0].requirement, "corpus");
+}
+
 test("#967: importing the READER ITSELF is charged -- calling it is what needs the corpus", () => {
   const dir = tempFixture({
     "defines.mjs": `export function ${CORPUS_FN}() { return 1; }\n`,
     "entry.test.ts": `import { ${CORPUS_FN} } from "./defines.mjs";\nvoid ${CORPUS_FN};\n`,
   });
   try {
-    const hits = deriveClosureRequirements(join(dir, "entry.test.ts"));
-    assert.equal(hits.length, 1, `expected the imported reader to be charged: ${JSON.stringify(hits)}`);
-    assert.equal(hits[0].requirement, "corpus");
+    assertImportedReaderIsCharged(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function assertTopLevelCallIsCharged(dir: string): void {
+  const hits = deriveClosureRequirements(join(dir, "entry.test.ts"));
+  assert.equal(hits.length, 1, `expected the top-level call to be charged: ${JSON.stringify(hits)}`);
+  assert.equal(hits[0].requirement, "corpus");
+  assert.ok(hits[0].file.endsWith("eager.mjs"));
+}
 
 test("#967 BOTH DIRECTIONS: a module whose TOP LEVEL calls it is still charged", () => {
   const dir = tempFixture({
@@ -68,23 +79,24 @@ test("#967 BOTH DIRECTIONS: a module whose TOP LEVEL calls it is still charged",
     "entry.test.ts": 'import { ROOT } from "./eager.mjs";\nvoid ROOT;\n',
   });
   try {
-    const hits = deriveClosureRequirements(join(dir, "entry.test.ts"));
-    assert.equal(hits.length, 1, `expected the top-level call to be charged: ${JSON.stringify(hits)}`);
-    assert.equal(hits[0].requirement, "corpus");
-    assert.ok(hits[0].file.endsWith("eager.mjs"));
+    assertTopLevelCallIsCharged(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
+function assertOwnTextCorpusReadIsCharged(file: string): void {
+  const hits = deriveClosureRequirements(file);
+  const corpus = hits.find((hit) => hit.requirement === "corpus");
+  assert.ok(corpus, `${file} is no longer charged for the corpus, and it genuinely reads it`);
+  assert.ok(corpus!.file.endsWith(file.split("/").pop()!),
+    "and it must be charged at its OWN text, not through an import");
+}
+
 test("#967 BOTH DIRECTIONS: a test that reads the corpus in its OWN text is still refused", () => {
   for (const file of ["packages/lab/src/dataset-paths.test.ts",
     "packages/lab/src/packaging/lab-fetch-paths.test.ts"]) {
-    const hits = deriveClosureRequirements(file);
-    const corpus = hits.find((hit) => hit.requirement === "corpus");
-    assert.ok(corpus, `${file} is no longer charged for the corpus, and it genuinely reads it`);
-    assert.ok(corpus!.file.endsWith(file.split("/").pop()!),
-      "and it must be charged at its OWN text, not through an import");
+    assertOwnTextCorpusReadIsCharged(file);
   }
 });
 
@@ -102,52 +114,68 @@ test("#967: a template literal full of braces does not confuse the scan -- why t
   }
 });
 
+function assertStringMentionReadsNothing(dir: string): void {
+  const mention = spell("runsRo", "ot()");
+  const entry = join(dir, "reason-string.test.mjs");
+  writeFileSync(entry, [
+    `const reason = "resolves under ${mention} -- not a gate";`,
+    "const note = `" + mention + " is a sentence`;",
+    "export { reason, note };",
+  ].join("\n"));
+  assert.deepEqual(deriveClosureRequirements(entry), [],
+    "a sentence that names the call inside a string reads nothing, so it derives no requirement");
+}
+
 test("#1327: a file whose ONLY `runsRoot(` is inside a quoted string or a template with no substitution is NOT charged `corpus`", () => {
   const dir = mkdtempSync(join(tmpdir(), "acceptance-strings-"));
   try {
-    const mention = spell("runsRo", "ot()");
-    const entry = join(dir, "reason-string.test.mjs");
-    writeFileSync(entry, [
-      `const reason = "resolves under ${mention} -- not a gate";`,
-      "const note = `" + mention + " is a sentence`;",
-      "export { reason, note };",
-    ].join("\n"));
-    assert.deepEqual(deriveClosureRequirements(entry), [],
-      "a sentence that names the call inside a string reads nothing, so it derives no requirement");
+    assertStringMentionReadsNothing(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function assertRealCallIsCharged(dir: string): void {
+  const entry = join(dir, "real-call.test.mjs");
+  writeFileSync(entry, `const root = ${spell("runsRo", "ot()")};\nexport { root };\n`);
+  assert.deepEqual(deriveClosureRequirements(entry).map((h) => h.requirement), ["corpus"]);
+}
 
 test("#1327 CONTROL: a real `runsRoot()` call is still charged `corpus` -- the same text as code, not as a string", () => {
   const dir = mkdtempSync(join(tmpdir(), "acceptance-strings-"));
   try {
-    const entry = join(dir, "real-call.test.mjs");
-    writeFileSync(entry, `const root = ${spell("runsRo", "ot()")};\nexport { root };\n`);
-    assert.deepEqual(deriveClosureRequirements(entry).map((h) => h.requirement), ["corpus"]);
+    assertRealCallIsCharged(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function assertEnvOverrideIsCharged(dir: string): void {
+  const entry = join(dir, "env-override.test.mjs");
+  writeFileSync(entry, `const override = process.env["${spell("A11Y_RUNS_", "ROOT")}"];\nexport { override };\n`);
+  assert.deepEqual(deriveClosureRequirements(entry).map((h) => h.requirement), ["corpus"],
+    "an env-var read is a real read spelled as a string; blanking string content must not let it through");
+}
 
 test("#1327 CONTROL: the env-var spelling of the corpus override is still charged, even written as a string literal", () => {
   const dir = mkdtempSync(join(tmpdir(), "acceptance-strings-"));
   try {
-    const entry = join(dir, "env-override.test.mjs");
-    writeFileSync(entry, `const override = process.env["${spell("A11Y_RUNS_", "ROOT")}"];\nexport { override };\n`);
-    assert.deepEqual(deriveClosureRequirements(entry).map((h) => h.requirement), ["corpus"],
-      "an env-var read is a real read spelled as a string; blanking string content must not let it through");
+    assertEnvOverrideIsCharged(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
+function assertTemplateSubstitutionIsCharged(dir: string): void {
+  const entry = join(dir, "template-substitution.test.mjs");
+  writeFileSync(entry, "export const where = `the root is ${" + spell("runsRo", "ot()") + "} and runsRoot() is prose`;\n");
+  assert.deepEqual(deriveClosureRequirements(entry).map((h) => h.requirement), ["corpus"]);
+}
+
 test("#1327: a `${ runsRoot() }` substitution inside a template literal is code and stays charged, while the prose around it is not", () => {
   const dir = mkdtempSync(join(tmpdir(), "acceptance-strings-"));
   try {
-    const entry = join(dir, "template-substitution.test.mjs");
-    writeFileSync(entry, "export const where = `the root is ${" + spell("runsRo", "ot()") + "} and runsRoot() is prose`;\n");
-    assert.deepEqual(deriveClosureRequirements(entry).map((h) => h.requirement), ["corpus"]);
+    assertTemplateSubstitutionIsCharged(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -156,38 +184,46 @@ test("#1327: a `${ runsRoot() }` substitution inside a template literal is code 
 /** A run with no parser, where the scan falls back to the whole text and so charges the sentences #1327 exempts. */
 const NO_PARSER = { typescript: null, rejected: "`typescript` with the JS compiler API is a peer dependency of atomaut and none was usable: add it with `pnpm add -D typescript` (5 or 6). Rejected: the project (`/scratch`): Cannot find module 'typescript'" };
 
+function assertNoParserFallbackIsNoted(dir: string): void {
+  const entry = join(dir, "reason-string.test.mjs");
+  writeFileSync(entry, `const reason = "resolves under ${spell("runsRo", "ot()")} -- not a gate";\nexport { reason };\n`);
+  const hits = deriveClosureRequirements(entry, createClosureMemo({ parser: NO_PARSER }));
+  assert.deepEqual(hits.map((h) => h.requirement), ["corpus"], "the fallback over-charges: that is the documented safe direction");
+  assert.equal(hits[0].noParser, NO_PARSER.rejected);
+  const message = closureRequirementMessage(hits[0]);
+  assert.match(message, /FALLBACK full-text scan/);
+  assert.match(message, /may not be a finding about this file/);
+  assert.ok(message.includes(NO_PARSER.rejected), message);
+  assert.deepEqual(deriveClosureRequirements(entry), [], "CONTROL: the same file with a parser is not charged (#1327)");
+}
+
 test("#1340: a `runsRoot()` sentence in a string, scanned with no parser, is charged `corpus` AND the message names the fallback and why", () => {
   const dir = mkdtempSync(join(tmpdir(), "acceptance-noparser-"));
   try {
-    const entry = join(dir, "reason-string.test.mjs");
-    writeFileSync(entry, `const reason = "resolves under ${spell("runsRo", "ot()")} -- not a gate";\nexport { reason };\n`);
-    const hits = deriveClosureRequirements(entry, createClosureMemo({ parser: NO_PARSER }));
-    assert.deepEqual(hits.map((h) => h.requirement), ["corpus"], "the fallback over-charges: that is the documented safe direction");
-    assert.equal(hits[0].noParser, NO_PARSER.rejected);
-    const message = closureRequirementMessage(hits[0]);
-    assert.match(message, /FALLBACK full-text scan/);
-    assert.match(message, /may not be a finding about this file/);
-    assert.ok(message.includes(NO_PARSER.rejected), message);
-    assert.deepEqual(deriveClosureRequirements(entry), [], "CONTROL: the same file with a parser is not charged (#1327)");
+    assertNoParserFallbackIsNoted(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
+function assertParserHitHasNoNote(dir: string): void {
+  const entry = join(dir, "real-call.test.mjs");
+  writeFileSync(entry, `const root = ${spell("runsRo", "ot()")};\nexport { root };\n`);
+  const [hit] = deriveClosureRequirements(entry);
+  assert.equal(hit.requirement, "corpus");
+  assert.equal(hit.noParser, undefined);
+  assert.doesNotMatch(closureRequirementMessage(hit), /FALLBACK/);
+  const tokenEntry = join(dir, "spawns-gh.test.mjs");
+  writeFileSync(tokenEntry, `import { execFileSync } from "node:child_process";\n${spell('execFileSyn', 'c("gh"')}, ["api", "user"]);\n`);
+  const tokenHits = deriveClosureRequirements(tokenEntry, createClosureMemo({ parser: NO_PARSER }));
+  assert.deepEqual(tokenHits.map((h) => h.requirement), ["token"]);
+  assert.equal(tokenHits[0].noParser, undefined, "token reads the text whole with or without a parser, so the note would be false there");
+}
+
 test("#1340 CONTROL: a hit found WITH a parser carries no fallback note, and neither does a `token` hit found without one", () => {
   const dir = mkdtempSync(join(tmpdir(), "acceptance-noparser-"));
   try {
-    const entry = join(dir, "real-call.test.mjs");
-    writeFileSync(entry, `const root = ${spell("runsRo", "ot()")};\nexport { root };\n`);
-    const [hit] = deriveClosureRequirements(entry);
-    assert.equal(hit.requirement, "corpus");
-    assert.equal(hit.noParser, undefined);
-    assert.doesNotMatch(closureRequirementMessage(hit), /FALLBACK/);
-    const tokenEntry = join(dir, "spawns-gh.test.mjs");
-    writeFileSync(tokenEntry, `import { execFileSync } from "node:child_process";\n${spell('execFileSync("g', 'h"')}, ["api", "user"]);\n`);
-    const tokenHits = deriveClosureRequirements(tokenEntry, createClosureMemo({ parser: NO_PARSER }));
-    assert.deepEqual(tokenHits.map((h) => h.requirement), ["token"]);
-    assert.equal(tokenHits[0].noParser, undefined, "token reads the text whole with or without a parser, so the note would be false there");
+    assertParserHitHasNoNote(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

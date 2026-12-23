@@ -18,6 +18,14 @@ const TOOL_SRC = resolve(THIS_FILE, "..", "..");
 const fixtureProject = startFixtureProject();
 after(fixtureProject.restore);
 
+function assertDeclaredSpawnIsWrong(verb: string, quote: string, gh: string): void {
+  const hits = deriveDeclaredEntry(gh, [`${verb}(${quote}${gh}${quote}, ["issue", "list"]);`]);
+  assert.equal(hits.length, 1, `${verb}(${quote}${gh}${quote}, ...) must refuse; got ${JSON.stringify(hits)}`);
+  assert.equal(hits[0].requirement, "token");
+  assert.equal(hits[0].wrongDeclaration, true, `${verb} spawning the declared command is a wrong declaration`);
+  assert.match(closureRequirementMessage(hits[0]), /declares `\/\/ no-token:` a function its own code DOES call or spawn/);
+}
+
 /**
  * An entry declaring `// no-token: <name>` whose own code is the given lines, derived in a scratch directory.
  * @param name the command the declaration names
@@ -26,12 +34,17 @@ after(fixtureProject.restore);
 function deriveDeclaredEntry(name: string, lines: string[]) {
   const dir = mkdtempSync(join(tmpdir(), "acceptance-token-"));
   try {
-    const entry = join(dir, "consumer.test.mjs");
-    writeFileSync(entry, [`// no-token: ${name}`, "import { execFileSync, execSync, execFile, spawnSync, spawn } from \"node:child_process\";", ...lines].join("\n"));
+    const entry = writeDeclaredEntry(dir, name, lines);
     return deriveClosureRequirements(entry);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function writeDeclaredEntry(dir: string, name: string, lines: string[]): string {
+  const entry = join(dir, "consumer.test.mjs");
+  writeFileSync(entry, [`// no-token: ${name}`, "import { execFileSync, execSync, execFile, spawnSync, spawn } from \"node:child_process\";", ...lines].join("\n"));
+  return entry;
 }
 
 test("#1140: `// no-token: gh` on an entry that SPAWNS gh by string is WRONG, in every spawn spelling this repo "
@@ -42,11 +55,7 @@ test("#1140: `// no-token: gh` on an entry that SPAWNS gh by string is WRONG, in
   let examined = 0;
   for (const verb of spellings) {
     for (const quote of quotes) {
-      const hits = deriveDeclaredEntry(gh, [`${verb}(${quote}${gh}${quote}, ["issue", "list"]);`]);
-      assert.equal(hits.length, 1, `${verb}(${quote}${gh}${quote}, ...) must refuse; got ${JSON.stringify(hits)}`);
-      assert.equal(hits[0].requirement, "token");
-      assert.equal(hits[0].wrongDeclaration, true, `${verb} spawning the declared command is a wrong declaration`);
-      assert.match(closureRequirementMessage(hits[0]), /declares `\/\/ no-token:` a function its own code DOES call or spawn/);
+      assertDeclaredSpawnIsWrong(verb, quote, gh);
       examined++;
     }
   }
@@ -67,25 +76,33 @@ test("#1140 CONTROL: `// no-token: gh` still HOLDS where gh is only MENTIONED --
   }
 });
 
+function assertExecFileOfGhIsCharged(dir: string, gh: string): void {
+  const entry = join(dir, "consumer.test.mjs");
+  writeFileSync(entry, ["import { execFile } from \"node:child_process\";", `execFile("${gh}", ["issue", "list"], () => {});`].join("\n"));
+  const hits = deriveClosureRequirements(entry);
+  assert.deepEqual(hits.map((h) => h.requirement), ["token"], `execFile("${gh}", ...) must be charged; got ${JSON.stringify(hits)}`);
+}
+
 test("#1449 ACCEPTANCE: an undeclared entry that spawns gh through `execFile` is charged token", () => {
   const gh = spell("g", "h");
   const dir = mkdtempSync(join(tmpdir(), "acceptance-token-"));
   try {
-    const entry = join(dir, "consumer.test.mjs");
-    writeFileSync(entry, ["import { execFile } from \"node:child_process\";", `execFile("${gh}", ["issue", "list"], () => {});`].join("\n"));
-    const hits = deriveClosureRequirements(entry);
-    assert.deepEqual(hits.map((h) => h.requirement), ["token"], `execFile("${gh}", ...) must be charged; got ${JSON.stringify(hits)}`);
+    assertExecFileOfGhIsCharged(dir, gh);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
+function assertExecFileOfOtherCommandIsUncharged(dir: string): void {
+  const entry = join(dir, "consumer.test.mjs");
+  writeFileSync(entry, ["import { execFile } from \"node:child_process\";", `execFile("${spell("gi", "t")}", ["status"], () => {});`].join("\n"));
+  assert.deepEqual(deriveClosureRequirements(entry), [], "only a gh spawn is a token requirement");
+}
+
 test("#1449 CONTROL: `execFile` of a DIFFERENT command is not charged", () => {
   const dir = mkdtempSync(join(tmpdir(), "acceptance-token-"));
   try {
-    const entry = join(dir, "consumer.test.mjs");
-    writeFileSync(entry, ["import { execFile } from \"node:child_process\";", `execFile("${spell("gi", "t")}", ["status"], () => {});`].join("\n"));
-    assert.deepEqual(deriveClosureRequirements(entry), [], "only a gh spawn is a token requirement");
+    assertExecFileOfOtherCommandIsUncharged(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -102,16 +119,21 @@ const PADDING_LINES = 7;
 function withBoardDocumentTree<T>(boardDocument: string, body: (entry: string) => T): T {
   const dir = mkdtempSync(join(tmpdir(), "acceptance-1458-"));
   try {
-    mkdirSync(join(dir, "scripts"), { recursive: true });
-    mkdirSync(join(dir, "packages/agent-org/src"), { recursive: true });
-    mkdirSync(join(dir, "packages/lab/src/packaging"), { recursive: true });
-    writeFileSync(join(dir, BOARD_DOCUMENT), boardDocument);
-    const entry = join(dir, BOARD_STYLE_FIXTURE);
-    writeFileSync(entry, readFileSync(BOARD_STYLE_FIXTURE, "utf8"));
+    const entry = seedBoardDocumentTree(dir, boardDocument);
     return body(entry);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function seedBoardDocumentTree(dir: string, boardDocument: string): string {
+  mkdirSync(join(dir, "scripts"), { recursive: true });
+  mkdirSync(join(dir, "packages/agent-org/src"), { recursive: true });
+  mkdirSync(join(dir, "packages/lab/src/packaging"), { recursive: true });
+  writeFileSync(join(dir, BOARD_DOCUMENT), boardDocument);
+  const entry = join(dir, BOARD_STYLE_FIXTURE);
+  writeFileSync(entry, readFileSync(BOARD_STYLE_FIXTURE, "utf8"));
+  return entry;
 }
 
 test("#1458 CONTROL: lines inserted above publishToDraftRelease move the shape lookup, the derived hit and the "
@@ -150,24 +172,6 @@ test("#1458 CONTROL: the shape lookup finds nothing when the function's spawns a
     "the deriver would report the earlier spawn, which is not publishToDraftRelease's");
 });
 
-/**
- * An entry in a scratch directory whose first lines are `headers`, importing the mixed module's SAFE export.
- * @param headers the entry's first lines, before the import
- * @param extraCode further lines of the entry, after the call to the safe export
- */
-function deriveWithHeaders(headers: string[], extraCode: string[] = []) {
-  const dir = mkdtempSync(join(tmpdir(), "acceptance-1465-"));
-  try {
-    writeSyntheticMixedModule(dir, "checkRelease");
-    const entry = join(dir, "consumer.test.mjs");
-    writeFileSync(entry, [...headers, "import { safeRender } from \"./mixed-module.mjs\";", "safeRender(1);", ...extraCode].join("\n"));
-    const hits = deriveClosureRequirements(entry);
-    return { hits, messages: hits.map(closureRequirementMessage) };
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
 test("#1465 ACCEPTANCE: a declaration with its reason after ` -- ` on the same line is READ, and exempts", () => {
   const { hits, messages } = deriveWithHeaders(["// no-token: checkRelease -- every input here is injected"]);
   assert.deepEqual(hits, [], `a reason beside the name is the habit ceo wants; got ${messages.join("; ")}`);
@@ -179,6 +183,36 @@ test("#1465 CONTROL: the bare header still exempts, and an entry with NO header 
     "without a declaration the mixed module's spawn charges the entry -- so the two exemptions above are earned");
 });
 
+function assertMalformedDeclarationRefused(malformed: string): void {
+  const { hits, messages } = deriveWithHeaders(["// an ordinary first line", malformed]);
+  assert.equal(hits.length, 1, `${JSON.stringify(malformed)} must be refused, not ignored; got ${JSON.stringify(hits)}`);
+  assert.equal(hits[0].requirement, "token");
+  assert.equal(hits[0].line, 2, "the refusal names the line the unreadable declaration is on");
+  assert.match(messages[0], /consumer\.test\.mjs:2 .*not a `\/\/ no-token:` declaration/,
+    `the message names the file and line and says why; got ${messages[0]}`);
+}
+
+function deriveWithHeaders(headers: string[], extraCode: string[] = []) {
+  const dir = mkdtempSync(join(tmpdir(), "acceptance-1465-"));
+  try {
+    return hitsAndMessages(writeHeaderEntry(dir, headers, extraCode));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function writeHeaderEntry(dir: string, headers: string[], extraCode: string[]): string {
+  writeSyntheticMixedModule(dir, "checkRelease");
+  const entry = join(dir, "consumer.test.mjs");
+  writeFileSync(entry, [...headers, "import { safeRender } from \"./mixed-module.mjs\";", "safeRender(1);", ...extraCode].join("\n"));
+  return entry;
+}
+
+function hitsAndMessages(entry: string) {
+  const hits = deriveClosureRequirements(entry);
+  return { hits, messages: hits.map(closureRequirementMessage) };
+}
+
 test("#1465: a `// no-token:` line the declaration grammar cannot read is REFUSED, naming the file and line", () => {
   for (const malformed of [
     "// no-token: checkRelease because the inputs are injected",
@@ -186,12 +220,7 @@ test("#1465: a `// no-token:` line the declaration grammar cannot read is REFUSE
     "// No-Token: checkRelease",
     "  // no-token: checkRelease",
   ]) {
-    const { hits, messages } = deriveWithHeaders(["// an ordinary first line", malformed]);
-    assert.equal(hits.length, 1, `${JSON.stringify(malformed)} must be refused, not ignored; got ${JSON.stringify(hits)}`);
-    assert.equal(hits[0].requirement, "token");
-    assert.equal(hits[0].line, 2, "the refusal names the line the unreadable declaration is on");
-    assert.match(messages[0], /consumer\.test\.mjs:2 .*not a `\/\/ no-token:` declaration/,
-      `the message names the file and line and says why; got ${messages[0]}`);
+    assertMalformedDeclarationRefused(malformed);
   }
   const belowReadable = deriveWithHeaders(["// no-token: gitLike", "// no-token: checkRelease because the inputs are injected"]);
   assert.equal(belowReadable.hits.length, 1, `refused even below a declaration that holds; got ${JSON.stringify(belowReadable.hits)}`);
@@ -287,6 +316,12 @@ test("#1636 ACCEPTANCE: a test importing only a pure function is NOT charged, th
   }
 });
 
+function assertUsesReaderIsCharged(dir: string): void {
+  const hits = corpusHits(join(dir, "entry.test.ts"));
+  assert.equal(hits.length, 1, `expected the reached reader to be charged: ${JSON.stringify(hits)}`);
+  assert.ok(hits[0].file.endsWith("reader.mjs"));
+}
+
 test("#1636 CONTROL: importing a function whose body calls the reader IS charged, through one more import", () => {
   const dir = tempFixture({
     "reader.mjs": reader(),
@@ -294,9 +329,7 @@ test("#1636 CONTROL: importing a function whose body calls the reader IS charged
     "entry.test.ts": 'import { usesReader } from "./calibrate.mjs";\nvoid usesReader;\n',
   });
   try {
-    const hits = corpusHits(join(dir, "entry.test.ts"));
-    assert.equal(hits.length, 1, `expected the reached reader to be charged: ${JSON.stringify(hits)}`);
-    assert.ok(hits[0].file.endsWith("reader.mjs"));
+    assertUsesReaderIsCharged(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -331,16 +364,20 @@ test("#1636 CONTROL: a module whose TOP LEVEL reaches the reader -- through a lo
   }
 });
 
+function importOrderFixture(order: string[]): string {
+  const imports = { a: 'import { pure } from "./a.mjs";\n', b: 'import { usesReader } from "./b.mjs";\n' };
+  return tempFixture({
+    "reader.mjs": reader(),
+    "a.mjs": calibrate(),
+    "b.mjs": 'import { readCorpus } from "./reader.mjs";\nexport function usesReader() { return readCorpus(); }\n',
+    "entry.test.ts": order.map((key) => imports[key as "a" | "b"]).join("") + "void pure;\nvoid usesReader;\n",
+  });
+}
+
 test("#1636: a module reached by two imports keeps the UNION of what each reaches -- the order they are met in "
   + "cannot hide a read", () => {
   for (const order of [["a", "b"], ["b", "a"]]) {
-    const imports = { a: 'import { pure } from "./a.mjs";\n', b: 'import { usesReader } from "./b.mjs";\n' };
-    const dir = tempFixture({
-      "reader.mjs": reader(),
-      "a.mjs": calibrate(),
-      "b.mjs": 'import { readCorpus } from "./reader.mjs";\nexport function usesReader() { return readCorpus(); }\n',
-      "entry.test.ts": order.map((key) => imports[key as "a" | "b"]).join("") + "void pure;\nvoid usesReader;\n",
-    });
+    const dir = importOrderFixture(order);
     try {
       assert.equal(corpusHits(join(dir, "entry.test.ts")).length, 1, `imports met in order ${order.join(", ")}`);
     } finally {

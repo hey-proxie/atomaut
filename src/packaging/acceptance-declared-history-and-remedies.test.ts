@@ -55,22 +55,30 @@ test("#1035: `History: full` as the ONLY thing in the section is MISSING, not a 
   assert.equal(extractAcceptanceSection("## Acceptance\n\nHistory: full\n").kind, "missing");
 });
 
+function assertBoldedDeclarationIsHonoured(decl: string): void {
+  const body = `## Acceptance\n\n${decl}\n\n\`\`\`bash\n${HISTORY_CMD}\n\`\`\`\n`;
+  assert.equal(hasFullHistoryDeclaration(body), true, `${decl} must be honoured`);
+  assert.deepEqual((extractAcceptanceSection(body) as { commands: string[] }).commands, [HISTORY_CMD],
+    `${decl} must not become the command`);
+}
+
 test("#1036: a BOLDED declaration is honoured and does not eat the command -- `commandLinesAfter`'s own "
   + "stop rule six lines below already tolerates the wrapper", () => {
   for (const decl of ["**History: full**", "__History: full__"]) {
-    const body = `## Acceptance\n\n${decl}\n\n\`\`\`bash\n${HISTORY_CMD}\n\`\`\`\n`;
-    assert.equal(hasFullHistoryDeclaration(body), true, `${decl} must be honoured`);
-    assert.deepEqual((extractAcceptanceSection(body) as { commands: string[] }).commands, [HISTORY_CMD],
-      `${decl} must not become the command`);
+    assertBoldedDeclarationIsHonoured(decl);
   }
 });
 
+function assertNearMissIsNotHonoured(decl: string): void {
+  const body = `## Acceptance\n\n${decl}\n\n\`\`\`bash\n${HISTORY_CMD}\n\`\`\`\n`;
+  assert.equal(hasFullHistoryDeclaration(body), false, `${decl} is not the declaration`);
+  assert.deepEqual((extractAcceptanceSection(body) as { commands: string[] }).commands, [HISTORY_CMD],
+    `${decl} must not become the command either`);
+}
+
 test("#1036: a NEAR-MISS is skipped but NOT honoured -- one refusal, and it names the real problem", () => {
   for (const decl of ["History: full.", "History: shallow", "**History: full** — and why"]) {
-    const body = `## Acceptance\n\n${decl}\n\n\`\`\`bash\n${HISTORY_CMD}\n\`\`\`\n`;
-    assert.equal(hasFullHistoryDeclaration(body), false, `${decl} is not the declaration`);
-    assert.deepEqual((extractAcceptanceSection(body) as { commands: string[] }).commands, [HISTORY_CMD],
-      `${decl} must not become the command either`);
+    assertNearMissIsNotHonoured(decl);
   }
 });
 

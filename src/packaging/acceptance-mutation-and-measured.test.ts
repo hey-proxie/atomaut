@@ -31,13 +31,17 @@ test("#2305: testFilesAmong finds every test-file shape this repo writes, and no
   assert.deepEqual(testFilesAmong(["a/test-support/helper.ts", "a/contest.ts", "a/latest.mjs"]), []);
 });
 
+function assertEmptyMutationPrintedNotFailing(body: string): void {
+  const report = mutationRecordReport({ body, diff: TEST_DIFF });
+  assert.equal(report.ok, true, `${JSON.stringify(body)} is paperwork, and paperwork no longer fails a pull request`);
+  assert.match(report.line, /^MUTATION: MISSING \(printed, not failing\)/);
+  assert.match(report.line, /x\.test\.ts/, "still names the test file that owes the record");
+}
+
 test("a11ign/a11ign#3282: a diff with a test and an empty `Mutation:` is MISSING, PRINTED, and does NOT fail", () => {
   for (const body of ["Closes #1\n\nMutation:\n\n## What changes", "Closes #1", "Mutation: none",
     "Mutation: <!-- what you broke -->"]) {
-    const report = mutationRecordReport({ body, diff: TEST_DIFF });
-    assert.equal(report.ok, true, `${JSON.stringify(body)} is paperwork, and paperwork no longer fails a pull request`);
-    assert.match(report.line, /^MUTATION: MISSING \(printed, not failing\)/);
-    assert.match(report.line, /x\.test\.ts/, "still names the test file that owes the record");
+    assertEmptyMutationPrintedNotFailing(body);
   }
 });
 
@@ -156,11 +160,15 @@ test("#2308: THE ROW'S OWN FAILING TEST -- a `## Measured` fence with a command 
   assert.deepEqual(pasted, { ok: true, line: "MEASURED: RECORDED" });
 });
 
+function assertAbsentMeasuredSectionPasses(body: string | null | undefined): void {
+  const report = measuredSectionReport(body);
+  assert.equal(report.ok, true, `${JSON.stringify(body)} must pass`);
+  assert.match(report.line, /^MEASURED: NOT DECLARED/);
+}
+
 test("#2308: the absence of the section is not a refusal -- it is the reviewer's cue that nothing is claimed", () => {
   for (const body of ["Closes #1\n\n25 merged pull requests", "", null, undefined]) {
-    const report = measuredSectionReport(body);
-    assert.equal(report.ok, true, `${JSON.stringify(body)} must pass`);
-    assert.match(report.line, /^MEASURED: NOT DECLARED/);
+    assertAbsentMeasuredSectionPasses(body);
   }
 });
 

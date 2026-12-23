@@ -23,17 +23,42 @@ function refusedFixture(): { path: string; cleanup: () => void } {
   return { path, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
-test("EXECUTED NOTHING FAILS: every command refused and none run is the absence of an answer, not a pass", () => {
+function assertExecutedNothingFails(path: string): void {
   const caps = { history: false, token: false, fleet: false, corpus: false };
-  const fixture = refusedFixture();
-  try {
-  const report = acceptanceReport(`Acceptance: npx tsx --test ${fixture.path}`, () => 0, { capabilities: caps });
+  const report = acceptanceReport(`Acceptance: npx tsx --test ${path}`, () => 0, { capabilities: caps });
   assert.equal(report.ok, false);
   assert.ok(report.lines.some((line) => line.startsWith("ACCEPTANCE: EXECUTED NOTHING")),
     "the verdict must be its own line, not a modifier on the refusal -- a reader scanning for a failure "
     + "reads line starts");
   assert.match(report.lines.join("\n"), /no token, no fleet and no corpus/,
     "and it must say what this job cannot do, or the author reads it as the tool being broken");
+}
+
+function assertRefusedLinePassesBesideRanLine(path: string): void {
+  const caps = { history: false, token: false, fleet: false, corpus: false };
+  const mixed = acceptanceReport(
+    `Acceptance:\nnpx tsx --test ${path}\n`
+    + 'node -e "process.exit(0)"\n', () => 0, { capabilities: caps });
+  assert.ok(mixed.lines.some((line) => /REFUSED/.test(line)), "the positive control: one line really was refused");
+  assert.equal(mixed.ok, true, "one command ran, so the section examined something");
+  assert.ok(!mixed.lines.some((line) => line.startsWith("ACCEPTANCE: EXECUTED NOTHING")));
+}
+
+function assertRefutationRefusalDoesNotFail(path: string): void {
+  const caps = { history: false, token: false, fleet: false, corpus: false };
+  const report = acceptanceReport(
+    'Acceptance:\nnode -e "process.exit(0)"\n'
+    + `Refutation:\nnpx tsx --test ${path}\n`, () => 0,
+    { capabilities: caps });
+  assert.ok(report.lines.some((line) => /REFUSED/.test(line)), "the positive control: the Refutation line really was refused");
+  assert.equal(report.ok, true);
+  assert.ok(!report.lines.some((line) => /EXECUTED NOTHING/.test(line)));
+}
+
+test("EXECUTED NOTHING FAILS: every command refused and none run is the absence of an answer, not a pass", () => {
+  const fixture = refusedFixture();
+  try {
+    assertExecutedNothingFails(fixture.path);
   } finally {
     fixture.cleanup();
   }
@@ -41,15 +66,9 @@ test("EXECUTED NOTHING FAILS: every command refused and none run is the absence 
 
 test("A REFUSED LINE PASSES ONLY BESIDE A RAN LINE -- refusing one named file while another actually "
   + "runs is a partial answer; refusing every one is no answer at all", () => {
-  const caps = { history: false, token: false, fleet: false, corpus: false };
   const fixture = refusedFixture();
   try {
-    const mixed = acceptanceReport(
-      `Acceptance:\nnpx tsx --test ${fixture.path}\n`
-      + 'node -e "process.exit(0)"\n', () => 0, { capabilities: caps });
-    assert.ok(mixed.lines.some((line) => /REFUSED/.test(line)), "the positive control: one line really was refused");
-    assert.equal(mixed.ok, true, "one command ran, so the section examined something");
-    assert.ok(!mixed.lines.some((line) => line.startsWith("ACCEPTANCE: EXECUTED NOTHING")));
+    assertRefusedLinePassesBesideRanLine(fixture.path);
   } finally {
     fixture.cleanup();
   }
@@ -69,16 +88,9 @@ test("CONTROL: a section with commands that all RUN is untouched, and an empty s
 
 test("THE BOUNDARY: a REFUTATION section that executed nothing does NOT fail -- the tree tells authors "
   + "to declare a command it refuses by design there, and refusing their body for obeying it is worse", () => {
-  const caps = { history: false, token: false, fleet: false, corpus: false };
   const fixture = refusedFixture();
   try {
-    const report = acceptanceReport(
-      'Acceptance:\nnode -e "process.exit(0)"\n'
-      + `Refutation:\nnpx tsx --test ${fixture.path}\n`, () => 0,
-      { capabilities: caps });
-    assert.ok(report.lines.some((line) => /REFUSED/.test(line)), "the positive control: the Refutation line really was refused");
-    assert.equal(report.ok, true);
-    assert.ok(!report.lines.some((line) => /EXECUTED NOTHING/.test(line)));
+    assertRefutationRefusalDoesNotFail(fixture.path);
   } finally {
     fixture.cleanup();
   }

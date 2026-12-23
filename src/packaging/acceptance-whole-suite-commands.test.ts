@@ -52,16 +52,20 @@ test("CONTROL: a command that merely mentions the word test is not a whole-suite
   assert.equal(classifyCommand("node -e \"process.exit(0)\"", { capabilities: caps }).verdict, "runnable");
 });
 
+function assertSuitePopulation(script: string, expectedFiles: string[]): void {
+  const files = suiteTestFiles(script);
+  assert.ok(files.length > 0, `\`${script}\` resolved to no test file; this gate would be answering about a population it never examined`);
+  assert.deepEqual([...files].sort(), [...expectedFiles].sort(),
+    `\`${script}\` must resolve to exactly the files its glob names, or the glob no longer resolves as written`);
+}
+
 test("every suite script's population is real -- a floor, because every check above passes vacuously "
   + "over an empty one", () => {
   const expected: Record<string, string[]> = {
     test: TS_POPULATION, "test:ts": TS_POPULATION, "test:org": ORG_POPULATION, "test:all": [...TS_POPULATION, ...ORG_POPULATION],
   };
   for (const script of SUITE_SCRIPTS) {
-    const files = suiteTestFiles(script);
-    assert.ok(files.length > 0, `\`${script}\` resolved to no test file; this gate would be answering about a population it never examined`);
-    assert.deepEqual([...files].sort(), [...expected[script]].sort(),
-      `\`${script}\` must resolve to exactly the files its glob names, or the glob no longer resolves as written`);
+    assertSuitePopulation(script, expected[script]);
   }
   assert.ok(suiteTestFiles("test:all").some((f: string) => f.endsWith("needs-token.test.ts")),
     "the file whose token requirement started this must be IN the population, or the gate cannot have "
@@ -93,6 +97,12 @@ test("#2896: the whole-suite commands are recognised in pnpm's spelling too, and
   assert.deepEqual(suiteScriptsFor("pnpmx test"), [], "and a command that merely ends in pnpm is no pnpm");
 });
 
+function assertChainResolvesLikePnpm(): void {
+  assert.deepEqual([...suiteTestFiles("test:chain")].sort(), [...TS_POPULATION].sort(),
+    "the passthrough's delegate `test:ts` was not followed, so the chain resolved to a different population or threw");
+  assert.throws(() => suiteTestFiles("test:chain-other"), /names no `\*\.test\.ts` glob/);
+}
+
 test("a script chained through `node scripts/pnpm.mjs run` resolves to the same files as the same chain through `pnpm run`", () => {
   const scriptsPath = join(FIXTURE_PROJECT, "package.json");
   const original = readFileSync(scriptsPath, "utf8");
@@ -101,9 +111,7 @@ test("a script chained through `node scripts/pnpm.mjs run` resolves to the same 
     writeFileSync(scriptsPath, JSON.stringify({ scripts: {
       ...FIXTURE_SCRIPTS, "test:chain": chain("node scripts/pnpm.mjs"), "test:chain-other": chain("node scripts/other.mjs"),
     } }));
-    assert.deepEqual([...suiteTestFiles("test:chain")].sort(), [...TS_POPULATION].sort(),
-      "the passthrough's delegate `test:ts` was not followed, so the chain resolved to a different population or threw");
-    assert.throws(() => suiteTestFiles("test:chain-other"), /names no `\*\.test\.ts` glob/);
+    assertChainResolvesLikePnpm();
   } finally {
     writeFileSync(scriptsPath, original);
   }
@@ -126,18 +134,22 @@ test("DIRECTION 1 -- `npm test` is charged the files it RUNS, never `test:all`'s
     + "and the charge is about a population no command runs");
 });
 
+function assertWholeSuiteRecognisedAndRefused(command: string): void {
+  const caps = { history: false, token: false, fleet: false, corpus: false };
+  assert.equal(runsTheWholeSuite(command), true,
+    `${command} runs every org test file; reading it as "names no test file" is how it reached the `
+    + "runner in a job with no token and no corpus");
+  const verdict = classifyCommand(command, { capabilities: caps });
+  assert.equal(verdict.verdict, "refused",
+    `${command} must be refused, not handed to the runner -- that is the 2026-09-09 failure: a red `
+    + "check naming an author for a line they never wrote");
+  assert.match(verdict.reason!, /\.test\.ts/, "the refusal must NAME a file, or it is not followable");
+}
+
 test("DIRECTION 2 -- `npm run test:org` and `npm run test:all` are RECOGNISED and charged their own "
   + "population, rather than executed having been charged nothing", () => {
-  const caps = { history: false, token: false, fleet: false, corpus: false };
   for (const command of ["npm run test:org", "npm run test:all"]) {
-    assert.equal(runsTheWholeSuite(command), true,
-      `${command} runs every org test file; reading it as "names no test file" is how it reached the `
-      + "runner in a job with no token and no corpus");
-    const verdict = classifyCommand(command, { capabilities: caps });
-    assert.equal(verdict.verdict, "refused",
-      `${command} must be refused, not handed to the runner -- that is the 2026-09-09 failure: a red `
-      + "check naming an author for a line they never wrote");
-    assert.match(verdict.reason!, /\.test\.ts/, "the refusal must NAME a file, or it is not followable");
+    assertWholeSuiteRecognisedAndRefused(command);
   }
   assert.equal(classifyCommand("npm run test:all",
     { capabilities: { history: true, token: true, fleet: true, corpus: true } }).verdict, "runnable");
@@ -187,18 +199,22 @@ test("a whole-suite acceptance line FAILS the job, and the message names the fix
     "the refusal must say WHY this job cannot, or the author reads it as the tool being broken");
 });
 
+function assertNamedRefusalStaysPass(dir: string): void {
+  const caps = { history: false, token: false, fleet: false, corpus: false };
+  const fixture = join(dir, "needs-token.test.ts");
+  writeFileSync(fixture, "// requires: token\n");
+  const named = acceptanceReport(
+    `Acceptance:\nnpx tsx --test ${fixture}\nnode -e "process.exit(0)"\n`, () => 0, { capabilities: caps });
+  assert.equal(named.ok, true);
+  assert.match(named.lines[0], /REFUSED/);
+  assert.doesNotMatch(named.lines[0], /Name the files/);
+}
+
 test("CONTROL: a refusal of a NAMED file stays a pass -- the author did their part and this job cannot "
   + "run that one file. Failing both would make the two indistinguishable, and they need opposite fixes", () => {
-  const caps = { history: false, token: false, fleet: false, corpus: false };
   const dir = mkdtempSync(join(tmpdir(), "acceptance-control-"));
   try {
-    const fixture = join(dir, "needs-token.test.ts");
-    writeFileSync(fixture, "// requires: token\n");
-    const named = acceptanceReport(
-      `Acceptance:\nnpx tsx --test ${fixture}\nnode -e "process.exit(0)"\n`, () => 0, { capabilities: caps });
-    assert.equal(named.ok, true);
-    assert.match(named.lines[0], /REFUSED/);
-    assert.doesNotMatch(named.lines[0], /Name the files/);
+    assertNamedRefusalStaysPass(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

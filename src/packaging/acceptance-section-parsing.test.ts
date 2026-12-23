@@ -300,13 +300,17 @@ test("#2178: the operator scanner itself", () => {
   }
 });
 
+function assertBlockKeywordRefusedAsKeyword(line: string): void {
+  const verdict = classifyCommand(line);
+  assert.equal(verdict.verdict, "prose", line);
+  assert.doesNotMatch((verdict as { reason: string }).reason, /no executable/, line);
+  assert.match((verdict as { reason: string }).reason, /keyword/, line);
+}
+
 test("#2178: a block-opening keyword is refused for what it IS, not for a binary it lacks -- `for` is a "
   + "command to bash, and `no executable` sends the filer looking for a missing program", () => {
   for (const line of ["for f in a b; do", "while true; do", "if true; then", "case x in", "do", "fi", "{"]) {
-    const verdict = classifyCommand(line);
-    assert.equal(verdict.verdict, "prose", line);
-    assert.doesNotMatch((verdict as { reason: string }).reason, /no executable/, line);
-    assert.match((verdict as { reason: string }).reason, /keyword/, line);
+    assertBlockKeywordRefusedAsKeyword(line);
   }
 });
 

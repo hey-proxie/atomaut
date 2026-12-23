@@ -139,7 +139,7 @@ export const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/ticket-mode/pool-herdr.ts": "herdrServerCommand returns only the literals herdr or systemd-run, and the other execFile is the literal herdr",
   "src/ticket-mode/ticket-process/machine.ts": "`run`'s program is typed as the literals systemctl and systemd-run; never git",
   "src/ticket-mode/ticket-process/supervise-main.ts": "a ticket process's own command, given an environment built from PATH, HOME, LANG and the names its start asked for, so no `GIT_*` reaches it unasked (HEY-261)",
-  "src/ticket-mode/remote.ts": "the command is always ssh: both argv builders begin with \"ssh\"",
+  "src/ticket-mode/remote-process-runs.ts": "the command is always ssh: both argv builders begin with \"ssh\"",
   "src/packaging/keyed-tree-pnpm-store.test.ts": "the command is node_modules/.bin/tool in a scratch tree the test writes itself, a shim script and never git",
   "src/work-tick-health.ts": "the node argument is process.execPath from work-tick's wakeCommand, its only production caller; tests pass a placeholder",
   "src/work-tick.ts": "the spawn commands are systemctl and process.execPath (wakeCommand.node)",

@@ -338,14 +338,18 @@ test("#2118: A PARTIAL HAND-RUN IS UNTOUCHED, both directions -- `handRun < comm
   assert.equal(evidenced.ok, true);
 });
 
+function assertHandRunBesideRefusal(label: string, text: string): void {
+  const report = acceptanceReport(text, () => 0);
+  assert.equal(report.ok, false, `${label}: ${report.lines.join("\n")}`);
+  assert.match(report.lines.join("\n"), /EXECUTED NOTHING/, label);
+  assert.doesNotMatch(report.lines.join("\n"), /NO HAND-RUN OUTPUT/, label);
+}
+
 test("#2118: a declared hand-run BESIDE AN UNDECLARED REFUSAL keeps EXECUTED NOTHING and never reports NO "
   + "HAND-RUN OUTPUT -- two different faults must not print the same word", { skip: SKIP_FIXTURE }, () => {
   const body = `## Acceptance\n\nHand-run: ${HAND_RUN_REASON}\n\n\`\`\`\n${HAND_RUN_GH}\nnpm run fleet:status\n\`\`\`\n`;
   for (const [label, text] of [["bare", body], ["evidenced", withHandRunOutput(body)]] as const) {
-    const report = acceptanceReport(text, () => 0);
-    assert.equal(report.ok, false, `${label}: ${report.lines.join("\n")}`);
-    assert.match(report.lines.join("\n"), /EXECUTED NOTHING/, label);
-    assert.doesNotMatch(report.lines.join("\n"), /NO HAND-RUN OUTPUT/, label);
+    assertHandRunBesideRefusal(label, text);
   }
 });
 
