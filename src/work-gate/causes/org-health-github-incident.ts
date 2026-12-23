@@ -15,10 +15,10 @@ import { accountAuthoringTimes, type AuthorLedger } from "../../gh-author-fallba
 import { GITHUB_ROLES, type GithubRole, homeHostConfig, roleIdentity, type HostConfig } from "../../host-config.ts";
 import { REVIEWER_GH_CONFIG_DIR } from "../../review/review-trust.ts";
 import { GITHUB_STATUS_URL } from "../github-status-url.ts";
-import type { GithubIncident } from "./github-status-reading.ts";
+import type { GithubIncident } from "../cause-parts/github-status-reading.ts";
 
 export { GITHUB_STATUS_URL };
-export { GITHUB_STATUS_TIMEOUT_MS, githubIncidentOf, startGithubStatus, type GithubIncident } from "./github-status-reading.ts";
+export { GITHUB_STATUS_TIMEOUT_MS, githubIncidentOf, startGithubStatus, type GithubIncident } from "../cause-parts/github-status-reading.ts";
 
 const ACTIONS_JOB_URL = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/actions\/runs\/\d+\/job\/(\d+)/;
 
