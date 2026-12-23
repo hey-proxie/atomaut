@@ -10,7 +10,7 @@ import { find } from "./queue/queue-entries-and-outcomes.ts";
 import { POLL_EVERY_MS } from "./wait-on/wait-watch.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { askPlanner, canAskPlanner } from "./pool-cycle.ts";
-import { attempt } from "../lib/attempt.ts";
+import { attempt, attemptAsync } from "../lib/attempt.ts";
 
 /** The record's file in the state folder. */
 const LEDGER_FILE = "wait-cycles.json";
@@ -46,7 +46,14 @@ const ledgerOf = (ctx: PoolContext): Ledger => {
  */
 function readTold(ctx: PoolContext): Record<string, Told> {
   const path = ledgerPath(ctx);
-  if (!existsSync(path)) return {};
+  return existsSync(path) ? readRecord(path) : {};
+}
+
+/**
+ * The record in the file, or an empty one when it cannot be read, which is said.
+ * @param path the record's file
+ */
+function readRecord(path: string): Record<string, Told> {
   try {
     const told: unknown = JSON.parse(readFileSync(path, "utf8")).told;
     return typeof told === "object" && told !== null ? (told as Record<string, Told>) : {};
@@ -76,6 +83,9 @@ const liftedWords = (lifted: readonly WaitEdge[]): string =>
 /** What the pass did about a cycle: the runs it released, and whether the cycle is still there after it. */
 type Outcome = Readonly<{ released: ReadonlySet<string>; remains: boolean }>;
 
+/** What one pass found and did: the runs it released and could not yet, the cycles it found before it acted and the cycles after. */
+type Pass = Readonly<{ released: ReadonlySet<string>; unfinished: ReadonlySet<string>; found: ReadonlySet<string>; after: readonly WaitCycle[] }>;
+
 /** What is left of a cycle the pass did not break: none, a loop the planner may break because it is made of blocker relations alone (A11-497), or a loop a person must break. */
 type Left = "none" | "planner" | "person";
 
@@ -96,24 +106,72 @@ const plannerAsked = (seat: string): string =>
 export async function tellWaitCycles(ctx: PoolContext, before: readonly WaitCycle[], released: ReadonlySet<string>, unfinished: ReadonlySet<string>): Promise<void> {
   const ledger = ledgerOf(ctx);
   const after = waitCycles(ctx.store.get().entries);
-  for (const { notice, retryAt } of [...ledger.pending.values()]) if (ctx.now() >= retryAt) await post(ctx, ledger, notice);
-  const found = new Set(before.map(({ id }) => id));
-  const earlier = [...ledger.awaiting.values()].filter(({ id }) => !found.has(id));
-  for (const cycle of [...before, ...earlier]) {
-    if (cycle.keys.some((key) => unfinished.has(key))) {
-      ledger.awaiting.set(cycle.id, cycle);
-      continue;
-    }
-    ledger.awaiting.delete(cycle.id);
-    const clearedByItself = !found.has(cycle.id) && !cycle.keys.some((key) => released.has(key));
-    if (clearedByItself || ledger.told.has(cycle.id) || ledger.pending.has(cycle.id)) continue;
-    const outcome = { released, remains: after.some(({ id }) => id === cycle.id) };
-    const lifted = liftedHolds(ctx, cycle);
-    const left = leftOf(ctx, cycle, outcome, lifted);
-    const seat = left === "planner" ? askPlanner(ctx, cycle, cycleSentence(cycle)) : null;
-    await post(ctx, ledger, noticeOf(ctx, cycle, outcome, { left, lifted, seat }));
-  }
+  await repostRefused(ctx, ledger);
+  await tellPassCycles(ctx, ledger, { before, released, unfinished, after });
   forgetCleared(ctx, ledger, new Set([...before, ...after, ...ledger.awaiting.values()].map(({ id }) => id)));
+}
+
+/**
+ * Post again the notices the tracker refused, once their retry time has come.
+ * @param ctx the pool's context
+ * @param ledger what the board remembers of the cycles it told
+ */
+async function repostRefused(ctx: PoolContext, ledger: Ledger): Promise<void> {
+  for (const { notice, retryAt } of [...ledger.pending.values()]) if (ctx.now() >= retryAt) await post(ctx, ledger, notice);
+}
+
+/**
+ * Tell each cycle the pass found, or carried from an earlier pass, in turn.
+ * @param ctx the pool's context
+ * @param ledger what the board remembers of the cycles it told
+ * @param pass what the pass found and did
+ * @param pass.before the wait cycles the pass found before it acted
+ * @param pass.released the keys of the runs the pass released
+ * @param pass.unfinished the keys of the runs it meant to release and could not yet
+ * @param pass.after the wait cycles the pass found after it acted
+ */
+async function tellPassCycles(ctx: PoolContext, ledger: Ledger, pass: Readonly<{ before: readonly WaitCycle[]; released: ReadonlySet<string>; unfinished: ReadonlySet<string>; after: readonly WaitCycle[] }>): Promise<void> {
+  const found = new Set(pass.before.map(({ id }) => id));
+  const earlier = [...ledger.awaiting.values()].filter(({ id }) => !found.has(id));
+  const judged: Pass = { released: pass.released, unfinished: pass.unfinished, found, after: pass.after };
+  for (const cycle of [...pass.before, ...earlier]) {
+    const notice = noticeDue(ctx, { ledger, cycle, pass: judged });
+    if (notice !== null) await post(ctx, ledger, notice);
+  }
+}
+
+/**
+ * The notice a cycle is due, or null when it waits on a release still unfinished (it is kept in the awaiting set), or was told already, or cleared by itself.
+ * @param ctx the pool's context
+ * @param due the wait cycle to judge, with the ledger and what the pass found and did
+ * @param due.ledger what the board remembers of the cycles it told
+ * @param due.cycle the wait cycle to judge
+ * @param due.pass what the pass found and did
+ */
+function noticeDue(ctx: PoolContext, due: Readonly<{ ledger: Ledger; cycle: WaitCycle; pass: Pass }>): Notice | null {
+  const { ledger, cycle, pass } = due;
+  if (cycle.keys.some((key) => pass.unfinished.has(key))) {
+    ledger.awaiting.set(cycle.id, cycle);
+    return null;
+  }
+  ledger.awaiting.delete(cycle.id);
+  const clearedByItself = !pass.found.has(cycle.id) && !cycle.keys.some((key) => pass.released.has(key));
+  if (clearedByItself || ledger.told.has(cycle.id) || ledger.pending.has(cycle.id)) return null;
+  return noticeOfCycle(ctx, cycle, pass);
+}
+
+/**
+ * The notice for a cycle the pass judged: what it released, what it lifted, and what is left of it.
+ * @param ctx the pool's context
+ * @param cycle the wait cycle
+ * @param pass what the pass found and did
+ */
+function noticeOfCycle(ctx: PoolContext, cycle: WaitCycle, pass: Pass): Notice {
+  const outcome: Outcome = { released: pass.released, remains: pass.after.some(({ id }) => id === cycle.id) };
+  const lifted = liftedHolds(ctx, cycle);
+  const left = leftOf(ctx, { cycle, outcome, lifted });
+  const seat = left === "planner" ? askPlanner(ctx, cycle, cycleSentence(cycle)) : null;
+  return noticeOf(ctx, { cycle, outcome, left, lifted, seat });
 }
 
 /**
@@ -151,36 +209,59 @@ function writeTold(ctx: PoolContext, told: ReadonlyMap<string, Told>): void {
  * @param notice the notice to post
  */
 async function post(ctx: PoolContext, ledger: Ledger, notice: Notice): Promise<void> {
-  const { now, source } = ctx;
-  let unsaid = source.comment === undefined ? " (this tracker cannot post comments, so the board's log is all that says it)" : "";
-  try {
-    const comment = () => source.comment!(notice.on, notice.body);
-    if (source.comment !== undefined && (await postOnTicket(boardGuard(ctx.settings.stateDir, now), notice.on, comment)) === GONE) unsaid = " (the tracker has no such ticket, so the board's log is all that says it)";
-  } catch (err) {
-    ledger.pending.set(notice.id, { notice, retryAt: now() + POLL_EVERY_MS });
-    if (!ledger.refusedLogged.has(notice.id)) log(`${notice.on}: the tracker refused the wait cycle comment (${messageOf(err)}), so the board asks again on every pass`);
-    ledger.refusedLogged.add(notice.id);
+  const posted = await attemptAsync(() => postComment(ctx, notice));
+  if (!posted.ok) {
+    refuseNotice(ctx, { ledger, notice, error: posted.error });
     return;
   }
-  log(`${notice.on}: ${notice.body}${unsaid}`);
+  log(`${notice.on}: ${notice.body}${posted.value}`);
   ledger.pending.delete(notice.id);
   ledger.refusedLogged.delete(notice.id);
-  ledger.told.set(notice.id, { at: now(), on: notice.on });
+  ledger.told.set(notice.id, { at: ctx.now(), on: notice.on });
   writeTold(ctx, ledger.told);
+}
+
+/**
+ * Keep a notice the tracker refused to post again on the next tick, and say once why it was refused.
+ * @param ctx the pool's context
+ * @param refusal the notice, the ledger it is kept in, and why the tracker refused it
+ * @param refusal.ledger what the board remembers of the cycles it told
+ * @param refusal.notice the notice the tracker refused
+ * @param refusal.error what the tracker threw
+ */
+function refuseNotice(ctx: PoolContext, refusal: Readonly<{ ledger: Ledger; notice: Notice; error: unknown }>): void {
+  const { ledger, notice, error } = refusal;
+  ledger.pending.set(notice.id, { notice, retryAt: ctx.now() + POLL_EVERY_MS });
+  if (!ledger.refusedLogged.has(notice.id)) log(`${notice.on}: the tracker refused the wait cycle comment (${messageOf(error)}), so the board asks again on every pass`);
+  ledger.refusedLogged.add(notice.id);
+}
+
+/**
+ * Send the notice to the tracker's comment on its ticket. Returns what the log adds to the notice: why it is not said on the tracker, or nothing.
+ * @param ctx the pool's context
+ * @param notice the notice to post
+ */
+async function postComment(ctx: PoolContext, notice: Notice): Promise<string> {
+  const { now, source } = ctx;
+  let unsaid = source.comment === undefined ? " (this tracker cannot post comments, so the board's log is all that says it)" : "";
+  const comment = () => source.comment!(notice.on, notice.body);
+  if (source.comment !== undefined && (await postOnTicket(boardGuard(ctx.settings.stateDir, now), notice.on, comment)) === GONE) unsaid = " (the tracker has no such ticket, so the board's log is all that says it)";
+  return unsaid;
 }
 
 /**
  * The comment for a cycle: its sentence, then what the board did, what it asked the planner, or what a person must.
  * @param ctx the pool's context
- * @param cycle the wait cycle the comment is for
- * @param outcome what the pass did about the cycle
- * @param outcome.released the keys of the runs it released
- * @param verdict what is left of the cycle, and what the board asked of it
- * @param verdict.left whether nothing, a planner's round or a person is left to break the cycle
- * @param verdict.lifted the holds the board lifted
- * @param verdict.seat the seat of the planner's round, or null when none was asked
+ * @param parts what the comment is of
+ * @param parts.cycle the wait cycle the comment is for
+ * @param parts.outcome what the pass did about the cycle
+ * @param parts.outcome.released the keys of the runs it released
+ * @param parts.left whether nothing, a planner's round or a person is left to break the cycle
+ * @param parts.lifted the holds the board lifted
+ * @param parts.seat the seat of the planner's round, or null when none was asked
  */
-function noticeOf(ctx: PoolContext, cycle: WaitCycle, { released }: Outcome, { left, lifted, seat }: Readonly<{ left: Left; lifted: readonly WaitEdge[]; seat: string | null }>): Notice {
+function noticeOf(ctx: PoolContext, parts: Readonly<{ cycle: WaitCycle; outcome: Outcome; left: Left; lifted: readonly WaitEdge[]; seat: string | null }>): Notice {
+  const { cycle, outcome: { released }, left, lifted, seat } = parts;
   const did = releasedWords(ctx, new Set(cycle.keys.filter((key) => released.has(key))));
   const unbroken = left === "planner" && seat !== null ? plannerAsked(seat) : left === "none" ? null : personMust(cycle);
   const tail = [did.length === 0 ? null : `The board ${did.join(", and ")}.`, lifted.length === 0 ? null : liftedWords(lifted), unbroken].filter((part) => part !== null);
@@ -212,12 +293,14 @@ function releasedWords(ctx: PoolContext, released: ReadonlySet<string>): string[
 /**
  * What is left of `cycle` after the pass, once the holds the overlap exemption lifts (`lifted`) are dropped from it.
  * @param ctx the pool's context
- * @param cycle the wait cycle
- * @param outcome what the pass did about the cycle
- * @param outcome.remains whether the cycle is still there after the pass
- * @param lifted the holds the overlap exemption lifts
+ * @param parts what is judged
+ * @param parts.cycle the wait cycle
+ * @param parts.outcome what the pass did about the cycle
+ * @param parts.outcome.remains whether the cycle is still there after the pass
+ * @param parts.lifted the holds the overlap exemption lifts
  */
-function leftOf(ctx: PoolContext, cycle: WaitCycle, { remains }: Outcome, lifted: readonly WaitEdge[]): Left {
+function leftOf(ctx: PoolContext, parts: Readonly<{ cycle: WaitCycle; outcome: Outcome; lifted: readonly WaitEdge[] }>): Left {
+  const { cycle, outcome: { remains }, lifted } = parts;
   const left = cycle.edges.filter((edge) => !lifted.includes(edge));
   if (!remains || !loops(left)) return "none";
   return left.every(({ kind }) => kind === "blocked-by") && canAskPlanner(ctx) ? "planner" : "person";

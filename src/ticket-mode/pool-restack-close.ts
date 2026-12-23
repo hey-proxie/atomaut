@@ -9,7 +9,8 @@ import { log, messageOf, update } from "./pool-state.ts";
 import { moveOutcomeHeads } from "./queue/queue-pull-heads.ts";
 import type { ConflictAt } from "./queue/queue-conflict-rounds.ts";
 import { SETTLED, type Entry } from "./queue/queue-entries-and-outcomes.ts";
-import { closeComment, closeNote, emptyMember, holdsOwnFile, isEmptyMemberNote, isClosedMemberNote, isRestackedNote, looksEmpty, restackFeedback, restackNote, type CloseOutcome, type ConflictRound, type RestackBelow, type RestackDone, type RestackOutcome } from "./stack-restack.ts";
+import { closeComment, closeNote, emptyMember, holdsOwnFile, isEmptyMemberNote, isClosedMemberNote, isRestackedNote, looksEmpty, restackFeedback, restackNote, type CloseOutcome, type ConflictRound, type EmptyMemberInput, type RestackBelow, type RestackDone, type RestackOutcome } from "./stack-restack.ts";
+import { attemptAsync } from "../lib/attempt.ts";
 
 /** The feedback is read for its files and its head, which no account's own words change, so it names no account as the board's own. */
 const NO_ACCOUNT = "";
@@ -60,17 +61,45 @@ export async function closeEmptyMember(ctx: PoolContext, entry: Entry, { url, be
   codeHost.refreshPull?.(url);
   const feedback = await codeHost.readPullFeedback(url, NO_ACCOUNT);
   if (feedback === null || feedback.state !== "open") return null;
-  if (holdsOwnFile(feedback.files)) {
-    remember(ctx, url, done, feedback.head, "ownChangesAt");
-    return wasSaidEmpty(previousNote) ? restackNote({ url, defaultBranch: read.defaultBranch, below, outcome: { kind: "updated" } }) : null;
-  }
+  if (holdsOwnFile(feedback.files)) return ownChangesNote(ctx, { url, below, done, read, previousNote, head: feedback.head });
   if (!feedback.filesComplete || feedback.head === null || await hasMembersAbove(ctx, entry, url)) return null;
   if (!mayWrite()) return null;
   if (restackHeadUnknown(done)) return confirmRestack(ctx, entry, { url, done, head: feedback.head });
-  const observed = { files: feedback.files, filesComplete: feedback.filesComplete, head: feedback.head, done };
+  return emptyCloseNote(ctx, entry, { url, below, done, previousNote, observed: { files: feedback.files, filesComplete: feedback.filesComplete, head: feedback.head, done } });
+}
+
+/**
+ * The note of a member that holds a file of its own: it is back to "restacked" when the board had said it was empty.
+ * @param ctx the pool's context
+ * @param member the member's pull request, its restack's record, and its last note
+ * @param member.url the member's pull request
+ * @param member.below the member below it, merged
+ * @param member.done the restack's record
+ * @param member.read the member's merge facts
+ * @param member.previousNote the member's last note
+ * @param member.head the head the read was made at, or null when the code host did not say
+ */
+function ownChangesNote(ctx: PoolContext, member: Readonly<{ url: string; below: RestackBelow; done: RestackDone; read: CloseInput["read"]; previousNote: string | undefined; head: string | null }>): string | null {
+  remember(ctx, { url: member.url, done: member.done, head: member.head, what: "ownChangesAt" });
+  return wasSaidEmpty(member.previousNote) ? restackNote({ url: member.url, defaultBranch: member.read.defaultBranch, below: member.below, outcome: { kind: "updated" } }) : null;
+}
+
+/**
+ * The note of a member the read found empty: closed when a second read finds it empty at the same head, else remembered as empty.
+ * @param ctx the pool's context
+ * @param entry the run's entry
+ * @param member the member's pull request, its restack's record, its last note, and what the read found
+ * @param member.url the member's pull request
+ * @param member.below the member below it, merged
+ * @param member.done the restack's record
+ * @param member.previousNote the member's last note
+ * @param member.observed what the read of the member's files found
+ */
+async function emptyCloseNote(ctx: PoolContext, entry: Entry, member: Readonly<{ url: string; below: RestackBelow; done: RestackDone; previousNote: string | undefined; observed: EmptyMemberInput }>): Promise<string | null> {
+  const { url, below, done, previousNote, observed } = member;
   if (!looksEmpty(observed)) return null;
   if (!emptyMember(observed)) {
-    remember(ctx, url, done, feedback.head, "emptyAt");
+    remember(ctx, { url, done, head: observed.head, what: "emptyAt" });
     return null;
   }
   const note = closeNote({ url, below, outcome: await closeOutcome(ctx, url, below) });
@@ -154,12 +183,14 @@ const isOpenOnDefaultBranch = ({ settled, base, defaultBranch }: Pick<StackMerge
 /**
  * Remembers the head at which a read found a file of the member's own (`ownChangesAt`, so it is not read again at it) or none (`emptyAt`, which a second read must find again before the member is closed). A head the code host does not say is not remembered.
  * @param ctx the pool's context
- * @param url the member's pull request
- * @param done the restack's record
- * @param head the head the read was made at, or null when the code host did not say
- * @param what which of the two is remembered
+ * @param remembered what is remembered, and where
+ * @param remembered.url the member's pull request
+ * @param remembered.done the restack's record
+ * @param remembered.head the head the read was made at, or null when the code host did not say
+ * @param remembered.what which of the two is remembered
  */
-function remember(ctx: PoolContext, url: string, done: RestackDone, head: string | null, what: "ownChangesAt" | "emptyAt"): void {
+function remember(ctx: PoolContext, remembered: Readonly<{ url: string; done: RestackDone; head: string | null; what: "ownChangesAt" | "emptyAt" }>): void {
+  const { url, done, head, what } = remembered;
   if (head !== null) ctx.restacked.set(url, { ...done, [what]: head });
 }
 
@@ -184,12 +215,8 @@ const isCandidate = (note: string | undefined): boolean => note !== undefined &&
 async function closeOutcome(ctx: PoolContext, url: string, below: RestackBelow): Promise<CloseOutcome> {
   const { closePull } = ctx.codeHost;
   if (closePull === undefined) return { kind: "unsupported" };
-  try {
-    await closePull.call(ctx.codeHost, url, closeComment(url, below));
-    return { kind: "closed" };
-  } catch (err) {
-    return { kind: "refused", reason: messageOf(err) };
-  }
+  const closed = await attemptAsync(() => closePull.call(ctx.codeHost, url, closeComment(url, below)));
+  return closed.ok ? { kind: "closed" } : { kind: "refused", reason: messageOf(closed.error) };
 }
 
 /** What the restack decided for one pull request: its note (null clears it), whether its branch moved or conflicts or the member is empty, and the feedback of the conflict round it earns. */

@@ -1,5 +1,6 @@
 // @ts-check
 import { dueBlockerKeys, duePaths, recordBlockersFailure } from "./queue/queue-start-reads.ts";
+import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { READ_RETRY_MS, retryTime } from "./queue/start-reads.ts";
 import { headsToRead, readBlockers, readHeads, readPaths } from "./pool-start.ts";
 import { readCommittedFiles, readPushedHeads, takeBranchesToRead, takeWorktreesToRead } from "./pool-overlap.ts";
@@ -34,8 +35,7 @@ const whyOf = (err: unknown): string => firstLine(messageOf(err));
  * @param wake runs the pass
  */
 export function refreshStartReads(ctx: PoolContext, wake: () => Promise<void>): void {
-  const { settings, source, store } = ctx;
-  const { reading } = ctx.startReads;
+  const { settings, source, store, startReads: { reading } } = ctx;
   const at = ctx.now();
   const queue = store.get();
   const keys = dueBlockerKeys(queue, at).filter((key) => !reading.has(blockersReading(key)));
@@ -43,12 +43,35 @@ export function refreshStartReads(ctx: PoolContext, wake: () => Promise<void>): 
   const remote = source.blockers !== undefined || source.projectSummaries !== undefined;
   if (keys.length > 0 && !remote) void readBlockersAndHeads(ctx, keys).catch((err) => log(`the blockers of ${keys.join(", ")} could not be recorded: ${whyOf(err)}`));
   if (plans.length > 0 && settings.plan === null) void readPaths(ctx, plans).catch((err) => log(`the plans of the queued runs could not be recorded: ${whyOf(err)}`));
-  if (keys.length > 0 && remote) readBeside(ctx, keys.map(blockersReading), () => readBlockersAndHeads(ctx, keys), wake);
-  if (plans.length > 0 && settings.plan !== null) readBeside(ctx, plans.map(({ ticket }) => planReading(ticket.key)), () => readPaths(ctx, plans), wake);
+  readDueBeside(ctx, { keys, plans, remote, wake });
+  readOtherBeside(ctx, wake);
+}
+
+/**
+ * Start beside the pass the reads of the blockers, when the source is remote, and of the plans, when `settings.plan` is set.
+ * @param ctx the pool
+ * @param due what is due to be read
+ * @param due.keys the keys whose blockers are due
+ * @param due.plans the runs whose plans are due
+ * @param due.remote whether the source answers over the network
+ * @param due.wake runs the pass
+ */
+function readDueBeside(ctx: PoolContext, due: Readonly<{ keys: readonly string[]; plans: readonly Entry[]; remote: boolean; wake: () => Promise<void> }>): void {
+  if (due.keys.length > 0 && due.remote) readBeside(ctx, { held: due.keys.map(blockersReading), read: () => readBlockersAndHeads(ctx, due.keys), wake: due.wake });
+  if (due.plans.length > 0 && ctx.settings.plan !== null) readBeside(ctx, { held: due.plans.map(({ ticket }) => planReading(ticket.key)), read: () => readPaths(ctx, due.plans), wake: due.wake });
+}
+
+/**
+ * Start beside the pass the reads of the branches and worktrees of the runs at work, and of the generated files and transfers, each one read at a time.
+ * @param ctx the pool
+ * @param wake runs the pass
+ */
+function readOtherBeside(ctx: PoolContext, wake: () => Promise<void>): void {
+  const { reading } = ctx.startReads;
   const branches = reading.has(BRANCHES_READING) ? [] : takeBranchesToRead(ctx);
-  if (branches.length > 0) readBeside(ctx, [BRANCHES_READING], () => readPushedHeads(ctx, branches), wake);
+  if (branches.length > 0) readBeside(ctx, { held: [BRANCHES_READING], read: () => readPushedHeads(ctx, branches), wake });
   const worktrees = reading.has(WORKTREES_READING) ? [] : takeWorktreesToRead(ctx);
-  if (worktrees.length > 0) readBeside(ctx, [WORKTREES_READING], () => readCommittedFiles(ctx, worktrees), wake);
+  if (worktrees.length > 0) readBeside(ctx, { held: [WORKTREES_READING], read: () => readCommittedFiles(ctx, worktrees), wake });
   readGeneratedBeside(ctx, wake);
   readTransfersBeside(ctx, wake);
 }
@@ -64,7 +87,7 @@ function readTransfersBeside(ctx: PoolContext, wake: () => Promise<void>): void 
   if (ctx.startReads.reading.has(TRANSFERS_READING) || clonesDueForTransferCheck(ctx).length === 0) return;
   const before = JSON.stringify(ctx.store.get().repoHolds ?? {});
   const wakeIfChanged = (): Promise<void> => (JSON.stringify(ctx.store.get().repoHolds ?? {}) === before ? Promise.resolve() : wake());
-  readBeside(ctx, [TRANSFERS_READING], async () => checkTransfers(ctx, await warmOrigins(ctx.settings.clones, ctx.now)), wakeIfChanged);
+  readBeside(ctx, { held: [TRANSFERS_READING], read: async () => checkTransfers(ctx, await warmOrigins(ctx.settings.clones, ctx.now)), wake: wakeIfChanged });
 }
 
 /**
@@ -76,18 +99,20 @@ function readGeneratedBeside(ctx: PoolContext, wake: () => Promise<void>): void 
   const declarations = takeGeneratedToRead(ctx);
   const before = declaredPaths(ctx);
   const wakeIfChanged = (): Promise<void> => (sameList(before, declaredPaths(ctx)) ? Promise.resolve() : wake());
-  if (declarations.length > 0) readBeside(ctx, [GENERATED_READING], () => readGenerated(ctx, declarations), wakeIfChanged);
+  if (declarations.length > 0) readBeside(ctx, { held: [GENERATED_READING], read: () => readGenerated(ctx, declarations), wake: wakeIfChanged });
 }
 
 /**
  * Start `read` beside the pass, not waiting for it, holding `held` against a second read: when it ends they are free to be read again and `wake` decides what its answer lets start.
  * The pool is woken when it ends, so a start waiting on it is decided at once and not at the next pass.
  * @param ctx the pool
- * @param held what `reading` holds while the read is out
- * @param read the read itself
- * @param wake runs the pass once the read has ended
+ * @param beside the read to start beside the pass
+ * @param beside.held what `reading` holds while the read is out
+ * @param beside.read the read itself
+ * @param beside.wake runs the pass once the read has ended
  */
-function readBeside(ctx: PoolContext, held: readonly string[], read: () => Promise<void>, wake: () => Promise<void>): void {
+function readBeside(ctx: PoolContext, beside: Readonly<{ held: readonly string[]; read: () => Promise<void>; wake: () => Promise<void> }>): void {
+  const { held, read, wake } = beside;
   const { pending, reading } = ctx.startReads;
   for (const each of held) reading.add(each);
   const mine: Promise<void> = read().catch((err) => log(`a read for a start failed: ${whyOf(err)}`)).then(() => {
@@ -118,19 +143,49 @@ async function readBlockersAndHeads(ctx: PoolContext, keys: readonly string[]): 
  */
 export async function readBlockersRecorded(ctx: PoolContext, keys: readonly string[]): Promise<string[]> {
   const retryAt = ctx.now() + READ_RETRY_MS;
-  let failed: ReadonlyMap<string, string>;
-  try {
-    failed = await readBlockers(ctx, keys);
-  } catch (err) {
-    failed = new Map(keys.map((key) => [key, whyOf(err)]));
-  }
-  const before = ctx.store.get().entries;
-  for (const [reason, failedKeys] of groupedByReason(failed)) {
-    const isNew = failedKeys.some((key) => before.find((entry) => entry.ticket.key === key)?.blockersFailure?.error !== reason);
-    if (isNew) log(`${failedKeys.join(", ")}: the tracker could not say which tickets block ${failedKeys.length === 1 ? "it" : "them"} (${reason}); the board asks again at ${retryTime(retryAt)}`);
-    recordFailure(ctx, failedKeys, reason, retryAt);
-  }
+  const failed = await failedBlockerReads(ctx, keys);
+  recordReadFailures(ctx, failed, retryAt);
   return keys.filter((key) => !failed.has(key));
+}
+
+/**
+ * The reads of `keys` that failed, each with why: every key when the read itself threw.
+ * @param ctx the pool
+ * @param keys the keys of the runs whose blockers are read
+ */
+async function failedBlockerReads(ctx: PoolContext, keys: readonly string[]): Promise<ReadonlyMap<string, string>> {
+  try {
+    return await readBlockers(ctx, keys);
+  } catch (err) {
+    return new Map(keys.map((key) => [key, whyOf(err)]));
+  }
+}
+
+/**
+ * Record each failed read on the runs it was for, and say in the log the failures that are new.
+ * @param ctx the pool
+ * @param failed the reason each failed key's read failed for
+ * @param retryAt when the board asks again
+ */
+function recordReadFailures(ctx: PoolContext, failed: ReadonlyMap<string, string>, retryAt: number): void {
+  const before = ctx.store.get().entries;
+  for (const [reason, failedKeys] of groupedByReason(failed)) recordReadFailure(ctx, { before, keys: failedKeys, reason, retryAt });
+}
+
+/**
+ * Record why one group of keys failed to read, and say in the log when that is new for any of them.
+ * @param ctx the pool
+ * @param failure the failed keys, the reason they failed for, when the board asks again, and the entries before the failures were recorded
+ * @param failure.before the entries before the failures were recorded
+ * @param failure.keys the failed keys
+ * @param failure.reason the first line of why they failed
+ * @param failure.retryAt when the board asks again
+ */
+function recordReadFailure(ctx: PoolContext, failure: Readonly<{ before: readonly Entry[]; keys: readonly string[]; reason: string; retryAt: number }>): void {
+  const { before, keys, reason, retryAt } = failure;
+  const isNew = keys.some((key) => before.find((entry) => entry.ticket.key === key)?.blockersFailure?.error !== reason);
+  if (isNew) log(`${keys.join(", ")}: the tracker could not say which tickets block ${keys.length === 1 ? "it" : "them"} (${reason}); the board asks again at ${retryTime(retryAt)}`);
+  recordFailure(ctx, { keys, error: reason, retryAt });
 }
 
 /** The keys of `failed` that failed for the same reason (its first line), by reason. PURE. */
@@ -143,11 +198,13 @@ function groupedByReason(failed: ReadonlyMap<string, string>): Map<string, strin
 /**
  * Record why a read failed on the runs it was for. A queue that cannot be written is said, and the failure is not recorded: the read is asked again, as it would be.
  * @param ctx the pool
- * @param keys the keys of the runs the read was for
- * @param error the first line of why the read failed
- * @param retryAt when the board asks again
+ * @param failure the read that failed
+ * @param failure.keys the keys of the runs the read was for
+ * @param failure.error the first line of why the read failed
+ * @param failure.retryAt when the board asks again
  */
-function recordFailure(ctx: PoolContext, keys: readonly string[], error: string, retryAt: number): void {
+function recordFailure(ctx: PoolContext, failure: Readonly<{ keys: readonly string[]; error: string; retryAt: number }>): void {
+  const { keys, error, retryAt } = failure;
   const recorded = attempt(() => update(ctx, (queue) => recordBlockersFailure(queue, keys, error, retryAt)));
   if (!recorded.ok) log(`${keys.join(", ")}: why their blockers could not be read was not recorded (${whyOf(recorded.error)})`);
 }

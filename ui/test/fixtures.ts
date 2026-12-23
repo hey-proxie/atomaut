@@ -126,17 +126,26 @@ const bodyOf = (init: RequestInit | undefined): unknown => (typeof init?.body ==
 export function standFetch(stand: Stand): Fetch & Readonly<{ paths: string[]; requests: Request[] }> {
   const paths: string[] = [];
   const requests: Request[] = [];
-  const serve = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+  return Object.assign(serveFrom(stand, paths, requests) as Fetch, { paths, requests });
+}
+
+function serveFrom(stand: Stand, paths: string[], requests: Request[]): (input: RequestInfo | URL, init?: RequestInit) => Promise<Response> {
+  return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const path = String(input);
     const request = { method: init?.method ?? "GET", body: bodyOf(init) };
     paths.push(path);
     requests.push({ ...request, path });
-    if (stand.holdInstance === true && path !== "/api/connections") return new Promise<Response>(() => undefined);
-    if (stand.holdQueue === true && path.endsWith("/api/queue") && request.method === "GET") return new Promise<Response>(() => undefined);
-    const answer = answerFor(stand, path, request);
-    return answer === null ? new Response(JSON.stringify({ error: `no route ${path}` }), { status: 404 }) : new Response(answer.body, { status: answer.status, headers: { "Content-Type": "application/json" } });
+    if (isHeld(stand, path, request.method)) return new Promise<Response>(() => undefined);
+    return responseFor(answerFor(stand, path, request), path);
   };
-  return Object.assign(serve as Fetch, { paths, requests });
+}
+
+function isHeld(stand: Stand, path: string, method: string): boolean {
+  return (stand.holdInstance === true && path !== "/api/connections") || (stand.holdQueue === true && path.endsWith("/api/queue") && method === "GET");
+}
+
+function responseFor(answer: { status: number; body: string } | null, path: string): Response {
+  return answer === null ? new Response(JSON.stringify({ error: `no route ${path}` }), { status: 404 }) : new Response(answer.body, { status: answer.status, headers: { "Content-Type": "application/json" } });
 }
 
 /**
@@ -373,15 +382,19 @@ const TEN_SUB_ISSUES = Array.from({ length: 10 }, (_, index) => `A11-9${index}`)
  */
 export function ticketsBoardStand({ paused = false, assigned = true }: Readonly<{ paused?: boolean; assigned?: boolean }> = {}): Stand {
   const owner = assigned ? VIEWER : OTHER;
-  const first = BOARD_ROWS.map(([key, title, goal]) => ticket({
+  const first = boardRowTickets(owner);
+  const goals = [...Array<string>(12).fill("Clean boundaries"), ...Array<string>(6).fill("Fleet"), ...Array<string>(3).fill("Old org gate (review)"), ...Array<string>(2).fill("v3: outside adopter"), "Capture quality", "NVDA emulator"];
+  const filler = ({ count, status, statusOrder, from }: Readonly<{ count: number; status: string; statusOrder: number; from: number }>) => Array.from({ length: count }, (_, index) => ticket({ key: `A11-${from + index}`, title: `Another ticket, ${from + index}`, status, statusOrder, assignee: owner, goals: [goals[(from === 100 ? 0 : 13) + index]] }));
+  const others = (project: string, count: number, from: number) => Array.from({ length: count }, (_, index) => ticket({ key: `A11-${from + index}`, title: `A ticket of ${project}`, project, assignee: owner }));
+  const tickets = [...first, ...filler({ count: 13, status: "Backlog", statusOrder: 1, from: 100 }), ...filler({ count: 12, status: "Todo", statusOrder: 2, from: 200 }), ...others("agent-org", 8, 300), ...others("announcement-emulator", 1, 400), ...others("auth-capture-check", 1, 410)];
+  const queue = { entries: [{ ticket: { key: "A11-180" }, phase: "finished" }, ...queueOf("running", "running", "running").entries], paused } as unknown as QueueView;
+  return { connections: [PERSONAL], instances: { personal: { config: queueingConfig(), tickets, queue } } };
+}
+
+function boardRowTickets(owner: TicketFields["assignee"]) {
+  return BOARD_ROWS.map(([key, title, goal]) => ticket({
     key, title, goals: goal === null ? [] : [goal], assignee: owner, url: `https://linear.app/a11ign/issue/${key}`,
     ...(key === "A11-24" ? { children: TEN_SUB_ISSUES } : {}),
     ...(key === "A11-53" ? { needsDecision: { kind: "open", reason: "Two readings of the ticket" } } : {}),
   } as never));
-  const goals = [...Array<string>(12).fill("Clean boundaries"), ...Array<string>(6).fill("Fleet"), ...Array<string>(3).fill("Old org gate (review)"), ...Array<string>(2).fill("v3: outside adopter"), "Capture quality", "NVDA emulator"];
-  const filler = (count: number, status: string, statusOrder: number, from: number) => Array.from({ length: count }, (_, index) => ticket({ key: `A11-${from + index}`, title: `Another ticket, ${from + index}`, status, statusOrder, assignee: owner, goals: [goals[(from === 100 ? 0 : 13) + index]] }));
-  const others = (project: string, count: number, from: number) => Array.from({ length: count }, (_, index) => ticket({ key: `A11-${from + index}`, title: `A ticket of ${project}`, project, assignee: owner }));
-  const tickets = [...first, ...filler(13, "Backlog", 1, 100), ...filler(12, "Todo", 2, 200), ...others("agent-org", 8, 300), ...others("announcement-emulator", 1, 400), ...others("auth-capture-check", 1, 410)];
-  const queue = { entries: [{ ticket: { key: "A11-180" }, phase: "finished" }, ...queueOf("running", "running", "running").entries], paused } as unknown as QueueView;
-  return { connections: [PERSONAL], instances: { personal: { config: queueingConfig(), tickets, queue } } };
 }
