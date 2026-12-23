@@ -1,0 +1,32 @@
+// @ts-check
+/** The asks that wait for a lease, as `atomaut budget` lists them (HEY-306), and their words. PURE. */
+import { gigabytes } from "./budget.ts";
+import { holderWords } from "./elastic.ts";
+
+/**
+ * An ask that waits: the command `name`, its run `unit` or `service`, the `jobs` and `memoryBytes` it named, the `least` it would start with when that is under `jobs`, when it asked and how long ago, why it
+ * waits, the `freeJobs` when it is short of cores, and whether cores are `reserved` for it.
+ */
+export type WaitingAsk = Readonly<{ name: string; unit: string | null; service?: string; jobs?: number; least?: number; memoryBytes?: number; since: number; waitedMs: number; reason: string; freeJobs?: number; reserved?: true }>;
+
+const MS_PER_MINUTE = 60_000;
+
+/** The whole minutes of `ms`, as `30 min`. PURE. */
+export const minutesWords = (ms: number): string => `${Math.floor(ms / MS_PER_MINUTE)} min`;
+
+/** Why an ask is held back by the reservation of the ask `kept`. PURE. */
+export const keptWords = (kept: Pick<WaitingAsk, "name" | "unit" | "service" | "jobs" | "memoryBytes" | "waitedMs">): string =>
+  `waits: cores are kept for ${kept.name} (${holderWords(kept)}), which asked for ${askedWords(kept)} ${minutesWords(kept.waitedMs)} ago`;
+
+/** What an ask named: its `jobs`, else its `memoryBytes`, else what is free. PURE. */
+export function askedWords({ jobs, memoryBytes }: Pick<WaitingAsk, "jobs" | "memoryBytes">): string {
+  if (jobs !== undefined) return `${jobs} job${jobs === 1 ? "" : "s"}`;
+  return memoryBytes === undefined ? "what is free" : gigabytes(memoryBytes);
+}
+
+/** The line `atomaut budget` lists an `ask` that waits by. PURE. */
+export function waitingLine(ask: WaitingAsk): string {
+  const { name, waitedMs, freeJobs, least, reason, reserved } = ask;
+  const why = freeJobs === undefined ? reason : `${freeJobs} free${least === undefined ? "" : `, ${least} would do`}`;
+  return `waiting: ${name} (${holderWords(ask)}) asked for ${askedWords(ask)} ${minutesWords(waitedMs)} ago: ${why}${reserved === true ? "; cores are kept for it" : ""}`;
+}

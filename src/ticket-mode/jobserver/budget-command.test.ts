@@ -424,3 +424,38 @@ test("HEY-294: where systemd makes a scope but refuses a cap on it, the command 
   assert.deepEqual(made.ran[0]!.argv.filter((arg) => arg.startsWith("--unit=") || arg.startsWith("Memory") || arg.startsWith("OOMPolicy")), [`--unit=${UNIT_A}-cmd-771.scope`]);
   assert.ok(made.err.includes("budget: suite gets no memory cap here: systemd-run refuses one"));
 });
+
+/** A command whose process 2 holds 8 of the 12 cores a lease can take, so 4 are free. */
+async function withFourFree() {
+  const made = await command();
+  made.desk.acquire({ pid: 2, name: "other", jobs: 8 }, () => {});
+  return made;
+}
+
+test("HEY-306: run --min-jobs=4 with 4 cores free starts at once, and the command is told 4 in its environment and on stderr", async () => {
+  const { deps, ran, err } = await withFourFree();
+  assert.equal(await main(["run", "--name=replay", "--jobs=6", "--min-jobs=4", "--", "make"], deps), 0);
+  assert.equal(ran[0]!.env[JOBS_ENV], "4");
+  assert.equal(err[0], "budget: 4 jobs, 4.0 GB for replay (6 asked; 4 cores free: start at most $ATOMAUT_BUDGET_JOBS)");
+});
+
+test("HEY-306: a --min-jobs that is wrong, has no --jobs or goes with --single or --elastic exits 2, taking nothing", async () => {
+  const { deps, desk, ran } = await command();
+  const run = ["run", "--name=x"];
+  const wrong = [[...run, "--min-jobs=2"], [...run, "--jobs=2", "--min-jobs=3"], [...run, "--jobs=2", "--min-jobs=0"], [...run, "--jobs=2", "--min-jobs=1", "--single"], [...run, "--jobs=2", "--min-jobs=1", "--elastic"]];
+  for (const argv of wrong) assert.equal(await main([...argv, "--", "make"], deps), 2, argv.join(" "));
+  assert.deepEqual([desk.leases().length, ran.length], [0, 0]);
+});
+
+test("HEY-306: budget lists who waits, in text and JSON: name, run, asked, waited and what it waits for", async () => {
+  const { deps, desk, world, out } = await withFourFree();
+  await main([], deps);
+  await main(["--json"], deps);
+  assert.ok(!out.join("\n").includes("waiting"), out.join("\n"));
+  desk.acquire({ pid: 1, name: "replay", jobs: 6, wait: true }, () => {});
+  world.now += 2 * 60_000;
+  await main([], deps);
+  await main(["--json"], deps);
+  assert.equal(out[2]!.split("\n").at(-1), `waiting: replay (${UNIT_A}) asked for 6 jobs 2 min ago: 4 free`);
+  assert.deepEqual(JSON.parse(out[3]!).waiting, [{ name: "replay", unit: UNIT_A, jobs: 6, since: 1000, waitedMs: 120_000, reason: "waits for CPU: asks for 6 jobs, 4 free", freeJobs: 4 }]);
+});

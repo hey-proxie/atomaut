@@ -7,6 +7,7 @@
 import type { BudgetView, LeaseRead } from "../ticket-mode/budget-route.ts";
 import { gigabytes } from "../ticket-mode/jobserver/budget.ts";
 import { holderWords } from "../ticket-mode/jobserver/elastic.ts";
+import { waitingLine } from "../ticket-mode/jobserver/waiting.ts";
 import { actionTool } from "./action-tools.ts";
 import { type Args, DETAIL_SCHEMA, objectSchema, wantsDetail } from "./args.ts";
 import type { BoardClient } from "./board-client.ts";
@@ -19,7 +20,7 @@ export type BudgetDeps = Readonly<{ board: BoardClient }>;
 
 /** The budget tool, over the board of `deps`. */
 export function budgetTools(deps: BudgetDeps): Tool[] {
-  const description = "How many parallel jobs and how much memory the host has free now (the jobserver's budget), whether it is calm, busy or under pressure and why, and the leases that hold the rest. "
+  const description = "How many parallel jobs and how much memory the host has free now (the jobserver's budget), whether it is calm, busy or under pressure and why, the leases that hold the rest, and the asks that wait for one. "
     + "detail: true answers the full record as JSON.";
   return [actionTool({ name: "budget", title: "Host budget", annotations: READ_ONLY, inputSchema: objectSchema({ detail: DETAIL_SCHEMA }), description }, (args) => budget(deps, args))];
 }
@@ -30,11 +31,12 @@ async function budget(deps: BudgetDeps, args: Args): Promise<ToolAnswer> {
   return { text: wantsDetail(args) ? detailText(view) : conciseBudget(view) };
 }
 
-/** The concise answer of `view`: the budget, why, and each lease. PURE. */
+/** The concise answer of `view`: the budget, why, each lease, and each ask that waits. PURE. */
 export function conciseBudget(view: BudgetView): string {
-  const { budget: now, runs, leases } = view;
+  const { budget: now, runs, leases, waiting = [] } = view;
   const head = `jobs=${now.jobs} memory=${gigabytes(now.memoryBytes)} state=${now.state ?? "unread"}; ${runs} live run${runs === 1 ? "" : "s"}\n${now.reason}`;
-  return leases.length === 0 ? `${head}\nno leases` : fitLines(head, leases.map(leaseLine));
+  const lines = [...(leases.length === 0 ? ["no leases"] : leases.map(leaseLine)), ...waiting.map(waitingLine)];
+  return fitLines(head, lines);
 }
 
 /** One `lease`: the `name` it is for, the `unit` or `service` that holds it, its `jobs` and `memoryBytes`, and, for one that holds too little, its age (`heldMinutes`) and what it could hold (`couldHold`). PURE. */

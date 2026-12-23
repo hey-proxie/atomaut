@@ -21,6 +21,7 @@ Use `--elastic` when the work is many items that can start at any time. A comman
 - When the board does not answer, the number is the one the command started with.
 - A command that grows well past its lease is stopped with exit code 137, and stderr says why. The headroom is half the lease, at least 2 GB and at most 4 GB.
 - The memory cap rises with the number `budget share` prints, before it prints it. It never falls. When it cannot rise, the number is the one the command started with.
+- While cores are kept for an ask that has waited long ([who waits](services.md)), no lease grows: `cores are kept for an ask that waits: no growth`. What a lease holds above its start is still given back to those who wait.
 - Ask at most once every 5 seconds: the board looks at the host that often.
 
 `atomaut budget` and the `budget` tool name a lease that is at least 10 minutes old and could hold at least twice its jobs, and at least 2 more.

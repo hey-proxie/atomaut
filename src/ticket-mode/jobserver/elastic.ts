@@ -27,8 +27,8 @@ const MS_PER_MINUTE = 60_000;
 /** A lease whose holder asks again. */
 export type ElasticLease = Lease & Required<Pick<Lease, "elastic">>;
 
-/** The `lease`, which is on the ledger of `look`; the jobs `owed` to asks that wait; and whether the host has been calm long enough to grow (`settled`). */
-export type ShareState = Readonly<{ lease: ElasticLease; look: Look; owed: number; settled: boolean }>;
+/** The `lease`, which is on the ledger of `look`; the jobs `owed` to asks that wait; whether the host has been calm long enough to grow (`settled`); and whether cores are `kept` for an ask that waits (HEY-306). */
+export type ShareState = Readonly<{ lease: ElasticLease; look: Look; owed: number; settled: boolean; kept?: boolean }>;
 
 /** The jobs a lease may have under way now, and why. */
 export type ShareNow = Readonly<{ jobs: number; reason: string }>;
@@ -72,6 +72,7 @@ function calmShare(state: ShareState, look: ReadLook): ShareNow {
   const { lease, settled } = state;
   const part = Math.min(lease.jobs + coresLeft(look), fairPart(state, look));
   if (part <= lease.jobs) return { jobs: part, reason: "calm: your part of what is free" };
+  if (state.kept === true) return { jobs: lease.jobs, reason: "cores are kept for an ask that waits: no growth" };
   if (!settled) return { jobs: lease.jobs, reason: `calm for under ${CALM_BEFORE_GROWTH_MS / 1000} s: no growth yet` };
   return { jobs: Math.min(part, Math.max(lease.jobs, mostInMemory(lease, look))), reason: "calm: your part of what is free, as far as memory holds" };
 }

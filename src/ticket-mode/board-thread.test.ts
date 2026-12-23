@@ -9,6 +9,7 @@ import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { answerCall, RESTART_WINDOW_MS, RESTARTS, restartBudget, SNAPSHOT_MS, snapshotOf, startBoardThread, type RequestThread } from "./board-thread.ts";
 import { measuredOver } from "./health-fixture.ts";
 import type { HealthView } from "./health-route.ts";
+import type { WaitingAsk } from "./jobserver/waiting.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { localRoute, readBoardOf } from "./request-thread.ts";
 import { createBoard } from "./server.ts";
@@ -164,8 +165,8 @@ class StandIn extends EventEmitter {
 /** The queues `thread` was told, oldest first: a snapshot whose queue did not change carries none. */
 const queuesTold = (thread: StandIn): readonly Queue[] => thread.told().flatMap((message) => (message.kind === "snapshot" && message.snapshot.queue !== undefined ? [message.snapshot.queue] : []));
 
-/** The board thread over `boardOver()`'s board with stand-in threads, its interval driven by the test. */
-function startedThread() {
+/** The board thread over `boardOver()`'s board with stand-in threads, its interval driven by the test, and with `budgetWaits` when given. */
+function startedThread(budgetWaits?: () => readonly WaitingAsk[]) {
   const { board: made, data } = boardOver();
   const exposure = { asked: 0 };
   const board = { ...made, terminalAddress: async () => { exposure.asked += 1; return "https://agents.example/w/{name}"; } };
@@ -173,7 +174,7 @@ function startedThread() {
   const started: RequestThreadData[] = [];
   const ticks: (() => void)[] = [];
   const said = { listening: [] as number[], err: [] as string[], exits: [] as number[] };
-  const thread = startBoardThread({ board, health: () => HEALTH, data, terminal: null,
+  const thread = startBoardThread({ board, health: () => HEALTH, data, terminal: null, ...(budgetWaits === undefined ? {} : { budgetWaits }),
     start: (workerData) => { started.push(workerData); const standIn = new StandIn(); threads.push(standIn); return standIn as unknown as RequestThread; },
     every: (run, ms) => { assert.equal(ms, SNAPSHOT_MS); ticks.push(run); }, now: () => 7,
     listening: (port) => said.listening.push(port), err: (line) => said.err.push(line), exit: (code) => said.exits.push(code) });
@@ -224,6 +225,19 @@ test("HEY-274: a queue that did not change is not posted again, a request thread
   thread.queueChanged();
   ticks[0]();
   assert.deepEqual(queuesTold(threads[1]).map(({ max }) => max), [5]);
+});
+
+test("HEY-306: the snapshot's queue says what a run's command waits for, and is not posted again while that reads the same", async () => {
+  let waits: readonly WaitingAsk[] = [];
+  const { board, thread, threads, ticks } = startedThread(() => waits);
+  await board.api("POST", "/api/queue", { keys: ["NBF-1"], model: "sonnet", effort: "high" });
+  board.store.set({ ...board.store.get(), entries: board.store.get().entries.map((entry) => ({ ...entry, phase: "running" as const })) });
+  thread.queueChanged();
+  waits = [{ name: "replay", unit: "agent-org-run-NBF_1", jobs: 6, freeJobs: 4, since: 0, waitedMs: 60_000, reason: "waits for CPU" }];
+  ticks[0]!();
+  ticks[0]!();
+  assert.deepEqual(queuesTold(threads[0]!).map(({ entries }) => entries[0]!.working?.reason), [undefined, "Waiting for 6 jobs, 4 free, for 1 min: replay has not started"]);
+  assert.equal(board.store.get().entries[0]!.working, undefined, "nothing is stored");
 });
 
 test("the exposure is asked for the terminal address once at start and again only when a read used it, never on the snapshot's second", async () => {

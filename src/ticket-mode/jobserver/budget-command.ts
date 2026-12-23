@@ -28,18 +28,19 @@ import type { BudgetAnswer } from "./client.ts";
 import { capArguments, capOf, stoppedWords } from "./command-cap.ts";
 import type { Ask } from "./desk.ts";
 import { holderWords, smallWords } from "./elastic.ts";
+import { waitingLine } from "./waiting.ts";
 
 const USAGE = [
   "usage: atomaut budget [--json]",
-  "       atomaut budget acquire --name=<what> [--jobs=<n>] [--memory=<size>] [--wait]",
+  "       atomaut budget acquire --name=<what> [--jobs=<n> [--min-jobs=<n>]] [--memory=<size>] [--wait]",
   "       atomaut budget release <lease>",
-  "       atomaut budget run --name=<what> [--jobs=<n>] [--memory=<size>] [--single | --elastic] -- <command>",
+  "       atomaut budget run --name=<what> [--jobs=<n> [--min-jobs=<n>]] [--memory=<size>] [--single | --elastic] -- <command>",
   "       atomaut budget share --running=<n> [--jobs=<n>]",
 ].join("\n");
 
 export { JOBS_ENV, MEMORY_ENV, RUN_ENV, SHARE_ENV };
 
-const FLAGS = ["--json", "--wait", "--single", "--elastic", "--name=", "--jobs=", "--memory=", "--running="];
+const FLAGS = ["--json", "--wait", "--single", "--elastic", "--name=", "--jobs=", "--min-jobs=", "--memory=", "--running="];
 
 const REFUSED_EXIT = 1;
 const USAGE_EXIT = 2;
@@ -81,11 +82,11 @@ async function currentBudget(deps: CommandDeps): Promise<Answered> {
   return asked.ok ? asked.value : { ...(await deps.local()), note: NOT_ANSWERING };
 }
 
-/** A budget's `jobs`, `memoryBytes` and `state` on one line, then its `reason`, a line for each `small` lease, then its `note` when it has one. PURE. */
-function budgetWords({ jobs, memoryBytes, state, reason, note, small = [] }: Answered): string {
+/** A budget's `jobs`, `memoryBytes` and `state` on one line, then its `reason`, a line for each `small` lease and each ask that is `waiting`, then its `note` when it has one. PURE. */
+function budgetWords({ jobs, memoryBytes, state, reason, note, small = [], waiting = [] }: Answered): string {
   const figures = `jobs=${jobs} memory=${gigabytes(memoryBytes).replace(" ", "")} state=${state ?? "unread"}`;
   const held = small.map((lease) => `${lease.name} (${holderWords(lease)}) ${smallWords(lease)}`);
-  return [figures, reason, ...held, ...(note === undefined ? [] : [note])].join("\n");
+  return [figures, reason, ...held, ...waiting.map(waitingLine), ...(note === undefined ? [] : [note])].join("\n");
 }
 
 /** `budget acquire`, over `deps`: a lease that outlives this process, its id on stdout, for what `request` names. */
@@ -101,16 +102,17 @@ async function acquire(deps: CommandDeps, request: BudgetRequest): Promise<numbe
   return 0;
 }
 
-/** The request for `name` of the process `pid`, with the `jobs` and `memoryBytes` named, as one process's `single` total when that is asked (HEY-249), or `elastic` (HEY-291). PURE. */
-function askOf({ pid }: CommandDeps, { jobs, memoryBytes, single, elastic }: BudgetRequest, name: string): Ask {
-  return { pid, name, ...(single ? { single } : {}), ...(elastic ? { elastic } : {}), ...(jobs === undefined ? {} : { jobs }), ...(memoryBytes === undefined ? {} : { memoryBytes }) };
+/** The request for `name` of the process `pid`, with the `jobs`, `minJobs` and `memoryBytes` named, as one process's `single` total when that is asked (HEY-249), or `elastic` (HEY-291). PURE. */
+function askOf({ pid }: CommandDeps, { jobs, minJobs, memoryBytes, single, elastic }: BudgetRequest, name: string): Ask {
+  return { pid, name, ...(single ? { single } : {}), ...(elastic ? { elastic } : {}), ...(jobs === undefined ? {} : { jobs }), ...(minJobs === undefined ? {} : { minJobs }), ...(memoryBytes === undefined ? {} : { memoryBytes }) };
 }
 
-/** The `jobs` and `memoryBytes` granted for what `ask` names, and when fewer jobs than it declared are granted, how many it asked and what each takes, so the command knows the number it may use (HEY-246). PURE. */
-function shareWords({ jobs, memoryBytes }: Share, ask: Ask): string {
+/** The `jobs` and `memoryBytes` granted for what `ask` names, and when fewer jobs than it declared are granted, how many it asked and either, on a `coreCut`, the cores that were free (HEY-306) or what each job takes, so the command knows the number it may use (HEY-246). PURE. */
+function shareWords({ jobs, memoryBytes, coreCut }: Share, ask: Ask): string {
   const granted = `budget: ${jobs} jobs, ${gigabytes(memoryBytes)} for ${ask.name}`;
   if (ask.elastic === true) return `${granted} (elastic: ask again with atomaut budget share --running=<n>)`;
   if (ask.jobs === undefined || jobs >= ask.jobs) return granted;
+  if (coreCut === true) return `${granted} (${ask.jobs} asked; ${jobs} core${jobs === 1 ? "" : "s"} free: start at most $${JOBS_ENV})`;
   return `${granted} (${ask.jobs} asked; memory fits ${jobs} at ${gigabytes(memoryBytes / jobs)} each: start at most $` + JOBS_ENV + ')';
 }
 
