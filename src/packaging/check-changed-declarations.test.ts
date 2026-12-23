@@ -12,6 +12,8 @@ import { testEach } from "../lib/test-each.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { buildImporterMap, loadSources } from "../../scripts/rstest/import-graph.ts";
 import { selectTests, suiteTestFiles, type TestSelection } from "../../scripts/rstest/select-tests.ts";
+import { builtUsers } from "../../scripts/rstest/built-paths.ts";
+import { unitsOfSource } from "../../scripts/rstest/declaration-graph.ts";
 
 type Tree = Record<string, string>;
 
@@ -275,4 +277,10 @@ test("a segment that cannot be read leaves the listing open under what was read 
   const body = 'const KIND = basename("/x/things");\nreaddirSync(join(SRC, "a", KIND));\n';
   assert.equal(readerRuns(body, "src/a/things/new.ts"), true);
   assert.equal(readerRuns(body, "src/b/new.ts"), false);
+});
+
+test("this checkout's command table is read: what starts `ticket:serve` runs the server", () => {
+  const sources = loadSources(join(import.meta.dirname, "..", ".."), ["src/commands.ts", "src/ticket-mode/server.ts", "scripts/loop-load.ts"]);
+  const users = builtUsers(sources, unitsOfSource).get("src/ticket-mode/server.ts") ?? [];
+  assert.ok(users.some((user) => user.path === "scripts/loop-load.ts"));
 });

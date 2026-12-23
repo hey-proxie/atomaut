@@ -113,9 +113,10 @@ export function selectTests(args: { changed: readonly string[]; testFiles: reado
   const suite = new Set(testFiles);
   const follow = { followNamers: (path: string) => !isNotReadByRootSuite(path) };
   const seeds = declarationSeeds(changed, sources, declarations);
-  const whole = withBuiltImporters(importers, builtUsers(sources, unitsOfSource));
+  const builders = builtUsers(sources, unitsOfSource);
+  const whole = withBuiltImporters(importers, builders);
   const reached = filesReaching(whole, sources, changed.filter((path) => !seeds.has(path)), follow);
-  const byDeclaration = declarations === undefined ? new Map<string, Origin>() : filesReachingDeclarations({ root: declarations.root, sources, importers, seeds });
+  const byDeclaration = declarations === undefined ? new Map<string, Origin>() : filesReachingDeclarations({ root: declarations.root, sources, importers, builders, seeds });
   const tests: SelectedTest[] = changed.filter((path) => suite.has(path)).map((file) => ({ file, why: "changed itself" }));
   const chosen = new Set(tests.map((test) => test.file));
   for (const file of testFiles) {

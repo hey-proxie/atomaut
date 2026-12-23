@@ -4,7 +4,7 @@
  * A CHANGED DECLARATION REACHES EVERY UNIT THAT REFERS TO IT, in its own file or through an import or a re-export, at any depth. A file is reached when any of its units is.
  * A changed or reached statement with no name is the file's LOAD EFFECT, and reaches every file that loads it, at any depth.
  *
- * WHERE A UNIT USES A FILE WHOLE (`import * as`, `import()`, a relative path in a string), anything reached in that file reaches the unit.
+ * WHERE A UNIT USES A FILE WHOLE (`import * as`, `import()`, a relative path in a string, or a way `built-paths.ts` finds), anything reached in that file reaches the unit.
  *
  * A FILE COUNTS AS CHANGED WHOLE, AND IS NOT THIS MODULE'S TO FOLLOW, when there is no old text, the file is gone or does not compile, or an `export *` of it changed: `seedsOf` answers null
  * for it, and `select-tests.ts` follows the file-level graph.
@@ -12,7 +12,7 @@
  * @module
  */
 import { dirname, join } from "node:path";
-import { type Builder, builtUsers } from "./built-paths.ts";
+import type { Builder } from "./built-paths.ts";
 import { type ChangedDeclarations, changedDeclarations } from "./changed-declarations.ts";
 import { type Binding, type FileUnits, MAIN_GUARD, readUnits, type Reexport, type Unit } from "./declaration-units.ts";
 import { type ImporterMap, resolveSpecifier, type SourceText, sourcesNaming } from "./import-graph.ts";
@@ -29,7 +29,8 @@ export interface Origin { changed: string; name: string }
 /** A name a file exports, and a file that may take it. */
 interface Export { path: string; target: string; name: string }
 
-interface Graph { root: string; sources: readonly SourceText[]; importers: ImporterMap; seeds: ReadonlyMap<string, ChangedDeclarations> }
+/** `builders` are the units that run a file no import leads to (`built-paths.ts`). */
+interface Graph { root: string; sources: readonly SourceText[]; importers: ImporterMap; builders: ReadonlyMap<string, readonly Builder[]>; seeds: ReadonlyMap<string, ChangedDeclarations> }
 
 const parsed = new WeakMap<SourceText, FileUnits>();
 
@@ -79,14 +80,12 @@ class Walk {
   readonly reached = new Map<string, Origin>();
   private readonly graph: Graph;
   private readonly sources: ReadonlyMap<string, SourceText>;
-  private readonly builders: ReadonlyMap<string, readonly Builder[]>;
   private readonly seen = new Set<string>();
   private readonly queue: Array<() => void> = [];
 
   constructor(graph: Graph) {
     this.graph = graph;
     this.sources = new Map(graph.sources.map((source) => [source.path, source]));
-    this.builders = builtUsers(graph.sources, unitsOfSource);
   }
 
   seed(path: string, changes: ChangedDeclarations): void {
@@ -123,7 +122,7 @@ class Walk {
     const origin = { changed, name: "the path" };
     for (const path of sourcesNaming(this.graph.sources, changed)) this.followPathIn(path, changed, origin);
     this.followLiterals(changed, origin, (unit, resolves) => unit.paths.some(resolves));
-    for (const { path, unit } of this.builders.get(changed)?.filter((builder) => builder.reads) ?? []) this.reachUnit(path, unit, origin);
+    for (const { path, unit } of this.graph.builders.get(changed)?.filter((builder) => builder.reads) ?? []) this.reachUnit(path, unit, origin);
   }
 
   /** The units of `path` that spell the `changed` file's whole path; the reach started at `origin`. */
@@ -180,7 +179,7 @@ class Walk {
   /** The units that use `target` whole, by `import()` or a relative path; the reach started at `origin`. */
   private followWholeUsers(target: string, origin: Origin): void {
     this.followLiterals(target, origin, (unit, resolves, path) => unit.dynamic.some((specifier) => this.resolves(path, specifier, target)) || unit.paths.some(resolves));
-    for (const { path, unit } of this.builders.get(target) ?? []) this.reachUnit(path, unit, origin);
+    for (const { path, unit } of this.graph.builders.get(target) ?? []) this.reachUnit(path, unit, origin);
   }
 
   /** The name `name` of `path`'s own scope: the units that refer to it, and the names it is exported under, reached from `origin`. */

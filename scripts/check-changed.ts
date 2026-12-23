@@ -296,7 +296,7 @@ export function textsAt(root: string, base: string, changed: readonly string[]):
   return new Map(modules.map((path) => [path, there.has(path) ? git(root, ["show", `${base}:${path}`]) : null]));
 }
 
-/** The lint scope: those of the `changed` files that are `present`, or the whole tree when the selected `tests` fell back, or when a lint input changed or the suite fell back (a whole-tree lint with a warm cache re-lints only what changed). */
+/** The lint scope: those of the `changed` files that are `present`, or the whole tree when a lint input changed or the selected `tests` fell back (a whole-tree lint with a warm cache re-lints only what changed). */
 function lintScopeFor(changed: string[], present: ReadonlySet<string>, tests: TestSelection): LintScope {
   const scope = selectLintScope(changed, present);
   return scope.kind === "files" && tests.kind === "fallback" ? { kind: "fallback", fallbacks: tests.fallbacks } : scope;
