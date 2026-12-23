@@ -50,19 +50,24 @@ export function roleBriefPath(name: string, root: string = HOME_SETTINGS): { rel
  */
 export function homeRolesDir(root: string = HOME_SETTINGS): string {
   const path = `${projectRootOrRefuse(root, "the project's role briefs (roles in .agent-org/project.json)")}/${SOURCE}`;
-  let text: string;
+  return parseRolesDir(declarationOf(path));
+}
+
+function declarationOf(path: string): unknown {
+  const text = declarationTextOf(path);
   try {
-    text = readFileSync(path, "utf8");
-  } catch (cause) {
-    throw new ProjectDeclarationRefusal("(file)", "the declaration cannot be read", path, { cause });
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
+    return JSON.parse(text);
   } catch (cause) {
     throw new ProjectDeclarationRefusal("(file)", "it is not valid JSON", path, { cause });
   }
-  return parseRolesDir(parsed);
+}
+
+function declarationTextOf(path: string): string {
+  try {
+    return readFileSync(path, "utf8");
+  } catch (cause) {
+    throw new ProjectDeclarationRefusal("(file)", "the declaration cannot be read", path, { cause });
+  }
 }
 
 /**
@@ -137,6 +142,10 @@ function launchFieldRefusal(entry: { name: string; model?: unknown; effort?: unk
   if (effort !== undefined && !(typeof effort === "string" && CLAUDE_EFFORTS.includes(effort))) {
     return `${where}: \`effort\` must be one of ${CLAUDE_EFFORTS.join(", ")}, not ${JSON.stringify(effort)}.`;
   }
+  return autocompactRefusal(where, autocompact);
+}
+
+function autocompactRefusal(where: string, autocompact: unknown): string | null {
   const isInvalidAutocompact = autocompact !== undefined && !(typeof autocompact === "number" && Number.isInteger(autocompact) && autocompact > 0);
   if (isInvalidAutocompact) {
     return `${where}: \`autocompact\` must be a positive whole number of tokens (the window \`--autocompact\` takes), not ${JSON.stringify(autocompact)}.`;

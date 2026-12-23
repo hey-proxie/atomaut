@@ -112,14 +112,22 @@ export async function finishRun({ runRoot, base = privateBase(), env = process.e
   env?: NodeJS.ProcessEnv;
   write?: (line: string) => void;
 }): Promise<void> {
-  let leaks: Leak[] = [];
+  const leaks = await reportThenRemove({ runRoot, base, write });
+  if (leaks.length > 0 && failsOnLeak(env)) throw new Error(`private-tmp: ${leaks.length} test file(s) left something in their private TMPDIR`);
+}
+
+async function reportThenRemove({ runRoot, base, write }: { runRoot: string; base: string; write: (line: string) => void }): Promise<Leak[]> {
   try {
-    leaks = await findLeaks(runRoot, base);
-    for (const line of leakReport(leaks)) write(line);
+    return await reportLeaks({ runRoot, base, write });
   } finally {
     await removeRunRoot(runRoot, base);
   }
-  if (leaks.length > 0 && failsOnLeak(env)) throw new Error(`private-tmp: ${leaks.length} test file(s) left something in their private TMPDIR`);
+}
+
+async function reportLeaks({ runRoot, base, write }: { runRoot: string; base: string; write: (line: string) => void }): Promise<Leak[]> {
+  const leaks = await findLeaks(runRoot, base);
+  for (const line of leakReport(leaks)) write(line);
+  return leaks;
 }
 
 /**
@@ -138,13 +146,14 @@ export async function findLeaks(
 ): Promise<Leak[]> {
   const root = requirePrivate(runRoot, base);
   const dirs = (await readdir(root, { withFileTypes: true })).filter((entry) => entry.isDirectory());
-  const left = async (name: string) => (await readdir(join(root, name))).filter((entry) => !RUNTIME_CACHE.test(entry)).toSorted();
-  const read = await Promise.all(dirs.map(async ({ name }) => {
-    const entries = await left(name);
-    const details = await Promise.all(entries.slice(0, ENTRIES_NAMED_PER_FILE).map((entry) => describe(join(root, name), entry, now)));
-    return { file: testFileOf(name), entries, details };
-  }));
+  const read = await Promise.all(dirs.map(({ name }) => leakedIn({ root, name, now, describe })));
   return read.filter(({ entries }) => entries.length > 0).toSorted((a, b) => a.file.localeCompare(b.file));
+}
+
+async function leakedIn({ root, name, now, describe }: { root: string; name: string; now: number; describe: typeof describeEntry }): Promise<Leak> {
+  const entries = (await readdir(join(root, name))).filter((entry) => !RUNTIME_CACHE.test(entry)).toSorted();
+  const details = await Promise.all(entries.slice(0, ENTRIES_NAMED_PER_FILE).map((entry) => describe(join(root, name), entry, now)));
+  return { file: testFileOf(name), entries, details };
 }
 
 /**
@@ -157,15 +166,19 @@ export async function findLeaks(
 export async function describeEntry(dir: string, name: string, now: number): Promise<EntryDetail> {
   const path = join(dir, name);
   try {
-    const info = await lstat(path);
-    const ageMs = Math.max(0, now - info.mtimeMs);
-    if (!info.isDirectory()) return { name, kind: info.isFile() ? "file" : "other", ageMs };
-    const inside = (await readdir(path)).toSorted();
-    return { name, kind: "directory", count: inside.length, first: inside.slice(0, NAMES_SHOWN_PER_DIRECTORY), ageMs };
+    return await detailOfEntry(path, name, now);
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     return code === "ENOENT" ? { name, kind: "vanished" } : { name, kind: "unreadable", reason: code ?? String(error) };
   }
+}
+
+async function detailOfEntry(path: string, name: string, now: number): Promise<EntryDetail> {
+  const info = await lstat(path);
+  const ageMs = Math.max(0, now - info.mtimeMs);
+  if (!info.isDirectory()) return { name, kind: info.isFile() ? "file" : "other", ageMs };
+  const inside = (await readdir(path)).toSorted();
+  return { name, kind: "directory", count: inside.length, first: inside.slice(0, NAMES_SHOWN_PER_DIRECTORY), ageMs };
 }
 
 export function testFileOf(dirName: string): string {
@@ -194,13 +207,15 @@ function describeDetail(detail: EntryDetail): string {
     case "unreadable": return `${detail.name}: unreadable (${detail.reason})`;
     case "file": return `${detail.name}: file, modified ${ago(detail.ageMs)} before the teardown`;
     case "other": return `${detail.name}: not a file or directory, modified ${ago(detail.ageMs)} before the teardown`;
-    case "directory": {
-      const what = detail.count === 0
-        ? "empty directory"
-        : `directory of ${detail.count} ${detail.count === 1 ? "entry" : "entries"} (${detail.first.join(", ")}${detail.count > detail.first.length ? ", ..." : ""})`;
-      return `${detail.name}: ${what}, modified ${ago(detail.ageMs)} before the teardown`;
-    }
+    case "directory": return describeDirectory(detail);
   }
+}
+
+function describeDirectory(detail: Extract<EntryDetail, { kind: "directory" }>): string {
+  const what = detail.count === 0
+    ? "empty directory"
+    : `directory of ${detail.count} ${detail.count === 1 ? "entry" : "entries"} (${detail.first.join(", ")}${detail.count > detail.first.length ? ", ..." : ""})`;
+  return `${detail.name}: ${what}, modified ${ago(detail.ageMs)} before the teardown`;
 }
 
 /**

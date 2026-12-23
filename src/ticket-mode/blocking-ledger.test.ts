@@ -7,7 +7,7 @@ import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { callSiteOf, createBlockingLedger, HOLD_MS, programOf } from "./blocking-ledger.ts";
+import { callSiteOf, createBlockingLedger, HOLD_MS, programOf, type BlockingLedger } from "./blocking-ledger.ts";
 import { HOLD_MS as COUNTED_AT } from "./health-figures.ts";
 
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -69,16 +69,18 @@ test(`a call that holds the loop ${HOLD_MS} ms or more is said on one line as it
   assert.deepEqual(quick.said, []);
 });
 
+function assertHoldJournaled(ms: number): void {
+  const counted: number[] = [];
+  let clock = 0;
+  let across = false;
+  const said: string[] = [];
+  const ledger = createBlockingLedger({ now: () => { clock += across ? ms : 0; across = !across; return clock; }, err: (line) => said.push(line), stack: () => stackOf(SWEEP), onCall: (call) => { if (call.ms >= COUNTED_AT) counted.push(call.ms); } });
+  ledger.wrap("spawnSync", (() => null) as (...args: never[]) => unknown)(...(["herdr"] as never[]));
+  assert.equal(said.length, counted.length, `a ${ms} ms call: counted ${counted.length} time(s), journaled ${said.length} line(s)`);
+}
+
 test("every call the health figure counts as a hold is a line in the journal, and no shorter call is either", () => {
-  for (const ms of [COUNTED_AT - 1, COUNTED_AT, COUNTED_AT + 1, 250]) {
-    const counted: number[] = [];
-    let clock = 0;
-    let across = false;
-    const said: string[] = [];
-    const ledger = createBlockingLedger({ now: () => { clock += across ? ms : 0; across = !across; return clock; }, err: (line) => said.push(line), stack: () => stackOf(SWEEP), onCall: (call) => { if (call.ms >= COUNTED_AT) counted.push(call.ms); } });
-    ledger.wrap("spawnSync", (() => null) as (...args: never[]) => unknown)(...(["herdr"] as never[]));
-    assert.equal(said.length, counted.length, `a ${ms} ms call: counted ${counted.length} time(s), journaled ${said.length} line(s)`);
-  }
+  for (const ms of [COUNTED_AT - 1, COUNTED_AT, COUNTED_AT + 1, 250]) assertHoldJournaled(ms);
 });
 
 test("worst answers the sites with the most time in all, the worst first, as many as asked", () => {
@@ -124,20 +126,28 @@ test("the program is the file's own name, a command line's first word, and node 
   assert.equal(programOf("spawnSync", process.execPath), "node");
 });
 
-test("install puts the wrappers on node:child_process once, and what it answers puts the originals back", () => {
-  const before = { spawnSync: childProcess.spawnSync, execFileSync: childProcess.execFileSync, execSync: childProcess.execSync };
-  const ledger = createBlockingLedger({ err: () => {} });
+function runInstalled(ledger: BlockingLedger, check: (uninstall: () => void) => void): void {
   const uninstall = ledger.install();
   try {
-    assert.notEqual(childProcess.spawnSync, before.spawnSync);
-    assert.notEqual(childProcess.execFileSync, before.execFileSync);
-    assert.notEqual(childProcess.execSync, before.execSync);
-    const wrapped = childProcess.spawnSync;
-    assert.equal(ledger.install(), uninstall, "a second install changes nothing");
-    assert.equal(childProcess.spawnSync, wrapped);
+    check(uninstall);
   } finally {
     uninstall();
   }
+}
+
+function assertInstalledOnce(ledger: BlockingLedger, uninstall: () => void, before: Record<string, unknown>): void {
+  assert.notEqual(childProcess.spawnSync, before.spawnSync);
+  assert.notEqual(childProcess.execFileSync, before.execFileSync);
+  assert.notEqual(childProcess.execSync, before.execSync);
+  const wrapped = childProcess.spawnSync;
+  assert.equal(ledger.install(), uninstall, "a second install changes nothing");
+  assert.equal(childProcess.spawnSync, wrapped);
+}
+
+test("install puts the wrappers on node:child_process once, and what it answers puts the originals back", () => {
+  const before = { spawnSync: childProcess.spawnSync, execFileSync: childProcess.execFileSync, execSync: childProcess.execSync };
+  const ledger = createBlockingLedger({ err: () => {} });
+  runInstalled(ledger, (uninstall) => assertInstalledOnce(ledger, uninstall, before));
   assert.deepEqual({ spawnSync: childProcess.spawnSync, execFileSync: childProcess.execFileSync, execSync: childProcess.execSync }, before);
 });
 

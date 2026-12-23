@@ -125,13 +125,19 @@ function lineOf(unit: LogUnit, at: number | null, raw: string): BoardLogLine {
 async function journalLines(sinceMs: number, deps: LogDeps): Promise<Omit<BoardLogRead, "unknownTimes">> {
   const args = journalArgs(sinceMs);
   const source = `journalctl ${journalWindow(sinceMs).join(" ")}`;
-  let output: string;
+  const output = await journalOutput(args, source, deps);
+  return journalRead(journalRecords(output), source);
+}
+
+async function journalOutput(args: readonly string[], source: string, deps: LogDeps): Promise<string> {
   try {
-    output = await deps.journal(args);
+    return await deps.journal(args);
   } catch (err) {
     throw new LogReadFailure(`${source}: ${firstLine(String((err as Error)?.message ?? err)) || "it failed with no message"}`);
   }
-  const records = journalRecords(output);
+}
+
+function journalRead(records: readonly Readonly<Record<string, unknown>>[], source: string): Omit<BoardLogRead, "unknownTimes"> {
   const lines = records.map(journalLine).filter((line): line is BoardLogLine => line !== null);
   const oldest = Number(records[0]?.__REALTIME_TIMESTAMP);
   return { lines, source, cut: records.length < JOURNAL_LINES ? null : { limit: JOURNAL_LINES, reachesBackTo: Number.isFinite(oldest) ? Math.floor(oldest / 1000) : null } };
@@ -173,14 +179,15 @@ function fieldText(value: unknown): string | null {
  * @param output what `journalctl` printed
  */
 function journalRecords(output: string): Readonly<Record<string, unknown>>[] {
-  return output.split("\n").flatMap((text) => {
-    if (!text.startsWith("{")) return [];
-    try {
-      return [JSON.parse(text) as Readonly<Record<string, unknown>>];
-    } catch {
-      return [];
-    }
-  });
+  return output.split("\n").flatMap((text) => (text.startsWith("{") ? parseJournalRecord(text) : []));
+}
+
+function parseJournalRecord(text: string): Readonly<Record<string, unknown>>[] {
+  try {
+    return [JSON.parse(text) as Readonly<Record<string, unknown>>];
+  } catch {
+    return [];
+  }
 }
 
 /** This machine's platform, `journalctl`, files and home. */
