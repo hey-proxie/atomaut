@@ -3,6 +3,7 @@
 // @ts-check
 /** A herdr's event socket for the tests (HEY-281), speaking the lines a scratch herdr 0.9.3 answered: a status change spells its name with a dot, and the session's own events with underscores. */
 import { createServer, type Server, type Socket } from "node:net";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 
@@ -20,9 +21,17 @@ export const createdLine = (pane: string): object => ({ data: { pane: { pane_id:
 
 type Asked = Readonly<{ method: string; params: { subscriptions?: { pane_id?: string }[] } }>;
 
+/** Linux's longest Unix socket path, in bytes. */
+const SOCKET_PATH_MAX = 107;
+
+/** The system's temporary directory, or `/tmp` when a socket under it would be too long a path: a run's private `TMPDIR` is long already. */
+function socketRoot(): string {
+  return Buffer.byteLength(join(tmpdir(), "hs-XXXXXX", "h.sock")) <= SOCKET_PATH_MAX ? tmpdir() : "/tmp";
+}
+
 /** A herdr listening on a socket of its own: it lists its panes, takes a subscription as herdr does, and sends what a test emits to every open subscription. */
 class FakeHerdr {
-  readonly path = join(tmpDir("herdr-socket-"), "h.sock");
+  readonly path = join(tmpDir("hs-", socketRoot()), "h.sock");
   readonly subscribed: { socket: Socket; panes: string[] }[] = [];
   /** How many subscriptions are refused with `pane_not_found` before one is taken. */
   readonly refusing = { left: 0 };
@@ -35,8 +44,9 @@ class FakeHerdr {
   }
 
   listen(): Promise<void> {
-    this.server = createServer((socket) => this.accept(socket));
-    return new Promise((done) => this.server?.listen(this.path, done));
+    const server = createServer((socket) => this.accept(socket));
+    this.server = server;
+    return new Promise((done, failed) => void server.once("error", failed).listen(this.path, done));
   }
 
   /** herdr goes away: every connection closes, and nothing listens until {@link FakeHerdr.listen} again. */

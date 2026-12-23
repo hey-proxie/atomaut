@@ -95,3 +95,11 @@ test("HEY-281: a refusal on a subscription under way drops it and makes another"
   await within(1_000, "the new connection", () => heard.reconnected === 1 && herdr.live().length === 1);
   assert.equal(herdr.subscribed.length, 2);
 });
+
+test("HEY-281: a socket that cannot be reached is said at once, a path too long for Linux included", async (context) => {
+  const said: string[] = [];
+  const paths = ["/nowhere/h.sock", `/tmp/${"x".repeat(200)}/h.sock`];
+  for (const path of paths) context.after(herdrEvents({ path, log: (line) => void said.push(line), timing: QUICK })({ changed: () => {}, reconnected: () => {} }));
+  await within(1_000, "the two reports", () => said.length === 2);
+  assert.match(said.join("\n"), /ENOENT[\s\S]*EINVAL|EINVAL[\s\S]*ENOENT/);
+});
