@@ -87,15 +87,20 @@ function changeReadOf({ pulls }: ReadsState): Pick<CodeHost, "readChange"> {
 
 function pullFeedbackReadOf({ pulls, calls }: ReadsState): Pick<CodeHost, "readPullFeedback"> {
   return {
-    async readPullFeedback(url, self, alsoIgnore = [], reviewComments = []) {
+    async readPullFeedback(...asked) {
+      const [url, self, alsoIgnore = [], reviewComments = []] = asked;
       calls.push(`readPullFeedback ${url}`);
       const pull = pulls.get(url);
       if (pull === undefined) return null;
       const ignored = (author: string): boolean => author === self || alsoIgnore.includes(author);
-      const authors = (pull.feedback.authors ?? []).filter((author) => !ignored(author));
-      return { ...feedbackBaseOf(pull, self, ignored), ...(pull.queue === undefined ? {} : { queue: pull.queue }), ...(reviewComments.length === 0 ? withoutCommentReview(pull.feedback) : pull.feedback), authors };
+      return { ...feedbackBaseOf(pull, self, ignored), ...(pull.queue === undefined ? {} : { queue: pull.queue }), ...(reviewComments.length === 0 ? withoutCommentReview(pull.feedback) : pull.feedback), authors: authorsBut(pull, ignored) };
     },
   };
+}
+
+/** The accounts whose feedback on `pull` counts: those that are not `ignored`. */
+function authorsBut(pull: FakePull, ignored: (author: string) => boolean): string[] {
+  return (pull.feedback.authors ?? []).filter((author) => !ignored(author));
 }
 
 function feedbackBaseOf(pull: FakePull, self: string, ignored: (author: string) => boolean) {

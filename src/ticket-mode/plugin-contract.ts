@@ -109,16 +109,21 @@ const skillPart = (skill: string): string => skill.slice(skill.indexOf(":") + 1)
  * @param options.read reads the manifest's text from a path
  */
 export function readPluginContract(installPath: string, { read = readText }: { read?: (path: string) => string } = {}): ContractRead {
-  let manifest: unknown;
-  try {
-    manifest = JSON.parse(read(join(installPath, ".claude-plugin", "plugin.json")));
-  } catch {
-    return NONE;
-  }
+  const parsed = manifestOf(installPath, read);
+  if (parsed === null) return NONE;
+  const manifest = parsed.manifest;
   const declared = isObject(manifest) && isObject(manifest.metadata) ? manifest.metadata.agentOrg : undefined;
   if (declared === undefined) return NONE;
   if (!isObject(manifest) || typeof manifest.name !== "string") return malformed("the plugin's manifest has no name, so its skills cannot be told apart");
   return parseContract(manifest.name, declared);
+}
+
+function manifestOf(installPath: string, read: (path: string) => string): { manifest: unknown } | null {
+  try {
+    return { manifest: JSON.parse(read(join(installPath, ".claude-plugin", "plugin.json"))) };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -134,8 +139,7 @@ function parseContract(name: string, declared: unknown): ContractRead {
   if (!isObject(provides)) return malformed("metadata.agentOrg.provides must be an object");
   const skills = providesOf(name, provides);
   if (typeof skills === "string") return malformed(skills);
-  if (!isObject(needs)) return malformed("metadata.agentOrg.needs must be an object");
-  const needed = needsOf(needs);
+  const needed = needsOrReason(needs);
   if (typeof needed === "string") return malformed(needed);
   return { kind: "found", name, contract: { contract, agentOrg, provides: skills, needs: needed } };
 }
@@ -157,16 +161,29 @@ function rangeOf(text: string): { op: string; want: number[] }[] | null {
  * @param provides the `provides` object of the contract
  */
 function providesOf(name: string, provides: Record<string, unknown>): Contract["provides"] | string {
+  for (const key of ["planner", "writer", "prReview"] as const) {
+    const point = providePoint(name, key, provides[key]);
+    if (typeof point === "string") return point;
+  }
   const out: Partial<Record<Point, { skill: string; planFile?: string }>> = {};
   for (const key of ["planner", "writer", "prReview"] as const) {
-    const point = provides[key];
-    if (point === undefined) continue;
-    if (!isObject(point) || typeof point.skill !== "string") return `metadata.agentOrg.provides.${key}.skill must be a skill's name, namespaced \`${name}:<skill>\``;
-    if (!point.skill.startsWith(`${name}:`) || !/^[\w.-]+$/.test(skillPart(point.skill))) return `metadata.agentOrg.provides.${key}.skill must be \`${name}:<skill>\`, not ${JSON.stringify(point.skill)}`;
-    if (key === "planner" && point.planFile !== undefined && typeof point.planFile !== "string") return "metadata.agentOrg.provides.planner.planFile must be the plan file's name, such as \"<issue-id>-0001-plan-<slug>.md\"";
-    out[key] = { skill: point.skill, ...(typeof point.planFile === "string" ? { planFile: point.planFile } : {}) };
+    const point = providePoint(name, key, provides[key]);
+    if (point !== undefined && typeof point !== "string") out[key] = point;
   }
   return out;
+}
+
+function providePoint(name: string, key: Point, point: unknown): { skill: string; planFile?: string } | string | undefined {
+  if (point === undefined) return undefined;
+  if (!isObject(point) || typeof point.skill !== "string") return `metadata.agentOrg.provides.${key}.skill must be a skill's name, namespaced \`${name}:<skill>\``;
+  if (!point.skill.startsWith(`${name}:`) || !/^[\w.-]+$/.test(skillPart(point.skill))) return `metadata.agentOrg.provides.${key}.skill must be \`${name}:<skill>\`, not ${JSON.stringify(point.skill)}`;
+  if (key === "planner" && point.planFile !== undefined && typeof point.planFile !== "string") return "metadata.agentOrg.provides.planner.planFile must be the plan file's name, such as \"<issue-id>-0001-plan-<slug>.md\"";
+  return { skill: point.skill, ...(typeof point.planFile === "string" ? { planFile: point.planFile } : {}) };
+}
+
+function needsOrReason(needs: unknown): Contract["needs"] | string {
+  if (!isObject(needs)) return "metadata.agentOrg.needs must be an object";
+  return needsOf(needs);
 }
 
 /**
@@ -199,10 +216,14 @@ export function contractRows({ entry, name, contract, host, agentOrgVersion = ag
   if (!READ_CONTRACT_MAJORS.includes(major)) return [row("contract-major", `${entry} declares contract ${contract.contract}, a major this atomaut does not read: update atomaut, or the plugin to a major atomaut reads.`)];
   const version = agentOrgVersion();
   const rangeRows = version === null || satisfies(version, contract.agentOrg) ? [] : [row("agent-org-range", `This atomaut is ${version}, outside the ${contract.agentOrg} that ${entry} works with: update agent-org, or the plugin.`)];
-  const connectorRows = contract.needs.connectors.filter((pattern) => !host.connectors.includes(pattern))
-    .map((pattern) => row("connector-need", `${entry} needs the connector tools matched by ${pattern}, which tickets.connectors does not allow: add the pattern to tickets.connectors.`));
+  const connectorRows = connectorRowsOf(entry, contract, host);
   const commandRows = contract.needs.commands.filter((command) => !onPath(command)).map((command) => row("command-need", `${entry} needs ${command} on the path, and it is not there: install it.`));
   return [...rangeRows, ...connectorRows, ...commandRows, ...skillRowsOf({ entry, name }, contract, host), ...planFileRows(entry, contract, host), ...notEnabledRows(host)];
+}
+
+function connectorRowsOf(entry: string, contract: Contract, host: HostFacts): ContractRow[] {
+  return contract.needs.connectors.filter((pattern) => !host.connectors.includes(pattern))
+    .map((pattern) => ({ plugin: entry, kind: "connector-need", why: `${entry} needs the connector tools matched by ${pattern}, which tickets.connectors does not allow: add the pattern to tickets.connectors.` }));
 }
 
 /**

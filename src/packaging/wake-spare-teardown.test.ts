@@ -30,7 +30,21 @@ import { hostConfigPath } from "../host-config.ts";
 import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 /** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};
-const deliver: typeof settlingDeliver = (orders, agents, roster, deps) => settlingDeliver(orders, agents, roster, { ...deps, sleep: noSettle });
+const deliver = (...[orders, present, roster, deps]: Parameters<typeof settlingDeliver>) => settlingDeliver(orders, present, roster, { ...deps, sleep: noSettle });
+/**
+ * Runs `body` in a new temporary folder, which is removed after it, even when `body` throws.
+ * @param prefix the start of the folder's name
+ * @param body what runs in the folder
+ * @param body.dir the folder's path
+ */
+function inTempDir(prefix: string, body: (dir: string) => void): void {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  try {
+    body(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 
 /**
@@ -127,8 +141,7 @@ test("#2323 (1): the marks are READ from sessions.json -- every worker-<n> from 
   const present = agents({ "worker-tooling": "idle", "worker-4": "idle", "worker-11": "idle", "worker-3": "idle" });
   assert.deepEqual(spareInstances(present), ["worker-4", "worker-11"],
     "a family member is a candidate, whatever its number; the standing three and a number below `from` never are");
-  const dir = mkdtempSync(join(tmpdir(), "wake-spare-"));
-  try {
+  inTempDir("wake-spare-", (dir) => {
     const path = join(dir, "sessions.json");
     writeFileSync(path, JSON.stringify({ live: [
       { name: "zed", role: "engineer", spare: true }, { name: "worker-4", role: "engineer" },
@@ -136,9 +149,7 @@ test("#2323 (1): the marks are READ from sessions.json -- every worker-<n> from 
     ] }));
     assert.deepEqual(spareRoles(path), ["zed", "alpha"],
       "the file's mark decides, not the name -- and a decision-holder carrying the mark is still not ended");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  });
 });
 
 test("#2323 (1) ACCEPTANCE: an idle spare whose only row is closed has its workspace CLOSED and one line written", () => {
@@ -327,8 +338,7 @@ test("#2323: deliver tells `registerSpawn` about a process it STARTED, and about
 });
 
 test("#2323: registering a spawn over a live entry writes the FAILED cycle the missing teardown left", () => {
-  const dir = mkdtempSync(join(tmpdir(), "wake-register-"));
-  try {
+  inTempDir("wake-register-", (dir) => {
     const paths = sparePathsFrom(join(dir, "wake-ledger"));
     registerSpawn(paths, "worker-4", T0);
     assert.deepEqual(readSpareCycles(paths.cycles), [], "a first spawn leaves nothing behind it");
@@ -337,9 +347,7 @@ test("#2323: registering a spawn over a live entry writes the FAILED cycle the m
     assert.equal(line.clean, false);
     assert.match(line.why, /left without the teardown/);
     assert.deepEqual(JSON.parse(readFileSync(paths.registry, "utf8")), { "worker-4": { spawnedAt: T0 + HOUR, rows: [] } });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  });
 });
 
 /**
@@ -349,8 +357,7 @@ test("#2323: registering a spawn over a live entry writes the FAILED cycle the m
 const TICK_ENTRY = fileURLToPath(new URL("../work-tick.ts", import.meta.url));
 
 test("#2323 THE TICK: a QUIET gate still ends a finished spare -- work-tick calls the teardown, not just wake", () => {
-  const dir = mkdtempSync(join(tmpdir(), "wake-tick-spare-"));
-  try {
+  inTempDir("wake-tick-spare-", (dir) => {
     const ledger = join(dir, "wake-ledger");
     const log = join(dir, "herdr-calls");
     writeFileSync(join(dir, "herdr"), "#!/bin/sh\necho \"$*\" >> " + log + "\ncase \"$*\" in\n  *'workspace list') printf '%s' "
@@ -369,14 +376,11 @@ test("#2323 THE TICK: a QUIET gate still ends a finished spare -- work-tick call
     assert.match(ran.stderr, /ENDED worker-4 \(#4242424, clean\)/);
     const [line] = readSpareCycles(sparePathsFrom(ledger).cycles);
     assert.deepEqual([line.role, line.row, line.clean], ["worker-4", 4242424, true]);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  });
 });
 
 test("#2323 THE WAKE ENTRY: a spawn is REGISTERED, so the teardown can tell a first turn from a finished one", () => {
-  const dir = mkdtempSync(join(tmpdir(), "wake-spawn-reg-"));
-  try {
+  inTempDir("wake-spawn-reg-", (dir) => {
     const ledger = join(dir, "wake-ledger");
     mkdirSync(join(dir, "repos", basename(PRIMARY_CHECKOUT)), { recursive: true });
     const herdrLog = join(dir, "herdr-calls");
@@ -402,15 +406,12 @@ test("#2323 THE WAKE ENTRY: a spawn is REGISTERED, so the teardown can tell a fi
     const registry = JSON.parse(readFileSync(sparePathsFrom(ledger).registry, "utf8"));
     assert.deepEqual(Object.keys(registry), ["worker-4"]);
     assert.deepEqual(registry["worker-4"].rows, []);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  });
 });
 
 test("#2323: spareWorktrees reads the tree the ROLE made for the ROW from git -- stamped, named, merged and clean", () => {
-  const dir = mkdtempSync(join(tmpdir(), "wake-trees-"));
-  const git = (cwd: string, ...args: string[]) => spawnSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv() });
-  try {
+  inTempDir("wake-trees-", (dir) => {
+    const git = (cwd: string, ...args: string[]) => spawnSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv() });
     const repo = join(dir, "repo");
     git(dir, "init", "-q", repo);
     writeFileSync(join(repo, ".gitignore"), ".a11y-owner\n");
@@ -439,7 +440,5 @@ test("#2323: spareWorktrees reads the tree the ROLE made for the ROW from git --
       "a commit origin/main lacks is work left behind, not a clean cycle");
     assert.deepEqual(spareWorktrees({ role: "worker-4", rows: [9999], repoRoot: repo }), [],
       "no row of this instance's names a tree: nothing was left");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  });
 });

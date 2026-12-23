@@ -65,28 +65,61 @@ function editOnce(text: string, edit: Edit): string {
   const root = parseNode(text, 0);
   if (root.members === undefined) throw new Error("the file's top level is not an object");
   const { path } = edit;
-  let object = root;
-  for (let depth = 0; depth < path.length - 1; depth++) {
-    const member = memberNamed(object, path[depth], path);
-    if (member === undefined) {
-      refuseListChange(object, path);
-      return "remove" in edit ? text : addMember({ text, object, entry: { path: path.slice(depth), value: edit.value }, layout });
-    }
-    if (member.value.members === undefined && member.value.items === undefined) throw new Error(`${path.slice(0, depth + 1).join(".")} is not an object, so ${path.join(".")} cannot be set inside it`);
-    object = member.value;
+  const target = targetOf(root, path, 0);
+  if ("missing" in target) {
+    refuseListChange(target.parent, path);
+    return "remove" in edit ? text : addMember({ text, object: target.parent, entry: { path: path.slice(target.missing), value: edit.value }, layout });
   }
+  return setIn({ text, object: target.object, edit, layout });
+}
+
+type Target = { object: Node } | { missing: number; parent: Node };
+
+/**
+ * The object a change at `path` is made in, walking down from `node`, or the key the walk stops at when it is not there.
+ * @param node the object or list the walk is at
+ * @param path the path the change is made at
+ * @param depth the index in `path` the walk is at
+ */
+function targetOf(node: Node, path: readonly string[], depth: number): Target {
+  if (depth >= path.length - 1) return { object: node };
+  const member = memberNamed(node, path[depth], path);
+  if (member === undefined) return { missing: depth, parent: node };
+  if (member.value.members === undefined && member.value.items === undefined) throw new Error(`${path.slice(0, depth + 1).join(".")} is not an object, so ${path.join(".")} cannot be set inside it`);
+  return targetOf(member.value, path, depth + 1);
+}
+
+/**
+ * The text with the change made in `object`: the member at its last key removed, replaced, or added.
+ * @param change the change, with its text, the object it is made in, the edit, and the file's layout
+ * @param change.text the JSON text
+ * @param change.object the object the change is made in
+ * @param change.edit the change to make
+ * @param change.layout the file's layout
+ */
+function setIn(change: { text: string; object: Node; edit: Edit; layout: Layout }): string {
+  const { text, object, edit, layout } = change;
+  const { path } = edit;
   const last = path[path.length - 1];
   const member = memberNamed(object, last, path);
   if ("remove" in edit || member === undefined) refuseListChange(object, path);
-  if ("remove" in edit) {
-    if (member === undefined) return text;
-    return removeMember(text, object, member);
-  }
-  if (member !== undefined) {
-    const indent = indentAt(text, member.keyStart);
-    return text.slice(0, member.value.start) + renderAt(edit.value, indent, layout) + text.slice(member.value.end);
-  }
+  if ("remove" in edit) return member === undefined ? text : removeMember(text, object, member);
+  if (member !== undefined) return replaceValue({ text, member, value: edit.value, layout });
   return addMember({ text, object, entry: { path: [last], value: edit.value }, layout });
+}
+
+/**
+ * The text with the value of `member` replaced by `value`, indented like its member.
+ * @param replacement the replacement, with the JSON text, the member whose value is replaced, the new value, and the file's layout
+ * @param replacement.text the JSON text
+ * @param replacement.member the member whose value is replaced
+ * @param replacement.value the new value
+ * @param replacement.layout the file's layout
+ */
+function replaceValue(replacement: { text: string; member: Member; value: unknown; layout: Layout }): string {
+  const { text, member, value, layout } = replacement;
+  const indent = indentAt(text, member.keyStart);
+  return text.slice(0, member.value.start) + renderAt(value, indent, layout) + text.slice(member.value.end);
 }
 
 /**
@@ -116,30 +149,56 @@ function parseNode(text: string, at: number): Node {
 
 function parseMembers(text: string, start: number): Node {
   const members: Member[] = [];
-  let cursor = skip(text, start + 1);
+  const cursor = skip(text, start + 1);
   if (text[cursor] === "}") return { start, end: cursor + 1, members };
-  for (;;) {
-    const keyEnd = stringEnd(text, cursor);
-    const key = JSON.parse(text.slice(cursor, keyEnd)) as string;
-    const value = parseNode(text, skip(text, keyEnd) + 1);
-    members.push({ key, keyStart: cursor, value });
-    cursor = skip(text, value.end);
-    if (text[cursor] !== ",") return { start, end: cursor + 1, members };
-    cursor = skip(text, cursor + 1);
-  }
+  return { start, end: readMembers(text, cursor, members), members };
+}
+
+/**
+ * Reads the members from `cursor` on, adding each to `members`, and returns the index after the closing brace.
+ * @param text the JSON text
+ * @param cursor the index of the member's key
+ * @param members the list the members are added to
+ */
+function readMembers(text: string, cursor: number, members: Member[]): number {
+  const after = pushMember(text, cursor, members);
+  if (text[after] !== ",") return after + 1;
+  return readMembers(text, skip(text, after + 1), members);
+}
+
+/**
+ * Reads the member whose key starts at `cursor`, adds it to `members`, and returns the index after its value.
+ * @param text the JSON text
+ * @param cursor the index of the member's key
+ * @param members the list the member is added to
+ */
+function pushMember(text: string, cursor: number, members: Member[]): number {
+  const keyEnd = stringEnd(text, cursor);
+  const key = JSON.parse(text.slice(cursor, keyEnd)) as string;
+  const value = parseNode(text, skip(text, keyEnd) + 1);
+  members.push({ key, keyStart: cursor, value });
+  return skip(text, value.end);
 }
 
 function parseItems(text: string, start: number): Node {
   const items: Node[] = [];
-  let cursor = skip(text, start + 1);
+  const cursor = skip(text, start + 1);
   if (text[cursor] === "]") return { start, end: cursor + 1, items };
-  for (;;) {
-    const item = parseNode(text, cursor);
-    items.push(item);
-    cursor = skip(text, item.end);
-    if (text[cursor] !== ",") return { start, end: cursor + 1, items };
-    cursor = skip(text, cursor + 1);
-  }
+  return { start, end: readItems(text, cursor, items), items };
+}
+
+/**
+ * Reads the items from `cursor` on, adding each to `items`, and returns the index after the closing bracket.
+ * @param text the JSON text
+ * @param cursor the index of the item
+ * @param items the list the items are added to
+ */
+function readItems(text: string, cursor: number, items: Node[]): number {
+  const item = parseNode(text, cursor);
+  items.push(item);
+  const after = skip(text, item.end);
+  if (text[after] !== ",") return after + 1;
+  return readItems(text, skip(text, after + 1), items);
 }
 
 /**

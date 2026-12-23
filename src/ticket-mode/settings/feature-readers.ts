@@ -1,0 +1,123 @@
+/** The `tickets` keys that each hold one switch, one name or the pick scope, each read with its default and refused by name when it has the wrong kind. */
+import { TicketSettingsRefusal } from "../settings-refusal.ts";
+import { DEFAULT_AUTO_ANSWER, DEFAULT_AUTO_ANSWER_THRESHOLD, DEFAULT_READINESS } from "./setting-defaults.ts";
+import type { AutoAnswerSettings, PickScope } from "./settings-types.ts";
+import { isObject } from "./value-readers.ts";
+
+const PR_REVIEW_SHAPE = "must be a skill's name, `name` or `plugin:name`, such as \"a11ign:clean-code-review\"";
+
+const PICK_SHAPE = "must be \"assigned\", { \"team\": \"<team key, such as A11>\" } or { \"project\": \"<project name>\" }";
+/** A team's key as Linear spells one: a letter, then letters and digits. */
+const TEAM_KEY = /^[A-Za-z][A-Za-z0-9]*$/;
+
+/**
+ * `tickets.designTools`: true when workers have a design tool, so a design gate's check is done. Absent is false. Any other value is refused by name.
+ * @param value the setting as the host file holds it
+ */
+export function designToolsOf(value: unknown): boolean {
+  if (value === undefined) return false;
+  if (typeof value !== "boolean") throw new TicketSettingsRefusal("tickets.designTools", `must be true or false, not ${JSON.stringify(value)}`);
+  return value;
+}
+
+/**
+ * `tickets.autoAnswer`, `tickets.autoAnswerThreshold` and `tickets.autoAnswerModel`: off, 0.9 and `haiku` when absent. A switch that is not true or false, a threshold that is not a number above 0 and at most 1, and a
+ * model that is not a word are each refused by name.
+ * @param tickets the `tickets` block of the host file
+ */
+export function autoAnswerOf(tickets: Readonly<Record<string, unknown>>): AutoAnswerSettings {
+  const { autoAnswer: on = DEFAULT_AUTO_ANSWER, autoAnswerThreshold: threshold = DEFAULT_AUTO_ANSWER_THRESHOLD, autoAnswerModel: model = "haiku" } = tickets;
+  if (typeof on !== "boolean") throw new TicketSettingsRefusal("tickets.autoAnswer", `must be true or false, not ${JSON.stringify(on)}`);
+  const thresholdRefused = typeof threshold !== "number" || !(threshold > 0 && threshold <= 1);
+  if (thresholdRefused) throw new TicketSettingsRefusal("tickets.autoAnswerThreshold", `must be a number above 0 and at most 1, not ${JSON.stringify(threshold)}`);
+  if (typeof model !== "string" || !/^[\w.[\]-]+$/.test(model)) throw new TicketSettingsRefusal("tickets.autoAnswerModel", `must be a model name, such as "haiku", not ${JSON.stringify(model)}`);
+  return { on, threshold, model };
+}
+
+/**
+ * `tickets.fixRedMain`: false for the board not to file fix tickets for checks red on main. Absent is true. Any other value is refused by name.
+ * @param value the setting as the host file holds it
+ */
+export function fixRedMainOf(value: unknown): boolean {
+  if (value === undefined) return true;
+  if (typeof value !== "boolean") throw new TicketSettingsRefusal("tickets.fixRedMain", `must be true or false, not ${JSON.stringify(value)}`);
+  return value;
+}
+
+/**
+ * `tickets.lessons`: true for the board to run the daily retro and write each repository's lessons. Absent is true, since the offline eval showed no drop with lessons on;
+ * false turns them off. Any other value is refused by name.
+ * @param value the setting as the host file holds it
+ */
+export function lessonsOf(value: unknown): boolean {
+  if (value === undefined) return true;
+  if (typeof value !== "boolean") throw new TicketSettingsRefusal("tickets.lessons", `must be true or false, not ${JSON.stringify(value)}`);
+  return value;
+}
+
+/**
+ * `tickets.readiness`: true for the Tickets page to show each ticket's readiness score. Absent is {@link DEFAULT_READINESS}. Any other value is refused by name.
+ * @param value the setting as the host file holds it
+ */
+export function readinessOf(value: unknown): boolean {
+  if (value === undefined) return DEFAULT_READINESS;
+  if (typeof value !== "boolean") throw new TicketSettingsRefusal("tickets.readiness", `must be true or false, not ${JSON.stringify(value)}`);
+  return value;
+}
+
+/**
+ * `tickets.localReview`: true for a worker to run the reviewer on its local diff before it opens a pull request. Absent is false. Any other value is refused by name.
+ * @param value the setting as the host file holds it
+ */
+export function localReviewOf(value: unknown): boolean {
+  if (value === undefined) return false;
+  if (typeof value !== "boolean") throw new TicketSettingsRefusal("tickets.localReview", `must be true or false, not ${JSON.stringify(value)}`);
+  return value;
+}
+
+/**
+ * `tickets.capture`: true when this machine can capture the board for a worker. Absent is false. Any other value is refused by name.
+ * @param value the setting as the host file holds it
+ */
+export function captureOf(value: unknown): boolean {
+  if (value === undefined) return false;
+  if (typeof value !== "boolean") throw new TicketSettingsRefusal("tickets.capture", `must be true or false, not ${JSON.stringify(value)}`);
+  return value;
+}
+
+/**
+ * `tickets.drafts`: true, or false for a worker to open its pull request ready. Absent is true. Any other value is refused by name.
+ * @param value the setting as the host file holds it
+ */
+export function draftsOf(value: unknown): boolean {
+  if (value === undefined) return true;
+  if (typeof value !== "boolean") throw new TicketSettingsRefusal("tickets.drafts", `must be true or false, not ${JSON.stringify(value)}`);
+  return value;
+}
+
+/**
+ * `tickets.prReview`: the pre-PR review skill's name, or absent for none. Any other value is refused by name. This is the `prReview` extension point's host
+ * key: whether a plugin provides the name is checked by `contractRows`, not here.
+ * @param value the setting as the host file holds it
+ */
+export function prReviewOf(value: unknown): string | null {
+  if (value === undefined) return null;
+  if (typeof value !== "string" || !/^[\w.-]+(:[\w.-]+)?$/.test(value)) throw new TicketSettingsRefusal("tickets.prReview", `${PR_REVIEW_SHAPE}, not ${JSON.stringify(value)}`);
+  return value;
+}
+
+/**
+ * `tickets.pick`: absent or `"assigned"` is the key's own tickets; one object naming exactly one team key or one project name lists every open
+ * ticket of it. A team key is upper-cased, as Linear stores it; a project name has its outer spaces dropped. Anything else is refused by name.
+ * @param value the setting as the host file holds it
+ */
+export function pickOf(value: unknown): PickScope {
+  if (value === undefined || value === "assigned") return "assigned";
+  const isTeamPick = (candidate: unknown): candidate is { team: string } => isObject(candidate) && Object.keys(candidate).length === 1
+    && typeof candidate.team === "string" && TEAM_KEY.test(candidate.team);
+  const isProjectPick = (candidate: unknown): candidate is { project: string } => isObject(candidate) && Object.keys(candidate).length === 1
+    && typeof candidate.project === "string" && candidate.project.trim() !== "";
+  if (isTeamPick(value)) return Object.freeze({ team: value.team.toUpperCase() });
+  if (isProjectPick(value)) return Object.freeze({ project: value.project.trim() });
+  throw new TicketSettingsRefusal("tickets.pick", `${PICK_SHAPE}, not ${JSON.stringify(value)}`);
+}

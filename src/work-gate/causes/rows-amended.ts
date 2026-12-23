@@ -23,17 +23,33 @@ export function claimedRowAmendedOrders(rows: any[], claimedComments: { number?:
     session: string; cause: string; subject: string; discriminator: string;
     prompt: string; causeKey: string;
 }[] {
-  const byRow = new Map((claimedComments ?? []).map((r) => [Number(r?.number), r?.comments ?? []]));
-  const orders = [];
+  return amendedOrdersFrom(rows, commentsByRow(claimedComments));
+}
+
+function commentsByRow(claimedComments: { number?: number; comments?: { body?: string; id?: string; }[]; }[]) {
+  return new Map((claimedComments ?? []).map((r) => [Number(r?.number), r?.comments ?? []]));
+}
+
+function amendedOrdersFrom(rows: Parameters<typeof claimedRowAmendedOrders>[0], byRow: ReturnType<typeof commentsByRow>): ReturnType<typeof amendedOrder>[] {
+  const orders: ReturnType<typeof amendedOrder>[] = [];
   for (const row of rows ?? []) {
-    const session = sessionOf(row);
-    if (!session || !labelsOf(row).includes(CLAIM_LABEL)) continue;
-    const markers = amendmentsOn(row, byRow.get(Number(row.number)) ?? []);
-    if (markers.length === 0) continue;
-    orders.push(amendedOrder({ row, session, markers }));
-    if (orders.length >= MAX_ROW_ORDERS_PER_TICK) break;
+    const order = amendedOrderFor(row, byRow);
+    if (order && addOrderWithinLimit(orders, order)) break;
   }
   return orders;
+}
+
+function addOrderWithinLimit(orders: ReturnType<typeof amendedOrder>[], order: ReturnType<typeof amendedOrder>): boolean {
+  orders.push(order);
+  return orders.length >= MAX_ROW_ORDERS_PER_TICK;
+}
+
+function amendedOrderFor(row: Parameters<typeof amendmentsOn>[0], byRow: ReturnType<typeof commentsByRow>): ReturnType<typeof amendedOrder> | null {
+  const session = sessionOf(row);
+  if (!session || !labelsOf(row).includes(CLAIM_LABEL)) return null;
+  const markers = amendmentsOn(row, byRow.get(Number(row.number)) ?? []);
+  if (markers.length === 0) return null;
+  return amendedOrder({ row, session, markers });
 }
 
 /**
@@ -45,19 +61,29 @@ export function claimedRowAmendedOrders(rows: any[], claimedComments: { number?:
  * @param comments this row's comments, oldest first
  */
 export function amendmentsOn(row: any, comments: { body?: string; id?: string; }[]): { kind: string; id: string; says: string; }[] {
-  const markers = [];
+  return [...commentMarkers(comments), ...bodyMarkers(row), ...blockedByMarkers(row)];
+}
+
+function commentMarkers(comments: { body?: string; id?: string; }[]): ReturnType<typeof amendmentsOn> {
   const newest = constraintsAfterClaim(comments).at(-1);
-  if (newest) markers.push({ kind: "comment", id: String(newest.id ?? "unidentified"),
-    says: `a \`${CONSTRAINT_COMMENT_MARKER}\` comment` });
+  if (!newest) return [];
+  return [{ kind: "comment", id: String(newest.id ?? "unidentified"),
+    says: `a \`${CONSTRAINT_COMMENT_MARKER}\` comment` }];
+}
+
+function bodyMarkers(row: Parameters<typeof amendmentsOn>[0]): ReturnType<typeof amendmentsOn> {
+  const markers = [];
   for (const line of constraintLines(row?.body ?? "")) {
     markers.push({ kind: "body", id: digestOf(line), says: `the row body's \`${line}\`` });
   }
-  const open = openBlockers(row);
-  if (open.length > 0) {
-    markers.push({ kind: "blocked-by", id: `blocked.${open.join(".")}`,
-      says: `an open \`blockedBy\` edge on ${open.map((n) => `#${n}`).join(", ")}` });
-  }
   return markers;
+}
+
+function blockedByMarkers(row: Parameters<typeof amendmentsOn>[0]): ReturnType<typeof amendmentsOn> {
+  const open = openBlockers(row);
+  if (open.length === 0) return [];
+  return [{ kind: "blocked-by", id: `blocked.${open.join(".")}`,
+    says: `an open \`blockedBy\` edge on ${open.map((n) => `#${n}`).join(", ")}` }];
 }
 
 /**
@@ -130,18 +156,26 @@ function amendedOrder({ row, session, markers }: { row: any; session: string; ma
     cause: "claimed-row-amended",
     subject: `row-${subjectRef(row.repoKey, row.number)}`,
     discriminator: key,
-    prompt: `${subjectMention(row)} IS YOURS AND IT HAS CHANGED UNDER YOU. It now carries `
-      + `${markers.map((m) => m.says).join(" and ")}.\n`
-      + "GO AND READ IT BEFORE YOU WRITE ANOTHER LINE, and if you have already built, check the diff "
-      + "against it rather than your memory of the brief: a ruling can arrive after the build is "
-      + "finished, and nothing else tells the session that holds the row.\n"
-      + "THEN SAY WHAT YOU DID ABOUT IT, on the row. If the constraint makes the row unbuildable as "
-      + `written, that is an answer and it goes in a FIELD: \`${ANSWER_PREFIX}<session>\` for a ruling, `
-      + `\`gh issue edit ${row.number} --add-blocked-by <n>\` for a row you must wait on, a `
-      + "`Not-before: YYYY-MM-DD` line for a date. Each clears itself.\n"
-      + "IF IT IS AN OPEN `blockedBy` EDGE: you were not refused at claim time because the edge did not "
-      + "exist then (`blocked-by-edge-rule.ts` would have refused you) -- it arrived while you held the "
-      + "row, which is exactly what happened to #1918 on #2100.",
+    prompt: amendedPrompt({ row, markers }),
     causeKey: `${session}/claimed-row-amended/row-${subjectRef(row.repoKey, row.number)}/${key}`,
   };
+}
+
+const AMENDED_READ_FIRST = "GO AND READ IT BEFORE YOU WRITE ANOTHER LINE, and if you have already built, check the diff "
+  + "against it rather than your memory of the brief: a ruling can arrive after the build is "
+  + "finished, and nothing else tells the session that holds the row.\n";
+
+const AMENDED_EDGE_NOTE = "`Not-before: YYYY-MM-DD` line for a date. Each clears itself.\n"
+  + "IF IT IS AN OPEN `blockedBy` EDGE: you were not refused at claim time because the edge did not "
+  + "exist then (`blocked-by-edge-rule.ts` would have refused you) -- it arrived while you held the "
+  + "row, which is exactly what happened to #1918 on #2100.";
+
+function amendedPrompt({ row, markers }: { row: Parameters<typeof amendmentsOn>[0]; markers: ReturnType<typeof amendmentsOn>; }): string {
+  return `${subjectMention(row)} IS YOURS AND IT HAS CHANGED UNDER YOU. It now carries `
+    + `${markers.map((m) => m.says).join(" and ")}.\n`
+    + AMENDED_READ_FIRST
+    + "THEN SAY WHAT YOU DID ABOUT IT, on the row. If the constraint makes the row unbuildable as "
+    + `written, that is an answer and it goes in a FIELD: \`${ANSWER_PREFIX}<session>\` for a ruling, `
+    + `\`gh issue edit ${row.number} --add-blocked-by <n>\` for a row you must wait on, a `
+    + AMENDED_EDGE_NOTE;
 }

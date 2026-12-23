@@ -12,7 +12,9 @@ type WantedVerdict = { number: number; head: string; verdict: ReviewerBoard["ver
 /**
  * THE VERDICT FILE A REVIEWER WROTE FOR `head` (A11-83). The role file asks the reviewer to write its verdict to a file and post it through the door, and names no path, so the file is found by
  * what it says: the newest file, at the checkout's top or one folder down, whose first line is the verdict line for pull request `number` at `head` (`headMatches`, a prefix either way). Null
- * when there is none. `tree` is the checkout searched, and `verdict` the board's verdict reader.
+ * when there is none. `tree` is the checkout searched, and `wanted` names the pull request, the head and the board's verdict reader.
+ * @param tree the checkout searched
+ * @param wanted the pull request and head the file must be for, and the board's verdict reader
  */
 export function verdictFileIn(tree: string, wanted: WantedVerdict): string | null {
   let found: VerdictFile | null = null;
