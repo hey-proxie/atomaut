@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { attentionItems } from "../../mcp/needs-attention.ts";
+import { listEntry } from "../queue-view.ts";
 import { currentStepOf } from "../board-view/plan-steps.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
@@ -58,6 +59,12 @@ test("HEY-301: a merged pass is replaced by a queued run for the next one, on th
   assert.equal(reasonOf(next).line, "step 3 repeats: pass 3 queued");
   assert.equal(reasonOf({ ...next, phase: "running" }).line, "step 3 repeats: pass 3 running");
   assert.deepEqual(logOf(queue, "HEY-1").at(-1), { kind: "requeued", why: "next-pass", at: 10 });
+});
+
+test("HEY-301: the runs list sends what a queued pass's card is read from", () => {
+  const [next] = swept(queueOf(merged())).entries;
+  assert.equal(reasonOf(listEntry(next)).line, "step 3 repeats: pass 3 queued");
+  assert.equal(currentStepOf(listEntry(next)), 3);
 });
 
 test("HEY-301: between the merge and the sweep the card says the board queues the next pass", () => {
