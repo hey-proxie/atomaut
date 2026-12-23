@@ -10,7 +10,7 @@ import { pullRecordsOf } from "./code-host-pull-record.ts";
 import { type FakeRepoPaths, repoPathsOf } from "./code-host-repo-path.ts";
 import type { PullRecord } from "../contracts/code-host-pull-record.ts";
 import type { EqualPatchApproval } from "../contracts/equal-patch.ts";
-import { DEPENDENCY_PULL_AUTHOR, type ChangeRef, type CiRun, type ClosedCommit, type CodeHost, type CodeHostEvent, type CodeHostEventKind, type CodeHostRepositories, type CodeHostWrapper, type DefaultBranchRed, type HostRepository, type MergeFlow, type MergedFindings, type RepositoryOwner, type PullFeedback, type PullQueue, type QueueFailure, type Reply, type RetargetRequest, type ReviewClaimEntry, type ReviewState, type RunArtifact, type StackMergeFacts, type StackMergeRequest, type UpdateBranchResult, type VerdictDoor, type WrapperInputs } from "../contracts/code-host.ts";
+import { type PullListener, DEPENDENCY_PULL_AUTHOR, type ChangeRef, type CiRun, type ClosedCommit, type CodeHost, type CodeHostEvent, type CodeHostEventKind, type CodeHostRepositories, type CodeHostWrapper, type DefaultBranchRed, type HostRepository, type MergeFlow, type MergedFindings, type RepositoryOwner, type PullFeedback, type PullQueue, type QueueFailure, type Reply, type RetargetRequest, type ReviewClaimEntry, type ReviewState, type RunArtifact, type StackMergeFacts, type StackMergeRequest, type UpdateBranchResult, type VerdictDoor, type WrapperInputs } from "../contracts/code-host.ts";
 
 /** A pull request as the fake holds it. */
 export type FakePull = {
@@ -201,12 +201,18 @@ export function createFakeCodeHost(login: string | null = "fake-worker") {
   const queues: FakeQueues = { failures: new Map(), holdRefusal: null, held: new Set(), holds: [] };
   const repoPaths: FakeRepoPaths = { answers: new Map(), asked: [] };
   const names = new Map<string, string | null>();
+  const listeners = new Map<string, PullListener>();
   const host: CodeHost = {
+    listenToPull: (url, listener) => {
+      listeners.set(url, listener);
+      return () => void listeners.delete(url);
+    },
     ...readsOf(pulls, repositories, defaultBranches, login, calls), ...repositoryNamesOf(names, calls), ...actionsOf(pulls, subscribers, { armed, reviewRequests }), ...checksAndClaimsOf(checksAndClaims, calls), ...branchUpdatesOf(branchUpdates, pulls, calls), ...closesOf(closes, pulls, calls), ...commentsOf(comments, pulls, calls, login), ...stackMergesOf(stackMerges, pulls, calls), ...equalPatchesOf(pulls, calls), ...ciRunsOf(ciRuns, calls), ...runArtifactsOf(ciRuns, calls), ...branchCiOf(branchCi, calls), ...workflowRunsOf(workflowRuns, calls), ...workflowStandingsOf(workflowStandings, (repository) => repositories.has(repository) || [...pulls.values()].some((pull) => pull.repository === repository), calls), ...stackSettlesOf(stackSettles, calls), ...closedWorkOf(pulls, calls), ...pullRecordsOf(pulls, calls), ...repoPathsOf(repoPaths, calls), ...queuesOf(queues, pulls, calls), ...mergeFlowsOf(mergeFlows, calls),
     sweepRetargets: sweepOf(pulls, retargets), wrapper: wrapperOf(wrapperState), verdictDoor: FAKE_DOOR, rows: createFakeRows(rowsWorld), repositories: repositoriesOf(repositoriesWorld, calls),
     repoViewArgs: (repo) => ["fake-repo-view", repo], repoCloneArgs: (remote, path) => ["fake-repo-clone", remote, path],
   };
   return Object.assign(host, {
+    listeners,
     rowsWorld,
     checksAndClaims,
     branchUpdates,
