@@ -37,6 +37,8 @@ export type FillState = {
   holdingSince: number | null;
   /** When queued runs went from none startable to some, or null while none is (HEY-49). The watchdog's stall in starting counts from it. */
   startableSince: number | null;
+  /** Since when a slot has been free, with runs queued, none startable and no hold on purpose, or null while that is not so (HEY-297). A start ends it. */
+  idleHeldSince: number | null;
   /** How long the startable stretches that have ended since this instance last started a run took, in ms (HEY-271). */
   startableEndedMs: number;
   /** When a run was last recorded as starting by this instance, or null. */
@@ -50,7 +52,7 @@ export type FillState = {
 /** A queued run held for a read: its key, and why (`blockers unread: <error>, retrying at 22:05Z`). */
 export type HeldRun = Readonly<{ key: string; reason: string }>;
 
-export const newFillState = (): FillState => ({ completedAt: null, early: null, holding: null, holdingSince: null, startableSince: null, startableEndedMs: 0, lastStartAt: null, stopping: false, held: [] });
+export const newFillState = (): FillState => ({ completedAt: null, early: null, holding: null, holdingSince: null, startableSince: null, idleHeldSince: null, startableEndedMs: 0, lastStartAt: null, stopping: false, held: [] });
 
 export type FillFigures = Readonly<{
   /** Ms since the last completed pass, or null when none has completed since this instance started (`uptimeMs` is then how long it has gone without one). */
@@ -79,6 +81,8 @@ export type RunFigures = Readonly<{
   startableForMs?: number | null;
   /** Ms that queued runs could start since this instance last started one, over every stretch: `needs_attention` lists a stall that comes and goes from it (HEY-271). Optional: an instance from before HEY-271 does not send it. */
   startableInAllMs?: number;
+  /** Ms since a slot has been free with runs queued and none startable, on a board that is neither paused nor holding on purpose, or null while that is not so: `needs_attention` lists it (HEY-297). Optional: an instance from before HEY-297 does not send it. */
+  idleHeldForMs?: number | null;
   /** Queued entries, startable or not, for the watchdog's note that it does not restart a board whose queued runs all wait (HEY-49). Optional: an instance from before HEY-49 does not send it. */
   queued?: number;
 }>;
@@ -112,7 +116,7 @@ export function healthFigures(measured: MeasuredFigures, pool: PoolFigures, star
     ...(pool.reviewers === undefined ? {} : { reviewers: pool.reviewers }) };
 }
 
-const sinceOrNull = (at: number | undefined | null, now: number): number | null => (at === undefined || at === null ? null : Math.max(0, now - at));
+export const sinceOrNull = (at: number | undefined | null, now: number): number | null => (at === undefined || at === null ? null : Math.max(0, now - at));
 
 /**
  * The run figures of a queue at `now`: the latest start any entry records (or `lastStartAt`, a start this instance made that the queue has since dropped, such as a run queued again), `startable` entries as many as the

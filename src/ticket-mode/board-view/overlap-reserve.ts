@@ -24,6 +24,16 @@ export function reservedBy(entry: ViewEntry, entries: readonly ViewEntry[]): Res
   return repoWide === undefined ? { key, since, overlaps: [...new Set(shared.map(inRepoPath))] } : { key, since, overlaps: [], repoWide };
 }
 
+/** A file a queued run waits on, repository-prefixed, and the run that holds it or has it reserved. */
+export type FileWait = Readonly<{ path: string; holder: string }>;
+
+/** Each file the queued run `entry` waits on, through a run that blocks it or the reservation that holds it, with that run (HEY-297). A wait that names no file has none here. `entries` is the whole queue. PURE. */
+export function fileWaits(entry: ViewEntry, entries: readonly ViewEntry[]): FileWait[] {
+  const reservation = oldestHolding(entry, entries);
+  const overlaps = blockingHits(entry, overlapHits(entry, entries)).map(({ holder, shared }) => ({ key: holder.ticket.key, shared }));
+  return [...overlaps, ...(reservation === null ? [] : [reservation])].flatMap(({ key, shared }) => shared.map((path) => ({ path, holder: key })));
+}
+
 /** What a queued run waits on by file: the repository-prefixed paths of its own claim, and whether one of its waits names no file. */
 export type WaitedFiles = Readonly<{ files: readonly string[]; unnamed: boolean }>;
 
