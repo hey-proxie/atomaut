@@ -1,7 +1,4 @@
 // @ts-check
-// module: `atomaut mcp`'s doctor (A11-504) -- the host's `atomaut doctor`, read from the board: its FAIL and WARN rows by default, every row with `detail: true`
-//
-// The board runs the doctor in a child of its own (`GET /api/doctor`, `doctor-route.ts`), which takes minutes, so this read waits for it longer than any other call: {@link DOCTOR_READ_MS}.
 import { DOCTOR_MS } from "../ticket-mode/after-merge/host-doctor.ts";
 import type { DoctorLine } from "../ticket-mode/after-merge/observe.ts";
 import type { DoctorAnswer } from "../ticket-mode/doctor-route.ts";
@@ -15,16 +12,28 @@ import { READ_ONLY } from "./read-tools.ts";
 /** What `doctor` needs: the board. */
 export type DoctorDeps = Readonly<{ board: BoardClient }>;
 
-/** How long the read waits for the board's answer: the doctor's own limit, and half a minute for the board to answer. */
+/**
+ * How long the read waits for the board's answer: the doctor's own limit, and half a minute for the board to answer. The board runs the doctor in a child of its own, which takes minutes, so no other read waits this long.
+ */
 export const DOCTOR_READ_MS = DOCTOR_MS + 30_000;
 
-/** A row's verdict: WARN for a warning, which is itself `ok`; FAIL for any other row that is not; null for one that passes. PURE. */
+/**
+ * A row's verdict: WARN for a warning, which is itself `ok`; FAIL for any other row that is not; null for one that passes. PURE.
+ * @param line the doctor row to judge
+ */
 const verdictOf = (line: DoctorLine): "FAIL" | "WARN" | null => {
   if (line.warning === true) return "WARN";
   return line.ok ? null : "FAIL";
 };
 
-/** One FAIL or WARN row: its verdict, name and detail, and its fix when it has one. PURE. */
+/**
+ * One FAIL or WARN row: its verdict, name and detail, and its fix when it has one. PURE.
+ * @param verdict the row's verdict, FAIL or WARN
+ * @param line the check's own line
+ * @param line.name the name of the check
+ * @param line.detail what the check found
+ * @param line.fix the fix for the row, when it has one
+ */
 const rowLine = (verdict: string, { name, detail, fix }: DoctorLine): string => `${verdict} ${name}: ${detail}${typeof fix === "string" && fix !== "" ? ` (fix: ${fix})` : ""}`;
 
 /** The doctor tool, over `deps`. */
@@ -36,13 +45,20 @@ export function doctorTools(deps: DoctorDeps): Tool[] {
   ];
 }
 
-/** `doctor(detail?)`: the host's doctor as the board ran it. */
+/**
+ * `doctor(detail?)`: the host's doctor as the board ran it.
+ * @param deps the board that runs the doctor
+ * @param args the tool arguments: detail
+ */
 async function doctor(deps: DoctorDeps, args: Args): Promise<ToolAnswer> {
   const { lines } = (await deps.board.read("/api/doctor", { timeoutMs: DOCTOR_READ_MS })) as DoctorAnswer;
   return { text: wantsDetail(args) ? detailText(lines) : conciseDoctor(lines) };
 }
 
-/** The concise answer: how many checks and how many fail or warn, then each FAIL row and each WARN row; or that all pass. PURE. */
+/**
+ * The concise answer: how many checks and how many fail or warn, then each FAIL row and each WARN row; or that all pass. PURE.
+ * @param lines the doctor rows, one per check
+ */
 export function conciseDoctor(lines: readonly DoctorLine[]): string {
   const fails = lines.filter((line) => verdictOf(line) === "FAIL");
   const warns = lines.filter((line) => verdictOf(line) === "WARN");

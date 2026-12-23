@@ -1,9 +1,4 @@
 // @ts-check
-// module: `atomaut mcp`'s board_log (A11-478) -- the board's own log lines, the instance's and the watchdog's, without journalctl
-//
-// WHY THE BOARD DOES WHAT IT DOES. On 2026-12-04 why nothing started (`fill: 4 queued, and the host's load is past its 16 cores`) and the watchdog's restart were only in the user journal, read over ssh. `board_log` reads
-// them through the board's `GET /api/board-log` (`board-log-route.ts`): the board reads its own journal, and this server reads nothing of the host. CONCISE BY DEFAULT: a head line, then one line per log line,
-// newest last, within 2 KB, the oldest dropped first; `detail: true` answers the lines as JSON within 200 KB. READ ONLY, and a run never reaches it: the hook refuses this server's tools and the route.
 import { isLogKind, LOG_KINDS, type LogKind } from "../ticket-mode/board-log-kinds.ts";
 import type { BoardLogLine, BoardLogRead } from "../ticket-mode/board-log.ts";
 import { type Args, DETAIL_SCHEMA, objectSchema, optionalText, timeArg, timeSchema, wantsDetail } from "./args.ts";
@@ -27,12 +22,19 @@ const clockOf = (at: number): string => `${new Date(at).toISOString().slice(11, 
 const clock: TimeWords = (at) => (at === null ? "no time" : clockOf(at));
 const datedClock: TimeWords = (at) => (at === null ? "no time" : `${new Date(at).toISOString().slice(5, 10)} ${clockOf(at)}`);
 
-/** One log line as the concise answer says it: its time in `timeWords`, unit and text, cut to {@link LINE_CHARS}. PURE. */
+/**
+ * One log line as the concise answer says it: its time in `timeWords`, unit and text, cut to {@link LINE_CHARS}. PURE.
+ * @param line the log line to say
+ * @param timeWords how the line's time is said
+ */
 const lineWords = (line: BoardLogLine, timeWords: TimeWords): string => `${timeWords(line.at)} [${line.unit}] ${oneLine(line.text, LINE_CHARS)}`;
 
 const LOG_LINES: TrimmableList = { path: ["lines"], drop: "front", get: () => "board_log with a later since, or with a kind" };
 
-/** The log tool, over `deps`. */
+/**
+ * The log tool, over `deps`. It reads the board's own journal, so this server reads nothing of the host. It is read only, and a run never reaches it: the hook refuses this server's tools and the route.
+ * @param deps the board and clock the tool reads with
+ */
 export function logTools(deps: ReadDeps): Tool[] {
   return [
     readTool(deps, { name: "board_log", title: "Board log", inputSchema: objectSchema({ since: timeSchema("only lines after this; 1h when not given, and at most 7 days back"),
@@ -43,7 +45,11 @@ export function logTools(deps: ReadDeps): Tool[] {
   ];
 }
 
-/** `board_log(since?, kind?, detail?)`: the board's own log lines since `since` (an hour when not given), of `kind` when named, newest last. */
+/**
+ * `board_log(since?, kind?, detail?)`: the board's own log lines since `since` (an hour when not given), of `kind` when named, newest last.
+ * @param deps the board and clock the read uses
+ * @param args the arguments the caller sent
+ */
 async function boardLog(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
   const now = deps.now();
   const since = timeArg(args, "since", now) ?? now - HOUR_MS;
@@ -53,14 +59,23 @@ async function boardLog(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
   return { text: conciseLog(read, kind, since, now) };
 }
 
-/** `args.kind` as a log kind, or undefined when not given. THROWS a sentence naming the kinds for anything else. PURE. */
+/**
+ * `args.kind` as a log kind, or undefined when not given. THROWS a sentence naming the kinds for anything else. PURE.
+ * @param args the arguments the caller sent
+ */
 function kindArg(args: Args): LogKind | undefined {
   const kind = optionalText(args, "kind");
   if (kind === undefined || isLogKind(kind)) return kind;
   throw new Error(`kind must be one of ${LOG_KINDS.join(", ")}`);
 }
 
-/** The concise answer: the head, then the lines newest last within 2 KB, the oldest dropped first; an empty `fill` read says why it may be empty. PURE. */
+/**
+ * The concise answer: the head, then the lines newest last within 2 KB, the oldest dropped first; an empty `fill` read says why it may be empty. PURE.
+ * @param read the lines read from the board, with what was cut
+ * @param kind the kind of line asked for, when one was named
+ * @param since the start of the window, in milliseconds
+ * @param now the current time, in milliseconds
+ */
 export function conciseLog(read: BoardLogRead, kind: LogKind | undefined, since: number, now: number): string {
   const head = headLine(read, kind, since);
   if (read.lines.length === 0) return `${head}${kind === "fill" ? `: ${FILL_SAID_ONCE}` : ""}.`;
@@ -68,7 +83,12 @@ export function conciseLog(read: BoardLogRead, kind: LogKind | undefined, since:
   return fitLines(`${head}:`, read.lines.map((line) => lineWords(line, timeWords)), CONCISE_BYTES, { fromEnd: true });
 }
 
-/** The head line: how many lines of what since when, and what was read; with what has no time and where the read stopped short, when either is so. PURE. */
+/**
+ * The head line: how many lines of what since when, and what was read; with what has no time and where the read stopped short, when either is so. PURE.
+ * @param read the lines read from the board, with what was cut
+ * @param kind the kind of line asked for, when one was named
+ * @param since the start of the window, in milliseconds
+ */
 function headLine(read: BoardLogRead, kind: LogKind | undefined, since: number): string {
   const what = kind === undefined ? "" : ` ${kind}`;
   const sinceWords = `${new Date(since).toISOString().slice(0, 16)}Z`;

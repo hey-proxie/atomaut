@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the board is a fake in memory; nothing is run and no network is reached
-// A11-473: `board_status` says a board-wide hold once, and "waits for a free slot" only when no slot is free; `needs_attention` lists a hold that has lasted past the watchdog's no-start window
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { testEach } from "../lib/test-each.ts";
