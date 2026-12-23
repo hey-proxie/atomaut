@@ -9,7 +9,6 @@ import { diagnose } from "./diagnose.ts";
 import assert from "node:assert/strict";
 import { report } from "./report.ts";
 
-// A11-191: the running version should have the UI build its release ships, and doctor FAILS when it does not (A11-266).
 const LOOKED = "/home/me/.atomaut/tool/versions/v0.290.0/ui-build";
 const uiBuildOf = (reading: Partial<ReturnType<DoctorDeps["uiBuild"]>>): DoctorDeps["uiBuild"] => () => ({ found: null, declared: true, looked: LOOKED, version: "v0.290.0", ...reading });
 

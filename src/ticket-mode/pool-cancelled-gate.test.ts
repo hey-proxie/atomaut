@@ -63,6 +63,14 @@ async function logged(run: () => Promise<void>): Promise<string> {
   return said.join("");
 }
 
+test("HEY-287: a hinted watch asks for no rerun, whose refusals are counted by watch; the timed watch does", async () => {
+  const { pool, reruns } = world();
+  await pool.hintedReads().readPulls([URL]);
+  assert.deepEqual(reruns(), []);
+  await pool.watchFeedback();
+  assert.deepEqual(reruns(), [[CANCELLED_RUN]]);
+});
+
 test("A11-342: an approved, armed pull request that reads BLOCKED, with its required check green in one run and cancelled in the other, has the cancelled run, and only it, rerun whole, and the run's log says so", async () => {
   const { pool, reruns, events } = world();
   const said = await logged(async () => { await pool.watchFeedback(); });

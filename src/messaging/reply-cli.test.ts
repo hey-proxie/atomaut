@@ -1,18 +1,4 @@
 // @ts-check
-// `chairman:reply` (a11ign/a11ign#3071 done-whens 1-4): the command that calls `createReply`, and THE EXIT CODE FOR EACH OUTCOME. A command that exits 0 on a
-// refusal fails the refused cases below, and one that exits 2 on a send fails the sent ones.
-//
-// **EVERY "NOT SENT" CASE ASSERTS THREE THINGS: the exit code, that the provider's `sent` is still empty, and that the ledger holds no line it should not.** A
-// refusal writes none; a failed send writes the ONE `failed` line; messaging off writes nothing, not even the file. The cases that expect a send assert it holds
-// exactly what was said, so a command that refuses everything fails those.
-//
-// **DONE-WHEN 4 IS A SCAN, AND THE SCAN HAS ITS POSITIVE CONTROL:** `scanProblems` is run over the real file (expecting none) and over synthetic sources that each
-// break one rule (expecting that rule), so a scan that finds nothing in everything fails by name.
-//
-// A11-160, step 8: the readers the command builds read GitHub through the code host's operations, so the cases that send run on the fake code host's world (`seedWorld`: a row, a pull request that merged, a run, two rows waiting,
-// a comment), not on a `gh` that answers argument lists; a read the host refuses is `world.failures`. That every reader's argument list passes this command's read-only guard is a property of the plugin's words and is held
-// in `plugins/github/rows/messaging-rows.test.ts`; the guard itself, the wiring of the default runners and the scan of this file stay here.
-
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -41,13 +27,19 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 afterEach(() => forgetActivation());
 let nextCase = 0;
 
-/** Row #3542 is closed, and there is no pull request of that number: the pull request read of it is a 404, as GitHub answers for an issue. */
+/**
+ * Row #3542 is closed, and there is no pull request of that number: the pull request read of it is a 404, as GitHub answers for an issue.
+ * @param world the fake GitHub, which is seeded in place
+ */
 function closedRowWorld(world: FakeRowsWorld): void {
   seedWorld(world);
   world.rows.set(3542, fakeRow(world, 3542, { state: "CLOSED" }));
 }
 
-/** What the fake GitHub holds: row 3071 (open, with comment 5), two rows waiting, pull request 2881 merged and approved, and run 36891064128 concluded in success. */
+/**
+ * What the fake GitHub holds: row 3071 (open, with comment 5), two rows waiting, pull request 2881 merged and approved, and run 36891064128 concluded in success.
+ * @param world the fake GitHub, which is filled in place
+ */
 function seedWorld(world: FakeRowsWorld): void {
   world.rows.set(3071, fakeRow(world, 3071, { labels: ["lane:any"], comments: [{ id: 5, body: "Ruled: hold.", createdAt: "2026-10-02T09:00:00Z" }] }));
   for (const number of [1, 2]) world.rows.set(number, fakeRow(world, number, { labels: ["ready"] }));
@@ -57,22 +49,20 @@ function seedWorld(world: FakeRowsWorld): void {
 
 /**
  * Runs the command with everything injected and collects what it said.
- * @param argv the list of string
- * @param [options] `inbound` seeds the ledger with a message from the chairman
- *   under each ref, which is what `--to` is checked against (`ledger` in the result is what the command wrote AFTER those); with `fetch` given and no `providers`, the command builds the
- *   REAL Telegram provider, which is how the secret-file wiring is exercised; otherwise it is handed `provider`
- * @param options.messaging the boolean
- * @param options.env the Record
- * @param options.stdin the string
- * @param options.seed the function
- * @param options.provider otherwise it is handed `provider`
- * @param options.providers with `fetch` given and no `providers`, the command builds the REAL Telegram provider, which is how the secret-file wiring is exercised
- * @param options.fetch with `fetch` given and no `providers`, the command builds the REAL Telegram provider, which is how the secret-file wiring is exercised
- * @param options.home the string
- * @param options.root the string
- * @param options.wakeLedgerPath the function
- * @param options.inbound `inbound` seeds the ledger with a message from the chairman under each ref, which is what `--to` is checked against (`ledger` in the result is what the command wrote AFTER those)
- * @param options.spoken the boolean
+ * @param argv the arguments the command is run with
+ * @param options the settings of the run, each optional
+ * @param options.messaging whether the project declares messaging
+ * @param options.env the environment the command sees
+ * @param options.stdin the text the command reads from stdin
+ * @param options.seed the function that seeds the fake GitHub
+ * @param options.provider the fake provider the command is handed, when no `providers` are given
+ * @param options.providers the providers the command is given, keyed by name; with `fetch` given and no `providers`, the command builds the REAL Telegram provider, which is how the secret-file wiring is exercised
+ * @param options.fetch the fake `fetch`, with which the command builds the REAL Telegram provider, which is how the secret-file wiring is exercised
+ * @param options.home the home directory of the run
+ * @param options.root the project root of the run
+ * @param options.wakeLedgerPath the function that names the wake ledger
+ * @param options.inbound the refs of messages from the chairman the ledger starts with, which is what `--to` is checked against (`ledger` in the result is what the command wrote AFTER those)
+ * @param options.spoken whether the provider is spoken
  */
 async function run(argv: string[], { messaging = true, env = { GH_CONFIG_DIR: "/workers/gh" }, stdin = "", seed = seedWorld, provider = createFakeProvider(), providers, fetch, inbound = [], spoken, ...where }: {
     messaging?: boolean; env?: Record<string, string | undefined>; stdin?: string; seed?: (world: FakeRowsWorld) => void; provider?: ReturnType<typeof createFakeProvider>;
@@ -82,7 +72,7 @@ async function run(argv: string[], { messaging = true, env = { GH_CONFIG_DIR: "/
   messagingHost(REPO, seed);
   if (inbound.length > 0) writePrivate(fixture.ledgerPath, inbound.map((messageRef) => `${JSON.stringify({ direction: "in", origin: "converse", messageRef, ackRef: "0", ts: "2026-10-02T14:00:00.000Z" })}\n`).join(""));
   const [root, home] = [where.root ?? fixture.root, where.home ?? fixture.home];
-  const [out, err] = [/** @type {string[]} */ ([]), /** @type {string[]} */ ([])];
+  const [out, err] = [([]), ([])];
   const code = await main(argv, {
     root, home, env, now: () => NOW, gh: noGh, systemctl: fixtureSystemctl, readStdin: async () => stdin, ...(where.wakeLedgerPath === undefined ? {} : { wakeLedgerPath: where.wakeLedgerPath }),
     ...(fetch === undefined ? { providers: providers ?? { telegram: () => provider } } : { fetch }),
@@ -91,13 +81,18 @@ async function run(argv: string[], { messaging = true, env = { GH_CONFIG_DIR: "/
   return { code, out: out.join("\n"), err: err.join("\n"), provider, ledger: readLedgerLines(defaultLedgerPath(home)).slice(inbound.length), ledgerPath: defaultLedgerPath(home) };
 }
 
-/** @param argv @returns {Promise<string>} */
+/**
+ * @param argv the arguments the command passes to `systemctl`
+ */
 async function fixtureSystemctl(argv: string[]): Promise<string> {
   assertReadOnlySystemctl(argv);
   return "ActiveState=active\nLoadState=loaded\n";
 }
 
-/** @param path @param {string} content */
+/**
+ * @param path the file to write
+ * @param content the text to write to it
+ */
 function writePrivate(path: string, content: string) {
   mkdirSync(join(path, ".."), { recursive: true });
   writeFileSync(path, content, { mode: PRIVATE_MODE });
@@ -106,8 +101,8 @@ function writePrivate(path: string, content: string) {
 
 /**
  * A project and a home, as the command finds them: `<root>/.agent-org/project.json` and the secret files under `<home>/.config/agent-org/`.
- * @param [options] `messaging: false` is a project that declares none
- * @param options.messaging the boolean
+ * @param options the project's settings
+ * @param options.messaging `false` is a project that declares none
  */
 function project({ messaging = true }: { messaging?: boolean; } = {}) {
   const base = join(scratch, `case-${nextCase += 1}`);
@@ -165,7 +160,7 @@ testEach("done-when 2 and the refusals to start: exit 2, the reason on stderr, n
 });
 
 describe("done-when 3: a refused reply exits 2, names the placeholder or the claim, and writes no ledger line", () => {
-  const refusals = /** @type {[string, string, RegExp][]} */ ([
+  const refusals = ([
     ["a state word in free text", "PR {{pr:2881.number}} merged", /REFUSED \(free text\): "merged" is a state word outside a placeholder/],
     ["a number in free text", "7 rows are ready", /REFUSED \(free text\): "7" is a number outside a placeholder/],
     ["a row number outside a placeholder", "See #2881", /REFUSED \(free text\): "#2881" is a row or pull request number/],
@@ -271,12 +266,6 @@ describe("#3411 `--to` records the inbound message a reply answers, and refuses 
 });
 
 describe("#3564 text that looks like a flag is refused, and `--dry-run` does everything but send", () => {
-/**
- * @param result the three things every not-sent case asserts
- * @param result.code the code
- * @param result.provider the provider
- * @param result.ledger the ledger
- */
   function assertNothingSent({ code, provider, ledger }: Awaited<ReturnType<typeof run>>) {
     assert.equal(code, EXIT.refused);
     assert.deepEqual(provider.sent, []);
@@ -346,14 +335,9 @@ function assertSentAsWritten(text: string, { code, provider, ledger }: CliRun) {
 }
 
 describe("the real Telegram provider, built from the configured secret files, with a fake `fetch`", () => {
-/**
- * @param [options] @returns {{fetch: typeof fetch, calls: {url: string, body: any}[]}}
- * @param options.ok the boolean
- */
   function fakeTelegram({ ok = true }: { ok?: boolean; } = {}): { fetch: typeof fetch; calls: { url: string; body: any; }[]; } {
-    /** @type {{url: string, body: any}[]} */
     const calls: { url: string; body: any; }[] = [];
-    const fetchImpl = /** @type {typeof fetch} */ (async (url: any, init: { body: any; }) => {
+    const fetchImpl = (async (url: any, init: { body: any; }) => {
       calls.push({ url: String(url), body: JSON.parse(String(init?.body)) });
       return new Response(JSON.stringify(ok ? { ok: true, result: { message_id: 555 } } : { ok: false, error_code: 400, description: "bad request" }), { status: ok ? 200 : 400 });
     });
@@ -396,13 +380,6 @@ describe("#3446 the fleet-watch files and the gate record reach the readers, so 
   const MINUTE = 60_000;
   const FACTS = "Up: {{fleet.workers-up}}. Gate: {{gate.last-tick.age}}.";
 
-  /**
-   * A project with the two files `fleet-watch` writes under `<root>/runs/` (polled 10 minutes ago) and, unless `gate` is false, a tick that completed 4 minutes ago,
-   * recorded beside a wake ledger the injected `wakeLedgerPath` names: the test never resolves the host, and never touches the host's own state directory.
-   * @param [options]
- * @param options.files the boolean
- * @param options.gate A project with the two files `fleet-watch` writes under `<root>/runs/` (polled 10 minutes ago) and, unless `gate` is false, a tick that completed 4 minutes ago, recorded beside a wake ledger the injected `wakeLedgerPath` names: the test never resolves the host, and never touches the host's own state directory.
-   */
   function withHostFiles({ files = true, gate = true }: { files?: boolean; gate?: boolean; } = {}) {
     const fixture = project();
     const wakeLedger = join(fixture.root, "..", "state", "wake-ledger");
@@ -458,7 +435,6 @@ describe("done-when 4: the command reaches no provider but the configured one, a
   const ALLOWED_IMPORTS = new Set(["node:child_process", "node:fs", "node:os", "node:path", "node:url", "node:util", "../install/paths.ts", "../lib/tick-completion.ts", "./config.ts", "./ledger.ts", "./placeholders.ts",
     "./plugin.ts", "./reply.ts", "./secret.ts", "./state.ts", "../plugins/contracts/code-host-rows.ts", "../plugins/contracts/code-host-rows-facts.ts", "../plugins/rows.ts"]);
 
-  /** @param source @returns {string[]} what breaks the done-when, one string per rule broken */
   function scanProblems(source: string): string[] {
     const imports = [...source.matchAll(/^import .* from "([^"]+)";$/gm)].map((match) => match[1]);
     const problems = imports.filter((specifier) => !ALLOWED_IMPORTS.has(specifier)).map((specifier) => `imports ${specifier}`);
@@ -484,7 +460,6 @@ describe("done-when 4: the command reaches no provider but the configured one, a
 
   test("positive control: a source that breaks each rule is found, by that rule", () => {
     const real = readFileSync(SOURCE, "utf8");
-    /** @type {[string, string, RegExp][]} */
     const mutations: [string, string, RegExp][] = [
       ["another provider", `import { createFakeProvider } from "./fake-provider.ts";\n${real}`, /imports \.\/fake-provider\.ts/],
       ["another reader", `import { createGhReader } from "./watch.ts";\n${real}`, /imports \.\/watch\.ts/],
@@ -517,7 +492,6 @@ describe("done-when 4: the command reaches no provider but the configured one, a
 describe("state.ts is a leaf: nothing it loads resolves the checkout or reads the project declaration", () => {
   const FORBIDDEN = /(?:^|\/)(?:host-config|project-config)\.ts$/;
 
-  /** @param file @param {Set<string>} seen @returns {string[]} every module reachable from `file` through relative imports that is forbidden */
   function forbiddenReachableFrom(file: string, seen: Set<string> = new Set()): string[] {
     if (seen.has(file)) return [];
     seen.add(file);

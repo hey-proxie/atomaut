@@ -1,16 +1,4 @@
 // @ts-check
-// module: Chromium for `ticket:capture` -- the two builds Playwright installs for `chromium`, whether each starts on this machine, and the commands that install what is missing
-//
-// WHY BOTH. The full browser and the headless shell are different programs: a headless run starts the shell and a headed one the full browser. The first
-// capture on the agents host (A11-146) found only the shell started, because the full browser needs system libraries the shell does not. So each build is
-// checked by name, and a machine is ready only when both start.
-//
-// LINUX LIBRARIES. `ldd` names each shared library a build needs that this machine lacks, as `=> not found`. Installing those needs root (`install-deps`),
-// which this module never assumes: onboard runs that command only when it is root or `sudo -n` works, and doctor prints it as the fix. On macOS there is no
-// `ldd`, so a build is checked for its binary alone.
-//
-// NOTHING IS STARTED HERE. The binaries are found on disk, by the revisions `playwright-core` names in its own `browsers.json`, so this module loads no
-// browser and imports nothing from `playwright-core`. A test injects the probe.
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync, type Dirent } from "node:fs";
 import { homedir } from "node:os";
@@ -40,7 +28,10 @@ export const PLAYWRIGHT_CLI = join(PLAYWRIGHT_CORE, "cli.js");
 /** The command that installs both browsers, as the person who runs atomaut: no root. */
 export const INSTALL_BROWSERS = `node ${PLAYWRIGHT_CLI} install chromium`;
 
-/** The command that installs the system libraries the browsers need. It runs as root, which the person does, never atomaut. */
+/**
+ * The command that installs the system libraries the browsers need. It runs as root, which the person does, never atomaut.
+ * Onboard runs it only when it is root or `sudo -n` works.
+ */
 export const INSTALL_DEPS = `sudo node ${PLAYWRIGHT_CLI} install-deps chromium`;
 
 /** The file names a browser's binary goes by, on each platform: the full browser's on macOS is inside its app bundle. */
@@ -49,15 +40,26 @@ const BINARY_NAMES = ["chrome", "chrome-headless-shell", "Google Chrome for Test
 /** How deep the browser's folder is searched for its binary. Playwright's layout is two folders down on Linux, and four inside an app bundle on macOS. */
 const SEARCH_DEPTH = 4;
 
-/** Whether a build starts: its binary is here and it lacks no library. PURE. */
+/**
+ * Whether a build starts: its binary is here and it lacks no library. PURE.
+ * The full browser and the headless shell are different programs, so each is checked by name: the shell can start where the full browser lacks libraries, and a machine is ready only when both start.
+ * @param report the build's report from the probe
+ */
 export const buildStarts = (report: BuildReport): boolean => report.binary !== null && report.missing.length === 0;
 
-/** Whether any build lacks a system library, which only `install-deps` as root can add. PURE. */
+/**
+ * Whether any build lacks a system library, which only `install-deps` as root can add. PURE.
+ * @param report the check's report on this machine
+ * @param report.builds each build's report
+ */
 export const lacksLibraries = ({ builds }: ChromiumReport): boolean => builds.some((report) => report.missing.length > 0);
 
 /**
  * What is wrong with the builds, one line each, with the command that fixes it. Empty when both start. A build with no binary is fixed by the browser install,
  * and one that lacks libraries by the library install, which the person runs as root. PURE.
+ * @param report the check's report on this machine
+ * @param report.builds each build's report
+ * @param report.unchecked why the check could not run at all, or null when it ran
  */
 export function chromiumProblems({ builds, unchecked }: ChromiumReport): string[] {
   if (unchecked !== null) return [`Chromium cannot be checked: ${unchecked}. Run atomaut update, which installs this checkout's dependencies.`];
@@ -81,12 +83,23 @@ export type ChromiumProbe = Readonly<{
   browsersJson: () => string | null;
 }>;
 
-/** The check on this machine, for doctor and onboard and for `ticket:capture`, which refuses when a build is missing. */
+/**
+ * The check on this machine, for doctor and onboard and for `ticket:capture`, which refuses when a build is missing.
+ * @param env the environment, which may name the browsers folder
+ * @param home the home folder the browsers folder is looked for in
+ * @param platform the operating system, which decides whether `ldd` is asked
+ */
 export function chromiumReport(env: Env = process.env, home: string = homedir(), platform: NodeJS.Platform = process.platform): ChromiumReport {
   return checkBuilds(defaultChromiumProbe(env, home, platform));
 }
 
-/** The real probe: the browsers folder on this machine, and `ldd` on Linux. Nothing is started. */
+/**
+ * The real probe: the browsers folder on this machine, and `ldd` on Linux. Nothing is started.
+ * On macOS there is no `ldd`, so a build is checked for its binary alone.
+ * @param env the environment, which may name the browsers folder
+ * @param home the home folder the browsers folder is looked for in
+ * @param platform the operating system, which decides whether `ldd` is asked
+ */
 export function defaultChromiumProbe(env: Env, home: string, platform: NodeJS.Platform): ChromiumProbe {
   const root = (): string => browsersPath(env, { home, platform, playwrightCore: playwrightCoreRealPath() });
   return {
@@ -126,7 +139,10 @@ function binaryAt(entry: Dirent, { dir, names, depth }: { dir: string; names: re
   return entry.isDirectory() && depth > 0 ? findBinary(path, names, depth - 1) : null;
 }
 
-/** Each build's report from the probe. PURE over the probe. */
+/**
+ * Each build's report from the probe. PURE over the probe.
+ * @param probe the machine's answers, injected so a test asks nothing of the machine
+ */
 export function checkBuilds(probe: ChromiumProbe): ChromiumReport {
   const json = probe.browsersJson();
   if (json === null) return { builds: [], unchecked: "playwright-core is not installed in this checkout" };
@@ -150,7 +166,10 @@ function buildReport(probe: ChromiumProbe, build: Build, revision: string | unde
   return { build, binary, missing: ldd === null ? [] : missingLibraries(ldd) };
 }
 
-/** The revision of each build in a `browsers.json` text, by build name. PURE. */
+/**
+ * The revision of each build in a `browsers.json` text, by build name. PURE.
+ * @param json the text of the installed `browsers.json`
+ */
 export function browserRevisions(json: string): Partial<Record<Build, string>> {
   const browsers: { name: string; revision: string }[] = JSON.parse(json).browsers ?? [];
   return Object.fromEntries(browsers.filter(({ name }) => (BUILDS as readonly string[]).includes(name)).map(({ name, revision }) => [name, revision]));

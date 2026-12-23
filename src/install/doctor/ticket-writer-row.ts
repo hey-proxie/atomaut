@@ -18,10 +18,13 @@ import { trackerWritingOf } from "../../plugins/registry.ts";
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
- * The ticket writer (A11-94). Always informational when `tickets.writer` is absent, which hides New ticket on the board. When it is named, it fails
+ * The ticket writer. Always informational when `tickets.writer` is absent, which hides New ticket on the board. When it is named, it fails
  * if no `tickets.connectors` entry lets a worker read a ticket of the tracker plugin (its `readTools`), since the writer checks for duplicates that way, and says whether Grill is on.
- * Its skill is checked against the contract of the plugin that provides it (A11-139), never against the words of the instruction: a plugin's contract
+ * Its skill is checked against the contract of the plugin that provides it, never against the words of the instruction: a plugin's contract
  * that does not provide the skill fails it, and one that provides it says which plugin does.
+ * @param settings the tickets settings of the host file, or null when it did not parse
+ * @param plugins the problems and contracts of the loaded plugins, or null when none were read
+ * @param deps the repairs the row may carry
  */
 export function writerCheck(settings: TicketSettings | null, plugins: PluginProblems | null, deps: DoctorDeps): Check {
   if (settings === null) return ok("ticket writer", "not checked: the host file did not parse");
@@ -44,7 +47,11 @@ export function writerCheck(settings: TicketSettings | null, plugins: PluginProb
   return ok("ticket writer", `yes: New ticket is shown, and ${grill}; its skill is provided by ${writers[0].entry}`);
 }
 
-/** The ticket writer's repair (A11-500): the tracker's read tools named in its connectors, as onboard names them, each as a pattern that lets exactly that tool through. */
+/**
+ * The ticket writer's repair: the tracker's read tools named in its connectors, as onboard names them, each as a pattern that lets exactly that tool through.
+ * @param readTools the tracker's read tools
+ * @param deps the repairs that edit the host file
+ */
 function connectorsRepair(readTools: readonly string[], deps: DoctorDeps): Repair | undefined {
   const { repairs } = deps;
   if (repairs === undefined) return undefined;
@@ -59,6 +66,8 @@ function connectorsRepair(readTools: readonly string[], deps: DoctorDeps): Repai
  * The edits that add each of `patterns` the host file lacks to every list the tracker's connectors are read from: the tracker block's `connectors` and the old `tickets.connectors`, each that is a list, so the two
  * never come to differ. With neither, a new `connectors` in the tracker block, which must name its `provider`. None when every pattern is there. THROWS on a host with no such block: a block with no `provider` is one
  * the settings reader refuses, and onboard is what writes it.
+ * @param host the host file as it parsed
+ * @param patterns the connector patterns to add
  */
 export function connectorEdits(host: Readonly<Record<string, unknown>>, patterns: readonly string[]): Edit[] {
   const tickets = isRecord(host.tickets) ? host.tickets : {};
@@ -79,8 +88,10 @@ export function connectorEdits(host: Readonly<Record<string, unknown>>, patterns
 }
 
 /**
- * Each `plugin:skill` the writer's run names, of a plugin the session loads with a contract, with that contract (A11-139). Empty when the run names no such
+ * Each `plugin:skill` the writer's run names, of a plugin the session loads with a contract, with that contract. Empty when the run names no such
  * skill, since a plugin that declares nothing is not checked.
+ * @param settings the tickets settings of the host file
+ * @param plugins the problems and contracts of the loaded plugins, or null when none were read
  */
 function namedWriters(settings: TicketSettings, plugins: PluginProblems | null): (PluginContract & { ref: SkillRef })[] {
   const contracts = plugins?.contracts ?? [];
@@ -88,7 +99,10 @@ function namedWriters(settings: TicketSettings, plugins: PluginProblems | null):
   return named.flatMap((ref) => contracts.filter(({ name }) => name === ref.plugin).map((contract) => ({ ...contract, ref })));
 }
 
-/** What the tracker plugin files a new-ticket run's tickets with, or the reason it declares none. */
+/**
+ * What the tracker plugin files a new-ticket run's tickets with, or the reason it declares none.
+ * @param settings the tickets settings whose providers name the tracker
+ */
 function writingOf(settings: TicketSettings): ReturnType<typeof trackerWritingOf> | string {
   try {
     return trackerWritingOf(settings.providers);

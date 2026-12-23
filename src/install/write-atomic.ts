@@ -1,7 +1,4 @@
 // @ts-check
-// module: write a file the install owns (a unit, the host file, a key file) through a temporary file and a rename, so it is never read half written
-//
-// The temporary name is random and opened with `wx`, so a file or a link planted at a guessable name in a shared directory is refused, not followed.
 import { randomBytes } from "node:crypto";
 import { copyFileSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -21,6 +18,7 @@ export function replaceKeepingCopy(path: string, text: string, stamp: string = n
 }
 
 /**
+ * The temporary name is random and opened with `wx`, so a file or a link planted at a guessable name in a shared directory is refused, not followed.
  * @param path the file to write, through a temporary file and a rename so it is never read half written
  * @param text the file's contents, as text or bytes
  * @param mode the file's mode, and the directory's when it has to be made is 700 for a private file and 755 otherwise

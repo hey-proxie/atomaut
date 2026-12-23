@@ -1,9 +1,4 @@
 // @ts-check
-// THE CORE'S BEHAVIOUR, ONE DESIGN NUMBER AT A TIME (a11ign/a11ign#2900 done-whens 1-4), every one against an INJECTED clock, a real
-// ledger file in a temp directory and the in-memory provider, so nothing here waits, reaches a network or reads a project checkout.
-//
-// POSITIVE CONTROLS, because "nothing was sent" is also what a core that never sends reports: each suppression below sits beside a
-// case where the same event IS sent, and the first test of every group asserts the send happens at all.
 
 import assert from "node:assert/strict";
 import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -27,24 +22,37 @@ const scratch = mkdtempSync(join(tmpdir(), "messaging-core-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let nextLedger = 0;
 
-/** @param number @param {Record<string, unknown>} [more] */
+/**
+ * @param number the row number the request is for
+ * @param more fields that override the defaults
+ */
 function request(number: number, more: Record<string, unknown> = {}) {
   return { key: `request:a11ign/a11ign#${number}`, kind: "request", severity: "warning", firstSeenAt: START, text: `row ${number} needs the chairman`, links: [`https://example.test/${number}`], ...more };
 }
 
-/** Sets the clock to `at`, then ticks `events`: one observation as a live run makes it. */
+/**
+ * Sets the clock to `at`, then ticks `events`: one observation as a live run makes it.
+ * @param run the harness to tick
+ * @param at the time to set the clock to, in epoch milliseconds
+ * @param events the events to observe
+ */
 function tickAt(run: ReturnType<typeof harness>, at: number, events: unknown[]) {
   run.clock.set(at);
   return run.tick(events);
 }
 
-/** A messenger on a clock the test owns. `restart()` is a NEW process over the SAME ledger file. */
-function harness({ config, capabilities, refuses = false } = /** @type {{config?: any, capabilities?: any, refuses?: boolean}} */ ({})) {
+/**
+ * A messenger on a clock the test owns. `restart()` is a NEW process over the SAME ledger file. The clock, a real ledger file in a temp directory and the in-memory provider mean nothing waits or reaches a network.
+ * @param options the messenger's settings for this test
+ * @param options.config overrides for the messenger's config
+ * @param options.capabilities overrides for the fake provider's capabilities
+ * @param options.refuses whether the audience guard is on
+ */
+function harness({ config, capabilities, refuses = false } = ({})) {
   let at = START;
-  const clock = { now: () => at, advance: (/** @type {number} */ ms: number) => { at += ms; }, set: (/** @type {number} */ ms: number) => { at = ms; } };
+  const clock = { now: () => at, advance: (ms: number) => { at += ms; }, set: (ms: number) => { at = ms; } };
   const path = join(scratch, `ledger-${nextLedger += 1}.jsonl`);
   const provider = createFakeProvider({ capabilities: { edit: false, pin: false, ...capabilities } });
-  /** @type {any[]} the failure-ledger events the guard reported (agent-org#1222) */
   const misuses: any[] = [];
   const build = () => createMessenger({
     provider, ledger: createLedger({ path, now: clock.now }), now: clock.now, config,
@@ -52,7 +60,7 @@ function harness({ config, capabilities, refuses = false } = /** @type {{config?
   });
   const lines = () => readLedgerLines(path);
   let messenger = build();
-  return { clock, provider, lines, path, misuses, tick: (/** @type {unknown[]} */ events: unknown[]) => messenger.tick(events), restart() { messenger = build(); } };
+  return { clock, provider, lines, path, misuses, tick: (events: unknown[]) => messenger.tick(events), restart() { messenger = build(); } };
 }
 
 describe("dedupe is by key, never by text (done-when 1)", () => {
@@ -307,11 +315,11 @@ describe("every attempt is one ledger line (done-when 4)", () => {
   test("sent, deferred, digested and failed each write exactly one, with every design field present", async () => {
     const run = harness({ config: { rate: { burst: 2, hourlyCap: 3 } } });
     run.provider.failNext(new Error("boom"));
-    await run.tick([request(601), request(602), request(603)]); // one failed, one sent, one deferred
+    await run.tick([request(601), request(602), request(603)]);
     run.clock.advance(5 * MINUTE);
-    await run.tick([request(601), request(603)]); // sent, sent: three delivered in the hour, which is the cap
+    await run.tick([request(601), request(603)]);
     run.clock.advance(MINUTE);
-    await run.tick([request(604)]); // over the hourly cap: digested
+    await run.tick([request(604)]);
     const lines = run.lines();
     assert.deepEqual(lines.map((line) => line.status), ["failed", "sent", "deferred", "sent", "sent", "digested"]);
     for (const line of lines) {
@@ -335,8 +343,7 @@ describe("every attempt is one ledger line (done-when 4)", () => {
 describe("every attempt is one ledger line (done-when 4)", () => {
   test("a provider that returns no messageRef is a failure the core records, not a send", async () => {
     const run = harness();
-    // deliberately breaks the port's contract (no `messageRef`): the point of the test is that the core notices
-    run.provider.send = /** @type {any} */ (async () => ({ silent: false }));
+    run.provider.send = (async () => ({ silent: false }));
     const [decision] = await run.tick([request(702)]);
     assert.equal(decision.action, "failed");
     assert.match(run.lines()[0].error, /no messageRef/);
@@ -436,7 +443,7 @@ describe("the planner and the composers", () => {
     const whole = composeText(brief, { action: "send", kind: "first" }, 10_000, 3);
     assert.equal(whole, `${lines.join("\n")}\n${link}`, "POSITIVE CONTROL: with room, the text is the brief then the link, unchanged");
     for (const plan of [{ action: "send", kind: "first" }, { action: "send", kind: "update" }, { action: "send", kind: "reminder", reminder: 2 }]) {
-      assertCutKeepsLink(composeText(brief, /** @type {any} */ (plan), 200, 3), plan.kind, link);
+      assertCutKeepsLink(composeText(brief, (plan), 200, 3), plan.kind, link);
     }
     assert.ok(composeText(brief, { action: "send", kind: "first" }, 200, 3).startsWith("What is happening: worker 4 is off\n"));
   });
@@ -495,12 +502,17 @@ describe("an event's actions reach a provider that draws buttons (a11ign/a11ign#
   });
 });
 
-/** An announcement, held past its hold-down so the first observation is due (the default incident hold is 30 minutes). @param {Record<string, unknown>} [more] */
+/**
+ * An announcement, held past its hold-down so the first observation is due (the default incident hold is 30 minutes).
+ * @param more fields that override the defaults
+ */
 function announcement(more: Record<string, unknown> = {}) {
   return incident({ firstSeenAt: START - 2 * HOUR, ...more });
 }
 
-/** @param [more] */
+/**
+ * @param more fields that override the defaults
+ */
 function incident(more: Record<string, unknown> = {}) {
   return { key: "incident:trunk-red", kind: "incident", severity: "critical", firstSeenAt: START, text: "trunk is red", links: [], ...more };
 }

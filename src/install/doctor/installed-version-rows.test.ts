@@ -10,12 +10,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { RunVersion } from "../../ticket-mode/queue/queue-pins.ts";
 
-// A11-90: how far behind the newest release the install is, and the herdr server's place in the instance's cgroup.
 const RELEASES = ["v0.243.0", "v0.244.0", "v0.245.0", "v0.246.0", "v0.247.0", "v0.248.0"];
 const status = (over: Partial<UpdateStatus> = {}): UpdateStatus => ({
   checkedAt: "2026-10-18T09:00:00.000Z", channel: "release", installed: "v0.243.0", latest: "v0.248.0", latestSince: "2026-10-17T08:00:00.000Z", ...over,
 });
 const present = (over: Partial<UpdateStatus> = {}): StatusFile => ({ kind: "status", status: status(over) });
+/**
+ * The update-lag row of the diagnosis. A release behind is not a failure while the install is inside the window the update has to move it in.
+ * @param over the dependencies to change from the defaults
+ */
 const lagOf = async (over: Partial<DoctorDeps>) => byName(await diagnose(deps({ releaseTags: () => RELEASES, ...over })))["update lag"];
 
 test("A11-90: doctor fails an update status file it cannot read or parse, rather than passing it as no status", async () => {
@@ -29,7 +32,6 @@ test("A11-90: doctor fails an update status file it cannot read or parse, rather
 });
 
 test("A11-90: doctor says how many releases behind the install is, and since when", async () => {
-  // Two hours after the release was cut: behind, and inside the window the update has to move it in.
   const now = () => Date.parse("2026-10-17T10:00:00.000Z");
   const behind = await lagOf({ updateStatus: () => present(), now });
   assert.equal(behind.ok, true);
@@ -76,7 +78,6 @@ test("A11-90: doctor passes an install at the newest release, one no update has 
   assert.equal(detached.detail, "installed at 3846c6e, which is not a release");
 });
 
-// A11-169: each live or parked run is listed with the version it started on, beside the instance's.
 const run = (key: string, toolVersion: string | null, pluginCopy: RunVersion["pluginCopy"] = []): RunVersion => ({ key, toolVersion, toolRoot: toolVersion === null ? null : `/t/versions/${toolVersion}`, pluginCopy });
 
 test("A11-169: doctor lists each live run's version beside the instance's, and one line when every run is on the instance's", async () => {

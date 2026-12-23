@@ -1,13 +1,14 @@
-// A test-support module (A11-502): the watch has no request source any more. Only the disabled `messaging:watch` ran it, and ticket mode labels
-// no row `needs:chairman`. The listener still answers a request message it is shown (its buttons, a walk's Done and Stuck), so the tests of that
-// answering side need the first message sent. This source sends it as the removed one did: the brief's event from `requestEvent`, at the step
-// the ledger says a walk is on, under a walk's keyboard or the request's.
 import { requestActions, walkActions } from "./answers.ts";
 import { type RequestRow, requestEvent, requestKey } from "./sources/requests.ts";
 import { walkPosition } from "./walk.ts";
 import type { Source } from "./watch.ts";
 
-/** A source that asks the chairman about each row `rowsOf` returns this tick; a row whose brief is refused sends nothing and is noted. */
+/**
+ * A source that asks the chairman about each row `rowsOf` returns this tick; a row whose brief is refused sends nothing and is noted.
+ * The listener still answers a request message it is shown, so the tests of that answering side need the first message sent.
+ * @param repo the repository the requests belong to
+ * @param rowsOf returns the request rows to ask about this tick
+ */
 export function briefSource(repo: string, rowsOf: () => RequestRow[] | Promise<RequestRow[]>): Source {
   return {
     name: "requests",

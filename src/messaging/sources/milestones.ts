@@ -1,24 +1,3 @@
-// THE MILESTONE SOURCE (a11ign/a11ign#3414, chairman point 2 of #3409): a moment the project DECLARED has come true, and the chairman is told once.
-// "A milestone moves" has no definition the code can read, so this reads none: `.agent-org/chairman-milestones.json` (the path is
-// `messaging.milestones`) lists the moments, `ceo` owns the file, and what counts is therefore a reviewed diff and not a guess. Nothing is
-// INFERRED from labels or from GitHub's own milestones, and there is no progress figure.
-//
-//   { "milestones": [ { "key": "split-move-1", "what": "nvda-worker has moved to its own repository", "when": { "row": 2701, "closed": true } } ] }
-//
-// A `when` is exactly ONE of `{ row: N, closed: true }`, `{ pr: N, merged: true }` or `{ release: "<tag>" }`, each with an optional `repo`
-// (`owner/name`, default the tracker's). `milestone:<key>` is the event's key, so a moment is told once however many ticks see it.
-//
-// A LEAF and INJECTED, as `stall.ts` is: it imports siblings and node's own, and reads GitHub only through the three `readers`.
-//
-// **THE FIRST RUN TELLS NO HISTORY (as `releases.ts` does).** A moment already true the first time anyone read the file happened before the chairman
-// asked, and telling him all of them at once is the burst this avoids. So the first complete read records each as SEEN, tells none, and records a
-// baseline marker. **The marker is what says "not the first run", and a count of recorded moments could not:** a file whose moments are all still
-// open records none, and its first moment to come true would then look like history. Both are ledger `source-note` lines the watcher already knows
-// how to write once each, so there is no second state file. **A READ THAT FAILED RECORDS NO MARKER**: the next tick is the first run again, which is
-// the safe way to be wrong (a moment recorded without being told, never one told twice).
-//
-// **A CONDITION THAT CANNOT BE READ IS `cannot-ask`**, never "not yet" and never "true": the moment is left for the next tick and the others are read.
-
 import { readFileSync } from "node:fs";
 
 import { STATUS } from "../ledger.ts";
@@ -26,7 +5,12 @@ import { instant, observe } from "./stall.ts";
 
 export const MILESTONE_KIND = "milestone";
 const KEY_PREFIX = "milestone:";
-/** The one marker for the whole file: written when a complete read has recorded the moments already true. */
+/**
+ * The one marker for the whole file: written when a complete read has recorded the moments already true.
+ * A moment already true when the file is first read happened before the chairman asked, and telling him all of them at once is the burst this avoids.
+ * The marker is what says "not the first run", because a count of recorded moments cannot: a file whose moments are all still open records none, and its first moment to come true would then look like history.
+ * A read that failed records no marker, so the next tick is the first run again: the safe way to be wrong.
+ */
 export const BASELINE_KEY = "milestone-baseline";
 const MAX_MILESTONE_KEY_LENGTH = 100;
 const MILESTONE_KEY = /^[A-Za-z0-9][\w.-]*$/;
@@ -60,6 +44,11 @@ export type Milestone = { key: string; what: string; when: When };
 /**
  * Read and parse the declaration. An unreadable or unparseable file is a refusal and not "no milestones": the file that says what to tell the chairman
  * being unreadable is not the same fact as its listing nothing.
+ * A milestone moving has no definition the code can read, so the moments are declared in a file that ceo owns, and what counts is a reviewed diff and not a guess.
+ * Nothing is inferred from labels or from GitHub's own milestones, and there is no progress figure.
+ * @param path the declaration file's path
+ * @param options the reader for the file, all optional
+ * @param options.read the function that reads the file, `readFileSync` by default
  */
 export function readMilestonesFile(path: string, { read = readFileSync }: { read?: typeof readFileSync; } = {}): Milestone[] {
   const text = readDeclarationText(path, read);
@@ -97,18 +86,26 @@ export function parseMilestones(parsed: unknown, source: string = "chairman-mile
   return entries;
 }
 
-/** A name for what was found instead, for a message that must say so. */
+/**
+ * A name for what was found instead, for a message that must say so.
+ * @param value the value that was found instead
+ */
 function describe(value: unknown): string {
   if (value === null) return "null";
   return Array.isArray(value) ? "an array" : typeof value;
 }
 
+/**
+ * From the key on, the entry is named by its key as well, so a refusal in a long file points at the line a person wrote.
+ * @param raw the entry as the file has it
+ * @param index the entry's position in the `milestones` array
+ * @param source the file's path, for the refusal's first words
+ */
 function readEntry(raw: unknown, index: number, source: string): Milestone {
   const where = `milestones[${index}]`;
   if (!isObject(raw)) throw new MilestonesRefusal(where, "", `it must be an object, not ${describe(raw)}`, source);
   const holder = raw as Record<string, unknown>;
   const key = readKey(holder.key, where, source);
-  // From here the entry is named by its key as well, so a refusal in a long file points at the line a person wrote.
   const named = `${where} (${key})`;
   const unknown = Object.keys(holder).find((name) => !name.startsWith("_") && !ENTRY_KEYS.has(name));
   if (unknown !== undefined) throw new MilestonesRefusal(named, unknown, `unknown key (known: ${[...ENTRY_KEYS].join(", ")})`, source);
@@ -144,6 +141,10 @@ function readWhen(when: unknown, entry: string, source: string): When {
 /**
  * The number-and-confirmation forms: `{ row, closed: true }` and `{ pr, merged: true }`. The confirmation is required and must be `true`, so the
  * sentence in the file says what the moment IS rather than leaving it to the reader's guess.
+ * @param when the condition object from the file
+ * @param subject whether the number is a row or a pull request
+ * @param entry the entry's name, for a refusal
+ * @param source the file's path, for a refusal
  */
 function readNumbered(when: Record<string, unknown>, subject: "row" | "pull", entry: string, source: string): When {
   const { number: field, confirm } = WHEN_SUBJECTS[subject];
@@ -156,7 +157,12 @@ function readNumbered(when: Record<string, unknown>, subject: "row" | "pull", en
   return { subject, repo: readRepo(when, entry, source), number };
 }
 
-/** The `repo`, or null for the tracker's. */
+/**
+ * The `repo`, or null for the tracker's.
+ * @param when the condition object from the file
+ * @param entry the entry's name, for a refusal
+ * @param source the file's path, for a refusal
+ */
 function readRepo(when: Record<string, unknown>, entry: string, source: string): string | null {
   if (when.repo === undefined) return null;
   if (typeof when.repo !== "string" || !REPO.test(when.repo)) {
@@ -177,6 +183,7 @@ function readRelease(when: Record<string, unknown>, entry: string, source: strin
 /**
  * What the ledger holds from earlier runs: every `milestone:` key a `source-note` recorded or the core TOLD (sent, or held for the one digest), and the
  * baseline marker. A moment whose send FAILED or was deferred is not here, so the next tick offers it again.
+ * @param history the ledger's lines from earlier runs
  */
 export function seenMilestoneKeys(history: Record<string, any>[]): Set<string> {
   const told = (line: Record<string, any>) => line.status === STATUS.sent || line.status === STATUS.digested;
@@ -186,7 +193,10 @@ export function seenMilestoneKeys(history: Record<string, any>[]): Set<string> {
     .map((line) => line.key));
 }
 
-/** The REST reads of `issues/<n>`, `pulls/<n>` and `releases`, each as GitHub returns them. */
+/**
+ * The REST reads of `issues/<n>`, `pulls/<n>` and `releases`, each as GitHub returns them.
+ * The module is a leaf and injected, as stall.ts is, so it reads GitHub only through these three readers.
+ */
 export type MilestoneReaders = {
   readIssue: (query: { repo: string; number: number }) => Promise<Record<string, any>> | Record<string, any>;
   readPull: (query: { repo: string; number: number }) => Promise<Record<string, any>> | Record<string, any>;
@@ -198,7 +208,14 @@ type Note = { reason: string; key: string };
 
 /**
  * One event per declared moment that has come true and has not been seen, in the order the file lists them. A moment whose condition cannot be read
- * yields no event and is named in `cannotAsk`. `notes` are the ledger lines to write (see the head of this file); the watcher records each once.
+ * yields no event and is named in `cannotAsk`. `notes` are the ledger lines to write; the watcher records each once.
+ * A condition that cannot be read is cannot-ask, never "not yet" and never "true".
+ * @param options the declared moments and what the run needs to read them
+ * @param options.milestones the moments the file declares, in order
+ * @param options.readers the three GitHub reads the conditions use
+ * @param options.seen the keys already recorded or told
+ * @param options.defaultRepo the tracker's `owner/name`, for a condition with no repo
+ * @param options.log where a read's failure is written
  */
 export async function observeMilestones({ milestones, readers, seen, defaultRepo, log = () => {} }: { milestones: readonly Milestone[]; readers: MilestoneReaders; seen: Set<string>; defaultRepo: string; log?: (line: string) => void; }): Promise<{ events: Record<string, unknown>[]; notes: Note[]; cannotAsk: { source: string; reason: string; }[]; }> {
   const parts = await Promise.all(milestones.map((milestone) => observe(
@@ -218,7 +235,13 @@ export function milestoneKey(key: string): string {
   return `${KEY_PREFIX}${key}`;
 }
 
-/** The moments recorded as seen, then the marker LAST so a run that stops half way reads the file as new again. */
+/**
+ * The moments recorded as seen, then the marker LAST so a run that stops half way reads the file as new again.
+ * Both are ledger source-note lines the watcher already writes once each, so there is no second state file.
+ * @param recorded the moments that were already true
+ * @param options whether the read was complete
+ * @param options.complete true when no condition was left unread
+ */
 function baselineNotes(recorded: { key: string; }[], { complete }: { complete: boolean; }): Note[] {
   const existing = recorded.map(({ key }) => ({ key: milestoneKey(key), reason: "was already true when the milestones source was first enabled: recorded as seen, not told" }));
   if (!complete) return existing;
@@ -246,13 +269,20 @@ function rowCondition(issue: Record<string, any>): Condition {
   return { met: true, at: instant(issue.closed_at, "closed_at"), link: typeof issue.html_url === "string" ? issue.html_url : null };
 }
 
-/** An open PR and one closed unmerged are both "not yet": neither is a milestone moving. */
+/**
+ * An open PR and one closed unmerged are both "not yet": neither is a milestone moving.
+ * @param pull the pull request as GitHub returns it
+ */
 function pullCondition(pull: Record<string, any>): Condition {
   if (pull.merged_at === null || pull.merged_at === undefined) return { met: false };
   return { met: true, at: instant(pull.merged_at, "merged_at"), link: typeof pull.html_url === "string" ? pull.html_url : null };
 }
 
-/** A draft or a pre-release is not a release having been tagged. */
+/**
+ * A draft or a pre-release is not a release having been tagged.
+ * @param releases the releases GitHub returns for the repo
+ * @param tag the tag the moment names
+ */
 function releaseCondition(releases: unknown, tag: string): Condition {
   if (!Array.isArray(releases)) throw new TypeError("releases: an array was expected");
   const found = releases.find((release) => release.tag_name === tag && release.draft !== true && release.prerelease !== true);

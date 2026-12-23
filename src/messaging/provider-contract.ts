@@ -1,43 +1,4 @@
 // @ts-check
-// WHAT A PROVIDER IS, AS ONE FUNCTION (decision 1: "`runProviderConformance(provider)` ... is the only definition of 'a provider'").
-// A LEAF module. **Every provider's own test calls this**, so "does the Telegram provider honour `silent`" and "does the next one"
-// are one question with one answer, and a provider that fails it cannot be wired in.
-//
-// THE INTERFACE:
-//   { id, capabilities: { silent, buttons, replies, conversation, maxText, ratePerSecond?, destinations?, edit?, pin? },
-//     send({ text, silent, actions, replyTo, audience }) -> { messageRef, silent, audience },
-//     poll?(cursor, signal) -> { updates, cursor },
-//     edit?({ messageRef, text, audience? }) -> { messageRef, unchanged },
-//     pin?({ messageRef, audience? }) -> { messageRef } }
-//
-// **EDIT AND PIN ARE OPT-IN (a11ign/a11ign#4744).** The asks list ticks a resolved ask in place (`edit`) and keeps one message of what is open
-// pinned (`pin`), and a provider that cannot do either says nothing: `capabilities.edit` and `capabilities.pin` are booleans when declared and
-// absent means false, so a provider written before them is still a provider, and its two checks are `skipped` WITH the reason, never a pass.
-// `edit` writes new text over a sent message and reports `unchanged: true` when the text already was that (a success: the state asked
-// for), `unchanged: false` when it changed it (this suite asks for the second only: the first needs the provider's own wire answer,
-// "message is not modified" for Telegram, which is the provider's own test to pin, as `disable_notification` is); it refuses empty text
-// and text over `maxText` as `send` does, and a provider that cannot split an edit across messages may refuse sooner. `pin` is silent by contract: bookkeeping must not ring. Both take the `audience` the
-// message was sent to (absent means `ask`), because a message ref means something only inside its own chat.
-//
-// **THE AUDIENCE IS WHICH DESTINATION (a11ign/a11ign#4742).** `ask` is the chairman's conversation: what needs him, one message per ask, and
-// the only place a button or a reply belongs. `announcement` is a one-way channel: nothing there may require a reply, so a provider REFUSES
-// `actions` on it always, and `replyTo` once the channel is a destination of its own. An absent `audience` is the provider's own business
-// and means `ask`, where every send went before the field existed; it is the CORE that refuses a kind with no declared audience, never the
-// provider that guesses one. A provider with one chat for both audiences says so (`capabilities.destinations` is 1): `audience` is still
-// honoured (echoed) and `actions` are still refused, but an announcement is then in the chairman's chat as it always was, so a reply to
-// the message it clears threads there as it always did.
-//
-// Three things here go beyond the design's sketch, and all exist so that a check CAN FAIL:
-//   * `send` returns `audience` -- the destination it APPLIED, for the same reason it returns `silent`: a provider that ignores the field
-//     and one that honours it would otherwise be indistinguishable here.
-//   * `send` returns `silent` -- what it APPLIED. The design's `{ messageRef }` leaves "dropped `silent`" unobservable: a provider
-//     that ignores the flag and one that honours it return the same value. Echoing it makes the claim checkable here; a provider's
-//     own test still asserts the wire request (Telegram: `disable_notification`), which this suite cannot see.
-//   * `send` REJECTS text longer than `maxText` (and empty text). The core truncates to the limit before it sends; the provider's
-//     half is to refuse what it cannot deliver whole rather than cut it silently or send it past the limit.
-//
-// A check that does not apply (a provider that declares no `replies` is not asked to reply) is reported in `skipped` WITH its reason
-// and never as a pass, and a provider's own test asserts what ran, so "the checks all skipped" is not a green result.
 
 import { TimeLimitError, withinTime } from "../install/time-limit.ts";
 import { spokenForm } from "./spoken.ts";
@@ -46,6 +7,7 @@ import { spokenForm } from "./spoken.ts";
  * What a provider declares it can do. `silent`, `buttons`, `replies` and `conversation` are the four every provider states; the rest are optional, and an
  * absent `edit` or `pin` is false. `maxText` is the longest text `send` takes whole. `spoken` (1.2) is a provider that says its text aloud, and `duplex`
  * (1.2) whether it listens while it speaks (`full`) or not (`half`): core only reads the first.
+ * `destinations` of 1 means one chat for both audiences, so an announcement lands in the chairman's chat as it always did. A provider written before `edit` and `pin` is still a provider, since an absent one is false.
  */
 export type MessagingCapabilities = { silent?: boolean; buttons?: boolean; replies?: boolean; conversation?: boolean; maxText?: number; ratePerSecond?: number; destinations?: number; edit?: boolean; pin?: boolean; spoken?: boolean; duplex?: "half" | "full"; acknowledges?: boolean; restartsWhenQuiet?: boolean; };
 
@@ -85,13 +47,42 @@ export type ListenOptions = Readonly<{
 export interface MessagingProvider {
   id: string;
   capabilities: MessagingCapabilities;
+  /**
+   * `send` returns the `silent` and `audience` it applied, so a provider that ignores a field cannot pass for one that honours it. It rejects text longer than `maxText`, and empty text, rather than cutting it.
+   * @param message the text and the options it is sent with
+   * @param message.text the text to send
+   * @param message.silent whether the message is sent without a notification
+   * @param message.actions the buttons drawn under the message
+   * @param message.replyTo the ref of the message this one answers
+   * @param message.audience the destination, `ask` or `announcement`
+   */
   send(message: { text: string; silent?: boolean; actions?: unknown[]; replyTo?: string; audience?: string }): Promise<{ messageRef: string; silent: boolean; audience: string; interrupted?: boolean }>;
   poll?(cursor: number | undefined, signal?: AbortSignal): Promise<{ updates: Record<string, any>[]; cursor: number | undefined }>;
+  /**
+   * Writes new text over a sent message and reports `unchanged: true` when the text already was that. It takes the audience the message was sent to, since a message ref means something only inside its own chat.
+   * The suite asks only for `unchanged: false`, because the first needs the provider's own wire answer ("message is not modified" for Telegram), which the provider's own test pins.
+   * @param request the message to change and its new text
+   * @param request.messageRef the ref of the sent message
+   * @param request.text the new text
+   * @param request.audience the destination the message was sent to
+   */
   edit?(request: { messageRef: string; text: string; audience?: string }): Promise<{ messageRef: string; unchanged: boolean }>;
+  /**
+   * Keeps one message pinned, silently: bookkeeping must not ring.
+   * @param request the message to pin
+   * @param request.messageRef the ref of the sent message
+   * @param request.audience the destination the message was sent to
+   */
   pin?(request: { messageRef: string; audience?: string }): Promise<{ messageRef: string }>;
-  /** 1.1. Takes the buttons off a message the chairman answered, so they cannot be pressed twice. Present on a provider that draws buttons. */
+  /**
+   * 1.1. Takes the buttons off a message the chairman answered, so they cannot be pressed twice. Present on a provider that draws buttons.
+   * @param messageRef the message whose buttons come off
+   */
   clearKeyboard?(messageRef: string): Promise<void>;
-  /** 1.1. Runs the inbound loop (see {@link ListenOptions}). Present on a provider created for conversation. */
+  /**
+   * 1.1. Runs the inbound loop (see {@link ListenOptions}). Present on a provider created for conversation.
+   * @param options what the loop is given, see ListenOptions
+   */
   listen?(options: ListenOptions): Promise<void>;
   /**
    * 1.2. Stops output now, and resolves once it has stopped; with nothing in flight it resolves too. A `send` it cuts settles: prefer resolving it with
@@ -114,7 +105,10 @@ const BOOLEAN_CAPABILITIES = Object.freeze(["silent", "buttons", "replies", "con
 /** Declared only by a provider that can do them: absent is false, so these are checked WHEN present and asked for only when `true`. */
 const OPTIONAL_BOOLEAN_CAPABILITIES = Object.freeze(["edit", "pin", "spoken"]);
 
-/** Who a message is for. `ask` needs the chairman; `announcement` is told to him and asks nothing. The only two there are. */
+/**
+ * Who a message is for. `ask` needs the chairman; `announcement` is told to him and asks nothing. The only two there are.
+ * A provider refuses `actions` on an announcement always, because nothing there may require a reply. An absent `audience` means `ask`, where every send went before the field existed, and it is the core that refuses a kind with no declared audience.
+ */
 export const AUDIENCE = Object.freeze({ ask: "ask", announcement: "announcement" });
 /** Typed as strings on purpose: it is what an UNTRUSTED `audience` is checked against, so `includes` must accept one. */
 export const AUDIENCES: readonly string[] = Object.freeze(Object.values(AUDIENCE));
@@ -125,7 +119,11 @@ export class ConformanceError extends Error {
   failures: { check: string; message: string }[];
   passed: string[];
   skipped: { check: string; reason: string }[];
-  /** @param failures @param {string[]} passed @param {{check: string, reason: string}[]} skipped */
+  /**
+   * @param failures each failed check and its message
+   * @param passed the names of the checks that passed
+   * @param skipped the checks that did not apply, each with its reason
+   */
   constructor(failures: { check: string; message: string; }[], passed: string[], skipped: { check: string; reason: string; }[]) {
     super(`provider failed conformance: ${failures.map((failure) => `${failure.check} (${failure.message})`).join("; ")}`);
     this.name = "ConformanceError";
@@ -166,7 +164,10 @@ function settlement(action: () => Promise<unknown>, deadlineMs: number): Promise
   return ended.then((): Settlement => "resolved", (error: unknown): Settlement => (error instanceof TimeLimitError ? "timed-out" : "rejected"));
 }
 
-/** @param action @returns {Promise<boolean>} whether it rejected */
+/**
+ * Whether `action` rejects.
+ * @param action the call that may reject
+ */
 async function rejects(action: () => Promise<unknown>): Promise<boolean> {
   try {
     await action();
@@ -176,7 +177,11 @@ async function rejects(action: () => Promise<unknown>): Promise<boolean> {
   }
 }
 
-/** @param provider @param {Record<string, unknown>} message @returns {Promise<any>} */
+/**
+ * Sends `message` through `provider` and checks that what came back has a messageRef.
+ * @param provider the provider to send through
+ * @param message the message to send
+ */
 async function sendOk(provider: any, message: Record<string, unknown>): Promise<any> {
   const result = await provider.send(message);
   expect({ condition: result !== null && typeof result === "object" }, "send returned no result object");
@@ -185,14 +190,14 @@ async function sendOk(provider: any, message: Record<string, unknown>): Promise<
 }
 
 /**
- * @param condition @param {string} message
- * @param condition.condition the boolean
+ * @param check the check's outcome
+ * @param check.condition whether the check holds
+ * @param message what is said when it does not hold
  */
 function expect({ condition }: { condition: boolean; }, message: string) {
   if (!condition) throw new Error(message);
 }
 
-/** @type {Record<string, (provider: any) => Promise<void> | void>} */
 const ALWAYS: Record<string, (provider: any) => Promise<void> | void> = {
   identity(provider) {
     expect({ condition: typeof provider.id === "string" && provider.id !== "" }, "id must be a non-empty string");
@@ -249,7 +254,6 @@ const ALWAYS: Record<string, (provider: any) => Promise<void> | void> = {
   },
 };
 
-/** @type {Record<string, {applies: (provider: any) => boolean, reason: string, run: (provider: any) => Promise<void>}>} */
 const CONDITIONAL: Record<string, { applies: (provider: any) => boolean; reason: string; run: (provider: any) => Promise<void>; }> = {
   "reply-to-is-accepted": {
     applies: (provider) => provider.capabilities.replies === true,
@@ -266,7 +270,6 @@ const CONDITIONAL: Record<string, { applies: (provider: any) => boolean; reason:
       await sendOk(provider, { text: CONTRACT_TEXT, actions: [{ label: "Yes", data: "yes" }] });
     },
   },
-  // The announcement is sent plain FIRST, so a refusal below is the one-way rule and not some other defect in the message.
   "announcement-refuses-actions": {
     applies: (provider) => provider.capabilities.buttons === true,
     reason: "capabilities.buttons is not declared, so no provider-drawn action can be asked of an announcement",
@@ -276,7 +279,6 @@ const CONDITIONAL: Record<string, { applies: (provider: any) => boolean; reason:
       expect({ condition: refused }, "an announcement carrying actions was accepted: the channel is one-way, so a button under it asks for an answer nobody reads");
     },
   },
-  // Both directions, so the rule cannot be met by refusing always (which would fail every incident's "cleared" in a single chat).
   "announcement-reply-to-follows-its-destination": {
     applies: (provider) => provider.capabilities.replies === true,
     reason: "capabilities.replies is not declared, so a reply cannot be asked of an announcement",
@@ -348,15 +350,17 @@ const CONDITIONAL: Record<string, { applies: (provider: any) => boolean; reason:
   },
 };
 
+/**
+ * One call with a signal that is already aborted, since a real long poll would block this check for its whole timeout. Returning promptly once told to stop is the property the listener's shutdown depends on.
+ * @param provider the provider whose poll is checked
+ */
 async function checkPoll(provider: any) {
   expect({ condition: typeof provider.poll === "function" }, "capabilities.conversation is declared and poll is not a function");
-  // One call, with a signal that is ALREADY aborted: a real long poll would otherwise block this check for its whole timeout, and
-  // "returns promptly once told to stop" is the property the listener's shutdown depends on.
   const aborted = new AbortController();
   aborted.abort();
   let timer;
   const deadline = new Promise((resolve) => { timer = setTimeout(() => resolve({ timedOut: true }), POLL_DEADLINE_MS); });
-  const settled = provider.poll(undefined, aborted.signal).then((/** @type {{updates?: unknown}} */ value: { updates?: unknown; }) => ({ value }), () => ({ rejected: true }));
+  const settled = provider.poll(undefined, aborted.signal).then((value: { updates?: unknown; }) => ({ value }), () => ({ rejected: true }));
   const outcome = await Promise.race([settled, deadline]);
   clearTimeout(timer);
   expect({ condition: !outcome.timedOut }, `poll with an already-aborted signal did not settle within ${POLL_DEADLINE_MS} ms`);
@@ -364,17 +368,15 @@ async function checkPoll(provider: any) {
 }
 
 /**
- * Runs every check, so one run reports EVERY way a provider is wrong rather than the first.
+ * Runs every check, so one run reports EVERY way a provider is wrong rather than the first. Every provider's own test calls it, so a provider that fails it cannot be wired in. A check that does not apply is listed in `skipped` with its reason, never passed.
+ * @param provider the provider under test
  *
  * @returns resolves only when nothing failed
  * @throws {ConformanceError} listing each failed check
  */
 export async function runProviderConformance(provider: any): Promise<{ passed: string[]; skipped: { check: string; reason: string; }[]; }> {
-  /** @type {{check: string, message: string}[]} */
   const failures: { check: string; message: string; }[] = [];
-  /** @type {string[]} */
   const passed: string[] = [];
-  /** @type {{check: string, reason: string}[]} */
   const skipped: { check: string; reason: string; }[] = [];
   const shapeOk = await attempt("provider-object", () => expect({ condition: provider !== null && typeof provider === "object" && typeof provider.send === "function" }, "a provider is an object with a send function"), failures);
   if (!shapeOk) throw new ConformanceError(failures, passed, skipped);
@@ -390,7 +392,12 @@ export async function runProviderConformance(provider: any): Promise<{ passed: s
   return { passed, skipped };
 }
 
-/** @param check @param {() => unknown} run @param {{check: string, message: string}[]} failures @returns {Promise<boolean>} */
+/**
+ * Runs one check and records its failure; true when it passed.
+ * @param check the check's name
+ * @param run the check, which throws when it fails
+ * @param failures the list a failure is pushed onto
+ */
 async function attempt(check: string, run: () => unknown, failures: { check: string; message: string; }[]): Promise<boolean> {
   try {
     await run();

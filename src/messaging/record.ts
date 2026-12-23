@@ -1,27 +1,3 @@
-// `chairman:record` (a11ign/a11ign#3417, B4; epic #3409): THE LIAISON WRITES DOWN WHAT THE CHAIRMAN SAID, ATTRIBUTED TO THE LIAISON AND NEVER AS THE CHAIRMAN
-// (chairman point 1). It is also the home of what `correct.mjs` shares: the ledger check, the quoting, the steps and the command's plumbing.
-//
-//   pnpm run chairman:record -- --row=3333 --message=45        (the chairman's words, exactly as he wrote them, on stdin)
-//
-// **ONLY THE LISTENER MAY WRITE THE CHAIRMAN'S PROVENANCE LINE (`PROVENANCE`, answers.ts), AND THIS FILE NEVER DOES.** That line says `isAccepted` vouched for a
-// button or a reply; this command can vouch for nothing but a ledger line, so its comment says so: `Recorded by liaison from the chairman's message <ref>; not
-// written by the chairman`. A reader of the row can tell which of the two wrote it, and `record.test.mjs` fails if the first ever appears here.
-//
-// **A `--message` REF MUST BE AN ACCEPTED INBOUND LINE, AND THE WORDS MUST BE HIS.** The ledger holds a ref and a `sha256` of each accepted message, never its text
-// (`inbound.ts`). So the ref is looked up (`converse.ts`'s line) and the text on stdin is hashed and compared with the receipt's: a ref the ledger lacks, or words
-// that are not the ones it hashed, write NOTHING. **HONEST LIMIT:** an agent with a shell can still write any comment with `gh`. This makes a recorded answer
-// DETECTABLE against the chairman's own chat, and nothing here makes it impossible (decision 2 of the design says the same).
-//
-// **THE LEDGER IS THE MEMORY, AS IN `answers.ts`.** Each completed step is a `direction: <verb>` line carrying the row's request key and the message ref, and no
-// `key`, so `foldLedger` never takes it for a notification. A step that failed is a `failed` line; the next call does only the steps the ledger lacks, so a failure
-// between two writes is resumed and the first is not written twice.
-//
-// **THE CHAIRMAN'S TEXT IS QUOTED, NEVER PASTED:** row comments are read by line-anchored parsers (`Not-before:`, `Acceptance:`) and by a regex for the
-// `chairman-options` HTML comment, so it is a blockquote with its comment markers escaped. (`answers.ts` has the same function and does not export it.)
-//
-// EXIT CODES, as `chairman:reply`'s: 0 recorded (or already), 2 refused (usage, config, no account, a ref or words the ledger does not hold; NOTHING was written),
-// 1 a GitHub write failed (the ledger holds the `failed` line; calling again resumes).
-
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { pathToFileURL } from "node:url";
@@ -35,6 +11,9 @@ import { createLedger, describeError } from "./ledger.ts";
 import { requestKey } from "./sources/requests.ts";
 import { accountIsDeclared, defaultLedgerPath, trackerRepo } from "./state.ts";
 
+/**
+ * Exit 0 is recorded or already recorded, 2 is refused with nothing written, and 1 is a GitHub write that failed: calling again resumes.
+ */
 export const EXIT = Object.freeze({ ok: 0, failed: 1, refused: 2 });
 const FAILED_STEP = "failed";
 const RECORD_DIRECTION = "record";
@@ -65,7 +44,11 @@ async function readStdin(): Promise<string> {
 /** Thrown for a command that cannot start (usage, config, no account): none of those mends itself by retrying. */
 class Refusal extends Error {}
 
-/** Returns the exit code. */
+/**
+ * Returns the exit code.
+ * @param argv the arguments after the script
+ * @param deps what the run reads from and writes to, over the defaults
+ */
 export function main(argv: string[], deps: Partial<ReturnType<typeof DEFAULT_DEPS>> = {}): Promise<number> {
   return runCommand({
     name: "chairman:record", argv, deps,
@@ -77,6 +60,12 @@ export function main(argv: string[], deps: Partial<ReturnType<typeof DEFAULT_DEP
  * The plumbing both commands share: arguments, the project's configuration, the declared GitHub account, the ledger, and the exit code of what `perform` says.
  * Messaging being OFF is a refusal here and not a silent success, as `chairman:reply`'s: a caller believes it is recording something.
  * `options` are the flags beyond `--row` and `--message`. Returns the exit code.
+ * @param command the command's name, arguments, flags, dependencies and what it performs
+ * @param command.name the name the outcome is reported under
+ * @param command.argv the arguments after the script
+ * @param command.options the flags beyond `--row` and `--message`
+ * @param command.deps what the run reads from and writes to, over the defaults
+ * @param command.perform the work, given the row, message ref, words, ledger and GitHub writer, which says the outcome
  */
 export async function runCommand({ name, argv, options = {}, deps = {}, perform }: {
         name: string; argv: string[]; options?: Record<string, { type: "string"; }>; deps?: Partial<ReturnType<typeof DEFAULT_DEPS>>;
@@ -133,9 +122,15 @@ function exitCodeFor(error: Error): number {
   return isUsage || error instanceof Refusal || error instanceof MessagingConfigRefusal ? EXIT.refused : EXIT.failed;
 }
 
+/**
+ * An agent with a shell can still write any comment with `gh`, so a recorded answer is DETECTABLE against the chairman's own chat, not impossible to write.
+ * `record` never throws for a refusal or a failed write: both are values.
+ * @param options the ledger the steps are recorded in and the GitHub writer
+ * @param options.ledger the ledger each step is recorded in
+ * @param options.github the GitHub writer that writes the comment
+ */
 export function createRecorder({ ledger, github }: { ledger: Ledger; github: GithubWriter; }) {
   return {
-    /** `text` is the chairman's words. Never throws for a refusal or a failed write: both are values. */
     async record({ row, ref, text }: { row: RowRef; ref: string; text: string; }): Promise<Outcome> {
       const checked = checkMessage(ledger.read(), { ref, text });
       if (!checked.ok) return { outcome: "refused", say: checked.why };
@@ -156,6 +151,11 @@ export function createRecorder({ ledger, github }: { ledger: Ledger; github: Git
  * `text` null: the words are not the chairman's (a brief), so only the ref is checked.
  * A message heard from a provider's identity (`from`) is refused unless `unverified` says to accept it: nobody checked who spoke, so it cannot stand for
  * the chairman's approval or be recorded as his words.
+ * @param lines the ledger lines
+ * @param input what is checked: the ref, the words and whether an unverified sender is accepted
+ * @param input.ref the chairman's message ref
+ * @param input.text the words as he wrote them, or null when they are not his
+ * @param input.unverified "accept" to take a message heard from a provider's identity
  */
 export function checkMessage(lines: Record<string, any>[], { ref, text, unverified }: { ref: string; text: string | null; unverified?: "accept"; }): { ok: true; at: string; words: string | null; from: string | null; } | { ok: false; why: string; } {
   const converse = lines.find((line) => line.direction === "in" && line.origin === "converse" && line.messageRef === ref);
@@ -173,12 +173,21 @@ export function checkMessage(lines: Record<string, any>[], { ref, text, unverifi
 /**
  * The words as the chairman wrote them: stdin gains a newline from `echo` and loses nothing else, so the text, without its last line break, and trimmed are each tried
  * against the receipt's hash. Whichever matches is what is quoted. `wanted` is the receipt's sha256.
+ * @param text the words given on stdin
+ * @param wanted the hash to match: the receipt's sha256
  */
 function wordsHashing(text: string, wanted: string): string | null {
   return [text, text.replace(/\r?\n$/, ""), text.trim()].find((candidate) => candidate !== "" && sha256Of(candidate) === wanted) ?? null;
 }
 
-/** The steps this verb on this row for this message has already done. */
+/**
+ * The steps this verb on this row for this message has already done.
+ * @param lines the ledger lines
+ * @param job the verb, row and message the steps are for
+ * @param job.direction the verb's direction in the ledger
+ * @param job.request the row's request key
+ * @param job.ref the chairman's message ref
+ */
 export function stepsDone(lines: Record<string, any>[], { direction, request, ref }: Job): Set<string> {
   const mine = lines.filter((line) => line.direction === direction && line.request === request && line.messageRef === ref && line.step !== FAILED_STEP);
   return new Set(mine.map((line) => line.step));
@@ -187,6 +196,12 @@ export function stepsDone(lines: Record<string, any>[], { direction, request, re
 /**
  * Does the steps `done` lacks, each recorded the moment it succeeds. A GitHub failure is recorded and returned, never thrown: the next call resumes from the last
  * recorded step, so the write before it is not made twice. Returns the step that failed, or null.
+ * Each line has no `key`, so `foldLedger` never takes it for a notification.
+ * @param options what to write, and what is already written
+ * @param options.ledger the ledger each step is recorded in
+ * @param options.job the verb, row and message the steps are for
+ * @param options.steps each step's name and its write
+ * @param options.done the steps already recorded
  */
 export async function carryOut({ ledger, job, steps, done }: { ledger: Ledger; job: Job; steps: [string, () => Promise<void>][]; done: Set<string>; }): Promise<string | null> {
   const { direction, request, ref, extra = {} } = job;
@@ -202,7 +217,11 @@ export async function carryOut({ ledger, job, steps, done }: { ledger: Ledger; j
   return null;
 }
 
-/** The row as it is NOW, or why it cannot be read: a wrong number must not receive a comment. */
+/**
+ * The row as it is NOW, or why it cannot be read: a wrong number must not receive a comment.
+ * @param github the GitHub writer that reads the row
+ * @param row the row to read
+ */
 export async function readRowOrRefuse(github: GithubWriter, row: RowRef): Promise<{ labels: string[]; } | { refusal: string; }> {
   try {
     return await github.readRow(row);
@@ -211,7 +230,13 @@ export async function readRowOrRefuse(github: GithubWriter, row: RowRef): Promis
   }
 }
 
-/** The outcome of a `carryOut`. */
+/**
+ * The outcome of a `carryOut`.
+ * @param options what the steps ended on
+ * @param options.row the row written to
+ * @param options.step the step that failed, or null when all succeeded
+ * @param options.verb the verb the success says, such as "Recorded"
+ */
 export function finished({ row, step, verb }: { row: RowRef; step: string | null; verb: string; }): Outcome {
   const name = `${row.repo}#${row.number}`;
   return step === null
@@ -225,18 +250,31 @@ export function alreadyDone({ row, verb }: { row: RowRef; verb: string; }): Outc
 
 /**
  * The comment `chairman:record` writes: the attribution line, when and where he said it, then his words quoted.
+ * @param options the comment's contents
+ * @param options.ref the chairman's message ref
+ * @param options.at when he said it, as the ledger has it
+ * @param options.words his words, as he wrote them
  */
 export function recordComment({ ref, at, words }: { ref: string; at: string; words: string; }): string {
   return [attribution("Recorded", ref), "", `Telegram message ${ref}, ${at}, as the chairman wrote it:`, "", quoted(words)].join("\n");
 }
 
-/** The text as a blockquote that no parser reads as a line of its own or as an HTML comment. */
+/**
+ * The text as a blockquote that no parser reads as a line of its own or as an HTML comment.
+ * Row comments are read by line-anchored parsers and by a regex for the chairman-options HTML comment, which is why the words are quoted and never pasted; answers.ts has the same function but does not export it.
+ * @param text the words to quote
+ */
 export function quoted(text: string): string {
   const inert = text.replaceAll("<!--", "&lt;!--").replaceAll("-->", "--&gt;");
   return inert.split(/\r?\n/).map((line) => `> ${line}`).join("\n");
 }
 
-/** The first line of every comment this file's commands write; `verb` is capitalised, past tense. */
+/**
+ * The first line of every comment this file's commands write; `verb` is capitalised, past tense.
+ * This command can vouch for nothing but a ledger line, so its comment says the liaison recorded it and the chairman did not write it.
+ * @param verb the action, capitalised and in the past tense
+ * @param ref the chairman's message ref
+ */
 export function attribution(verb: string, ref: string): string {
   return `${verb} by liaison from the chairman's message ${ref}; not written by the chairman`;
 }

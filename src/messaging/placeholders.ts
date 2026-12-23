@@ -1,28 +1,3 @@
-// THE CLOSED VOCABULARY OF CHECKED FACTS (a11ign/a11ign#2910, row 11 of 13; design #2899 decision 2(e)). What a reply to the chairman may SAY
-// about the organisation is whatever one of these placeholders resolves to: each is RE-READ from its source at the moment of sending, so the
-// words are a reading and never a memory. `reply.ts` is the sender; this file is the vocabulary, the parser and the reads.
-//
-//   {{issue:N.number|state|labels}}   {{pr:N.number|state|review}}   {{run:ID.status|conclusion}}   {{ready.count}}   {{open.count}}   {{last-merge.age}}
-//   {{unit:NAME.state}}               {{comment:ID.quote}}           {{unchecked:<any of the above>}}
-//   {{fleet.workers-up}}  {{fleet.workers-down}}  {{gate.last-tick.age}}  {{release:OWNER/REPO.latest}}      (a11ign/a11ign#3420)
-//
-// `PLACEHOLDER_NAMES` is this table as a list. The liaison's brief restates it, so a test pins it: a name added here is a name the brief must learn.
-//
-// **THE VOCABULARY IS A TABLE, AND NOTHING OUTSIDE IT PARSES.** An unknown kind, an unknown field, an id of the wrong shape and a stray `{{`
-// are PROBLEMS, found before any read is made: a reply cannot ask for a fact this file does not know how to check.
-//
-// **`unchecked` IS HOW "I COULD NOT CHECK X" IS SAID.** It names a placeholder that is valid in this vocabulary and READS NOTHING; it renders as
-// `[pr:2881.state]` and claims nothing about it. A refusal's text is built from it, so the refusal passes the same checker that refused the
-// original (a message that could not itself be sent would leave the chairman told nothing at all). It cannot be used to smuggle a claim: its
-// argument must itself be a placeholder, not words.
-//
-// **A READER THAT HAS NO ANSWER THROWS.** `undefined`, `null` and an empty string are failures too (`fieldValue`): a placeholder that rendered as
-// nothing would read, to the chairman, as "nothing to report". A run's `.conclusion` before it has concluded (its `.status` is the field a run in progress can be read by), a unit systemd does not know and a quote too long to
-// be given verbatim are all throws for that reason.
-//
-// THE READS ARE INJECTED. `createGhReaders` is the real set, over one `gh` and one `systemctl` the caller supplies, and the same one-line typedef
-// below is what a test's fixture implements. Reads are made ONCE per thing named, however many fields of it the text uses.
-
 import { attempt } from "../lib/attempt.ts";
 import { describeError } from "./ledger.ts";
 import type { AsyncRowsRun } from "../plugins/contracts/code-host-rows-facts.ts";
@@ -37,7 +12,9 @@ const ROWS_PER_PAGE = 100;
 const MS_PER_MINUTE = 60_000;
 const MINUTES_PER_HOUR = 60;
 const HOURS_PER_DAY = 24;
-// A field may be hyphenated (`workers-up`) or dotted (`last-tick.age`). An id is greedy, so with one the field is still the last dotted segment.
+/**
+ * A field may be hyphenated (`workers-up`) or dotted (`last-tick.age`). An id is greedy, so with one the field is still the last dotted segment.
+ */
 const GRAMMAR = /^([a-z]+(?:-[a-z]+)*)(?::(.+))?\.([a-z]+(?:[-.][a-z]+)*)$/;
 const NUMBER = /^[1-9]\d*$/;
 /** A systemd unit name. It starts with a letter or digit so it can never be read as a flag by `systemctl show`. */
@@ -45,7 +22,11 @@ const UNIT_NAME = /^[A-Za-z0-9][A-Za-z0-9_.@-]*$/;
 /** `owner/name`, each part starting with a letter or digit, so it can never be read as a flag and cannot climb out of `repos/<owner>/<name>/`. */
 const REPOSITORY = /^[A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]*$/;
 
-/** What a reader returns, by kind. Each method rejects when it cannot answer. */
+/**
+ * What a reader returns, by kind. Each method rejects when it cannot answer.
+ * A reply may say only what a placeholder resolves to, and each is re-read from its source at the moment of sending, so the words are a reading and never a memory.
+ * The reads are injected: `createGhReaders` is the real set, and a test's fixture implements the same type.
+ */
 export type Readers = {
   issue: (number: number) => Promise<{ number: number; state: string; labels: string[] }>;
   pr: (number: number) => Promise<{ number: number; state: string; review: string }>;
@@ -65,36 +46,62 @@ export type Placeholder = { raw: string; kind: string; id: string | null; field:
 /**
  * `{{run:ID.status}}`: where a run is while it runs (`queued`, `in_progress`), and its conclusion once it has one, so one field follows a run from start to end.
  * A run GitHub calls `completed` that carries no conclusion is a throw and not "completed": that word is the status, never a final state.
+ * @param run the run's status and conclusion
+ * @param run.status the run's status, such as `queued` or `completed`
+ * @param run.conclusion the run's conclusion, or null while it has none
  */
 function runStatus({ status, conclusion }: { status: string; conclusion: string | null; }): string {
   return fieldValue(conclusion ?? (status === "completed" ? null : status), "the run's status");
 }
 
-/** Returns `value`, which must be a non-empty string. */
+/**
+ * Returns `value`, which must be a non-empty string. `undefined`, `null` and an empty string are failures too: a placeholder that rendered as nothing would read, to the chairman, as "nothing to report".
+ * @param value the value read for a field
+ * @param what the field's name, for the error
+ */
 function fieldValue(value: unknown, what: string): string {
   if (typeof value !== "string" || value.trim() === "") throw new TypeError(`${what} came back empty`);
   return value;
 }
 
-/** The conclusion, which a run still in progress does not have. */
+/**
+ * The conclusion, which a run still in progress does not have.
+ * @param run the run's status and conclusion
+ * @param run.status the run's status, shown in the error
+ * @param run.conclusion the run's conclusion, or null while it has none
+ */
 function runConclusion({ status, conclusion }: { status: string; conclusion: string | null; }): string {
   if (conclusion === null || conclusion === undefined) throw new RangeError(`the run has not concluded (status ${status})`);
   return fieldValue(conclusion, "the conclusion");
 }
 
-/** The body quoted line by line, then the link: the one thing to act on. */
+/**
+ * The body quoted line by line, then the link: the one thing to act on.
+ * @param comment the comment as GitHub has it
+ * @param comment.body the comment's text
+ * @param comment.url the link to the comment
+ */
 function quoteOf({ body, url }: { body: string; url: string; }): string {
   const text = fieldValue(body, "the comment's body").replace(/\r\n/g, "\n").trimEnd();
   if (text.length > QUOTE_LIMIT) throw new RangeError(`the comment is ${text.length} characters, over the ${QUOTE_LIMIT} a verbatim quote may be`);
   return `${text.split("\n").map((line) => `> ${line}`).join("\n")}\n${fieldValue(url, "the comment's link")}`;
 }
 
-/** The names, and how old the poll is: the stamp is the send's, the reading is fleet-watch's. */
+/**
+ * The names, and how old the poll is: the stamp is the send's, the reading is fleet-watch's.
+ * @param names the names to list
+ * @param reading the fleet-watch poll the names came from
+ * @param reading.polledAt when the poll was taken, in milliseconds
+ * @param at when the message is sent, in milliseconds
+ */
 function namesOf(names: string[], { polledAt }: { polledAt: number; }, at: number): string {
   return `${names.length === 0 ? "none" : names.join(", ")} (fleet-watch poll ${describeAge(at - polledAt)} ago)`;
 }
 
-/** "3d 4h", "2h 15m" or "40m": the two most significant units, never a rounded-up one. */
+/**
+ * "3d 4h", "2h 15m" or "40m": the two most significant units, never a rounded-up one.
+ * @param elapsedMs the age, in milliseconds
+ */
 export function describeAge(elapsedMs: number): string {
   if (!Number.isFinite(elapsedMs) || elapsedMs < 0) throw new RangeError(`an age of ${elapsedMs} ms is not an age`);
   const minutes = Math.floor(elapsedMs / MS_PER_MINUTE);
@@ -106,6 +113,7 @@ export function describeAge(elapsedMs: number): string {
 /**
  * kind -> `id` (the shape its id must have, null when it takes none), `idName` (what the id is called in `PLACEHOLDER_NAMES`), `read` (what is fetched,
  * once per thing), `fields` (how each field renders).
+ * An unknown kind, an unknown field, an id of the wrong shape and a stray `{{` are PROBLEMS, found before any read is made: a reply cannot ask for a fact this file does not know how to check.
  */
 const VOCABULARY: Readonly<Record<string, {
     id: RegExp | null; idName?: string; read: (readers: Readers, id: string | null) => Promise<any>;
@@ -178,7 +186,10 @@ function addPlaceholder(parsed: Omit<Parsed, "masked">, between: string, found: 
   parsed.segments.push(read.value);
 }
 
-/** `raw` is `{{...}}` as written; `inner` is what is between the braces. @throws {TypeError} */
+/**
+ * `raw` is `{{...}}` as written; `inner` is what is between the braces. @throws {TypeError}
+ * `unchecked` names a placeholder that is valid and reads nothing: it renders as `[pr:2881.state]` and claims nothing about it. A refusal is built from it, so the refusal passes the same checker that refused the original, and its argument must itself be a placeholder, not words, so it cannot smuggle a claim.
+ */
 function parseOne(raw: string, inner: string): Placeholder {
   const match = /^unchecked:(.+)$/.exec(inner);
   if (match === null) return parseSpec(raw, inner);
@@ -186,7 +197,11 @@ function parseOne(raw: string, inner: string): Placeholder {
   return { ...named, fixed: `[${match[1]}]` };
 }
 
-/** `spec` is `kind[:id].field`. @throws {TypeError} when `spec` is not in the vocabulary */
+/**
+ * `spec` is `kind[:id].field`. @throws {TypeError} when `spec` is not in the vocabulary
+ * @param raw the placeholder as written, for the error
+ * @param spec the text between the braces
+ */
 function parseSpec(raw: string, spec: string): Placeholder {
   const match = GRAMMAR.exec(spec);
   if (match === null) throw new TypeError(`${raw}: not of the form {{kind:id.field}} or {{kind.field}}`);
@@ -199,7 +214,11 @@ function parseSpec(raw: string, spec: string): Placeholder {
   return { raw, kind, id, field };
 }
 
-/** The words with each placeholder replaced by what was read. */
+/**
+ * The words with each placeholder replaced by what was read.
+ * @param segments the words and the placeholders, in order
+ * @param values what was read for each placeholder's raw text
+ */
 export function renderSegments(segments: (string | Placeholder)[], values: Map<string, string>): string {
   return segments.map((segment) => (typeof segment === "string" ? segment : String(values.get(segment.raw)))).join("");
 }
@@ -207,6 +226,10 @@ export function renderSegments(segments: (string | Placeholder)[], values: Map<s
 /**
  * Reads every thing the placeholders name, ONCE each, in parallel, and renders each placeholder's field. EVERY failure is collected: the caller is told
  * all of what could not be checked, not just the first. `at` is when the reads finished.
+ * @param placeholders the placeholders the text has, as parsed
+ * @param options what the reads are made with
+ * @param options.readers the reads, one per kind
+ * @param options.now the clock, read once the reads finish
  */
 export async function readPlaceholders(placeholders: Placeholder[], { readers, now }: { readers: Readers; now: () => number; }): Promise<{ values: Map<string, string>; failures: { placeholder: string; reason: string; }[]; at: number; }> {
   const reads = placeholders.filter((placeholder) => placeholder.fixed === undefined);
@@ -231,7 +254,11 @@ function notePlaceholderValue({ placeholder, outcome, values, failures, at }: { 
   }
 }
 
-/** `thing` is `kind:id`. Returns the read, or why it failed: never a throw. */
+/**
+ * `thing` is `kind:id`. Returns the read, or why it failed: never a throw.
+ * @param thing the kind and id of what is read
+ * @param readers the reads, one per kind
+ */
 async function readThing(thing: string, readers: Readers): Promise<{ value: any; } | { error: unknown; }> {
   const [kind, ...rest] = thing.split(":");
   const id = rest.join(":");
@@ -251,6 +278,19 @@ async function readThing(thing: string, readers: Readers): Promise<{ value: any;
  * the tick writes at the end of `main()`). A host that names none gets a reader that refuses and says so, never a guess at a path.
  *
  * `repo` is the tracker's repository. A host with no project (a ticket-only one, HEY-104) names none: the readers of its rows and pull requests then refuse by name, as `fleet` and `gate` do without their files.
+ * The issues endpoint answers for a pull request too, and "the row's state" of one would be a different fact than its pull request's.
+ * `reviewDecision` is EMPTY when the base requires no approval (`.claude/rules/main-review-requirement.md`): that is a reading, and it says "none".
+ * `systemctl show` of a name it has never heard of prints `ActiveState=inactive`: a false reading of a unit that does not exist.
+ * `releases/latest` is the newest PUBLISHED release: a draft or a prerelease is not "the newest release" to the chairman either.
+ * @param options the reads' dependencies, as the host supplies them
+ * @param options.gh runs GitHub's API calls
+ * @param options.systemctl runs `systemctl` with the given argv and returns its output
+ * @param options.repo the tracker's repository, or undefined on a host with no project
+ * @param options.fleet the two fleet-watch files, when the host names them
+ * @param options.fleet.statePath the fleet-watch state file
+ * @param options.fleet.capturesPath the fleet-watch captures file
+ * @param options.gateRecordPath the record the work tick writes at its end, when the host names it
+ * @param options.now the clock, in milliseconds
  */
 export function createGhReaders({ gh, systemctl, repo, fleet, gateRecordPath, now = Date.now }: {
         gh: AsyncRowsRun; systemctl: (argv: string[]) => Promise<string>; repo: string | undefined;
@@ -264,13 +304,11 @@ export function createGhReaders({ gh, systemctl, repo, fleet, gateRecordPath, no
   return {
     async issue(number) {
       const issue = await github.api(`repos/${tracker()}/issues/${number}`);
-      // The issues endpoint answers for a pull request too, and "the row's state" of one would be a different fact than its pull request's.
       if (issue.pull_request !== undefined) throw new TypeError(`${number} is a pull request: ask for {{pr:${number}.state}}`);
       return { number: issue.number, state: issue.state, labels: issue.labels.map((label: any) => String(label?.name ?? label)) };
     },
     async pr(number) {
       const [pull, decision] = await Promise.all([github.api(`repos/${tracker()}/pulls/${number}`), rows().pullReviewDecisionAsync({ repo: tracker(), number, run: gh })]);
-      // `reviewDecision` is EMPTY when the base requires no approval (`.claude/rules/main-review-requirement.md`): that is a reading, and it says "none".
       return { number: pull.number, state: pull.merged_at ? "merged" : pull.state, review: decision || "none" };
     },
     async run(id) {
@@ -288,7 +326,6 @@ export function createGhReaders({ gh, systemctl, repo, fleet, gateRecordPath, no
     },
     async unit(name) {
       const properties = parseProperties(await systemctl(["--user", "show", name, "-p", "ActiveState,LoadState"]));
-      // `systemctl show` of a name it has never heard of prints `ActiveState=inactive`: a false reading of a unit that does not exist.
       if (properties.LoadState === undefined || properties.LoadState === "not-found") throw new RangeError(`systemd has no unit named ${name}`);
       return { state: fieldValue(properties.ActiveState, "ActiveState") };
     },
@@ -305,7 +342,6 @@ export function createGhReaders({ gh, systemctl, repo, fleet, gateRecordPath, no
       return readLastTick({ recordPath: gateRecordPath });
     },
     async release(name) {
-      // `releases/latest` is the newest PUBLISHED release: a draft or a prerelease is not "the newest release" to the chairman either.
       const release = await github.api(`repos/${name}/releases/latest`);
       return { tag: release.tag_name };
     },

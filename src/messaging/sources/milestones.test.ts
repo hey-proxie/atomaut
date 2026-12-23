@@ -1,10 +1,4 @@
 // @ts-check
-// THE MILESTONE SOURCE, AGAINST THE REAL CORE AND THE REAL WATCHER (a11ign/a11ign#3414 done-whens 1 and 2). The reads are fixtures of what GitHub's REST
-// API returns, and the ledger is a real file, so "the next tick" is the ledger's own memory and not a set the test hands over.
-//
-// POSITIVE CONTROLS: (1) a closed row yields its event, and is the non-empty control for (2)'s and (3)'s emptiness; (4) is run twice, once WITH the first-run
-// guard (a moment already true is recorded and not told) and once with the marker present (the same moment IS told), so a guard that never fires and one that
-// always fires each break a case here; (6) is paired with a file that parses.
 
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -23,7 +17,7 @@ import { BASELINE_KEY, MilestonesRefusal, milestoneKey, observeMilestones, parse
 
 const TRACKER = "a11ign/a11ign";
 const SPLIT = { key: "split-move-1", what: "nvda-worker has moved to its own repository", when: { row: 2701, closed: true } };
-// In the PAST, as a real closing is: the core holds back an event whose `firstSeenAt` is still to come.
+/** In the past, as a real closing is: the core holds back an event whose `firstSeenAt` is still to come. */
 const CLOSED_AT = "2026-10-03T09:30:00Z";
 const NEVER = new Set();
 const TOLD_BEFORE = new Set([BASELINE_KEY]);
@@ -43,7 +37,11 @@ function declaration(contents: unknown): string {
 const CLOSED = { 2701: { state: "closed", closed_at: CLOSED_AT, html_url: `https://github.com/${TRACKER}/issues/2701` } };
 const OPEN = { 2701: { state: "open", closed_at: null, html_url: `https://github.com/${TRACKER}/issues/2701` } };
 
-/** @param milestones @param {ReturnType<typeof readers>} fixture @param {Set<string>} seen */
+/**
+ * @param milestones the declared moments to observe
+ * @param fixture the reads, as `readers` gives them
+ * @param seen the keys already told or recorded
+ */
 const observe = (milestones: Parameters<typeof observeMilestones>[0]["milestones"], fixture: ReturnType<typeof readers>, seen: Set<string>) => observeMilestones({ milestones, readers: fixture, seen, defaultRepo: TRACKER });
 
 /**
@@ -54,7 +52,7 @@ const observe = (milestones: Parameters<typeof observeMilestones>[0]["milestones
  * @param world.releases the list of Record
  */
 function readers({ issues = {}, pulls = {}, releases = [] }: { issues?: Record<number, Record<string, any>>; pulls?: Record<number, Record<string, any>>; releases?: Record<string, any>[]; } = {}) {
-  const asked: string[] = /** @type {string[]} */ ([]);
+  const asked: string[] = ([]);
   return {
     asked,
     readIssue: async ({ repo, number }: { repo: string; number: number; }) => {
@@ -185,9 +183,8 @@ describe("the first run records what is already true and tells none of it (accep
     const provider = createFakeProvider();
     const path = join(scratch, "watch.jsonl");
     const ledger = createLedger({ path, now: () => Date.now() });
-    // The rows the tracker holds are REST documents of the fake code host's world, moved between ticks as GitHub's would be.
     const github = githubOverWorld();
-    const run = (/** @type {Record<number, Record<string, any>>} */ issues: Record<number, Record<string, any>>) => {
+    const run = (issues: Record<number, Record<string, any>>) => {
       github.hold(Object.fromEntries(Object.entries(issues).map(([number, row]) => [`repos/${TRACKER}/issues/${number}`, row])));
       return runWatch({ github, provider, ledger, now: () => Date.now(), repo: TRACKER, summary: null, milestonesPath: file, sources: [MILESTONES] });
     };
@@ -208,7 +205,7 @@ describe("the first run records what is already true and tells none of it (accep
 describe("a condition that cannot be read is cannot-ask (acceptance 5)", () => {
   test("a thrown read is named, logged, tells nothing, and does not stop the others being read", async () => {
     const milestones = parseMilestones({ milestones: [{ key: "ghost", what: "never read", when: { row: 9999, closed: true } }, SPLIT] });
-    const logged = /** @type {string[]} */ ([]);
+    const logged = ([]);
     const result = await observeMilestones({ milestones, readers: readers({ issues: CLOSED }), seen: TOLD_BEFORE, defaultRepo: TRACKER, log: (line) => logged.push(line) });
     assert.deepEqual(result.events.map(({ key }) => key), ["milestone:split-move-1"], "the readable one is told: the control that the other was not just a dead run");
     assert.equal(result.cannotAsk.length, 1);
@@ -245,7 +242,6 @@ describe("a condition that cannot be read is cannot-ask (acceptance 5)", () => {
 });
 
 describe("an entry with a missing or malformed field is refused by name (acceptance 6)", () => {
-  /** @param entry @param {RegExp} entryName @param {string} field */
   function assertRefused(entry: unknown, entryName: RegExp, field: string) {
     assert.throws(() => parseMilestones({ milestones: [entry] }, "f.json"),
       (error) => error instanceof MilestonesRefusal && entryName.test(error.entry) && error.field === field && error.message.startsWith("f.json: "), `${JSON.stringify(entry)} should be refused at ${field}`);

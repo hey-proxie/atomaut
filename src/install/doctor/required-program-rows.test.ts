@@ -74,7 +74,11 @@ test("A11-285: doctor's `atomaut command` row comes straight after the launcher 
   assert.match(checks[at + 1].detail, /runs the installed tool through ~\/\.atomaut\/tool\/current/);
 });
 
-/** Doctor's `atomaut command` row for a shell that answers `reading`. */
+/**
+ * Doctor's `atomaut command` row for a shell that answers `reading`.
+ * @param reading what the shell answers when asked what `atomaut` is
+ * @param over the doctor dependencies that replace the stand-in's own
+ */
 const commandRow = async (reading: ShellReading, over: Partial<DoctorDeps> = {}) => byName(await diagnose(deps({ shellCommand: () => reading, ...over })))["atomaut command"];
 
 test("A11-285: an alias to an old checkout fails doctor, naming the line, both versions and the fix", async () => {

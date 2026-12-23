@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a scratch HOME with stub `security`, `claude`, `gh` and `node` (the browser install) on PATH; no network, no real account, no service started
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -13,11 +14,6 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import type { PluginsAnswer } from "../ticket-mode/plugins-api.ts";
 
-// NOTHING HERE MAY TOUCH THE MACHINE IT RUNS ON. `tailscale serve`, `systemctl --user`, `launchctl` and `herdr` act on the whole machine, whatever `HOME` is: a throwaway HOME isolates files and no more
-// (the agents host once lost its two tailnet serve entries while a demo ran). So each is a SPY on the scratch PATH, ahead of the real one: it records its arguments and changes nothing, and the
-// tests assert what was called. The machine-wide programs a scratch run may ask are only the ones that read.
-// A11-163 DONE-WHEN: "A fresh machine's onboard enables the Linear and GitHub plugins and the page shows them, ready for the laptop demo." This is the machine, scratch: a HOME with nothing
-// in it, a profile that names the plugins, onboard run as its own process, `atomaut plugin list` run as its own process, and the board's `GET /api/plugins` over a socket on a free port.
 const BIN = fileURLToPath(new URL("../bin.ts", import.meta.url));
 const KEY = "lin_api_DEMOKEYDEMOKEYDEMO";
 const TOKEN = "d".repeat(48);
@@ -35,20 +31,28 @@ globalThis.fetch = async (input, init) => {
 };
 `;
 
-/** The programs onboard and the plugins' checks run, as stubs: the Linear MCP is connected, the gh-stack extension is listed, and the browser install is a no-op. */
+/**
+ * The programs onboard and the plugins' checks run, as stubs: the Linear MCP is connected, the gh-stack extension is listed, and the browser install is a no-op.
+ * The browser install is the one step of onboard that downloads, so its `node` stub answers it with success.
+ */
 const STUBS: Readonly<Record<string, string>> = {
   security: '#!/bin/sh\nexit 44\n',
   claude: '#!/bin/sh\nif [ "$1 $2" = "mcp list" ]; then echo "linear: https://mcp.linear.app/mcp (HTTP) - ✔ Connected"; fi\nexit 0\n',
   gh: '#!/bin/sh\nif [ "$1" = "extension" ]; then echo "gh stack  github/gh-stack  v0.2.1"; else echo "[]"; fi\nexit 0\n',
-  // The browser install is the one step of onboard that downloads: its stub answers success for it and runs the real node for anything else.
   node: `#!/bin/sh\ncase "$1" in *playwright-core/cli.js) exit 0;; esac\nexec "${process.execPath}" "$@"\n`,
 };
 
-/** The machine-wide programs, as spies: each appends its name and arguments to the log and exits 1, as a program that is not running does. */
+/**
+ * The machine-wide programs, as spies: each appends its name and arguments to the log and exits 1, as a program that is not running does.
+ * `tailscale serve`, `systemctl --user`, `launchctl` and `herdr` act on the whole machine whatever HOME is, so a throwaway HOME isolates files and no more.
+ */
 const MACHINE_WIDE = ["tailscale", "systemctl", "launchctl", "herdr"] as const;
 const spy = (name: string, log: string): string => `#!/bin/sh\necho "${name} $*" >> "${log}"\nexit 1\n`;
 
-/** A board over the scratch host file on a free port, asked for its plugins over the socket as the page asks. */
+/**
+ * A board over the scratch host file on a free port, asked for its plugins over the socket as the page asks.
+ * @param machine the scratch machine whose host file the board reads
+ */
 async function askPlugins(machine: ReturnType<typeof scratchMachine>): Promise<PluginsAnswer> {
   const port = await freePort();
   const board = scratchBoard(machine, port);
@@ -90,16 +94,24 @@ function enterMachine(machine: ReturnType<typeof scratchMachine>): { PATH: strin
   return saved;
 }
 
+/**
+ * Reads the board's plugins twice: the first read starts the plugins' checks behind it, and the answer read after they end holds their rows.
+ * @param board the board to ask
+ * @param port the port the board listens on
+ */
 async function readPlugins(board: ReturnType<typeof createBoard>, port: number): Promise<PluginsAnswer> {
   const ask = () => fetch(`http://127.0.0.1:${port}/api/plugins`, { headers: { "x-ticket-token": TOKEN } });
   assert.equal((await ask()).status, 200);
-  // The read started the plugins' checks behind it (A11-270): they end on the scratch machine, and the answer read after them holds their rows.
   await board.plugins.check();
   const answer = await ask();
   assert.equal(answer.status, 200);
   return await answer.json() as PluginsAnswer;
 }
 
+/**
+ * The scratch machine runs no herdr, browser or service, so some onboard steps fail and say so.
+ * `bin.ts` starts the command as a process of its own, so the Linear stub reaches it through NODE_OPTIONS, not as an argument.
+ */
 function scratchMachine() {
   const home = tmpDir("onboard-demo-");
   const bin = join(home, "stubs");
@@ -117,17 +129,14 @@ function scratchMachine() {
   mkdirSync(repo, { recursive: true });
   const keyFile = join(state, "linear.key");
   writeFileSync(keyFile, `${KEY}\n`, { mode: 0o600 });
-  // A profile is a saved answer file with no secret in it: it names the plugins, and onboard installs and enables them.
   writeFileSync(join(state, "profiles", "laptop.json"), JSON.stringify({
     schema: 1, tracker: { provider: "linear" }, codeHost: { provider: "github" }, publish: { provider: "none" }, reviewer: { provider: "none" }, exposure: { provider: "local" },
     repos: [{ name: "demo-app", path: repo }],
   }));
   const stub = join(home, "linear-stub.mjs");
   writeFileSync(stub, LINEAR_STUB);
-  // `bin.ts` starts the command as a process of its own, so the stub reaches it through NODE_OPTIONS and not as an argument of the first.
   const env = { HOME: home, ATOMAUT_HOME: state, ATOMAUT_HOST: join(state, "host.json"), PATH: `${bin}:${process.env.PATH ?? ""}`, USER: "demo", LANG: "C", NODE_OPTIONS: `--import=${stub}` };
   const run = (...args: string[]) => spawnSync(process.execPath, [BIN, ...args], { env, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] });
-  /** The machine-wide calls the scratch run made, one per line. */
   const calls = () => readFileSync(log, "utf8").split("\n").filter((line) => line !== "");
   return { home, state, keyFile, env, run, calls };
 }
@@ -174,7 +183,6 @@ test("A11-163: onboard in a throwaway HOME never calls a machine-wide program th
   const onboard = local.run("onboard", "--profile", "laptop", "--linear-key-file", local.keyFile, "--no-start", "--no-terminal", "--no-auto-update");
   assert.equal(onboard.status, 0, `${onboard.stdout}\n${onboard.stderr}`);
   assertNothingMachineWide(local.calls());
-  // The Tailscale exposure is the one that asks the machine: its steps read `tailscale` (is it there, is the operator right, is a port taken), and a read is all they may do.
   const tailnet = scratchMachine();
   const profile = JSON.parse(readFileSync(join(tailnet.state, "profiles", "laptop.json"), "utf8"));
   writeFileSync(join(tailnet.state, "profiles", "laptop.json"), JSON.stringify({ ...profile, exposure: { provider: "tailscale" } }));
@@ -200,7 +208,6 @@ test("A11-222: a profile's onboard reads as setup steps, one ✓ or ✗ line eac
   assert.doesNotMatch(out, /installed linear as the tracker|installed local as the exposure|github\/gh-stack|which a worker links|the Linear key is readable from/, "the internal names appear only with --verbose");
   assert.doesNotMatch(out, /^tracker: linear \(enabled/m, "and so does doctor's whole report");
   assert.doesNotMatch(out + onboard.stderr, new RegExp(KEY), "the key is never printed");
-  // The scratch machine runs no herdr, browser or service, so some steps fail and say so: the ending counts exactly the ✗ lines above it, and names the commands to run next.
   const lines = out.split("\n");
   const outcome = lines.findIndex((line) => line.startsWith("atomaut is "));
   const failed = lines.slice(0, outcome).filter((line) => line.startsWith("  ✗ ")).length;

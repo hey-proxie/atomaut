@@ -48,7 +48,6 @@ test("doctor fails a key file other users can read, and names the chmod", async 
   assert.equal(checks["tracker key"].fix, "chmod 600 /home/me/.atomaut/linear.key");
 });
 
-// A11-71: Linear's MCP, read from `claude mcp list`.
 test("doctor checks claude mcp list shows linear connected", async () => {
   assert.equal(byName(await diagnose(deps()))["linear mcp"].ok, true);
   const absent = byName(await diagnose(deps({ exec: execOf({ mcp: "bookctx: http://x - ✔ Connected\n" }) })))["linear mcp"];
@@ -59,11 +58,13 @@ test("doctor checks claude mcp list shows linear connected", async () => {
   assert.equal(byName(await diagnose(deps({ exec: execOf({ mcp: null }) })))["linear mcp"].ok, false);
 });
 
-// A11-158: atomaut plugins. The doctor names each plugin and whether it is disabled, says what the registry refused and which plugin implements a contract major atomaut does not read,
-// runs the doctor checks of an enabled bundled plugin, and says what the project's messaging key holds.
 const PUBLISH = { provider: "slack", run: "post {prs} into {dir}", connectors: ["^mcp__chat__send"] };
 
-/** The catalog a test reads: this checkout's plugins and the fakes, with `plugins` in place of the one of the same name. */
+/**
+ * The catalog a test reads: this checkout's plugins and the fakes, with `plugins` in place of the one of the same name.
+ * @param plugins the plugins that replace the catalog's ones of the same name
+ * @param refusals the registry's refusals the catalog carries
+ */
 function catalogWith(plugins: readonly CatalogPlugin[], refusals: Catalog["refusals"] = []): Catalog {
   const base = fakeAgentOrgPlugins().catalog();
   return { plugins: [...base.plugins.filter(({ name }) => !plugins.some((plugin) => plugin.name === name)), ...plugins], refusals };
@@ -89,7 +90,6 @@ test("A11-158: a disabled publisher is named as disabled, says what the board do
 });
 
 test("A11-158: a plugin that implements a contract major atomaut does not read fails its own row, naming it and the fix, when no block enables it", async () => {
-  // A fake is never listed, so the plugin that implements the unread major is a bundled one of the catalog.
   const unread = fakeOf("fake-tracker", { contract: "2.0", where: "bundled", dir: "/checkout/plugins/far-future" });
   const checks = byName(await diagnose(deps({ agentOrgPlugins: fakeAgentOrgPlugins({ catalog: () => catalogWith([unread]) }) })));
   assertRow(checks, "plugin fake-tracker", { ok: false, detail: "plugin fake-tracker implements tracker contract 2.0; this atomaut reads tracker 1.x: update atomaut, or use a plugin of a major it reads", fix: /update atomaut/ });
@@ -155,7 +155,6 @@ test("A11-163: doctor prints a section per atomaut plugin in concern order, each
   assert.match(lines[tracker + 6], /^ {2}ok {4}dependency epic: FAKE-1, which the tracker has$/, "HEY-8: the epic of the board's own tickets is the sixth");
   assert.match(lines[tracker + 7], /^ {2}ok {4}tracker \(linear\): /, "and the concern's row that summarises them closes the section");
   assert.match(lines[tracker - 1], /^ok {4}terminal answering: /, "the machine's checks stand outside the sections, before them");
-  // A11-500: `repairAll` lets the first row that carries a fix decide it, so the service rows, which read each service's state, must come before the plugins' rows that carry the same start.
   const firstSectioned = checks.findIndex(({ section }) => section !== undefined);
   for (const name of ["instance service", "instance answering", "ui service", "ui answering", "terminal service", "terminal answering"]) {
     assert.ok(checks.findIndex((check) => check.name === name) < firstSectioned, `${name} comes before every plugin's rows`);

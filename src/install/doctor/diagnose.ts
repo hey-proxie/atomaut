@@ -26,7 +26,10 @@ import { updateLagCheck, drainChecks, runVersionChecks } from "./installed-versi
 import { longWaitChecks, waitDayRowsOf, spanRowsOf } from "./queue-wait-rows.ts";
 import { testProgramChecks } from "../doctor-test-programs.ts";
 
-/** Every check, in the order a person fixes them. */
+/**
+ * Every check, in the order a person fixes them.
+ * @param deps what the doctor reads from the machine
+ */
 export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
   const { check: host, settings, noProject } = hostCheck(deps);
   const launcher = deps.which("atomaut");
@@ -68,7 +71,6 @@ export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
     ...ui,
     uiBuildCheck(deps),
     ...terminal,
-    // One section per atomaut plugin, in concern order, each with the plugin's own rows and then the concern's row that summarises them (A11-163).
     ...sections,
     ok("pairing", PAIRING_STEPS),
     autoUpdateCheck(deps),

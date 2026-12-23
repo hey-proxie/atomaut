@@ -1,10 +1,4 @@
 // @ts-check
-// THE WATCHED SOURCE, AGAINST THE REAL CORE AND THE REAL WATCHER (a11ign/a11ign#3418, acceptance 1 to 3). The ledger is a real file, the provider is the fake one, and the
-// world is a table the test moves between ticks, so "the next tick" is the ledger's own memory.
-//
-// POSITIVE CONTROLS: (1) is the non-empty control for (2): the same watch, the same ticks, one state moved. (3) is run with the end-on-terminal derivation in place and the
-// second tick asserted EMPTY, and the unit watch (which has no final state) is asserted to keep being asked after the same number of ticks, so a derivation that ends everything
-// breaks a case here and one that ends nothing breaks another.
 
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -19,8 +13,6 @@ import { WATCHED, runWatch } from "../watch.ts";
 import { activeWatches, createWatchList } from "../watch-list.ts";
 import { observeWatched } from "./watched.ts";
 
-// THE FIXTURE (the same in `sources/watched.test.ts`, kept in each file so neither imports a test file nor widens this row's Region): a world whose things the test moves
-// between ticks, answering as the placeholder vocabulary's `Readers`, and a ledger that already holds the chairman's message.
 const TRACKER = "a11ign/a11ign";
 /** The ref of a message the ledger took in from the chairman. */
 const MESSAGE = "45";
@@ -35,7 +27,11 @@ const now = () => clock;
 /** A tick is two minutes of the clock, as the unit runs. */
 const advance = () => { clock += 2 * MINUTE; };
 
-/** Watches each `[kind, id]` from the chairman's message, in order. */
+/**
+ * Watches each `[kind, id]` from the chairman's message, in order.
+ * @param watches the watch list the things are added to
+ * @param things the `[kind, id]` pairs to watch
+ */
 async function watchAll(watches: ReturnType<typeof setup>["watches"], things: [string, string][]) {
   for (const [kind, id] of things) await watches.add({ kind, id, ref: MESSAGE });
 }
@@ -55,7 +51,9 @@ function setup(states: Record<string, string>) {
 
 /**
  * A ledger file of its own, holding the chairman's accepted message `MESSAGE` as the listener writes it. The clock is the test's, so a tick is a number.
- * @param now @param {{ holdsMessage?: boolean }} [options]
+ * @param now the clock the ledger stamps its lines with
+ * @param options the choices for the ledger
+ * @param options.holdsMessage whether the ledger already holds the chairman's message, true by default
  */
 function freshLedger(now: () => number, { holdsMessage = true }: { holdsMessage?: boolean; } = {}) {
   const ledger = createLedger({ path: join(scratch, `ledger-${nextFile += 1}.jsonl`), now });
@@ -66,10 +64,10 @@ function freshLedger(now: () => number, { holdsMessage = true }: { holdsMessage?
 /**
  * The vocabulary's readers over a table of states, keyed `row:<n>`, `pr:<n>`, `run:<n>`, `unit:<name>`. A thing not in the table THROWS, as a reader that cannot
  * answer does, and `asked` says what was read so an empty result is shown to have come from a source that looked.
+ * @param states the state of each thing by its key, where a key not in it throws when read
  */
 function world(states: Record<string, string>) {
-  const asked: string[] = /** @type {string[]} */ ([]);
-  /** @param thing @returns {string} */
+  const asked: string[] = ([]);
   const read = (thing: string): string => {
     asked.push(thing);
     if (states[thing] === undefined) throw new Error(`HTTP 404: no ${thing}`);
@@ -77,10 +75,10 @@ function world(states: Record<string, string>) {
   };
   const unused = async () => { throw new Error("not a read this test makes"); };
   const readers = {
-    issue: async (/** @type {number} */ number: number) => ({ number, state: read(`row:${number}`), labels: /** @type {string[]} */ ([]) }),
-    pr: async (/** @type {number} */ number: number) => ({ number, state: read(`pr:${number}`), review: "none" }),
-    run: async (/** @type {number} */ id: number) => ({ status: "completed", conclusion: read(`run:${id}`) }),
-    unit: async (/** @type {string} */ name: string) => ({ state: read(`unit:${name}`) }),
+    issue: async (number: number) => ({ number, state: read(`row:${number}`), labels: ([]) }),
+    pr: async (number: number) => ({ number, state: read(`pr:${number}`), review: "none" }),
+    run: async (id: number) => ({ status: "completed", conclusion: read(`run:${id}`) }),
+    unit: async (name: string) => ({ state: read(`unit:${name}`) }),
     ready: unused, open: unused, lastMerge: unused, comment: unused, fleet: unused, gate: unused, release: unused,
   };
   return { states, asked, readers };
@@ -201,7 +199,7 @@ describe("a thing that cannot be read is cannot-ask: it stays watched and the ot
     await watches.add({ kind: "pr", id: "2", ref: MESSAGE });
     delete fixture.states["pr:1"];
     fixture.states["pr:2"] = "closed";
-    const logged: string[] = /** @type {string[]} */ ([]);
+    const logged: string[] = ([]);
     const { events, cannotAsk } = await observeWatched({ lines: ledger.read(), readers: fixture.readers, now, repo: TRACKER, log: (line) => logged.push(line) });
     assert.deepEqual(events.map(({ key }) => key), ["watch:pr:2"], "the control: the readable one is told");
     assert.deepEqual(cannotAsk.map(({ source }) => source), ["watch:pr:1"]);

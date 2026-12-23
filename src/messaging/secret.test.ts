@@ -1,10 +1,4 @@
 // @ts-check
-// THE SECRET READER (a11ign/a11ign#2901 done-whens 2 and 3). Real files in a temp directory, real modes; "another owner" is a stand-in
-// `uid`, because a test cannot chown to a user it is not.
-//
-// POSITIVE CONTROLS: a refusal is also what a reader that refuses everything does, so a 0600 file owned by the test user IS accepted
-// and its token comes back, and the redactor is shown removing a token from a message that carried one beside one that carried none.
-
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,13 +9,19 @@ import { after, describe, test } from "node:test";
 import { attempt, attemptAsync } from "../lib/attempt.ts";
 import { SecretFileRefusal, createSecret, readSecretFile, redactingFetch, secretFileProblem } from "./secret.ts";
 
+/** The scratch directory's random name may hold digits or letters of the token, so a test takes the path out before it looks for leaks. */
 const scratch = mkdtempSync(join(tmpdir(), "messaging-secret-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
+/** A test cannot chown a file to another user, so "another owner" is a stand-in uid passed to the reader. */
 const owner = process.getuid?.() ?? 0;
 const TOKEN = "987654321:AAH-the-bot-token_value";
 let next = 0;
 
-/** @param content @param {number} mode @returns {string} the path of a file holding it, at exactly that mode */
+/**
+ * The path of a file holding `content`, at exactly that mode.
+ * @param content what the file holds
+ * @param mode the permission bits the file is set to
+ */
 function fileWith(content: string, mode: number): string {
   const path = freshPath("secret");
   writeFileSync(path, content);
@@ -48,7 +48,6 @@ describe("the permission rule (done-when 2)", () => {
       const error = refusal(() => readSecretFile(path));
       assert.match(error.message, new RegExp(mode.toString(8).padStart(4, "0")));
       assert.ok(error.message.includes(path), "the path is named");
-      // the scratch directory's random name may itself contain digits or letters of the token, so the path is taken out before the leak check
       const unnamed = error.message.split(path).join("<path>");
       for (const leaked of [TOKEN, TOKEN.slice(0, 3), "987", "AAH"]) assert.ok(!unnamed.includes(leaked), `leaked ${leaked}`);
     });
@@ -101,9 +100,8 @@ describe("the Secret does not leave by accident", () => {
 describe("a failed fetch is surfaced with the token removed (done-when 3)", () => {
   const FIXTURE = "https://api.telegram.org/bot123:ABC/getUpdates";
 
-  /** @param failure @param {string} [token] */
   async function surfaced(failure: Error, token: string = "123:ABC") {
-    const fetchImpl = redactingFetch(/** @type {(url: string) => Promise<never>} */ (async () => { throw failure; }), createSecret(token));
+    const fetchImpl = redactingFetch((async () => { throw failure; }), createSecret(token));
     const attempted = await attemptAsync(() => fetchImpl(FIXTURE));
     if (attempted.ok) return assert.fail("expected the fetch to fail");
     return attempted.error as Error;
@@ -128,7 +126,7 @@ describe("a failed fetch is surfaced with the token removed (done-when 3)", () =
 
   test("a message with no secret passes through unchanged, and a success is returned untouched (controls)", async () => {
     assert.equal((await surfaced(new Error("ECONNRESET"))).message, "Error: ECONNRESET");
-    const ok = redactingFetch(/** @type {(url: string) => Promise<string>} */ (async () => "response"), createSecret("123:ABC"));
+    const ok = redactingFetch((async () => "response"), createSecret("123:ABC"));
     assert.equal(await ok(FIXTURE), "response");
   });
 });

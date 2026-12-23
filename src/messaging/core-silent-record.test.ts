@@ -1,10 +1,4 @@
 // @ts-check
-// "WAS IT SILENT" IS ANSWERABLE FROM THE LEDGER (a11ign/a11ign#3385). `provider.send` returns the `silent` it APPLIED, and `attemptSend`
-// used to drop it, so a `summary:` line (meant to be silent) was byte-for-byte the shape of a `request:` line (meant to ring).
-//
-// Every case reads the LEDGER FILE, never the provider's own `sent` list, because the ledger is the record the question is asked of.
-// Each fails on an `attemptSend` that writes no `silent` key, which is the positive control the row names.
-
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,7 +19,7 @@ let nextLedger = 0;
  * @param [override] replaces the fake provider's `send`, to model a provider that misreports
  * @param override.send replaces the fake provider's `send`, to model a provider that misreports
  */
-async function sendThrough(/** @type {Record<string, any>[]} */ events: Record<string, any>[], override: { send?: (message: any) => Promise<any>; } = {}) {
+async function sendThrough(events: Record<string, any>[], override: { send?: (message: any) => Promise<any>; } = {}) {
   const path = join(scratch, `ledger-${nextLedger += 1}.jsonl`);
   const provider = { ...createFakeProvider(), ...override };
   const messenger = createMessenger({ provider, ledger: createLedger({ path, now: () => START }), now: () => START });
@@ -54,7 +48,6 @@ describe("a sent ledger line records the silent flag the provider applied (#3385
   });
 
   test("a provider that DROPS the flag is recorded as what it applied, not what was asked", async () => {
-    /** @type {any[]} */
     const asked: any[] = [];
     const [line] = await sendThrough([summary], { send: async (message) => { asked.push(message); return { messageRef: "loud-1", silent: false }; } });
     assert.equal(asked[0].silent, true, "the core DID ask for silent: the control that the record differs from the request");

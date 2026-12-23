@@ -1,10 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the shell is never started: its answer is injected as text, and every file is in a temporary home
-/**
- * WHAT THE PERSON'S SHELL RUNS WHEN THEY TYPE `atomaut`, AND THE ROW THAT JUDGES IT (A11-285).
- *
- * On 2026-10-25 it was an alias in `~/.zshrc` to a checkout at v0.276.0 while the install was v0.304.1. Each case here is one way the answer can come out; the shell's text is injected, so bash's wording and
- * zsh's are both read without either installed.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
@@ -233,7 +228,10 @@ test("a file on PATH that is not the shim is renamed to its backup and the shim 
 
 const checkOver = (sandbox: ReturnType<typeof world>, confirm: () => boolean | null) => ({ shell: fakeShell(sandbox), context: sandbox.context, fix: sandbox.fix, confirm });
 
-/** A home with an install at v0.304.1 (`current` names its folder), the shim's directory, and no start-up file yet. */
+/**
+ * A home with an install at v0.304.1 (`current` names its folder), the shim's directory, and no start-up file yet.
+ * The shell is never started: its text is injected, so bash's wording and zsh's are both read without either installed.
+ */
 function world() {
   const home = tmpDir("shell-command-");
   const tool = join(home, ".atomaut", "tool");
@@ -254,7 +252,10 @@ function world() {
   return { home, tool, binDir, context, shell, rc, fix };
 }
 
-/** A shell that answers `type agent-org` from the files it would read: the alias in `.zshrc` while it is live, else the file in `binDir`, else nothing. */
+/**
+ * A shell that answers `type agent-org` from the files it would read: the alias in `.zshrc` while it is live, else the file in `binDir`, else nothing.
+ * @param sandbox the home folder and the install the shell reads
+ */
 function fakeShell(sandbox: ReturnType<typeof world>): ShellDeps {
   const type = (): string | null => {
     const rc = existsSync(join(sandbox.home, ".zshrc")) ? readFileSync(join(sandbox.home, ".zshrc"), "utf8") : "";
@@ -321,8 +322,6 @@ test("a fix that is refused leaves the row failing and says why", async () => {
   assert.match(outcome.refused ?? "", /no closing `\}` line of its own/);
   assert.match(outcomeLines(outcome).join("\n"), /\n {2}refused: ~\/\.zshrc:1: the function has no closing/);
 });
-
-// The review of the fix (A11-285): what it must not do to a start-up file, and to a machine it should leave alone.
 
 test("a machine with no installed tool has nothing to compare atomaut with, so the row passes whatever the shell runs", () => {
   const sandbox = world();

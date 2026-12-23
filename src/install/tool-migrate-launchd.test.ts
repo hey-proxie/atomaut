@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `launchctl` is a stand-in that models which labels are loaded, and every plist is a string in a map; no file of the machine is read or written
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -7,13 +8,19 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import { unitFor, type RunResult, type ServiceDeps, type ServiceName } from "./service.ts";
 import { migrateInstall } from "./tool-migrate.ts";
 
-// A11-266: a launchd job keeps the plist it was loaded with, so a plist the migration rewrites reaches the job only when the job is loaded again.
 const done = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });
 const absent: RunResult = { status: 113, stdout: "", stderr: "Could not find service" };
 const OLD_CHECKOUT = "/old/checkout";
 const label = (name: ServiceName) => `io.github.atomaut.${name}`;
 
-/** A Mac whose plists name an old checkout, with `loaded` of them in the `gui/501` domain. `migrate` runs the migration to `<tool>/current` as the job `runningAs` (XPC_SERVICE_NAME), if any. */
+/**
+ * A Mac whose plists name an old checkout, with `loaded` of them in the `gui/501` domain. `migrate` runs the migration to `<tool>/current` as the job `runningAs` (XPC_SERVICE_NAME), if any. A launchd job keeps the plist it was loaded with, so a plist the migration rewrites reaches the job only when the job is loaded again.
+ * @param loaded the services loaded in the `gui/501` domain
+ * @param names the services whose plists the Mac has
+ * @param options what the Mac's launchctl does to some services
+ * @param options.exited the services that are loaded but not running
+ * @param options.refuses the services whose bootstrap fails with an input/output error
+ */
 function oldMac(loaded: readonly ServiceName[], names: readonly ServiceName[] = ["instance", "ui", "auto-update"], { exited = [], refuses = [] }: { exited?: readonly ServiceName[]; refuses?: readonly ServiceName[] } = {}) {
   const home = tmpDir("tool-migrate-launchd-");
   const tool = join(home, ".atomaut", "tool");

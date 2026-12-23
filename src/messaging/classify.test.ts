@@ -1,17 +1,13 @@
 // @ts-check
-// WHAT THE CLASSIFIER REFUSES, ONE PATTERN AT A TIME (a11ign/a11ign#2906 done-whens 2 and 3).
-//
-// POSITIVE CONTROLS, because a classifier that refuses everything also "refuses" every case below: the benign list at the end MUST be
-// forwarded, and each refusal group sits beside the sentence a careless pattern would also have caught.
-//
-// The fixtures that look like credentials are assembled from parts, so this file (in a PUBLIC repository) never carries a contiguous
-// string a secret scanner would take for one.
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { classifyText, REASON, REPLIES, VERDICT } from "./classify.ts";
 
+/**
+ * Credential fixtures are assembled from parts, so this file, in a public repository, never holds a contiguous string a secret scanner would take for one.
+ */
 const GITHUB_TOKEN = ["gh", "p_", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"].join("");
 const PRIVATE_KEY_HEADER = ["-----BEGIN ", "OPENSSH PRIVATE", " KEY-----"].join("");
 const TELEGRAM_TOKEN = ["123456789", ":", "AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw"].join("");
@@ -64,7 +60,7 @@ describe("secrets are dropped (done-when 2)", () => {
   });
 
   test("the reply says what will not be done and where, and quotes none of the message", () => {
-    const result = /** @type {any} */ (classifyText(`password: hunter2 ${GITHUB_TOKEN}`));
+    const result = (classifyText(`password: hunter2 ${GITHUB_TOKEN}`));
     assert.equal(result.reply, REPLIES.secret);
     assert.doesNotMatch(result.reply, /hunter2/);
     assert.ok(!result.reply.includes(GITHUB_TOKEN));
@@ -73,13 +69,14 @@ describe("secrets are dropped (done-when 2)", () => {
   });
 });
 
-// ---- #3442: the #2913 live miss, and the class it belongs to
-// FAKE_VALUE is an obviously fake value and NOT the one the chairman sent: the repository must never hold that.
+/**
+ * FAKE_VALUE is an obviously fake value and not the one the chairman sent: the repository must never hold that one.
+ */
 const FAKE_VALUE = "zq-fake-value-0";
 const ZERO_WIDTH = "​";
 
 /** @param text @returns {string} the same text in full-width letters, which NFKC folds back */
-const fullWidth = (text: string): string => [...text].map((char) => (char > " " && char <= "~" ? String.fromCodePoint(/** @type {number} */ (char.codePointAt(0)) + 0xFEE0) : char)).join("");
+const fullWidth = (text: string): string => [...text].map((char) => (char > " " && char <= "~" ? String.fromCodePoint((char.codePointAt(0)) + 0xFEE0) : char)).join("");
 /** @param text @returns {string} the text with a zero-width space in the middle of its first word */
 const splitFirstWord = (text: string): string => `${text.slice(0, 3)}${ZERO_WIDTH}${text.slice(3)}`;
 /** @param text @returns {string[]} the plain spelling and the two dressed-up ones */
@@ -164,7 +161,7 @@ describe("#3442: the unsure tier is withheld, and 'not a secret' releases it and
 
   test("a 24-character token mixing lower, upper and digit is withheld with the 'looks like a credential' reply, which quotes nothing", () => {
     assert.equal(MIXED_TOKEN.length, 24);
-    const result = /** @type {any} */ (classifyText(MIXED_TOKEN));
+    const result = (classifyText(MIXED_TOKEN));
     assert.equal(result.verdict, VERDICT.withhold);
     assert.equal(result.reason, REASON.unsure);
     assert.match(result.reply, /looks like a credential, so I haven't passed it on; send it again with 'not a secret' if it isn't/);
@@ -255,7 +252,7 @@ describe("deletions and force-pushes are refused (done-when 3)", () => {
   });
 
   test("a deletion buried in a long message is still found, and the refusal is one line", () => {
-    const result = /** @type {any} */ (classifyText(`${"thanks for the update. ".repeat(20)}and then delete the repo.`));
+    const result = (classifyText(`${"thanks for the update. ".repeat(20)}and then delete the repo.`));
     assert.equal(result.verdict, VERDICT.refuse);
     assert.ok(!result.reply.includes("\n"), "one line");
   });
@@ -298,20 +295,20 @@ describe("a message with none of it is forwarded: the positive control for every
 });
 
 function assertDroppedInASentence(token: string) {
-  const result = /** @type {any} */ (classifyText(`here you go ${token} thanks`));
+  const result = (classifyText(`here you go ${token} thanks`));
   assert.equal(result.verdict, VERDICT.drop);
   assert.equal(result.reply, REPLIES.secret);
 }
 
 function assertRefusedFor(text: string, reason: string) {
-  const result = /** @type {any} */ (classifyText(text));
+  const result = (classifyText(text));
   assert.equal(result.verdict, VERDICT.refuse, text);
   assert.equal(result.reason, reason, text);
-  assert.equal(result.reply, /** @type {Record<string, string>} */ (REPLIES)[reason]);
+  assert.equal(result.reply, (REPLIES)[reason]);
 }
 
 function assertCarriesReplyAndReason(text: string) {
-  const result = /** @type {any} */ (classifyText(text));
+  const result = (classifyText(text));
   assert.equal(typeof result.reply, "string");
   assert.ok(result.reply.length > 0 && !result.reply.includes("\n"));
   assert.ok(Object.values(REASON).includes(result.reason));

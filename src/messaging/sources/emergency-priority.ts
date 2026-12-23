@@ -1,32 +1,33 @@
-// THE EMERGENCY-PRIORITY SOURCE (a11ign/a11ign#5032, change 4 of the chairman's ruling of 2026-10-11): each time the gate HONOURS `priority:emergency` the chairman is told, once, with the
-// row, the incident and `ceo`'s one-line reason.
-//
-// **THE GATE DECIDES AND THIS ONLY TELLS.** Whether a label counts is the gate's verdict (setter, open org-blocking incident), written as one `emergency-priority-used` line per row and
-// incident in the failure ledger; this reads those lines and nothing else decides here, so a use the gate refused is never announced and an announcement cannot outrun the verdict.
-// `emergency-priority-used:<repo>#<row>:<incident>` is told once: the key is the row and incident, so a tick that re-reads the same line sends nothing (the core dedupes by key), and
-// a use that came back after a refused send is offered again, which is the safe way to be wrong.
-//
-// A line older than a day is history, not news: a messaging ledger that was emptied must not re-announce a week of uses.
-//
-// A LEAF and INJECTED, as `milestones.ts` is: it imports siblings and node's own, and reads only through the two readers it is handed. A row that cannot be read is `cannot-ask`,
-// never an announcement without the reason and never silence.
-
 import { EMERGENCY_PRIORITY_USED_KIND, parseFailureLedger } from "../../failure-ledger.ts";
 import { observe } from "./stall.ts";
 
+/**
+ * Each use is told once, because its key is the row and incident and the core dedupes by key. A use that came back after a refused send is offered again, which is the safe way to be wrong.
+ */
 export const EMERGENCY_PRIORITY_KEY_PREFIX = "watch:emergency-priority:";
+/** A line older than a day is history, not news: a messaging ledger that was emptied must not re-announce a week of uses. */
 const A_DAY_MS = 24 * 60 * 60_000;
 const USED_REF = /^(?<repo>[\w.-]+\/[\w.-]+)#(?<number>\d+):(?<incident>.+)$/;
 const REASON_LINE = /^Emergency-reason:[ \t]*(\S.*?)[ \t]*$/m;
 
 export type EmergencyUse = { repo: string; number: number; incident: string; at: number; };
 
-/** `ceo`'s one line, or the sentence that says there was none: the chairman is told the label was used either way. */
+/**
+ * `ceo`'s one line, or the sentence that says there was none: the chairman is told the label was used either way.
+ * @param body the row's text, which may carry an `Emergency-reason:` line
+ */
 const reasonOf = (body: string): string => REASON_LINE.exec(body)?.[1] ?? "none given on the row";
 
 /**
  * One event per use in the last day. `readLedger` returns the failure ledger's text (`null` when the file is absent: nothing was ever used); `readRow` the row as the tracker gives it,
  * whose `body` carries the reason. Neither is asked for a use that is already past the day.
+ * The gate decides whether a label counts (its setter, and an open org-blocking incident) and writes one `emergency-priority-used` line per row and incident; this only reads those lines, so a use the gate refused is never announced and an announcement cannot outrun the verdict.
+ * A row that cannot be read is `cannot-ask`, never an announcement without the reason and never silence.
+ * @param options the readers, the clock and the log this reads through
+ * @param options.readLedger the failure ledger's text, or `null` when the file is absent
+ * @param options.readRow the row as the tracker gives it, whose `body` carries the reason
+ * @param options.now the clock, in milliseconds
+ * @param options.log where a line of progress goes
  */
 export async function observeEmergencyUses({ readLedger, readRow, now, log = () => {} }: {
   readLedger: () => string | null; readRow: (query: { repo: string; number: number; }) => Promise<Record<string, any>> | Record<string, any>; now: () => number; log?: (line: string) => void;
@@ -50,7 +51,10 @@ export async function observeEmergencyUses({ readLedger, readRow, now, log = () 
   return { events: parts.flatMap((part) => part.events), cannotAsk: [...ledger.cannotAsk, ...parts.flatMap((part) => part.cannotAsk)] };
 }
 
-/** The uses the failure ledger holds, oldest first. A line of another class, and a ref this does not recognise, is not a use. */
+/**
+ * The uses the failure ledger holds, oldest first. A line of another class, and a ref this does not recognise, is not a use.
+ * @param ledgerText the failure ledger's text
+ */
 export function usesIn(ledgerText: string): EmergencyUse[] {
   return parseFailureLedger(ledgerText).filter((entry) => entry.classKey === EMERGENCY_PRIORITY_USED_KIND).flatMap(({ ref, at }) => {
     const found = USED_REF.exec(ref)?.groups;

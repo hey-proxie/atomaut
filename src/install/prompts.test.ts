@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the real prompts library is driven through in-memory streams with the bytes a terminal sends; no terminal, `gh` or `git` runs
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -96,7 +97,11 @@ async function asked(question: Parameters<Prompts["pickMany"]>[0], keys: readonl
   return { answer: await answer, drawn: drawn(), left: screen.lines().filter((line) => line !== "") };
 }
 
-/** Types `keys` one at a time, each after the library has had its turn to read the one before. */
+/**
+ * Types `keys` one at a time, each after the library has had its turn to read the one before.
+ * @param input the stream the person's keys go into
+ * @param keys the keys, typed in order
+ */
 async function type(input: PassThrough, keys: readonly string[]): Promise<void> {
   for (const key of keys) {
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -104,7 +109,10 @@ async function type(input: PassThrough, keys: readonly string[]): Promise<void> 
   }
 }
 
-/** The streams a terminal would give: what the person types goes into `input`, and what the library draws is kept in `drawn`. */
+/**
+ * The streams a terminal would give: what the person types goes into `input`, and what the library draws is kept in `drawn`.
+ * @param screen the screen that receives what the library draws, when a test reads the lines
+ */
 function terminal(screen?: Screen) {
   const input = new PassThrough();
   let drawn = "";
@@ -224,7 +232,6 @@ test("the whole flow over the fake code host and the real prompts: both steps, a
   const output = Object.assign(new Writable({ write(chunk, _encoding, done) { screen.feed(String(chunk)); done(); } }), { columns: 100, rows: 40 });
   const frames: string[] = [];
   const settled = (text: string) => async () => { for (let waited = 0; !screen.lines().join("\n").includes(text); waited += 10) { if (waited > 3000) throw new Error(`never drawn: ${text}\n${screen.lines().join("\n")}`); await new Promise((resolve) => setTimeout(resolve, 10)); } };
-  /** Types into the prompt that shows `text`, and keeps what it showed just before the key that finishes it. */
   const answerWhenShown = async (text: string, keys: readonly string[]) => {
     await settled(text)();
     await type(input, keys.slice(0, -1));

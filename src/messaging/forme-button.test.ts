@@ -1,12 +1,4 @@
 // @ts-check
-// THE "DO IT FOR ME" BUTTON IS DRAWN (a11ign/a11ign#3982, the gap under #3431 Done-when 3). `answers.ts` handled a `forme` press and no keyboard carried
-// one, so no brief could ask for it. A brief that NAMES the act it would do (`Do it for me: <the act>`) now draws a fourth button; a brief that names none draws
-// none, because a press would then OK an unnamed act and D1 (#3427) is that the OK is for a stated act.
-//
-// This calls the SHIPPED `parseChairmanAct`, `requestActions`, the real watcher and the real answers: nothing is a copy.
-// POSITIVE CONTROLS: the same request WITHOUT the act line draws the keyboard it always drew (so the button is the new line's doing and not every keyboard's),
-// and a request with too many options for the button carries no keyboard at all (so the room check is a check and not a constant).
-
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -27,6 +19,7 @@ const KEY = `request:${REPO}#${ROW}`;
 const START = Date.parse("2026-10-07T09:00:00Z");
 const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });
 const FORME_DATA = actionData("forme");
+/** A brief that names no act draws no button, because a press would then OK an unnamed act. */
 const ACT = "Do it for me: add the first-publish token to the queue for your own session";
 
 const REQUIRED = [
@@ -36,9 +29,10 @@ const REQUIRED = [
 const NOT_HIS_CLAUDE = "Not the chairman's Claude session because: it is a decision only he can make";
 
 /**
- * @param shape @returns {Record<string, unknown>} a labelled row whose newest brief is complete
- * @param shape.act the boolean
- * @param shape.options the number
+ * @param shape the row's options
+ * @param shape.act whether the brief names an act
+ * @param shape.options how many options the brief offers
+ * @returns a labelled row whose newest brief is complete
  */
 function row({ act = false, options = 0 }: { act?: boolean; options?: number; } = {}): Record<string, unknown> {
   const ids = Array.from({ length: options }, (_, at) => String.fromCharCode(65 + at));
@@ -52,7 +46,11 @@ const scratch = mkdtempSync(join(tmpdir(), "messaging-forme-button-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let nextLedger = 0;
 
-/** One watcher pass over one ledger file. @param {Record<string, unknown>} asking @returns {Promise<{ sent: any, path: string, ledger: () => any }>} */
+/**
+ * One watcher pass over one ledger file.
+ * @param asking the labelled row the source gives the watcher, with its brief
+ * @returns the message the provider was handed, the ledger's path and a reader of the ledger
+ */
 async function watched(asking: Record<string, unknown>): Promise<{ sent: any; path: string; ledger: () => any; }> {
   const path = join(scratch, `ledger-${nextLedger += 1}.jsonl`);
   const ledger = () => createLedger({ path, now: () => START });
@@ -61,9 +59,10 @@ async function watched(asking: Record<string, unknown>): Promise<{ sent: any; pa
   return { sent: provider.sent[0], path, ledger };
 }
 
-/** @returns a recording provider with the message ids a Telegram chat would give (a press names its message by an integer); inline, because the acceptance command is a bare `node --test` and cannot load `fake-provider.ts` */
+/**
+ * @returns a recording provider with the message ids a Telegram chat would give (a press names its message by an integer). It is inline, because the acceptance command is a bare `node --test` and cannot load `fake-provider.ts`.
+ */
 function numericProvider(): any {
-  /** @type {Record<string, any>[]} */
   const sent: Record<string, any>[] = [];
   return {
     id: "recording", sent,
@@ -73,7 +72,10 @@ function numericProvider(): any {
   };
 }
 
-/** @param sent @returns {string[]} the callback data of the keyboard the provider was handed */
+/**
+ * @param sent the message the provider was handed, with its actions
+ * @returns the callback data of the keyboard the provider was handed
+ */
 const dataOf = (sent: any): string[] => (sent.actions ?? []).map((action: any) => action.data);
 
 describe("the brief names the act in one line", () => {
@@ -129,18 +131,18 @@ describe("the button that is drawn is the button that works", () => {
     const drawn = sent.actions.find((action: any) => action.label === "Do it for me");
     const inbound = createInbound({ ledger: ledger(), chairman: CHAIRMAN });
     const labels = new Set(["ready", NEEDS_CHAIRMAN]);
-    const github = /** @type {import("./answers.ts").GithubWriter} */ (/** @type {unknown} */ ({
-      readRow: async () => ({ state: "OPEN", labels: [...labels], comments: /** @type {any[]} */ (row({ act: true }).comments) }),
+    const github = (({
+      readRow: async () => ({ state: "OPEN", labels: [...labels], comments: (row({ act: true }).comments) }),
       comment: async () => {}, removeLabel: async () => {}, addLabel: async () => {},
     }));
     const answers = createAnswers({ ledger: ledger(), github, chairman: CHAIRMAN, answerLabel: "answer:ceo", now: () => START });
     const messageId = readLedgerLines(path).find((line) => line.key === KEY && line.status === "sent")?.providerMessageId;
-    const update = (/** @type {number} */ id: number) => ({
+    const update = (id: number) => ({
       update_id: id, callback_query: { id: `cbq-${id}`, from: { id: CHAIRMAN.userId }, data: drawn.data, message: { message_id: Number(messageId), chat: { id: CHAIRMAN.chatId, type: "private" } } },
     });
-    const handled = /** @type {any} */ (inbound.handle(update(1)));
+    const handled = (inbound.handle(update(1)));
     assert.equal(handled.action, "forward", JSON.stringify(handled));
-    assert.equal(/** @type {any} */ (await answers.answer(handled.accepted)).reason, "queued-for-session");
+    assert.equal((await answers.answer(handled.accepted)).reason, "queued-for-session");
     const written = readLedgerLines(path).filter((line) => line.direction === "answer" && line.step === FORME_STEP);
     assert.deepEqual(written.map(({ via, messageRef }) => ({ via, messageRef })), [{ via: "button", messageRef: messageId }]);
     assert.equal(labels.has(NEEDS_CHAIRMAN), true, "a press is a request and not an answer: the row is still asking");

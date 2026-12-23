@@ -1,16 +1,10 @@
 // @ts-check
-// module: `update`, `host:install` and `start` refuse to run from a copy of the tool that is not the installed one and is older than it (A11-285)
-//
-// On 2026-10-25 `atomaut update`, typed where `agent-org` was an alias to a v0.276.0 checkout, ran that old code against a v0.304.1 install: it moved `current` without the UI build and the board
-// said "The UI build is missing". These three commands change the install or the services, so each says which copy ran and how to run the right one, unless `--allow-older-copy` is given
-// (for development). `src/bin.ts` calls this once, between the command table and the program, so no program changes and the three cannot drift apart. A copy older than this change has no guard:
-// doctor's `atomaut command` row and the end-of-install check cover that case.
-//
-// `unknown` (the copy does not hold the installed release's source commit) is refused as older: a copy not shown to be newer is not allowed. Every other command starts as fast as before,
-// because the comparison runs git and only these three ask for it.
 import type { CopyComparison } from "./tool-copy.ts";
 import { currentLink } from "./tool-versions.ts";
 
+/**
+ * The commands the guard covers, which change the install or the services. `src/bin.ts` calls the guard once, so the three cannot drift apart.
+ */
 export const GUARDED = ["update", "host:install", "start"] as const;
 export const OVERRIDE_FLAG = "--allow-older-copy";
 
@@ -21,6 +15,15 @@ export type Guarded = Readonly<{ command: string; argv: readonly string[]; copyR
 
 /**
  * Whether `command` may run from this copy. PURE over `compare`.
+ * A copy older than this guard has none: doctor's `atomaut command` row and the end-of-install check cover that case.
+ * A copy not shown to be newer is refused, and only these commands run the git comparison, so the others start as fast as before.
+ * @param guarded the command with its arguments, the copy's folder, the installed tool's folder, the bin folder and the comparison
+ * @param guarded.command the command name as typed
+ * @param guarded.argv the arguments after the program name, override flag included
+ * @param guarded.copyRoot the folder of the copy that is running
+ * @param guarded.tool the install directory `<agent-org home>/tool`, which holds `current`
+ * @param guarded.binDir the folder holding the `atomaut` launcher
+ * @param guarded.compare how the copy compares with the installed tool
  * @returns `run` with the arguments the program should get (the override flag removed), or a `refusal` to print with exit 2
  */
 export function guardCopy({ command, argv, copyRoot, tool, binDir, compare }: Guarded): { run: string[] } | { refusal: string } {
@@ -37,7 +40,11 @@ export function guardCopy({ command, argv, copyRoot, tool, binDir, compare }: Gu
   };
 }
 
-/** The words that say which copy ran, set against the installed one. */
+/**
+ * The words that say which copy ran, set against the installed one.
+ * @param copyRoot the folder of the copy that ran
+ * @param comparison how that copy compares with the installed tool
+ */
 function whichCopy(copyRoot: string, comparison: CopyComparison): string {
   if (comparison.kind === "unknown") return `${copyRoot} (${comparison.copy}), whose age against the installed ${comparison.installed} cannot be told: ${comparison.reason}. \`${comparison.fix}\` settles it`;
   if (comparison.kind === "older") return `${copyRoot} (${comparison.copy}), which is not the installed tool and is older than it (${comparison.installed})`;

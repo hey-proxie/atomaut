@@ -37,7 +37,10 @@ export function herdrRow(found: string | null, deps: Pick<DoctorDeps, "platform"
   return withRepair(failed("herdr", "`herdr` is not on PATH", `run \`atomaut onboard\`, which installs herdr ${TOOL_HERDR_VERSION}, or by hand: \`${handInstallCommand(deps.platform, deps.arch, deps.env)}\``), herdrInstallRepair(deps));
 }
 
-/** herdr's repair when it is missing (A11-500): the herdr this release pins, put in place as onboard puts it. */
+/**
+ * herdr's repair when it is missing: the herdr this release pins, put in place as onboard puts it.
+ * @param deps the repairs that install herdr
+ */
 function herdrInstallRepair(deps: Pick<DoctorDeps, "repairs">): Repair | undefined {
   const { repairs } = deps;
   if (repairs === undefined) return undefined;
@@ -50,15 +53,23 @@ function herdrInstallRepair(deps: Pick<DoctorDeps, "repairs">): Repair | undefin
 /** The fix for a herdr server that runs outside its service, or a service that is not registered. */
 const MOVE_HERDR = "run `atomaut start herdr --move` at a quiet moment: it stops the server that runs outside the unit and starts the unit (every pane restarts once)";
 
-/** Where the herdr server of the tickets session runs, for the herdr scope row: null, and not asked, without a host file or a registered instance. */
+/**
+ * Where the herdr server of the tickets session runs, for the herdr scope row: null, and not asked, without a host file or a registered instance.
+ * @param settings the tickets settings of the host file, or null when there is none
+ * @param instanceState the instance's service state
+ * @param deps the reads of the doctor, here the herdr place of a session
+ */
 export function herdrPlaceOf(settings: TicketSettings | null, instanceState: ServiceState, deps: DoctorDeps): HerdrPlace | null {
   return settings === null || instanceState === "not-registered" ? null : deps.herdrPlace(settings.herdrSession);
 }
 
 /**
- * Where the herdr server of the tickets session runs (A11-169). It passes in `atomaut-herdr.service`, where a restart of the instance, the ui or the terminal never reaches it. It fails inside
+ * Where the herdr server of the tickets session runs. It passes in `atomaut-herdr.service`, where a restart of the instance, the ui or the terminal never reaches it. It fails inside
  * the instance's cgroup (a restart of the instance ends every worker) and in the old transient scope, with the `--move` that fixes both. Checked only when the instance is registered and a host file
  * names the session.
+ * @param settings the tickets settings of the host file, or null when there is none
+ * @param place where the herdr server runs, or null when it is not asked
+ * @param deps the reads of the doctor
  */
 export function herdrScopeChecks(settings: TicketSettings | null, place: HerdrPlace | null, deps: DoctorDeps): Check[] {
   if (settings === null || place === null) return [];
@@ -68,7 +79,14 @@ export function herdrScopeChecks(settings: TicketSettings | null, place: HerdrPl
   return [service, scope];
 }
 
-/** The "herdr scope" row for where the server of `session` runs. */
+/**
+ * The "herdr scope" row for where the server of `session` runs.
+ * @param place where the herdr server runs
+ * @param scope the session and whether the herdr service is registered
+ * @param scope.session the tickets session whose server it is
+ * @param scope.registered whether the herdr service is registered
+ * @param deps the reads and repairs of the doctor
+ */
 function herdrScopeRow(place: HerdrPlace, { session, registered }: { session: string; registered: boolean }, deps: DoctorDeps): Check {
   const name = "herdr scope";
   if (place.kind === "unknown") return ok(name, `could not be checked, so where herdr runs is not known: ${place.why}`);
@@ -83,17 +101,15 @@ function herdrScopeRow(place: HerdrPlace, { session, registered }: { session: st
 }
 
 /**
- * What a person does to bring herdr to the version this release pins: restarting it ends every pane, so `atomaut update` never does it (A11-184, ADR 0004). Not `herdr update`, which installs the
- * newest version and not the pin (A11-223).
+ * What a person does to bring herdr to the version this release pins: restarting it ends every pane, so `atomaut update` never does it. Not `herdr update`, which installs the newest version and not the pin.
+ * @param deps the platform, CPU and environment the hand install command names
  */
 const pinnedHerdrStep = (deps: Pick<DoctorDeps, "platform" | "arch" | "env">): string =>
   `at a quiet moment, with no live run on the board, run \`${handInstallCommand(deps.platform, deps.arch, deps.env)}\`, then \`atomaut stop herdr\` and \`atomaut start herdr\`: every pane restarts once`;
 
 /**
- * herdr's side of the install (A11-184), asked only when `herdr` is on PATH. The `claude` and `codex` integrations FAIL when outdated or missing: they are how herdr knows each agent's state and
- * resumes its session. An integration this herdr build PREDATES (herdr prints no line for it -- `unknownToHerdr`) WARNS instead, with the herdr upgrade as the fix: the install command cannot
- * teach a herdr that does not know the name, and a failing row plus a repair every cycle is noise on a frozen fleet (PR review, 2026-12-06). herdr itself and each plugin atomaut installed WARN when behind the newest release the last `atomaut update` recorded; the installed side is read now, so a hand fix shows
- * at once, and no row makes a network call. An unreadable status file fails.
+ * herdr and each plugin atomaut installed WARN when behind the newest release the last `atomaut update` recorded. The installed side is read now, so a hand fix shows at once, and no row makes a network call.
+ * @param deps the reads the rows make (herdr's integrations, version, status file and plugins) and the repairs they may carry
  */
 export function herdrUpkeepChecks(deps: DoctorDeps): Check[] {
   const status = deps.herdrStatus();
@@ -113,7 +129,11 @@ function herdrIntegrationChecks(deps: DoctorDeps): Check[] {
   return integrationStates(read.stdout).map((state) => integrationCheck(state, deps));
 }
 
-/** The doctor row for one herdr integration `state`, with the repair `deps` can run: current passes, one this herdr build predates warns with the herdr upgrade, else it fails. */
+/**
+ * The doctor row for one herdr integration: current passes. One this herdr build predates (herdr prints no line for it) warns with the herdr upgrade, since the install command cannot teach a herdr that does not know the name; a failing row plus a repair every cycle is noise on a frozen fleet. Otherwise it fails: the `claude` and `codex` integrations are how herdr knows each agent's state and resumes its session.
+ * @param state the integration's name and its state
+ * @param deps the repairs the row may carry
+ */
 function integrationCheck(state: ReturnType<typeof integrationStates>[number], deps: DoctorDeps): Check {
   const row = `herdr ${state.name} integration`;
   if (state.state === "current") return ok(row, state.detail);
@@ -121,7 +141,11 @@ function integrationCheck(state: ReturnType<typeof integrationStates>[number], d
   return withRepair(failed(row, state.detail, `run \`${integrationInstallCommand(state.name)}\`, which \`atomaut update\` also runs`), integrationsRepair([state.name], deps));
 }
 
-/** The herdr integrations' repair (A11-500): `herdr integration install <name>` for each, one after the other, the call the update makes. */
+/**
+ * The herdr integrations' repair: `herdr integration install <name>` for each, one after the other, since herdr writes each agent's hooks and two installs at once would race on its config.
+ * @param names the integrations to install
+ * @param deps the repairs that run herdr
+ */
 function integrationsRepair(names: readonly HerdrIntegration[], deps: DoctorDeps): Repair | undefined {
   const { repairs } = deps;
   if (repairs === undefined) return undefined;
@@ -130,19 +154,21 @@ function integrationsRepair(names: readonly HerdrIntegration[], deps: DoctorDeps
     says: installs.map(({ says }) => says).join(" and "),
     run: async () => {
       const results: RepairResult[] = [];
-      // One after the other: herdr writes each agent's hooks, and two installs at once would race on its config.
       for (const install of installs) results.push(await install.run());
       return { ok: results.every((result) => result.ok), line: results.map(({ line }) => line).join("; ") };
     },
   };
 }
 
-/** herdr's version against the one this release pins (A11-223): a different one, older or newer, warns. The newest release the last `atomaut update` saw is told for information only. */
+/**
+ * herdr's version against the one this release pins: a different one, older or newer, warns. The pin moves only as one deliberate whole-fleet run, since a restart ends every pane. The newest release the last `atomaut update` saw is told for information only.
+ * @param deps the reader of herdr's version, and the platform, CPU and environment the hand command names
+ * @param status what the last `atomaut update` recorded of the newest herdr release
+ */
 function herdrVersionCheck(deps: Pick<DoctorDeps, "herdrVersion" | "platform" | "arch" | "env">, status: HerdrStatusFile): Check[] {
   const name = "herdr version";
   const installed = herdrVersionOf(deps.herdrVersion() ?? "");
   if (installed === null) return [ok(name, "herdr's version could not be read")];
-  // The pin moves only as one deliberate whole-fleet run, and the restart ends every pane: frozen (A11-500).
   if (installed !== TOOL_HERDR_VERSION) return [withRepair(warned(name, `herdr ${installed}, this release pins ${TOOL_HERDR_VERSION}`, pinnedHerdrStep(deps)), { item: "frozen", says: pinnedHerdrStep(deps) })];
   const newest = status.kind === "status" && "newest" in status.status.herdr ? status.status.herdr.newest : null;
   const out = newest !== null && herdrBehind(installed, newest) ? ` (herdr ${newest} is out; the pin moves with an atomaut release)` : "";
@@ -177,7 +203,12 @@ export function herdrPluginRows(deps: PluginRowDeps, status: HerdrStatusFile): C
   });
 }
 
-/** Whether `step`, recorded as not taking, is still to be taken for `newest`. An install is over once `copy`, which the caller found built, is at that release: a repair or a hand fix took. */
+/**
+ * Whether a step recorded as not taking is still to be taken for the newest release. An install is over once the copy, which the caller found built, is at that release: a repair or a hand fix took.
+ * @param step the recorded step: its `command` and the release `tag` it was for
+ * @param newest the newest release
+ * @param copy the installed plugin's copy
+ */
 const stillOwed = (step: Readonly<{ command: string; tag: string }>, newest: string, copy: InstalledPlugin): boolean => step.tag === newest && (!isInstallCommand(step.command) || isBehind(copy, newest));
 
 /**
@@ -195,7 +226,12 @@ function failedStepCheck(plugin: Readonly<{ repo: string; name: string; where: s
   return withRepair(row, installs ? installRepair(deps, repo, tag) : updateRepair(deps));
 }
 
-/** The repair, run with `deps`, that installs the plugin `repo` at `tag`, or repairs the release it is on. It is held inside the update, which has its own rule for when it installs. */
+/**
+ * The repair that installs the plugin `repo` at `tag`, or repairs the release it is on. It is held inside the update, which has its own rule for when it installs.
+ * @param deps what the repair runs on
+ * @param repo the plugin as `owner/repo`
+ * @param tag the release to install, when one is named
+ */
 function installRepair(deps: Pick<DoctorDeps, "repairs">, repo: string, tag?: string): Repair | undefined {
   const { repairs } = deps;
   if (repairs === undefined) return undefined;
@@ -215,7 +251,12 @@ function unbuiltCheck(plugin: Readonly<{ repo: string; copy: InstalledPlugin; mi
   return withRepair(row, installRepair(deps, repo));
 }
 
-/** The warning for older copies of a plugin that a renamed manifest id left listed, or undefined when there are none. */
+/**
+ * The warning for older copies of a plugin that a renamed manifest id left listed, or undefined when there are none.
+ * @param name the row's name
+ * @param at where the plugin is with its newest release
+ * @param stale the older copies still listed
+ */
 function herdrStaleCheck(name: string, at: string, stale: readonly InstalledPlugin[]): Check | undefined {
   if (stale.length === 0) return undefined;
   const ids = stale.map(({ pluginId }) => pluginId);
