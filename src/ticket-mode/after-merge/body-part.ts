@@ -2,7 +2,7 @@
 import type { AfterMergeNaming } from "../../plugins/contracts/after-merge-naming.ts";
 import { afterMergeLines } from "../done-when.ts";
 import type { Keywords } from "../source.ts";
-import { linesOf, sectionEnd, type Line } from "../ticket-decisions.ts";
+import { FENCE, linesOf, sectionEnd, span, type Line } from "../ticket-decisions.ts";
 import { closingMentionsIn } from "../ticket-references.ts";
 import { lineKey, namedOwner, namesLine, runnerPhrase, UNPLANNED_RUNNER } from "./checks.ts";
 import { plannedChecksLeniently } from "./plan-section.ts";
@@ -25,7 +25,6 @@ export const AFTER_MERGE_BRIEF_RULE = `For every line under the ticket's "After 
 
 const AFTER_MERGE_SECTION = /^(#{2,6})\s+after[\s-]*merge\b/i;
 const HOW_LINE = /^\s*(?:[-*]\s+)?After-merge-how:[ \t]*(\d+)[ \t]*(?:—|–|--|-|:)?([^]*)$/;
-const FENCE_EDGE = /^\s*(```|~~~)/;
 const TOP_BULLET = /^[-*]\s/;
 const INDENTED = /^\s+\S/;
 const PART_HOW = /\*\*How:\*\*([\s\S]*)$/;
@@ -77,8 +76,8 @@ function quotable(text: string, keywords: Keywords): string {
  */
 function takeHows(body: string): { rest: string; hows: ReadonlyMap<number, string> } {
   const lines = linesOf(body);
-  const given = lines.flatMap((line, at) => givenAt(lines, at));
-  const taken = new Set(given.flatMap(({ at }) => at));
+  const given = lines.flatMap((_, at) => givenAt(lines, at));
+  const taken = new Set(given.flatMap(({ indexes }) => indexes));
   const hows = new Map(given.filter(({ how }) => !isEmptyHow(how)).map(({ number, how }) => [number, how]));
   return { rest: joined(lines.filter((_, at) => !taken.has(at))), hows };
 }
@@ -88,12 +87,12 @@ function takeHows(body: string): { rest: string; hows: ReadonlyMap<number, strin
  * @param lines the body's lines
  * @param at the index of the line read
  */
-function givenAt(lines: readonly Line[], at: number): { number: number; how: string; at: number[] }[] {
+function givenAt(lines: readonly Line[], at: number): { number: number; how: string; indexes: number[] }[] {
   const found = lines[at].fenced ? null : HOW_LINE.exec(lines[at].text);
   if (found === null) return [];
   const end = itemEnd(lines, at, lines.length);
   const how = [found[2], ...lines.slice(at + 1, end).map(({ text }) => text)].map((words) => words.trim()).join(" ").trim();
-  return [{ number: Number(found[1]), how, at: span(at, end) }];
+  return [{ number: Number(found[1]), how, indexes: span(at, end) }];
 }
 
 /**
@@ -124,7 +123,7 @@ const joined = (lines: readonly Line[]): string => lines.map(({ text }) => text)
 function withoutEmptyItems(body: string, isTicketLine: (text: string) => boolean): string {
   const lines = linesOf(body);
   const empty = partItems(lines).filter(({ text, how }) => how !== undefined && isEmptyHow(how) && isTicketLine(text));
-  const dropped = new Set(empty.flatMap(({ at }) => at));
+  const dropped = new Set(empty.flatMap(({ indexes }) => indexes));
   return joined(lines.filter((_, at) => !dropped.has(at)));
 }
 
@@ -132,11 +131,11 @@ function withoutEmptyItems(body: string, isTicketLine: (text: string) => boolean
  * Every item of the After-merge sections, a top-level bullet with the indented lines under it: its indexes, its text and the words after its `**How:**`, if it has one. PURE.
  * @param lines the body's lines
  */
-function partItems(lines: readonly Line[]): { at: number[]; text: string; how: string | undefined }[] {
+function partItems(lines: readonly Line[]): { indexes: number[]; text: string; how: string | undefined }[] {
   return afterMergeSections(lines).flatMap(({ from, to }) => span(from + 1, to).filter((at) => TOP_BULLET.test(lines[at].text)).map((at) => {
     const end = itemEnd(lines, at, to);
     const text = joined(lines.slice(at, end));
-    return { at: span(at, end), text, how: PART_HOW.exec(text)?.[1] };
+    return { indexes: span(at, end), text, how: PART_HOW.exec(text)?.[1] };
   }));
 }
 
@@ -150,8 +149,6 @@ function afterMergeSections(lines: readonly Line[]): Range[] {
     return heading === null ? [] : [{ from, to: sectionEnd(lines, from, heading[1].length) }];
   });
 }
-
-const span = (from: number, to: number): number[] => Array.from({ length: to - from }, (_, offset) => from + offset);
 
 /**
  * The lines the body does not name. A line with words given for it is named only by an item that has its own `**How:**`, so those words are never dropped for a bare quote. PURE.
@@ -198,7 +195,7 @@ function withItems(body: string, items: string): string {
  * @param body the pull request's body
  */
 function withFenceClosed(body: string): string {
-  const edges = body.split("\n").flatMap((text) => FENCE_EDGE.exec(text)?.[1] ?? []);
+  const edges = body.split("\n").flatMap((text) => FENCE.exec(text)?.[1] ?? []);
   return edges.length % 2 === 0 ? body : `${body.trimEnd()}\n${edges.at(-1)}`;
 }
 

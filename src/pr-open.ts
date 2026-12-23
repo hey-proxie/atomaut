@@ -320,6 +320,7 @@ export function main(argv: string[] = process.argv.slice(2),
 /**
  * The invocation with every After-merge line of a ticket run's ticket named in its body (HEY-343), before any check, so each reads the body that is sent. A changed body is sent as `--body`, and the
  * worker's file is not rewritten; an unchanged one leaves the args as they were.
+ * The verify stamp alone is read against the body as given: it holds the hash of the body the worker verified, and the part added here is in no file the worker could verify.
  * @param invocation the invocation as given
  * @param ticket the ticket run's context, absent outside one
  */
