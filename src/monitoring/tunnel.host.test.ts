@@ -301,10 +301,10 @@ describe("the monitoring tunnel", () => {
     assert.match(await askedForSocket(refused, login), /remote port forwarding failed/);
     assert.ok(!existsSync(refused));
     const forwards = Object.values(made.ports).flatMap((port) => ["-R", `127.0.0.1:${port}:127.0.0.1:1`]);
+    cleanups.push(() => endSessions(made.shipper.dir));
     const held = spawnSync("ssh", login("-o", "ExitOnForwardFailure=yes", ...forwards, "tunnel", "hold"), { encoding: "utf8", timeout: 5 * SECOND_MS });
     assert.equal((held.error as NodeJS.ErrnoException | undefined)?.code, "ETIMEDOUT", `the session still holds when its time here is up: ${held.stderr}`);
     assert.equal(recordsOf(made.shipper.dir).length, 1, "the hold command ran, so both ports were forwarded");
-    endSessions(made.shipper.dir);
   });
 
   test("the printed sshd block stops the user's other keys from creating Unix sockets too, and leaves them their -L to one", { skip, timeout: 120 * SECOND_MS }, async () => {
