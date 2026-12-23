@@ -47,6 +47,16 @@ export function restartOnDialog(ctx: PoolContext, entry: Entry, prompt: PaneProm
   return freshAgentOnce(ctx, entry, { site: SITE, why: `its pane stopped on a dialog the board cannot classify ("${prompt.firstLine}")` });
 }
 
+/**
+ * What a quick look (HEY-281) does with the `prompt` on the pane of `entry`'s run: a dialog the board cannot classify is logged, and the answer is whether a pass of the pool `ctx` may still replace the agent. It counts no
+ * sighting and replaces no agent, so the two sightings {@link restartOnDialog} wants are two passes.
+ */
+export function heldForPass(ctx: PoolContext, entry: Entry, prompt: PanePrompt | null): boolean {
+  if (prompt?.kind !== "unrecognised") return false;
+  logDialog(ctx, entry, prompt);
+  return mayRestart(ctx, entry);
+}
+
 /** Records that the pane of `entry`'s run shows a dialog the board cannot classify on this pass of the pool `ctx`, and answers whether it showed one in the same workspace on the pass before. */
 function seenAgain(ctx: PoolContext, entry: Entry): boolean {
   const { last } = seenOf(ctx);

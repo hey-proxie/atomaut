@@ -76,7 +76,8 @@ HEY-274 step 1 stops identical saves, but a change still writes the whole file: 
 | Source | By event | Still polled |
 | --- | --- | --- |
 | GitHub, host with a receiver (a11ign) | A stored delivery marks its pull request or commit to be read now | As today at first |
-| GitHub with no receiver (HEY), herdr, host | Nothing | As today |
+| herdr | An event on the tickets session's socket has the runs looked at at once (step 7) | The 30 s pass, as before |
+| GitHub with no receiver (HEY), host | Nothing | As today |
 | Linear | Nothing yet | Tickets updated since the last read, every 2 min; a full read every 20 min |
 
 - **An event only causes a read,** so losing, repeating or reordering one does no harm.
@@ -110,6 +111,7 @@ Reads already have their own thread (ADR 0014). People waited on Linear. A secon
 | 4. A hold names the board, and does not hold for it | New ticket | Rest of 5 |
 | 5. Ticket mode reads GitHub's stored deliveries | New ticket | Stale readings in 6; 2 for GitHub once polling slows |
 | 6. Linear is read by "updated since" | New ticket | 2 for Linear |
+| 7. herdr's events have the runs looked at | HEY-281 | The wait of up to 30 s, and any start under way, before a stopped run is noticed |
 
 Each ships alone; only step 4 needs another's code (step 3). Step 2 uses its own file until step 1 ships. Steps 1 to 4 come first: they stop lost writes and held work.
 

@@ -74,8 +74,9 @@ export const update = (ctx: PoolContext, change: (queue: Queue) => Queue): void 
  * @param name the run's name
  */
 export const forgetRun = (ctx: PoolContext, name: string): void => {
-  const { answered, attachRetries, envLost, misses, reseating, startedHere, writeRetries } = ctx;
+  const { answered, attachRetries, envLost, looks, misses, reseating, startedHere, writeRetries } = ctx;
   misses.delete(name);
+  looks.declined.delete(name);
   answered.delete(name);
   startedHere.delete(name);
   attachRetries.delete(name);
@@ -124,16 +125,36 @@ export const runMembers = (ctx: PoolContext, entry: Entry): Entry[] => {
     : store.get().entries.filter((e) => e.batch === entry.batch && e.phase === entry.phase && e.workspace === entry.workspace);
 };
 
+/** The listings in a row a run was missing from, and when a quick look last found it missing, when one did. */
+export type Miss = Readonly<{ count: number; lookedAt?: number }>;
+
+/** How long after a quick look acted on a run what it saw is not taken as a second sighting (HEY-281): an event brings the look in the middle of a change. */
+export const AFTER_LOOK_MS = 10_000;
+
+/** Whether a quick look at `lookedAt` was less than {@link AFTER_LOOK_MS} before `now`. PURE. */
+export const justLooked = (lookedAt: number | undefined, now: number): boolean => lookedAt !== undefined && now - lookedAt < AFTER_LOOK_MS;
+
 /**
- * Count one more listing in a row that the run named `name` was missing from. True once that reaches {@link MISSES_TO_GONE}.
+ * A quick look (HEY-281) found the run named `name` missing from its listing. It counts the first miss alone, in the pool `ctx`, notes when it last saw the run missing, so no pass confirms that miss for {@link AFTER_LOOK_MS}, and
+ * answers false: a look ends no run.
+ */
+export function missedByLook(ctx: PoolContext, name: string): boolean {
+  ctx.misses.set(name, { count: ctx.misses.get(name)?.count ?? 1, lookedAt: ctx.now() });
+  return false;
+}
+
+/**
+ * Count one more listing in a row that the run named `name` of the pool `ctx` was missing from. True once that reaches {@link MISSES_TO_GONE}, so a pass ends the run, unless a quick look found it missing a moment before:
+ * then a later pass does.
  * @param ctx the pool's context
  * @param name the run's name
  */
 export function missedAgain(ctx: PoolContext, name: string): boolean {
   const { misses } = ctx;
-  const count = (misses.get(name) ?? 0) + 1;
-  misses.set(name, count);
-  return count >= MISSES_TO_GONE;
+  const held = misses.get(name);
+  const count = (held?.count ?? 0) + 1;
+  misses.set(name, { ...held, count });
+  return count >= MISSES_TO_GONE && !justLooked(held?.lookedAt, ctx.now());
 }
 
 /**
