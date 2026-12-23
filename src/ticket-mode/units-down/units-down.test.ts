@@ -186,6 +186,14 @@ test("HEY-330: the terminal's item names who holds its port, and the one command
   assert.equal(item?.act, "ask the person first, since this ends ovis-tickets.service: on agents: systemctl --user disable --now ovis-tickets.service && atomaut start terminal");
 });
 
+["atomaut-herdr.service", "atomaut-instance.service", "tmux.service"].forEach((shared) => {
+  test(`HEY-330: for a holder inside ${shared} only the process is ended, never the service`, async () => {
+    const [item] = await board(held(`${APP}/${shared}`).seams).sync();
+    assert.match(item?.reason ?? "", new RegExp(`held by ${shared} \\(pid 4242\\)$`));
+    assert.equal(item?.act, "ask the person first, since this ends pid 4242: on agents: kill 4242 && atomaut start terminal");
+  });
+});
+
 test("HEY-330: a holder that is this user's process outside any service is ended by its pid", async () => {
   const [item] = await board(held("/user.slice/user-501.slice/user@501.service/app.slice/run.scope").seams).sync();
   assert.match(item?.reason ?? "", /port 7318 is held by pid 4242, outside any service$/);
@@ -222,12 +230,20 @@ test("HEY-330: the line one board writes gives the same item on the board that r
   const [itsItem] = await board(there.seams).sync();
   const logs = await store();
   logs.state.lines = [row("agents", there.state.said[0] ?? ""), row("ai-server", `units down: [{"unit":"${SERVER_UNIT}","since":null}]`)];
-  logs.state.own = [`${TERMINAL}: Failed with result 'exit-code'.`, `Failed to start ${TERMINAL}.`, "it broke"];
+  logs.state.own = [`${TERMINAL}: Failed with result 'exit-code'.`, `Failed to start ${TERMINAL} - herdr web terminal.`, `Stopped ${TERMINAL}.`, "it broke"];
   const { sync } = board(machine("ai-server").seams, logs.reading);
   assert.deepEqual(await sync(), [itsItem], "its own line in the store is left out");
   assert.match(logs.state.queries[0] ?? "", /^unit:="atomaut-instance\.service" _msg:~"\^ticket:serve: units down: /);
   logs.state.lines = [row("agents", "units down: []")];
   assert.deepEqual(await sync(), []);
+});
+
+test("HEY-330: a unit's own line that starts as systemd's do is still the one quoted from the store", async () => {
+  const logs = await store();
+  logs.state.lines = [row("agents", `units down: [{"unit":"${SERVER_UNIT}","since":${SINCE}}]`)];
+  logs.state.own = ["Failed to bind 127.0.0.1:8787: address in use", "listening on 127.0.0.1:8787"];
+  const [item] = await board(machine("ai-server").seams, logs.reading).sync();
+  assert.match(item?.reason ?? "", /its last line: "Failed to bind 127\.0\.0\.1:8787: address in use"$/);
 });
 
 test("HEY-330: a host silent for 2 hours keeps its items and says when it last spoke", async () => {

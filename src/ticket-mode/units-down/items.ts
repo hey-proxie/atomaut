@@ -18,6 +18,8 @@ export type DownUnit = Readonly<{ unit: string; since: number | null; port?: num
 export type LastLine = Readonly<{ text: string }> | "secret" | "none" | "unread";
 
 const LINE_CHARS = 200;
+/** The services that run far more than whatever listens inside them (every pane, the board): only the holding process is ended, never the service. */
+const SHARED_SERVICE = /^((atomaut|agent-org)-(herdr|instance)|tmux)\.service$/;
 
 const matches = (line: string, { regex, ignoreCase }: SecretPattern): boolean => new RegExp(regex, ignoreCase ? "i" : "").test(line);
 
@@ -70,6 +72,7 @@ function actWords(host: string, down: DownUnit): string {
 function handOver(down: DownUnit): Readonly<{ ends: string; command: string }> | null {
   const { port, holder, pid } = down;
   if (port === undefined || pid === undefined) return null;
-  const [ends, stop] = holder === undefined ? [`pid ${pid}`, `kill ${pid}`] : [holder, `systemctl --user disable --now ${holder}`];
+  const isProcessAlone = holder === undefined || SHARED_SERVICE.test(holder);
+  const [ends, stop] = isProcessAlone ? [`pid ${pid}`, `kill ${pid}`] : [holder, `systemctl --user disable --now ${holder}`];
   return { ends, command: `${stop} && atomaut start terminal` };
 }
