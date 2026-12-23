@@ -56,13 +56,16 @@ type Judged = Readonly<{ names: Names; scripts: ReadonlySet<string>; variables: 
 /** A command as its program is given it: its words with the variables filled in. */
 type Given = Readonly<{ program: string; words: readonly string[]; seen: Seen }>;
 
+/** A text that names one of `files`, whatever it does with it. PURE. */
+export const namesPattern = (files: readonly string[]): RegExp => new RegExp(`\\b(?:${files.map(escapeRegExp).join("|")})\\b`);
+
 /** Whether `command` may write one of `files`; `sure` says the reader followed all it runs, and `place` is where the run is. PURE. */
 export function mayWriteBoardFile(command: string, { files, sure, place }: BoardFileQuestion): boolean {
   const names = namesOf(files);
   if (!names.named.test(command)) return false;
   const { seen, scripts } = commandsOf(command);
   const judged: Judged = { names, scripts, variables: new Map() };
-  const given = seen.map((each) => givenTo(each, judged));
+  const given = seen.map((each) => noteAndFill(each, judged));
   if (given.some((each) => writesByPath(each, judged))) return true;
   return (!sure || given.some((each) => isGivenCode(each, judged))) && reachesBoardFolders(command, names, place);
 }
@@ -76,7 +79,7 @@ function commandsOf(command: string): Readonly<{ seen: readonly Seen[]; scripts:
 }
 
 function namesOf(files: readonly string[]): Names {
-  const named = new RegExp(`\\b(?:${files.map(escapeRegExp).join("|")})\\b`);
+  const named = namesPattern(files);
   const isPath = (word: string): boolean => {
     const path = word.replace(/^[\w-]*=/, "").replace(/\/+$/, "");
     if (!PLAIN_PATH.test(withoutSubstitutions(path))) return false;
@@ -91,8 +94,8 @@ function withoutSubstitutions(text: string): string {
   return inner === text ? text : withoutSubstitutions(inner);
 }
 
-/** What the program of `seen` is given, after noting in `variables` those the command sets to one of the board's `names`. */
-function givenTo(seen: Seen, { names, variables }: Judged): Given {
+/** Note in `variables` those `seen` sets to one of the board's `names`, and give what its program is given, the variables filled in. */
+function noteAndFill(seen: Seen, { names, variables }: Judged): Given {
   const { words } = seen.command;
   const at = programAt(words);
   const filled = words.map((word) => fill(word, variables));

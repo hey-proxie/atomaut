@@ -93,7 +93,7 @@ import type { OtherTicketFolder } from "./board-view/other-ticket-folder.ts";
 import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
 import { checkGate } from "./check-gate.ts";
 import { ciWaitRefusal } from "./ci-wait.ts";
-import { mayWriteBoardFile, type RunPlace } from "./board-file-writes.ts";
+import { mayWriteBoardFile, namesPattern, type RunPlace } from "./board-file-writes.ts";
 import { COMMIT_SUBCOMMANDS, gitSubcommands, readyCallsOf, type ReadyCall } from "./git-commands.ts";
 import { mayRun, readCommand, type Held, type Reading } from "./unread-commands.ts";
 import { zshSyntaxRefusal } from "./zsh-syntax.ts";
@@ -152,7 +152,7 @@ const NO_ARGUMENT = "(?!\\s*(?:$|[\\n;&|]))";
  * tickets hold and the mark of the retry made for a folder claim (A11-212). The local review's mark and its record are the pool's and `ticket:review-local`'s (A11-440): a worker that wrote either could lift `pr:open`'s check. The filing ledger is the board's (A11-554): a worker that wrote it could lift its own findings' dedupe and spend the day's cap. So are the held filings and the person's marks on them (HEY-160): a worker that wrote either could release its own finding past the cap, or dismiss another's.
  */
 const BOARD_FILES: readonly string[] = [REVIEW_FILE, PUBLISH_FILE, WRITER_FILE, READY_FILE, OPENED_FILE, WAITING_FILE, ASKED_FILE, CREATED_FILE, STALE_OUTCOME_FILE, STOP_ACTIVE_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, TALK_FILE, STANDOFF_PLANNER_FILE, STANDOFF_ROUND_FILE, CAP_PLANNER_FILE, CYCLE_PLANNER_FILE, FILING_FILE, DECISIONS_ROUND_FILE, LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE, FILING_LEDGER_FILE, HELD_FILE, MARKS_FILE, AGENT_REQUESTS_FILE, IDLE_FILL_FILE, OPERATOR_LEDGER_FILE];
-const MARK_REFUSAL: Refusal = { pattern: new RegExp(`\\b(?:${BOARD_FILES.map(escapeRegExp).join("|")})\\b`),
+const MARK_REFUSAL: Refusal = { pattern: namesPattern(BOARD_FILES),
   why: `${BOARD_FILES.join(", ")} are the board's to write; a command may read or mention them, and an edit script that is refused can be done with the Edit tool` };
 
 /** {@link MARK_REFUSAL} of a Bash command run at `place`: a write is refused, and a mention is not (`board-file-writes.ts`). */
