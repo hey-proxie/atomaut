@@ -112,6 +112,7 @@ function holdScript(overrides: Partial<Record<"label" | "put" | "delete", Say>> 
   return (args) => {
     const call = args.join(" ");
     if (call.startsWith("label create")) return overrides.label ?? "";
+    if (call.startsWith("api graphql")) return JSON.stringify({ id: "PR_1", autoMergeRequest: null, mergeQueueEntry: null });
     if (call.includes("-X POST")) return overrides.put ?? "[]";
     if (call.includes("-X DELETE")) return overrides.delete ?? "";
     if (call.includes("/labels?per_page")) return JSON.stringify(labels.map((name) => ({ name })));
@@ -120,9 +121,9 @@ function holdScript(overrides: Partial<Record<"label" | "put" | "delete", Say>> 
 }
 
 test("A11-395: holdPullRequestAsync makes the label, puts it on and reads the labels back, as holdPullRequest does", async () => {
-  const held = await assertSameOver(holdScript(), (gh) => holdPullRequest(PULL, gh), (gh) => holdPullRequestAsync(PULL, gh), 3);
+  const held = await assertSameOver(holdScript(), (gh) => holdPullRequest(PULL, gh), (gh) => holdPullRequestAsync(PULL, gh), 5);
   assert.equal(held.value, true);
-  const missing = await assertSameOver(holdScript({}, ["other"]), (gh) => holdPullRequest(PULL, gh), (gh) => holdPullRequestAsync(PULL, gh), 3);
+  const missing = await assertSameOver(holdScript({}, ["other"]), (gh) => holdPullRequest(PULL, gh), (gh) => holdPullRequestAsync(PULL, gh), 5);
   assert.equal(missing.value, false, "labels that do not include the hold read as not held");
 });
 

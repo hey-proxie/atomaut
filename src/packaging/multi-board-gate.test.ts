@@ -466,6 +466,7 @@ test("the ready flip for a pull request of another repository is aimed at THAT r
   const asked: { number: number | string; repo?: string }[] = [];
   const recordFlip = ({ number, repo }: { number: number | string; repo?: string }) => { asked.push({ number, ...(repo === undefined ? {} : { repo }) }); };
   host.rows!.markPullReady = recordFlip;
+  host.rowsWorld.pulls.set(12, { number: 12, body: "", headRefName: "agent/draft-12", labels: [], isDraft: true, armed: false, merged: false, mergedAt: null, createdAt: "t", comments: [] });
   const order = (action: Record<string, unknown>) => ({ session: "product-manager", cause: "draft-convinced-not-ready", causeKey: "k", prompt: "p", action });
   const quiet = () => undefined;
   performActions([order({ kind: "ready", pr: 12 }), order({ kind: "ready", pr: 12, repo: "acme/other" })], () => { throw new Error("the fake code host acts on its own state: no gh is run"); }, quiet);

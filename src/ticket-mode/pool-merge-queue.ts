@@ -24,6 +24,7 @@ import { infrastructureCause, QUOTED_LINES, readCheck, registryCause } from "./p
 import type { PoolContext } from "./pool-context.ts";
 import { log, messageOf } from "./pool-state.ts";
 import { type FailedRead, queueStep, type QueueEvent, type QueuePull, type QueueRound, type QueueStep, type ReadJob } from "./pr-state-machine.ts";
+import { isHeldForRound } from "./merge-holds/sweep.ts";
 import { isRefusalNote, stackMergeRequestOf } from "./stack-merge.ts";
 import { conflictLine } from "./worker-files.ts";
 import { queueRegenerationWords } from "./generated-files/conflict-words.ts";
@@ -172,7 +173,7 @@ async function answerPull(ctx: PoolContext, entry: Entry, pull: Pull, known: Que
 /** Make what a step names, and return what the code host answered, as the machine's next event. */
 async function perform(ctx: PoolContext, entry: Entry, url: string, step: Exclude<QueueStep, { do: "answer" }>): Promise<QueueEvent> {
   switch (step.do) {
-    case "release": return { on: "released", record: step.record, why: await releaseRefusal(ctx, url) };
+    case "release": return { on: "released", record: step.record, why: await releaseUnlessHeldForRound(ctx, url) };
     case "read-runs": return { on: "runs", known: step.known, runs: await readRuns(ctx, url, step.known.retry.runs), now: ctx.now() };
     case "read-failure": return { on: "failure", seen: await readFailed(ctx, url, step) };
     case "read-jobs": {
@@ -187,6 +188,13 @@ async function perform(ctx: PoolContext, entry: Entry, url: string, step: Exclud
     case "ask-arm-bot": return { on: "armed", record: step.record, because: step.because, refused: await armBotRefusal(ctx, url), now: ctx.now() };
     case "hold": return { on: "held", record: step.record, count: step.count, then: step.then, why: await holdRefusal(ctx, url) };
   }
+}
+
+/** {@link releaseRefusal} of the pull request at `url` through `ctx`, but with nothing asked while a round holds it (HEY-305): the label stays until the sweep lifts it. A record that cannot be read refuses, so the next watch asks again. */
+async function releaseUnlessHeldForRound(ctx: PoolContext, url: string): Promise<string | null> {
+  const forRound = isHeldForRound(ctx.settings.stateDir, url);
+  if (forRound === null) return "the record of pull requests held for a round cannot be read";
+  return forRound ? null : releaseRefusal(ctx, url);
 }
 
 /** Write a passed rerun's tests to the flake log, with its run, the head and the pull request: a log that cannot be written is said and does not keep the pull request out of the queue. */

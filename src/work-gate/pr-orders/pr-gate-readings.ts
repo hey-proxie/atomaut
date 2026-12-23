@@ -1374,6 +1374,12 @@ function notConvincedBasis(pr: any, source: string) {
   return `the worktree its branch \`${pr.headRefName}\` is checked out in was stamped by you`;
 }
 
+/** HEY-305: {@link verdictOrder} of the same `args`, but for a convinced draft that a `hold:` label keeps a draft. */
+export function settledVerdictOrder(...args: Parameters<typeof verdictOrder>) {
+  const [pr, found, heads] = args;
+  return found.verdict === "convinced" && pr.isDraft && holdsOn(pr).length > 0 ? heldDraftOrder(pr, heads.key) : verdictOrder(...args);
+}
+
 /**
  * The follow-up a SETTLED verdict deserves, or `null` when it deserves none.
  *
@@ -1396,7 +1402,7 @@ function notConvincedBasis(pr: any, source: string) {
  * it is only a comment (#2365), which `unreviewedConvincedOrder` asks about. `not-convinced` applies to both,
  * because rework is owed whatever state the pull request is in.
  */
-export function settledVerdictOrder(pr: any, found: {
+function verdictOrder(pr: any, found: {
         verdict: string | null; by: string | null;
         byIsAuthor: boolean | null;
     }, heads: ReviewHeads, required: string[] | null = null, trust: ReviewTrust = INSIDE) {
@@ -1434,6 +1440,14 @@ export function settledVerdictOrder(pr: any, found: {
   // Any other settled verdict -- `unrecognised`, or one the opener did not attribute -- is left alone:
   // re-prompting a reviewer who has already answered costs more than waiting for a human to look.
   return null;
+}
+
+/** HEY-305: the convinced draft `pr` carries a `hold:` label, so it is a draft on purpose. `performActions` says who holds it and delivers nothing. `key` is the verdict's. */
+function heldDraftOrder(pr: any, key: string) {
+  const holders = holdsOn(pr);
+  const subject = `pr-${subjectRef(pr.repoKey, pr.number)}`;
+  return { session: "product-manager", cause: "draft-convinced-not-ready", subject, discriminator: key, prompt: "",
+    causeKey: `product-manager/draft-convinced-not-ready/${subject}/${key}/held`, action: { kind: "ready", pr: Number(pr.number), holders, ...(pr.repo === undefined ? {} : { repo: pr.repo }) } };
 }
 
 /**

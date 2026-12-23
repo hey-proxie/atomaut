@@ -195,7 +195,13 @@ export type ArmedNode = { merged?: boolean; autoMergeRequest?: unknown; mergeQue
 export type OpenPullNode = { number: number | string; isDraft?: boolean } & NonNullable<ArmedNode>;
 
 /** Whether a pull request was ejected from the merge queue for a failed queue run with its head unmoved since, and when. */
-export type QueueEjection = { ejected: boolean; removedAt: string | null };
+export type QueueEjection = { ejected: boolean; removedAt: string | null; holdEvents?: HoldEvents };
+
+/** One event of a pull request's timeline that a person's hold is read from (HEY-305), as the code host names it. */
+export type HoldEvent = Readonly<{ __typename: string; createdAt?: string; reason?: string; actor?: { login?: string } | null; state?: string; commit?: { oid?: string } | null }>;
+
+/** The head of a pull request and the events its person's hold is read from, oldest first. Absent from a code host that reads none. */
+export type HoldEvents = Readonly<{ head: string; events: readonly HoldEvent[] }>;
 
 /** What `arm-pr` reads of a pull request before it arms it. */
 export type ArmingPullRead = { labels: string[]; body: string | null; state: string | null; author: string | null };
@@ -420,7 +426,7 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
   /** The `gh` arguments that ask for a pull request's merge-queue history. */
   ejectionQueryArgs(pr: { number: string | number; repo: string }): string[];
   /** PURE. Was the pull request ejected from the queue for failed checks with its head unmoved since? `null` is "the answer carried no history", never "not ejected". */
-  queueEjectionOf(pr: { mergeQueueEntry?: unknown; timelineItems?: { nodes?: unknown } } | null): QueueEjection | null;
+  queueEjectionOf(pr: { mergeQueueEntry?: unknown; timelineItems?: { nodes?: unknown }; headRefOid?: unknown; holdEvents?: { nodes?: unknown } } | null): QueueEjection | null;
   /** The merge queue's history of one pull request: `null` when the answer carries none. Throws when the read is refused. */
   readQueueEjection(request: At<{ number: string | number; repo: string }>): QueueEjection | null;
 

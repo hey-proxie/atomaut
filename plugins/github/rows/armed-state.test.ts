@@ -8,7 +8,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { armedFromApi, armedNodeOf, armedQueryArgs, armedReason, ejectionQueryArgs, queueEjectionOf, readQueueEjection } from "./armed-state.ts";
+import { EJECTION_QUERY, armedFromApi, armedNodeOf, armedQueryArgs, armedReason, ejectionQueryArgs, queueEjectionOf, readQueueEjection } from "./armed-state.ts";
 
 const COMMIT = { __typename: "PullRequestCommit" };
 const added = (createdAt: string) => ({ __typename: "AddedToMergeQueueEvent", createdAt });
@@ -85,4 +85,12 @@ test("the ejection query asks the last ten queue and push events of the pull req
   const args = ejectionQueryArgs({ number: 3460, repo: "a11ign/a11ign" });
   assert.match(args.find((arg) => arg.startsWith("query="))!, /timelineItems\(last:10,itemTypes:\[ADDED_TO_MERGE_QUEUE_EVENT,REMOVED_FROM_MERGE_QUEUE_EVENT,HEAD_REF_FORCE_PUSHED_EVENT,PULL_REQUEST_COMMIT\]\)/);
   assert.deepEqual(args.filter((arg) => /^[orn]=/.test(arg)), ["o=a11ign", "r=a11ign", "n=3460"]);
+});
+
+test("HEY-305: the ejection query reads the events of a person's hold in a connection of their own, with the head", () => {
+  assert.match(EJECTION_QUERY, /headRefOid .*holdEvents:timelineItems\(last:100,itemTypes:\[CONVERT_TO_DRAFT_EVENT,/);
+  const events = [{ __typename: "ConvertToDraftEvent", actor: { login: "DanBeckDev" }, createdAt: "t" }];
+  const read = queueEjectionOf({ headRefOid: "abc", timelineItems: { nodes: [] }, holdEvents: { nodes: events } });
+  assert.deepEqual(read, { ejected: false, removedAt: null, holdEvents: { head: "abc", events } });
+  assert.deepEqual(queueEjectionOf({ timelineItems: { nodes: [] } }), { ejected: false, removedAt: null }, "an answer with none carries none");
 });

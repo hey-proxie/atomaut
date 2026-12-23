@@ -1071,7 +1071,7 @@ test("performActions does the work and wakes nobody", () => {
     action: { kind: "ready", pr: 7 } }];
   const { delivered, performed } = performActions(orders, noGh, (line: string) => lines.push(line));
   assert.equal(pull.isDraft, false, "the code host was asked to mark the pull request ready, and it is");
-  assert.deepEqual(world.calls, ["markPullReady #7"], "one call, and it is the one the session would have run");
+  assert.deepEqual(world.calls, ["readQueueEjection a11ign/a11ign#7", "markPullReady #7"], "it asks whether a person holds it (HEY-305), then makes the one call the session would have run");
   assert.equal(performed, 1);
   assert.deepEqual(delivered, [], "nothing left to deliver, so no session is woken for it");
   assert.match(lines.join(""), /DID ready pr-7/, "and the tick log says what the gate did on its own");

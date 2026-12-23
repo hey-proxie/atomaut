@@ -1,6 +1,6 @@
 // no-token: gh -- the pool over the fake code host, and real git in repositories this file builds in its own temporary directories; nothing reaches a network remote
 // module: every open pull request of a ticket is watched in any phase, brought up to date with its base, or handed to a conflict round (A11-286)
-import { test } from "node:test";
+import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
@@ -9,6 +9,7 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost, fakePullUrl, type FakePull } from "../plugins/fakes/code-host.ts";
 import { poolFixture } from "./pool-fixture.ts";
+import { wokenPassFinished } from "./pool-settled-fixture.ts";
 import { finishedWith, nextStepQueued } from "./kept-pulls-fixture.ts";
 import type { Git } from "./worktree.ts";
 import { find, replace, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
@@ -17,6 +18,8 @@ import { conflictNote } from "./board-view/pull-conflict.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import { logOf } from "./queue/run-log.ts";
 import { BEHIND_LINE, CONFLICT_LINE, KEY, LONE, loneWorld, NOW, queuedWithNoPull } from "./pool-base-merge-unheld-fixture.ts";
+
+afterEach(wokenPassFinished);
 
 const REPOSITORY = "a11ign/agent-org";
 const URL = fakePullUrl(REPOSITORY, 7);

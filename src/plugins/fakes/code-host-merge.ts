@@ -39,9 +39,17 @@ const armedReason = (node: ArmedNode): string | null => {
 
 const QUEUE_EVENTS = ["AddedToMergeQueueEvent", "RemovedFromMergeQueueEvent"];
 
-const queueEjectionOf = (pr: { mergeQueueEntry?: unknown; timelineItems?: { nodes?: unknown } } | null) => {
+type PullTimeline = { mergeQueueEntry?: unknown; timelineItems?: { nodes?: unknown }; headRefOid?: unknown; holdEvents?: { nodes?: unknown } };
+
+const queueEjectionOf = (pr: PullTimeline | null) => {
   const nodes: any = pr?.timelineItems?.nodes;
   if (!Array.isArray(nodes)) return null;
+  const events: any = pr?.holdEvents?.nodes;
+  const ejection = ejectionIn(pr, nodes);
+  return Array.isArray(events) && typeof pr?.headRefOid === "string" ? { ...ejection, holdEvents: { head: pr.headRefOid, events } } : ejection;
+};
+
+const ejectionIn = (pr: PullTimeline | null, nodes: any[]) => {
   const notEjected = { ejected: false, removedAt: null };
   if (isSet(pr?.mergeQueueEntry)) return notEjected;
   const lastQueueAt = nodes.map((n) => QUEUE_EVENTS.includes(n?.__typename)).lastIndexOf(true);
@@ -102,8 +110,9 @@ function armingOperations(world: FakeRowsWorld): Armed {
       const pull = pullOf(world, number);
       if (pull.ejectionUnread === true) return null;
       const ejectedAt = pull.ejectedAt ?? null;
-      if (entryOf(world, pull.number) !== undefined || ejectedAt === null) return { ejected: false, removedAt: null };
-      return { ejected: true, removedAt: ejectedAt };
+      const ejected = entryOf(world, pull.number) === undefined && ejectedAt !== null;
+      const holdEvents = pull.holdEvents === undefined ? {} : { holdEvents: { head: pull.headRefOid ?? `head-${pull.number}`, events: pull.holdEvents } };
+      return { ejected, removedAt: ejected ? ejectedAt : null, ...holdEvents };
     },
     openBlockersOf,
     openBlockersOfRow: ({ repo, number }) => {

@@ -33,7 +33,7 @@ import { IDLE_STATUSES } from "./idle-claimant.ts";
 import { listingIsComplete } from "./herdr-agents.ts";
 import { subjectMention, subjectRef } from "./review-attribution.ts";
 import { MANAGER_SEATS, decidedBy } from "./decided-by.ts";
-import { HOLD_PREFIX, holdersOf } from "./hold-label.ts";
+import { BOARD_HOLDER, HOLD_PREFIX, holdersOf } from "./hold-label.ts";
 
 export type Wait = import("./wait-condition.ts").Wait;
 export type WaitFacts = import("./wait-condition.ts").WaitFacts;
@@ -223,7 +223,7 @@ export function holderOrdersOf({ prs, agents, declarations, memory, now }: { prs
   const next: Record<string, HolderMemory> = {};
   for (const open of prs) {
     const labels = (open.labels ?? []).map((label) => String((label as { name?: unknown } | null)?.name ?? label));
-    const holders = holdersOf(labels).map((label) => label.slice(HOLD_PREFIX.length));
+    const holders = holdersOf(labels).map((label) => label.slice(HOLD_PREFIX.length)).filter((holder) => holder !== BOARD_HOLDER);
     if (holders.length === 0) continue;
     const marker = holdReasonOf(open);
     const pr: HeldPr = { number: Number(open.number), repoKey: open.repoKey, since: marker.since, approved: open.reviewDecision === "APPROVED" };

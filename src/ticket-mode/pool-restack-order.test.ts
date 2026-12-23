@@ -3,12 +3,15 @@
 //
 // The server runs the conflict watch and the restack on separate timers. When the member below merges, GitHub reads the member above as conflicting at once, and a watch that read it before the restack
 // would start a plain conflict round that names neither. The pool's `watchFeedback` runs the restack first.
-import { test } from "node:test";
+import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost, fakePullUrl } from "../plugins/fakes/code-host.ts";
 import type { CodeHost } from "../plugins/contracts/code-host.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { poolFixture } from "./pool-fixture.ts";
+import { wokenPassFinished } from "./pool-settled-fixture.ts";
+
+afterEach(wokenPassFinished);
 
 const REPOSITORY = "a11ign/agent-org";
 const BOTTOM = fakePullUrl(REPOSITORY, 1);

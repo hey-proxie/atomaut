@@ -563,7 +563,7 @@ function world(over: { runs?: (QueueFailure | null)[]; logs?: Record<string, str
   (over.runs ?? [failure(), failure(), failure()]).forEach((run, n) => { if (run !== null) host.queues.failures.set(queueFailureKey(URL, GROUPS[n]), run); });
   for (const [url, text] of Object.entries(over.logs ?? { [MIDDLEWARE]: DRIFT, [GATE]: stamped(["a job reported 'failure', not success"]) })) host.checksAndClaims.logs.set(url, text);
   const codeHost = over.readsRuns === true ? host : { ...host, readCiRun: undefined };
-  return { host, clock, recorded, ctx: { codeHost, now: () => clock.at, flakes } as unknown as PoolContext };
+  return { host, clock, recorded, ctx: { codeHost, now: () => clock.at, flakes, settings: { stateDir: "/nonexistent-state" } } as unknown as PoolContext };
 }
 const MINUTE = 60_000;
 /** A flaky-test world, and the answer to the first removal in it: the record that says the failed jobs were rerun. */
