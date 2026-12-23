@@ -1,22 +1,30 @@
-// #5405: the Project-membership read a machine-filed row's retry needs. Kept out of `row-file.ts` on purpose: `row-file` imports `work-gate.ts`,
-// which reaches `ci-failure-class.ts` again, so `ci-failure-class` importing `row-file` closes a cycle that crashes `claim-stall-tick.ts` at load.
-// It spawns nothing: the caller hands in the `gh` reader, as the adapter does (#484).
+/**
+ * Kept out of `row-file.ts` on purpose: `row-file` imports `work-gate.ts`, which reaches `ci-failure-class.ts` again, so `ci-failure-class` importing `row-file` closes a cycle that crashes `claim-stall-tick.ts` at load.
+ * It spawns nothing: the caller hands in the `gh` reader, as the adapter does.
+ */
 import type { ReadGh, RowsTracker as Tracker } from "../../../src/plugins/contracts/code-host-rows.ts";
 
-/** #3330: project items asked for per request; `fetchIssueBoardStatus` pages past it rather than trusting it. */
+/** Project items asked for per request; `fetchIssueBoardStatus` pages past it rather than trusting it. */
 export const PROJECT_ITEMS_PAGE = 100;
 
 /**
- * #5405: is issue `issueNumber` on the tracker's Project AT ALL, whatever its Status? `fetchIssueBoardStatus` cannot answer that: its `null` is
+ * Is issue `issueNumber` on the tracker's Project AT ALL, whatever its Status? `fetchIssueBoardStatus` cannot answer that: its `null` is
  * "not on the board" AND "on it with no Status", and a retry that cannot tell them apart adds an item that is already there. Throws when unreadable.
- * @param issueNumber @param {{ read: ReadGh, tracker?: Tracker }} deps
- * @returns
+ * @param issueNumber the issue's number
+ * @param deps the gh reader and the tracker whose Project is asked
+ * @param deps.read the gh reader
+ * @param deps.tracker the tracker whose Project is asked
  */
 export function isIssueOnBoard(issueNumber: number, { read, tracker }: { read: ReadGh; tracker: Tracker; }): boolean {
   return boardItemOf(issueNumber, read, tracker) !== undefined;
 }
 
-/** The issue's item on the tracker's Project, read page by page until it is found or the pages run out; `undefined` when it is not on the board. */
+/**
+ * The issue's item on the tracker's Project, read page by page until it is found or the pages run out; `undefined` when it is not on the board.
+ * @param issueNumber the issue's number
+ * @param read the gh reader
+ * @param tracker the tracker whose Project is asked
+ */
 export function boardItemOf(issueNumber: number, read: ReadGh, tracker: Tracker): any | undefined {
   let cursor: string | null = null;
   do {
@@ -36,8 +44,10 @@ function searchPage(issueNumber: number, cursor: string | null, { read, tracker 
 
 /**
  * One page of the issue's `projectItems`. Throws, never guesses, on a failed call or an unexpected shape.
- * @param issueNumber @param {string | null} cursor @param {ReadGh} read @param {string} repo the tracker the issue lives in
- * @returns
+ * @param issueNumber the issue's number
+ * @param cursor the cursor the page starts after, or null for the first page
+ * @param read the gh reader
+ * @param repo the tracker the issue lives in
  */
 function projectItemsPage(issueNumber: number, cursor: string | null, read: ReadGh, repo: string): { nodes: any[]; hasNextPage: boolean; endCursor: string | null; } {
   const [owner, name] = repo.split("/");
@@ -87,7 +97,10 @@ function parsedMembership(issueNumber: number, raw: string): unknown {
   }
 }
 
-/** @param tracker @param {{ number?: unknown, owner?: { login?: unknown } } | undefined} project @returns {boolean} */
+/**
+ * @param tracker the tracker whose Project the item must be on
+ * @param project the item's Project as GitHub names it, or undefined
+ */
 function isBoardOf(tracker: Tracker, project: { number?: unknown; owner?: { login?: unknown; }; } | undefined): boolean {
   if (project?.number !== tracker.board.number) return false;
   const login = project.owner?.login;

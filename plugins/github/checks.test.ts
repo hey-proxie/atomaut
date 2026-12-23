@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `gh` and `git` are a fake `exec`: no GitHub CLI runs, and no extension or remote is asked of the machine
-//
-// THE PLUGIN'S DOCTOR ROWS (A11-160), moved from `install/doctor.test.ts` with their expectations unchanged: the stacking extension for the workers' account (`gh stack`), and whether
-// GitHub makes stacked pull requests available to each repository a clone names (`stacked pull requests`).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
@@ -18,7 +16,14 @@ const NOT_ENABLED = (): ExecResult => ({ status: 1, stdout: "", stderr: "gh: Not
 type Stacks = (repo: string) => ExecResult;
 const ENABLED: Stacks = () => ({ status: 0, stdout: "[]", stderr: "" });
 
-/** A machine whose `gh` lists `listing` as its extensions and answers each repository's stacks with `stacks`, and whose clones' origin is `origin`. */
+/**
+ * A machine whose `gh` lists `listing` as its extensions and answers each repository's stacks with `stacks`, and whose clones' origin is `origin`.
+ * @param options the machine's answers, every field defaulted
+ * @param options.listing the text `gh extension list` prints
+ * @param options.stacks answers the stacks of a repository
+ * @param options.origin the origin of each clone, or null for none
+ * @param options.env the environment the machine runs in
+ */
 function machine({ listing = LISTING, stacks = ENABLED as Stacks, origin = null as string | null, env = {} as Record<string, string> } = {}) {
   const asked: { file: string; args: readonly string[]; options: ExecOptions | undefined }[] = [];
   const exec = (file: string, args: readonly string[], options?: ExecOptions): ExecResult => {

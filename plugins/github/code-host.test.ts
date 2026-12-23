@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `exec` answers from a recorded table: no GitHub CLI runs
-//
-// THE CODE HOST AS CORE USES IT (A11-160): what the plugin does that the contract suite does not ask of every code host.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
@@ -10,24 +9,40 @@ import { REVIEW_PULL_FIELDS, settledGreenOf, unrequiredRedOf } from "../../src/t
 import { createCodeHost } from "./code-host.ts";
 import { VIEW_FIELDS } from "./reviews.ts";
 
-/** Plugin deps whose scripted `exec` also answers `execAsync`, which the reads the board's sweeps make run through (A11-356). */
+/**
+ * Plugin deps whose scripted `exec` also answers `execAsync`, which the reads the board's sweeps make run through (A11-356).
+ * @param over the deps to override, with the scripted `exec`
+ */
 const fake = (over: Partial<PluginDeps> = {}) => fakePluginDeps({ ...over, ...(over.exec === undefined ? {} : { execAsync: async (file: string, args: readonly string[], options?: Parameters<PluginDeps["exec"]>[2]) => over.exec!(file, args, options) }) });
 
 const URL = "https://github.com/netboxlabs/nbl-ui-netbox/pull/806";
 const HEAD = "b".repeat(40);
 const at = (minute: number) => `2026-10-16T12:${String(minute).padStart(2, "0")}:00Z`;
 
-/** The pull request at `HEAD` as the snapshot's query answers it, with these reviews and comments, and the repository's list of open pull requests that holds it. */
+/**
+ * The pull request at `HEAD` as the snapshot's query answers it, with these reviews and comments, and the repository's list of open pull requests that holds it.
+ * @param over the fields that replace the defaults of the pull request
+ */
 const pullNode = (over: Record<string, unknown> = {}) => ({
   number: 806, state: "OPEN", url: URL, title: "t", body: "", isDraft: false, isCrossRepository: false, headRefName: "admin/x", headRefOid: HEAD, baseRefName: "main", author: { login: "someone", __typename: "User" },
   mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", files: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } }, reviews: { nodes: [] }, comments: { nodes: [] }, reviewThreads: { nodes: [] },
   commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: [] } } } }] }, baseRef: null, ...over,
 });
 
-/** The answer of the snapshot's query (`pull-snapshot.ts`) for a repository whose open pull requests are `nodes`. */
+/**
+ * The answer of the snapshot's query (`pull-snapshot.ts`) for a repository whose open pull requests are `nodes`.
+ * @param nodes the open pull requests the repository lists
+ * @param repository the repository's own flags: whether it is private, and its bot
+ * @param repository.isPrivate whether the repository is private
+ * @param repository.bot the repository's bot, or null
+ */
 const listAnswer = (nodes: unknown[], repository: { isPrivate?: boolean; bot?: unknown } = {}) => JSON.stringify({ data: { repository: { isPrivate: false, bot: null, ...repository, pullRequests: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } });
 
-/** The answer of GitHub's snapshot query for a pull request at `HEAD` with these reviews and comments. */
+/**
+ * The answer of GitHub's snapshot query for a pull request at `HEAD` with these reviews and comments.
+ * @param reviews the reviews the pull request carries
+ * @param comments the comments the pull request carries
+ */
 const feedbackAnswer = (reviews: unknown[], comments: unknown[] = []) => listAnswer([pullNode({ reviews: { nodes: reviews }, comments: { nodes: comments } })]);
 
 const review = (state: string, minute: number, login: string) => ({ state, submittedAt: at(minute), author: { login }, commit: { oid: HEAD } });
@@ -169,7 +184,10 @@ test("armMerge throws a refusal nothing explains, and an address that is no chan
 
 const PR_URL = "https://github.com/a11ign/agent-org/pull/7";
 
-/** The answer of the snapshot's query for `a11ign/agent-org`, which holds pull request 7. */
+/**
+ * The answer of the snapshot's query for `a11ign/agent-org`, which holds pull request 7.
+ * @param state the state the pull request is in
+ */
 const agentOrgPull = (state = "OPEN") => pullNode({ number: 7, state, url: PR_URL });
 
 test("readPullState reads a pull request's state as GitHub names it, and null for one it cannot read", async () => {
@@ -198,14 +216,21 @@ test("A11-119: a repository's open pull request urls are listed, and an unanswer
   assert.equal(await listed(ok(cut)), null, "a list that goes on past the pages read is cut short, so it is no reading");
 });
 
-// A11-175: a head is settled when the checks the base REQUIRES have settled green. The snapshot names which are required from the base's rulesets and protection (`baseRef`), and core's judge decides.
 const lab = (name: string, conclusion: string) => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion, completedAt: at(1) });
 const LAB_ROLLUP = [lab("gate", "SUCCESS"), lab("refusalOwners", "SUCCESS"), lab("checks (own)", "SUCCESS"), lab("checks (cross-repo)", "FAILURE")];
 
-/** The base branch's rules as the snapshot's query answers them: a ruleset requiring `required`, or no rules at all when `required` is empty. */
+/**
+ * The base branch's rules as the snapshot's query answers them: a ruleset requiring `required`, or no rules at all when `required` is empty.
+ * A head is settled when the checks named here have settled green, and core's judge decides it.
+ * @param required the status checks the base branch requires
+ */
 const baseRefRequiring = (required: string[]) => ({ rules: { nodes: required.length === 0 ? [] : [{ type: "REQUIRED_STATUS_CHECKS", parameters: { requiredStatusChecks: required.map((context) => ({ context })) } }] }, branchProtectionRule: null });
 
-/** The answer of the query for the merge bot's file on a pull request's head (`merge-flow.ts`, A11-344): held or not. */
+/**
+ * The answer of the query for the merge bot's file on a pull request's head (`merge-flow.ts`, A11-344): held or not.
+ * @param answer what the query found
+ * @param answer.headBot whether the pull request's head holds the merge bot
+ */
 const headBotAnswer = ({ headBot }: { headBot: boolean }) => JSON.stringify({ data: { r0: { headBot: headBot ? { __typename: "Blob" } : null } } });
 
 /** What the repository holds of the merge flow: whether it is `private`, whether its default branch holds the merge bot (`mergeBot`), and whether the pull request's head does (`headBot`). */
@@ -215,6 +240,11 @@ const PLAIN_FLOW: RepositoryMergeFlow = { private: false, mergeBot: false };
 /**
  * A code host over a scripted `gh`: the snapshot's query answers a repository whose one open pull request has this `rollup` and a base that requires `required`, in a repository that is `private` and holds the merge bot (`mergeBot`) or not, and
  * the query for the head's file answers whether the pull request's head holds the merge bot (`headBot`, default no).
+ * @param rollup the checks on the pull request's head
+ * @param required the status checks the base branch requires
+ * @param flow what the repository holds of the merge flow
+ * @param paging how the list of open pull requests is paged
+ * @param paging.hasNextPage whether the list runs past the page read
  */
 function hostWithChecks(rollup: unknown[], required: string[], flow: RepositoryMergeFlow = PLAIN_FLOW, { hasNextPage = false }: { hasNextPage?: boolean } = {}) {
   const asked: string[][] = [];

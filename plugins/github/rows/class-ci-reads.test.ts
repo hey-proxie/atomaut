@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every operation is handed a stub `run` that records the argument list (or pages); nothing here spawns `gh` or reaches the network
-/**
- * A11-160 (step 9): WHAT A RED CHECK'S CLASS AND THE SHARED-FAILURE INCIDENT ROW SAY TO `gh`, which core's tests of `ci-failure-class.ts` used to assert over a stubbed `gh` and which are the plugin's now (core's tests run
- * on the fake code host's red checks, jobs, rows and pull requests). The argument lists are copied from the module they were moved from, so a changed command fails here; the answers are GitHub's own shapes.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.ts";
@@ -19,8 +16,13 @@ const ESCAPE_REFUSAL = "the response contains terminal escape sequences; pass --
 const DETAILS = (job: string) => `https://github.com/o/r/actions/runs/555/job/${job}`;
 
 /**
- * A `gh` over a repository with one pull request, #77, at `SHA`: its checks (`checks`: name and job), the run all of them belong to, and the job logs. It refuses a job log as the real `gh` 2.100.0 does: exit 1 on a body
- * holding an escape byte unless `--allow-escape-sequences` is among the arguments (#767), by content, so a log with no escape bytes is read with or without the flag.
+ * A `gh` over a repository with one pull request, #77, at `SHA`: its checks (`checks`: name and job), the run all of them belong to, and the job logs. It refuses a job log as the real `gh 2.100.0` does: exit 1 on a body
+ * holding an escape byte unless `--allow-escape-sequences` is among the arguments, by content, so a log with no escape bytes is read with or without the flag.
+ * @param input the repository's log, checks, head and attempt, each with a default
+ * @param input.log the text every job log answers with
+ * @param input.checks the checks on the head: each one's name, conclusion and job
+ * @param input.head the head commit's SHA
+ * @param input.attempt the run's attempt number
  */
 function redRepository({ log = "AssertionError: expected 3, got 4\n", checks = [{ name: "suite", conclusion: "failure", job: "666" }], head = SHA, attempt = 1 }:
   { log?: string; checks?: { name: string; conclusion: string; job: string; details?: string }[]; head?: string; attempt?: number } = {}) {
@@ -47,7 +49,6 @@ test("the red check of a head: the pull request, its head's check runs, the run 
     ["api", "repos/o/r/pulls/77"], ["api", `repos/o/r/commits/${SHA}/check-runs?per_page=100`], ["api", "repos/o/r/actions/runs/555"],
     ["api", "repos/o/r/actions/jobs/666/logs", "--allow-escape-sequences"],
   ]);
-  // the stub is the real refusal: the same coloured log without the flag throws, so the read above passing is the flag's doing
   assert.throws(() => redRepository({ log: `${ESC}[31mx${ESC}[0m` }).run(["api", "repos/o/r/actions/jobs/666/logs"]), /--allow-escape-sequences/);
 });
 

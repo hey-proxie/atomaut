@@ -1,13 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- agent-org#1193: `readOpenPullHeads` is handed a stub `run`; nothing here spawns `gh` or needs a token.
-/**
- * agent-org#1193 (agent-org#1167's open-PR hold): THE OPEN-PULL-REQUEST READ, which lives in the GitHub plugin's rows (A11-160).
- *
- * Four claims, each with a case that can fail:
- *   1. a listing that reads is a `read: true` list of the fields the hold reads (number, url, head branch, label names), and the call asks for them;
- *   2. a refused runner is a named failure, never an empty list;
- *   3. an answer that is not a list is a named failure, never an empty list;
- *   4. a list that fills `limit` is a named failure, because a full page may be cut short.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readOpenPullHeads } from "./open-pull-heads.ts";

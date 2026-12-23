@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
 /**
  * A11-160 (step 9, part B): WHAT ONE PULL REQUEST'S NAMED FIELDS ASK OF GITHUB. The verdict delivery's read of a pull request (`pullReadOf`, agent-org#1649) DECIDES on the state, the head and the comments of the pull request

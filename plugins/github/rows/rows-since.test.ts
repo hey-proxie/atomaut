@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the pages are text handed in; nothing here spawns `gh`
 /**
  * A11-160 (step 8, review of #1834): A PAGE THAT SAYS ANOTHER FOLLOWS AND NAMES NO CURSOR IS A MALFORMED ANSWER, NOT A WHOLE READ. `foldPage` reads a null cursor as "the read is whole", so a page with
@@ -32,8 +33,6 @@ test("the async reader rejects such a page and does not answer the rows so far: 
   assert.deepEqual(rows.map((row) => row.number), [3, 2]);
 });
 
-// --- the sync and the async reader walk the same pages (review of #1834: one page loop, not two)
-
 const POOL = { fromResponse: () => null, rawResponse: () => null, fromRateLimitField: () => null };
 const THREE_PAGES = [page({ hasNextPage: true, endCursor: "c1" }, [5, 4]), page({ hasNextPage: true, endCursor: "c2" }, [3, 2]), page({ hasNextPage: false }, [1])];
 
@@ -57,8 +56,6 @@ test("both refuse a window longer than its pages with the same error", async () 
   reads = 0;
   await assert.rejects(() => readRowsSinceAsync({ ask, run: async () => endless(++reads) }, { WindowCutShort: CutShort }), (error: unknown) => error instanceof CutShort && /may be cut short/.test((error as Error).message));
 });
-
-// --- the pull-request window of the board's conflict metrics (A11-160, step 9: moved here from `src/packaging/conflict-metrics.test.ts`, which now runs on the fake code host) ---
 
 test("a window of exactly its five pages is read whole, 100 rows a page and by a connection, never a search; one row more is cut short", () => {
   const ask: SinceRead = { kind: "pullRequests", states: ["OPEN", "CLOSED", "MERGED"], orderBy: "CREATED_AT", repo: "o/r", select: "number title createdAt", since: "2026-09-08T00:00:00.000Z", maxPages: 5 };

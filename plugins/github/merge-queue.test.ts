@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the reads and writes are handed a stub `gh` that answers what GitHub answered for a11ign/announcement-emulator#18 (A11-232) on 2026-10-25; nothing here spawns `gh` or needs a token.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -14,13 +15,22 @@ const HEAD = "c3f2b457e09fb02e0e46763028d538694c498674";
 const GROUPS = ["3a79176dacf2b6c34571d8c490daf1cb946dee88", "a2aa4d8cc7e64b33c6946186251f6c881f8bced8", "79fda13836b308534d7d3672e7cc859d75bad1f3"];
 const LAST_RUN = 40192667644;
 
-/** The timeline GitHub gave for the pull request at head `c3f2b457`: three commits, then three removals for failed checks by the merge queue (recorded 2026-10-25). */
-const removal = (createdAt: string, oid: string, over: Record<string, unknown> = {}) =>
+/**
+ * A timeline event of a removal from the merge queue.
+ * @param createdAt when the removal happened
+ * @param oid the merge group commit the pull request was removed from
+ * @param over the fields that replace the defaults
+ */
+const removal =(createdAt: string, oid: string, over: Record<string, unknown> = {}) =>
   ({ __typename: "RemovedFromMergeQueueEvent", createdAt, reason: "failed_checks", actor: { login: "github-merge-queue" }, beforeCommit: { oid }, ...over });
 const RECORDED = [{ __typename: "PullRequestCommit" }, { __typename: "PullRequestCommit" }, { __typename: "PullRequestCommit" },
   removal("2026-10-25T11:59:08Z", GROUPS[0]), removal("2026-10-25T12:19:35Z", GROUPS[1]), removal("2026-10-25T12:21:15Z", GROUPS[2])];
 
-/** The feedback read of the pull request, over a timeline and a queue entry. */
+/**
+ * The feedback read of the pull request, over a timeline and a queue entry.
+ * @param nodes the timeline's items, or undefined when the host gave no timeline
+ * @param entry the pull request's merge queue entry, or null when it is not queued
+ */
 async function read(nodes: unknown, entry: unknown = null) {
   const pr = { state: "OPEN", headRefOid: HEAD, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", baseRefName: "main", mergeQueueEntry: entry,
     ...(nodes === undefined ? {} : { timelineItems: { nodes } }), files: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } }, reviews: { nodes: [] }, comments: { nodes: [] },
@@ -61,7 +71,6 @@ test("A11-264: a removal keeps the host's own reason, a person's name as its act
   assert.deepEqual(feedback?.queue?.removals.map(({ reason, actor, groupCommit }) => [reason, actor, groupCommit]), [["manual", "a-person", null], ["merge_conflict", null, GROUPS[0]]]);
 });
 
-// The `merge_group` run of the last removal and its jobs, as GitHub answered them (recorded 2026-10-25): `middleware` failed at the step that checks the Dependabot config, and the roll-up `gate` failed behind it.
 const RUNS = { workflow_runs: [{ id: LAST_RUN, html_url: `https://github.com/${REPO}/actions/runs/${LAST_RUN}`, conclusion: "failure", event: "merge_group", head_sha: GROUPS[2], name: "ci" }] };
 const JOBS = { jobs: [
   { id: 121166812239, name: "middleware", conclusion: "failure", steps: [{ name: "Set up job", number: 1, conclusion: "success" }, { name: "Run pnpm install --frozen-lockfile", number: 5, conclusion: "success" },
@@ -70,7 +79,11 @@ const JOBS = { jobs: [
   { id: 121166918201, name: "gate", conclusion: "failure", steps: [{ name: "Set up job", number: 1, conclusion: "success" }, { name: "Every job ran, and ran clean", number: 2, conclusion: "failure" }] },
 ] };
 
-/** A `gh` that answers the run and its jobs, and records each call. */
+/**
+ * A `gh` that answers the run and its jobs, and records each call.
+ * @param runs what the run read answers with
+ * @param jobs what the jobs read answers with
+ */
 function ghAnswering(runs: unknown = RUNS, jobs: unknown = JOBS) {
   const calls: string[][] = [];
   return { calls, gh: (args: string[]) => { calls.push(args); return JSON.stringify(args[1].includes("/jobs") ? jobs : runs); } };
@@ -103,7 +116,14 @@ test("A11-264: a run that did not fail has no failing job, and a job that timed 
   assert.deepEqual(readQueueFailure(URL, GROUPS[2], ghAnswering(RUNS, timedOut).gh)?.jobs.map(({ name, step }) => [name, step]), [["suite", null]], "a cancelled job is not a failure, and a job with no failing step has none named");
 });
 
-/** A `gh` for the hold: the labels it keeps are what the read-back lists, and each call is recorded. */
+/**
+ * A `gh` for the hold: the labels it keeps are what the read-back lists, and each call is recorded.
+ * @param over the starting state and what GitHub does
+ * @param over.refuse the error a call gets, or null when it succeeds
+ * @param over.armed whether the pull request starts in auto-merge
+ * @param over.queued whether the pull request starts in the merge queue
+ * @param over.stays whether a disable or a dequeue leaves the pull request where it was
+ */
 function labelling(over: { refuse?: (args: string[]) => string | null; armed?: boolean; queued?: boolean; stays?: boolean } = {}) {
   const labels: string[] = [];
   const state = { id: "PR_18", autoMergeRequest: over.armed === true ? { enabledAt: "t" } : null, mergeQueueEntry: over.queued === true ? { state: "QUEUED" } : null };

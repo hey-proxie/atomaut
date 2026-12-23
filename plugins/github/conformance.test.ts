@@ -1,8 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- GitHub is a recorded `exec` that answers the gh calls from one pull request held in memory; nothing reaches GitHub
-//
-// THE CODE HOST CONTRACT'S SUITE, RUN ON THE GITHUB PLUGIN (A11-160, Decision 11 of A11-157): `runCodeHostConformance` is the only definition of "a code host", so GitHub passes the same
-// checks the fake does. The emulator below answers each `gh` call the plugin makes from pull request 7 of `owner/repo`, and refuses every other one, as GitHub does a pull request the
-// account cannot see.
+/** `row-mode.ts` is imported for what it does: it registers what core owns of row mode, which the contract checks ask for. */
 import { PULL_MERGE_FIELDS } from "./pull-merge.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -13,7 +11,7 @@ import type { WrapperInputs } from "../../src/plugins/contracts/code-host.ts";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import type { PluginDeps } from "../../src/plugins/manifest.ts";
 import { corePolicy } from "../../src/plugins/policy.ts";
-import "../../src/plugins/row-mode.ts"; // registers what core owns of row mode that reads the project, which the conformance of the rows asks for
+import "../../src/plugins/row-mode.ts";
 import { create } from "./index.ts";
 
 export const REPOSITORY = "owner/repo";
@@ -54,7 +52,12 @@ type ClaimStatus = { id: number; context: string; created_at: string; descriptio
 
 type Answer = { status: number; stdout: string; stderr: string };
 
-/** An open pull request as the snapshot's query answers it: GraphQL's shape, with the fields the plugin reads. */
+/**
+ * An open pull request as the snapshot's query answers it: GraphQL's shape, with the fields the plugin reads.
+ *
+ * @param number the pull request's number
+ * @param over the fields that differ from the defaults of an open pull request
+ */
 const openPull = (number: number, over: Record<string, unknown> = {}) => ({
   number, state: "OPEN", url: `https://github.com/${REPOSITORY}/pull/${number}`, title: "feat: x", body: "", isDraft: false, isCrossRepository: false, headRefName: "admin/x", headRefOid: HEAD, baseRefName: "main",
   author: { login: "worker-bot", __typename: "User" }, reviewDecision: null, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", mergeQueueEntry: null, autoMergeRequest: null,
@@ -81,7 +84,12 @@ export const WRAPPER_INPUTS: WrapperInputs = {
   identity: { scheduler: { mode: "user-accounts" }, workers: { mode: "github-apps", appId: "1", keyPath: "/opt/workers.pem" }, managers: { mode: "user-accounts" }, reviewer: { mode: "user-accounts" } },
 };
 
-/** Plugin deps whose `gh` is the emulator, run either way. */
+/**
+ * Plugin deps whose `gh` is the emulator, run either way.
+ *
+ * @param exec the emulator that answers each `gh` call
+ * @param over the plugin deps that replace the defaults
+ */
 const emulating = (exec: ReturnType<typeof github>, over: Partial<PluginDeps> = {}) => fakePluginDeps({ ...over, exec, execAsync: (file, args) => Promise.resolve(exec(file, args)) });
 
 /**
@@ -95,11 +103,14 @@ const pullMergeAnswer = (number: string) => {
   return { status: 0, stdout: JSON.stringify({ state, ...ended[state] }), stderr: "" };
 };
 
-/** The gh calls the plugin makes, answered from pull request 7: its feedback, its fields, its state and the list it is in. */
+/**
+ * The gh calls the plugin makes, answered from pull request 7: its feedback, its fields, its state and the list it is in.
+ * Every other call is refused, as GitHub does a pull request the account cannot see.
+ *
+ * @param calls the list each call is recorded in, when the caller keeps one
+ */
 function github(calls: string[][] = []) {
-  /** The statuses on the claim head, as GitHub keeps them: a POST adds one, and the listing prints one tab-separated line for each. */
   const statuses: ClaimStatus[] = [];
-  /** The labels on pull request 7, as GitHub keeps them: the hold is added by a POST and removed by a DELETE. */
   const labels: string[] = [];
   return (file: string, args: readonly string[]) => {
     calls.push([file, ...args]);
@@ -224,14 +235,22 @@ function checkCalls(args: readonly string[], statuses: ClaimStatus[]): Answer | 
   return null;
 }
 
-/** The answer to a search of pull requests asked with `args`: the merged one the named ticket is in, for the repository, else a refusal. */
+/**
+ * The answer to a search of pull requests asked with `args`: the merged one the named ticket is in, for the repository, else a refusal.
+ *
+ * @param args the arguments of the search call
+ */
 function searchAnswer(args: readonly string[]): Answer {
   const repositories = args.flatMap((arg, at) => (args[at - 1] === "--repo" ? [arg] : []));
   if (repositories.some((repository) => repository !== REPOSITORY)) return REFUSED;
   return { status: 0, stdout: JSON.stringify([{ url: NAMED, repository: { name: "repo", nameWithOwner: REPOSITORY }, state: "merged", title: "feat: step one", body: `Refs ${NAMED_KEY}` }]), stderr: "" };
 }
 
-/** The answer to the snapshot's query (A11-365) asked with `args`: every open pull request of the repository in one answer; or the same selection for the one pull request by number, which is how a merged or closed one is read. */
+/**
+ * The answer to the snapshot's query asked with `args`: every open pull request of the repository in one answer; or the same selection for the one pull request by number, which is how a merged or closed one is read.
+ *
+ * @param args the arguments of the GraphQL call
+ */
 function snapshotAnswer(args: readonly string[]): Answer {
   if (!args.includes(`owner=owner`) || !args.includes(`repo=repo`)) return REFUSED;
   const query = args.find((arg) => arg.startsWith("query=")) ?? "";
@@ -242,13 +261,23 @@ function snapshotAnswer(args: readonly string[]): Answer {
   return { status: 0, stdout: JSON.stringify({ data: { repository } }), stderr: "" };
 }
 
-/** Adds the status the POST asked with `args` makes to `statuses`, numbered after the ones there. */
+/**
+ * Adds the status the POST asked with `args` makes to `statuses`, numbered after the ones there.
+ *
+ * @param args the arguments of the POST, with its `context` and `description` fields
+ * @param statuses the statuses on the claim head, which the new one is added to
+ */
 function recordStatus(args: readonly string[], statuses: ClaimStatus[]): void {
   const field = (name: string) => args.find((arg) => arg.startsWith(`${name}=`))?.slice(name.length + 1) ?? "";
   statuses.push({ id: statuses.length + 1, context: field("context"), created_at: "2026-10-22T10:00:00Z", description: field("description") });
 }
 
-/** The gh calls of the merge queue's failure read and the hold (contract 1.21), or null for any other: the `merge_group` run on the group's commit, its jobs, and the labels of pull request 7, which `labels` keeps. */
+/**
+ * The gh calls of the merge queue's failure read and the hold (contract 1.21), or null for any other: the `merge_group` run on the group's commit, its jobs, and the labels of pull request 7, which `labels` keeps.
+ *
+ * @param args the gh call's arguments
+ * @param labels the labels on pull request 7, as GitHub keeps them
+ */
 function queueCalls(args: readonly string[], labels: string[]): Answer | null {
   const runs = queueRunCalls(args);
   if (runs !== null) return runs;
@@ -294,10 +323,20 @@ function holdLabelCalls(args: readonly string[], labels: string[]): Answer | nul
   return null;
 }
 
-/** Whether `args` are the hold's read of whether pull request 7 is armed or queued. */
+/**
+ * Whether `args` are the hold's read of whether pull request 7 is armed or queued.
+ *
+ * @param args the gh call's arguments
+ */
 const isArmStateRead = (args: readonly string[]): boolean => args.includes("n=7") && args.some((arg) => arg.includes("{id autoMergeRequest"));
 
-/** The answer to the DELETE of the label at `lifted`, a path under `labelPath`: the label is taken out of `labels`, or the answer is that it does not exist. */
+/**
+ * The answer to the DELETE of the label at `lifted`, a path under `labelPath`: the label is taken out of `labels`, or the answer is that it does not exist.
+ *
+ * @param labels the labels on pull request 7, as GitHub keeps them
+ * @param lifted the path of the label the DELETE names
+ * @param labelPath the path of the labels of pull request 7
+ */
 function liftAnswer(labels: string[], lifted: string, labelPath: string): Answer {
   const at = labels.indexOf(decodeURIComponent(lifted.slice(labelPath.length + 1)));
   if (at === -1) return { status: 1, stdout: "", stderr: "gh: Label does not exist (HTTP 404)\n" };
@@ -305,14 +344,22 @@ function liftAnswer(labels: string[], lifted: string, labelPath: string): Answer
   return { status: 0, stdout: "[]", stderr: "" };
 }
 
-/** The gh calls of a workflow's standing (contract 4.16) asked with `args`, or null for any other: the repository's default branch, and the 404 of a workflow it has none of. */
+/**
+ * The gh calls of a workflow's standing (contract 4.16) asked with `args`, or null for any other: the repository's default branch, and the 404 of a workflow it has none of.
+ *
+ * @param args the gh call's arguments
+ */
 function workflowCalls(args: readonly string[]): Answer | null {
   const path = args.at(-1) ?? "";
   if (path === `repos/${REPOSITORY}`) return { status: 0, stdout: JSON.stringify({ default_branch: "main" }), stderr: "" };
   return path.startsWith(`repos/${REPOSITORY}/actions/workflows/`) ? { status: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)\n" } : null;
 }
 
-/** The gh calls of the runs on a branch and their jobs (contract 1.22), or null for any other: two runs, the newer still going, each with one job. */
+/**
+ * The gh calls of the runs on a branch and their jobs (contract 1.22), or null for any other: two runs, the newer still going, each with one job.
+ *
+ * @param args the gh call's arguments
+ */
 function branchCalls(args: readonly string[]): Answer | null {
   const ok = (stdout: string): Answer => ({ status: 0, stdout, stderr: "" });
   if (args[0] !== "api") return null;
@@ -374,14 +421,11 @@ test("every call the plugin makes is to gh, and the contract's reads make no wri
   await runCodeHostConformance(host, { pull: PULL, repository: REPOSITORY, missing: MISSING, self: "worker-bot" });
   assert.ok(calls.length > 0, "POSITIVE CONTROL: the suite asked GitHub something");
   assert.deepEqual([...new Set(calls.map(([file]) => file))], ["gh"]);
-  // The one write the suite makes of a pull request is the hold (contract 1.21): the label `hold:board`, made if the repository has none, then put on and taken off.
   const isHold = (args: readonly string[]) => args.some((arg) => arg.includes("hold:board") || arg.includes("hold%3Aboard"));
   for (const [, ...args] of calls.filter(([, ...args]) => !isHold(args))) assert.equal(args.some((arg) => ["--method", "-X", "edit", "merge", "close", "create"].includes(arg)), false, `a read of a pull request wrote: gh ${args.join(" ")}`);
   assert.ok(calls.some(([, ...args]) => isHold(args) && args.includes("POST")), "POSITIVE CONTROL: the hold was put on, so the filter above leaves a real write out");
 });
 
-// A rows that hides a refusal is wrong, and the suite says which: a read that answers an empty list for "could not ask" is how a caller files again what a person closed, and a write that swallows its
-// refusal is how a caller reads a comment never posted as posted.
 test("a rows whose refused read answers an empty list, or whose refused write is swallowed, fails the suite by name", async () => {
   const probe = { pull: PULL, repository: REPOSITORY, missing: MISSING, self: "worker-bot" };
   const host = create({}, emulating(github(), { policy }));

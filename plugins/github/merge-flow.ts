@@ -1,9 +1,3 @@
-// module: whether a repository has a merge flow (contract 1.25, A11-291) -- auto-merge allowed, and the arm workflow on its default branch
-//
-// AN APPROVED PULL REQUEST IN A REPOSITORY WITH NEITHER SITS UNTIL A PERSON MERGES IT (a11ign/plugin#10: approved at 91cfe96d, green, a day). A repository's flow is one of two: the repository must allow auto-merge for the arm to
-// do anything and `.github/workflows/auto-arm.yml` is the bot that arms an approved pull request (A11-274); or, in a PRIVATE repository on a plan with no rulesets, `.github/workflows/merge-bot.yml` merges it itself (A11-291). The board reads this to say why an approved pull request is not merging, and doctor reads it for every repository of the host.
-// ONE GRAPHQL CALL ANSWERS FOR ANY NUMBER OF REPOSITORIES (an alias each), because doctor's plugin checks run under a time limit and thirteen repositories at two REST reads each do not fit it. Read through an injected `run`
-// (the plugin's `gh`), so this file spawns nothing.
 import type { ARM_WORKFLOW_PATH as CONTRACT_ARM_WORKFLOW_PATH, MERGE_BOT_WORKFLOW_PATH as CONTRACT_MERGE_BOT_WORKFLOW_PATH, MergeFlow } from "../../src/plugins/contracts/code-host.ts";
 import { type AsyncGh, GhFailure, type Gh } from "./gh.ts";
 
@@ -28,6 +22,7 @@ const holds = (file: unknown): boolean => file !== null && typeof file === "obje
 /**
  * Whether a repository's merge flow is the merge bot, for a pull request: it is private, which GitHub Free offers no ruleset or merge queue, and the bot is on its default branch (A11-291) or on the pull request's head
  * (`headBot`, A11-344). The pull request that adds the bot is the first one it covers: the default branch holds nothing until that pull request merges.
+ * @param flow whether the repository is private and holds the bot, and whether the head of the pull request does
  */
 export const runsMergeBot = (flow: Pick<MergeFlow, "private" | "mergeBot"> & { headBot?: boolean }): boolean => flow.private && (flow.mergeBot || flow.headBot === true);
 
@@ -39,14 +34,24 @@ const headBotQuery = (parsed: { owner: string; name: string }, number: number): 
 
 const headHoldsBot = (data: Record<string, unknown> | null): boolean => holds((data?.r0 as { headBot?: unknown } | null | undefined)?.headBot);
 
-/** Whether pull request `number` of `repository` (`owner/name`) holds the merge bot on its head: false when it does not, and when GitHub does not say (which is read as a head without the bot, so every check counts as before). */
+/**
+ * Whether pull request `number` of `repository` (`owner/name`) holds the merge bot on its head: false when it does not, and when GitHub does not say (which is read as a head without the bot, so every check counts as before).
+ * @param repository the repository as `owner/name`
+ * @param number the pull request's number
+ * @param run the `gh` runner the query goes through
+ */
 export function readHeadHoldsMergeBot(repository: string, number: number, run: Gh): boolean {
   const parsed = repositoryOf(repository);
   if (parsed === null) return false;
   return orElse(() => headHoldsBot(dataOf(run, headBotQuery(parsed, number))), false);
 }
 
-/** {@link readHeadHoldsMergeBot} without holding the process still (A11-356). */
+/**
+ * {@link readHeadHoldsMergeBot} without holding the process still (A11-356).
+ * @param repository the repository as `owner/name`
+ * @param number the pull request's number
+ * @param run the async `gh` runner the query goes through
+ */
 export async function readHeadHoldsMergeBotAsync(repository: string, number: number, run: AsyncGh): Promise<boolean> {
   const parsed = repositoryOf(repository);
   if (parsed === null) return false;
@@ -71,7 +76,10 @@ async function orElseAsync<T>(attempt: () => Promise<T>, fallback: T): Promise<T
   }
 }
 
-/** The owner and name of a repository written `owner/name`, or null for any other text (which also keeps a quote out of the query). */
+/**
+ * The owner and name of a repository written `owner/name`, or null for any other text (which also keeps a quote out of the query).
+ * @param repository the text to split, such as `owner/name`
+ */
 function repositoryOf(repository: string): { owner: string; name: string } | null {
   const match = /^([^/\s"\\]+)\/([^/\s"\\]+)$/.exec(repository);
   return match === null ? null : { owner: match[1], name: match[2] };
@@ -80,16 +88,28 @@ function repositoryOf(repository: string): { owner: string; name: string } | nul
 /** What {@link readMergeFlows} asks of each repository: the setting, whether it is private, the default branch and whether its head holds the arm workflow (`object`) and the merge bot (`bot`), each null where the file is not. */
 const FLOW_FIELDS = `autoMergeAllowed isPrivate defaultBranchRef { name } object(expression: "HEAD:${ARM_WORKFLOW_PATH}") { __typename } ${MERGE_BOT_FILE}`;
 
-/** The query for the repositories: an alias `r<n>` each, asked `fields`. */
+/**
+ * The query for the repositories: an alias `r<n>` each, asked `fields`.
+ * One call answers for any number of repositories, since doctor's checks run under a time limit and thirteen repositories at two REST reads each do not fit it.
+ * @param repositories the repositories to ask, each with its `owner` and `name`
+ * @param fields the fields asked of each repository
+ */
 const queryOf = (repositories: readonly { owner: string; name: string }[], fields: string): string => `query { ${repositories.map(({ owner, name }, n) =>
   `r${n}: repository(owner: "${owner}", name: "${name}") { ${fields} }`).join(" ")} }`;
 
-/** The answer's `data`, from the text `gh` printed: a repository GitHub could not read makes `gh` exit non-zero WITH the rest of the answer, so a failure that printed an answer is read too. Null when there is none. */
+/**
+ * The answer's `data`, from the text `gh` printed: a repository GitHub could not read makes `gh` exit non-zero WITH the rest of the answer, so a failure that printed an answer is read too. Null when there is none.
+ * @param run the `gh` runner the query goes through
+ * @param query the GraphQL query to run
+ */
 function dataOf(run: Gh, query: string): Record<string, unknown> | null {
   return dataIn(answerText(run, query));
 }
 
-/** The answer's `data`, from the text `gh` printed, or null when it holds none. */
+/**
+ * The answer's `data`, from the text `gh` printed, or null when it holds none.
+ * @param text what `gh` printed as the GraphQL answer
+ */
 function dataIn(text: string): Record<string, unknown> | null {
   try {
     const data: unknown = JSON.parse(text)?.data;
@@ -109,7 +129,11 @@ function answerText(run: Gh, query: string): string {
   }
 }
 
-/** {@link dataOf} without holding the process still (A11-356). */
+/**
+ * {@link dataOf} without holding the process still (A11-356).
+ * @param run the async `gh` runner the query goes through
+ * @param query the GraphQL query to run
+ */
 async function dataOfAsync(run: AsyncGh, query: string): Promise<Record<string, unknown> | null> {
   return dataIn(await answerTextAsync(run, query));
 }
@@ -127,10 +151,17 @@ async function answerTextAsync(run: AsyncGh, query: string): Promise<string> {
 /**
  * WHETHER EACH OF `repositories` CAN MERGE A PULL REQUEST BY ITSELF: it allows auto-merge, and its default branch holds the arm workflow. A repository maps to null for "could not ask": a name that is not `owner/name`, a repository
  * GitHub would not read, and an answer without the setting. Null is never "it has no flow". One call is made for all of them.
+ * An approved pull request in a repository with neither flow waits for a person to merge it.
+ * @param repositories the repositories, each as `owner/name`
+ * @param run the `gh` runner the query goes through
  */
 export const readMergeFlows = (repositories: readonly string[], run: Gh): Readonly<Record<string, MergeFlow | null>> => readAliased(repositories, FLOW_FIELDS, flowOf, run);
 
-/** One repository's answer as a merge flow, or null when it says neither whether auto-merge is allowed nor a default branch (a repository GitHub could not read). */
+/**
+ * One repository's answer as a merge flow, or null when it says neither whether auto-merge is allowed nor a default branch (a repository GitHub could not read).
+ * A repository must allow auto-merge for the arm workflow to do anything.
+ * @param answer one repository's GraphQL answer
+ */
 function flowOf(answer: any): MergeFlow | null {
   if (typeof answer?.autoMergeAllowed !== "boolean" || typeof answer.isPrivate !== "boolean" || typeof answer.defaultBranchRef?.name !== "string") return null;
   return { autoMerge: answer.autoMergeAllowed, armWorkflow: holds(answer.object), defaultBranch: answer.defaultBranchRef.name, private: answer.isPrivate, mergeBot: holds(answer.bot) };
@@ -139,6 +170,10 @@ function flowOf(answer: any): MergeFlow | null {
 /**
  * Each of `repositories` asked `fields` in one call, an alias each, and its answer read by `read`. A repository maps to null for "could not ask": a name that is not `owner/name` (never put in a query), a repository
  * GitHub would not read, an answer `read` refuses, and every one of them when the call fails.
+ * @param repositories the repositories, each as `owner/name`
+ * @param fields the fields asked of each repository
+ * @param read turns one repository's answer into its value, or null when it refuses it
+ * @param run the `gh` runner the query goes through
  */
 function readAliased<T>(repositories: readonly string[], fields: string, read: (answer: any) => T | null, run: Gh): Readonly<Record<string, T | null>> {
   const { named, none } = aliasesOf<T>(repositories);
@@ -155,15 +190,29 @@ function aliasesOf<T>(repositories: readonly string[]): { named: { repository: s
   return { named, none: Object.fromEntries(repositories.map((repository): [string, T | null] => [repository, null])) };
 }
 
-/** Each named repository's alias in `data`, read by `read`; every repository is null where the call gave no `data`. */
+/**
+ * Each named repository's alias in `data`, read by `read`; every repository is null where the call gave no `data`.
+ * @param named the repositories that are `owner/name`, with their parts
+ * @param none every repository, each null
+ * @param data the answer's `data`, or null when there is none
+ * @param read turns one repository's answer into its value, or null when it refuses it
+ */
 function answeredBy<T>(named: readonly { repository: string }[], none: Record<string, T | null>, data: Record<string, unknown> | null, read: (answer: any) => T | null): Readonly<Record<string, T | null>> {
   return data === null ? none : { ...none, ...Object.fromEntries(named.map(({ repository }, n): [string, T | null] => [repository, read(data[`r${n}`])])) };
 }
 
-/** Whether one repository has a merge flow, as {@link readMergeFlows} reads it: null for "could not ask". */
+/**
+ * Whether one repository has a merge flow, as {@link readMergeFlows} reads it: null for "could not ask".
+ * @param repository the repository as `owner/name`
+ * @param run the `gh` runner the query goes through
+ */
 export const readMergeFlow = (repository: string, run: Gh): MergeFlow | null => readMergeFlows([repository], run)[repository] ?? null;
 
-/** {@link readMergeFlow} without holding the process still (A11-356). */
+/**
+ * {@link readMergeFlow} without holding the process still (A11-356).
+ * @param repository the repository as `owner/name`
+ * @param run the async `gh` runner the query goes through
+ */
 export async function readMergeFlowAsync(repository: string, run: AsyncGh): Promise<MergeFlow | null> {
   const { named, none } = aliasesOf<MergeFlow>([repository]);
   if (named.length === 0) return null;
@@ -191,12 +240,18 @@ const RULESETS = "rulesets(first: 10) { nodes { enforcement rules(first: 20) { n
 /** What the row asks of each repository: {@link FLOW_FIELDS}, its name and whether it is archived, and its rulesets. */
 const REPOSITORY_FIELDS = `name isArchived ${FLOW_FIELDS} ${RULESETS}`;
 
-/** The rules of a repository's ACTIVE rulesets (one in evaluate mode or disabled enforces nothing). */
+/**
+ * The rules of a repository's ACTIVE rulesets (one in evaluate mode or disabled enforces nothing).
+ * @param answer one repository's GraphQL answer
+ */
 const activeRulesOf = (answer: any): any[] => (Array.isArray(answer?.rulesets?.nodes) ? answer.rulesets.nodes : [])
   .filter((ruleset: any) => ruleset?.enforcement === "ACTIVE")
   .flatMap((ruleset: any) => (Array.isArray(ruleset.rules?.nodes) ? ruleset.rules.nodes : []));
 
-/** Whether an active rule requires the `gate` check. */
+/**
+ * Whether an active rule requires the `gate` check.
+ * @param rules the active rules of a repository
+ */
 const requiresGate = (rules: readonly any[]): boolean => rules.some((rule) => rule?.type === "REQUIRED_STATUS_CHECKS"
   && Array.isArray(rule.parameters?.requiredStatusChecks) && rule.parameters.requiredStatusChecks.some((check: any) => check?.context === GATE));
 
@@ -222,6 +277,8 @@ type PageStep = Readonly<{ finished: Listing }> | Readonly<{ after: string | nul
 /**
  * EVERY REPOSITORY OF ORGANISATION `owner`, with its merge flow (A11-274), so a repository no clone and no list names is read too: a new one is listed the day it is made. One call per hundred repositories. "not an organisation"
  * where GitHub finds no organisation by that login (a user's account), and null where the listing could not be read whole: a page that failed is never read as a shorter list.
+ * @param owner the organisation's login
+ * @param run the `gh` runner the pages are read through
  */
 export function readOrganisationFlows(owner: string, run: Gh): readonly ListedRepository[] | "not an organisation" | null {
   if (!isOwner(owner)) return null;
@@ -251,7 +308,11 @@ function* readPage(owner: string, after: string | null, listed: ListedRepository
   return read.after === undefined ? { finished: listed } : { after: read.after };
 }
 
-/** The page in `data`, an answer of {@link pageQuery}. */
+/**
+ * The page in `data`, an answer of {@link pageQuery}.
+ * @param owner the organisation's login
+ * @param data the answer's `data`, or null when there is none
+ */
 function pageOf(owner: string, data: Record<string, unknown> | null): Page {
   if (data !== null && data.organization === null) return "not an organisation";
   const repositories = (data?.organization as any)?.repositories;
@@ -265,7 +326,10 @@ function pageOf(owner: string, data: Record<string, unknown> | null): Page {
   return typeof repositories.pageInfo.endCursor === "string" ? { listed, after: repositories.pageInfo.endCursor } : null;
 }
 
-/** One repository's answer as {@link REPOSITORY_FIELDS} asked it, or null when it says neither the setting nor whether it is private. An empty repository has no default branch, and is read with none, not as unread. */
+/**
+ * One repository's answer as {@link REPOSITORY_FIELDS} asked it, or null when it says neither the setting nor whether it is private. An empty repository has no default branch, and is read with none, not as unread.
+ * @param answer one repository's GraphQL answer
+ */
 function repositoryFlowOf(answer: any): RepositoryFlow | null {
   if (typeof answer?.autoMergeAllowed !== "boolean" || typeof answer.isPrivate !== "boolean") return null;
   const rules = activeRulesOf(answer);
@@ -275,7 +339,11 @@ function repositoryFlowOf(answer: any): RepositoryFlow | null {
   };
 }
 
-/** {@link readOrganisationFlows} without holding the process still (A11-395): the pages are read one after the other. */
+/**
+ * {@link readOrganisationFlows} without holding the process still (A11-395): the pages are read one after the other.
+ * @param owner the organisation's login
+ * @param run the async `gh` runner the pages are read through
+ */
 export async function readOrganisationFlowsAsync(owner: string, run: AsyncGh): Promise<readonly ListedRepository[] | "not an organisation" | null> {
   if (!isOwner(owner)) return null;
   const steps = organisationPages(owner);
@@ -289,25 +357,40 @@ async function listingOfAsync(steps: PageSteps, run: AsyncGh): Promise<Listing> 
   return next.value;
 }
 
-/** What {@link readRepositoryFlows} makes of the answers `read` by name: each repository's listing, or null. */
+/**
+ * What {@link readRepositoryFlows} makes of the answers `read` by name: each repository's listing, or null.
+ * @param repositories the repositories, each as `owner/name`
+ * @param read each repository's answer, or null where it has none
+ */
 const listedByName = (repositories: readonly string[], read: Readonly<Record<string, { archived: boolean; flow: RepositoryFlow } | null>>): Readonly<Record<string, ListedRepository | null>> =>
   Object.fromEntries(repositories.map((repository) => {
     const answer = read[repository] ?? null;
     return [repository, answer === null ? null : { repository, ...answer }];
   }));
 
-/** {@link readOrganisationFlows}'s reading of each of `repositories` by name (`owner/name`), for an owner that is not an organisation: one call for all, and null for a repository that could not be read. */
+/**
+ * {@link readOrganisationFlows}'s reading of each of `repositories` by name (`owner/name`), for an owner that is not an organisation: one call for all, and null for a repository that could not be read.
+ * @param repositories the repositories, each as `owner/name`
+ * @param run the `gh` runner the query goes through
+ */
 export function readRepositoryFlows(repositories: readonly string[], run: Gh): Readonly<Record<string, ListedRepository | null>> {
   return listedByName(repositories, readAliased(repositories, REPOSITORY_FIELDS, archivedFlowOf, run));
 }
 
-/** One repository's answer as {@link REPOSITORY_FIELDS} asked it, with whether it is archived, or null when it says neither the setting nor whether it is private. */
+/**
+ * One repository's answer as {@link REPOSITORY_FIELDS} asked it, with whether it is archived, or null when it says neither the setting nor whether it is private.
+ * @param answer one repository's GraphQL answer
+ */
 function archivedFlowOf(answer: any): { archived: boolean; flow: RepositoryFlow } | null {
   const flow = repositoryFlowOf(answer);
   return flow === null ? null : { archived: answer.isArchived === true, flow };
 }
 
-/** {@link readRepositoryFlows} without holding the process still (A11-395). */
+/**
+ * {@link readRepositoryFlows} without holding the process still (A11-395).
+ * @param repositories the repositories, each as `owner/name`
+ * @param run the async `gh` runner the query goes through
+ */
 export async function readRepositoryFlowsAsync(repositories: readonly string[], run: AsyncGh): Promise<Readonly<Record<string, ListedRepository | null>>> {
   const { named, none } = aliasesOf<{ archived: boolean; flow: RepositoryFlow }>(repositories);
   if (named.length === 0) return listedByName(repositories, none);

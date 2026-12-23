@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `exec` answers from a table, and the real-process cases put a stub `gh` first on PATH: the real one is never reached
 /**
  * A11-160 (step 6): THE PROCESS THE WORK GATE'S EXECUTOR STARTS. The executor's policy (the memo, the budget, the line told when a call is cut) is core's and tested there; here is the process: `gh`, run to completion
@@ -108,17 +109,19 @@ test("a batch is ONE `node` with the worker's text, the calls as JSON and the bo
 test("#4148: the batch worker NAMES ITSELF to the ledger (the 852 calls that read /usr/bin/node): the first line of its text is where the wrapper's cut command line finds a script", () => {
   const { called, deps } = injected({ status: 0, stdout: "[]", stderr: "" });
   runGhTogether(deps, { calls: [], env: {}, callMs: 1, graceMs: 1, maxBuffer: 1 });
-  const cmdline = `/usr/bin/node -e ${String(called[0].args[1]).replace(/\s+/g, " ")}`.slice(0, 160); // the ledger keeps 160 characters of the caller
+  const cmdline = `/usr/bin/node -e ${String(called[0].args[1]).replace(/\s+/g, " ")}`.slice(0, 160);
   assert.equal(callerScript(cmdline), "work-gate.ts");
   assert.equal(callerScript("/usr/bin/node -e const { execFile } = require(\"node:child_process\"); const one"), "/usr/bin/node", "the control: without the name it IS the unnamed caller");
 });
 
-// --- over a stub gh that really sleeps
-
 const BOUND_MS = 400;
 const SLACK_MS = 5_000;
 
-/** Runs `body` with a stub `gh` first on PATH. `exec sleep` replaces the shell, so the kill reaches the sleeper and not an orphan holding the pipe. */
+/**
+ * Runs `body` with a stub `gh` first on PATH. `exec sleep` replaces the shell, so the kill reaches the sleeper and not an orphan holding the pipe.
+ * @param script the shell script the stub `gh` runs
+ * @param body what runs while the stub is first on PATH
+ */
 function withStub<T>(script: string, body: () => T): T {
   const dir = mkdtempSync(join(tmpdir(), "gate-runner-"));
   const outerPath = process.env.PATH;

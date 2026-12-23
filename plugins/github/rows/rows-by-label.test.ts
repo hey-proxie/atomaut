@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
 /**
  * #5039 / #5050 (A11-160, step 9, moved from `src/packaging/no-search-reads.test.ts`, whose `run` stubs fed GitHub's GraphQL connections and its refusal text to core's readers): NO SEARCH-BACKED READ ON THE CLAIM
@@ -32,7 +33,10 @@ const claimed = (number: number, file: string, labels: string[] = ["in-progress"
   number, labels, body: `## Region\n\n\`\`\`\n${file}\n\`\`\`\n`, blockedBy: { nodes: [{ number: number + 1 }] },
 });
 
-/** The fake of the incident: any argv that is a search is refused in the words the installation was refused in; the connection answers. */
+/**
+ * The fake of the incident: any argv that is a search is refused in the words the installation was refused in; the connection answers.
+ * @param held the claimed rows the connection answers with
+ */
 function searchRefusingRun(held: ReturnType<typeof claimed>[]) {
   const calls: string[][] = [];
   const run = (args: string[]): string => {
@@ -43,8 +47,6 @@ function searchRefusingRun(held: ReturnType<typeof claimed>[]) {
   };
   return { run, calls };
 }
-
-// --- 1. the claim's read
 
 test("POSITIVE CONTROL: with every `--label` and `--search` argv refused, the claim still reads who holds what -- as one connection read -- and the fake DOES refuse a search", () => {
   const { run, calls } = searchRefusingRun([claimed(5032, "src/work-gate.ts"), claimed(948, "src/queue-table.ts")]);
@@ -76,15 +78,13 @@ test("the rows come back in the shape `gh issue list --json` gave, across pages,
   assert.deepEqual(held[0].blockedBy, { nodes: [{ number: 2 }] });
 });
 
-// --- 2. a limit-refused read is asked once, and says which resource
-
 test("a read refused for a limit is asked ONCE in a tick, and the line names the resource it came from", () => {
   const calls: string[][] = [];
   const lines: string[] = [];
   const run = (args: string[]): string => {
     calls.push(args);
     if (readsRowsByLabel(args) !== null) throw new Error(LIMIT_TEXT);
-    return PROBE; // the one follow-up read of the GraphQL pool, whose headers name the pool that answered
+    return PROBE;
   };
   const first = () => rows().readClaimedRows({ run, repo: TRACKER, log: (line: string) => lines.push(line) });
   assert.throws(first, /rate limit already exceeded/);
@@ -104,8 +104,6 @@ test("a refusal that is not a limit is not remembered: the next ask goes to GitH
   assert.throws(() => rows().readClaimedRows({ run, repo: TRACKER }), /502/);
   assert.equal(asked, 2);
 });
-
-// --- 3. the gate's lists
 
 /** What a gate list read gets from a GitHub whose SEARCH allowance is spent: every `--label`/`--search` argv is refused in the incident's words, a connection answers. */
 function gateGitHub() {

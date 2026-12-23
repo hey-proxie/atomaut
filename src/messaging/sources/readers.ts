@@ -1,3 +1,4 @@
+/** This file imports only node's own modules and two files beside it, on purpose: `hand-fix-ledger.ts` imports it, and must load nothing else. */
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 

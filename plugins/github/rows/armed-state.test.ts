@@ -1,11 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
-/**
- * A11-160 (step 5): WHAT THE GITHUB PLUGIN KNOWS OF WHETHER A PULL REQUEST IS ARMED, and of the merge queue's history of it. Moved from `arm-refuses-an-ejected-pr.test.ts` (#3487), which asked the
- * same questions of `arm-pr`'s and the sweep's own reads; those doors' tests are core's and run on the fake code host.
- *
- * THE FIXTURE IS #3460's REAL TIMELINE, `EJECTED_3460`: the last ten nodes of its `EJECTION_QUERY` window, as the Open-check on the row read them. The controls change ONE thing each, so the
- * ejection cannot be read by never being reached.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EJECTION_QUERY, armedFromApi, armedNodeOf, armedQueryArgs, armedReason, ejectionQueryArgs, queueEjectionOf, readQueueEjection } from "./armed-state.ts";
@@ -58,7 +52,6 @@ test("#3487 (1): #3460's real timeline reads EJECTED, and the time is the last r
   assert.deepEqual(readQueueEjection({ number: 3460, repo: "a11ign/a11ign", run: () => JSON.stringify(EJECTED_3460) }), { ejected: true, removedAt: LAST_REMOVAL });
 });
 
-/** Each control is #3460's fixture with ONE thing changed. */
 const CONTROLS: Record<string, unknown> = {
   "(2) a PullRequestCommit AFTER the last removal": pullRequest([...TIMELINE_3460, COMMIT]),
   "(2) the queue events deleted": pullRequest([COMMIT, COMMIT]),

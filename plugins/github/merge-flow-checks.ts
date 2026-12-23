@@ -1,10 +1,3 @@
-// module: the GitHub plugin's doctor check for the merge flow -- every repository of the host's organisations has a merge flow: auto-merge, the merge queue ruleset requiring `gate`, and the arm workflow, or, for a private repository, the merge bot (A11-291, A11-274)
-//
-// FOUR OF THIRTEEN REPOSITORIES HAD NO MERGE FLOW, AND NOTHING SAID SO: an approved pull request in one sat for a day (a11ign/plugin#10), because auto-merge was off and there was no `auto-arm.yml`. Doctor now asks, as the
-// workers' account, about every repository of each organisation that owns a clone of this host, and names every one that lacks any part of the flow, with what to add. THE ORGANISATION IS LISTED, NOT A DECLARED LIST (A11-274):
-// a repository made tomorrow fails the row until it is set up, although no clone, `code` list or file names it. An archived repository takes no pull request, so it is passed over. An owner that is a person's account is
-// never listed: only the repositories its clones name are read. A cloned repository the listing does not hold (moved to another owner, or an organisation too large or failing to list) is read by its own name, so it is
-// never dropped. `merge-flow-command.ts` prints the row for one organisation from a checkout.
 import type { PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
 import { githubRepositoriesOfAsync } from "./checks.ts";
 import { asyncGhRunner, type AsyncGh } from "./gh.ts";
@@ -19,16 +12,28 @@ type Reading = Readonly<{ repository: string; flow: RepositoryFlow | null }>;
 /** What the row read: each repository, and each owner whose repositories could not be listed. */
 export type Readings = Readonly<{ repositories: readonly Reading[]; unlisted: readonly string[] }>;
 
-/** The repository `owner/name`'s settings page for pull requests, where "Allow auto-merge" is. */
+/**
+ * The repository `owner/name`'s settings page for pull requests, where "Allow auto-merge" is.
+ * @param repository the repository, as `owner/name`
+ */
 const settingsOf = (repository: string): string => `https://github.com/${repository}/settings#merge-button-settings`;
 
-/** Whether a public repository's own flow is whole: auto-merge, the arm workflow, and an active ruleset with a merge queue that requires `gate` (A11-237's flow, which A11-274 gives every repository). */
+/**
+ * Whether a public repository's own flow is whole: auto-merge, the arm workflow, and an active ruleset with a merge queue that requires `gate`.
+ * @param flow the repository's flow, as it was read
+ */
 const hasArmFlow = (flow: RepositoryFlow): boolean => flow.autoMerge && flow.armWorkflow && flow.mergeQueue && flow.gateRequired;
 
-/** Whether a repository has a merge flow (A11-291): the arm flow, or, private, the merge bot. A private repository on GitHub Free is offered no ruleset or merge queue, so the merge bot is its flow. */
+/**
+ * Whether a repository has a merge flow: the arm flow, or, private, the merge bot. A private repository on GitHub Free is offered no ruleset or merge queue, so the merge bot is its flow.
+ * @param flow the repository's flow, as it was read
+ */
 const hasMergeFlow = (flow: RepositoryFlow): boolean => hasArmFlow(flow) || (flow.private && flow.mergeBot);
 
-/** The command that applies the merge queue ruleset a repository's default branch holds, as the chairman's session runs it (the workers' account holds no admin). */
+/**
+ * The command that applies the merge queue ruleset a repository's default branch holds, as the chairman's session runs it (the workers' account holds no admin).
+ * @param repository the repository, as `owner/name`
+ */
 const applyRuleset = (repository: string): string => `\`gh api -X POST repos/${repository}/rulesets --input <(gh api -H "Accept: application/vnd.github.raw" repos/${repository}/contents/.github/rulesets/merge-queue-main.json)\``;
 
 /** The owners of `repositories` (`owner/name`), each once, in order. */
@@ -37,6 +42,8 @@ const ownersOf = (repositories: readonly string[]): string[] => [...new Set(repo
 /**
  * The `merge flow` row: it passes when every repository of the organisations that own a clone of this host has a merge flow, and fails naming each repository that does not, and each one it could not read, with what to add.
  * Nothing on a host with no GitHub clone. The account is the workers' (the code host block's `gh.workers`), as the other rows read GitHub.
+ * @param settings the plugin's settings, which name the workers' account
+ * @param deps the plugin's dependencies, which give the clones and the environment
  */
 export async function mergeFlowChecks(settings: PluginSettings, deps: PluginDeps): Promise<PluginCheck[]> {
   const clones = await githubRepositoriesOfAsync(deps);
@@ -48,7 +55,10 @@ export async function mergeFlowChecks(settings: PluginSettings, deps: PluginDeps
 
 /**
  * The `merge flow` row of what was read: it passes when every repository has a merge flow, and it fails naming each repository that does not, with what to add, each one it could not read, and each organisation it could
- * not list.
+ * not list. A merge flow is a repository's settings, and reading one is the token's scope: an account's to grant, so no repair runs it.
+ * @param readings what was read: each repository, and each owner whose repositories could not be listed
+ * @param readings.repositories each repository the row judges, with its flow or null where it could not be read
+ * @param readings.unlisted each owner whose repositories could not be listed
  */
 export function mergeFlowRow({ repositories, unlisted }: Readings): PluginCheck {
   const names = repositories.map(({ repository }) => repository);
@@ -68,11 +78,14 @@ export function mergeFlowRow({ repositories, unlisted }: Readings): PluginCheck 
     ...(unread.length === 0 ? [] : [`${unread.length} of ${names.length} could not be read`]),
     ...(unlisted.length === 0 ? [] : [`${unlisted.length} organisation${unlisted.length === 1 ? "" : "s"} could not be listed`]),
   ];
-  // A merge flow is a repository's settings, and reading one is the token's scope: an account's to grant, so no repair runs it (A11-500).
   return { name: NAME, ok: false, detail: `${said.join("; ")}: ${details.join("; ")}`, fix: fixes.join(" | "), repair: { item: "access", says: "set up each repository's merge flow, or give the workers' token the scope to read it" } };
 }
 
-/** What a repository without a flow needs, said as the fix: for a private one with no arm workflow the merge bot with its gate and policy, else each part of the arm flow it lacks. */
+/**
+ * What a repository without a flow needs, said as the fix: for a private one with no arm workflow the merge bot with its gate and policy, else each part of the arm flow it lacks.
+ * @param repository the repository, as `owner/name`
+ * @param flow the repository's flow, as it was read
+ */
 function whatToAdd(repository: string, flow: RepositoryFlow): string {
   if (flow.private && !flow.armWorkflow) return `${repository}: add ${MERGE_BOT_WORKFLOW_PATH} with its \`gate\` check and \`.github/chainguard/merge-bot.sts.yaml\` (copy a11ign/plugin's flow, A11-291; a private repository on GitHub Free has no ruleset, so no arm bot; a person merges that first pull request)`;
   const add = [
@@ -84,7 +97,11 @@ function whatToAdd(repository: string, flow: RepositoryFlow): string {
   return `${repository}: ${add.join("; ")}`;
 }
 
-/** What a repository lacks, as the row's detail says it: a private one with no arm workflow lacks the merge bot, any other the parts of the arm flow. */
+/**
+ * What a repository lacks, as the row's detail says it: a private one with no arm workflow lacks the merge bot, any other the parts of the arm flow.
+ * @param repository the repository, as `owner/name`
+ * @param flow the repository's flow, as it was read
+ */
 function lacking(repository: string, flow: RepositoryFlow): string {
   if (flow.private && !flow.armWorkflow) return `${repository}: no ${MERGE_BOT_WORKFLOW_PATH} on its default branch (private)`;
   const missing = [
@@ -99,6 +116,10 @@ function lacking(repository: string, flow: RepositoryFlow): string {
 /**
  * The repositories of `owners`: every repository of each owner that is an organisation, but the archived ones, and the repositories of `clones` the owner's listing does not hold, read by name. An organisation that
  * could not be listed is named in `unlisted`, and its repositories of `clones` are read by name, so a failed listing never passes the row and never hides what a cloned repository lacks.
+ * The organisation is listed, not a declared list: a repository made tomorrow fails the row until it is set up, although no clone or file names it.
+ * @param owners the owners to read, each once
+ * @param clones the repositories this host has a clone of, as `owner/name`
+ * @param run the asynchronous executor each `gh` call goes through
  */
 export async function readingsOf(owners: readonly string[], clones: readonly string[], run: AsyncGh): Promise<Readings> {
   const ofOwners: Readings[] = [];
@@ -106,7 +127,13 @@ export async function readingsOf(owners: readonly string[], clones: readonly str
   return { repositories: ofOwners.flatMap((own) => own.repositories), unlisted: ofOwners.flatMap((own) => own.unlisted) };
 }
 
-/** The readings of one `owner`: its listing, and the repositories of `clones` the listing does not hold read by name through `run`. The owner is `unlisted` when it could not be listed. */
+/**
+ * The readings of one `owner`: its listing, and the repositories of `clones` the listing does not hold read by name through `run`. The owner is `unlisted` when it could not be listed.
+ * An archived repository takes no pull request, so it is passed over. An owner that is a person's account is never listed: only the repositories its clones name are read.
+ * @param owner the owner to read
+ * @param clones the repositories this host has a clone of, as `owner/name`
+ * @param run the asynchronous executor each `gh` call goes through
+ */
 async function readingsOfOwner(owner: string, clones: readonly string[], run: AsyncGh): Promise<Readings> {
   const listing = await readOrganisationFlowsAsync(owner, run);
   const listed = Array.isArray(listing) ? listing : [];

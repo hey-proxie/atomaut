@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `run` answers from a recorded table of REST paths: no GitHub CLI runs
 /**
  * agent-org#1113, #948 (moved here by A11-160, step 6): THE CLOSED-CLAIM READ IS OVER REST, and how it reads GitHub's answers. What the gate DECIDES of the rows it returns, and what it SAYS about a refusal, are core's and
@@ -20,6 +21,8 @@ const pathOf = (args: string[]) => args[args.length - 1].replace(/^repos\/[^/]+\
 /**
  * A `gh` seam answering the REST paths in `answers` (keyed by the path after `repos/<owner>/<name>/`, query included). Any other path is a 404, and a `graphql` argument is refused as a 403, so a read that still
  * reaches GraphQL is refused.
+ * @param answers the answer each REST path gives, as the parsed JSON
+ * @param refuse the stderr text of each REST path that is refused
  */
 function seam(answers: Record<string, unknown>, refuse: Record<string, string> = {}) {
   const calls: { args: string[]; aimed: string | undefined }[] = [];

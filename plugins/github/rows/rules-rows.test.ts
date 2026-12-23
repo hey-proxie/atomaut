@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every operation is handed a stub `run`; nothing here spawns `gh` or needs a token
 /**
  * A11-160 (step 7): THE ARGUMENTS AND READINGS OF THE CLAIM'S RULES' GITHUB OPERATIONS, which core's tests of `src/row-claim/*-rule.ts` used to assert over a stubbed `run` and are the plugin's now (core's tests of
@@ -109,13 +110,19 @@ test("the compare of an installed copy asks for status and file names, and answe
   assert.equal(rulesRows.compareShaWithMain({ repo: "a/b", sha: "abc", run: recording({ status: "ahead" }).run }), null, "an answer of another shape is not 'nothing changed'");
 });
 
-// --- B2's delivery reads, to the END of their connections (#2026; they were asserted over a stubbed `gh` in `row-claim-own-pr-health-rule.test.ts`) ---
-
-/** One page of a GraphQL connection as GitHub sends it: the cursor is the index of the page that follows. */
+/**
+ * One page of a GraphQL connection as GitHub sends it: the cursor is the index of the page that follows. A loop that sends no cursor re-reads page one until its bound trips, so `hasNextPage` alone is not paging.
+ * @param pages the pages of the connection, each a list of nodes
+ * @param index the page to answer, counted from zero
+ */
 const connectionPage = (pages: unknown[][], index: number) => ({ nodes: pages[index] ?? [], pageInfo: { hasNextPage: index + 1 < pages.length, endCursor: String(index + 1) } });
 const PAGE = 100;
 
-/** Both reads served as PAGES: the timeline (no file lists at all), and the changed files of whichever pull request is asked about. */
+/**
+ * Both reads served as PAGES: the timeline (no file lists at all), and the changed files of whichever pull request is asked about.
+ * @param timelinePages the pages of the timeline, each a list of its items
+ * @param filePages the pages of changed files of each pull request, by its number
+ */
 function deliveryApi(timelinePages: unknown[][], filePages: Record<number, string[][]> = {}) {
   const cursor = (args: string[]) => Number(args.find((arg) => arg.startsWith("after="))?.slice("after=".length) ?? 0);
   return recording((args: string[]) => {
@@ -128,7 +135,6 @@ function deliveryApi(timelinePages: unknown[][], filePages: Record<number, strin
 const source = (pr: { number: number; state: string; body: string }) => ({ source: pr });
 
 test("#2026: the delivery lookup asks GitHub's own cross-reference events, not a search over bodies, and the timeline asks for no file lists", () => {
-  // A search index lags the body edit the refusal has just told somebody to make; the timeline is computed server-side the moment the body is written.
   const api = deliveryApi([[]]);
   rulesRows.crossReferencingPullsOf({ repo: REPO, number: 2000, run: api.run });
   const query = api.asked[0].join(" ");
@@ -164,7 +170,6 @@ test("#2026: a Region path after the hundredth changed file is still read", () =
 });
 
 test("#2026: each page is asked with the cursor the one before it gave", () => {
-  // Without this the loop re-reads page one until the bound trips: `hasNextPage` alone is not paging.
   const api = deliveryApi([[], [], []]);
   rulesRows.crossReferencingPullsOf({ repo: REPO, number: 2000, run: api.run });
   assert.deepEqual(api.asked.map((args) => args.find((arg) => arg.startsWith("after=")) ?? "after=<unsent>"), ["after=<unsent>", "after=1", "after=2"],

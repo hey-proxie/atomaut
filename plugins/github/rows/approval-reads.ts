@@ -1,12 +1,14 @@
-// a11ign#5038: what the merge guard's approval rule reads off a pull request -- its reviews, and the commits since each approval -- through an injected
-// `run` (`gh`, as the caller hands it in). This file names no `gh` and spawns nothing: `index.test.ts` holds this folder to that, and the
-// spawn stays with whoever owns the runner.
 import type { ApprovalFacts, ApprovalReview as Review, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
 
 
 /**
  * WHAT `approvalHeadReasons` NEEDS for pull request `number` of `repo`, or `null` for "could not ask": a refused `run` or an answer that does not
  * parse. `null` is never "covered", and never "no approvals".
+ * @param pull the pull request to read
+ * @param pull.repo the repository it is in
+ * @param pull.number the pull request's number
+ * @param pull.head the head commit the approvals are measured against
+ * @param run the `gh` the reads go through, as the caller hands it in; this file spawns nothing
  */
 export function approvalFactsOf(
   { repo, number, head }: { repo: string; number: number; head: string; }, run: RowsRun,
@@ -14,7 +16,7 @@ export function approvalFactsOf(
   try {
     return approvalFactsRead({ repo, number, head }, run);
   } catch (error) {
-    void error; // an unread review list is "cannot say", which the gate reports as CANNOT_ASK
+    void error;
     return null;
   }
 }
@@ -38,7 +40,10 @@ function approvalSince(review: Review, pages: any[]): ApprovalFacts["approvals"]
   return { reviewer: review.reviewer, commitId: review.commitId, sinceApproval: ancestor ? pages.flatMap((page) => page.commits) : null };
 }
 
-/** The state each reviewer's NEWEST opinionated review leaves them in: only APPROVED survives as an approval. */
+/**
+ * The state each reviewer's NEWEST opinionated review leaves them in: only APPROVED survives as an approval.
+ * @param reviews the reviews of one pull request, in any order
+ */
 export function latestApprovals(reviews: Review[]): Review[] {
   const opinions = reviews
     .filter((r) => ["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(r.state))

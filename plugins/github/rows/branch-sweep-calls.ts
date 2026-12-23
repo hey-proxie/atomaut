@@ -1,7 +1,4 @@
-// module: the GitHub operations the branch tools and the worker's `Stop` hook ask (A11-160, step 9; moved from `src/carry-branch.ts`, `src/stranded-branches.ts` and `src/worker-stop-hook.ts`)
-//
-// The tools DECIDE (which branch is stranded, which pull request is past the line, when a refusal is the hook's to make); what they ask of GitHub and how they read the answer is here. Each takes the runner its caller made
-// with its policy (the git variables of a hook taken off, the leak guard, the bound) and THROWS when `gh` refuses. A listing whose answer is not a list THROWS, or is `{ unreadable }` with the caller's words.
+/** Each read takes the runner its caller made with its policy, and THROWS when `gh` refuses. */
 import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
 import type { HeadRefsPage, SweptPull } from "../../../src/plugins/contracts/code-host-rows-pullwork.ts";
 
@@ -14,6 +11,12 @@ export function openPullNumberOfBranch({ repo, branch, run }: { repo: string; br
 /**
  * One page of PR head refs, PROJECTED IN THE REQUEST. `--jq` runs server-side of this process, so the only thing crossing into node is the one field the check reads -- and it stays JSON rather than newline-delimited text so
  * that a MISSING ref arrives as `null` and can be refused. ASCENDING BY CREATION, which is not cosmetic: a PR opened while the walk is in flight shifts every later page of REST's newest-first default down by one.
+ *
+ * @param input the arguments of the read
+ * @param input.repo the repository as `owner/name`
+ * @param input.page the page to read, counted from 1
+ * @param input.pageSize how many pull requests a page holds
+ * @param input.run the runner that asks gh for the answer
  */
 export function pullHeadRefsPageOf({ repo, page, pageSize, run }: { repo: string; page: number; pageSize: number; run: RowsRun }): HeadRefsPage {
   const raw = run(["api", `repos/${repo}/pulls?state=all&per_page=${pageSize}&sort=created&direction=asc&page=${page}`, "--jq", "[.[] | {ref: .head.ref}]"]);
@@ -38,7 +41,13 @@ function headRefsOf(entries: unknown[], page: number): HeadRefsPage {
   return { refs: entries.map(refOf) as string[] };
 }
 
-/** `statusCheckRollup` is DELIBERATELY NOT ASKED for: it unions superseded check runs, so a pull request whose latest run succeeded reads as failing (#450). The pull request's own merge state is the bounded question. */
+/**
+ * `statusCheckRollup` is DELIBERATELY NOT ASKED for: it unions superseded check runs, so a pull request whose latest run succeeded reads as failing. The pull request's own merge state is the bounded question.
+ *
+ * @param input the arguments of the read
+ * @param input.limit how many open pull requests to list at most
+ * @param input.run the runner that asks gh for the answer
+ */
 export function openPullsForSweep({ limit, run }: { limit: number; run: RowsRun }): SweptPull[] {
   const parsed = JSON.parse(run(["pr", "list", "--state", "open", "--limit", String(limit), "--json", "number,headRefName,createdAt,isDraft,labels,mergeStateStatus"]));
   if (!Array.isArray(parsed)) throw new Error("gh pr list did not return an array");
@@ -49,7 +58,13 @@ export function commentOnCheckoutPull({ number, body, run }: { number: number; b
   run(["pr", "comment", String(number), "--body", body]);
 }
 
-/** `gh pr close` without `--delete-branch`, said out loud because the flag's absence is the whole safety property. */
+/**
+ * `gh pr close` without `--delete-branch`, said out loud because the flag's absence is the whole safety property.
+ *
+ * @param input the arguments of the close
+ * @param input.number the pull request's number
+ * @param input.run the runner that asks gh for the answer
+ */
 export function closeCheckoutPull({ number, run }: { number: number; run: RowsRun }): void {
   run(["pr", "close", String(number)]);
 }

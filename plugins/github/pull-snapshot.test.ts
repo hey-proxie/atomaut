@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `gh` is a stub that answers GraphQL from a table of repositories and records each call: no network
-// A11-365: a repository's open pull requests are read once per sweep, in one query, and shared by every reader in the plugin
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
@@ -12,8 +12,13 @@ import { createPullSnapshots, rollupOf, FAILURE_TTL_MS, MAX_PAGES, SNAPSHOT_TTL_
 const HEAD = "a".repeat(40);
 const at = (minute: number) => `2026-10-28T10:${String(minute).padStart(2, "0")}:00Z`;
 
-/** A pull request as the snapshot's query answers it. */
-const pull = (repo: string, number: number, over: Record<string, unknown> = {}) => ({
+/**
+ * A pull request as the snapshot's query answers it.
+ * @param repo the repository, as `owner/name`
+ * @param number the pull request's number
+ * @param over the fields that replace the defaults
+ */
+const pull =(repo: string, number: number, over: Record<string, unknown> = {}) => ({
   number, state: "OPEN", url: `https://github.com/${repo}/pull/${number}`, title: `change ${number}`, body: "", isDraft: false, isCrossRepository: false, headRefName: `admin/x-${number}`, headRefOid: HEAD, baseRefName: "main",
   author: { login: "worker-bot", __typename: "User" }, reviewDecision: null, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", mergeQueueEntry: null, autoMergeRequest: null,
   files: { nodes: [{ path: "src/a.ts" }], pageInfo: { hasNextPage: false, endCursor: null } }, reviews: { nodes: [] }, comments: { nodes: [] }, reviewThreads: { nodes: [] },
@@ -44,7 +49,11 @@ function longGithub(pulls: ReturnType<typeof pull>[], pages: Record<number, unkn
   return { gh, calls };
 }
 
-/** A `gh` that answers the snapshot's query for the repositories in `world`, and a query by number for any pull request it holds, and records each call. A repository `unreadable` refuses. */
+/**
+ * A `gh` that answers the snapshot's query for the repositories in `world`, and a query by number for any pull request it holds, and records each call. A repository in `refused` refuses.
+ * @param world the repositories the `gh` holds, by `owner/name`
+ * @param refused the repositories whose reads are refused
+ */
 function github(world: Record<string, Repo>, refused: string[] = []) {
   const calls: string[][] = [];
   const gh: AsyncGh = async (args) => {

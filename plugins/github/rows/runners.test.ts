@@ -1,9 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `exec` and `execAsync` answer from a table, and the real-process cases put a stub `gh` first on PATH: the real one is never reached
-/**
- * A11-160 (step 8): THE RUNNERS A CALLER THAT KEEPS ITS OWN POLICY ASKS THE CODE HOST FOR. The board runs `gh` in the checkout with a 32 MiB buffer behind the leak guard, the retro cuts a read at its bound and throws away
- * stderr, the chairman's watch runs it as a promise behind a read-only allowlist, and the trace hands it a comment body on standard input. The policy is the caller's and the process is the plugin's: the first block runs the three
- * runners over injected seams and holds what each asks of the process, the second runs the real seams over a stub `gh` that records its arguments, its directory and its standard input.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -73,8 +69,6 @@ test("the answering runner never throws: it answers the status and what was prin
   const absent = injected({ status: null, stdout: "", stderr: "spawnSync gh ENOENT", spawnError: "spawnSync gh ENOENT" });
   assert.deepEqual(answeringRunnerWith(absent.deps)(["api"]), { status: null, stdout: "", stderr: "spawnSync gh ENOENT", error: "spawnSync gh ENOENT" });
 });
-
-// --- the real seams over a stub gh
 
 const realDeps = (env: Record<string, string>) => ({ exec: (file: string, args: readonly string[], options?: ExecOptions) => realExec(file, args, { ...options, env: { ...env, ...options?.env } }),
   execAsync: (file: string, args: readonly string[], options?: ExecOptions) => realExecAsync(file, args, { ...options, env: { ...env, ...options?.env } }), log: () => undefined, env });
@@ -170,13 +164,18 @@ test("a runner that names no bound passes none on, so the process's own default 
   const { called, deps } = injected({ status: 0, stdout: "answer", stderr: "" });
   runnerWith(deps, {})(["api", "graphql"]);
   assert.equal(called[0]!.options.timeoutMs, undefined, "no bound is named, so none is passed on");
-  // The default is `realExec`'s, not the plugin's 30 s for its own reads: a caller that had no bound (the settle's population read) is cut at ten minutes.
   const source = readFileSync(new URL("../../../src/plugins/real-seams.ts", import.meta.url), "utf8");
   assert.match(source, /const DEFAULT_EXEC_MS = 600_000;/);
   assert.match(source, /options\.timeoutMs \?\? DEFAULT_EXEC_MS/);
 });
 
-/** A directory with a `gh` first on PATH that records its arguments, its directory and its standard input, and answers `answer`. */
+/**
+ * A directory with a `gh` first on PATH that records its arguments, its directory and its standard input, and answers `answer`.
+ * @param answer the text the stub `gh` prints
+ * @param options how the stub `gh` ends and how long it sleeps
+ * @param options.exitCode the status the stub `gh` exits with, 0 by default
+ * @param options.sleepSeconds the seconds the stub `gh` sleeps before it answers, 0 by default
+ */
 function stubGh(answer: string, { exitCode = 0, sleepSeconds = 0 }: { exitCode?: number; sleepSeconds?: number } = {}) {
   const scratch = mkdtempSync(join(tmpdir(), "runners-test-"));
   mkdirSync(join(scratch, "bin"));

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `gh` is a stub that answers from a table of runs and jobs and records each call: no network, and no run is touched
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -10,7 +11,12 @@ const BRANCH = "admin/a11-18-the-emulator";
 const run = (id: number, over: Record<string, unknown> = {}) => ({ id, head_sha: `sha-${id}`, head_branch: BRANCH, created_at: "2026-10-25T10:00:00Z", status: "completed", conclusion: "success", ...over });
 const job = (labels: string[], started = "2026-10-25T10:00:10Z", completed: string | null = "2026-10-25T10:02:30Z") => ({ labels, started_at: started, completed_at: completed, status: completed === null ? "in_progress" : "completed" });
 
-/** A `gh` that answers the two reads from tables, page by page, and records each call's path. */
+/**
+ * A `gh` that answers the two reads from tables, page by page, and records each call's path.
+ * @param runs the runs the branch lists
+ * @param jobsByRun the jobs of each run, by the run's id
+ * @param calls where each call's path is recorded
+ */
 function answering(runs: unknown[], jobsByRun: Record<number, unknown[]>, calls: string[] = []): AsyncGh {
   return async (args) => {
     assert.equal(args[0], "api");

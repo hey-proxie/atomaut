@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `updateBranch` is handed a stub `gh`; nothing here spawns `gh` or needs a token.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -7,7 +8,11 @@ import { GhFailure } from "./gh.ts";
 const URL = "https://github.com/a11ign/agent-org/pull/1851";
 const HEAD = "1a2b3c4d".padEnd(40, "0");
 
-/** A `gh` that fails as `gh api` does on a 4xx: its message on stderr, the body GitHub answered on stdout. */
+/**
+ * A `gh` that fails as `gh api` does on a 4xx: its message on stderr, the body GitHub answered on stdout.
+ * @param stderr the message gh printed on stderr
+ * @param stdout the body GitHub answered, empty when it answered none
+ */
 const refusing = (stderr: string, stdout = "") => (args: string[]) => { throw new GhFailure(args, { status: 1, stdout, stderr }); };
 
 test("A11-215: the update is one PUT to the pull request's update-branch, carrying the head it was read at, and 202 is updated", () => {

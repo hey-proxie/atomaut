@@ -1,10 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads the plugin's source files; nothing runs
-// A11-365: NO MODULE UNDER `plugins/github/` READS A PULL REQUEST BY ITSELF, outside the snapshot. A pull request's state is read once per repository per sweep (`pull-snapshot.ts`) and every reader reads it from there; a
-// new `gh pr view`, `gh pr list`, `gh pr diff`, `pullRequest(number:` query or REST read of `pulls/<n>` in a module that is not named below fails this test, whichever reader it was written for.
-//
-// WHAT IS NAMED BELOW IS NAMED WITH ITS REASON, and each must still hold what it is named for: an entry that no longer reads a pull request fails too, so the list never outlives its reasons.
-// ROW MODE (`rows/`) IS NOT HELD TO IT: its readers are the work gate's and the board's rows, called by their own loops with their own budget (`src/gh-conditional.ts`, `work-gate/`), and are handed the `run` their caller keeps its policy in.
-// They are held to a ratchet instead: the number of call sites may not grow, and moving one to the snapshot lowers it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -16,9 +11,9 @@ const FOLDER = new URL(".", import.meta.url).pathname;
 const PER_PULL_READ = /"pr",\s*"(?:view|list|diff)"|pullRequest\(number|\/pulls\/\$\{|refs\/pull\/\$\{/;
 
 /**
- * The modules that may, and why. A WRITE IS NOT A READ AND NEEDS NO LINE HERE (a line that edits, closes, merges or creates, or sends a method, is left out of the match). What is named is what reads a pull request by itself and cannot be the snapshot's:
- * the snapshot itself, the head's file behind `PullSnapshots.headHoldsMergeBot`, a merged pull request's diff (content, not state; REST, conditional), and the operations the board makes on an event, not on every sweep (A11-356, A11-395: they answer a promise
- * from code host 4.0, each read of a pull request by itself, once), which a snapshot of the whole repository cannot serve.
+ * The modules that may read a pull request by themselves, each with its reason. A write is not a read and needs no line here, and an entry that no longer reads a pull request fails the test.
+ * A pull request's state is read once per repository per sweep (`pull-snapshot.ts`), and every reader reads it from there. What is named here reads a pull request by itself and cannot be the snapshot's:
+ * the snapshot itself, the head's file behind `PullSnapshots.headHoldsMergeBot`, a merged pull request's diff (content, not state), and the operations the board makes on an event, not on every sweep, which a snapshot of the whole repository cannot serve.
  */
 const ALLOWED: Readonly<Record<string, string>> = {
   "merge-queue.ts": "`holdFromQueue`, done on an event (HEY-305): whether the pull request is armed or queued, read before it is disarmed and again after, which a snapshot taken before the writes cannot answer",
@@ -36,7 +31,11 @@ const ALLOWED: Readonly<Record<string, string>> = {
 /** What changes a pull request or sends a method: a line that has it is a write. */
 const WRITE = /"-X"|"--method"|"(?:edit|close|merge|create|comment)"/;
 
-/** The source modules of the plugin outside `rows/`, as paths relative to the plugin: not tests, not fixtures, not shell. */
+/**
+ * The source modules of the plugin outside `rows/`, as paths relative to the plugin: not tests, not fixtures, not shell.
+ * @param dir the folder to walk, the plugin's own by default
+ * @param prefix the path of `dir` relative to the plugin, with a trailing slash
+ */
 function modules(dir = FOLDER, prefix = ""): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     if (entry.isDirectory()) return entry.name === "rows" || entry.name === "node_modules" ? [] : modules(join(dir, entry.name), `${prefix}${entry.name}/`);
@@ -46,7 +45,10 @@ function modules(dir = FOLDER, prefix = ""): string[] {
 
 const textOf = (path: string): string => readFileSync(join(FOLDER, path), "utf8");
 
-/** The lines of a module that read a pull request by itself: those that match {@link PER_PULL_READ} and are no write. */
+/**
+ * The lines of a module that read a pull request by itself: those that match {@link PER_PULL_READ} and are no write.
+ * @param path the module's path relative to the plugin
+ */
 const readingLines = (path: string): string[] => textOf(path).split("\n").filter((line) => PER_PULL_READ.test(line) && !WRITE.test(line));
 
 test("A11-365: no module outside the snapshot reads a pull request by itself", () => {

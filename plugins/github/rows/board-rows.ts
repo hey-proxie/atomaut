@@ -1,18 +1,18 @@
-// module: the GitHub plugin's rows for the board's reads and posts (A11-160, step 8; moved from `src/board-data.ts`, `board-discussion.ts`, `board-document.ts`, `board-report.ts`, `board-schedule-liveness.ts`,
-// `board-snapshot.ts`, `board-snapshot-scope.ts`, `board-summary-check.ts` and `board-truth-audit.ts`)
-//
-// The board decides what a row, a milestone, a run or an edition means and what to do when a read is refused; the command or the query that asks GitHub is here, with the GraphQL documents the board has always sent. Each
-// takes the `run` its caller hands it (the board's own: behind the leak guard and the buffer the board has always had), builds the argument list the caller built, and THROWS when the read is refused or its answer is not JSON
-// where JSON is read.
+/** Each read takes the `run` its caller hands it, the board's own, behind its leak guard and buffer. */
 import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
-
-// --- the issues, paged to exhaustion (board-data)
 
 const ISSUES_QUERY = "query($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){"
   + "issues(first:100,after:$after){totalCount pageInfo{hasNextPage endCursor} nodes{number title state createdAt closedAt url "
   + "labels(first:100){totalCount nodes{name}} milestone{number title description dueOn}}}}}";
 
-/** One page of the repository's issues, from `after` (a cursor) or the first. THROWS when the read is refused or is not JSON; the page's shape is the caller's to check. */
+/**
+ * One page of the repository's issues, from `after` (a cursor) or the first. THROWS when the read is refused or is not JSON; the page's shape is the caller's to check.
+ *
+ * @param input the arguments of the read
+ * @param input.repo the repository as `owner/name`
+ * @param input.after the cursor to read from, or null for the first page
+ * @param input.run the runner that asks gh for the answer
+ */
 export function issuePageOf({ repo, after, run }: { repo: string; after: string | null; run: RowsRun }): any {
   const [owner, name] = repo.split("/");
   const args = ["api", "graphql", "-f", `query=${ISSUES_QUERY}`, "-f", `owner=${owner}`, "-f", `name=${name}`];
@@ -20,12 +20,16 @@ export function issuePageOf({ repo, after, run }: { repo: string; after: string 
   return JSON.parse(run(args));
 }
 
-/** Every milestone of `repo`, open and closed. THROWS when the read is refused or is not JSON. */
+/**
+ * Every milestone of `repo`, open and closed. THROWS when the read is refused or is not JSON.
+ *
+ * @param input the arguments of the read
+ * @param input.repo the repository as `owner/name`
+ * @param input.run the runner that asks gh for the answer
+ */
 export function allMilestonesOf({ repo, run }: { repo: string; run: RowsRun }): any[] {
   return JSON.parse(run(["api", `repos/${repo}/milestones?state=all`]));
 }
-
-// --- the editions as Discussions (board-discussion)
 
 const CATEGORIES = "query($owner:String!,$name:String!){ repository(owner:$owner,name:$name){ id "
   + "discussionCategories(first:50){ nodes{ id slug } } } }";
@@ -37,36 +41,78 @@ const CREATE = "mutation($repositoryId:ID!,$categoryId:ID!,$title:String!,$body:
 const UPDATE = "mutation($discussionId:ID!,$body:String!){ "
   + "updateDiscussion(input:{discussionId:$discussionId,body:$body}){ discussion{ url } } }";
 
-/** The repository and its Discussion categories (id and slug of each). */
+/**
+ * The repository and its Discussion categories (id and slug of each).
+ *
+ * @param input the arguments of the read
+ * @param input.owner the repository's owner
+ * @param input.name the repository's name
+ * @param input.run the runner that asks gh for the answer
+ */
 export function discussionCategoriesOf({ owner, name, run }: { owner: string; name: string; run: RowsRun }): any {
   return graphql(run, CATEGORIES, { owner, name });
 }
 
-/** One GraphQL document and its variables, the response's `data`. THROWS on a refusal: a GraphQL error exits non-zero as well as a refused request, so a failed read is never an empty list of editions. */
+/**
+ * One GraphQL document and its variables, the response's `data`. THROWS on a refusal: a GraphQL error exits non-zero as well as a refused request, so a failed read is never an empty list of editions.
+ *
+ * @param run the runner that asks gh for the answer
+ * @param query the GraphQL document
+ * @param vars the document's variables, by name
+ */
 function graphql(run: RowsRun, query: string, vars: Record<string, string>): any {
   const args = ["api", "graphql", "-f", `query=${query}`];
   for (const [key, value] of Object.entries(vars)) args.push("-f", `${key}=${value}`);
   return JSON.parse(run(args)).data;
 }
 
-/** The newest hundred Discussions of a category (id, title, url of each). */
+/**
+ * The newest hundred Discussions of a category (id, title, url of each).
+ *
+ * @param input the arguments of the read
+ * @param input.owner the repository's owner
+ * @param input.name the repository's name
+ * @param input.categoryId the category's id
+ * @param input.run the runner that asks gh for the answer
+ */
 export function discussionEditionsOf({ owner, name, categoryId, run }: { owner: string; name: string; categoryId: string; run: RowsRun }): any {
   return graphql(run, EDITIONS, { owner, name, categoryId });
 }
 
-/** Creates a Discussion; answers the response's `data` (`createDiscussion.discussion.url`). */
+/**
+ * Creates a Discussion; answers the response's `data` (`createDiscussion.discussion.url`).
+ *
+ * @param input the arguments of the write
+ * @param input.repositoryId the repository's id
+ * @param input.categoryId the category the Discussion is created in
+ * @param input.title the Discussion's title
+ * @param input.body the Discussion's body
+ * @param input.run the runner that asks gh for the answer
+ */
 export function createDiscussion({ repositoryId, categoryId, title, body, run }: { repositoryId: string; categoryId: string; title: string; body: string; run: RowsRun }): any {
   return graphql(run, CREATE, { repositoryId, categoryId, title, body });
 }
 
-/** Replaces the body of a Discussion; answers the response's `data`. */
+/**
+ * Replaces the body of a Discussion; answers the response's `data`.
+ *
+ * @param input the arguments of the write
+ * @param input.discussionId the Discussion's id
+ * @param input.body the new body
+ * @param input.run the runner that asks gh for the answer
+ */
 export function updateDiscussion({ discussionId, body, run }: { discussionId: string; body: string; run: RowsRun }): any {
   return graphql(run, UPDATE, { discussionId, body });
 }
 
-// --- the PDF as a draft release (board-document)
-
-/** Whether the tag has a release, and if so whether it is a draft; `null` when there is none, or it cannot be read. */
+/**
+ * Whether the tag has a release, and if so whether it is a draft; `null` when there is none, or it cannot be read.
+ *
+ * @param input the arguments of the read
+ * @param input.repo the repository as `owner/name`
+ * @param input.tag the release's tag
+ * @param input.run the runner that asks gh for the answer
+ */
 export function draftReleaseOf({ repo, tag, run }: { repo: string; tag: string; run: RowsRun }): { isDraft: boolean } | null {
   try {
     return JSON.parse(run(["release", "view", tag, "--repo", repo, "--json", "isDraft"]));
@@ -75,24 +121,58 @@ export function draftReleaseOf({ repo, tag, run }: { repo: string; tag: string; 
   }
 }
 
-/** Creates a DRAFT release for `tag` with `file` attached. */
+/**
+ * Creates a DRAFT release for `tag` with `file` attached.
+ *
+ * @param input the arguments of the write
+ * @param input.repo the repository as `owner/name`
+ * @param input.tag the release's tag
+ * @param input.file the file attached to the release
+ * @param input.title the release's title
+ * @param input.notes the release's notes
+ * @param input.run the runner that asks gh for the answer
+ */
 export function createDraftRelease({ repo, tag, file, title, notes, run }: { repo: string; tag: string; file: string; title: string; notes: string; run: RowsRun }): void {
   run(["release", "create", tag, file, "--repo", repo, "--draft", "--title", title, "--notes", notes]);
 }
 
-/** Uploads `file` to the release of `tag`, replacing an asset of the same name. */
+/**
+ * Uploads `file` to the release of `tag`, replacing an asset of the same name.
+ *
+ * @param input the arguments of the write
+ * @param input.repo the repository as `owner/name`
+ * @param input.tag the release's tag
+ * @param input.file the file to upload
+ * @param input.run the runner that asks gh for the answer
+ */
 export function uploadReleaseAsset({ repo, tag, file, run }: { repo: string; tag: string; file: string; run: RowsRun }): void {
   run(["release", "upload", tag, file, "--repo", repo, "--clobber"]);
 }
 
-// --- the rows listed, the window of rows touched, the editions posted (board-report, board-summary-check, board-truth-audit)
-
-/** The newest `limit` rows of `repo` in `state` with the JSON fields `fields` names. THROWS when the read is refused or is not JSON. */
+/**
+ * The newest `limit` rows of `repo` in `state` with the JSON fields `fields` names. THROWS when the read is refused or is not JSON.
+ *
+ * @param input the arguments of the read
+ * @param input.repo the repository as `owner/name`
+ * @param input.state the state of the rows to list
+ * @param input.limit how many rows to list at most
+ * @param input.fields the JSON fields to ask for, comma-separated
+ * @param input.run the runner that asks gh for the answer
+ */
 export function rowsListedIn({ repo, state, limit, fields, run }: { repo: string; state: "open" | "closed"; limit: number; fields: string; run: RowsRun }): any[] {
   return JSON.parse(run(["issue", "list", "--repo", repo, "--state", state, "--limit", String(limit), "--json", fields]));
 }
 
-/** The newest `limit` pull requests of `repo` in `state` with the JSON fields `fields` names. THROWS when the read is refused or is not JSON. */
+/**
+ * The newest `limit` pull requests of `repo` in `state` with the JSON fields `fields` names. THROWS when the read is refused or is not JSON.
+ *
+ * @param input the arguments of the read
+ * @param input.repo the repository as `owner/name`
+ * @param input.state the state of the pull requests to list
+ * @param input.limit how many pull requests to list at most
+ * @param input.fields the JSON fields to ask for, comma-separated
+ * @param input.run the runner that asks gh for the answer
+ */
 export function pullsListedIn({ repo, state, limit, fields, run }: { repo: string; state: "open" | "merged"; limit: number; fields: string; run: RowsRun }): any[] {
   return JSON.parse(run(["pr", "list", "--repo", repo, "--state", state, "--limit", String(limit), "--json", fields]));
 }
@@ -100,35 +180,68 @@ export function pullsListedIn({ repo, state, limit, fields, run }: { repo: strin
 /**
  * Every issue of `repo` updated since `since`, one JSON object per line, pull requests (which carry a `pull_request` key) left out: paged REST, not capped. Everything filed or closed in the window was UPDATED in the
  * window, so this holds every such row.
+ *
+ * @param input the arguments of the read
+ * @param input.repo the repository as `owner/name`
+ * @param input.since the time the window starts at
+ * @param input.run the runner that asks gh for the answer
  */
 export function windowRowsTextOf({ repo, since, run }: { repo: string; since: string; run: RowsRun }): string {
   return run(["api", "--paginate", `repos/${repo}/issues?state=all&since=${since}&per_page=100`, "--jq", ".[] | select(.pull_request == null) | { number, state: (.state | ascii_upcase), createdAt: .created_at, closedAt: .closed_at, labels: [.labels[] | { name }] }"]);
 }
 
-/** How many comments of row `issue` since `since` open with the title `title`, summed over the pages. THROWS when the read is refused. */
+/**
+ * How many comments of row `issue` since `since` open with the title `title`, summed over the pages. THROWS when the read is refused.
+ *
+ * @param input the arguments of the read
+ * @param input.repo the repository as `owner/name`
+ * @param input.issue the row's number
+ * @param input.since the time the comments are read from
+ * @param input.title the title the comments open with
+ * @param input.run the runner that asks gh for the answer
+ */
 export function editionCommentCountOf({ repo, issue, since, title, run }: { repo: string; issue: string; since: string; title: string; run: RowsRun }): number {
   const counts = run(["api", "--paginate", `repos/${repo}/issues/${issue}/comments?since=${since}&per_page=100`, "--jq", `[.[] | select(.body | startswith(${JSON.stringify(title)}))] | length`]);
   return counts.split("\n").reduce((sum, count) => sum + (Number(count) > 0 ? Number(count) : 0), 0);
 }
 
-/** The bodies of the comments on row `number` of `repo`. THROWS when the read is refused or is not JSON. */
+/**
+ * The bodies of the comments on row `number` of `repo`. THROWS when the read is refused or is not JSON.
+ *
+ * @param input the arguments of the read
+ * @param input.repo the repository as `owner/name`
+ * @param input.number the row's number
+ * @param input.run the runner that asks gh for the answer
+ */
 export function commentBodiesOfIssue({ repo, number, run }: { repo: string; number: string | number; run: RowsRun }): string[] {
   return JSON.parse(run(["issue", "view", String(number), "--repo", repo, "--json", "comments"])).comments.map((comment: { body: string }) => comment.body);
 }
 
-// --- the schedule's liveness (board-schedule-liveness)
-
-/** The newest `limit` runs of a workflow with the JSON fields `fields` names. THROWS when the read is refused or is not JSON. */
+/**
+ * The newest `limit` runs of a workflow with the JSON fields `fields` names. THROWS when the read is refused or is not JSON.
+ *
+ * @param input the arguments of the read
+ * @param input.repo the repository as `owner/name`
+ * @param input.workflow the workflow's file name
+ * @param input.fields the JSON fields to ask for, comma-separated
+ * @param input.limit how many runs to list at most
+ * @param input.run the runner that asks gh for the answer
+ */
 export function workflowRunListOf({ repo, workflow, fields, limit, run }: { repo: string; workflow: string; fields: string; limit: number; run: RowsRun }): any[] {
   return JSON.parse(run(["run", "list", "--repo", repo, "--workflow", workflow, "--json", fields, "--limit", String(limit)]));
 }
 
-/** When a workflow was first registered, or `null` when GitHub gave none. THROWS when the read is refused or is not JSON. */
+/**
+ * When a workflow was first registered, or `null` when GitHub gave none. THROWS when the read is refused or is not JSON.
+ *
+ * @param input the arguments of the read
+ * @param input.repo the repository as `owner/name`
+ * @param input.workflow the workflow's file name
+ * @param input.run the runner that asks gh for the answer
+ */
 export function workflowCreatedAtOf({ repo, workflow, run }: { repo: string; workflow: string; run: RowsRun }): string | null {
   return JSON.parse(run(["api", `repos/${repo}/actions/workflows/${workflow}`])).created_at ?? null;
 }
-
-// --- the board's items (board-snapshot, board-snapshot-scope)
 
 const ITEMS_QUERY = `
   query($owner: String!, $number: Int!, $cursor: String) {
@@ -200,19 +313,34 @@ const TOUCHED_ITEM_QUERY = `
   }
 `;
 
-/** One page of the project's items, from `cursor` or the first, as the text GitHub answered. THROWS when the read is refused; the failed process's stdout carries GraphQL's own error. */
+/**
+ * One page of the project's items, from `cursor` or the first, as the text GitHub answered. THROWS when the read is refused; the failed process's stdout carries GraphQL's own error.
+ *
+ * @param input the arguments of the read
+ * @param input.owner the project's owner
+ * @param input.number the project's number
+ * @param input.cursor the cursor to read from, or null for the first page
+ * @param input.run the runner that asks gh for the answer
+ */
 export function boardItemsPageOf({ owner, number, cursor, run }: { owner: string; number: number; cursor: string | null; run: RowsRun }): string {
   const args = ["api", "graphql", "-f", `query=${ITEMS_QUERY}`, "-f", `owner=${owner}`, "-F", `number=${number}`];
   if (cursor) args.push("-f", `cursor=${cursor}`);
   return run(args);
 }
 
-/** One issue's item on the project, and the project itself, in one request, as the text GitHub answered. THROWS when the read is refused. */
+/**
+ * One issue's item on the project, and the project itself, in one request, as the text GitHub answered. THROWS when the read is refused.
+ *
+ * @param input the arguments of the read
+ * @param input.owner the owner of the project and the repository
+ * @param input.repo the repository as `owner/name`
+ * @param input.project the project's number
+ * @param input.issue the issue's number
+ * @param input.run the runner that asks gh for the answer
+ */
 export function touchedItemTextOf({ owner, repo, project, issue, run }: { owner: string; repo: string; project: number; issue: number; run: RowsRun }): string {
   return run(["api", "graphql", "-f", `query=${TOUCHED_ITEM_QUERY}`, "-f", `owner=${owner}`, "-f", `name=${repo.split("/")[1]}`, "-F", `project=${project}`, "-F", `issue=${issue}`]);
 }
-
-// --- the truth audit (board-truth-audit)
 
 const ROADMAP_FIELD = "Roadmap";
 const ROADMAP_ITEMS_ASKED = 20;
@@ -223,6 +351,11 @@ const ROADMAP_ISSUE_FIELDS = `number repository { nameWithOwner } projectItems(f
 /**
  * The `Roadmap` facts of the rows `numbers` in ONE aliased request: each row's project items and its parent's and grandparent's. Answers the response's `data.repository`, an object keyed `r<number>`. THROWS when the read
  * is refused, is not JSON, or has no repository in it.
+ *
+ * @param input the arguments of the read
+ * @param input.repo the repository as `owner/name`
+ * @param input.numbers the numbers of the rows to read
+ * @param input.run the runner that asks gh for the answer
  */
 export function roadmapFactsOf({ repo, numbers, run }: { repo: string; numbers: readonly number[]; run: RowsRun }): Record<string, any> {
   const [owner, name] = repo.split("/");
@@ -233,33 +366,75 @@ export function roadmapFactsOf({ repo, numbers, run }: { repo: string; numbers: 
   return answer;
 }
 
-/** The login that posted comment `id` of `repo`. */
+/**
+ * The login that posted comment `id` of `repo`.
+ *
+ * @param input the arguments of the read
+ * @param input.repo the repository as `owner/name`
+ * @param input.id the comment's id
+ * @param input.run the runner that asks gh for the answer
+ */
 export function commentAuthorOf({ repo, id, run }: { repo: string; id: string; run: RowsRun }): string {
   return run(["api", `repos/${repo}/issues/comments/${id}`, "--jq", ".user.login"]).trim();
 }
 
-/** The ids of the comments of row `row` since `since` that open with `heading`, one per line. THROWS when the read is refused. */
+/**
+ * The ids of the comments of row `row` since `since` that open with `heading`, one per line. THROWS when the read is refused.
+ *
+ * @param input the arguments of the read
+ * @param input.repo the repository as `owner/name`
+ * @param input.row the row's number
+ * @param input.since the time the comments are read from
+ * @param input.heading the text the comments open with
+ * @param input.run the runner that asks gh for the answer
+ */
 export function headedCommentIdsText({ repo, row, since, heading, run }: { repo: string; row: string; since: string; heading: string; run: RowsRun }): string {
   return run(["api", "--paginate", `repos/${repo}/issues/${row}/comments?per_page=100&since=${since}`, "--jq", `.[] | select(.body | startswith("${heading}")) | .id`]);
 }
 
-/** Every comment of `repo` since `since` by a login that starts with `loginPrefix`, as `{ number, author: { login }, body, createdAt, url }`: paged REST on the core pool. */
+/**
+ * Every comment of `repo` since `since` by a login that starts with `loginPrefix`, as `{ number, author: { login }, body, createdAt, url }`: paged REST on the core pool.
+ *
+ * @param input the arguments of the read
+ * @param input.repo the repository as `owner/name`
+ * @param input.since the time the comments are read from
+ * @param input.loginPrefix the start of the commenting login
+ * @param input.run the runner that asks gh for the answer
+ */
 export function orgCommentsSinceOf({ repo, since, loginPrefix, run }: { repo: string; since: string; loginPrefix: string; run: RowsRun }): any[] {
   return jsonLines(run(["api", "--paginate", `repos/${repo}/issues/comments?since=${since}&per_page=100`, "--jq", `.[] | select(.user.login | startswith(${JSON.stringify(loginPrefix)}))
       | {number: (.issue_url | split("/") | last | tonumber), author: {login: .user.login}, body: .body, createdAt: .created_at, url: .html_url}`]));
 }
 
-/** Parses the one-JSON-object-per-line output `--paginate` prints for a `--jq` that emits objects. */
+/**
+ * Parses the one-JSON-object-per-line output `--paginate` prints for a `--jq` that emits objects.
+ *
+ * @param text the output to parse
+ */
 function jsonLines(text: string): any[] {
   return text.split("\n").filter((line) => line.trim() !== "").map((line) => JSON.parse(line));
 }
 
-/** Every issue of `repo` (pull requests left out) updated since `since`, as `{ number, state, author, createdAt, text }` with the title and body as one text. */
+/**
+ * Every issue of `repo` (pull requests left out) updated since `since`, as `{ number, state, author, createdAt, text }` with the title and body as one text.
+ *
+ * @param input the arguments of the read
+ * @param input.repo the repository as `owner/name`
+ * @param input.since the time the issues are read from
+ * @param input.run the runner that asks gh for the answer
+ */
 export function issuesSinceOf({ repo, since, run }: { repo: string; since: string; run: RowsRun }): any[] {
   return jsonLines(run(["api", "--paginate", `repos/${repo}/issues?state=all&since=${since}&per_page=100`, "--jq", ".[] | select(.pull_request | not) | {number: .number, state: .state, author: .user.login, createdAt: .created_at, text: (.title + \"\\n\" + (.body // \"\"))}"]));
 }
 
-/** The `labeled` events of row `number`, as `{ number, label, actor, createdAt }`. */
+/**
+ * The `labeled` events of row `number`, as `{ number, label, actor, createdAt }`.
+ *
+ * @param input the arguments of the read
+ * @param input.repo the repository as `owner/name`
+ * @param input.number the row's number
+ * @param input.run the runner that asks gh for the answer
+ */
 export function labeledEventsOfRow({ repo, number, run }: { repo: string; number: number; run: RowsRun }): any[] {
   return jsonLines(run(["api", "--paginate", `repos/${repo}/issues/${number}/events?per_page=100`, "--jq", `.[] | select(.event == "labeled") | {number: ${number}, label: .label.name, actor: .actor.login, createdAt: .created_at}`]));
 }

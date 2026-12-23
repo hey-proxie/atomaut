@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// Every `gh` call in this file is a fixture: `outsideArmPass` takes an injected `run`, and its default `arm` runs the REAL `runArmPr` over that same `run`, over the GitHub PLUGIN's own rows (no fake code host
-// is substituted), so `arm-pr`'s reads and writes and the verdicts' reads all land in the stub. True of the IMPORT and false of every CALL.
 /**
  * A11-160 (step 5): THE TWO OUTSIDE-PASS REFUSALS THAT READ GITHUB THROUGH A VERDICT THAT HAS NOT MOVED, moved from `src/packaging/outside-arm-refusals.test.ts` (agent-org#1622 (6) and (7)).
  *
@@ -29,7 +27,6 @@ const LIST: OutsideArmPr = { number: 7, state: "OPEN", isDraft: false, baseRefNa
 const CLEAN = { labels: [] as string[], body: "Closes #1", state: "OPEN", author: OUTSIDE };
 const EMPTY_QUEUE = { mergeQueueEntry: null, timelineItems: { nodes: [{ __typename: "PullRequestCommit" }] } };
 
-// The cross-repo leg of lab's head: the same `FAIL` lines the leg's log prints for two files, in rstest's form.
 const LEG = "checks (cross-repo)";
 const PR_RUN = "38150000001";
 const TRUNK_RUN = 38151939490;
@@ -40,18 +37,26 @@ const failLine = (file: string) => {
 };
 
 type View = { labels: string[]; body: string; state: string; author: string; };
+/**
+ * What one case sets on the GitHub side. The view can drift from the list: `arm-pr` reads a fact the list did not show.
+ */
 type World = {
   repo?: string;
-  list?: Partial<OutsideArmPr>;   // the policy list the pass reads
-  view?: Partial<View>;           // what `arm-pr` reads from `pr view` (drift: a fact the list did not show)
-  timeline?: unknown;             // the queue history
+  list?: Partial<OutsideArmPr>;
+  view?: Partial<View>;
+  timeline?: unknown;
   blockedBy?: { number: number; state: string; }[];
-  files?: string[];               // the files of the pull request, for the authorship read
-  tip?: string;                   // the branch's real tip, for the deliberate-refusal read; the head is `abc123`
-  legRed?: boolean;               // the lab's cross-repo leg failed on RED_FILES, and the trunk passed them
+  files?: string[];
+  tip?: string;
+  legRed?: boolean;
 };
 
-/** The four things every refusal must hold, and the reason it is named by. */
+/**
+ * The four things every refusal must hold, and the reason it is named by.
+ * @param name the case's name, for a failing message
+ * @param out what {@link drive} returned for the case
+ * @param why the reason the refusal is named by
+ */
 function assertRefused(name: string, out: ReturnType<typeof drive>, why: RegExp) {
   assert.deepEqual(out.result.armed, [], `${name}: must not be armed`);
   assert.deepEqual(out.writes.filter((line) => line.startsWith("pr merge") && !line.includes("--disable-auto")), [], `${name}: no arm write`);
@@ -61,7 +66,12 @@ function assertRefused(name: string, out: ReturnType<typeof drive>, why: RegExp)
   for (const line of out.lines) assert.doesNotMatch(line, /\barmed\b/, `${name}: no log line says armed: ${line}`);
 }
 
-/** One pass over the pull request #7 with the real `arm-pr` under it. The lanes are empty unless a case brings its own. */
+/**
+ * One pass over the pull request #7 with the real `arm-pr` under it. The lanes are empty unless a case brings its own.
+ * @param scenario what the case sets on the GitHub side
+ * @param lanes the lanes the case brings, or none
+ * @param lanes.lanes the lanes the pass runs under
+ */
 function drive(scenario: World = {}, lanes: { lanes: Lane[] } = NO_LANES) {
   const fake = world(scenario);
   const lines: string[] = [];
@@ -69,7 +79,11 @@ function drive(scenario: World = {}, lanes: { lanes: Lane[] } = NO_LANES) {
   return { result, lines, writes: fake.writes, calls: fake.calls };
 }
 
-/** The `gh` the pass and `arm-pr` talk to. Writes are recorded as their argument lines; unknown reads answer "", as the doors' fixtures do. */
+/**
+ * The `gh` the pass and `arm-pr` talk to. Writes are recorded as their argument lines; unknown reads answer "", as the doors' fixtures do.
+ * The real `arm-pr` runs over this `run` with the GitHub plugin's own rows, so this stub holds all of GitHub's side.
+ * @param scenario what the case sets on the GitHub side
+ */
 function world(scenario: World = {}) {
   const repo = scenario.repo ?? REPO;
   const view: View = { ...CLEAN, ...scenario.view };
@@ -122,7 +136,6 @@ function world(scenario: World = {}) {
   }
 
   function graphCalls(args: string[]): string | undefined {
-    // the disarm read-back of a red leg (`readDisarmSeat`): the node id, whether it merged, whether auto-merge is on, and the queue entry.
     if (args.some((x) => x.includes("pullRequest(number:$n){id merged"))) {
       return JSON.stringify({ id: "PR_node_7", merged: view.state === "MERGED", autoMergeRequest: state.armed ? { enabledAt: "t" } : null, mergeQueueEntry: null });
     }

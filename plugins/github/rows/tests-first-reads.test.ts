@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
 /**
  * A11-160 (step 5): WHAT THE MERGE GUARD'S TESTS-FIRST RULE READS OFF A PULL REQUEST (a11ign#5109) -- the test files the rows it closes name, the files of its first commit, what changed since, and who approved a
@@ -13,11 +14,21 @@ const HEAD = "b".repeat(40);
 const FIRST = "a".repeat(40);
 const REVIEWED = "c".repeat(40);
 
-/** How the guard reads a row's body and a review's body, as these tests need them (the guard's own parsers are core's). */
+/**
+ * The test paths a row's body names with its `Tests-first:` line. This copy of the guard's parser serves these tests; core owns the real one.
+ * @param rowBody the row's body text
+ */
 const pathsOf = (rowBody: string): string[] => [...rowBody.matchAll(/Tests-first:\s*(\S+)/g)].map((found) => found[1]!);
 const isApproval = (reviewBody: string): boolean => /Tests-first:\s*changes?\s+approved/i.test(reviewBody);
 
-/** A scripted `gh api` for PR 7 of the repository `a11ign/agent-org`, closing row 5109 whose body is `rowBody`. */
+/**
+ * A scripted `gh api` for PR 7 of the repository `a11ign/agent-org`, closing row 5109 whose body is `rowBody`.
+ * @param rowBody the closed row's body text
+ * @param options the answers the script gives
+ * @param options.reviews the reviews the pull request has
+ * @param options.sinceReview the paths changed since the reviewed commit
+ * @param options.sinceFirst the paths changed since the first commit
+ */
 function scriptedGh(rowBody: string, { reviews = [] as object[], sinceReview = [] as string[], sinceFirst = [TEST_PATH, "src/row-claim.ts"] } = {}) {
   const calls: string[] = [];
   const run = (args: string[]): string => {

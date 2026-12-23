@@ -1,16 +1,19 @@
-// module: the GitHub plugin's reads and writes of the audit section (A11-160, step 9; moved from `src/ready-label-audit.ts`, `src/unwaited-stock-rows.ts`, `src/unpark-satisfied.ts` and `src/work-tick.ts`)
-//
-// Each operation builds the argument list its caller built, in the same order, and reads GitHub's answer as the caller did. A refused `run` THROWS: what a caller does with a refusal stays in core. An answer that is not
-// the shape the operation reads is `{ unreadable }` with the words the caller refuses in, where its caller refused in its own words (the audit's "refusing to guess" lines); the audit's own prefix is the caller's.
 import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
 import type {
   AuditUnreadable, ClosingReference, ListedIssue, ListedIssueField, ListedPage, ListedPull, ListedPullField, MergedCloser, StockTimelineEvent,
 } from "../../../src/plugins/contracts/code-host-rows-audit.ts";
 
+/**
+ * An answer of the wrong shape is refused in the words its caller would use (the audit's "refusing to guess" lines), so each line's prefix is the caller's.
+ * @param words the words of the refusal
+ */
 const unreadable = (words: string): AuditUnreadable => ({ unreadable: words });
 
-/** The lines `gh api --jq` printed, one JSON object per line. */
-const jsonLines = (out: string): any[] => out.split("\n").filter((line) => line.trim() !== "").map((line) => JSON.parse(line));
+/**
+ * The lines `gh api --jq` printed, one JSON object per line.
+ * @param out the text `gh` printed
+ */
+const jsonLines = (out: string): any[] =>out.split("\n").filter((line) => line.trim() !== "").map((line) => JSON.parse(line));
 
 export function reportedOpenIssueNumbersOf({ repo, run }: { repo: string; run: RowsRun }): { numbers: number[] } | AuditUnreadable {
   const raw = run(["api", `search/issues?q=${encodeURIComponent(`repo:${repo} is:issue is:open`)}`, "--paginate", "--jq", ".items[].number"]);
@@ -30,7 +33,11 @@ export function issueListingOf({ repo, state, limit, fields, milestone, what, ru
   return refused ?? { rows: listed as ListedIssue[] };
 }
 
-/** The fields asked for that the entry carries, each as it gave it; the labels as their names. */
+/**
+ * The fields asked for that the entry carries, each as it gave it; the labels as their names.
+ * @param entry one listed issue, as `gh` printed it
+ * @param fields the fields the listing asked for
+ */
 function listedIssueOf(entry: unknown, fields: readonly ListedIssueField[]): ListedIssue | AuditUnreadable {
   const raw = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
   const names = fields.includes("labels") && Array.isArray(raw.labels) ? labelNamesOf(raw.number, raw.labels) : undefined;
@@ -39,14 +46,22 @@ function listedIssueOf(entry: unknown, fields: readonly ListedIssueField[]): Lis
   return Object.fromEntries(carriedFields.map((field) => [field, field === "labels" ? names : raw[field]])) as ListedIssue;
 }
 
-/** The names of a row's labels, or the words for a label that has none. */
+/**
+ * The names of a row's labels, or the words for a label that has none.
+ * @param number the number of the issue the labels belong to
+ * @param labels the labels as `gh` printed them
+ */
 function labelNamesOf(number: unknown, labels: unknown[]): string[] | AuditUnreadable {
   const nameless = labels.findIndex((label) => typeof (label as { name?: unknown })?.name !== "string");
   if (nameless !== -1) return unreadable(`issue #${number} has a label with no name -- refusing to guess. Got: ${JSON.stringify(labels[nameless])}`);
   return labels.map((label) => (label as { name: string }).name);
 }
 
-/** The entries of a `--json` list read: the parsed list, or the words for an answer that is not JSON or not a list. */
+/**
+ * The entries of a `--json` list read: the parsed list, or the words for an answer that is not JSON or not a list.
+ * @param raw the text `gh` printed
+ * @param what the name of the list, for the words of a refusal
+ */
 function entriesOf(raw: string, what: string): { entries: unknown[] } | AuditUnreadable {
   const read = jsonParsedFrom(raw);
   if (read === null) return unreadable(`gh's ${what} response was not JSON -- refusing to guess. First 200 chars: ${raw.slice(0, 200)}`);
@@ -70,7 +85,11 @@ export function pullListingOf({ repo, state, limit, fields, what, run }: {
   return { rows: read.entries.map((entry) => carried(entry, fields) as ListedPull) };
 }
 
-/** The fields asked for that the entry carries, each as it gave it. */
+/**
+ * The fields asked for that the entry carries, each as it gave it.
+ * @param entry one listed pull request, as `gh` printed it
+ * @param fields the fields the listing asked for
+ */
 function carried(entry: unknown, fields: readonly string[]): Record<string, unknown> {
   const raw = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
   return Object.fromEntries(fields.filter((field) => field in raw).map((field) => [field, raw[field]]));
@@ -89,6 +108,14 @@ export function closingReferencesOf({ repo, numbers, run }: { repo: string; numb
 /**
  * One GraphQL round trip for a list of aliased sub-queries against `repo`: each number becomes the alias `<alias><i>` in the query, and `readNodes` reads the answers back out of the repository node. No number makes no call,
  * since an empty alias list is not valid GraphQL. `response` names the answer in the words an unreadable one is refused in.
+ * @param options the repository, aliases and numbers to read, and how to read each node
+ * @param options.repo the repository, as `owner/name`
+ * @param options.alias the prefix of each sub-query's alias
+ * @param options.numbers the issue or pull request numbers to read
+ * @param options.select the GraphQL selection of one number's node
+ * @param options.response the name of the answer, for the words of a refusal
+ * @param options.run the executor each `gh` call goes through
+ * @param options.readNodes reads the value out of one node
  */
 function aliasedRepoNodes<Value>({ repo, alias, numbers, select, response, run, readNodes }: {
   repo: string; alias: string; numbers: number[]; select: (n: number) => string; response: string; run: RowsRun;
@@ -137,7 +164,10 @@ export function closingIssueReferencesOf({ repo, numbers, run }: { repo: string;
   return "values" in read ? { references: read.values } : read;
 }
 
-/** The time `jq` printed, or `null` for none: an empty selection prints the text `null` (and nothing at all for an empty answer), which is no time. */
+/**
+ * The time `jq` printed, or `null` for none: an empty selection prints the text `null` (and nothing at all for an empty answer), which is no time.
+ * @param printed the text `gh` printed
+ */
 const timeOrNull = (printed: string): string | null => {
   const text = printed.trim();
   return text === "" || text === "null" ? null : text;
