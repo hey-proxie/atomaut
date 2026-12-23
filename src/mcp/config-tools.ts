@@ -1,12 +1,4 @@
 // @ts-check
-// module: `atomaut mcp`'s config (A11-504) -- a host setting read by dotted path, or one key of `host.json` set, through the board's own routes
-//
-// NO SSH FOR A HOST SETTING. On 2026-12-05 setting `tickets.providers.tracker.ticketLabel` took ssh and a hand edit of `host.json`. `config` reads the board's `GET /api/settings/keys` and sets through its
-// `POST /api/settings/set` (`settings-key-route.ts`), which masks secrets and key paths before they leave the instance, records the change in the named ticket's Decisions before it writes, and writes through the
-// Settings page's own writer (backup, mode kept, the whole file checked). A refusal is the route's own sentence.
-//
-// A SET WITHOUT `confirm: true` IS A PREVIEW: the route is still called, so the person sees the old and new values, and any danger, before they confirm. A key read only when the board starts says so, and names
-// `restart_board`, which puts it in force.
 import type { Applies } from "../ticket-mode/config-schema.ts";
 import type { KeyRow, KeySet, KeysRead } from "../ticket-mode/settings-key-route.ts";
 import { actionTool } from "./action-tools.ts";
@@ -45,7 +37,12 @@ export function configTools(deps: ConfigDeps): Tool[] {
   ];
 }
 
-/** `config(path, set, ticket, reason?, who?, confirm?)`: one key of `host.json` previewed, or, with `confirm: true`, recorded in the ticket's Decisions and written. */
+/**
+ * `config(path, set, ticket, reason?, who?, confirm?)`: one key of `host.json` previewed, or, with `confirm: true`, recorded in the ticket's Decisions and written.
+ * The change goes through the board's route, not a hand edit of host.json, so secrets are masked and the change is recorded in the ticket's Decisions before it is written. Without confirm: true the route still runs, so the old and new values and any danger are shown before anyone confirms.
+ * @param deps the board that the change is sent to
+ * @param args the tool's arguments, with the key path and the value to set
+ */
 async function setKey(deps: ConfigDeps, args: Args): Promise<ToolAnswer> {
   const key = textArg(args, "path");
   const ticket = keyArg(args, "ticket");
@@ -56,7 +53,10 @@ async function setKey(deps: ConfigDeps, args: Args): Promise<ToolAnswer> {
   return { text: wantsDetail(args) ? detailText(set) : conciseSet(set) };
 }
 
-/** The concise answer of a set: what was written and where it was recorded, the preview and how to confirm it, or that the key already holds the value. PURE. */
+/**
+ * The concise answer of a set: what was written and where it was recorded, the preview and how to confirm it, or that the key already holds the value. PURE.
+ * @param set the board's answer to the set
+ */
 function conciseSet(set: KeySet): string {
   const change = `${set.key} in host.json from ${set.old} to ${set.new}`;
   if (!set.changed) return `${set.key} is already ${set.new}: nothing was written, and no decision was recorded`;
@@ -65,7 +65,10 @@ function conciseSet(set: KeySet): string {
     `nothing written: call again with confirm: true, which records the change in ${set.ticket}'s Decisions first`].join("\n");
 }
 
-/** What a written key needs to be in force, after the set: `restart_board` for a key read when the board starts. PURE. */
+/**
+ * What a written key needs to be in force, after the set: `restart_board` for a key read when the board starts. PURE.
+ * @param set the board's answer to the set
+ */
 function afterSet(set: KeySet): string {
   if (set.applies === "board") return "read only when the board starts: run restart_board to put it in force";
   return inForceLine(set.applies, set.inForce) ?? set.inForce;
@@ -79,7 +82,11 @@ function inForceLine(applies: Applies | null, inForce: string | null): string | 
   return null;
 }
 
-/** `config(path?, detail?)`: the settings at or under `path`, or every one. */
+/**
+ * `config(path?, detail?)`: the settings at or under `path`, or every one.
+ * @param deps the board that the settings are read from
+ * @param args the tool's arguments, with the optional path and detail
+ */
 async function readKeys(deps: ConfigDeps, args: Args): Promise<ToolAnswer> {
   const path = optionalText(args, "path");
   const read = (await deps.board.read(`/api/settings/keys${path === undefined || path.trim() === "" ? "" : `?path=${encodeURIComponent(path.trim())}`}`)) as KeysRead;
@@ -87,7 +94,10 @@ async function readKeys(deps: ConfigDeps, args: Args): Promise<ToolAnswer> {
   return { text: conciseKeys(read) };
 }
 
-/** The concise read: one line per row, then what puts them in force, within the cap; or that no setting is at the path, with the keys near it. PURE. */
+/**
+ * The concise read: one line per row, then what puts them in force, within the cap; or that no setting is at the path, with the keys near it. PURE.
+ * @param read the board's answer to the settings read
+ */
 function conciseKeys(read: KeysRead): string {
   if (read.rows.length === 0) return `no setting at ${read.path ?? "the host"}${read.near.length === 0 ? "" : `; keys that start alike: ${read.near.join(", ")}`}`;
   const head = `${read.rows.length} setting${read.rows.length === 1 ? "" : "s"}${read.path === null ? "" : ` at ${read.path}`}:`;
@@ -97,7 +107,10 @@ function conciseKeys(read: KeysRead): string {
   return footer === "" ? body : `${body}\n${footer}`;
 }
 
-/** What puts the rows in force: each distinct sentence once, prefixed with how many rows it is for when it is not all of them. PURE. */
+/**
+ * What puts the rows in force: each distinct sentence once, prefixed with how many rows it is for when it is not all of them. PURE.
+ * @param rows the setting rows that were read
+ */
 function inForceLines(rows: readonly KeyRow[]): string[] {
   const counts = new Map<string, number>();
   for (const { applies, inForce } of rows) {

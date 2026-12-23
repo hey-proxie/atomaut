@@ -7,8 +7,8 @@
 import { join } from "node:path";
 import { HOME_SETTINGS, settingsFileFromCheckout } from "../../project-config.ts";
 import { newestPerName, withoutSupersededRuns } from "../../newest-check-run.ts";
-import { equivalentHeads } from "../../review-verdict.ts";
-import { subjectMention } from "../../review-attribution.ts";
+import { equivalentHeads } from "../../review/review-verdict.ts";
+import { subjectMention } from "../../review/review-attribution.ts";
 
 export const conclusionOf = (c: any) => String(c?.conclusion ?? c?.state ?? "").toUpperCase();
 

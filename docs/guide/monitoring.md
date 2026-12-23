@@ -1,10 +1,10 @@
 # Monitoring: what failed, how often, on which host
 
-A ready-made, self-hosted stack that reads each host's journal and shows the failed units, the repeated errors and each host's load, memory and disk on one dashboard. Its alerts can be items of the board, and agents read the same list with `atomaut errors`. Nothing leaves your machines. It is optional: atomaut works the same without it ([why it is outside the board](../adr/0027-failures-are-counted-outside-the-board.md)).
+A ready-made, self-hosted stack that reads each host's journal and shows the failed units, the repeated errors and each host's load, memory and disk on one dashboard, and what holds the work back on another. Its alerts can be items of the board, and agents read the same list with `atomaut errors`. Nothing leaves your machines. It is optional: atomaut works the same without it ([why it is outside the board](../adr/0027-failures-are-counted-outside-the-board.md)).
 
 | Part | Runs on | Does | Memory limit |
 | --- | --- | --- | --- |
-| Vector 0.64.0 (MPL-2.0), `monitoring-vector.service` | every host | ships the journal, load, memory and disk | 128 MB |
+| Vector 0.64.0 (MPL-2.0), `monitoring-vector.service` | every host | ships the journal, load, processor time, memory, pressure, drives and temperature | 128 MB |
 | VictoriaLogs v1.56.0 (Apache-2.0), in Docker | the store | keeps the lines 30 days, at most 15 GiB | 512 MB |
 | VictoriaMetrics v1.159.0 (Apache-2.0), in Docker | the store | keeps the numbers 30 days | 128 MB |
 | Grafana 13.4.1 (AGPL-3.0), in Docker | the store | the dashboard | 512 MB |
@@ -79,7 +79,7 @@ Nobody has to do anything. The tunnel has SSH settings and a pinned host key of 
 
 A shipper whose key line still says `command="/bin/true"` gets a tunnel too, but its old connection is not ended: the tunnel then stays down until the shipper's sshd gives that connection up.
 
-Wait about a minute after an install before you look for numbers: the first load, memory and disk figures show that late.
+Wait about a minute after an install before you look for numbers: the first figures show that late.
 
 The installer first says how many lines of the last 24 hours hold a secret, then installs. `--dry-run` says that and what it would do, and changes nothing. It copies what it runs into `~/.local/share/atomaut-monitoring`, so a later atomaut update changes nothing until you run it again.
 
@@ -102,6 +102,27 @@ The home page is **Hosts and failures**: the last 24 hours, with a host picker a
 - **Units that failed or restarted** and **Top 20 repeated errors**: the unit's name opens its matching lines. Numbers and ids are collapsed, so one error with many ids is one row.
 - A line counts as an error when systemd marks a unit failed, its priority is `err` or worse, or its text says so (`error`, `failed`, `refused`, `not found` and the like).
 - Some lines say "error" and are no failure, and are not counted: a page server's access line (`announcement-emulator-frozen-pages`) with a status under 500; the kernel's AppArmor denial for `who`; anything of a `*-frozen-pages-test-*` unit, which tests make fail; and a prune job's report of what it kept. This is decided on the host that writes the line, so after an update run the install again on every host; lines already stored keep their old mark.
+
+## What holds us back
+
+The dashboard **What holds us back** (linked at the top of Hosts and failures) has one row for each host: processor use beside the job slots in use, queued tickets by reason, runs by state, pressure, the processor's temperature, drive activity and drive space. The board's figures come from the host's own board once a minute, so a host that has no board, or whose board has no `metrics` set, shows none of them. A host with no processor sensor reads "No sensor on this host".
+
+A queued ticket is counted under one reason, the first of these that applies:
+
+| Reason | It means |
+| --- | --- |
+| Queue paused | the queue is paused |
+| Blocked by another ticket | a blocker, shared files or a paused step below it |
+| Held by the board | blockers or plan not read, a session, the CI budget, a held repository, the Claude allowance or login, a failing preflight or a draining update |
+| Short of processor | the load is past the cores, or the run does not fit the free cores |
+| Short of memory | the run does not fit the free memory |
+| Disk under pressure | the host is under disk pressure |
+| All slots taken | every job slot is in use |
+| Starts on the next pass | nothing holds it |
+
+**Is work queued?** reads "Nothing queued" while no ticket is queued.
+
+The figures are `atomaut_slots_used`, `atomaut_slots_total`, `atomaut_runs{state}`, `atomaut_tickets_queued` and `atomaut_tickets_held{reason}`, each with the label `host`. No ticket key or text is sent.
 
 ## Alerts
 
@@ -148,7 +169,7 @@ The store's install makes the token (a Grafana service account `atomaut-board` w
 - `grafana` and `tokenFile`: at each tracker refresh, each failing host, unit and kind is one `failure-repeats` item of `needs_attention`, for the managing agent, gone when its alerts end. **Set these on one board only, the store host's**, or each alert is an item on every board. A Grafana that cannot be read keeps the last items for an hour, then is one item that says so. To make a token by hand, add a Viewer service account under **Administration → Service accounts** and put its token in the file.
 - `logs`: `atomaut errors [--since=1h] [--host=] [--unit=] [--json]`, and the `errors` tool of `atomaut mcp`, list the failed units and repeated errors. A query the store has no memory for is asked again three times before the refusal is said. Agents run the command; they need no port of the store and no password. On the board that has `logs` it answers for every host that ships to the store.
 - Without `logs` (a shipping host, whose tunnel only writes, or a host with no monitoring stack), the same command and tool answer for the board's own host, from its systemd journal, by the rules the store's lines are made with. The first line says so. Nothing crosses a host and no setting is needed. It reads at most 24 hours back, and another `--host` is refused. The board's user must be able to read the whole journal (group `adm` or `systemd-journal`), or the list misses other users' and system units, and its first line says that too. A host with no systemd journal (macOS) is told where to look.
-- `metrics`: the calls the board's own thread made to the tracker, GitHub and herdr in the last hour (not the page's reads, which `/api/health` adds), and how many failed, as `atomaut_calls_last_hour` and `atomaut_call_failures_last_hour`. On a shipper, `http://127.0.0.1:8428` is the tunnel's write-only door.
+- `metrics`: the calls the board's own thread made to the tracker, GitHub and herdr in the last hour (not the page's reads, which `/api/health` adds), and how many failed, as `atomaut_calls_last_hour` and `atomaut_call_failures_last_hour`, and once a minute the figures of [What holds us back](#what-holds-us-back). A host that ships to the store needs this setting too. On a shipper, `http://127.0.0.1:8428` is the tunnel's write-only door.
 
 ## Secrets
 

@@ -29,6 +29,9 @@ type ViewWait = Readonly<{ kind: "ticket"; key: string }> | Readonly<{ kind: "pu
 /** Where a queued run stands for the next free slot, 1 for the next one, and why. `keepsSlot` marks an urgent run whose planner's slot is kept while its plan and blockers are read. */
 export type StartPlace = Readonly<{ place: number; reason: string; keepsSlot?: true }>;
 
+/** What of the host a wait to fit is short of, recorded so nothing reads it from the sentence (HEY-338). */
+export type WaitOn = "load" | "memory" | "disk";
+
 /** The fields of a queue entry the board reads. */
 export type ViewEntry = Readonly<{
   ticket: Readonly<{ key: string; url?: string; branch?: string }>; phase: string; outcome?: Readonly<{ kind: string; prs?: readonly PullRef[]; edit?: ViewEdit; reason?: string; where?: string; unreadable?: boolean; escalation?: string; finished?: boolean; left?: string }>; waiting?: boolean;
@@ -82,7 +85,7 @@ export type ViewEntry = Readonly<{
   /** Set on a queued round or talk session held back by the working agent of an earlier session: what it waits for (A11-154). */
   sessionWait?: string;
   /** Set on a queued run that does not fit the host now (HEY-143): why it waits. */
-  fitWait?: Readonly<{ wait: string; brief: string }>;
+  fitWait?: Readonly<{ wait: string; brief: string; on?: WaitOn }>;
   /** Set on a round or talk session started after the board closed the leftover of an earlier session beside it: what it closed (A11-154). */
   sessionNote?: string;
   /** Set when a person started the run past the overlap it was Blocked on: the run it overlapped, and where (A11-125). */

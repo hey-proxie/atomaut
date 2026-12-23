@@ -39,7 +39,7 @@
 // test file says which of its cases ran against which.
 
 import { readAgents } from "../herdr-agents.ts";
-import { homeSeatSession, liaisonTranscripts, SeatSessionRefusal } from "../seat-session.ts";
+import { homeSeatSession, liaisonTranscripts, SeatSessionRefusal } from "../seat/seat-session.ts";
 import { isAccepted } from "./inbound.ts";
 import { describeError } from "./ledger.ts";
 import { spokenPersona } from "./spoken.ts";
@@ -359,7 +359,7 @@ function unknownRoster(error: unknown): null {
  * order, so a host that cannot say it is a refusal of that order and not a throw out of the listener.
  */
 export async function realQueue(seatSession: () => string = homeSeatSession): Promise<QueuePort> {
-  const [session, wake, { drainWhenFree }] = await Promise.all([import("../prompt-session.ts"), import("../ticket-mode/seat-prompt/handoff-queue.ts"), import("../seat-drain.ts")]);
+  const [session, wake, { drainWhenFree }] = await Promise.all([import("../prompt-session.ts"), import("../ticket-mode/seat-prompt/handoff-queue.ts"), import("../seat/seat-drain.ts")]);
   const { promptOrQueue, defaultRun, attributed, EXIT, STANCE, NOT_QUEUED_PREFIX } = session;
   // The queue file `prompt:session` and the gate resolve from no `--ledger`: asked of `wake.ts`, so the file's name is defined once, there.
   const promptInHostSession = inHostSession(promptOrQueue, { seatSession, liaisonRoot: liaisonTranscripts() });

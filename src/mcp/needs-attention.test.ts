@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure functions over fixture runs; nothing is run and no network is reached
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -201,7 +202,11 @@ test("A11-479: a Needs-you run that holds no workspace is not pointed at pane, w
 });
 
 const ARMED_URL = "https://github.com/a11ign/agent-org/pull/2140";
-/** A finished run whose one pull request is approved at its head and carries `head`'s readings (A11-481). */
+/**
+ * A finished run whose one pull request is approved at its head and carries `head`'s readings.
+ * @param head the pull request readings to carry, such as red or pending checks
+ * @param over the run fields to change from that default, such as its outcome or workspace
+ */
 const outOfQueueRun = (head: Partial<PullHead>, over: Partial<ViewEntry> = {}): ViewEntry => ({ ticket: { key: "A11-510", url: "u", branch: "b" }, phase: "finished", trackerState: "started", finishedAt: NOW - 2 * HOUR,
   outcome: { kind: "ready-pr", prs: [{ url: ARMED_URL }] }, pullStates: { [ARMED_URL]: "open" }, pullHeads: { [ARMED_URL]: { head: "c0ffee1234567890", approved: true, review: "approved", red: [], pending: [], ...head } }, ...over });
 const notMergingOf = (entry: ViewEntry) => attentionItems({ asks: [], queue: queueOf([entry]), health: quiet }, NOW).filter(({ kind }) => kind === "not-merging");

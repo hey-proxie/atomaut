@@ -14,9 +14,9 @@
  *
  * Pure: nothing here reads the host's state directory or reaches `gh`. The flag is read by the caller (`outsideSessionPrFlagOn`, in `tick.ts`).
  */
-import { OUTSIDE, reviewTrustOf, type DeclaredIdentities } from "../review-trust.ts";
-import { verdictAmong, verdictBearers } from "../review-verdict.ts";
-import { subjectRef } from "../review-attribution.ts";
+import { OUTSIDE, reviewTrustOf, type DeclaredIdentities } from "../review/review-trust.ts";
+import { verdictAmong, verdictBearers } from "../review/review-verdict.ts";
+import { subjectRef } from "../review/review-attribution.ts";
 import { sessionOf } from "./vocabulary.ts";
 
 /** agent-org#1667: the machinery flag behind both readers. Its switch is `machinery:flag`; OFF (absent, unreadable or malformed) is every order and signal as it was. */

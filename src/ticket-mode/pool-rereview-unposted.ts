@@ -13,7 +13,7 @@
  */
 import { readFileSync, statSync } from "node:fs";
 import { attempt } from "../lib/attempt.ts";
-import { reviewVerdict as readVerdict } from "../review-verdict.ts";
+import { reviewVerdict as readVerdict } from "../review/review-verdict.ts";
 import type { Review } from "../plugins/contracts/code-host.ts";
 import type { ReviewBrief, ReviewerRef } from "../plugins/contracts/reviewer.ts";
 import type { PoolContext } from "./pool-context.ts";

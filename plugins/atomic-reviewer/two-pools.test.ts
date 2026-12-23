@@ -23,18 +23,18 @@ import { answeredReviewDiff } from "./review-diff.test.support.ts";
 
 const PR_URL = `https://github.com/${REPO}/pull/7`;
 const HEAD = "h1";
-/** The head of the pull request that the second instance, `RIVAL`, holds in the tests of a refused claim. */
+/** The head of the pull request a second instance, `RIVAL`, holds in the tests of a refused claim (A11-172). */
 const OTHER_HEAD = "h8";
 const RIVAL = "pool-rival";
 const FORBIDDEN = "Resource not accessible by integration";
 const LEASE = REVIEW_LEASE_MINUTES * 60_000;
-/** The tracker a pool is built over by default: the tracker contract's in-memory fake, holding no ticket. */
+/** The tracker a pool is built over by default: the tracker contract's in-memory fake, holding no ticket (A11-159). */
 const source: TicketSource = createFakeTracker();
 const store = { get: () => emptyQueue(1), set: () => {} };
 
 /**
  * Two instances' pools on one GitHub, one herdr, and one clock that starts at a fixed time, with the spawns each pool's reviewer makes.
- * @param root the state directory the pools keep their memory in
+ * @param root the directory each instance keeps its state under
  */
 function twoPoolsOf(root: string) {
   const clock = { now: Date.UTC(2026, 9, 20, 12) };
@@ -47,29 +47,32 @@ function twoPoolsOf(root: string) {
 
 /**
  * One fake GitHub for every pool: a pull request on `REPO` at `HEAD` with green checks, as the code host holds it (the fake), and the statuses on each head, which its claim operations read and write.
- * A status is written at the clock's time, and read back among the entries under the claim's context; a claim runs out a lease after its time, even while its status stays on the head.
- * `refuse` makes the write of a status fail as GitHub's 403 does for an App with no "Commit statuses" permission; `rival` puts a second pull request first in the sweep, at head `OTHER_HEAD`, with a live claim of `RIVAL`.
- * @param clock the clock the statuses are dated by
- * @param clock.now the current time, in epoch milliseconds
- * @param options the options of this fake
- * @param options.rival whether a second pull request, held by `RIVAL`, is first in the sweep
+ * A status is written at the clock's time, and read back among the entries under the claim's context, except by the first `hideForReads` reads after it, as GitHub answers a read made a moment after a write (HEY-337). `refuse` makes the write of a status fail as
+ * GitHub's 403 does for an App with no "Commit statuses" permission (A11-172); `rival` puts a second pull request first in the sweep, at head `OTHER_HEAD`, with a live claim of `RIVAL`. The rival's claim is stamped at the clock's time, so it expires with the lease like any claim.
+ * @param clock the clock whose time stamps each status
+ * @param clock.now the time each status is stamped with, in ms
+ * @param given the options: whether a rival holds a second pull request
+ * @param given.rival true for the second pull request, held by `RIVAL`
  */
 function githubOf(clock: { now: number }, { rival = false }: { rival?: boolean } = {}) {
-  const statuses: { id: number; sha: string; context: string; created_at: string; description: string }[] = [];
-  const state = { refuse: null as string | null, writes: [] as string[] };
+  const statuses: { id: number; sha: string; context: string; created_at: string; description: string; hiddenReads?: number }[] = [];
+  const state = { refuse: null as string | null, hideForReads: 0, writes: [] as string[] };
   const host = createFakeCodeHost();
   if (rival) {
     host.seedPull(REPO, 8, { head: OTHER_HEAD, settled: true, trust: "inside" });
     statuses.push({ id: 1, sha: OTHER_HEAD, context: "agent-org/review", created_at: new Date(clock.now).toISOString(), description: claimDescriptionOf({ instance: RIVAL, now: clock.now }) });
   }
   host.seedPull(REPO, 7, { head: HEAD, settled: true, trust: "inside" });
-  host.readReviewClaims = async (_repository, head) => ({
-    entries: statuses.filter((status) => status.sha === head && status.context === "agent-org/review").map((status) => ({ id: status.id, description: status.description, created: Date.parse(status.created_at) })),
-  });
+  host.readReviewClaims = async (_repository, head) => {
+    const listed = statuses.filter((status) => status.sha === head && status.context === "agent-org/review");
+    const entries = listed.filter((status) => !status.hiddenReads).map((status) => ({ id: status.id, description: status.description, created: Date.parse(status.created_at) }));
+    for (const status of listed) if (status.hiddenReads) status.hiddenReads -= 1;
+    return { entries };
+  };
   host.writeReviewClaim = async ({ head, description }) => {
     state.writes.push(`${head}: ${description}`);
     if (state.refuse !== null) return `gh: ${state.refuse} (HTTP 403)`;
-    statuses.push({ id: statuses.length + 1, sha: head, context: "agent-org/review", created_at: new Date(clock.now).toISOString(), description });
+    statuses.push({ id: statuses.length + 1, sha: head, context: "agent-org/review", created_at: new Date(clock.now).toISOString(), description, hiddenReads: state.hideForReads });
     return null;
   };
   for (const other of ["a11ign/control", "a11ign/plugin", "a11ign/nbl-ui-netbox"]) host.seedRepository(other);
@@ -77,27 +80,29 @@ function githubOf(clock: { now: number }, { rival = false }: { rival?: boolean }
 }
 
 /**
- * One instance's pool on the shared GitHub and herdr: its own memory, its own name, and a reviewer port that starts into the shared herdr and counts starts.
+ * One instance's pool on the shared GitHub and herdr: its own memory, its own name, and a reviewer port that starts into the shared herdr and counts starts. Each wait the port asks for is put in `waited` and ends at once.
  * The instances seen are one record, shared by the port that records them and the pool that writes them, as the server wires them.
- * @param given the instance's collaborators and name
- * @param given.instance the instance's name
- * @param given.github the fake GitHub the pool reads and writes
- * @param given.status the agent status by label, in the shared herdr
- * @param given.spawns the session names of the reviewers started
- * @param given.clock the clock the pool reads
- * @param given.clock.now the current time, in epoch milliseconds
- * @param given.root the state directory the pool keeps its memory in
- * @param given.refuseSpawn the refusal this pool's spawn answers with, when its reviewer must not start
+ * @param given the pool's options, named below
+ * @param given.instance the instance name the pool claims as
+ * @param given.github the fake GitHub every pool shares
+ * @param given.status the running agents by label, with their status, which herdr lists
+ * @param given.spawns the session of each reviewer started, in order
+ * @param given.clock the clock whose time the pool reads
+ * @param given.clock.now the time the pool reads, in ms
+ * @param given.root the directory each instance's state is kept under
+ * @param given.refuseSpawn the refusal the spawn answers with, when the reviewer must not start
+ * @param given.waited where each wait the port asks for is recorded, in ms
  */
-function poolOf({ instance, github, status, spawns, clock, root, refuseSpawn }: {
+function poolOf({ instance, github, status, spawns, clock, root, refuseSpawn, waited = [] }: {
   instance: string; github: ReturnType<typeof githubOf>; status: Map<string, string>; spawns: string[]; clock: { now: number }; root: string;
   refuseSpawn?: string;
+  waited?: number[];
 }): PoolContext {
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: join(root, instance), tickets: { drafts: false, reviewer: "atomic", instance } });
   const seen = new Map<string, number>();
   const heads = new Map<string, string>();
   const reviewerPort = atomicReviewerPort({ session: "tickets", instance, seen, heads, run: herdrOf(status), codeHost: github.host, mint: async () => null,
-    clones: settings.clones, now: () => clock.now, checkout: async () => ({ path: "/work/pr-7", head: HEAD }),
+    clones: settings.clones, now: () => clock.now, sleep: async (ms) => { waited.push(ms); }, checkout: async () => ({ path: "/work/pr-7", head: HEAD }),
     spawn: async (order) => {
       if (refuseSpawn !== undefined) return { refusal: refuseSpawn };
       spawns.push(order.session);
@@ -109,26 +114,22 @@ function poolOf({ instance, github, status, spawns, clock, root, refuseSpawn }: 
 
 /**
  * The port a board makes: over the real helpers of core, with the board's collaborators these options name.
- * Core's own tests do not build the plugin's real port, so the tests build it here, with the gate's modules loaded for real and herdr, the spawn and the code host faked.
- * @param given the board's collaborators and the seams the port takes
- * @param given.session the session the reviewers run in
- * @param given.run runs herdr with these arguments and returns its output
- * @param given.codeHost the code host the port reads pull requests through
- * @param given.clones the paths of the repositories the host clones, by name
- * @param given.instance the instance that holds the claims
- * @param given.seen the instances seen, by name, with the time each was last seen
- * @param given.heads the head each pull request is at, by key
- * @param given.seams the rest of the port's seams
+ * @param given the board's options, and the collaborators the port takes as seams
+ * @param given.session the herdr session the board's agents run in
+ * @param given.run runs a herdr command and returns what it prints
+ * @param given.codeHost the fake code host the board reads and writes on
+ * @param given.clones the checkout path of each repository, by name
+ * @param given.instance the name of this instance
+ * @param given.seen the record of other instances seen, shared with the pool
+ * @param given.heads the record of each reviewer's start, shared with the pool
+ * @param given.seams the other collaborators: the clock, the wait, the checkout, the spawn and the mint
  */
 function atomicReviewerPort({ session, run, codeHost, clones, instance, seen = new Map<string, number>(), heads = new Map<string, string>(), ...seams }: Seams & Readonly<{ session: string; run: (args: string[]) => string; codeHost: ReturnType<typeof createFakeCodeHost>;
   clones: Record<string, string>; instance: string; seen?: Map<string, number>; heads?: Map<string, string> }>) {
   return portOver(reviewingHelpers({ session, run, runAsync: async (args) => run(args), codeHost: () => codeHost, clones, instance, heads, seen }), { reviewDiff: answeredReviewDiff().reviewDiff, ...seams });
 }
 
-/**
- * A herdr that lists each label in `status` as a running agent, and answers the workspace calls a close makes.
- * @param status the agent status by label
- */
+/** A herdr that lists each label in `status` as a running agent, and answers the workspace calls a close makes. */
 function herdrOf(status: Map<string, string>) {
   const run = (args: string[]) => {
     if (args.includes("agent") && args.includes("list")) return JSON.stringify({ result: { agents: [...status].map(([label]) => ({ name: null, workspace_id: `w${label.replace(/\D/g, "")}`, agent_session: { value: `session-${label}` } })) } });
@@ -180,11 +181,58 @@ test("A11-149: a reviewer that cannot start gives its claim up, so another insta
   assert.equal(pullReviewText(poolB.pullReads.get(PR_URL)!), "reviewing");
 });
 
+/** One pool on its own GitHub, whose statuses the first `hideForReads` reads after each write do not show, with the waits its port asks for; the gate is loaded first. */
+async function laggingPoolOf({ hideForReads }: { hideForReads: number }) {
+  await loadReviewerGate();
+  const clock = { now: Date.UTC(2026, 11, 23, 9) };
+  const github = githubOf(clock);
+  github.state.hideForReads = hideForReads;
+  const spawns: string[] = [];
+  const waited: number[] = [];
+  const pool = poolOf({ instance: "pool-a", github, status: new Map(), spawns, clock, waited, root: tmpDir("review-claim-lagging-") });
+  return { clock, github, spawns, waited, pool };
+}
+
+test("HEY-337: a claim the first read back does not show and a later one does starts one reviewer, and releases nothing", async () => {
+  const { github, spawns, waited, pool } = await laggingPoolOf({ hideForReads: 1 });
+  await reviewNewHeads(pool);
+  assert.deepEqual(spawns, ["reviewer-7"]);
+  assert.equal(github.state.writes.length, 1, "the claim alone is written");
+  assert.deepEqual(waited, [500]);
+  assert.equal(pullReviewText(pool.pullReads.get(PR_URL)!), "reviewing");
+});
+
+test("HEY-337: another board's claim on the read back starts none, at once, although this board's own is not showing", async () => {
+  const { clock, github, spawns, waited, pool } = await laggingPoolOf({ hideForReads: 1 });
+  const write = github.host.writeReviewClaim;
+  github.host.writeReviewClaim = async (claim) => {
+    github.statuses.push({ id: 0, sha: HEAD, context: "agent-org/review", created_at: new Date(clock.now).toISOString(), description: claimDescriptionOf({ instance: RIVAL, now: clock.now }) });
+    return write(claim);
+  };
+  await reviewNewHeads(pool);
+  assert.deepEqual(spawns, []);
+  assert.deepEqual(waited, []);
+  assert.match(pullReviewText(pool.pullReads.get(PR_URL)!), /^not reviewed: another instance \(`pool-rival`\) holds the review/);
+});
+
+test("HEY-337: a claim that never shows starts none, is released and logged, and the next sweep starts one once a claim shows", async () => {
+  const { github, spawns, waited, pool } = await laggingPoolOf({ hideForReads: Infinity });
+  const lines = await logged(() => reviewNewHeads(pool));
+  assert.deepEqual(spawns, []);
+  assert.deepEqual(waited, [500, 1_000, 2_000, 2_000]);
+  assert.match(github.statuses.at(-1)!.description, /^released by pool-a at /);
+  assert.ok(lines.some((line) => line.includes("the claim was not on the head after it was written, read back 5 times")), lines.join(""));
+  github.state.hideForReads = 0;
+  for (const written of github.statuses) written.hiddenReads = 0;
+  await reviewNewHeads(pool);
+  assert.deepEqual(spawns, ["reviewer-7"]);
+});
+
 /**
  * One pool alone on its GitHub, over a pull request whose claim GitHub refuses to write, with a second pull request held by `RIVAL` when `rival`; the gate is loaded first.
- * @param options the options of this pool
- * @param options.rival whether the second pull request is held by `RIVAL`
- * @param options.root the state directory the pool keeps its memory in
+ * @param given the options: whether a rival holds a second pull request, and the state directory
+ * @param given.rival true when a second pull request is held by `RIVAL`
+ * @param given.root the state directory, a new temporary one unless given
  */
 async function refusedPoolOf({ rival, root = tmpDir("review-claim-refused-") }: { rival: boolean; root?: string }) {
   await loadReviewerGate();
@@ -253,10 +301,7 @@ test("A11-172: a head that cannot be claimed shows on its pull request's line, a
   assert.match(pullReviewText(pool.pullReads.get(`https://github.com/${REPO}/pull/8`)!), /^not reviewed: another instance \(`pool-rival`\) holds the review/, "a head another instance holds is not a claim problem");
 });
 
-/**
- * Runs `act` with the board's log (stderr) captured, and returns the lines it wrote.
- * @param act the step to run
- */
+/** Runs `act` with the board's log (stderr) captured, and returns the lines it wrote. */
 async function logged(act: () => Promise<void>): Promise<string[]> {
   const written: string[] = [];
   const restore = captureStderrInto(written);
@@ -264,21 +309,14 @@ async function logged(act: () => Promise<void>): Promise<string[]> {
   return written;
 }
 
-/**
- * Swaps the board's log (stderr) for one that pushes each chunk to `written`, and returns the function that puts it back.
- * @param written the list each chunk is pushed to
- */
+/** Swaps the board's log (stderr) for one that pushes each chunk to `written`, and returns the function that puts it back. */
 function captureStderrInto(written: string[]): () => void {
   const write = process.stderr.write;
   process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = write; };
 }
 
-/**
- * Runs `act`, then `restore`, whether `act` returned or threw.
- * @param act the step to run
- * @param restore puts back what the step changed
- */
+/** Runs `act`, then `restore`, whether `act` returned or threw. */
 async function actThenRestore(act: () => Promise<void>, restore: () => void): Promise<void> {
   try {
     await act();

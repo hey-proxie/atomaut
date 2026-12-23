@@ -1,8 +1,4 @@
 // @ts-check
-// module: a fake board for `atomaut mcp`'s tests (A11-467) -- its routes as data, in memory or on a real socket that checks the key
-//
-// A route is `METHOD /path` with the JSON it answers, or a function of the request's body that answers `[status, json]`. A path no route names answers 404 with the board's wording, so a tool that calls a route the test did not
-// expect fails loudly. Every call is recorded, so a test asserts what a tool sent.
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { type BoardClient, BoardRefusal } from "./board-client.ts";
@@ -11,7 +7,11 @@ type Body = Readonly<Record<string, unknown>>;
 /** A route's answer: JSON it answers with 200, a function of the body that answers `[status, json]` (or a promise of it, for a board route served as it is, A11-476), or undefined for a route that is not served. */
 type Answered = readonly [number, unknown];
 export type Route = ((body: Body) => Answered | Promise<Answered>) | Readonly<Record<string, unknown>> | readonly unknown[] | undefined;
+/**
+ * Routes keyed by `METHOD /path`, each with the JSON it answers or a function of the request's body. A path no route names answers 404, so a tool that calls a route the test did not expect fails loudly.
+ */
 export type Routes = Readonly<Record<string, Route>>;
+/** A request as the fake board received it, recorded so that a test asserts what a tool sent. */
 export type Call = Readonly<{ method: string; path: string; body?: Body }>;
 
 /** A board client over `routes`, in memory, and the calls it was sent. */
@@ -26,7 +26,13 @@ export function fakeBoard(routes: Routes): BoardClient & Readonly<{ calls: Call[
   return { calls, read: (path) => call("GET", path), send: (path, body) => call("POST", path, body) };
 }
 
-/** The status and JSON `routes` answer a request with. PURE apart from calling a route's function. */
+/**
+ * The status and JSON `routes` answer a request with. PURE apart from calling a route's function.
+ * @param routes the routes the board serves
+ * @param method the HTTP method of the request
+ * @param path the request path
+ * @param body the parsed JSON body of the request
+ */
 export async function answerOf(routes: Routes, method: string, path: string, body: Body): Promise<Answered> {
   const route = routes[`${method} ${path}`];
   if (route === undefined) return [404, { error: `no route ${method} ${path}` }];

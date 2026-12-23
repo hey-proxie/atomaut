@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { READY_LABEL, CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { waitingOn, todayIso, describeWaiting, ANSWER_PREFIX } from "../../waiting-condition.ts";
 import { conditionHolds, declaredWaitsOf, waitItemOf, type WaitFacts } from "../../wait-condition.ts";
-import { subjectIdentity, subjectMention, subjectRef } from "../../review-attribution.ts";
+import { subjectIdentity, subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { declaredRegionFiles } from "../../region-paths.ts";
 import { claimedRegionOverlapReason, claimedRegionsOf, fileOverlapReason } from "../../row-claim/file-overlap-rule.ts";
 import { missingTemplateFields } from "../../row-claim/template-fields-rule.ts";

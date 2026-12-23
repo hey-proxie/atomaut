@@ -4,7 +4,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { READY_LABEL } from "../claims/claim-labels.ts";
-import { subjectMention, subjectRef } from "../review-attribution.ts";
+import { subjectMention, subjectRef } from "../review/review-attribution.ts";
 import { releaseReferencesOf, umbrellaEdge } from "../wait-condition.ts";
 import { rows } from "../plugins/rows.ts";
 
