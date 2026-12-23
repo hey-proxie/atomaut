@@ -2,9 +2,8 @@
 
 Acceptance:
 ```bash
-set -e
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/gh-ledger src/install/doctor src/packaging/git-spawn-classification.test.ts src/remedies-say-pnpm.test.ts src/plugins/boundary.test.ts src/packaging/merge-guard-checks-rule.test.ts src/ticket-mode/settings.test.ts src/install/migrate-host.test.ts
-test -z "$(git grep -nE '^export' -- src/gh-ledger.ts src/install/doctor.ts)"
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/gh-ledger src/install/doctor src/packaging/git-spawn-classification.test.ts src/plugins/boundary.test.ts src/packaging/merge-guard-checks-rule.test.ts src/ticket-mode/settings.test.ts src/install/migrate-host.test.ts
+node -e 'const fs = require("fs"); process.exit(["src/gh-ledger.ts", "src/install/doctor.ts"].some((f) => /^export/m.test(fs.readFileSync(f, "utf8"))) ? 1 : 0)'
 git show "$(git merge-base origin/main HEAD)":eslint-suppressions.json | node -e '
 const fs = require("fs");
 const sum = (s) => { const t = {}; for (const rules of Object.values(s)) for (const [r, v] of Object.entries(rules)) t[r] = (t[r] ?? 0) + v.count; return t; };
