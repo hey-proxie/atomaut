@@ -85,14 +85,18 @@ test("the gate offers a tooling row as ORG: with the share below the floor the p
 test("a start on a tooling row is RECORDED as org, so it no longer counts toward the floor", () => {
   const stateDir = mkdtempSync(join(tmpdir(), "product-share-adopter-"));
   try {
-    const claimed = { number: 7, labels: [{ name: "in-progress" }, { name: "session:worker-7" }], body: "## Region\n\n```\ntoolchain:src/js-to-ts.ts\n```\n" };
-    const kinds = (declaration: typeof DECLARED, name: string) => recordEngineerStarts([claimed], { stateDir: join(stateDir, name), declaration, now: 1, log: () => undefined }).map((s: { kind: string }) => s.kind);
-    assert.deepEqual(kinds(DECLARED, "declared"), ["org"]);
-    assert.deepEqual(kinds(UNDECLARED, "undeclared"), ["product"], "(control) the key absent: the same start was product");
+    assertClaimedStartKinds(stateDir);
   } finally {
     rmSync(stateDir, { recursive: true, force: true });
   }
 });
+
+function assertClaimedStartKinds(stateDir: string) {
+  const claimed = { number: 7, labels: [{ name: "in-progress" }, { name: "session:worker-7" }], body: "## Region\n\n```\ntoolchain:src/js-to-ts.ts\n```\n" };
+  const kinds = (declaration: typeof DECLARED, name: string) => recordEngineerStarts([claimed], { stateDir: join(stateDir, name), declaration, now: 1, log: () => undefined }).map((s: { kind: string }) => s.kind);
+  assert.deepEqual(kinds(DECLARED, "declared"), ["org"]);
+  assert.deepEqual(kinds(UNDECLARED, "undeclared"), ["product"], "(control) the key absent: the same start was product");
+}
 
 test("the share and #4378's milestone rule agree on every entry, because the share's `productRegionsOf` is the only place that reads the key", () => {
   const entries = [...TOOLING_ENTRIES, "packages/judge/src/score.ts", "documents:src/parse.ts", "atomaut:src/work-gate.ts", "docs/x.md"];

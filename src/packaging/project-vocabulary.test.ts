@@ -367,13 +367,19 @@ function assertRefusedFor(parsed: unknown, field: string): void {
 
 /** Run `parsed` through `parseVocabulary` and return the refusal it must produce. */
 function refusalOf(parsed: unknown): ProjectDeclarationRefusal {
+  const outcome = parseOutcomeOf(parsed);
+  if (!outcome.threw) return assert.fail("the declaration was ACCEPTED where a refusal was required");
+  assert.ok(outcome.error instanceof ProjectDeclarationRefusal, `expected a ProjectDeclarationRefusal, got ${String(outcome.error)}`);
+  return outcome.error as ProjectDeclarationRefusal;
+}
+
+function parseOutcomeOf(parsed: unknown): { threw: boolean, error?: unknown } {
   try {
     parseVocabulary(parsed);
+    return { threw: false };
   } catch (error) {
-    assert.ok(error instanceof ProjectDeclarationRefusal, `expected a ProjectDeclarationRefusal, got ${String(error)}`);
-    return error as ProjectDeclarationRefusal;
+    return { threw: true, error };
   }
-  return assert.fail("the declaration was ACCEPTED where a refusal was required");
 }
 
 test("POSITIVE CONTROL: the unmutated base of every refusal below is ACCEPTED", () => {

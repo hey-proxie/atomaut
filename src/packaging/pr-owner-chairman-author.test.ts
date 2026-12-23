@@ -48,13 +48,17 @@ test("CONTROL: the same pull request authored by the worker account still reache
 
 test("CONTROL: a person who is not the chairman, a lookalike login and a pull request with no author are not the chairman", () => {
   for (const author of [{ login: "someone-else" }, { login: `${CHAIRMAN}-fan` }, undefined]) {
-    const pr = owned(pr5041({ author }));
-    assert.equal(isChairmanAuthoredPr(pr), false, JSON.stringify(author));
-    assert.equal(ownerOfPr(pr).source, "ceo", JSON.stringify(author));
-    assert.equal(unresolvedOwnerEvents([pr], ownerOfPr, "a11ign/a11ign").length, 1, JSON.stringify(author));
+    assertNotChairmanAuthored(author);
   }
   assert.equal(isChairmanAuthoredPr(owned(pr5041())), true, "POSITIVE CONTROL: the chairman's own login is read");
 });
+
+function assertNotChairmanAuthored(author: { login: string } | undefined) {
+  const pr = owned(pr5041({ author }));
+  assert.equal(isChairmanAuthoredPr(pr), false, JSON.stringify(author));
+  assert.equal(ownerOfPr(pr).source, "ceo", JSON.stringify(author));
+  assert.equal(unresolvedOwnerEvents([pr], ownerOfPr, "a11ign/a11ign").length, 1, JSON.stringify(author));
+}
 
 test("CONTROL: a chairman's pull request carrying a live session label still names that session", () => {
   const pr = owned(pr5041({ labels: [{ name: "session:worker-4437" }] }));

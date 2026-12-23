@@ -50,6 +50,12 @@ const gitFor = (changed: string[], origin = "deadbeef") => (args: string[]) => {
 
 interface Drive { code: number; sent: string[][]; acceptance: number; out: string; err: string }
 
+function assertNoHintFromOrigin(origin: string) {
+  const result = drive(create(prBody("Closes #2417")), { rows: ROW, changed: [...IN_REGION, "docs/x.md"], origin });
+  assert.equal(result.code, EXIT_NOTHING_SENT);
+  assert.doesNotMatch(result.err, /was not passed/, origin);
+}
+
 /**
  * `main` with every seam injected: rows by number, the diff, and a `run` that records what would have been sent. The fake code host names each step in its argument list (`fake-...`), and the stamped owner's `--add-label` follow-up is not what these tests hold, so `run` drops the `fake-label` operation. The file read gives back the body the test handed, as the Acceptance it meant.
  * @param argv the `main` arguments
@@ -400,9 +406,7 @@ test("#3149 done-when 1: the hint is for a checkout that LEFT THE FLAG OFF -- wi
 
 test("#3149 done-when 1: no hint when origin is the project's own repository, is not a declared repository, or cannot be read", () => {
   for (const origin of ["https://github.com/a11ign/a11ign", "https://github.com/someone/else", "deadbeef"]) {
-    const result = drive(create(prBody("Closes #2417")), { rows: ROW, changed: [...IN_REGION, "docs/x.md"], origin });
-    assert.equal(result.code, EXIT_NOTHING_SENT);
-    assert.doesNotMatch(result.err, /was not passed/, origin);
+    assertNoHintFromOrigin(origin);
   }
   const unreadable = checkRegion(CLOSES_PREFIXED_ROW, [], { rowBody: () => PREFIXED_ROW, rootFiles: NO_ROOT_FILES,
     git: (args) => { if (args[0] === "remote") throw new Error("no origin"); return FILE_PATHS.join("\0"); } });

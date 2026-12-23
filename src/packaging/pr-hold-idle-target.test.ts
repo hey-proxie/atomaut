@@ -92,6 +92,20 @@ const PROJECT = { first: FIRST, keyed: { "agent-org": KEYED } };
 const AGENT_ORG_550 = "550";
 const UNTIL_4524 = `closed ${FIRST}#4524`;
 
+function assertTakenWithMarker(name: string, facts: Record<string, TargetRow>) {
+  const taken = take(facts, `--until=${UNTIL_4524}`);
+  assert.equal(taken.status, 0, `${name}: ${taken.stderr}`);
+  assert.deepEqual(taken.pr.labels, ["hold:ceo", "rearm-on-release"], `${name}: the hold landed`);
+  assert.deepEqual(taken.pr.comments, [`${WAIT_MARKER}\nHeld by \`ceo\`.\nWaiting-for: ${UNTIL_4524}`], `${name}: and its marker`);
+}
+
+function assertTakenWithoutRowRead(until: string) {
+  const taken = take(row(["ready"]), `--until=${until}`);
+  assert.equal(taken.status, 0, `${until}: ${taken.stderr}`);
+  assert.deepEqual(taken.pr.labels, ["hold:ceo", "rearm-on-release"]);
+  assert.deepEqual(rowReads(taken.asked), [], `${until}: nothing about a claimant was asked`);
+}
+
 /**
  * Takes a hold on agent-org#550 over the fake code host, which holds that pull request (armed, unlabelled), the rows in `rows` (by `repo#n`, `n` for agent-org's own) and the open pull requests that close the
  * first repository's #4524; every row it does not hold is one it cannot read. Returns what the command said, the pull request afterwards and every operation of the code host it asked.
@@ -131,19 +145,13 @@ test("CONTROL: the same hold is TAKEN when the row carries `in-progress`, or a `
     ["a session label", row(["session:worker-4524"])],
     ["an open closing pull request", row(["ready"], [518])],
   ] as const) {
-    const taken = take(facts, `--until=${UNTIL_4524}`);
-    assert.equal(taken.status, 0, `${name}: ${taken.stderr}`);
-    assert.deepEqual(taken.pr.labels, ["hold:ceo", "rearm-on-release"], `${name}: the hold landed`);
-    assert.deepEqual(taken.pr.comments, [`${WAIT_MARKER}\nHeld by \`ceo\`.\nWaiting-for: ${UNTIL_4524}`], `${name}: and its marker`);
+    assertTakenWithMarker(name, facts);
   }
 });
 
 test("CONTROL: a `manual` hold and a `merged` hold are not refused by this rule, and read no row", () => {
   for (const until of ["manual", `merged ${KEYED}#518`]) {
-    const taken = take(row(["ready"]), `--until=${until}`);
-    assert.equal(taken.status, 0, `${until}: ${taken.stderr}`);
-    assert.deepEqual(taken.pr.labels, ["hold:ceo", "rearm-on-release"]);
-    assert.deepEqual(rowReads(taken.asked), [], `${until}: nothing about a claimant was asked`);
+    assertTakenWithoutRowRead(until);
   }
 });
 
