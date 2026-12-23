@@ -393,5 +393,5 @@ test("HEY-329: a later page that fails cuts that pull request only, keeps what w
   const snapshot = await createPullSnapshots({ gh }).snapshot("a11ign/long");
   const [first, second] = [1, 2].map((number) => rollupOf(snapshot!.pulls.get(number)!));
   assert.deepEqual([first.checks.length, first.cut, second.checks.length, second.cut], [100, true, 102, false]);
-  assert.match(String(snapshot!.pulls.get(1)!.rollupCut), /^the check list could not be read whole: /);
+  assert.equal(snapshot!.pulls.get(1)!.rollupCut, "the check list could not be read whole: gh: HTTP 502");
 });

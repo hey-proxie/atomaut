@@ -6,6 +6,7 @@
  *
  * @module
  */
+import { GhFailure } from "./gh.ts";
 
 /** The most pages of one check list that are read: a commit with more checks than these hold is read in part, and says so. */
 export const MAX_ROLLUP_PAGES = 10;
@@ -64,5 +65,11 @@ function joinedPage(contexts: Contexts, answer: string): Contexts {
   return { pageInfo: page.pageInfo, nodes: [...(contexts.nodes ?? []), ...page.nodes] };
 }
 
-/** The words for a check list that stops short of the whole because of `error`: its first line. */
-const cutWords = (error: unknown): string => `the check list could not be read whole: ${(error instanceof Error ? error.message : String(error)).split("\n")[0]}`;
+/** The words for a check list that stops short of the whole because of `error`: its first line, or, for a failed `gh`, the first line of what it printed on stderr, since its message opens with the whole command. */
+const cutWords = (error: unknown): string => `the check list could not be read whole: ${reasonOf(error).trim().split("\n")[0]}`;
+
+/** What `error` says went wrong. */
+function reasonOf(error: unknown): string {
+  if (error instanceof GhFailure && error.stderr.trim() !== "") return error.stderr;
+  return error instanceof Error ? error.message : String(error);
+}
