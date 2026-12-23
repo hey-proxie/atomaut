@@ -48,6 +48,12 @@ interface Scenario {
   now?: number;
 }
 
+function assertOrderKeptWithLog(name: string, reading: ReturnType<typeof read>, line: RegExp) {
+  assert.ok(only(reading.orders).causeKey.startsWith(KEY), `${name}: the order is kept`);
+  assert.deepEqual(reading.drops, [], `${name}: nothing dropped`);
+  assert.match(only(reading.log), line, name);
+}
+
 /**
  * The real claim-stall tick over one claimed row, handing its facts on, then `blockerClearedReading` over them.
  * @param given the scenario, every part optional
@@ -141,11 +147,7 @@ test("#3451 (6) EACH REFUSED READ FAILS TOWARD TELLING THE HOLDER: the order is 
     ["closings", noClosings, /order KEPT -- the closing times were not read/],
     ["a blocker absent from closings", unknownBlocker, /order KEPT -- the closing time of #3384 was not read/],
   ];
-  for (const [name, reading, line] of cases) {
-    assert.ok(only(reading.orders).causeKey.startsWith(KEY), `${name}: the order is kept`);
-    assert.deepEqual(reading.drops, [], `${name}: nothing dropped`);
-    assert.match(only(reading.log), line, name);
-  }
+  for (const [name, reading, line] of cases) assertOrderKeptWithLog(name, reading, line);
   const noTick = blockerClearedReading([heldRow()], TODAY, oct4At("12:00:00"), { closings: new Map([[3384, CLEARED]]), claimFacts: null });
   assert.equal(only(noTick.orders).causeKey, KEY, "a tick that read no claim keeps the order");
   assert.match(only(noTick.log), /the claim-stall tick read no claim/);
@@ -160,20 +162,36 @@ test("#3451 (7) a drop's reason is one of THREE, and the three cases above each 
   assert.deepEqual(drops.map((d) => d.reason).sort(), [...BLOCKER_CLEARED_DROP_REASONS].sort());
 });
 
-test("#3451 `decide` carries it: the order is absent with the facts and present without them, and no caller that omits `claimFacts` changes", () => {
-  const args = { prs: [], readyRows: [], openRows: [heldRow()], closings: new Map([[3384, CLEARED]]) };
+function claimFactsOfClaimedAfterClearing(): Facts {
   let claimFacts: Facts = undefined as never;
   claimStallTick({ rows: [heldRow()], claimedComments: [{ number: ROW, comments: [claimAt(oct4At("10:37:38"))] }], openPrs: [], mergedPrs: [], elsewhere: { open: [], merged: [] } as never,
     io, repo: "/home/agent/repos/a11y-witness", now: oct4At("12:00:00"), restartAt: null, agents: null, stateDir: "/state", ledger: () => "", log: () => {},
     read: () => ({}), write: () => {}, onFacts: (f: unknown) => { claimFacts = f as Facts; } });
-  const blockerCleared = (orders: { cause: string }[]) => orders.filter((o) => o.cause === "blocker-cleared");
-  rs.useFakeTimers({ toFake: ["Date"], now: oct4At("12:00:00") });
+  return claimFacts;
+}
+
+function withFakeDateAt(now: number, body: () => void) {
+  const restore = useFakeDateAt(now);
   try {
+    body();
+  } finally {
+    restore();
+  }
+}
+
+function useFakeDateAt(now: number) {
+  rs.useFakeTimers({ toFake: ["Date"], now });
+  return () => rs.useRealTimers();
+}
+
+test("#3451 `decide` carries it: the order is absent with the facts and present without them, and no caller that omits `claimFacts` changes", () => {
+  const args = { prs: [], readyRows: [], openRows: [heldRow()], closings: new Map([[3384, CLEARED]]) };
+  const claimFacts = claimFactsOfClaimedAfterClearing();
+  const blockerCleared = (orders: { cause: string }[]) => orders.filter((o) => o.cause === "blocker-cleared");
+  withFakeDateAt(oct4At("12:00:00"), () => {
     assert.equal(blockerCleared(decide(args as never)).length, 1, "without `claimFacts` (an old caller) the order is emitted, as before");
     assert.equal(blockerCleared(decide({ ...args, claimFacts } as never)).length, 0);
-  } finally {
-    rs.useRealTimers();
-  }
+  });
 });
 
 const oct5At = (iso: string) => oct4At(iso, "2026-10-05");
@@ -205,6 +223,13 @@ function recentlyClosedOver(rows: readonly object[] | null | Error) {
 
 const rowOf = (blockers: number[]) => ({ number: NUMBER, title: "a row", body: "", labels: [{ name: "in-progress" }, { name: `session:${HOLDER}` }],
   blockedBy: { nodes: blockers.map((number) => ({ number, state: "CLOSED" })) } });
+
+function assertBoundedOrderKept({ name, closings, now, line, claimed }: { name: string; closings: ReturnType<typeof closingsOf>; now: number; line: RegExp; claimed: number }) {
+  const reading = readBounded({ ...T3534, now, claimed, closings });
+  assert.equal(reading.orders.length, 1, `${name}: the order is kept`);
+  assert.deepEqual(reading.drops, [], `${name}: nothing dropped`);
+  assert.match(only(reading.log), line, name);
+}
 
 /**
  * The real claim-stall tick over the #3534 row, then `blockerClearedReading` over its facts, at `now`.
@@ -291,12 +316,7 @@ test("#3706 (4) an EMPTY listing, a refused read and a list that bounds nothing 
     ["a map with no bound", new Map([[3532, oct5At("00:38:59")], [3667, oct5At("12:11:59")]]), T3534.now, /order KEPT -- the closing time of #3509 was not read/],
     ["a listing not sorted by updatedAt", closingsOf([...listing].reverse()), T3534.now, /order KEPT -- the closing time of #3509 was not read/],
   ];
-  for (const [name, closings, now, line] of cases) {
-    const reading = readBounded({ ...T3534, now, claimed, closings });
-    assert.equal(reading.orders.length, 1, `${name}: the order is kept`);
-    assert.deepEqual(reading.drops, [], `${name}: nothing dropped`);
-    assert.match(only(reading.log), line, name);
-  }
+  for (const [name, closings, now, line] of cases) assertBoundedOrderKept({ name, closings, now, line, claimed });
   assert.equal(readBounded({ ...T3534, claimed, closings: closingsOf() }).drops.length, 1, "CONTROL: with the sorted listing the same row drops");
 });
 
@@ -322,6 +342,12 @@ const popPr = (number: number, extra: Partial<Pr> = {}): Pr => ({ number: 900 + 
   createdAt: "2026-10-04T10:45:00Z", ...extra });
 /** A failing check on the holder's own pull request: the one case the nudge ruling exempts, the red-check nudge (`redCheckNudgePrompt`). */
 const POP_RED = [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE" }];
+
+function assertTypedWithoutPullRequest(placement: Placement) {
+  const typed = populationOf(placement, { withPr: false });
+  assert.ok(typed.some((o) => o.cause === "claim-stalled"), `${placement}: claim-stalled is typed without the pull request`);
+  assert.ok(typed.some((o) => o.cause === "blocker-cleared"), `${placement}: blocker-cleared is typed without the pull request`);
+}
 
 /**
  * Every order typed for the placement, as `{ cause, causeKey }`, over the claim's life. The nudge memory is carried between ticks as the state file carries it: an idle run is counted from its first tick, so a memory dropped each tick never stalls.
@@ -368,11 +394,7 @@ test("agent-org#805 RED-CHECK CONTROL: the holder's OWN RED pull request IS nudg
 });
 
 test("agent-org#805 POSITIVE CONTROL: the same rows with NO pull request ARE typed -- claim-stalled once idle, and blocker-cleared for the home row", () => {
-  for (const placement of ["home", "elsewhere", "other-tracker"] as const) {
-    const typed = populationOf(placement, { withPr: false });
-    assert.ok(typed.some((o) => o.cause === "claim-stalled"), `${placement}: claim-stalled is typed without the pull request`);
-    assert.ok(typed.some((o) => o.cause === "blocker-cleared"), `${placement}: blocker-cleared is typed without the pull request`);
-  }
+  for (const placement of ["home", "elsewhere", "other-tracker"] as const) assertTypedWithoutPullRequest(placement);
 });
 
 const otherRowOf = (number: number) => ({ ...popRow(number), repoKey: "agent-org", repo: "a11ign/agent-org" });

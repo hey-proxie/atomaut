@@ -51,14 +51,22 @@ function reader(rows: number[] | null, fail?: Error) {
   const read = (session: string, exclude: number, deps: ReadDeps = {}) => {
     asked.push({ session, exclude, deps });
     if (fail === undefined) return rows;
-    try {
-      deps.run?.(["read-held-rows"]);
-    } catch {
-      return null;
-    }
-    return rows;
+    return answerOfFailingRead(rows, deps);
   };
   return { asked, read: read as never };
+}
+
+function answerOfFailingRead(rows: number[] | null, deps: ReadDeps) {
+  return heldRowsReadFails(deps) ? null : rows;
+}
+
+function heldRowsReadFails(deps: ReadDeps) {
+  try {
+    deps.run?.(["read-held-rows"]);
+    return false;
+  } catch {
+    return true;
+  }
 }
 
 test("positive control: the fixture project DECLARES agent-org, so a keyed name is a spare-family member and not a stranger", () => {

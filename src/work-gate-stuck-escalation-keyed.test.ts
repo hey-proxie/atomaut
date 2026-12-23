@@ -40,6 +40,15 @@ const noRun = (args: string[]): string => { throw new Error(`the fake code host 
 
 const declared = (key: string): string | null => (key === "agent-org" ? "a11ign/agent-org" : null);
 
+function assertKeyFiledAsCeoRow(key: string) {
+  const { filed, labelled, log } = escalate([key]);
+  assert.equal(filed.length, 1, `${key}: one row filed`);
+  assert.deepEqual(labelled, [FILED], "the filed row's number comes back, as a labelled row's does");
+  assert.equal(filed[0].labels[0], ESCALATION_LABEL);
+  assert.match(filed[0].title, /a11ign\/agent-org/, "the title names the repository, since the tracker's own rows do not");
+  assert.match(log, /ESCALATED agent-org[#@]/);
+}
+
 /**
  * One escalation. `edits` are the rows that were already there and now wait on ceo (the label edits), `filed` the rows it created (their title, body and labels, in the order they were written),
  * and `written` whether it wrote anything at all. `open` are the rows already waiting on ceo.
@@ -70,14 +79,7 @@ function hostHolding(open: { number: number, title: string }[] = []) {
 }
 
 test("a stuck red of a declared code repository is FILED as an answer:ceo row, whichever subject it carries", () => {
-  for (const key of [MERGED, UNKNOWN_MERGE]) {
-    const { filed, labelled, log } = escalate([key]);
-    assert.equal(filed.length, 1, `${key}: one row filed`);
-    assert.deepEqual(labelled, [FILED], "the filed row's number comes back, as a labelled row's does");
-    assert.equal(filed[0].labels[0], ESCALATION_LABEL);
-    assert.match(filed[0].title, /a11ign\/agent-org/, "the title names the repository, since the tracker's own rows do not");
-    assert.match(log, /ESCALATED agent-org[#@]/);
-  }
+  for (const key of [MERGED, UNKNOWN_MERGE]) assertKeyFiledAsCeoRow(key);
   assert.match(escalate([MERGED]).filed[0].title, /agent-org#56/);
   assert.match(escalate([UNKNOWN_MERGE]).filed[0].title, new RegExp(`agent-org@${SHA}`));
 });
@@ -149,25 +151,29 @@ test("stuckSubjectOf reads each shape, and a hex primary subject is not mistaken
 const EPIC_CAUSES = ["epic-finished", "epic-unfiled"];
 const epicKey = (cause: string, ref: string) => `product-manager/${cause}/epic-${ref}`;
 
+function assertEpicLabelledNotFiled(cause: string) {
+  const key = epicKey(cause, "1317");
+  assert.equal(stuckRowOf(key), 1317, `${cause}: the epic's number is the row to label`);
+  const { edits, filed, labelled } = escalate([key]);
+  assert.deepEqual([edits, filed], [[1317], []], `${cause}: labelled, nothing filed`);
+  assert.deepEqual(labelled, [1317]);
+}
+
+function assertKeyedEpicNotLabelled(cause: string) {
+  const key = epicKey(cause, "agent-org#12");
+  assert.deepEqual(stuckSubjectOf(key), { repoKey: "agent-org", number: 12, sha8: null });
+  assert.equal(stuckRowOf(key), null, "the primary's #12 is another row");
+  const { written, log } = escalate([key]);
+  assert.equal(written, false, `${cause}: no label, and no 'Stuck trunk-red' row for something that is not a red`);
+  assert.match(log, /STUCK .*cannot be escalated/);
+}
+
 test("an unanswered epic-finished or epic-unfiled order labels the epic answer:ceo", () => {
-  for (const cause of EPIC_CAUSES) {
-    const key = epicKey(cause, "1317");
-    assert.equal(stuckRowOf(key), 1317, `${cause}: the epic's number is the row to label`);
-    const { edits, filed, labelled } = escalate([key]);
-    assert.deepEqual([edits, filed], [[1317], []], `${cause}: labelled, nothing filed`);
-    assert.deepEqual(labelled, [1317]);
-  }
+  for (const cause of EPIC_CAUSES) assertEpicLabelledNotFiled(cause);
 });
 
 test("a keyed epic is read as the keyed repository's, and is never labelled on the primary nor filed as a red", () => {
-  for (const cause of EPIC_CAUSES) {
-    const key = epicKey(cause, "agent-org#12");
-    assert.deepEqual(stuckSubjectOf(key), { repoKey: "agent-org", number: 12, sha8: null });
-    assert.equal(stuckRowOf(key), null, "the primary's #12 is another row");
-    const { written, log } = escalate([key]);
-    assert.equal(written, false, `${cause}: no label, and no 'Stuck trunk-red' row for something that is not a red`);
-    assert.match(log, /STUCK .*cannot be escalated/);
-  }
+  for (const cause of EPIC_CAUSES) assertKeyedEpicNotLabelled(cause);
 });
 
 test("CONTROLS for the epic reading: row-<n> still reads as <n>, and a day-number or count key still reads as null", () => {
