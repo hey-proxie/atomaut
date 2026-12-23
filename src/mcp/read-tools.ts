@@ -21,6 +21,7 @@ import type { BoardSignal } from "../ticket-mode/board-signals/store.ts";
 import { agoWords, CONCISE_BYTES, detailText, FINISHED_PAGE, fitLines, oneLine, type TrimmableList } from "./cap.ts";
 import { minuteText } from "../ticket-mode/board-load/words.ts";
 import { hostLines } from "./host-lines.ts";
+import { shortRunLines } from "./attention/short-run-waiting.ts";
 import { attentionItems, type LanedItem } from "./needs-attention.ts";
 import { ATTENTION_LANES, type AttentionLane, countsOf } from "./attention/lanes.ts";
 import { answerOrRefusal, type Tool, type ToolAnswer } from "./protocol.ts";
@@ -89,10 +90,10 @@ export function readTools(deps: ReadDeps): Tool[] {
       finished: { type: "boolean", description: `with detail: true, also list finished runs, ${FINISHED_PAGE} a page, newest finished first; the detail leaves them out otherwise and counts them under finishedRuns` },
       page: { type: "integer", minimum: 1, description: "with finished: true, which page of finished runs; 1 when not given" },
       request: { type: "string", description: "a new-ticket request's id: answer that request alone, whole, with its full text" } }),
-      description: "Whether the atomaut board is up, its version, slots used and free, whether it is paused, running and queued counts, why the board holds every queued run on purpose when it does, and why each queued ticket is not starting, the last hour's failed outside calls, loop holds and watchdog restarts, when a run last started, "
+      description: "Whether the atomaut board is up, its version, slots used and free, whether it is paused, running and queued counts, why the board holds every queued run on purpose when it does, why each queued new-ticket, check, publish and deciding run waits, and why each queued ticket is not starting, the last hour's failed outside calls, loop holds and watchdog restarts, when a run last started, "
         + "and the host: its load against its cores, each atomaut service's state, the deployed version against the newest release, and when auto-update last ran." }, boardStatus),
     readTool(deps, { name: "needs_attention", title: "Needs attention", inputSchema: objectSchema({ detail: DETAIL_SCHEMA }),
-      description: "Everything on the board to act on, most urgent first: session asks, Needs-you cards, crashed runs and the tickets they hold, approved pull requests stuck out of the merge queue (green and unqueued, armed and BLOCKED, or not armed, for more than 20 minutes), a board that starts nothing it could, a board that holds every queued run on purpose for longer than the watchdog's no-start window, a queue held behind a run waiting on a person, a repository the board holds, with the queued runs it holds, a tracker near or at its issue limit, a workflow whose runs never start, an open pull request no ticket holds that a review or a red check has blocked for more than 20 minutes, a pull request approved at an older commit whose head no reviewer has started on, for more than 20 minutes, any run or open pull request with no new event for longer than its stall timeout (3 h by default), a running run, idle in a wait it declared, whose wait ends more than 60 minutes from now, a ticket the board or a worker would file that a guard rail holds, and open pull requests that conflict or are red. Each item names the tool that acts on it." }, needsAttention),
+      description: "Everything on the board to act on, most urgent first: session asks, Needs-you cards, crashed runs and the tickets they hold, approved pull requests stuck out of the merge queue (green and unqueued, armed and BLOCKED, or not armed, for more than 20 minutes), a board that starts nothing it could, a new-ticket, check, publish or deciding run that has waited more than 20 minutes, a board that holds every queued run on purpose for longer than the watchdog's no-start window, a queue held behind a run waiting on a person, a repository the board holds, with the queued runs it holds, a tracker near or at its issue limit, a workflow whose runs never start, an open pull request no ticket holds that a review or a red check has blocked for more than 20 minutes, a pull request approved at an older commit whose head no reviewer has started on, for more than 20 minutes, any run or open pull request with no new event for longer than its stall timeout (3 h by default), a running run, idle in a wait it declared, whose wait ends more than 60 minutes from now, a ticket the board or a worker would file that a guard rail holds, and open pull requests that conflict or are red. Each item names the tool that acts on it." }, needsAttention),
     readTool(deps, { name: "ticket", title: "Ticket", inputSchema: objectSchema({ key: KEY_SCHEMA,
       text: { type: "boolean", description: "also the ticket's own text, read from the tracker through the board: its Decisions sections, the rest of its description cut to fit, and its newest 3 comments" },
       detail: DETAIL_SCHEMA }, ["key"]),
@@ -420,6 +421,7 @@ function statusText(reads: StatusReads, now: number): string {
     ...boardLoadLines(health),
     ...hostLines(reads.host, reads.hostFailure, { now }),
     ...pressureCauseLines(reads.signals, now),
+    ...shortRunLines(queue, { health, host: reads.host }, now),
     ...(queued.length === 0 ? [] : ["Queued, and why each is not starting:"]),
   ].join("\n");
   return fitLines(head, queued.map((entry) => `  ${entry.ticket.key}: ${oneLine(queuedReason(entry, queue, health, free), 140)}`), CONCISE_BYTES);

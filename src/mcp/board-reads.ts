@@ -12,6 +12,7 @@ import type { LogKind } from "../ticket-mode/board-log-kinds.ts";
 import type { BoardLogRead } from "../ticket-mode/board-log.ts";
 import type { BoardLoadView } from "../ticket-mode/board-load/board-load.ts";
 import type { HostRead } from "../ticket-mode/host-route.ts";
+import type { ShortRunTurn } from "../ticket-mode/short-run-turn/turn.ts";
 import type { PaneRead } from "../ticket-mode/pane-route.ts";
 import type { HealthFigures } from "../ticket-mode/health-figures.ts";
 import type { RunEvent } from "../ticket-mode/queue/run-log.ts";
@@ -29,7 +30,10 @@ export type QueueRead = Readonly<{
   live?: readonly LiveRun[];
   paused?: boolean;
   max: number;
-  held?: unknown;
+  /** Why `tickets.preflight` holds every ticket run, or null. */
+  held?: Readonly<{ name: string; reason: string }> | null;
+  /** The queued short runs, in the order they are offered a slot (HEY-284): absent from a board older than it. */
+  shortRuns?: readonly ShortRunTurn[];
   update?: Readonly<{ version: string | null }>;
   /** The idle fill's count of the day beside its cap, or whether it is off (A11-559): absent from a board older than it, and from one whose ledger cannot be read. */
   idleFill?: IdleFillFigure;

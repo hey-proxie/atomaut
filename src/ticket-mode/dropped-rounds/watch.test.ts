@@ -21,13 +21,17 @@ async function marksOfRoundsFor(pull: FakePull["feedback"]): Promise<boolean[]> 
   const fixture = poolFixture({ keys: [KEY], now: () => NOW });
   fixture.store.set(finishedWith(KEY, { kind: "ready-pr", prs: [{ repo: "agent-org", url: URL }] }, NOW - 10));
   const pool = fixture.restart({ codeHost: host });
-  for (let pass = 0; pass < 2; pass += 1) {
-    await pool.watchFeedback();
-    await pool.keptWatchDone();
-    await pool.startReadsSettled();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
+  await watchOnce(pool);
+  await watchOnce(pool);
   return logOf(fixture.store.get(), KEY).flatMap((event) => (event.kind === "round" ? [event.stateOnly ?? false] : []));
+}
+
+/** One watch of the feedback by `pool`, with what it starts and writes later waited for. */
+async function watchOnce(pool: ReturnType<ReturnType<typeof poolFixture>["restart"]>): Promise<void> {
+  await pool.watchFeedback();
+  await pool.keptWatchDone();
+  await pool.startReadsSettled();
+  await new Promise((resolve) => setTimeout(resolve, 20));
 }
 
 test("HEY-305: a round for a conflict alone is marked as nobody's word", async () => {
