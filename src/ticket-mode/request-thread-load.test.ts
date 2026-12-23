@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isRunning } from "../lib/stop-child.ts";
@@ -93,17 +93,18 @@ test("A11-282: while the tick's herdr listing is held, the board thread goes on:
 });
 
 /**
- * Puts in place a stand-in `systemctl` that, on the tick's next call, starts in the background a writer that waits for `stopped` and then writes into the state folder, and records
- * the writer's pid. Answers the pid file.
+ * Puts in place a stand-in `herdr` that, on the tick's next call, starts in the background a writer that waits for `stopped` and then writes into the state folder, and records
+ * the writer's pid. It then answers as the stand-in it replaces. Answers the pid file.
  */
 function placeLateWriter(dir: string): string {
   const [script, pidFile, stopped, late] = [join(dir, "late-writer.sh"), join(dir, "late-writer.pid"), join(dir, "stopped"), join(dir, "state", "late-writer", "wrote")];
   // The writer polls for at most a minute, so a run that fails here leaves it behind for no longer than that. It holds none of the stand-in's output, so the tick's call returns at once.
   writeFileSync(script, `i=0\nwhile [ ! -e '${stopped}' ] && [ "$i" -lt 1200 ]; do sleep 0.05; i=$((i + 1)); done\nmkdir -p '${dirname(late)}' && echo late > '${late}'\n`);
-  // Renamed into place, not written over: the tick may be running the stand-in it replaces.
-  const standIn = join(dir, "systemctl.next");
-  writeFileSync(standIn, `#!/bin/sh\n[ -e '${pidFile}' ] || { sh '${script}' < /dev/null > /dev/null 2>&1 & echo $! > '${pidFile}.next' && mv '${pidFile}.next' '${pidFile}'; }\nexit 0\n`, { mode: 0o755 });
-  renameSync(standIn, join(dir, "stub", "systemctl"));
+  // Renamed into place, not written over: the tick may be running the stand-in it replaces. It is herdr's, because every pass asks herdr on every host, and the service manager only on Linux.
+  const [herdr, asked, standIn] = [join(dir, "stub", "herdr"), join(dir, "stub", "herdr.asked"), join(dir, "herdr.next")];
+  copyFileSync(herdr, asked);
+  writeFileSync(standIn, `#!/bin/sh\n[ -e '${pidFile}' ] || { sh '${script}' < /dev/null > /dev/null 2>&1 & echo $! > '${pidFile}.next' && mv '${pidFile}.next' '${pidFile}'; }\nexec '${asked}' "$@"\n`, { mode: 0o755 });
+  renameSync(standIn, herdr);
   return pidFile;
 }
 
@@ -112,7 +113,7 @@ test("A11-449: once stop() resolves, no process the instance started is left to 
   const instance = await startThrowawayInstance(tmpDir("request-thread-stop-"));
   let writer = 0;
   try {
-    // A program the instance runs (the tick asks the service manager every second) starts a process of its own that writes to the state folder: the stand-ins and the
+    // A program the instance runs (the tick asks herdr on every pass) starts a process of its own that writes to the state folder: the stand-ins and the
     // `ticket:serve` behind `bin.ts` are such processes, and `stop()` once waited for `bin.ts` alone.
     const pidFile = placeLateWriter(instance.dir);
     await waitFor("the instance starting the late writer", () => existsSync(pidFile));
