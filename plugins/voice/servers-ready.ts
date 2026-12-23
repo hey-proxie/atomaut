@@ -3,7 +3,7 @@
  * module: the listener waits for Whisper and Kokoro before it opens the microphone (HEY-71)
  *
  * launchd has no `After=`: `com.voicemode.whisper` and `com.voicemode.kokoro` start at login beside the listener, in no order. So the listener waits itself, with the microphone closed, for as long
- * as it takes (HEY-296): a server that is missing is no reason to end, and ending had the service started again every minute for a week, with whatever else the listener does.
+ * as it takes (HEY-296): a server that is missing is no reason to end, and ending only has the service started again, and stops whatever else the listener does.
  */
 import type { Sleep } from "./seams.ts";
 import type { VoiceSettings } from "./settings.ts";
@@ -78,7 +78,7 @@ class WaitReport {
     const isSlow = now >= this.#slowFrom;
     for (const { name, url } of servers) {
       this.#once(`voice: waiting for ${name} at ${url}`);
-      if (isSlow) this.#closed(`voice: ${name} is not answering at ${url}; the microphone stays closed until it does`);
+      if (isSlow) this.#sayClosed(`voice: ${name} is not answering at ${url}; the microphone stays closed until it does`);
     }
     return isSlow ? SLOW_PROBE_EVERY_MS : PROBE_EVERY_MS;
   }
@@ -88,7 +88,7 @@ class WaitReport {
     if (this.#saidClosed) this.#log("voice: the speech servers answer; opening the microphone");
   }
 
-  #closed(line: string): void {
+  #sayClosed(line: string): void {
     this.#saidClosed = true;
     this.#once(line);
   }
