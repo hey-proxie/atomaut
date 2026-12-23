@@ -20,22 +20,22 @@ const PULL = { repo: "atomaut", url: "https://github.com/hey-proxie/atomaut/pull
 /** A test's pool: the fixture's `options`, and `wrap`, which changes the tracker the pool is given. */
 type Setup = Readonly<{ options?: FixtureOptions; wrap?: (tracker: TicketSource) => TicketSource }>;
 
-/** The lines about a priority that `act` wrote to the board's log. */
-async function priorityLines(act: () => Promise<void>): Promise<string[]> {
+/** The lines holding `words` that `act` wrote to the board's log. */
+async function logged(words: string, act: () => Promise<void>): Promise<string[]> {
   const { write } = process.stderr;
   try {
-    return await linesWritten(act);
+    return await linesWritten(words, act);
   } finally {
     process.stderr.write = write;
   }
 }
 
-/** Replace the board's log with a list for as long as `act` runs, and give its lines about a priority. The caller puts the log back. */
-async function linesWritten(act: () => Promise<void>): Promise<string[]> {
+/** Replace the board's log with a list for as long as `act` runs, and give its lines holding `words`. The caller puts the log back. */
+async function linesWritten(words: string, act: () => Promise<void>): Promise<string[]> {
   const written: string[] = [];
   process.stderr.write = ((line: string) => written.push(line) > 0) as typeof process.stderr.write;
   await act();
-  return written.filter((line) => line.includes("priority changed"));
+  return written.filter((line) => line.includes(words));
 }
 
 test("HEY-312: a ticket raised to urgent while it waits takes the next free slot", async () => {
@@ -43,7 +43,7 @@ test("HEY-312: a ticket raised to urgent while it waits takes the next free slot
   await made.tick();
   assert.deepEqual(made.running(), ["NBF-1"]);
   made.tracker.setPriority("NBF-3", URGENT);
-  const said = await priorityLines(async () => {
+  const said = await logged("priority changed", async () => {
     await made.pool.refreshTracker();
     await made.pool.refreshTracker();
   });
@@ -87,14 +87,21 @@ test("HEY-312: a run raised during its planning keeps its planner's slot", async
   made.tracker.setPriority("NBF-1", URGENT);
   made.tracker.setPriority("NBF-2", HIGH);
   await made.pool.refreshTracker();
+  assert.equal(priorityOf(made, "NBF-1"), URGENT);
   const dir = ticketDir(made.settings, "NBF-1");
   writeFileSync(join(dir, "plan", "NBF-1-0001-plan-fit.md"), "# Fit\n");
   writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "planned" }));
   made.status.set(herdrName("NBF-1"), "idle");
-  await made.tick();
-  await made.tick();
+  const kept = await logged("a slot is kept for an urgent run that was just planned", async () => {
+    await made.tick();
+    await made.tick();
+  });
+  assert.equal(kept.length, 1);
   assert.deepEqual([made.running(), made.entry("NBF-1").planned], [["NBF-1"], true]);
 });
+
+/** The priority the run of `key` on the queue of `made` has for its ticket. */
+const priorityOf = (made: ReturnType<typeof onOneSlot>, key: string): number => made.entry(key).ticket.priority;
 
 /** A refresh on a tracker whose `texts` is `texts` leaves a queued run's ticket as it was. */
 async function assertKeepsTicket(texts: NonNullable<TicketSource["texts"]>): Promise<void> {
