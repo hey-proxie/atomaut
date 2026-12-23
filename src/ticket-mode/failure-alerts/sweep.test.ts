@@ -20,12 +20,13 @@ after(() => servers.forEach((server) => server.close()));
 
 /** A stand-in Grafana and metrics store on one port, answering the alerts `alerts` holds. */
 async function standIn() {
-  const state: { alerts: Alert[]; status: number; requests: Request[] } = { alerts: [], status: 200, requests: [] };
+  const state: { alerts: Alert[]; status: number; requests: Request[]; removed: object[] } = { alerts: [], status: 200, requests: [], removed: [] };
   const server = createServer(async (request: IncomingMessage, response) => {
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(chunk as Buffer);
     state.requests.push({ url: request.url ?? "", authorization: request.headers.authorization, body: Buffer.concat(chunks) });
-    response.writeHead(state.status).end(JSON.stringify({ data: { alerts: state.alerts } }));
+    const lines = String(Buffer.concat(chunks)).startsWith("query=unit") ? state.removed.map((row) => JSON.stringify(row)).join("\n") : "";
+    response.writeHead(state.status).end(request.url?.startsWith("/select/") ? lines : JSON.stringify({ data: { alerts: state.alerts } }));
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   servers.push(server);
@@ -144,4 +145,15 @@ test("HEY-330: a `unit-failed` alert for a unit that is listed as failed adds no
   });
   await syncFailureAlerts(ctx);
   assert.deepEqual(loadSignals(stateDir).map(({ target }) => target), ["agents a11ign-event-tunnel.service unit-failed", `unit-down agents ${unit}`]);
+});
+
+test("HEY-340: the alert of a unit an update removed is no item, and the others are", async () => {
+  const stack = await standIn();
+  stack.state.alerts = [alert("a11ign-event-tunnel.service"), alert("atomaut-terminal.service")];
+  stack.state.removed = [{ host: "agents", _time: "2026-12-23T02:30:00Z", _msg: "atomaut update: REMOVED a11ign-event-tunnel.service: this host's exposure is `local`" }];
+  const { ctx, stateDir } = board({ ...reading(stack.url), logs: stack.url });
+
+  await syncFailureAlerts(ctx);
+
+  assert.deepEqual(loadSignals(stateDir).map((item) => item.target), ["agents atomaut-terminal.service unit-failed"]);
 });

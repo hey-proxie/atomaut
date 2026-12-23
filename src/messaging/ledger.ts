@@ -4,7 +4,8 @@ import { dirname } from "node:path";
 /**
  * The delivery statuses. `deferred` is refused by the token bucket: nothing is lost, the next tick tries again. `digested` is refused by the hourly cap: held for the ONE
  * digest line, never dropped. `withdrawn` is resolved before the digest naming it went out, so the digest must not name it. `edited` is an existing message rewritten (the
- * open-asks list): not a send, so it never spends the hour's allowance. `pinned` is bookkeeping that rings nobody and is not a send.
+ * open-asks list): not a send, so it never spends the hour's allowance. `pinned` is bookkeeping that rings nobody and is not a send. `given-up` is the last line of a message
+ * that kept failing and is not tried again.
  */
 export const STATUS = Object.freeze({
   sent: "sent",
@@ -15,6 +16,7 @@ export const STATUS = Object.freeze({
   invalid: "invalid",
   edited: "edited",
   pinned: "pinned",
+  givenUp: "given-up",
 });
 
 /** The open-asks list is a message of its own, never an ask: `applyLine` leaves it out of the per-key fold (`asks.ts` folds it). */
@@ -133,6 +135,8 @@ function parsedLine(text: string, where: string): Record<string, any> {
 export type KeyRecord = {
   open: boolean; lastNotifiedAt: number; reminders: number; stateHash: string; messageRef: string | null;
   clearedAt: number | null; pending: { kind: string; text: string } | null;
+  /** The sends that failed since the last delivered one, when the first of them (or of its deferrals) was, and whether the message was given up. */
+  failedTries: number; firstUnsentAt: number | null; lastError: string | null; givenUp: boolean;
 };
 
 /**
@@ -162,11 +166,32 @@ export function applyLine(state: Map<string, KeyRecord>, line: Record<string, an
   }
   const record = recordFor(state, line.key);
   if (line.status === STATUS.sent || line.status === STATUS.digested) {
-    Object.assign(record, notificationFields(record, line, at));
-    record.pending = line.status === STATUS.digested ? { kind: line.kind, text: line.text ?? line.key } : null;
+    applyNotification(record, line, at);
+  } else if (line.status === STATUS.failed || line.status === STATUS.deferred) {
+    noteUnsent(record, line, at);
+  } else if (line.status === STATUS.givenUp) {
+    record.givenUp = true;
   } else if (line.status === STATUS.withdrawn) {
     Object.assign(record, { open: false, clearedAt: at, pending: null });
   }
+}
+
+const unsentNone = (): Pick<KeyRecord, "failedTries" | "firstUnsentAt" | "lastError"> => ({ failedTries: 0, firstUnsentAt: null, lastError: null });
+
+function applyNotification(record: KeyRecord, line: Record<string, any>, at: number): void {
+  const pending = line.status === STATUS.digested ? { kind: line.kind, text: line.text ?? line.key } : null;
+  Object.assign(record, notificationFields(record, line, at), { pending }, unsentNone());
+}
+
+/**
+ * A failed send counts as a try. A deferred one was not tried, and only starts the clock.
+ * @param record the key's record so far
+ * @param line the failed or deferred line
+ * @param at when the line was written, in epoch milliseconds
+ */
+function noteUnsent(record: KeyRecord, line: Record<string, any>, at: number): void {
+  const tried = line.status === STATUS.failed ? { failedTries: record.failedTries + 1, lastError: line.error ?? null } : {};
+  Object.assign(record, { firstUnsentAt: record.firstUnsentAt ?? at, ...tried });
 }
 
 function clearPending(state: Map<string, KeyRecord>, keys: string[]): void {
@@ -179,7 +204,7 @@ function clearPending(state: Map<string, KeyRecord>, keys: string[]): void {
 function recordFor(state: Map<string, KeyRecord>, key: string): KeyRecord {
   let record = state.get(key);
   if (!record) {
-    record = { open: false, lastNotifiedAt: 0, reminders: 0, stateHash: "", messageRef: null, clearedAt: null, pending: null };
+    record = { open: false, lastNotifiedAt: 0, reminders: 0, stateHash: "", messageRef: null, clearedAt: null, pending: null, givenUp: false, ...unsentNone() };
     state.set(key, record);
   }
   return record;

@@ -26,6 +26,7 @@ import type { WatchdogView } from "../../ticket-mode/watchdog-record.ts";
 import type { DeclaredRepository } from "../../declared-clone.ts";
 import type { FlakesView } from "../../ticket-mode/flakes.ts";
 import type { ChromiumReport } from "../chromium.ts";
+import type { EventTunnelReading } from "../doctor-event-tunnel.ts";
 import type { HostFacts } from "../../ticket-mode/plugin-contract.ts";
 import type { PluginProblems } from "../../ticket-mode/plugins.ts";
 import type { Providers, ProviderBlock } from "../../ticket-mode/providers.ts";
@@ -146,6 +147,8 @@ export type DoctorDeps = Readonly<{
   flakes: (stateDir: string) => FlakesView;
   /** The Chromium builds this machine has, read now: each build is a check, and `ticket:capture` needs both (A11-151). */
   chromium: () => ChromiumReport;
+  /** Why the events tunnel the host asks for is not installed (HEY-340). Absent: doctor says nothing of it. A test injects one, so no host file is read. */
+  eventTunnel?: () => Promise<EventTunnelReading>;
   /** Each plugin `tickets.plugins` names, as a session in `folder` gets it, and what is wrong with its contract (A11-140). A test injects one, so no install record, plugin file, version or `PATH` is read. */
   plugins: (input: { wanted: readonly string[]; folder: string; host: HostFacts }) => PluginProblems;
   /**

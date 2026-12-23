@@ -82,7 +82,7 @@ export async function observeIncidents({ now, config: overrides = {}, log = cons
     observe("incident:ci-permission", async () => withMeaning(ciPermissionEvents(await requireReader(readers, "readCiRuns")(), now()), readers, log, now()), log),
     observe("incident:fleet-drift", async () => withMeaning(fleetDriftEvents(await requireReader(readers, "readFleetDrift")(), now(), config), readers, log, now()), log),
   ]);
-  return { events: parts.flatMap((part) => part.events), cannotAsk: parts.flatMap((part) => part.cannotAsk) };
+  return { events: parts.flatMap((part) => part.events), cannotAsk: parts.flatMap((part) => part.cannotAsk), notApplicable: parts.flatMap((part) => part.notApplicable ?? []) };
 }
 
 /**
