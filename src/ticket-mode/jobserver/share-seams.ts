@@ -11,7 +11,6 @@ import { jobserverSocket } from "./socket.ts";
 /** The live runs a caller that cannot ask the board counts: itself. */
 const CALLER_ALONE = 1;
 
-
 /** The seams of a caller with `env`, whose board's state is in the directory `stateDir` answers. */
 export function liveShareSeams(env: NodeJS.ProcessEnv, stateDir: () => string): ShareSeams {
   return {
