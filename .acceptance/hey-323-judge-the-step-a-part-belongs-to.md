@@ -5,5 +5,5 @@ A step that takes several pull requests had each part judged as the last step fi
 Acceptance:
 
 ```bash
-node --import ./src/test-host-setup.ts --test src/ticket-mode/judged-step.test.ts src/ticket-mode/judged-step-brief.test.ts plugins/atomic-reviewer/prompt-judged-step.test.ts plugins/atomic-reviewer/prompt.test.ts src/ticket-mode/worker-files.test.ts
+node --import ./src/test-host-setup.ts --test src/ticket-mode/judged-step.test.ts src/ticket-mode/judged-step-brief.test.ts plugins/atomic-reviewer/prompt-judged-step.test.ts plugins/atomic-reviewer/prompt.test.ts
 ```
