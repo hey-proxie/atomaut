@@ -5,6 +5,6 @@ Acceptance:
 npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/queue-store/operator-runs.test.ts src/ticket-mode/operator/sweep.test.ts src/ticket-mode/operator/ledger.test.ts src/ticket-mode/queue-store/store.test.ts src/ticket-mode/queue-store/files.test.ts
 ```
 
-Mutation: in `recordRun`, write every row of the last 14 days again before the new one, and "recording a run writes its own row and not the other runs" fails on the size of `board.db-wal`.
+Mutation: in `recordRun`, delete every row and insert them all again inside the transaction, and "recording a run writes its own row and not the other runs" fails on the size of `board.db-wal`.
 
 Consumer-declaration: none -- no host file key or contract changes.
