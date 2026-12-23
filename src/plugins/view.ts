@@ -1,8 +1,4 @@
 // @ts-check
-// module: what `atomaut plugin list` and doctor say about the plugins: each concern, the plugin enabled for it, every plugin known for it and its state (A11-158)
-//
-// PURE. The caller passes the resolved blocks, the catalog and what the project says of messaging; nothing is read here. No secret is ever in a view: a setting is shown
-// as the key it was read from, and a key's file only by its path.
 import { basename } from "node:path";
 import { isActive, type BlockReport, type Providers } from "../ticket-mode/providers.ts";
 import { blockOf, CONCERN_LABEL, CONCERNS, type Concern } from "./concerns.ts";
@@ -49,10 +45,18 @@ export const DEFAULT_TEXT: Readonly<Record<string, string>> = {
   exposure: "local, on loopback with ports 4747 and 4748",
 };
 
-/** Where a plugin's code lives, in the words `list` gives: its folder under `plugins/`, which is not always its name (`plugins/atomic-reviewer` is `atomic`). */
+/**
+ * Where a plugin's code lives, in the words `list` gives: its folder under `plugins/`, which is not always its name (`plugins/atomic-reviewer` is `atomic`).
+ * @param plugin the plugin whose code is located
+ */
 export const whereOf = (plugin: CatalogPlugin): string => (plugin.dir === null ? "fake" : `plugins/${basename(plugin.dir)}`);
 
-/** One view per concern, in the order tracker, code host, publisher, reviewer, exposure, messaging. */
+/**
+ * One view per concern, in the order tracker, code host, publisher, reviewer, exposure, messaging.
+ * @param providers the blocks the project and host files name
+ * @param catalog the plugins known to this atomaut
+ * @param messaging the messaging key as the project reads it
+ */
 export function viewConcerns(providers: Providers, catalog: Catalog, messaging: MessagingState): readonly ConcernView[] {
   return CONCERNS.map((concern) => (concern === "messaging" ? viewOfMessaging(catalog, messaging) : viewOfBlock(concern, providers, catalog)));
 }
@@ -75,7 +79,11 @@ function viewOfBlock(concern: Concern, providers: Providers, catalog: Catalog): 
     plugins: pluginsOfConcern(catalog, concern).map((plugin) => viewOfPlugin(plugin, report)), note: null };
 }
 
-/** What a block's settings came from, in the words a row gives: its block, the old keys it still reads, or the default it takes with no block. */
+/**
+ * What a block's settings came from, in the words a row gives: its block, the old keys it still reads, or the default it takes with no block.
+ * @param providers the blocks the project and host files name
+ * @param block the block whose source is wanted
+ */
 export function sourceWords(providers: Providers, block: keyof Providers["blocks"]): string {
   const report = providers.blocks[block];
   if (report.from === "block") return `from tickets.providers.${block}`;
@@ -95,7 +103,11 @@ function stateOf(plugin: CatalogPlugin, report: BlockReport): PluginState {
 
 const pad = (text: string, width: number): string => text.padEnd(width);
 
-/** The text of `atomaut plugin list`: a section per concern, then every plugin the registry refused. */
+/**
+ * The text of `atomaut plugin list`: a section per concern, then every plugin the registry refused.
+ * @param views the view of each concern, in order
+ * @param catalog the plugins known, with the refusals the registry gave
+ */
 export function formatList(views: readonly ConcernView[], catalog: Catalog): string {
   const lines = views.flatMap(linesOfConcern);
   if (catalog.refusals.length > 0) lines.push("refused by the registry:", ...catalog.refusals.map(({ why }) => `  ${why}`));

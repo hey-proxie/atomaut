@@ -1,10 +1,4 @@
 // @ts-check
-// module: the in-memory code host's operations for the board's reads and posts (A11-160, step 8)
-//
-// THEY ACT ON THE WORLD A TEST SEEDS (`FakeRowsWorld`) and ignore the `run` their caller hands them. The board's issues, comments and label history are the world's rows and `world.gate.events`; what it reads beyond them
-// (milestones, the Discussions of the edition, draft releases, workflow runs, the Roadmap values, the pull requests of a repository other than the world's own) is `world.reports.board`, seeded as the facts they are.
-// A repository or a document the world holds nothing for is a refused read, and a repository the code host REFUSES (a 502, a 403) is `board.refusals`; one state of a listing is refused by naming it in `world.failures`
-// (`rowsListedIn closed`, `pullsListedIn merged`). The posts (`commentOnIssue`) are the rows' own operation (`code-host-rows.ts`): a comment on the row of the world.
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows.ts";
 import { closedUnmerged } from "./pull-closed.ts";
@@ -42,6 +36,11 @@ export const emptyBoard = (): FakeBoard => ({ milestones: new Map(), discussions
 
 const isHome = (world: FakeRowsWorld, repo: string): boolean => ["", "{owner}/{repo}", world.repo].includes(repo);
 
+/**
+ * A repository or a document the world holds nothing for is a refused read, so this throws for it.
+ * @param held the value the world holds, if any
+ * @param what what the value is, for the message
+ */
 const seeded = <T>(held: T | undefined, what: string): T => {
   if (held === undefined) throw new Error(`the fake holds no ${what}`);
   return held;
@@ -49,7 +48,12 @@ const seeded = <T>(held: T | undefined, what: string): T => {
 
 const updatedOf = (row: FakeRow): string => row.updatedAt ?? row.closedAt ?? row.createdAt;
 
-/** A row as the board's issues page states it (GraphQL: labels and milestone as nodes). */
+/**
+ * A row as the board's issues page states it (GraphQL: labels and milestone as nodes).
+ * @param world the world a test seeds
+ * @param repo the repository the row is in
+ * @param row the row to state
+ */
 const issueNode = (world: FakeRowsWorld, repo: string, row: FakeRow): Record<string, unknown> => ({
   number: row.number, title: row.title, state: row.state, createdAt: row.createdAt, closedAt: row.closedAt, url: `https://github.com/${repo}/issues/${row.number}`,
   labels: { totalCount: row.labels.length, nodes: row.labels.map((name) => ({ name })) }, milestone: row.milestone ?? null,
@@ -63,7 +67,10 @@ type Operations = Pick<CodeHostRows, "issuePageOf" | "allMilestonesOf" | "discus
   | "rowsListedIn" | "pullsListedIn" | "windowRowsTextOf" | "editionCommentCountOf" | "commentBodiesOfIssue" | "workflowRunListOf" | "workflowCreatedAtOf" | "roadmapFactsOf"
   | "commentAuthorOf" | "headedCommentIdsText" | "orgCommentsSinceOf" | "issuesSinceOf" | "labeledEventsOfRow">;
 
-/** A read aimed at `repo` is refused when the world says that repository refuses, and a read of one state of a listing is refused when `world.failures` names it (`rowsListedIn closed`, `pullsListedIn merged`). */
+/**
+ * A read aimed at `repo` is refused when the world says that repository refuses, and a read of one state of a listing is refused when `world.failures` names it (`rowsListedIn closed`, `pullsListedIn merged`).
+ * @param world the world a test seeds
+ */
 const reachOf = (world: FakeRowsWorld) => (repo: string, operation?: string): void => {
   const refusal = world.reports.board.refusals.get(repo);
   if (refusal !== undefined) throw refusal;
@@ -82,9 +89,16 @@ function rowsOf(world: FakeRowsWorld, repo: string): FakeRow[] {
   return [...world.foreignRows].filter(([key]) => key.startsWith(`${repo}#`)).map(([, row]) => row);
 }
 
+/**
+ * The operations act on the world a test seeds, and the `run` a caller hands them is never used.
+ * @param world the world a test seeds
+ */
 export const boardOperations = (world: FakeRowsWorld): Operations => ({ ...publishingOperations(world), ...readingOperations(world) });
 
-/** The rows and pull requests listed, the issues paged, the window of rows touched, the editions posted, and the truth audit's reads. */
+/**
+ * The rows and pull requests listed, the issues paged, the window of rows touched, the editions posted, and the truth audit's reads.
+ * @param world the world a test seeds
+ */
 function readingOperations(world: FakeRowsWorld): Pick<Operations, "issuePageOf" | "rowsListedIn" | "pullsListedIn" | "windowRowsTextOf" | "editionCommentCountOf" | "commentBodiesOfIssue" | "roadmapFactsOf" | "commentAuthorOf"
   | "headedCommentIdsText" | "orgCommentsSinceOf" | "issuesSinceOf" | "labeledEventsOfRow"> {
   const board = world.reports.board;
@@ -135,7 +149,12 @@ function readingOperations(world: FakeRowsWorld): Pick<Operations, "issuePageOf"
   };
 }
 
-/** A row as `gh issue list --json` states it, for the fields a caller names. */
+/**
+ * A row as `gh issue list --json` states it, for the fields a caller names.
+ * @param world the world a test seeds
+ * @param row the row to state
+ * @param fields the comma-separated fields the caller names
+ */
 function listed(world: FakeRowsWorld, row: FakeRow, fields: string): Record<string, unknown> {
   const all: Record<string, unknown> = {
     number: row.number, title: row.title, body: row.body, state: row.state, createdAt: row.createdAt, closedAt: row.closedAt, labels: row.labels.map((name) => ({ name })),
@@ -146,7 +165,11 @@ function listed(world: FakeRowsWorld, row: FakeRow, fields: string): Record<stri
   return Object.fromEntries(fields.split(",").filter((field) => field in all).map((field) => [field, all[field]]));
 }
 
-/** The Roadmap node of a row and, nested, its parents'. */
+/**
+ * The Roadmap node of a row and, nested, its parents'.
+ * @param world the world a test seeds
+ * @param number the row's number
+ */
 function roadmapNode(world: FakeRowsWorld, number: number): Record<string, unknown> {
   const held = world.reports.board.roadmaps.get(number) ?? { items: [], parent: null };
   const asked = held.items.slice(0, ROADMAP_ITEMS_ASKED);
@@ -155,7 +178,10 @@ function roadmapNode(world: FakeRowsWorld, number: number): Record<string, unkno
     parent: held.parent === null ? null : roadmapNode(world, held.parent) };
 }
 
-/** The milestones, the editions as Discussions, the draft releases and the schedule's runs. */
+/**
+ * The milestones, the editions as Discussions, the draft releases and the schedule's runs.
+ * @param world the world a test seeds
+ */
 function publishingOperations(world: FakeRowsWorld): Pick<Operations, "allMilestonesOf" | "discussionCategoriesOf" | "discussionEditionsOf" | "createDiscussion" | "updateDiscussion" | "draftReleaseOf" | "createDraftRelease" | "uploadReleaseAsset" | "workflowRunListOf" | "workflowCreatedAtOf"> {
   const board = world.reports.board;
   const reach = reachOf(world);

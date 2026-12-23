@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure: a host object, the real catalog and the loader's result as data
 import { test } from "node:test";
 import { spawnSync } from "node:child_process";
@@ -60,7 +61,6 @@ test("A11-163: a concern a host file leaves to its default runs the default, whi
 
 test("A11-163: a required concern with no plugin running says the board cannot run, with the command; an optional one says None and how to add one", () => {
   const catalog = defaultCatalog();
-  // The reader refuses a disabled tracker, so the state is built from the report directly: the page must still say it in these words if it ever reads one.
   const providers = resolveProviders(FRESH, catalog);
   const off = { ...providers, blocks: { ...providers.blocks, tracker: { ...providers.blocks.tracker, enabled: false } } };
   const health = pluginHealth({ catalog, providers: off, messaging: NO_MESSAGING, load: NO_LOAD, checks: {}, version: VERSION });

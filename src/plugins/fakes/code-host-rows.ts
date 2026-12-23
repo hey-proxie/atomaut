@@ -1,13 +1,4 @@
 // @ts-check
-// module: the in-memory code host's `rows` -- row mode's GitHub operations over a world a test seeds (A11-160, step 4)
-//
-// THE FAKE ACTS ON ITS OWN STATE (`acts: "on-its-own-state"`): an operation reads and writes the rows, pull requests and merge queue of a {@link FakeRowsWorld} and ignores the `run` its caller hands it,
-// so a core test of the code that consumes a row, a comment, a label or a queue entry seeds that world and says nothing of GitHub's own answers. It models what row mode's core logic asks of a tracker
-// and a queue: rows with labels, comments, board membership and blockers; incidents; the open pull requests and the fields asked of them; the arming seat and the merge queue. An operation whose answer is
-// GitHub's own shape (a check run's log, the text of a file at a ref) is NOT MODELED, and throws naming itself, so a test that needs one is written against the plugin.
-//
-// THE PORT'S VOCABULARY IS THE ROWS' LABELS: an item's state is the label among `backlog`, `ready`, `in-progress` and `parked` that it carries, and its flags are `priority`, `hold`,
-// `out-of-release`, `answer:<session>` and `lane:<owner>`, as ADR 0046 spells them. A project that spells its labels otherwise is the plugin's to map.
 import type { ApiBudget, Decision, ItemEvent, ItemRef, OpenItemSummary, PortEvent, StateChange, TicketFlag, TicketItem, TicketState } from "../../ticket-port/port.ts";
 import type { Pool } from "../../api-pool.ts";
 import { WindowCutShort } from "../../ticket-port/window-cut-short.ts";
@@ -137,6 +128,9 @@ export type FakeRowsWorld = {
   now: () => number;
 };
 
+/**
+ * The labels that name an item's state, as ADR 0046 spells them. A project that spells its labels otherwise is the plugin's to map.
+ */
 const STATES: readonly TicketState[] = ["backlog", "ready", "in-progress", "parked"];
 const NAMED_FLAGS = ["priority", "hold", "out-of-release"] as const;
 
@@ -146,17 +140,27 @@ const labelOfFlag = (flag: TicketFlag): string => (flag.startsWith("answer-owed:
 
 const refOf = (world: FakeRowsWorld, scope: string, number: number): ItemRef => ({ tracker: "github", scope: scope === "" ? world.repo : scope, id: number });
 
+/**
+ * A stand-in for an operation whose answer is GitHub's own shape: it throws, naming the operation. A core test cannot tell GitHub's answer from a seeded one, so a test that needs it runs against the GitHub plugin.
+ * @param operation the name of the operation it stands in for
+ */
 const unmodeled = (operation: string) => (): never => {
   throw new Error(`the fake rows do not model ${operation}: its answer is GitHub's own, so a test that needs it runs against the GitHub plugin's rows`);
 };
 
-/** The nodes of a connection read, in the shape a caller reads them (`number`, `body`, `labels.nodes[].name`, `blockedBy.nodes[].number`). */
+/**
+ * The nodes of a connection read, in the shape a caller reads them (`number`, `body`, `labels.nodes[].name`, `blockedBy.nodes[].number`).
+ * @param row the row the node describes
+ */
 const nodeOf = (row: FakeRow): any => ({ number: row.number, title: row.title, body: row.body, state: row.state, createdAt: row.createdAt, updatedAt: row.updatedAt ?? row.createdAt, closedAt: row.closedAt,
   labels: { nodes: row.labels.map((name) => ({ name })) }, blockedBy: { nodes: row.blockedBy.map((number) => ({ number })) }, comments: { nodes: row.comments.map(({ body }) => ({ body })) } });
 
 /**
  * A connection read that SELECTS `comments(first:N)` is answered as GitHub answers it (A11-160, step 9): a row's first N comments, OLDEST first and whole (`id`, `body`, `createdAt`, `author`), and nothing
  * of the rest. A row with more than N comments shows only the first N, which is the cut the claimed rows' reader re-reads the end of. A select that names no `comments(first:N)` keeps `nodeOf`'s bodies.
+ * @param node the row's node as `nodeOf` gives it
+ * @param row the row whose comments are read
+ * @param select the selection the connection read names
  */
 const withSelectedCommentsPage = (node: any, row: FakeRow, select: string | undefined): any => {
   const first = /comments\(first:(\d+)\)/.exec(select ?? "")?.[1];
@@ -169,7 +173,10 @@ const pullOf = (world: FakeRowsWorld, number: number): FakeRowPull => {
   return pull;
 };
 
-/** A node in the shape `gh <kind> list --json` gave: a connection property (`{ nodes: [...] }`) is its array. */
+/**
+ * A node in the shape `gh <kind> list --json` gave: a connection property (`{ nodes: [...] }`) is its array.
+ * @param node the node, with its connections still in their `{ nodes }` shape
+ */
 const asListJsonOf = (node: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(node).map(([key, value]) => {
   const nodes = (value as { nodes?: unknown } | null)?.nodes;
   return [key, Array.isArray(nodes) ? nodes : value] as const;
@@ -180,7 +187,11 @@ const SINCE_DEFAULT_PAGES = 10;
 /** A connection page is 100 rows at most (the fake's `sincePageSize`). */
 const SINCE_PAGE_SIZE = 100;
 
-/** The fake's `rows`: the tracker and queue operations over `world`, and every operation whose answer is GitHub's own throwing by name. */
+/**
+ * The fake's `rows`: the tracker and queue operations over `world`, and every operation whose answer is GitHub's own throwing by name.
+ * The fake acts on its own state, so a core test seeds the world and says nothing of GitHub's own answers.
+ * @param world the rows, pull requests and merge queue the operations act on
+ */
 export function createFakeRows(world: FakeRowsWorld = emptyRowsWorld()): CodeHostRows {
   const rows: CodeHostRows = {
     acts: "on-its-own-state",
@@ -218,7 +229,12 @@ export function createFakeRows(world: FakeRowsWorld = emptyRowsWorld()): CodeHos
   return Object.fromEntries(Object.entries(rows).map(([name, member]) => [name, typeof member === "function" ? refusable(world, name, member) : member])) as unknown as CodeHostRows;
 }
 
-/** An operation that throws the error the world names for it, if any, and otherwise does what it does. */
+/**
+ * An operation that throws the error the world names for it, if any, and otherwise does what it does.
+ * @param world the world whose failures are checked
+ * @param name the operation's name in the world's failures
+ * @param operation the operation to call when nothing is refused
+ */
 function refusable<T extends (...args: any[]) => unknown>(world: FakeRowsWorld, name: string, operation: T): T {
   return ((...args: unknown[]) => {
     const failure = world.failures.get(name);
@@ -227,7 +243,10 @@ function refusable<T extends (...args: any[]) => unknown>(world: FakeRowsWorld, 
   }) as T;
 }
 
-/** The operations on pull requests and the merge queue. */
+/**
+ * The operations on pull requests and the merge queue.
+ * @param world the world whose pull requests and merge queue the operations read and write
+ */
 function pullOperations(world: FakeRowsWorld): Pick<CodeHostRows, "openPullFieldsOf" | "readDisarmSeat" | "disableAutoMergeOf" | "briefChairmanOnPull" | "readOpenPullHeads" | "openPullBodiesOf" | "outsideArmListArgs"
   | "readyPullRequest" | "pullRequestFieldsOf" | "queueEntriesOf" | "mergeGroupRunCountOf" | "dequeuePullRequestOf" | "conditionalGetArgs" | "pullViewArgs"> {
   const open = () => [...world.pulls.values()].filter((pull) => !pull.merged);
@@ -276,14 +295,21 @@ function pullOperations(world: FakeRowsWorld): Pick<CodeHostRows, "openPullField
   };
 }
 
-/** The fields of a pull request a caller names in a `--json` list, projected from what the fake holds. */
+/**
+ * The fields of a pull request a caller names in a `--json` list, projected from what the fake holds.
+ * @param pull the pull request the fake holds
+ * @param fields the comma-separated fields the caller names
+ */
 function projected(pull: FakeRowPull, fields: string): Record<string, unknown> {
   const all: Record<string, unknown> = { number: pull.number, body: pull.body, headRefName: pull.headRefName, labels: pull.labels.map((name) => ({ name })), isDraft: pull.isDraft, state: pull.merged ? "MERGED" : "OPEN",
     url: `https://github.com/fake/pull/${pull.number}`, comments: pull.comments.map((body) => ({ body })), ...(pull.headRefOid === undefined ? {} : { headRefOid: pull.headRefOid }) };
   return Object.fromEntries(fields.split(",").filter((field) => field in all).map((field) => [field, all[field]]));
 }
 
-/** The reads of rows by label and of windows of rows and pull requests. */
+/**
+ * The reads of rows by label and of windows of rows and pull requests.
+ * @param world the world the reads read from
+ */
 function listOperations(world: FakeRowsWorld): Pick<CodeHostRows, "forgetRefusedReads" | "isRowsByLabelRead" | "readUnlessRefused" | "readRowsByLabel" | "readClaimedRows" | "sincePageArgs" | "isSinceRead" | "parsePage"
   | "foldPage" | "readRowsSince" | "readRowsSinceAsync" | "asListJson" | "readMergedPullRequests"> {
   return {
@@ -317,7 +343,9 @@ function listOperations(world: FakeRowsWorld): Pick<CodeHostRows, "forgetRefused
 
 /**
  * The window of a connection read, as the connection states it: the world's rows or pull requests whose state is among `ask.states` and that carry `ask.label` (when it names one), newest first by the field `ask.orderBy`
- * names, from `ask.since` on or the `ask.newest` of them. A pull request is `MERGED` when it merged, `CLOSED` when it was closed without merging, else `OPEN`.
+ * names, from `ask.since` on or the `ask.newest` of them. A pull request is `MERGED` when it merged, `CLOSED` when it was closed without merging, else `OPEN`. A window of more rows than its pages hold is refused, as the connection refuses it (`rows-since.ts`): the rows past the last page are unseen, and a caller must not read them as absent.
+ * @param world the world the window is read from
+ * @param ask the read asked: its kind, repository, states, label, order and bounds
  */
 function sinceRows(world: FakeRowsWorld, ask: SinceRead): any[] {
   const field = ask.orderBy === "CREATED_AT" ? "createdAt" : "updatedAt";
@@ -328,13 +356,16 @@ function sinceRows(world: FakeRowsWorld, ask: SinceRead): any[] {
   const names = (node: any): string[] => (Array.isArray(node.labels) ? node.labels : node.labels?.nodes ?? []).map((label: { name: string }) => label.name);
   const inWindow = nodes.filter((node) => (ask.states as readonly string[]).includes(node.state) && (ask.label === undefined || names(node).includes(ask.label)) && Date.parse(String(node[field])) >= from)
     .sort((a, b) => Date.parse(String(b[field])) - Date.parse(String(a[field])));
-  // A window of more rows than its pages hold is refused, as the connection refuses it (`rows-since.ts`): the rows past the last page are unseen, and a caller must not read them as absent.
   const limit = (ask.maxPages ?? SINCE_DEFAULT_PAGES) * SINCE_PAGE_SIZE;
   if (ask.since !== undefined && inWindow.length > limit) throw new WindowCutShort(`the ${ask.kind} of ${ask.repo} since ${ask.since}: more than ${limit} rows, so the window may be cut short`);
   return ask.newest === undefined ? inWindow : inWindow.slice(0, ask.newest);
 }
 
-/** What a window read selects of a pull request beyond the fields every node carries: its title, the commit it merged at and the paths it changes, each only when the selection names it, in the connection's shape. */
+/**
+ * What a window read selects of a pull request beyond the fields every node carries: its title, the commit it merged at and the paths it changes, each only when the selection names it, in the connection's shape.
+ * @param pull the pull request the node is of
+ * @param select the selection text the window read asked for
+ */
 function sinceExtras(pull: FakeRowPull, select: string): Record<string, unknown> {
   const asked = (field: string) => new RegExp(`\\b${field}\\b`).test(select);
   return {
@@ -346,7 +377,9 @@ function sinceExtras(pull: FakeRowPull, select: string): Record<string, unknown>
 
 /**
  * The rows `readClaimedRows` reads in `repo`: the world's own when none is named or it names the world's repository, and a keyed tracker's (`foreignRows`, keyed `<repo>#<number>`) when it names another
- * one the world holds rows of. A repository the world holds none of reads as the world's own, as before a test could seed a second tracker's rows.
+ * one the world holds rows of. A repository the world holds none of reads as the world's own.
+ * @param world the world whose rows and foreign rows are read
+ * @param repo the repository the read names, when it names one
  */
 function claimedRowsOf(world: FakeRowsWorld, repo: string | undefined): FakeRow[] {
   const prefix = `${repo}#`;
@@ -354,7 +387,10 @@ function claimedRowsOf(world: FakeRowsWorld, repo: string | undefined): FakeRow[
   return keyed.length > 0 ? keyed : [...world.rows.values()];
 }
 
-/** The operations that read and write rows, comments, incidents and the board. */
+/**
+ * The operations that read and write rows, comments, incidents and the board.
+ * @param world the world the operations read and write
+ */
 function trackerOperations(world: FakeRowsWorld): Pick<CodeHostRows, "ticketAdapter" | "keyedCommentsOf" | "postRowComment" | "createRow" | "editComment" | "closeRowWithComment" | "commentsSince" | "commentOnIssue"
   | "ensureTriageLabel" | "isIssueOnBoard" | "boardItemOf" | "boardFiledRow" | "openIncidentsOf" | "closedIncidentsOf" | "createIncident" | "closeIncident"> {
   const comment = (number: number, body: string): void => {
@@ -363,7 +399,6 @@ function trackerOperations(world: FakeRowsWorld): Pick<CodeHostRows, "ticketAdap
   return {
     ticketAdapter: ({ scope }) => adapterOver(world, scope),
     keyedCommentsOf: ({ row, marker, since }) => rowOf(world, row).comments.filter((c) => c.body.startsWith(marker) && Date.parse(c.createdAt) >= Date.parse(since)).map(({ id, body }) => ({ id, body })),
-    // A row of ANOTHER repository (a keyed tracker's, A11-160 step 7) is among the foreign rows; naming no repository, or the world's own, is the home row.
     postRowComment: ({ repo, row, body }) => {
       const foreign = repo === world.repo ? undefined : world.foreignRows.get(`${repo}#${row}`);
       if (foreign === undefined) comment(row, body);
@@ -374,7 +409,6 @@ function trackerOperations(world: FakeRowsWorld): Pick<CodeHostRows, "ticketAdap
       world.rows.set(number, fakeRow(world, number, { title, labels: [...labels], body }));
       return number;
     },
-    // A write refused on one repository alone is `world.failures` naming `editComment <owner/name>` (the whole operation is refused by `editComment`).
     editComment: ({ repo, id, body }) => {
       const refused = world.failures.get(`editComment ${repo}`);
       if (refused !== undefined) throw refused;
@@ -385,11 +419,9 @@ function trackerOperations(world: FakeRowsWorld): Pick<CodeHostRows, "ticketAdap
     closeRowWithComment: ({ row, comment: text }) => closeWith(world, row, text),
     commentsSince: ({ repo, since }) => {
       world.calls.push(`commentsSince ${repo}`);
-      // A tracker the world refuses (`failures` names `commentsSince <owner/name>`) is a list that could not be asked: `null`, as the real read answers a refused `run` (never `[]`).
       if (world.failures.has(`commentsSince ${repo}`)) return null;
       return [...world.rows.values()].flatMap((row) => row.comments.filter((c) => Date.parse(c.createdAt) >= since).map((c) => ({ body: c.body, created_at: c.createdAt, issue_url: `https://api.github.com/repos/${world.repo}/issues/${row.number}` })));
     },
-    // A comment on a row of ANOTHER repository goes to that row, as `postRowComment` does (A11-160, step 9: the un-park comments on a keyed tracker's row).
     commentOnIssue: ({ repo, issue, body }) => {
       const foreign = repo === world.repo ? undefined : world.foreignRows.get(`${repo}#${issue}`);
       if (foreign === undefined) comment(Number(issue), body);
@@ -411,7 +443,12 @@ function trackerOperations(world: FakeRowsWorld): Pick<CodeHostRows, "ticketAdap
   };
 }
 
-/** A row with nothing on it, open, created now. */
+/**
+ * A row with nothing on it, open, created now.
+ * @param world the world whose clock stamps the row
+ * @param number the row's number
+ * @param over the fields that replace the defaults
+ */
 export function fakeRow(world: FakeRowsWorld, number: number, over: Partial<FakeRow> = {}): FakeRow {
   return { number, title: `Row ${number}`, body: "", state: "OPEN", labels: [], createdAt: iso(world), closedAt: null, comments: [], blockedBy: [], onBoard: false, boardStatus: null, ...over };
 }
@@ -422,7 +459,12 @@ function rowOf(world: FakeRowsWorld, number: number): FakeRow {
   return row;
 }
 
-/** Closes a row with a last comment. */
+/**
+ * Closes a row with a last comment.
+ * @param world the world the row is in
+ * @param number the row to close
+ * @param text the last comment the row gets
+ */
 function closeWith(world: FakeRowsWorld, number: number, text: string): void {
   const row = rowOf(world, number);
   row.comments.push({ id: world.takeCommentId(), body: text, createdAt: iso(world) });
@@ -430,7 +472,11 @@ function closeWith(world: FakeRowsWorld, number: number, text: string): void {
   row.closedAt = iso(world);
 }
 
-/** The TicketPort over the world's rows. */
+/**
+ * The TicketPort over the world's rows.
+ * @param world the world whose rows the port reads and writes
+ * @param scope the repository the port is of
+ */
 function adapterOver(world: FakeRowsWorld, scope: string): GithubTicketAdapter {
   const subscribers = new Set<{ filter: { kinds?: readonly string[]; ref?: ItemRef }; handler: (event: PortEvent) => void }>();
   return {
@@ -479,7 +525,13 @@ function adapterOver(world: FakeRowsWorld, scope: string): GithubTicketAdapter {
   };
 }
 
-/** Whether `event` is of a kind and an item that `filter` asks for. A filter that names neither takes every event. */
+/**
+ * Whether `event` is of a kind and an item that `filter` asks for. A filter that names neither takes every event.
+ * @param event the event to test
+ * @param filter the kinds and item the event must be of
+ * @param filter.kinds the kinds of event the filter asks for, when it names any
+ * @param filter.ref the item the filter asks for, when it names one
+ */
 function isWanted(event: PortEvent, filter: { kinds?: readonly string[]; ref?: ItemRef }): boolean {
   return (filter.kinds === undefined || filter.kinds.includes(event.kind)) && (filter.ref === undefined || filter.ref.id === event.ref.id);
 }
@@ -491,7 +543,10 @@ function flagsOf(row: FakeRow): TicketFlag[] {
   return [...named, ...answers, ...lanes];
 }
 
-/** The state a row's labels say, `done` for a closed one, or null for one that carries none. */
+/**
+ * The state a row's labels say, `done` for a closed one, or null for one that carries none.
+ * @param row the row whose state is read
+ */
 function stateOf(row: FakeRow): TicketState | null {
   if (row.state === "CLOSED") return "done";
   return STATES.find((state) => row.labels.includes(state)) ?? null;
@@ -501,7 +556,10 @@ function incidentsOf(world: FakeRowsWorld, state: "OPEN" | "CLOSED") {
   return [...world.rows.values()].filter((row) => row.state === state && row.labels.includes("incident"));
 }
 
-/** The latest opinion of each reviewer, approvals only. */
+/**
+ * The latest opinion of each reviewer, approvals only.
+ * @param reviews every review the pull request has, in any order
+ */
 function latestApprovals(reviews: ApprovalReview[]): ApprovalReview[] {
   const opinions = reviews.filter((r) => ["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(r.state)).sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
   const latest = new Map<string, ApprovalReview>();

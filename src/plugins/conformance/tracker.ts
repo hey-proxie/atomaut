@@ -1,21 +1,4 @@
 // @ts-check
-// module: the tracker contract's suite (A11-158) -- `runTrackerConformance(source, probe)` is the only definition of "a tracker"
-//
-// EVERY IMPLEMENTATION'S OWN TEST CALLS THIS, so "does Linear honour `read`" and "does the next tracker" are one question with one answer. A tracker cannot be asked
-// offline what it holds, so the caller seeds the state the probe names: a ticket the tracker has (`known`), a key it has none of (`missing`) and, for the checks that
-// write, a second ticket (`other`). The suite writes only to what the probe names, and only through operations the implementation has.
-//
-// CONTRACT 1.10 (A11-476) adds the optional `createTicket`, `setState` and `link`, and `closed` of `search`: a filed ticket is read back with its title in its parent's team, a move to the state a ticket is in writes
-// nothing and a state the team lacks is refused, a relation made twice is added once, and a search of no words finds nothing with `closed` too.
-// CONTRACT 1.9 (A11-378) adds the optional `projects`, `projectPage` and `search`: the suite checks their shapes, that a project page reads one project, and that a search of no words finds nothing.
-// CONTRACT 1.8 adds the optional `readComments`: the suite checks each comment's shape, and that a ticket the tracker has none of is refused.
-// CONTRACT 1.5 (A11-178) adds the optional `undoAutomaticCompletion` and the optional `closingWords` of the keywords: the suite checks that `undoAutomaticCompletion` answers who completed the ticket in the shape the board reads, undoes only the integration's completion, and is refused for a ticket the tracker has none of; and that any `closingWords` are words and include the closing keyword.
-// CONTRACT 1.4 (A11-173) adds the optional `comment`: one call posts one comment on a ticket in any state, and the suite checks that it is no error on the known ticket and refused for a ticket the tracker has none of.
-// CONTRACT 1.3 (A11-167) adds the optional `texts` and `detachPlan`, and `updatedAt` of a ticket: `texts` answers the description a `read` gives with a time, and `detachPlan` of a title the ticket has no attachment under is no error.
-// CONTRACT 1.2 (A11-168) adds the optional `claim` and `claims`, checked together: a claim is read back as the latest, and a repeated one changes nothing.
-// CONTRACT 1.1 (A11-159): a tracker also declares what a new-ticket run files with (`TrackerWriting`, the plugin's manifest data). The caller passes it, and the suite checks that it
-// hangs together the way the hook and the brief use it: the tools it grants are covered by its filing pattern, a creation with an `id` is refused, a created key is read back by
-// the declared shape, and every priority has a number, `none` being 0.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -25,7 +8,7 @@ import { type Conditional, type ConformanceResult, expect, hasFunctions, isObjec
 
 /**
  * What the caller has seeded: the key of a ticket the tracker holds, a key it holds none of, a second ticket the write checks may relate to the first, a closed ticket the archive check may archive (contract 1.11), and the key of a team the setup
- * checks may create a state, a label and an epic in (contract 1.14).
+ * checks may create a state, a label and an epic in (contract 1.14). A tracker cannot be asked offline what it holds, so the caller seeds the state the probe names. The suite writes only to what the probe names, and only through operations the implementation has.
  */
 export type TrackerProbe = Readonly<{ known: string; missing: string; other?: string; closed?: string; team?: string }>;
 type Subject = Readonly<{ source: TicketSource; probe: TrackerProbe; writing?: TrackerWriting }>;
@@ -33,7 +16,11 @@ type Subject = Readonly<{ source: TicketSource; probe: TrackerProbe; writing?: T
 const REQUIRED_OPERATIONS = ["assigned", "read", "download"] as const;
 const TICKET_STRINGS = ["key", "title", "description", "url", "branch", "status", "team"] as const;
 
-/** A ticket as the board reads it: its text fields, its order and priority as numbers, and its parent as a key or null. */
+/**
+ * A ticket as the board reads it: its text fields, its order and priority as numbers, and its parent as a key or null.
+ * @param value the answer to check
+ * @param where the place the answer came from, for the message
+ */
 function expectTicket(value: unknown, where: string): asserts value is Ticket {
   expect(isObject(value), `${where} is not a ticket object`);
   for (const field of TICKET_STRINGS) expect(isString(value[field]), `${where}.${field} must be text`);
@@ -93,7 +80,12 @@ const withWriting = (run: (writing: TrackerWriting) => void): Conditional<Subjec
   applies: (subject) => subject.writing !== undefined, reason: "the caller passed no writer tooling (tracker contract 1.1)", run: (subject) => run(declared(subject)),
 });
 
-/** What a creation's answer looks like in the shape the tracker declares: the first field, under the wrapper when there is one. */
+/**
+ * What a creation's answer looks like in the shape the tracker declares: the first field, under the wrapper when there is one.
+ * @param writing the tracker's writing declaration
+ * @param writing.createdKey how the tracker's creation answer names the key
+ * @param key the key the answer names
+ */
 const answerIn = ({ createdKey }: Pick<TrackerWriting, "createdKey">, key: string): unknown => (createdKey.wrapper === null ? { [createdKey.fields[0]]: key } : { [createdKey.wrapper]: { [createdKey.fields[0]]: key } });
 
 const WRITING: Readonly<Record<string, Conditional<Subject>>> = {
@@ -436,7 +428,10 @@ const SETUP: Readonly<Record<string, Conditional<Subject>>> = {
 };
 
 /**
- * Runs every check against `source`, so one run reports EVERY way a tracker is wrong. `writing` is the plugin's manifest data (contract 1.1); the checks of it are skipped without.
+ * Runs every check against `source`, so one run reports EVERY way a tracker is wrong. `writing` is the plugin's manifest data (contract 1.1); the checks of it are skipped without. Every implementation's own test calls this, so "does Linear honour `read`" and "does the next tracker" are one question with one answer.
+ * @param source the tracker under test
+ * @param probe the state the caller seeded: the tickets and keys the checks use
+ * @param writing the plugin's manifest data for filing a new ticket, when it declares any
  * @throws ContractError listing each failed check
  */
 export function runTrackerConformance(source: TicketSource, probe: TrackerProbe, writing?: TrackerWriting): Promise<ConformanceResult> {

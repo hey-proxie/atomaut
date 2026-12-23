@@ -1,5 +1,3 @@
-// A test-support module (A11-160, step 7): the fake code host holding the world the chairman's-yield tests ask the claim about -- the asker, the rows already claimed (`in-progress`, with their Regions), the rows
-// carrying `priority:chairman` and who added it last, and the other repository's open pull requests. The host is watched and put where core finds it; the returned calls are the operations asked of it, in order.
 import { substituteCodeHost } from "../active.ts";
 import { createFakeCodeHost } from "./code-host.ts";
 import { fakeRow } from "./code-host-rows.ts";

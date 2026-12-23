@@ -1,9 +1,4 @@
 // @ts-check
-// module: the in-memory code host's operations for wake (A11-160, step 7)
-//
-// THEY ACT ON THE WORLD A TEST SEEDS (`FakeRowsWorld`) and ignore the `run` their caller hands them. What wake reads of a row is the row the world holds (its title, labels, state, comments with their authors and the history of
-// its labels, `world.gate.events`), and what it reads of a pull request is whether the world's pull request has merged, was closed or sits in the merge queue. A row of another tracker's repository is among `world.foreignRows`.
-// A reference the world does not hold is a refused read, except where the operation says a missing one is `null` (a 404). `ownRunWithin` has no `gh` to start, so it throws.
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { FakeRow, FakeRowsWorld } from "./code-host-rows.ts";
 import { closedUnmerged } from "./pull-closed.ts";
@@ -13,11 +8,19 @@ export type FakeWake = Record<string, never>;
 
 export const emptyWake = (): FakeWake => ({});
 
-/** Whether `repo` names the world's own repository: by name, by `gh`'s own placeholder, or by naming none. */
+/**
+ * Whether `repo` names the world's own repository: by name, by `gh`'s own placeholder, or by naming none.
+ * @param world the world a test seeds
+ * @param repo the repository named, which may be empty or absent
+ */
 const isHome = (world: FakeRowsWorld, repo: string | undefined): boolean => [undefined, "", "{owner}/{repo}", world.repo].includes(repo);
 
 const iso = (world: FakeRowsWorld): string => new Date(world.now()).toISOString();
 
+/**
+ * The operations act on the world a test seeds and ignore the `run` their caller hands them.
+ * @param world the world a test seeds
+ */
 export function wakeOperations(world: FakeRowsWorld): Pick<CodeHostRows, "titleAndCommentsOf" | "labelNamesOfRow" | "rowStateOf" | "labelsBodyTitleOf" | "closeHomeRowWithComment" | "fileRowWithLabels" | "lastLabelEventOf"
   | "markedCommentsOf" | "isPullQueued" | "pullStateWordOf" | "issueStateAndLabelsOf" | "firstCommentTimeStartingWith" | "ownRunWithin" | "readRestJson"> {
   return {
@@ -71,11 +74,22 @@ export function wakeOperations(world: FakeRowsWorld): Pick<CodeHostRows, "titleA
   };
 }
 
-/** The row `repo#number`, in this repository's world or among the foreign rows; `null` when the world holds none. */
+/**
+ * The row `repo#number`, in this repository's world or among the foreign rows; `null` when the world holds none.
+ * @param world the world a test seeds
+ * @param repo the repository of the row, or absent for this one
+ * @param number the row's number
+ */
 function findRow(world: FakeRowsWorld, repo: string | undefined, number: number): FakeRow | null {
   return (isHome(world, repo) ? world.rows.get(number) : world.foreignRows.get(`${repo}#${number}`)) ?? null;
 }
 
+/**
+ * A row the world does not hold is a refused read; `findRow` answers `null` for the operations that say a missing one is a 404.
+ * @param world the world a test seeds
+ * @param repo the repository of the row, or absent for this one
+ * @param number the row's number
+ */
 function rowIn(world: FakeRowsWorld, repo: string | undefined, number: number): FakeRow {
   const row = findRow(world, repo, number);
   if (row === null) throw new Error(`the fake holds no row ${repo ?? world.repo}#${number}`);

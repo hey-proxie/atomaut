@@ -1,5 +1,4 @@
 // @ts-check
-// module: the code host contract suite's checks of the readouts section of `rows` (A11-160, step 9)
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { RowsReadouts } from "../contracts/code-host-rows-readouts.ts";
 import { type Conditional, expect } from "./suite.ts";

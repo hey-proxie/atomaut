@@ -1,9 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake acts on a world held in memory; nothing here reaches GitHub
-/**
- * A11-160 (step 7): THE FAKE CODE HOST'S OPERATIONS FOR THE CLAIM. Core's tests of `row-claim.ts` seed the world's rows and call the claim with no `gh` to stub; these cases hold what they rely on: the REST read of a
- * row and its comments, the write of its labels in one request, the edit that removes and adds, and what GitHub does that a claim depends on (a row that is not there is a 404, an added label that was never created
- * is refused after the removals landed).
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "./code-host.ts";

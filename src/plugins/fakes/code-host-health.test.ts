@@ -1,9 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake acts on a world held in memory; nothing here reaches GitHub
-/**
- * A11-160 (step 8): THE FAKE CODE HOST'S OPERATIONS FOR THE ORG-HEALTH SWEEP, THE RELEASE ALARM AND THE RETRO. Core's tests of those callers run on this fake, so these cases hold what they rely on: a repository the world
- * holds nothing of is a refused read and not an empty one; a team's repositories render as the permission flags GitHub prints; the release runs, jobs and changesets answer as seeded; and `withRepositoryReads` answers the
- * retro's list reads of ANOTHER repository (rows with their comments, merged pull requests with their update time, files and merge commit), refusing per repository and cutting a window short as the pages would.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { WindowCutShort } from "../../ticket-port/window-cut-short.ts";

@@ -1,8 +1,4 @@
 // @ts-check
-// module: the publisher contract's suite (A11-158) -- `runPublisherConformance(publisher)` is the only definition of "a publisher"
-//
-// THE SEAM IS THE PUBLISH RUN'S PROTOCOL: the brief names each pull request and the run's folder, the run writes `published.json` (`PUBLISHED_FILE`) with the links of
-// the messages it posted, and the outcome file says it `published` or needs a person. The suite drives the protocol with fixtures it writes into a scratch folder.
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,7 +8,10 @@ import { type ConformanceResult, expect, hasFunctions, isString, runChecks } fro
 const OPERATIONS = ["briefText", "connectors", "agent", "result"] as const;
 const PULLS = [{ repo: "owner/one", url: "https://github.com/owner/one/pull/1" }, { repo: "owner/two", url: "https://github.com/owner/two/pull/2" }];
 
-/** Runs `use` with a scratch folder standing for the run's, and removes it. */
+/**
+ * Runs `use` with a scratch folder standing for the run's, and removes it.
+ * @param use the check, given the scratch folder
+ */
 async function withRun(use: (dir: string) => unknown): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), "publisher-conformance-"));
   try {
@@ -58,6 +57,7 @@ const ALWAYS: Readonly<Record<string, (publisher: Publisher) => unknown>> = {
 
 /**
  * Runs every check against `publisher`, so one run reports EVERY way a publisher is wrong.
+ * @param publisher the publisher under test
  * @throws ContractError listing each failed check
  */
 export function runPublisherConformance(publisher: Publisher): Promise<ConformanceResult> {

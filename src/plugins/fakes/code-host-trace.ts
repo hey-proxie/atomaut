@@ -1,8 +1,4 @@
 // @ts-check
-// module: the in-memory code host's operations for the trace (A11-160, step 8)
-//
-// THEY ACT ON THE WORLD A TEST SEEDS (`FakeRowsWorld`) and ignore the `run` their caller hands them. A row is the world's row. What the trace reads beyond rows, the conditional GETs of `trace/publish.ts` and the REST pages of
-// `trace/trace.ts`, answers GitHub's own TEXT (a status line and its headers; a page of a timeline), which the fake does not model: they throw by name, and a test of the code that reads them runs against the GitHub plugin.
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { FakeRowsWorld } from "./code-host-rows.ts";
 
@@ -11,6 +7,10 @@ export type FakeTrace = { inputComments: { repo: string; number: string; body: s
 
 export const emptyTrace = (): FakeTrace => ({ inputComments: [] });
 
+/**
+ * A stand-in for an operation whose answer is GitHub's own text: it throws, naming the operation, since a test of the code that reads it runs against the GitHub plugin.
+ * @param operation the name of the operation it stands in for
+ */
 const unmodeled = (operation: string) => (): never => {
   throw new Error(`the fake rows do not model ${operation}: its answer is GitHub's own, so a test that needs it runs against the GitHub plugin's rows`);
 };

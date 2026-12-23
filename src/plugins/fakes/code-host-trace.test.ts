@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake acts on a world held in memory; nothing here reaches GitHub
-/**
- * A11-160 (step 8): THE FAKE CODE HOST'S OPERATIONS FOR THE TRACE. A comment handed over by input lands on the row the world holds (and is recorded in `world.reports.trace`), a row is viewed as a read-only script
- * reads it, and the two operations whose answer is GitHub's own text (`apiTextOf`, `conditionalGetOf`) throw by name, so a test that needs them runs against the GitHub plugin's rows.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "./code-host.ts";

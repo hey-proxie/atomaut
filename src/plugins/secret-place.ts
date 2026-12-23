@@ -1,13 +1,4 @@
 // @ts-check
-// module: where a secret typed on the Plugins page goes, and whether the page may take it at all (A11-445)
-//
-// PURE. The caller passes the plugin, the setting's name, the place its block (or the project's `messaging` key) as the reader found it, and the platform; nothing is read here. Doctor's
-// account (`health.ts`) asks it to decide whether a secret is drawn as a field, and the instance's store (`ticket-mode/secrets.ts`) asks it again, on the files as they are when the
-// value arrives, so a field the page drew from an older read is never trusted.
-//
-// THE PAGE TAKES A SECRET ONLY WHERE THE MANIFEST SAYS SO (`enter: "token"`), and only in the place the plugin reads it from: the value the setting holds, else the place its command names
-// for a file that holds none (`{value|fallback}`). A Keychain secret is taken only on macOS. A setting whose sibling holds the plugin's source instead (the Linear key's `key.keychain`
-// when the block says `key.path`) is not taken, since the plugin would never read it there.
 import type { BlockReport } from "../ticket-mode/providers.ts";
 import type { CatalogPlugin } from "./manifest.ts";
 
@@ -19,10 +10,17 @@ export type NotEntered = Readonly<{ why: string }>;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** The place a command template names for a file that holds none: `x` of `{value|x}`, or null. */
+/**
+ * The place a command template names for a file that holds none: `x` of `{value|x}`, or null.
+ * @param template the setting's set command, when it has one
+ */
 export const fallbackOf = (template: string | undefined): string | null => /\{value\|([^}]+)\}/.exec(template ?? "")?.[1] ?? null;
 
-/** The settings before the last dot that share `setting`'s parent and are secrets too (`key.keychain` for `key.path`). */
+/**
+ * The settings before the last dot that share `setting`'s parent and are secrets too (`key.keychain` for `key.path`).
+ * @param plugin the plugin whose settings are searched
+ * @param setting the dotted setting whose siblings are wanted
+ */
 const siblingsOf = (plugin: CatalogPlugin, setting: string): readonly string[] => {
   const at = setting.lastIndexOf(".");
   if (at < 0) return [];
@@ -31,8 +29,12 @@ const siblingsOf = (plugin: CatalogPlugin, setting: string): readonly string[] =
 };
 
 /**
- * Where the page stores `setting` of `plugin`, or why it does not take it. `report` is the place the plugin is configured in as the reader found it; a setting is held only while it names
- * this plugin.
+ * Where the page stores `setting` of `plugin`, or why it does not take it. The instance's store asks again when a value arrives, on the files as they are then, so a field drawn from an older
+ * read is never trusted. A setting whose sibling holds the plugin's source is not taken, since the plugin would never read it there.
+ * @param plugin the plugin the setting belongs to
+ * @param setting the setting the secret is typed for
+ * @param report the place the plugin is configured in as the reader found it; a setting is held only while it names this plugin
+ * @param platform the platform the machine runs on, `darwin` for a Mac
  */
 export function secretPlace(plugin: CatalogPlugin, setting: string, report: BlockReport, platform: string): SecretPlace | NotEntered {
   const entry = plugin.settings[setting];
@@ -50,7 +52,11 @@ export function secretPlace(plugin: CatalogPlugin, setting: string, report: Bloc
   return { kind: entry.secret, place: fallback, held: false };
 }
 
-/** The value a setting of a plugin holds in the block: a dotted name (`key.path`) is read inside the setting before the dot. A name with a `<placeholder>` is not one setting, so it has none. */
+/**
+ * The value a setting of a plugin holds in the block: a dotted name (`key.path`) is read inside the setting before the dot. A name with a `<placeholder>` is not one setting, so it has none.
+ * @param name the setting's name, dotted for a part of a setting
+ * @param report the block the plugin is configured in, as the reader found it
+ */
 export function heldValue(name: string, report: BlockReport): unknown {
   if (name.includes("<")) return undefined;
   const [first, ...inside] = name.split(".");
@@ -60,6 +66,9 @@ export function heldValue(name: string, report: BlockReport): unknown {
 /**
  * The setting a save writes to point the plugin at the place, when the file named none: a part of a setting (`key.path`) is written as its whole (`key: { "path": … }`), which is the
  * shape the plugin reads and the one key the page's writer takes for it. `key` is its schema key.
+ * @param plugin the plugin whose settings hold the setting's schema key
+ * @param setting the setting the place is written to, dotted for a part of a setting
+ * @param place the file path or Keychain service the plugin reads the secret from
  */
 export function pointerOf(plugin: CatalogPlugin, setting: string, place: string): Readonly<{ setting: string; value: unknown; key: string }> {
   const at = setting.lastIndexOf(".");

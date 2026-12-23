@@ -1,11 +1,4 @@
 // @ts-check
-// module: the in-memory code host's operations for the work gate (A11-160, step 6)
-//
-// THEY ACT ON THE WORLD A TEST SEEDS (`FakeRowsWorld`), and ignore the `run` the gate hands them. What the gate asks of a row beyond what the world already holds is its HISTORY: which labels were applied and
-// removed, by whom and when (`gate.events`), who wrote each comment (`FakeRow.comments[].author`), and the pull requests that cross-reference it. The rest is the pull requests and checks the gate reads. A read
-// that is refused is an `Error` where the world holds the answer (the events of one row, the jobs of one run), or is named in `world.failures`, which `createFakeRows` applies to every operation.
-//
-// An operation whose answer is GitHub's own text (the arguments the gate runs through its own executor) answers a stand-in line, and `gateRun` and `runTogether` have no `gh` to start, so they throw.
 import type { ActionsJob, CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { FakeRow, FakeRowsWorld } from "./code-host-rows.ts";
 import { closedUnmerged } from "./pull-closed.ts";
@@ -63,6 +56,10 @@ const answer = <T>(found: T | Error): T => {
   return found;
 };
 
+/**
+ * The executor's process: a fake has no `gh` to start, so a core test of a gate read seeds the world, and a test of the process is the GitHub plugin's.
+ * @param what the call that would start the process
+ */
 const noGh = (what: string) => (): never => {
   throw new Error(`the fake code host has no gh to start for ${what}: a core test of a gate read seeds the world, and a test of the process is the GitHub plugin's`);
 };
@@ -77,10 +74,19 @@ const iso = (world: FakeRowsWorld): string => new Date(world.now()).toISOString(
 
 const eventsOf = (world: FakeRowsWorld, number: number): FakeRowEvent[] => (answer(world.gate.events.get(number) ?? []));
 
-/** Whether `repo` names the world's own repository: by name, by `gh`'s own placeholder, or by naming none. */
+/**
+ * Whether `repo` names the world's own repository: by name, by `gh`'s own placeholder, or by naming none.
+ * @param world the world whose repository is the home one
+ * @param repo the repository the read names, if any
+ */
 const isHome = (world: FakeRowsWorld, repo: string | undefined): boolean => [undefined, "", "{owner}/{repo}", world.repo].includes(repo);
 
-/** Records the read in the world's calls, then makes it. */
+/**
+ * Records the read in the world's calls, then makes it.
+ * @param world the world whose calls are recorded
+ * @param line the call to record
+ * @param read the read to make
+ */
 const noted = <T>(world: FakeRowsWorld, line: string, read: () => T): T => {
   world.calls.push(line);
   return read();
@@ -90,12 +96,18 @@ const commentOf = (world: FakeRowsWorld, row: FakeRow, body: string): void => {
   row.comments.push({ id: world.takeCommentId(), body, createdAt: iso(world) });
 };
 
-/** The operations of the work gate over the world. */
+/**
+ * The operations of the work gate over the world. They act on the world a test seeds, and ignore the run the gate hands them.
+ * @param world the world the operations act on
+ */
 export function gateOperations(world: FakeRowsWorld): ReturnType<typeof rowReads> & ReturnType<typeof rowWrites> & ReturnType<typeof pullOperations> {
   return { ...rowReads(world), ...rowWrites(world), ...pullOperations(world) };
 }
 
-/** The reads of pull requests, commits, checks and runs the gate makes, and the executor's process, which a fake has none of. */
+/**
+ * The reads of pull requests, commits, checks and runs the gate makes, and the executor's process, which a fake has none of.
+ * @param world the world the reads read from
+ */
 function pullOperations(world: FakeRowsWorld): Pick<CodeHostRows, "gateRun" | "runTogether" | "readRequiredContexts" | "mainTipOf" | "pullsOfBranch" | "newestMergedPulls" | "openPullListArgs" | "pullFileNamesOf" | "commitShasOf"
   | "compareDiffOf" | "failingCheckNamesAt" | "checkRunSummariesAt" | "mergeGroupRunsOf" | "jobsOfMergeGroupRun" | "actionsJobOf"> {
   return {
@@ -146,7 +158,10 @@ function pullOperations(world: FakeRowsWorld): Pick<CodeHostRows, "gateRun" | "r
   };
 }
 
-/** The writes to rows, pull requests and the board the gate makes. */
+/**
+ * The writes to rows, pull requests and the board the gate makes.
+ * @param world the world the writes change
+ */
 function rowWrites(world: FakeRowsWorld): Pick<CodeHostRows, "commentOnRow" | "addLabelToRow" | "removeLabelFromRow" | "setRowBody" | "ensureLabel" | "fileLabelledRow" | "addLabelToRowByApi" | "markPullReady" | "addRowToProject" | "setProjectStatus"> {
   const labelRow = (number: number | string, label: string): void => {
     const row = rowOf(world, number);
@@ -182,7 +197,10 @@ function rowWrites(world: FakeRowsWorld): Pick<CodeHostRows, "commentOnRow" | "a
   };
 }
 
-/** The reads of rows the gate makes: their history, their comments and the facts a wait or a promotion reads. */
+/**
+ * The reads of rows the gate makes: their history, their comments and the facts a wait or a promotion reads.
+ * @param world the world the reads read from
+ */
 function rowReads(world: FakeRowsWorld): Pick<CodeHostRows, "unlabeledEventsOf" | "labeledEventTimesOf" | "newestLabellerOf" | "commentActivityOf" | "rowTimelineOf" | "waitRefOf" | "incidentItemOf" | "rowBodyOf"
   | "rowStateAndNewestComment" | "rowForPromotion" | "issueEventsPage" | "closedPullsPage" | "tagExistsOn" | "newestCommentsOf" | "recentlyClosedRowsOf" | "commentBodiesOfRow" | "openRowsOf" | "labelNamesWithPrefix"
   | "closedClaimedRowsOf" | "closedRowsCarryingLabels"> {
@@ -233,7 +251,6 @@ function rowReads(world: FakeRowsWorld): Pick<CodeHostRows, "unlabeledEventsOf" 
     openRowsOf: ({ limit }) => [...world.rows.values()].filter((row) => row.state === "OPEN").sort((a, b) => b.number - a.number).slice(0, limit).map((row) => ({ number: row.number, title: row.title, body: row.body,
       labels: row.labels.map((name) => ({ name })), blockedBy: { nodes: row.blockedBy.map((number) => ({ number })) }, milestone: null, updatedAt: row.createdAt, createdAt: row.createdAt })),
     labelNamesWithPrefix: ({ prefix }) => (world.gate.labelListNotAList ? null : [...new Set([...world.labelsCreated, ...[...world.rows.values()].flatMap((row) => row.labels)])].filter((name) => name.startsWith(prefix))),
-    // A read aimed at ANOTHER tracker (`aim`, a keyed tracker's repository) is of that tracker's row, which is among the world's foreign rows; a row it holds none of is read from the home rows, as before.
     closedClaimedRowsOf: ({ aim, numbers, claimLabel }) => numbers.flatMap((number) => {
       const row = (aim === undefined ? undefined : world.foreignRows.get(`${aim}#${number}`)) ?? world.rows.get(number);
       if (row === undefined || row.state !== "CLOSED" || !row.labels.includes(claimLabel)) return [];
@@ -241,7 +258,6 @@ function rowReads(world: FakeRowsWorld): Pick<CodeHostRows, "unlabeledEventsOf" 
         closedByPullRequestsReferences: (world.gate.crossReferences.get(number) ?? []).slice(0, 5) }];
     }),
     closedRowsCarryingLabels: ({ names, kind }) => {
-      // A read of one kind refused: `failures` names the operation, and `closedRowsCarryingLabels <kind>` names it for that kind alone.
       const refusal = world.failures.get(`closedRowsCarryingLabels ${kind}`);
       if (refusal !== undefined) throw refusal;
       if (world.gate.closedRowsNotWhole.has(kind)) return null;
@@ -255,7 +271,12 @@ function rowReads(world: FakeRowsWorld): Pick<CodeHostRows, "unlabeledEventsOf" 
   };
 }
 
-/** The row `repo#number` is, in this repository's world or among the foreign rows. */
+/**
+ * The row `repo#number` is, in this repository's world or among the foreign rows.
+ * @param world the world whose rows are read
+ * @param repo the repository the row is in
+ * @param number the row's number
+ */
 function rowIn(world: FakeRowsWorld, repo: string | undefined, number: number): FakeRow {
   if (isHome(world, repo)) return rowOf(world, number);
   const foreign = world.foreignRows.get(`${repo}#${number}`);
@@ -263,9 +284,14 @@ function rowIn(world: FakeRowsWorld, repo: string | undefined, number: number): 
   return foreign;
 }
 
-/** An item's state as a wait reads it: a row, or a pull request (which carries `merged_at`). */
+/**
+ * An item's state as a wait reads it: a row, or a pull request (which carries `merged_at`).
+ * @param world the world whose rows and pull requests are read
+ * @param repo the repository the item is in
+ * @param number the item's number
+ */
 function waitRefOf(world: FakeRowsWorld, repo: string, number: number): ReturnType<CodeHostRows["waitRefOf"]> {
-  const pull = repo === world.repo ? world.pulls.get(number) : world.rules.otherRepos.get(repo)?.get(number); // A11-160, step 7: another repository's pull request is among the rules' `otherRepos`
+  const pull = repo === world.repo ? world.pulls.get(number) : world.rules.otherRepos.get(repo)?.get(number);
   if (pull !== undefined) {
     return { state: pull.merged || closedUnmerged(pull) ? "closed" : "open", closed_at: pull.mergedAt ?? pull.closedAt ?? null, updated_at: pull.mergedAt ?? pull.createdAt, merged_at: pull.mergedAt, labels: [...pull.labels] };
   }
@@ -276,6 +302,12 @@ function waitRefOf(world: FakeRowsWorld, repo: string, number: number): ReturnTy
 /**
  * Seeds who applied `label` to row `number`: `actors` is a login per line, oldest first (`null` for an event whose actor is gone), or an `Error` for a history the code host cannot read. A test that holds the history of
  * several rows calls it once per row. The times are one minute apart and end `endingAt` (default: now).
+ * @param world the world the history is seeded into
+ * @param options the history to seed
+ * @param options.number the row the history is of
+ * @param options.label the label that was applied
+ * @param options.actors the logins that applied it, or the error a read answers
+ * @param options.endingAt when the last event happened, now by default
  */
 export function seedLabelHistory(world: FakeRowsWorld, { number, label, actors, endingAt = world.now() }: { number: number; label: string; actors: string | Error; endingAt?: number }): void {
   if (actors instanceof Error) {

@@ -1,10 +1,4 @@
 // @ts-check
-// module: the in-memory code host's operations for the readouts section (A11-160, step 9)
-//
-// THEY ACT ON THE WORLD A TEST SEEDS (`FakeRowsWorld`) and ignore the `run` their caller hands them. The rows, their comments and the pull requests of the world (and the foreign rows of other repositories) are the
-// world's; a row's label history is the gate's (`world.gate.events`). What the read-only reporters read beyond them is `world.tail.readouts`: the tracked files of a repository, its workflows and their scheduled runs,
-// its releases and the history of its `main`, the detail of a pull request, and the answers of a conditional probe. A repository or a commit the world holds nothing for is a refused read, never an empty one: "could not
-// ask" is not "nothing is there". A read refused on ONE repository is `world.failures` naming `<operation> <owner/name>`; on every repository, the operation alone.
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { AssociatedPull, CommitFile, CommitPull, ProbeReading, RowsReadouts, TimelineEvent } from "../contracts/code-host-rows-readouts.ts";
 import type { FakeRow, FakeRowsWorld } from "./code-host-rows.ts";
@@ -41,12 +35,22 @@ export type FakeReadouts = {
 
 export const emptyReadouts = (): FakeReadouts => ({ trees: new Map(), workflows: new Map(), files: new Map(), histories: new Map(), pulls: new Map(), associated: new Map(), probes: new Map(), probeAsks: [] });
 
-/** Records the read in the world's calls (the operation and what it was about), then makes it. */
+/**
+ * Records the read in the world's calls (the operation and what it was about), then makes it.
+ * @param world the seeded world, whose calls it records
+ * @param line the operation and what it is about, as the calls name it
+ * @param read the read itself, made once the line is recorded
+ */
 const noted = <T>(world: FakeRowsWorld, line: string, read: () => T): T => {
   world.calls.push(line);
   return read();
 };
 
+/**
+ * A held value that is absent is a refused read, never an empty one: "could not ask" is not "nothing is there".
+ * @param held the value the world holds, or undefined when it holds none
+ * @param what what the world holds, named in the refusal
+ */
 const seeded = <T>(held: T | undefined, what: string): T => {
   if (held === undefined) throw new Error(`the fake holds no ${what}`);
   return held;
@@ -72,7 +76,10 @@ export function readoutsOperations(world: FakeRowsWorld): Operations {
   };
 }
 
-/** The reads of the branch inventory: the open pull requests' branches, the issues listing, a row's timeline. */
+/**
+ * The reads of the branch inventory: the open pull requests' branches, the issues listing, a row's timeline.
+ * @param world the seeded world the reads answer from
+ */
 function inventoryOperations(world: FakeRowsWorld): Pick<Operations, "openPullHeadRefsOf" | "issueProjectionOf" | "rowTimelineEventsOf"> {
   return {
     openPullHeadRefsOf: ({ repo }) => noted(world, `openPullHeadRefsOf ${repo}`, () => [...world.pulls.values()].filter(isOpenPull).map((pull) => pull.headRefName)),
@@ -88,13 +95,21 @@ function inventoryOperations(world: FakeRowsWorld): Pick<Operations, "openPullHe
   };
 }
 
-/** A read refused: the error `world.failures` names for the operation on this repository, or for the operation on every repository. */
+/**
+ * A read refused: the error `world.failures` names for the operation on this repository, or for the operation on every repository.
+ * @param world the seeded world, which names the refusals
+ * @param operation the operation being read
+ * @param repo the repository it reads, as `owner/name`
+ */
 function refusal(world: FakeRowsWorld, operation: string, repo: string): void {
   const refused = world.failures.get(`${operation} ${repo}`) ?? world.failures.get(operation);
   if (refused !== undefined) throw refused;
 }
 
-/** The reads of pull requests and rows: the review depth's state, the commit-liveness watchdog's associated pull requests and the authorship check's file names. */
+/**
+ * The reads of pull requests and rows: the review depth's state, the commit-liveness watchdog's associated pull requests and the authorship check's file names.
+ * @param world the seeded world the reads answer from
+ */
 function pullOperations(world: FakeRowsWorld): Pick<Operations, "pullDepthFactsOf" | "pullFilenamesPageOf" | "restRowBodyOf" | "commitAssociatedPullsOf" | "pullFilenamesOf"> {
   return {
     pullDepthFactsOf: ({ repo, number }) => noted(world, `pullDepthFactsOf ${repo}#${number}`, () => {
@@ -112,7 +127,12 @@ function pullOperations(world: FakeRowsWorld): Pick<Operations, "pullDepthFactsO
   };
 }
 
-/** Pull request `number` of `repo`: a detail a test seeded, else the world's own pull request (with no changed lines). */
+/**
+ * Pull request `number` of `repo`: a detail a test seeded, else the world's own pull request (with no changed lines).
+ * @param world the seeded world, which holds the pull requests
+ * @param repo the repository the pull request is in, as `owner/name`
+ * @param number the pull request's number
+ */
 function pullDetailOf(world: FakeRowsWorld, repo: string, number: number | string): FakePullDetail {
   const seededDetail = world.tail.readouts.pulls.get(`${repo}#${number}`);
   if (seededDetail !== undefined) return seededDetail;
@@ -121,13 +141,21 @@ function pullDetailOf(world: FakeRowsWorld, repo: string, number: number | strin
   return { title: own.title ?? "", body: own.body, additions: 0, deletions: 0, files: own.files ?? [] };
 }
 
-/** The row `number` of `repo`: the world's own, or a foreign one a test seeded. */
+/**
+ * The row `number` of `repo`: the world's own, or a foreign one a test seeded.
+ * @param world the seeded world, which holds the rows
+ * @param repo the repository the row is in, as `owner/name`
+ * @param number the row's number
+ */
 function rowOf(world: FakeRowsWorld, repo: string, number: number | string): FakeRow {
   const key = Number(number);
   return seeded(repo === world.repo ? world.rows.get(key) : world.foreignRows.get(`${repo}#${key}`), `row ${repo}#${key}`);
 }
 
-/** The reads of the CI-health liveness: a workflow, its file, its scheduled runs and the report issue's comments. */
+/**
+ * The reads of the CI-health liveness: a workflow, its file, its scheduled runs and the report issue's comments.
+ * @param world the seeded world the reads answer from
+ */
 function workflowOperations(world: FakeRowsWorld): Pick<Operations, "workflowDefinitionOf" | "rawFileTextOf" | "scheduledRunsOf" | "reportCommentBodiesOf"> {
   const workflowOf = (operation: string, repo: string, workflow: string): FakeWorkflow => {
     refusal(world, operation, repo);
@@ -147,7 +175,10 @@ function workflowOperations(world: FakeRowsWorld): Pick<Operations, "workflowDef
   };
 }
 
-/** The reads of a repository's history: its releases, and the commits of `main` under a path. */
+/**
+ * The reads of a repository's history: its releases, and the commits of `main` under a path.
+ * @param world the seeded world the reads answer from
+ */
 function historyOperations(world: FakeRowsWorld): Pick<Operations, "publishedReleasesOf" | "pathCommitsPageOf" | "commitFilesOf" | "commitPullsOf"> {
   const historyOf = (operation: string, repo: string) => (refusal(world, operation, repo), seeded(world.tail.readouts.histories.get(repo), `history of ${repo}`));
   const commitOf = (operation: string, repo: string, sha: string): FakeCommit => seeded(historyOf(operation, repo).commits.find((commit) => commit.sha === sha), `commit ${sha} of ${repo}`);

@@ -1,8 +1,4 @@
 // @ts-check
-// module: the in-memory code host's operations for the board, the health and retro readings, the DORA reader, the trace, the chairman's watch and the board's snapshot (A11-160, step 8)
-//
-// Each group has a file of its own (`code-host-board.ts`, `-health.ts`, `-dora.ts`, `-trace.ts`, `-messaging.ts`, `-snapshot.ts`) and a piece of the world a test seeds, `world.reports.<group>`. THEY ACT ON THAT WORLD and ignore the
-// `run` their caller hands them. A fake has no program: its runners throw, and a test of code that starts the code host's program itself runs against the GitHub plugin.
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import { boardOperations, emptyBoard, type FakeBoard } from "./code-host-board.ts";
 import { doraOperations, emptyDora, type FakeDora } from "./code-host-dora.ts";
@@ -17,10 +13,18 @@ export type FakeReports = { board: FakeBoard; health: FakeHealth; dora: FakeDora
 
 export const emptyReports = (): FakeReports => ({ board: emptyBoard(), health: emptyHealth(), dora: emptyDora(), trace: emptyTrace(), messaging: emptyMessaging(), snapshot: emptySnapshot() });
 
+/**
+ * A fake has no program, so its runners throw. A test of code that starts the code host's program runs against the GitHub plugin.
+ * @param what the runner the error names
+ */
 const noProgram = (what: string) => (): never => {
   throw new Error(`the fake code host has no gh: ${what} runs against the GitHub plugin`);
 };
 
+/**
+ * These operations act on the world and ignore the `run` their caller hands them.
+ * @param world the fake world the operations act on
+ */
 export function reportOperations(world: FakeRowsWorld): Pick<CodeHostRows, "command" | "runnerWith" | "asyncRunnerWith"> & ReturnType<typeof boardOperations> & ReturnType<typeof healthOperations> & ReturnType<typeof doraOperations>
   & ReturnType<typeof traceOperations> & ReturnType<typeof messagingOperations> & ReturnType<typeof snapshotOperations> {
   return {

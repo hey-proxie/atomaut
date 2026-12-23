@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a scratch host file that enables the local exposure plugin, whose checks probe loopback ports: no tracker or code host is asked
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
@@ -7,7 +8,11 @@ import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { type CheckRequest, foundInChild, foundOf, runInGroup } from "./check-child.ts";
 
-/** A request for `plugin`'s checks over a scratch host file whose exposure is the local plugin. */
+/**
+ * A request for `plugin`'s checks over a scratch host file whose exposure is the local plugin.
+ * @param plugin the plugin whose checks run, or `null` for none
+ * @param hostPath the host file to read; when none is given, a scratch one is written
+ */
 function requestOf(plugin: string | null, hostPath?: string): CheckRequest {
   const dir = tmpDir("check-child-");
   const path = hostPath ?? join(dir, "host.json");
@@ -38,14 +43,21 @@ test("A11-270: a child still running at its limit is stopped, and the reason say
   await assert.rejects(foundInChild(requestOf("local"), 1), /^Error: the checks were stopped after 0\.001 seconds$/);
 });
 
-/** Waits up to two seconds for `pid` to end, and answers whether it is still alive. */
+/**
+ * Waits up to two seconds for `pid` to end, and answers whether it is still alive.
+ * @param pid the process to watch
+ */
 async function stillAlive(pid: number): Promise<boolean> {
   const alive = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
   for (let i = 0; i < 50 && alive(); i += 1) await new Promise((done) => { setTimeout(done, 40); });
   return alive();
 }
 
-/** A check that starts a program and then waits on another, as `spawnSync` does: neither ends by itself. The program's pid is written to `pidFile`. */
+/**
+ * A check that starts a program and then waits on another, as `spawnSync` does: neither ends by itself. The program's pid is written to `pidFile`.
+ * @param dir the folder the program is written to
+ * @param pidFile the file that receives the pid of the program the check starts
+ */
 function hangingCheck(dir: string, pidFile: string): string {
   const program = join(dir, "hangs.mjs");
   writeFileSync(program, `import { spawn, spawnSync } from "node:child_process"; import { writeFileSync } from "node:fs";

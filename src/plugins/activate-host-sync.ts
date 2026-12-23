@@ -1,13 +1,4 @@
 // @ts-check
-// module: the code host, loaded synchronously for code that cannot await it (A11-160, step 4)
-//
-// ROW MODE REACHES GITHUB FROM ABOUT 150 PROGRAMS, most of them synchronous from their first line and none of them holding a deps chain to carry a code host through. The loader is async
-// (`import()`), so a program that awaited `activatePlugins` first would need every entry point changed. This loads the code host the host file names the other way: by `require`, which Node 24 allows
-// on an ES module graph that has no top-level `await` (the GitHub plugin's has none, and `plugins/github/index.test.ts` holds it to that). It is the loader's own check and `create`, for the
-// code host block alone, and it takes the host file's text from its caller (null when it does not read, which names the defaults, as `activate-host.ts` does; the program's own read of the file says why):
-// it imports neither the host file's reader nor the project's declaration, which refuse a host with no project, and a host with none loads this file through `active.ts`.
-//
-// A PROGRAM THAT AWAITED `activatePlugins` IS NOT LOADED A SECOND TIME: `activeCodeHost()` answers the activated one first (`active.ts`).
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { messageOf } from "../lib/attempt.ts";
@@ -22,12 +13,21 @@ export class CodeHostLoadRefusal extends Error {}
 
 type HostPlugin = CatalogPlugin & Readonly<{ dir: string; entry: string }>;
 
-/** Whether a plugin has code to run on a host: it is a bundled package with an entry module, and not a fake or a built-in. */
+/**
+ * Whether a plugin has code to run on a host: it is a bundled package with an entry module, and not a fake or a built-in.
+ * @param plugin the catalog entry to test
+ */
 const runsOnAHost = (plugin: CatalogPlugin): plugin is HostPlugin => plugin.where === "bundled" && plugin.dir !== null && plugin.entry !== null;
 
 /**
  * The enabled code host plugin, loaded and built. `depsFor` makes the plugin's deps (core's, so this file imports none of the activation). REFUSES, naming the plugin, a code host that is a fake or
  * a built-in (no code to run on a host), a contract major this atomaut does not read, an entry that is not a plugin's, and a `create` that throws.
+ * It imports neither the host file's reader nor the project's declaration, since those refuse a host with no project.
+ * A program that already awaited `activatePlugins` gets its host from `activeCodeHost()` in `active.ts`, not from this load.
+ * @param hostFileText the host file's text, or null when it does not read, which names the defaults as `activate-host.ts` does
+ * @param env the process environment, given to `depsFor`
+ * @param depsFor makes the plugin's deps from the environment
+ * @param catalog the plugins this checkout holds, read once per process by default
  */
 export function loadCodeHostSync(hostFileText: string | null, env: NodeJS.ProcessEnv, depsFor: (env: NodeJS.ProcessEnv) => PluginDeps, catalog: Catalog = defaultCatalog()): CodeHost {
   const providers = providersOfText(hostFileText, catalog);
@@ -44,7 +44,12 @@ export function loadCodeHostSync(hostFileText: string | null, env: NodeJS.Proces
   return createCodeHost(plugin, report, () => depsFor(env));
 }
 
-/** `plugin`, required and built with the settings of `report` and the deps `deps` makes. REFUSES, naming the plugin, whatever any of that throws. */
+/**
+ * `plugin`, required and built with the settings of `report` and the deps `deps` makes. REFUSES, naming the plugin, whatever any of that throws.
+ * @param plugin the code host plugin to require and build
+ * @param report the code host block's report, whose settings the plugin gets
+ * @param deps makes the deps the plugin is built with
+ */
 function createCodeHost(plugin: HostPlugin, report: BlockReport, deps: () => PluginDeps): CodeHost {
   try {
     return requirePluginModule(plugin).create(settingsOfBlock(report), deps()) as CodeHost;
@@ -53,7 +58,11 @@ function createCodeHost(plugin: HostPlugin, report: BlockReport, deps: () => Plu
   }
 }
 
-/** The entry module of `plugin`, required. Throws for one that is not a plugin's. */
+/**
+ * The entry module of `plugin`, required. Throws for one that is not a plugin's.
+ * It is `require`d, not `import()`ed, because about 150 programs need the code host synchronously and cannot await `activatePlugins`. Node 24 allows `require` on an ES module graph only when it has no top-level `await`, which the GitHub plugin's has.
+ * @param plugin the code host plugin whose entry module is loaded
+ */
 function requirePluginModule(plugin: HostPlugin): PluginModule {
   const module: unknown = createRequire(import.meta.url)(join(plugin.dir, plugin.entry));
   if (!isPluginModule(module)) throw new Error(`plugin ${plugin.name}: ${plugin.entry} must export create, doctorChecks and onboardSteps`);

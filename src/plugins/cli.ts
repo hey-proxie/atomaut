@@ -1,23 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: plugin -- list, install, enable, disable, uninstall and configure the atomaut plugins of this machine (A11-158)
-//
-// AN AGENT-ORG PLUGIN IS A CODE MODULE BEHIND A CONTRACT, not a Claude plugin (`tickets.plugins`, which `atomaut onboard` installs). There are six concerns: the tracker, the code
-// host, the publisher, the reviewer, the exposure and messaging. Exactly one tracker and one code host must be enabled; the rest are none or one.
-//
-//   atomaut plugin list
-//   atomaut plugin install <name> [--set key=value ...] [--replace]
-//   atomaut plugin enable <name>        atomaut plugin disable <name>        atomaut plugin uninstall <name>
-//   atomaut plugin config <name> [key ...] [key=value ...] [--unset key ...] [--confirm]
-//
-// EVERY WRITE GOES THROUGH THE SETTINGS PAGE'S OWN PATH (`settings-edit.ts`): the change is spliced into the host file's text (or, for messaging, the project's `project.json`), so the
-// person's `_` notes and layout stay; the readers judge the text that would be written, so nothing they refuse is written; and `host.json.bak` is left beside the file. A key the
-// schema marks dangerous needs `--confirm`.
-//
-// A PLUGIN IS RELEASED BEFORE IT IS SWITCHED OFF (A11-162). `enable <name>` of a plugin of a concern whose block names another one switches the block, and that switch, `disable`,
-// `uninstall` and `install --replace` take what the plugin it leaves put on the machine off it first: the plugin's `release` runs while it is still the enabled one, after the readers
-// have accepted the change and before the file is written. A release that cannot (Tailscale is not running) refuses the change, so the file and the machine never disagree.
-// A SECRET IS NEVER PRINTED: a setting that names a key file shows its path, and no file is read.
 import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -85,7 +69,10 @@ export type PluginCliDeps = Readonly<{
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** Whether a release took anything off the machine: one that said nothing took nothing, so there is nothing to put back. */
+/**
+ * Whether a release took anything off the machine: one that said nothing took nothing, so there is nothing to put back.
+ * @param released the release's answer, or null when there was no release
+ */
 const removedSomething = (released: StepResult | null): released is StepResult => released !== null && released.detail !== "";
 
 const OPTIONS = { set: { type: "string", multiple: true }, unset: { type: "string", multiple: true }, replace: { type: "boolean" }, confirm: { type: "boolean" } } as const;
@@ -94,10 +81,18 @@ const COMMANDS = ["list", "install", "enable", "disable", "uninstall", "config"]
 /** What one command was given: the plugin it names, the words after it and the options. */
 type Invocation = Readonly<{ name: string; rest: readonly string[]; sets: readonly string[]; unsets: readonly string[]; replace: boolean; confirm: boolean }>;
 
-/** The keys a `--confirm` names: every key the plan changes, so a dangerous one is confirmed by name. Without it, none. */
+/**
+ * The keys a `--confirm` names: every key the plan changes, so a dangerous one is confirmed by name. Without it, none.
+ * @param plan the plan whose changes are confirmed
+ * @param call the command as it was given
+ */
 const confirmedBy = (plan: Plan, call: Invocation): readonly string[] => (call.confirm ? plan.changes.map(({ key }: Change) => key) : []);
 
-/** One command: `argv` is what follows `atomaut plugin`. Answers the exit status: 0, 1 for a refusal, 2 for a command that is not one. */
+/**
+ * One command: `argv` is what follows `atomaut plugin`. Answers the exit status: 0, 1 for a refusal, 2 for a command that is not one.
+ * @param argv the words after `atomaut plugin`
+ * @param deps the host file, catalog and output the command uses
+ */
 export async function runPlugin(argv: readonly string[], deps: PluginCliDeps): Promise<number> {
   const parsed = attempt(() => parseArgs({ args: [...argv], options: OPTIONS, allowPositionals: true, strict: true }));
   if (!parsed.ok) return sayUsage(messageOf(parsed.error), deps);
@@ -139,7 +134,13 @@ async function runCommand(command: string, call: Invocation, deps: PluginCliDeps
   else await change(command, call, context, deps);
 }
 
-/** Plans a command that changes the host file, and writes it. */
+/**
+ * Plans a command that changes the host file, and writes it.
+ * @param command the command that changes the host file
+ * @param call the command as it was given
+ * @param context what the plan functions read
+ * @param deps the host file, catalog and output the command uses
+ */
 async function change(command: string, call: Invocation, context: PlanContext, deps: PluginCliDeps): Promise<void> {
   const plans: Readonly<Record<string, () => Plan>> = {
     install: () => planInstall(call.name, { sets: call.sets, replace: call.replace }, context),
@@ -155,6 +156,10 @@ async function change(command: string, call: Invocation, context: PlanContext, d
  * Writes a plan through the page's path, and says what changed. A refusal of the readers, of a release or of a dangerous key is thrown as a command refusal. `base` is the hash of the file as
  * the caller last read it (the Settings page's): a file that has changed since is refused, and nothing is released or written (A11-163). Answers when each change is in force, one sentence each,
  * and the file the save kept (null when the plan changed nothing, so nothing was saved).
+ * @param plan the plan to write
+ * @param deps the host file, catalog and output the command uses
+ * @param confirmed the dangerous keys the caller confirmed by name
+ * @param base the hash of the file as the caller last read it, when it has one
  */
 export async function writePlan(plan: Plan, deps: PluginCliDeps, confirmed: readonly string[], base?: string): Promise<Written> {
   if (plan.changes.length === 0) {
@@ -165,7 +170,13 @@ export async function writePlan(plan: Plan, deps: PluginCliDeps, confirmed: read
   return writeThroughPage({ plan, outgoing, changes: withoutOwnTerminal(plan, outgoing) }, { confirmed, base }, deps);
 }
 
-/** Releases, saves and says on `deps` what `write` changed under `consent`. A refusal of the page's path leaves as a command refusal. */
+/**
+ * Releases, saves and says on `deps` what `write` changed under `consent`. A refusal of the page's path leaves as a command refusal.
+ * Every write goes through the Settings page's own path: the change is spliced into the host file's text, so the person's `_` notes and layout stay, and the readers judge the text that would be written, so nothing they refuse is written.
+ * @param write the plan's changes, with the plugin they leave
+ * @param consent what the caller agreed to
+ * @param deps the host file, catalog and output the command uses
+ */
 async function writeThroughPage(write: PlanWrite, consent: Consent, deps: PluginCliDeps): Promise<Written> {
   try {
     return sayWritten(write, await releaseAndSave(write, consent, deps), deps);
@@ -207,19 +218,26 @@ function sayWritten({ plan, changes }: PlanWrite, { released, saved }: Release, 
   return { inForce, backup: saved.backup };
 }
 
-/** The plugin's module and implementation, loaded for this machine to release what it put there. A plugin whose code is not a bundled module has nothing to release. */
+/**
+ * The plugin's module and implementation, loaded for this machine to release what it put there. A plugin whose code is not a bundled module has nothing to release.
+ * A plugin with nothing to release holds nothing on the machine, so it is not built, since a messaging plugin would read its secret files for it.
+ * A plugin whose settings it cannot be built from cannot say what it holds, so the change is refused with its words, not crashed.
+ * @param plugin the plugin the change leaves
+ * @param settings the settings the plugin's block holds
+ * @param importModule imports the plugin's entry module by its file URL
+ */
 export async function loadOutgoing(plugin: CatalogPlugin, settings: PluginSettings, importModule: ImportModule = (url) => import(url)): Promise<Outgoing> {
   if (plugin.where !== "bundled" || plugin.dir === null || plugin.entry === null) return { machineName: null, release: () => ({ ok: true, detail: "" }) };
   if (!readsConcernContract(plugin.concern, plugin.contract)) throw new PluginCommandRefusal(unreadMajorRefusal(plugin.name, plugin.concern, plugin.contract));
   const module = (await importModule(pathToFileURL(join(plugin.dir, plugin.entry)).href)) as PluginModule;
   const deps = realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: join(homedir(), ".local", "state", "atomaut"), pick: "assigned" });
-  // A plugin with nothing to release holds nothing on the machine, so it is not built (a messaging plugin would read its secret files for it) and has no name to give.
   let machineName: string | null = null;
   if (module.release !== undefined) {
     try {
       const implementation = module.create(settings, deps) as { machineName?: () => Promise<string | null> };
       machineName = typeof implementation.machineName === "function" ? await implementation.machineName() : null;
     } catch {
+      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // A plugin that cannot be built has no name to give, and its release says why it cannot run.
     }
   }
@@ -227,33 +245,49 @@ export async function loadOutgoing(plugin: CatalogPlugin, settings: PluginSettin
     try {
       return module.release?.(settings, deps) ?? { ok: true, detail: "" };
     } catch (error) {
-      // A plugin whose settings it cannot be built from cannot say what it holds, so the change is refused with its words, not crashed.
       return { ok: false, detail: error instanceof Error ? error.message : String(error) };
     }
   } };
 }
 
-/** The changes of a plan, with the `terminal` a switch drops when it names the machine of the plugin the switch leaves. */
+/**
+ * The changes of a plan, with the `terminal` a switch drops when it names the machine of the plugin the switch leaves.
+ * @param plan the plan whose changes are kept
+ * @param outgoing the plugin the switch leaves, or null when it leaves none
+ */
 function withoutOwnTerminal(plan: Plan, outgoing: Outgoing | null): readonly Change[] {
   const own = plan.ownTerminal;
   if (own === undefined || outgoing === null || !namesMachine(own.address, outgoing.machineName)) return plan.changes;
   return plan.changes.filter((change) => change.key !== own.key);
 }
 
-/** Whether a `terminal` template names `machineName`, the machine the plugin it was written for answered to: the plugin's own address, which the next plugin cannot serve. */
+/**
+ * Whether a `terminal` template names `machineName`, the machine the plugin it was written for answered to: the plugin's own address, which the next plugin cannot serve.
+ * @param address the `terminal` template's address
+ * @param machineName the machine the plugin answered to, or null when it has none
+ */
 function namesMachine(address: string, machineName: string | null): boolean {
   if (machineName === null) return false;
   const url = attempt(() => new URL(address.replace(/\{[a-z]+\}/g, "x")));
   return url.ok && url.value.hostname === machineName;
 }
 
-/** Refuses a change to a dangerous key that `--confirm` does not name, as `saveEdit` would, BEFORE anything is released: a write that is going to be refused must not take the board off the tailnet first. */
+/**
+ * Refuses a change to a dangerous key that `--confirm` does not name, as `saveEdit` would, BEFORE anything is released: a write that is going to be refused must not take the board off the tailnet first.
+ * @param shown the changes as the readers show them
+ * @param confirmed the keys the caller confirmed by name
+ */
 function refuseUnconfirmed(shown: readonly ChangeShown[], confirmed: readonly string[]): void {
   const unconfirmed = shown.find(({ dangerous, changed, key }) => dangerous !== null && changed && !confirmed.includes(key));
   if (unconfirmed !== undefined) throw new SettingsEditRefusal(`${unconfirmed.key} is dangerous and needs a second confirmation that names it. It can break this: ${unconfirmed.dangerous}`);
 }
 
-/** Releases the plugin a change leaves, now that the readers have accepted the change. REFUSES, with the plugin's words, when it cannot. */
+/**
+ * Releases the plugin a change leaves, now that the readers have accepted the change. REFUSES, with the plugin's words, when it cannot.
+ * The plugin is released before it is switched off, so a release that cannot run refuses the change, and the file and the machine never disagree.
+ * @param plan the plan whose change leaves the plugin
+ * @param outgoing the plugin the change leaves, or null when it leaves none
+ */
 function releasePlugin(plan: Plan, outgoing: Outgoing | null): StepResult | null {
   if (outgoing === null) return null;
   const released = outgoing.release();
@@ -261,7 +295,13 @@ function releasePlugin(plan: Plan, outgoing: Outgoing | null): StepResult | null
   return released;
 }
 
-/** Saves the change; when the save fails AFTER a release (the file changed since the readers looked, or could not be written), the plugin is put back and the refusal says so, so the file and the machine agree. */
+/**
+ * Saves the change; when the save fails AFTER a release (the file changed since the readers looked, or could not be written), the plugin is put back and the refusal says so, so the file and the machine agree.
+ * @param save writes the change, and answers what it saved
+ * @param plan the plan whose change was saved
+ * @param outgoing the plugin the change leaves, or null when it leaves none
+ * @param released what the release took off the machine, or null when nothing was released
+ */
 async function saveOrRestore(save: () => ReturnType<typeof saveEdit>, plan: Plan, outgoing: Outgoing | null, released: StepResult | null): ReturnType<typeof saveEdit> {
   try {
     return await save();
@@ -276,7 +316,11 @@ function refusalAfterRelease(error: unknown, name: string | undefined, back: Ste
   return new SettingsEditRefusal(`${messageOf(error)}. ${name} had been released, so ${back.ok ? "it was put back" : "it could NOT be put back"}${back.detail === "" ? "" : `: ${back.detail}`}`);
 }
 
-/** Puts the released plugin back, and says whether it could: a plugin without a `restore` has nothing to put back, and one that throws is a plugin that could not. */
+/**
+ * Puts the released plugin back, and says whether it could: a plugin without a `restore` has nothing to put back, and one that throws is a plugin that could not.
+ * @param outgoing the plugin the change leaves, or null when it leaves none
+ * @param released what the release took off the machine
+ */
 function putBack(outgoing: Outgoing | null, released: StepResult): StepResult {
   try {
     return outgoing?.restore?.(released) ?? { ok: true, detail: "" };
@@ -285,7 +329,13 @@ function putBack(outgoing: Outgoing | null, released: StepResult): StepResult {
   }
 }
 
-/** `config <name>` with only keys shows them; with `key=value` or `--unset` it changes them. */
+/**
+ * `config <name>` with only keys shows them; with `key=value` or `--unset` it changes them.
+ * A secret is never printed: a setting that names a key file shows its path, and no file is read.
+ * @param call the command as it was given
+ * @param context what the plan functions read
+ * @param deps the host file, catalog and output the command uses
+ */
 async function configure(call: Invocation, context: PlanContext, deps: PluginCliDeps): Promise<void> {
   const sets = [...call.sets, ...call.rest.filter((item) => item.includes("="))];
   if (sets.length === 0 && call.unsets.length === 0) {
@@ -296,14 +346,21 @@ async function configure(call: Invocation, context: PlanContext, deps: PluginCli
   await writePlan(plan, deps, confirmedBy(plan, call));
 }
 
-/** What is wrong with the words of the command, or null: no command, a command that is not one, or one that needs a plugin's name and has none. */
+/**
+ * What is wrong with the words of the command, or null: no command, a command that is not one, or one that needs a plugin's name and has none.
+ * @param command the first word of the command, if any
+ * @param name the plugin's name, if the command gave one
+ */
 function usageProblem(command: string | undefined, name: string | undefined): string | null {
   if (command === undefined) return "no command given";
   if (!COMMANDS.includes(command)) return `\`${command}\` is not a command`;
   return command !== "list" && name === undefined ? `\`${command}\` needs a plugin name` : null;
 }
 
-/** What the plan functions read: the providers the host file resolves to, the catalog, and what the project says of messaging. A host file the reader refuses is a command refusal. */
+/**
+ * What the plan functions read: the providers the host file resolves to, the catalog, and what the project says of messaging. A host file the reader refuses is a command refusal.
+ * @param deps the host file, catalog and project the context is read from
+ */
 export async function planContextOf(deps: Pick<PluginCliDeps, "hostPath" | "catalog" | "projectPath">): Promise<PlanContext> {
   const host = readHost(deps.hostPath);
   return { providers: providersOf(host, deps.catalog), catalog: deps.catalog, messaging: await messagingStateOf(host, deps.projectPath) };
@@ -317,7 +374,11 @@ function readHost(path: string): Record<string, unknown> {
   throw new PluginCommandRefusal(`the host file ${path} is not a JSON object`);
 }
 
-/** The providers the reader makes of the host file, refused by its own words when it refuses the file. */
+/**
+ * The providers the reader makes of the host file, refused by its own words when it refuses the file.
+ * @param host the host file, as a JSON object
+ * @param catalog the plugins the host file may name
+ */
 function providersOf(host: Record<string, unknown>, catalog: Catalog): Providers {
   try {
     return resolveProviders(host, catalog);

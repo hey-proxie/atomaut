@@ -1,5 +1,4 @@
 // @ts-check
-// module: the code host contract suite's checks of the audit section of `rows` (A11-160, step 9)
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { RowsAudit } from "../contracts/code-host-rows-audit.ts";
 import { expect } from "./suite.ts";

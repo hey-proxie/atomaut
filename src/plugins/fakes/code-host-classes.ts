@@ -1,9 +1,4 @@
 // @ts-check
-// module: the in-memory code host's operations for the classes section (A11-160, step 9)
-//
-// THEY ACT ON THE WORLD A TEST SEEDS (`FakeRowsWorld`) and ignore the `run` their caller hands them. A row is the world's row, a merged pull request is the world's pull request, and a comment is a comment of a row of the
-// world. What the CI facts of a red pull request read beyond them (the check that is red and its log, the runs on `main`, the steps of a job, the files and the state of a pull request of another repository) is
-// {@link FakeClasses}, in the contract's shapes and not GitHub's JSON. An entry that is an `Error` is a read that throws it; a read of something the test did not seed throws, as GitHub's "not found" does.
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { CommentBodyRead, CommitLoginRead, RecentRunRead, RedCheckRead, RowsClasses } from "../contracts/code-host-rows-classes.ts";
 import type { FakeRow, FakeRowsWorld } from "./code-host-rows.ts";
@@ -54,6 +49,12 @@ const answer = <T>(found: T | Error): T => {
   return found;
 };
 
+/**
+ * Throws for a value the test did not seed, as GitHub's "not found" does.
+ *
+ * @param found the seeded value, or undefined when the test seeded none
+ * @param what what the value is, for the message
+ */
 const seeded = <T>(found: T | undefined, what: string): T => {
   if (found === undefined) throw new Error(`the fake holds no ${what}`);
   return found;
@@ -61,14 +62,30 @@ const seeded = <T>(found: T | undefined, what: string): T => {
 
 const iso = (world: FakeRowsWorld): string => new Date(world.now()).toISOString();
 
-/** When a row last changed, for the listings that sort by it. */
+/**
+ * When a row last changed, for the listings that sort by it.
+ *
+ * @param row the row whose last change is read
+ */
 const updatedOf = (row: FakeRow): number => Date.parse(row.updatedAt ?? row.closedAt ?? row.createdAt);
 
-/** The closed rows of the world that carry `label` (any, when none is named), newest-updated first, `perPage` of them: the listing narrows to the label BEFORE it pages. */
+/**
+ * The listing narrows to the label before it pages.
+ *
+ * @param world the fake's world, whose closed rows are listed
+ * @param perPage how many rows the listing holds
+ * @param label the label the rows carry, or null for any row
+ */
 const closedRowsOf = (world: FakeRowsWorld, perPage: number, label: string | null = null): FakeRow[] =>
   [...world.rows.values()].filter((row) => row.state === "CLOSED" && (label === null || row.labels.includes(label))).sort((a, b) => updatedOf(b) - updatedOf(a)).slice(0, perPage);
 
-/** Records the read in the world's calls, so a test finds the bound its caller asked for, then makes it. */
+/**
+ * Records the read in the world's calls, so a test finds the bound its caller asked for, then makes it.
+ *
+ * @param world the fake's world, whose calls it records in
+ * @param line the call's name and details, as a test reads it
+ * @param read the read that answers the call
+ */
 const noted = <T>(world: FakeRowsWorld, line: string, read: () => T): T => {
   world.calls.push(line);
   return read();

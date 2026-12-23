@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake acts on a world held in memory; nothing here reaches GitHub
-/**
- * A11-160 (step 9, part B): THE FAKE CODE HOST'S READS FOR THE DAILY APPROVED-UNQUEUED READING. Core's tests of the reading seed the world's pull requests with their reviews and queue entries; these cases hold what
- * they rely on: the reviews of one pull request in the REST list's spelling, and the window of merged pull requests newest-updated first with the reviews in the GraphQL window's spelling.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "./code-host.ts";

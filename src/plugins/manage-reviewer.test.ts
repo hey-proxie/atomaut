@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure: the plans the plugin CLI makes, over a catalog of scratch packages and a parsed host file
-//
-// A11-161: `required` is the reviewer CONCERN's setting, not a plugin's, so it moves with the block from one reviewer plugin to another: a switch and a replacing install keep it, and an uninstall (cli.test.ts) keeps
-// it too. Only one reviewer plugin exists in this checkout, so the catalog here has two.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolveProviders } from "../ticket-mode/providers.ts";
@@ -9,6 +7,7 @@ import { planEnable, planInstall, replacementOf, type PlanContext } from "./mana
 import { buildCatalog, type PackageFiles } from "./registry.ts";
 
 const ROOT = "/checkout";
+/** The plugins the catalog names: only one reviewer plugin exists in this checkout, so the catalog here has two. */
 const NAMES = ["atomic", "second"];
 const files: PackageFiles = {
   directories: (path) => (path === `${ROOT}/plugins` ? NAMES : []),
@@ -18,6 +17,10 @@ const files: PackageFiles = {
 };
 const catalog = buildCatalog({ root: ROOT, files });
 const contextOf = (reviewer: Record<string, unknown>): PlanContext => ({ providers: resolveProviders({ tickets: { providers: { reviewer } } }, catalog), catalog, messaging: { provider: null, why: "no project" } });
+/**
+ * `required` is the reviewer concern's setting, not a plugin's, so it moves with the block from one reviewer plugin to another.
+ * @param changes the changes of a plan
+ */
 const required = (changes: readonly { key: string; value?: unknown }[]) => changes.find(({ key }) => key === "tickets.providers.reviewer.required");
 
 test("A11-161: switching the reviewer to another plugin (enable) keeps `required`, and says nothing of dropping it", () => {

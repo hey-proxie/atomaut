@@ -1,11 +1,4 @@
 // @ts-check
-// module: where a process keeps its code host, and how row mode gets one on its own (A11-160, step 4)
-//
-// `active.ts` is the activation: it loads the plugins a host enables, and its module graph holds the gate (the reviewer's helpers). Row mode's GitHub operations are reached from about 150 programs and from
-// the tests of the code that calls them, and a program that reaches for one must not load the activation to do it. So the process's code host lives HERE, in a module whose graph is light:
-//   - `active.ts` puts into it what it activated (`setActivated`) and what a test substituted (`substituteHost`);
-//   - row mode asks it (`loadedCodeHost`), and when nothing is there it loads the host file's code host by `require` (`activate-host-sync.ts`) with deps that name no reviewer helpers;
-//   - core registers what it owns of row mode (`registerRowsHelpers`, called by `rows.ts`), and the code host's deps ask for it when an operation needs it (`coreRowsHelpers`).
 import { readFileSync } from "node:fs";
 import { freshFetch } from "../fresh-fetch.ts";
 import { attempt } from "../lib/attempt.ts";
@@ -42,7 +35,10 @@ let loadedForRows: CodeHost | null = null;
 let rowsReadSource: (() => RowsReadHelpers) | null = null;
 let rowsProjectSource: (() => RowsProjectHelpers) | null = null;
 
-/** Reads the host file where `$ATOMAUT_HOST` names it, and nothing else: a host file with no such variable is the defaults. Row mode registers the full reader (`registerHostFileReader`). */
+/**
+ * Reads the host file where `$ATOMAUT_HOST` names it, and nothing else: a host file with no such variable is the defaults. Row mode registers the full reader (`registerHostFileReader`).
+ * @param env the process environment, `ATOMAUT_HOST` among it
+ */
 const envOnlyHostFile = (env: NodeJS.ProcessEnv): string | null => {
   const path = env.ATOMAUT_HOST;
   if (path === undefined || path === "") return null;
@@ -54,12 +50,16 @@ let hostFileReader: (env: NodeJS.ProcessEnv) => string | null = envOnlyHostFile;
 /**
  * Registers how the host file is found when `$ATOMAUT_HOST` names none (the file of the checkout the tool runs from), which reads the project's declaration and so is row mode's alone to import
  * (`row-mode.ts`). Without it, the host file is the one the variable names.
+ * @param read reads the host file's text from the environment, or returns null
  */
 export function registerHostFileReader(read: (env: NodeJS.ProcessEnv) => string | null): void {
   hostFileReader = read;
 }
 
-/** The host file's text as row mode reads it, or null when it cannot be read (the defaults then name the code host). */
+/**
+ * The host file's text as row mode reads it, or null when it cannot be read (the defaults then name the code host).
+ * @param env the process environment, `ATOMAUT_HOST` among it
+ */
 export const hostFileTextForRows = (env: NodeJS.ProcessEnv): string | null => hostFileReader(env);
 
 export const activatedHost = (): ActivatedHost | null => activated;
@@ -80,7 +80,10 @@ export function forgetSlot(): void {
   loadedForRows = null;
 }
 
-/** Registers what core owns of row mode that reads nothing of the project. `rows.ts` does it when it loads. */
+/**
+ * Registers what core owns of row mode that reads nothing of the project. `rows.ts` does it when it loads.
+ * @param source returns what core owns of row mode that reads nothing of the project
+ */
 export function registerRowsReadHelpers(source: () => RowsReadHelpers): void {
   rowsReadSource = source;
 }
@@ -88,6 +91,7 @@ export function registerRowsReadHelpers(source: () => RowsReadHelpers): void {
 /**
  * Registers what core owns of row mode that reads the project. `row-mode.ts` does it when it loads, so the modules that hold the project's vocabulary and board are imported by the delegates whose operations
  * read them and by nothing else: ticket mode, doctor, onboard and a read of rows by label run on a host with no project declaration, and importing them there is a refusal.
+ * @param source returns what core owns of row mode that reads the project
  */
 export function registerRowsProjectHelpers(source: () => RowsProjectHelpers): void {
   rowsProjectSource = source;
@@ -133,8 +137,9 @@ export const NO_MESSAGING_HELPERS: MessagingHelpers = {
 export const NO_PUBLISHING_HELPERS: PublishingHelpers = { briefText: refusedHelper("publishing", "briefText"), result: refusedHelper("publishing", "result") };
 
 /**
- * THE CODE HOST FOR CODE THAT CANNOT AWAIT ONE (A11-160, step 4): row mode's operations, and the argument lists onboard and the conventions install ask of it. the one a test substituted, else the one an activation built, else the host file's code host, loaded once by `require` (`activate-host-sync.ts`). Row mode's
+ * THE CODE HOST FOR CODE THAT CANNOT AWAIT ONE: row mode's operations, and the argument lists onboard and the conventions install ask of it. the one a test substituted, else the one an activation built, else the host file's code host, loaded once by `require` (`activate-host-sync.ts`). Row mode's
  * GitHub operations are reached from about 150 programs that are synchronous from their first line, so none can await an activation first. REFUSES, naming the plugin, a code host that cannot be loaded.
+ * @param env the process environment, `ATOMAUT_HOST` among it
  */
 export function loadedCodeHost(env: NodeJS.ProcessEnv = process.env): CodeHost {
   if (substitute !== null) return substitute;
@@ -143,7 +148,16 @@ export function loadedCodeHost(env: NodeJS.ProcessEnv = process.env): CodeHost {
   return loadedForRows;
 }
 
-/** Every dep a plugin is given except the reviewer's, messaging and publishing helpers: the gate's, the messaging files' and the publish protocol's modules are heavy, so `active.ts` gives them. */
+/**
+ * Every dep a plugin is given except the reviewer's, messaging and publishing helpers: the gate's, the messaging files' and the publish protocol's modules are heavy, so `active.ts` gives them.
+ * @param options the inputs the deps are built from, as one object
+ * @param options.env the environment the plugin reads
+ * @param options.stateDir this machine's state folder
+ * @param options.pick the Pick scope
+ * @param options.clones the clone path of each repo, none by default
+ * @param options.review the code host's review policy, when it has one
+ * @param options.recordCalls whether the fetch records its calls, when set
+ */
 export function lightPluginDeps({ env, stateDir, pick, clones = {}, review, recordCalls }: Readonly<{ env: Readonly<Record<string, string | undefined>>; stateDir: string; pick: PickScope; clones?: Readonly<Record<string, string>>; review?: CodeHostPolicy["review"]; recordCalls?: boolean }>): Omit<PluginDeps, "reviewing" | "messaging" | "publishing"> {
   return { env, stateDir, pick, clones, policy: corePolicy(review), log: (line) => process.stderr.write(`${line}\n`), fetch: countedFetch((input, init) => fetch(input, init)), freshFetch, ...(recordCalls === true ? { recordCalls } : {}), exec: realExec, execAsync: realExecAsync, readFile: (path) => readFileSync(path, "utf8"), mode: realMode,
     probe: realProbe, rows: coreRowsHelpers, place: realPlace };

@@ -1,12 +1,4 @@
 // @ts-check
-// module: the in-memory code host's operations for arming, the merge guard and the merge queue's dispatcher (A11-160, step 5)
-//
-// THEY ACT ON THE WORLD A TEST SEEDS (`FakeRowsWorld`), and ignore the `run` their caller hands them. A pull request there has the fields arming and the guard read (an author, a head, a base, check runs, a
-// review decision, an ejection, the rows it closes, how far behind `main` it is), and the merge queue is the world's `queue`. Arming a pull request sets `armed` unless the pull request says its arm is
-// refused or does not take; merging one marks it merged. A test that wants a read to fail names the operation in `world.failures`: it throws that error when called (`createFakeRows` wraps every operation).
-//
-// Everything that is a rule rather than a read (`armedFromApi`, `armedReason`, `queueEjectionOf`, `openBlockersOf`, `settledReason`) is the rule the code host holds, written again here and held to it by the
-// contract suite, since core may not import the plugin that holds the original. What GitHub's own text carries (a command, a query) is a stand-in line that names the operation.
 import type { ArmedNode, BranchPull, CodeHostRows, GuardPullRead, OpenPullNode, QueueEntry, QueuePull, QueueSeat } from "../contracts/code-host-rows.ts";
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows.ts";
 import { closedUnmerged } from "./pull-closed.ts";
@@ -23,13 +15,20 @@ const pullByHead = (world: FakeRowsWorld, head: string): FakeRowPull | undefined
 
 const entryOf = (world: FakeRowsWorld, number: number): QueueEntry | undefined => (world.queue.entries instanceof Error ? undefined : world.queue.entries.find((entry) => entry.pull === number));
 
-// --- the rules, as the code host holds them
 
 /** Whether `value`, a field of the API's answer, is there: GraphQL answers `null` for an absent object, and a hand-made node may leave the field out. */
 const isSet = (value: unknown): boolean => value !== undefined && value !== null;
 
+/**
+ * This is the code host's own rule, written again here and held to it by the contract suite, since core may not import the plugin that holds the original.
+ * @param node the pull request's node, as the API answers it
+ */
 const armedFromApi = (node: ArmedNode): boolean => (node ? node.merged === true || isSet(node.autoMergeRequest) || isSet(node.mergeQueueEntry) : false);
 
+/**
+ * This is the code host's own rule, written again here and held to it by the contract suite, since core may not import the plugin that holds the original.
+ * @param node the pull request's node, as the arming rule reads it
+ */
 const armedReason = (node: ArmedNode): string | null => {
   if (!armedFromApi(node)) return null;
   if (node?.merged === true) return "it is already merged";
@@ -41,6 +40,10 @@ const QUEUE_EVENTS = ["AddedToMergeQueueEvent", "RemovedFromMergeQueueEvent"];
 
 type PullTimeline = { mergeQueueEntry?: unknown; timelineItems?: { nodes?: unknown }; headRefOid?: unknown; holdEvents?: { nodes?: unknown } };
 
+/**
+ * This is the code host's own rule, written again here and held to it by the contract suite, since core may not import the plugin that holds the original.
+ * @param pr the pull request's timeline and hold events, or null
+ */
 const queueEjectionOf = (pr: PullTimeline | null) => {
   const nodes: any = pr?.timelineItems?.nodes;
   if (!Array.isArray(nodes)) return null;
@@ -58,6 +61,10 @@ const ejectionIn = (pr: PullTimeline | null, nodes: any[]) => {
   return lastQueueAt < nodes.length - 1 ? notEjected : { ejected: true, removedAt: String(last.createdAt ?? "") || null };
 };
 
+/**
+ * This is the code host's own rule, written again here and held to it by the contract suite, since core may not import the plugin that holds the original.
+ * @param row the row, with the rows that block it
+ */
 const openBlockersOf = (row: { blockedBy?: { nodes?: unknown; totalCount?: unknown } } | null): number[] | null => {
   const nodes = row?.blockedBy?.nodes;
   if (!Array.isArray(nodes)) return null;
@@ -67,9 +74,12 @@ const openBlockersOf = (row: { blockedBy?: { nodes?: unknown; totalCount?: unkno
   return open;
 };
 
+/**
+ * This is the code host's own rule, written again here and held to it by the contract suite, since core may not import the plugin that holds the original.
+ * @param state the pull request's or row's state, or null
+ */
 const settledReason = (state: string | null): string | null => (state === "MERGED" || state === "CLOSED" ? `it is already ${state.toLowerCase()}` : null);
 
-// --- the world's reads
 
 const queuePullOf = (pull: FakeRowPull): QueuePull => ({ number: pull.number, title: pull.title ?? `Pull ${pull.number}`, headRefName: pull.headRefName, mergeable: pull.mergeable ?? "MERGEABLE",
   mergeStateStatus: pull.mergeStateStatus ?? "CLEAN", isDraft: pull.isDraft, statusCheckRollup: pull.rollup ?? [] });
@@ -84,14 +94,20 @@ type Guard = Pick<CodeHostRows, "requiredContextsOf" | "checkRunsOfCommit" | "ma
   | "openPullsOfBranch">;
 type Dispatcher = Pick<CodeHostRows, "openPullsForQueue" | "mergeQueuedPull" | "compareWithMain" | "deleteBranchOf">;
 
-/** The operations of arming, the merge guard and the merge queue's dispatcher, over the world. */
+/**
+ * The operations of arming, the merge guard and the merge queue's dispatcher, over the world.
+ * @param world the seeded world the operations read and write
+ */
 export function mergeOperations(world: FakeRowsWorld): Armed & Sweep & Guard & Dispatcher {
   return { ...armingOperations(world), ...sweepOperations(world), ...guardOperations(world), ...dispatcherOperations(world) };
 }
 
 const callOf = (world: FakeRowsWorld) => (line: string): void => { world.calls.push(line); };
 
-/** What arming a pull request asks: its labels, the blockers of the rows it closes, the arm and its read-back, the queue's seat and the jump, and the pool a refused read names. */
+/**
+ * What arming a pull request asks: its labels, the blockers of the rows it closes, the arm and its read-back, the queue's seat and the jump, and the pool a refused read names.
+ * @param world the seeded world the operations read and write
+ */
 function armingOperations(world: FakeRowsWorld): Armed {
   const call = callOf(world);
   const armPullAuto = armPullAutoOf(world);
@@ -164,7 +180,10 @@ function nothingLeftToArm(world: FakeRowsWorld, number: number | string, cause: 
   return { armed: false, reason: `${why} -- nothing was left to arm` };
 }
 
-/** The comments and labels of a pull request, which the arming path reads and writes. */
+/**
+ * The comments and labels of a pull request, which the arming path reads and writes.
+ * @param world the seeded world the operations read and write
+ */
 function pullThreadOperations(world: FakeRowsWorld): Pick<CodeHostRows, "readPullComments" | "commentOnPull" | "addLabelsToPull"> {
   const call = callOf(world);
   return {
@@ -178,7 +197,10 @@ function pullThreadOperations(world: FakeRowsWorld): Pick<CodeHostRows, "readPul
   };
 }
 
-/** The write that requests auto-merge: refused when the pull request says so, refused for a pull request that is not open, and a no-op when the pull request says it does not take. */
+/**
+ * The write that requests auto-merge: refused when the pull request says so, refused for a pull request that is not open, and a no-op when the pull request says it does not take.
+ * @param world the seeded world the write reads and marks
+ */
 function armPullAutoOf(world: FakeRowsWorld): CodeHostRows["armPullAuto"] {
   return ({ repo, number }) => {
     callOf(world)(`armPullAuto ${repo}#${number}`);
@@ -190,21 +212,33 @@ function armPullAutoOf(world: FakeRowsWorld): CodeHostRows["armPullAuto"] {
   };
 }
 
-/** A row of `repo`: the world's own, or another repository's by `owner/name#number`. */
+/**
+ * A row of `repo`: the world's own, or another repository's by `owner/name#number`.
+ * @param world the seeded world, which holds the rows
+ * @param repo the repository the row is in, as `owner/name`
+ * @param number the row's number
+ */
 function rowOf(world: FakeRowsWorld, repo: string, number: number): FakeRow {
   const row = repo === world.repo ? world.rows.get(number) : world.foreignRows.get(`${repo}#${number}`);
   if (row === undefined) throw new Error(`the fake holds no row ${repo}#${number}`);
   return row;
 }
 
-/** The armed rule's node for a pull request: merged, auto-merge requested, or sitting in the queue. */
+/**
+ * The armed rule's node for a pull request: merged, auto-merge requested, or sitting in the queue.
+ * @param world the seeded world, which holds the pull requests and the queue
+ * @param number the pull request's number
+ */
 function armedNodeOf(world: FakeRowsWorld, number: number | string): NonNullable<ArmedNode> & { number: number; isDraft: boolean } {
   const pull = pullOf(world, number);
   const entry = entryOf(world, pull.number);
   return { number: pull.number, isDraft: pull.isDraft, merged: pull.merged, autoMergeRequest: pull.armed ? { enabledAt: "2026-01-01T00:00:00Z" } : null, mergeQueueEntry: entry === undefined ? null : { state: entry.state } };
 }
 
-/** What the sweep asks: the open pull requests as nodes of the armed rule, the facts of a candidate, whether it merged or is armed, and the outside home's list. */
+/**
+ * What the sweep asks: the open pull requests as nodes of the armed rule, the facts of a candidate, whether it merged or is armed, and the outside home's list.
+ * @param world the seeded world the reads answer from
+ */
 function sweepOperations(world: FakeRowsWorld): Sweep {
   const call = callOf(world);
   return {
@@ -223,7 +257,10 @@ function sweepOperations(world: FakeRowsWorld): Sweep {
   };
 }
 
-/** What the merge guard asks: branch protection, a commit's check runs, the tip of `main`, how far behind it a head is, the rows a pull request closes, the pull request itself, its outcome and a branch's pull request. */
+/**
+ * What the merge guard asks: branch protection, a commit's check runs, the tip of `main`, how far behind it a head is, the rows a pull request closes, the pull request itself, its outcome and a branch's pull request.
+ * @param world the seeded world the reads answer from
+ */
 function guardOperations(world: FakeRowsWorld): Guard {
   return {
     requiredContextsOf: () => world.requiredContexts,
@@ -244,14 +281,22 @@ function guardOperations(world: FakeRowsWorld): Guard {
   };
 }
 
-/** The pull request as the guard's readiness check reads it, with its state spelled by `spell`: GraphQL's `OPEN`, or the REST pull's `open`. */
+/**
+ * The pull request as the guard's readiness check reads it, with its state spelled by `spell`: GraphQL's `OPEN`, or the REST pull's `open`.
+ * @param world the seeded world, which holds the pull requests
+ * @param number the pull request's number
+ * @param spell turns the state into the spelling the caller reads
+ */
 function guardRead(world: FakeRowsWorld, number: number, spell: (state: string) => string): GuardPullRead {
   const pull = pullOf(world, number);
   return { pr: { number: pull.number, state: spell(stateOf(pull)), baseRefName: pull.baseRefName ?? "main", headRefOid: pull.headRefOid ?? `head-${pull.number}`, headRefName: pull.headRefName },
     prLabels: [...pull.labels], body: pull.body, author: pull.author ?? null };
 }
 
-/** What the merge queue's dispatcher asks: the open pull requests, the merge, the comparison with `main` and the deletion of a branch. */
+/**
+ * What the merge queue's dispatcher asks: the open pull requests, the merge, the comparison with `main` and the deletion of a branch.
+ * @param world the seeded world the operations read and write
+ */
 function dispatcherOperations(world: FakeRowsWorld): Dispatcher {
   return {
     openPullsForQueue: () => openPulls(world).map(queuePullOf),
