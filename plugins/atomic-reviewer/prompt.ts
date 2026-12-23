@@ -23,6 +23,7 @@ import type { ReviewDiff } from "../../src/plugins/manifest.ts";
 import type { ReviewBodyLine, ReviewBrief, ReviewClosing, ReviewerReply, ReviewStep } from "../../src/plugins/contracts/reviewer.ts";
 import { BLOCKED_FILE } from "./blocked-file.ts";
 import { CI_COST_RULE } from "./ci-rule.ts";
+import { DECLARED_GAP_RULE } from "./declared-gap-rule.ts";
 import { SEARCH_RULE } from "./search-rule.ts";
 
 /** What ends the sentence that gives the closing word (HEY-140): the word is worked out by the board, and a person's or the plan's decision on it outranks it. */
@@ -88,11 +89,13 @@ export const DECISION_RULE = "An explicit decision in the ticket (a line marked 
  * What the reviewer is told about the plan's decisions (A11-257), and the order of authority it keeps: the ticket's Decisions first (the latest entry first), then the plan's decisions, then the plan's text, then its own general rules.
  * A finding that contradicts a higher source is not raised, and at most is a note. The plan's decisions are the planner's answers to what the ticket left open, so a reviewer that re-raised one sent the chairman a question that was
  * answered. A decision does not bind when it falls on an item of the escalation list or contradicts a recorded decision of the chairman: that is a finding, and it quotes the item.
+ * Nor does one that contradicts a line of the ticket's Done-when or Acceptance (HEY-302).
  */
 export const PLAN_DECISION_RULE = "Your order of authority, highest first: 1. the ticket's Decisions, the latest entry first; 2. the plan's decisions; 3. the plan's text; 4. your own general rules, your role file and the gate's rules among them. "
   + "A finding that contradicts a higher source is not raised: at most it is a note. Where the plan and the ticket's Decisions differ, the ticket's Decisions win, and a plan line a ticket Decision contradicts is not a finding. "
   + "The plan's decisions bind you as the ticket's do, in a first review, a reprompt and a re-review: you do not request changes on a point a decision settled. Where you disagree with one, write a \"Note (not a finding)\" in your review body that quotes the decision and says why, and approve on that point. "
-  + "A decision does not bind when it falls on an item of the escalation list below, or contradicts a recorded decision of the chairman: that is a finding, and it quotes the item.";
+  + "A decision does not bind when it falls on an item of the escalation list below, or contradicts a recorded decision of the chairman: that is a finding, and it quotes the item. "
+  + "Nor does a plan decision bind where it contradicts a line of the ticket's Done-when or Acceptance, unless the ticket's Decisions allow it: that is a finding, and it quotes the line.";
 
 /**
  * What the reviewer is told when a pull request departs from a decision of the plan and shows that the decision's premise is false (HEY-82). On A11-583 the plan said no new fleet capture was needed because the records held
@@ -256,10 +259,10 @@ export function unrequiredRedWords(names: readonly string[] | undefined): string
   return `These checks failed at this head and are not required, so they did not hold this review: ${names.map((name) => `\`${name}\``).join(", ")}. A failure this diff caused is still a defect to name.`;
 }
 
-/** What a first review and a reprompt are sent after the gate's own prompt: the checks left red, the contract (or the step), the CI cost rule (A11-261), then the closed work of the ticket's earlier pull requests and the rule that the body accounts for it (A11-249), the verdict door's refusal at an equal patch and where the verdict file goes (A11-482), the rule for an install line and the one for a review that cannot be done (HEY-275), the rule for a Before-merge line no branch can meet (A11-275) and the post-merge rule. */
+/** What a first review and a reprompt are sent after the gate's own prompt: the checks left red, the contract (or the step), the CI cost rule (A11-261), then the closed work of the ticket's earlier pull requests and the rule that the body accounts for it (A11-249), the verdict door's refusal at an equal patch and where the verdict file goes (A11-482), the rule for an install line and the one for a review that cannot be done (HEY-275), the rule for a declared gap (HEY-302), the rule for a Before-merge line no branch can meet (A11-275) and the post-merge rule. */
 export function reviewWords(gateWords: string, brief: ReviewBrief | undefined, unrequiredRed?: readonly string[]): string {
   const closed = closedWorkWords(brief?.closedWork);
-  return `${gateWords}\n\n${afterGateWords({ doneWhen: brief?.doneWhen ?? null, ...(brief?.decisions === undefined ? {} : { decisions: brief.decisions }), ...(brief?.planDecisions === undefined ? {} : { planDecisions: brief.planDecisions }), ...(brief?.escalation === undefined ? {} : { escalation: brief.escalation }), ...(brief?.step === undefined ? {} : { step: brief.step }), ...(brief?.closing === undefined ? {} : { closing: brief.closing }) }, unrequiredRed)}\n\n${closed === "" ? "" : `${closed}\n\n`}${EQUAL_PATCH_RULE}\n\n${SEARCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${POST_MERGE_RULE}`;
+  return `${gateWords}\n\n${afterGateWords({ doneWhen: brief?.doneWhen ?? null, ...(brief?.decisions === undefined ? {} : { decisions: brief.decisions }), ...(brief?.planDecisions === undefined ? {} : { planDecisions: brief.planDecisions }), ...(brief?.escalation === undefined ? {} : { escalation: brief.escalation }), ...(brief?.step === undefined ? {} : { step: brief.step }), ...(brief?.closing === undefined ? {} : { closing: brief.closing }) }, unrequiredRed)}\n\n${closed === "" ? "" : `${closed}\n\n`}${EQUAL_PATCH_RULE}\n\n${SEARCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${DECLARED_GAP_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${POST_MERGE_RULE}`;
 }
 
 /** How the verdict of a re-review posts, per `roleFile`, over the `standing` block it answers: the door accepts an approval that names it, and refuses a second block. */
@@ -282,7 +285,7 @@ export const standingBlockCommit = (reviews: readonly Review[], isReviewerAuthor
 
 /**
  * The prompt of a re-review of a head that has this reviewer's `not convinced` review, or its `needs a decision` comment (`askedDecision`), and no new commit (A11-156, A11-235), in this order: what this is and what changed since the review (the description, the ticket's Decisions, a reply, any of them, or nothing when a person asked by hand) with the
- * instruction to review the whole diff again, `diff`, the pull request's own diff (A11-375), what the board says of the checkout's packages (`checkoutNote`, HEY-275), the description's changed lines, the lines of the ticket's Decisions that changed (A11-250), the replies since the review, the claims of a person's decision the ticket does not record, the ticket's decisions and the rule that they come first (A11-213), the plan's decisions and the order of authority (A11-257), the ticket's Done-when (or the plan step), the word that names the ticket (A11-274), the CI cost rule (A11-261), where to search (HEY-292), the rule for an install line and the one for a review that cannot be done (HEY-275), the rule for a Before-merge line no branch can meet (A11-275),
+ * instruction to review the whole diff again, `diff`, the pull request's own diff (A11-375), what the board says of the checkout's packages (`checkoutNote`, HEY-275), the description's changed lines, the lines of the ticket's Decisions that changed (A11-250), the replies since the review, the claims of a person's decision the ticket does not record, the ticket's decisions and the rule that they come first (A11-213), the plan's decisions and the order of authority (A11-257), the ticket's Done-when (or the plan step), the word that names the ticket (A11-274), the CI cost rule (A11-261), where to search (HEY-292), the rule for an install line and the one for a review that cannot be done (HEY-275), the rule for a declared gap (HEY-302), the rule for a Before-merge line no branch can meet (A11-275),
  * the post-merge rule, and how the verdict posts. The verdict door refuses a second review at an equal patch except an approval that names the standing block on a line after the verdict line (agent-org#514), by the commit the block is at (`standingAt`, which is not the head's after a rebase that keeps the patch, HEY-146), so a `not convinced` verdict is the expected end and not a failure; the door keeps the refused verdict file, and the board records it (A11-290).
  */
 export function rereviewWords({ number, head, standingAt, pr, roleFile, replies, body, decided, planChanged, unsupported, askedDecision, doneWhen, decisions, planDecisions, escalation, step, closing, unrequiredRed, diff, checkoutNote }: { number: number; head: string; standingAt?: string; pr: string; roleFile: string; replies: readonly ReviewerReply[]; body?: readonly ReviewBodyLine[]; decided?: readonly ReviewBodyLine[]; planChanged?: readonly ReviewBodyLine[]; unsupported?: readonly string[]; askedDecision?: true; doneWhen: string | null; decisions?: string; planDecisions?: string; escalation?: string; step?: ReviewStep; closing?: ReviewClosing; unrequiredRed?: readonly string[]; diff?: ReviewDiff; checkoutNote?: string }): string {
@@ -292,7 +295,7 @@ export function rereviewWords({ number, head, standingAt, pr, roleFile, replies,
     ...diffWordsOf(diff), ...checkoutNoteWords(checkoutNote), ...changedWords({ body, decided, planChanged, replies }),
     ...(unsupportedWords(unsupported) === "" ? [] : [unsupportedWords(unsupported)]),
     afterGateWords({ doneWhen, ...gateSpares({ decisions, planDecisions, escalation, step, closing }) }, unrequiredRed),
-    SEARCH_RULE, INSTALL_LINE_RULE, BLOCKED_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, POST_MERGE_RULE,
+    SEARCH_RULE, INSTALL_LINE_RULE, BLOCKED_RULE, DECLARED_GAP_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, POST_MERGE_RULE,
     askedDecision ? answeredAskWords(roleFile) : answeredBlockWords(roleFile, standing),
   ].join("\n\n");
 }

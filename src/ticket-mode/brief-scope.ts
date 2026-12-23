@@ -18,11 +18,14 @@ When you find a problem on the path of your change, in the code the ticket's use
 
 Never leave the code worse than you found it. A cost that moves to another step of the journey, such as from opening a page to its first click, has not been removed, and the outcome is not met.
 
-For a ticket about speed or load, trace the journey before you change anything: the requests sent from opening the view through its first interaction, and the code that sends each one. The pull request body lists them, before and after.`;
+For a ticket about speed or load, trace the journey before you change anything: the requests sent from opening the view through its first interaction, and the code that sends each one. The pull request body lists them, before and after.
+
+Before you open or update a pull request, compare every limit, exception or "does not" its body states with each line of the ticket's Done-when and Acceptance. A known gap against a line is fixed. If it cannot be fixed, ask before the change goes up: a \`working\` outcome with a \`session\` wait and \`"escalation": "contradicts"\`, and carry on once the ticket's Decisions record the answer. It is never only declared: not at the top of the body, not under "Decisions made without a person", and not because the plan decided it. What a \`Partial:\` line leaves for a later step is not a gap, nor is an After-merge line.`;
 
 /** What a worker, and a review round, accept as a live check: one that would have failed on the base. */
 export const LIVE_CHECK_RULE = "## A live check must be able to fail\n\nA live check counts only if it could have failed. Run it on the base first, or name what it would have shown there. When the data you have cannot show the behaviour, such as a dataset with none of the records the change is about, add or stub that data until it can, or say in the pull request body that the behaviour is unchecked live. For a change to what a view requests, record the requests through its first interaction, not only its first load.";
 
 /** What a planner does with scope: the plan settles the journey, and its out-of-scope list never cuts the path to the outcome. */
 export const PLANNER_SCOPE_RULE = "The plan's out-of-scope list names only separate work. It never names code the ticket's outcome depends on: if the ticket's own out-of-scope list does, the outcome wins, and the plan says so under `## Decisions made without a person`. "
-  + "For a ticket about speed or load, the plan lists the requests the view sends from opening through its first interaction, and the code that sends each one, before it decides what to change.";
+  + "For a ticket about speed or load, the plan lists the requests the view sends from opening through its first interaction, and the code that sends each one, before it decides what to change. "
+  + "A plan decision never narrows a line of the ticket's Done-when or Acceptance, unless the ticket's Decisions allow it: a plan that cannot meet a line stops with the `contradicts` item.";

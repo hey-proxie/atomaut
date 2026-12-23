@@ -49,3 +49,10 @@ test("HEY-265: a worker is asked to mark each finding with one of the four sever
 test("the rules name no organisation of their own: atomaut is public", () => {
   for (const text of [SCOPE_RULE, LIVE_CHECK_RULE, PLANNER_SCOPE_RULE]) assert.ok(!/a11ign|chairman|netbox|linear\.app|slack/i.test(text), text);
 });
+
+test("HEY-302: the scope rule says a known gap against the acceptance is fixed or asked about, never only declared, and the planner's that a plan narrows no line", () => {
+  assert.match(SCOPE_RULE, /compare every limit, exception or "does not" its body states with each line of the ticket's Done-when and Acceptance\. A known gap against a line is fixed\./);
+  assert.match(SCOPE_RULE, /If it cannot be fixed, ask before the change goes up: a `working` outcome with a `session` wait and `"escalation": "contradicts"`/);
+  assert.match(SCOPE_RULE, /It is never only declared: not at the top of the body, not under "Decisions made without a person", and not because the plan decided it\./);
+  assert.match(PLANNER_SCOPE_RULE, /A plan decision never narrows a line of the ticket's Done-when or Acceptance/);
+});

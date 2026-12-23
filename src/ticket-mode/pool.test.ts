@@ -4223,7 +4223,7 @@ test("A11-156: a reply to the reviewer's block with no new commit starts one re-
   assert.deepEqual(starts[0].brief?.rereview?.replies, [{ author: "worker-bot", url: `${sweptPr}#issuecomment-20`, text: "This is not a defect in this diff: the live migration is run after the release." }]);
   const doneWhen = starts[0].brief?.doneWhen ?? "";
   assert.ok(doneWhen.startsWith("## Done-when") && doneWhen.includes("### Before merge") && doneWhen.includes("### After merge (who runs it)") && doneWhen.includes("after 0.9.0 is installed"), "the ticket's Done-when, both parts");
-  assert.ok(!doneWhen.includes("## Notes") && !doneWhen.includes("## Acceptance"), "and no other section");
+  assert.ok(doneWhen.includes("## Acceptance") && !doneWhen.includes("## Notes"), "then its Acceptance (HEY-302), and no other section");
   assert.equal(ctx.pool.pullReviews()[sweptPr], "re-review asked by reply at h1");
   assert.ok(readReviewerMemory(path).memory.rereviewed.has(`${sweptPr}@h1`), "recorded on disk");
   await ctx.pool.reviewNewHeads();

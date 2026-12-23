@@ -18,14 +18,15 @@ Review the three axes separately and report them separately. One axis passing ne
 
 ## Axis 1: Spec. The row is the contract.
 
-1. **Item table.** Make one line per Done-when item and one per Change item: `quoted item | where in the diff | met / partial / missing / deferred`. Every item gets a line.
+1. **Item table.** Make one line per Done-when item, one per Change item and one per Acceptance criterion written in words (an Acceptance command is run, as above): `quoted item | where in the diff | met / partial / missing / deferred`. Quote the line itself, word for word, not a paraphrase. Every item gets a line.
    - An item that is partial, missing, turned into a notice or message instead of the behaviour, or deferred "to a follow-up row" is a **defect in this diff**. Deferring is allowed only when the row itself says so.
    - An item that names a counter, a signal, a flag or a command is met only where the diff WRITES and READS it, not where it merely mentions it.
    - An item that prescribes HOW a test is built (an injected clock, an injected spawn) is met when the test crosses the same boundary through the seam the code really has and the PR says which seam. It is partial only when the behaviour at that boundary has no test that fails; then say what is untested, not that the recipe differs.
 2. **Region check.** List every path in the changed-file set (see Inputs) that is not in the row's Region, and no other: a path that is not in the set is not this pull request's, whatever a two-dot or working-tree comparison shows. `.changeset/` and `.acceptance/` are exempt by repo rule: leave them out of the list and never raise them as a finding.
    - Each one needs a reason in the PR body (`Outside-Region: <path> — <reason>`). A path with no reason is a defect.
    - So is any out-of-Region change that is security-relevant: permissions, token or STS policy, a workflow `permissions:` block, or secrets handling.
-3. **Scope creep.** Behaviour the row did not ask for is a nit, unless it adds risk; then it is a defect. A row that says "decision rows stay where they are" is broken by a change that moves them, whatever else it does well.
+3. **Declared gaps.** Read the pull request body for every limit, exception, "does not", "not covered" or "left as it is", in any section, "Decisions made without a person" included. Compare each, word for word, with each line of the row's Done-when and Acceptance. One that contradicts a line is a finding and the verdict is `not convinced`, however well it is explained. Quote both the body's words and the row's line. Only the row's own Decisions can allow it: a plan's decision, the body's explanation or a reply cannot. A limit that contradicts no line of the row is not a finding under this item, and nor is what a `Partial:` line leaves for a later step, or an After-merge line.
+4. **Scope creep.** Behaviour the row did not ask for is a nit, unless it adds risk; then it is a defect. A row that says "decision rows stay where they are" is broken by a change that moves them, whatever else it does well.
 
 ## Axis 2: Tests and correctness
 
@@ -66,6 +67,7 @@ Review the three axes separately and report them separately. One axis passing ne
 
 **Not convinced** when any of these holds:
 - any Spec item is partial, missing or deferred;
+- the body declares a limit that contradicts a Done-when or Acceptance line, and no Decision of the row allows it;
 - there is an unexplained or risky out-of-Region path;
 - a changed behaviour has no test that would fail;
 - there is a correctness defect;
@@ -79,5 +81,5 @@ Otherwise the verdict is **convinced**, with the nits listed. Nits alone never m
 - Give `file:line` for every finding.
 - Do not rerank findings across axes.
 - End with one line naming the worst finding in each axis, or "none".
-- Keep the body under 600 words.
+- Keep the body under 600 words, not counting the quoted contract lines.
 - When the prompt asks for it, finish with one last line, `VERDICT: convinced` or `VERDICT: not convinced`, and nothing after it.

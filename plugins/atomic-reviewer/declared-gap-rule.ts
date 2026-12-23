@@ -1,0 +1,17 @@
+// @ts-check
+/**
+ * What the reviewer is told of a limit the pull request itself declares (HEY-302): #2603 was approved although its body listed four forms of a call that were no longer held, and the ticket's acceptance said they were held. The plugin
+ * holds its own text, since it may not import core at run time, and `src/skills/row-review/SKILL.md` gives the same rule to the reviews that get no prompt of ours. `declared-gap-rule.test.ts` holds the two together.
+ */
+
+/** The sentence both this rule and the `row-review` skill say, word for word. */
+export const DECLARED_GAP_FINDING = "One that contradicts a line is a finding and the verdict is `not convinced`, however well it is explained.";
+
+/** What the reviewer does with every limit a pull request body states. */
+export const DECLARED_GAP_RULE = "**Declared gaps**: read the pull request body for every limit, exception, \"does not\", \"not covered\" or \"left as it is\", in any section, \"Decisions made without a person\" included. "
+  + "Compare each, word for word, with each line of the ticket's Done-when and Acceptance. "
+  + `${DECLARED_GAP_FINDING} Quote both the body's words and the ticket's line. `
+  + "Only the ticket's own Decisions can allow it: a plan's decision, the body's explanation or a reply cannot. "
+  + "A limit that contradicts no line of the ticket is not a finding under this rule, and nor is what a `Partial:` line leaves for a later step. "
+  + "In your Spec table, quote each acceptance line itself, not a paraphrase. "
+  + "An acceptance line that starts \"After merge\", or stands under such a heading, is an After-merge line, and the post-merge rules below apply to it.";

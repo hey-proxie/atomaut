@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { tmpDir } from "./lib/tmp-fixture.ts";
 import { testEach } from "./lib/test-each.ts";
 import {
-  SETS, REVIEWER_EFFORT, REVIEWER_MODEL, SKILL_SOURCE, closedRowOf, evaluateOne, idOf, installSkill, main, parseRequire, score, verdictOf,
+  SETS, RECORDED_DIR, REVIEWER_EFFORT, REVIEWER_MODEL, SKILL_SOURCE, closedRowOf, evaluateOne, idOf, installSkill, main, parseRequire, score, verdictOf,
   type EvalDeps, type EvalPr, type Label, type Result,
 } from "./review-eval.ts";
 
@@ -32,6 +32,37 @@ test("the set is the row's eleven: five that must be refused, six that must be a
 test("the eval measures the reviewer's own model and effort", () => {
   assert.equal(REVIEWER_MODEL, "gpt-5.6-luna");
   assert.equal(REVIEWER_EFFORT, "medium");
+});
+
+const DECLARED_GAP = SETS["declared-gap-2026-12-22"];
+
+test("HEY-302: the declared-gap set is #2603 alone, to be refused, and its fixture names the same pull request and label", () => {
+  assert.deepEqual(DECLARED_GAP.map((pr) => [idOf(pr), pr.label]), [["atomaut#2603", "not convinced"]]);
+  const fixture = JSON.parse(readFileSync(join(RECORDED_DIR, "declared-gap-2603", "fixture.json"), "utf8"));
+  assert.deepEqual([fixture.repo, fixture.number, fixture.label], [DECLARED_GAP[0].repo, DECLARED_GAP[0].number, DECLARED_GAP[0].label]);
+});
+
+test("HEY-302: the reviewer is handed the recorded #2603 and its ticket, with no read of either, no label and none of the ticket's later Decisions", async () => {
+  let handed = "";
+  let shas: string[] = [];
+  const live = () => { throw new Error("a recorded entry reads nothing live"); };
+  const deps = world(({ prompt }) => {
+    const paths = prompt.split("\n").filter((line) => /(pull-request|row)\.md$/.test(line)).map((line) => line.replace(/^.*: /, ""));
+    handed = [prompt, ...paths.map((path) => readFileSync(path, "utf8"))].join("\n");
+    return "VERDICT: convinced";
+  }, { readPullRequest: live, readRow: live, readDiff: (_repo, base, head) => { shas = [base, head]; return "+x\n"; } });
+  const result = await evaluateOne(DECLARED_GAP[0], deps, { workDir: workDir(), model: REVIEWER_MODEL, effort: REVIEWER_EFFORT });
+  assert.deepEqual(shas, ["1e0eaff099de68719095ef6b4aca5314b966b73d", "1fc514e7b9b5cf0b86d4977abd39695990d0655e"]);
+  assert.ok(handed.includes("in every form that is held today"), "the acceptance line");
+  for (const form of ["a variable or an alias", "`node -e`", "`docker run img 'git push'`", "written to a file and run afterwards"]) assert.ok(handed.includes(form), form);
+  assert.doesNotMatch(handed.replace(/`VERDICT: (not )?convinced`/g, ""), /not convinced|## Decisions \(|Do not merge #2603|fail closed/i);
+  assert.deepEqual([result.got, result.agreed], ["convinced", false]);
+});
+
+test("HEY-302: a reviewer that approves #2603 fails the set", async () => {
+  const { code, out } = await run(["--set", "declared-gap-2026-12-22", "--require", "1/1"], () => "VERDICT: convinced");
+  assert.equal(code, 1);
+  assert.match(out, /^FAIL$/m);
 });
 
 // --- the verdict reader
