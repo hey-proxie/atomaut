@@ -321,7 +321,7 @@ type GhContext = {
   now: () => number;
 };
 
-function githubReaders(ctx: GhContext): Pick<Readers, "issue" | "pr" | "run" | "ready" | "open" | "lastMerge" | "comment" | "release"> {
+function githubReaders(ctx: GhContext): Omit<Readers, "unit" | "fleet" | "gate"> {
   return {
     issue: (number) => readIssue(ctx, number), pr: (number) => readPr(ctx, number), run: (id) => readRun(ctx, id),
     ready: () => readReady(ctx), open: () => readOpen(ctx), lastMerge: () => lastMergeOf(ctx),
