@@ -14,6 +14,7 @@ import type { PoolContext } from "../pool-context.ts";
 import { decisionsRound } from "../queue/queue-decisions.ts";
 import { find, replace, reviewRound, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { settleRoundPulls } from "../queue/queue-round-pulls.ts";
+import { feedbackRound } from "../queue/queue-transitions.ts";
 import { logEvent, type RoundCause } from "../queue/run-log.ts";
 import { droppedRoundSignals } from "./detect.ts";
 
@@ -54,6 +55,18 @@ test("HEY-305: a checks round, a conflict round and a round dropped by a close g
   assert.deepEqual(signalsOf(dropped(roundFor("checks"))), []);
   assert.deepEqual(signalsOf(dropped(roundFor("conflict"))), []);
   assert.deepEqual(signalsOf(dropped(roundFor("decisions"), "closed")), []);
+});
+
+test("HEY-305: a round `feedbackRound` queues for checks or a conflict alone gives none, and one for a review gives an item", () => {
+  const finished = finishedWith(KEY, { kind: "ready-pr", prs: [{ repo: "atomaut", url: PULL }] }, QUEUED - 1000);
+  const queuedBy = (options: Readonly<{ stateOnly: boolean }>): Queue => feedbackRound({ ...finished, entries: finished.entries.map((entry) => ({ ...entry, watched: true })) }, KEY, "the gate is red", QUEUED, undefined, options);
+  assert.equal(signalsOf(dropped(queuedBy({ stateOnly: true }))).length, 0);
+  assert.equal(signalsOf(dropped(queuedBy({ stateOnly: false }))).length, 1);
+});
+
+test("HEY-305: an older unanswered Respond is not reported when a later checks round is dropped", () => {
+  const stopped = logEvent(roundFor("asked"), KEY, QUEUED + 1, { kind: "finished", outcome: "needs-human" });
+  assert.deepEqual(signalsOf(dropped(logEvent(stopped, KEY, QUEUED + 2, { kind: "round", cause: "checks", reason: "red" }))), []);
 });
 
 test("HEY-305: a decision added to a round already queued for red checks is named, though no `round` event names it", () => {

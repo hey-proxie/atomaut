@@ -27,9 +27,9 @@ export type TicketWait = Readonly<{ key: string; reason: string; since: number }
 /**
  * How the board answers a trigger for a round (A11-343). A watched run that used up its rounds goes to the cap round's deciding agent ({@link capPlannerRound}), which is not a person, on every machine, with or without a configured planner (A11-495). `uncounted`: the feedback answers nothing but a check that the
  * ticket's Decisions call unrelated or that the board already reran and found red again, so the round is not one of the board's own and the cap does not apply to it. `conflictOnly` (A11-374): the feedback answers nothing but these pull requests' conflicts with their base, which
- * is no review, so the round counts toward no cap unless the base has not moved since the last one (`conflictRoundLeft`). `findings` (HEY-83): the reviewer's blocks the feedback asks the worker to answer; a finding that has had its rounds hands the run to a person instead.
+ * is no review, so the round counts toward no cap unless the base has not moved since the last one (`conflictRoundLeft`). `findings` (HEY-83): the reviewer's blocks the feedback asks the worker to answer; a finding that has had its rounds hands the run to a person instead. `stateOnly` (HEY-305): the feedback is nobody's words, only states a merge settles.
  */
-export type RoundOptions = Readonly<{ uncounted?: boolean; conflictOnly?: ConflictOn; findings?: readonly Finding[] }>;
+export type RoundOptions = Readonly<{ uncounted?: boolean; conflictOnly?: ConflictOn; findings?: readonly Finding[]; stateOnly?: boolean }>;
 
 /** The most times the board asks the planner about one run at its round cap and lets it start one more round (A11-343): past it the planner may only mark the run as waiting on a ticket, or escalate. */
 export const MAX_CAP_PLANS = 3;

@@ -40,27 +40,32 @@ export function droppedRoundSignals(runLog: Readonly<Record<string, readonly Run
 /** The signal of the `drop` of ticket `key`, whose log `before` it is, or none when a merge settled it or no pull request merged. */
 function signalsOf(key: string, before: readonly RunEvent[], drop: Dropped): BoardSignal[] {
   const asked = askedOf(before, drop);
-  const [url] = mergedOf(before, drop);
+  const [merged] = mergedOf(before, drop);
+  const url = merged ?? drop.unread?.[0];
   const where = asked === null ? undefined : WHERE[asked.cause];
   if (asked === null || where === undefined || url === undefined) return [];
   const words = asked.reason === null || asked.reason === "" ? "" : `: "${asked.reason}"`;
-  const reason = `${key}: the ${asked.cause} round was dropped because ${pullLabel(url)} merged before it ran, so what was asked is not done${words}. The whole text is in ${where(key)}: ${url}`;
+  const why = merged === undefined ? `its ticket ended while the state of ${pullLabel(url)} could not be read` : `${pullLabel(url)} merged before it ran`;
+  const reason = `${key}: the ${asked.cause} round was dropped because ${why}, so what was asked is not done${words}. The whole text is in ${where(key)}: ${url}`;
   return [{ kind: "round-not-done", key, reason, since: drop.at, act: ACT, target: `${url} ${asked.cause} ${new Date(drop.at).toISOString()}` }];
 }
 
 /**
- * The newest round in the log `before` the drop that no run answered and that a person's or a reviewer's word queued, else what the `drop` itself says. A round that started and crashed is queued again with no `round` event, and its drop names no cause.
+ * What a person's or a reviewer's word asked of the dropped round, or null when nothing did. A `drop` that names a cause is judged by it and by the `round` event that queued it, which marks one that answers only checks, a conflict or a queue
+ * removal. A round that started and crashed is queued again with no such event and its drop names no cause: then the newest round in the log `before` it that no run answered.
  */
 function askedOf(before: readonly RunEvent[], drop: Dropped): Asked | null {
-  if (drop.cause !== null && drop.cause in WHERE) return { cause: drop.cause, reason: drop.reason };
+  if (drop.cause === "decisions") return { cause: drop.cause, reason: drop.reason };
+  if (drop.cause !== null) return before.findLast(isRound)?.stateOnly === true ? null : { cause: drop.cause, reason: drop.reason };
   const answered = before.findLastIndex((event) => event.kind === "finished" && ANSWERING.has(event.outcome));
-  const round = before.slice(answered + 1).findLast((event): event is Round => event.kind === "round" && event.cause in WHERE);
-  return round ?? null;
+  return before.slice(answered + 1).filter(isRound).findLast((round) => round.cause in WHERE && round.stateOnly !== true) ?? null;
 }
+
+const isRound = (event: RunEvent): event is Round => event.kind === "round";
 
 /** The pull requests of the dropped round that merged: those the `drop` names, and those the log `before` it saw merge since the last round was queued. */
 function mergedOf(before: readonly RunEvent[], drop: Dropped): readonly string[] {
-  const queued = before.findLastIndex((event) => event.kind === "round");
+  const queued = before.findLastIndex(isRound);
   const seen = before.slice(queued + 1).flatMap((event) => (event.kind === "merged" ? [event.url] : []));
   return [...(drop.merged ?? []), ...seen];
 }
