@@ -62,7 +62,7 @@ test("a file that passes is served from the cache, and the cache is written unde
   assert.equal(lint(root).status, 0);
   const directory = lintCacheDirectory(root, lintCacheKey(root));
   assert.ok(directory.includes(join("node_modules", ".cache", "eslint")), directory);
-  assert.ok(readdirSync(directory).some((name) => name.startsWith(".cache_")), `no cache file in ${directory}`);
+  assert.deepEqual(readdirSync(directory), ["results"], `no cache file in ${directory}`);
   assert.equal(lint(root).status, 0);
   assert.equal(lintCacheDirectory(root, lintCacheKey(root)), directory);
 });

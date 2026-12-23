@@ -22,6 +22,7 @@ import { describeRun, failedStages, recordRun, runStages, type Stage, type Stage
 import { eslintArguments, eslintEntryOf, isEntryScript, LINT_TARGETS, lintCacheDirectory, lintCacheKey, removeStaleLintCaches } from "./lint-cache.ts";
 import { buildImporterMap, type ImporterMap, loadSources, type SourceText } from "./rstest/import-graph.ts";
 import { type Fallback, type LintScope, type SelectedTest, selectLintScope, selectTests, suiteTestFiles, type TestSelection } from "./rstest/select-tests.ts";
+import { publishCaches, seedCaches } from "./warm-caches.ts";
 import { describeReuse, hashFiles, planReuse, readRecord, type ReusePlan, runWithReuse, SUMMARY_REPORT_ENV } from "./test-reuse.ts";
 
 const SOURCE_FILE = /\.(ts|tsx|mjs|js)$/;
@@ -117,9 +118,11 @@ export async function main(argv: readonly string[], root: string, runOptions: Ru
   const tree = treeToStamp(root);
   const at = Date.now();
   const stamp = { tree, base: options.base };
+  seedCaches(root);
   const run = await executeOrUnstamp(root, plan, stamp);
   const failed = failedStages(run);
   settleStamp(root, failed, stamp);
+  publishCaches(root, { typecheck: !failed.includes("typecheck"), wholeTreeLint: plan.lint.kind === "fallback" && !failed.includes("lint") });
   console.log(`\n${describeRun(run)}`);
   if (runOptions.record !== undefined) recordRun(runOptions.record.dir, { at, label: runOptions.record.label, run, testFiles: testFilesRun(plan), mode: plan.tests.kind });
   return failed.length === 0 ? 0 : 1;
