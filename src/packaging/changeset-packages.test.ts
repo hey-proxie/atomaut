@@ -70,6 +70,29 @@ test("what changeset version does not read is not checked, and what it does read
   assert.deepEqual(changesetPackageProblems(root).map((problem) => problem.split(" ")[0]), [".changeset/pre/held.md"]);
 });
 
+test("an instruction file spelled in another case is a changeset to changeset version, and README is not", () => {
+  const wrong = "---\nagent-org: patch\n---\n";
+  const root = checkout({ ".changeset/claude.md": wrong, ".changeset/readme.md": wrong });
+  assert.deepEqual(changesetPackageProblems(root).map((problem) => problem.split(" ")[0]), [".changeset/claude.md"]);
+});
+
+test("frontmatter after other text is read, as changeset version reads it", () => {
+  assert.deepEqual(problemsOf("<!-- note -->\n---\natomaut: patch\n---\n"), []);
+  assert.match(problemsOf("text\n---\nagent-org: patch\n---\n")[0], /names "agent-org"/);
+});
+
+test("the metadata key is no package, and one that is not a map is refused", () => {
+  assert.deepEqual(problemsOf("---\n_:\n  note: x\natomaut: patch\n---\n"), []);
+  assert.match(problemsOf("---\n_: 5\natomaut: patch\n---\n")[0], /has a "_" key that is not a map/);
+  assert.match(problemsOf("---\n_:\n---\n")[0], /has a "_" key that is not a map/);
+});
+
+test("a workspace that lists no package fails, and one that spells the root './' passes", () => {
+  const good = { ".changeset/one.md": "---\natomaut: patch\n---\n" };
+  assert.match(changesetPackageProblems(checkout({ ...good, "pnpm-workspace.yaml": "packages: []\n" }))[0], /lists no package/);
+  assert.deepEqual(changesetPackageProblems(checkout({ ...good, "pnpm-workspace.yaml": "packages: ['./']\n" })), []);
+});
+
 test("a checkout with no .changeset/ has no problems", () => {
   assert.deepEqual(changesetPackageProblems(checkout({})), []);
 });

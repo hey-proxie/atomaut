@@ -10,9 +10,11 @@ import { parse } from "yaml";
 import { isRecord } from "./is-record.ts";
 
 const CHANGESET_DIRECTORY = ".changeset";
-/** The markdown files `changeset version` does not read as changesets. */
-const NOT_A_CHANGESET = /^(?:\..*|readme\.md|AGENTS\.md|CLAUDE\.md|GEMINI\.md)$/i;
-const FRONTMATTER = /^\s*---([^]*?)\r?\n\s*---[ \t\r]*(?:\n|$)/;
+/** The markdown files `changeset version` does not read as changesets: these in any case, and {@link INSTRUCTION_FILES} only as spelled. */
+const DOT_FILE_OR_README = /^(?:\..*|readme\.md)$/i;
+const INSTRUCTION_FILES: ReadonlySet<string> = new Set(["AGENTS.md", "CLAUDE.md", "GEMINI.md"]);
+/** `@changesets/parse`'s own pattern: it is not tied to the start of the file. */
+const FRONTMATTER = /\s*---([^]*?)\r?\n\s*---\s*(?:\n|$)/;
 const BUMP_LEVELS: readonly unknown[] = ["major", "minor", "patch", "none"];
 /** The frontmatter key `@changesets/parse` takes as metadata and not as a package. */
 const METADATA_KEY = "_";
@@ -25,8 +27,8 @@ const METADATA_KEY = "_";
 export function changesetPackageProblems(root: string): string[] {
   const files = changesetFiles(join(root, CHANGESET_DIRECTORY));
   if (files.length === 0) return [];
-  const extra = listedBeyondRoot(root);
-  if (extra.length > 0) return [`pnpm-workspace.yaml lists ${extra.join(", ")} beside the root: the changeset check knows only the root package and must learn the new ones`];
+  const workspace = workspaceProblem(root);
+  if (workspace !== null) return [workspace];
   const name = rootPackageName(root);
   return files.flatMap((file) => fileProblems(root, `${CHANGESET_DIRECTORY}/${file}`, name));
 }
@@ -37,16 +39,30 @@ function changesetFiles(directory: string): string[] {
     const path = join(directory, folder);
     return existsSync(path) ? readdirSync(path).map((file) => join(folder, file)) : [];
   });
-  return listed.filter((file) => file.endsWith(".md") && !NOT_A_CHANGESET.test(basename(file))).sort();
+  return listed.filter((file) => isChangeset(basename(file))).sort();
 }
 
-/** The entries of `pnpm-workspace.yaml`'s `packages` of the checkout at `root`, other than the root itself. */
-function listedBeyondRoot(root: string): string[] {
+/** Whether `changeset version` reads the file `name` as a changeset. */
+function isChangeset(name: string): boolean {
+  return name.endsWith(".md") && !DOT_FILE_OR_README.test(name) && !INSTRUCTION_FILES.has(name);
+}
+
+/** Why the `pnpm-workspace.yaml` of the checkout at `root` does not make the root its one package, or null when it does. */
+function workspaceProblem(root: string): string | null {
+  const listed = listedPackages(root);
+  if (listed === null) return null;
+  if (listed.length === 0) return "pnpm-workspace.yaml lists no package, so `changeset version` finds none: list '.'";
+  const extra = listed.filter((entry) => entry !== "." && entry !== "./");
+  if (extra.length === 0) return null;
+  return `pnpm-workspace.yaml lists ${extra.join(", ")} beside the root: the changeset check knows only the root package and must learn the new ones`;
+}
+
+/** The `packages` of the `pnpm-workspace.yaml` in `root`, or null when there is no file or no list. */
+function listedPackages(root: string): string[] | null {
   const path = join(root, "pnpm-workspace.yaml");
-  if (!existsSync(path)) return [];
+  if (!existsSync(path)) return null;
   const settings: unknown = parse(readFileSync(path, "utf8"));
-  const packages = isRecord(settings) && Array.isArray(settings.packages) ? settings.packages : [];
-  return packages.map(String).filter((entry) => entry !== ".");
+  return isRecord(settings) && Array.isArray(settings.packages) ? settings.packages.map(String) : null;
 }
 
 /** The `name` of the `package.json` in `root`. */
@@ -85,6 +101,9 @@ function releasesInYaml(frontmatter: string): Record<string, unknown> | string {
 /** The releases of the `parsed` frontmatter, without the metadata key; an empty frontmatter names none. */
 function releasesInMap(parsed: unknown): Record<string, unknown> | string {
   if (parsed === null) return {};
-  if (!isRecord(parsed) || Array.isArray(parsed)) return "has frontmatter that is not a list of `package: level` lines";
-  return Object.fromEntries(Object.entries(parsed).filter(([key]) => key !== METADATA_KEY));
+  if (!isRecord(parsed)) return "has frontmatter that is not a list of `package: level` lines";
+  const { [METADATA_KEY]: metadata, ...releases } = parsed;
+  const isMap = typeof metadata === "object" && metadata !== null;
+  if (metadata !== undefined && !isMap) return `has a "${METADATA_KEY}" key that is not a map: it holds metadata, not a package`;
+  return releases;
 }
