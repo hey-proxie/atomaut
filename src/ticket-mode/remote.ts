@@ -5,6 +5,11 @@ import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SshConnection } from "./connections.ts";
+import { terminalPort } from "./terminal-address.ts";
+import { parseRemoteInfo, Unreachable, type RemoteInfo } from "./remote-info-parsing.ts";
+
+export { localTerminal, terminalPort } from "./terminal-address.ts";
+export { parseRemoteInfo, Unreachable, type RemoteInfo } from "./remote-info-parsing.ts";
 
 /** How a process ended: its exit code, null when a signal ended it, and the end of what it wrote to stderr. */
 export type Exit = Readonly<{ code: number | null; stderr: string }>;
@@ -23,17 +28,8 @@ export type Runner = Readonly<{
   listening(path: string): Promise<boolean>;
 }>;
 
-/**
- * What `ticket:remote-info` prints: the remote instance's port, its key, and its terminal address template or null.
- * The remote key stays in this process's memory: it is never on a command line, in a log line, or in an answer to the page.
- */
-export type RemoteInfo = Readonly<{ port: number; key: string; terminal: string | null }>;
-
 /** An open tunnel to a remote instance: what it answers as, the socket here that reaches it, and the port here that reaches its terminal. */
 export type Link = RemoteInfo & Readonly<{ socket: string; terminalLocal: number | null }>;
-
-/** A remote that cannot be reached now, and why, in words a person can act on. */
-export class Unreachable extends Error {}
 
 /**
  * The options every ssh call of this module gets. Both run with BatchMode and no TTY, so a password prompt fails rather than hangs.
@@ -58,33 +54,6 @@ const REACH_WAIT_MS = 3_000;
 const MOST_RESTARTS = 2;
 const REASON_CHARS = 300;
 const SOCKET_PATH_BYTES = 100;
-const KEY_SHAPE = /^[0-9a-f]{48}$/;
-const LOOPBACK_ORIGIN = /^(https?):\/\/(?:127\.0\.0\.1|localhost)(?::(\d{1,5}))?(?=[/?#]|$)/;
-const WEB_ADDRESS = /^https?:\/\//i;
-
-/**
- * The terminal address the page is given for a remote: one on the remote's loopback moved to `local`, the port here that the tunnel forwards
- * to it. One on the remote's loopback with no tunnel, or one that is not an http address, is null, so the page shows no link.
- * @param template the terminal address the remote gives
- * @param local the port here that the tunnel forwards the terminal to, or null when there is no tunnel
- */
-export function localTerminal(template: string | null, local: number | null): string | null {
-  if (template === null || !WEB_ADDRESS.test(template)) return null;
-  if (!LOOPBACK_ORIGIN.test(template)) return template;
-  if (local === null || terminalPort(template) === null) return null;
-  return template.replace(LOOPBACK_ORIGIN, (_, scheme: string) => `${scheme}://127.0.0.1:${local}`);
-}
-
-/**
- * The remote port a terminal address serves on when it is on the remote's own loopback, and so needs a tunnel. Null otherwise.
- * @param template the terminal address, or null
- */
-export function terminalPort(template: string | null): number | null {
-  const match = template === null ? null : LOOPBACK_ORIGIN.exec(template);
-  if (match === null) return null;
-  const port = match[2] !== undefined ? Number(match[2]) : match[1] === "https" ? 443 : 80;
-  return port >= 1 && port <= 65535 ? port : null;
-}
 
 type Options = Readonly<{
   runner?: Runner;
@@ -103,6 +72,8 @@ type State =
   | { kind: "connecting"; pending: Promise<Link> }
   | { kind: "up"; link: Link; tunnel: Tunnel }
   | { kind: "down"; reason: string; due: number; cancel: () => void };
+
+type DownState = Extract<State, { kind: "down" }>;
 
 type OpenOptions = Readonly<{ runner: Runner; upMs: number; live: Set<Tunnel>; closing: () => boolean; kept: RemoteInfo | undefined }>;
 
@@ -191,90 +162,108 @@ function closeAll(byName: Map<string, Remote>, live: Set<Tunnel>, flag: CloseFla
  * @param connection the ssh connection the tunnel is to
  * @param shared what every remote's tunnel shares
  */
-function createRemote(connection: SshConnection, shared: Shared) {
-  const { runner, log, schedule, now, upMs, live, closing } = shared;
-  const { name } = connection;
-  let state: State = { kind: "idle" };
-  let failures = 0;
-  let kept: RemoteInfo | undefined;
-  let unanswered = 0;
+function createRemote(connection: SshConnection, shared: Shared): RemoteTunnel {
+  return new RemoteTunnel(connection, shared);
+}
 
-  function down(reason: string): void {
-    failures += 1;
-    const delay = Math.min(LAST_RETRY_MS, FIRST_RETRY_MS * 2 ** (failures - 1));
-    if (failures === 1) log(`ticket:ui: cannot reach ${name} over SSH: ${reason}. Trying again, up to every ${LAST_RETRY_MS / 1000} seconds`);
-    const retry = () => { if (!closing() && state.kind === "down") void connect().catch(() => {}); };
-    state = { kind: "down", reason, due: now() + delay, cancel: schedule(retry, delay) };
+/** One remote's tunnel, with the state the methods below move between: see `createRemote` for what each step is for. */
+class RemoteTunnel {
+  private state: State = { kind: "idle" };
+  private failures = 0;
+  private kept: RemoteInfo | undefined = undefined;
+  private unanswered = 0;
+  private readonly connection: SshConnection;
+  private readonly shared: Shared;
+
+  constructor(connection: SshConnection, shared: Shared) {
+    this.connection = connection;
+    this.shared = shared;
   }
 
-  function opened(link: Link, tunnel: Tunnel): Link {
-    if (closing()) throw stopAsClosing(tunnel);
-    failures = 0;
-    kept = { port: link.port, key: link.key, terminal: link.terminal };
-    state = { kind: "up", link, tunnel };
-    log(`ticket:ui: ${name} is reached over SSH`);
-    void tunnel.exited.then((exit) => {
-      if (closing() || state.kind !== "up" || state.link !== link) return;
-      down(`the tunnel dropped: ${redact(exit.stderr) || `ssh exited ${exit.code}`}`);
-    });
+  restart(socket: string): Promise<Link> {
+    const was = this.state;
+    if (was.kind === "connecting") return was.pending;
+    if (was.kind === "up" && was.link.socket !== socket) return Promise.resolve(was.link);
+    if (this.unanswered >= MOST_RESTARTS) return this.reach();
+    this.countRestart();
+    this.shared.log(`ticket:ui: a request to ${this.connection.name} over SSH failed on its tunnel: opening it again`);
+    const reopened = this.connectTunnel();
+    halt(was);
+    return reopened;
+  }
+
+  reach(): Promise<Link> {
+    const { state } = this;
+    if (state.kind === "up") return Promise.resolve(state.link);
+    if (state.kind === "connecting") return state.pending;
+    if (state.kind === "down") return this.reachDown(state);
+    return this.connectTunnel();
+  }
+
+  answered(socket: string): void {
+    if (this.state.kind === "up" && this.state.link.socket === socket) this.unanswered = 0;
+  }
+
+  forget(): void {
+    this.kept = undefined;
+    this.halt();
+    if (this.state.kind !== "connecting") this.state = { kind: "idle" };
+  }
+
+  halt(): void {
+    halt(this.state);
+  }
+
+  private down(reason: string): void {
+    this.failures += 1;
+    const delay = Math.min(LAST_RETRY_MS, FIRST_RETRY_MS * 2 ** (this.failures - 1));
+    if (this.failures === 1) this.shared.log(`ticket:ui: cannot reach ${this.connection.name} over SSH: ${reason}. Trying again, up to every ${LAST_RETRY_MS / 1000} seconds`);
+    const retry = () => { if (!this.shared.closing() && this.state.kind === "down") void this.connectTunnel().catch(() => {}); };
+    this.state = { kind: "down", reason, due: this.shared.now() + delay, cancel: this.shared.schedule(retry, delay) };
+  }
+
+  private opened(link: Link, tunnel: Tunnel): Link {
+    if (this.shared.closing()) throw stopAsClosing(tunnel);
+    this.failures = 0;
+    this.kept = { port: link.port, key: link.key, terminal: link.terminal };
+    this.state = { kind: "up", link, tunnel };
+    this.shared.log(`ticket:ui: ${this.connection.name} is reached over SSH`);
+    this.watchDrop(link, tunnel);
     return link;
   }
 
-  function reach(): Promise<Link> {
-    if (state.kind === "up") return Promise.resolve(state.link);
-    if (state.kind === "connecting") return state.pending;
-    if (state.kind === "down") {
-      if (state.due - now() > REACH_WAIT_MS) return Promise.reject(new Unreachable(state.reason));
-      const { reason } = state;
-      state.cancel();
-      return within(schedule, connect(), reason);
-    }
-    return connect();
+  private watchDrop(link: Link, tunnel: Tunnel): void {
+    void tunnel.exited.then((exit) => {
+      if (this.shared.closing() || this.state.kind !== "up" || this.state.link !== link) return;
+      this.down(`the tunnel dropped: ${redact(exit.stderr) || `ssh exited ${exit.code}`}`);
+    });
   }
 
-  function connect(): Promise<Link> {
-    const pending = open(connection, { runner, upMs, live, closing, kept }).then(({ link, tunnel }) => opened(link, tunnel), (err: unknown) => {
-      const reason = err instanceof Unreachable ? err.message : redact(String((err as Error)?.message ?? err));
-      kept = undefined;
-      if (!closing()) down(reason);
-      throw new Unreachable(reason);
-    });
-    state = { kind: "connecting", pending };
+  private reachDown(waiting: DownState): Promise<Link> {
+    if (waiting.due - this.shared.now() > REACH_WAIT_MS) return Promise.reject(new Unreachable(waiting.reason));
+    waiting.cancel();
+    return within(this.shared.schedule, this.connectTunnel(), waiting.reason);
+  }
+
+  private connectTunnel(): Promise<Link> {
+    const { runner, upMs, live, closing } = this.shared;
+    const pending = open(this.connection, { runner, upMs, live, closing, kept: this.kept })
+      .then(({ link, tunnel }) => this.opened(link, tunnel), (err: unknown) => this.failedOpening(err));
+    this.state = { kind: "connecting", pending };
     return pending;
   }
 
-  return {
-    reach,
-    restart(socket: string): Promise<Link> {
-      const was = state;
-      if (was.kind === "connecting") return was.pending;
-      if (was.kind === "up" && was.link.socket !== socket) return Promise.resolve(was.link);
-      if (unanswered >= MOST_RESTARTS) return reach();
-      unanswered += 1;
-      if (unanswered > 1) kept = undefined;
-      log(`ticket:ui: a request to ${name} over SSH failed on its tunnel: opening it again`);
-      const reopened = connect();
-      halt(was);
-      return reopened;
-    },
-    answered: (socket: string): void => { if (state.kind === "up" && state.link.socket === socket) unanswered = 0; },
-    forget(): void {
-      kept = undefined;
-      halt(state);
-      if (state.kind !== "connecting") state = { kind: "idle" };
-    },
-    halt: (): void => halt(state),
-  };
-}
+  private failedOpening(err: unknown): never {
+    const reason = err instanceof Unreachable ? err.message : redact(String((err as Error)?.message ?? err));
+    this.kept = undefined;
+    if (!this.shared.closing()) this.down(reason);
+    throw new Unreachable(reason);
+  }
 
-/**
- * `text` with anything shaped like a key or a token cut out, kept to one short line.
- * A reason that came from the remote is cut of anything shaped like a key before it is shown. It cuts 32 or more hex digits (a board key), or a run of 32 or more with a digit in it (a token), and never a word such as ssh's `channel_setup_fwd_listener_tcpip`.
- * @param text the text to cut
- */
-export function redact(text: string): string {
-  const line = text.split("\n").map((part) => part.trim()).filter((part) => part !== "").at(-1) ?? "";
-  return line.replace(/[0-9a-fA-F]{32,}|(?=[A-Za-z_-]*[0-9])[0-9A-Za-z_-]{32,}/g, "[redacted]").slice(0, REASON_CHARS);
+  private countRestart(): void {
+    this.unanswered += 1;
+    if (this.unanswered > 1) this.kept = undefined;
+  }
 }
 
 /**
@@ -335,6 +324,16 @@ async function listeningNow(awaiting: Awaiting, deadline: number): Promise<boole
 }
 
 /**
+ * `text` with anything shaped like a key or a token cut out, kept to one short line.
+ * A reason that came from the remote is cut of anything shaped like a key before it is shown. It cuts 32 or more hex digits (a board key), or a run of 32 or more with a digit in it (a token), and never a word such as ssh's `channel_setup_fwd_listener_tcpip`.
+ * @param text the text to cut
+ */
+export function redact(text: string): string {
+  const line = text.split("\n").map((part) => part.trim()).filter((part) => part !== "").at(-1) ?? "";
+  return line.replace(/[0-9a-fA-F]{32,}|(?=[A-Za-z_-]*[0-9])[0-9A-Za-z_-]{32,}/g, "[redacted]").slice(0, REASON_CHARS);
+}
+
+/**
  * Read `connection`'s port, key and terminal over ssh. THROWS `Unreachable` with why it cannot.
  * @param connection the ssh connection to read
  * @param runner the runner that runs ssh
@@ -351,27 +350,6 @@ async function readInfo(connection: SshConnection, runner: Runner): Promise<Remo
  */
 export function infoArgv(connection: SshConnection): string[] {
   return ["ssh", ...INFO_OPTIONS, "--", connection.ssh, `${connection.agentOrg} ticket:remote-info`];
-}
-
-/**
- * What `ticket:remote-info` printed, read from its last line, so a login message a shell prints first is passed over. A terminal that is not
- * an http address is dropped. THROWS a reason that never quotes the output, which holds the key.
- * @param stdout what the remote's `ticket:remote-info` printed
- */
-export function parseRemoteInfo(stdout: string): RemoteInfo {
-  const value = jsonOfLastLine(stdout);
-  const { port, key, terminal } = (value ?? {}) as Record<string, unknown>;
-  if (!Number.isInteger(port) || (port as number) < 1 || (port as number) > 65535) throw new Unreachable("atomaut ticket:remote-info there gave no port");
-  if (typeof key !== "string" || !KEY_SHAPE.test(key)) throw new Unreachable("atomaut ticket:remote-info there gave no board key");
-  return { port: port as number, key, terminal: typeof terminal === "string" && WEB_ADDRESS.test(terminal) ? terminal : null };
-}
-
-function jsonOfLastLine(stdout: string): unknown {
-  try {
-    return JSON.parse(stdout.trim().split("\n").at(-1) ?? "");
-  } catch {
-    throw new Unreachable("atomaut ticket:remote-info there printed something that is not JSON: is that machine's atomaut older than this one?");
-  }
 }
 
 /**

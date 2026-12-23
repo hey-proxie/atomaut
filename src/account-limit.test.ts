@@ -20,7 +20,9 @@ import { moduleSource } from "./lib/source-text-reads.ts";
 
 /** A test that is not ABOUT the clear's five-second settle does not wait it. */
 const noSettle = () => {};
-const deliver: typeof settlingDeliver = (orders, agents, roster, deps) => settlingDeliver(orders, agents, roster, { ...deps, sleep: noSettle });
+type DeliverParams = Parameters<typeof settlingDeliver>;
+const deliver = (request: { orders: DeliverParams[0]; agents: DeliverParams[1]; roster: DeliverParams[2]; deps: DeliverParams[3] }) =>
+  settlingDeliver(request.orders, request.agents, request.roster, { ...request.deps, sleep: noSettle });
 
 /** The account the seats share in these tests; the production key is the home directory, which a test does not depend on. */
 const ACCOUNT = "account-a";
@@ -61,13 +63,15 @@ test("entering: a limit seen with no pause holding is said once, and the record 
   assert.match(events[0].line, /^Claude allowance spent on "ceo" until 2026-10-13T11:00:00\.000Z: Claude work is paused account-wide/);
 });
 
+function assertHeldAt(prev: AccountLimit | undefined, at: number): AccountLimit | undefined {
+  const step = nextLimit(prev, LIMIT, at, ACCOUNT);
+  assert.deepEqual(step.events, [], `no line at ${new Date(at).toISOString()}`);
+  return step.next;
+}
+
 test("holding: the next ticks with the same limit say nothing, and the pause is still there", () => {
   let prev: AccountLimit | undefined = LIMIT;
-  for (const at of [NOW + 60_000, NOW + 120_000, RESET - 1]) {
-    const step = nextLimit(prev, LIMIT, at, ACCOUNT);
-    assert.deepEqual(step.events, [], `no line at ${new Date(at).toISOString()}`);
-    prev = step.next;
-  }
+  for (const at of [NOW + 60_000, NOW + 120_000, RESET - 1]) prev = assertHeldAt(prev, at);
   assert.deepEqual(prev, LIMIT);
 });
 
@@ -99,15 +103,19 @@ test("a newer reset while holding extends the pause silently", () => {
   assert.deepEqual(events, []);
 });
 
-function stateDir(): string {
-  return mkdtempSync(join(tmpdir(), "account-limit-"));
+function withStateDir(body: (dir: string) => void): void {
+  const dir = mkdtempSync(join(tmpdir(), "account-limit-"));
+  try {
+    body(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 const flagOn = (): CanaryState => withMachineryFlag(emptyCanaryState(), { name: ACCOUNT_LIMIT_FLAG, on: true });
 const flagOff = (): CanaryState => withMachineryFlag(emptyCanaryState(), { name: ACCOUNT_LIMIT_FLAG, on: false });
 
 test("the record is written whole and read back by account; no file is no record, and a file that is not a record is unreadable", () => {
-  const dir = stateDir();
-  try {
+  withStateDir((dir) => {
     const path = join(dir, ACCOUNT_LIMIT_FILE);
     assert.deepEqual(readAccountLimits(path), {}, "absent: no record");
     writeAccountLimits(path, { [ACCOUNT]: LIMIT });
@@ -119,38 +127,29 @@ test("the record is written whole and read back by account; no file is no record
     assert.equal(readAccountLimits(path), null, "an array is not a record");
     writeFileSync(path, JSON.stringify({ [ACCOUNT]: { limitedUntil: "soon" } }));
     assert.equal(readAccountLimits(path), null, "an entry without a numeric reset is not a record");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  });
 });
 
 test("the flag is default off: a limited record holds nothing until `gate.accountLimitPause` is on", () => {
-  const dir = stateDir();
-  try {
+  withStateDir((dir) => {
     writeAccountLimits(join(dir, ACCOUNT_LIMIT_FILE), { [ACCOUNT]: LIMIT });
     assert.equal(pausedNow(NOW, dir, flagOff(), ACCOUNT), null, "flag off");
     assert.equal(pausedNow(NOW, dir, { flags: {}, samples: [], memo: {} }, ACCOUNT), null, "flag absent");
     assert.deepEqual(pausedNow(NOW, dir, flagOn(), ACCOUNT), LIMIT, "flag on");
     assert.equal(pausedNow(RESET, dir, flagOn(), ACCOUNT), null, "and it ends by itself at the reset");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  });
 });
 
 test("the record is kept per account: another account's pause holds nothing for this one", () => {
-  const dir = stateDir();
-  try {
+  withStateDir((dir) => {
     writeAccountLimits(join(dir, ACCOUNT_LIMIT_FILE), { "account-b": LIMIT });
     assert.equal(pausedNow(NOW, dir, flagOn(), ACCOUNT), null);
     assert.deepEqual(pausedNow(NOW, dir, flagOn(), "account-b"), LIMIT);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  });
 });
 
 test("an unreadable record holds Claude work with no end, until the file is repaired or the flag is off", () => {
-  const dir = stateDir();
-  try {
+  withStateDir((dir) => {
     const path = join(dir, ACCOUNT_LIMIT_FILE);
     writeFileSync(path, "{ not json");
     const held = pausedNow(RESET + 86_400_000, dir, flagOn(), ACCOUNT);
@@ -163,28 +162,22 @@ test("an unreadable record holds Claude work with no end, until the file is repa
     assert.equal(pausedNow(NOW, dir, flagOn(), ACCOUNT), null, "repaired: no limit recorded, so no pause");
     writeFileSync(path, "{ not json");
     assert.equal(pausedNow(NOW, dir, flagOff(), ACCOUNT), null, "flag off releases it");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  });
 });
 
 test("an unknown flag (its canary state cannot be read) is not off: a recorded pause still holds, and a flag read OFF releases it", () => {
-  const dir = stateDir();
-  try {
+  withStateDir((dir) => {
     writeAccountLimits(join(dir, ACCOUNT_LIMIT_FILE), { [ACCOUNT]: LIMIT });
     writeFileSync(join(dir, CANARY_STATE_FILE), "{ not json");
     assert.equal(accountLimitFlag(dir), "unknown");
     assert.deepEqual(pausedNow(NOW, dir, undefined, ACCOUNT), LIMIT, "unknown: the recorded pause holds");
     assert.equal(accountLimitFlag(dir, flagOff()), "off");
     assert.equal(pausedNow(NOW, dir, flagOff(), ACCOUNT), null, "read OFF: released");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  });
 });
 
 test("the tick says a limit once, writes its record under the account, and an unreadable record holds without being rewritten", () => {
-  const dir = stateDir();
-  try {
+  withStateDir((dir) => {
     const said: string[] = [];
     const say = (line: string) => said.push(line);
     assert.equal(tickAccountLimit(null, NOW, say, dir, ACCOUNT), null, "nothing seen, nothing held");
@@ -197,14 +190,12 @@ test("the tick says a limit once, writes its record under the account, and an un
     assert.equal(tickAccountLimit(null, NOW, say, dir, ACCOUNT)?.seenOn, UNREADABLE_RECORD);
     assert.equal(readFileSync(join(dir, ACCOUNT_LIMIT_FILE), "utf8"), "{ not json", "the unreadable file is left as it is");
     assert.equal(said.length, 1, "no line for the unreadable record");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  });
 });
 
 test("CONTROL: with no pause, the same tick starts the engineer and the Codex reviewer", () => {
   const herdr = recordingHerdr();
-  const got = deliver([engineerOrder, decisionOrder, reviewOrder], agents({ ceo: "working" }), [], { run: herdr.run, checkout, hostLoad: () => ({ load: 4, cores: 16 }) } as never);
+  const got = deliver({ orders: [engineerOrder, decisionOrder, reviewOrder], agents: agents({ ceo: "working" }), roster: [], deps: { run: herdr.run, checkout, hostLoad: () => ({ load: 4, cores: 16 }) } as never });
   assert.ok(got.sent.some((line) => line.startsWith("worker-2131 <- engineers/")), got.sent.join("\n"));
   assert.ok(herdr.started().length >= 2, "the engineer and the reviewer were started");
 });
@@ -212,10 +203,10 @@ test("CONTROL: with no pause, the same tick starts the engineer and the Codex re
 test("with one limited session recorded: a ready row, a decision order and a green unreviewed PR claim nothing, start no Claude process and prompt no Claude seat, and DO start the Codex reviewer", () => {
   const herdr = recordingHerdr();
   const servedByRun: string[] = [];
-  const got = deliver([engineerOrder, decisionOrder, reviewOrder], agents({ ceo: "working" }), [], {
+  const got = deliver({ orders: [engineerOrder, decisionOrder, reviewOrder], agents: agents({ ceo: "working" }), roster: [], deps: {
     run: herdr.run, checkout, hostLoad: () => ({ load: 4, cores: 16 }), accountPause: LIMIT,
     serve: (order: { causeKey: string; }) => { servedByRun.push(order.causeKey); return { runId: "run-1", tier: "sonnet" } as never; },
-  } as never);
+  } as never });
   assert.deepEqual(servedByRun, [], "no `claude -p` decision run is asked for while limited");
   assert.deepEqual(got.sent.map((line) => line.split(" ")[0]), ["reviewer-18"], "only the reviewer is sent: " + got.sent.join(" | "));
   assert.equal(got.refused.length, 2, "the engineer and the decision order are refused");
@@ -226,22 +217,19 @@ test("with one limited session recorded: a ready row, a decision order and a gre
 });
 
 test("after `limitedUntil` the same tick claims and starts again, from the record that is still on disk", () => {
-  const dir = stateDir();
-  try {
+  withStateDir((dir) => {
     writeAccountLimits(join(dir, ACCOUNT_LIMIT_FILE), { [ACCOUNT]: LIMIT });
     const herdr = recordingHerdr();
-    const before = deliver([engineerOrder], agents({ ceo: "working" }), [], {
+    const before = deliver({ orders: [engineerOrder], agents: agents({ ceo: "working" }), roster: [], deps: {
       run: herdr.run, checkout, hostLoad: () => ({ load: 4, cores: 16 }), accountPause: pausedNow(RESET - 1, dir, flagOn(), ACCOUNT),
-    } as never);
+    } as never });
     assert.equal(before.sent.length, 0, "one millisecond before the reset the engineer is still refused");
-    const after = deliver([engineerOrder], agents({ ceo: "working" }), [], {
+    const after = deliver({ orders: [engineerOrder], agents: agents({ ceo: "working" }), roster: [], deps: {
       run: herdr.run, checkout, hostLoad: () => ({ load: 4, cores: 16 }), accountPause: pausedNow(RESET, dir, flagOn(), ACCOUNT),
-    } as never);
+    } as never });
     assert.equal(after.sent.length, 1, "at the reset the pause is gone, so the engineer is started: " + after.refused.join(" | "));
     assert.equal(herdr.started().length, 1);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  });
 });
 
 test("a claimed row is not released by claim-stall while the account is limited, and is released when it is not", () => {
@@ -412,6 +400,16 @@ const tickDir = () => madeDir("limit-menu-state-");
 function withFakeHerdr<T>(pane: string, home: string, body: () => T): { result: T; calls: string[] } {
   const bin = madeDir("limit-menu-bin-");
   const log = join(bin, "calls.log");
+  const saved = installFakeHerdr({ bin, log, pane, home });
+  try {
+    const result = body();
+    return { result, calls: existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [] };
+  } finally {
+    restoreEnv(saved);
+  }
+}
+
+function installFakeHerdr({ bin, log, pane, home }: { bin: string; log: string; pane: string; home: string }) {
   const paneFile = join(bin, "pane.txt");
   const got = JSON.stringify({ result: { agent: { agent: "claude", agent_session: { value: SESSION } } } });
   writeFileSync(paneFile, pane);
@@ -427,15 +425,14 @@ function withFakeHerdr<T>(pane: string, home: string, body: () => T): { result: 
   const saved = { PATH: process.env.PATH, HOME: process.env.HOME };
   process.env.PATH = `${bin}:${saved.PATH ?? ""}`;
   process.env.HOME = home;
-  try {
-    const result = body();
-    return { result, calls: existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [] };
-  } finally {
-    Object.entries(saved).forEach(([key, value]) => {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    });
-  }
+  return saved;
+}
+
+function restoreEnv(saved: Readonly<Record<string, string | undefined>>): void {
+  Object.entries(saved).forEach(([key, value]) => {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  });
 }
 
 test("CONTROL, through the tick's own step: a menu seat whose reset has passed gets exactly one `esc`, no pause holds, and the freeing is said once", () => {
