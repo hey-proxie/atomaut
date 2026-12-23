@@ -35,28 +35,46 @@ export function snapshotsHolding(pull: PullNode, options: FixtureOptions = {}, r
 export function snapshotsOf(pulls: Readonly<Record<string, readonly PullNode[]>>, options: FixtureOptions = {}): PullSnapshots & Readonly<{ reads: SnapshotReads }> {
   const flow = options.flow ?? PUBLIC_REPOSITORY;
   const reads: SnapshotReads = { pulls: [], invalidated: [], heads: [], files: [] };
-  const snapshot = (repository: string): RepoSnapshot | null => {
-    const held = pulls[repository];
-    return held === undefined ? null : { repository, at: 0, complete: options.complete ?? true, flow, pulls: new Map(held.map((node) => [node.number as number, node])) };
-  };
+  const snapshot = (repository: string): RepoSnapshot | null => snapshotIn({ held: pulls[repository], repository, complete: options.complete ?? true, flow });
+  return { reads, ...readersOf({ reads, snapshot, flow, options }) };
+}
+
+type ReaderParts = Readonly<{ reads: SnapshotReads; snapshot: (repository: string) => RepoSnapshot | null; flow: RepoFlow; options: FixtureOptions }>;
+
+function readersOf({ reads, snapshot, flow, options }: ReaderParts): PullSnapshots {
   return {
-    reads,
     snapshot: async (repository) => snapshot(repository),
-    async pull(repository, number) {
-      reads.pulls.push([repository, number]);
-      const node = snapshot(repository)?.pulls.get(number);
-      return node === undefined ? null : { node, flow };
-    },
+    pull: pullReader(reads, snapshot, flow),
     invalidate: (repository) => { reads.invalidated.push(repository); },
-    async headHoldsMergeBot(_repository, number, head) {
-      reads.heads.push(`${number}@${head}`);
-      return options.headBots?.[`${number}@${head}`] === true;
-    },
-    async moreFiles(_repository, _number, cursor) {
-      reads.files.push(cursor);
-      const page = typeof options.files === "function" ? options.files(cursor) : options.files?.[cursor];
-      if (page === undefined) throw new Error(`no page after ${cursor}`);
-      return page;
-    },
+    headHoldsMergeBot: headBotReader(reads, options),
+    moreFiles: filesReader(reads, options),
+  };
+}
+
+function snapshotIn({ held, repository, complete, flow }: { held: readonly PullNode[] | undefined; repository: string; complete: boolean; flow: RepoFlow }): RepoSnapshot | null {
+  return held === undefined ? null : { repository, at: 0, complete, flow, pulls: new Map(held.map((node) => [node.number as number, node])) };
+}
+
+function pullReader(reads: SnapshotReads, snapshot: (repository: string) => RepoSnapshot | null, flow: RepoFlow): PullSnapshots["pull"] {
+  return async (repository, number) => {
+    reads.pulls.push([repository, number]);
+    const node = snapshot(repository)?.pulls.get(number);
+    return node === undefined ? null : { node, flow };
+  };
+}
+
+function headBotReader(reads: SnapshotReads, options: FixtureOptions): PullSnapshots["headHoldsMergeBot"] {
+  return async (_repository, number, head) => {
+    reads.heads.push(`${number}@${head}`);
+    return options.headBots?.[`${number}@${head}`] === true;
+  };
+}
+
+function filesReader(reads: SnapshotReads, options: FixtureOptions): PullSnapshots["moreFiles"] {
+  return async (_repository, _number, cursor) => {
+    reads.files.push(cursor);
+    const page = typeof options.files === "function" ? options.files(cursor) : options.files?.[cursor];
+    if (page === undefined) throw new Error(`no page after ${cursor}`);
+    return page;
   };
 }

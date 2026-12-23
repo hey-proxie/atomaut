@@ -64,21 +64,43 @@ export function mergeFlowRow({ repositories, unlisted }: Readings): PluginCheck 
   const names = repositories.map(({ repository }) => repository);
   const unread = repositories.flatMap(({ repository, flow }) => (flow === null ? [repository] : []));
   const without = repositories.flatMap(({ repository, flow }) => (flow !== null && !hasMergeFlow(flow) ? [{ repository, flow }] : []));
-  if (unlisted.length === 0 && unread.length === 0 && without.length === 0) {
-    return { name: NAME, ok: true, detail: `${names.join(", ")} have a merge flow (auto-merge, the merge queue ruleset requiring \`gate\` and ${ARM_WORKFLOW_PATH}, or, for a private repository, ${MERGE_BOT_WORKFLOW_PATH})`, fix: null };
-  }
+  if (unlisted.length === 0 && unread.length === 0 && without.length === 0) return wholeRow(names);
+  return lackingRow({ names, unread, without, unlisted });
+}
+
+function wholeRow(names: readonly string[]): PluginCheck {
+  return { name: NAME, ok: true, detail: `${names.join(", ")} have a merge flow (auto-merge, the merge queue ruleset requiring \`gate\` and ${ARM_WORKFLOW_PATH}, or, for a private repository, ${MERGE_BOT_WORKFLOW_PATH})`, fix: null };
+}
+
+type Shortfall = Readonly<{
+  names: readonly string[];
+  unread: readonly string[];
+  without: readonly Readonly<{ repository: string; flow: RepositoryFlow }>[];
+  unlisted: readonly string[];
+}>;
+
+function lackingRow(shortfall: Shortfall): PluginCheck {
+  const { unread, without, unlisted } = shortfall;
   const details = [...without.map(({ repository, flow }) => lacking(repository, flow)), ...unread.map((repository) => `${repository}: could not be read`), ...unlisted.map((owner) => `${owner}: its repositories could not be listed`)];
-  const fixes = [
+  const fixes = fixesOf(shortfall);
+  const said = summaryOf(shortfall);
+  return { name: NAME, ok: false, detail: `${said.join("; ")}: ${details.join("; ")}`, fix: fixes.join(" | "), repair: { item: "access", says: "set up each repository's merge flow, or give the workers' token the scope to read it" } };
+}
+
+function fixesOf({ unread, without, unlisted }: Shortfall): string[] {
+  return [
     ...without.map(({ repository, flow }) => whatToAdd(repository, flow)),
     ...unread.map((repository) => `${repository}: run \`gh api repos/${repository} --jq .allow_auto_merge\` with the workers' GH_CONFIG_DIR to see why`),
     ...unlisted.map((owner) => `${owner}: run \`gh api orgs/${owner}/repos --jq '.[].name'\` with the workers' GH_CONFIG_DIR to see why`),
   ];
-  const said = [
+}
+
+function summaryOf({ names, unread, without, unlisted }: Shortfall): string[] {
+  return [
     ...(without.length === 0 ? [] : [`${without.length} of ${names.length} repositories have no merge flow, so an approved pull request in one waits for a person`]),
     ...(unread.length === 0 ? [] : [`${unread.length} of ${names.length} could not be read`]),
     ...(unlisted.length === 0 ? [] : [`${unlisted.length} organisation${unlisted.length === 1 ? "" : "s"} could not be listed`]),
   ];
-  return { name: NAME, ok: false, detail: `${said.join("; ")}: ${details.join("; ")}`, fix: fixes.join(" | "), repair: { item: "access", says: "set up each repository's merge flow, or give the workers' token the scope to read it" } };
 }
 
 /**

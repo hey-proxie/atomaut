@@ -52,17 +52,21 @@ const listArgs = (owner: RepositoryOwner): string[] =>
  */
 export function createRepositories(deps: Pick<PluginDeps, "exec"> & Partial<Pick<PluginDeps, "execAsync">>): CodeHostRepositories {
   const gh = ghRunner(deps);
-  const { execAsync } = deps;
-  const asking = execAsync === undefined ? undefined : asyncGhRunner({ execAsync });
   const cloning = ghRunner(deps, {}, { timeoutMs: CLONE_TIMEOUT_MS });
   return {
     readOwners: () => readOwners(gh),
     readRepositories: (owner) => readRepositories(owner, gh),
-    ...(asking === undefined ? {} : { readRepositoriesAsync: (owner: RepositoryOwner) => readRepositoriesAsync(owner, asking) }),
+    ...asyncReadingOf(deps.execAsync),
     repositoryOfRemote,
     cloneCommand,
     cloneRepository: (fullName, path) => cloneAs(cloning, fullName, path),
   };
+}
+
+function asyncReadingOf(execAsync: PluginDeps["execAsync"] | undefined): Pick<CodeHostRepositories, "readRepositoriesAsync"> {
+  if (execAsync === undefined) return {};
+  const asking = asyncGhRunner({ execAsync });
+  return { readRepositoriesAsync: (owner: RepositoryOwner) => readRepositoriesAsync(owner, asking) };
 }
 
 /**

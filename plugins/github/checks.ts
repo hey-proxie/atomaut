@@ -4,6 +4,8 @@ import { ensured } from "./onboard.ts";
 import { type Account, githubRepoOf, installCommand, STACK_EXTENSION, stackExtensionIn, stackRequired, stacksOf, workerAccount } from "./stack-extension.ts";
 
 const STACK_DOCS = "https://github.github.com/gh-stack/";
+const STACK_CHECK = "gh stack";
+const AVAILABILITY_CHECK = "stacked pull requests";
 
 const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });
 const failed = (name: string, detail: string, fix: string): PluginCheck => ({ name, ok: false, detail, fix });
@@ -38,21 +40,28 @@ function originOf(path: string, deps: Pick<PluginDeps, "exec">): string | null {
  */
 export async function stackChecks(settings: PluginSettings, deps: PluginDeps): Promise<PluginCheck[]> {
   if (!stackRequired(settings)) return [];
-  const name = "gh stack";
   const account = workerAccount(settings.gh, deps.env);
   const listing = await asyncAccountRunner(deps, account)(["extension", "list"]);
-  if (listing.status !== 0) {
-    const why = listing.stderr.trim().split("\n")[0] || `exit ${listing.status}`;
-    return [failed(name, `\`gh\` could not list its extensions, so the extension a worker links a stacked pull request with is not checked: ${why}`,
-      "install the GitHub CLI and put `gh` on PATH, then run `atomaut onboard`")];
-  }
+  if (listing.status !== 0) return [unlistedExtensions(listing)];
   const found = stackExtensionIn(listing.stdout);
-  if (found === null) {
-    const missing = failed(name, "`gh stack` is not installed, so a worker cannot link a stacked pull request", `${installCommand(account)}, or run \`atomaut onboard\``);
-    return [deps.repairs === undefined ? missing : { ...missing, repair: stackRepair(settings, deps, deps.repairs) }];
-  }
+  if (found === null) return [missingExtension(settings, deps, account)];
+  return [installedExtension(account, found.version), ...await stacksChecks(account, deps)];
+}
+
+function unlistedExtensions(listing: Readonly<{ status: number | null; stderr: string }>): PluginCheck {
+  const why = listing.stderr.trim().split("\n")[0] || `exit ${listing.status}`;
+  return failed(STACK_CHECK, `\`gh\` could not list its extensions, so the extension a worker links a stacked pull request with is not checked: ${why}`,
+    "install the GitHub CLI and put `gh` on PATH, then run `atomaut onboard`");
+}
+
+function missingExtension(settings: PluginSettings, deps: PluginDeps, account: Account): PluginCheck {
+  const missing = failed(STACK_CHECK, "`gh stack` is not installed, so a worker cannot link a stacked pull request", `${installCommand(account)}, or run \`atomaut onboard\``);
+  return deps.repairs === undefined ? missing : { ...missing, repair: stackRepair(settings, deps, deps.repairs) };
+}
+
+function installedExtension(account: Account, version: string): PluginCheck {
   const scope = account.GH_CONFIG_DIR === undefined ? "this machine's gh account" : `GH_CONFIG_DIR=${account.GH_CONFIG_DIR}`;
-  return [ok(name, `${STACK_EXTENSION} ${found.version} (for ${scope})`), ...await stacksChecks(account, deps)];
+  return ok(STACK_CHECK, `${STACK_EXTENSION} ${version} (for ${scope})`);
 }
 
 /**
@@ -75,21 +84,24 @@ function stackRepair(settings: PluginSettings, deps: PluginDeps, repairs: Plugin
  * @param deps the host's dependencies, for the clones and `execAsync`
  */
 async function stacksChecks(account: Account, deps: PluginDeps): Promise<PluginCheck[]> {
-  const name = "stacked pull requests";
   const repos = await githubRepositoriesOfAsync(deps);
   if (repos.length === 0) return [];
   const run = asyncAccountRunner(deps, account);
   const readings = await Promise.all(repos.map(async (repo) => [repo, await stacksOf(run, repo)] as const));
+  return [availabilityOf(repos, readings)];
+}
+
+function availabilityOf(repos: readonly string[], readings: readonly (readonly [string, Awaited<ReturnType<typeof stacksOf>>])[]): PluginCheck {
   const refused = readings.filter(([, reading]) => reading.kind === "refused").map(([repo]) => repo);
   if (refused.length > 0) {
-    return [failed(name, `GitHub refuses stacked pull requests for ${refused.join(", ")}`,
-      `stacked pull requests are a GitHub preview that must be available to each repository: confirm ${refused.join(", ")} has access, or, where your organization controls previews, the organization, and that the workers' account can see it; see ${STACK_DOCS}`)];
+    return failed(AVAILABILITY_CHECK, `GitHub refuses stacked pull requests for ${refused.join(", ")}`,
+      `stacked pull requests are a GitHub preview that must be available to each repository: confirm ${refused.join(", ")} has access, or, where your organization controls previews, the organization, and that the workers' account can see it; see ${STACK_DOCS}`);
   }
   const unread = readings.flatMap(([repo, reading]) => (reading.kind === "unknown" ? [`${repo}: ${reading.reason}`] : []));
   if (unread.length > 0) {
-    return [failed(name, `GitHub's answer could not be read for ${unread.join("; ")}`, "run `gh api repos/<owner>/<repo>/stacks` with the workers' GH_CONFIG_DIR to see why")];
+    return failed(AVAILABILITY_CHECK, `GitHub's answer could not be read for ${unread.join("; ")}`, "run `gh api repos/<owner>/<repo>/stacks` with the workers' GH_CONFIG_DIR to see why");
   }
-  return [ok(name, `available for ${repos.join(", ")}`)];
+  return ok(AVAILABILITY_CHECK, `available for ${repos.join(", ")}`);
 }
 
 /**

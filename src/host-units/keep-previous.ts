@@ -45,7 +45,10 @@ export function keepPrevious(target: string, { previous, next }: { previous: str
     out(`kept nothing new beside ${target}: a copy of the previous text is already there`);
     return null;
   }
-  const kept = uniqueName(target, stampOf(now()), taken);
+  return writeKept({ kept: uniqueName(target, stampOf(now()), taken), target, previous }, { write, out, mode });
+}
+
+function writeKept({ kept, target, previous }: { kept: string; target: string; previous: string }, { write, out, mode }: { write: typeof writeFileSync; out: (line: string) => void; mode: number }): string {
   write(kept, previous, { mode });
   out(`kept the previous ${target} at ${kept}`);
   return kept;
@@ -95,6 +98,10 @@ function describeChange(previous: string, next: string): string[] {
 export function changedLines(previous: string, next: string): string[] {
   const [before, after] = [previous.split("\n"), next.split("\n")];
   if (before.length * after.length > MAX_DIFF_CELLS) return [`(too large to compare: ${before.length} lines became ${after.length})`];
+  return walkDiff(before, after, commonLengths(before, after));
+}
+
+function commonLengths(before: readonly string[], after: readonly string[]): Uint32Array {
   const width = after.length + 1;
   const common = new Uint32Array((before.length + 1) * width);
   for (let beforeRow = before.length - 1; beforeRow >= 0; beforeRow--) {
@@ -102,6 +109,11 @@ export function changedLines(previous: string, next: string): string[] {
       common[beforeRow * width + afterColumn] = before[beforeRow] === after[afterColumn] ? common[(beforeRow + 1) * width + afterColumn + 1] + 1 : Math.max(common[(beforeRow + 1) * width + afterColumn], common[beforeRow * width + afterColumn + 1]);
     }
   }
+  return common;
+}
+
+function walkDiff(before: readonly string[], after: readonly string[], common: Uint32Array): string[] {
+  const width = after.length + 1;
   const lines: string[] = [];
   let [beforeIndex, afterIndex] = [0, 0];
   const takeBefore = (): boolean => afterIndex >= after.length || (beforeIndex < before.length && common[(beforeIndex + 1) * width + afterIndex] >= common[beforeIndex * width + afterIndex + 1]);

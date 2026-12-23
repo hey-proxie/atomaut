@@ -36,16 +36,18 @@ export function pluginsOf(settings: TicketSettings | null, deps: DoctorDeps): Pl
 export function pluginChecks(settings: TicketSettings | null, plugins: PluginProblems | null): Check[] {
   if (settings === null || plugins === null) return [];
   const { states, rows } = plugins;
-  const checks = states.plugins.map(({ plugin, loads, why }): Check => {
-    const name = `plugin ${plugin}`;
-    if (loads === false && why !== null) return failed(name, why, fixOf(why));
-    if (loads !== true) return ok(name, NOT_CHECKED);
-    const mismatches = rows.filter((row) => row.plugin === plugin);
-    return mismatches.length === 0 ? ok(name, "loads for a worker's session, and no contract mismatch")
-      : failed(name, mismatches.map((row) => row.why).join(" "), CONTRACT_FIX);
-  });
+  const checks = states.plugins.map((state) => pluginCheck(state, rows));
   const unowned = rows.filter((row) => !settings.plugins.includes(row.plugin));
   return unowned.length === 0 ? checks : [...checks, failed("plugin contract", unowned.map((row) => row.why).join(" "), CONTRACT_FIX)];
+}
+
+function pluginCheck({ plugin, loads, why }: PluginProblems["states"]["plugins"][number], rows: PluginProblems["rows"]): Check {
+  const name = `plugin ${plugin}`;
+  if (loads === false && why !== null) return failed(name, why, fixOf(why));
+  if (loads !== true) return ok(name, NOT_CHECKED);
+  const mismatches = rows.filter((row) => row.plugin === plugin);
+  return mismatches.length === 0 ? ok(name, "loads for a worker's session, and no contract mismatch")
+    : failed(name, mismatches.map((row) => row.why).join(" "), CONTRACT_FIX);
 }
 
 /** The fix a `why` sentence ends with: what follows its last colon, since each one says what is wrong and then how to fix it (A11-140). */

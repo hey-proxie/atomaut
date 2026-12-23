@@ -40,21 +40,29 @@ const APP_KEY_STEP: OnboardStep = {
   async run(settings, deps): Promise<StepResult> {
     const app = deps.flags.reviewerApp as ReviewerApp | undefined;
     if (heldReviewer(settings, deps) !== null || app === undefined) return { ok: true, detail: "" };
-    if (!deps.interactive) {
-      return { ok: false, detail: `NO reviewer App key is set for ${app.slug}. Run \`atomaut onboard --profile <name>\` at a terminal, which asks for the path of the App's downloaded .pem file.`, summary: "Reviewer App key is not set" };
-    }
+    if (!deps.interactive) return keyNotSet(app.slug);
     const answer = (await deps.ask(`Path to the downloaded private key (.pem) of the reviewer App ${app.slug}, or an empty line to add it later: `)).trim();
     if (answer === "") return { ok: true, detail: "" };
-    const source = expandHome(answer, deps.home);
-    if (!isAbsolute(source)) throw new Error("the reviewer App's key must be an absolute path");
-    const key = readAppKey(deps, source);
-    const keyPath = join(deps.agentOrgHome, "apps", `${app.slug}.pem`);
-    deps.writeFile(keyPath, key);
-    const identity = isObject(settings.identity) ? settings.identity : {};
-    return { ok: true, detail: `copied the reviewer App's key to ${keyPath}, mode 600; its text is not shown`, summary: "Reviewer App key copied",
-      settings: { identity: { ...identity, reviewer: { mode: "github-apps", slug: app.slug, appId: app.appId, installationId: app.installationId, keyPath } } } };
+    return copyAppKey({ app, answer, settings, deps });
   },
 };
+
+function keyNotSet(slug: string): StepResult {
+  return { ok: false, detail: `NO reviewer App key is set for ${slug}. Run \`atomaut onboard --profile <name>\` at a terminal, which asks for the path of the App's downloaded .pem file.`, summary: "Reviewer App key is not set" };
+}
+
+type KeyCopy = Readonly<{ app: ReviewerApp; answer: string; settings: PluginSettings; deps: Parameters<OnboardStep["run"]>[1] }>;
+
+function copyAppKey({ app, answer, settings, deps }: KeyCopy): StepResult {
+  const source = expandHome(answer, deps.home);
+  if (!isAbsolute(source)) throw new Error("the reviewer App's key must be an absolute path");
+  const key = readAppKey(deps, source);
+  const keyPath = join(deps.agentOrgHome, "apps", `${app.slug}.pem`);
+  deps.writeFile(keyPath, key);
+  const identity = isObject(settings.identity) ? settings.identity : {};
+  return { ok: true, detail: `copied the reviewer App's key to ${keyPath}, mode 600; its text is not shown`, summary: "Reviewer App key copied",
+    settings: { identity: { ...identity, reviewer: { mode: "github-apps", slug: app.slug, appId: app.appId, installationId: app.installationId, keyPath } } } };
+}
 
 /** The text of the key at `source`, read with `deps`. THROWS, saying where, when it cannot be read. */
 function readAppKey(deps: Pick<PluginDeps, "readFile">, source: string): string {
