@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every read and write goes through the fake code host's world (lab#81, its CI and its seat); nothing here reaches GitHub
-//
-// `crossRepoRedVerdict` (A11-160, step 9) and the two doors that arm -- `runArmPr` and the sweep's `refusalBeforeArming` -- are driven on the fake code host's world (steps 5 and 9: the verdict's reads of CI are the code
-// host's, so a case seeds the world instead of answering `gh`'s arguments), and the sweep as a real process with a stub `gh` first on PATH is the plugin's end-to-end test
-// (`plugins/github/rows/cross-repo-red-refusal-process.test.ts`).
 /**
  * agent-org#992: A LAB PULL REQUEST WHOSE CROSS-REPO LEG FAILS ON A TEST FILE THE NEWEST TRUNK RUN PASSED IS NOT ARMED unless its body
  * declares `Cross-repo-red: <ticket>` naming the ticket that greens it (A11-127: a ticket key, read by shape, since rows live in the tracker and the GitHub issues are closed).
@@ -52,6 +49,9 @@ const CI_READS = ["headOfChange", "checkRunsOfHead", "workflowRunsOf", "jobsOfRu
 /**
  * Lab#81 on the fake code host's world, its rows WATCHED, for one `crossRepoRedVerdict`. `calls` are the operations of the code host's rows the verdict asked, with the request each was given;
  * a read that cannot be made is the world's (`LabOptions`: an `Error` for a log, `refuse` for an operation).
+ * @param options the world's faults for this case, as `LabOptions` describes them
+ * @param prBody the pull request's body, or null when it was not read
+ * @param repo the repository the pull request is in, the lab by default
  */
 function ask(options: LabOptions = {}, prBody: string | null = BODY, repo = LAB) {
   const { host } = labWorld({ prLog: LAB81_LEG_LOG, ...options });
@@ -61,8 +61,6 @@ function ask(options: LabOptions = {}, prBody: string | null = BODY, repo = LAB)
 }
 const why = (verdict: { kind: string }) => ("why" in verdict ? String(verdict.why) : "");
 const filesOf = (verdict: { kind: string }) => ("files" in verdict ? verdict.files : null);
-
-// --- the log reader ---
 
 test("#992 (4) failingFilesFromRstestLog reads the lab#81 leg's real failed log: exactly the two files, colour escapes included", () => {
   assert.deepEqual(failingFilesFromRstestLog(LAB81_LEG_LOG, LEG), FILES);
@@ -89,14 +87,11 @@ test("#992 (4) failingFilesFromRstestLog: distinct and sorted, a file that faile
   assert.deepEqual(failingFilesFromRstestLog(log, LEG), [...FILES, "packages/lab/src/at.test.ts", "packages/lab/src/load.test.ts"].sort());
 });
 
-// --- the leg-name rule is trunk-red.ts's, held by behaviour ---
-
 test("#992 the leg-name rule agrees with `readTrunkRed`'s, name by name (the copy here is held to the original by driving it)", () => {
   const names = ["cross-repo", "checks (cross-repo)", "ci / cross-repo", "cross-repo-copies", "checks (cross-repo-copies)", "gate", "not-cross-repo", "xcross-repo"];
   const stateDir = mkdtempSync(join(tmpdir(), "cross-repo-red-parity-"));
   try {
     const verdicts = names.map((name) => {
-      // The fake code host's world: lab's newest `push` and `schedule` runs are one green run whose only job is the one named.
       const host = createFakeCodeHost();
       const lab = trunkOfCodeRepository("lab", LAB);
       const green = { id: 1, head_sha: "a", status: "completed", conclusion: "success", html_url: "u", created_at: "2026-10-11T15:00:00Z", event: "push" };
@@ -112,8 +107,6 @@ test("#992 the leg-name rule agrees with `readTrunkRed`'s, name by name (the cop
     rmSync(stateDir, { recursive: true, force: true });
   }
 });
-
-// --- the decider ---
 
 test("#992 (1) POSITIVE CONTROL: the lab#81 reading -- two files failing on the PR leg and green on the newest trunk run -- is `cross-repo-red`, naming both, the run and the line to add", () => {
   const { verdict } = ask();
@@ -219,8 +212,6 @@ test("#992 the project declares the lab as a code repository with a cross-repo l
   assert.equal(declared.find((code) => code.repo === PRIMARY)?.key, "", "the primary has the empty key, which `legSourceOf` never asks about");
 });
 
-// --- the two doors (A11-160, step 5: on the fake code host's world; the sweep as a real process is the plugin's end-to-end test) ---
-
 function driveArm(options: LabOptions = {}) {
   const seeded = options.comments ?? [];
   const { pull } = labWorld({ prLog: LAB81_LEG_LOG, ...options, body: options.body ?? BODY });
@@ -268,7 +259,6 @@ test("#992 (5) arm-pr: the refusal is COMMENTED once -- its marker holds the fil
   assert.doesNotMatch(text, /nothing needs doing here/, "something DOES need doing: the line to add");
 
   const marker = text.split("\n")[0];
-  // The seeded comment is what this code writes on a repeat tick: its marker, its disarm outcome, its refusal.
   const again = driveArm({ comments: ["unrelated", `${marker}\n**Disarmed: yes (disarmed).**\nNot armed`] });
   assert.equal(again.commented.length, 0, "ONE comment for one file set");
   assert.equal(again.merged, false);

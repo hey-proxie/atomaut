@@ -1,14 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// a11ign/agent-org#751 (class `row-not-finishable`; the chairman, a11ign#4437, 2026-10-10): the FOURTH refusal of `unfinishableItems`, `post-merge-act`. An act that can
-// only happen AFTER the merge, with no time, seat or row named, passed `row-file` as `[]` twice (agent-org#475 and #560) and each held a worker for hours after its pull
-// request merged with `Closes: none`.
-//
-// NO NETWORK: the bodies, the labels, the blocked-by list and the clock are fixtures. The two fixture Done-when sections are the live bodies of #475 and #560 as read
-// 2026-10-10T20:02Z, copied whole, so the classifier is shown the row as it was filed and not a sentence shaped to pass.
-//
-// POSITIVE CONTROLS, NAMED (an emptiness assertion points at where its population is): case 1 is the non-empty population, the two rows that read `[]` before this;
-// every `not flagged` case is paired with the SAME words made an act (cases 3 and 5), so a classifier that never fires fails case 1 and one that always fires fails 2-5.
+/**
+ * No test here reaches the network: the bodies, the labels, the blocked-by list and the clock are fixtures.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createIssue } from "./row-file/roadmap-and-milestone-checks.ts";
@@ -21,12 +15,10 @@ const bodyWith = (doneWhen: string, extra = "") => `${HEAD}## Done-when\n\n${don
 const findings = (body: string, declared = {}) => unfinishableItems(body, { now: NOW, declared });
 const kindsOf = (body: string, declared = {}) => findings(body, declared).map((item) => item.kind);
 
-// agent-org#475, filed 2026-10-09T10:52Z, whole Done-when section. Item 2 is the act; item 3 is the reading of what item 2 did.
 const COMPACT_STORE_DONE_WHEN = "1. The Acceptance passes and the PR is merged.\n"
   + "2. `compact-store --dry-run` is run on the host against the live store and its counts are quoted on the PR; then `compact-store` is run, and the quote shows lines equal to "
   + "distinct ids and the backup's name. (The host run is the one-off de-dup of the existing store; do it with the receiver's current state named in the quote.)\n"
   + "3. `jq -r .id ~/.cache/a11ign/trace/events.ndjson | sort | uniq -d | wc -l` prints `0` after the run, pasted.";
-// agent-org#560, filed 2026-10-09T21:25Z, whole Done-when section.
 const FIX_IN_FORCE_DONE_WHEN = "1. The Acceptance passes and the pull request is merged.\n2. `a11ign#4623` is told on its row that the fix is in force, with the merge commit.";
 
 const FAILING_ROWS = [
@@ -55,13 +47,11 @@ test("3. CONTROL: the same words are not an act when the item is a test's assert
     "1. `compact-store` is run on a copy of the store in the test, and the counts equal the fixture's.",
     '1. A test closes a row whose Done-when 2 reads "`x` is told on its row that the fix is in force, with the merge commit".',
     "1. The refusal names the merge commit of the base it was checked against.",
-    // #476's own item, verbatim: it SAYS the host acts are a verify row's, so it asks nothing of this row (measured in the live sweep; the first draft flagged it)
     "1. The Acceptance passes and the PR is merged.\n\nThe two host readings (`trace.ts duplicates` run once on the host with its count quoted, and the first daily ingest's "
       + "`duplicate ids` line) are acts after the merge, so they are their own VERIFY row, filed by `product-manager` at the merge. This row closes on the merge.",
     "1. The live run on the host is NOT this row's item: it is the verify row's.",
   ];
   for (const item of NOT_AN_ACT) assert.deepEqual(kindsOf(bodyWith(item)), [], item);
-  // and the same act, with nothing that disowns it, IS flagged: the guard is the only difference
   assert.deepEqual(kindsOf(bodyWith("1. The two host readings (`trace.ts duplicates` run once on the host with its count quoted) are taken.")), ["post-merge-act"]);
 });
 

@@ -1,11 +1,4 @@
 // @ts-check
-// module: a run's event log, kept on the queue by ticket (A11-219, ADR 0006) -- PURE
-//
-// WHAT HAPPENED TO A RUN, EACH WITH ITS TIME, FOR THE PAGE'S TIMELINE. The log is not a field of the entry: `dismiss` and `remove` delete the entry, and `retry`, the review and talk rounds, the next-step run and the update
-// re-queue each build a new entry from the fields they name, so a log on the entry would lose its own last line, or be carried by hand in each of them. It is `Queue.runLog`, by ticket key, beside the entries.
-//
-// EACH TRANSITION THAT RECORDS ONE LOGS IT ON A CHANGE IT ALREADY DETECTS, through {@link logEvent}, and a transition that is not given a time logs nothing, so the pure transitions the board and the tests share keep their
-// old signatures. Every call the pool and the server make gives it.
 import { countAutoAnswer, countNeedsYou, countPersonAnswer } from "./interventions.ts";
 import { boardStopReason, itemAsked } from "../escalation.ts";
 import type { Verdict } from "../../review/review-verdict.ts";
@@ -77,50 +70,45 @@ export type TicketProcessStep = "started" | "stopped" | "ended" | "failed" | "li
 /** A pull request the reviewer approved, and the head it approved. */
 export type ApprovedPull = Readonly<{ url: string; head: string }>;
 
-/** What happened, without its time. */
+/**
+ * What happened, without its time. A `planned` event's `link` is the ticket's address, where the plan is attached.
+ * A `round`'s `reason` is the first line of the feedback or the conflict, or null for a round no text started. A `round-dropped` event is a queued round whose pull requests all merged or closed before it started: its `cause` and `reason` are those of the `round` event that queued it, or null when the log holds none; `merged` is the pull requests of it that had merged, by address, and `unread` those the host could not say the state of. `approved` marks a Decisions round that ended with no worker because the reviewer approved those heads after reading the decision. `stateOnly` marks a `round` that answers only red checks, a conflict or a queue removal, which a merge settles.
+ * A `rereview` event is what a re-review of a blocked head came to when the verdict door refused it for an equal patch: `not-convinced` is "rereview: still not convinced", `convinced` an approval the door refused, and `needs-decision` a decision a person owes. `reasons` is the re-reviewer's verdict file, cut to {@link REREVIEW_REASONS_MAX} characters.
+ * A `standoff` event is what the board did with a stand-off: it routed it to the `planner` (the deciding agent) or the `worker`, or the deciding agent `decided` it (`detail` says how), or it was `settled` with no person: the head moved on or was approved after it. The board `contested` one itself when the worker answered a stale block with a reply and no push, and `recorded` the deciding agent's decision in the ticket's Decisions.
+ * A `cap` event is what the board did at the round cap: it routed the run to the `planner`, the planner `decided` to start one more round (`detail` is its Decision), it marked the run `waiting` on a ticket, or the wait `resumed` as that ticket's pull request merged.
+ * An `auto-answered` event is a question the answerer answered from what is written down, instead of parking it for a person: the answer's first line, its confidence (0 to 1) and the sources it cited, by label.
+ * A `push-check` event is what the board's own push found when a worker handed back on a lost push access: it `passed` (`detail` names the repositories, and the worker was told access is fine) or `failed` twice (`detail` is git's error, the `remote:` lines among it). The board pushed nothing more, and held no repository, when the run's pull request is in the merge queue (`pull-queued`) or has merged (`pull-merged`): `detail` is its address, and the worker was told.
+ * A `base-merge` event's `base` is the branch the pull request merges into, or null when the host did not say.
+ * A `cancelled-rerun` event is a rerun of a cancelled run of the required `checks` that blocked an approved, armed pull request at `head`: each accepted rerun of a head is one of these, up to two, and they are what bound it. `refused` is why the code host would not rerun it, in its own first line: the board asks again at the next watch, up to three refusals for a head. `stopped` marks the one event a head gets when its third cancelled run was read and the board stopped rerunning: it is no try, and it is written once.
+ * A `finished` event's `outcome` is the kind of outcome the run ended on, and `reason` the one it gave, where it has one.
+ * A `tracker-write` event is a failed write of the run's result to the tracker: the `failures`th, and the first line of the error the tracker or the network gave.
+ * An `outcome-unread` event is a round whose transcript could not be read, so no outcome record was written for it: `reason` says why. Its tokens are unknown, never 0.
+ */
 type EventBody =
   | Readonly<{ kind: "queued"; model: string; effort: string; planFirst: boolean; by?: QueuedOrigin["by"]; reason?: QueuedOrigin["reason"]; finding?: true }>
-  /** `link` is the ticket's address, where the plan is attached. */
   | Readonly<{ kind: "planned"; link: string | null }>
   | Readonly<{ kind: "started"; model: string; effort: string; instance: string | null }>
-  /** `reason` is the first line of the feedback or the conflict, or null for a round no text started. `round-dropped` is a queued round whose pull requests all merged or closed before it started (HEY-196): its `cause` and `reason` are those of the `round` event that queued it, or null when the log holds none; `merged` is the pull requests of it that had merged, by address, and `unread` those the host could not say the state of (HEY-305). `approved` marks a Decisions round that ended with no worker because the reviewer approved those heads after reading the decision (HEY-325). `stateOnly` marks a `round` that answers only red checks, a conflict or a queue removal, which a merge settles. */
   | Readonly<{ kind: "round"; cause: RoundCause; reason: string | null; stateOnly?: true }>
   | Readonly<{ kind: "round-dropped"; cause: RoundCause | null; reason: string | null; merged?: readonly string[]; unread?: readonly string[]; approved?: readonly ApprovedPull[] }>
   | Readonly<{ kind: "pr-opened"; url: string }>
   | Readonly<{ kind: "verdict"; url: string; head: string; review: "approved" | "changes-requested" }>
-  /**
-   * What a re-review of a blocked head came to when the verdict door refused it for an equal patch (A11-290): `not-convinced` is "rereview: still not convinced", `convinced` an approval the door refused, and `needs-decision` (HEY-82) a decision a person owes. `reasons` is the re-reviewer's
-   * verdict file, cut to {@link REREVIEW_REASONS_MAX} characters.
-   */
   | Readonly<{ kind: "rereview"; url: string; head: string; verdict: Verdict; reasons: string }>
-  /** What the board did with a stand-off (A11-290): routed it to the `planner` (the deciding agent) or the `worker`, or the deciding agent `decided` it (`detail` says how), or it was `settled` with no person: the head moved on or was approved after it. The board `contested` one itself (A11-553) when the worker answered a stale block with a reply and no push, and `recorded` the deciding agent's decision in the ticket's Decisions. */
   | Readonly<{ kind: "standoff"; url: string; head: string; step: "planner" | "worker" | "decided" | "settled" | "contested" | "recorded"; detail: string | null }>
-  /** What the board did at the round cap (A11-343): routed the run to the `planner`, the planner `decided` to start one more round (`detail` is its Decision), marked the run `waiting` on a ticket, or the wait `resumed` as that ticket's pull request merged. */
   | Readonly<{ kind: "cap"; step: "planner" | "decided" | "waiting" | "resumed"; detail: string | null }>
   | Readonly<{ kind: "needs-you"; reason: string }>
   | WakeBody
-  /** What the board's own push found when a worker handed back on a lost push access (A11-346): it `passed` (`detail` names the repositories, and the worker was told access is fine) or `failed` twice (`detail` is git's error, the `remote:` lines among it). The board pushed nothing more, and held no repository, when the run's pull request is in the merge queue (`pull-queued`) or has merged (`pull-merged`, HEY-188): `detail` is its address, and the worker was told. */
   | Readonly<{ kind: "push-check"; step: "passed" | "failed" | "pull-queued" | "pull-merged"; detail: string }>
   | Readonly<{ kind: "command-stopped"; command: string; pid: number; resource: "io" | "cpu"; heldMs: number; figure: string }>
   | Readonly<{ kind: "ticket-process"; name: string; step: TicketProcessStep; detail: string }>
   | Readonly<{ kind: "answered"; by: AnsweredBy }>
   | Readonly<{ kind: "pane-input"; by: "person" | "board"; sent: string }>
-  /** The answerer answered the run's question from what is written down, instead of parking it for a person (A11-438): the answer's first line, its confidence (0 to 1) and the sources it cited, by label. */
   | Readonly<{ kind: "auto-answered"; answer: string; confidence: number; sources: readonly string[] }>
   | Readonly<{ kind: "published"; link: string | null }>
   | Readonly<{ kind: "merged"; url: string; commit?: string | null; mergedAt?: string | null }>
-  /** `base` is the branch the pull request merges into, or null when the host did not say. */
   | Readonly<{ kind: "base-merge"; url: string; base: string | null; step: BaseMergeStep }>
-  /**
-   * The board reran a cancelled run of the required `checks` that blocked an approved, armed pull request at `head` (A11-342): each accepted rerun of a head is one of these, up to two (A11-403), and they are what bound it. `refused` is why the code host would not rerun it, in
-   * its own first line: the board asks again at the next watch, up to three refusals for a head. `stopped` marks the one event a head gets when its third cancelled run was read and the board stopped rerunning (A11-403): it is no try, and it is written once.
-   */
   | Readonly<{ kind: "cancelled-rerun"; url: string; head: string; checks: readonly string[]; refused?: string; stopped?: true }>
-  /** `outcome` is the kind of outcome the run ended on, and `reason` the one it gave, where it has one. */
   | Readonly<{ kind: "finished"; outcome: string; reason?: string }>
-  /** A failed write of the run's result to the tracker (A11-304): the `failures`th, and the first line of the error the tracker or the network gave. */
   | Readonly<{ kind: "tracker-write"; step: TrackerWriteStep; failures: number; error: string }>
-  /** The round's transcript could not be read, so no outcome record was written for it (A11-430): `reason` says why. Its tokens are unknown, never 0. */
   | Readonly<{ kind: "outcome-unread"; reason: string }>
   | Readonly<{ kind: "dismissed" }>
   | Readonly<{ kind: "removed" }> & PlanKept
@@ -135,7 +123,11 @@ export type RunEvent = EventBody & Readonly<{ at: number }>;
 /** The kinds of event a log holds. */
 export type RunEventKind = RunEvent["kind"];
 
-/** The log of ticket `key`, oldest event first; empty when it has none. */
+/**
+ * The log of ticket `key`, oldest event first; empty when it has none. The log is kept on the queue by ticket, not on the entry: `dismiss` and `remove` delete the entry, and the re-queues rebuild it from named fields, so a log on the entry would lose its last line.
+ * @param queue the queue whose run log is read
+ * @param key the ticket's key
+ */
 export const logOf = (queue: Queue, key: string): readonly RunEvent[] => queue.runLog?.[key] ?? [];
 
 /**
@@ -207,12 +199,21 @@ export function leftToAPersonBy(queue: Queue, key: string): "removed" | "needs-h
   return last?.kind === "finished" && last.outcome === "needs-human" ? "needs-human" : null;
 }
 
-/** Whether ticket `key`'s log holds an event that `matches`. */
+/**
+ * Whether ticket `key`'s log holds an event that `matches`.
+ * @param queue the queue whose run log is read
+ * @param key the ticket's key
+ * @param matches the test an event must pass
+ */
 export const logHas = (queue: Queue, key: string, matches: (event: RunEvent) => boolean): boolean => logOf(queue, key).some(matches);
 
 /**
  * Append `body` to ticket `key`'s log, at `at`, count a Needs-you event as one person-intervention that day (A11-257) and an answer by who gave it (A11-438), and keep the log's last {@link RUN_LOG_MAX} events and the logs of the {@link GONE_LOGS_MAX} tickets that ended most recently. With no `at` it logs nothing:
  * a caller that has no clock is a pure helper's, which records no time. PURE.
+ * @param queue the queue the event is logged on
+ * @param key the ticket's key
+ * @param at when the event happened, in milliseconds, or undefined to log nothing
+ * @param body the event, without its time
  */
 export function logEvent(queue: Queue, key: string, at: number | undefined, body: EventBody): Queue {
   if (at === undefined) return queue;
@@ -226,6 +227,9 @@ export function logEvent(queue: Queue, key: string, at: number | undefined, body
 /**
  * `body`, an event of ticket `key` on `queue`, with a Needs-you reason that says which item of the escalation list it is, or that it is on none (HEY-136): every writer's event passes here, so the board's own stops are named as a run's are. A talk session's stop
  * only says it waits for the person in its terminal, and stays as written. PURE.
+ * @param queue the queue the event is logged on
+ * @param key the ticket's key
+ * @param body the event to name
  */
 function withStopNamed(queue: Queue, key: string, body: EventBody): EventBody {
   const entry = queue.entries.find((each) => each.ticket.key === key);
@@ -234,7 +238,10 @@ function withStopNamed(queue: Queue, key: string, body: EventBody): EventBody {
   return { ...body, reason: shortReason(reason) ?? reason };
 }
 
-/** The first line of `text`, trimmed and cut to a short line; null when it has no words. PURE. */
+/**
+ * The first line of `text`, trimmed and cut to a short line; null when it has no words. PURE.
+ * @param text the text whose first line is kept
+ */
 export function shortReason(text: string): string | null {
   const line = text.split("\n").map((each) => each.trim()).find((each) => each !== "");
   if (line === undefined) return null;
@@ -244,6 +251,7 @@ export function shortReason(text: string): string | null {
 /**
  * How an event counts in the day's tally, or undefined when it does not: a Needs-you card is a person-intervention (A11-257), and a question answered by the answerer, or by a person through the answer route, is counted
  * apart by who answered it (A11-438). PURE.
+ * @param body the event being logged
  */
 function countedOf(body: EventBody): ((queue: Queue, at: number) => Queue) | undefined {
   if (body.kind === "needs-you") return countNeedsYou;
@@ -251,13 +259,22 @@ function countedOf(body: EventBody): ((queue: Queue, at: number) => Queue) | und
   return body.kind === "answered" && body.by === "answer" ? countPersonAnswer : undefined;
 }
 
-/** Whether `event` is the one ticket `key`'s log ends with, the same at the same time: logged twice, it is one person-intervention. */
+/**
+ * Whether `event` is the one ticket `key`'s log ends with, the same at the same time: logged twice, it is one person-intervention.
+ * @param queue the queue whose run log is read
+ * @param key the ticket's key
+ * @param event the event to compare with the log's last one
+ */
 function repeats(queue: Queue, key: string, event: RunEvent): boolean {
   const last = logOf(queue, key).at(-1);
   return last !== undefined && JSON.stringify(last) === JSON.stringify(event);
 }
 
-/** The logs with those of tickets no longer on the queue cut to the {@link GONE_LOGS_MAX} whose last event is newest, a tie going to the one logged later. PURE. */
+/**
+ * The logs with those of tickets no longer on the queue cut to the {@link GONE_LOGS_MAX} whose last event is newest, a tie going to the one logged later. PURE.
+ * @param queue the queue whose entries say which tickets are still on it
+ * @param logs the run logs to cut, by ticket key
+ */
 function withoutOldGone(queue: Queue, logs: Readonly<Record<string, readonly RunEvent[]>>): Readonly<Record<string, readonly RunEvent[]>> {
   const onQueue = new Set(queue.entries.map((entry) => entry.ticket.key));
   const gone = Object.keys(logs).filter((key) => !onQueue.has(key));

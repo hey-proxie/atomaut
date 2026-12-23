@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the install record is handed in as text; nothing is read from the machine
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -5,7 +6,13 @@ import { pluginProblems, pluginStates, unreachablePlugins } from "./plugins.ts";
 import type { HostFacts } from "./plugin-contract.ts";
 
 const FOLDER = "/work/.tickets/NBF-1";
-/** The check against a record holding `installs` for nbl-ui, where only the paths in `cached` exist. */
+/**
+ * The check against a record holding `installs` for nbl-ui, where only the paths in `cached` exist.
+ *
+ * @param installs the install entries the record gives the plugin, or null when it gives none
+ * @param cached the install paths that exist in the cache
+ * @param wanted the plugins the session needs, as `name@marketplace`
+ */
 const check = (installs: unknown[] | null, cached: string[] = ["/cache/nbl-ui/0.17.0"], wanted = ["nbl-ui@applied-ai"]) =>
   unreachablePlugins(wanted, FOLDER, {
     read: () => JSON.stringify({ version: 2, plugins: installs === null ? {} : { "nbl-ui@applied-ai": installs } }),
@@ -86,7 +93,13 @@ const MANIFEST = `${CACHE}/.claude-plugin/plugin.json`;
 const CONTRACT_HOST: HostFacts = { plugins: ["a11ign@m"], connectors: [], plan: null, prReview: null, planner: null, writer: null };
 /** A declared contract of `contract`, and nothing else the check looks at: its major is the only thing a test varies. */
 const manifestWith = (contract: string) => JSON.stringify({ name: "a11ign", metadata: { agentOrg: { contract, agentOrg: ">=0.0.0 <1.0.0", provides: {}, needs: {} } } });
-/** The problems for a session in FOLDER, with the record holding `installs` and the files of `files`, and nothing else on the machine read. */
+/**
+ * The problems for a session in FOLDER, with the record holding `installs` and the files of `files`, and nothing else on the machine read.
+ *
+ * @param installs the install entries the record gives the plugin
+ * @param files the file contents by path, read in place of the disk
+ * @param host the facts the host reports, by default a host with the plugin and no other fault
+ */
 function problemsFor(installs: unknown[], files: Record<string, string>, host: HostFacts = CONTRACT_HOST) {
   const record = JSON.stringify({ version: 2, plugins: { "a11ign@m": installs } });
   return pluginProblems({ wanted: ["a11ign@m"], folder: FOLDER, host }, {

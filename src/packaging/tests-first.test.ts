@@ -1,16 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every input is injected; the claim and the guard are asked about facts, and no lookup reaches GitHub.
-/**
- * ROWS ARE HAIKU-READY (a11ign#5109, the Haiku push): a row that says `Tests-first:` names the test file its worker must make pass,
- * the CLAIM refuses a row that says it and names none, and the MERGE GUARD refuses a PR that moves those tests after its first commit
- * unless a reviewer approves the change in so many words.
- *
- * Why the tests are the row's and not the worker's: Haiku went 0/15 to 7/9 with a written spec and 3/12 to 11/12 with a test oracle it
- * could run, and a worker that may edit the oracle has no oracle. So the first commit lands the tests unchanged and failing, and what
- * moves them afterwards needs a second reader.
- *
- * Behind `rows.testsFirst` in `.agent-org/project.json`, absent meaning OFF: every test below that expects a refusal has a twin that
- * proves the same fixture passes with the flag off, so a refusal that fires always cannot pass.
- */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -25,8 +14,6 @@ import { REPO } from "../project-identity.ts";
 
 const ROW = 5109;
 const TEST_PATH = "src/packaging/tests-first.test.ts";
-
-// --- WHAT A ROW SAYS: `Tests-first:` NAMES A TEST FILE
 
 test("an inline `Tests-first:` line names its files, in any of the shapes a row is written in", () => {
   assert.deepEqual(testsFirstOf(`Tests-first: ${TEST_PATH}`), { marked: true, paths: [TEST_PATH] });
@@ -45,8 +32,6 @@ test("a row that does not say `Tests-first:` is not marked, and a mark that name
   }
 });
 
-// --- THE FLAG: ABSENT IS OFF
-
 test("`rows.testsFirst` is on only when it is exactly true; absent, false, a string and unreadable text are all off", () => {
   assert.equal(testsFirstFlagOf(JSON.stringify({ schema: 1, rows: { testsFirst: true } })), true);
   for (const text of [JSON.stringify({ schema: 1 }), JSON.stringify({ rows: {} }), JSON.stringify({ rows: { testsFirst: false } }),
@@ -54,8 +39,6 @@ test("`rows.testsFirst` is on only when it is exactly true; absent, false, a str
     assert.equal(testsFirstFlagOf(text), false, text);
   }
 });
-
-// --- THE CLAIM: A TESTS-FIRST ROW MUST NAME ITS TEST FILE
 
 test("DONE-WHEN 1a: a claim of a marked row that names no test path is refused, and the reason says what to write", () => {
   const reason = testsFirstClaimReason("## Region\nsrc/a.ts\nTests-first: TBD", ROW, { enabled: true });
@@ -75,7 +58,10 @@ const BODY_NAMING_NO_TEST = "## Region\nsrc/row-claim.ts\n\n## Acceptance\nnpx r
   + "## Open-check\ngit grep -c Tests-first origin/main -- src/row-claim.ts\n\nTests-first: TBD\n";
 const BODY_NAMING_A_TEST = BODY_NAMING_NO_TEST.replace("Tests-first: TBD", `Tests-first: ${TEST_PATH}`);
 
-/** A claim has no `run` for GitHub: the code host is the fake's, holding one `ready` row with this body. */
+/**
+ * A claim has no `run` for GitHub: the code host is the fake's, holding one `ready` row with this body.
+ * @param cmd the command the claim tried to run through `run`
+ */
 const noGh = (cmd: string): string => {
   throw new Error(`a claim reached \`${cmd}\` through its run: GitHub is the code host's`);
 };
@@ -106,8 +92,11 @@ test("DONE-WHEN 1a POSITIVE CONTROLS THROUGH `claimRow`: the same row claims onc
   assert.equal(claim(BODY_NAMING_NO_TEST, { testsFirst: false }).result.claimed, true, "flag off: the claim asks nothing new");
 });
 
-// --- THE GUARD: THE TESTS DO NOT MOVE AFTER THE FIRST COMMIT
-
+/**
+ * The first commit lands the tests unchanged and failing, and what moves them afterwards needs a second reader.
+ * A worker that may edit its own oracle has none.
+ * @param over the fields that differ from the default facts
+ */
 const facts = (over: Partial<Parameters<typeof testsFirstEditReasons>[1] & object> = {}) => ({
   paths: [TEST_PATH], firstCommitFiles: [TEST_PATH], changedSinceFirst: ["src/row-claim.ts", "src/merge-guard.ts"], approvedBy: [], ...over,
 });
@@ -139,17 +128,14 @@ test("DONE-WHEN 1c: an explicit reviewer approval lets the edit through, and onl
   assert.deepEqual(testsFirstEditReasons(7, facts({ ...edited, approvedBy: ["reviewer-7"] })), [], "approved: through");
 });
 
-// --- THE LOOKUP: WHICH ROW, WHICH TESTS, WHICH REVIEWER
-//
-// A11-160 (step 5): the facts are READ by the code host (`testsFirstReadsOf`; how the GitHub plugin sends its reads and filters the reviews is
-// `plugins/github/rows/tests-first-reads.test.ts`'s). What the guard owns, and what these drive on the fake code host, is WHETHER to ask (the flag, the rows a body
-// closes) and WHAT it hands over: the rows, how a row names its tests, and what an approving review says.
-
 const HEAD = "b".repeat(40);
 
 type Request = Parameters<CodeHostRows["testsFirstReadsOf"]>[0];
 
-/** The fake code host whose Tests-first read answers `answer` (or throws it), recording the requests it was handed. */
+/**
+ * The fake code host whose Tests-first read answers `answer` (or throws it), recording the requests it was handed.
+ * @param answer the facts the read returns, or an error it throws
+ */
 function codeHostReading(answer: TestsFirstFacts | undefined | Error) {
   const host = createFakeCodeHost();
   const requests: Request[] = [];
@@ -195,8 +181,6 @@ test("the rows a PR closes come from its own `Closes` line, in either repository
   assert.deepEqual(closedRowsOf("Closes: a11ign/a11ign#5109", "a11ign/agent-org"), [{ number: 5109, repo: "a11ign/a11ign" }]);
   assert.deepEqual(closedRowsOf("Closes: none -- docs only", "a11ign/a11ign"), [], "`none` closes no row");
 });
-
-// --- THE VERDICT: THE GUARD COMPOSES IT, AND UNREAD IS NEVER CLEAR
 
 const green = [{ name: "gate", status: "completed", conclusion: "success", completedAt: "2026-10-11T10:00:00Z" }];
 const ready = {

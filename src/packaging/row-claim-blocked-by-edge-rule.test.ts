@@ -1,10 +1,5 @@
 /**
- * RULE: DOES THE ROW BEING CLAIMED CARRY ITS OWN OPEN `blockedBy` EDGE? -- #1886. See
- * `packages/agent-org/src/row-claim/blocked-by-edge-rule.ts` for the full account: `row-claim.ts` never
- * imported `waiting-condition.ts` at all, so a row the gate correctly shelves (an open `blockedBy` edge)
- * could still be claimed directly by anyone who found it by label instead of through the gate -- #1852
- * carried an open `blockedBy` on #1878/#1883 while mislabelled `ready`, and neither B2 nor B4 has anything
- * to say about it.
+ * Does the row being claimed carry its own open `blockedBy` edge? A row the gate shelves must refuse a claim too, because a claim by label could otherwise reach it.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -14,8 +9,6 @@ import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import {
   blockedByEdgeReason, lookupBlockedByEdge,
 } from "../row-claim/blocked-by-edge-rule.ts";
-
-// --- blockedByEdgeReason: THE VERDICT, PURE ---
 
 test("#1886's own acceptance shape: an open blockedBy edge refuses, naming the blocking issue(s)", () => {
   const row = { blockedBy: { nodes: [{ number: 1878, state: "OPEN" }, { number: 1883, state: "OPEN" }] } };
@@ -45,8 +38,6 @@ test("a failed lookup fails OPEN, never blocking a claim on a network error", ()
   assert.equal(blockedByEdgeReason(null), null,
     "matches B2/B4: this protects the session's ability to claim ANYTHING, not a verdict about evidence");
 });
-
-// --- lookupBlockedByEdge: the read of the code host's rows (A11-160, step 7: it was a stubbed `gh`; the argument list it sends is `plugins/github/rows/rules-rows.test.ts`'s) ---
 
 afterEach(() => forgetActivation());
 

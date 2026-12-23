@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `herdr` is a stub (`run`) and the ledger is a temp directory: nothing imported reaches a real one
 /**
  * `prompt-session.ts`, #4452 (epic #4437, move 3): THE CHAIRMAN'S SESSION IS A RECORDED CALLER, AND IDENTITY IS NEVER SELF-DECLARED.
@@ -17,7 +18,14 @@ import { parseFailureLedger } from "./failure-ledger.ts";
 const NOW = Date.UTC(2026, 9, 9, 12);
 const agents = (status: string) => [{ label: "worker-4452", status }];
 
-/** Send one order from `sender` into a fresh directory and read the ledger it left. `append` is the seam a refusal test replaces. */
+/**
+ * Sends one order into a fresh directory and returns what it left: the exit code, the ledger entries, the reported lines and whether the order was queued.
+ * @param text the order's body, which may carry a `Class:` line
+ * @param options how the order is sent
+ * @param options.sender the caller's identity, or null when it is not known
+ * @param options.status the state of the session the order goes to: `working` queues it, `idle` delivers it directly
+ * @param options.append replaces the ledger write, so a test can make it fail
+ */
 function send(text: string, { sender = null, status = "working", append }: { sender?: string | null; status?: string; append?: (path: string, data: string) => void } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "caller-class-"));
   try {

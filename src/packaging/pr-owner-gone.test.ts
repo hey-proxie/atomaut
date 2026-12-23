@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: `withPrOwners`, `ownerOfPr`, `unresolvedOwnerEvents` and `decide` over in-memory rows and pull requests; nothing here reaches `gh`, `git` or the network
 /**
  * #4644, #4808: A PULL REQUEST WHOSE OWNER ENDED AND WHOSE ROWS NOBODY HOLDS HAS AN OWNER -- `product-manager`, by the `owner-gone` rung -- and is not
@@ -30,7 +31,11 @@ const endedOwnerPr = (over: Record<string, unknown> = {}) => ({
   author: { login: "a11ign-ai-workers" }, labels: [{ name: "session:worker-4624" }], closingIssuesReferences: [{ number: 4624 }], ...over,
 });
 const owned = (pr: Record<string, unknown>, rows: unknown[] = OPEN, io: typeof ENDED = ENDED) => withPrOwners([pr], rows as never, () => null, io)[0];
-/** The `pr-checks-failing` orders the gate makes for one red pull request over these open rows. */
+/**
+ * The `pr-checks-failing` orders the gate makes for one red pull request over these open rows.
+ * @param pr the red pull request, as the gate reads it
+ * @param openRows the open rows the gate read
+ */
 const redPrOrders = (pr: unknown, openRows: unknown[]) =>
   (decide({ prs: [pr], readyRows: [], openRows } as never) as { session: string, cause: string, prompt: string }[]).filter((o) => o.cause === "pr-checks-failing");
 
@@ -76,6 +81,7 @@ test("CONTROL: a PR with no label that names NO row still falls to ceo and IS re
  * #5201 (a11ign, the tenth `owner-unresolved` occurrence): a PR with NO label at all, on a branch `agent/<slug>-<n>` naming row n, which is open and held by
  * nobody. No label can name a dead owner here, so `rowsNobodyHolds` reads the row the branch names and the PR is `owner-gone`. Each CONTROL is the same PR
  * with ONE fact changed.
+ * @param over the fields that differ from the unlabelled pull request in this control
  */
 const unlabelledPr = (over: Record<string, unknown> = {}) => endedOwnerPr({
   labels: [], headRefName: "agent/the-webhook-last-mile-5197", closingIssuesReferences: [], ...over,

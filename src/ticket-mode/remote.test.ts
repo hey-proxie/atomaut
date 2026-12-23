@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- ssh is a fake runner that records argv and plays the tunnel up, down or failing; nothing is run
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -43,7 +44,12 @@ function fakeTimers() {
   return { timers, schedule, clock, now: () => clock.ms };
 }
 
-/** A runner that runs nothing: it records every argv, answers the info read with `info`, and hands each tunnel to the test to drop. */
+/**
+ * A runner that runs nothing: it records every argv, answers the info read with `info`, and hands each tunnel to the test to drop.
+ * @param given the runner's answers: the info read, and whether a tunnel comes up
+ * @param given.info what the info read answers
+ * @param given.up whether a tunnel comes up, as a fixed answer or as a function answering on each check; a check that never answers keeps the open going as long as ssh takes to give up
+ */
 function fakeRunner({ info = { code: 0, stdout: INFO, stderr: "" } as Exit & { stdout: string }, up = true as boolean | (() => boolean) } = {}) {
   const runs: (readonly string[])[] = [];
   const tunnels: Tunnel[] = [];
@@ -146,7 +152,6 @@ test("A11-270: a restart stops the dead tunnel and opens a new one at once, with
 
 test("A11-270: restarts with no answer between reuse the kept info, then read it again, then stop until a request is answered", async () => {
   const harness = remotes();
-  /** Restart the tunnel up now, as a request that failed on it would. */
   const restartUp = async () => harness.remotes.restart("personal", (await harness.remotes.reach("personal")).socket);
   await harness.remotes.reach("personal");
   await restartUp();
@@ -167,7 +172,6 @@ test("A11-270: restarts with no answer between reuse the kept info, then read it
 
 test("A11-270: a request waits at most 3 seconds for a retry it starts, then is answered the reason while the retry goes on", async () => {
   const hangs = { value: false };
-  // A listening check that never answers: the open goes on as long as ssh takes to give up.
   const harness = remotes({ up: () => (hangs.value ? new Promise<boolean>(() => {}) as unknown as boolean : true) });
   await openThenDrop(harness, "Broken pipe\n");
   hangs.value = true;
@@ -214,7 +218,6 @@ test("A11-270: a restart of a remote that is down tries now instead of at its re
 test("A11-270: an open with the kept info that fails reads the info again on the next try, and forget drops the kept info too", async () => {
   const harness = breakable();
   await openThenDrop(harness, "Broken pipe\n");
-  /** Run the retry scheduled `index`th, with its tunnel failing or opening. */
   const retry = async (index: number, { failing }: { failing: boolean }) => {
     harness.failing.value = failing;
     harness.timers[index].fn();

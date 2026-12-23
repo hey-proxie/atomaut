@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no `gh` call is made here; the tail is handed a record and a clock, and the one file read goes through a seam (a11ign/a11ign#4605)
-// #4605 (fix 4 of 4 for the lock-gridlock class, epic #4437): a holder's order and wakes say `your claim blocks N rows (#a, #b, ...)`.
-//
-// POSITIVE CONTROLS: the three-row fixture is the control for the empty ones (a tail that never prints fails it; one that always prints fails the empty, stale and unrelated-row tests), and the
-// list is built from `holdingsOf`/`advance` themselves, so a tail that recounted differently from the gate would disagree with the record it is handed.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { advance, holdingsOf, MAX_TICK_GAP_MS, type Held, type Ref, type Shelved } from "./blocking-impact.ts";
@@ -17,7 +14,11 @@ const HOLDERS: Record<number, Held> = { [ROW]: { holder: "worker-4605", row: ROW
 const resolve = (ref: Ref): Held | null => HOLDERS[ref.number] ?? null;
 const shelved = (held: number, numbers: number[]): Shelved[] => numbers.map((number) => ({ number, reason: B4_ROW(held) }));
 
-/** The record the gate's own `advance` writes for one tick over `blocked`: the tail reads what the count wrote, not a hand-built shape. */
+/**
+ * The record the gate's own `advance` writes for one tick over `blocked`: the tail reads what the count wrote, not a hand-built shape.
+ * @param blocked the rows the gate shelved behind a holder
+ * @param at the time of the tick, NOW when not given
+ */
 const recordOf = (blocked: Shelved[], at = NOW) => advance(null, { now: at, holdings: holdingsOf(blocked, resolve).holdings }).record;
 const spawned = { row: ROW, branch: "agent/x-4605", worktree: "../wt-4605", launchDir: "/tmp/wt-4605" };
 const order = { session: "worker-4605", prompt: "Build the row." };

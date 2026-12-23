@@ -1,17 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `main` here is handed `rowBody`, `git`, `run`, `runAcceptance` and `prHead` as seams, so nothing reaches the real `gh`
 /**
- * #2417 (ceo, #928 ruling 3): `pr:open` refuses a diff that leaves the row's Region, and the only way through is a
- * declared `Outside-Region: <path> — <reason>` line. Its own file, and not a block in `pr-open.test.ts`, so that
- * file's coverage is not refused by the token-less acceptance job on this row's account (the row's own
- * Acceptance note, and #2280's reason).
- *
- * THE THREE MEASURED OCCURRENCES ARE REPLAYED at the diff each had when refused, with the Region the row carried when
- * it was refused (read from the rows and the PRs on 2026-09-24; #2167's Region was AMENDED after #2253's refusal to
- * add the fourth path, so the fixture states the three it had):
- *   - #2253, `docs/operational-lessons.md`, at `a308b8b6`. Both reviewers refused it at that one head (22:03:08Z and
- *     22:06:02Z), which is the row's "#2253 twice": one diff, so one fixture.
- *   - #2408, `packages/agent-org/docs/roles/README.md`, at `a0ffb58a`, the round that refused. Its latest review is
- *     `convinced` (at `16f21156`) and it counts here only because that earlier round refused.
+ * This is its own file, not a block in `pr-open.test.ts`, so that file's coverage is not refused by the token-less acceptance job. The login is named, never read from `gh api user`, because a project whose lanes file marks a lane `reviewOnly` asks for it, and this suite must not answer by whichever account the machine holds.
  */
 import { test, afterEach, beforeEach } from "node:test";
 import { testEach } from "../lib/test-each.ts";
@@ -24,7 +14,6 @@ import { main, checkRegion, outsideRegionDeclarations, standingAgainstRegion, RE
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
-// The code host is the fake one (A11-160, step 9): what `pr-open` asks of it is a named operation of its rows, and a fake answers `fake-...` argument lists that name the step.
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
 
@@ -33,16 +22,24 @@ const NO_ROOT_FILES = new Set<string>();
 const EM = "—";
 
 const regionBody = (paths: string[]) => `## What it is\n\nx\n\n## Region\n\n\`\`\`\n${paths.join("\n")}\n\`\`\`\n\n## Acceptance\n\nx\n`;
-// #3209: `main` now runs `Mutation:` too, and these drivers change `*.test.ts` paths, so the fixture body declares
-// none -- these tests drive the Region check and nothing here is a mutation record.
+/**
+ * The body of a pull request that closes `closes`, declaring `Mutation: none`: `main` runs a mutation check for `*.test.ts` paths, and these tests drive only the Region check.
+ * @param closes the `Closes` line
+ * @param extra lines appended after it
+ */
 const prBody = (closes: string, extra = "") =>
   `## Acceptance\n\nnode -e "process.exit(0)"\n\n${closes}\nMutation: none -- these tests drive the Region check\n${extra}`;
 
-// agent-org#519: the body is no longer an acceptance source, so the Acceptance these drivers run must come from a file the diff ADDS. Only the
-// `--diff-filter=A` read names it, so the Region's own diff (and its counts: "N changed path(s)", "M exempt") are exactly what they were.
+/**
+ * The body is no longer an acceptance source, so the Acceptance these drivers run comes from a file the diff adds. Only the `--diff-filter=A` read names that file, so the Region's own diff and its counts stay what they were.
+ */
 const ACCEPTANCE_FILE = ".acceptance/agent~x-1.md";
 
-/** A `git` that answers only what pr-open asks: the diff, and the head reads `edit` makes. */
+/**
+ * A `git` that answers only what pr-open asks: the diff, and the head reads `edit` makes.
+ * @param changed the paths the diff changes
+ * @param origin what the `remote` read answers with
+ */
 const gitFor = (changed: string[], origin = "deadbeef") => (args: string[]) => {
   if (args[0] === "diff") return (args.includes("--diff-filter=A") ? [ACCEPTANCE_FILE] : changed).join("\0");
   if (args[0] === "remote") return origin;
@@ -53,7 +50,15 @@ const gitFor = (changed: string[], origin = "deadbeef") => (args: string[]) => {
 
 interface Drive { code: number; sent: string[][]; acceptance: number; out: string; err: string }
 
-/** `main` with every seam injected: rows by number, the diff, and a `run` that records what would have been sent. */
+/**
+ * `main` with every seam injected: rows by number, the diff, and a `run` that records what would have been sent. The fake code host names each step in its argument list (`fake-...`), and the stamped owner's `--add-label` follow-up is not what these tests hold, so `run` drops the `fake-label` operation. The file read gives back the body the test handed, as the Acceptance it meant.
+ * @param argv the `main` arguments
+ * @param given what the seams answer
+ * @param given.rows the row bodies by number
+ * @param given.changed the paths the diff changes
+ * @param given.rowBody reads a row's body, in place of `rows`
+ * @param given.origin what the `remote` read answers with
+ */
 function drive(argv: string[], { rows, changed, rowBody, origin }: { rows?: Record<number, string>, changed: string[],
   rowBody?: (n: number) => string, origin?: string }): Drive {
   const sent: string[][] = [];
@@ -61,18 +66,14 @@ function drive(argv: string[], { rows, changed, rowBody, origin }: { rows?: Reco
   const out: string[] = [];
   const err: string[] = [];
   const code = main(argv, {
-    // The stamped owner's `--add-label` follow-up (#4386) is not what this suite is about: it asks what the region step let through.
-    run: (args: string[]) => { if (args[0] !== "fake-label") sent.push(args); }, // the owner label step is not what these cases hold (the fake code host names it `fake-label`)
+    run: (args: string[]) => { if (args[0] !== "fake-label") sent.push(args); },
     git: gitFor(changed, origin),
     prHead: () => ({ ref: "agent/x", oid: "deadbeef" }),
     runAcceptance: () => { acceptance += 1; return 0; },
-    // the file's text is the body the test handed, as the Acceptance it meant (agent-org#519)
     readFile: () => argv[argv.indexOf("--body") + 1],
     rowBody: rowBody ?? ((n: number) => { if (rows?.[n] === undefined) throw new Error(`no row ${n}`); return rows[n]; }),
     rootFiles: NO_ROOT_FILES,
     owner: () => "ceo",
-    // The login is named, never read from `gh api user`: a project whose lanes file marks a lane `reviewOnly` (#3254) asks it
-    // for any diff touching that lane, and this suite must not answer by whichever account the machine happens to hold.
     login: () => "a11ign-ai-workers",
     out: (line: string) => { out.push(line); },
     err: (line: string) => { err.push(line); },
@@ -85,8 +86,6 @@ const CREATE_ONLY = (sent: string[][]) => sent.map((args) => args.slice(0, 2));
 
 const IN_REGION = ["packages/agent-org/src/pr-open.ts", "packages/lab/src/packaging/pr-open-region.test.ts"];
 const ROW = { 2417: regionBody(IN_REGION) };
-
-// --- done-when 1: a diff outside the Region is REFUSED, and the refusal is the whole answer
 
 test("#2417 done-when 1: a path outside the Region is REFUSED, naming the path, the Region, the escape's exact spelling "
   + "and the exempt set -- and nothing is sent, and no Acceptance command runs", () => {
@@ -113,8 +112,6 @@ test("#2417: `edit` is checked as `create` is, so a body edit that adds the line
   assert.equal(cleared.code, 0, cleared.err);
   assert.deepEqual(CREATE_ONLY(cleared.sent), [["fake-pull-write", "edit"]]);
 });
-
-// --- done-when 2: the escape clears EXACTLY the path it names
 
 const OUT = ["docs/a.md", "docs/b.md"];
 
@@ -155,8 +152,6 @@ test("#2417: a line that names the escape and misses its shape is REPORTED as ig
     { declared: [{ path: "a", reason: "b" }], malformed: ["Outside-Region: c - d"] });
 });
 
-// --- done-when 3: the guard's green states are reachable
-
 test("#2417 done-when 3 (positive control): a diff touching only in-Region paths PASSES, and says what it read", () => {
   const result = drive(create(prBody("Closes #2417")), { rows: ROW, changed: IN_REGION });
   assert.equal(result.code, 0, result.err);
@@ -179,8 +174,6 @@ test("#2417: exemption is by path, not by resemblance -- a neighbouring lockfile
   }
 });
 
-// --- done-when 4: the exempt set is a named constant, and the measured occurrences replay
-
 test("#2417 done-when 4: the exempt set is ONE named constant and every entry carries a reason", () => {
   assert.equal(REGION_EXEMPT.length, 4, "the lockfile, generated output and changesets the ruling names, and each pull request's own `.acceptance/` file (ADR 0044)");
   for (const { entry, reason } of REGION_EXEMPT) {
@@ -188,6 +181,9 @@ test("#2417 done-when 4: the exempt set is ONE named constant and every entry ca
   }
 });
 
+/**
+ * The Region as it stood when the refusal happened: the row's Region was amended later to add a fourth path, so this states the three it had.
+ */
 const ROW_2167_WHEN_REFUSED = regionBody([".claude/rules/agent-practices.md", "packages/agent-org/src/prompt-session.ts",
   "packages/lab/src/packaging/prompt-session.test.ts"]);
 const PR_2253_AT_A308B8B6 = [".claude/rules/agent-practices.md", "docs/operational-lessons.md",
@@ -240,8 +236,6 @@ testEach("#2417 REPLAY, #2253 at a308b8b6 (refused by both reviewers): `docs/ope
   assert.equal(cleared.code, 0, testCase.clearedMessage ?? cleared.err);
 });
 
-// --- done-when 5, and the three decisions the row took
-
 test("#2417 done-when 5: the Region is read through `region-paths.ts`, so its forms are honoured (a directory "
   + "entry, a fenced path with no extension) and no second parser exists in pr-open", () => {
   const row = "## Region\n\n```\nscripts/git-hooks/pre-push\n```\n\n- `packages/control/ansible/`\n";
@@ -284,7 +278,6 @@ test("#2417: `--base` names the ref the diff is read against", () => {
   const seen: string[][] = [];
   checkRegion(prBody("Closes #2417"), ["--base", "release"], { git: (a) => { seen.push(a); return ""; },
     rowBody: () => ROW[2417], rootFiles: NO_ROOT_FILES });
-  // the diff is the call asserted, not the first git call: a bare `Closes #N` reads `origin` before it (#4469)
   const diff = seen.find((a) => a[0] === "diff") ?? [];
   assert.ok(diff.includes("origin/release...HEAD"), seen.map((a) => a.join(" ")).join(" | "));
 });
@@ -305,9 +298,7 @@ test("#2417 WIRING: the shipped entry hands `main` the real row reader, and `mai
   assert.ok(row > 0 && PR_OPEN_SOURCE.indexOf("regionStep(body", row) > row, "and for a row they are the region step (A11-74 moved it out of main)");
 });
 
-// --- #3083: a row that STATES its repository is read in that repository's tree
-
-/** The row #3078 and #3083 were filed as: the Region spelled bare, and a sentence saying whose root the paths are relative to. */
+/** The Region paths of a row filed in one repository's tree; `agentOrgRow` puts them under a sentence saying whose root they are relative to. */
 const ATOMAUT_ROW_PATHS = ["src/row-file.ts", "src/packaging/pr-open-region.test.ts"];
 const agentOrgRow = (stated: string) => `The repository is **\`${stated}\`**; paths are relative to its root.\n\n${regionBody(ATOMAUT_ROW_PATHS)}`;
 const CLOSES_STATED_ROW = prBody("Closes a11ign/a11ign#3083");
@@ -352,8 +343,6 @@ test("#3083 WIRING: the sentence is read by the one `statedRepository` in row-fi
   assert.doesNotMatch(PR_OPEN_SOURCE, /repository is\\s/i, "no second reading of the sentence");
 });
 
-// --- #1182: a bare Region path of a row QUALIFIED to another repository is read in that repository's tree
-
 const CLOSES_QUALIFIED_ROW = prBody("Closes a11ign/agent-org#805");
 const BARE_REGION_ROW = regionBody(ATOMAUT_ROW_PATHS);
 
@@ -385,8 +374,6 @@ test("#1182: a row of the home repository is still the first repository's, so it
   assert.equal(result.code, EXIT_NOTHING_SENT, "a row of the home repository's bare paths are the home tree's, not agent-org's");
   assert.match(result.err, /2 path\(s\) changed outside/);
 });
-
-// --- #3149: the refusal names `--repo` when this checkout is another repository of the project, and `(new)` is a note
 
 const ATOMAUT_ORIGINS = ["https://github.com/a11ign/agent-org", "https://github.com/a11ign/agent-org.git", "git@github.com:a11ign/agent-org.git\n"];
 const PREFIXED_PATHS = ["agent-org:src/row-file.ts", "agent-org:src/packaging/pr-open-region.test.ts"];
@@ -434,7 +421,6 @@ test("#3149 done-when 2: the row #3134 was filed with is read whole -- its `(new
   const row = regionBody(["agent-org:.github/workflows/release.yml", "agent-org:src/packaging/release-safety.test.ts",
     "agent-org:src/packaging/release-triggers-itself.test.ts (new)"]);
   const changed = [".github/workflows/release.yml", "src/packaging/release-safety.test.ts", "src/packaging/release-triggers-itself.test.ts"];
-  // release.yml IS machinery (a11ign#5100), so the body carries its three lines: this test is about the Region, and the declaration is whole.
   const declared = "Closes a11ign/a11ign#3134\n\nFlag: none -- a test of the Region, not of a flag\nHealth-signals: release-failures\nRevert: revert this pull request";
   const result = drive(inAgentOrg(prBody(declared)), { rows: { 3134: row }, changed });
   assert.equal(result.code, 0, result.err);

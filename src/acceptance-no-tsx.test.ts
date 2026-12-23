@@ -1,12 +1,11 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// `checkBody` is called with an injected `run` and a diff that adds an `.acceptance/` file, so the `gh` that `pr-open.ts`'s `defaultGh` spawns is
-// a path nothing here takes.
 
 /**
  * agent-org#870: AN ACCEPTANCE THAT LOADS TYPESCRIPT THROUGH `tsx` WAS ACCEPTED AT FILING AND AT `pr:open`. `tsx` is not a dependency of this tool
  * (#4389, pinned for units and scripts by `no-loader.test.ts`), so the line fails the first time anyone runs it (`ERR_MODULE_NOT_FOUND`, PR #844),
  * and 37 shipped `.acceptance/` files carry the spelling.
+ * `checkBody` is given an injected `run`, so the `gh` that `pr-open.ts`'s `defaultGh` spawns is never reached.
  *
  * CONTROL FIRST: `REFUSED` is the spellings the row names, asserted non-empty and each shown refused; `ACCEPTED` is the lines that must read as
  * before, each asserted accepted by the SAME function, so a pattern that refuses everything fails there and one that refuses nothing fails above.
@@ -36,11 +35,13 @@ const REFUSED = [
   "bash -c 'cd /home/agent/repos/agent-org && node --import tsx --test src/x.test.ts'",
 ];
 
-/** Lines that must keep today's verdict: they do not load `tsx`, though several of them NAME it. */
+/**
+ * Lines that must keep today's verdict: they do not load `tsx`, though several of them NAME it. A guard that `tsx` is gone is accepted, though `no-loader.test.ts` would refuse its spelling.
+ * The one-shot registry runner is not claimed, because it fetches `tsx` rather than failing to resolve it, and its spelling is assembled because `remedies-say-pnpm.test.ts` pins every source line that names it.
+ */
 const ACCEPTED = [
   "node --test a.test.ts",
   "node --test src/acceptance-no-tsx.test.ts",
-  // #524's own Acceptance: a guard that `tsx` is gone is a good line, and `no-loader.test.ts`'s `(^|\s)tsx` would refuse it.
   "bash -c '! git grep -qE tsx -- .github/workflows && test \"$(git ls-files | grep -cE \"[.](mjs|js|cjs)$\")\" = 0'",
   "git grep -n tsx -- package.json",
   "echo tsx",
@@ -51,16 +52,22 @@ const ACCEPTED = [
   "pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/x.test.ts",
   "tsx-codemod a.ts",
   "pnpm dlx tsx a.ts",
-  // The one-shot registry runner is the placeholder Acceptance of many fixtures outside this row's Region, and it fetches tsx rather than failing
-  // to resolve it, so it is deliberately not claimed. Assembled, because `remedies-say-pnpm.test.ts` pins every source line that names it.
   `${"np"}${"x"} tsx --test x`,
 ];
 
 const deps = { exists: () => true, trackedDirs: ["src"], regionEntries: [], primaryCheckout: null };
-/** The seam `row-file` calls, as `row-file` calls it: a refusal, or null. */
+/**
+ * The seam `row-file` calls, as `row-file` calls it: a refusal, or null.
+ * @param lines the Acceptance's commands, each its own line
+ * @param extra text placed after the Acceptance section and before Open-check, or empty
+ */
 const atFiling = (lines: string[], extra = "") => acceptancePathsReason(rowBody(lines, extra), "row-file", deps);
 
-/** A row body whose Acceptance is `lines`, each its own command. */
+/**
+ * A row body whose Acceptance is `lines`, each its own command.
+ * @param lines the Acceptance's commands, each its own line
+ * @param extra text placed after the Acceptance section and before Open-check, or empty
+ */
 function rowBody(lines: string[], extra = ""): string {
   return `## Region\n\n\`\`\`\nsrc/x.ts\n\`\`\`\n\n## Acceptance\n\n\`\`\`bash\n${lines.join("\n")}\n\`\`\`\n\n${extra}## Open-check\n\nfalse today.\n`;
 }

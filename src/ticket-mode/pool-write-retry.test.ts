@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker and the clock are all injected; nothing is spawned
-// A11-304: a transient error writing a run's result to the tracker is tried again; on 2026-10-26 A11-289 ended `done`, Linear's completion write failed with `fetch failed`, and the run went to Needs you with no question to answer.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
@@ -28,7 +28,12 @@ const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((
 type Attempt = (n: number) => string | void | Promise<string | void>;
 
 /**
- * NBF-1's run, ended `done` as A11-289's was, over a tracker whose completion is `attempt`. `clock.now` is the pool's time, moved by `tick`. The first tick after the outcome is written is the first try.
+ * NBF-1's run, ended `done`, over a tracker whose completion is `attempt`. `clock.now` is the pool's time, moved by `tick`. The first tick after the outcome is written is the first try.
+ *
+ * @param attempt makes the completion write's try number n: it throws to fail the write, or returns a string the write answers with
+ * @param outcome the outcome the worker wrote
+ * @param tickets the ticket settings, merged over the default working state
+ * @param tracker the fake tracker the run completes in
  */
 async function doneRun(attempt: Attempt, outcome: Record<string, unknown> = DONE, tickets: Record<string, unknown> = {}, tracker = createFakeTracker([fakeTicket(KEY)])) {
   const calls: number[] = [];
@@ -45,7 +50,6 @@ async function doneRun(attempt: Attempt, outcome: Record<string, unknown> = DONE
   await made.pool.tick();
   writeFileSync(join(ticketDir(made.settings, KEY), "outcome.json"), JSON.stringify(outcome));
   made.status.set(herdrName(KEY), "idle");
-  /** A tick, `after` milliseconds past the last, with the write it starts finished. */
   const tick = async (after = 0) => { clock.now += after; await made.pool.tick(); await settled(); };
   await tick();
   const log = () => logOf(made.store.get(), KEY);
@@ -160,7 +164,6 @@ test("a transient error that lasts more than an hour ends Needs you off the esca
 test("a run waiting to try its write again is never marked stalled or prompted, however long its agent has been idle", async () => {
   const STALL_MINUTES = 5;
   const run = await doneRun(() => { throw networkBlip(); }, DONE, { stallMinutes: STALL_MINUTES });
-  // The board's own tries come 10 minutes apart once the waits have grown, so the agent is idle for longer than the stall watch waits, between them.
   for (let minute = 0; minute < 40; minute += 1) await run.tick(60_000);
   assert.equal(run.entry(KEY).outcome, undefined, "still waiting, within the hour");
   assert.equal(run.entry(KEY).working?.stalled, undefined);

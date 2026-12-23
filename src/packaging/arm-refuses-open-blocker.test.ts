@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every read and write goes through the fake code host; nothing here reaches GitHub, git, herdr or the fleet
-//
-// A11-160 (step 5): `arm-pr` and the sweep's refusals are CORE'S DECISIONS, and they run on the fake code host's world (a pull request, the rows it closes and their blockers). What the code host asks of GitHub
-// to read a row's blocked-by edges, and the shapes of answer it refuses, are the GitHub plugin's (`plugins/github/rows/arming.test.ts`); the sweep as a real process over a stub `gh` is the plugin's end to end
-// (`plugins/github/rows/arm-refuses-open-blocker-process.test.ts`).
 /**
  * #3544: A PULL REQUEST WHOSE CLOSING ROW HAS AN OPEN `blocked-by` EDGE IS NOT ARMED, and the refusal names the blocker.
  *
@@ -43,8 +40,6 @@ afterEach(() => forgetActivation());
 const why = (verdict: { kind: string }) => ("why" in verdict ? String(verdict.why) : "");
 const blockedBy = (verdict: { kind: string }) => ("blockers" in verdict ? verdict.blockers : null);
 const reads = (world: { calls: string[] }) => world.calls.filter((call) => call.startsWith("openBlockersOfRow ")).map((call) => call.split(" ")[1]);
-
-// --- the shared decision ---
 
 test("#3544 (1) the decider: #3422's real edge list is BLOCKED, naming the OPEN blocker and the row it blocks -- not the closed one", () => {
   worldOf({ 3422: EDGES_3422 });
@@ -127,8 +122,6 @@ test("#3544 a row named in another repository (`Closes owner/repo#n`) is read TH
   assert.match(why(verdict), new RegExp(`closing row ${REPO}#3422 is blocked by open #3509`));
 });
 
-// --- #470: a blocker the same merge closes is not a blocker (lab#39 deadlocked on `Closes: #4305, #4372`, #4305 blocked by #4372) ---
-
 test("#470 the lab#39 case: `Closes: #5, #6` where row 5 is blocked by open #6 is clear -- the merge is the blocker's only exit", () => {
   worldOf({ 5: [[6, "OPEN"]], 6: UNBLOCKED });
   assert.deepEqual(armPr.blockerVerdict({ repo: REPO, prBody: "Closes: #5, #6" }), { kind: "clear" });
@@ -191,8 +184,6 @@ test("#470 a closing blocker's OWN open blockers still count, and an unreadable 
   assert.match(why(unread), /could not read closing row #6's blocked-by edges/);
 });
 
-// --- door one: the per-PR `arm` job ---
-
 type Fixture = { rows: Record<number, RowSpec>; comments?: string[]; refuse?: "commentOnPull" | "readPullComments"; body?: string };
 
 function driveArm({ rows, comments = [], refuse, body = BODY }: Fixture) {
@@ -205,7 +196,14 @@ function driveArm({ rows, comments = [], refuse, body = BODY }: Fixture) {
   return { code, said: said.join("\n"), merged: pull.armed, commented: pull.comments.slice(comments.length) };
 }
 
-/** The fake code host with the rows of `rows` in the repository `repo` (numbers) and in the repositories `foreign` names (`owner/name#number`). */
+/**
+ * The fake code host with the rows of `rows` in the repository `repo` (numbers) and in the repositories `foreign` names (`owner/name#number`).
+ *
+ * @param rows the rows to seat in the repository, keyed by number
+ * @param given the repository the rows belong to, and the rows of other repositories
+ * @param given.repo the repository the numbered rows are in
+ * @param given.foreign the rows of other repositories, keyed `owner/name#number`
+ */
 function worldOf(rows: Record<number, RowSpec>, { repo = REPO, foreign = {} as Record<string, RowSpec> } = {}) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
@@ -291,8 +289,6 @@ test("#3544 (6) arm-pr: a comment that cannot be read or posted is SAID and chan
     assert.match(out.said, /could not tell #3507 why it is not armed/);
   }
 });
-
-// --- door two: the sweep's decider (the sweep as a real process is the plugin's end-to-end test) ---
 
 test("#3544 sweep: `refusalBeforeArming` -- blocked is refused, a closed blocker is clear, an unreadable list is `cannot-ask`", () => {
   const ask = (spec: RowSpec, prBody: string | null = BODY) => {

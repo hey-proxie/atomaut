@@ -1,10 +1,7 @@
 // @ts-check
-// module: the board's and the terminal's serves are checked and put back by the instance, at its start and as it runs (A11-279)
-//
-// THE SERVES WERE SET ONLY BY `atomaut start`. After the 15:20Z crash tailscaled came back with only :443 and :8443, so the board's :9443 and the terminals' :9444 were dead until the chairman's session served them again by
-// hand, and a second time at 16:18:42 when a test removed them. `reapplyServes` (install/service.ts) is the check: this module runs it on the instance's first pass (the instance starts after the host, tailscaled and herdr) and again
-// every {@link EXPOSURE_EVERY_MS} after that, and says each change once: a serve it put back, a port another entry holds (never touched), and a serve it could not make, with the sentence to act on. A pool made without
-// `deps.serveCheck` (every test; the instance passes the machine's) checks nothing. The last result is kept for the board's alert.
+/**
+ * This module never changes a port another entry holds.
+ */
 import { defaultServiceDeps, reapplyServes, runWithin, type ServeCheck } from "../install/service.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { log } from "./pool-state.ts";
@@ -26,7 +23,8 @@ export const liveServeCheck = (): Promise<readonly ServeCheck[]> => reapplyServe
 
 /**
  * Check the serves if none was checked in the last {@link EXPOSURE_EVERY_MS}, and keep the result. A check that throws is said, and tried again at the next. Null when no check is due (or the pool has none), so a pass
- * that has nothing to check gives up no turn of the event loop: a caller awaits only a promise.
+ * that has nothing to check gives up no turn of the event loop: a caller awaits only a promise. A pool made without `deps.serveCheck` checks nothing: every test omits it, and the instance passes the machine's. The first check runs on the instance's first pass, which starts after the host, tailscaled and herdr.
+ * @param ctx the pool's context
  */
 export function reconcileExposure(ctx: PoolContext): Promise<void> | null {
   const { exposure } = ctx;
@@ -47,7 +45,10 @@ async function checkServes(ctx: PoolContext, check: () => Promise<readonly Serve
   say(exposure, exposure.checks);
 }
 
-/** Say each check's line once: the same line again is not said, and a service that is back in place forgets its last line, so a later loss is said. */
+/** Say each check's line once: the same line again is not said, and a service that is back in place forgets its last line, so a later loss is said.
+ * @param state what the pool last read, and what it said
+ * @param checks each service's check
+ */
 function say(state: ExposureState, checks: readonly ServeCheck[]): void {
   for (const check of checks) {
     const line = lineOf(check);
@@ -59,7 +60,10 @@ function say(state: ExposureState, checks: readonly ServeCheck[]): void {
   }
 }
 
-/** What the log says of one check, or null when there is nothing to say: this board's entry in its place. PURE. */
+/**
+ * What the log says of one check, or null when there is nothing to say: this board's entry in its place. PURE.
+ * @param check one service's check
+ */
 function lineOf(check: ServeCheck): string | null {
   const where = check.port === null ? check.service : `${check.service} (port ${check.port})`;
   if (check.state === "reapplied") return `the ${where} serve was gone, and the board put it back`;

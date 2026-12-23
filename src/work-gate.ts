@@ -1,30 +1,10 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: work-gate -- is there work for any session? One cheap read; a wake order per line when yes.
-//
-// #912's remaining half. `org-watch.ts:713-717` states it in its own comment: "READS 2-4 ARE NOT WIRED
-// INTO THIS PATH YET ... the `gh` readers that feed them are the remaining half of #912". This is that
-// half, and `utilisation`/`queueReport` get their first caller here.
-//
-// WHY THIS FILE EXISTS AT ALL. Six sessions each held a standing cron and woke every 10-30 minutes to ask
-// a question `node` answers in one API call: 672 model turns a day, most of them finding nothing. That
-// exhausted a weekly allowance in three days, and the two Codex reviewers hit their own quota the same
-// way. THE CLOCK WAS NEVER THE DEFECT -- a tick that costs no tokens can run all day. The defect was that
-// the tick WAS a model turn. So this script is the tick, and a model is woken only with the answer
-// already in its prompt.
-//
-// IT COSTS TWO `gh` CALLS. `gh pr list --json ...,comments,files,changedFiles` answers the whole reviewer
-// lane in one (comments included -- that is what makes the verdict question free), and one
-// `gh issue list --label ready --json ...,body` answers the engineers'. At two calls it can run every two
-// minutes all day inside the rate limit, which is the property the whole design rests on.
-//
-// `files`/`changedFiles` and `body` were added 2026-09-18 and added NO call: they are extra fields on the
-// two reads already being made, and together they let the gate answer B4 -- does this row's declared
-// Region overlap a file an open PR already touches -- before it offers the row to anyone. See
-// `partitionUnclaimed` for what that was costing.
-//
-// THIS SCRIPT DECIDES NOTHING ABOUT WHO IS FREE. It answers "is there work", never "who should take it":
-// that needs `herdr agent list`'s `agent_status`, and putting it here would make the gate untestable
-// without a running org and unrunnable from CI. `wake.ts` owns that half; `row-claim.ts` remains the
-// authority on whether a row is actually yours.
+/**
+ * This answers whether there is work and never who should take it: `wake.ts` owns that half, and `row-claim.ts` decides whether a row is yours.
+ * It costs two `gh` calls, `gh pr list` with comments and files for the reviewers and one `gh issue list --label ready` with bodies for the engineers, so it can run every two minutes inside the rate limit.
+ * The tick must stay a script and never a model turn: a model is woken only with the answer already in its prompt.
+ */
 import { spawnSync } from "node:child_process";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { readFileSync, realpathSync } from "node:fs";
@@ -163,9 +143,7 @@ import { conflictingIdleNow, pullReadOf, verdictUndeliveredNow } from "./verdict
  * the two apart in the CLI's output and the tests below assert the three separately rather than once.
  *
  *
- *        `host:check --json`'s findings.
- *        `null`/omitted is "not asked or refused" and emits nothing -- a caller that cannot read the
- *        host must never produce a false all-clear and must never invent a false alarm either.
+ *        @param drift `host:check --json`'s findings; `null` or omitted means not asked or refused and emits nothing, so a caller that cannot read the host never produces a false all-clear or a false alarm
  */
 export function hostDriftOrders(drift: { unit: string; problem: string; detail: string; manualFix?: boolean; }[] | null | undefined): {
     session: string; cause: string; subject: string; discriminator: string;
@@ -173,7 +151,7 @@ export function hostDriftOrders(drift: { unit: string; problem: string; detail: 
 }[] {
   const findings = Array.isArray(drift) ? drift : [];
   if (findings.length === 0) return [];
-  if (findings.every((f) => f.manualFix)) return []; // #3703: nothing the order's remedy can clear; see the header
+  if (findings.every((f) => f.manualFix)) return [];
   const key = findings.filter((f) => f.problem !== "UNIT FAILED").map((f) => `${f.unit}:${f.problem}`).sort().join(".");
   return [{
     session: HOST_DRIFT_SESSION,
@@ -210,14 +188,11 @@ export function hostDriftOrders(drift: { unit: string; problem: string; detail: 
  * truncated, which is right for an overlap comparison and would here silently withdraw the screen for
  * the largest pull requests -- the ones most likely to be a row's whole build.
  * #2493: a pull request carrying a `hold:` label does not count -- see the body.
+ * A held pull request is a declared wait, not an act, so it closes no row.
+ * A reference is read against the tracker the row is in, so `Closes a11ign/agent-org#806` names another tracker's row.
+ * @param openPrs the open pull requests as read, or `null` when refused
  */
 export function rowsWithOpenPr(openPrs: any[] | null | undefined): (row: any) => boolean {
-  // #2493: A HELD PR IS NOT AN ACT, IT IS A DECLARED WAIT. `hold:` is the owner saying "do not merge me yet", and the
-  // wait behind it is a `blockedBy` edge (#2400 section 2) -- so the holder of a held PR is exactly who must hear
-  // that the last edge closed. Counting it as "resumed" silenced the one wake the ruling relies on: #2376's owner
-  // had an open PR naming #2359 and would never have been told #2399 merged.
-  // agent-org#1162: a reference is read against the tracker the ROW is in, not the primary one. `Closes a11ign/agent-org#806` closes
-  // another tracker's row #806, and a bare `#806` is that row only when the pull request is in the same repository.
   const open = (openPrs ?? []).filter((pr) => holdersOf(labelsOf(pr)).length === 0);
   return (row) => open.some((pr) => declaredClosedRows(pr?.body, { prRepo: pr?.repo, trackerRepo: row.repoKey ? row.repo : undefined })
     .includes(Number(row.number)));
@@ -225,6 +200,7 @@ export function rowsWithOpenPr(openPrs: any[] | null | undefined): (row: any) =>
 
 /**
  * `blockerClearedReading`'s orders alone, for every caller that has no use for what was dropped (`decide`: the drops are said by `main`, once).
+ * @param args the arguments of `blockerClearedReading`, passed on unchanged
  */
 export function blockerClearedOrders(...args: Parameters<typeof blockerClearedReading>) {
   return blockerClearedReading(...args).orders;
@@ -233,6 +209,9 @@ export function blockerClearedOrders(...args: Parameters<typeof blockerClearedRe
 /**
  * The reads about a scope's ROWS that are made per tick beyond the lists themselves. Run inside `inRepo` for the tracker repository.
  * #1085: `chairmanRows` is the tracker's own verified chairman rows, so a keyed scope offers its chairman's row first as `main` does (the labeller still decides).
+ * @param given the open rows and the ready rows the reads are made from
+ * @param given.allOpen the open rows of the tracker
+ * @param given.rows the ready rows
  */
 export function trackerReadings({ allOpen, rows }: { allOpen: any[]; rows: any[]; }) {
   return { claimedComments: claimedRowCommentsWhenHeld(allOpen) ?? [], epics: epicRowsOf(allOpen),
@@ -246,6 +225,8 @@ export function trackerReadings({ allOpen, rows }: { allOpen: any[]; rows: any[]
  * is already in hand, so the condition costs no call, and a quiet tracker pays nothing
  * (`GH_READS.conditionalOnClearedRows`). `null` when there is nothing to ask about OR the read was
  * refused -- in both cases the caller's fallback is the unstaged first ask.
+ * @param openRows the open rows, already in hand
+ * @param run how commands run, `defaultRun` by default
  */
 function closingsWhenRowsCleared(openRows: any[], run: (args: string[]) => string = defaultRun) {
   return (unclaimedClearings(openRows).length > 0 || anyBlockerClearingCandidate(openRows))
@@ -260,6 +241,8 @@ function closingsWhenRowsCleared(openRows: any[], run: (args: string[]) => strin
  * to deliver what the gate found, and `complexity` counts every inline ternary there.
  *
  *
+ * @param openRows the open rows, from which the claim label is read
+ * @param run how commands run, `defaultRun` by default
  * @returns `null` when not asked or refused -- `decide` treats both the same way
  */
 function claimedRowCommentsWhenHeld(openRows: any[], run: (args: string[]) => string = defaultRun): any[] | null {
@@ -278,92 +261,69 @@ function main() {
   emitTick(readGateTick());
 }
 
-/** The tick's reads and every decision made from them: `emitTick` turns the result into the orders the tick emits. */
+/**
+ * The tick's reads and every decision made from them: `emitTick` turns the result into the orders the tick emits.
+ * The GitHub status starts first, so its wall time overlaps the reads below rather than adding to them.
+ * Disk headroom is read before any GitHub call, because a tick that cannot reach GitHub delivers nothing and the disk order must still be said.
+ * Local git reads add no API call, so an exhausted pool cannot refuse them.
+ * A refused read is never reported as quiet or healthy, so it is kept as `null` wherever a reader must tell it from an empty one.
+ * The dead man's switch gets the raw refusal beside the coalesced list, because it must tell refused from empty.
+ * Promotion comes before any cause reads the rows, so a promoted row is not offered as unpromoted.
+ * The outside-pull-request triage runs after the refusal exit, so a refused read files nothing.
+ * `eventUnread` is read before the memory is stamped, since a repository just read would otherwise look dropped.
+ * The arming read comes before the decision arguments, because ejected pull requests are stamped onto `prs` and leave the unarmed list.
+ * `required` is named rather than called twice, because `requiredWhenNeeded` makes a `gh` call whenever anything is red.
+ * `homeRowsOf` is passed so that a pull request in another repository is owned by the worker its branch names.
+ * `main` is at its line limit, so the reads are in this function and the orders in `emitTick`.
+ */
 function readGateTick() {
-  const githubStatus = endGateSpan("startup", startGithubStatus()); // #3723: FIRST, so its wall overlaps the reads below and never adds to them
-  // READ BEFORE ANY GITHUB CALL (#2163), because it is the one reading a `CANNOT_ASK` exit must not hide: a tick
-  // that cannot reach GitHub delivers nothing, so on that path the stderr line is the only thing that says the
-  // disk is full. Its ORDER is put in front of the others further down.
-  const diskOrders = endGateSpan("diskHeadroom", diskHeadroomTick()); endGateSpan("ghQueue", ghQueueTickOrSay()); // #4898: BEFORE any read, which it does not wait on; `main` is at its line limit
+  const githubStatus = endGateSpan("startup", startGithubStatus());
+  const diskOrders = endGateSpan("diskHeadroom", diskHeadroomTick()); endGateSpan("ghQueue", ghQueueTickOrSay());
   const prs = endGateSpan("readPrs", readPrs());
   const readyRows = endGateSpan("readReadyRows", readReadyRows());
 
-  // BOTH LANES REFUSED IS `CANNOT_ASK`; ONE IS `PARTIAL`. Nothing here may report a refused read as quiet.
-  const cannotAsk = cannotAskExit({ prs, readyRows, identity: () => declaredGhAccount() }); // #1332: a tick that could not read still owes the canary its one blind sample
+  const cannotAsk = cannotAskExit({ prs, readyRows, identity: () => declaredGhAccount() });
   if (cannotAsk !== null) process.exit(cannotAsk);
-  // agent-org#1369: an outside pull request idle a week files its triage row HERE, and wakes no session. After the refusal exit, so a refused read files nothing.
   fileOutsideIdleTriage(prs ?? [], { declared: declaredIdentities(), nowMs: Date.now(), run: defaultRun, log: (line) => process.stderr.write(line), enabled: prOwnerRoutingFlagOn() });
 
-  // The third read is only needed to size the refill, and a refused one must not read as an empty shelf.
-  // #3566: this one, `needs:chairman` and the open rows (`openRowsRead`) are asked TOGETHER, and with the other repositories' lists (slice 6).
-  // agent-org#1240: BELOW THE POOL'S RESERVE (flag on), `orgHealth` is skipped and REPORTED unread (`pacedSkips`); below the FLOOR the other repositories are too (agent-org#1417)
   const pacing = endGateSpan("pacing", tickPacing());
-  // agent-org#1240: ON AN EVENT-GATED TICK the primary's tracker lanes are read only when an event named it (or its sweep is due), and `orgHealth` with them; the other repositories the events did not name are dropped. Each is REPORTED unread
   const declaredOthers = scopesOf([homeProjectDeclaration()]).filter((scope) => scope.key !== "");
   const primaryRead = primaryDue(defaultRun, homeScopeOf());
   const { promotableRows, chairmanBlocked, openRowsRead, otherScopes } = readLanesAfterOutageCheck(); endGateSpan("readLanes");
-  const eventUnread = eventUnreadForTick(pacing, defaultRun, declaredOthers); // read BEFORE the memory is stamped: a repository just read would otherwise look dropped
+  const eventUnread = eventUnreadForTick(pacing, defaultRun, declaredOthers);
   rememberHomeRead({ primaryRead, promotableRows, chairmanBlocked, openRowsRead, otherScopes });
-  const pacedSkips = [{ refused: pacedUnread(pacing, { others: declaredOthers.length > 0 }) }, { refused: primaryUnread(pacing, { primaryRead }) }, { refused: eventUnread }]; const reenqueueState = readReenqueueState(); const waitReads = endGateSpan("waitReads", waitReadsBeforeDecide(prs, otherScopes, openRowsRead, reenqueueState)); // #3095: `otherScopes` is read here, once -- B4 below compares with their pull requests, and `otherScopeTicks` ticks them
-  // agent-org#5177: the other trackers' parked rows, which `otherScopeTicks` ticks but the home seam never reads; flag `rows.autoUnpark` in `machinery-canary.json` (not project.json), default OFF.
+  const pacedSkips = [{ refused: pacedUnread(pacing, { others: declaredOthers.length > 0 }) }, { refused: primaryUnread(pacing, { primaryRead }) }, { refused: eventUnread }]; const reenqueueState = readReenqueueState(); const waitReads = endGateSpan("waitReads", waitReadsBeforeDecide(prs, otherScopes, openRowsRead, reenqueueState));
   unparkOtherTrackersNow(reenqueueState, otherScopes, waitReads);
-  const unreadChairmanRows = endGateSpan("chairmanReads", chairmanReadsRefused(chairmanBlocked ?? [])); // #3390: said, not skipped -- an unread row is not an unanswered one
+  const unreadChairmanRows = endGateSpan("chairmanReads", chairmanReadsRefused(chairmanBlocked ?? []));
   sayUnreadChairmanRows(unreadChairmanRows);
-  // ONE COALESCE PER REFUSED LANE, NAMED. `prs ?? []` was written three times and `readyRows ?? []` twice;
-  // each repetition is a branch `complexity` counts, and the names say what an empty list MEANS here --
-  // a lane that could not be read, already reported as PARTIAL below, never a lane that is empty.
   const { openPrs, rows } = coalescedLanes(prs, readyRows);
   const prFiles = endGateSpan("prFiles", comparablePrFiles([...openPrs, ...pullRequestsOfOthers(otherScopes)]));
   const drain = draining();
-  // ONE READ, THREE CAUSES -- and the refusal is kept BESIDE the coalesced list rather than instead of
-  // it. `decide`'s label-derived causes want a list to filter, and an empty one is the right degradation
-  // there; the dead man's switch needs to tell "refused" from "empty", so it is handed the raw result.
-  // Both names exist so neither reader has to infer which of the two it was given (#1938).
-  const allOpen = endGateSpan("promoted", promotedWhenUnblocked(openRowsRead ?? [])); // #4064: BEFORE any cause reads the rows, so a row promoted here is not offered to `product-manager` as unpromoted
-  const { claimedComments, closedRows, closings, closedClaims, closedClaimLabels, agents: herdrListing } = readOpenRowFollowUps(allOpen); endGateSpan("followUps"); // #3566: asked together, each still conditional on the rows in hand
-  const strippedClosedClaims = stripClosedClaims(closedClaimLabels); endGateSpan("stripClosedClaims"); // #3883: the closed rows whose holder herdr does not list lose their claim labels, in the tick that read them
-  recordRouteOutcomesOnHost({ listed: closedClaimLabels !== null, gh: defaultRun }); endGateSpan("routeOutcomes"); // agent-org#752: the outcome of each closed routed row, written here because the log is on this host and the close script runs on a runner
-  // #2031: A LOCAL git CALL, NOT AN API ONE -- it adds nothing to `GH_READS` and cannot be refused by an
-  // exhausted pool, which is the whole reason the detection can exist. `GIT_READS` counts it.
-  const offerHierarchy = endGateSpan("offerHierarchy", offerHierarchyNow(rows, allOpen)); // #4524: who the chairman's rows are, from the tracker's history, and the declared milestone ranking
-  const rowBranches = endGateSpan("rowBranches", readRowBranches()), branchPrs = endGateSpan("branchPrs", readBranchPrsOfUnclaimed(rows, rowBranches)); // #3892: one `pr list` per branch of an unclaimed row, none when there is none
-  const pools: import("./org-health/claim-and-tick-readings.ts").PoolReading[] = []; // #3448: the GraphQL budget the off-board read names, handed to the org-health tick
-  const offBoard = rowsOffBoardOrSay(undefined, pools), primaryDrift = readPrimaryDriftNow(); endGateSpan("offBoard+primaryDrift"); // #2781: local git, once; it feeds `decide` and banners its orders
-  // #1969: NAMED RATHER THAN CALLED TWICE. `shouldBeMerging` needs the same answer `decide` does, and
-  // `requiredWhenNeeded` makes a `gh` call when anything is red -- calling it inline in both places would
-  // pay for it twice on exactly the red tick this row is about.
+  const allOpen = endGateSpan("promoted", promotedWhenUnblocked(openRowsRead ?? []));
+  const { claimedComments, closedRows, closings, closedClaims, closedClaimLabels, agents: herdrListing } = readOpenRowFollowUps(allOpen); endGateSpan("followUps");
+  const strippedClosedClaims = stripClosedClaims(closedClaimLabels); endGateSpan("stripClosedClaims");
+  recordRouteOutcomesOnHost({ listed: closedClaimLabels !== null, gh: defaultRun }); endGateSpan("routeOutcomes");
+  const offerHierarchy = endGateSpan("offerHierarchy", offerHierarchyNow(rows, allOpen));
+  const rowBranches = endGateSpan("rowBranches", readRowBranches()), branchPrs = endGateSpan("branchPrs", readBranchPrsOfUnclaimed(rows, rowBranches));
+  const pools: import("./org-health/claim-and-tick-readings.ts").PoolReading[] = [];
+  const offBoard = rowsOffBoardOrSay(undefined, pools), primaryDrift = readPrimaryDriftNow(); endGateSpan("offBoard+primaryDrift");
   const required = endGateSpan("required", requiredWhenNeeded(openPrs));
-  const baseTip = endGateSpan("baseTip", baseTipWhenRed(openPrs)), armingSplit = endGateSpan("arming", readArmingOf(openPrs, required)); // #3019: BEFORE the arguments -- ejected PRs are stamped onto `prs` and leave `unarmed`; agent-org#488: the gate arms a lone unarmed one here
+  const baseTip = endGateSpan("baseTip", baseTipWhenRed(openPrs)), armingSplit = endGateSpan("arming", readArmingOf(openPrs, required));
   const decideArgs = { primaryDrift, primaryPaced: !primaryRead, prs: endGateSpan("withStaleRefusals", withStaleRefusals(endGateSpan("withVerifyStamps", withVerifyStamps(endGateSpan("withEjections", withEjections(endGateSpan("withWaitingEdges", withWaitingEdges(endGateSpan("withPrOwners", withPrOwners(endGateSpan("withEvidenceLabelAges", withEvidenceLabelAges(endGateSpan("withPatchIds", withPatchIds(withCheckMarkers(openPrs, defaultRun, required), defaultRun, required)))), allOpen, stampLookup(), { agents: liveWorkspaceLabels, ended: endedSessionLabels })), allOpen, { dir: REVIEWER_STATE_DIR })), armingSplit?.ejections)), { checkout: verifyCheckoutOf("") })), required)), readyRows: rows, promotableRows: promotableRows ?? [],
     chairmanBlocked: chairmanBlocked ?? [], prFiles, drain, required, baseTip, waitFacts: waitReads?.facts ?? null,
     epics: epicRowsOf(allOpen),
     answerOwed: rowsOwingAnswers({ openRows: allOpen, openPrs, closedRows: closedAnswerRows(closedRows) }),
     openRows: allOpen,
-    // #2110: CONDITIONAL, and the condition is answered for free from the list already in hand --
-    // `readOpenRows` fetched the labels, so "is anything claimed at all" costs no call. A quiet org with
-    // nothing in progress pays nothing; a busy one pays exactly one, whatever the size of the queue.
     claimedComments: claimedComments ?? [],
-    // #2470: the SAME comments, read once, and the raw `null` kept for the reader that must tell "refused" from "none".
-    ...endGateSpan("claimStalls", withClosedClaims(claimStallsWithFacts(openRowsRead, claimedComments, prs, otherScopes, { openRowsPaced: !primaryRead }, waitReads?.facts ?? null), closedClaims)), // #3451: the orders AND the facts they were built from
-    // #1969: CONDITIONAL, and the condition is answered for free from the list already in hand.
-    // `shouldBeMerging` reads `openPrs`; only if it finds a green, unheld, non-draft PR is the
-    // merge-queue call made at all.
+    ...endGateSpan("claimStalls", withClosedClaims(claimStallsWithFacts(openRowsRead, claimedComments, prs, otherScopes, { openRowsPaced: !primaryRead }, waitReads?.facts ?? null), closedClaims)),
     unarmed: armingSplit === null ? null : armingSplit.unarmed, rowBranches, branchPrs, claimRefusals: endGateSpan("claimRefusals", offeredRefusalStreaks(rows, prFiles, { rowBranches, branchPrs, openRows: allOpen, chairmanRows: offerHierarchy.chairmanRows })), offerHierarchy,
-    // #2174: A LOCAL READ, NOT AN API ONE -- a `readdir`, some `readFileSync` and one `systemctl` spawn
-    // per shipped timer. It adds nothing to `GH_READS` and cannot be refused by an exhausted pool, which
-    // is what lets the detection exist at all.
     hostDrift: endGateSpan("hostDrift", readHostDrift()),
-    // #2286: CONDITIONAL, and the condition is answered for free from the list already in hand.
     closings,
-    // #2356: `null` for a refused read or a green `main`, and the two need no telling apart HERE -- both
-    // emit nothing, and a refused read is not reported as health because nothing else reads "trunk is fine".
     trunkRed: endGateSpan("trunkRed", readTrunkRed()),
-    // #2075: ONE GRAPHQL CALL, READ PER ISSUE. `null` (refused) emits nothing and is said on stderr below. agent-org#490: `settleOffBoardRows` boards the rows whose label names a Status first.
-    // #2691's `callCountSignals` is beside it, costing no `GH_READS`; `claimedComments` (#2710's window anchor) is the SAME read made above.
-    offBoard: endGateSpan("settleOffBoard", settleOffBoardRows(offBoard, { openRows: allOpen, portFor: boardingPortOf })), callCountSignals: endGateSpan("callCountSignals", rowCallCountSignals(allOpen, liveClaudeTurns(), claimedComments, { waitClearedAt: readWaitClearedAt })), bareAnswerLabels: endGateSpan("bareAnswerLabels", bareAnswerLabelOrders(withAnswerLabel([...allOpen, ...openPrs]), defaultRun, Date.now())), answerGiven: endGateSpan("answerGiven", answerGivenOrders(allOpen)), labJobs: endGateSpan("labJobs", labJobRecordsOrSay()), ...endGateSpan("engineerShare", engineerShareReads(allOpen)) }; const decided = endGateSpan("decide", withStalePrimaryNotice(decideAndTap(decideArgs), primaryDrift)); // #2711, #2729, #3632; `main` is at its 90-line limit
-  const others = endGateSpan("otherScopes", otherScopeTicks({ drain }, otherScopes, openPrs, homeRowsOf(allOpen))); // #4386: `homeRowsOf` -- so an atomaut pull request is owned by the worker its branch names. #2618: the OTHER declared repositories -- none for one project, whose orders are what they were
+    offBoard: endGateSpan("settleOffBoard", settleOffBoardRows(offBoard, { openRows: allOpen, portFor: boardingPortOf })), callCountSignals: endGateSpan("callCountSignals", rowCallCountSignals(allOpen, liveClaudeTurns(), claimedComments, { waitClearedAt: readWaitClearedAt })), bareAnswerLabels: endGateSpan("bareAnswerLabels", bareAnswerLabelOrders(withAnswerLabel([...allOpen, ...openPrs]), defaultRun, Date.now())), answerGiven: endGateSpan("answerGiven", answerGivenOrders(allOpen)), labJobs: endGateSpan("labJobs", labJobRecordsOrSay()), ...endGateSpan("engineerShare", engineerShareReads(allOpen)) }; const decided = endGateSpan("decide", withStalePrimaryNotice(decideAndTap(decideArgs), primaryDrift));
+  const others = endGateSpan("otherScopes", otherScopeTicks({ drain }, otherScopes, openPrs, homeRowsOf(allOpen)));
   endGateSpan("tickFailures", recordTickFailures({ trunkRed: decideArgs.trunkRed, keyedTrunkReds: others.map((tick) => ({ repo: tick.repo, red: tick.trunkRed })), prs: decideArgs.prs }));
-  endGateSpan("resolverDefects", fileResolverDefects([...resolverDefectsOf(decideArgs.prs, allOpen), ...others.flatMap((tick) => tick.defects)])); // #4386: a fallback order for a PR that named a live claimant files its own defect, once per PR
+  endGateSpan("resolverDefects", fileResolverDefects([...resolverDefectsOf(decideArgs.prs, allOpen), ...others.flatMap((tick) => tick.defects)]));
   const outageNow = outageThisTick({ prs, readyRows, promotableRows, chairmanBlocked, openRows: openRowsRead, claimedComments, offBoard, others, primaryRead });
   const incident = endGateSpan("incident", holdForIncidentNow(githubStatus, [...decided, ...others.flatMap((tick) => tick.orders)], { prs: [...openPrs, ...pullRequestsOfOthers(otherScopes)], required }));
   const { delivered: orders, performed: performedOnPrs } = endGateSpan("performActions", performActions(markOutageReads(incident.orders, { outage: outageNow })));
@@ -376,6 +336,15 @@ function readGateTick() {
  * #1332: A TICK THAT CANNOT ASK. Both primary lanes refused means nothing was examined: the tick says so on stderr, records ONE blind sample (`blind-ticks` reads 1),
  * and returns the exit code `main` exits with. A tick that read a primary lane returns `null` and touches nothing here. The sample's orders are dropped on purpose: a tick
  * that read nothing wakes no session, and a standing order is repeated by the next tick that can see.
+ * @param given the tick's lanes and the seams the canary and the report use
+ * @param given.prs the pull requests as read, or `null` when refused
+ * @param given.readyRows the ready rows as read, or `null` when refused
+ * @param given.identity returns the declared GitHub account, for the report
+ * @param given.run how `gh` commands run, `defaultRun` by default
+ * @param given.now the clock reading in milliseconds, passed to the canary
+ * @param given.dir the state directory of the canary
+ * @param given.io the canary's file access, when a test supplies it
+ * @param given.write where the report is written, stderr by default
  */
 export function cannotAskExit({ prs, readyRows, identity, run = defaultRun, now, dir, io, write = (text: string) => process.stderr.write(text) }: {
   prs: any[] | null; readyRows: any[] | null; identity: () => ReturnType<typeof declaredGhAccount>; run?: typeof defaultRun; now?: number; dir?: string;
@@ -391,8 +360,15 @@ export function cannotAskExit({ prs, readyRows, identity, run = defaultRun, now,
  * #1332 / #1329: THE LANES OF ONE TICK, read once and handed two ways. The canary's sample counts the lanes the tick REFUSED: a repository the gate skipped by
  * design (paced, or no event named it) is not blind, so it is not passed to the canary. The PARTIAL line names every lane the tick did not read, the skipped ones
  * included, so a skip is never reported clean. Both come from the same reads here, so nothing in `main` chooses between them.
+ * @param given the lanes the tick read or refused, and the canary's other inputs
+ * @param given.prs the pull requests as read, or `null` when refused
+ * @param given.readyRows the ready rows as read, or `null` when refused
+ * @param given.others the other repositories, each with the lanes it refused
+ * @param given.pacedSkips the lanes skipped by pacing
+ * @param given.primaryRefused the primary's tracker lanes that were asked and refused
+ * @param given.canary the canary's other inputs, passed on unchanged
  */
-export function tickLanes({ prs, readyRows, others, pacedSkips, primaryRefused = [], ...canary }: Omit<Parameters<typeof machineryCanaryNow>[0], "unread"> & { prs: any[] | null; readyRows: any[] | null; others: { refused: string[]; }[]; pacedSkips: { refused: string[]; }[]; /** agent-org#1401: the primary's tracker lanes that were asked and refused (`primaryRefusedLanes`) */ primaryRefused?: string[]; }): { orders: any[]; unread: string[]; refused: string[]; paced: string[]; } {
+export function tickLanes({ prs, readyRows, others, pacedSkips, primaryRefused = [], ...canary }: Omit<Parameters<typeof machineryCanaryNow>[0], "unread"> & { prs: any[] | null; readyRows: any[] | null; others: { refused: string[]; }[]; pacedSkips: { refused: string[]; }[]; primaryRefused?: string[]; }): { orders: any[]; unread: string[]; refused: string[]; paced: string[]; } {
   const refused = [...unreadLanes({ prs, readyRows, others }), ...primaryRefused];
   const paced = pacedSkips.flatMap((skip) => skip.refused);
   return {
@@ -411,17 +387,23 @@ export function tickLanes({ prs, readyRows, others, pacedSkips, primaryRefused =
  *
  * `listWorkspaces` is herdr's listing, read ONCE and before the rehearsal (which runs `read` twice, so a spawn inside it would be two). It defaults to the live
  * listing only for the live `gh`, as `batch` does: a test's `run` stands for `gh` alone and must not spawn `herdr`.
+ * The dead man's switch reads the same listing, and `null` there means not asked, which counts every claim.
+ * @param allOpen the open rows
+ * @param run how commands run, `defaultRun` by default
+ * @param batch the batch runner, `runBatch` for `gh` itself and none for a `run` handed in
+ * @param listWorkspaces herdr's listing of live sessions, or none when a `run` is handed in
+ * @param ended the labels of the sessions that have ended
  */
 export function readOpenRowFollowUps(allOpen: any[], run: (args: string[], repo?: string) => string = defaultRun, batch: typeof runBatch | undefined = run === defaultRun ? runBatch : undefined,
   listWorkspaces: typeof readAgents | undefined = run === defaultRun ? readAgents : undefined, ended: () => Map<string, number> = endedSessionLabels) {
   const agents = listWorkspaces === undefined ? [] : listWorkspaces();
   return readWithFirstWaveTogether((read) => ({
     claimedComments: claimedRowCommentsWhenHeld(allOpen, read),
-    closedRows: readClosedAnswerRows(read, listWorkspaces === undefined ? null : () => endedAnswerSessionTest(agents, ended)), // agent-org#1636: the ended sessions' labels are not asked for, by the SAME herdr listing as the claims below (never a second read), and only the live `gh` has one
+    closedRows: readClosedAnswerRows(read, listWorkspaces === undefined ? null : () => endedAnswerSessionTest(agents, ended)),
     closings: closingsWhenRowsCleared(allOpen, read),
     closedClaims: closedClaimsWhenWorkerListed(agents, read),
-    closedClaimLabels: closedClaimLabelsWhenListed(listWorkspaces === undefined ? null : agents, read), // #3883: the SAME listing, never a second read of herdr
-    agents: listWorkspaces === undefined ? null : agents, // #4205: and the dead man's switch reads the same listing; `null` is "not asked", which counts every claim
+    closedClaimLabels: closedClaimLabelsWhenListed(listWorkspaces === undefined ? null : agents, read),
+    agents: listWorkspaces === undefined ? null : agents,
   }), run, batch);
 }
 
@@ -442,9 +424,10 @@ export function tickPacing(): Pacing {
  * are called with the rehearsal's own `run`, so they make no batch of their own, and only WHEN the waiting happens moves. It is asked AFTER the outage
  * check, as slice 5 asks the tracker lanes (an outage tick must not ask more refused questions), and so `readPrs` and `readReadyRows`, which that check
  * reads, stay outside it.
+ * @param run how commands run, `defaultRun` by default
+ * @param batch the batch runner, `runBatch` for `gh` itself and none for a `run` handed in
  */
 export function readLanesAfterOutageCheck(run: (args: string[], repo?: string) => string = defaultRun, batch: typeof runBatch | undefined = run === defaultRun ? runBatch : undefined) {
-  // agent-org#1240: on an event-gated tick the primary's tracker lanes are read only when an event named the home repository (or its sweep is due); otherwise they are the refused nulls
   return readWithFirstWaveTogether((read) => ({ ...primaryLanes(read, homeScopeOf(), () => readTrackerLanes(read), { promotableRows: null, chairmanBlocked: null, openRowsRead: null }), otherScopes: readOtherScopes(read) }), run, batch);
 }
 
@@ -454,11 +437,10 @@ export function readLanesAfterOutageCheck(run: (args: string[], repo?: string) =
  * and handed on to `otherScopeTicks` so it is not a second read.
  * (#3566) THEIR FIRST READS GO OUT TOGETHER (`readWithFirstWaveTogether`), one wait for the repositories instead of one per repository.
  * @param run how commands run, `defaultRun` by default
- *  @param [batch] the default is `runBatch` for `gh` itself and none for a `run` handed in
+ *  @param batch the batch runner: `runBatch` for `gh` itself, none for a `run` handed in
  */
 export function readOtherScopes(run: (args: string[], repo?: string) => string = defaultRun, batch: typeof runBatch | undefined = run === defaultRun ? runBatch : undefined): { scope: Scope; read: ReturnType<typeof readLanes>; }[] {
   const scopes = scopesOf([homeProjectDeclaration()]).filter((scope) => scope.key !== "");
-  // agent-org#1240: BELOW THE FLOOR none are read (and `main` reports them unread); between the floor and the reserve they are read (agent-org#1417); on a webhook tick (flag on) only the repositories the events named, and those due a sweep; every one otherwise
   const wanted = otherScopesForTick(run, scopes, tickPacing());
   return readWithFirstWaveTogether((aimed) => wanted.map((scope) => ({ scope, read: readLanes(scope, aimed) })), run, batch);
 }
@@ -467,6 +449,7 @@ export function readOtherScopes(run: (args: string[], repo?: string) => string =
  * #2849: `decide`, with the call RECORDED for the shadow-window runner (#2846): the arguments it was given and its RAW return, before
  * `withStalePrimaryNotice`. A helper rather than three lines in `main`, which is at its physical-line limit. DORMANT unless
  * `<stateDir>/shadow-window-open` exists, and a failed write is a stderr line, never a different tick (`shadow-reads.ts`).
+ * @param args the arguments `decide` is given, recorded for the shadow runner
  */
 function decideAndTap(args: Parameters<typeof decide>[0]): ReturnType<typeof decide> {
   const orders = decide(args);
@@ -478,6 +461,10 @@ function decideAndTap(args: Parameters<typeof decide>[0]): ReturnType<typeof dec
 /**
  * #1075: THE WAIT READ, ONCE, AHEAD OF THE DECISION -- so `partitionUnclaimed` can shelve a ready row whose body names a condition not yet true. `orgHealthNow`
  * takes this SAME read as its `readWaits` (below), so the gate makes the wait reads it always made, only earlier. A refused list is `null`, and the offer fails open.
+ * @param prs the pull requests as read, or `null` when refused
+ * @param otherScopes the other repositories' lists, each with its lanes read once
+ * @param openRowsRead the open rows as read, or `null` when refused
+ * @param state the reenqueue state, from which the other trackers' rows are read
  */
 function waitReadsBeforeDecide(prs: any[] | null, otherScopes: Parameters<typeof pullRequestsOfOthers>[0], openRowsRead: any[] | null, state: CanaryState) {
   return waitTickFacts({ prsRead: prs === null ? null : [...prs, ...pullRequestsOfOthers(otherScopes)], openRowsRead: withTrackerRows(openRowsRead, otherScopes, state), now: Date.now() });
@@ -493,6 +480,12 @@ function waitReadsBeforeDecide(prs: any[] | null, otherScopes: Parameters<typeof
  * read or an unasked one is said as such and never as "no debris". A refused edit is said and the tick goes on: the next tick asks again.
  *
  *
+ * @param asked the closed rows read with herdr's listing, or `null` when the listing was missing
+ * @param given the injected `gh`, output, repository and clock
+ * @param given.gh runs the label edit
+ * @param given.say writes each line, to stderr by default
+ * @param given.repo the repository the rows are in
+ * @param given.nowMs the clock reading in milliseconds
  * @returns how many rows had their labels taken off
  */
 export function stripClosedClaims(asked: ReturnType<typeof closedClaimLabelsWhenListed>, { gh = defaultRun, say = (line) => process.stderr.write(`${line}\n`), repo = repoNow(), nowMs = Date.now() }: { gh?: (args: string[]) => unknown; say?: (line: string) => void; repo?: string; nowMs?: number; } = {}): number {
@@ -521,59 +514,91 @@ function readPrimaryDriftNow(): import("./update-primary.ts").PrimaryDrift | nul
   }
 }
 
-/** The tick's orders: the ones it has, the org-health and reenqueue checks it runs, and the exit code for what it did. */
+/**
+ * The tick's orders: the ones it has, the org-health and reenqueue checks it runs, and the exit code for what it did.
+ * The exit code counts performed work as work, so a draft marked ready or a closed row's labels taken off never reads as an idle org.
+ * `shelvedHere` is computed once, so the count and the withheld report cannot disagree.
+ * Each keyed tracker's rows are kept by repository, because a shelved row's bare number may belong to any of them.
+ * The withheld report takes both shelvings, because a row that leaves a set silently is the defect both filters exist to fix.
+ * The disk orders go first, because `wake` delivers in order and a full disk can end the tick partway through.
+ * Holder checks run before the dead man's switch, since a repeating line or a stuck org is something found.
+ * The dead man's switch runs after the other orders are built and reads them, so a once-a-day offer must not mask a stall.
+ * `quietOrgHealth` runs last, so a stuck org that found something is not a quiet org, even when `ceo` is not woken.
+ * An unset release or board count reaches the canary as unknown, never as zero.
+ * `approvedUnqueuedNow` never throws and adds no order.
+ * A `null` row list in `closedUnderHalfOrders` is a refused read and says nothing.
+ * @param given the tick's reads and decisions, as `readGateTick` returns them
+ * @param given.armingSplit the unarmed pull requests and the ejections from the arming read, or `null` when refused
+ * @param given.branchPrs the open pull requests of each unclaimed row's branch
+ * @param given.decideArgs the arguments `decide` was given
+ * @param given.decided the orders `decide` returned
+ * @param given.diskOrders the disk-headroom orders, emitted first
+ * @param given.drain whether the org is draining
+ * @param given.herdrListing herdr's listing of live sessions, or `null` when not read
+ * @param given.incident the GitHub incident hold: its orders, signals and held set
+ * @param given.offerHierarchy who the chairman's rows are, and the milestone ranking
+ * @param given.orders the orders the tick has so far, to which the checks append
+ * @param given.pacedSkips the lanes skipped by pacing, each with its refused names
+ * @param given.pacing the pool pacing reading of this tick
+ * @param given.pools the GraphQL budget readings the off-board read named
+ * @param given.prFiles the comparable file lists of the open pull requests
+ * @param given.prs the pull-request lane of the home repository, or `null` when refused
+ * @param given.primaryRead whether the primary's tracker lanes were read this tick
+ * @param given.promotableRows the promotable rows read, or `null` when refused
+ * @param given.readyRows the ready-rows lane, or `null` when refused
+ * @param given.reenqueueState the reenqueue state the flags and memos are kept in
+ * @param given.required the merge-queue read, or `null` when not needed
+ * @param given.rowBranches the branches of the unclaimed rows
+ * @param given.rows the ready rows, an empty list when refused
+ * @param given.strippedClosedClaims how many closed rows had their claim labels taken off
+ * @param given.waitReads the wait reads made ahead of the decision, or `null` when refused
+ * @param given.chairmanBlocked the chairman-blocked rows read, or `null` when refused
+ * @param given.claimedComments the comments of the claimed rows, or `null` when refused or not asked
+ * @param given.allOpen the open rows, promoted where unblocked
+ * @param given.openPrs the open pull requests, an empty list when refused
+ * @param given.openRowsRead the open rows as read, or `null` when refused
+ * @param given.otherScopes the other repositories' lists, each with its lanes read once
+ * @param given.others the other repositories' ticks: their orders, blocked rows and defects
+ * @param given.performedOnPrs how many actions were performed on pull requests
+ */
 function emitTick({ armingSplit, branchPrs, decideArgs, decided, diskOrders, drain, herdrListing, incident, offerHierarchy, orders, pacedSkips, pacing, pools, prFiles,
   prs, primaryRead, promotableRows, readyRows, reenqueueState, required, rowBranches, rows, strippedClosedClaims, waitReads, chairmanBlocked,
   claimedComments, allOpen, openPrs, openRowsRead, otherScopes, others, performedOnPrs }: ReturnType<typeof readGateTick>) {
-  const performed = performedOnPrs + strippedClosedClaims; // #3883: a tick that took labels off a closed row did something, and must not read as an idle org
+  const performed = performedOnPrs + strippedClosedClaims;
   orders.push(...incident.signal);
-  // #4602: THE SAME `blocked` THE TICK REPORTS AS WITHHELD (below), counted per holder and over time -- computed once, so the count and the report cannot disagree.
   const shelvedHere = partitionUnclaimed(rows, prFiles, { rowBranches, branchPrs, openRows: allOpen, chairmanRows: offerHierarchy.chairmanRows, waitFacts: waitFactsOf(waitReads) }).blocked;
-  const keyedTrackers = otherScopes.flatMap(({ scope, read }) => (scope.tracker === null ? [] : [[scope.tracker.repo, read.openRows ?? []] as const])); // agent-org#695: each keyed tracker's rows by repository, which its shelvings' bare numbers are among
+  const keyedTrackers = otherScopes.flatMap(({ scope, read }) => (scope.tracker === null ? [] : [[scope.tracker.repo, read.openRows ?? []] as const]));
   const shelvedElsewhere = others.flatMap((tick, at) => tick.blocked.map((row) => ({ ...row, repo: otherScopes[at].scope.tracker?.repo })));
   orders.push(...endGateSpan("blockingImpact", blockingImpactOrders({ shelved: [...shelvedHere, ...shelvedElsewhere], openRows: allOpen, trackers: Object.fromEntries(keyedTrackers), prs: [...openPrs, ...pullRequestsOfOthers(otherScopes)], stateDir: REVIEWER_STATE_DIR })));
-  orders.push(...endGateSpan("chainWait", chainWaitOrders({ prs: [...openPrs, ...pullRequestsOfOthers(otherScopes)], rows: allOpen, stateDir: REVIEWER_STATE_DIR, state: readReenqueueState(), now: Date.now(), log: (line) => process.stderr.write(line) }))); // a11ign#5126: flag `queue.chainWaitWake`, OFF by default
+  orders.push(...endGateSpan("chainWait", chainWaitOrders({ prs: [...openPrs, ...pullRequestsOfOthers(otherScopes)], rows: allOpen, stateDir: REVIEWER_STATE_DIR, state: readReenqueueState(), now: Date.now(), log: (line) => process.stderr.write(line) })));
   orders.push(...endGateSpan("closedUnderHalf", closedUnderHalfOrders({ prs: [...openPrs, ...pullRequestsOfOthers(otherScopes)], homeRepo: repoNow(), stateDir: REVIEWER_STATE_DIR, state: readReenqueueState(), log: (line) => process.stderr.write(line),
-    trackers: [{ repo: repoNow(), rows: openRowsRead }, ...otherScopes.flatMap(({ scope, read }) => (scope.tracker === null ? [] : [{ repo: scope.tracker.repo, rows: read.openRows }]))] }))); // a11ign#5125: a row closed under an open half is said once; `null` rows are a refused read and say nothing
-  orders.push(...endGateSpan("queueEntryNoRun", queueEntryNoRunOrders({ prs: [...openPrs, ...pullRequestsOfOthers(otherScopes)], scope: repoNow(), run: defaultRun, state: readReenqueueState(), stateDir: REVIEWER_STATE_DIR, now: Date.now(), log: (line) => process.stderr.write(line) }))); // agent-org#1195: flag `queue.queueEntryNoRun`, OFF by default; reads and writes nothing while it is
-  // agent-org#1667: read ONCE, with the rest of the canary's state; the named reading (`orgHealth`) and the canary's count both come from it
+    trackers: [{ repo: repoNow(), rows: openRowsRead }, ...otherScopes.flatMap(({ scope, read }) => (scope.tracker === null ? [] : [{ repo: scope.tracker.repo, rows: read.openRows }]))] })));
+  orders.push(...endGateSpan("queueEntryNoRun", queueEntryNoRunOrders({ prs: [...openPrs, ...pullRequestsOfOthers(otherScopes)], scope: repoNow(), run: defaultRun, state: readReenqueueState(), stateDir: REVIEWER_STATE_DIR, now: Date.now(), log: (line) => process.stderr.write(line) })));
   const sessionPrOutsideOn = outsideSessionPrFlagOn({ asked: undefined }, () => reenqueueState);
   const sessionPrNamed = sessionPrOutsideNow({ on: sessionPrOutsideOn, prs, declared: declaredIdentities() });
-  const releaseSeen: { runs?: ReleaseRuns | null } = {}; // a11ign#5100: the release read `orgHealthNow` makes, kept for the canary, so it costs no second call
-  const boardSeen: { offers?: number | null } = {}; // a11ign#5681: the board offers `orgHealthNow` made this tick, kept for the canary; unset is unknown
+  const releaseSeen: { runs?: ReleaseRuns | null } = {};
+  const boardSeen: { offers?: number | null } = {};
   orders.push(...endGateSpan("reviewerAuth", reviewerAuthTick({ orders })), ...endGateSpan("repeatingLines", repeatingLinesTick({ settle: (groups) => settleCitedRepeatingLines(groups, { openRows: [...(openRowsRead ?? []), ...otherScopes.flatMap(({ read }) => read.openRows ?? [])], portFor: portOf }) })), ...endGateSpan("orgHealth", orgHealthSkipped(pacing, { primaryRead }) ? [] : orgHealthTogether({ prsRead: prs, keyedPrsRead: pullRequestsOfOthers(otherScopes), readyRead: readyRows, openRowsRead, claimedComments: claimedCommentsForClock(allOpen, claimedComments), decideArgs, decided, held: incident.held, pools }, { readToolAgreement, readNodeStrips,
-    raiseReleaseIncidents: (reads) => { fileReleaseIncidents(reads, { run: defaultRun, tracker: repoNow() }); }, // agent-org#887: every repository the org releases; the project's runs are read in the wave below
+    raiseReleaseIncidents: (reads) => { fileReleaseIncidents(reads, { run: defaultRun, tracker: repoNow() }); },
     readClassRepeat: () => readClassRepeat(defaultRun, repoNow(), liveClassRepeatIo()), readReleaseBehind: releaseBehindNow, readFlagSwitches: readFlagSwitchesFor(openRowsRead), readTickRecord: () => readTickRecordState(stateEntryPath(TICK_RECORD_FILE)), readTickHealth: tickHealthNow, readSweeps: readSweepFact, readWaits: unparkingWaits(() => waitReads, { run: defaultRun }), readSessionPrOutside: () => ({ enabled: sessionPrOutsideOn, prs: sessionPrNamed === null ? null : sessionPrNamed.map((pr) => ({ ...pr, since: reenqueueState.memo[`outside:${pr.number}`] ?? Date.now() })) }) },
-    // agent-org#1225: the org's gh reads asked together (the wave), then the effects above, in their order, on the data the wave read
     { repo: repoNow(), openRowsRead, claimedComments: claimedCommentsForClock(allOpen, claimedComments), now: Date.now(), onReleaseRuns: (runs) => { releaseSeen.runs = runs; }, onBoardTruthOffers: (count) => { boardSeen.offers = count; } })),
     ...endGateSpan("rulingOrders", rulingOrdersNow({ prsRead: prs, openRowsRead, now: Date.now() })),
-    ...holdHolderOrdersNow({ prs: prs === null ? null : [...prs, ...pullRequestsOfOthers(otherScopes)] })); // #2848, #2936, #2997, #4020, #4970: before the dead man's switch -- a repeating line, a stuck org: something found
+    ...holdHolderOrdersNow({ prs: prs === null ? null : [...prs, ...pullRequestsOfOthers(otherScopes)] }));
   endGateSpan("holdHolders");
-  // #1329: THE CANARY COUNTS REFUSED LANES ONLY. A repository the gate skipped BY DESIGN (paced, or no event named it) is not blind, so it
-  // stays out of `blind-ticks`; it is still named on the PARTIAL line below, which is where a skipped lane is reported.
-  // agent-org#1649: the verdict reading and the conflicting-pull-request reading are both read only while `reviews.verdictDelivery` is ON
   const verdictDeliveryOn = machineryFlagOn(reenqueueState, VERDICT_DELIVERY_FLAG);
-  const lanes = tickLanes({ prs, readyRows, others, pacedSkips, primaryRefused: primaryRefusedLanes({ promotableRows, chairmanBlocked, openRowsRead }, { primaryRead }), unarmed: armingSplit === null ? null : armingSplit.unarmed, releaseRuns: releaseSeen.runs ?? null, boardTruthOffers: boardSeen.offers ?? null, suppressions: incident.suppressions, stranded: armingSplit?.stranded ?? [], ownerless: ownerlessUnreached(prs, required), authorFallbacks: authorFallbackTimes(), sessionPrOutside: sessionPrNamed === null ? null : sessionPrNamed.map((pr) => pr.number), conflictingIdle: conflictingIdleNow({ on: verdictDeliveryOn, prs, agents: herdrListing, ownerOf: ownerOfPr }), verdictUndelivered: verdictUndeliveredNow({ on: verdictDeliveryOn, dir: REVIEWER_STATE_DIR, pull: pullReadOf(defaultRun, repoNow()) }), ejectedNetwork: armingSplit === null ? null : armingSplit.networkNotRequeued.flatMap((ejection) => (ejection.at === null ? [] : [ejection.at])) }); // agent-org#1648: a red chairman pull request no order reaches; agent-org#1666: the account's authoring calls, from the ledgers
-  orders.push(...lanes.orders); endGateSpan("machineryCanary"); // a11ign#5100, a11ign#5125
-  endGateSpan("approvedUnqueued", approvedUnqueuedNow({ prs: prsPlusOthers(prs, otherScopes), repos: homeProjectDeclaration().tracker.map((t) => t.repo), repo: repoNow(), stateDir: REVIEWER_STATE_DIR, run: defaultRun })); // agent-org#893: the daily reading on #928; never throws, adds no order
-  // FIRST OF ALL, AND ON PURPOSE (#2163): `wake` delivers in this order and records each delivery with a write, so
-  // on a full disk the tick can end partway. The order that says the disk is full must not be the one behind it.
+  const lanes = tickLanes({ prs, readyRows, others, pacedSkips, primaryRefused: primaryRefusedLanes({ promotableRows, chairmanBlocked, openRowsRead }, { primaryRead }), unarmed: armingSplit === null ? null : armingSplit.unarmed, releaseRuns: releaseSeen.runs ?? null, boardTruthOffers: boardSeen.offers ?? null, suppressions: incident.suppressions, stranded: armingSplit?.stranded ?? [], ownerless: ownerlessUnreached(prs, required), authorFallbacks: authorFallbackTimes(), sessionPrOutside: sessionPrNamed === null ? null : sessionPrNamed.map((pr) => pr.number), conflictingIdle: conflictingIdleNow({ on: verdictDeliveryOn, prs, agents: herdrListing, ownerOf: ownerOfPr }), verdictUndelivered: verdictUndeliveredNow({ on: verdictDeliveryOn, dir: REVIEWER_STATE_DIR, pull: pullReadOf(defaultRun, repoNow()) }), ejectedNetwork: armingSplit === null ? null : armingSplit.networkNotRequeued.flatMap((ejection) => (ejection.at === null ? [] : [ejection.at])) });
+  orders.push(...lanes.orders); endGateSpan("machineryCanary");
+  endGateSpan("approvedUnqueued", approvedUnqueuedNow({ prs: prsPlusOthers(prs, otherScopes), repos: homeProjectDeclaration().tracker.map((t) => t.repo), repo: repoNow(), stateDir: REVIEWER_STATE_DIR, run: defaultRun }));
   orders.unshift(...diskOrders);
-  orders.push(...endGateSpan("repeatedOrders", repeatedOrdersTick())); // #5147: flag-gated (`orders-verifiable`); a repeat the holder ignored is an incident, filed once
-  orders.push(...deadMansSwitch({ orders, drain, performed, openRows: openRowsRead, agents: herdrListing }), ...retrospectiveTick()); endGateSpan("deadMansSwitch+retrospective"); // #2938: AFTER the switch, which reads `orders` -- a once-a-day offer must not mask a stall
-  // #4065: LAST, and AFTER the switch above: a stuck org that found something is not a quiet org, even when `ceo` is not woken for it. Only the `org-health` orders to `ceo` are held, and the digest rides the first order `ceo` still gets.
-  const emitted = quietOrgHealth(settleOverdueLists(orders, { portFor: portOf }), { dir: REVIEWER_STATE_DIR }); endGateSpan("settleOrders"); // agent-org#491: the `overdue` list is a row write, not an order
+  orders.push(...endGateSpan("repeatedOrders", repeatedOrdersTick()));
+  orders.push(...deadMansSwitch({ orders, drain, performed, openRows: openRowsRead, agents: herdrListing }), ...retrospectiveTick()); endGateSpan("deadMansSwitch+retrospective");
+  const emitted = quietOrgHealth(settleOverdueLists(orders, { portFor: portOf }), { dir: REVIEWER_STATE_DIR }); endGateSpan("settleOrders");
   for (const order of emitted) process.stdout.write(`${JSON.stringify(order)}\n`);
 
-  // BOTH SHELVES ON ONE LINE-SHAPE. The engineer pool's B4/declared-wait shelvings and the fleet batch's
-  // (#2027) are the same fact -- work the gate can see and is deliberately not offering -- and a row that
-  // leaves a set silently is the defect both filters exist to fix.
   endGateSpan("reportWithheld", reportWithheld({ drain, blocked: [...shelvedHere, ...partitionFleetBatch(allOpen).waiting, ...others.flatMap((tick) => tick.blocked)] }));
 
   const { unread, refused, paced } = lanes;
   if (unread.length > 0) exitPartial({ refused, paced }, emitted.length);
-  // PERFORMED COUNTS AS WORK. A tick that marked a draft ready did something, and exiting QUIET would
-  // report it as an idle org to every reader of this exit code.
   process.exit(emitted.length > 0 || performed > 0 ? EXIT.WORK : EXIT.QUIET);
 }
 

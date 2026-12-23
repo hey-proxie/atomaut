@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: `perPullRequestOrders` over in-memory pull requests and `routeWithFallback` over an in-memory agent list; nothing reaches `gh`, `git` or herdr
 /**
  * #3078: A `pr-checks-failing` ORDER WHOSE SESSION NO LONGER EXISTS HAS A WAY OUT.
@@ -63,7 +64,11 @@ test("causeKey is byte for byte what it was: a live owner's key, and a red AND c
   assert.equal(redOrder({ mergeable: "CONFLICTING" }).causeKey, `${OWNER}/pr-checks-failing/pr-a11ign/agent-org#54/24b0e94f/conflicting`);
 });
 
-/** `deliver`'s `run` seam, recording each `herdr agent prompt <label> <text>` it is asked to send. */
+/**
+ * `deliver`'s `run` seam, recording each `herdr agent prompt <label> <text>` it is asked to send.
+ * @param order the order to deliver
+ * @param agents the agents the pool holds
+ */
 const delivered = (order: Order, agents: Agent[]) => {
   const prompts: { label: string, text: string }[] = [];
   const run = (args: string[]) => { if (args.includes("prompt") && args.at(-1) !== "/clear") prompts.push({ label: args[args.indexOf("prompt") + 1], text: args.at(-1) as string }); return ""; };

@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- text only
-// module: Claude Code pane fixtures for the tests of the safety-prompt reader and of the pool's decline of it (A11-174)
-//
-// The older dangerous-rm panes are RECONSTRUCTIONS around the A11-160 command `rm -f $SC/*.done`, not a capture, as `LIMIT_MENU` in `pane-dialog.test.ts` is. Each negative control is a screen a looser
-// reader would decline: the two start dialogs (their No means exit), the folder-trust dialog, a question menu, an idle prompt, a working pane, and a dialog the output has moved past.
 
 export const BOX = (...rows: string[]): string => ["● Bash(…)", "╭────────────────────────────────────────────────────╮", ...rows.map((row) => `│ ${row.padEnd(50)} │`), "╰────────────────────────────────────────────────────╯"].join("\n");
 
@@ -19,12 +16,7 @@ export const IDLE = "● The change is in.\n\n╭──────────�
 export const WORKING = "Running the suite\n  1. parse passed\n  2. render passed\n\n✻ Working… (12s · esc to interrupt)";
 export const MOVED_PAST = `${DANGEROUS_RM}\n\n● Skipped it, as asked.\n\n╭────────────────────────────────╮\n│ >                              │\n╰────────────────────────────────╯`;
 
-// A11-209: TWO CAPTURES, not reconstructions. Claude Code 2.1.310, 2026-10-24, through herdr's `agent read --source visible`: a scratch session ran a general-purpose subagent, then the main
-// agent, on `S=...; cd "$S/x" && rm -rf *`. Only the scratch folder's path is shortened to /tmp/scratch, and the lines above the dialog are cut. This Claude Code draws no side bars, a dashed
-// rule (╌) round the command, `2. No` with no `(esc)`, and for a subagent the heading `Bash command · from the general-purpose agent`. The description sits under the heading, then the command,
-// then the warning, each between dashed rules. Esc on the subagent's dialog denied it. `MAIN_RM` also carries the auto-deny line this version adds once the dialog has sat a while.
-
-/** A general-purpose subagent's prompt, as captured. */
+/** A general-purpose subagent's prompt, as captured: Esc on its dialog denied the command. */
 export const SUBAGENT_RM = [
   "✻ Waiting for 1 background agent to finish",
   "",
@@ -70,8 +62,6 @@ export const MAIN_RM = [
   " Esc to cancel · Tab to amend",
 ].join("\n");
 
-// A11-468: THE TRUST DIALOG `--add-dir` RAISES since Claude Code 2.1.326, for a directory its config holds no trust record for, even under `--dangerously-skip-permissions`.
-
 /** The directory both add-dir panes name: A11-467's state directory, the one the ticket saw. */
 export const ADD_DIR = "/home/agent/.local/state/agent-org/tickets/A11-467";
 
@@ -100,6 +90,7 @@ export const ADD_DIR_TRUST = [
 /**
  * A CAPTURE: Claude Code 2.1.336, 2026-12-04, `tmux capture-pane -p` of `claude --add-dir <D> --dangerously-skip-permissions` started in a trusted folder, with the blank lines under the
  * dialog cut. The path is replaced with {@link ADD_DIR}. tmux's plain capture leaves out the selector, which Claude Code draws in colour: the `❯` herdr's read shows on the first choice is put back.
+ * Claude Code raises this dialog for a directory its config holds no trust record for, even under `--dangerously-skip-permissions`.
  */
 export const ADD_DIR_TRUST_CAPTURE = [
   "",
@@ -121,16 +112,13 @@ export const ADD_DIR_TRUST_CAPTURE = [
   " Enter to confirm · Esc to exit",
 ].join("\n");
 
-// A11-509: A CAPTURE, not a reconstruction. Claude Code 2.1.337, 2026-12-05, `tmux capture-pane -p` of a 200-column scratch session started with `--dangerously-skip-permissions`, asked to
-// run the zsh-only `FILES=(${(f)"$(cat /dev/null)"}); echo $FILES`. Its bash parser cannot read `${(f)…}`, so it raises this prompt. The empty lines above the dialog are cut and each dashed
-// rule is drawn with `RULE_200`; nothing else is changed. Unlike 2.1.310's `MAIN_RM`, a blank line sits between the description and the rule above the command, and the countdown says
-// "block", not "deny" (the ticket quotes the same line at 1:41). Esc on it gave "Did not run 1 call".
-
 /** The width of the scratch session the capture was taken in. */
 export const PANE_COLUMNS = 200;
 const RULE_200 = "╌".repeat(PANE_COLUMNS);
 
-/** The parse-safety prompt on a zsh-only command, as captured. */
+/**
+ * The parse-safety prompt on a zsh-only command, as captured. Claude Code raises it because its bash parser cannot read zsh-only syntax such as `${(f)…}`, and Esc on it gave "Did not run 1 call".
+ */
 export const PARSE_RM = [
   "  Splitting empty file output into array and printing it",
   "  ⎿  $ FILES=(${(f)\"$(cat /dev/null)\"}); echo $FILES",

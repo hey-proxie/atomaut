@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `decide` is pure, and the one reader of the tracker's history (`readChairmanPriority`) reads the fake code host's world (A11-160, step 6) in place of `gh`
 /**
  * #4524: ONE OFFER HIERARCHY FOR THE GATE -- `priority:chairman`, then `priority`, then the milestone ranking, then age; the product-share floor binds only plain rows.
@@ -29,7 +30,11 @@ const noGh = (): string => {
   throw new Error("the fake code host acts on its own state: no gh is run");
 };
 afterEach(() => forgetActivation());
-/** The fake code host whose world holds who labelled each row, as `who(n)` prints it (a login per line, oldest first); a `who` that throws is a history the code host cannot read. */
+/**
+ * The fake code host whose world holds who labelled each row, as `who(n)` prints it (a login per line, oldest first); a `who` that throws is a history the code host cannot read.
+ * @param rows the rows whose label history is seeded
+ * @param who the labellers of a row by its number, one login per line, oldest first; it throws when the history cannot be read
+ */
 function holdHistory(rows: { number: number }[], who: (n: number) => string): void {
   const host = createFakeCodeHost();
   for (const { number } of rows) {
@@ -42,15 +47,30 @@ function holdHistory(rows: { number: number }[], who: (n: number) => string): vo
   substituteCodeHost(host);
 }
 
-/** A row a session already holds, with its Region: what B4 compares a Ready row with. */
+/**
+ * A row a session already holds, with its Region: what B4 compares a Ready row with.
+ * @param number the row's number
+ * @param session the session holding the row
+ * @param region the paths the row's Region names
+ */
 const claimed = (number: number, session: string, region: string[]) => ({ ...ready(number, { region }), labels: [{ name: "in-progress" }, { name: `session:${session}` }] });
-/** A Ready row that carries the sections the claim demands (or `partitionUnclaimed` shelves it as a template defect). */
+/**
+ * A Ready row that carries the sections the claim demands (or `partitionUnclaimed` shelves it as a template defect).
+ * @param number the row's number
+ * @param options what the row carries beyond its number
+ * @param options.region the paths its Region names
+ * @param options.labels the labels besides `ready`
+ * @param options.milestone the milestone the row belongs to, when it has one
+ */
 function ready(number: number, { region = [`packages/guards/src/row-${number}.ts`], labels = [], milestone }: { region?: string[]; labels?: string[]; milestone?: Row["milestone"] } = {}): Row {
   const body = `## Region\n\n\`\`\`\n${region.join("\n")}\n\`\`\`\n\n## Acceptance\n\nA command.\n\n## Open-check\n\nA check.\n`;
   return { number, title: `row ${number}`, labels: ["ready", ...labels].map((name) => ({ name })), body, ...(milestone === undefined ? {} : { milestone }) };
 }
 
-/** `n` of the last ten engineer starts were product rows. */
+/**
+ * `n` of the last ten engineer starts were product rows.
+ * @param product how many of the last ten starts were product rows
+ */
 const starts = (product: number) => [
   ...Array.from({ length: 10 - product }, (_, i) => ({ at: i, kind: "org" })),
   ...Array.from({ length: product }, (_, i) => ({ at: 10 - product + i, kind: "product" })),
@@ -151,12 +171,12 @@ test("tiers order chairman, then priority, then plain; a primary-milestone row b
   const milestoneOf = (number: number, title: string) => ({ number, title });
   const ranking = ["10", "11"];
   const rows = [
-    ready(1), // plain, no milestone
+    ready(1),
     ready(2, { milestone: milestoneOf(11, "Haiku") }),
     ready(3, { milestone: milestoneOf(10, "v3") }),
     ready(4, { labels: ["priority"], milestone: milestoneOf(11, "Haiku") }),
     ready(5, { labels: ["priority"], milestone: milestoneOf(10, "v3") }),
-    ready(6, { labels: [LABEL] }), // chairman, no milestone
+    ready(6, { labels: [LABEL] }),
     ready(7, { milestone: milestoneOf(99, "unranked") }),
   ];
   const { subjects } = offered(rows, { engineerStarts: starts(6), offerHierarchy: { ...chairmanOf(6), milestoneRanking: ranking } });

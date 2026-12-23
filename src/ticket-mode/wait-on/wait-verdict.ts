@@ -1,5 +1,3 @@
-// A leaf of ticket mode, run by no command: whether a worker's declared wait is over, and what the board tells it when it is (A11-245). PURE. All items finished: the wait is finished. Any item failed: the wait is failed at once, with the others still
-// pending. Otherwise it is pending. An item the board could not read counts as pending, so a flaky read never wakes a worker with a false alarm.
 import { ciLine } from "./ci-run-judge.ts";
 import { type Reading, type Wait, askCut, failedWord, heldWords, oneLine, subjectOf } from "./wait-types.ts";
 
@@ -9,7 +7,10 @@ export type Verdict =
   | Readonly<{ outcome: "finished"; lines: readonly string[]; ended: readonly Wait[] }>
   | Readonly<{ outcome: "failed"; reason: string; lines: readonly string[]; ended: readonly Wait[]; stuck?: readonly string[] }>;
 
-/** Where the wait stands, given the latest reading of every item. An empty list is pending: a wait with no items was never declared. A stuck run is not among the `ended`: it goes on, so declared again it is an ordinary wait and its end is still news (HEY-264). PURE. */
+/**
+ * Where the wait stands, given the latest reading of every item. An empty list is pending: a wait with no items was never declared. A stuck run is not among the `ended`: it goes on, so declared again it is an ordinary wait and its end is still news. An item the board could not read counts as pending, so a flaky read never wakes a worker with a false alarm. PURE.
+ * @param readings the latest reading of each item of the wait
+ */
 export function judgeWaits(readings: readonly Reading[]): Verdict {
   const failed = readings.filter((reading) => reading.status === "failed");
   const ended = readings.filter((reading) => (reading.status === "finished" || reading.status === "failed") && stuckOf(reading) === null).map((reading) => reading.wait);
@@ -29,7 +30,11 @@ export function judgeWaits(readings: readonly Reading[]): Verdict {
  */
 const stuckOf = (reading: Reading): string | null => ("facts" in reading && reading.facts?.what === "stuck" ? reading.facts.key : null);
 
-/** What a reading says in a sentence for the worker: what happened to the item, with the results location, the conclusion or the reason. PURE. */
+/**
+ * What a reading says in a sentence for the worker: what happened to the item, with the results location, the conclusion or the reason. PURE.
+ * @param reading one item as last read
+ * @returns the sentence
+ */
 export function lineOf(reading: Reading): string {
   const subject = subjectOf(reading.wait);
   if (reading.status === "unreadable") return `${subject}: the board could not read it (${reading.why})`;

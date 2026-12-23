@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the row's body and labels are the fake code host's world (A11-160, step 7), so no `gh` runs; the provider is a fake `fetch`; the ledger is a temp directory
 /**
  * agent-org#1017 (a11ign#5117): THE SPEC LINT AT PROMOTION, JEV'S READING OF WHAT WAS PROMOTED, AND THE LOG OF WHAT WAS REFUSED.
@@ -8,6 +9,7 @@
  *   2. `spec-review` is a decision use; a spec scored under 3 is PROMOTED, labelled `spec:review` and wakes `product-manager`; no provider is no label.
  *   3. Each refusal is a failure-ledger line (row, field, rule).
  * The mutations run against this file are listed in the pull request's `.acceptance` file, one per wiring.
+ * A throwing `ask` is no reading and no warning, and is not an error.
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -30,8 +32,6 @@ import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow as worldRow } from "./plugins/fakes/code-host-rows.ts";
 
 afterEach(() => forgetActivation());
-
-// --- fixtures
 
 const ROW = 1017;
 const TEST_FILE = "src/spec-lint-promotion.test.ts";
@@ -61,7 +61,11 @@ const ACCEPTANCE = `bash -c 'ATOMAUT_HOST=/home/agent/repos/a11y-witness/.agent-
 const OPEN_CHECK = "git grep -c \"specLintRefusalReason\" origin/main -- src | wc -l";
 
 const on = (over: SpecLintAtPromotion = {}): SpecLintAtPromotion => ({ enabled: true, deps: lintDeps(), record: () => {}, ...over });
-/** `promoteRefusalReason` of an EXISTING row (`filing` false: it has an issue number), with the absent-top-dir rule's clones taken off the disk so only the lint can refuse. */
+/**
+ * `promoteRefusalReason` of an EXISTING row (`filing` false: it has an issue number), with the absent-top-dir rule's clones taken off the disk so only the lint can refuse.
+ * @param text the row's body, with its claim template and its spec block
+ * @param specLint the lint's switch and its file seams
+ */
 const reasonOf = (text: string, specLint: SpecLintAtPromotion) => promoteRefusalReason(text, ROW, { code: [] }, specLint);
 
 /** Everything stderr said while `fn` ran. */
@@ -76,7 +80,15 @@ async function withStderr<T>(fn: () => Promise<T> | T): Promise<{ result: T; std
   }
 }
 
-/** A row in the fake code host's world: it reads its body and labels, records every write in order, and can fail the label write. */
+/**
+ * A row in the fake code host's world: it reads its body and labels, records every write in order, and can fail the label write.
+ * The order of the writes is what the tests assert, so the two writes that reach the code host are recorded as they are made.
+ * @param options the row the fake host holds, with its body, labels, label-write failure and board status
+ * @param options.body the row's body text, or `null` for none
+ * @param options.labels the row's labels at the start
+ * @param options.failLabelWrite whether the label write throws a 502
+ * @param options.status the row's board status
+ */
 function fakeRow(options: { body: string | null; labels?: string[]; failLabelWrite?: boolean; status?: string } = { body: body() }) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
@@ -88,7 +100,6 @@ function fakeRow(options: { body: string | null; labels?: string[]; failLabelWri
   const writes: string[] = [];
   const comments: string[] = [];
   const ensured: string[][] = [];
-  // The order of the writes is what these tests assert, so the two writes that reach the code host are recorded as they are made.
   const code = host.rows!;
   const setLabels = code.setRowLabels;
   code.setRowLabels = (request) => {
@@ -113,9 +124,15 @@ function fakeRow(options: { body: string | null; labels?: string[]; failLabelWri
   return { row, deps, writes, comments, ensured };
 }
 
-/** A row body that passes the claim template; `spec` and `marker` are what the lint wiring reads. `null` leaves either out. */
+/**
+ * A row body that passes the claim template; `spec` and `marker` are what the lint wiring reads. `null` leaves either out.
+ * The marker sits above the Region, since below it the marker's path would be read as a bare Region entry.
+ * @param options the parts of the row body, each one optional
+ * @param options.region the Region section's lines
+ * @param options.spec the fenced spec block's text, or `null` for none
+ * @param options.marker the `Tests-first:` line, or `null` for none
+ */
 function body({ region = `atomaut:src/row-file.ts\natomaut:${TEST_FILE}`, spec = GOOD as string | null, marker = `Tests-first: ${TEST_FILE}` as string | null } = {}): string {
-  // The marker is ABOVE the Region: below it, it would be inside the Region section and its path read as a bare Region entry.
   return [
     marker === null ? "" : `${marker}\n`,
     `## Region\n\n\`\`\`\n${region}\n\`\`\`\n`,
@@ -125,12 +142,14 @@ function body({ region = `atomaut:src/row-file.ts\natomaut:${TEST_FILE}`, spec =
   ].filter((part) => part !== "").join("\n");
 }
 
-// --- the provider: a fake network behind the real `decide`
-
 const KEY_PATH = "/fake/typesafe/key";
 const HOST = { schema: 1, home: "/h", binDir: "/h/bin", primary: "a", projects: [{ id: "a", checkout: "/h/a" }], gh: { workers: "/h/w", leads: "/h/l", leadsHeader: [], leadsWorkspaces: [] } };
 const JEV = { provider: "jev", keyPath: KEY_PATH, minConfidence: 0.9 };
-/** The API's own shape for a score: the level's position from zero, fractional, so the 1-based level `n` is sent as `n - 1 + 0.04`. */
+/**
+ * The API's own shape for a score: the level's position from zero, fractional, so the 1-based level `n` is sent as `n - 1 + 0.04`.
+ * @param level the 1-based level the spec is scored at
+ * @param confidence the reply's confidence in that score
+ */
 const scoreReply = (level: number, confidence = 0.95) => ({ answers: { spec: { type: "score", score: level - 1 + 0.04, confidence } } });
 
 function rig(opts: { triage?: unknown; switches?: string; reply?: { status?: number; body?: unknown; throws?: boolean } } = {}) {
@@ -154,8 +173,6 @@ function rig(opts: { triage?: unknown; switches?: string; reply?: { status?: num
   return { decision, calls, logPath };
 }
 const SWITCH_ON = JSON.stringify({ "spec-review": true });
-
-// WIRING 1: THE LINT AT PROMOTION
 
 test("1. MUTATION TARGET: with rows.specLint on, an assertion-free case refuses the promotion and the refusal names `tests.cases[0].then`", () => {
   const reason = reasonOf(body({ spec: ASSERTION_FREE }), on());
@@ -188,7 +205,6 @@ test("1. MUTATION TARGET: requireBlock is true for a source-file Region with a `
   assert.match(String(noBlock({})), missing, "source file + Tests-first, no block: refused");
   assert.match(String(noBlock({ marker: "## Spec\n\nsee below" })), missing, "source file + a `Spec` heading, no block: refused");
   assert.match(String(noBlock({ marker: "**Spec:** a table" })), missing, "source file + `Spec:`, no block: refused");
-  // The twins: each removes exactly one half of the rule.
   assert.equal(noBlock({ marker: null }), null, "a source Region with NO marker is a decomposition or investigation row: exempt by saying nothing");
   assert.equal(noBlock({ region: "atomaut:docs/notes.md", marker: "Tests-first: src/x.test.ts" }), null, "a Region naming no source file is not a build row");
   assert.equal(noBlock({ region: `atomaut:${TEST_FILE}` }), null, "a Region of only test files builds no source");
@@ -196,11 +212,9 @@ test("1. MUTATION TARGET: requireBlock is true for a source-file Region with a `
 });
 
 test("1. MUTATION TARGET: a Region prefix with no root on this machine is unchecked (`null`), never a refusal", () => {
-  // `specLintDeps({})` has no checkout for any prefix, so every file's existence is `null`: could not tell.
   const unrooted = specLintDeps({});
   assert.equal(unrooted.fileExists("atomaut:src/never-heard-of-it.ts"), null);
   assert.equal(reasonOf(body(), on({ deps: unrooted })), null, "the good spec names files nothing can be asked about, and that is not a finding");
-  // The twin: a root that CAN answer, and answers `false`, is a finding. Without it the case above would pass for a lint that checks nothing.
   const rooted = lintDeps({ fileExists: () => false });
   assert.match(String(reasonOf(body(), on({ deps: rooted }))), /files\[0\] \(file-absent\)|file-absent/);
 });
@@ -214,7 +228,6 @@ test("1. MUTATION TARGET: file existence is read from origin/main, not the worki
   git("add", "-A");
   git("commit", "-q", "-m", "on main");
   git("update-ref", "refs/remotes/origin/main", "HEAD");
-  // The checkout is behind: a file was added to origin/main that the working tree has not pulled, and one is in the working tree that main lacks.
   writeFileSync(join(root, "src", "only-in-the-tree.ts"), "export {};\n");
   const deps = specLintDeps({ "": root });
   assert.equal(deps.fileExists("src/on-main.ts"), true, "on origin/main: exists");
@@ -250,8 +263,6 @@ function syncWithStderr<T>(fn: () => T): { result: T; stderr: string } {
     process.stderr.write = write;
   }
 }
-
-// WIRING 3: THE LOG OF THE REFUSALS
 
 test("3. MUTATION TARGET: a refusal is told to `record` as (row, field, rule), once per finding, and a clean or unchecked row is told nothing", () => {
   const told: [number, { field: string; rule: string }[]][] = [];
@@ -299,8 +310,6 @@ test("3. MUTATION TARGET: the promote act logs its own refusal to the failure le
   assert.deepEqual(entries.map(({ classKey, ref }) => [classKey, ref]), [[SPEC_LINT_REFUSED_KIND, "#1017 tests.cases[0].then no-assertion"]]);
 });
 
-// WIRING 2: JEV'S SPEC REVIEW
-
 test("2. `spec-review` is a decision use, so the seam can switch it and a host can leave it off", () => {
   assert.ok((DECISION_USES as readonly string[]).includes("spec-review"));
 });
@@ -317,7 +326,6 @@ test("2. MUTATION TARGET: a spec Jev scores below 3 stays Ready, carries `spec:r
   assert.match(fake.comments[0], new RegExp(`${SPEC_REVIEW_WAKE}:`), "the comment names the session it asks");
   assert.match(fake.comments[0], /\?/, "and asks something");
   assert.deepEqual(fake.ensured, [[SPEC_REVIEW_LABEL, `answer:${SPEC_REVIEW_WAKE}`]], "both labels were made to exist before they were written");
-  // That the set is ONE request (no `--add-label` delta form) is the plugin's: `plugins/github/rows/filing-rows.test.ts`.
 });
 
 test("2. TWIN: a spec Jev scores 3 or more is not labelled, and nobody is woken", async () => {
@@ -347,7 +355,6 @@ test("2. MUTATION TARGET: a provider that is down, absent, switched off, low in 
     assert.deepEqual(fake.writes, [], `${name}: no comment and no label`);
     assert.deepEqual(fake.row.labels, ["ready"], name);
   }
-  // The control for the loop above: the same rig with a provider that answers low DOES warn, so the cases are not passing on a rig that cannot.
   const fake = fakeRow({ body: body(), labels: ["ready"] });
   const verdict = await reviewPromotedSpec(ROW, { enabled: true, ...fake.deps, decision: rig({ triage: JEV, switches: SWITCH_ON, reply: { body: scoreReply(1) } }).decision });
   assert.equal(verdict?.warn, true);
@@ -371,7 +378,6 @@ test("2. MUTATION TARGET: with rows.specLint off, or a row with no spec block, J
   assert.equal(await reviewPromotedSpec(ROW, { enabled: true, ...none.deps, ask }), null);
   assert.equal(asked, 0);
   assert.deepEqual([...off.writes, ...none.writes], []);
-  // The twin: the same ask, flag on and a block present, is asked and warns.
   const live = fakeRow({ body: body(), labels: ["ready"] });
   assert.equal((await reviewPromotedSpec(ROW, { enabled: true, ...live.deps, ask }))?.warn, true);
   assert.equal(asked, 1);
@@ -390,14 +396,11 @@ test("2. MUTATION TARGET: a write that fails is said on stderr and never thrown;
   assert.equal(result, null);
   assert.match(stderr, /#1017 is promoted, and Jev's reading of its spec could not be acted on/);
   assert.match(stderr, /HTTP 502/);
-  // An `ask` that throws is no reading and no warning either, and is not an error.
   const thrown = fakeRow({ body: body(), labels: ["ready"] });
   const verdict = await reviewPromotedSpec(ROW, { enabled: true, ...thrown.deps, ask: async () => { throw new Error("boom"); } });
   assert.equal(verdict?.warn, false);
   assert.deepEqual(thrown.writes, []);
 });
-
-// THE ACT AS `main` RUNS IT: promote, then read
 
 test("2. MUTATION TARGET: `promoteAndReviewRow` promotes first, then reads the spec: a score under 3 is a Ready row WITH the label, and the exit code is 0", async () => {
   const fake = fakeRow({ body: body() });

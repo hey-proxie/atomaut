@@ -29,6 +29,7 @@ const REFERENCE_CHAR = /[\w./-]/;
 /**
  * The rung that says `pr` is the claimant's, or `null`. The property is "if and only if one rung says so", in either repository and in either lane.
  * What it does NOT decide: a merge dated before the claim is another instance's work, which is a question about TIME and stays with the caller.
+ * The label names a session, not a row, so it counts only when the session holds a sole row (`soleHolder`).
  * @param claim @param {OwnablePr} pr @returns {typeof RUNGS[number] | null}
  */
 export function ownsPr(claim: Claim, pr: OwnablePr): typeof RUNGS[number] | null {
@@ -36,13 +37,14 @@ export function ownsPr(claim: Claim, pr: OwnablePr): typeof RUNGS[number] | null
   if (head !== undefined && claim.branch !== null && head === claim.branch) return "branch";
   if (head !== undefined && head.endsWith(`-${claim.row}`)) return "row-suffix";
   if (claim.trackerRepo !== undefined && pr.title !== undefined && titleEndsWithReference(pr.title, `${claim.trackerRepo}#${claim.row}`)) return "title";
-  // MEASURED LIVE (#3445, Done-when 3): a standing seat holds several rows, and `session:orchestrator` on #3460 (row #3397's) read as the work of
-  // #3443 and #2913 beside it, and `session:ceo` on three dependabot pull requests suppressed #1756's idle nudge. The label names a session, not a row.
   if (claim.soleHolder === true && carriesSessionLabel(pr, claim.session)) return "session-label";
   return null;
 }
 
-/** @param pr @param {string} session @returns {boolean} */
+/**
+ * @param pr the pull request whose labels are read
+ * @param session the session whose label is looked for
+ */
 function carriesSessionLabel(pr: OwnablePr, session: string): boolean {
   return (pr.labels ?? []).some((label) => String(typeof label === "string" ? label : label?.name) === `${SESSION_PREFIX}${session}`);
 }

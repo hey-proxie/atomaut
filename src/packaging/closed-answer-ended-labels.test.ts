@@ -1,13 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every read is the fake code host's rows (a world held in memory); the `run` the readers take is one that throws, and herdr and the ledgers are the injected `goneTest`
 /**
- * agent-org#1636: THE CLOSED ANSWER READ DOES NOT ASK FOR AN ENDED SESSION'S LABEL.
- *
- * One alias per `answer:` label costs one GraphQL point per label per kind, and the label list only grows (34 in the home repository, 27 of them ended sessions': measured
- * 2026-10-17, 34 points for the issues read and 34 for the pull requests', every tick, which made `repository.issues` 55% of the scheduler's hour). A label of an ended session is
- * taken off every row afterwards (`withoutEndedAnswerSessions`), so the aliases for them bought nothing.
- *
- * Each case below has its control: the same labels with no `goneTest` ask for all of them, and a `goneTest` that cannot say (`null`, herdr or the ledgers unreadable) asks
- * for all of them too, so the cut is the test's and not an empty read's.
+ * An ended session's label is not asked for, because it is taken off every row afterwards, so asking for it bought nothing.
+ * A listing that failed classifies no session as gone, so every label is asked for.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -81,7 +76,11 @@ test("#1636: a row carrying a live label and an ended one still comes back, and 
   assert.deepEqual(kept[0].labels.map((label: { name?: string; } | string) => (typeof label === "string" ? label : label.name)), ["answer:ceo"]);
 });
 
-/** The conditional a live gate has, over a scratch directory and a clock the test moves. */
+/**
+ * The conditional a live gate has, over a scratch directory and a clock the test moves.
+ * @param dir the scratch directory the kept answers live in
+ * @param now the time a kept answer's age is measured at
+ */
 function keptOn(dir: string, now: number): ConditionalReads {
   return { ask: () => { throw new Error("the answer read asks through `run`, not `ask`"); }, dir, now, repo: "a11ign/agent-org" } as unknown as ConditionalReads;
 }
@@ -94,13 +93,10 @@ test("#1636: the closed answer read is kept for the same labels, asked again aft
   assert.deepEqual((readClosedAnswerRows(run, ended, keptOn(dir, t0)) as { number: number; }[]).map((r) => r.number), [7]);
   const first = asked.length;
   assert.ok(first > 0);
-  // Same labels, inside the age: answered from the keep, no graphql asked.
   assert.deepEqual((readClosedAnswerRows(run, ended, keptOn(dir, t0 + KEPT_ANSWERS_MAX_AGE_MS - 1)) as { number: number; }[]).map((r) => r.number), [7]);
   assert.equal(asked.length, first);
-  // At the age: asked again.
   readClosedAnswerRows(run, ended, keptOn(dir, t0 + KEPT_ANSWERS_MAX_AGE_MS));
   assert.equal(asked.length, 2 * first);
-  // Other labels (nothing ended): asked again, whatever the age.
   readClosedAnswerRows(run, null, keptOn(dir, t0 + KEPT_ANSWERS_MAX_AGE_MS + 1));
   assert.ok(asked.length > 2 * first);
 });
@@ -125,13 +121,11 @@ test("#1636: the follow-ups ask for the closed answers by the herdr listing they
   const { run, asked } = fakeRun([]);
   let listings = 0;
   const listing = () => { listings++; return [{ label: "ceo", status: "idle" }, { label: "worker-8", status: "idle" }, { label: "reviewer-1", status: "idle" }]; };
-  // worker-9 is absent from the listing AND recorded ended; worker-8 is recorded ended but LISTED, so it is live and still asked for.
   readOpenRowFollowUps([], run, undefined, listing, () => new Map([["worker-8", 1], ["worker-9", 1]]));
   assert.equal(listings, 1);
   const labels = new Set(asked.flatMap((read) => read.names));
   assert.ok(labels.has("answer:worker-8"), "a listed session is live whatever the ledger says");
   assert.ok(!labels.has("answer:worker-9"), "an unlisted ended session is not asked for");
-  // A listing that failed classifies nothing as gone: every label is asked for.
   const none = fakeRun([]);
   readOpenRowFollowUps([], none.run, undefined, () => null, () => new Map([["worker-9", 1]]));
   assert.ok(new Set(none.asked.flatMap((read) => read.names)).has("answer:worker-9"));

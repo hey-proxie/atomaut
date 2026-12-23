@@ -1,21 +1,10 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: GH_TOKEN
-// #2358: this file reads auto-arm.yml's TEXT and drives `runArmPr` on the fake code host; the literal `GH_TOKEN` in
-// an assertion message is what charged it, and it never uses a token. Without this the row's own Acceptance
-// command was REFUSED by the token-less acceptance job and verified nothing.
 /**
- * #416 / #4198: AUTO-ARM MUST ARM WITH A TOKEN WHOSE EVENTS FIRE, AND SINCE #4198 THAT TOKEN IS MINTED, NEVER STORED OR FALLEN BACK TO.
- *
- * GitHub does not trigger workflows from events created with `GITHUB_TOKEN` -- a merge completed by
- * `github-actions[bot]` fires neither `pull_request: closed` nor a `push`, so `trunk-guard`, `close-rows`
- * and every push watchdog go silent for exactly the merges the pipeline itself performs (measured
- * 2026-09-08, 37 data points, no exceptions). Until #4198 the answer was a stored PAT (`A11IGN_BOT_TOKEN`) with a
- * `GITHUB_TOKEN` fallback and a printed warning. #4198 (a11ign/a11ign#4287) replaced both with an `octo-sts/action` mint
- * (identity `auto-arm`) and DELETED the fallback on purpose: a fallback that arms quietly is #416's defect restored.
- *
- * This file asserts the WORKFLOW's own parsed jobs (a11y-witness's `auto-arm.yml`, found through `HOME_CHECKOUT`), because the
- * decision is in the workflow, not in a script. It is scoped to `arm` and `sweep`, the two jobs that arm; `stalled` only reads
- * and keeps `github.token`. The a11ign side pins the same shape in `packages/guards/src/auto-arm-octo-sts.test.ts`, with the
- * policy half (what the Octo STS identity accepts), which cannot be read from here.
+ * The policy half, what the Octo STS identity accepts, is pinned in a11ign because it cannot be read from this checkout.
+ * This file must stay token-free, since the acceptance job has none, so the live read, which spawns gh, lives in its own file.
+ * The issues permission already existed for an earlier reason, so the test only pins that this change did not add or widen it.
+ * The gate runs under the host's own identity and never reads the arming token, which exists only inside Actions.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -37,18 +26,13 @@ import { CAUSES } from "../cause-declaration.ts";
 const WORKFLOWS = join(HOME_CHECKOUT, ".github/workflows");
 const WORKFLOW = join(WORKFLOWS, "auto-arm.yml");
 
-// WHO ACTS WITH THE SECRET, held here and not imported (#3559). These lived in a sibling `auto-arm-identity.ts` in
-// a11ign/a11ign, which the split never carried over, so this file died at import and none of its tests ran. They
-// are one project's account names, so they stay beside the only test in this repository that reads them; a11ign's
-// `auto-arm-token-live.test.ts` compares its own copy with who GitHub says acted. Moving either is a decision for a row.
-
-/** The secret every arming workflow step reads. */
+/** The secret every arming workflow step reads. A test pins its name, since a rename would quietly move CI onto a different credential. Its scope is org-level, and a repository-level copy with the same name would shadow it; no test can read that. */
 const SECRET_NAME = "A11IGN_BOT_TOKEN";
 
-/** The machine account expected to hold it, and that no session uses. */
+/** The machine account expected to hold it, and that no session uses. It must not be the reviewer, which approves and must not also arm the merge, or main's review requirement is decorative. It must not be a session's identity, or CI's merges would be credited to a session. It is named here and not imported, since the split from a11ign left no copy, and a11ign's auto-arm-token-live.test.ts compares its own copy with who GitHub says acted. */
 const SECRET_HOLDER = "a11ign-ci";
 
-/** Accounts that must never act with the secret: the chairman's personal one, whose token it used to be. */
+/** Accounts that must never act with the secret: the chairman's personal one. */
 const PERSONAL_ACCOUNTS = ["DanBeckDev"];
 
 /** Somebody's identity rather than CI's: the reviewer and the two session accounts must never HOLD the secret. */
@@ -59,10 +43,10 @@ type Job = { permissions?: Record<string, string>, steps: Step[] };
 
 const jobs = () => (parseYaml(readFileSync(WORKFLOW, "utf8")) as { jobs: Record<string, Job> }).jobs;
 
-/** The two jobs that arm, and so the two that hold a minted token (`stalled` only reads, and keeps `github.token`). */
+/** The two jobs that arm, and so the two that hold a minted token (`stalled` only reads, and keeps `github.token`). They mint rather than use GITHUB_TOKEN, because GitHub does not start workflows from events that token creates, so the merges they make would fire nothing. A fallback to a stored token or GITHUB_TOKEN that arms quietly would bring that defect back. */
 const MINTING_JOBS = ["arm", "sweep"] as const;
 
-/** #1604: these subtests read a11ign's own `.github/workflows/auto-arm.yml` (docs/project-tree-dependency.md, row 1604). The fixture project's copy is a stub with no #4198 arm or sweep jobs, so they skip there and run wherever the tracked `packages/` tree is present. */
+/** These subtests read a11ign's own auto-arm.yml. The fixture project's copy is a stub with no arm or sweep jobs, so they skip there and run wherever the tracked packages/ tree is present. */
 const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
   : "the fixture's auto-arm.yml is a stub with no #4198 arm or sweep jobs: this asserts a11ign's own arming workflow, which only the a11ign checkout carries";
 
@@ -119,10 +103,6 @@ test("A11IGN_BOT_TOKEN never appears as a bare CLI argument anywhere in the work
 
 test("issues: write is NOT added for this -- #333 already measured that granting it changes nothing", { skip: SKIP_FIXTURE }, () => {
   const doc = parseYaml(readFileSync(WORKFLOW, "utf8")) as { permissions: Record<string, string> };
-  // The permission already exists for #298's own reason (a bot-merge case predating this fix) and this
-  // test does not assert its absence -- only that this PR's own change did not ADD it a second time or
-  // widen it further, which would be the "do not widen permissions to make something else easier" the
-  // issue's own header warns against.
   assert.equal(doc.permissions.issues, "write");
   assert.equal(doc.permissions.contents, "write");
   assert.equal(doc.permissions["pull-requests"], "write");
@@ -131,45 +111,19 @@ test("issues: write is NOT added for this -- #333 already measured that granting
     + "added for this token change");
 });
 
-// --- #2358: WHICH ACCOUNT HOLDS THE SECRET -- and where it lives
-//
-// `A11IGN_BOT_TOKEN` was the chairman's PERSONAL token, so CI acted as `DanBeckDev`: 23 of the last 40
-// merged PRs were completed by that account (read by `ceo`, 2026-09-24, from `mergedBy`), against the
-// ruling that no agent acts as the chairman (#1950/#2333). The chairman swapped it 2026-09-24T19:54:17Z.
-//
-// WHAT HOLDS IT NOW, and it is a fact about GitHub's settings that no file in this repository can read:
-//   - the account is `SECRET_HOLDER` (above), a machine account no session uses. NOT
-//     `a11ign-bot` (the reviewer: the account that approves must not be the one that arms and completes the
-//     merge, or `main`'s review requirement is decorative -- `.claude/rules/main-review-requirement.md`), and
-//     not a session's identity (`a11ign-ai-workers`, `a11ign-ai-leads`), which would attribute CI's merges to
-//     a session. The test below enforces the NAMING (the constant is a machine account); the live file
-//     compares that same constant with who GitHub says acted.
-//   - the secret is ORG-LEVEL. The repository-level copy was deleted on purpose, so there is one place to
-//     manage it. A repository-level secret of the same name would SHADOW the org one (GitHub resolves the
-//     narrower scope first), so a swap back to a person can be made at either level and only one of them
-//     is where the chairman looks. THIS IS NOT ENFORCED ANYWHERE: reading a secret's scope needs admin, which
-//     no session and no CI job here holds, so it is recorded as a claim and left out of the constants.
-//
-// WHAT A TEST CAN AND CANNOT DO ABOUT THAT. The secret's value never reaches the repo, so nothing here
-// can read WHO holds it. What can be pinned is (1) the NAME every workflow step reads, so a rename that
-// quietly moves CI onto a different credential is red, and (2) below, the constants naming who is
-// EXPECTED to hold it, which `auto-arm-token-live.test.ts` reads back from GitHub's own timeline: an
-// `auto_merge_enabled` or `merged` actor that is a person is a red test THERE. This file must stay
-// token-free (the acceptance job has none), and the live read spawns `gh`, so it is a separate file.
-
 function secretsRead(workflow: string): string[] {
   return secretsIn(readFileSync(join(WORKFLOWS, workflow), "utf8"));
 }
 
-/** Every `secrets.X` a workflow reads, so a step that reads a DIFFERENT secret is visible by name. */
+/**
+ * Every `secrets.X` a workflow reads, so a step that reads a DIFFERENT secret is visible by name.
+ * @param text the workflow's YAML source
+ */
 function secretsIn(text: string): string[] {
   return [...text.matchAll(/secrets\.([A-Z0-9_]+)/g)].map((m) => m[1]);
 }
 
 test("#2358/#4198/#4486: neither nightly.yml nor auto-arm.yml reads a stored secret at all", { skip: SKIP_FIXTURE }, () => {
-  // auto-arm.yml was 3 until #3046 deleted its `update-branch` job (#3070), 2 until #4198 replaced both with an
-  // Octo STS mint, and nightly.yml was 2 until #4195 did the same for its ready-audit step and 1 until #4486
-  // retired the settings table's stored-token read (a hand-run read now, named in a11ign's known-gaps §60).
   for (const [workflow, uses] of [["auto-arm.yml", 0], ["nightly.yml", 0]] as const) {
     assert.deepEqual(secretsRead(workflow), Array(uses).fill(SECRET_NAME),
       `${workflow} must read exactly ${uses} x secrets.${SECRET_NAME} and nothing else. A rename moves CI onto `
@@ -184,8 +138,6 @@ test("#2358: the named holder is a machine account -- not a person, not the revi
   assert.ok(!NOT_CI_ACCOUNTS.includes(SECRET_HOLDER),
     `${SECRET_HOLDER} is the reviewer's or a session's identity: the approver would arm and complete the merge, `
     + "or a session would be credited with CI's merges");
-  // POSITIVE CONTROL for the two refusals above: the lists are not empty, so `!includes` is not vacuous, and
-  // the holder is a real name rather than an empty string that no list contains.
   assert.ok(PERSONAL_ACCOUNTS.length > 0 && NOT_CI_ACCOUNTS.length > 0 && /^[\w-]+$/.test(SECRET_HOLDER));
 });
 
@@ -194,32 +146,15 @@ test("#2358: trunk.yml no longer reads the arming secret -- the auto-revert path
   assert.ok(!secretsRead("trunk.yml").includes(SECRET_NAME),
     "trunk.yml reads the arming secret again: that is the revert path #2356 removed, or a new use of an "
     + "identity that completes merges, and either belongs on a row before it lands");
-  // POSITIVE CONTROL for the assertion above: no workflow at the pinned project reads the secret any more (#4486), so
-  // the reader is shown to find it in a text that does, which is what keeps `!includes` from being vacuous.
   assert.deepEqual(secretsIn("env:\n  GH_TOKEN: ${{ secrets.A11IGN_BOT_TOKEN }}\n"), [SECRET_NAME],
     "the reader must find a secret where one is named");
 });
 
-// --- #1969: A TOKEN THAT IS SET BUT REFUSED IS NOT A TOKEN THAT WORKS
-//
-// The tests above pinned (until #4198) that both jobs BRANCH on whether `A11IGN_BOT_TOKEN` is SET. That branch was
-// the whole of the token's story, and on 2026-09-22 it was measured to be the wrong question: the secret
-// was set, the branch took the PAT path, and the PAT's GraphQL pool was exhausted from 18:45:53Z to
-// 19:13:44Z. Every `pull_request` run of `auto-arm.yml` failed on `arm-pr.ts`'s label read, and what it
-// printed -- `could not read this PR's labels -- REFUSING to arm. Unreadable is not unheld` -- is TRUE,
-// COMPLETE, and indistinguishable from the same refusal on a single unreadable pull request.
-//
-// #1958 and #1949 were approved, convinced, green on every job and `MERGEABLE` for the whole window, and
-// NOTHING in the repository could arm either: `arm` and `sweep` are the only two things that arm, and
-// both read the one refused credential. They were found because a session was woken about an unrelated
-// red check and read the log.
-//
-// These drive the real entry points rather than asserting on source text -- the rule this file's own
-// `MUTATION TARGET` test states, and `a-hold-means-cannot-merge.test.ts` records being caught by.
-
 /**
- * Drives `runArmPr` for #1958 with the pull request's read refused with `message`, capturing what it said. The pool a refused read names is the code host's (`graphqlPoolOf`):
- * `pool` is what it reads, or `null` for a probe that brought no headers back (A11-160, step 5: how the headers are parsed is `plugins/github/rows/pool-reads.test.ts`'s).
+ * Drives runArmPr with the pull request's read refused with message, and captures what it said.
+ * The pool a refused read names is the code host's (graphqlPoolOf).
+ * @param message the refusal the pull request's read throws
+ * @param pool the pool the probe's headers name, or null when the probe brought no headers back
  */
 function driveRefusal(message: string, pool: Pool | null = null) {
   const lines: string[] = [];
@@ -242,10 +177,7 @@ afterEach(() => forgetActivation());
 const POOL_REFUSAL = "GraphQL: API rate limit already exceeded for user ID 46429371.";
 const ONE_PR_REFUSAL = "GraphQL: Could not resolve to a PullRequest with the number 1958.";
 
-/**
- * The real 403's own pool, as its headers read (confirmed 2026-09-23 against a REAL refusal: the unauthenticated core pool was driven to `403` and the refusing response carried
- * `x-ratelimit-remaining: 0` and `x-ratelimit-reset: 1790156710`). The reset below is the real outage's own end -- 19:13:44Z, the minute #1958 and #1949 became armable again.
- */
+/** The pool a real refused GraphQL call reported: no budget left, with the reset time it carried. */
 const REFUSED_403_POOL: Pool = { remaining: 0, limit: 5000, used: 5000, resource: "graphql", resetAt: "2025-09-22T19:13:44.000Z", resetInMinutes: 0 };
 
 test("#1969 ACCEPTANCE: a token that is SET but REFUSED says the outage is REPOSITORY-WIDE and names "
@@ -314,15 +246,6 @@ test("#1969: a pool with budget LEFT is reported as possibly SECONDARY -- the nu
   assert.match(said, /SECONDARY limit/);
   assert.match(said, /4812 remaining/);
 });
-
-// --- #1969: AND THE REPORT THAT NAMES WHAT THE OUTAGE STRANDS
-//
-// `ceo`'s ruling, 2026-09-22: shape 3 only, "it lands as DATA in `work-gate.ts`, not as a new red
-// check", read "under `${{ github.token }}`, never the arming PAT". The gate runs on the agent host
-// under the host's own `gh` identity -- measured 2026-09-23 as `a11ign-ai-workers`, while the arming PAT
-// is `DanBeckDev`'s (user ID 46429371, the account the outage named) -- and never reads
-// `A11IGN_BOT_TOKEN` at all, which exists only inside Actions. `stalled` is the standing proof that the
-// separation is what matters: it ran green throughout the outage, on the same six runs.
 
 const GREEN = [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS" }];
 const REQUIRED = ["gate"];

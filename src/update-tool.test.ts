@@ -1,14 +1,10 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- git is injected, or runs in a disposable repository `withGitSandbox` builds; nothing reaches the network, `gh` or a clock.
-//
-// #3443: THE TOOL'S CHECKOUT FOLLOWS RELEASE TAGS, NOT `origin/main`. Run from this checkout: `node --import tsx --test src/update-tool.test.ts`.
-//
-// Cases (1)-(4) inject git and read the recorded calls, so a mutant of the selection is killed by the list it is given; (7) is the one real-git case, because a
-// fake answers any argv and a flag git rejects (exit 129) would pass a suite that never ran it. The unit-template cases (5) and (6) are in
-// `packaging/host-units.test.ts`, which is where the rendered units are already compared byte for byte.
-//
-// a11ign/agent-org#714: THE MOVE INSTALLS THE `dependencies` A RELEASE ADDS BEFORE IT ADVANCES. Cases (D1)-(D5) run REAL git in a tool checkout cloned before the tags; only `pnpm` is
-// injected (a test may not reach the registry), and what the stand-in sees -- the cwd it is run in, where the checkout and the fresh tree are at that instant -- is the evidence.
-import { PROJECT_ROOT } from "./packaging/host-units-project.ts"; // FIRST: makes the tool a project, which `update-tool.ts` resolves at import.
+/**
+ * FIRST: the import of `PROJECT_ROOT` below makes the tool a project, which `update-tool.ts` resolves at import.
+ * The case (7) clone is made before the release tags exist, because a clone taken after them copies every tag.
+ */
+import { PROJECT_ROOT } from "./packaging/host-units-project.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -20,7 +16,10 @@ import { dependencyDrift, installCommand, installDependencies, installPendingFin
 import { liveToolVersion, toolVersionLine } from "./lib/tool-version.ts";
 import { sandboxGitEnv, withGitSandbox, type GitSandbox } from "./lib/git-sandbox.ts";
 
-/** A primary checkout as `isPrimaryWorktree` reads one (a real `.git` directory), holding nothing else: git itself is the fake. */
+/**
+ * A primary checkout as `isPrimaryWorktree` reads one (a real `.git` directory), holding nothing else: git itself is the fake.
+ * @param fn the test body, given the checkout's root directory
+ */
 function withPrimaryDirectory(fn: any) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "update-tool-3443-")));
   try {
@@ -31,7 +30,12 @@ function withPrimaryDirectory(fn: any) {
   }
 }
 
-/** A git that records every call and answers the three reads `updateTool` makes: the status, the tag list and HEAD. */
+/**
+ * A git that records every call and answers the three reads `updateTool` makes: the status, the tag list and HEAD.
+ * @param options what the fake git reports
+ * @param options.tags the release tags the repository holds
+ * @param options.dirty the output of `git status`, empty for a clean tree
+ */
 function fakeGit({ tags, dirty = "" }: { tags: any; dirty?: string }) {
   const calls: any[] = [];
   const run = (args: any) => {
@@ -125,7 +129,10 @@ test("#3443: a move restarts each long-running unit with `try-restart`; an unins
   assert.match(lines.error[0], /COULD NOT RESTART broken\.service.*PREVIOUS atomaut version/);
 });
 
-/** git in a directory with every `GIT_*` variable stripped. */
+/**
+ * git in a directory with every `GIT_*` variable stripped. Real git is used, not a fake, because a fake answers any argv and would pass a flag git rejects (exit 129).
+ * @param dir the checkout the commands run in
+ */
 const gitAt = (dir: any) => (args: any) => execFileSync("git", args, { cwd: dir, env: sandboxGitEnv(), encoding: "utf8" });
 
 test("#3443 (7): a release commit that is NOT an ancestor of the branch, tagged, is found by a clone that had no tags -- real git", () => {
@@ -134,7 +141,6 @@ test("#3443 (7): a release commit that is NOT an ancestor of the branch, tagged,
     try {
       sandbox.run(["symbolic-ref", "HEAD", "refs/heads/main"]);
       sandbox.commit("merge one", ["--allow-empty"]);
-      // What `release.yml` does: a commit on top of the merge, pushed as the TAG alone, reachable from no branch.
       const release = (version: any) => {
         sandbox.run(["checkout", "-q", "--detach", "main"]);
         sandbox.commit(`release ${version}`, ["--allow-empty"]);
@@ -142,8 +148,6 @@ test("#3443 (7): a release commit that is NOT an ancestor of the branch, tagged,
         sandbox.run(["checkout", "-q", "main"]);
         return sandbox.run(["rev-parse", `${version}^{commit}`]).trim();
       };
-      // THE CLONE IS MADE BEFORE THE TAGS EXIST, as the host's was: a clone taken after them copies every tag, and the case that failed was a tool checkout
-      // cloned when `agent-org` had none.
       const [tool, project] = [join(scratch, "tool"), join(scratch, "project")];
       for (const clone of [tool, project]) execFileSync("git", ["clone", "-q", sandbox.dir, clone], { env: sandboxGitEnv(), encoding: "utf8" });
       const git = gitAt(tool);
@@ -182,8 +186,6 @@ test("#3443: the listener's journal opens with the atomaut version it loaded, an
   assert.match(second, /^messaging: OFF/, "POSITIVE CONTROL: the listener ran to its own first line after it, so the version line did not replace anything");
 });
 
-// ---- a11ign/agent-org#714: the dependencies a release adds are installed BEFORE the checkout moves ----
-
 const writeFile = (path: string, text: string) => {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
@@ -200,6 +202,8 @@ type DependencyHost = { tool: string; units: string; git: (args: string[]) => st
 /**
  * An upstream with v1.0.0 declaring `OLD_TOOLCHAIN` and v1.0.1 as `release` makes it; a tool checkout cloned BEFORE the tags (as the host's was), detached at v1.0.0 and holding
  * `node_modules` with toolchain 0.1.2, the host's real state in the row. `units` is an empty installed-units directory, so `installPendingFindings` can look.
+ * @param release makes the v1.0.1 commit in the upstream repository
+ * @param fn the test body, given the host
  */
 function withDependencyHost(release: (sandbox: GitSandbox) => void, fn: (host: DependencyHost) => void) {
   withGitSandbox((sandbox) => {
@@ -231,20 +235,37 @@ function withDependencyHost(release: (sandbox: GitSandbox) => void, fn: (host: D
   });
 }
 
-/** v1.0.1 as #522 made it: the toolchain at `^0.7.0` and a dependency the host has never installed. */
+/**
+ * A v1.0.1 that declares the toolchain at `^0.7.0` and a dependency the host has never installed.
+ * @param sandbox the upstream repository the release is made in
+ * @param sandbox.dir its directory, where the package file is written
+ */
 const addsDependencies = ({ dir }: GitSandbox) => writePackage(dir, NEW_TOOLCHAIN);
-/** v1.0.1 as an ordinary release is: code changes, `dependencies` do not. */
+/**
+ * A v1.0.1 as an ordinary release is: code changes, `dependencies` do not.
+ * @param sandbox the upstream repository the release is made in
+ * @param sandbox.dir its directory, where the source file is written
+ */
 const changesCodeOnly = ({ dir }: GitSandbox) => writeFile(join(dir, "src", "tick.ts"), "// v1.0.1\n");
 
 type PnpmCall = { file: string; args: string[]; cwd: string; path: string; toolHead: string; freshHead: string };
 
-/** `updateTool` as `main` calls it, the install being `installDependencies` with the stand-in for pnpm. */
+/**
+ * `updateTool` as `main` calls it, the install being `installDependencies` with the stand-in for pnpm.
+ * @param host the upstream and checkout the move runs in
+ * @param pnpm the stand-in for pnpm, from {@link stubbedPnpm}
+ * @param toolVersion the release to move to, `latest` by default
+ */
 const moveWith = (host: DependencyHost, pnpm: ReturnType<typeof stubbedPnpm>, toolVersion = "latest") =>
   updateTool(host.tool, host.git, toolVersion, () => [], (tag) => installDependencies({ root: host.tool, tag, run: host.git, exec: pnpm.exec, pnpm: pnpm.pnpm }));
 
 /**
  * `pnpm` as the move runs it, replaced: it records WHERE the checkout and the fresh tree are the moment it is called, and what a real install leaves (a `node_modules` in the cwd holding each
  * declared dependency at the version its range names), or fails as an unreachable registry does.
+ * pnpm is replaced because a test may not reach the registry, and whichever pnpm this machine has is not the test's business.
+ * @param host the upstream and checkout the install is recorded against
+ * @param options what the stand-in does
+ * @param options.fails makes the install fail as an unreachable registry does
  */
 function stubbedPnpm(host: DependencyHost, { fails = false }: { fails?: boolean } = {}) {
   const calls: PnpmCall[] = [];
@@ -256,7 +277,6 @@ function stubbedPnpm(host: DependencyHost, { fails = false }: { fails?: boolean 
       writeFile(join(options.cwd, "node_modules", name, "package.json"), JSON.stringify({ name, version: range.replace(/^\D+/, "") }));
     }
   };
-  /** `pnpmCliInvocation`, replaced: whichever pnpm this machine has is not the test's business. */
   const pnpm = (args: string[]) => ({ command: "pnpm", args });
   return { exec, pnpm, calls };
 }

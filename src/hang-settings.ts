@@ -1,8 +1,7 @@
 // @ts-check
-// module: the hang settings -- the text of `/etc/sysctl.d/90-a11ign-hang.conf`, and the findings when the file or the live values differ from it (A11-279)
-//
-// MOVED OUT OF `host-kernel.ts` SO THE INSTANCE CAN READ IT. The board's alert for drifting hang settings (`ticket-mode/host-alerts.ts`) asks {@link hangConfFindings}; `host-kernel.ts` imports `project-config.ts`, which refuses at
-// import time when no project is declared, and an instance must not load it to say a sysctl differs. `host-kernel.ts` re-exports everything here, and its header says why the file exists and why `softlockup_panic` is 0.
+/**
+ * This file imports nothing from `host-kernel.ts` or `project-config.ts`: project-config refuses at import when no project is declared, and an instance must still say a sysctl differs.
+ */
 import { readFileSync, readdirSync } from "node:fs";
 import type { Repair } from "./plugins/manifest.ts";
 
@@ -43,6 +42,9 @@ export const pathOf = (cause: unknown) => (cause as NodeJS.ErrnoException | null
 /**
  * A FINDING THAT STAYS until the chairman runs a root command. Its unit names its source, so a `NOT READ` of one is not the key of another's, and `manualFix` keeps the host-drift
  * gate from waking a session every tick to run `host:install`, which cannot clear it. `host:check` still prints it.
+ * @param source what the finding is about, such as `hang settings`, which its unit names
+ * @param problem the finding's problem, as the check prints it
+ * @param detail what the check found, in full
  */
 export const standing = (source: string, problem: string, detail: string): Finding => ({ unit: `kernel ${source}`, problem, detail, manualFix: true });
 
@@ -89,7 +91,11 @@ function noteLiveHangValue({ key, value, readFile, differs }: { key: string; val
 
 export function describe(cause: unknown) { return cause instanceof Error ? cause.message : String(cause); }
 
-/** The `kernel.<key> = <value>` lines of a sysctl file, comments and blanks dropped. @param {string} text @returns {Map<string, string>} */
+/**
+ * The `kernel.<key> = <value>` lines of a sysctl file, comments and blanks dropped.
+ * @param text the text of a sysctl file
+ * @returns the map of each key to its value
+ */
 function sysctlLines(text: string): Map<string, string> {
   const found = new Map<string, string>();
   for (const line of text.split("\n")) {

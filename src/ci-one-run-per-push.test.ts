@@ -1,10 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads .github/workflows/ci.yml and pr-body-edit.yml; the repair step runs against a stand-in `gh` first on PATH that answers from files, so nothing here reaches GitHub
-// A11-403: ONE PUSH IS ONE `ci` RUN. A pull request's body is edited seconds after its push, and `edited` in ci.yml's `pull_request` types started a second `ci` run in the same concurrency group (a11ign/agent-org#2017: runs 41399910129 and
-// 41399933489). The two cancelled each other, and the board's rerun of one cancelled the other, leaving an approved, green pull request BLOCKED. `edited` is gone from ci.yml; `pr-body-edit.yml` keeps the repair (a `no-release:` line added by
-// a body edit must still turn the `changeset` job green) without a second run.
-//
-// THE CHECKS ARE FUNCTIONS OVER THE PARSED FILES, returning what is wrong, and each is run on a copy with the fault put back (a check that passes on everything would pass the real file too). The repair step's shell is run for real
-// under `bash -eo pipefail`, as the runner runs it, over a stand-in `gh` that answers the run list and the jobs from the same JSON GitHub sends, through the real `jq` filter the step passes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -30,9 +25,15 @@ type Workflow = {
   jobs: Record<string, Job>;
 };
 const ci = parse(ciText) as Workflow;
+/**
+ * The repair a body edit needs: a `no-release:` line it adds must still turn the `changeset` job green, so this workflow makes the rerun without a second `ci` run.
+ */
 const bodyEdit = parse(bodyEditText) as Workflow;
 
-/** Why a pull request's push and its body edit could start two `ci` runs; null when they cannot. */
+/**
+ * Why a pull request's push and its body edit could start two `ci` runs; null when they cannot.
+ * @param workflow the parsed `ci.yml`
+ */
 function secondRunGap(workflow: Workflow): string | null {
   const types = workflow.on.pull_request?.types;
   if (types === undefined) return "ci.yml has no pull_request types, so every event of a pull request starts a run";
@@ -40,22 +41,31 @@ function secondRunGap(workflow: Workflow): string | null {
   return null;
 }
 
-/** Why a rerun of `ci` would read a body that a body edit has since changed; null when no step reads the event's body. */
+/**
+ * Why a rerun of `ci` would read a body that a body edit has since changed; null when no step reads the event's body.
+ * @param text the text of `ci.yml`
+ */
 function staleBodyGap(text: string): string | null {
   const stale = expressionsOf(text).find((expression) => expression.includes("pull_request.body"));
   return stale === undefined ? null : `\`${stale}\` is the body as it was when the run began; a rerun replays it, so a body edit would not reach the check`;
 }
 
-/** Every `${{ }}` expression of the file's code (a comment is not code), which is where a run would read the event's payload. */
+/**
+ * Every `${{ }}` expression of the file's code (a comment is not code), which is where a run would read the event's payload.
+ * @param text the text of a workflow file
+ */
 function expressionsOf(text: string): string[] {
   const code = text.split("\n").filter((line) => !line.trimStart().startsWith("#")).join("\n");
   return [...code.matchAll(/\$\{\{([^}]*)\}\}/g)].map((match) => match[1]!.trim());
 }
 
-/** The pins of `changeset-required.yml` that read the body from the event, which a rerun replays (before A11-403 step 2). */
+/** The pins of `changeset-required.yml` that read the body from the event, which a rerun replays. */
 const STALE_BODY_PINS = ["08fcafc094e6b45c993f7754f0dcfd259c96be93"];
 
-/** Why the `changeset` job would read a stale body on a rerun; null when its pin is a full SHA that is not a known stale one. */
+/**
+ * Why the `changeset` job would read a stale body on a rerun; null when its pin is a full SHA that is not a known stale one.
+ * @param workflow the parsed `ci.yml`
+ */
 function changesetPinGap(workflow: Workflow): string | null {
   const uses = (workflow.jobs.changeset as unknown as { uses?: string }).uses ?? "";
   const pin = /^hey-proxie\/toolchain\/\.github\/workflows\/changeset-required\.yml@([0-9a-f]{40})$/.exec(uses)?.[1];
@@ -100,7 +110,6 @@ test("the changeset job is pinned to a toolchain commit that reads the body live
   assert.match(changesetPinGap(parse(stale) as Workflow) ?? "", /reads the body from the event/);
 });
 
-// ---- pr-body-edit.yml: the structure ----
 
 test("pr-body-edit runs on a body edit alone, and starts no suite", () => {
   assert.deepEqual(Object.keys(bodyEdit.on), ["pull_request"]);
@@ -138,7 +147,6 @@ test("pr-body-edit's body and branch reach the script through env, never interpo
   assert.equal(step.shell, "bash", "`bash` is `bash -eo pipefail`, so an API failure fails the step");
 });
 
-// ---- pr-body-edit.yml: the step, run for real over a stand-in `gh` ----
 
 const REPOSITORY = "a11ign/agent-org";
 const HEAD = "2f3f57e1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -162,7 +170,11 @@ type World = {
   failApi?: boolean;
 };
 
-/** Runs the step as the runner would (`bash -eo pipefail`), in a directory holding the stand-in `gh`, and reports its exit status, its output and the `gh` calls it made. */
+/**
+ * Runs the step as the runner would (`bash -eo pipefail`), in a directory holding the stand-in `gh`, and reports its exit status, its output and the `gh` calls it made.
+ * @param world the answers the stand-in `gh` gives
+ * @param env values that override the step's own environment
+ */
 function runRepair(world: World, env: Record<string, string> = {}) {
   const dir = tmpDir("pr-body-edit-");
   const step = bodyEdit.jobs.repair!.steps![0]!;
@@ -177,7 +189,12 @@ function runRepair(world: World, env: Record<string, string> = {}) {
   return { status: result.status, out: `${result.stdout}${result.stderr}`, calls, reran: calls.some((call) => call.startsWith("run rerun")), listReads: calls.filter((call) => call.includes("/actions/workflows/ci.yml/runs")).length };
 }
 
-/** A stand-in `gh` that answers the three reads the step makes from the world's files, through the `--jq` filter it was given, and logs every call. Any other call exits 99. */
+/**
+ * A stand-in `gh` that answers the three reads the step makes from the world's files, through the `--jq` filter it was given, and logs every call. Any other call exits 99.
+ * @param dir the folder the stand-in `gh` is written into
+ * @param options the stand-in's settings
+ * @param options.failApi whether the reads fail with an HTTP 502
+ */
 function writeFakeGh(dir: string, { failApi }: { failApi: boolean }): void {
   const fake = join(dir, "gh");
   writeFileSync(fake, `#!/bin/bash
@@ -196,7 +213,11 @@ esac
   chmodSync(fake, 0o755);
 }
 
-/** The world's answers, one file each: the ref's and the run list's in the order they are read (the last repeating), and the run's jobs. */
+/**
+ * The world's answers, one file each: the ref's and the run list's in the order they are read (the last repeating), and the run's jobs.
+ * @param dir the folder the answers are written into
+ * @param world the answers to write
+ */
 function writeWorld(dir: string, world: World): void {
   mkdirSync(join(dir, "heads"));
   mkdirSync(join(dir, "lists"));

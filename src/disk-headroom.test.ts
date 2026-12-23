@@ -1,18 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` and `herdr` here is a stub on PATH or an injected seam; nothing imported reaches the real one
-/**
- * `packages/agent-org/src/disk-headroom.ts` and its wiring in `work-gate.ts`, #2163: THE GATE WATCHES FREE BYTES
- * AND FREE INODES ON `/` AND `/tmp`.
- *
- * THE OUTAGE, 2026-09-25: `/tmp` ran out of INODES (1,048,576 of 1,048,576) at 73% of its bytes, and every session
- * failed with ENOSPC for about six hours. The four cases the row names are the POSITIVE CONTROLS for every empty
- * result below, and each is named where it sits:
- *   (a) no free inodes, most bytes free -- MUST fire.          `#2163 (a)`
- *   (b) no free bytes, plenty of inodes -- MUST fire.          `#2163 (b)`
- *   (c) both healthy -- MUST stay silent.                      `#2163 (c)`
- *   (d) a filesystem reporting zero TOTAL inodes -- MUST stay silent.   `#2163 (d)`
- * (a) and (b) are what stop (c) being a detector that never fires; (c) and (d) are what stop (a) and (b) being one
- * that always does.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, readFileSync, writeFileSync, chmodSync, existsSync } from "node:fs";
@@ -34,7 +21,12 @@ const WAKE_ENTRY = fileURLToPath(new URL("./wake.ts", import.meta.url));
 const STUB_MODE = 0o755;
 const READ_ONLY = 0o444;
 
-/** What `fs.statfsSync` returns, with `bavail` blocks and `ffree` inodes free out of `TOTAL` of each. */
+/**
+ * What `fs.statfsSync` returns, with `bavail` blocks and `ffree` inodes free out of `TOTAL` of each.
+ * @param bavail the blocks free, out of `TOTAL`
+ * @param ffree the inodes free, out of `files`
+ * @param files the inodes in all, `TOTAL` by default
+ */
 const stat = (bavail: number, ffree: number, files = TOTAL) => ({ bsize: BLOCK, blocks: TOTAL, bavail, files, ffree });
 /** 70% of the bytes and 90% of the inodes free: healthy on both, and the shape every "low" case below changes ONE field of. */
 const BYTES_OK = 700;
@@ -44,8 +36,6 @@ const FIVE_PERCENT_FREE = 50;
 const ONE_FS = () => 1;
 
 const headroom = (s: ReturnType<typeof stat>, mounts = ["/"]) => diskHeadroom({ mounts, statfs: () => s, deviceOf: ONE_FS });
-
-// --- the four controls, through the reader
 
 test("#2163 (a): NO FREE INODES WITH 70% OF THE BYTES FREE fires -- the outage itself", () => {
   const { low } = headroom(stat(BYTES_OK, 0));
@@ -67,11 +57,8 @@ test("#2163 (d): a filesystem reporting ZERO TOTAL INODES has no inode limit, an
   assert.equal(readFilesystems({ mounts: ["/"], statfs: () => unlimited, deviceOf: ONE_FS }).readings[0].inodesTotal, null,
     "zero total is read as 'no limit', not as zero free");
   assert.deepEqual(headroom(unlimited).low, [], "read naively (0 free of 0) this is a permanent false alarm");
-  // THE CONTROL ON THE CONTROL: the same zero FREE with a real total DOES fire, so (d) is silent for the total.
   assert.equal(headroom(stat(BYTES_OK, 0, TOTAL)).low.length, 1);
 });
-
-// --- the judgement
 
 test("#2163: both resources low is TWO findings, never one combined figure", () => {
   assert.deepEqual(headroom(stat(0, 0)).low.map((f) => f.resource), ["bytes", "inodes"]);
@@ -88,8 +75,6 @@ test("#2163: a figure that is not a finite number is not 'low' -- absence is not
   assert.deepEqual(lowResources(reading), []);
   assert.deepEqual(lowResources({ ...reading, bytesTotal: 0 }), [], "zero total bytes is no measurement either");
 });
-
-// --- one filesystem, read once
 
 test("#2163: `/` and `/tmp` on ONE filesystem are read once and reported once, naming both", () => {
   let reads = 0;
@@ -118,8 +103,6 @@ test("#2163: the watched mounts are `/` and `/tmp`, and the REAL host answers fo
   const readingCovers = real.readings.flatMap((r) => r.mounts).sort();
   assert.deepEqual(readingCovers, ["/", "/tmp"], "every watched mount is accounted for exactly once");
 });
-
-// --- the order
 
 const LOW_INODES = headroom(stat(BYTES_OK, 0), ["/", "/tmp"]).low;
 
@@ -150,8 +133,6 @@ test("#2163: it is a JUDGMENT cause, not a START cause, and its profile exists a
   assert.equal("refusal" in profileFor("disk-headroom-low"), false);
 });
 
-// --- the tick
-
 test("#2163: the tick says on stderr what is low, returns the order, and says nothing when healthy", () => {
   const said: string[] = [];
   const orders = diskHeadroomTick({ read: () => ({ low: LOW_INODES, unreadable: [] }), log: (line) => said.push(line) });
@@ -175,11 +156,9 @@ test("#2163: an unreadable mount is said on stderr and yields no order; a reader
   assert.match(crashed[0], /could not run \(statfs exploded\) -- no order this tick/);
 });
 
-// --- THE GATE AS A PROCESS: the reading reaches stdout FIRST and stderr on every path
-
 /**
  * A preload that makes `statfsSync` report no free inodes, so the real gate sees the outage, and makes `statSync` report `/tmp` on the filesystem of `/`.
- * Without the second, whether the gate says one line for both or one for each is the machine's: a host whose `/tmp` is a tmpfs says two (HEY-77).
+ * Without the second, whether the gate says one line for both or one for each depends on the machine: a host whose `/tmp` is a tmpfs says two.
  */
 const PRELOAD = "const fs = require('node:fs');\n"
   + "fs.statfsSync = () => ({ bsize: 4096, blocks: 1000, bavail: 700, files: 1000, ffree: 0 });\n"
@@ -188,11 +167,8 @@ const PRELOAD = "const fs = require('node:fs');\n"
   + "require('node:module').syncBuiltinESMExports();\n";
 
 /**
- * A `journalctl` that reports one line repeating for 35 complete ticks, so the real gate has a SECOND order that does not depend on the
- * machine it runs on. The first version of the "first of several" test counted on whatever else the host happened to offer: on the
- * agent host that was the real journal, and in CI it was a dirty or behind checkout (`primary-stale`) -- which a push to main with
- * nothing after it does not have, so the run at 471c753f6 (#3027) saw one order and failed. Only the repeating-line order is stubbed;
- * the disk order under test is still the gate's own.
+ * A `journalctl` that reports one line repeating for 35 complete ticks, so the real gate has a second order that does not depend on the machine it runs on: the real journal and a CI checkout's state both vary.
+ * Only the repeating-line order is stubbed; the disk order under test is still the gate's own.
  */
 const JOURNAL_TICKS = 35;
 const JOURNALCTL = "#!/bin/sh\ni=0\nwhile [ $i -lt " + JOURNAL_TICKS + " ]; do\n"
@@ -201,7 +177,7 @@ const JOURNALCTL = "#!/bin/sh\ni=0\nwhile [ $i -lt " + JOURNAL_TICKS + " ]; do\n
   + "  printf '2026-10-02T10:%02d:02+00:00 host systemd[1]: Finished a11ign-work-tick.service - one tick of the org.\\n' $i\n"
   + "  i=$((i+1))\ndone\n";
 
-/** A `herdr` that records each call beside itself and holds no workspace. Without a stand-in the gate reaches whatever real `herdr` the machine has (HEY-77). */
+/** A `herdr` that records each call beside itself and holds no workspace. Without a stand-in the gate reaches whatever real `herdr` the machine has. */
 const EMPTY_HERDR = "#!/bin/sh\necho \"$*\" >> \"$(dirname \"$0\")/herdr-calls\"\necho '{\"result\":{\"workspaces\":[],\"agents\":[]}}'\n";
 
 function gateProcess({ ghWorks }: { ghWorks: boolean }) {
@@ -241,19 +217,15 @@ test("#2163: when GitHub cannot be read the gate still says DISK LOW -- a CANNOT
   assert.match(ran.stderr, /DISK LOW: \/ \+ \/tmp {2}FREE INODES/);
 });
 
-// --- WHAT `wake` DOES WHEN ITS OWN WRITES THROW (#2163 done-when 4)
-//
-// MEASURED 2026-09-25 with the real `wake.ts` and a `herdr` stub. A full disk breaks the writes `wake` makes, and
-// the two it makes around a delivery fail differently. These are CHARACTERISATION, not a specification: they pin
-// what the tick does TODAY so the claim in `work-gate.ts` is checked rather than remembered, and whoever makes
-// `wake`'s writes non-fatal is expected to update them (the gap is named on #2163). Both need a writable-file check
-// that a superuser passes, so they are skipped under root WITH the reason, and the writable case below is the control.
-
 const ORDER = { session: "ceo", cause: "disk-headroom-low", subject: "disk-headroom", discriminator: "k",
   prompt: "disk is low", causeKey: "ceo/disk-headroom-low/root+tmp:inodes" };
 const isRoot = typeof process.getuid === "function" && process.getuid() === 0;
 const SKIP_ROOT = isRoot ? "running as root: a 0444 file is still writable, so a throwing write cannot be provoked" : false;
 
+/**
+ * They pin what `wake` does today, so the claim in `work-gate.ts` is checked: whoever makes `wake`'s writes non-fatal must update them.
+ * @param lock the state file made read-only before the run, or `"none"` for the control
+ */
 function wakeProcess(lock: "none" | "wake-emitted" | "wake-ledger") {
   const dir = mkdtempSync(join(tmpdir(), "disk-wake-"));
   try {

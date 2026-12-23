@@ -1,10 +1,4 @@
 // @ts-check
-// module: the end of a run's terminal for a person (A11-479) -- `GET /api/pane?key=<KEY>&lines=<N>`
-//
-// READ ONLY. `atomaut mcp`'s `pane` reads here; the route answers the pool's `readPane` (`pool-pane-read.ts`), with the text's ANSI escapes stripped and every match of the instance's leak patterns replaced
-// (`pane-redact.ts`), so the unredacted text never leaves the board. The prompt the pane shows is read from the text before redaction, by the pool's own reader, and its fields are redacted the same way. A bad key or line
-// count is a 400 that says what is allowed, a key with no run a 404, a failed herdr read a 502 that names herdr (never an empty text), and a board whose pool reads no pane a 501. This route types nothing: a person types through
-// the run's `input` action (`pane-input-route.ts`). The ticket hook refuses this path to every run (`BOARD_HOST_ROUTE_REFUSAL`), as it does every route in `mcp-routes.ts`.
 import { DEFAULT_PANE_LINES, MAX_PANE_LINES } from "./pane-lines.ts";
 import { instanceLeakPatterns, type LeakPattern, type Redaction, panePrompt, redactPane } from "./pane-redact.ts";
 import { type PaneTail, PaneReadFailure } from "./pool-pane-read.ts";
@@ -26,7 +20,15 @@ const refuse = (status: number, error: string): Answer => [status, { error }];
 
 const KEY = /^[A-Za-z0-9_-]+$/;
 
-/** `GET /api/pane`: the last lines of a run's terminal, redacted, with the prompt it shows. Undefined for any other request. */
+/**
+ * `GET /api/pane`: the last lines of a run's terminal, redacted, with the prompt it shows. Undefined for any other request. This route is read only: it types nothing, and the unredacted
+ * text never leaves the board. The ticket hook refuses this path to every run (`BOARD_HOST_ROUTE_REFUSAL`).
+ * @param deps the board's clock and, when its pool reads panes, the pane read
+ * @param method the request's method
+ * @param path the request's path
+ * @param _body the request's body, which this route does not read
+ * @param query the request's query string, with the run's key and line count
+ */
 export async function paneRoute(deps: PaneRouteDeps, method: string, path: string, _body: unknown, query: URLSearchParams): Promise<Answer | undefined> {
   if (method !== "GET" || path !== "/api/pane") return undefined;
   const asked = paneAskOf(query);
@@ -42,7 +44,14 @@ export async function paneRoute(deps: PaneRouteDeps, method: string, path: strin
   }
 }
 
-/** What a pane read answers, with the text and the prompt it shows redacted by `patterns`. PURE. */
+/**
+ * What a pane read answers, with the text and the prompt it shows redacted by `patterns`. The text's ANSI escapes are stripped by the pool's read before this (`pool-pane-read.ts`), and
+ * the prompt is read from the text before redaction, with its fields redacted the same way. PURE.
+ * @param tail the place of the run and the pane's text, or null text when it has no pane
+ * @param lines the number of lines asked for
+ * @param readAt the time the pane was read
+ * @param patterns the instance's leak patterns, which the text is redacted by
+ */
 function paneRecord(tail: PaneTail, lines: number, readAt: number, patterns: readonly LeakPattern[]): PaneRead {
   const { text, ...place } = tail;
   if (text === null) return { ...place, lines, text: null, redactions: [], prompt: null, readAt };

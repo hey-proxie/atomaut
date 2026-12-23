@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host is the fake, and herdr, the tracker and the clock are injected; the pool is driven over fakes
-// A11-240: a run that is queued again is told what its ticket has opened on the code host, and Respond answers a pull request the board never recorded
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -17,14 +17,20 @@ const SECTION = "## Pull requests already opened for this ticket";
 type Fixture = ReturnType<typeof poolFixture>;
 type Host = ReturnType<typeof createFakeCodeHost>;
 
-/** A host that holds one open pull request naming NBF-1. */
+/**
+ * A host that holds one open pull request naming NBF-1.
+ * @param made the pool fixture whose repositories the host holds
+ */
 async function hostWithOpenPull(made: Fixture): Promise<Host> {
   const { host, repo } = await hostOf(made);
   host.seedPull(repo, 140, { body: "Refs NBF-1" });
   return host;
 }
 
-/** A fake code host that can be asked about every repository the board reviews, and the first of them. */
+/**
+ * A fake code host that can be asked about every repository the board reviews, and the first of them.
+ * @param made the pool fixture whose clones name the reviewed repositories
+ */
 async function hostOf(made: Fixture): Promise<{ host: Host; repo: string }> {
   await loadReviewerGate();
   const host = createFakeCodeHost("worker-bot");
@@ -36,7 +42,11 @@ async function hostOf(made: Fixture): Promise<{ host: Host; repo: string }> {
 
 const briefOf = (made: Fixture, key = "NBF-1"): string => readFileSync(join(ticketDir(made.settings, key), "brief.md"), "utf8");
 
-/** NBF-1's run, started over `host`: its brief is written, and its record holds no pull request. */
+/**
+ * NBF-1's run, started over `host`: its brief is written, and its record holds no pull request.
+ * @param made the pool fixture the run starts in
+ * @param host the code host the run is started over
+ */
 async function started(made: Fixture, host: Host): Promise<string> {
   await made.restart({ codeHost: host }).tick();
   return briefOf(made);
@@ -97,7 +107,10 @@ test("the pull request of a plan step already merged is listed by the steps sect
   assert.equal(brief.split(first.url).length - 1, 1, "the steps section names it once");
 });
 
-/** NBF-1 run and ended crashed with nothing on record, as the restart that emptied the board's record leaves it. */
+/**
+ * NBF-1 run and ended crashed with nothing on record, as the restart that emptied the board's record leaves it.
+ * @param made the pool fixture whose run is ended
+ */
 async function crashedWithNothingOnRecord(made: Fixture): Promise<void> {
   await made.pool.tick();
   made.store.set(finish(made.store.get(), "NBF-1", CRASHED, 50));

@@ -1,16 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: `pipelineCodeownerReviewMissing` over in-memory pull requests and `comparablePrFiles`'s output; nothing reaches `gh`, `git` or the network
-/**
- * a11ign#5044 step 2: `pr-codeowner-review-missing` IS RETIRED, so these cases assert that it names NOTHING.
- *
- * The cause asked for a review from the `ceo` login (`a11ign-ai-leads`), which is an App and cannot be a code owner (a11ign#4981).
- * `ROLE_LOGIN` no longer maps `ceo`, so the pipeline lane has no login to key and `pipelineCodeownerReviewMissing` returns [] for every
- * input. The keying (#3720: files by repository and number) and the review-state handling (#483: a refusal on the current head settles
- * the cause) that these cases used to pin have nothing left to decide, so each case keeps its fixture and asserts silence instead.
- *
- * POSITIVE CONTROL for every "is not named" assertion lives in `src/packaging/work-gate.test.ts`, under "#1959 retired": the same
- * pipeline pull request is named when `ceo: "a11ign-ai-leads"` is restored in `ROLE_LOGIN` (mutation checked, recorded on the row).
- * The owned-path check that replaces the cause is `owned-path-signoff.test.ts`.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { comparablePrFiles } from "./work-gate/vocabulary.ts";
@@ -21,7 +10,14 @@ const DEPENDENCY_BUMP = "packages/lab/package.json";
 
 type Pr = Record<string, unknown>;
 
-/** A pull request as the gate reads it; a sibling repository's carries `repo` and `repoKey`, the tracker's carries neither. */
+/**
+ * A pull request as the gate reads it; a sibling repository's carries `repo` and `repoKey`, the tracker's carries neither.
+ * @param number the pull request's number
+ * @param files the paths it changes
+ * @param sibling the other repository's name and key, when it is not the tracker's
+ * @param sibling.repo the repository's full name
+ * @param sibling.repoKey the short key the gate files it under
+ */
 const pr = (number: number, files: string[], sibling?: { repo: string; repoKey: string }): Pr => ({
   number, files: files.map((path) => ({ path })), changedFiles: files.length,
   author: { login: "a11ign-ai-workers" }, reviews: [], ...sibling,
@@ -30,7 +26,10 @@ const pr = (number: number, files: string[], sibling?: { repo: string; repoKey: 
 const TOOLCHAIN = { repo: "a11ign/toolchain", repoKey: "toolchain" };
 const LAB = { repo: "a11ign/lab", repoKey: "lab" };
 
-/** The pull requests the cause names; always empty now, which is what these cases pin. */
+/**
+ * The pull requests the cause names.
+ * @param prs the pull requests to check
+ */
 const named = (prs: Pr[]) => pipelineCodeownerReviewMissing(prs, comparablePrFiles(prs));
 
 test("#3720 retired: a sibling's workflow PR is NOT named", () => {
@@ -56,13 +55,20 @@ test("#3720 retired: two repositories that BOTH touch an owned path under one nu
   assert.deepEqual(named([pr(3, [WORKFLOW], TOOLCHAIN), pr(3, [WORKFLOW], LAB)]), []);
 });
 
-// --- a11ign/agent-org#483 retired: the owner's review states no longer decide anything, because there is no owner login to review
 const OWNER = "a11ign-ai-leads", HEAD = "9f3c1a7", OLD_HEAD = "41be0d2";
 
-/** A review as `gh pr list --json reviews` carries it: the author, the state, and the sha it was posted against. */
+/**
+ * A review as `gh pr list --json reviews` carries it: the author, the state, and the sha it was posted against.
+ * @param state the review state, such as APPROVED
+ * @param oid the commit sha the review was posted against
+ * @param login the reviewer's login, OWNER by default
+ */
 const review = (state: string, oid: string, login = OWNER) => ({ author: { login }, state, commit: { oid } });
 
-/** A workflow pull request at `HEAD` carrying `reviews`. */
+/**
+ * A workflow pull request at `HEAD` carrying the given reviews.
+ * @param reviews the reviews it carries
+ */
 const reviewed = (...reviews: unknown[]): Pr => ({ ...pr(46, [WORKFLOW]), headRefOid: HEAD, reviews });
 
 test("#483 retired: a pull request with NO review, or one reviewed only by someone else, is NOT named", () => {

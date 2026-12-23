@@ -1,11 +1,3 @@
-/**
- * #417: THE INTERIM COVER WHILE THE TRUNK IS UNGUARDED AFTER EVERY PIPELINE MERGE.
- *
- * `needsGateSweep` is the whole gate-side decision, as one pure function. The row-closing half reuses
- * `close-rows-sweep.ts`'s own `mergedPrsInWindow`/`closurePlan` wiring (already tested in that file) --
- * this file does not repeat those. How the project's `nightly.yml`/`trunk.yml` schedule and trigger the
- * two halves is the project's to assert, and left this file with #3233.
- */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -16,10 +8,7 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
 afterEach(() => forgetActivation());
 
-// The tool's own script, `src` up one.
 const SCRIPT = fileURLToPath(new URL("../trunk-sweep.ts", import.meta.url));
-
-// --- needsGateSweep: the pure decision ---
 
 test("needsGateSweep: zero check runs needs a sweep", () => {
   assert.equal(needsGateSweep(0), true);
@@ -29,8 +18,6 @@ test("needsGateSweep: MUTATION TARGET -- any check run at all means no sweep is 
   assert.equal(needsGateSweep(1), false);
   assert.equal(needsGateSweep(9), false);
 });
-
-// --- the CLI, guarded like every other argv-reading script here ---
 
 test("trunk-sweep.ts refuses an unknown flag rather than silently ignoring it", () => {
   let threw = false;
@@ -60,11 +47,12 @@ test("trunk-sweep.ts refuses to run without GITHUB_REPOSITORY -- CANNOT ASK, nev
   assert.ok(threw);
 });
 
-// --- the sweep over the fake code host's world (A11-160, step 9): what it reads, what it dispatches, and what each refusal ends in ---
-
 /**
- * One sweep of `o/r` over a world whose tip of main, `mainSha` (`abc1234` unless a test refuses the read with an error), carries `checkRuns` check runs, and
- * whose dispatch of trunk.yml is refused with `dispatchRefusal` when a test gives one.
+ * One sweep of `o/r` over a fake world whose tip of main carries `checkRuns` check runs, and whose dispatch of trunk.yml is refused when a test gives `dispatchRefusal`.
+ * @param checkRuns the check-run count on main's tip, or an error that refuses the count
+ * @param options the world's settings for this sweep
+ * @param options.mainSha the sha of main's tip, `abc1234` unless a test sets it or refuses the read with an error
+ * @param options.dispatchRefusal the error text the dispatch of trunk.yml is refused with, when a test gives one
  */
 function sweepOf(checkRuns: number | Error, { mainSha = "abc1234", dispatchRefusal }: { mainSha?: string | Error; dispatchRefusal?: string } = {}) {
   const host = createFakeCodeHost();

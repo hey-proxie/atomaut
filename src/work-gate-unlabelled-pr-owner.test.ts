@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: `decide` and `withClosingRowOwners` over in-memory rows and pull requests; nothing reaches `gh`, `git` or the network
 /**
  * #2882: AN UNLABELLED RED PULL REQUEST GOES TO THE SESSION ITS OWN ROW NAMES.
@@ -24,7 +25,11 @@ const pr = (closes: number[], ...labels: string[]) => ({
   labels: labels.map((name) => ({ name })), closingIssuesReferences: closes.map((number) => ({ number })),
 });
 
-/** The `pr-checks-failing` orders a tick builds for these pull requests and rows, through the same wiring `main` uses. */
+/**
+ * The `pr-checks-failing` orders a tick builds for these pull requests and rows, through the same wiring `main` uses.
+ * @param prs the pull requests the tick reads, with their checks and closing references
+ * @param openRows the open rows the pull requests are matched against
+ */
 function failingOrders(prs: Fixture[], openRows: Fixture[]) {
   return decide({ prs: withClosingRowOwners(prs, openRows), readyRows: [], openRows })
     .filter((order) => order.cause === "pr-checks-failing");
@@ -117,10 +122,9 @@ test("the NOT CONVINCED order takes the row's session too, and keeps ceo when th
 });
 
 /**
- * #2928: THE BRANCH SUFFIX IS THE LAST AUTHORITY. #2925 (`agent/finish-the-move-to-2892`) said `Closes: none` because the
- * done-when was someone else's, so GitHub resolved no closing row and the order went to `product-manager` while
- * `worker-2892` sat idle. `row-claim claim <n> --branch=agent/<slug>-<n>` writes the suffix, so it names the row.
- * The positive control is the first test; every fallback below is the SAME fixture with one thing changed.
+ * The branch suffix names the row a pull request was claimed for, which GitHub's closing references may not, since `row-claim claim <n> --branch=agent/<slug>-<n>` writes the suffix.
+ * @param headRefName the pull request's branch name
+ * @param labels the pull request's label names, if any
  */
 const onBranch = (headRefName: string, ...labels: string[]) => ({ ...pr([], ...labels), headRefName });
 

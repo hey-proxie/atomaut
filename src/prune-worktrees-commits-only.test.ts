@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `pruneWorktrees` here is handed its own `claim` and `rowsClosed`, and the one CLI run uses trees whose names carry no row number, so no `gh` is spawned; proven by running this file with `gh` shimmed to exit 4.
 /**
  * a11ign#4620 (incident #3846), agent-org#728: A DIRTY TREE IS REMOVED ONCE ITS WORK IS A REF THE PRUNE CAN READ BACK.
@@ -8,6 +9,12 @@
  * with the control that makes it mean something: the same tree, one fact changed.
  *
  * Every tree is a real git worktree under one disposable base made here and removed in `after`; none of them can reach this checkout.
+ */
+/**
+ * The modules below resolve their project when they are imported, so the host is named before the `await import` lines, and only when the caller named none.
+ * Every removal writes a line to a log, and a fixture must not write the host's log.
+ * A `git stash create` that succeeds still omits intent-to-add entries, so pinning its commit would keep the tracked edit and lose their content.
+ * The CLI's own `git status` rewrites an index it finds racily clean, which counts as activity, so the CLI case ages the files, runs `git status`, and only then edits.
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -47,14 +54,12 @@ const HOST = (() => {
   writeFileSync(host, JSON.stringify({ schema: 1, primary: "p", projects: [{ id: "p", checkout: project }] }));
   return host;
 })();
-// The tool's modules resolve their project when IMPORTED, so the host is named BEFORE they are, and only when the caller named none.
 if (!process.env.ATOMAUT_HOST) process.env.ATOMAUT_HOST = HOST;
 const { pruneWorktrees, formatAppliedReport, formatDryRunReport, ACTIVITY_WINDOW_MS, SALVAGE_REF_PREFIX } = await import("./prune-worktrees.ts");
 const { stampWorktree } = await import("./worktree-owner.ts");
 const { REMOVAL_LOG_ENV } = await import("./worktree-removal.ts");
 const { sandboxGitEnv } = await import("./lib/git-env.ts");
 
-// #2782: every removal writes a line, and a fixture must not write the host's log.
 process.env[REMOVAL_LOG_ENV] = join(BASE, "worktree-removals");
 
 const PRUNE_CLI = fileURLToPath(new URL("./prune-worktrees.ts", import.meta.url));
@@ -70,7 +75,11 @@ const REMOVE_BY_REF = { removeByRef: true, claim: NOBODY_CLAIMS, rowsClosed: OPE
 type Primary = { root: string, tip: string };
 let counter = 0;
 
-/** The same, with one commit `origin/main` lacks: tracked-clean, unmerged, on a branch that stays. */
+/**
+ * The same, with one commit `origin/main` lacks: tracked-clean, unmerged, on a branch that stays.
+ * @param primary the primary checkout the tree is added to
+ * @param name the tree's directory name, which also names its branch
+ */
 function committedTree(primary: Primary, name: string) {
   const path = tree(primary, name);
   writeFileSync(join(path, "work.txt"), `real work in ${name}\n`);
@@ -79,7 +88,11 @@ function committedTree(primary: Primary, name: string) {
   return path;
 }
 
-/** A tree on its own branch `agent/<name>`, cut from main's tip. */
+/**
+ * A tree on its own branch `agent/<name>`, cut from main's tip.
+ * @param primary the primary checkout the tree is added to
+ * @param name the tree's directory name, which also names its branch
+ */
 function tree(primary: Primary, name: string) {
   const path = join(primary.root, name);
   git(primary.root, "worktree", "add", "--quiet", "-b", `agent/${name}`, path, primary.tip);
@@ -89,10 +102,14 @@ function tree(primary: Primary, name: string) {
 const salvageRefs = (primary: Primary) =>
   git(primary.root, "for-each-ref", "--format=%(refname) %(objectname)", SALVAGE_REF_PREFIX).split("\n").filter((line) => line !== "").map((line) => line.split(" "));
 const sha = (cwd: string, rev: string) => git(cwd, "rev-parse", "--verify", rev).trim();
-/** `git` as `pruneWorktrees` runs it, so a test can make exactly one command fail. */
+/**
+ * `git` as `pruneWorktrees` runs it, so a test can make exactly one command fail.
+ * @param cmd the program to run
+ * @param args its arguments
+ * @param opts how it is run
+ * @param opts.cwd the directory it runs in
+ */
 const realRun = (cmd: string, args: string[], opts: { cwd: string }) => execFileSync(cmd, args, { ...opts, env: sandboxGitEnv(), encoding: "utf8" });
-
-// --- 1. commits only
 
 test("#4620 COMMITS: a tracked-clean tree with commits on a surviving branch is removed, and the branch still resolves to the same sha", () => {
   const primary = buildPrimary();
@@ -142,7 +159,6 @@ testEach("#4620 COMMITS CONTROL 2b/3: a branch ref that reads back as a DIFFEREN
   },
   {
     name: "salvage ref reads back as another commit",
-    // `update-ref` "succeeds" and the read-back answers a different commit: the shape of a ref store that lies.
     arrange: () => editedTree("wt-edit-c", "one\nanother edit\n"),
     run: (primary: Primary) => (cmd: string, args: string[], opts: { cwd: string }) => {
       if (args[0] === "rev-parse" && args.some((a) => a.startsWith(SALVAGE_REF_PREFIX))) return `${primary.tip}\n`;
@@ -169,14 +185,11 @@ test("#4620 COMMITS CONTROL 3/3: a DETACHED tree whose commits no ref holds stay
   assert.match(report.dirty[0].reason ?? "", /detached at .* and no ref holds it/);
 });
 
-// --- 2. tracked edits
-
 test("#4620 SALVAGE: a tree with a tracked edit is removed only after refs/salvage/* holds a commit whose diff contains the edit", () => {
   const primary = buildPrimary();
   const path = committedTree(primary, "wt-edit-a");
   writeFileSync(join(path, "app.txt"), "one\nan edit nobody committed\n");
   const head = sha(path, "HEAD");
-  // What the salvage ref held AT THE MOMENT git was asked to remove the directory: the order is the claim, so it is read there.
   const atRemoval: { refs: string[][], diff: string } = { refs: [], diff: "" };
   const report = pruneWorktrees(primary.root, {
     now: QUIET(), ...REMOVE_BY_REF,
@@ -215,7 +228,6 @@ test("#4620 SALVAGE CONTROL 1/4: a FAILED update-ref leaves the tree standing, t
 /** The stderr `git stash create` fails with in the lock case: longer than the reason keeps, so only its first 200 characters are shown. */
 const LOCK_STDERR = `fatal: simulated index lock ${"x".repeat(300)}`;
 
-/** Each case arranges its own tree, makes `git stash create` fail with its own stderr, and checks the reason the prune gives for that tree. */
 testEach("a failed `git stash create` names git's stderr in the reason, not only the command", [
   {
     name: "#4620 SALVAGE CONTROL 2b/4: a failed `git stash create` names git's stderr in the line, not only the command (first 200 characters)",
@@ -252,7 +264,12 @@ testEach("a failed `git stash create` names git's stderr in the reason, not only
   scenario.check(reason);
 });
 
-/** A tree with a tracked edit and `count` intent-to-add entries (`git add -N`) under `pkg/`, which `git stash create` cannot carry. */
+/**
+ * A tree with a tracked edit and `count` intent-to-add entries (`git add -N`) under `pkg/`, which `git stash create` cannot carry.
+ * @param primary the primary checkout the tree is added to
+ * @param name the tree's directory name, which also names its branch
+ * @param count how many intent-to-add entries the tree holds
+ */
 function intentToAddTree(primary: Primary, name: string, count: number) {
   const path = tree(primary, name);
   writeFileSync(join(path, "app.txt"), "one\nan edit\n");
@@ -281,7 +298,6 @@ test("#4620 INTENT-TO-ADD CONTROL 2/2: a `git stash create` that DOES print a co
   const primary = buildPrimary();
   const path = intentToAddTree(primary, "wt-ita-c", 1).path;
   git(path, "checkout", "--quiet", "--detach");
-  // A stash that would succeed: its commit omits the entries, so pinning it would keep the tracked edit and lose their content.
   const run = (cmd: string, args: string[], opts: { cwd: string }) => {
     if (args.includes("stash")) return `${sha(path, "HEAD")}\n`;
     return realRun(cmd, args, opts);
@@ -325,7 +341,6 @@ test("#4620 SALVAGE CONTROL 3/4: untracked WORK is never salvaged -- the tree st
 test("#4620 SALVAGE CONTROL 4/4: untracked paths the primary IGNORES do not stop it (a tree cut before an ignore rule landed)", () => {
   const primary = buildPrimary();
   const path = tree(primary, "wt-edit-e");
-  // This tree's own `.gitignore` is the stale one, so git lists `node_modules` as untracked; the primary's rule is the authority.
   writeFileSync(join(path, ".gitignore"), "# stale\n");
   git(path, "update-index", "--assume-unchanged", ".gitignore");
   mkdirSync(join(path, "node_modules"));
@@ -339,7 +354,6 @@ test("#4620 SALVAGE CONTROL 4/4: untracked paths the primary IGNORES do not stop
 
 test("#4620 SALVAGE CONTROL: an edit made AFTER the salvage is not discarded -- the tree stands with it", () => {
   const { primary, path } = editedTree("wt-edit-h", "one\npinned edit\n");
-  // The session types again in the instant between `stash create` and the discard.
   const run = (cmd: string, args: string[], opts: { cwd: string }) => {
     const out = realRun(cmd, args, opts);
     if (args.includes("stash") && args.includes("create")) writeFileSync(join(path, "app.txt"), "one\npinned edit\nand one typed since\n");
@@ -425,8 +439,6 @@ test("#4620 SALVAGE IS IDEMPOTENT: a salvage whose removal could not be logged i
   assert.deepEqual(third.removed[0].salvaged, [written[0][0]]);
 });
 
-// --- 3. the refusals a merged tree meets come first
-
 test("#4620 ACTIVE: a tree with a tracked edit and git activity inside the window is neither salvaged nor removed", () => {
   const primary = buildPrimary();
   const path = tree(primary, "wt-active-a");
@@ -436,7 +448,6 @@ test("#4620 ACTIVE: a tree with a tracked edit and git activity inside the windo
   assert.deepEqual(report.removed, []);
   assert.deepEqual(salvageRefs(primary), [], "not salvaged");
   assert.ok(existsSync(path), "not removed");
-  // control: the same tree, the window passed
   const later = pruneWorktrees(primary.root, { now: QUIET(), ...REMOVE_BY_REF });
   assert.deepEqual(later.removed.map((r) => r.path), [path]);
 });
@@ -479,8 +490,6 @@ test("#4620 THE ROW'S CLAIM comes before the salvage: a claimed tree is refused 
   assert.ok(existsSync(path));
 });
 
-// --- 4. the budget, the dry run and the CLI
-
 test("#4620 BUDGET: these removals share the run's limit and pause rather than adding to them", () => {
   const primary = buildPrimary();
   const paths = ["wt-budget-a", "wt-budget-b", "wt-budget-c"].map((name) => {
@@ -513,10 +522,6 @@ test("#4620 DRY RUN: lists the tree as one that WOULD go, writes no ref, and rem
 test("#4620 THE CLI is the run: `--apply` salvages a tracked edit, removes the tree and prints the ref beside it", () => {
   const primary = buildPrimary();
   const path = tree(primary, "wt-cli-a");
-  // The CLI's own `git status` rewrites an index it finds racily clean, and a rewritten index is itself "activity" (#220), so, as the
-  // closed-row test does: age the tracked files, let one `git status` record them, age the gitdir files to a time still NEWER than the
-  // files -- and only THEN make the edit, because git refreshes the stat data of an entry whose content is unchanged and never of one
-  // that is modified.
   const ago = (windows: number) => new Date(Date.now() - windows * ACTIVITY_WINDOW_MS).toISOString();
   const gitdir = git(path, "rev-parse", "--absolute-git-dir").trim();
   execFileSync("touch", ["-d", ago(3), join(path, "app.txt"), join(path, ".gitignore")]);

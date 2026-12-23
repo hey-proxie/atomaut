@@ -1,23 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// Nothing here reaches the network or a real `gh`. Every git command runs in a disposable repository built by `withGitSandbox`, and every
-// host and project this file renders is a temp directory it builds and deletes.
-
 /**
- * #2793 (child 5b of #2623): THE HOST READS `tool`, `stateDir` AND `beforeTick`, THE `work-tick` UNIT RENDERS DECISION 3'S FORM, AND THE
- * TOOL HAS AN `update` COMMAND -- with the running unit untouched.
- *
- * ADR 0040's decision 3 describes an installed form (the tool run from its own checkout, pointed at projects by `host.json`) and the
- * reader that #2620 shipped read none of its three new fields, so nobody owned the seam between "the reader" and "the install". This
- * file is that seam's test. **It changes nothing that runs**: a11ign's `host.json` names no `tool`, so its `work-tick` unit is still
- * today's bytes (asserted below against the digest `host-project-paths.test.ts` pins, and by that file, unchanged, from the other
- * side). Editing a11ign's `host.json` and reinstalling the unit is #2623's cut-over, after the shadow window.
- *
- * WHAT IT DOES NOT COVER. `stateDir` is READ and VALIDATED here, and the readers of the org's state entries that already derive their
- * paths from one ledger path (`wake.ts`'s queue, spare, reviewer and kept-claim paths) are shown to follow it. FOUR CONSTANTS STILL
- * SPELL `~/.cache/a11ign` -- `DRAIN_MARKER` and `REVIEWER_STATE_DIR` in `work-gate.ts`, `LIVE_STATE_DIR` in `shadow-gate.ts`, and the
- * default of `ledgerPathFrom` in `wake.ts` -- and those files are other rows' Regions, so wiring them to `stateFilePath` is not done
- * here. The last test below reads `ledgerPathFrom([])` so that the residue is a named value rather than a claim of absence.
+ * Nothing here reaches the network or a real `gh`: every git command runs in a disposable repository that `withGitSandbox` builds.
+ * `DRAIN_MARKER`, `REVIEWER_STATE_DIR`, `LIVE_STATE_DIR` and `ledgerPathFrom`'s default still spell a11ign's state path, and this file does not wire them to `stateFilePath`.
+ * The tests that build a11ign's tool host take its project from this run's checkout, not from the host's absolute path, because a CI runner does not have that path.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -40,15 +26,13 @@ import { trackedTopLevelDirs } from "../region-paths.ts";
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
-/** The digest of the `work-tick` unit the host runs today: the one `host-project-paths.test.ts` pins as `TODAYS_TEXT`, restated so this file's claim is checkable alone. */
-// #920 MOVED THIS ONE, deliberately: the unit declares `CPUWeight=400`.
+/**
+ * The digest of the `work-tick` unit the host runs today, which `host-project-paths.test.ts` pins too.
+ * It moved when the unit started declaring `CPUWeight=400`.
+ */
 const TODAYS_WORK_TICK_SHA = "1b1e446961eda27b22f54163c9c52370119a722b5093d3aebb396661551be6f9";
 
-/**
- * a11ign's host with its `tool` and `stateDir` taken out (the host the runner lays declares a `stateDir`, HEY-96). #2974 (cut-over 3 of 6) SET `tool` in a11ign's `host.json`, so the real host now renders the tool
- * form, and "the template's plain text for a11ign's values" has to be asked of the same host without the key. The digest above moved with the
- * template's `primary:update` line (npm -> the pnpm shim), the one text change the cut made to the plain form.
- */
+/** Strips `tool` and `stateDir` from a11ign's host, so the plain template text can be rendered for it. */
 const plainA11ignHost = (() => {
   const plain: Record<string, unknown> = { ...homeHostConfig() };
   delete plain.tool;
@@ -56,7 +40,10 @@ const plainA11ignHost = (() => {
   return Object.freeze(plain);
 })() as never;
 
-/** A host that is nothing like a11ign's: a different account, prefix, home, state directory and project set. */
+/**
+ * A host that is nothing like a11ign's: a different account, prefix, home, state directory and project set.
+ * @param extra the fields added to or replacing the host's defaults
+ */
 const acmeHost = (extra: Record<string, unknown> = {}) => ({
   schema: 1, home: "/srv/acme", binDir: "/srv/acme/bin", primary: "widgets",
   projects: [{ id: "widgets", checkout: "/srv/acme/repos/widgets" }, { id: "gadgets", checkout: "/srv/acme/repos/gadgets" }],
@@ -76,9 +63,7 @@ function refusal(fn: () => unknown): HostConfigRefusal {
   throw new assert.AssertionError({ message: "expected a refusal, and nothing was refused" });
 }
 
-// --- 1. the reader: `tool`, `stateDir`, and a project's `beforeTick`
-
-/** #1650: these subtests assert the tool-form units under a11ign's `a11ign-` prefix (docs/project-tree-dependency.md, row 1650). The fixture's `units.prefix` is `fixture-`, so no `a11ign-*` unit is shipped there and the rendered text is empty. */
+/** The fixture's `units.prefix` is `fixture-`, so no `a11ign-*` unit is shipped there and the rendered text is empty. */
 const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
   : "the fixture's units.prefix is fixture-, so no a11ign-* unit is shipped there: these subtests render a11ign-work-tick.service and its siblings, which only the a11ign checkout ships";
 
@@ -133,9 +118,10 @@ test("#2793: a project's `beforeTick` is read, ABSENT is null, and a malformed o
   assert.equal((refusal(() => parseBeforeTick("{not json")) as any).field, "(file)");
 });
 
-// --- 2. the unit: today's text without `tool`, decision 3's three lines with it
-
-/** Two project checkouts on disk, each with a declaration, the second asking for a command before each tick. */
+/**
+ * Two project checkouts on disk, each with a declaration, the first asking for a command before each tick.
+ * @param fn the test body, given the two checkouts and the tool path
+ */
 function withProjects<T>(fn: (dirs: { widgets: string; gadgets: string; tool: string }) => T): T {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "a11y-host-tool-")));
   try {
@@ -155,7 +141,11 @@ const hostAt = (dirs: { widgets: string; gadgets: string; tool: string }, extra:
 }));
 const workTickOf = (host: ReturnType<typeof parse>) => shippedUnitText("acme-work-tick.service", { host, units: ACME_UNITS }) ?? "";
 
-/** The lines of `a` that are not lines of `b`, comments left out: what a form ADDED, in order. */
+/**
+ * The lines of `a` that are not lines of `b`, comments left out: what a form ADDED, in order.
+ * @param a the text whose lines are kept
+ * @param b the text whose lines are left out
+ */
 const linesOnlyIn = (a: string, b: string) => a.split("\n").filter((line) => line !== "" && !line.startsWith("#") && !b.split("\n").includes(line));
 
 test("#2793: with NO `tool` the work-tick unit is today's text BYTE FOR BYTE -- a11ign's, and any host's", { skip: SKIP_FIXTURE }, () => {
@@ -255,8 +245,6 @@ test("#3464: a tool command in a beforeTick is for the host's PRIMARY project on
   });
 });
 
-// --- 2b. #2974: EVERY SERVICE THE TOOL SHIPS RUNS FROM THE TOOL, and the tool is told where its project is
-
 /** The services the tool ships and a11ign installs (the work-tick, the worktree prune, the board report, the dormant shadow window). */
 const TOOL_SERVICES = ["work-tick", "worktree-prune", "board-report", "shadow-window"] as const;
 const serviceOf = (host: ReturnType<typeof parse>, name: string) => shippedUnitText(`acme-${name}.service`, { host, units: ACME_UNITS }) ?? "";
@@ -296,10 +284,11 @@ test("#2974: the prune and the board report take their project from the checkout
   });
 });
 
-// --- 2c. #2974: THE TOOL AIMS EVERY AMBIENT `gh` AT ITS PROJECT, because its working directory is no longer the project's
-// Measured 2026-10-02 15:01Z, the first tick after the cut: `gh label list` run from the tool's checkout asked `a11ign/agent-org` and found no
-// `answer:` label, so the gate printed 1 order where the same gate from the project's directory printed 12. `GH_REPO` is the line that fixes it.
-
+/**
+ * Writes the repository a project's units aim `gh` at, since a tool run from its own checkout would otherwise ask the checkout's repository.
+ * @param dir the project checkout whose declaration is written
+ * @param repo the repository the declaration names
+ */
 const declareRepo = (dir: string, repo: unknown) =>
   writeFileSync(join(dir, ".agent-org/project.json"), JSON.stringify({ schema: 1, code: [{ key: "", repo }] }));
 
@@ -339,17 +328,12 @@ test("#2974: a11ign's own declaration puts `GH_REPO=a11ign/a11ign` on all four s
 });
 
 test("#2974: the gh-identity check still SEES a unit in tool form -- the population does not lose its work-tick", { skip: SKIP_FIXTURE }, () => {
-  // `unitEntryPoints` resolved `node src/work-tick.ts` against the project and found nothing, so the unit that spends the most rate limit
-  // dropped out of `unitsSpendingGh` without a failure. a11ign's real host with a `tool` injected, so this holds before and after its host.json says one.
-  // Its project is THIS run's checkout, not the host's absolute path, which a CI runner does not have: the tool form reads each project's `beforeTick`.
   const toolHost = { ...homeHostConfig(), projects: [{ id: homeHostConfig().primary, checkout: REPO_ROOT.replace(/\/$/, "") }], tool: "/home/agent/repos/agent-org" } as never;
   const spending = unitsSpendingGh({ host: toolHost }).map((u) => u.unit);
   assert.ok(spending.includes("a11ign-work-tick.service"), `the tick is in the population: ${spending.join(", ")}`);
   assert.ok(spending.includes("a11ign-worktree-prune.service"), `and so is the prune: ${spending.join(", ")}`);
   assert.deepEqual(identityDrift({ host: toolHost }), [], "and every one of them still declares whose account it spends");
 });
-
-// --- 3. stateDir: a different one changes every path the readers use
 
 test("#2793: a fixture host's `stateDir` moves every state path the readers derive, and the default's is not among them", () => {
   const host = parse(acmeHost({ stateDir: "/srv/acme/state" }));
@@ -372,12 +356,16 @@ test("#2793: a host with no `stateDir` gets a REFUSAL from `stateFilePath`, neve
   assert.equal((refusal(() => stateFilePath(plainA11ignHost, "wake-ledger")) as any).field, "stateDir", "and the run's own host with its stateDir taken out");
 });
 
-// --- 4. `update-tool`: refuses a dirty tree and a linked worktree (what it moves TO is `update-tool.test.ts`'s, #3443)
-
-/** git in a directory, with every `GIT_*` variable stripped so a leaked one cannot reach a real repository. */
+/**
+ * git in a directory, with every `GIT_*` variable stripped so a leaked one cannot reach a real repository.
+ * @param dir the directory git runs in
+ */
 const gitAt = (dir: string) => (args: string[]) => execFileSync("git", args, { cwd: dir, env: sandboxGitEnv(), encoding: "utf8" });
 
-/** An upstream on `main` with one commit and two clones of it (the tool and a project's checkout), each at that commit. */
+/**
+ * An upstream on `main` with one commit and two clones of it (the tool and a project's checkout), each at that commit.
+ * @param fn the test body, given the upstream runner, the commit helper, both clone paths and `gitAt`
+ */
 function withUpstreamAndClones<T>(fn: (ctx: { upstream: ReturnType<typeof gitAt>; commit: (name: string) => string;
   tool: string; project: string; at: typeof gitAt }) => T): T {
   return withGitSandbox((sandbox) => {

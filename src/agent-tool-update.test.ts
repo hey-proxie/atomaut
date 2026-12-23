@@ -1,10 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the install, the version reads, the herdr calls and the clock are injected; nothing reaches the network, `gh`, herdr or the host's real tools.
-//
-// agent-org#462 (epic #4437, class `tool-drift-interactive-prompt`): ONE OWNED UPDATER. Run from this checkout:
-// `npx rstest run --config scripts/rstest/rstest.config.* src/agent-tool-update.test.ts`.
-//
-// The cases that carry the row's Acceptance are 1-5; each states its control beside it so a mutant that keeps everything, reverts everything or touches everything is killed
-// by a case that expects the opposite. The live seams (`hostSeams`) are driven against a scratch home and a fake herdr: a fake answers any argv, so each case reads the calls.
+/** An incident is one standing event per episode: the same day, versions and screen write one ledger line. The roads the row does not name are tested too, because a wrong revert would strand reviewers on them. A healthy pane that prints `working directory clean` is not a picker. A Claude target the registry does not answer with a version, or cannot be asked, is no target, never a guess. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -24,8 +20,17 @@ type Log = { moves: string[], reverts: string[], smokes: SmokeKind[], recorded: 
 
 const run = (h: ReturnType<typeof host>, options: Options = {}) => updateAgentTools(h.deps, options);
 /**
- * A host in which `installed` is a mutable record the fake installer and the fake revert write, so a read-back reads what the calls did. `behaviour` overrides each road.
- * `working` is a list per call (the last one repeats), so a seat can finish between two polls.
+ * A host in which `installed` is a mutable record the fake installer and the fake revert write, so a read-back reads what the calls did.
+ *
+ * @param given the host's starting state, its targets and how its fakes behave
+ * @param given.start the versions the host starts at
+ * @param given.target the version each tool should move to
+ * @param given.working the seats mid-turn on each poll, one list per call; the last list repeats, so a seat can finish between two polls
+ * @param given.screens the screen each smoke start shows
+ * @param given.moveBehaviour how a move of a tool misbehaves: it throws, or reports success with no effect
+ * @param given.revertBehaviour how a revert of a tool misbehaves: it throws, or reports success with no effect
+ * @param given.ledger the failure ledger file the incidents are written to, when one is given
+ * @param given.clock the clock's starting time in milliseconds
  */
 function host({ start = OLD, target = NEW, working = [[]], screens = {}, moveBehaviour = {}, revertBehaviour = {}, ledger = undefined, clock = 0 }: {
   start?: Versions, target?: Partial<Record<Tool, string>>, working?: (string[] | null)[], screens?: Partial<Record<SmokeKind, SmokeRaw>>,
@@ -68,14 +73,12 @@ function host({ start = OLD, target = NEW, working = [[]], screens = {}, moveBeh
   };
   return { deps, versions, log };
 }
-// The dialog drill: the reviewer's smoke start shows a trust prompt, so the move is reverted. The cases differ only in how the revert behaves.
 function dialogRevert(revertBehaviour: Partial<Record<Tool, "throws" | "no-effect">> = {}) {
   const prompted = host({ screens: { reviewer: { opened: true, started: true, pane: TRUST } }, revertBehaviour });
   const result = updateAgentTools({ ...prompted.deps, dialogOf: plainDialogOnScreen });
   return { prompted, result };
 }
 
-// (1) A MOVE WHOSE SMOKE START REACHES THE PROMPT IS KEPT. Control: the same move with a dialog is case (2).
 test("a move whose smoke start reaches the prompt is kept: nothing reverted, nothing recorded, exit 0", () => {
   const behind = host();
   const result = run(behind);
@@ -90,7 +93,6 @@ test("a move whose smoke start reaches the prompt is kept: nothing reverted, not
   assert.doesNotMatch(result.line, /\n/, "one line");
 });
 
-// (2) A MOVE WHOSE SMOKE START SHOWS A DIALOG IS REVERTED AND ONE INCIDENT IS RECORDED NAMING BOTH VERSIONS. The negative control is (1): the same host with a clean screen.
 test("NEGATIVE CONTROL: a move whose smoke start shows a dialog is reverted and records ONE tool-drift-interactive-prompt incident naming both versions and the pane", () => {
   const prompted = host({ screens: { reviewer: { opened: true, started: true, pane: TRUST } } });
   const result = updateAgentTools({ ...prompted.deps, dialogOf: plainDialogOnScreen }, {});
@@ -120,7 +122,6 @@ test("the incident is a real ledger line: written, parseable, and not written a 
     const entries = parseFailureLedger(readFileSync(ledger, "utf8"));
     assert.equal(entries.length, 1);
     assert.equal(entries[0].classKey, TOOL_DRIFT_KIND);
-    // the same episode again (same day, same versions, same screen) is one standing event
     updateAgentTools({ ...host({ screens: bad, ledger }).deps, dialogOf: plainDialogOnScreen });
     assert.equal(parseFailureLedger(readFileSync(ledger, "utf8")).length, 1);
   } finally {
@@ -139,7 +140,6 @@ test("a worker's dialog reverts the Claude tool and names Claude's versions, not
   assert.doesNotMatch(claudeBehind.log.recorded[0][0].ref, /codex-cli/);
 });
 
-// (3) A TOOL ALREADY AT ITS TARGET IS NOT TOUCHED.
 test("a tool already at its target is not touched; with every tool at target nothing is moved, smoked or recorded", () => {
   const atTarget = host({ start: { ...NEW } });
   const result = run(atTarget);
@@ -147,13 +147,11 @@ test("a tool already at its target is not touched; with every tool at target not
   assert.equal(result.exitCode, 0);
   assert.deepEqual([atTarget.log.moves, atTarget.log.reverts, atTarget.log.smokes, atTarget.log.recorded], [[], [], [], []]);
   assert.match(result.line, /already at target, nothing moved: codex-cli 0\.162\.1, codex-daemon 0\.162\.1, claude-code 2\.1\.296/);
-  // the control: ONE tool behind moves ONE tool, so "at target" is read per tool and not for the whole set
   const partial = host({ start: { ...NEW, "claude-code": "2.1.290" }, target: { ...NEW, "claude-code": "2.1.296" } });
   run(partial);
   assert.deepEqual(partial.log.moves, ["claude-code->2.1.296"]);
 });
 
-// (4) A FAILURE TO REVERT IS REPORTED BY NAME, NOT AS SUCCESS.
 test("a revert that throws is reported by tool name and is not success; the incident is still recorded", () => {
   const { prompted, result } = dialogRevert({ "codex-cli": "throws" });
   assert.equal(result.outcome, "revert-failed");
@@ -170,7 +168,6 @@ test("a revert that reports success but leaves the new version is caught by the 
   assert.match(result.line, /codex-cli reads 0\.162\.1, not 0\.157\.0/);
 });
 
-// (5) THE COMMAND REFUSES TO RUN WHILE A SEAT THAT RUNS A TOOL TO BE MOVED IS MID-TURN UNLESS TOLD WHICH SESSIONS TO LET FINISH (#665: a seat of the other product is not held).
 test("a seat mid-turn that runs the tool being moved refuses at once, names it and the tools it holds for, and moves nothing", () => {
   const refusing = host({ working: [["reviewer-agent-org-601"]] });
   const result = run(refusing);
@@ -212,11 +209,15 @@ test("the caller's own session is not held on, and an unreadable listing HOLDS t
   assert.deepEqual(unread.log.moves, []);
 });
 
-// #665: THE HOLD IS THE SEATS THAT RUN A TOOL THIS RUN MOVES. Each case states its control, so a mutant that holds everything or nothing is killed by the other.
 const CODEX_ONLY = { start: OLD, target: NEW } as const;
 const CLAUDE_ONLY = { start: OLD, target: { ...OLD, "claude-code": "2.1.297" } } as const;
 const BOTH = { start: OLD, target: { ...NEW, "claude-code": "2.1.297" } } as const;
-// One seat mid-turn while the move runs: the host it ran on, and the result.
+/**
+ * One seat mid-turn while the move runs. The hold is the seats that run a tool this run moves.
+ *
+ * @param move the move: the versions it starts at and the targets it moves to
+ * @param seat the seat's name, mid-turn
+ */
 function seatRun(move: typeof CODEX_ONLY | typeof CLAUDE_ONLY, seat: string) {
   const seated = host({ ...move, working: [[seat]] });
   return { seated, result: run(seated) };
@@ -298,7 +299,6 @@ test("#665: productOfSeat is the one label-to-product rule, and a label matching
   assert.deepEqual(toolsHeldBy("who", ["codex-daemon"]), ["codex-daemon"]);
 });
 
-// The roads the row does not name but a wrong revert would strand reviewers on.
 test("an installer that exits 0 and leaves the old version is a failed move: reverted, no smoke, and no prompt-drift incident", () => {
   const noEffect = host({ moveBehaviour: { "codex-cli": "no-effect" } });
   const result = run(noEffect);
@@ -370,19 +370,16 @@ test("a loop that cannot be switched off is said on the line and is not 'at targ
   assert.match(line, /NOT SWITCHED OFF \(EACCES: settings\.json\): the daemon can still move itself/);
 });
 
-// The dialog reader.
 test("the screen check: a dialog outranks a start that reported ready, and an ordinary screen is not one", () => {
   assert.equal(judgeSmoke("reviewer", { opened: true, started: true, pane: TRUST }, plainDialogOnScreen).status, "dialog");
   assert.equal(judgeSmoke("reviewer", { opened: true, started: true, pane: PROMPT }, plainDialogOnScreen).status, "prompt");
   assert.equal(judgeSmoke("reviewer", { opened: true, started: false, pane: "starting...", why: "timed out" }, plainDialogOnScreen).status, "not-ready");
   assert.equal(judgeSmoke("reviewer", { opened: true, started: true, pane: null }, plainDialogOnScreen).status, "unread");
-  // `git status` in a healthy pane prints "working directory clean", which is not a picker
   assert.equal(plainDialogOnScreen("On branch main\nnothing to commit, working directory clean\n› "), null);
   assert.equal(plainDialogOnScreen("Update available! 0.162.1 -> 0.163.0\n  1. Update now\n  2. Skip\nPress enter to continue"), "an update prompt");
   assert.equal(plainDialogOnScreen("Overwrite file? [y/n]"), "a confirmation prompt");
 });
 
-// The live seams, against a scratch home.
 function scratchHome() {
   const home = mkdtempSync(join(tmpdir(), "agent-tool-update-home-"));
   return { home, done: () => rmSync(home, { recursive: true, force: true }) };
@@ -443,10 +440,8 @@ test("hostSeams.targets: Codex's is the newer of the two updater files with the 
     assert.deepEqual(asked, [], "a pinned Claude asks nobody");
     assert.equal(seams.targets()["claude-code"], "2.1.297");
     assert.deepEqual(asked, ["curl -fsS --max-time 20 https://registry.npmjs.org/@anthropic-ai/claude-code/latest"], "asked over curl, never npm");
-    // an answer with no version is NO target too
     const blank = hostSeams({ home, runProgram: () => "{}" });
     assert.equal(blank.targets()["claude-code"], undefined);
-    // a registry that cannot be asked is NO target, never a guess
     const offline = hostSeams({ home, runProgram: () => { throw new Error("ENOTFOUND"); } });
     assert.equal(offline.targets()["claude-code"], undefined);
   } finally {
@@ -484,7 +479,6 @@ test("the command is registered under its name and runs the program", () => {
   assert.equal(existsSync(new URL("./agent-tool-update.ts", import.meta.url)), true);
 });
 
-// `host:check` NAMES THE OWNER (row item 4): the finding that already exists says which command moves a version; this row does not add a second finding.
 test("host:check's CODEX CLIENT AND DAEMON DISAGREE finding names agent-tool:update as the owner of the move", () => {
   const version = JSON.stringify({ status: "running", managedCodexPath: "/h/d/codex", cliVersion: "0.157.0", appServerVersion: "0.162.1" });
   const findings = codexClientDaemonDrift({ home: "/h", readCodexConfig: () => "[features]\n",

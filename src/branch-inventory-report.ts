@@ -1,16 +1,12 @@
 #!/usr/bin/env node
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: produce the #623 four-fact inventory of every branch on origin with no open PR and commits
-//          main lacks -- read-only, modifies nothing -- `pnpm run branches:inventory`
-//
-// THE FETCHING HALF. The classification lives in `branch-inventory.ts`, which spawns nothing, so the
-// row's acceptance runs in a job with no token (#1009). This file reads git and `gh` and therefore does
-// carry that requirement.
-//
-// READ-ONLY ON ORIGIN BY CONSTRUCTION: every git command here is a read (`for-each-ref`, `rev-list`, `log`)
-// except `git fetch --prune origin`, which writes only this checkout's remote-tracking refs (#1282), and
-// every `gh` call is a `list`/`view`. #623 is explicit that deleting is NOT in scope -- a branch is
-// deleted by its owner having said so on the row, or it is kept -- so this tool has no closing path at
-// all rather than a guarded one.
+/**
+ * The command note above runs on: main lacks -- read-only, modifies nothing -- `pnpm run branches:inventory`.
+ * The classification lives in `branch-inventory.ts`, which spawns nothing, so the no-token acceptance job runs that file, not this one, which reads git and `gh`.
+ * Every git command here is a read except `git fetch --prune origin`, which writes only this checkout's remote-tracking refs, and every `gh` call is a `list` or `view`.
+ * Deleting is not in scope: a branch is deleted by its owner, so this tool has no closing path at all.
+ */
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
@@ -21,13 +17,21 @@ import { rows } from "./plugins/rows.ts";
 import { branchFacts, renderInventory, rowNumberFromBranch, sessionFromLabels, reconcile }
   from "./branch-inventory.ts";
 
-const MAX_BUFFER: number = 64 * 1024 * 1024; // a paginated listing is megabytes; the 1 MB default is an ENOBUFS
-/** `git`, as this report runs it: the hook's `GIT_*` variables off, stdin ignored, and a buffer for a long listing. */
+/** The stdout buffer for a long listing: a paginated listing is megabytes, and the 1 MB default fails with ENOBUFS. */
+const MAX_BUFFER: number = 64 * 1024 * 1024;
+/**
+ * `git`, as this report runs it: the hook's `GIT_*` variables off, stdin ignored, and a buffer for a long listing.
+ * @param cmd the program to run, which is git in every call here
+ * @param args its arguments
+ */
 const defaultRun = (cmd: string, args: string[]): string =>
   execFileSync(cmd, args,
     { encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"], maxBuffer: MAX_BUFFER });
 
-/** The code host's program, run as `defaultRun` runs `git`: the hook's `GIT_*` variables off, stdin ignored, the same buffer, and what it prints on stderr kept to the failure's message. Started when a read first needs it. */
+/**
+ * The code host's program, run as `defaultRun` runs `git`: the hook's `GIT_*` variables off, stdin ignored, the same buffer, and what it prints on stderr kept to the failure's message. Started when a read first needs it.
+ * @param args the gh words to run
+ */
 const ghRun = (args: string[]): string => rows().runnerWith({ withoutGitEnv: true, maxBuffer: MAX_BUFFER, echo: false })(args);
 
 function main() {
@@ -47,7 +51,11 @@ function main() {
     + `${renderInventory(facts)}\n`);
 }
 
-/** The whole inventory: the four facts for every branch with no open PR and commits main lacks. */
+/**
+ * The whole inventory: the four facts for every branch with no open PR and commits main lacks. The count is read twice, at the start and at the end, because one read's sum cannot show that the sweep balanced.
+ * @param given the sweep's options
+ * @param given.run the function that runs a program, `defaultRun` unless a test passes its own
+ */
 export function inventory({ run = defaultRun } = {}) {
   const start = countsNow({ run });
   const open = openPrHeads();
@@ -59,9 +67,6 @@ export function inventory({ run = defaultRun } = {}) {
   for (const [number, row] of found) {
     if (row !== null && sessionFromLabels(row.labels) === null) timelines.set(number, timelineFor(number));
   }
-  // THE SECOND READ, and `reconcile` is what compares them. #623: "the count at the end reconciles with
-  // the count at the start, or the difference is explained" -- a sum inside one read cannot do that, and
-  // printing one under the word `reconcile` is what worker-judge refused on #1273.
   const end = countsNow({ run });
   return {
     counts: end,
@@ -73,64 +78,43 @@ export function inventory({ run = defaultRun } = {}) {
 }
 
 /**
- * THE ROWS THE BRANCHES NAME, in ONE paginated REST listing rather than one call per branch.
- *
- * Measured 2026-09-13: 54 of the 93 branches carry a row number, so the per-number route cost 54 calls;
- * the listing costs about 13 at `per_page=100` over ~1,280 issues. That matters beyond tidiness — this
- * account's GraphQL budget was exhausted by the org at 11:25Z while REST still had 4,641 of 5,000, and a
- * tool that spends 54 calls per run is part of why a shared limit runs out.
- *
- * REST, DELIBERATELY, AND `gh api` RATHER THAN `gh issue list`: the `--json` flag routes through GraphQL,
- * which is the budget that empties first and the one the board already needs. This path stayed usable
- * through the outage that refused every `gh pr view`.
- *
- * THE LISTING RETURNS PULL REQUESTS TOO, and that is carried rather than filtered: a branch whose
- * trailing number names a PR must be REPORTED as naming a PR, not silently dropped into "does not
- * exist". `pull_request` is the discriminator; `archive/gate-ages-rebased-137` is the case that found it.
- *
- * @param numbers the row numbers actually wanted -- the listing is indexed, never scanned
+ * The rows the branches name, read in one paginated REST listing rather than one call per branch, because a call per branch spends a shared limit.
+ * It uses `gh api`, not `gh issue list --json`, because `--json` routes through GraphQL, the budget that runs out first.
+ * The listing returns pull requests too, and they are carried, not filtered, so a branch whose number names one is reported as naming a pull request.
+ * The listing is projected to four fields, `{ number, state, isPullRequest, labels }`, because the raw one is megabytes of issue bodies.
+ * A number the listing never produced stays null and is reported as a fact: the row does not exist.
+ * @param numbers the row numbers actually wanted, since the listing is indexed, never scanned
  */
 export function rowsFor(numbers: number[]) {
   const wanted = new Set(numbers);
   const found = new Map<number, any>(numbers.map((n) => [n, null]));
-  // THE LISTING IS PROJECTED, because the raw one is megabytes of issue BODIES (it met `execFileSync` as `ENOBUFS`): four fields per row. Each is `{ number, state, isPullRequest, labels }`.
   for (const issue of rows().issueProjectionOf({ repo: REPO, run: ghRun })) {
     if (wanted.has(issue.number)) found.set(issue.number, issue);
   }
-  return found; // a number the listing never produced stays null: "#N does not exist", reported as a fact
+  return found;
 }
 
 /**
- * The claim HISTORY for a row, fetched only when its live labels carry no session.
- *
- * Closing a row strips its `session:` label, so for a finished row the live labels cannot say who worked
- * it -- 64 of 93 branches read UNKNOWN before this was added. The `labeled` event survives every close.
- * One call per row that needs it, never for a row that already answers.
+ * The claim history for a row, fetched only when its live labels carry no session.
+ * Closing a row strips its `session:` label, so the `labeled` event is read instead, since it survives every close.
+ * A timeline that cannot be read reads UNKNOWN, which is a weaker claim than a wrong owner.
+ * @param number the row's number
  */
 export function timelineFor(number: number) {
   try {
     return rows().rowTimelineEventsOf({ repo: REPO, number, run: ghRun });
   } catch {
-    return []; // a row whose timeline cannot be read is UNKNOWN, which is a weaker claim than a wrong owner
+    return [];
   }
 }
 
 /**
- * Every branch on `origin` except `main`, with the tip sha and its commit date in ONE read.
- *
- * `%(refname:lstrip=3)` rather than `%(refname:short)`, and `--exclude` rather than a grep: #623's own
- * open-check recorded that `refs/remotes/origin/HEAD` has a short name of `origin`, so a grep for
- * `^HEAD$` never matches it, `origin/origin` is not a revision, and the error goes to stderr while the
- * line is counted anyway. A phantom in the population and a visible error that changed no number.
- *
- * PRUNED FIRST, #1282. A remote-tracking ref is a local cache, not a fact about the remote, and `git fetch`
- * without `--prune` never removes one. Measured 2026-09-13T12:40Z: 208 refs read here, 202 after
- * `git fetch --prune`, and the six were branches already deleted on origin. The returned list looks the
- * same either way, which is why the test pins the argv rather than the answer.
- *
- * THE FETCH LIVES HERE, NOT IN A CALLER, because both counts and the facts sweep read through this
- * function: the end-of-sweep count in `inventory` then sees what landed or left DURING the sweep, rather
- * than re-reading the cache the start fetched.
+ * Every branch on `origin` except `main`, with the tip sha and its commit date in one read.
+ * The format takes `refname:lstrip=3` and `--exclude` drops `origin/HEAD`, because its short name `origin` would otherwise add a phantom branch.
+ * The fetch prunes first, because `git fetch` without `--prune` keeps remote-tracking refs for branches already deleted on origin.
+ * The fetch lives here, not in a caller, so the end-of-sweep count sees what landed or left during the sweep rather than re-reading the cache the start fetched.
+ * @param given the options for the read
+ * @param given.run the function that runs a program, `defaultRun` unless a test passes its own
  */
 export function branchesWithTips({ run = defaultRun } = {}) {
   run("git", ["fetch", "--prune", "origin"]);
@@ -143,18 +127,19 @@ export function branchesWithTips({ run = defaultRun } = {}) {
 }
 
 /**
- * Head refs of every OPEN PR -- the branches already visible to review.
- *
- * REST, not `gh pr list --json`, and that is not a style choice: `--json` routes through GraphQL, and on
- * 2026-09-13 at 11:25Z the org's shared GraphQL budget was exhausted while REST still had 4,641 of 5,000.
- * This tool failed on exactly that call. A read-only inventory that cannot run when the board is busy is
- * a tool for quiet afternoons, so every call here is REST.
+ * Head refs of every OPEN PR, the branches already visible to review.
+ * It uses REST, not `gh pr list --json`, because `--json` routes through GraphQL, whose shared budget runs out first and would stop the inventory.
  */
 export function openPrHeads() {
   return new Set(rows().openPullHeadRefsOf({ repo: REPO, run: ghRun }));
 }
 
-/** How many commits this branch carries that `origin/main` does not. */
+/**
+ * How many commits this branch carries that `origin/main` does not.
+ * @param branch the branch name, without `origin/`
+ * @param given the options for the read
+ * @param given.run the function that runs a program, `defaultRun` unless a test passes its own
+ */
 export function aheadOf(branch: string, { run = defaultRun } = {}) {
   return Number(run("git", ["rev-list", "--count", `origin/main..origin/${branch}`]).trim());
 }
@@ -162,6 +147,8 @@ export function aheadOf(branch: string, { run = defaultRun } = {}) {
 /**
  * The counts alone, cheaply -- one git read plus one REST call. Taken at the START and again at the END
  * of a sweep, because the sweep itself takes about a minute and branches land during it.
+ * @param given the options for the read
+ * @param given.run the function that runs a program, `defaultRun` unless a test passes its own
  */
 export function countsNow({ run = defaultRun } = {}) {
   const open = openPrHeads();

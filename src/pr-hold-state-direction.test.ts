@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the order is built from the pull requests handed to `holderOrdersOf`; nothing here reads GitHub
 /**
  * agent-org#1397: A HOLD-REMINDER ORDER QUOTES THE MANAGER DIRECTION POSTED ON THE HELD PULL REQUEST AFTER THE HOLD WAS TAKEN. An order that carries only the
@@ -19,16 +20,25 @@ const comment = (login: string, at: number, body: string) => ({ author: { login 
 const MARKER = comment("a11ign-ai-leads", HELD_AT, `${WAIT_MARKER}\nHeld by \`${HOLDER}\`.\nWaiting-for: closed #2867`);
 const decided = (seat: string) => `\n<!-- decided-by: ${seat} run: 9001 -->`;
 
-/** An open pull request carrying `hold:<holder>`, with these comments, as the gate's list reads it. */
+/**
+ * An open pull request carrying `hold:<holder>`, with these comments, as the gate's list reads it.
+ * @param comments the pull request's comments, as the gate's list reads them
+ */
 const heldPr = (comments: unknown[]) => ({ number: 4971, labels: [{ name: `hold:${HOLDER}` }], comments, reviewDecision: "REVIEW_REQUIRED" });
 
-/** The orders of the tick at which the holder is woken: idle at the hold, and still idle {@link HOLDER_IDLE_MINUTES} later. */
+/**
+ * The orders of the tick at which the holder is woken: idle at the hold, and still idle {@link HOLDER_IDLE_MINUTES} later.
+ * @param prs the held pull requests
+ */
 function wakeOf(prs: ReturnType<typeof heldPr>[]) {
   const first = holderOrdersOf({ prs, agents: LISTING, declarations: new Map(), memory: {}, now: HELD_AT });
   return holderOrdersOf({ prs, agents: LISTING, declarations: new Map(), memory: first.memory, now: HELD_AT + HOLDER_IDLE_MINUTES * MINUTE }).orders;
 }
 
-/** The orders of the tick at which the decision is asked: the holder was woken, and is still idle {@link HOLDER_ESCALATE_MINUTES} after the wake. */
+/**
+ * The orders of the tick at which the decision is asked: the holder was woken, and is still idle {@link HOLDER_ESCALATE_MINUTES} after the wake.
+ * @param prs the held pull requests
+ */
 function decisionOf(prs: ReturnType<typeof heldPr>[]) {
   const first = holderOrdersOf({ prs, agents: LISTING, declarations: new Map(), memory: {}, now: HELD_AT });
   const woken = holderOrdersOf({ prs, agents: LISTING, declarations: new Map(), memory: first.memory, now: HELD_AT + HOLDER_IDLE_MINUTES * MINUTE });

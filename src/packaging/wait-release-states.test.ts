@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- importing `row-file.ts` and `ready-label-audit.ts` reaches `gh`, and this file never lets it run: `blockedByRefusal` is handed a fake `read`, `newUmbrellaEdges` a fake `addedAt`, `remoteTagExists` the fake code host's rows (a world of tags held in memory)
 /**
  * #4005: A WAIT NAMES THE CONDITION, NOT AN UMBRELLA ROW. The release states (`published <pkg>@<dist-tag>`, `<pkg> latest = next`, `tagged <tag>`) are read from the registry or
@@ -5,6 +6,8 @@
  * The tick's reports (the four rows of 2026-10-07) are `work-gate-held-on-satisfied.test.ts`'s.
  *
  * MUTATION: see `work-gate-held-on-satisfied.test.ts`, which records the four whole-file mutations (`releaseHolds` always true / false, `umbrellaEdge` always null / a hit) and what each turned red.
+ *
+ * GitHub's tag listing matches by prefix; the exact-ref comparison is tested in `plugins/github/rows/gate-reads.test.ts`.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -70,7 +73,6 @@ test("readReleaseFacts reads each distinct fact once, leaves a failed read OUT, 
 });
 
 test("remoteTagExists asks the code host whether the EXACT tag exists (a longer tag is not it) and reads a failure as null", () => {
-  // A11-160 (step 6): the fake code host's rows hold the tags; that the listing GitHub answers matches by prefix, and the exact ref is compared, is the plugin's (`plugins/github/rows/gate-reads.test.ts`).
   const host = createFakeCodeHost();
   host.rowsWorld.gate.tags.add("v0").add("v0.1");
   substituteCodeHost(host);

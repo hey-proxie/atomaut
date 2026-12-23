@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a board over a stub pool, a fake tracker and a plugins seam, served on a Unix socket in a temporary directory and reached through the page's proxy as an SSH connection is
-// A11-270: the 1 s budget of a first load over SSH, kept by a test so it cannot slip back. The board has what made it 15 to 25 s on the chairman's Mac: plugin checks that take 5 s or never end,
-// a tracker that takes 0.6 s to list the tickets (the host's `/api/tickets`), and a queue as large as the host's. The tunnel's far end is the board's socket; opening it takes 250 ms.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import type { Connection, Connections, Target } from "./connections.ts";
@@ -19,11 +18,18 @@ const OPENING_MS = 150;
 const TRACKER_MS = 600;
 const PERSONAL: Connection = { name: "personal", kind: "ssh", ssh: "agents", agentOrg: "agent-org" };
 
-/** A plugin whose checks take `ms` to answer, or never do (an infinite `ms`). */
+/**
+ * A plugin whose checks take `ms` to answer, or never do (an infinite `ms`).
+ * @param name the name of the plugin in the catalog
+ * @param ms how long its checks take to answer, in milliseconds; infinite for never
+ */
 const plugin = (name: string, ms: number) => ({ plugin: defaultCatalog().plugins.find((candidate) => candidate.name === name)!,
   module: { doctorChecks: () => (ms === Number.POSITIVE_INFINITY ? new Promise(() => undefined) : new Promise((done) => { setTimeout(done, ms, []).unref(); })) } as unknown as PluginModule });
 
-/** An SSH connection whose tunnel takes `OPENING_MS` to open the first time it is reached, and whose far end is `target`. */
+/**
+ * An SSH connection whose tunnel takes `OPENING_MS` to open the first time it is reached, and whose far end is `target`.
+ * @param target where the tunnel's far end leads
+ */
 function tunnelTo(target: Target): Connections {
   let opened: Promise<Target> | null = null;
   const reach = () => (opened ??= new Promise((done) => { setTimeout(done, OPENING_MS, target); }));

@@ -1,13 +1,7 @@
 // @ts-check
-// module: a plan the board refuses for a reason its planner can fix goes back to its planner, not to the chairman (A11-288, A11-484)
-//
-// ANY REFUSAL THE PLANNER CAN FIX GOES BACK TO IT (A11-484). Every other plan refusal its planner can act on (a move to After merge the board cannot write, a missing findings, closed-work, Decisions or behaviour
-// section, a folder claim) used to end the run as Needs you naming no item of the escalation list, so it waited for a person who had nothing to decide. It goes back the same way, counted with the same file and
-// cap. Past the cap such a refusal ends the run as before, since a plan refused that often shows a defect in the planner or the check. No refusal is handed to the person's session ({@link CONVERT_TO_AGENT}, A11-493).
-//
-// THE REFUSAL IS A MECHANICAL FIX. On 2026-10-25 five planner runs reached **Needs you** only because an `Evidence:` line ran over 200 characters, a line held an inner quote, or a line was not copied word for word. The planner
-// can fix each itself. So the board prompts the planner's own pane with the refusal and the exact format, up to {@link MAX_SEND_BACKS} times, and leaves the run running.
-// The count is a file in the run's folder (`claims-retried.json` does the same for A11-212), which `pool-prepare` removes at the start of a run.
+/**
+ * No refusal is handed to the person's session.
+ */
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterMergeLines } from "./done-when.ts";
@@ -24,20 +18,19 @@ import type { RunPlace } from "./pool-paths.ts";
 
 /**
  * How many times a refused plan goes back to the planner before the next refusal ends the run. The `## After-merge checks` section counts its own rounds against the same number, and its last round asks the planner to
- * convert the refused checks to `agent` checks (A11-493).
+ * convert the refused checks to `agent` checks.
  */
 export const MAX_SEND_BACKS = 2;
 
-/** The file in a run's folder that holds how many refusals the board has handled for the run, and what they were. */
+/** The file in a run's folder that holds how many refusals the board has handled for the run, and what they were. `pool-prepare` removes it at the start of a run. */
 export const SENT_BACK_FILE = "after-merge-sent-back.json";
 
 /** The most of a refusal the one-line prompt carries. */
 const PROMPT_REFUSAL_CHARS = 500;
 
 /**
- * What the planner does on the last send-back of an `## After-merge checks` section (A11-493): rewrite the refused checks as `agent` checks, as the one-time migration rewrites a `person` check naming no item of the
- * escalation list. A section the planner has not got right after one send-back is no decision for a person: the org verifies its own work, and an `agent` check needs only one `Evidence:` line. It used to be handed
- * to the person's session as a 24-hour `session` wait. One line, so the one-line prompt carries it too.
+ * What the planner does on the last send-back of an `## After-merge checks` section: rewrite the refused checks as `agent` checks, as the one-time migration rewrites a `person` check naming no item of the
+ * escalation list. A section the planner has not got right after one send-back is no decision for a person: the org verifies its own work, and an `agent` check needs only one `Evidence:` line. It is one line, so the one-line prompt carries it too.
  */
 export const CONVERT_TO_AGENT = `Convert the refused checks of the ${AFTER_MERGE_CHECKS_HEADING} section to agent checks: rewrite each check the board's words name (when they name no line, every check whose runner is not agent) `
   + "as `- Runner: agent` with one `- Evidence:` line of at most 200 characters, and remove its `- Escalation:`, `- Observe:` and `- Pass:` lines; keep `- Window:` only for a check that waits a delay after release. "
@@ -55,6 +48,9 @@ type SentBack = Readonly<{ count: number; afterMerge: number; refusals: readonly
 /**
  * A refusal of ticket `entry`'s plan. For a refusal of its `## After-merge checks` section (`moves`, the lines the plan moves), with the After-merge lines its planner was briefed with (`briefedAgainst`, else the
  * ticket's own text) and the lines the plan moves. PURE.
+ * @param entry the ticket's entry
+ * @param refusal the board's words
+ * @param moves the lines the plan moves to After merge, for that section
  */
 export function formatRefusalOf(entry: Entry, refusal: string, moves?: readonly Move[]): FormatRefusal {
   const key = entry.ticket.key;
@@ -63,14 +59,27 @@ export function formatRefusalOf(entry: Entry, refusal: string, moves?: readonly 
   return { key, refusal, afterMerge: { lines: afterMergeLines(description).map(({ line }) => line), moved: moves.map(({ line }) => line) } };
 }
 
-/** Whether a refusal of the run is one of its `## After-merge checks` section. PURE. */
+/**
+ * Whether a refusal of the run is one of its `## After-merge checks` section. PURE.
+ * @param refusals the refusals of the run
+ */
 export const ofAfterMerge = (refusals: readonly FormatRefusal[]): boolean => refusals.some(({ afterMerge }) => afterMerge !== undefined);
 
-/** The file's body: each refusal word for word, then the After-merge checks format when one of them is about that section, then what to do next. PURE. */
+/**
+ * The file's body: each refusal word for word, then the After-merge checks format when one of them is about that section, then what to do next. PURE.
+ * @param refusals the refusals, each under its ticket
+ * @param next what the planner is told to do next
+ */
 const fileBody = (refusals: readonly FormatRefusal[], next: string): string =>
   [...refusals.flatMap(sectionFor), ...(ofAfterMerge(refusals) ? [AFTER_MERGE_CHECKS_FORMAT, ""] : []), next, ""].join("\n");
 
-/** One ticket's part of the file the planner reads: the board's words and, for an After-merge refusal, the lines it was briefed with and the lines its plan moves. PURE. */
+/**
+ * One ticket's part of the file the planner reads: the board's words and, for an After-merge refusal, the lines it was briefed with and the lines its plan moves. PURE.
+ * @param given the refusal of one ticket
+ * @param given.key the ticket's key
+ * @param given.refusal the board's words
+ * @param given.afterMerge what the planner needs to fix an After-merge refusal, when it is one
+ */
 function sectionFor({ key, refusal, afterMerge }: FormatRefusal): string[] {
   const list = (items: readonly string[]): string[] => (items.length === 0 ? ["- none"] : items.map((item) => `- ${item}`));
   const words = [`## ${key}`, "", `The board's words: ${refusal}`, ""];
@@ -78,23 +87,40 @@ function sectionFor({ key, refusal, afterMerge }: FormatRefusal): string[] {
   return [...words, "The ticket's After-merge lines, as you were briefed with them:", "", ...list(afterMerge.lines), "", `The lines your plan moves to After merge (its \`## Moved to After merge\`):`, "", ...list(afterMerge.moved), ""];
 }
 
-/** What the planner of `round` is asked first, in the file and the prompt alike: {@link CONVERT_TO_AGENT} on a conversion round, else nothing. PURE. */
+/**
+ * What the planner of `round` is asked first, in the file and the prompt alike: {@link CONVERT_TO_AGENT} on a conversion round, else nothing. PURE.
+ * @param round the send-back the planner is asked about
+ * @param round.convert whether it is the section's last round, which asks for the conversion
+ */
 const conversionOf = ({ convert }: Round): string => (convert ? `${CONVERT_TO_AGENT} ` : "");
 
-/** The file written beside the run's brief for the planner `round` sends back to: each refusal word for word, then the format, then what to do. PURE. */
+/**
+ * The file written beside the run's brief for the planner `round` sends back to: each refusal word for word, then the format, then what to do. PURE.
+ * @param round the round the file is for
+ */
 const sendBackText = (round: Round): string =>
   [`# The board refused your plan (send-back ${round.shown} of ${MAX_SEND_BACKS}${round.convert ? ": convert the refused checks to agent checks" : ""})`, "",
     fileBody(round.refusals, `${conversionOf(round)}Fix what the board names in your plan files, then write \`{"kind":"planned"}\` again as the last thing you do.`)].join("\n");
 
-/** Each refusal under its ticket's key, so a batch's planner knows which plan it is about. PURE. */
+/**
+ * Each refusal under its ticket's key, so a batch's planner knows which plan it is about. PURE.
+ * @param refusals the refusals, each under its ticket's key
+ */
 const namedRefusals = (refusals: readonly FormatRefusal[]): string => refusals.map(({ key, refusal }) => `${key}: ${refusal}`).join("; ");
 
-/** The one-line prompt for the planner `round` sends back to: the board prompts are one line, because a new line typed into a pane would submit it early. PURE. */
+/**
+ * The one-line prompt for the planner `round` sends back to: the board prompts are one line, because a new line typed into a pane would submit it early. PURE.
+ * @param round the round the prompt is for
+ */
 const promptFor = (round: Round): string =>
   `The board refused your plan (send-back ${round.shown} of ${MAX_SEND_BACKS}): ${oneLine(namedRefusals(round.refusals), PROMPT_REFUSAL_CHARS)}. ${conversionOf(round)}`
     + `Read ${round.file}${ofAfterMerge(round.refusals) ? " for the exact format" : ""}, fix what it names in your plan files, and write {"kind":"planned"} again as the last thing you do.`;
 
-/** The text cut to `chars` characters, with an ellipsis when it was longer, and on one line. PURE. */
+/**
+ * The text cut to `chars` characters, with an ellipsis when it was longer, and on one line. PURE.
+ * @param text the text to flatten
+ * @param chars the most characters it may have
+ */
 function oneLine(text: string, chars: number): string {
   const flat = text.replace(/\s+/g, " ").trim();
   return flat.length <= chars ? flat : `${flat.slice(0, Math.max(0, chars - 1)).trimEnd()}…`;
@@ -106,13 +132,20 @@ function oneLine(text: string, chars: number): string {
  */
 type Round = Readonly<{ entry: Entry; place: RunPlace; roundNumber: number; shown: number; file: string; refusals: readonly FormatRefusal[]; before: SentBack; convert: boolean }>;
 
-/** The run's name for the board's log. */
+/**
+ * The run's name for the board's log.
+ * @param round the send-back, named by its run in the board's log
+ * @param round.entry the run's entry
+ */
 const whoOf = ({ entry }: Round): string => entry.batch ?? entry.ticket.key;
 
 /**
  * The refusals of `refusals` the board sends back to the planner of the run `entry` instead of ending it on them: every one while the run has had fewer than {@link MAX_SEND_BACKS} send-backs, and after that only
- * those of the `## After-merge checks` section while that section has had fewer than its own {@link MAX_SEND_BACKS} (A11-288, A11-484). Once that section has had its last round, the conversion to `agent` checks
- * (A11-493), none goes back. Empty when the caller ends the run, as it does for any refusal past the cap.
+ * those of the `## After-merge checks` section while that section has had fewer than its own {@link MAX_SEND_BACKS}. Once that section has had its last round, the conversion to `agent` checks
+ * none goes back. Empty when the caller ends the run, as it does for any refusal past the cap, since a plan refused that often shows a defect in the planner or the check.
+ * @param ctx the pool's context
+ * @param entry the run's entry
+ * @param refusals the refusals of the plan
  */
 export function toSendBack(ctx: PoolContext, entry: Entry, refusals: readonly FormatRefusal[]): FormatRefusal[] {
   const { count, afterMerge: sectionRounds } = sentBefore(runPlace(ctx, entry).dir);
@@ -120,12 +153,17 @@ export function toSendBack(ctx: PoolContext, entry: Entry, refusals: readonly Fo
   return count < MAX_SEND_BACKS ? [...refusals] : refusals.filter(({ afterMerge }) => afterMerge !== undefined);
 }
 
-/** Whether the run `entry` has had fewer than {@link MAX_SEND_BACKS} send-backs. Every round counts here, an After-merge checks one too: the cap bounds how often one plan is sent back, whatever for. */
+/**
+ * Whether the run `entry` has had fewer than {@link MAX_SEND_BACKS} send-backs. Every round counts here, an After-merge checks one too: the cap bounds how often one plan is sent back, whatever for.
+ * @param ctx the pool's context
+ * @param entry the run's entry
+ */
 export const sendBacksLeft = (ctx: PoolContext, entry: Entry): boolean => sentBefore(runPlace(ctx, entry).dir).count < MAX_SEND_BACKS;
 
 /**
- * How many refusals the board has handled for the run whose folder is `dir`: 0 when none, or when the file cannot be read. A file written before A11-484 counted only After-merge checks rounds, so its `count` is
+ * How many refusals the board has handled for the run whose folder is `dir`: 0 when none, or when the file cannot be read. A file that counted only After-merge checks rounds, so its `count` is
  * read as theirs too.
+ * @param dir the run's folder
  */
 function sentBefore(dir: string): SentBack {
   const path = join(dir, SENT_BACK_FILE);
@@ -138,13 +176,19 @@ function sentBefore(dir: string): SentBack {
   }
 }
 
-/** The reason a run ends on with a refusal past {@link MAX_SEND_BACKS}: the board's words, and that it was sent back that often. PURE. */
+/**
+ * The reason a run ends on with a refusal past {@link MAX_SEND_BACKS}: the board's words, and that it was sent back that often. PURE.
+ * @param refusal the board's words
+ */
 export const pastSendBacks = (refusal: string): string => `${refusal} (the plan was sent back to its planner ${MAX_SEND_BACKS} times already)`;
 
 /**
  * Send the refusals {@link toSendBack} gave for the plans a planning run (one ticket, or a batch's members all together) wrote back to the planner's own pane ({@link sendToPlanner}), instead of ending the run on
  * them. The `## After-merge checks` section's rounds are counted apart, so other refusals before it never cost it its own send-backs, and its last round asks the planner to convert the refused checks to `agent`
- * checks (A11-493). Returns herdr's refusal when the planner could not be prompted, else null.
+ * checks. A refusal is a mechanical fix the planner can make itself, so the board prompts its pane rather than ending the run. Returns herdr's refusal when the planner could not be prompted, else null.
+ * @param ctx the pool's context
+ * @param entry the run's entry
+ * @param refusals the refusals of the plan
  */
 export async function sendBack(ctx: PoolContext, entry: Entry, refusals: readonly FormatRefusal[]): Promise<string | null> {
   const place = runPlace(ctx, entry);
@@ -156,9 +200,11 @@ export async function sendBack(ctx: PoolContext, entry: Entry, refusals: readonl
 }
 
 /**
- * Prompt the planner's own pane with the round's refusals and the file that holds the format. The run stays running. The prompt is asked over `herdrCall`, so the board's loop goes on while herdr answers (A11-433);
+ * Prompt the planner's own pane with the round's refusals and the file that holds the format. The run stays running. The prompt is asked over `herdrCall`, so the board's loop goes on while herdr answers;
  * no pass settles the same `planned` meanwhile, because the caller holds the run in `ctx.attaching` until this returns. A run stopped or started again while herdr answered is left as it is: its count and outcome are the
  * new run's.
+ * @param ctx the pool's context
+ * @param round the round to send back
  */
 async function sendToPlanner(ctx: PoolContext, round: Round): Promise<string | null> {
   writeFileSync(round.file, sendBackText(round));
@@ -178,7 +224,9 @@ async function sendToPlanner(ctx: PoolContext, round: Round): Promise<string | n
 
 /**
  * Count the round and mark the run's `planned` outcome stale, so the board and the stop hook settle that file no more: the planner's next write is its answer. Done only once the planner has been told, so a
- * prompt herdr refused is offered again by the next pass, which settles the same `planned`. The planner is not yet seen working on the refusal, so its idle pane with no new outcome is not read as a run that stopped (A11-489).
+ * prompt herdr refused is offered again by the next pass, which settles the same `planned`. The planner is not yet seen working on the refusal, so its idle pane with no new outcome is not read as a run that stopped.
+ * @param ctx the pool's context
+ * @param round the round that was sent back
  */
 function closeRound(ctx: PoolContext, round: Round): void {
   const { place, roundNumber, refusals, before } = round;

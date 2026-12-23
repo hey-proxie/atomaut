@@ -1,8 +1,8 @@
 // @ts-check
-// module: the limits on a new-ticket request -- PURE and free of Node, so the board's page can import them as the server does
-//
-// THE SERVER ENFORCES THESE LIMITS AND THE ATOMAUT UI'S New ticket DIALOG (`ui/`) SHOWS THEM. They are defined here once. `writer.ts` reads `node:fs`, so the
-// UI cannot import it.
+/**
+ * The limits on a new-ticket request. This file must import nothing from Node: the board's page imports it, and `writer.ts` reads `node:fs`.
+ * The server enforces these limits and the atomaut UI's New ticket dialog shows them, so they are defined here once.
+ */
 
 /** The longest request a new-ticket run takes, in characters. */
 export const WRITER_REQUEST_CHARS = 8000;

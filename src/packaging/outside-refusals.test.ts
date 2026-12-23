@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: lookup
-// agent-org#1578: the real verdict is reached once, against the fake code host (which models none of the reads it makes, so each is refused); every other case injects `verdictOf`, so no token is read and none is needed.
 /**
  * agent-org#1578: THE OUTSIDE HOME OF a11ign's `deliberateRefusals` JOB, FLAG `outside.refusals`, SHIPPED OFF, SHADOW WHEN ON.
  *
@@ -7,6 +7,7 @@
  *   2. ON IS SHADOW: the verdict is recorded beside the job's and nothing is armed, labelled, commented or refused (the only `gh` the pass makes is the verdict's own reads).
  *   3. THE SECOND ACTOR FINDS THE WORK DONE: a head already recorded is not asked again.
  *   4. AGENT PULL REQUESTS ONLY, AND ONLY ONCE THE JOB HAS SPOKEN: a fork, a non-org author, a job still running or cancelled are skipped.
+ * The real verdict is reached once, against the fake code host, which refuses each read it makes; every other case injects `verdictOf`, so no token is read.
  */
 import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -48,8 +49,6 @@ const base = (stateDir: string, over: Record<string, unknown> = {}) => ({ scope:
 const on = declared("on.json", '{ "outside.refusals": true }');
 const off = declared("off.json", '{ "outside.refusals": false }');
 
-// --- 1. the flag
-
 test("the flag is `outside.refusals`, and only the literal `true` in an object of booleans turns it on", () => {
   assert.equal(OUTSIDE_REFUSALS_FLAG, "outside.refusals");
   assert.equal(outsideRefusalsOn(declared("flag-on.json", '{ "outside.refusals": true, "model-routing": true }'), quiet), true);
@@ -70,7 +69,6 @@ test("OFF asks nothing, reads nothing and writes nothing, whatever the pull requ
   }
 });
 
-// --- 2. ON is shadow
 
 test("ON records the home's verdict beside the job's, with the reason line, and says which pull requests DISAGREE", () => {
   const stateDir = fresh();
@@ -83,7 +81,7 @@ test("ON records the home's verdict beside the job's, with the reason line, and 
   };
   const prs = [pr(1), pr(2, { statusCheckRollup: [jobRun("FAILURE")] }), pr(3, { statusCheckRollup: [jobRun("SUCCESS")] }), pr(4, { statusCheckRollup: [jobRun("FAILURE")] })];
   const options = base(stateDir, { switchesPath: on, verdictOf: verdicts(table) });
-  const result = { recorded: [...settleOutsideRefusals(prs, options).recorded, ...settleOutsideRefusals(prs, options).recorded] }; // the cap is three a tick; two ticks reach all four
+  const result = { recorded: [...settleOutsideRefusals(prs, options).recorded, ...settleOutsideRefusals(prs, options).recorded] };
   assert.deepEqual(result.recorded.map((r) => [r.number, r.home, r.job, r.agreement]), [
     [1, "pass", "pass", "agree"], [2, "refuse", "refuse", "agree"], [3, "refuse", "pass", "disagree"], [4, "pass", "refuse", "disagree"],
   ]);
@@ -107,7 +105,6 @@ test("ON BLOCKS NOTHING: the pass returns no list for the gate to act on, and wh
   assert.deepEqual([world.calls, world.rows.size, world.pulls.size], [[], 0, 0], "and the world it asked of was not touched");
 });
 
-// --- 3. the second actor
 
 test("a head already recorded is not asked again, and a push is", () => {
   const stateDir = fresh();
@@ -121,7 +118,6 @@ test("a head already recorded is not asked again, and a push is", () => {
   assert.equal(records(stateDir).length, 2);
 });
 
-// --- 4. who and when
 
 test("only agent pull requests, and only once the job has settled at the head (a positive control beside every skip)", () => {
   const stateDir = fresh();
@@ -173,7 +169,6 @@ test("a record file that cannot be read records nothing and says so, rather than
 
 test("the host gate's own chain, `readArmingOf`, runs the pass once, records, and arms and orders exactly what it did with the flag off", () => {
   const prs = [{ ...pr(7), isDraft: false, labels: [], statusCheckRollup: [jobRun("SUCCESS"), { name: "gate", status: "COMPLETED", conclusion: "SUCCESS" }] }];
-  // the pull request is armed in the code host's world; the arming read is the one read core still parses itself, with the arguments the code host builds
   messagingHost(REPO, (world) => {
     world.pulls.set(7, { number: 7, body: "", headRefName: "agent/seven", labels: [], isDraft: false, armed: true, merged: false, mergedAt: null, createdAt: "2026-10-10T10:00:00Z", comments: [] });
   });

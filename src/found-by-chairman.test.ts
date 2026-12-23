@@ -1,19 +1,18 @@
-// no-token: LABEL -- every read here is an injected issue list; the live read is run by hand and pasted on the pull request
-// a11ign/a11ign#4124: the weekly count of rows the chairman originated, with the target zero printed beside it.
-//
-// POSITIVE CONTROLS (the vacuity failure from both sides): each "not counted" case has a twin that IS counted over the same window, so a
-// counter returning 0 for everything is red on the twin and a counter returning every row is red on the exclusion. `unknown` and `0`
-// are asserted to differ in the same pair of cases. Mutations, both directions, are pasted in the pull request.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: LABEL -- every read here is an injected issue list; the live read is run by hand and pasted on the pull request a11ign/a11ign#4124: the weekly count of rows the chairman originated, with the target zero printed beside it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LABEL, TARGET, foundByChairman, foundByChairmanLine, weeksBefore } from "./found-by-chairman.ts";
 
-// A Thursday run: the week read is the seven whole UTC days before it, 2026-10-01 to 2026-10-07; the one before is 2026-09-24 to 2026-09-30.
 const NOW = new Date("2026-10-08T13:00:00Z");
-// A Monday run, whose previous week lies wholly after the label's first use.
+/** A Monday run, so the previous week lies wholly after the label's first use and has a baseline. */
 const LATER = new Date("2026-10-19T06:43:00Z");
 
-/** @param number @param {string} createdAt @param {string[]} [labelNames] */
+/**
+ * @param number the row's issue number
+ * @param createdAt when the row was opened, as GitHub wrote it
+ * @param labelNames the names of the row's labels
+ */
 const row = (number: number, createdAt: string, labelNames: string[] = [LABEL]) => ({ number, createdAt, labelNames });
 
 test("the window is the seven whole UTC days before the run's day, and the week before that", () => {

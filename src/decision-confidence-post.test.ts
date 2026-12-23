@@ -1,5 +1,8 @@
-// #4755: the daily confidence reading's POST, over a fixture reading. The provider is the in-memory fake (the routing is read off the `destination` it records, as `messaging/audience.test.ts` does; the Telegram wire shape is `plugins/telegram`'s own tests); `gh` is a function that records its argv. Nothing here reaches the network, `gh`, `herdr` or `git`.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the token is a fixture string, the chat ids are made up, and no process is started
+/**
+ * Nothing here reaches the network, `gh`, `herdr` or `git`. An ask names a row or declares why it has none, so without `rowLess` the core refuses it before the destination is in question.
+ */
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
@@ -19,6 +22,7 @@ import {
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const NOW = Date.parse("2026-10-10T08:00:00Z");
+/** A day's marker is that day's: a comment with yesterday's marker does not count as today's. */
 const DAYS_MARKER = "<!-- decision-confidence-post: 2026-10-10 -->";
 
 afterEach(() => forgetActivation());
@@ -34,13 +38,22 @@ const refused = (): Answer => ({ value: "no", fellBack: true, reason: "the API a
 const decision = (answers: Record<string, Answer>, at = NOW - HOUR) =>
   ({ use: "model-routing", id: "row-1", fields: ["title"], questions: Object.keys(answers), answers, via: "jev", fellBack: false, at });
 const readingOf = (lines: unknown[], now = NOW) => confidenceReading(lines, { now, windowMs: DAY });
-/** `asked` decisions of one question, `held` of them under the floor. */
+/**
+ * `asked` decisions of one question, `held` of them under the floor.
+ * @param question the question the decisions are for
+ * @param asked how many decisions were asked
+ * @param held how many of them were under the floor
+ */
 const askedOf = (question: string, asked: number, held: number): unknown[] =>
   Array.from({ length: asked }, (_, index) => decision({ [question]: index < held ? underFloor(0.5) : given(0.9) }));
 const SOME_READING = readingOf([...askedOf("score", 20, 7), ...askedOf("subsystems", 10, 1), decision({ covered: refused() })]);
 const EMPTY = readingOf([]);
 
-/** The in-memory provider with a channel of its own (two destinations) or only the chairman's chat (one); `requests` is what it was sent. */
+/**
+ * The in-memory provider with a channel of its own (two destinations) or only the chairman's chat (one); `requests` is what it was sent.
+ * @param options the provider's destinations
+ * @param options.channel whether the provider has the announcements channel as well as the chairman's chat
+ */
 function chats({ channel }: { channel: boolean }) {
   const provider = createFakeProvider({ capabilities: { destinations: channel ? 2 : 1 } });
   return { provider, requests: provider.sent };
@@ -69,7 +82,10 @@ function posted(result: PostResult) {
   assert.ok(result.posted, `not posted: ${JSON.stringify(result)}`);
   return result;
 }
-/** THE DESTINATION ASSERTION the control turns: the one message went to the channel and not to the chairman's chat. */
+/**
+ * THE DESTINATION ASSERTION the control turns: the one message went to the channel and not to the chairman's chat.
+ * @param requests the messages the provider was sent
+ */
 function assertWentToTheChannel(requests: Record<string, any>[]): void {
   assert.equal(requests.length, 1);
   assert.equal(requests[0]?.destination, AUDIENCE.announcement, "the reading was not sent to the announcements channel");
@@ -104,17 +120,14 @@ test("with no messaging configured, it is one comment on the epic, carrying the 
 });
 
 test("CONTROL: the destination assertion fails when the kind is declared ask", async () => {
-  // An ask names a row or declares why it has none (a11ign/a11ign#4745): without `rowLess` the core refuses it before the destination is ever in question.
   const declaredAsk = { kinds: { [POST_KIND]: { audience: AUDIENCE.ask, rowLess: "a daily reading belongs to no one row" } } };
   const wired = chats({ channel: true });
   const { requests } = wired;
-  // Without the asks' record: a kept ask also sends a pinned list, which is two more requests, and this control is about WHERE the reading went.
   const provider = { ...wired.provider, capabilities: { ...wired.provider.capabilities, edit: false, pin: false } };
   const result = posted(await post(messenger(provider, declaredAsk)));
   assert.throws(() => assertWentToTheChannel(requests), /not sent to the announcements channel/);
   assert.equal(requests[0]?.destination, AUDIENCE.ask, "declared ask, it lands in the chairman's chat even with the channel configured");
   assert.equal(result.destination, "chairman-chat");
-  // and the positive control for the line above: the shipped declaration is the announcement one, which the first test has go to the channel
   assert.equal(CONFIDENCE_CONFIG.kinds[POST_KIND].audience, AUDIENCE.announcement);
 });
 
@@ -133,11 +146,9 @@ test("one post per day on the epic: a day whose marker comment is there posts no
   const present = trackerWorld({ marked: true });
   assert.deepEqual(await post(present.delivery), { posted: false, why: "already-posted" });
   assert.equal(present.epic.comments.length, 1, "the ask is made and no comment is");
-  // the control: the same call with the day's comment absent DOES post, so "already-posted" above is the ask's answer and not a stuck branch
   const absent = trackerWorld();
   posted(await post(absent.delivery));
   assert.equal(absent.epic.comments.length, 1);
-  // and the day's marker is the day's: a comment of YESTERDAY's marker is not today's
   const yesterday = trackerWorld();
   yesterday.epic.comments.push({ id: 6100000002, body: "<!-- decision-confidence-post: 2026-10-09 -->\nyesterday", createdAt: new Date(NOW - DAY).toISOString() });
   posted(await post(yesterday.delivery));
@@ -152,7 +163,6 @@ test("a quiet day is still one message, saying so", async () => {
 });
 
 test("no provider declared posts nothing: no message, no ledger line, no comment, and the delivery is never asked", async () => {
-  // POSITIVE CONTROL for every emptiness below: the same inputs with `providerDeclared: true` post, in the first three tests of this file.
   const { provider, requests } = chats({ channel: true });
   const viaMessenger = messenger(provider);
   assert.deepEqual(await post(viaMessenger, { providerDeclared: false }), { posted: false, why: "no-provider" });
@@ -168,7 +178,6 @@ test("the text asks the chairman nothing: no question mark, even from a question
   const reading = readingOf([decision({ "is it routed?": given(0.9) }), decision({ score: underFloor(0.4) })]);
   const text = renderConfidencePost(reading);
   assert.ok(!text.includes("?"), text);
-  // positive control: the name was in the reading and is in the text, so the absence above is the removal and not a row that never rendered
   assert.ok(reading.rows.some((row) => row.question.includes("?")));
   assert.match(text, /is it routed/);
   const { provider, requests } = chats({ channel: true });

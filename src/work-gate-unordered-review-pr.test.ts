@@ -1,13 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: `perPullRequestOrders` and `decide` over in-memory pull requests; nothing reaches `gh`, `git` or herdr
-/**
- * #4002: A PULL REQUEST GITHUB HOLDS FOR REVIEW THAT THE GATE RAISED NO ORDER FOR IS TOLD TO NOBODY NO LONGER -- an order after `CHECKLESS_QUIET_MINUTES`.
- *
- * THE DEFECT, a11ign#3997, 2026-10-07: opened READY, armed, `REVIEW_REQUIRED`, 0 reviews; its `ci` runs ended `failure` with NO `gate` job, so
- * `required = ["gate"]` blocked on nothing, `checksSettledGreen([])` is `null` and the head read as `"running"` for 67 minutes with no reviewer.
- *
- * THE CONTROLS ARE THE ROW'S: (1) is the chairman's fixture, the non-empty case (2)'s emptiness is read against, and (2) differs from it in ONE
- * fact (`gate` absent). Every pull request in (3) differs from (2) in ONE fact too, and the test asserts (2) still yields its order beside them.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { perPullRequestOrders, CHECKLESS_QUIET_MINUTES } from "./work-gate/pr-orders.ts";
@@ -22,7 +14,6 @@ const NOW = Date.parse("2026-10-07T16:00:00Z");
 const MINUTE = 60_000;
 const quietFor = (minutes: number) => new Date(NOW - minutes * MINUTE).toISOString();
 const SETTLED = (name: string) => ({ name, status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-10-07T14:00:00Z", completedAt: "2026-10-07T14:05:00Z" });
-/** #3997's rollup: the jobs `ci` runs, every one success, and `gate` nowhere. */
 const WITHOUT_GATE = ["lint", "typecheck", "test", "deliberateRefusals"].map(SETTLED);
 const WITH_GATE = [...WITHOUT_GATE, SETTLED("gate")];
 const REQUIRED = ["gate"];
@@ -53,7 +44,7 @@ test("(2) #3997's shape: `gate` ABSENT from a settled rollup -> no reviewer orde
   assert.equal(order.causeKey, "worker-3993/pr-checks-failing/pr-3997/unordered/ab698778");
   assert.equal(order.discriminator, "unordered-ab698778");
 
-  const justBefore = NOW - 1; // the pull request went quiet exactly 30 minutes before NOW, so one millisecond earlier it has been quiet 30 minutes less 1ms
+  const justBefore = NOW - 1;
   assert.deepEqual(unordered(prOf(), justBefore), [], "29:59.999 is not old enough");
   assert.equal(unordered(prOf(), NOW).length, 1, "30:00.000 is");
   assert.deepEqual(unordered(prOf({ updatedAt: quietFor(5) })), [], "a recently touched pull request is not asked");

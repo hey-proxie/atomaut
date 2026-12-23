@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `main` here is handed `run`, `git`, `runAcceptance`, `prHead` and `rowBody` as seams, so nothing reaches the real `gh`
 /**
  * #3209: `pr:open` AND `pr:edit` RUN EVERY REPORT CI'S ACCEPTANCE JOB RUNS, because both iterate one exported list.
@@ -20,7 +21,6 @@ import { COMMANDS, FIXED_ARGS } from "../commands.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
-// The code host is the fake one (A11-160, step 9): what `pr-open` asks of it is a named operation of its rows, and a fake answers `fake-...` argument lists that name the step.
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
 
@@ -29,7 +29,7 @@ const CLOSES = "Closes: none — a reason";
 const withTest = { ok: true as const, files: ["src/packaging/example.test.ts"] };
 const noTests = { ok: true as const, files: ["src/example.mjs"] };
 const body = (...extra: string[]) => [ACCEPTANCE, CLOSES, ...extra].join("\n\n");
-// agent-org#519: the body is no longer an acceptance source, so the diff ADDS this file and `readFile` hands back the text the test meant (its body).
+/** The acceptance text is the added file's, since the body is no longer an acceptance source. */
 const ACCEPTANCE_FILE = ".acceptance/agent~example-1.md";
 const viaFile = (text: string, diff: typeof withTest) =>
   ({ run: () => 0, diff: { ...diff, files: [...diff.files, ACCEPTANCE_FILE], added: [ACCEPTANCE_FILE] }, readFile: () => text });
@@ -59,8 +59,6 @@ test("#3209 (1): a diff with no test file owes no record, so the ordinary case s
 });
 
 test("#3209 (1): a diff that could not be read is UNCHECKED and not a refusal, as in CI", () => {
-  // agent-org#519: an unreadable diff finds no acceptance file, and the body is not a source for this author, so `checkBody` refuses for ACCEPTANCE; the
-  // mutation line is what this test pins, and it is still UNCHECKED and still not the refusal. An exempt author (the body IS its source) shows `ok`.
   const unreadable = { ok: false as const, why: "git said: boom" };
   const result = checkBody(body(), { run: () => 0, diff: unreadable });
   assert.ok(result.lines.some((line) => line.startsWith("MUTATION: UNCHECKED")));

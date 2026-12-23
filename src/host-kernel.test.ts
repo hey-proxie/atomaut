@@ -1,9 +1,8 @@
-// no-token: gh -- `host-kernel.ts` starts a process only through the injected `run` (its comment on the row is the code host's `commentOnCheckoutRowByInput`, in `--read-back`'s main, never called here), reads herdr only through the injected `agents`, and the record is a temp-dir fixture; nothing here reboots, stops a timer or reaches a network
-// a11ign/a11ign#4046: a newer kernel than the one running is NOTED by `host:check`, and the org does the drained reboot in #3846's order. FIXTURES ONLY.
-//
-// POSITIVE AND NEGATIVE CONTROL PER QUESTION: each "gives the note" test has a "gives none" twin that differs by ONE fact (which kernel runs), each "defers" has an
-// "idle reboots" twin, each "refuses inside 24 h" has an "after 24 h reboots" twin. `emptiness` below is the control for the `[]` results: the same reader reports a note for
-// the same /boot with another running kernel, so an empty result is a reading and not a reader that cannot see the kernels.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- `host-kernel.ts` starts a process only through the injected `run` (its comment on the row is the code host's `commentOnCheckoutRowByInput`, in `--read-back`'s main, never called here), reads herdr only through the injected `agents`, and the record is a temp-dir fixture; nothing here reboots, stops a timer or reaches a network a11ign/a11ign#4046: a newer kernel than the one running is NOTED by `host:check`, and the org does the drained reboot in #3846's order. FIXTURES ONLY.
+/**
+ * Every host here is a fixture: no test reads or changes this machine. The hang settings file is owned by this module, and `softlockup_panic = 0` is written here, so no host check can put 1 back. Rendered against a host built here, never the machine's own declaration, because CI has no `a11y-witness` checkout to read it from.
+ */
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -64,21 +63,24 @@ function cleanHost(over: Record<string, string | Error | null> = {}): HostReads 
 }
 const refusal = (path: string) => Object.assign(new Error(`EACCES: permission denied, open '${path}'`), { code: "EACCES", path });
 
-/** @param running @param {string[]} [boot] */
+/**
+ * @param running the kernel release the host runs
+ * @param boot the file names in /boot
+ */
 const notesFor = (running: string, boot: string[] = BOOT) => kernelNotes({ uname: () => `${running}\n`, bootEntries: () => boot });
 
 /**
  * A host to reboot: `run` RECORDS every argv (and answers the host-job listing from `jobs`), `agents` is the seat listing, the clock moves only when `sleep` is called.
- * @param [over]
- * @param over.running the string
- * @param over.boot the list of string
- * @param over.agents A host to reboot: `run` RECORDS every argv (and answers the host-job listing from `jobs`), `agents` is the seat listing, the clock moves only when `sleep` is called.
- * @param over.jobs A host to reboot: `run` RECORDS every argv (and answers the host-job listing from `jobs`), `agents` is the seat listing, the clock moves only when `sleep` is called.
- * @param over.record the record
- * @param over.failReboot the boolean
- * @param over.failStop the boolean
- * @param over.unreadableRecord the boolean
- * @param over.ignoreSeats the list of string
+ * @param [over] the host's settings, each one optional
+ * @param over.running the kernel release the host runs
+ * @param over.boot the file names in /boot
+ * @param over.agents the seat listing, or a function that returns it
+ * @param over.jobs the host-job listing `systemctl list-units` answers
+ * @param over.record the stored record of the last reboot
+ * @param over.failReboot whether the privileged reboot is refused
+ * @param over.failStop whether stopping the timer is refused
+ * @param over.unreadableRecord whether the stored record cannot be read
+ * @param over.ignoreSeats the seats the drain does not wait for
  */
 function host(over: {
     running?: string; boot?: string[]; agents?: ReturnType<typeof import("./herdr-agents.ts").readAgents> | (() => ReturnType<typeof import("./herdr-agents.ts").readAgents>);
@@ -112,7 +114,7 @@ function host(over: {
 const sudoCalls = (calls: string[][]) => calls.filter((argv) => argv[0] === "sudo");
 const timerCalls = (calls: string[][], verb: any) => calls.filter((argv) => argv[2] === verb && argv[3] === TICK_TIMER);
 
-/** #1650: these subtests assert the pair under a11ign's `a11ign-` unit prefix (docs/project-tree-dependency.md, row 1650). The fixture's `units.prefix` is `fixture-`, so the shipped pair is `fixture-kernel-reboot.*` and none of these names is shipped there. */
+/** These subtests assert the `a11ign-kernel-reboot` names, which only a11ign's unit prefix ships; the fixture's prefix is `fixture-`, so they are skipped there. */
 const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
   : "the fixture's units.prefix is fixture-, so the shipped pair is fixture-kernel-reboot.*: these subtests assert the a11ign-kernel-reboot.* names that only a11ign's prefix ships";
 
@@ -306,7 +308,6 @@ describe("the ONE privileged command", () => {
     const code = source.split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line));
     const told = code.filter((line) => /\bsudo\b/.test(line));
     assert.ok(told.length >= 3, "the control: the texts are found");
-    // the *_APPLY texts, the reboot's argv, and the note's sentence about the one granted command
     for (const line of told) assert.match(line, /^(export )?const (HANG_APPLY|KDUMP_APPLY|PSTORE_APPLY|REBOOT_ARGV)\b|runs `sudo systemctl reboot` \(the one granted command\)/, line);
     assert.doesNotMatch(code.join("\n"), /\b(?:run|deps\.run|runPrivileged)\([^)]*(?:HANG_APPLY|KDUMP_APPLY|PSTORE_APPLY)/);
   });
@@ -389,16 +390,13 @@ describe("the read-back after boot", () => {
     assert.equal(finding.problem, "NOT READ");
     assert.match(finding.detail, /boot time could not be read/);
     assert.deepEqual(rest, []);
-    // negative controls: with no record, or one already read back, the boot time is never asked for and the host is silent
     assert.deepEqual(kernelFindings({ ...base, store: () => ({ read: () => null, write: () => {} }) }), []);
     assert.deepEqual(kernelFindings({ ...base, store: () => ({ read: () => ({ ...record, readBackAt: NOW }), write: () => {} }) }), []);
-    // the loop guard still speaks when the boot time cannot be read
     const looped = kernelFindings({ ...base, uname: () => "7.0.0-34-generic", store: () => ({ read: () => ({ ...record, at: NOW - 2 * HOUR }), write: () => {} }) });
     assert.deepEqual(looped.map((f) => f.problem), ["NOT READ", "REBOOTED INSIDE 24 H, NEWER KERNEL STILL NOT RUNNING"]);
   });
 
-  /** @param [over] */
-  const deps = (over: Partial<Parameters<typeof readBack>[0]> = {}) => ({
+  const deps =(over: Partial<Parameters<typeof readBack>[0]> = {}) => ({
     run: (argv: string[]) => (argv.includes("show") ? "747554924\n" : "active\n"),
     uname: () => "7.0.0-38-generic\n", agents: () => [{ label: "ceo", status: "idle" }], seats: () => ["ceo"],
     proc: (name: string) => ({ softlockup_panic: "1", panic_on_rcu_stall: "1", panic_on_oops: "1", hung_task_panic: "0", panic: "10" })[name] + "\n",
@@ -425,7 +423,6 @@ describe("the read-back after boot", () => {
   });
 });
 
-// A11-279: THE MODULE OWNS 90-a11ign-hang.conf. `softlockup_panic = 0` is written HERE, so no host check can put 1 back; every read is injected, so no test reads this machine.
 describe("the hang settings file: its text, and the drift from it", () => {
   const settingLines = (text: string) => text.split("\n").filter((line) => line.trim() !== "" && !line.startsWith("#"));
 
@@ -623,8 +620,6 @@ describe("the record store", () => {
   });
 });
 
-// a11ign/a11ign#4053: SOMETHING RUNS `--reboot`. Rendered against a host built HERE -- a scratch project and a `tool` -- and never against the
-// machine's own declaration: CI has no `a11y-witness` checkout, so reading `project.json` from the real host refused there (the first push of this row).
 describe("the scheduled reboot: the shipped unit pair (#4053)", () => {
   const SERVICE = "a11ign-kernel-reboot.service";
   const TIMER = "a11ign-kernel-reboot.timer";

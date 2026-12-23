@@ -4,8 +4,11 @@ import { loggedPersonRound } from "./queue-person-round.ts";
 
 /**
  * A person opened a finished run's saved session to talk to its agent. The ticket goes back on the queue as a talk session, at the end. A batch planner's tickets share
- * one session, so every ticket of the batch that offers Talk is queued with it, at the same time, and starts in one pane (A11-171). Nothing changes for a run that is not
+ * one session, so every ticket of the batch that offers Talk is queued with it, at the same time, and starts in one pane. Nothing changes for a run that is not
  * finished, one parked (its terminal is open already), or one a session cannot help: it concluded with nothing more to do.
+ * @param queue the queue the finished run is on
+ * @param key the key of the finished run whose saved session is opened
+ * @param now the time the talk session is queued at
  */
 export function talk(queue: Queue, key: string, now: number): Queue {
   const entry = find(queue, key);
@@ -21,7 +24,11 @@ function canTalk(entry: Entry | undefined): entry is Entry {
   return entry !== undefined && entry.phase === "finished" && !isParked(entry) && runActions(entry).includes("talk");
 }
 
-/** A talk session that could not start: the run it replaced goes back on the board as it was. */
+/**
+ * A talk session that could not start: the run it replaced goes back on the board as it was.
+ * @param queue the queue the talk session is on
+ * @param key the key of the ticket whose talk session failed
+ */
 export function talkFailed(queue: Queue, key: string): Queue {
   return replace(queue, key, (entry) => (entry.talk && entry.talkFrom ? { ...entry.talkFrom } : entry));
 }

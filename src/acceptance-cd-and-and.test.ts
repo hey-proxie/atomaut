@@ -13,7 +13,9 @@ import { fileURLToPath } from "node:url";
 
 import { testFileArgumentsResolve } from "./acceptance-commands/acceptance-report-and-closure.ts";
 
-// This file by absolute path: CI runs the suite from the project root, where a cwd-relative `src/...` is no file.
+/**
+ * The path is absolute: CI runs the suite from the project root, where a cwd-relative `src/...` is no file.
+ */
 const THIS_FILE = fileURLToPath(import.meta.url);
 const dir = mkdtempSync(join(tmpdir(), "cd-and-and-"));
 after(() => rmSync(dir, { recursive: true, force: true }));

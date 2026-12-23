@@ -1,16 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `main` call below is handed `git`, `prHead`, `runAcceptance` and `write` as seams, so nothing reaches the real `gh`
 /**
- * a11ign/a11ign#4418, ADR 0044 row 1: THE ACCEPTANCE IS READ FROM THE FILE THE PULL REQUEST ADDS UNDER `.acceptance/`, ELSE THE BODY.
- *
- * Three cases are pinned, each beside the control that makes it mean something:
- *   (a) one added file: its commands run, and the body's own (here a failing one) do not;
- *   (b) none: REFUSED, and the body is not read (agent-org#519, ADR 0044 row 3) -- unless the author is Dependabot, whose body is read;
- *   (c) two: refused as two `Acceptance:` headers in one body are, and nothing is run.
- * The body exemption's three cases (a11ign#4811, condition 3) are pinned below, each with its negative control: a non-bot author with a body
- * `Acceptance:` and no file (refused), a body that NAMES `dependabot[bot]` under someone else's authorship (refused), and a Dependabot pull
- * request with a body `Acceptance:` (read).
- * Then the writer (`pr-open` refuses a diff that adds no file, and writes it from a body that carries the sections) and the three exemptions
- * (the Region check, `ownedPaths`, B4), each with its control: an ordinary path is still counted.
+ * The classifier refuses `gh pr merge` for want of a credential this job does not have, so a command read from a Dependabot body meets the same refusal as one read from a file.
+ * The exempt author's own added file still wins over its body, since the exemption is a fallback and not a preference for the body.
+ * The leak sample is built at run time, since the leak scan reads this file too.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -25,7 +18,6 @@ import { fileOverlapReason } from "./row-claim/file-overlap-rule.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 
-// The code host is the fake one (A11-160, step 9): what `pr-open` asks of it is a named operation of its rows, and a fake answers `fake-...` argument lists that name the step.
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
 
@@ -73,10 +65,16 @@ test("(a) a file already on main that the pull request only MODIFIES is not an a
   assert.ok(result.lines.some((line) => line.startsWith(`${SOURCE}: none (`)), result.lines.join("\n"));
 });
 
-// ---- agent-org#519: the body is no longer a source; Dependabot's is, and only Dependabot's ----
-
 const SOURCE = "ACCEPTANCE-SOURCE";
-/** The reports CI runs, with the pull request's author (`PR_AUTHOR`) handed to the reader, as `main()` hands it. `checkBody` has no author: `pr:open` is never Dependabot. */
+/**
+ * The reports CI runs, with the pull request's author (`PR_AUTHOR`) handed to the reader, as `main()` hands it. `checkBody` has no author, since `pr:open` is never Dependabot.
+ * @param body the pull request's body
+ * @param given the diff, reader and runner for the case, with the author when it has one
+ * @param given.added the files the pull request adds
+ * @param given.author the pull request's author, when one is given
+ * @param given.readFile reads a file of the pull request
+ * @param given.run runs one command
+ */
 const ciReport = (body: string, { added = [] as string[], author, readFile = () => acceptanceText(PASSING), run }: {
   added?: string[]; author?: string; readFile?: (path: string) => string; run: (command: string) => number;
 }) => runCiBodyReports({ body, run, diff: diffAdding(...added), readFile, author });
@@ -90,7 +88,6 @@ test("(b) CONDITION 3a: a non-bot author with a body `Acceptance:` and no file i
   assert.ok(result.lines.includes(`${SOURCE}: none (this pull request adds no file under .acceptance/ and its author a-person is not exempt, so the body is not read; add .acceptance/<branch with / as ~>.md)`), result.lines.join("\n"));
   assert.ok(result.lines.includes("ACCEPTANCE: MISSING"), "the verdict is the one an absent Acceptance has always had");
   assert.ok(!result.lines.some((line) => line.includes("(deprecated")), "no line calls the body a deprecated source: it is not one");
-  // NEGATIVE CONTROL: the SAME body and author, with the file added, runs: the refusal is the missing file and not the author or the body.
   const control = recorder();
   const withFile = ciReport(PASSING_BODY, { added: [FILE], author: "a-person", run: control.run });
   assert.equal(withFile.ok, true, withFile.lines.join("\n"));
@@ -106,7 +103,6 @@ test("(b) no author given (PR_AUTHOR unset) is no exemption either: absence is n
 });
 
 test("(b) CONDITION 3b: a body that NAMES dependabot[bot] but is authored by someone else is REFUSED", () => {
-  // Everything a person can write that looks like Dependabot: the login in the body, its branch name, its label, its commit trailer.
   const forged = [
     "Bumps lodash from 4.17.20 to 4.17.21.", "Author: dependabot[bot]", "Branch: dependabot/npm_and_yarn/lodash-4.17.21", "Labels: dependencies",
     "Signed-off-by: dependabot[bot] <support@github.com>", "", acceptanceText(PASSING), CLOSES, ""].join("\n");
@@ -115,7 +111,6 @@ test("(b) CONDITION 3b: a body that NAMES dependabot[bot] but is authored by som
   assert.equal(result.ok, false, result.lines.join("\n"));
   assert.deepEqual(ran, []);
   assert.match(result.lines.join("\n"), /its author a-person is not exempt/);
-  // NEGATIVE CONTROL: the same text from the real author is read, so the text was not what decided it.
   const control = recorder();
   const real = ciReport(forged, { author: "dependabot[bot]", run: control.run });
   assert.equal(real.ok, true, real.lines.join("\n"));
@@ -130,7 +125,6 @@ test("(b) CONDITION 3c: a Dependabot pull request with a body `Acceptance:` is R
     assert.deepEqual(ran, [PASSING], `${author}: the body's command ran`);
     assert.ok(result.lines.includes(`${SOURCE}: body (exempt author ${author}; this pull request adds no file under .acceptance/; agent-org#519)`), result.lines.join("\n"));
   }
-  // The exempt author's own added file still WINS over its body: the exemption is a fallback and not a preference for the body.
   const { ran, run } = recorder();
   const wins = ciReport(`${acceptanceText(FAILING)}\n${CLOSES}\n`, { added: [FILE], author: "dependabot[bot]", run });
   assert.equal(wins.ok, true, wins.lines.join("\n"));
@@ -139,7 +133,7 @@ test("(b) CONDITION 3c: a Dependabot pull request with a body `Acceptance:` is R
 });
 
 test("(b) CONDITION 2: a command read from a Dependabot body meets the SAME classifier as one read from a file", () => {
-  const refused = "gh pr merge 1"; // the classifier refuses it for want of a credential this job does not have
+  const refused = "gh pr merge 1";
   const fromBody = recorder();
   const body = ciReport(`${acceptanceText(refused)}\n${CLOSES}\n`, { author: "dependabot[bot]", run: fromBody.run });
   const fromFile = recorder();
@@ -181,7 +175,6 @@ test("(b) a refused source has EMPTY section text, never null and never the body
   assert.equal(sectionsTextOf({ kind: "refused", why: "no-file", author: "a-person" }), "");
   assert.equal(sectionsTextOf({ kind: "duplicate", paths: [FILE, OTHER] }), null, "CONTROL: a duplicate is still null, so the two are not one value");
   assert.equal(sectionsTextOf({ kind: "body", text: "t", why: "no-file", author: "dependabot[bot]" }), "t");
-  // The report that DOES fall back to the body on `null` (`Mutation:`) reads the refused source as empty, so a record in the body is not honoured.
   const withRecord = `${PASSING_BODY}\nMutation: none -- the body says so\n`;
   const input = { body: withRecord, run: () => 0, diff: { ok: true as const, files: ["src/x.test.ts"], added: [] as string[] }, readFile: () => "" };
   const refused = runCiBodyReports({ ...input, author: "a-person" });
@@ -196,14 +189,13 @@ test("(c) two added files are refused as two `Acceptance:` headers are, and noth
   assert.equal(result.ok, false);
   assert.deepEqual(ran, [], "nothing was run from either file");
   assert.ok(result.lines.some((line) => line.startsWith("ACCEPTANCE: DUPLICATE")), result.lines.join("\n"));
-  // The body is read only for an exempt author (agent-org#519), so the body's own duplicate is read as Dependabot's.
   const header = ciReport(`${acceptanceText(PASSING)}\n${acceptanceText(PASSING)}\n${CLOSES}\n`, { author: "dependabot[bot]", run });
   assert.ok(header.lines.some((line) => line.startsWith("ACCEPTANCE: DUPLICATE")), "POSITIVE CONTROL: the body's own duplicate wears the same prefix");
 });
 
 test("a leak in the added file is refused before anything in it runs", () => {
   const { ran, run } = recorder();
-  const leaky = `${acceptanceText(PASSING)}\nthe box is at ${["10", "20", "30", "40"].join(".")}\n`; // built at run time: the leak scan reads this file too
+  const leaky = `${acceptanceText(PASSING)}\nthe box is at ${["10", "20", "30", "40"].join(".")}\n`;
   const clean = checkBody(`${CLOSES}\n`, { run, diff: diffAdding(FILE), readFile: () => acceptanceText(PASSING) });
   assert.equal(clean.ok, true, "POSITIVE CONTROL: the clean file passes");
   const result = checkBody(`${CLOSES}\n`, { run, diff: diffAdding(FILE), readFile: () => leaky });
@@ -239,8 +231,6 @@ test("the reader is importable through the declared public interface, and not on
   const viaCommands = await import("atomaut/acceptance-commands");
   assert.equal(typeof viaCommands.acceptanceSourceOfThisPullRequest, "function");
 });
-
-// ---- pr-open: refuses a diff that adds no file, and writes it from a body that carries the sections ----
 
 const mainWith = (body: string, { added, written, mode = "create", onBase = [], baseUnreadable = false }: { added: string[]; written: [string, string][]; mode?: "create" | "edit"; onBase?: string[]; baseUnreadable?: boolean }) => {
   const err: string[] = [];
@@ -350,12 +340,9 @@ test("pr-open: with no writer wired the FILE STEP is off, so a direct caller who
   assert.doesNotMatch(none.err, /REFUSED -- the diff adds no file under/, "the step is off: its message is not printed");
   assert.equal(none.code, EXIT_NOTHING_SENT, "but the body is no longer an acceptance source (agent-org#519), so the body check refuses it as it does in CI");
   assert.match(none.err, /ACCEPTANCE: MISSING/, none.err);
-  // POSITIVE CONTROL: the same call over a diff that names the file is not refused at all.
   const named = run(naming(FILE));
   assert.equal(named.code, 0, named.err);
 });
-
-// ---- the exemptions ----
 
 test("Region: `.acceptance/` is exempt by construction, and an ordinary path outside the Region is still outside", () => {
   assert.equal(standingAgainstRegion(FILE, { region: ["src/x.ts"], declared: [] }), "exempt");

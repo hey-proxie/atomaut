@@ -1,11 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- runs node on copies of `scripts/test-entry.ts` in temporary directories, with a stub `rstest` first on PATH, and reads package.json and ci.yml; nothing here reaches `gh` or `herdr`
-/**
- * (agent-org#1549) `pnpm test` is the entry `scripts/test-entry.ts`, and the entry refuses outside a laid project. The refusal names the command CI runs,
- * read from `.github/workflows/ci.yml` and not retyped here, so a change to CI's command fails this test rather than leaving a stale message.
- *
- * THE CONTROLS RUN THE ENTRY BOTH WAYS. A stub `rstest` that prints its arguments and exits 3 stands in for the suite: the refusal must never reach it,
- * and a laid run must reach it with the same arguments as before and pass its exit status through.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -20,10 +14,16 @@ const CI = join(TOOL_ROOT, ".github", "workflows", "ci.yml");
 const SUITE_ARGS = "run --config scripts/rstest/rstest.config.ts";
 const STUB_EXIT = 3;
 
-/** The laid-out command, copied from the line of `ci.yml` that runs the suite, so the refusal is checked against CI and not against this file's own copy. */
+/**
+ * The laid-out command, copied from the line of `ci.yml` that runs the suite, so the refusal is checked against CI and not against this file's own copy.
+ * A change to CI's command fails this test rather than leaving a stale message.
+ */
 const ciCommand = (readFileSync(CI, "utf8").match(/node_modules\/\.bin\/rstest run --config scripts\/rstest\/rstest\.config\.ts/) ?? [])[0];
 
-/** Copies the entry to `<root>/scripts/test-entry.ts`, under a `package.json` that makes it an ES module the way this tool's own is. */
+/**
+ * Copies the entry to `<root>/scripts/test-entry.ts`, under a `package.json` that makes it an ES module the way this tool's own is.
+ * @param root the project directory to lay the copy in
+ */
 function entryAt(root: string): string {
   mkdirSync(join(root, "scripts"), { recursive: true });
   writeFileSync(join(root, "package.json"), '{"type":"module"}\n');
@@ -39,7 +39,10 @@ function runEntry(entry: string, scratch: string, extra: Record<string, string> 
   return { status: child.status, output: `${child.stdout}${child.stderr}` };
 }
 
-/** A stub `rstest` on PATH: it prints the arguments it was given and exits with `STUB_EXIT`. */
+/**
+ * A stub `rstest` on PATH: it prints the arguments it was given and exits with `STUB_EXIT`.
+ * @param scratch the temporary directory the stub is written under
+ */
 function stubDir(scratch: string): string {
   const dir = join(scratch, "bin");
   mkdirSync(dir, { recursive: true });

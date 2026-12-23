@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- importing `work-gate.ts` reaches `defaultRun` (`execFileSync("gh", ...)`), and this file never lets it run: `orgHealthNow` is handed the clock, the last merge, the fleet reading, the lab-job read and the log.
 /**
  * #3007 (found by #2980): `waiting.labJobs` IS READ, so a fleet idle with only a lab job waiting trips.
@@ -32,7 +33,13 @@ const PS_AFTER_IT_ENDED = ["/sbin/init", "-zsh", "ps -eo args="].join("\n");
 
 const decideArgs = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
 
-/** One org-health tick as `main` runs it, the lab-job read going through the REAL `readDispatchedLabJobs` over a given `ps` listing. */
+/**
+ * One org-health tick as `main` runs it, the lab-job read going through the REAL `readDispatchedLabJobs` over a given `ps` listing.
+ * `readRefusals` and `readCopies` are stubbed because unset they read the failure ledger and the declared checkout copies, so a busy or drifted host would trip the tick. `teamAccess` is stubbed because a project that declares it would make a live `gh api` read.
+ *
+ * @param ps the function that gives the process listing the lab-job read parses, or throws when it is refused
+ * @param openRowsRead the open rows the tick is given, or `null` when that read was refused
+ */
 function tickOver(ps: () => string, openRowsRead: unknown[] | null = []) {
   const said: string[] = [];
   const orders = orgHealthNow(
@@ -41,17 +48,13 @@ function tickOver(ps: () => string, openRowsRead: unknown[] | null = []) {
       now: NOW, lastMergedAt: () => NOW - HOUR_MS, log: (line: string) => said.push(line), 
       readCaptures: (() => IDLE_FLEET) as never,
       readLabJobs: () => dispatchedLabJobsOrSay(() => readDispatchedLabJobs({ run: ps })),
-      // #5157: no host reads: unset, the tick reads the failure ledger and the declared copies of the checkout it runs in, so a busy or drifted host trips here
       readRefusals: () => [],
       readCopies: () => null,
-      // #3672: no remote: a project that declares `teamAccess` would otherwise make the live `gh api` read here, and this file asserts nothing about it
       teamAccess: () => undefined,
     },
   );
   return { orders, said };
 }
-
-// --- the gate tick
 
 test("a fleet idle for 24 h with ONE dispatched, un-ended lab job offers org-health / fleet-idle-while-work-waits to ceo", () => {
   const { orders } = tickOver(() => PS_WITH_THE_JOB);
@@ -82,15 +85,12 @@ test("a REFUSED queued-job read says UNKNOWN on stderr and offers nothing", () =
 });
 
 test("a refused job read does not hide a fleet-gated row that is waiting: the rows trip alone", () => {
-  const gated = { number: 2870, title: "row", labels: [{ name: "backlog" }, { name: "fleet-gated" }] /* #3942: a row in a state, or the state-label signal trips beside it */, body: "", blockedBy: { nodes: [] } };
-  // #3943: an engineer holds a row, or the org reads as idle with a `backlog` row open and `idle-with-open-rows` trips beside the fleet signal
+  const gated = { number: 2870, title: "row", labels: [{ name: "backlog" }, { name: "fleet-gated" }], body: "", blockedBy: { nodes: [] } };
   const held = { number: 2871, title: "row", labels: [{ name: "in-progress" }, { name: "session:worker-2871" }], body: "", blockedBy: { nodes: [] } };
   const { orders } = tickOver(() => { throw new Error("denied"); }, [gated, held]);
   assert.equal(orders.length, 1);
   assert.match(orders[0].prompt, /#2870/);
 });
-
-// --- the facts
 
 test("fleetWaitingFacts: a refused job read is `null`, never an empty list; a read that found none is `[]`", () => {
   assert.equal(fleetWaitingFacts([], null), null, "rows empty and jobs unknown is unknown");
@@ -98,8 +98,6 @@ test("fleetWaitingFacts: a refused job read is `null`, never an empty list; a re
   assert.deepEqual(fleetWaitingFacts([], ["corpus-recapture"]), { rows: [], labJobs: ["corpus-recapture"] });
   assert.equal(fleetWaitingFacts(null, ["corpus-recapture"]), null, "a refused rows read is still unknown");
 });
-
-// --- the read itself
 
 test("dispatchedJobNames: the forked children of one dispatch are one job, and names come out sorted", () => {
   assert.deepEqual(dispatchedJobNames(PS_WITH_THE_JOB), ["corpus-recapture"]);

@@ -1,13 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the rows are the fake code host's (A11-160, step 9) and every `herdr` call is an injected seam (`log`); nothing imported reaches the real one
 /**
- * agent-org#757 (a11ign#4437): A CLOSED ROW ENDS ITS KEYED WORKER PANE, `worker-agent-org-<n>` AS WELL AS `worker-<n>`.
- *
- * The closed-claim pass asked herdr for panes named `worker-<number>` only, and `familyNumber("worker-agent-org-730")` is `null` BY DESIGN (730 alone would name the first
- * tracker's row 730), so a keyed pane's row was never asked about, open or closed. These drive the gate's own decision (`closedClaimsWhenWorkerListed` for the read,
- * `withClosedClaims` for the orders), never a copy of it, and each "nothing is ordered" assertion is read against the same fixture with the row CLOSED.
- *
- * The project is a RECORDED one (`wake-teardown-keyed-rows.test.ts`'s shape): the host file is set FIRST and the tool imported AFTER it, because a keyed name is a member of a
- * spare family only for a key the project declares (`familyMember`).
+ * The tests drive the gate's own functions, never a copy of them. The project is a recorded one: the host file is set FIRST and the tool imported AFTER it, because a keyed name is a member of a spare family only for a key the project declares. `familyNumber` returns `null` for a keyed name by design, since 730 alone would name the first tracker's row 730.
  */
 import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -53,14 +47,22 @@ const BRANCH = "agent/a-closed-row-ends-agent-org-730";
 const record = (session: string) => ({ body: claimRecordComment({ session, branch: BRANCH, worktree: "../wt-agent-org-730" }),
   created_at: "2026-10-10T19:30:00Z", user: { login: "a11ign-ai-workers" } });
 
-/** One row of a tracker's world (agent-org#1113): `state` decides whether it comes back as a closed claim, and its labels and comments carry `session`. `repo` is the tracker it is of (absent: the home one). */
+/** One row of a tracker's world: `state` decides whether it comes back as a closed claim, and its labels and comments carry `session`. `repo` is the tracker it is of (absent: the home one). */
 type IssueRow = { number: number; state: "OPEN" | "CLOSED"; session: string; repo?: string; };
 const issueRow = (number: number, state: IssueRow["state"], session: string, repo?: string): IssueRow => ({ number, state, session, repo });
 
 /** What the closed-claim read asked of the code host: the tracker it was aimed at (`undefined`: the home one) and the row numbers. */
 type Asked = { aim: string | undefined; numbers: number[] };
 
-/** The orders the gate hands the stall pass for one tick's closed claims, decided as `main` decides them. */
+/**
+ * The orders the gate hands the stall pass for one tick's closed claims, decided as `main` decides them.
+ * @param agents the seats listed, with their statuses
+ * @param rows the tracker rows the code host holds
+ * @param given the log, and the reads the fake code host refuses or is kept from
+ * @param given.log where each line the gate writes is said
+ * @param given.refuse the trackers whose read is refused
+ * @param given.unasked whether the code host must not be asked
+ */
 function ordersOf(agents: Agent[], rows: IssueRow[], { log = () => {}, ...options }: { log?: (line: string) => void; refuse?: (string | undefined)[]; unasked?: boolean } = {}) {
   const { run, asked } = trackers(rows, options);
   const read = closedClaimsWhenWorkerListed(agents, run, log);
@@ -71,6 +73,10 @@ function ordersOf(agents: Agent[], rows: IssueRow[], { log = () => {}, ...option
 /**
  * The fake code host in place with `rows` seeded (the home tracker's in the world's rows, a keyed tracker's among its foreign rows), `refuse` naming the trackers whose read is refused, and every
  * closed-claim read noted in `asked`. `run` is the `run` the caller is handed, which the fake never calls.
+ * @param rows the rows to seed the fake code host with
+ * @param options the reads to refuse, and whether the code host must not be asked
+ * @param options.refuse the trackers whose read is refused
+ * @param options.unasked whether the code host must not be asked
  */
 function trackers(rows: IssueRow[], { refuse = [], unasked = false }: { refuse?: (string | undefined)[]; unasked?: boolean } = {}) {
   const host = createFakeCodeHost();
@@ -157,7 +163,6 @@ test("agent-org#757 (3) a keyed label naming a tracker the project does NOT decl
   assert.deepEqual(orders, []);
   assert.equal(log.length, 1);
   assert.match(log[0], /worker-capture-2407 names tracker `capture`, which the project does not declare/);
-  // CONTROL: the declared spelling of the same shape IS read, so the refusal above is the key's and not the shape's.
   const declaredRead = ordersOf([{ label: "worker-agent-org-2407", status: "working" }], [issueRow(2407, "OPEN", "worker-agent-org-2407", AGENT_ORG)]);
   assert.deepEqual(declaredRead.asked.map((read) => read.aim), [AGENT_ORG]);
 });
@@ -180,7 +185,7 @@ test("agent-org#757 the read is made in the follow-ups' wave, so a keyed pane's 
 test("agent-org#757 a keyed pane's closed row is DEBRIS ten minutes after the close, as a bare-number one's is -- not a standing seat's day", () => {
   const closedAt = "2026-10-10T19:49:39Z";
   const row = (session: string) => ({ number: 730, closedAt, labels: ["in-progress", "started", `session:${session}`], repo: AGENT_ORG });
-  const nowMs = Date.parse("2026-10-10T20:01:00Z"); // 11 min 21 s after the close
+  const nowMs = Date.parse("2026-10-10T20:01:00Z");
   const idle = (label: string) => [{ label, status: "idle" }];
   assert.deepEqual(closedClaimDebris([row(KEYED)], idle(KEYED), nowMs).strip.map((r) => r.number), [730], "idle keyed pane, past the worker grace: stripped");
   assert.deepEqual(closedClaimDebris([row(BARE)], idle(BARE), nowMs).strip.map((r) => r.number), [730], "the bare-number pane, as it already was");

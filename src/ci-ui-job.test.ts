@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- reads .github/workflows/ci.yml, package.json, eslint.config.ts and ui/package.json; no network, no `gh`
-// Ticket A11-188: the UI is a package of its own under `ui/` (Astro with React islands, built to static files), checked by a `ui` job of `ci.yml` that `gate` waits for. This file checks the
-// job's shape, the root scripts that call the package, and that `ui/` is a standalone package and not a workspace member (the layout check, which the `typecheck` job runs, refuses a workspace file that lists packages; HEY-208 keeps one that lists only the root, for pnpm settings, ADR 0023).
-//
-// EACH CHECK IS A FUNCTION OVER THE PARSED FILES, returning what is wrong, and is also run on a copy with exactly the thing it checks broken, as `ci-lint-job.test.ts` does.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -34,7 +31,10 @@ const runsOf = (job: Job): string[] => (job.steps ?? []).map((step) => step.run 
 /** The one condition the `ui` job may carry: it skips a draft pull request, which `ready_for_review` re-runs in full. */
 const DRAFT_SKIP = "github.event_name != 'pull_request' || !github.event.pull_request.draft";
 
-/** The `ui` job exists, runs on every event except a draft pull request (its only `if:` is DRAFT_SKIP; A11-363 review), pins the release's pnpm, and runs each step of ORDER in that order. */
+/**
+ * The `ui` job exists, runs on every event except a draft pull request, pins the release's pnpm, and runs each step of ORDER in that order.
+ * @param ci the parsed `ci.yml`
+ */
 function uiJobProblems(ci: Workflow): string[] {
   const job = ci.jobs.ui;
   if (!job) return ["ci.yml has no `ui` job"];
@@ -51,7 +51,10 @@ function uiJobProblems(ci: Workflow): string[] {
   return problems;
 }
 
-/** `gate` needs the `ui` job and reads its result. */
+/**
+ * `gate` needs the `ui` job and reads its result.
+ * @param ci the parsed `ci.yml`
+ */
 function gateProblems(ci: Workflow): string[] {
   const needs = ci.jobs.gate?.needs;
   const script = (ci.jobs.gate?.steps ?? []).map((step) => step.run ?? "").join("\n");
@@ -61,7 +64,10 @@ function gateProblems(ci: Workflow): string[] {
   ];
 }
 
-/** The root scripts the ticket names call the package, and the lint script covers it. */
+/**
+ * The root scripts call the package, and the lint script covers it.
+ * @param pins the parsed `package.json`
+ */
 function scriptProblems(pins: Pins): string[] {
   const wanted = { "ui:dev": "pnpm --dir ui dev", "ui:build": "pnpm --dir ui build", "ui:test": "pnpm --dir ui test", "ui:typecheck": "pnpm --dir ui typecheck" };
   const problems = Object.entries(wanted).flatMap(([name, command]) => (pins.scripts?.[name] === command ? [] : [`the ${name} script is ${JSON.stringify(pins.scripts?.[name])}, not \`${command}\``]));
@@ -74,7 +80,15 @@ function workspacePackagesOf(): unknown {
   return existsSync(`${REPO}pnpm-workspace.yaml`) ? ((parse(read("pnpm-workspace.yaml")) as { packages?: unknown } | null)?.packages ?? []) : [];
 }
 
-/** `ui/` is a private package of its own: the layout check refuses a workspace file that lists packages, and the tool's `files` do not ship `ui/` (A11-191 ships its build). */
+/**
+ * `ui/` is a private package of its own: the layout check refuses a workspace file that lists packages, and the tool's `files` do not ship `ui/`,
+ * whose build ships on its own. A workspace file that lists only the root is allowed, since it holds the pnpm settings.
+ * @param pins the parsed `package.json`
+ * @param ui the parsed `ui/package.json`
+ * @param ui.private whether the package is marked private
+ * @param options the values the checks read beside the two files
+ * @param options.workspacePackages the `packages` the root `pnpm-workspace.yaml` lists
+ */
 function standaloneProblems(pins: Pins, ui: { private?: boolean }, { workspacePackages }: { workspacePackages: unknown }): string[] {
   return [
     ...(Array.isArray(workspacePackages) && workspacePackages.every((entry) => entry === ".") ? [] : ["the repository's pnpm-workspace.yaml lists packages beyond the root (or has no list), which makes ui/ or a plugin a member and which the layout check refuses"]),

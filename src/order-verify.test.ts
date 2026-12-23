@@ -1,11 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every case is a string in and a verdict out; `wake.ts` is imported only for `ledgerLine` and `wakeIdOf`, which build text, so nothing reaches `gh`, herdr or the ledger on disk
 /**
- * #5147: AN ORDER THE GATE ISSUED VERIFIES, A MADE-UP ONE DOES NOT, and two deliveries of one order to a holder that did not move its head
- * file one repeat.
- *
- * The ledger lines are written by the REAL `ledgerLine` in `wake.ts`, so a change to the format breaks these tests. Each claim has its
- * negative control beside it: a verifier that accepted any id would pass the first claim, and a detector that counted every delivery
- * would pass the third only by also filing the head that moved.
+ * The ledger lines are written by the real `ledgerLine` in `wake.ts`, so a change to the format breaks these tests.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -68,7 +64,10 @@ test("a delivery voided by a restart does not count toward a repeat", () => {
   assert.deepEqual(repeatedOrdersIn(raw), []);
 });
 
-/** A failure ledger in memory: a pair already filed is skipped, as `recordFailures` skips it on disk. */
+/**
+ * A failure ledger in memory: a pair already filed is skipped, as `recordFailures` skips it on disk.
+ * @param filed the refs already filed, appended to as new ones are
+ */
 function memoryRecord(filed: string[]): typeof recordFailures {
   return ({ events }) => {
     let appended = 0;

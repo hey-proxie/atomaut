@@ -1,24 +1,3 @@
-// A PULL REQUEST IS MARKED READY ONLY ON A GREEN VERIFY STAMP FOR ITS HEAD (a11ign/a11ign#3215, chairman's class 1 on #928).
-//
-// WHY. The first-run pass rate was 35%: authors ran "the affected files" and CI runs the whole of what its `gate` waits
-// for. `pnpm run verify` in the project is the ONE local command that equals CI and it writes a stamp (the head, a hash of
-// the body, the result of every step). This is the reader of that stamp for the two doors that make a pull request READY:
-// `pr:open` (a create without `--draft`) and the gate's own `gh pr ready` after a `convinced` verdict.
-//
-// IT NEVER RE-RUNS `verify`, AND IT DOES NOT RE-IMPLEMENT ITS VERDICT. The project's `verify` script answers `--check`
-// from the stamp alone (exit 0 green, 1 red, one `  - <reason>` line each), and it is the only reader that knows which
-// steps CI would never skip. A second copy of that rule here would drift from it, so this runs the project's own check and
-// reports what it said. `--draft-body=<file>` is how the body being sent reaches it, because the stamp holds the body's hash.
-//
-// WHERE THE STAMP IS. Git's own per-worktree path (`.git/worktrees/<name>/verify-stamp.json`), so it is untracked and
-// never shared between worktrees. The gate is another session on the same host, so it finds the worktree whose HEAD is the
-// pull request's head (`git worktree list`) and asks THAT tree: a stamp is keyed by the head it was made for and an
-// author's push after it leaves no worktree at the new head until they verify again, which is the property that matters --
-// the thing marked ready is the thing that was verified.
-//
-// A PROJECT WITH NO `verify` SCRIPT IS NOT REFUSED. It is declared by having one in `package.json`, the platform's own
-// place for "the project's commands"; atomaut has none yet and has its own `gate`. The caller is told so BY NAME
-// (`no-verify`), because a silent pass is how a gap stays invisible.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -41,8 +20,8 @@ const CHECK_TIMEOUT_MS = 60_000;
 export type VerifyReading = { state: "green" | "red" | "no-verify", reasons: string[], project: string };
 
 /**
- * @param command @param {string} cwd
- * @returns
+ * @param command the shell command to run
+ * @param cwd the directory it runs in
  */
 const defaultSpawn = (command: string, cwd: string): { status: number | null; stdout: string; stderr: string; } => {
   const done = spawnSync(command, { cwd, shell: true, encoding: "utf8", env: sandboxGitEnv(), timeout: CHECK_TIMEOUT_MS });
@@ -53,8 +32,10 @@ const defaultSpawn = (command: string, cwd: string): { status: number | null; st
  * The checkout whose worktrees the stamps of a scope's pull requests live in: the tick's own for the primary (`key` ""), the host's
  * declared clone for a keyed repository, and `undefined` -- never a guess -- for a key the host gives none or a host it cannot read.
  * A11-292: found by the key, else by the declared repository's name (`.github` for the key `github`), as {@link cloneOfDeclared} says.
- * @param key @param {() => { clones?: Readonly<Record<string, string>> }} [host] @param {() => readonly { key: string, repo: string }[]} [code]
- * @returns
+ * An unreadable host declaration leaves the pull requests unstamped, which accuses nobody.
+ * @param key the scope's key: `""` for the primary, else the declared repository's key
+ * @param host reads the host's declared clones, `homeHostConfig` by default
+ * @param code reads the declared code repositories, `declaredCodeOrNone` by default
  */
 export function verifyCheckoutOf(key: string, host: () => { clones?: Readonly<Record<string, string>>; } = homeHostConfig, code: () => readonly { key: string; repo: string; }[] = declaredCodeOrNone): string | undefined {
   if (key === "") return HOME_CHECKOUT;
@@ -62,7 +43,7 @@ export function verifyCheckoutOf(key: string, host: () => { clones?: Readonly<Re
     const found = cloneOfDeclared(host().clones, key, code());
     return "clone" in found ? found.clone : undefined;
   } catch {
-    return undefined; // an unreadable host declaration leaves the pull requests unstamped, which accuses nobody
+    return undefined;
   }
 }
 
@@ -71,6 +52,12 @@ export function verifyCheckoutOf(key: string, host: () => { clones?: Readonly<Re
  * -- which reads only the pull request -- can withhold it. A pull request nobody read stays unstamped and is NOT accused
  * (`stallReasonOf`'s rule for `armed` and `ejection`), and a project with no verify script is stamped `no-verify`.
  * `body` is the pull request's body from the list the gate already holds, so an edited body reads stale.
+ * An unreadable manifest or failed `git` is red with its reason and never thrown: the tick must survive it, and "could not read" is not "green".
+ * @param prs the pull requests the gate holds
+ * @param given what the stamps are read with
+ * @param given.checkout the checkout the stamps are read from, `undefined` when there is none
+ * @param given.git runs a git command and returns its output
+ * @param given.read reads the stamp in a worktree
  */
 export function withVerifyStamps(prs: any[], { checkout, git = defaultGit, read = readVerifyStamp }: { checkout: string | undefined; git?: (args: string[]) => string; read?: typeof readVerifyStamp; }) {
   if (checkout === undefined || !prs.some((pr) => pr?.isDraft === true)) return prs;
@@ -84,8 +71,6 @@ export function withVerifyStamps(prs: any[], { checkout, git = defaultGit, read 
     }
     return read({ dir, body: String(pr.body ?? "") });
   };
-  // An unreadable manifest or a failed `git` is RED with its reason and never a thrown error: the tick must survive it, and
-  // "could not read" is not "green".
   const safely: (pr: any) => VerifyReading = (pr): VerifyReading => {
     try {
       return stampOf(pr);
@@ -99,7 +84,12 @@ export function withVerifyStamps(prs: any[], { checkout, git = defaultGit, read 
 /**
  * The worktree of `checkout`'s repository whose HEAD is `head`, or null when none is. `git worktree list` names every linked
  * tree and the primary one, so the author's tree is found wherever it lives.
- * @returns
+ * A stamp is keyed by the head it was made for, so a push after it leaves no worktree at the new head until verified again: the thing marked ready is the thing that was verified.
+ * The stamp lives in each worktree's own git directory, so it is never shared between worktrees.
+ * @param given the checkout, the head and the git runner
+ * @param given.checkout the checkout whose worktrees are listed
+ * @param given.head the commit the worktree must be at
+ * @param given.git runs a git command and returns its output
  */
 export function worktreeAtHead({ checkout, head, git }: { checkout: string; head: string; git: (args: string[]) => string; }): string | null {
   const listing = git(["-C", checkout, "worktree", "list", "--porcelain"]);
@@ -113,8 +103,9 @@ export function worktreeAtHead({ checkout, head, git }: { checkout: string; head
 /**
  * The project's `verify` script and its name, or `script: null` when it declares none. A `package.json` that is missing
  * declares none; one that cannot be parsed THROWS, since reading it as "none" would let every pull request through.
- * @param dir @param {(path: string, encoding: "utf8") => string} [read]
- * @returns
+ * A project with no verify script is not refused, and the caller is told so by name (`no-verify`), since a silent pass is how a gap stays invisible.
+ * @param dir the checkout whose `package.json` is read
+ * @param read reads a file's text, `readFileSync` by default
  */
 export function verifyDeclaration(dir: string, read: (path: string, encoding: "utf8") => string = readFileSync): { script: string | null; project: string; } {
   let text;
@@ -131,7 +122,12 @@ export function verifyDeclaration(dir: string, read: (path: string, encoding: "u
 
 /**
  * THE STAMP IN `dir` READ AGAINST `body`, through the project's own `verify --check`.
- * @returns
+ * It never re-runs `verify` nor re-implements its verdict, since a second copy of its rule would drift; the body reaches the check as `--draft-body`, because the stamp holds the body's hash.
+ * @param given the worktree, the body and the means to run and read
+ * @param given.dir the worktree whose stamp is read
+ * @param given.body the body being sent
+ * @param given.spawn runs the check, `defaultSpawn` by default
+ * @param given.read reads the `package.json`, `readFileSync` by default
  */
 export function readVerifyStamp({ dir, body, spawn = defaultSpawn, read }: { dir: string; body: string; spawn?: typeof defaultSpawn; read?: Parameters<typeof verifyDeclaration>[1]; }): VerifyReading {
   const { script, project } = verifyDeclaration(dir, read);
@@ -147,18 +143,17 @@ export function readVerifyStamp({ dir, body, spawn = defaultSpawn, read }: { dir
 }
 
 /**
- * PURE. The reading a `verify --check` run amounts to.
- * @param result @param {string} project
- * @param result.status the number or literal
- * @param result.stdout the string
- * @param result.stderr the string
- * @returns
+ * PURE. The reading a `verify --check` run amounts to. A check that did not answer in its own words (exit 2, a missing command, a timeout) is red and says so, never green.
+ * @param result the check's exit status and its output
+ * @param result.status the exit status, `null` when there is none
+ * @param result.stdout the check's standard output
+ * @param result.stderr the check's standard error
+ * @param project the repository's name
  */
 export function readingFromCheck({ status, stdout, stderr }: { status: number | null; stdout: string; stderr: string; }, project: string): VerifyReading {
   if (status === 0) return { state: VERIFY_STATE.GREEN, reasons: [], project };
   const reasons = stdout.split("\n").map((line) => REASON_LINE.exec(line)?.[1]).filter((reason) => reason !== undefined);
   if (status === 1 && reasons.length > 0) return { state: VERIFY_STATE.RED, reasons: (reasons as string[]), project };
-  // The check did not answer in its own words (exit 2, a missing command, a timeout): that is red and says so, never green.
   const said = `${stderr}${stdout}`.trim().split("\n").at(-1) ?? "";
   return { state: VERIFY_STATE.RED, project, reasons: [`the project's verify check did not answer (exit ${status ?? "none"})${said ? `: ${said}` : ""}`] };
 }
@@ -171,7 +166,9 @@ function defaultGit(args: string[]) {
 
 /**
  * The one line a reading is reported in, for the door that refuses on it (`pr:open`).
- * @param reading @param {{ bodyFile: string | null }} where
+ * @param reading the reading that refused the pull request
+ * @param where the body file the caller is sending
+ * @param where.bodyFile the body file, `null` when the caller has none
  */
 export function verifyRefusalLine(reading: VerifyReading, { bodyFile }: { bodyFile: string | null; }) {
   return `pr-open: REFUSED -- a READY pull request needs a green verify stamp for this head and this body, and ${reading.reasons.join("; ")}. `

@@ -1,11 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// #2997: `ruling:record` AND THE TICK'S HALF THAT TOUCHES A FILE. A ruling that changes standing state is recorded WITH ITS CHECK, and the check is the completion:
-//   pnpm run ruling:record --session=ceo --on=<issue> --check="<predicate>" [--check="<predicate>" ...] [--grace=<minutes>] [--at=<ISO time>]
-// The predicate is from the closed vocabulary `ruling-check.ts` states. A ruling with no check is REFUSED, and so is a predicate outside it. The record is
-// `rulings.jsonl` in the host's state directory, beside `org-retro-readings.jsonl`: APPEND-ONLY, one line per fact -- the ruling, then (at most) an `offered` line when
-// the tick first posted on its issue, then (once) a `took-effect` line -- so nothing is ever rewritten and a half-written line costs one line.
-// The record is idempotent: the same ruling (same issue, recorder and time) is recorded once.
 import { appendFileSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -17,13 +11,22 @@ import { DEFAULT_GRACE_MINUTES, parseCheck, settleRulings, rulingOrder } from ".
 export const RULINGS_FILE = "rulings.jsonl";
 const EXIT = { OK: 0, REFUSED: 1, USAGE: 2 };
 
-/** @param stateDir @returns {string} what the tick says when it cannot read the record: ONE sentence, for the gate and for `rulingTick` */
+/**
+ * @param stateDir the host's state directory, where the record file is
+ * @returns what the tick says when it cannot read the record: ONE sentence, for the gate and for `rulingTick`
+ */
 export const unreadableLine = (stateDir: string): string => `rulings: ${join(stateDir, RULINGS_FILE)} could not be read, so no ruling was checked this tick`;
 
 /**
  * THE TICK'S RULING HALF, over a world it has already read: mark each passing ruling `took-effect`, post ONE line on the issue of each ruling that has just failed
  * past its grace (the first time only), and return the orders for the ones still failing. A refused record or an unread world is logged, never read as "no rulings".
  * `comment` throwing leaves the ruling un-marked, so the next tick tries again; the order is returned either way.
+ * @param input what the tick reads and writes in this pass
+ * @param input.stateDir the host's state directory, where the record file is
+ * @param input.world the rows and pull requests the tick has read
+ * @param input.now the time of this pass, in milliseconds
+ * @param input.comment posts one line on an issue
+ * @param input.log where a refusal or a failed post is said
  */
 export function rulingTick({ stateDir, world, now, comment, log = () => {} }: { stateDir: string; world: import("./ruling-check.ts").World; now: number; comment: (issue: number, line: string) => void; log?: (line: string) => void; }) {
   const record = readRulings(stateDir);
@@ -42,7 +45,7 @@ export function rulingTick({ stateDir, world, now, comment, log = () => {} }: { 
 /**
  * THE RULINGS, folded from the file's lines. `unreadable` is a file that exists and cannot be read as lines: the tick says so and reads nothing, never treats it as
  * "no rulings" (an unreadable record that read as empty would drop every ruling it held).
- * @returns
+ * @param stateDir the host's state directory, where the record file is
  */
 export function readRulings(stateDir: string): { status: "none" | "read" | "unreadable"; rulings: import("./ruling-check.ts").Ruling[]; } {
   let text;
@@ -60,7 +63,9 @@ export function readRulings(stateDir: string): { status: "none" | "read" | "unre
   return { status: "read", rulings: [...byId.values()] };
 }
 
-/** @param line @returns {any | null} */
+/**
+ * @param line one line of the record, as text
+ */
 function parseLine(line: string): any | null {
   try {
     const entry = JSON.parse(line);
@@ -70,7 +75,10 @@ function parseLine(line: string): any | null {
   }
 }
 
-/** @param byId @param {any} entry */
+/**
+ * @param byId the rulings read so far, by id
+ * @param entry one parsed line of the record
+ */
 function foldInto(byId: Map<string, any>, entry: any) {
   if (entry.event === undefined) {
     if (!byId.has(entry.id)) byId.set(entry.id, { id: entry.id, on: entry.on, by: entry.by, at: Date.parse(entry.at), checks: entry.check, grace: entry.grace,
@@ -83,7 +91,11 @@ function foldInto(byId: Map<string, any>, entry: any) {
   if (entry.event === "offered") ruling.offeredAt = Date.parse(entry.at);
 }
 
-/** @param stateDir @param {object} line */
+/**
+ * Only ever appends: nothing is rewritten, so a half-written line costs that one line.
+ * @param stateDir the host's state directory, where the record file is
+ * @param line the record line to append, as an object
+ */
 function append(stateDir: string, line: object) {
   mkdirSync(stateDir, { recursive: true });
   appendFileSync(join(stateDir, RULINGS_FILE), `${JSON.stringify(line)}\n`);
@@ -111,14 +123,24 @@ export function main(argv: string[] = process.argv.slice(2), { stateDir = stateE
   return EXIT.OK;
 }
 
-/** @param argv @param {string} name @returns {string[]} every value of `--name=v` or `--name v`, in order */
+/**
+ * @param argv the command line's arguments
+ * @param name the flag's name, without the dashes
+ * @returns every value of `--name=v` or `--name v`, in order
+ */
 function valuesOf(argv: string[], name: string): string[] {
   return argv.flatMap((arg, index) => (arg.startsWith(`--${name}=`) ? [arg.slice(name.length + 3)] : arg === `--${name}` && argv[index + 1] !== undefined ? [argv[index + 1]] : []));
 }
 
 /**
  * RECORD A RULING, or refuse it by name: no check, a predicate outside the vocabulary, no recorder, a grace that is not a number of minutes.
- * @returns
+ * @param input the ruling to record, as the command line gave it
+ * @param input.stateDir the host's state directory, where the record file is
+ * @param input.by the session that recorded the ruling
+ * @param input.on the issue the ruling is about, where the tick posts
+ * @param input.checks the predicates the ruling must make true
+ * @param input.at when the ruling was made, as an ISO time
+ * @param input.grace minutes a failing check is given before the tick offers the ruling
  */
 export function recordRuling({ stateDir, by, on, checks, at, grace = DEFAULT_GRACE_MINUTES }: { stateDir: string; by: string | undefined; on: number; checks: string[]; at: string; grace?: number; }): { ok: true; id: string; fresh: boolean; } | { ok: false; why: string; } {
   if (!by) return { ok: false, why: "--session=<name> is required: the tick offers a ruling that has not taken effect to the session that recorded it" };

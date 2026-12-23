@@ -1,10 +1,6 @@
 // @ts-check
-// module: a count over the last `windowMs`, kept in one-minute buckets (A11-363) -- the board's health figures that are "per hour"
-//
-// A BUCKET IS A MINUTE, so an hour is at most 61 numbers however many events it holds. An event is counted in the bucket of the minute it happened in, and a bucket is dropped once its whole minute is older than the window,
-// so the count can run up to a minute long: a figure that says "the last hour" is at most an hour and a minute.
 
-/** How long one bucket covers, in ms. */
+/** How long one bucket covers, in ms. A minute a bucket keeps an hour to at most 61 numbers however many events it holds. */
 export const BUCKET_MS = 60_000;
 
 export type RollingCount = Readonly<{
@@ -14,7 +10,9 @@ export type RollingCount = Readonly<{
   total: () => number;
 }>;
 
-/** A count over the last `windowMs` as `now` says, in ms since the epoch. */
+/**
+ * A count over the last `windowMs` as `now` says, in ms since the epoch. Each event is counted in the bucket of its minute, and a bucket is dropped once its whole minute is older than the window, so the count can run up to a minute long.
+ */
 export function rollingCount(windowMs: number, now: () => number = Date.now): RollingCount {
   const buckets = new Map<number, number>();
   const prune = (at: number): void => {

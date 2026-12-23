@@ -1,7 +1,8 @@
 /**
- * RULE: DID EVERY REQUIRED CONTEXT ACTUALLY RUN AND CONCLUDE? -- #148's other half, #455's split into
- * `packages/agent-org/src/row-claim/checks-rule.ts`. Four distinct states -- empty, missing, still running, failing --
- * each needing a different sentence and a different fix.
+ * RULE: did every required context actually run and conclude? Four distinct states -- empty, missing, still running, failing -- each needing a different sentence and a different fix.
+ * NODE_TEST_CONTEXT is removed from the child's environment: a child that sees it emits the v8 serialiser whatever the reporter, so the count could not be read.
+ * The reporter is pinned to tap because node's default reporter differs by version.
+ * Do not import mergeReadiness here: it puts gh in this file's import closure, and the acceptance job that runs this file has no token.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -17,21 +18,25 @@ import { lookupCheckRuns } from "../merge-guard/lookups.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
-// THE TOOL'S OWN ROOT, not `HOME_CHECKOUT`: that is the PROJECT's checkout (the product's tree), which holds no
-// `src/` of this tool's and, in a worktree with no host declaration, does not resolve at all (#3953). Every
-// property swept below belongs to the files this repository tracks.
+/**
+ * The tool's own root. The project's checkout holds no `src/` of this tool's, and does not resolve in a worktree with no host declaration.
+ * Every property swept below belongs to the files this repository tracks.
+ */
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 
 /**
- * Every `.test.*` specifier a source imports from. Named so the sweep's CONTROL can drive the same
- * predicate the assertion depends on; inline, it could only ever be asserted empty.
+ * Every `.test.*` specifier a source imports from. A test file that imports another runs that file's tests inside the importer, which inflates the counts it reports.
+ * @param text the source text of one file
  */
 function testFileImportsIn(text: string): string[] {
   return [...text.matchAll(/^\s*import\s[^;]*?from\s+"([^"]+)"/gm)]
     .map(([, spec]) => spec).filter((spec) => /\.test\.(ts|mts|mjs|js)$/.test(spec));
 }
 
-/** Tracked files matching a pathspec, from git rather than a walk — the tree's own list. */
+/**
+ * Tracked files matching a pathspec, from git rather than a walk — the tree's own list.
+ * @param pathspec the git pathspec to list, such as a glob over the test files
+ */
 function tracked(pathspec: string): string[] {
   return execFileSync("git", ["ls-files", pathspec],
     { cwd: REPO, encoding: "utf8", env: sandboxGitEnv() }).split("\n").filter(Boolean);
@@ -89,12 +94,12 @@ test("MUTATION target: multiple independent faults are reported as multiple sent
   assert.equal(reasons.length, 2, "missing-context and failing must stay two sentences");
 });
 
-// --- #902: THE NEWEST RUN PER NAME. A superseded attempt must not speak for a name that has since
-// concluded differently. Measured 2026-09-11: two sessions read PR #996 as red, twenty minutes apart,
-// from a `gate` job belonging to a run cancelled 22 seconds after it started. Both readings were of a
-// real check run with a real failure conclusion -- it was simply not the one that decided.
-
-/** One name, twice: an older run and a newer one, in the order the API returns them (oldest first). */
+/**
+ * One name, twice: an older run and a newer one, in the order the API returns them (oldest first).
+ * @param name the check name both runs carry
+ * @param older the earlier run's fields, which override the defaults
+ * @param newer the later run's fields, which override the defaults
+ */
 const twice = (name: string, older: Record<string, unknown>, newer: Record<string, unknown>) => [
   { id: 100, name, status: "completed", conclusion: null, ...older },
   { id: 200, name, status: "completed", conclusion: null, ...newer },
@@ -113,8 +118,6 @@ test("#902: and the other direction -- an older SUCCESS does not hide the newest
 });
 
 test("#902: a cancelled older run beside a running newer one reports STILL RUNNING, not a failure", () => {
-  // `cancelled` is not in SATISFIED, so before this the pair reported BOTH sentences: a failure that had
-  // been superseded, and the wait that is the real state.
   const runs = [...green().filter((r) => r.name !== "ts"),
     ...twice("ts", { conclusion: "cancelled" }, { status: "in_progress", conclusion: null })];
   const reasons = checkReasons(pr, REQUIRED, runs);
@@ -132,8 +135,6 @@ test("#902: ordering is by ID, never by array order -- the API does not promise 
 });
 
 test("#902: a run carrying NO id keeps the previous behaviour -- last in array order wins", () => {
-  // A caller that has not been taught to fetch ids must not silently lose its runs; it gets exactly what
-  // it got before. `lookupCheckRuns` does carry them, and `lookups.ts` says why.
   const noIds = [
     { name: "ts", status: "completed", conclusion: "failure" },
     { name: "ts", status: "completed", conclusion: "success" },
@@ -142,10 +143,6 @@ test("#902: a run carrying NO id keeps the previous behaviour -- last in array o
 });
 
 test("#902 MUTATION TARGET: the fix is in the RULE, and `lookupCheckRuns` must carry the id it needs", () => {
-  // The ordering key has to arrive. `checkReasons` grouping by newest is inert if its caller drops `id`, which is what this file's own subject did until #902 -- a rule that cannot apply, not a rule
-  // that is wrong. Since A11-160 (step 5) the lookup is the code host's `checkRunsOfCommit`, whose reading of GitHub's answer (`id`, `completed_at` -> `completedAt`) is asserted in
-  // `plugins/github/rows/merge-guard-reads.test.ts`; HERE the lookup runs on the fake code host, and the runs it hands the rule must still SETTLE a head whose first attempt of `gate` failed: the newer attempt is the
-  // verdict only if both arrive with their ids.
   const host = createFakeCodeHost();
   host.rowsWorld.pulls.set(1, { number: 1, body: "", headRefName: "b", labels: [], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: "2026-09-07T00:00:00Z", comments: [], headRefOid: pr.headRefOid,
     checkRuns: [{ id: 11, name: "gate", status: "completed", conclusion: "failure", completedAt: "2026-09-07T00:10:00Z" }, { id: 12, name: "gate", status: "completed", conclusion: "success", completedAt: "2026-09-07T00:20:00Z" }] });
@@ -195,8 +192,6 @@ test("#1007: a required context whose newest run is CANCELLED is a WAIT, naming 
 });
 
 test("#1007: but it still REFUSES -- cancelled is not satisfied, or a merge proceeds on a context that never decided", () => {
-  // THE MUTATION TARGET, and the reason the fix is not `SATISFIED.add("cancelled")`. That version is
-  // strictly worse than the bug: the gate would read green on a required context that reached no verdict.
   assert.ok(!SATISFIED.has("cancelled"),
     "`cancelled` must never join SATISFIED -- it means no verdict, not a verdict of success");
   const onlyCancelled = [{ id: 1, name: "gate", status: "completed", conclusion: "cancelled" }];
@@ -214,46 +209,12 @@ test("#1007: a GENUINE failure is still FAILING, and reads as red -- the distinc
 });
 
 test("#1007: an OLDER cancelled run beside a newer conclusion is still #902's case, and does not speak", () => {
-  // The two rows are neighbours and it matters which one is which: #902 is about ORDER (an old cancelled
-  // attempt speaking for a name that has since concluded), #1007 about CLASSIFICATION (the newest IS the
-  // cancelled one). This asserts #902's half still holds, so a fix to one cannot quietly undo the other.
   const superseded = [
     { id: 100, name: "gate", status: "completed", conclusion: "cancelled" },
     { id: 200, name: "gate", status: "completed", conclusion: "success" },
   ];
   assert.deepEqual(checkReasons(pr, ["gate"], superseded), []);
 });
-
-/**
- * #1007: THE CONSUMER ASSERTION IS DELIBERATELY ABSENT, and worker-judge's review of #1008 is why.
- *
- * An earlier version drove `ownPrHealthReason` (`packages/agent-org/src/row-claim/own-pr-health-rule.ts`) to prove that
- * `row-claim`'s own colour reads the sentence above as a wait rather than RED -- the exact verdict that
- * refused a claim. **#989 dissolves that relationship**: B2 stops reading check state at all, so
- * `colourFor` and its prefix-matching go with it. The assertion pinned a path about to stop existing, and
- * both pull requests were green alone while whichever merged second would have broken.
- *
- * It was also the only reason this file needed a `// no-token: gh` declaration: importing that module
- * pulls `lookups.ts` into the closure, which spawns `gh`, and the acceptance job has no token. One
- * deletion removes the collision, the declaration and the proof burden.
- *
- * NOTHING THIS MODULE OWNS IS LOST. The `STILL RUNNING:` prefix is still asserted above against this
- * module's own output, which is the property `checks-rule.ts` is responsible for. The other two consumers
- * (`merge-guard.ts`, `armed-race-rule.ts`) read `reasons.length` and never the prefixes -- checked, not
- * assumed -- so after #989 no caller parses these sentences and there is no cross-module contract left to
- * pin from here.
- */
-
-// #1009: the two never-rans. "That job was deleted" and "that job has not started" were one sentence.
-//
-// `gate` on this repository `needs: [changed, ts, python, ansible, changeset, rulesFitness]`, so it
-// produces no check-run at all until its needs finish — it is the LAST job to report on every single
-// pull request. **For most of every run, the healthy state and the broken state read identically**, and
-// the remedies differ: *ask again* versus *go and find out why that job never fired*.
-//
-// Sibling of #1007, same function, the other branch: that one is a `cancelled` conclusion, this is no
-// conclusion at all.
-
 
 test("#1009 ACCEPTANCE: a required context with no run, while something else is UNFINISHED, is a WAIT", () => {
   const reasons = checkReasons(pr, ["gate"], LIVE_SHAPE);
@@ -269,9 +230,6 @@ test("#1009 ACCEPTANCE: a required context with no run, while something else is 
 });
 
 test("#1009: a required context with no run while every other run has CONCLUDED is still an ABSENCE", () => {
-  // Unchanged, and this is the assertion that makes the split a split rather than a rename. If the
-  // waiting mutation below leaves this passing AND the one above passing, the two cases were never
-  // separated.
   const reasons = checkReasons(pr, ["gate"], [
     { id: 1, name: "changed", status: "completed", conclusion: "success" },
     { id: 2, name: "ts / run", status: "completed", conclusion: "success" },
@@ -292,9 +250,6 @@ test("#1009: the #148 case is untouched — no runs at all is neither of the two
 });
 
 test("#1009: a SUPERSEDED run counts as unfinished — the replacement has not reported either", () => {
-  // #1007's ruling applied here rather than restated: a cancelled context means a replacement run is
-  // already going, the same world as one in flight. Taking only `in_progress` would report an absence on
-  // exactly the head whose replacement has not yet produced its check-runs.
   const joined = checkReasons(pr, ["gate"], [
     { id: 1, name: "ts / run", status: "completed", conclusion: "cancelled" },
   ]).join("\n");
@@ -303,11 +258,6 @@ test("#1009: a SUPERSEDED run counts as unfinished — the replacement has not r
 });
 
 test("#1009: the waiting sentence CLASSIFIES as STILL_RUNNING, not UNCLASSIFIED", () => {
-  // WHY THE WAIT JOINS THE EXISTING SENTENCE INSTEAD OF GETTING A NEW PREFIX. `reason-kind.ts` maps a
-  // reason to a kind by PREFIX and returns `UNCLASSIFIED` for anything it does not recognise -- silently.
-  // A new prefix would be a second copy of the sentence, in another file, with nothing comparing them,
-  // and #188's reconciliation log would file every waiting refusal under `UNCLASSIFIED` while every test
-  // here passed. That file's own header names this shape.
   const waiting = checkReasons(pr, ["gate"], LIVE_SHAPE)[0];
   assert.equal(reasonKind(waiting), "STILL_RUNNING",
     `the waiting reason classified as ${reasonKind(waiting)}; a new prefix needs a new REASON_KINDS entry `
@@ -318,23 +268,8 @@ test("#1009: the waiting sentence CLASSIFIES as STILL_RUNNING, not UNCLASSIFIED"
     "and the genuine absence keeps its own kind, or the two are indistinguishable in the log too");
 });
 
-
 test("#1101: NO test file imports another test file — the cause, not the symptom", () => {
-  // A `.test.ts` importing a `.test.ts` RUNS that file's tests inside the importer. Measured on
-  // `1f5897db`, when `LIVE_SHAPE` lived in this file: 52 tests declared across three files, 94 reported,
-  // and #1093's pull request published mutation counts its own published acceptance command could not
-  // produce. A reviewer nearly filed that as a wrong number before decomposing per file.
-  //
-  // THE COUNTS ARE THE SYMPTOM AND THIS IS THE CAUSE, which is why the guard is here rather than a pin on
-  // three numbers: a count assertion protects the three files that exist today, and this protects the
-  // next one. The row asked for the counts; they are asserted below as well, on one file, because a
-  // structural rule nobody has watched fail is worth less than a rule plus one instance of it holding.
   const files = tracked("src/**/*.test.ts");
-  // THE POPULATION'S OWN VACUITY GUARD, and I did not have it until `git-population-vacuity.test.ts`
-  // refused this file. My control below proves the PREDICATE can match; nothing proved the FILE LIST was
-  // non-empty, so an `ls-files` returning nothing would have made the sweep vacuously green. **Third
-  // layer of the same emptiness defect in one row** -- the assertion, then its control, then the list the
-  // control runs over.
   assert.ok(files.length > 200,
     `only ${files.length} tracked test files -- the ls-files scan is broken, not the tree clean`);
   const offenders = files
@@ -346,12 +281,6 @@ test("#1101: NO test file imports another test file — the cause, not the sympt
     + "\nPut the shared value in a plain module beside the tests -- `check-run-fixtures.ts` is the one "
     + "this row created, and `leak-patterns.ts` the pattern it follows.");
 
-  // THE CONTROL, and my FIRST version of it was the same defect one level out. It asserted that some
-  // file matched the IMPORT pattern -- true whatever the offender pattern does -- so narrowing the
-  // offender test to match nothing was **0 red**, measured. A control has to exercise the predicate the
-  // assertion depends on, not a neighbouring one.
-  //
-  // This drives `testFileImportsIn` over a source that MUST produce an offender and one that must not.
   const control = 'import { X } from "./other.test.ts";\nimport { Y } from "./plain.ts";\n';
   assert.deepEqual(testFileImportsIn(control), ["./other.test.ts"],
     "the predicate must FIND a test-file import and must not flag a plain one -- otherwise the sweep "
@@ -359,18 +288,9 @@ test("#1101: NO test file imports another test file — the cause, not the sympt
 });
 
 test("#1101: this file's reported test count equals what it declares", () => {
-  // The row's own acceptance, asserted on one file by RUNNING it rather than by reading the rule above.
-  // `--test-reporter=tap` is forced deliberately: this asserts a COUNT, and node's default reporter
-  // differs by version (#1089), so pinning the format is what makes the number readable at all.
-  // The TOOL's own test (it travelled here from the project's lab package), next to this one; the runner is the PROJECT's.
   const file = fileURLToPath(new URL("./workflow-run-liveness.test.ts", import.meta.url));
   const declared = readFileSync(file, "utf8").split("\n")
     .filter((line) => line.startsWith("test(")).length;
-  // `NODE_TEST_CONTEXT` MUST GO, and I hit this an hour after reviewing #1089 for the same defect. The
-  // test runner sets it for its own children, and a child that sees it emits the **v8 serialiser**
-  // regardless of `--test-reporter` -- so the spawn returned bytes in neither format and the count could
-  // not be read at all. **The harness was shaping the output it was being used to measure.**
-  // NODE ITSELF RUNS THE `.ts` (#4389): the host Node strips the types, so there is no loader to find and no `tsx` entry to resolve (#2297, #3953).
   const { NODE_TEST_CONTEXT, ...env } = process.env;
   void NODE_TEST_CONTEXT;
   const run = spawnSync(process.execPath,
@@ -382,18 +302,3 @@ test("#1101: this file's reported test count equals what it declares", () => {
     `workflow-run-liveness.test.ts declares ${declared} tests and reports ${reported[1]}. A gap means it is running somebody `
     + "else's -- which is what importing a `.test.ts` does");
 });
-
-// WHY THE CONSUMER ASSERTIONS ARE NOT IN THIS FILE.
-//
-// The row requires them ("asserted at the consumer and not only at `checkReasons`, because the two
-// sentences are separate strings with nothing tying them"), and they were here first. Importing
-// `mergeReadiness` puts `gh` in this file's IMPORT CLOSURE -- the test never calls it, every input is
-// injected -- and `pr-open`'s acceptance check refused on exactly that:
-//
-//     REFUSED npx tsx --test …/merge-guard-checks-rule.test.ts -> needs `token`, which this job does
-//     not have -- merge-guard-checks-rule.test.ts requires token via mergeReadiness -> gh -> lookups.ts:26
-//
-// **Satisfying the row would have disqualified this file from the job that runs acceptance commands.**
-// So they live in `merge-guard.test.ts` and `workflow-run-liveness.test.ts`, which already import those
-// modules and already carry that constraint, and they share `LIVE_SHAPE` from here rather than retyping
-// the population.

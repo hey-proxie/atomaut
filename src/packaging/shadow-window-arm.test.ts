@@ -1,20 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// Nothing here reaches the network, a real `gh`, the fleet or the lab. Every directory is a temp one this file builds and deletes, `systemctl` is a
-// stub wherever the code under test would call it, and the rendered units are read, not installed.
-
 /**
- * #2867 (the split, child 5f of #69): ARMING THE SHADOW WINDOW -- a separate `Type=oneshot` unit pair beside the work-tick unit that runs the #2846 runner
- * every two minutes, ENDS ITSELF, and records a gap as a row. `ceo` sanctioned the arrangement on #2623 and NOT the cut-over, so what this file pins is
- * what keeps the arrangement from being one: the live unit's text does not move, the shadow service shares nothing with it, and the window stops by
- * itself on either of two clocks.
- *
- * THE FIXTURES ARE REAL: a live state directory on disk, tap files in the format #2849 writes, a candidate module the runner spawns as a child, and a
- * marker made by `armWindow` itself (never hand-written, so the writer and the reader cannot drift). The clock is the `now` the runner is handed.
- *
- * POSITIVE CONTROLS, so no emptiness or "does not stop" assertion passes on an empty population: a record of exactly 1,440 ticks STOPS the window, a
- * record with one gap holds a gap row AND still counts every tick, the closure check names a file that differs and then stops complaining once it is
- * restored, and the same exit status 2 is a SUCCESS for the live unit and a FAILURE for the shadow one.
+ * Nothing here reaches the network, a real `gh`, the fleet or the lab: every directory is a temp one this file builds and deletes, `systemctl` is a stub wherever the code under test would call it, and the rendered units are read, not installed.
+ * The shadow window is a separate `Type=oneshot` unit pair beside the work-tick unit, which runs the candidate runner every two minutes, ends itself, and records a gap as a row.
+ * What this file pins is what keeps the arrangement from being a cut-over: the live unit's text does not move, the shadow service shares nothing with it, and the window stops by itself on either of two clocks.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -40,7 +29,7 @@ const T0 = Date.parse("2026-10-02T12:00:00Z");
 const TIMER = "a11ign-shadow-window.timer";
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 /** The digest of the work-tick unit the host runs today, restated from `host-tool-install.test.ts` so this file's claim is checkable alone. */
-const TODAYS_WORK_TICK_SHA = "1b1e446961eda27b22f54163c9c52370119a722b5093d3aebb396661551be6f9"; // #2974: the pnpm line; #920: `CPUWeight=400`; the plain rendering, see `plainHost`
+const TODAYS_WORK_TICK_SHA = "1b1e446961eda27b22f54163c9c52370119a722b5093d3aebb396661551be6f9";
 /** a11ign's host with no `tool`, so the digest above is of the template whether or not the cut has set the key. */
 const plainHost = (() => {
   const plain: Record<string, unknown> = { ...homeHostConfig() };
@@ -48,14 +37,19 @@ const plainHost = (() => {
   return Object.freeze(plain);
 })() as never;
 
-/** `shippedUnitText` on the plain host by default: with `tool` set it reads the host's ABSOLUTE `checkout`, which no CI runner has (#3027). */
+/**
+ * `shippedUnitText` on the plain host by default, since with `tool` set it reads the host's absolute `checkout`, which no CI runner has.
+ * @param unit the unit's file name
+ * @param deps the inputs that override the plain host's defaults
+ */
 const shippedUnitText = (unit: string, deps: Record<string, unknown> = {}): string | null =>
   real_shippedUnitText(unit, { host: plainHost, ...deps });
 
-/** What systemd reads out of a unit's non-comment lines. */
+/**
+ * What systemd reads out of a unit's non-comment lines.
+ * @param unit the unit's full text
+ */
 const directives = (unit: string) => unit.split("\n").filter((line) => line.trim() !== "" && !line.trimStart().startsWith("#"));
-
-// --- 1. the unit pair
 
 /** #1650: these subtests assert the shadow pair and the live work-tick pair under a11ign's `a11ign-` unit prefix (docs/project-tree-dependency.md, row 1650). The fixture's `units.prefix` is `fixture-`, so the shipped units are `fixture-*` and no `a11ign-*` unit exists to read or install. */
 const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
@@ -99,7 +93,11 @@ test("installing the pair changes no byte of the work-tick unit: it matches toda
   }
 });
 
-/** systemd's rule for whether an exit status is a success: 0, plus the listed statuses. */
+/**
+ * systemd's rule for whether an exit status is a success: 0, plus the listed statuses.
+ * @param unit the unit's full text, read for its `SuccessExitStatus` line
+ * @param status the exit status to judge
+ */
 function succeeds(unit: string, status: number): boolean {
   const listed = /^SuccessExitStatus=(.*)$/m.exec(unit)?.[1].split(/\s+/).map(Number) ?? [];
   return status === 0 || listed.includes(status);
@@ -138,8 +136,6 @@ test("the rendered service carries memory and CPU caps, the swap cap that makes 
   assert.doesNotMatch(without, /^MemoryMax=/m, "POSITIVE CONTROL: removing the line is noticed by the same reader");
 });
 
-// --- 2. the window
-
 const DECIDE = "(args) => args.rows.map((r) => ({ causeKey: `row:${r}`, cause: 'ready-row', session: 's', subject: r, discriminator: 'd', prompt: 'p' }))";
 
 type Rig = { root: string; live: string; copy: string; record: string; candidate: string; tool: string; stopped: string[] };
@@ -170,13 +166,23 @@ function rig(): Rig {
     tool: join(root, "runner"), stopped: [] };
 }
 
+/**
+ * The marker is made by `armWindow` itself, never written by hand, so the writer and the reader cannot drift.
+ * @param fixture the rig whose live directory is armed
+ * @param now the clock the arming reads
+ */
 const arm = (fixture: Rig, now = new Date(T0)) => armWindow({ liveDir: fixture.live, copyDir: fixture.copy, recordPath: fixture.record, candidate: fixture.candidate, toolRoot: fixture.tool, now,
   headOf: (root: string) => (root === fixture.tool ? "tool-sha" : "cand-sha") });
 
 const writeTick = (live: string, tickMs: number) => writeFileSync(join(live, "shadow-reads", `${tickMs}.json`),
   JSON.stringify({ tick: tickMs, args: { rows: ["a"] }, orders: [{ causeKey: "row:a", cause: "ready-row", session: "s", subject: "a", discriminator: "d", prompt: "p" }] }));
 
-/** A record of `count` ticks at the live cadence from T0, in the shape a run writes them. */
+/**
+ * A record of `count` ticks at the live cadence from T0, in the shape a run writes them.
+ * @param record the record file to write
+ * @param count how many ticks to write
+ * @param bootId the boot id every tick carries
+ */
 function writeRecord(record: string, count: number, bootId = "boot-a") {
   mkdirSync(join(record, ".."), { recursive: true });
   const rows = Array.from({ length: count }, (_, i) => ({ tick: T0 + i * TICK, tickMs: T0 + i * TICK, utc: new Date(T0 + i * TICK).toISOString(), differences: [], bootId }));
@@ -326,8 +332,6 @@ test("a stop whose timer could not be disabled is retried, not forgotten: the st
   });
 });
 
-// --- 3. a gap is a row
-
 const lastTwo = (record: string) => readRecordRows(record).slice(-2);
 
 test("POSITIVE CONTROL: one gap records a gap row naming the time and the cause, and every tick is still counted", () => {
@@ -455,9 +459,11 @@ test("an ordinary windowed tick leaves the live directory's bytes alone, apart f
   });
 });
 
-// --- 4. the command line
-
-/** The runner inherits `ATOMAUT_HOST`: blanking it made the child resolve its project by counting directories up from `src`, which standalone is the home directory (#3098). */
+/**
+ * The runner inherits `ATOMAUT_HOST` from this process; without it the child counts directories up from `src` to find the project, which standalone is the home directory.
+ * @param fixture the rig whose directories the runner is given
+ * @param flags the extra command-line flags
+ */
 function cli(fixture: Rig, ...flags: string[]) {
   return spawnSync(process.execPath, [RUNNER, `--live-dir=${fixture.live}`, `--copy-dir=${fixture.copy}`, `--record=${fixture.record}`, `--candidate=${fixture.candidate}`, ...flags],
     { encoding: "utf8" });

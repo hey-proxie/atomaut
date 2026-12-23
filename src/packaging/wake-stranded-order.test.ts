@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- drives the queue's ended-target resolution through injected seams and a PATH stub for `herdr`; the tick's default GitHub reader is never reached (no fixture order names a row), and PATH here holds nothing else
 /**
  * #2459: an authored order queued to a session that has ENDED is resolved, not kept for ever.
@@ -119,7 +120,6 @@ test("a lookup that CANNOT ASK drops nothing: an order is dropped only when GitH
 }));
 
 test("ABSENT IS NOT ENDED: an order to a target that has never existed stays queued -- the twin of the drop", () => scratch((dir) => {
-  // `reviewer-<n>` is started by the gate AFTER an order for it may already be queued.
   const first = order("reviewer-2500", "PR #2500 is ready for your review");
   const path = queueWith(dir, [first]);
   const before = readFileSync(path, "utf8");
@@ -197,19 +197,29 @@ test("namedRefs, authorOf and holderOf read what an order says and what GitHub a
     "a GitHub that would not say is UNKNOWN, never `nobody`");
 });
 
-// --- THE TICK ITSELF, RUN AS A PROCESS, because a seam is what a deleted call goes around ---
-
 const WAKE_ENTRY = fileURLToPath(new URL("../wake.ts", import.meta.url));
 const STUB_MODE = 0o755;
 
-/** `herdr` listing these workspaces, or refusing outright for `null`. */
+/**
+ * `herdr` listing these workspaces, or refusing outright for `null`.
+ * @param present the workspace labels to list, or `null` for a herdr that refuses
+ */
 const herdr = (present: string[] | null) => (present === null
   ? "#!/bin/sh\nexit 1\n"
   : "#!/bin/sh\ncase \"$*\" in\n  *'workspace list') printf '%s' "
     + `'${JSON.stringify({ result: { workspaces: present.map((label) => ({ label, agent_status: "idle" })) } })}'`
     + " ;;\n  *) : ;;\nesac\n");
 
-/** One real tick over `queued`, with `spare-cycles` recording `worker-12`'s teardown beside the ledger. */
+/**
+ * One real tick over `queued`, with `spare-cycles` recording `worker-12`'s teardown beside the ledger.
+ * The tick runs as a process, because an injected seam is what a deleted call goes around.
+ * Its PATH holds only the herdr stub, so no `gh` can be reached.
+ * The host declaration is found through $ATOMAUT_HOST, and HOME is a scratch dir with none beside it.
+ * @param present the workspace labels herdr lists, or `null` for a herdr that refuses
+ * @param queued the queue entries written before the tick runs
+ * @param options the tick's options
+ * @param options.teardown whether `worker-12`'s teardown is recorded
+ */
 function tick(present: string[] | null, queued: object[], { teardown = true } = {}) {
   return scratch((dir) => {
     writeFileSync(join(dir, "herdr"), herdr(present));
@@ -221,17 +231,19 @@ function tick(present: string[] | null, queued: object[], { teardown = true } = 
         `${JSON.stringify({ role: "worker-12", row: 2444, at: AT_TEARDOWN, clean: true, why: "ended" })}\n`);
     }
     const before = readFileSync(queue, "utf8");
-    // PATH is the stub's directory ALONE: no `gh` exists to be reached.
     const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`], {
       input: "", encoding: "utf8",
-      // The host declaration is found through $ATOMAUT_HOST, and HOME is a scratch dir with none beside it.
       env: { HOME: dir, PATH: dir, ATOMAUT_HOST: hostFileWithoutStateDir() } });
     const after = readFileSync(queue, "utf8");
     return { ...ran, before, after, waiting: readHandoffs(handoffQueuePath(ledger)), left: existsSync(queue) };
   });
 }
 
-/** Queue file with these entries, one JSON line each, as `prompt-session` leaves them. */
+/**
+ * Queue file with these entries, one JSON line each, as `prompt-session` leaves them.
+ * @param dir the scratch directory the queue file is written in
+ * @param entries the orders to write, one per line
+ */
 function queueWith(dir: string, entries: object[]) {
   const path = join(dir, "prompt-session-handoffs");
   writeFileSync(path, entries.map((e) => `${JSON.stringify(e)}\n`).join(""));
@@ -247,10 +259,20 @@ function scratch<T>(body: (dir: string) => T): T {
   }
 }
 
-// The real entry's `queuedAt` is wall-clock, so the fixture ages are measured from the real clock here.
+/**
+ * The real entry's `queuedAt` is wall-clock, so the fixture ages are measured from the real clock here.
+ * @param session the session the order is queued to
+ * @param text the order's own text
+ */
 const real = (session: string, text: string) => order(session, text, 7.1, { queuedAt: Date.now() - 7.1 * HOUR });
 
-/** The shape of the real entry: `prompt-session`'s attribution line, then the order. */
+/**
+ * The shape of the real entry: `prompt-session`'s attribution line, then the order.
+ * @param session the session the order is queued to
+ * @param text the order's own text
+ * @param ageHours how many hours before NOW the order was queued
+ * @param extra fields merged over the entry, such as `decision` or `queuedAt`
+ */
 function order(session: string, text: string, ageHours = 7.1, extra: object = {}) {
   const prompt = `Sent to you by \`product-manager\` (reply by messaging that session, or on the row), through \`prompt:session\`:\n\n${text}`;
   return { id: handoffId(session, prompt), session, prompt, queuedAt: NOW - ageHours * HOUR, decision: false, ...extra };
@@ -286,8 +308,6 @@ test("A HERDR THAT DOES NOT ANSWER CLASSIFIES NOTHING: no order is dropped on a 
   assert.equal(ran.waiting.length, 1);
   assert.doesNotMatch(ran.stderr, /DROPPED|RE-ADDRESSED/);
   assert.equal(ran.status, 2);
-  // The same queue and the same teardown record, with herdr answering: it IS dropped. Without this the
-  // assertion above passes against a tick that never drops anything.
   assert.deepEqual(tick(["worker-11"], [dead]).waiting, []);
 });
 

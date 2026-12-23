@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `decide` is pure, and the tracker's history is the fake code host's world (A11-160, step 6) read in place of `gh`
-/**
- * #4800: a CLAIMED chairman row is in the gate's chairman set, so a Ready chairman row over its file is shelved naming it (#4793's claim refuses it anyway).
- * Each "not offered" has a sibling that differs in the one thing that offers it.
- */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { decide } from "./work-gate/tick/tick-decisions-and-flags.ts";
@@ -20,7 +17,10 @@ const row = (number: number, labels: string[]) => ({
 });
 const candidate = row(20, ["ready", LABEL]);
 const holder = (labels: string[] = []) => row(40, ["in-progress", "session:worker-40", ...labels]);
-/** The history: `labeller(n)` is who added the label to row n; the fake code host's world holds it, and no `gh` is run. */
+/**
+ * The fake code host's world holds the label history, and no `gh` is run.
+ * @param labeller the login that added the label to a row, given the row's number
+ */
 const history = (labeller: (n: number) => string) => {
   const host = createFakeCodeHost();
   for (const { number } of [candidate, holder()]) seedLabelHistory(host.rowsWorld, { number, label: LABEL, actors: `${labeller(number)}\n` });

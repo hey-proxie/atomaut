@@ -1,16 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh`, `herdr` and `git` here is a stub on PATH or an injected seam; nothing imported reaches the real one
 /**
- * #3458: A REVIEWER THE TEARDOWN ENDED CAME BACK WHEN HERDR RESTARTED AND RESTORED ITS WORKSPACE, AND NOTHING LOOKED AT IT AGAIN (agent-org #35, #36).
- *
- * Measured 2026-10-02: `endFinishedReviewers` closed `reviewer-agent-org-35` and `-36` at 19:10:39Z, `herdr` panicked at 19:10:42Z, and the workspaces
- * were restored at 19:10:50Z with `codex resume` in `/home/agent`, stopped at Codex's working-directory picker for two days. An ending deletes the
- * registry key and the teardown walked only the keys, so a workspace that came back after one was, to it, a pane nobody started.
- *
- * WHAT IS PINNED, in the row's own words: a workspace on the listing that carries an instance's label and is NOT in the registry is asked of its pull
- * request's OWN repository and ended when that is closed or merged (the positive control, which fails on the code before #3458 because it never reads
- * one); left when open; left when the state cannot be read; and `reviewer-2`, `reviewer-1` and every other name that is not an instance are never
- * touched. The same sweep is reached by the tick's entry (`tearDownReviewers`) with an EMPTY registry, which is exactly the shape of the incident and
- * the line that used to return before looking. Every clock and listing is injected; the process-level one is a stub on PATH.
+ * Pins the teardown of a restored reviewer workspace: one whose label is an instance's and that is not in the registry is ended when its pull request's own repository closes or merges it, and left when open or unreadable.
+ * Every clock and listing is injected; the process-level one is a stub on PATH.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -30,7 +22,13 @@ const RESTORED = "reviewer-agent-org-36";
 
 type Live = Record<string, string>;
 
-/** One teardown pass with the seams recorded: `states` answers each `repo-key/number` it is asked about, and a missing one is "could not read". */
+/**
+ * One teardown pass with the seams recorded: `given.states` answers each `repo-key/number` it is asked about, and a missing one is "could not read".
+ * @param live the live workspaces, each label mapped to its agent status
+ * @param given the options of the pass
+ * @param given.registry the registry the pass starts from
+ * @param given.states the answer for each `repo-key/number` the pass asks about
+ */
 function sweep(live: Live, { registry = {}, states = { "agent-org/36": "closed" } as Record<string, string | null> } = {}) {
   const asked: string[] = [];
   const closed: string[] = [];
@@ -108,7 +106,11 @@ test("#3458 two workspaces under ONE label are BOTH closed, by id (#3482 reverse
   assert.match(warns.join("\n"), /held 2 workspaces \(wA, wB\); 2 closed/);
 });
 
-/** A directory of stubs for `herdr` (a fixed listing, its calls logged), `gh` (every pull request is closed) and `git` (every call logged and succeeding). */
+/**
+ * A directory of stubs for `herdr` (a fixed listing, its calls logged), `gh` (every pull request is closed) and `git` (every call logged and succeeding).
+ * @param dir the directory the stub programs are written into
+ * @param listing the workspaces the stub `herdr` lists, each label mapped to its agent status
+ */
 function stubs(dir: string, listing: Live) {
   const body = JSON.stringify({ result: { workspaces: Object.entries(listing).map(([label, agent_status], i) => ({ label, agent_status, workspace_id: `w${i}` })) } });
   writeFileSync(join(dir, "herdr"), `#!/bin/sh\necho "$*" >> "${join(dir, "herdr-calls")}"\ncase "$*" in\n  *"workspace list") echo '${body}' ;;\n  *) echo '{}' ;;\nesac\n`);
@@ -135,7 +137,6 @@ test("#3458 THE TICK'S ENTRY reaches the sweep with an EMPTY registry -- the inc
     const [line] = readFileSync(paths.endings, "utf8").trim().split("\n").map((text) => JSON.parse(text));
     assert.deepEqual([line.session, line.pr, line.state, line.workspace], ["reviewer-36", 36, "closed", "closed"]);
     assert.ok(existsSync(paths.registry), "the registry is written back (still empty)");
-    // And with nothing to look at -- an empty registry and no instance-shaped label -- the tick still returns before any call, as before.
     rmSync(join(dir, "herdr-calls")); rmSync(join(dir, "gh-calls"));
     tearDownReviewers([{ label: "ceo", status: "working" }, { label: "reviewer-2", status: "idle" }], ledger, (line) => said.push(line));
     assert.equal(existsSync(join(dir, "gh-calls")), false, "no pull request was asked about");
@@ -145,13 +146,11 @@ test("#3458 THE TICK'S ENTRY reaches the sweep with an EMPTY registry -- the inc
   }
 });
 
-// ---- Done-when 3: a pane stopped at an interactive prompt is a stall the gate reports ----
-
 const MINUTE = 60_000;
 /** The wording the row quotes for Codex's picker. NOT a capture (see `PROMPT_SCREENS`): the panes were closed unread. */
 const CODEX_PICKER = "Choose working directory to resume this session\n\n  > 1. Use session directory (/home/agent/reviews/reviewer-agent-org-36)\n    2. Use current directory (/home/agent)\n\n  Press enter to continue";
 const CLAUDE_TRUST = "Do you trust the files in this folder?\n\n  /home/agent/reviews/reviewer-36\n\n  > 1. Yes, proceed\n    2. No, exit";
-/** MEASURED 2026-10-04 off a live idle reviewer: `herdr --session org pane read w16G:p1 --source visible` -- the screen a healthy idle pane shows. */
+/** The screen a healthy idle pane shows, as `herdr --session org pane read w16G:p1 --source visible` returns it. */
 const HEALTHY_IDLE = "› Ask Codex to do anything\n\n  GPT-5.6-Luna medium · ~/reviews/reviewer-agent-org-149 · Review agent-org#149\n  ? for shortcuts      ⚠ 1 warning · f2 to view";
 
 test("#3458 a prompt is named by its heading AND a choice: the two stalls are raised, an idle pane and a `git status` that says `working directory clean` are not", () => {
@@ -174,7 +173,10 @@ test("#3458 the reading: unread is UNKNOWN, a short wait is clear, a wait strict
   assert.equal(tripped.discriminator, `${SIGNALS.PANE_AT_PROMPT}@${RESTORED}:w16N:p1`);
 });
 
-/** herdr's answers for `workspaces` (label by id), each with one pane and a screen. */
+/**
+ * herdr's answers: each workspace has one pane, and a read of that pane returns its screen or throws the error it holds.
+ * @param workspaces the workspaces herdr lists, each with its id, label, agent status and screen
+ */
 function herdr(workspaces: { id: string; label: string; status: string; screen: string | Error }[]) {
   const reads: string[] = [];
   const run = (args: string[]) => {

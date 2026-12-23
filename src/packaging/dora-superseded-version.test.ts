@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `dora.ts` reaches `gh` and the npm registry only through the readers this file injects; nothing imported here reaches the network (#1669)
 /**
  * `src/dora.ts`, a11ign/agent-org#1669: A VERSION `latest` HAS OVERTAKEN IS NOT A WAIT.
@@ -20,17 +21,20 @@ const DAY = 24 * 60 * 60 * 1000;
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const WIDGETS = { repo: "acme/widgets", release: { kind: "npm", package: "widgets" }, releasablePaths: ["src/"] };
 
-/** The line `release.yml`'s `promotion-record` job appends. */
+/**
+ * The line `release.yml`'s `promotion-record` job appends.
+ * @param at the time the version was promoted, as an ISO string
+ */
 const promotedAt = (at: string) => `Promoted to latest: ${at} (qualification read on ${SHA})`;
 const notes = (at?: string) => `## Changes\n\n- something shipped${at === undefined ? "" : `\n\n${promotedAt(at)}\n`}`;
 
 const release = (id: string, publishedAt: string) => ({ id, publishedAt, commit: null, deprecated: false });
 const VERSIONS = [
-  release("1.0.0", "2026-10-01T00:00:00Z"), // never promoted; overtaken by 1.10.0
-  release("1.9.0", "2026-10-02T00:00:00Z"), // never promoted; overtaken. As TEXT "1.9.0" sorts after "1.10.0": the trap a text compare falls into
-  release("1.10.0", "2026-10-03T00:00:00Z"), // `latest`, promoted an hour after it was published
-  release("1.11.0", "2026-10-05T00:00:00Z"), // never promoted and NEWER than `latest`: the one genuinely waiting
-  release("1.2.1", "2026-10-06T00:00:00Z"), // a backport published AFTER `latest`, never promoted: overtaken by VERSION order, not by its time
+  release("1.0.0", "2026-10-01T00:00:00Z"),
+  release("1.9.0", "2026-10-02T00:00:00Z"),
+  release("1.10.0", "2026-10-03T00:00:00Z"),
+  release("1.11.0", "2026-10-05T00:00:00Z"),
+  release("1.2.1", "2026-10-06T00:00:00Z"),
 ];
 const WORLD = {
   latest: "1.10.0",
@@ -49,7 +53,6 @@ test("(1) each version is classed by version order: overtaken ones superseded, t
   const states = Object.fromEntries(VERSIONS.map((v) => [v.id, waitOf({ release: atOf(v), records: WORLD as Any, now: NOW }).state]));
   const overtaken = Object.keys(states).filter((id) => states[id] === "superseded");
   const waiting = Object.keys(states).filter((id) => states[id] === "unpromoted");
-  // Positive control first: a population with no overtaken version, or no waiting one, would prove nothing about the rule.
   assert.ok(overtaken.length > 0, "the fixture must hold an overtaken version");
   assert.ok(waiting.length > 0, "the fixture must hold a genuinely waiting version");
   assert.deepEqual(overtaken.sort(), [...OVERTAKEN].sort(), "1.9.0 is older than 1.10.0 in version order though it reads later as text; 1.2.1 was published after latest yet is older than it");
@@ -70,7 +73,6 @@ test("(2) the median and max of the wait leave the overtaken versions out; the w
 });
 
 test("(3) aging: an overtaken version does not move the median or max as the calendar moves on", () => {
-  // The waiting version is taken out so that the only wait is the promoted one, which does not age.
   const settled = VERSIONS.filter((v) => v.id !== "1.11.0");
   const settledWorld = { latest: "1.10.0", notes: Object.fromEntries(Object.entries(WORLD.notes).filter(([id]) => id !== "1.11.0")) };
   const now = measure(settled, settledWorld, NOW).promotionLeadTime;
@@ -79,14 +81,12 @@ test("(3) aging: an overtaken version does not move the median or max as the cal
   assert.equal(aged.maxMinutes, now.maxMinutes);
   assert.equal(aged.superseded, now.superseded, "the overtaken versions are still overtaken three days on");
 
-  // The control: with the waiting version in, ageing the reading moves ITS wait by exactly those three days, so the figures are not simply frozen.
   const withWaiting = measure(VERSIONS, WORLD, NOW).promotionLeadTime;
   const agedWithWaiting = measure(VERSIONS, WORLD, NOW + 3 * DAY).promotionLeadTime;
   assert.equal(agedWithWaiting.maxMinutes - withWaiting.maxMinutes, 3 * 24 * 60);
 });
 
 test("(4) a window of overtaken versions only: the median is undefined, with the reason, and not a number built from nothing", () => {
-  // `latest` is a version published before the window, so every version in it is older than `latest` and none is promoted or waiting.
   const inWindow = VERSIONS.filter((v) => OVERTAKEN.includes(v.id));
   const reading = measure(inWindow, { latest: "1.10.0", notes: Object.fromEntries(OVERTAKEN.map((id) => [id, notes()])) });
   assert.equal(reading.promotionLeadTime.superseded, 3);

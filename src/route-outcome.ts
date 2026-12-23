@@ -1,20 +1,3 @@
-// #4627 use 4: WHAT CAME OF A ROUTED ROW, WRITTEN WHEN THE ROW CLOSES, so a floor has results to be tuned from. `recordRouteOutcome` (engineer-route.ts) existed for this and had no
-// caller outside its own test: the log held 178 `via jev` route lines and 0 outcome lines of this kind.
-//
-// THE VOCABULARY IS FIXED AND SMALL, and each string is one reading of a closed row:
-//   merged-first-pass    the pull request merged with no `CHANGES_REQUESTED` review on an earlier head
-//   not-first-pass       it merged, after at least one
-//   escalated            the worker the route started was escalated (`engineer-escalation.ts`); it wins over a merge, because the merge was not the route's profile coping
-//   closed-without-merge the row closed and no pull request of it merged (an outcome of its own, not a missing one)
-//
-// FIRST PASS IS NOT DEFINED HERE. `trace/haiku-tier-report.ts` DEFINES it (in `summarise`: merged, and `rejections === 0`), the one definition the stop rule is read against, so this
-// module hands it a one-row summary and reads the answer back. A second copy of the rule would be a second definition the day one of them moved.
-//
-// THE PROVIDER STAYS OPTIONAL (chairman, #4627). A decision with no `model-routing` line in the log gets no outcome line, quietly; so does a host whose use is switched off, and a
-// host with no log at all (the log is not created for an outcome with nothing to attach to).
-//
-// WHERE THIS IS CALLED FROM IS NOT THIS FILE'S DECISION, and is NOT `close-rows-for-merged-pr.ts` today: that script runs on a GitHub-hosted runner that cannot see the host's log
-// (agent-org#687, the row's comment). `recordClosedRow` is written to be called by whatever host-side process sees a row leave the open population.
 import { closeSync, openSync, readFileSync, unlinkSync, writeSync } from "node:fs";
 import type { DecisionDeps } from "./decision-provider.ts";
 import { readSwitches } from "./decision-provider.ts";
@@ -22,6 +5,7 @@ import { recordRouteOutcome, windowReadings } from "./engineer-route.ts";
 import { printDiagnostic, processState } from "./triage-provider.ts";
 import { EFFORT_UNKNOWN, summarise } from "./trace/haiku-tier-report.ts";
 
+/** The vocabulary is fixed and small: only these four strings are written, and a closed row with no merge is `closed-without-merge`, an outcome of its own and not a missing one. */
 export const ROUTE_OUTCOMES = Object.freeze(["merged-first-pass", "not-first-pass", "escalated", "closed-without-merge"] as const);
 export type RouteOutcome = (typeof ROUTE_OUTCOMES)[number];
 
@@ -37,10 +21,18 @@ const isCount = (value: number): boolean => Number.isInteger(value) && value >= 
 
 export type ClosedRowDeps = Pick<DecisionDeps, "logPath" | "now" | "diagnostic" | "read" | "switches" | "switchesPath">;
 
-/** Whether the log routed the row and holds no outcome of the vocabulary for it yet: the whole of "this row is owed a line". */
+/**
+ * Whether the log routed the row and holds no outcome of the vocabulary for it yet: the whole of "this row is owed a line".
+ * @param lines the log's lines as values
+ * @param row the closed row's number
+ */
 const owed = (lines: readonly unknown[], row: number): boolean => windowReadings(lines).some((reading) => reading.row === row) && !hasOutcome(lines, row);
 
-/** Whether the log already holds a vocabulary outcome for the row: what makes a second close-out a no-op. */
+/**
+ * Whether the log already holds a vocabulary outcome for the row: what makes a second close-out a no-op.
+ * @param lines the log's lines as values
+ * @param row the closed row's number
+ */
 function hasOutcome(lines: readonly unknown[], row: number): boolean {
   return lines.some((line) => {
     const entry = line as { use?: unknown; id?: unknown; outcome?: unknown } | null | undefined;
@@ -48,7 +40,11 @@ function hasOutcome(lines: readonly unknown[], row: number): boolean {
   });
 }
 
-/** The row's lock file, beside the log (the directory the log is already in, so no directory is made for it). */
+/**
+ * The row's lock file, beside the log (the directory the log is already in, so no directory is made for it).
+ * @param logPath the decision log's path
+ * @param row the closed row's number
+ */
 export const rowLockPath = (logPath: string, row: number): string => `${logPath}.outcome-${row}.lock`;
 
 /**
@@ -65,12 +61,15 @@ export const rowLockPath = (logPath: string, row: number): string => `${logPath}
  *
  * The read before the lock is only so that a row owed nothing (no log, the use off, no route line, an outcome already there) touches nothing on disk: the log is not created and
  * no lock file is made for it. The read INSIDE the lock is the one the append is decided on.
+ * It is called by a host-side process, not by `close-rows-for-merged-pr.ts`, because that script runs on a GitHub-hosted runner that cannot see the host's log.
+ * @param row the closed row's number
+ * @param facts what is known of the closed row
+ * @param deps where the log is and how it is read, with the switches that decide whether it is written
  */
 export function recordClosedRow(row: number, facts: RouteOutcomeFacts, deps: ClosedRowDeps): RouteOutcome | null {
   const { logPath, diagnostic = printDiagnostic } = deps;
   if (logPath === undefined) return null;
   const read = deps.read ?? readFileSync;
-  // The rule `decide` applies: anything but an explicit `true` is off, a file that could not be used included.
   const switches = deps.switches ?? (deps.switchesPath === undefined ? {} : readSwitches(deps.switchesPath, { diagnostic, state: processState, read }));
   if (switches[USE] !== true) return null;
   const before = readLog(logPath, read, diagnostic);
@@ -128,7 +127,12 @@ function takeLock(lockPath: string, row: number, diagnostic: (line: string) => v
   }
 }
 
-/** The log's lines as values, or `null` when the log could not be read (an absent one is quiet, any other fault goes to the diagnostic). */
+/**
+ * The log's lines as values, or `null` when the log could not be read (an absent one is quiet, any other fault goes to the diagnostic).
+ * @param logPath the decision log's path
+ * @param read the reader of the log's text
+ * @param diagnostic where a fault is said
+ */
 function readLog(logPath: string, read: NonNullable<ClosedRowDeps["read"]>, diagnostic: (line: string) => void): unknown[] | null {
   try {
     return String(read(logPath, "utf8")).split("\n").filter((line) => line !== "").map(parsed);
@@ -138,7 +142,10 @@ function readLog(logPath: string, read: NonNullable<ClosedRowDeps["read"]>, diag
   }
 }
 
-/** A log line as a value, or `undefined` for one that is not JSON (a half-written tail), so one bad line does not stop the read. */
+/**
+ * A log line as a value, or `undefined` for one that is not JSON (a half-written tail), so one bad line does not stop the read.
+ * @param line one line of the log
+ */
 function parsed(line: string): unknown {
   try {
     return JSON.parse(line);
@@ -150,6 +157,13 @@ function parsed(line: string): unknown {
 /**
  * THE OUTCOME OF ONE ROW, from its facts alone. Pure. A count that is not a whole number of reviews is a fact nobody read, and it THROWS rather than be taken for "no rejections" or
  * for "one": absence is not proof, and a wrong outcome line is worse than none because it is tuned from.
+ * First pass is defined once, in `summarise` (trace/haiku-tier-report.ts), so this hands it a one-row summary and reads the answer back: a second copy of the rule would be a second definition the day one of them moved.
+ * An escalation wins over a merge, because the merge was not the route's profile coping.
+ * @param facts what is known of the closed row
+ * @param facts.mergedPr whether a pull request of the row merged
+ * @param facts.rejectedReviews the number of changes-requested reviews on earlier heads
+ * @param facts.escalated whether the worker the route started was escalated
+ * @param facts.compactions the row's compaction count, which no outcome reads
  */
 export function routeOutcomeOf({ mergedPr, rejectedReviews, escalated, compactions }: RouteOutcomeFacts): RouteOutcome {
   if (!isCount(rejectedReviews) || !isCount(compactions)) {

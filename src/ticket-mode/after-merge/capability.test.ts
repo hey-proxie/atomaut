@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure functions over records in memory
-// A11-361: a check this host cannot run is parked, routed to a runner that has what it needs, and its missing capability is filed once
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CheckRecord, ChecksFile } from "./checks.ts";

@@ -1,15 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: pure -- every reading is a function of facts handed in; nothing here calls `gh`, git or the fleet.
-/**
- * `src/org-health.ts`, agent-org#1248 (a11ign#928): AN APPROVED PULL REQUEST HELD AT `REVIEW_REQUIRED` FOR MORE THAN 10 MINUTES IS A NAMED HEALTH FINDING, WITH ITS AGE AND THE APPROVING IDENTITY.
- * It clears when `reviewDecision` leaves `REVIEW_REQUIRED`, when the pull request closes or merges, and when it takes a new head. The reading is behind `health.approvedRequired`, which ships OFF:
- * OFF is no reading at all, and the test pins that.
- *
- * THE FIXTURE is a `now` and PRs whose `heldSince` (when a tick first saw them approved and held) is set in minutes before `now` on the head they carry.
- * POSITIVE CONTROLS: 11 min trips with its age and approver; a PR past the window is named and one inside it is not.
- * NEGATIVE CONTROLS: 9 min and exactly 10 min are not findings; a new head clears it; `reviewDecision` APPROVED does not trip; a closed PR does not trip; OFF gives nothing.
- * MUTATIONS, run by hand: drop the `> window` check (the 9-min test goes red), always trip (every negative goes red), ignore the flag (the OFF test goes red).
- * ON THE OLD CODE the static import of the new exports is a link error, so every test here fails there.
- */
+/** The reading is behind `health.approvedRequired`, which ships OFF. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { APPROVED_REQUIRED_FLAG, APPROVED_REQUIRED_MINUTES, APPROVED_REQUIRED_SIGNAL, approvedRequiredReading, approvedRequiredReadings, type ApprovedRequiredPr } from "./org-health/hold-and-rerun-readings.ts";
@@ -20,6 +11,11 @@ const MINUTE = 60_000;
 const NOW = Date.UTC(2026, 9, 12, 12, 0);
 const ago = (minutes: number) => NOW - minutes * MINUTE;
 
+/**
+ * A pull request approved and held at `REVIEW_REQUIRED` for 11 minutes, on the head it carries. `heldSince` is when a tick first saw the PR approved and held, on the head `heldHead`.
+ *
+ * @param over the fields that differ from that default
+ */
 const pr = (over: Partial<ApprovedRequiredPr> = {}): ApprovedRequiredPr => ({
   number: 1131, open: true, reviewDecision: "REVIEW_REQUIRED", head: "h2", approvers: ["a11ign-reviewer[bot]"], heldHead: "h2", heldSince: ago(11), ...over,
 });

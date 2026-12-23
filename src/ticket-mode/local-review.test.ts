@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- git, the reviewer and the clock are injected fakes, the pool's herdr and code host are the fixture's; nothing is spawned and nothing reaches GitHub
-// A11-440: on a machine with `tickets.localReview: true`, a worker runs the reviewer on its local diff before its pull request opens, `pr:open` refuses a create until a review ran at the
-// worker's current commit, and the board's own review of each new head still runs. Off, the default, changes nothing.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -57,7 +56,11 @@ test("A11-440: a review that was not convinced refuses the create whatever the b
   assert.match(localReviewCheck({ ...facts, record: failed, body: "## Local review\n\nCodex was not on this host.\n" }).note ?? "", /no verdict at c0ffee12 \(the reviewer could not run: codex: not found\); the body's `## Local review` section says so/);
 });
 
-/** `runLocalReview` in a fresh ticket folder, with the reviewer answering `reply` (or throwing it), and what it was asked. */
+/**
+ * `runLocalReview` in a fresh ticket folder, with the reviewer answering `reply` (or throwing it), and what it was asked.
+ * @param reply the reviewer's reply, or the error it throws
+ * @param gitOver the worktree's git answers that differ from the defaults
+ */
 async function reviewWith(reply: string | Error, gitOver: Parameters<typeof fakeGit>[0] = {}) {
   const ticketDir = mkdtempSync(join(tmpdir(), "local-review-"));
   const { git, asked } = fakeGit(gitOver);

@@ -1,18 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the wrapper is RUN against a stub `gh-real` the test writes (`A11Y_GH_REAL`) and the gate's readers are handed a stub `run` and `batch`; no real `gh` starts and nothing reaches the network or any account's config.
 /**
- * a11ign/a11ign#4899: THE GATE ASKS GITHUB FOR NO ROW TWICE, AND A READ GITHUB SAYS IS UNCHANGED COSTS NO POINT.
- *
- * The call ledger of the hour to 2026-10-10 20:40Z held 8,374 calls, 3,204 of them GraphQL, and the gate's tick asks the same open rows three ways: every open row
- * (`readOpenRows`, 500), and beside it the `backlog`, `needs:chairman` (and, for another repository's tracker, `ready`) rows, each a GraphQL read of rows the first
- * already carries. #5050 made those three label reads CONNECTION reads (`repository.issues(labels:)` over `gh api graphql`, no search); the fold is the same and its fakes
- * answer that shape. Two halves, each pinned where it lives:
- *
- *   (1) THE WAVE (`readWithFirstWaveTogether`, `foldIntoOpenRows`): a label's list is made from the open list when the open list is COMPLETE and names every field
- *       the label's read asked for. The control is shown first: the folded readers' answers equal the answers a server-side by-label read gives, row for row,
- *       and the number of calls a wave sends is counted, not remembered. A full open list (it may have been cut) is NOT folded, and a row beyond the cut is still found.
- *   (2) THE WRAPPER (`plugins/github/wrapper/gh`, `etag_eligible`/`etag_settle`): a plain `gh api <path>` GET past its 20 s entry is asked with `If-None-Match`; a 304 is replayed
- *       from the stored body with exit 0, nothing on stderr and a `etag` line in the ledger (which spends no point). A second identical read INSIDE the 20 s is
- *       a `cache` hit and makes no request at all. A call the wrapper cannot strip a header block off byte for byte is left exactly as it was.
+ * The gate asks GitHub for no row twice: a label's list is made from the open list when that list is COMPLETE and names every field the label's read asks for, and a read GitHub says is unchanged costs no point.
+ * A full open list may have been cut, so nothing is made from it. The rehearsal answers `[]`, which is no connection, and a reader turns that into `null` and not into a crash.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -31,8 +21,6 @@ import { BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL } from "./project-vocabulary.ts";
 import { connectionOfSelected, readsRowsByLabel } from "./packaging/rows-by-label-fixtures.ts";
 import { readRowsByLabel } from "./ticket-port/rows-by-label.ts";
 
-// (1) THE WAVE
-
 const row = (number: number, labels: string[]) => ({
   number, title: `row ${number}`, labels: labels.map((name) => ({ name })), body: "## Region\n\n```\nsrc/x.ts\n```\n", blockedBy: [], milestone: null,
   updatedAt: "2026-10-10T12:00:00Z", subIssuesSummary: { total: 0, completed: 0, percentCompleted: 0 },
@@ -45,6 +33,7 @@ const FIXTURE = [row(9, [READY_LABEL]), row(8, [BACKLOG_LABEL]), row(7, [NEEDS_C
 /**
  * The server's two answers: `gh issue list --state open --limit N --json F` (the whole list; the page size and the fields are GitHub's) and, since #5050, the by-label
  * CONNECTION read (`repository.issues(labels:)`, which is no search) cut to the fields it selected. `gh issue list --label` is not answered: the gate no longer sends one.
+ * @param open the open rows, newest first, as `gh issue list` orders them
  */
 function serverSide(open: ReturnType<typeof row>[]) {
   return (args: string[]): string => {
@@ -63,7 +52,10 @@ function serverSide(open: ReturnType<typeof row>[]) {
   };
 }
 
-/** A `batch` that answers as the server does and keeps what it was asked. */
+/**
+ * A `batch` that answers as the server does and keeps what it was asked.
+ * @param server answers one call's arguments with its stdout
+ */
 function countingBatch(server: (args: string[]) => string) {
   const asked: string[][] = [];
   const batch = (calls: { args: string[]; repo: string | undefined }[]) => {
@@ -73,7 +65,10 @@ function countingBatch(server: (args: string[]) => string) {
   return { asked, batch };
 }
 
-/** The reference: each reader asked of the server, one by one, as the gate did before the fold. */
+/**
+ * The reference: each reader asked of the server, one by one, as the gate did before the fold.
+ * @param server answers one call's arguments with its stdout
+ */
 const reference = (server: (args: string[]) => string) => ({
   promotableRows: readPromotableRows(server), chairmanBlocked: readChairmanBlocked(server), openRowsRead: readOpenRows(server),
 });
@@ -101,7 +96,6 @@ test("(1b) a FULL open list may have been cut, so nothing is made from it: the l
   const unfolded = reference(server);
   const direct: string[][] = [];
   const answeringAlone = (args: string[]) => { direct.push(args); return server(args); };
-  // the wave is `readWithFirstWaveTogether`'s own: what the batch did not answer goes to `run`, one call each
   const { asked, batch } = countingBatch(server);
   const folded = readWithFirstWaveTogether((read) => ({ promotableRows: readPromotableRows(read), chairmanBlocked: readChairmanBlocked(read), openRowsRead: readOpenRows(read) }), answeringAlone, batch);
   assert.deepEqual(folded, unfolded);
@@ -114,7 +108,6 @@ test("(1b) a FULL open list may have been cut, so nothing is made from it: the l
 test("(1c) a read that asks for a field the open list does not carry is not folded", () => {
   const server = serverSide(FIXTURE.map((r) => ({ ...r, assignees: [] })) as any);
   const { asked, batch } = countingBatch(server);
-  // as the gate's own readers: the rehearsal answers `[]`, which is no connection, and a reader turns that into `null` and not into a crash
   const byLabel = (select: string, read: (args: string[]) => string) => {
     try { return readRowsByLabel({ label: BACKLOG_LABEL, state: "OPEN", select, run: read }); } catch { return null; }
   };
@@ -152,8 +145,6 @@ test("(1d) each repository's tracker is folded into its OWN open list: two track
   assert.ok(unfolded[1].readyRows!.length === 1 && unfolded[1].promotableRows!.length === 1, "POSITIVE CONTROL: the second repository's lanes are not empty, so a lane made from the FIRST repository's list would differ");
 });
 
-// (2) THE WRAPPER
-
 const WORKERS = "a11ign-ai-workers";
 const NOW = "2026-10-10T20:00:00Z";
 
@@ -167,6 +158,7 @@ const WRAPPER = (() => {
 /**
  * A stub `gh-real` that behaves as `gh api` does with and without `-i`: with it, a header block, a blank line and the body; a request holding the current
  * ETag answers 304 with `gh: HTTP 304` on stderr and exit 1. Without `-i` it prints the body alone. Its version is a file, so a test changes the resource.
+ * Its `age` makes every held entry past its 20 s, so the next read is not a hit and has to ask.
  */
 const host = () => {
   const root = tmpDir("gh-etag-4899-");
@@ -197,7 +189,6 @@ const host = () => {
   };
   const calls = () => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : []);
   const resources = () => (existsSync(ledger) ? readFileSync(ledger, "utf8").split("\n").filter(Boolean).map((line) => line.split("\t")[2]) : []);
-  /** Age every 20 s entry past its time, so the next read is not a hit and has to ask. */
   const age = () => {
     for (const name of existsSync(join(rc, "e")) ? readdirSync(join(rc, "e")) : []) {
       const path = join(rc, "e", name);

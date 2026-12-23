@@ -1,11 +1,5 @@
 // @ts-check
-// module: the health figures a board-reliability ticket may name as its measurement, and the `Figure:` line of its Done-when that names one (A11-366). PURE
-//
-// A RELIABILITY FIX CLOSED ON GREEN TESTS AND NOTHING WATCHED WHETHER THE SYMPTOM WENT AWAY. A11-282 and A11-345 were Done while both symptoms were still there. So a ticket labelled `board-reliability` names, in its
-// `## Done-when`, one figure `GET /api/health` serves and a threshold, and the board watches that figure after the fix is released (`sweep.ts`).
-//
-// THE LINE IS DECLARED, NOT GUESSED, as an After-merge check's `Observe:` is (`after-merge/observe.ts`): `Figure: <figure> under <number>[ <unit>][, for <window>]`, as a bullet or a line of its own, anywhere in the
-// Done-when section. "Under" is strict: a reading equal to the threshold is a breach. The window is `30m`, `6h` or `7d`, and is {@link DEFAULT_WINDOW_MS} when the line names none.
+/** Every function here is pure. */
 import type { HealthFigures } from "../health-figures.ts";
 import { doneWhenOf } from "../done-when.ts";
 import { parseWindow } from "../after-merge/observe.ts";
@@ -51,7 +45,11 @@ export type FigureSpec = Readonly<{ figure: FigureId; threshold: number; windowM
 /** How long a figure is watched when its line names no window: the epic's own, "for 7 days". */
 export const DEFAULT_WINDOW_MS = 7 * 24 * 60 * 60_000;
 
-/** The figure's reading in `figures`, or null when it has none yet. PURE. */
+/**
+ * The figure's reading in `figures`, or null when it has none yet. PURE.
+ * @param figure the figure to read
+ * @param figures the health figures the reading is taken from
+ */
 export const readFigure = (figure: FigureId, figures: HealthFigures): number | null => figureOf(figure).read(figures);
 
 /** The figure `id` names. */
@@ -61,7 +59,12 @@ export function figureOf(id: FigureId): FigureDef {
   return found;
 }
 
-/** Whether a reading has reached the threshold its figure must stay under. PURE. */
+/**
+ * Whether a reading has reached the threshold its figure must stay under. PURE.
+ * @param reading the figure's reading
+ * @param spec the spec the reading is held against
+ * @param spec.threshold the number the reading must stay under
+ */
 export const breaches = (reading: number, { threshold }: Pick<FigureSpec, "threshold">): boolean => reading >= threshold;
 
 const NUMBER_WORDS = /^(.+?)\s+under\s+(\d+(?:\.\d+)?)\s*(%|ms|an?\s+hour|\/\s*h|per\s+hour)?\s*(?:,?\s*for\s+(\S+))?$/i;
@@ -72,14 +75,20 @@ export type Parsed = Readonly<{ kind: "figure"; spec: FigureSpec }> | Readonly<{
 
 const refused = (why: string): Parsed => ({ kind: "refused", why });
 
-/** The measurement a ticket's description names in its `## Done-when`: the first `Figure:` line there, or none. PURE. */
+/**
+ * The measurement a ticket's description names in its `## Done-when`: the first `Figure:` line there, or none. PURE. The measurement is declared by that line, never guessed from the prose.
+ * @param description the ticket's description, or null or undefined when it has none
+ */
 export function figureOfDescription(description: string | null | undefined): Parsed {
   const section = doneWhenOf(description);
   const line = section === null ? null : FIGURE_LINE.exec(section);
   return line === null ? { kind: "none" } : parseFigureText(line[1]);
 }
 
-/** The spec one line's text gives (the words after `Figure:`), or why not. PURE. */
+/**
+ * The spec one line's text gives (the words after `Figure:`), or why not. PURE.
+ * @param text the words after `Figure:` on the line
+ */
 export function parseFigureText(text: string): Parsed {
   const match = NUMBER_WORDS.exec(text.replace(/`/g, "").trim().replace(/\.$/, ""));
   if (match === null) return refused(`"${text}" is not "<figure> under <number>", such as "synchronous holds under 10 an hour"`);
@@ -93,20 +102,38 @@ export function parseFigureText(text: string): Parsed {
   return { kind: "figure", spec: { figure: def.id, threshold: Number(number), windowMs: window } };
 }
 
-/** The unit a line wrote, as the board's {@link Unit}, or null when it wrote none. */
+/**
+ * The unit a line wrote, as the board's {@link Unit}, or null when it wrote none.
+ * @param written the unit the line wrote, in lower case, or undefined when it wrote none
+ */
 function unitOf(written: string | undefined): Unit | null {
   if (written === undefined || written === "") return null;
   if (written === "%" || written === "ms") return written;
   return "an hour";
 }
 
-/** A number with its figure's unit: `10 an hour`, `100 ms`, `1%`. */
+/**
+ * A number with its figure's unit: `10 an hour`, `100 ms`, `1%`.
+ * @param def the figure the number is counted in
+ * @param def.unit the unit the figure is counted in
+ * @param number the number to write
+ */
 const withUnit = ({ unit }: FigureDef, number: number): string => `${number}${unit === "%" ? "%" : ` ${unit}`}`;
 
-/** A reading as the board says it: the figure, its number with its unit. PURE. */
+/**
+ * A reading as the board says it: the figure, its number with its unit. PURE.
+ * @param figure the figure the reading is of
+ * @param reading the figure's reading
+ */
 export const sayReading = (figure: FigureId, reading: number): string => `${figureOf(figure).name} ${withUnit(figureOf(figure), reading)}`;
 
-/** A spec as the board says it: "synchronous holds under 10 an hour for 7d". PURE. */
+/**
+ * A spec as the board says it: "synchronous holds under 10 an hour for 7d". PURE.
+ * @param spec the spec to say
+ * @param spec.figure the figure the spec watches
+ * @param spec.threshold the number the figure must stay under
+ * @param spec.windowMs how long the figure is watched, in milliseconds
+ */
 export function saySpec({ figure, threshold, windowMs }: FigureSpec): string {
   const def = figureOf(figure);
   const days = windowMs % 86_400_000 === 0 ? `${windowMs / 86_400_000}d` : windowMs % 3_600_000 === 0 ? `${windowMs / 3_600_000}h` : `${Math.round(windowMs / 60_000)}m`;

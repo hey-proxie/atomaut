@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure reader
-// A11-272, step 3: the tickets a plan's `## Blocked by` section names.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { plannedBlockers } from "./plan-blockers.ts";

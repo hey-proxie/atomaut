@@ -1,9 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the labels are the fake code host's world; nothing here reaches GitHub
-/**
- * #266 AND A11-160 (step 9): WHO HOLDS A PULL REQUEST IS READ FROM ITS LABELS, AND A READ THAT FAILED IS NEVER "NOBODY HOLDS IT". `prLabels` asks the code host's rows; an empty list reads as unheld, which is the answer that lets
- * a hold be handed out, so every way the read can fail -- a pull request the code host does not have, a refused read, a code host with no rows at all -- is `null`. How the labels are asked (`pr view --json labels`) and
- * what an answer that is not a list of named labels is are the plugin's (`plugins/github/rows/pullwork-rows.test.ts`); the CLI as a process, over a stub `gh`, is `src/packaging/pr-hold.test.ts`.
- */
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { prLabels } from "./pr-hold.ts";

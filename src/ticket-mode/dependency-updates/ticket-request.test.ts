@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the template is pure
-// A11-255: the request a dependency update becomes for the ticket writer
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { WRITER_REQUEST_CHARS } from "../writer-limits.ts";

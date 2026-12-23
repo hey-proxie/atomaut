@@ -1,9 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no `gh`, `herdr` or network is touched; transcripts are fixtures, the live read is pointed at a temporary directory (a11ign/a11ign#4957 sixth class)
-// A removal Claude Code's built-in safety check DENIED is a `safety-check-denied` ledger incident, one per session per UTC day, naming the command shape.
-//
-// WHAT COUNTS IS THE CONTROL THAT MATTERS: a `tool_result` whose content STARTS with the denial sentence. The QUOTE cases carry the same sentence in a place that is not a denial, and
-// each has a twin (`line` below, with one thing changed) that IS one, so a reader that never fires and one that matches the phrase anywhere in the line both turn a test red.
-// The mutations, both directions, are in the pull request.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,7 +16,6 @@ const DENIAL = `${DENIAL_SENTENCE} The check stops removals that can delete far 
 
 const NESTED = `S=/tmp/x/scratch; mkdir -p $S/ao && bash -c 'cd $S/ao && rm -rf ./* && node -e "require(\\"fs\\").rmSync(\\"x\\")"'`;
 
-// The six commands the detector was read from, verbatim (a11y-witness `scripts/fixtures/safety-check-denied-commands.json`, a11ign#5285), with the shape the fixture names for each.
 const FIXTURE_DENIED: { session: string, shape: string, command: string }[] = [
   { session: "wt-4779", shape: "nested-shell-c", command: "F=.acceptance/agent~verify-a11ign-4180-compactions-4779.md && python3 -I - <<'EOF'\np='.acceptance/agent~verify-a11ign-4180-compactions-4779.md'\ns=open(p).read()\nold=[l for l in s.splitlines() if l.startswith('Acceptance:')][0]\nnew=\"\"\"The row's own Acceptance (`grep -n 'MIN_WORKING_ROOM_TOKENS =' ~/repos/agent-org/src/worker-profile.ts`) reads a file on the host, so CI cannot run it; it was run by hand and printed `81:export const MIN_WORKING_ROOM_TOKENS = 100_000;`. CI runs the check below, which pins that this record carries both windows' n and the no-saving statement.\n\nAcceptance: bash -c 'grep -q \"n=323 sessions\" .acceptance/agent~verify-a11ign-4180-compactions-4779.md && grep -q \"(110 rows)\" .acceptance/agent~verify-a11ign-4180-compactions-4779.md && grep -q \"Not claimed:\\\\*\\\\* no saving\" .acceptance/agent~verify-a11ign-4180-compactions-4779.md'\"\"\"\nopen(p,'w').write(s.replace(old,new))\nEOF\nbash -c 'grep -q \"n=323 sessions\" '$F' && grep -q \"(110 rows)\" '$F' && grep -q \"Not claimed:\\*\\* no saving\" '$F'' && echo PASS\ngit commit -qam \"The acceptance check runs where CI can run it; the host-file grep was run by hand (a11ign#4779)\n\nCo-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>\" && git push -q 2>&1 | tail -1; atomaut worker:state waiting-ci 5135 | head -1" },
   { session: "wt-4947", shape: "variable-target", command: "S=/tmp/claude-1000/-home-agent-repos-wt-4947/a43914a6-8e61-4e7d-b762-3c658253863f/scratchpad; F=/home/agent/repos/screenreader-fleet-wt-4947; cmd1=$(sed -n '5p' \"$F/.acceptance/agent~the-fleet-s-bootstrap-4947.md\"); cmd2=$(sed -n '6p' \"$F/.acceptance/agent~the-fleet-s-bootstrap-4947.md\"); run(){ d=$1; (cd \"$d\" && eval \"$cmd1\" && echo \"  cmd1 PASS\" || echo \"  cmd1 FAIL\"; eval \"$cmd2\" && echo \"  cmd2 PASS\" || echo \"  cmd2 FAIL\"); }; echo \"REAL (fixed) tree:\"; run \"$F\"; for m in fixed mut-152-version mut-no-pin; do rm -rf \"$S/$m\"; mkdir -p \"$S/$m/src/provisioning\"; cp \"$F/src/provisioning/bootstrap-windows-worker.ps1\" \"$S/$m/src/provisioning/\"; done; sed -i \"s/^\\$EdgeVersion = if (\\$env:A11Y_EDGE_VERSION) { \\$env:A11Y_EDGE_VERSION } else { '155.0.4283.45' }/\\$EdgeVersion = if (\\$env:A11Y_EDGE_VERSION) { \\$env:A11Y_EDGE_VERSION } else { '152.0.4191.66' }/\" \"$S/mut-152-version/src/provisioning/bootstrap-windows-worker.ps1\"; sed -i '/^\\$EdgeMsiSha/d' \"$S/mut-no-pin/src/provisioning/bootstrap-windows-worker.ps1\"; for m in mut-152-version mut-no-pin; do echo \"$m:\"; run \"$S/$m\"; done; grep -c -F -e 152.0.4191.66 \"$S/mut-152-version/src/provisioning/bootstrap-windows-worker.ps1\"" },
@@ -30,11 +25,22 @@ const FIXTURE_DENIED: { session: string, shape: string, command: string }[] = [
   { session: "wt-agent-org-1146", shape: "nested-shell-c", command: "SP=/tmp/claude-1000/-home-agent-repos-wt-agent-org-1146/084efb03-924f-4a0b-a2c8-c0c67436ba1c/scratchpad && bash -c '! git grep -q \"function runningAsGate\" -- src/work-gate/tick.ts && pnpm run typecheck && ATOMAUT_HOST=/home/agent/repos/a11y-witness/.agent-org/host.json node --import=./src/lib/crash-exit.ts --test src/work-gate-read-memo.test.ts' > \"$SP/acc2.txt\" 2>&1; echo \"acceptance exit=$?\"; grep -E \"^ℹ (pass|fail)\" \"$SP/acc2.txt\"; bash -c 'cd /home/agent/repos/wt-agent-org-1146 && mapfile -t F < <(cat \"$0\" \"$1\"); ATOMAUT_HOST=/home/agent/repos/a11y-witness/.agent-org/host.json timeout 550 pnpm exec rstest run --config scripts/rstest/rstest.config.ts \"${F[@]}\"' \"$SP/tests.txt\" \"$SP/wg.txt\" > \"$SP/rs2.txt\" 2>&1; echo \"rstest exit=$?\"; grep -E \"VERDICT\" \"$SP/rs2.txt\" | tail -n 1" },
 ];
 
-/** One transcript record. `cwd` and `sessionId` are the harness's own fields on every record. */
-const record = (over: Record<string, unknown>, message: unknown) => JSON.stringify({ type: "user", cwd: "/home/agent/repos/wt-3964", sessionId: "230c6775", timestamp: "2026-10-11T07:56:37.876Z", message, ...over });
+/**
+ * One transcript record. `cwd` and `sessionId` are the harness's own fields on every record.
+ * @param over the record's own fields, spread over the defaults
+ * @param message the message the record carries
+ */
+const record =(over: Record<string, unknown>, message: unknown) => JSON.stringify({ type: "user", cwd: "/home/agent/repos/wt-3964", sessionId: "230c6775", timestamp: "2026-10-11T07:56:37.876Z", message, ...over });
 const use = (id: string, command: string, over: Record<string, unknown> = {}) => record({ type: "assistant", ...over }, { role: "assistant", content: [{ type: "tool_use", id, name: "Bash", input: { command } }] });
 const result = (id: string, content: unknown, over: Record<string, unknown> = {}) => record(over, { role: "user", content: [{ type: "tool_result", tool_use_id: id, content, is_error: true }] });
 const transcript = (...lines: string[]) => `${lines.join("\n")}\n`;
+/**
+ * The reader counts a denial only where a tool_result's content starts with the denial sentence, so a quote of it anywhere else is not one.
+ * @param text the transcript's text
+ * @param rest the transcript's file path and the start of the window, if any
+ * @param rest.file the path of the transcript, which keys a record that has no cwd or sessionId
+ * @param rest.since the start of the window, in milliseconds
+ */
 const found = (text: string, rest: { file?: string, since?: number } = {}) => safetyCheckDenials({ text, ...rest });
 
 test("POSITIVE CONTROL: a tool_result opening with the denial sentence, for a `bash -c '...; node -e \"...\"'` holding rm, is one nested-shell-c incident", () => {
@@ -53,7 +59,6 @@ test("QUOTE: the same sentence in an assistant text block, a user message or the
     result("t1", `  ${DENIAL}`),
   ];
   assert.deepEqual(found(transcript(...quoted)), [], "every line quotes the sentence and none is a denial");
-  // THE TWIN: the one line that is a denial, among the same quotes, is the only incident.
   const withReal = found(transcript(...quoted, use("t2", NESTED), result("t2", DENIAL)));
   assert.equal(withReal?.length, 1);
   assert.equal(withReal?.[0].denials, 1);
@@ -164,8 +169,6 @@ test("the summary: denials, session-days, the first three refs and the unreadabl
   assert.equal(safetyCheckDenialSummary(null), null);
   assert.equal(safetyCheckDenialSummary(undefined), null);
 });
-
-// The live read and the daily pass.
 
 test("readSafetyCheckDenials: reads each transcript touched in the window, counts an unparseable one apart, skips a stale one, and is null for a root that cannot be listed", () => {
   const root = mkdtempSync(join(tmpdir(), "safety-denial-root-"));

@@ -1,9 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `org-retro.ts`'s pure readers and the report over fixtures; the log is a temp file, and nothing here reaches `gh` or a tracker
-/**
- * THE CLAUDE PAUSE IS NOT AN ORG FAILURE (the row's five numbers, 2026-10-15): the allowance held Claude work for 23 hours of the day, and the
- * retrospective read the idle minutes and the claimed hours as the org's own. The positive control is a journal in which every tick offers a
- * claimable row, so the only thing that can lower the idle figure is the pause, and the cases below assert exactly what it may lower.
- */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -18,12 +14,16 @@ const MINUTE = 60 * 1000;
 const NOW = Date.parse("2026-10-15T08:10:00Z");
 const SINCE = NOW - WINDOW_MS;
 const TICKS = 20;
-const TICK_GAP = 72 * MINUTE; // 20 ticks across the 24 hours
-/** `journalctl -o short-iso` stamps have no milliseconds, which the journal reader's pattern needs. */
+/** The gap that spreads the ticks across the 24 hours. */
+const TICK_GAP = 72 * MINUTE;
+/**
+ * `journalctl -o short-iso` stamps have no milliseconds, which the journal reader's pattern needs.
+ * @param ms the time in milliseconds to format
+ */
 const stamp = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 const iso = (ms: number) => new Date(ms).toISOString();
 
-// the two lines of the real `account-limit.ndjson` on the org's host, verbatim except for the account
+/** The two lines of the real `account-limit.ndjson` on the org's host, verbatim except for the account. */
 const REAL_LOG = [
   `{"kind":"enter","account":"/home/agent","at":"2026-10-13T20:54:14.786Z","limitedUntil":1792047600000,"seenOn":"ceo","text":"You've hit your weekly limit · resets Oct 15, 8am (Europe/London)","line":"Claude allowance spent on \\"ceo\\" until 2026-10-15T07:00:00.000Z: Claude work is paused account-wide; Codex reviews and merges go on, and Claude work resumes by itself at that reset."}`,
   `{"kind":"leave","account":"/home/agent","at":"2026-10-15T07:01:12.074Z","limitedUntil":1792047600000,"seenOn":"ceo","text":"You've hit your weekly limit · resets Oct 15, 8am (Europe/London)","line":"Claude allowance spent on \\"ceo\\" until 2026-10-15T07:00:00.000Z: Claude work is paused account-wide; Codex reviews and merges go on, and Claude work resumes by itself at that reset."}`,
@@ -40,12 +40,19 @@ function madeDir(): string {
 const enter = (at: number) => JSON.stringify({ kind: "enter", account: "/home/agent", at: iso(at), limitedUntil: at + 1, seenOn: "ceo", text: "limit", line: "entered" });
 const leave = (at: number) => JSON.stringify({ kind: "leave", account: "/home/agent", at: iso(at), limitedUntil: at + 1, seenOn: "ceo", text: "limit", line: "left" });
 
-/** The report's inputs for the journal and a pause log; every other read is nobody's, which the report says `unknown`. */
+/**
+ * The report's inputs for the journal and a pause log; every other read is nobody's, which the report says `unknown`. An enter before the window is shown from the window's start.
+ * @param accountLimitLog the pause log's text, or `null` when it cannot be read
+ * @param text the journal text, by default the 20-tick journal
+ */
 function reportWith(accountLimitLog: string | null | undefined, text: string = journal()) {
   return buildReport({ merged: null, openPrs: null, journal: text, ledger: null, turns: null, handFixes: null, accountLimitLog }, NOW);
 }
 
-/** The 20-tick journal: every tick starts, and offers a Ready row that nobody takes (UNDELIVERED), one minute into the tick. */
+/**
+ * The 20-tick journal: every tick starts, and offers a Ready row that nobody takes (UNDELIVERED), one minute into the tick. Every tick offers a row, so only a pause can lower the idle figure.
+ * @param ticks how many ticks the journal holds
+ */
 function journal(ticks: number = TICKS): string {
   const out: string[] = [];
   for (let tickIndex = 0; tickIndex < ticks; tickIndex += 1) {
@@ -55,8 +62,6 @@ function journal(ticks: number = TICKS): string {
   }
   return out.join("\n") + "\n";
 }
-
-// THE PAUSE LOG'S READER
 
 test("a log with an enter and a leave clips to the window and keeps the leave's end", () => {
   const intervals = pausedIntervals(REAL_LOG, { since: SINCE, until: NOW });
@@ -98,8 +103,6 @@ test("the real log, read from a file, is paused for most of the day that ends at
   assert.ok(pause.current > 0.9, `current share ${pause.current}`);
 });
 
-// POSITIVE CONTROL: the journal, the pause that covers 15 of its 20 ticks, and the verdict it must give
-
 test("positive control: the pause holds 15 of the 20 ticks, so only the 5 outside it are idle, and the 15 are excluded", () => {
   const pauseText = `${enter(SINCE - 60 * MINUTE)}\n${leave(SINCE + 17 * 60 * MINUTE)}\n`;
   const report = reportWith(pauseText);
@@ -116,12 +119,9 @@ test("positive control: the verdict for idle minutes reads paused, not worse, an
   const idle = compareReadings({ idleMinutes: report.idle?.idleMinutes ?? null }, previous, [], report.pause).find((r) => r.id === "idleMinutes");
   assert.equal(idle?.verdict, "paused");
   const text = renderReport(report);
-  // the enter is an hour before the window, so the pause is shown from the window's start
   assert.match(text, /^ORG RETROSPECTIVE .*\n\nClaude work paused 17h00m of 24h \(2026-10-14T08:10Z to 2026-10-15T01:10Z\)/);
   assert.match(text, /Idle minutes while a claimable row existed: 10 .*30 min in the pause, excluded/);
 });
-
-// CASE 2: the same journal and no pause: every tick is the org's own
 
 test("case 2: no pause file, the same journal: all 20 ticks are idle", () => {
   const report = reportWith("");
@@ -132,8 +132,6 @@ test("case 3: an unreadable pause log has no pause to report", () => {
   const report = reportWith(null);
   assert.equal(report.pause, null);
 });
-
-// CASES 2 AND 3: with no readable pause the figures are the org's own, whole, and the verdict is worse
 
 testEach("cases 2 and 3: the idle minutes are whole and the verdict is worse", [
   { name: "no pause file: the verdict is worse, and the report says not paused", log: "", rendered: /Claude work pause: not paused/ },
@@ -147,8 +145,6 @@ testEach("cases 2 and 3: the idle minutes are whole and the verdict is worse", [
   assert.equal(idle?.verdict, "worse");
   assert.match(renderReport(report), scenario.rendered);
 });
-
-// the reader on its own: a pause outside the window does not move the idle count
 
 test("idleStats with no pause intervals is the count it was before the pause existed", () => {
   const lines = [0, 1, 2].flatMap((tickIndex) => [

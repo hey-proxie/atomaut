@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh`, `git` and `herdr` here is a stub on PATH or an injected seam; nothing imported reaches the real one
 /**
  * #4888: `ci-failure-class` (#4632) and `review-depth` (#4635) were built, tested and switched on, and NOTHING CALLED THEM. This file reaches each from its REAL caller: the wake
@@ -20,14 +21,17 @@ import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 
-// A RECORDED PROJECT AND A HOST THAT DECLARES NO PROVIDER, set BEFORE the tool is imported (`claimed-region-overlap.test.ts`'s shape): `wake.ts` resolves the project's declaration at
-// import, and the process tests below inherit this environment, so a host with a real `triage` block would have these ticks ask the REAL provider with the real key.
 const SCRATCH = mkdtempSync(join(tmpdir(), "wake-ci-class-depth-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
+/**
+ * A reviewer's tree links the tick checkout's dependencies in before its pane opens, so the recorded project has some to link.
+ */
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./packaging/fixtures/row-claim-file-overlap-rule/project", import.meta.url)), PROJECT, { recursive: true });
-// A reviewer's tree links the tick checkout's dependencies in before its pane opens, so the recorded project has some to link.
 mkdirSync(join(PROJECT, "node_modules", "left-pad"), { recursive: true });
+/**
+ * A recorded project and a host that declares no provider, set before the tool is imported: `wake.ts` resolves the project's declaration at import, and the process tests inherit this environment, so a host with a real `triage` block would make these ticks ask the real provider with the real key.
+ */
 const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
@@ -46,7 +50,11 @@ const SHA = "abcdef12".padEnd(40, "0");
 const NOW = Date.parse("2026-10-10T12:00:00Z");
 const HOUR_AGO = "2026-10-10T11:00:00Z";
 
-/** A `gh` whose answer is the first entry whose key the arguments contain: the shape of every read these two modules make. */
+/**
+ * A `gh` whose answer is the first entry whose key the arguments contain: the shape of every read these two modules make.
+ * @param answers the answer to each read, keyed by a part of the command line that identifies it
+ * @param asked the list each command line is pushed onto as it is run
+ */
 const fakeGh = (answers: Record<string, unknown>, asked: string[] = []) => (args: string[]) => {
   const line = args.join(" ");
   asked.push(line);
@@ -65,8 +73,6 @@ const redWorld = (over: { main?: unknown[]; others?: unknown[]; log?: string; at
   [`actions/runs?status=failure`]: { workflow_runs: over.others ?? [] },
 });
 const run = (over: Record<string, unknown>) => ({ name: "CI", conclusion: "failure", head_branch: "main", updated_at: HOUR_AGO, ...over });
-
-// ---- the facts
 
 test("readCiFailure: the facts are CODE's reading of GitHub, each with its own control", () => {
   const pr = { repo: REPO, number: 77, head8: "abcdef12" };
@@ -103,7 +109,6 @@ function depthWorld() {
   return { world: host.rowsWorld, gh };
 }
 
-// WHAT IS ASKED of GitHub (the three REST paths, the page size) and how the pull request's counts are read are the plugin's (`plugins/github/rows/readouts-rows.test.ts`).
 test("readDepthState: the paths, the lines and the Region of every row the pull request closes", () => {
   const { world, gh } = depthWorld();
   world.foreignRows.set(`${REPO}#42`, fakeRow(world, 42, { body: "## Region\n\n```\natomaut:.github/workflows/ci.yml\nsrc/x.ts\n```\n\n## Acceptance\n" }));
@@ -141,8 +146,6 @@ test("readDepthState: a read the code host refuses throws, for the caller to rea
 test("depthEffort: light is low, full is high, normal is the profile's own", () => {
   assert.deepEqual(["light", "normal", "full", undefined].map((d) => depthEffort(d as never)), ["low", undefined, "high", undefined]);
 });
-
-// ---- the seams, with a fake provider
 
 const HOST = parseHostConfig(JSON.stringify({
   schema: 1, home: "/h", binDir: "/h/bin", primary: "a", projects: [{ id: "a", checkout: "/h/a" }],
@@ -224,9 +227,11 @@ test("withReviewDepth: an engineer's order is never read, and an unreadable diff
   assert.equal(thrown[0].prompt, REVIEW_ORDER.prompt);
 });
 
-// ---- the wake ENTRY, as a process
-
-/** A herdr that has no workspaces and opens one, as `wake-reviewer-instance.test.ts`'s entry test does. */
+/**
+ * A herdr that has no workspaces and opens one, as `wake-reviewer-instance.test.ts`'s entry test does.
+ * @param dir the directory the stub commands are written into
+ * @param ghCases the `gh` answers, one `case` line each, written into the stub's shell script
+ */
 function stubs(dir: string, ghCases: string) {
   writeFileSync(join(dir, "herdr"), "#!/bin/sh\necho \"$*\" >> " + join(dir, "herdr-calls")
     + "\ncase \"$*\" in\n  *'workspace list') printf '%s' '{\"result\":{\"workspaces\":[]}}' ;;\n"

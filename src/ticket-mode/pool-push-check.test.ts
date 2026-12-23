@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, git and the clock are all injected fakes; nothing is spawned and no push leaves the machine
-// A11-346: a worker's hand-back on lost push access is checked by the board with a push before it reaches a person; on 2026-10-27 A11-229's worker claimed it from a 403 and `permissions.push=false`, and a push from its checkout worked 35 minutes later.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
@@ -24,11 +24,21 @@ const CLAIM = { kind: "needs-human", escalation: "access", reason: "The workers 
 const REMOTE = "remote: Permission to a11ign/announcement-emulator.git denied to the-workers[bot].\nfatal: unable to access 'https://github.com/a11ign/announcement-emulator.git/': The requested URL returned error: 403";
 const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
 
-/** NBF-1's run with a checkout of `REPO`, whose worker ends `needs-human` on `outcome`, over a git that pushes as `push` says. */
+/**
+ * NBF-1's run with a checkout of `REPO`, whose worker ends `needs-human` on `outcome`, over a git that pushes as `push` says.
+ * With `promptAsync`, a prompt goes to it through the async seam; everything else herdr is asked is the fixture's.
+ * The fixture's clock is a stand-in older than the outcome file, so a second pass reads the file as the worker's newer outcome and checks again.
+ * @param push answers the nth push, from 1: undefined takes it, a string refuses it with those words
+ * @param outcome the outcome file the worker writes
+ * @param options how the run's checkout, branch and git are set up
+ * @param options.checkout whether the worker has a checkout of the repository
+ * @param options.branch the branch the checkout is on, by default the ticket's own
+ * @param options.broken the error git gives when the checkout's branch cannot be read
+ * @param options.promptAsync answers a prompt through the async seam
+ */
 async function handedBack(push?: (n: number) => string | undefined, outcome: Record<string, unknown> = CLAIM, { checkout = true, branch, broken, promptAsync }: { checkout?: boolean; branch?: string; broken?: string; promptAsync?: (args: string[]) => Promise<string> } = {}) {
   const made = poolFixture({ keys: [KEY], max: 1 });
   const fake = pushingGit(push);
-  /** With `promptAsync`, a prompt goes to it through the async seam; everything else herdr is asked is the fixture's. */
   const herdrAsync: PoolDeps["herdrAsync"] = async (args) => (promptAsync !== undefined && args.includes("prompt") ? promptAsync(args) : made.herdr.run(args));
   const pool = made.restart({ git: fake.git, ...(promptAsync === undefined ? {} : { herdrAsync }) });
   fake.head.branch = branch ?? made.entry(KEY).ticket.branch;
@@ -50,11 +60,13 @@ async function handedBack(push?: (n: number) => string | undefined, outcome: Rec
   return { ...made, pool, fake, log, prompts };
 }
 
-/** A git whose pushes are answered by `push` (the nth push, from 1: undefined takes it, a string refuses it with those words), recording every call. */
+/**
+ * A git whose pushes are answered by `push` (the nth push, from 1: undefined takes it, a string refuses it with those words), recording every call.
+ * @param push answers the nth push, from 1
+ */
 function pushingGit(push: (n: number) => string | undefined = () => undefined) {
   const calls: { cwd: string; args: string[] }[] = [];
   let pushes = 0;
-  /** The branch every checkout is on, as `git rev-parse --abbrev-ref HEAD` says; set to the ticket's once the run exists. */
   const head: { branch: string; broken?: string } = { branch: "" };
   const git: Git = async (cwd, args) => {
     calls.push({ cwd, args });
@@ -148,7 +160,6 @@ test("a checkout whose branch cannot be read is not skipped: the check fails wit
   assert.deepEqual([run.entry(KEY).phase, outcome.kind, outcome.escalation], ["finished", "needs-human", "access"]);
   assert.ok(outcome.reason.includes(`${REPO}: could not read its branch: ${BROKEN}`));
   const checks = run.log().flatMap((event) => (event.kind === "push-check" ? [event] : []));
-  // The fixture's clock is a stand-in older than the outcome file, so a second pass reads the file as the worker's newer outcome and checks again: what is held is that every check failed, with git's words.
   assert.ok(checks.length >= 1 && checks.every(({ step }) => step === "failed"), JSON.stringify(checks));
   assert.ok(checks[0].detail.includes(BROKEN));
   assert.equal(run.fake.pushes().length, 0, "nothing was pushed");

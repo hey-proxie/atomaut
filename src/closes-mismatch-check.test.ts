@@ -1,9 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: lookupClosingIssues
-// #4770. THE THIRD DIRECTION OF `closes-mismatch-check.ts`: a PR whose head ref IS an open claimed row's `Claimed-branch:` cannot declare
-// `Closes: none` to keep the row open (chairman, 2026-10-10: one deliverable per row). Every fact is INJECTED to the pure functions, and the CLI
-// cases run the script against a fake `gh` first on PATH that answers from files (a child process cannot be handed the in-memory fake code host), and the default reads of the step run in this process on
-// the FAKE code host's rows, so nothing here reaches GitHub. The claim records are written by
-// the REAL writer (`claimRecordComment`), so a change to the record's format reaches this test rather than a hand-copied string. Three THIN CLI cases remain over a `gh` on PATH; the rest of the CLI's decisions are asserted on the fake code host.
+/**
+ * Nothing here reaches GitHub: the CLI cases run the script against a fake `gh` that answers from files. A claimed row's own pull request cannot declare `Closes: none` to keep the row open, since one row is one deliverable.
+ */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -32,18 +31,20 @@ const BRANCH = "agent/a-pull-request-that-4770";
 const AT = "2026-10-10T09:00:00Z";
 
 const comment = (body: string, createdAt = AT) => ({ body, createdAt, author: { login: "a11ign-ai-workers" } });
+/**
+ * A claim record written by the real writer `claimRecordComment`, so a change to the record's format reaches this test rather than a hand-copied string.
+ * @param branch the branch the claim names
+ * @param session the worker's session the claim names
+ */
 const claim = (branch: string, session = "worker-4770") => comment(claimRecordComment({ session, branch, worktree: "../wt" }));
 const release = () => comment(claimRecordComment({ session: "worker-4770", released: true }), "2026-10-10T10:00:00Z");
 const row = (number: number, comments: ReturnType<typeof comment>[], { unreadable = false, repo }: { unreadable?: boolean; repo?: string } = {}): ClaimedRow => ({ number, repo, comments, unreadable });
-// agent-org#744: a declared tracker other than the default one (the machinery rows of `a11ign/agent-org`, in a11ign's own declaration).
 const OTHER = homeProjectDeclaration().tracker.map((tracker) => tracker.repo).find((repo) => repo !== REPO) ?? "a11ign/agent-org";
 const OTHER_BRANCH = "agent/a-pull-request-that-agent-org-744";
 const OTHER_ROWS = [row(744, [claim(OTHER_BRANCH, "worker-agent-org-744")], { repo: OTHER })];
 const head = (branch: string, { fork = false }: { fork?: boolean } = {}): PrHead => ({ branch, fork });
 
 const ROWS = [row(4770, [comment("an ordinary comment"), claim(BRANCH)]), row(4800, [claim("agent/something-else-4800", "worker-4800")])];
-
-// --- claimedBranchReport ---
 
 test("#4770: `Closes: none` on a claimed row's own branch is REFUSED, naming the row and the split instruction", () => {
   const report = claimedBranchReport(NONE, head(BRANCH), ROWS);
@@ -69,7 +70,6 @@ test("#4770: a PR on a branch no row claimed passes with `Closes: none`, and say
 });
 
 test("#4770: the comparison is by REF -- a PR number equal to a row's number is not a match", () => {
-  // Row 4770 is claimed on BRANCH; a PR on a branch that merely ends in the same number holds nothing.
   const report = claimedBranchReport(NONE, head("agent/an-unrelated-change-4770"), ROWS);
   assert.equal(report.ok, true);
 });
@@ -111,8 +111,6 @@ test("#4770: a row that does name the branch is refused even when ANOTHER row's 
   const report = claimedBranchReport(NONE, head(BRANCH), [row(4001, [], { unreadable: true }), ...ROWS]);
   assert.equal(report.ok, false, "a positive match decides; only the absence of one is unprovable");
 });
-
-// --- agent-org#744: the same refusal, whichever declared tracker holds the row ---
 
 test("#744: `Closes: none` on a branch a claim record of the OTHER tracker names is REFUSED, the row named in full and the split instruction given", () => {
   const report = claimedBranchReport(NONE, head(OTHER_BRANCH), { rows: [...ROWS, ...OTHER_ROWS], unreadTrackers: [] });
@@ -165,8 +163,6 @@ test("#744: `lookupClaimedRowsOfTrackers` keeps one tracker's rows when another'
   assert.deepEqual(lookupClaimedRowsOfTrackers([], read), { rows: [], unreadTrackers: [] });
 });
 
-// --- claimedBranchStep: the wiring, with the two reads injected ---
-
 test("#4770 step: asks GitHub only for a `none` declaration", () => {
   let asked = 0;
   const reads = { head: () => { asked++; return head(BRANCH); }, rows: () => { asked++; return ROWS; } };
@@ -178,11 +174,12 @@ test("#4770 step: asks GitHub only for a `none` declaration", () => {
   assert.match(verdict?.lines[0] ?? "", /REFUSED/);
 });
 
-// --- the step's own reads (A11-160, step 9: the code host's rows), on the fake code host ---
-
 afterEach(() => forgetActivation());
 
-/** The comments of a claimed row as the world keeps them, in order. */
+/**
+ * The comments of a claimed row as the world keeps them, in order.
+ * @param comments the comments of the claimed row, as the claim reads them
+ */
 const commentsOf = (comments: ClaimedRow["comments"]) => comments.map((c, i) => ({ id: i + 1, body: String(c.body), createdAt: String(c.createdAt), author: c.author?.login }));
 
 test("#4770 step on the code host: `Closes: none` on a claimed row's own branch is refused, with the default reads of the step and no reader injected", () => {
@@ -205,7 +202,6 @@ test("#4770 step on the code host: a branch no claimed row names passes, and a r
 test("#4770 step on the code host: a claim record beyond the comments read is `could not tell`, named, and never `no claim`", () => {
   const { pull, world } = claimedWorld();
   pull(4801, "agent/an-unrelated-change-9");
-  // the claim record is the OLDEST of 151 comments: the newest 100 the read takes do not hold it
   world.rows.get(4770)!.comments = [{ id: 1, body: claim(BRANCH).body, createdAt: AT, author: "a11ign-ai-workers" },
     ...Array.from({ length: 150 }, (_, i) => ({ id: 1000 + i, body: `noise ${i}`, createdAt: AT, author: "someone" }))];
   const verdict = claimedBranchStep(NONE, { prNumber: 4801, prRepo: REPO });
@@ -254,9 +250,10 @@ test("agent-org#873/#839: `lookupConsumerFile` reads one file of the consumer's 
   assert.equal(lookupConsumerFile("o/consumer", "absent.json"), null, "could not read is null, never an empty file");
 });
 
-// agent-org#744: the CLI's tracker list is the HOME project's declaration, read once at import, and CI's pinned project may declare one tracker
-// only. So a case that needs a second tracker runs under a host of its own: a project of nobody's, with a default tracker and a second one.
 const FIXTURE = { repo: "acme/widgets", other: "acme/machinery" };
+/**
+ * The CLI's tracker list is the home project's, read once at import, and CI's pinned project may declare one tracker only, so a case that needs a second tracker runs under this fixture declaration.
+ */
 const FIXTURE_DECLARATION = {
   schema: 1,
   roles: { dir: "roles" },
@@ -273,8 +270,6 @@ const FIXTURE_DECLARATION = {
     resources: [],
   },
 };
-
-// --- the whole comparison as `main` asks it, in this process, on the fake code host (A11-160, step 9: what the CLI's cases below fed it as GitHub's JSON is the world's) ---
 
 const linesOf = (verdict: { lines: string[] }) => verdict.lines.join("\n");
 
@@ -309,7 +304,13 @@ test("#4770 comparison on the code host: an unreadable claim record is skipped w
 });
 
 const twoTrackerVerdict = (body: string) => cliVerdict(body, { prRepo: FIXTURE.repo, declaration: { tracker: FIXTURE_DECLARATION.tracker, code: FIXTURE_DECLARATION.code } });
-/** The reads of the CLI (`cliFacts`), composed from the module's own default lookups: the pull request is #4800 of `prRepo`, the comparison is `closesVerdictOf`, and `declaration` names the trackers read. */
+/**
+ * The reads of the CLI (`cliFacts`), composed from the module's own default lookups: the pull request is #4800 of `prRepo`, the comparison is `closesVerdictOf`, and `declaration` names the trackers read.
+ * @param body the pull request's body
+ * @param options the repository of the pull request and the project whose trackers are read
+ * @param options.prRepo the repository the pull request is in
+ * @param options.declaration the project declaration whose trackers are read
+ */
 function cliVerdict(body: string, { prRepo = REPO, declaration = homeProjectDeclaration() }: { prRepo?: string; declaration?: Parameters<typeof trackerReposFor>[1] } = {}) {
   const facts: ClosesFacts = {
     resolved: () => lookupClosingIssues(4800, prRepo),
@@ -321,7 +322,9 @@ function cliVerdict(body: string, { prRepo = REPO, declaration = homeProjectDecl
   return closesVerdictOf(body, 4800, prRepo, facts);
 }
 const onTwoTrackers = (setup: ReturnType<typeof twoTrackerWorld>, branch: string, body: string) => comparedOn(setup, branch, body, { ask: twoTrackerVerdict });
-// agent-org#744: a project of nobody's, with a default tracker and a second one. The rows of the second tracker are the world's foreign rows.
+/**
+ * A project of nobody's, with a default tracker and a second one; the second tracker's rows are the world's foreign rows.
+ */
 function twoTrackerWorld() {
   const setup = claimedWorld();
   setup.world.repo = FIXTURE.repo;
@@ -329,7 +332,10 @@ function twoTrackerWorld() {
   return setup;
 }
 
-/** The fake code host the default reads ask: the tracker's repository is `REPO`, and each seeded claimed row carries the claim label and its comments in order. */
+/**
+ * The fake code host the default reads ask: the tracker's repository is `REPO`, and each seeded claimed row carries the claim label and its comments in order.
+ * @param rows the claimed rows the host holds
+ */
 function claimedWorld(rows: ClaimedRow[] = ROWS) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
@@ -340,7 +346,15 @@ function claimedWorld(rows: ClaimedRow[] = ROWS) {
   return { host, world, pull };
 }
 
-/** Pull request #4800 on `branch` (with the rows GitHub resolves it as closing, `closes`) in the world of `setup`, compared as `main` does for `body`. */
+/**
+ * Pull request #4800 on `branch` (with the rows GitHub resolves it as closing, `closes`) in the world of `setup`, compared as `main` does for `body`.
+ * @param setup the fake world the pull request is set in
+ * @param branch the pull request's head branch
+ * @param body the pull request's body
+ * @param options the rows GitHub resolves the pull request as closing, and the comparison to ask
+ * @param options.closes the rows GitHub resolves the pull request as closing
+ * @param options.ask the comparison to ask, `cliVerdict` by default
+ */
 function comparedOn(setup: Pick<ReturnType<typeof claimedWorld>, "pull">, branch: string, body: string, { closes = [], ask = cliVerdict }: { closes?: { number: number; labels: string[] }[]; ask?: typeof cliVerdict } = {}) {
   setup.pull(4800, branch, { closes });
   return ask(body);
@@ -371,12 +385,16 @@ test("#744 comparison on the code host: an unreadable other tracker is skipped w
   assert.ok(linesOf(verdict).includes(`skipped the claimed-branch comparison -- could not read the open claimed rows of ${FIXTURE.other}`), linesOf(verdict));
 });
 
-// --- the whole CLI against a fake `gh`: the step's output on a fixture, from a real process ---
-// A child process cannot be handed the in-memory fake code host, so these THIN cases keep a `gh` on PATH that answers only what the CLI must read: they prove `main` wires the reads (the tracker list of its project, an unreadable
-// read, the exit code and the printed lines). What the comparison DECIDES on each fact is asserted above, in this process, on the fake code host's rows.
-
 const CHECK_CLI = fileURLToPath(new URL("./closes-mismatch-check.ts", import.meta.url));
 
+/**
+ * A child process cannot be handed the in-memory fake code host, so this writes a `gh` on PATH that answers only what the CLI must read.
+ * @param world the pull request's head branch, and the claimed rows of each tracker
+ * @param world.headRef the pull request's head branch
+ * @param world.rows the claimed rows of the pull request's own tracker, or "fail" when the read fails
+ * @param world.other the claimed rows of the second tracker, or "fail" when its read fails
+ * @param body the pull request's body
+ */
 function runCheck(world: { headRef: string; rows: ClaimedRow[] | "fail"; other?: ClaimedRow[] | "fail" }, body: string) {
   const dir = tmpDir("closes-claimed-branch-");
   const fake = join(dir, "gh");
@@ -406,7 +424,11 @@ esac
   return { status: result.status, out: result.stdout };
 }
 
-/** A host file whose primary project declares two trackers, in a fresh directory. @param {string} dir @returns {string} */
+/**
+ * A host file whose primary project declares two trackers, in a fresh directory.
+ * @param dir the fresh directory the host file is written into
+ * @returns the path of the host file
+ */
 function twoTrackerHost(dir: string): string {
   const checkout = join(dir, "checkout");
   mkdirSync(join(checkout, ".agent-org"), { recursive: true });
@@ -441,10 +463,6 @@ test("#744 CLI: `Closes: none` on a branch the OTHER tracker's claim record name
   assert.match(out, /^CLOSES MISMATCH: REFUSED -- a claimed row's own pull request cannot keep the row open:/);
   assert.ok(out.includes(`claimed branch of open row ${FIXTURE.other}#744`), out);
 });
-
-// --- agent-org#1501: THE HOST GATE'S RECEIVING SIDE. What a11ign's `deliberateRefusals` job refused, asked of one pull request through the caller's `gh`.
-// The fake `gh` answers as GitHub's REST and GraphQL would for ONE pull request; each case changes ONE fact and asserts the verdict, so a case that
-// passed because the fake answered nothing would be a `cannot-ask`, which is asserted as its own kind.
 
 const HEAD = "a".repeat(40);
 const OTHER_TIP = "b".repeat(40);
@@ -521,7 +539,6 @@ test("#1501: a fork's head, and a pull request by no org identity, are met by NE
   const broken = { tip: OTHER_TIP, labels: ["hold:ceo"], resolved: [] as number[] };
   assert.deepEqual(host({ ...broken, headRepo: "someone/a-fork" }).verdict(), { kind: "clear" });
   assert.deepEqual(host({ ...broken, author: "an-outside-contributor" }).verdict(), { kind: "clear" });
-  // The branch NAME is the author's to choose and decides nothing: an agent-looking branch by an outsider is still an outsider's.
   assert.deepEqual(host({ ...broken, author: "an-outside-contributor", headRef: "agent/looks-like-ours-1" }).verdict(), { kind: "clear" });
 });
 

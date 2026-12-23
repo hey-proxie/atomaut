@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the clock and the stack are injected; the one process started is this Node, running `sleep` under the installed ledger
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -16,7 +17,10 @@ const LEDGER = join(CHECKOUT, "src", "ticket-mode", "blocking-ledger.ts");
 const stackOf = (...frames: string[]): string => ["Error: call site", `    at timed (file://${LEDGER}:90:7)`, ...frames.map((frame) => `    at ${frame}`)].join("\n");
 const SWEEP = `sweep (${CHECKOUT}/plugins/github/pull-feedback.ts:74:12)`;
 
-/** A ledger whose clock moves `ms` across each call, saying what it logs. */
+/** A ledger whose clock moves `ms` across each call, saying what it logs.
+ * @param ms the time the clock moves across each call, in milliseconds
+ * @param stack the stack the call site is read from, as V8 writes it
+ */
 function ledgerTiming(ms: number, stack = () => stackOf(SWEEP)) {
   const said: string[] = [];
   let clock = 0;

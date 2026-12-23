@@ -1,14 +1,5 @@
-// no-token: gh -- boardTruthNow reaches `gh` only through the fake code host's rows (the day's comments, the table, the label events, the row's state and newest comment, the label); every read in this file is a fixture
-// a11ign/a11ign#4250 (follow-up of #4232): THE FLAG IN THE DAY'S TABLE MOVES THE AUTHOR NO BETTER THAN THE SENTENCE DID. The chairman's rule was that a handoff written as prose is flagged "to the
-// author's own session as an `answer:` order and in the audit's daily list"; #4232 delivered the list. The tick now also puts `answer:<route>` on the row each `handoff-in-prose` and
-// `reading-without-defect-row` finding names.
-//
-// POSITIVE AND NEGATIVE CONTROL: #4090's real comment is the flagged case (the label is added, once); its twins differ by ONE fact each (the day's table already posted, the author's own label
-// already there, a row that no finding names). The flagged case is the control for every "nothing" below: the same tick, the same comment, a label when the fact is absent.
-// a11ign/a11ign#4679: EVERY LABEL ASKS `answerLabelRefusal` FIRST, so each flagged comment below ENDS IN A QUESTION naming its route and the fake code host's rows (A11-160, step 6) answer the row's state and newest comment and take the label.
-// The 2026-10-09T23:00Z replay labelled closed rows and rows nobody had asked anything: `closed` and `report` below are those two, and `org-health.test.ts` pins the rest.
-// A11-160, STEP 8: THE DAY'S READS AND THE TABLE'S POST ARE THE FAKE'S ROWS TOO (they were a `run` answering `gh` argument lists): the org's comments are the comments of the rows the world holds, the day's table is a
-// comment on #928, and the labels the author already added are the world's label history.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- boardTruthNow reaches `gh` only through the fake code host's rows (the day's comments, the table, the label events, the row's state and newest comment, the label); every read in this file is a fixture a11ign/a11ign#4250 (follow-up of #4232): THE FLAG IN THE DAY'S TABLE MOVES THE AUTHOR NO BETTER THAN THE SENTENCE DID. The chairman's rule was that a handoff written as prose is flagged "to the author's own session as an `answer:` order and in the audit's daily list"; #4232 delivered the list. The tick now also puts `answer:<route>` on the row each `handoff-in-prose` and `reading-without-defect-row` finding names.
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { boardTruthNow } from "../work-gate/org-health.ts";
@@ -34,7 +25,14 @@ const READING_4100 = "**ceo, reading 1 of 3 on #4100.** The run finished. Does `
 
 const posted = (number: number, body: string, login = AUTHOR) => ({ number, author: { login }, body, createdAt: new Date(AT).toISOString(), url: `https://github.com/a11ign/a11ign/issues/${number}#issuecomment-1` });
 
-/** One tick of the real `boardTruthNow` over the fake code host's rows: each row holds the comments given for it (the newest of a row is the last one given), `table` is the day's table already on #928 (or not), `events` the labels the author already added, `closed` the rows GitHub reports closed and `refuse` makes the label a refused write. */
+/** One tick of the real `boardTruthNow` over the fake code host's rows: each row holds the comments given for it (the newest of a row is the last one given), `table` is the day's table already on #928 (or not), `events` the labels the author already added, `closed` the rows GitHub reports closed and `refuse` makes the label a refused write. Each label asks `answerLabelRefusal` first, so a flagged comment must end in a question naming its route.
+ * @param options the tick's inputs
+ * @param options.comments the comments posted, each with its row number, body, author login and time
+ * @param options.table the day's table already on #928, or an empty string for none
+ * @param options.events the labels the author already added, each with its row number, label, actor and time
+ * @param options.refuse any entry makes every label write fail with HTTP 403
+ * @param options.closed the row numbers GitHub reports closed
+ */
 function tick({ comments, table = "", events = [], refuse = [], closed = [] }: { comments: any[]; table?: string; events?: any[]; refuse?: string[]; closed?: number[] }) {
   const logged: string[] = [];
   const host = createFakeCodeHost();

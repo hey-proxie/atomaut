@@ -1,12 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every read and write goes through the fake code host; nothing here reaches GitHub
 /**
- * #4426: A ROW IS READ FROM THE REPOSITORY IT LIVES IN. Arming agent-org#444 (`Closes a11ign/a11ign#4386`) printed
- * `Could not resolve to an issue or pull request with the number of 4386` and left the PR without `worker-4386`'s session
- * label, because `labelArmedPr` and `labelsWanted` asked the PR's own repository for the row's labels.
- *
- * The fake code host holds a row ONLY in the repository that holds it, and refuses a read against any other -- the way GitHub does --
- * so a read against the wrong repository cannot pass by being lenient. The controls change ONE thing each.
- * (A11-160, step 5: the arguments `labelsOfRow` and `addLabelsToPull` send are the GitHub plugin's, `plugins/github/rows/arming.test.ts`.)
+ * The arguments `labelsOfRow` and `addLabelsToPull` send are asserted in `plugins/github/rows/arming.test.ts`, not here.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -21,7 +16,10 @@ const ROW_REPO = "a11ign/a11ign";
 
 afterEach(() => forgetActivation());
 
-/** The code host for pull request #444 of `PR_REPO`, whose rows are `holders[number]` in the repository named: the PR's own is the world's, another is a foreign row. */
+/**
+ * The code host for pull request #444 of `PR_REPO`, whose rows are `holders[number]` in the repository named: the PR's own is the world's, another is a foreign row.
+ * @param holders the rows by number, each with the repository that holds it and its labels
+ */
 function fakeHost(holders: Record<number, { repo: string; labels: string[] }>) {
   const host = createFakeCodeHost();
   const { rowsWorld: world } = host;

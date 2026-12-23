@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, the tracker, the clock and the restart reads are all injected; nothing is spawned
-// A11-302: the board starts a verifier run for an `agent` check once its change is installed, closes the check with the run's result and files a failure's follow-up, and a one-time pass gives the checks a session ran a runner of the org's
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -25,14 +25,23 @@ const check = (id: string, over: Partial<CheckRecord> = {}): CheckRecord => ({
   id, key: id.split("#")[0], url: `https://linear.app/a11ign/issue/${id.split("#")[0]}`, line: LINE, owner: null, runner: "agent", evidence: EVIDENCE, listedAt: 1_000, state: "open", ...over,
 });
 
-/** A sweep and a tick on a world with several installed agent checks: the runs the board started for them. */
+/**
+ * A sweep and a tick on a world with several installed agent checks: the runs the board started for them.
+ * @param board the test world the sweep and tick run on
+ */
 async function startedRuns(board: ReturnType<typeof world>) {
   await board.sweep();
   await board.tick();
   return board.writers();
 }
 
-/** A pool over fakes whose clock `clock.at` the test moves, whose host names a ticket writer, and whose checks file holds `checks`; the queue's run log says which pull requests merged. */
+/**
+ * A pool over fakes whose clock `clock.at` the test moves, whose host names a ticket writer, and whose checks file holds `checks`; the queue's run log says which pull requests merged.
+ * @param checks the after-merge checks the checks file starts with
+ * @param options the fake world's settings
+ * @param options.writer whether the host names a ticket writer
+ * @param options.merged the run-log events of each pull request, by check key
+ */
 function world(checks: readonly CheckRecord[], { writer = true, merged = {} }: { writer?: boolean; merged?: Record<string, readonly RunEvent[]> } = {}) {
   const clock = { at: 10 * HOUR };
   const made = poolFixture({ keys: [], max: 3, now: () => clock.at, tickets: writer ? { writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." } } : {} });
@@ -44,7 +53,6 @@ function world(checks: readonly CheckRecord[], { writer = true, merged = {} }: {
   const sweep = async () => { await made.pool.refreshTracker(); await settledAll(); };
   const tick = async () => { await made.pool.tick(); await settledAll(); };
   const dirOf = (id: string) => writerDir(made.settings, id);
-  /** The agent of run `id` writes `outcome` and goes idle, and the pool reads it. */
   const answers = async (id: string, outcome: Record<string, unknown>) => {
     writeFileSync(join(dirOf(id), "outcome.json"), JSON.stringify(outcome));
     made.status.set(herdrName(`writer-${id}`), "working");
@@ -81,7 +89,10 @@ test("A11-302: an agent check whose change is installed is given to a verifier r
   assert.equal(board.writers().length, 2, "once A11-311's change is installed it is given to a run too");
 });
 
-/** A world whose one installed agent check has been given to a verifier run that answered `outcome`: the world, the run's id and the check as it now is. */
+/**
+ * A world whose one installed agent check has been given to a verifier run that answered `outcome`: the world, the run's id and the check as it now is.
+ * @param outcome the result the verifier run writes
+ */
 async function verifierAnswers(outcome: Record<string, unknown>) {
   const board = world([check("A11-310#1")], { merged: mergedOther("A11-310") });
   const id = await startVerifier(board);
@@ -89,7 +100,10 @@ async function verifierAnswers(outcome: Record<string, unknown>) {
   return { board, id, after: board.checks()["A11-310#1"] };
 }
 
-/** A sweep and a tick on a world holding one installed agent check: the id of the verifier run that started for it. */
+/**
+ * A sweep and a tick on a world holding one installed agent check: the id of the verifier run that started for it.
+ * @param board the test world the sweep and tick run on
+ */
 async function startVerifier(board: ReturnType<typeof world>): Promise<string> {
   await board.sweep();
   await board.tick();
@@ -169,8 +183,6 @@ test("A11-302: at most two check runs are unfinished at once, and a check run is
   assert.deepEqual(writersViewOf(board.store.get() as Queue).runs, [], "the Runs page lists no new-ticket request for them");
   assert.equal(board.store.get().writers!.length, 2);
 });
-
-// --- THE ONE-TIME MIGRATION ---
 
 const legacy = (id: string, over: Partial<CheckRecord> = {}): CheckRecord => check(id, { runner: "session", owner: "Chairman session", line: `Chairman session: ${id} line.`, evidence: undefined, ...over });
 

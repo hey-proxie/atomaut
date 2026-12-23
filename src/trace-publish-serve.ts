@@ -1,18 +1,6 @@
-// a11ign/agent-org#1159: THE TRACE PAGES' LOOPBACK SERVER -- the form `ceo` ruled on 2026-10-12 (the PROXY mount, not a file-path mount).
-//
-//   node src/trace-publish-serve.ts      serve `defaultOut()` (the directory `trace/publish.ts` writes) on 127.0.0.1:8788 (the unit's ExecStart)
-//
-// WHY A PROXY: tailscaled refuses a non-root change to the serve config whenever the config it is sent holds a FILE-PATH handler anywhere in it (`HasPathHandler`,
-// `ipn/localapi/serve.go`), and the node's trace pages were exactly one, so the operator could not change any Funnel mount. `tailscale serve --bg --https=8443
-// http://127.0.0.1:8788` is a PROXY handler, which tailscaled does not count as a path handler: the operator may change it with no sudo.
-//
-// WHAT IT ANSWERS, and nothing else: GET and HEAD for a regular file under the directory, with `/` meaning `index.html`. Every other request is refused with its
-// status and no body: 405 for another method (with `Allow`), 404 for a directory's own URL (NO LISTING, with or without an `index.html` under it), a missing file,
-// a path that leaves the directory once `..` and percent-escapes are resolved, and a symlink whose target lies outside it. The containment test runs on REAL paths
-// (`realpathSync`), so a symlink inside the directory that points outside is refused like a `..`.
-//
-// LOOPBACK ONLY, with no flag to change it: the tailnet reaches this process through the serve mount and nothing else does. It reads the directory and writes nothing.
-// A directory that does not exist yet (the publisher has not run) answers 404 to everything; it does not refuse to start, so the mount is up before the first publication.
+/**
+ * It reads the directory and writes nothing.
+ */
 import { createReadStream, realpathSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, join, sep } from "node:path";
@@ -38,7 +26,14 @@ async function main(): Promise<void> {
   }
 }
 
-/** Listens on loopback at `port` (0 for an ephemeral one, which the tests use) and resolves once the port is taken. */
+/**
+ * Listens on loopback at `port` (0 for an ephemeral one, which the tests use) and resolves once the port is taken.
+ * It is a proxy mount, because tailscaled refuses a non-root serve-config change while the config holds a file-path handler, and a proxy handler is not one.
+ * It listens on loopback only, with no flag to change that, and starts even before the directory exists so the mount is up before the first publication.
+ * @param options the directory to serve and the port to listen on
+ * @param options.root the directory the pages are read from
+ * @param options.port the port to listen on, 0 for an ephemeral one
+ */
 export function serveTracePages({ root, port }: { root: string, port: number }): Promise<Server> {
   const server = createServer(tracePagesHandler(root));
   return new Promise((resolve, reject) => {
@@ -47,7 +42,11 @@ export function serveTracePages({ root, port }: { root: string, port: number }):
   });
 }
 
-/** The request handler for `root`: GET and HEAD of one file, and nothing else. */
+/**
+ * The request handler for `root`: GET and HEAD of one file, and nothing else.
+ * A file removed between the check and the read ends only this response: `pipeline` destroys it rather than letting the error reach the process.
+ * @param root the directory the files are served from
+ */
 export function tracePagesHandler(root: string): (request: IncomingMessage, response: ServerResponse) => void {
   return (request, response) => {
     const method = request.method ?? "";
@@ -62,12 +61,16 @@ export function tracePagesHandler(root: string): (request: IncomingMessage, resp
     }
     response.writeHead(200, { "content-type": CONTENT_TYPES[extname(file)] ?? OCTET_STREAM, "content-length": statSync(file).size, "x-content-type-options": "nosniff", "cache-control": "no-cache" });
     if (method === "HEAD") return response.end();
-    // A file removed between the check and the read ends this one response; `pipeline` destroys it rather than letting the error reach the process.
     pipeline(createReadStream(file), response, (error) => { if (error) response.destroy(); });
   };
 }
 
-/** The real path of the file a request names under `root`, or `null` when the server does not answer it. Any failure to resolve is `null`, never a thrown error. */
+/**
+ * The real path of the file a request names under `root`, or `null` when the server does not answer it. Any failure to resolve is `null`, never a thrown error.
+ * It never lists a directory. Containment is checked on real paths, so a symlink that points outside the directory is refused like a `..`.
+ * @param root the directory the files are served from
+ * @param url the request's URL as received, `undefined` when it has none
+ */
 export function fileFor(root: string, url: string | undefined): string | null {
   try {
     const { pathname } = new URL(url ?? "/", "http://localhost");

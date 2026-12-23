@@ -1,7 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure reader, handed pane text
-// A11-174: what a running agent's pane shows when Claude Code stops to ask a person, and the one message that tells the agent its prompt was answered No.
-//
-// The panes are in `safety-prompt-fixture.ts`: reconstructions, and the two captures of Claude Code 2.1.310 (A11-209).
+/** The panes come from `safety-prompt-fixture.ts`: reconstructions of Claude Code's panes, except the two captures of Claude Code 2.1.310. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { declineMessage, DIALOG_TEXT_CHARS, readSafetyPrompt } from "./safety-prompt.ts";

@@ -1,13 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here reaches `gh`: `decide` is pure and the one reader of local state is handed a temporary directory
 /**
- * #3820: THE GATE OFFERS AN ENGINEER A PRODUCT ROW FIRST UNTIL AT LEAST 6 OF THE LAST 10 ENGINEER STARTS WERE PRODUCT ROWS.
- *
- * (a)-(e) are the five cases the row's Done-when 5 names, and each is beside its positive control: a function that
- * returned `org` for everything, or offered everything, satisfies half of them, so every "offers only the product row" has
- * a sibling that offers the org row and every "org" has a sibling that is "product".
- *
- * WHAT A PRODUCT ROW IS comes from the row, not from a label: a Region entry under a `releasablePaths` entry of a `dora`
- * repository other than `a11ign/agent-org`. The declaration below is the project's own, trimmed to what the rule reads.
+ * A product row is decided by its Region, never by a label: a Region entry under a `releasablePaths` entry of a `dora` repository other than `a11ign/agent-org`.
+ * The declaration below is the project's own, trimmed to what the rule reads.
+ * The unwritable directory is a file, since a path under /proc would hang `mkdir -p`.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -28,8 +24,10 @@ const DECLARATION = {
 const PRODUCT_REGIONS = productRegionsOf(DECLARATION);
 
 /**
- * A Ready row whose Region is the given entries, one per line in a fence. It carries the Acceptance and Open-check the claim demands, or
- * `partitionUnclaimed` shelves it as a template defect and the offer under test never sees it. NO entries is a Region section naming no path.
+ * A Ready row whose Region is the given entries, one per line in a fence.
+ * It carries the Acceptance and Open-check sections the claim demands, or `partitionUnclaimed` shelves the row as a template defect.
+ * @param number the row's number
+ * @param region the Region entries, one per line; none makes a Region section naming no path
  */
 function ready(number: number, ...region: string[]) {
   const regionSection = region.length === 0 ? "## Region\n\nNo file.\n" : `## Region\n\n\`\`\`\n${region.join("\n")}\n\`\`\`\n`;
@@ -128,7 +126,6 @@ test("recording starts: a worker's in-progress row once, never a seat's, and onl
 test("recording starts never throws: an unwritable directory says so and reads as no history", () => {
   const dir = mkdtempSync(join(tmpdir(), "product-share-"));
   try {
-    // A directory that is a FILE: the write fails at once with ENOTDIR, where a path under /proc hangs `mkdir -p`.
     writeFileSync(join(dir, "not-a-directory"), "");
     const lines: string[] = [];
     const claimed = { ...ready(1, "packages/judge/a.ts"), labels: [{ name: "in-progress" }, { name: "session:worker-1" }] };

@@ -1,15 +1,10 @@
 #!/usr/bin/env node
 // @ts-check
-// command: ticket:pair -- print the codes that pair a new device: one for the board page (`ticket:ui`), one for the worker terminal (herdr web ui),
-// or both (A11-93). `--board` prints the board's only, `--terminal` the terminal's only.
-//
-// The board key stays in its file. This reads the key, asks the page's service on this machine for a code, and prints the code, which a
-// person types into its pairing page. A code works once, within ten minutes.
-//
-// THE TERMINAL'S CODE IS THE PLUGIN'S OWN. The plugin's `pair` (its release's `ovis-server plugin pair`, else `scripts/plugin.ts pair`) runs under the terminal service's environment (`terminalPairProgram`), so
-// the plugin reads the directories, token and port the service runs with, and its output (the code, the QR for the tailnet address) is kept. A
-// person types no path. The terminal's code is printed only when the terminal is served for this instance, or when `--terminal` asks for it. Whether it is served, and under what
-// name, is the exposure plugin's to say (A11-162).
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// command: ticket:pair -- print the codes that pair a new device: one for the board page (`ticket:ui`), one for the worker terminal (herdr web ui), or both (A11-93). `--board` prints the board's only, `--terminal` the terminal's only.
+/**
+ * Pairing reads no tracker key, so the entry point activates only the exposure plugin.
+ */
 import { spawn } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
@@ -42,7 +37,9 @@ export type TerminalDeps = Readonly<{
   exists: (path: string) => boolean;
 }>;
 
-/** What the exposure says of this board: the ports it serves the page and the terminal on (null when it serves nothing), and the name it answers to (null while it has none). */
+/**
+ * What the exposure says of this board: the ports it serves the page and the terminal on (null when it serves nothing), and the name it answers to (null while it has none). Whether the terminal is served, and under what name, is the exposure plugin's to say.
+ */
 export type Exposed = Readonly<{ ports: ServedPorts | null; name: string | null; terminal: (port: number) => string | null }>;
 
 /** What `runPair` writes, and what it runs. The command's own uses are `process` and `runOnThisTerminal`; a test passes its own. */
@@ -61,6 +58,10 @@ export type PairDeps = Readonly<{
  * Prints the codes `mode` names, and returns the exit status. A board code that cannot be had is said and does not stop the terminal's; a
  * terminal that cannot pair exits 1 with the fix, after the board's code is printed. With no flag, the terminal's code is printed only when
  * the terminal is served for this instance (the exposure serves it, and `tickets.terminal` is on this machine's loopback or its own name).
+ * A plain board says nothing about a terminal it does not serve.
+ * @param mode which codes to print: the board's, the terminal's or both
+ * @param settings the ticket settings, with the board's port and the terminal's address
+ * @param deps what the command reads and runs, and where it writes
  */
 export async function runPair(mode: PairMode, settings: TicketSettings, deps: PairDeps): Promise<number> {
   let status = 0;
@@ -77,7 +78,6 @@ export async function runPair(mode: PairMode, settings: TicketSettings, deps: Pa
   const exposed = await deps.exposed();
   const port = localTerminalPort(settings.terminal, exposed.name);
   if (port === null) {
-    // Only a served board says so, and only when a terminal is set: a plain board has nothing to say about a terminal it does not serve.
     const why = unservedTerminal(settings, exposed);
     if (mode === "terminal") {
       deps.err(`ticket:pair: ${why}\n`);
@@ -100,13 +100,23 @@ export async function runPair(mode: PairMode, settings: TicketSettings, deps: Pa
   return status;
 }
 
-/** The address a person opens to pair the terminal: the exposure's when it serves the terminal under a name, else this machine's loopback address. */
+/**
+ * The address a person opens to pair the terminal: the exposure's when it serves the terminal under a name, else this machine's loopback address.
+ * @param port the terminal's port on this machine
+ * @param exposed what the exposure says of this board
+ */
 function terminalPage(port: number, exposed: Exposed): string {
   const served = exposed.ports === null || exposed.name === null ? null : exposed.terminal(exposed.ports.terminal);
   return served === null ? `http://127.0.0.1:${port}/` : `${served.split("?")[0]}`;
 }
 
-/** The plugin's `pair` for this machine's terminal on `port`, as the terminal service would run it, or the reason it cannot be run. PURE over `deps`, but for the real path of the release. */
+/**
+ * The plugin's `pair` for this machine's terminal on `port`, as the terminal service would run it, or the reason it cannot be run. PURE over `deps`, but for the real path of the release.
+ * The terminal's code is the plugin's own: its `pair` runs under the terminal service's environment, so it reads the directories, token and port the service runs with.
+ * @param settings the ticket settings, with the session the terminal runs in
+ * @param port the terminal's port on this machine
+ * @param deps what this machine offers to read: its environment, home directory and files
+ */
 export function terminalPair(settings: TicketSettings, port: number, deps: TerminalDeps): TerminalProgram | string {
   const root = pluginRoot(deps.read(join(herdrConfigDir(deps.env, deps.home), "plugins.json")));
   if (root === null) return "herdr web ui is not installed: run `atomaut onboard`, which installs it";
@@ -128,6 +138,8 @@ function servedRelease(release: PluginRelease, deps: TerminalDeps): string {
 /**
  * Why this machine has no terminal on `port` to pair: `tickets.terminal` is not set, is another machine's, or cannot be told apart from this
  * machine's because the exposure cannot name it. Null when there is no terminal to say anything about. PURE.
+ * @param settings the ticket settings, with `tickets.terminal`
+ * @param exposed what the exposure says of this board
  */
 export function unservedTerminal(settings: TicketSettings, exposed: Exposed): string | null {
   if (settings.terminal === null) return "tickets.terminal is not set, so this machine serves no worker terminal: run `atomaut onboard`";
@@ -137,7 +149,11 @@ export function unservedTerminal(settings: TicketSettings, exposed: Exposed): st
   return `tickets.terminal is ${settings.terminal}, which another machine serves: run \`atomaut ticket:pair --terminal\` there`;
 }
 
-/** The real dependencies: this process's environment and home, the plugin run with its output on this terminal, and the exposure's say. */
+/**
+ * The real dependencies: this process's environment and home, the plugin run with its output on this terminal, and the exposure's say.
+ * @param settings the ticket settings the board code is asked of
+ * @param exposure the active exposure plugin
+ */
 export function defaultPairDeps(settings: TicketSettings, exposure: Exposure): PairDeps {
   return {
     board: () => pairingCode(settings),
@@ -170,7 +186,10 @@ export function runOnThisTerminal(program: TerminalProgram, err: (text: string) 
   });
 }
 
-/** What the exposure says of this board: it names a machine only when it serves a port, so a loopback-only exposure is never asked. */
+/**
+ * What the exposure says of this board: it names a machine only when it serves a port, so a loopback-only exposure is never asked.
+ * @param exposure the active exposure plugin
+ */
 export function exposedBy(exposure: Exposure): () => Promise<Exposed> {
   return async () => {
     const ports = exposure.ports();
@@ -179,7 +198,11 @@ export function exposedBy(exposure: Exposure): () => Promise<Exposed> {
   };
 }
 
-/** A new pairing code from the page's service `settings` names. REFUSES when it is not running, or does not take this machine's key. */
+/**
+ * A new pairing code from the page's service `settings` names. REFUSES when it is not running, or does not take this machine's key. The board key stays in its file.
+ * @param settings the ticket settings, with the board's port and state directory
+ * @param request the fetch that asks the page's service for the code
+ */
 export async function pairingCode(settings: TicketSettings, request: typeof fetch = fetch): Promise<{ code: string; minutes: number }> {
   const key = readBoardKey(boardKeyPath(settings.stateDir));
   const url = `http://127.0.0.1:${settings.uiPort}/api/pair-code`;
@@ -200,7 +223,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.arg
     process.exit(1);
   }
   const mode: PairMode = process.argv.includes("--board") ? "board" : process.argv.includes("--terminal") ? "terminal" : "both";
-  // The exposure alone: pairing reads no tracker key.
   (async () => {
     const settings = readTicketSettings();
     const active = await activatePlugins(settings.providers, defaultCatalog(), realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), undefined, ["exposure"]);

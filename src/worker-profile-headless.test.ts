@@ -1,8 +1,6 @@
-// #4075 (#4055 move 9): a worker as `claude -p` over stream-json is a SECOND launch form, off by default. Run with
-// `ATOMAUT_HOST=<checkout>/.agent-org/host.json npx rstest run --config scripts/rstest/rstest.config.ts src/worker-profile-headless.test.ts`.
-// A `.ts` and not the `.mjs` the row named: `mjs-ratchet.test.ts` judges the `.mjs` files against `mjs-ratchet.baseline.json` and a new test is `.ts`.
-// Each claim below carries a positive control and a negative one, so none of them is an emptiness assertion that
-// passes because nothing was looked at.
+/**
+ * Keep this file `.ts`, not `.mjs`: `mjs-ratchet.test.ts` judges every `.mjs` file against its baseline, and a new test is `.ts`.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -11,6 +9,7 @@ import { agentArgs, PROFILES, profileFor, PER_ROW_DISALLOWED_TOOLS, WORKER_SETTI
   from "./worker-profile.ts";
 
 const CLAUDE = { kind: "claude", model: "sonnet", effort: "high" };
+/** The caps a headless launch takes from its caller: `agentArgs` has no default for them. */
 const CAPS = { maxTurns: 40, maxBudgetUsd: 2.5 };
 const PANE_ONLY = ["--dangerously-skip-permissions", "--autocompact"];
 
@@ -26,7 +25,6 @@ test("flag OFF: the launch arguments are byte-identical to today's, with or with
   assert.deepEqual(agentArgs(CLAUDE), PANE_FORM_BEFORE);
   assert.deepEqual(agentArgs(CLAUDE, {}), PANE_FORM_BEFORE);
   assert.equal(agentArgs(CLAUDE).join("\0"), PANE_FORM_BEFORE.join("\0"));
-  // negative control: the comparison CAN fail, because flag ON is not the pane form.
   assert.notDeepEqual(headless(), PANE_FORM_BEFORE);
 });
 
@@ -47,9 +45,7 @@ test("flag ON: the arguments carry the caps and the output format", () => {
   assert.equal(valueAfter(args, "--permission-prompts"), "none");
   assert.equal(valueAfter(args, "--model"), "sonnet");
   assert.equal(valueAfter(args, "--effort"), "high");
-  // the caps are the caller's, not a default: other numbers come out as other numbers.
   assert.equal(valueAfter(agentArgs(CLAUDE, { headless: { maxTurns: 7, maxBudgetUsd: 0.5 } }), "--max-turns"), "7");
-  // negative control: the pane form carries none of these.
   for (const flag of ["-p", "--max-turns", "--max-budget-usd", "--output-format", "--permission-prompts"]) {
     assert.ok(!PANE_FORM_BEFORE.includes(flag), `${flag} is a headless-only flag`);
   }
@@ -76,7 +72,7 @@ test("flag ON refuses what it cannot launch: codex, a missing cap, a cap that is
   refuses(CLAUDE, { maxTurns: 40, maxBudgetUsd: -1 });
   refuses(CLAUDE, { maxTurns: 4.5, maxBudgetUsd: 2.5 });
   refuses(CLAUDE, { maxTurns: Number.NaN, maxBudgetUsd: 2.5 });
-  assert.doesNotThrow(() => headless()); // positive control: the same call with valid caps launches
+  assert.doesNotThrow(() => headless());
 });
 
 test("the flag is OFF by default: no profile carries it, and no cause turns it on", () => {
@@ -90,8 +86,7 @@ test("the flag is OFF by default: no profile carries it, and no cause turns it o
   }
 });
 
-// SELF: worker-profile.ts itself spells `headless:` on purpose; every OTHER module that does is a caller turning the
-// form on, which is the row that follows this one and not this one. (This file is `.ts`, so the `.mjs` walk never meets it.)
+/** `worker-profile.ts` spells `headless:` itself on purpose; every other module that does is a caller turning the form on. */
 const SELF = new Set(["worker-profile.ts"]);
 const TURNS_IT_ON = /agentArgs\([^)]*headless\s*:/;
 
@@ -105,7 +100,6 @@ test("the flag is OFF by default: no module in src/ calls agentArgs with headles
     .map((name) => ({ name, text: readFileSync(new URL(name, import.meta.url), "utf8") }));
   assert.ok(files.length > 50, "positive control: the scan read the src/ modules");
   assert.deepEqual(callersTurningItOn(files), []);
-  // positive control for the marker itself: it notices a caller that does turn it on.
   assert.deepEqual(callersTurningItOn([{ name: "x.mjs", text: "agentArgs(p, { headless: caps })" }]), ["x.mjs"]);
   assert.deepEqual(callersTurningItOn([{ name: "x.mjs", text: "agentArgs(p)" }]), []);
 });

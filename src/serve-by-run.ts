@@ -1,22 +1,10 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the tracker is reached only through the ticket port and the `gh` runner a caller hands in; the one process this module may start is `claude`, through the `exec` the same caller hands in.
-// agent-org#904 (Move 3 cutover seam of a11ign/a11ign#4505): AN ORDER WHOSE CLASS IS SET TO `run` IS SERVED BY A ONE-SHOT RUN, AND EVERY FAILURE FALLS BACK TO THE STANDING SEAT.
-//
-// `serveByRun(order, deps)` is the whole of one order: the cause is looked up in the registry (`decision-run/registry.ts`), `seatModeOf` (`seat-mode.ts`) says whether the project chose a run
-// for it, and for a `run` class the item is LEASED, the brief is built, the class's `tierQuestion` is put through `decide`, `runDecision` runs and `applyDecision` writes. It returns `served`
-// or `fallback` with a NAMED reason, and it NEVER THROWS: a fallback is what puts the order to the standing seat exactly as before, and an order is never dropped.
-//
-// EVERY DOUBT IS A FALLBACK, and so is every step this module cannot take on its own word: an item that cannot be read, a lease another run holds, a brief that is too large, a run that
-// failed, timed out or answered outside its schema, an answer the class turns into no post, an apply that found the item `stale`, `unreadable` or the answer `refused`. A decision is
-// written only when `applyDecision` reports `applied`. An answer that names several rows writes them in turn, so a fallback part-way has written the rows before it: its reason
-// says how many, and the seat is prompted with the original order either way.
-//
-// `deliver` (`wake.ts`) is SYNCHRONOUS and a run is not, so the run happens in the tick BEFORE `deliver` ({@link serveOrdersByRun}) and `deliver`'s per-order loop asks a synchronous
-// `serve` for the answer already in hand. Nothing here is reached when no class is `run`: the seats file's absence, a malformed file and `seat` all read `seat`, and
-// {@link serveOrdersByRun} then returns an empty map before it builds a port, a lease or a brief.
-//
-// A SERVED WAKE IS NOT A TRANSCRIPT. The trace builds a wake event from a seat's transcript, and a run has no seat, so a served wake would be absent from the trace and from
-// `manager-spend`'s `servedBy` count. {@link ServedRecord} is the line this module appends to `served-by-run` beside the wake ledger; `settleWakeOutcomes` (`trace/trace.ts`) turns
-// each into a wake event carrying `servedBy: "run"` and the run id.
+/**
+ * Every doubt is a fallback, and a fallback puts the order to the standing seat exactly as before.
+ * Nothing here throws: a fallback is what sends the order to the standing seat, so an order is never dropped.
+ * A decision is written only when `applyDecision` reports `applied`.
+ */
 import { spawn } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -51,23 +39,30 @@ export const SHARED_INSTRUCTIONS = [
 /** The part of an order {@link serveByRun} reads: a {@link DecisionOrder} that always names its seat and its prompt. */
 export type ServeOrder = DecisionOrder & Readonly<{ session: string }>;
 
+/**
+ * A run that names no id is a fallback, since nothing it wrote could be traced to it.
+ */
 export type FallbackReason =
-  | "seat-mode"        // the class is not set to `run`
-  | "no-class"         // the registry holds no class for the cause
-  | "no-item"          // the order names no item this module can read
-  | "lease-held"       // another run holds the item
-  | "lease-error"      // the lease could not be taken
-  | "unreadable"       // the item could not be read (before the run, or by the apply's own re-read)
-  | "brief"            // the brief could not be built (too large, or the item could not be read)
-  | "no-brief-parts"   // the role brief the prefix needs could not be read
-  | `run:${string}`    // `runDecision` named a failure: timeout, exit-nonzero, unparseable, schema-mismatch, over-budget
-  | "no-run-id"        // the run succeeded and named no id, so nothing it wrote could be traced to it
-  | "no-answer"        // the schema-checked decision has no string `answer`
-  | "no-action"        // the class turned the answer into no post, or into actions this module does not apply as one
-  | `apply:${string}`  // `applyDecision` did not apply: stale, unreadable, refused
-  | "run-cap"          // this tick has started {@link MAX_RUNS_PER_TICK} runs already
-  | "error";           // something threw that should not have
+  | "seat-mode"
+  | "no-class"
+  | "no-item"
+  | "lease-held"
+  | "lease-error"
+  | "unreadable"
+  | "brief"
+  | "no-brief-parts"
+  | `run:${string}`
+  | "no-run-id"
+  | "no-answer"
+  | "no-action"
+  | `apply:${string}`
+  | "run-cap"
+  | "error";
 
+/**
+ * One line appended to `served-by-run` beside the wake ledger for each order a run serves.
+ * The trace builds wake events from a seat's transcript, and a run has none, so a served wake would be absent from the trace and from `manager-spend`'s `servedBy` count without this record.
+ */
 export type ServedRecord = Readonly<{
   servedBy: "run";
   /** Epoch ms of the serve. */
@@ -119,7 +114,10 @@ export type ServeByRunDeps = Readonly<{
 const fallback = (reason: FallbackReason): ServeResult => ({ outcome: "fallback", reason });
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** The cause an order is woken for: its own `cause`, else the second segment of its key (`<session>/<cause>/<subject>`), as `triage-route.ts` reads it. */
+/**
+ * The cause an order is woken for: its own `cause`, else the second segment of its key (`<session>/<cause>/<subject>`), as `triage-route.ts` reads it.
+ * @param order the order whose cause is read
+ */
 export const causeOfOrder = (order: Pick<DecisionOrder, "causeKey" | "cause">): string => order.cause ?? order.causeKey.split("/")[1] ?? "";
 
 /** One row's decision: its post, and the change to that row's own state (`{}` for none). What `applyDecision` takes, once per row. */
@@ -127,7 +125,10 @@ type RowPlan = Readonly<{ item: ItemRef; kind: string; text: string; change: Sta
 
 const sameItem = (a: ItemRef, b: ItemRef): boolean => a.tracker === b.tracker && a.scope === b.scope && a.id === b.id;
 
-/** The `served-by-run` record beside the wake ledger, the way the digest and the decision log sit beside it. */
+/**
+ * The `served-by-run` record beside the wake ledger, the way the digest and the decision log sit beside it.
+ * @param ledgerPath the wake ledger's path
+ */
 export const servedByRunPathFrom = (ledgerPath: string): string => join(dirname(ledgerPath), "served-by-run");
 
 /** The directory a class is a file in. Absent until a class lands, which is no classes. */
@@ -161,11 +162,14 @@ export type ServeOrdersOptions = Readonly<{
 
 /**
  * The tick's half: every order that can be served is served, once, before `deliver`, and the map is `causeKey` to the served record. An order not in the map is `deliver`'s as ever.
+ * It runs before `deliver`, which is synchronous and cannot wait for a run, so `deliver` reads the answer already in hand.
+ * A decision run is `claude -p`, a Claude start, so none is made while the account's pause holds.
  * A project with no `run` class pays one read of `seats.json` per order and builds nothing else. A registry that cannot be loaded is no classes (and ONE line says which file).
+ * @param orders the orders this tick would deliver
+ * @param options the ledger, project, `gh`, seam and pause options of the tick
  */
 export async function serveOrdersByRun(orders: readonly ServeOrder[], options: ServeOrdersOptions): Promise<ReadonlyMap<string, ServedRecord>> {
   const served = new Map<string, ServedRecord>();
-  // agent-org#1307: A DECISION RUN IS `claude -p`, a Claude start, so none is made while the account's pause holds.
   if (orders.length === 0 || options.accountPause) return served;
   const say = options.diagnostic ?? ((line: string) => { process.stderr.write(`${line}\n`); });
   let classes: ReadonlyMap<string, DecisionClass>;
@@ -234,7 +238,12 @@ export async function serveOrdersByRun(orders: readonly ServeOrder[], options: S
   return served;
 }
 
-/** `claude` through `spawn`, the stdin handed in and the stdout read whole. A timeout kills the child and says so; a spawn error rejects, which `runDecision` reads as `exit-nonzero`. */
+/**
+ * `claude` through `spawn`, the stdin handed in and the stdout read whole. A timeout kills the child and says so; a spawn error rejects, which `runDecision` reads as `exit-nonzero`.
+ * A child that ends before it reads its prompt is judged by its exit code, so its stdin error is ignored.
+ * @param argv the arguments of the `claude` command
+ * @param options the working directory, environment, stdin and timeout of the run
+ */
 export function claudeExec(argv: readonly string[], options: ExecOptions): Promise<ExecResult> {
   return new Promise((resolve, reject) => {
     const child = spawn("claude", [...argv], { cwd: options.cwd, env: { ...process.env, ...options.env }, stdio: ["pipe", "pipe", "ignore"] });
@@ -245,12 +254,16 @@ export function claudeExec(argv: readonly string[], options: ExecOptions): Promi
     child.stdout.on("data", (chunk: string) => { stdout += chunk; });
     child.on("error", (err) => { clearTimeout(timer); reject(err); });
     child.on("close", (code) => { clearTimeout(timer); resolve({ exitCode: code ?? 1, stdout, timedOut }); });
-    child.stdin.on("error", () => { /* the child ended before reading its prompt: its exit code says so */ });
+    child.stdin.on("error", () => {});
     child.stdin.end(options.stdin);
   });
 }
 
-/** Serves ONE order by a run, or says why it did not. Never throws; never retries; writes nothing on a fallback. */
+/**
+ * Serves ONE order by a run, or says why it did not. Never throws; never retries; writes nothing on a fallback.
+ * @param order the order to serve
+ * @param deps the seams of the serve: the registry, the ports, the run and the lease directory
+ */
 export async function serveByRun(order: ServeOrder, deps: ServeByRunDeps): Promise<ServeResult> {
   try {
     const cause = causeOfOrder(order);
@@ -278,10 +291,17 @@ export async function serveByRun(order: ServeOrder, deps: ServeByRunDeps): Promi
   }
 }
 
+/**
+ * The apply measures staleness from the instant taken before the item is read, so an event between the two reads counts as newer, never as older.
+ * A fallback part-way through the rows has already written the rows before it, which the reason counts.
+ * @param order the order being served
+ * @param cls the class of its cause
+ * @param ref the item the order is about
+ * @param deps the seams of the serve
+ */
 async function serveLeased(order: ServeOrder, cls: DecisionClass, ref: ItemRef, deps: ServeByRunDeps): Promise<ServeResult> {
   const port = deps.port(ref);
   const now = deps.now ?? Date.now;
-  // The brief's read is the moment the apply measures staleness from, so the instant is taken BEFORE the read: an event between the two reads as newer, never as older.
   const sinceAt = new Date(now()).toISOString();
   const item = port.readItem(ref);
   if (item === null) return fallback("unreadable");
@@ -316,6 +336,7 @@ async function serveLeased(order: ServeOrder, cls: DecisionClass, ref: ItemRef, 
   try {
     deps.recordServed?.(record);
   } catch {
+    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // The decision IS written. A record that could not be appended costs the trace a line and must not send the order to a seat that would decide it a second time.
   }
   return { outcome: "served", runId: decided.runId, tier: decided.tier, record };
@@ -333,7 +354,14 @@ function buildBriefFor(bound: BriefBound): { brief: ReturnType<typeof buildBrief
   }
 }
 
-/** The tier to start the run at: Haiku, unless the class's tier question picked Sonnet or the provider answered it under its floor (low confidence is "ask the larger model"). */
+/**
+ * The tier to start the run at: Haiku, unless the class's tier question picked Sonnet or the provider answered it under its floor (low confidence is "ask the larger model").
+ * An answer the floor replaced counts as unsure, since a provider that was never reached has no `asked`.
+ * @param cls the class of the order's cause
+ * @param order the order being served
+ * @param port the ticket port of the item
+ * @param deps the seams of the serve
+ */
 async function tierFor(cls: DecisionClass, order: ServeOrder, port: TicketPort, deps: ServeByRunDeps): Promise<string> {
   if (cls.tierQuestion === undefined) return TIER_HAIKU;
   try {
@@ -349,7 +377,6 @@ async function tierFor(cls: DecisionClass, order: ServeOrder, port: TicketPort, 
     const answer = decision.answers.tier;
     if (answer === undefined) return TIER_HAIKU;
     const picked = /sonnet/i.test(String(answer.value));
-    // `fellBack` with `asked` set is an answer the provider GAVE and the floor replaced: a provider that was never reached has no `asked`.
     const unsure = answer.fellBack && answer.asked !== undefined;
     return picked || unsure ? TIER_SONNET : TIER_HAIKU;
   } catch {
@@ -360,6 +387,8 @@ async function tierFor(cls: DecisionClass, order: ServeOrder, port: TicketPort, 
 /**
  * One post per row and at most one change on it, every row among `named`: what `applyDecision` takes, row by row. It is checked whole, before the first row is applied, so a
  * refusal writes nothing. Anything else is `null`, and the order is the seat's: no post, two posts on one row, a change on a row with no post, or a row the class did not name.
+ * @param actions the actions the class's answer turned into
+ * @param named the rows the class named, the served item among them
  */
 function applicable(actions: readonly DecisionAction[], named: readonly ItemRef[]): RowPlan[] | null {
   const posts = actions.filter((action): action is Extract<DecisionAction, { type: "post" }> => action.type === "post");
@@ -379,6 +408,8 @@ function applicable(actions: readonly DecisionAction[], named: readonly ItemRef[
 /**
  * The item an order's key names: its last segment is `<n>` for the first tracker or `<key>#<n>` for another's, and `scopeOf` turns the tracker key into the repository
  * (`null` for a key the project does not declare, which is "cannot tell" and so no item).
+ * @param order the order whose key names the item
+ * @param scopeOf turns a tracker key into its repository, or `null` for one the project does not declare
  */
 export function itemOfKey(order: Pick<DecisionOrder, "causeKey">, scopeOf: (trackerKey: string) => string | null): ItemRef | null {
   const found = /(?:^|\/)(?:([a-z0-9-]+)#)?(\d+)$/.exec(order.causeKey);

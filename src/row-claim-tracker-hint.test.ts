@@ -1,18 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake code host's rows refuse the read; no GitHub call is made, and nothing imported reaches the real `gh`.
-/**
- * `src/row-claim.ts`, agent-org#1562 (class `claim-refused`): A CLAIM THAT NAMES THE WRONG TRACKER FOR A ROW NUMBER IS REFUSED, AND THE REFUSAL NAMES THE WAY OUT.
- * An undeclared tracker key that IS a declared repository's `owner/repo`, name or owner says which declared key that repository has; a row read that gh answers 404
- * says the number is not in THAT tracker and names the others. A rate-limited read is an outage, not a missing row, and is not hinted as one.
- *
- * THE KIND OF THE 404 IS DECIDED HERE, NOT ASSUMED: GitHub answers 404 for a repository a token cannot see as well as for a missing number, so it stays
- * `claim-refused` (the control below), and the hint is a second line that leaves the ledger's first line, the cause, unchanged.
- *
- * POSITIVE CONTROLS: each hinted case names the declared key it should; the 404 names `--tracker=agent-org` for #1538's repository.
- * NEGATIVE CONTROLS: an undeclared key no declared repository matches gets no hint; a rate-limited read is not "does not exist".
- *
- * MUTATIONS, each run by hand with the file copied to the scratchpad and restored byte-identical after: the owner/name match dropped (the owner and repo-name cases go red);
- * the 404 hint always on (the rate-limit control goes red); the 404 hint never on (the 404 cases go red).
- */
 import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -25,7 +12,10 @@ import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 
 afterEach(() => forgetActivation());
 
-/** The code host refuses the read of a row with what `gh` threw (A11-160, step 7: the read is the code host's; what the claim says of the refusal is what these cases hold). */
+/**
+ * The code host refuses the read of a row with what `gh` threw.
+ * @param error the error `gh` threw
+ */
 function refuseRead(error: Error): void {
   const host = createFakeCodeHost();
   host.rowsWorld.failures.set("readRestRow", error);
@@ -35,13 +25,19 @@ function refuseRead(error: Error): void {
 const SCRATCH = mkdtempSync(join(tmpdir(), "row-claim-tracker-hint-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 
-// The project as atomaut declares it: the primary (the empty key) and agent-org.
+/** The project's trackers as atomaut declares them: the primary (the empty key) and agent-org. */
 const PROJECT = { tracker: [{ key: "", repo: "a11ign/a11ign" }, { key: "agent-org", repo: "a11ign/agent-org" }] };
-// A declaration whose owner is unique to one tracker, and one whose repository name is.
+/** A declaration whose owner is unique to one tracker. */
 const ONE_OWNER = { tracker: [{ key: "", repo: "a11ign/a11ign" }, { key: "agent-org", repo: "acme/agent-org" }] };
+/** A declaration whose repository name is unique to one tracker. */
 const NVDA = { tracker: [{ key: "", repo: "a11ign/a11ign" }, { key: "nvda-worker", repo: "a11ign/nvda" }] };
 
-/** The reason a key the declaration does not hold is refused with, or the test fails because the key resolved. */
+/**
+ * The reason a key the declaration does not hold is refused with, or the test fails because the key resolved.
+ * @param key the tracker key that is not declared
+ * @param declaration the trackers the project declares
+ * @param declaration.tracker the declared trackers, each with its key and repository
+ */
 function refusalOf(key: string, declaration: { tracker: { key: string; repo: string; }[]; }): string {
   const found = trackerFor(key, declaration);
   assert.equal(found.ok, false, `\`${key}\` is not declared, so it must be refused`);

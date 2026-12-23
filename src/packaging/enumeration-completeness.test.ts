@@ -36,13 +36,12 @@
  * sitting unexplained for one reading) is smaller than the cost of the registry required to close it.
  * Recorded here rather than left silent, per this row's own acceptance ("or is recorded as accepted, with
  * the reason and what the absence would cost").
+ * Nothing here calls the real gh or git: the fetchers read the fake code host or an injected run.
  */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: git
-//
-// #827/#790. Every test here either reads the fake code host's rows (`fetchOpenIssuesChecked`, A11-160 step 9) or passes its own injected `run` fixture to a fetcher
-// (`fetchRemoteBranchesChecked`) or asserts on a cited function's `typeof`/on
-// this file's own text -- nothing calls the real `gh`/`git` wrappers those fetchers default to.
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
@@ -59,13 +58,6 @@ afterEach(() => forgetActivation());
 import { fetchRemoteBranchesChecked, branchPrefixCensus, renderBranchPrefixes }
   from "../queue-table.ts";
 
-/**
- * THIS FILE'S OWN VACUITY GUARD: every mechanism the table above cites, for a key this row calls FIXED or
- * ALREADY THE MODEL, must still exist and still be the shape described -- so a rename or a later
- * simplification that quietly removed the completeness statement is caught here, not just believed from
- * the table's own prose. Mirrors `derived-artifact-sweep.test.ts`'s own "a classified entry must still
- * correspond to a real thing" check, one layer up (a CITATION rather than a generated file).
- */
 test("#790: every 'already fixed' or 'already the model' row on this file's own census table still names "
   + "a real, exported mechanism", () => {
   assert.equal(typeof fetchOpenIssuesChecked, "function");

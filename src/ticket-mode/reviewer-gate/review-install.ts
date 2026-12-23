@@ -10,12 +10,22 @@ import { herdrReason, firstLine } from "../../herdr-agents.ts";
 /** The shared facts of `installIntoTree` (`reviewer-gate-sync.ts`) and its async form: the tree, the clone it takes packages from, what the tree declares and what the clone lacks. */
 export type TreeInstallFacts = { fs: LinkFs; path: string; repoRoot: string; declared: string[]; missing: string[]; };
 
-/** What the clone lacks and how to supply it, the tail of every install refusal. */
+/**
+ * What the clone lacks and how to supply it, the tail of every install refusal.
+ * @param given the tree, the clone it takes packages from, and what the clone lacks
+ * @param given.fs the file system the tree is read through
+ * @param given.path the tree's path
+ * @param given.repoRoot the clone's path
+ * @param given.missing the declared packages the clone lacks
+ */
 const lacksText = ({ fs, path, repoRoot, missing }: { fs: LinkFs; path: string; repoRoot: string; missing: string[]; }): string =>
   `${repoRoot}/node_modules lacks ${namedList(missing)}, which ${path}/package.json declares; supply `
   + `${missing.length === 1 ? "it" : "them"} with ${supplyCommand({ fs, path, repoRoot })}`;
 
-/** "`a`", "`a` and `b`", "`a`, `b` and `c`". */
+/**
+ * "`a`", "`a` and `b`", "`a`, `b` and `c`".
+ * @param names the package names to list, in order
+ */
 function namedList(names: string[]): string {
   const quoted = names.map((name) => `\`${name}\``);
   return quoted.length < 2 ? quoted.join("") : `${quoted.slice(0, -1).join(", ")} and ${quoted[quoted.length - 1]}`;
@@ -31,6 +41,10 @@ function namedList(names: string[]): string {
  * found on `screenreader-worker#10`). Not a merge either: `cp -a` onto it refuses an entry that is a directory in one and a link in the other (measured:
  * `cannot overwrite directory`), and two pnpm layouts mixed is what a clone should not hold. A clone's `node_modules` is derived, so one that is
  * replaced by a complete install is repaired, and the command is safe to run twice. `cp -a` rather than `mv`, so the tree being reviewed keeps its own.
+ * @param given the tree's path, the clone's path, and the file system the tree is read through
+ * @param given.fs the file system the tree is read through
+ * @param given.path the tree's path
+ * @param given.repoRoot the clone's path
  */
 function supplyCommand({ fs, path, repoRoot }: { fs: LinkFs; path: string; repoRoot: string; }): string {
   if (fs.existsSync(`${repoRoot}/package.json`)) {
@@ -46,6 +60,8 @@ function supplyCommand({ fs, path, repoRoot }: { fs: LinkFs; path: string; repoR
  * THE INSTALL ARGUMENTS for a tree: `--frozen-lockfile` when the tree has a lockfile (it is the pull request's head, so what it pins is what
  * the author ran), `--no-lockfile` when it has none (`a11ign/agent-org` has none, so a frozen install cannot run there, #113). `--ignore-scripts`
  * because a review tree runs nobody's `postinstall`.
+ * @param fs the file system the tree is read through
+ * @param path the tree's path
  */
 export function installArgs(fs: LinkFs, path: string): string[] {
   return ["install", fs.existsSync(`${path}/pnpm-lock.yaml`) ? "--frozen-lockfile" : "--no-lockfile", "--ignore-scripts"];
@@ -101,19 +117,38 @@ function drivesBrowser(fs: LinkFs, cwd: string): boolean {
 /**
  * The answer when a `ui/` step failed: the tree STARTS and the reviewer's order carries a note, as for a package no registry holds ({@link startWithoutThem}). A refusal would leave every pull request of the repository
  * without a reviewer while the registry or the browser CDN is down, a docs-only one included; the reviewer is told the UI tests could not run, so it judges them from the pull request's checks and says so.
+ * @param step the `ui/` step that failed: its program and its folder
+ * @param err what the step threw
  */
 export function uiStepFailed(step: UiStep, err: unknown): { note: string; } {
   return { note: `The \`ui/\` package's tooling was NOT made ready in this checkout: \`pnpm ${step.args.join(" ")}\` in ${step.cwd} failed (${herdrReason(err)}). `
     + "Do not run the UI tests here and do not try to install anything: judge the Acceptance of the UI from the repository's `checks` run on the pull request's head (`gh pr checks`), and SAY SO in the verdict." };
 }
 
-/** The answer when `pnpm install` ran: `null` when every declared package is in the tree, else the refusal naming those it finished without. */
+/**
+ * The answer when `pnpm install` ran: `null` when every declared package is in the tree, else the refusal naming those it finished without.
+ * @param given the tree, the clone it takes packages from, what the tree declares and what the clone lacks
+ * @param given.fs the file system the tree is read through
+ * @param given.path the tree's path
+ * @param given.repoRoot the clone's path
+ * @param given.declared the packages the tree declares
+ * @param given.missing the declared packages the clone lacks
+ */
 export function installFinished({ fs, path, repoRoot, declared, missing }: TreeInstallFacts): LinkResult {
   const absent = declared.filter((name) => !fs.existsSync(`${path}/node_modules/${name}`));
   return absent.length === 0 ? null : `\`pnpm install\` in ${path} finished without ${namedList(absent)}; ${lacksText({ fs, path, repoRoot, missing })}`;
 }
 
-/** The answer when `pnpm install` threw `err`: the tree starts without packages no registry holds, or the install is refused naming the hand remedy. */
+/**
+ * The answer when `pnpm install` threw `err`: the tree starts without packages no registry holds, or the install is refused naming the hand remedy.
+ * @param given the tree, the clone it takes packages from, what the tree declares and what the clone lacks
+ * @param given.fs the file system the tree is read through
+ * @param given.path the tree's path
+ * @param given.repoRoot the clone's path
+ * @param given.declared the packages the tree declares
+ * @param given.missing the declared packages the clone lacks
+ * @param err what `pnpm install` threw
+ */
 export function installFailed({ fs, path, repoRoot, declared, missing }: TreeInstallFacts, err: unknown): LinkResult {
   const unpublished = unpublishedDeclared(err, declared);
   if (unpublished !== null) return startWithoutThem({ fs, path, repoRoot, unpublished });
@@ -129,13 +164,14 @@ export function installFailed({ fs, path, repoRoot, declared, missing }: TreeIns
  * NARROW ON PURPOSE: every `ERR_PNPM_*` code printed must be `ERR_PNPM_FETCH_404` and at least one DECLARED name must be the one it names. A
  * network failure, a lockfile mismatch, a version the registry does not hold (`ERR_PNPM_NO_MATCHING_VERSION`) or a 404 for a name the tree does
  * not declare is still a refusal, because the tree would not be reviewable for a reason `checks` cannot make up for.
+ * @param err what the install threw
+ * @param declared the packages the tree declares
  */
 export function unpublishedDeclared(err: unknown, declared: string[]): string[] | null {
   const failure = (err as any);
   const text = [failure?.stdout, failure?.stderr, failure?.message].map((part) => (part === undefined || part === null ? "" : String(part))).join("\n");
   const codes = text.match(/ERR_PNPM_[A-Z0-9_]+/g) ?? [];
   if (codes.length === 0 || codes.some((code) => code !== "ERR_PNPM_FETCH_404")) return null;
-  // Either line pnpm prints for it: `<name> is not in the npm registry` or `GET <registry>/<name with / as %2F>: Not Found`.
   const lower = text.toLowerCase();
   const named = declared.filter((name) => lower.includes(`${name.toLowerCase()} is not in the npm registry`)
     || lower.includes(`/${name.toLowerCase().replace("/", "%2f")}: not found`));
@@ -146,6 +182,11 @@ export function unpublishedDeclared(err: unknown, declared: string[]): string[] 
  * THE TREE THAT STARTS WITHOUT PACKAGES NO REGISTRY HOLDS (#4321): link what the clone has (nothing is written to the clone, as everywhere here)
  * and answer a `note` for the reviewer's order instead of a refusal. The reviewer's evidence for such a repository is its `checks` job, which
  * lays the repository over the core, so "cannot install" is not "cannot review". A link that fails is still a refusal.
+ * @param given the tree, the clone it takes packages from, and the packages no registry holds
+ * @param given.fs the file system the tree is read through
+ * @param given.path the tree's path
+ * @param given.repoRoot the clone's path
+ * @param given.unpublished the declared packages no registry holds
  */
 export function startWithoutThem({ fs, path, repoRoot, unpublished }: { fs: LinkFs; path: string; repoRoot: string; unpublished: string[]; }): string | { note: string; } {
   const linked = linkCloneEntries({ fs, path, modules: `${repoRoot}/node_modules` });
@@ -156,7 +197,11 @@ export function startWithoutThem({ fs, path, repoRoot, unpublished }: { fs: Link
     + "request's head (`gh pr checks`), and SAY SO in the verdict." };
 }
 
-/** The refusal when the tree's links could not be cleared before the install, else `null`. */
+/**
+ * The refusal when the tree's links could not be cleared before the install, else `null`.
+ * @param fs the file system the tree is read through
+ * @param path the tree's path
+ */
 export function clearedBeforeInstall(fs: LinkFs, path: string): string | null {
   try {
     clearLinks(fs, `${path}/node_modules`);
@@ -176,6 +221,8 @@ function clearLinks(fs: LinkFs, modules: string): void {
  * REMOVE THE LINKS A `pnpm install` WOULD WRITE THROUGH (HEY-10): `.bin`, the store and a whole `@scope` linked by an earlier head are the
  * CLONE's directories, so the shims, store entries and scoped packages of an install in the tree would land in the checkout every reviewer
  * shares. A link to one package is left: pnpm replaces it and never writes into what it names.
+ * @param fs the file system the tree is read through
+ * @param modules the tree's `node_modules`
  */
 function unlinkSharedDirectories(fs: LinkFs, modules: string): void {
   if (!fs.existsSync(modules)) return;
@@ -190,6 +237,8 @@ function unlinkSharedDirectories(fs: LinkFs, modules: string): void {
  * link and dies `ENOENT`, so the order was `UNDELIVERED` on every tick. `lstat` says link, `existsSync` (which follows it) says no. A link that
  * resolves, and anything that is not a link, is left alone: the install would otherwise re-fetch everything the clone still serves. Only ever
  * called with the TREE's `node_modules`, so what is removed is a link and never what it named.
+ * @param fs the file system the tree is read through
+ * @param modules the tree's `node_modules`
  */
 function clearDanglingLinks(fs: LinkFs, modules: string): void {
   if (!fs.existsSync(modules)) return;

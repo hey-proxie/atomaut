@@ -1,21 +1,12 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- imports `work-gate.ts` and `wake.ts`, whose default readers spawn `gh`; the gate's executor is an injected `run` that answers the open list under the arguments the fake code host builds for it, every per-tick read is a stub, and `git` and `herdr` are fakes, so nothing is spawned (#2969)
 /**
- * #2969: A REPOSITORY THE ORG OPENS PULL REQUESTS IN, THAT THE GATE DOES NOT DECLARE, IS INVISIBLE TO EVERY PULL-REQUEST CAUSE.
- *
- * 2026-10-02: `a11ign/agent-org#6` had green checks, no review request and no review for hours, and `#3` for a day, because
- * `.agent-org/project.json` declared one code repository and nothing ticks, reviews or watches the others. Four things were missing, and
- * each is pinned below by a test that goes red when it is taken away:
- *
- *   (1) the DECLARATION  a declared code repository with a key is a scope of its own, with no tracker, the primary first. THAT EVERY REPOSITORY THE
- *                        ORGANISATION HAS IS DECLARED OR EXEMPT IS A11IGN'S INVARIANT, not this tool's, and it moved there (#3233): it compared a
- *                        recording of GitHub's repository list with a11ign's live declaration, so a repository a11ign opened turned this suite red
- *   (2) the CHECKOUT     `noReviewCheckoutFor` is `null` for a declared key whose clone the host names, and the fetch is made FROM that clone
- *   (3) the DOOR         the keyed reviewer's order and environment carry `GH_REPO=<repo>`
- *   (4) the OWNER        a keyed pull request nobody owns falls to `ownerOfPr`'s last rung, `ceo`, never to nobody
- *
- * AND THE PRIMARY IS UNTOUCHED (3 of the row's list): the empty key's seat, ref, fetch root and prompt are asserted byte for byte.
- *
- * POSITIVE CONTROLS ARE IN THIS FILE, each next to the assertion it serves (`.claude/rules/guards-and-assertions.md`).
+ * The readers take the project from `$ATOMAUT_HOST` at import, so the host file is set first and the tool is imported after it, dynamically.
+ * The project is a recorded copy, so a11ign's own declaration cannot change this file's verdict.
+ * That every repository the organisation has is declared or exempt is a11ign's invariant, not this tool's, so no test here reads GitHub's repository list.
+ * A declared key the host gives no clone is refused by name, never answered with the primary's checkout.
+ * The install is stubbed to fail, so no registry is reached.
+ * A 404 for an undeclared package is transitive, and a 404 with another failure is not "only unpublished".
  */
 import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -25,18 +16,15 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startedPanes } from "./started-pane.ts";
 
+/** The clone the host file names, which `reviewCloneOf` reads back. */
 const CLONE = "/home/agent/repos/agent-org";
 
-// --- (#3233) THE PROJECT THIS FILE RUNS AGAINST IS A RECORDED ONE, NOT A11IGN'S CHECKOUT ---
-//
-// The readers below take the project they serve from `$ATOMAUT_HOST` AT IMPORT, and without it the layout answers a11ign's live checkout: its declaration
-// (which repositories it has, which it has a clone of) changed this file's verdict whenever a11ign gained one. So the host file is set FIRST and the tool is
-// imported AFTER it, dynamically; the project is `fixtures/keyed-repo-review/project`, copied to a temp directory. Its host names the clone `CLONE`, which is
-// what `reviewCloneOf` reads back.
 const SCRATCH = mkdtempSync(join(tmpdir(), "keyed-repo-review-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
+/** The fixture declares one keyed repository, so a second one would fail the test that nothing else is declared. */
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./fixtures/keyed-repo-review/project", import.meta.url)), PROJECT, { recursive: true });
+/** The host file the reviewer's environment points at, since a keyed checkout declares no project of its own (agent-org#1378). */
 const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture", clones: { "agent-org": CLONE },
   projects: [{ id: "fixture", checkout: PROJECT }],
@@ -57,30 +45,31 @@ const { createFakeCodeHost } = await import("../plugins/fakes/code-host.ts");
 afterEach(() => forgetActivation());
 
 const SESSION = "reviewer-agent-org-6";
-/** The refusal of a `{ clone } | { refusal }` answer, or `undefined` when it was a clone. */
+/**
+ * The refusal of a `{ clone } | { refusal }` answer, or `undefined` when it was a clone.
+ * @param answer the clone the host names, or the refusal it gives instead
+ */
 const refusalOf = (answer: { clone: string } | { refusal: string }) => ("refusal" in answer ? answer.refusal : undefined);
 /** A host declaration `host-config.ts` accepts, with `extra` laid over it: `reviewCloneOf` reads through that reader (#2991), so a bare `{ clones }` is no host file. */
 const hostFile = (extra: Record<string, unknown>) => JSON.stringify({ schema: 1, home: "/h", binDir: "/h/bin", primary: "p",
   projects: [{ id: "p", checkout: "/h/p" }], gh: { workers: "/h/w", leads: "/h/l", leadsHeader: [], leadsWorkspaces: [] }, ...extra });
-
-// --- (1) THE DECLARATION
 
 test("(1) the declaration reads `agent-org` as a CODE scope with no tracker of its own, and the primary stays first", () => {
   const scopes = scopesOf([homeProjectDeclaration()]);
   assert.equal(scopes[0].key, "", "the primary is first");
   const keyed = scopes.find((s) => s.key === "agent-org");
   assert.deepEqual(keyed, { key: "agent-org", code: { repo: "a11ign/agent-org" }, tracker: null });
-  // The fixture declares one keyed repository, so "nothing else" is a claim about the reader and a second one would be seen.
   assert.deepEqual(scopes.slice(1).map((s) => s.key), ["agent-org"], "and nothing else is declared");
 });
-
-// --- (2) THE ORDER, AND ITS CHECKOUT
 
 const GREEN = [{ name: "ci", status: "COMPLETED", conclusion: "SUCCESS" }];
 const HEAD = "abc12345deadbeefcafe000011112222";
 /** #1311: the pull requests here are the project's own and by a declared lead, so they are INSIDE: the identities are this file's, not the host's. */
 const DECLARED = { exact: ["a11ign-ai-leads"], pattern: [] };
-/** A ready (not draft), green, unreviewed pull request, as `gh pr list` returns it. */
+/**
+ * A ready (not draft), green, unreviewed pull request, as `gh pr list` returns it.
+ * @param number the pull request's number
+ */
 const readyPr = (number: number) => ({ number, isDraft: false, headRefOid: HEAD, statusCheckRollup: GREEN, isCrossRepository: false, author: { login: "a11ign-ai-leads" },
   comments: [], labels: [], reviews: [], reviewRequests: [] });
 /** A fake of the per-tick reads, deliberately partial: the real ones return more fields than these tests read. */
@@ -91,6 +80,8 @@ const NO_READINGS = { code: (prs: unknown[]) => ({ prs, required: null, baseTip:
 /**
  * One scope's orders, made the way `main` makes them: the lanes through `readLanes`, then `scopeTick`. The gate's executor (`run`) answers the open
  * list and nothing else, under the arguments the code host builds for it (the fake's are a stand-in line), and records the repository each read was aimed at.
+ * @param key the key of the scope to make orders for
+ * @param prs the open pull requests the executor answers the open list with
  */
 function ordersOf(key: string, prs: unknown[]) {
   substituteCodeHost(createFakeCodeHost());
@@ -109,7 +100,6 @@ test("(2) a ready, green, unreviewed pull request in the `agent-org` scope yield
   const { orders, aimedAt } = ordersOf("agent-org", [readyPr(6), readyPr(3)]);
   assert.ok(aimedAt.length > 0 && aimedAt.every((repo) => repo === "a11ign/agent-org"), `every read is aimed at the keyed repository: ${aimedAt}`);
   const reviewer = orders.filter((o) => o.cause === "draft-awaiting-verdict");
-  // POSITIVE CONTROL: orders exist, or the deepEqual below compares two empty lists.
   assert.equal(reviewer.length, 2, "one per pull request");
   assert.deepEqual(reviewer.map((o) => o.session).sort(), ["reviewer-agent-org-3", "reviewer-agent-org-6"]);
   assert.equal(reviewer.find((o) => o.session === SESSION)!.causeKey, `${SESSION}/draft-awaiting-verdict/pr-agent-org#6/abc12345`);
@@ -120,9 +110,7 @@ test("(2) `noReviewCheckoutFor` is `null` for a declared key whose clone the hos
   assert.equal(noReviewCheckoutFor(SESSION), null);
   assert.deepEqual(reviewCloneOf("agent-org"), { clone: CLONE }, "the host declares the clone this test names");
   assert.equal(noReviewCheckoutFor("reviewer-7"), null, "the primary's instance still gets one");
-  // NEGATIVE: a key the project does not declare is refused even though the host would happily name a clone for it ...
   assert.match(String(noReviewCheckoutFor("reviewer-other-7")), /no review checkout for "reviewer-other-7": the project declares no code repository for key `other`.*WRONG repository's pull request/);
-  // ... and a declared key the host gives NO clone is refused by name, never answered with the primary's checkout.
   assert.match(String(refusalOf(reviewCloneOf("agent-org", { path: "/h.json", read: (() => hostFile({ clones: {} })) as never }))), /declares no absolute `clones.agent-org` path/);
   assert.match(String(refusalOf(reviewCloneOf("agent-org", { path: "/h.json", read: (() => { throw new Error("ENOENT"); }) as never }))), /cannot be read as the host declaration/);
   assert.match(String(refusalOf(reviewCloneOf("agent-org", { path: "/h.json", read: (() => hostFile({ clones: { "agent-org": "relative/path" } })) as never }))), /cannot be read as the host declaration .*`clones.agent-org` it must be an absolute path/);
@@ -135,22 +123,23 @@ test("(2) the checkout is fetched from the DECLARED CLONE into a keyed ref, neve
   const made = prepareReviewCheckout({ pr: 6, session: SESSION, ...git.seams });
   assert.deepEqual(made, { path: `/reviews-root/${SESSION}`, head: HEAD });
   const fetched = git.calls.find((args) => args.includes("fetch"))!;
-  // POSITIVE CONTROL: a fetch was made, or `every` below passes over nothing.
   assert.deepEqual(fetched, ["-C", CLONE, "fetch", "--quiet", "origin", "+refs/pull/6/head:refs/review/agent-org/pr-6"]);
   assert.ok(git.calls.some((args) => args.includes("worktree") && args[1] === CLONE), "the worktree is added IN the clone");
   assert.equal(git.calls.filter((args) => args[1] === REPO_ROOT).length, 0, "and the primary's checkout is never asked");
-  // Taken down, the same way: removal runs in the clone too, and drops the KEYED ref.
   const removed = removeReviewCheckout({ pr: 6, session: SESSION, key: "agent-org", ...git.seams, record: () => {} });
   assert.equal(removed, null);
   assert.ok(git.calls.some((args) => args[1] === CLONE && args.includes("remove")), "the worktree is removed from the clone");
   assert.ok(git.calls.some((args) => args[1] === CLONE && args.includes("update-ref") && args.includes("refs/review/agent-org/pr-6")));
-  // A keyed instance whose key the project does not declare gets NO tree and NO git at all.
   const none = fakeGit();
   assert.match(String((prepareReviewCheckout({ pr: 6, session: "reviewer-other-6", ...none.seams }) as { refusal: string }).refusal), /no review checkout/);
   assert.deepEqual(none.calls, [], "nothing is fetched for the wrong repository");
 });
 
-/** The filesystem `linkKeyedDependencies` reads, as a map of file contents and a list of directories; `made` records every symlink. */
+/**
+ * The filesystem `linkKeyedDependencies` reads, as a map of file contents and a list of directories; `made` records every symlink.
+ * @param files the contents of each file, by path
+ * @param dirs the directories that exist
+ */
 function keyedFs(files: Record<string, string>, dirs: string[]) {
   const made: string[] = [];
   const entriesOf = (dir: string) => dirs.filter((d) => d.startsWith(`${dir}/`) && !d.slice(dir.length + 1).includes("/")).map((d) => d.slice(dir.length + 1));
@@ -160,7 +149,10 @@ function keyedFs(files: Record<string, string>, dirs: string[]) {
   return { fs: fs as never, made };
 }
 const manifest = (extra: Record<string, unknown>) => ({ "/t/package.json": JSON.stringify({ name: "agent-org", ...extra }) });
-/** The same, with the CLONE holding a manifest too: `pnpm install --no-lockfile` is the remedy only where the clone has one to read (#3264 names the clone without). */
+/**
+ * The same, with the CLONE holding a manifest too: `pnpm install --no-lockfile` is the remedy only where the clone has one to read.
+ * @param extra the fields laid over the tree's manifest
+ */
 const withCloneManifest = (extra: Record<string, unknown>) => ({ ...manifest(extra), "/c/package.json": "{}" });
 const CI_PINS = { tsx: "^4.22.4", yaml: "^2.9.0", typescript: "^6.0.3" };
 
@@ -178,12 +170,10 @@ test("(2) a repository that declares nothing still yields a tree: no `node_modul
     assert.equal(linkKeyedDependencies({ path: "/t", repoRoot: "/c", fs }), null);
     assert.deepEqual(made, [], "nothing to link");
   }
-  // POSITIVE CONTROL for the refusals below: the SAME clone with a declaration is not a tree, so the three cases above are not vacuous.
   assert.match(String(linkKeyedDependencies({ path: "/t", repoRoot: "/c", fs: keyedFs(manifest({ dependencies: { yaml: "^2.9.0" } }), []).fs })), /yaml/);
 });
 
 test("(2) a declared dependency missing from the clone's `node_modules` is a REFUSAL naming it and the command that supplies it, not `null`", () => {
-  // The #3110 clone: the manifest declares three packages and the clone holds one of them.
   const partial = keyedFs(withCloneManifest({ devDependencies: CI_PINS }), ["/c/node_modules", "/c/node_modules/typescript"]);
   const reason = String(linkKeyedDependencies({ path: "/t", repoRoot: "/c", fs: partial.fs }));
   assert.match(reason, /`tsx` and `yaml`/, "names what is missing");
@@ -191,13 +181,10 @@ test("(2) a declared dependency missing from the clone's `node_modules` is a REF
   assert.match(reason, /cd \/c && pnpm install --no-lockfile/, "and the command: pnpm, reading the versions the manifest declares, writing no lockfile into a shared clone");
   assert.doesNotMatch(reason, /\bnpm\b/, "and no npm spelling of it (#2896)");
   assert.deepEqual(partial.made, [], "nothing is linked into a tree that cannot run");
-  // No `node_modules` at all is the same refusal -- the exact shape that killed agent-org#86's reviewer on `tsx`.
   const none = keyedFs(withCloneManifest({ devDependencies: CI_PINS }), []);
   assert.match(String(linkKeyedDependencies({ path: "/t", repoRoot: "/c", fs: none.fs })), /`tsx`, `yaml` and `typescript`/);
-  // A scoped package is looked for under its scope, and `dependencies` are read as well as `devDependencies`.
   const scoped = keyedFs(withCloneManifest({ dependencies: { "@a/b": "^1.0.0" } }), ["/c/node_modules", "/c/node_modules/@a"]);
   assert.match(String(linkKeyedDependencies({ path: "/t", repoRoot: "/c", fs: scoped.fs })), /`@a\/b`/);
-  // A manifest that cannot be read is not "declares nothing".
   const broken = keyedFs({ "/t/package.json": "{ not json" }, ["/c/node_modules"]);
   assert.match(String(linkKeyedDependencies({ path: "/t", repoRoot: "/c", fs: broken.fs })), /\/t\/package\.json cannot be read as a manifest/);
 });
@@ -208,7 +195,6 @@ test("(2) `prepareReviewCheckout` hands a keyed reviewer no tree when the clone 
     const clone = join(dir, "clone");
     mkdirSync(join(clone, "node_modules", "yaml"), { recursive: true });
     const base = fakeGit();
-    // The tree's own manifest is the PULL REQUEST HEAD's: `worktree add` is where it appears, as it would in a real checkout.
     const git = (cmd: string, args: string[]) => {
       if (args.join(" ").includes("worktree add")) {
         mkdirSync(args[args.length - 2], { recursive: true });
@@ -216,11 +202,9 @@ test("(2) `prepareReviewCheckout` hands a keyed reviewer no tree when the clone 
       }
       return base.seams.git(cmd, args);
     };
-    // The install of #3386 is stubbed to fail, so the refusal stays what this test reads and no registry is reached; the default is `pnpm install`.
     const link = (args: { path: string; repoRoot: string }) => linkKeyedDependencies({ ...args, install: () => { throw new Error("registry unreachable"); } });
     const refused = prepareReviewCheckout({ pr: 6, session: SESSION, ...base.seams, git, root: join(dir, "reviews"), repoRoot: clone, link });
     assert.match(String((refused as { refusal: string }).refusal), /no review dependencies for PR #6 .*`tsx`/);
-    // POSITIVE CONTROL: with `tsx` present the same call yields a tree, so the refusal above was the missing package and nothing else.
     mkdirSync(join(clone, "node_modules", "tsx"));
     base.trees.clear();
     const made = prepareReviewCheckout({ pr: 6, session: SESSION, ...base.seams, git, root: join(dir, "reviews"), repoRoot: clone, link: undefined });
@@ -230,13 +214,9 @@ test("(2) `prepareReviewCheckout` hands a keyed reviewer no tree when the clone 
   }
 });
 
-// --- (#4321) A DECLARED PACKAGE NO REGISTRY HOLDS IS NOT A REASON TO LEAVE THE PULL REQUEST UNREVIEWED
-//
-// `a11ign/lab#38`'s reviewer was `UNDELIVERED` for 30 ticks: lab declares `@a11ign/control`, which is published nowhere, so `pnpm install` in its tree can
-// never succeed. THREE CONTROLS, each a different install: one that 404s on a declared package STARTS (with the note), one that fails any other way REFUSES,
-// one that succeeds is UNCHANGED (no note, the old sentence).
-
-/** pnpm's real answer for an unpublished direct dependency, measured 2026-10-09: the verdict is on STDOUT and stderr is empty. */
+/**
+ * pnpm's answer for an unpublished direct dependency: the verdict is on STDOUT and stderr is empty. A declared package no registry holds can never install, so the review starts without it.
+ */
 const PNPM_404 = Object.assign(new Error("Command failed: pnpm install --no-lockfile --ignore-scripts"), { stderr: "", stdout:
   " ERR_PNPM_FETCH_404  GET https://registry.npmjs.org/@a11ign%2Fcontrol: Not Found - 404\n\nThis error happened while installing a direct dependency of /t\n\n"
   + "@a11ign/control is not in the npm registry, or you have no permission to fetch it.\n\nNo authorization header was set for the request.\n" });
@@ -292,7 +272,6 @@ test("#4321 (positive) an install that 404s on a declared package STARTS the rev
   assert.match(note, /judge the Acceptance from the repository's `checks` run on the pull request's head/);
   assert.match(note, /SAY SO in the verdict/);
   assert.ok(linkedYaml, "what the clone has is still linked");
-  // The note reaches the order, in place of the sentence that says the Acceptance runs there as written.
   const order = withReviewCheckout({ session: SESSION, prompt: "p" }, checkout as never, 6).prompt;
   assert.match(order, /Dependencies were NOT installed in this checkout/);
   assert.doesNotMatch(order, /Acceptance runs there as written/);
@@ -304,9 +283,7 @@ test("#4321 (negative) an install that fails any OTHER way still REFUSES, howeve
     withOutput(" ERR_PNPM_FETCH_ERROR  GET https://registry.npmjs.org/yaml: request to registry.npmjs.org failed, reason: getaddrinfo ENOTFOUND"),
     withOutput(" ERR_PNPM_OUTDATED_LOCKFILE  Cannot install with \"frozen-lockfile\""),
     withOutput(" ERR_PNPM_NO_MATCHING_VERSION  No matching version found for @a11ign/control@0.1.0"),
-    // A 404 for a package the tree does NOT declare is a transitive one: not the case this row opens.
     withOutput(" ERR_PNPM_FETCH_404  GET https://registry.npmjs.org/left-pad: Not Found - 404\n\nleft-pad is not in the npm registry"),
-    // A 404 AND another failure is not "only unpublished".
     withOutput(`${PNPM_404.stdout} ERR_PNPM_FETCH_ERROR  GET https://registry.npmjs.org/yaml: socket hang up`),
     () => { throw new Error("registry unreachable"); },
   ];
@@ -317,7 +294,6 @@ test("#4321 (negative) an install that fails any OTHER way still REFUSES, howeve
 });
 
 test("#4321 (control) an install that SUCCEEDS is unchanged: a tree with no note and the sentence that the Acceptance runs there", () => {
-  // The install "succeeds" by writing EVERY declared package into the tree, as pnpm would.
   const install = ({ cwd }: { cwd: string }) => { for (const name of ["@a11ign/control", "yaml"]) mkdirSync(join(cwd, "node_modules", name), { recursive: true }); };
   const { checkout: made, root } = reviewWithInstall(install);
   assert.deepEqual(made, { path: join(root, SESSION), head: HEAD }, "no `note` key at all");
@@ -330,7 +306,6 @@ test("#2991: a live KEYED reviewer is re-pointed to the pull request's current h
   const git = fakeGit();
   const { prompt } = repointedForReviewer({ session: SESSION, prompt: "Pushed a fix." }, git.seams);
   const fetched = git.calls.find((args) => args.includes("fetch"));
-  // POSITIVE CONTROL: a fetch was made, or the assertions on its absence below could never have failed.
   assert.deepEqual(fetched, ["-C", CLONE, "fetch", "--quiet", "origin", "+refs/pull/6/head:refs/review/agent-org/pr-6"]);
   assert.match(prompt, /^Pushed a fix\./);
   assert.match(prompt, new RegExp(`Your checkout of #6, \`/reviews-root/${SESSION}\`, has just been re-pointed to the pull request's current head \`${HEAD.slice(0, 8)}\``));
@@ -343,8 +318,6 @@ test("#2991: an UNDECLARED key is returned unchanged and nothing is fetched", ()
   assert.deepEqual(none.calls, [], "nothing is fetched for the wrong repository");
 });
 
-// --- (3) THE DOOR
-
 test("(3) the keyed reviewer's order and environment carry `GH_REPO=a11ign/agent-org`, the primary's carry none", () => {
   const checkout = { path: `/reviews-root/${SESSION}`, head: HEAD };
   const keyed = withReviewCheckout({ session: SESSION, prompt: "p" }, checkout, 6).prompt;
@@ -353,7 +326,6 @@ test("(3) the keyed reviewer's order and environment carry `GH_REPO=a11ign/agent
   assert.equal(reviewerEnvironment(SESSION).GH_REPO, "a11ign/agent-org");
   assert.equal(reviewerEnvironment(SESSION, { GH_REPO: "x/y" }).GH_REPO, "x/y", "an override still wins, key by key");
   assert.equal("GH_REPO" in reviewerEnvironment("reviewer-6"), false);
-  // agent-org#1378: a keyed checkout declares no project, so the reviewer is pointed at the host's, as a worker is (#850).
   assert.equal(reviewerEnvironment(SESSION).ATOMAUT_HOST, HOST_FILE, "the file the gate resolved, the recorded host here");
   assert.equal("ATOMAUT_HOST" in reviewerEnvironment("reviewer-6"), false, "NEGATIVE CONTROL: the primary's checkout declares its own project");
   assert.doesNotMatch(withReviewCheckout({ session: "reviewer-6", prompt: "p" }, { path: "/reviews-root/reviewer-6", head: HEAD }, 6).prompt, /GH_REPO/);
@@ -374,8 +346,6 @@ test("(3) end to end: `deliver` makes the keyed tree from the clone, starts the 
     "the order that was typed names the door with the repository");
 });
 
-// --- THE PRIMARY IS UNTOUCHED
-
 test("the primary's instance is byte-identical to before: seat, fetch root, ref, prompt and environment", () => {
   const scopes = scopesOf([homeProjectDeclaration()]);
   assert.deepEqual(scopes[0], { key: "", code: { repo: "a11ign/a11ign" }, tracker: { repo: "a11ign/a11ign" } });
@@ -385,20 +355,15 @@ test("the primary's instance is byte-identical to before: seat, fetch root, ref,
   const prompt = withReviewCheckout({ session: "reviewer-6", prompt: "p" }, { path: "/r/reviewer-6", head: HEAD }, 6).prompt;
   assert.ok(prompt.endsWith("post the verdict as `A11Y_REVIEWER_SESSION=reviewer-6 $HOME/reviewer/bin/pr-review-verdict <n> <convinced|not-convinced> <file>` "
     + "and the verdict line's `by` names you."), "the door line is the one it always was, with nothing after it");
-  // The one key added since is the App token's writable cache (agent-org#1342), which every reviewer needs; the primary gets no `ATOMAUT_HOST`.
   assert.deepEqual(Object.keys(reviewerEnvironment("reviewer-6")).sort(),
     ["A11Y_APP_TOKEN_DIR", "A11Y_REVIEWER_SESSION", "ATOMAUT_GH_ROLE", "GH_CONFIG_DIR", "npm_config_cache"]);
 });
-
-// --- (4) NOBODY OWNS IT
 
 test("(4) a keyed pull request with no `session:` label and no row falls to `ceo`, never to nobody", () => {
   const unowned = { ...readyPr(6), repoKey: "agent-org", repo: "a11ign/agent-org" };
   assert.deepEqual(ownerOfPr(unowned), { session: "ceo", source: "ceo" });
   assert.deepEqual(ownerOfPr({ ...unowned, labels: [{ name: "session:worker-9" }] }), { session: "worker-9", source: "label" }, "POSITIVE CONTROL: a label still wins");
 });
-
-// --- THE CLAIM'S OVERLAP CHECK READS THE NEW REPOSITORY TOO
 
 test("a consequence of declaring it: a claim's file-overlap lookup reads the open pull requests of BOTH declared repositories (#2617)", () => {
   const host = createFakeCodeHost();
@@ -413,6 +378,7 @@ test("a consequence of declaring it: a claim's file-overlap lookup reads the ope
 /**
  * #808: a tree laid before the clone was pruned of its devDependencies holds links that no longer resolve, and pnpm `mkdir`s through one. The install
  * here needs its parent to be a directory, as pnpm does, so a surviving dangling `@scope` link fails it exactly as the real one did.
+ * `yaml` still resolves, since the clone is `--prod`; `@scope` and `tsx` dangle, being devDependencies the prune removed.
  */
 function pruneFixture() {
   const root = mkdtempSync(join(tmpdir(), "keyed-dangling-"));
@@ -421,11 +387,9 @@ function pruneFixture() {
   mkdirSync(join(clone, "node_modules", "yaml"), { recursive: true });
   mkdirSync(join(tree, "node_modules"), { recursive: true });
   writeFileSync(join(tree, "package.json"), JSON.stringify({ devDependencies: { "@scope/pkg": "1.0.0", yaml: "^2.9.0" } }));
-  // `yaml` still resolves (the clone is `--prod`); `@scope` and `tsx` were devDependencies the prune removed, so these two dangle.
   symlinkSync(join(clone, "node_modules", "yaml"), join(tree, "node_modules", "yaml"));
   symlinkSync(join(clone, "node_modules", "@scope"), join(tree, "node_modules", "@scope"));
   symlinkSync(join(clone, "node_modules", "tsx"), join(tree, "node_modules", "tsx"));
-  // A real directory the tree owns, empty of anything a link would resolve to: it is not a link, so it is not touched.
   mkdirSync(join(tree, "node_modules", "own"));
   const install = ({ cwd }: { cwd: string }) => {
     const scope = join(cwd, "node_modules", "@scope");

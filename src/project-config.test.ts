@@ -67,7 +67,6 @@ test("DONE-WHEN: a block naming a route the router cannot start is REFUSED at lo
   assert.equal(fieldRefused(withRouting({ routes: ["sonnet/medium", "sonnet/low", "sonnet/high"] })), "routing.routes[1]");
   assert.equal(fieldRefused(withRouting({ routes: ["sonnet/medium", "sonnet/medium", "sonnet/high"] })), "routing.routes[1]");
   assert.equal(fieldRefused(withRouting({ routes: "sonnet/high" })), "routing.routes");
-  // The control: the same list without the one bad entry loads.
   assert.deepEqual(routingOf({ routes: ["haiku/high", "sonnet/medium", "sonnet/high"] }).routes, ["haiku/high", "sonnet/medium", "sonnet/high"]);
 });
 
@@ -136,7 +135,11 @@ function scratch(): string {
   return dir;
 }
 
-/** The standalone layout with the variable unset: a tool that is not installed, and nothing declared beside it. */
+/**
+ * The standalone layout with the variable unset: a tool that is not installed, and nothing declared beside it.
+ * @param cwd the directory the tool is run from
+ * @param beside the directory whose siblings are searched for a host declaration, a fresh one by default
+ */
 const standaloneFrom = (cwd: string, beside = scratch()) => resolveHomeCheckout({ env: {}, toolDir: scratch(), beside, cwd });
 
 for (const where of ["worktree", "clone"] as const) {

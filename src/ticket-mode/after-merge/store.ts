@@ -1,7 +1,4 @@
 // @ts-check
-// module: the After-merge checks on disk (A11-277) -- `after-merge-checks.json` in the board's tickets directory, replaced whole by rename as `dependency-tickets.json` is
-//
-// The board's routes and the pool's sweep both change it, in one process. Each change reads the file, changes it and writes it back with nothing awaited in between, so neither loses the other's change.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { loopMinutesPath, parseMinutes } from "../loop-minutes.ts";
@@ -26,7 +23,11 @@ export function loadLoopReadings(stateDir: string): LoopReadings {
 /** What the file at `path` holds, or nothing when there is none. */
 const textOf = (path: string): string => (existsSync(path) ? readFileSync(path, "utf8") : "");
 
-/** Read the file, change it, and write it back when the change gave a new file: synchronous, so no other change can land between the read and the write. Returns the file as it now is. */
+/**
+ * Read the file, change it, and write it back when the change gave a new file: synchronous, so no other change can land between the read and the write. The board's routes and the pool's sweep both change the file, in one process. Returns the file as it now is.
+ * @param path the checks file
+ * @param change the change: it is given the file as it is and returns the file as it should be, or the same file when nothing changes
+ */
 export function changeChecks(path: string, change: (file: ChecksFile) => ChecksFile): ChecksFile {
   const before = loadChecks(path);
   const after = change(before);
@@ -34,7 +35,11 @@ export function changeChecks(path: string, change: (file: ChecksFile) => ChecksF
   return after;
 }
 
-/** Replace the file whole: write beside it, then rename over it. */
+/**
+ * Replace the file whole: write beside it, then rename over it.
+ * @param path the checks file
+ * @param file the checks to write
+ */
 export function saveChecks(path: string, file: ChecksFile): void {
   mkdirSync(dirname(path), { recursive: true });
   const next = `${path}.next`;
@@ -42,7 +47,10 @@ export function saveChecks(path: string, file: ChecksFile): void {
   renameSync(next, path);
 }
 
-/** The checks on disk, or none when there is no file. A file that cannot be read THROWS: read as empty, it would be written over, and every result in it lost. */
+/**
+ * The checks on disk, or none when there is no file. A file that cannot be read THROWS: read as empty, it would be written over, and every result in it lost.
+ * @param path the checks file
+ */
 export function loadChecks(path: string): ChecksFile {
   if (!existsSync(path)) return emptyChecks();
   const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the queue and the board's words, in memory; nothing is read or spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -16,7 +17,12 @@ const choice = { model: "opus", effort: "high" };
 const queued = (plans: Record<string, string[]>) =>
   recordPaths(resumeQueue(enqueue(emptyQueue(Object.keys(plans).length), Object.keys(plans).map(ticket), choice, 1)), new Map(Object.entries(plans)));
 
-/** A run running with `paths` held, beside a queued run waiting on `waitingPaths`. */
+/**
+ * A run running with `paths` held, beside a queued run waiting on `waitingPaths`.
+ *
+ * @param holds the paths the running run holds
+ * @param waitingPaths the paths the queued run needs
+ */
 function holderAndWaiter(holds: string[], waitingPaths: string[]) {
   const both = markRunning(markStarting(queued({ "A11-196": holds, "A11-200": waitingPaths }), "A11-196", 2), "A11-196", "w1", "w1:p1");
   return both.entries;
@@ -108,11 +114,22 @@ test("A11-212: a hold over many files names the first five and how many more, an
 const MIDDLEWARE = ["lab:middleware/runtime/main.py", "lab:middleware/pyproject.toml", "lab:middleware/src/", "lab:middleware-spike.yml"];
 const LAB_PULL = "https://github.com/a11ign/lab/pull/7";
 
-/** A run parked on its worker's declared wait (A11-245), holding the middleware files: `waits` is what its note declares. */
+/**
+ * A run parked on its worker's declared wait, holding the middleware files: `waits` is what its note declares.
+ *
+ * @param key the parked run's ticket key
+ * @param waits what the run's note declares it waits on
+ * @param over fields that replace the run's defaults
+ */
 const parked = (key: string, waits: readonly unknown[], over: Record<string, unknown> = {}) =>
   ({ ticket: { key }, phase: "running", paths: MIDDLEWARE, working: { reason: "waiting", waiting: true, waits }, ...over }) as unknown as ViewEntry;
 
-/** A queued run that needs the middleware files. */
+/**
+ * A queued run that needs the middleware files.
+ *
+ * @param key the queued run's ticket key
+ * @param over fields that replace the run's defaults
+ */
 const needsMiddleware = (key: string, over: Record<string, unknown> = {}) => ({ ticket: { key }, phase: "queued", paths: ["lab:middleware/runtime/main.py"], ...over }) as unknown as ViewEntry;
 
 test("A11-272: a run parked on a ticket wait does not hold that ticket behind its files: A11-229 starts on the files A11-231 holds", () => {
@@ -185,7 +202,6 @@ test("A11-272: a run that holds none of a queued run's files, is its own ticket,
   assert.deepEqual(overlapHolders({ ...waiting, paths: [] }, [parked("A11-231", [])]), [], "a run with no paths contests none");
 });
 
-// A11-374: what a queued run claims is its plan's paths, else its open pull requests' files, else its ticket's Region, else its whole repository; a run at work with no files known holds its whole repository.
 {
   const REPO = "agent-org";
   const PULL = "https://github.com/a11ign/agent-org/pull/30";
@@ -214,7 +230,6 @@ test("A11-272: a run that holds none of a queued run's files, is its own ticket,
     assert.equal(overlapHolders(queuedRun("A"), [working("B")]).join(), "B", "the wait cycles see the same overlap");
   });
 
-  // A11-452: a run at work that has committed holds the files its worktree's diff names, not its whole repository.
   test("A11-452: a run at work whose worktree has commits holds those files (and its plan's paths), and not its repository", () => {
     const committed = [`${REPO}:src/install/doctor.ts`, `${REPO}:src/install/report.ts`];
     assert.deepEqual(holderClaimOf(working("B", { committedFiles: committed })), { paths: committed, repoWide: null });

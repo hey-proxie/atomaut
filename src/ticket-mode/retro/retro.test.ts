@@ -28,7 +28,14 @@ const answered = (reply: unknown): ExecResult => ({ status: 0, stdout: JSON.stri
 
 type Board = { deps: RetroDeps; prompts: string[]; said: string[]; dir: string; at: { now: number } };
 
-/** A state directory holding `records` in its outcome log, and the retro's deps over `runLog`, asking a model that answers `reply` to every prompt. */
+/**
+ * A state directory holding `records` in its outcome log, and the retro's deps over `runLog`, asking a model that answers `reply` to every prompt.
+ * @param given the state the board starts with
+ * @param given.records the outcome records written to the log
+ * @param given.runLog the run events of each ticket, by ticket key
+ * @param given.reply the model's answer, or a function that answers each prompt
+ * @param given.on whether the retro is switched on
+ */
 function boardWith({ records = [], runLog = {}, reply = { lessons: [] }, on = true }: { records?: OutcomeRecord[]; runLog?: Record<string, RunEvent[]>; reply?: unknown | ((prompt: string) => ExecResult); on?: boolean }): Board {
   const dir = tmpDir("retro-");
   for (const record of records) appendOutcome(outcomesPath(dir), record);

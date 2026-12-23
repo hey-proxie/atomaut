@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `gatherChanges` takes `git` as a seam and reads the fake code host (A11-160, step 9), so nothing here reaches the real `gh`.
 /**
  * #3096: A HAND-FIX COUNT IS A READING ONLY WHEN IT CAN BE STOOD BEHIND. The retrospective of 2026-10-03 printed
@@ -25,11 +26,22 @@ afterEach(() => forgetActivation());
 
 const NOW = new Date("2026-10-03T00:02:46Z");
 const DAY = "2026-10-02T12:00:00Z";
-const PREVIOUS_DAY = "2026-09-12T12:00:00Z"; // NOW minus 14d is 09-19, so this is in the window before the current one
+/**
+ * A day in the window before the current one: the current window starts 14 days before NOW, on 09-19.
+ */
+const PREVIOUS_DAY = "2026-09-12T12:00:00Z";
 
 interface Fixture { examined: number; unread: number; human?: number; at?: string }
 
-/** `examined` changes in one window: `unread` whose commit author GitHub resolves to nobody, `human` hand fixes, the rest clean. */
+/**
+ * `examined` changes in one window: `unread` whose commit author GitHub resolves to nobody, `human` hand fixes, the rest clean.
+ *
+ * @param fixture the window to build
+ * @param fixture.examined the changes in the window
+ * @param fixture.unread how many of them GitHub resolves to nobody
+ * @param fixture.human how many are hand fixes, counted from the first
+ * @param fixture.at the day the changes are dated
+ */
 function window({ examined, unread, human = 0, at = DAY }: Fixture) {
   return Array.from({ length: examined }, (_, index) => {
     const author = index < human ? "DanBeckDev" : "a11ign-ai-workers";
@@ -38,9 +50,15 @@ function window({ examined, unread, human = 0, at = DAY }: Fixture) {
   });
 }
 
-/** The unread count that is exactly AT the bound (not above it) for a population, and one more that is above it. */
+/**
+ * The unread count that is exactly AT the bound (not above it) for a population, and one more that is above it.
+ *
+ * @param examined the changes in the population
+ */
 const atBound = (examined: number) => Math.floor(UNREAD_SHARE_BOUND * examined);
-// populations chosen so `bound * examined` is never a whole number, which keeps the grid off the float edge of `>`
+/**
+ * Populations chosen so `bound * examined` is never a whole number, which keeps the grid off the float edge of `>`.
+ */
 const EXAMINED = [7, 33, 305, 647];
 
 test("#3096 (1) GRID: a window whose unread share exceeds the bound is `unknown` with the share in `why`; at the bound it is read", () => {
@@ -55,7 +73,6 @@ test("#3096 (1) GRID: a window whose unread share exceeds the bound is `unknown`
     assert.match(ledgerLine(refused), /^HAND FIXES \(last 14d, target 0\): UNKNOWN -- .*This is not zero\./);
     assert.doesNotMatch(ledgerLine(refused), /: \d+ \(/, "no count is printed");
     over += 1;
-    // POSITIVE CONTROL (named): the same population at the bound keeps its count
     const held = readLedger({ read: () => window({ examined, unread: atBound(examined), human: 1 }), now: NOW });
     assert.equal(held.status, "read", `${atBound(examined)} of ${examined}`);
     assert.equal(held.count, 1);
@@ -86,8 +103,6 @@ test("#3096 (1) the PREVIOUS window is held to the bound too, because the trend 
   assert.equal(clean.status, "read", "positive control: the same two windows with nothing unread are read");
   assert.equal(clean.trend, "rising");
 });
-
-// --- (2) a base that is not main's head
 
 const LOCAL = "1".repeat(40);
 const LIVE = "2".repeat(40);
@@ -121,8 +136,6 @@ test("#3096 (2) POSITIVE CONTROL: a base that IS the live head reads, an empty w
   assert.doesNotThrow(() => assertBaseIsLive({ ...seams(LOCAL), base: "origin/main" }));
 });
 
-// --- (3) the report's number and verdict
-
 const noOtherReads = { merged: null, openPrs: null, journal: null, ledger: null, turns: null };
 
 test("#3096 (3) the retro's `handFixes` is null, and its verdict `unknown`, for an unread-heavy read AND a stale base", () => {
@@ -136,14 +149,11 @@ test("#3096 (3) the retro's `handFixes` is null, and its verdict `unknown`, for 
     assert.equal(row?.verdict, "unknown", `${name}: not better, not worse`);
     assert.equal(row?.delta, null);
   }
-  // POSITIVE CONTROL (named): a trusted reading's number reaches the table and gets a verdict
   const trusted = readLedger({ read: () => window({ examined: 650, unread: 18, human: 169 }), now: NOW });
   const numbers = readingNumbers(buildReport({ ...noOtherReads, handFixes: trusted }, NOW.getTime()));
   assert.equal(numbers.handFixes, 169);
   assert.equal(compareReadings(numbers, yesterday as never).find((r) => r.id === "handFixes")?.verdict, "worse");
 });
-
-// --- (4) the thrown read is unchanged
 
 test("#3096 (4) POSITIVE CONTROL: a thrown read is still `unknown` with its first line as `why`, as before", () => {
   const reading = readLedger({ read: () => { throw new Error("gh: HTTP 403 rate limit exceeded\nsecond line"); }, now: NOW });

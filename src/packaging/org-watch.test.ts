@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every read here is the fake code host's, seeded from a fixture (A11-160, step 9); `org-watch`'s default `gh` is never reached
 /**
  * A11-160 (step 9): THE CHAIRMAN-FACING ORG WATCH READS `main`'S COLOUR THROUGH THE CODE HOST. The watch asks three named things of it -- the page of runs of the trunk workflow on `main`, when `main`'s tip was committed, and the
@@ -19,13 +20,23 @@ const NO_RUN = (): string => {
 const REPO = "a11ign/a11ign";
 /** `main`'s colour over the world, with `over` laid on the usual arguments. */
 const colourOf = (over: Partial<Parameters<typeof mainColour>[0]> = {}) => mainColour({ repo: REPO, now: NOW, run: NO_RUN, ...over });
-/** A colour that could not be read says so and says why: it is never the green shape. */
+/**
+ * A colour that could not be read says so and says why: it is never the green shape.
+ *
+ * @param colour the colour the watch read
+ * @param why the pattern the reason must match
+ */
 function assertUnread(colour: ReturnType<typeof mainColour>, why: RegExp) {
   assert.equal(colour.readable, false);
   assert.match(colour.why ?? "", why);
 }
 const run = (id: number, conclusion: string | null, createdAt: string) => ({ id, conclusion, created_at: createdAt, status: conclusion === null ? "in_progress" : "completed" });
-/** The trunk's runs, newest first, as the code host lists them, and when `main`'s tip was committed. */
+/**
+ * The trunk's runs, newest first, as the code host lists them, and when `main`'s tip was committed.
+ *
+ * @param runs the trunk's workflow runs on main, newest first
+ * @param tipCommittedAt when main's tip was committed
+ */
 function trunkWorld(runs: ReturnType<typeof run>[], tipCommittedAt: string | null = "2026-10-20T10:30:00Z") {
   const host = createFakeCodeHost();
   host.rowsWorld.trunkRuns = runs;

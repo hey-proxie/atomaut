@@ -1,16 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `gh` is never reached: every read is handed a fake `run` and a fake `batch`.
-/**
- * a11ign/a11ign#3566, slice 3: THE ANSWER-GIVEN LANE'S TIMELINE READS WAIT TOGETHER, NOT ONE AFTER THE OTHER.
- *
- * `answerGivenOrders` read one `issues/{n}/timeline` per touched claimed row, each through the synchronous `defaultRun`, so the lane cost the SUM of the
- * reads. The fix moves WHEN they wait (`readWithFirstWaveTogether`, the batch slice 2 built) and nothing else, so what is pinned is:
- *   - the control: a `run` handed in (a test's stand-in for `gh`) is NOT batched, and reads its timelines one at a time, as before;
- *   - the touched, live rows' timelines arrive in ONE batch, and the orders are exactly what the one-at-a-time read returned;
- *   - a refusal on one row's timeline is that row's silence and nobody else's (#1286: "could not ask" is never "nothing there");
- *   - THE CAP CHOICE: every touched live row is read, even when `MAX_ROW_ORDERS_PER_TICK` would have stopped the loop early, because a row's order count
- *     is only known after its timeline is read, so no smaller set is provably enough. The orders returned are still the first `MAX_ROW_ORDERS_PER_TICK`;
- *   - a claimant herdr says is not live, and a row not touched inside the window, are never read, and herdr is asked once, not once per pass.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MAX_ROW_ORDERS_PER_TICK } from "./work-gate/vocabulary.ts";
@@ -30,7 +19,6 @@ const claimedRow = (n: number, updatedAt = "2026-10-05T07:14:32Z") => ({ number:
 const rows = (count: number) => Array.from({ length: count }, (_, i) => claimedRow(FIRST_ROW + i));
 const liveAll = (count: number) => () => rows(count).map((row) => claimantOf(row.number));
 
-/** An answered question on `row`: asked 06:32, answered by a comment at 07:14:20 and the label off at 07:14:32 (#3566's own shape). */
 const answeredTimeline = (row: number) => [
   { event: "labeled", label: { name: `session:${claimantOf(row)}` }, actor: "a11ign-ai-workers", created_at: "2026-10-05T06:00:00Z" },
   { event: "labeled", label: { name: "answer:product-manager" }, actor: "a11ign-ai-workers", created_at: "2026-10-05T06:32:28Z" },
@@ -45,7 +33,12 @@ const rowOf = (args: string[]) => Number(/issues\/(\d+)\/timeline/.exec(args[1])
 const answerOf = (silent: number[] = []) => ({ args }: Call) => ndjson((silent.includes(rowOf(args)) ? silentTimeline : answeredTimeline)(rowOf(args)));
 const refused = (): never => { throw Object.assign(new Error("Command failed: gh"), { status: 1, stderr: "HTTP 502", stdout: "" }); };
 
-/** The `run` a test hands the gate: one call at a time, noted, refusing the rows `refuse` names the way `execFileSync` throws. */
+/**
+ * The `run` a test hands the gate: one call at a time, noted, refusing the rows `refuse` names the way `execFileSync` throws.
+ * @param seen the calls made so far, appended in order
+ * @param refuse the rows whose read is refused
+ * @param silent the rows whose question was never answered
+ */
 function sequentialRun(seen: Call[], refuse: number[] = [], silent: number[] = []) {
   return (args: string[], repo?: string) => {
     seen.push({ args, repo });
@@ -53,7 +46,13 @@ function sequentialRun(seen: Call[], refuse: number[] = [], silent: number[] = [
   };
 }
 
-/** A batch that answers as `answerOf` does and notes every call it was handed, one entry per BATCH. */
+/**
+ * A batch that answers as `answerOf` does and notes every call it was handed, one entry per BATCH.
+ * A batch reads every touched row, even past the cap, because a row's order count is known only after its timeline is read.
+ * @param batches the batches received so far, one entry each
+ * @param refuse the rows whose read is refused
+ * @param silent the rows whose question was never answered
+ */
 function fakeBatch(batches: Call[][], refuse: number[] = [], silent: number[] = []) {
   return (calls: Call[]): Answer[] => {
     batches.push(calls);

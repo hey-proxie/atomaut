@@ -1,9 +1,8 @@
 // @ts-check
-// module: the version an `atomaut update` is moving this instance to, while it is moving (A11-217) -- read from the update's own lock and folders, never written
-//
-// A NORMAL UPDATE LEAVES NO DRAIN RECORD, so nothing else names its target before the restart. `update` holds `<tool>/update.lock` from the build to the restarts (`withUpdateLock`): it spends
-// minutes building `versions/<name>.partial`, renames that to `versions/<name>`, swaps `current`, and only then restarts the services. So while the lock names a live process, the target is
-// the folder being built, or else the version `current` names once it is not the version this instance runs. Nothing here changes `update.ts` or `update-drain.ts`.
+/**
+ * The version an `atomaut update` is moving this instance to, while it is moving.
+ * This module reads the update's own lock and folders and never writes them, and changes neither `update.ts` nor `update-drain.ts`.
+ */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { currentVersionName, processAlive } from "../install/tool-install.ts";
@@ -25,12 +24,20 @@ const PARTIAL = ".partial";
 /** The staging folder of a UI build's download is `<folder>.ui.partial`, which is no version being built. */
 const UI_STAGING = `.ui${PARTIAL}`;
 
-/** Whether a name in `versions/` is a version folder being built: `<name>.partial`. */
+/**
+ * Whether a name in `versions/` is a version folder being built: `<name>.partial`.
+ *
+ * @param name an entry name in `versions/`
+ */
 const isBuild = (name: string): boolean => name.endsWith(PARTIAL) && !name.endsWith(UI_STAGING);
 
 /**
  * The version an update is moving to: null unless `update.lock` names a live process. Then the folder being built (the newest by name when two are, which only an interrupted earlier build leaves),
  * else the version `current` names when it is not `running`. A lock whose process is gone is an update that died, and says nothing. PURE apart from the reads it is given.
+ * A normal update leaves no drain record, so nothing else names its target before the restart.
+ *
+ * @param running the version this instance runs
+ * @param reads the reads of the tool folder, see `UpdateReads`
  */
 export function nextVersion(running: string | null, reads: UpdateReads): string | null {
   const holder = reads.lockHolder();
@@ -41,7 +48,11 @@ export function nextVersion(running: string | null, reads: UpdateReads): string 
   return current !== null && current !== running ? current : null;
 }
 
-/** The reads of the tool folder `<agent-org home>/tool`. A folder that is not there (a checkout install) reads as no update. */
+/**
+ * The reads of the tool folder `<agent-org home>/tool`. A folder that is not there (a checkout install) reads as no update.
+ *
+ * @param tool the path of the tool folder
+ */
 export function toolFolderReads(tool: string): UpdateReads {
   const dir = versionsDir(tool);
   return {
@@ -52,7 +63,11 @@ export function toolFolderReads(tool: string): UpdateReads {
   };
 }
 
-/** The lock's process id, or null when the file is absent or does not hold one. */
+/**
+ * The lock's process id, or null when the file is absent or does not hold one.
+ *
+ * @param tool the path of the tool folder that holds `update.lock`
+ */
 function lockHolderIn(tool: string): number | null {
   try {
     const holder = Number(readFileSync(join(tool, "update.lock"), "utf8").trim());

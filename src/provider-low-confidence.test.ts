@@ -1,8 +1,8 @@
-// #4750: a question under the floor on MORE than 30% of at least 20 decisions files its own improvement row, once, and a host with no provider files and asks nothing.
+/**
+ * The CLI test declares its host here, with no triage block. Left to the machine's own config, a project that switches a use on would make the plan file.
+ */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every call to the tracker in this file is the fake code host's (A11-160, step 9) and every `row-file` call an injected fake filer; the CLI cases read a temporary log and never reach `gh`.
-//
-// THE FAKES ARE STRICT: the tracker is the fake code host's world (the rows of the class, in either state), the label it was asked to create is recorded, and the filer RECORDS its argv. Every "files nothing" case has a twin that DOES file over
-// the same facts with ONE thing changed, so a filer that never files turns the twin red and one that always files turns the case red. The mutations, both directions, are in the pull request.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -36,14 +36,20 @@ const refused: Line = { value: "no", fellBack: true, reason: "the API answered H
 const line = (use: string, question: string, answer: Line, at = NOW - HOUR): Line =>
   ({ use, id: "row-1", fields: ["title"], questions: [question], answers: { [question]: answer }, via: "jev", fellBack: answer.fellBack, at });
 
-/** `total` decisions of one question, `held` of them held back by the floor and `refusals` of them refused; the rest are answered at the floor or over it. */
+/**
+ * `total` decisions of one question, `held` of them held back by the floor and `refusals` of them refused; the rest are answered at the floor or over it.
+ * @param use the use the decisions belong to
+ * @param question the question they answered
+ * @param counts how many decisions, and how many of each kind
+ * @param counts.total the decisions made
+ * @param counts.held the decisions held back by the floor
+ * @param counts.refusals the decisions that were refused
+ */
 function decisions(use: string, question: string, { total, held, refusals = 0 }: { total: number; held: number; refusals?: number }): Line[] {
   return Array.from({ length: total }, (_, i) => line(use, question, i < held ? under() : i < held + refusals ? refused : given));
 }
 const readingOf = (lines: Line[], windowMs = DAY): ConfidenceReading => confidenceReading(lines, { now: NOW, windowMs });
 const keysOf = (reading: ConfidenceReading): string[] => lowConfidenceQuestions(reading).map((row) => `${row.use}/${row.question}`);
-
-// ---- THE EDGES ----
 
 test("the constants are the row's: 20 decisions and MORE than 30%", () => {
   assert.equal(MIN_DECISIONS, 20);
@@ -84,8 +90,6 @@ test("two questions of one use are two rows' worth, each judged on its own decis
   assert.deepEqual(keysOf(readingOf(lines)), ["model-routing/score"]);
 });
 
-// ---- FILING ----
-
 const LOW = decisions("model-routing", "score", { total: 24, held: 10 });
 const TWO_LOW = [...LOW, ...decisions("model-routing", "subsystems", { total: 22, held: 15 })];
 
@@ -106,9 +110,12 @@ function filer({ refuse = "", from = 5000 }: { refuse?: string; from?: number } 
 }
 
 /**
- * A tracker: the fake code host in place with `rows` as the rows of its world that carry the class label (the OPEN and the CLOSED ones, as the code host lists them: #5076, `gh issue list --label` was a GitHub
- * SEARCH). `world.calls` is what the code host was asked to read, and `world.labelsCreated` the label the filing made sure of. `listFails` makes the listing refuse. The `run` it hands the filing is the
+ * A tracker: the fake code host in place with `rows` as the rows of its world that carry the class label, OPEN and CLOSED alike, as the code host lists them.
+ * `world.calls` is what the code host was asked to read, and `world.labelsCreated` the label the filing made sure of. The `run` it hands the filing is the
  * runner the live tool would hand the code host: the fake acts on its world and never calls it, so it throws if it ever is.
+ * @param rows the tracked rows that carry the class label
+ * @param options the listing's options
+ * @param options.listFails when set, the listing refuses with this message
  */
 function tracker(rows: Tracked[], { listFails = "" }: { listFails?: string } = {}) {
   const host = createFakeCodeHost();
@@ -154,7 +161,6 @@ test("NO SECOND ROW while one is open: the open row's question is skipped and it
   assert.deepEqual(outcomes["model-routing/score"], { skipped: "#4800 is open for it" });
   assert.deepEqual(outcomes["model-routing/subsystems"], { filed: "#5000" });
   assert.equal(fakeFiler.argvs.length, 1);
-  // The twin: the same question with no open row IS filed, so "skipped" is the open row's doing and not a filer that files nothing.
   assert.deepEqual(fileLowConfidence(readingOf(LOW), io(tracker([]), filer())), { "model-routing/score": { filed: "#5000" } });
 });
 
@@ -198,7 +204,6 @@ test("NO PROVIDER, NO FILING, NO NOISE: with no use switched on, nothing is file
   assert.deepEqual(fileLowConfidence(readingOf(TWO_LOW), io(fakeTracker, fakeFiler, new Set())), {});
   assert.deepEqual([fakeTracker.world.calls, fakeTracker.world.labelsCreated], [[], []], "the code host was not touched");
   assert.equal(fakeFiler.argvs.length, 0);
-  // The twin: the same reading with the use on files, so the empty set is what silenced it.
   assert.equal(Object.keys(fileLowConfidence(readingOf(TWO_LOW), io(tracker([]), filer()))).length, 2);
 });
 
@@ -211,8 +216,6 @@ test("a use that is switched off is not filed even when another is on, and an em
   assert.deepEqual(Object.keys(fileLowConfidence(readingOf(lines), io(tracker([]), filer(), new Set(["wake-triage"])))), ["wake-triage/route"]);
   assert.deepEqual(fileLowConfidence(readingOf([]), io(fakeTracker, fakeFiler)), {});
 });
-
-// ---- THE ROW'S OWN SHAPE ----
 
 test("the Region names files that exist, keyed because they are in another repository, for every use the provider has", () => {
   const root = new URL("../", import.meta.url).pathname;
@@ -254,8 +257,6 @@ test("the window is spelled the way `--since` reads it back", () => {
   assert.deepEqual(spans, ["1h", "6h", "1d", "7d"]);
 });
 
-// ---- THE CHECK AND THE COMMAND ----
-
 test("a question is settled only with at least 20 decisions at or under 30%: too few is not settled, and not asked is not settled", () => {
   const verdict = (total: number, held: number) => questionVerdict(readingOf(decisions("model-routing", "score", { total, held })), "model-routing/score").verdict;
   assert.equal(verdict(20, 6), "settled");
@@ -283,8 +284,6 @@ test("the command's --question exits 0 when settled, 1 when still low and 2 when
   assert.equal(check("model-routing/score").status, 1);
   assert.equal(check("model-routing/few").status, 2);
   assert.equal(check("model-routing/never-asked").status, 2);
-  // THE HOST IS DECLARED HERE, with no `triage` block. Left to the machine's own, "no provider" held only while the project switched no use on: a11ign/a11ign added
-  // `.agent-org/decisions.json` with `model-routing` on, and against a host that declares `jev` the plan then reads the log and WOULD FILE.
   const noProvider = join(dir, "no-provider-host.json");
   writeFileSync(noProvider, JSON.stringify({
     schema: 1, home: dir, binDir: join(dir, "bin"), primary: "a", projects: [{ id: "a", checkout: HOME_CHECKOUT }],

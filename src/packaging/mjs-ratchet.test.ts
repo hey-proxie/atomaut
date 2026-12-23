@@ -1,20 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- lists files with `git ls-files` and reads JSON; nothing here reaches `gh` or `herdr`
 /**
- * (a11ign/a11ign#4249, adopting #4243) THE COUNT OF `.js`/`.mjs`/`.cjs` SOURCE FILES THE TOOL HAS CAN ONLY GO DOWN, judged by `@hey-proxie/toolchain`'s `checkMjsRatchet`.
- *
- * This REPLACES `mjs-source-count.test.ts` and its two literal pins. That test carried a RISE RULE (a new `.mjs` a shipped command imports may raise the
- * pin, with a reason) and 18 of its last 30 rises used it, because node on the host cannot run a `.ts`. How host-run code runs is ADR 0043's amendment
- * (a11ign/a11ign#4246); the rule is not repeated here, so a rise has no door: a new file is `.ts`, and the way a `.ts` reaches the host is the ADR's.
- *
- * THE BASELINE IS `mjs-ratchet.baseline.json` AT THE ROOT, a list of basenames read at a commit. This file finds the root by walking up from itself to that
- * file, so the flatten that moves this test edits nothing. It is a test file the existing `test` command already runs: no workflow file is touched.
- *
- * WHICH TREE IS READ. Three things the old test earned are kept:
- *   - It reads the same in a checkout and in the copy `ci.yml`'s `gate` lays under a project: where `ATOMAUT_TOOL_REPO` names the checkout the copy came
- *     from, THAT checkout is judged. The copy has no `.git` and no baseline (`cp -r` lists no JSON), and it also holds the project's helpers under
- *     `src/packaging/` (an `rsync --ignore-existing`), which are not the tool's and must never be counted. The checkout holds only the tool.
- *   - It never counts a project's helpers there, for the reason above.
- *   - A failure names the files: the function's message does, and the controls below prove it.
+ * The count of `.js`/`.mjs`/`.cjs` source files can only go down: a new file is `.ts`, and a `.ts` reaches the host by the route ADR 0043 sets, so no rise rule needs editing.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -28,16 +15,24 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { TOOL_REPO_ENV } from "../lib/pin-ratchet.ts";
 
 const HERE = fileURLToPath(import.meta.url);
-/** The tree judged: the checkout the gate's copy came from where it names one, else the one this file sits in. */
+/**
+ * The tree judged: the checkout the gate's copy came from where it names one, else the one this file sits in.
+ * The gate's copy has no `.git` or baseline and holds the project's helpers, which must never be counted, so the named checkout is judged.
+ * Only when no checkout is named does the walk from this file find the baseline.
+ */
 const JUDGED = process.env[TOOL_REPO_ENV] || HERE;
 
 const baselineAt = (root: string): Baseline => JSON.parse(readFileSync(join(root, BASELINE_FILE), "utf8"));
-/** `--cached` still lists a tracked file deleted from the working tree and not yet staged, which the function's own listing skips, so this one does too. */
+/**
+ * `--cached` still lists a tracked file deleted from the working tree and not yet staged, which the function's own listing skips, so this one does too.
+ *
+ * @param root the checkout whose script sources are listed
+ */
 const scriptFilesIn = (root: string): string[] => execFileSync("git", ["-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"], { env: sandboxGitEnv(), encoding: "utf8" })
   .split("\0").filter((path) => path !== "" && isScriptSource(path) && existsSync(join(root, path)));
 
 /**
- * THE TREE HOLDS NO SCRIPT SOURCE ANY MORE (#4389, the end state), so the controls cannot borrow a real one: each makes its own. The check reads names and the baseline, never
+ * The tree holds no script source any more, so the controls cannot borrow a real one: each makes its own. The check reads names and the baseline, never
  * content, so a one-line stand-in is a script source as far as it can tell, and a `.cjs` is there to prove the extension list is read and not only `.mjs`.
  */
 const STAND_INS = ["src/lib/stand-in-one.mjs", "src/lib/stand-in-two.mjs", "src/trace/stand-in-three.cjs"];
@@ -75,7 +70,6 @@ test("the tool's real tree passes against the committed baseline", (testContext)
 
 test("THE END STATE: no script source is left anywhere in the tree, and the baseline is empty", () => {
   const root = findBaselineRoot(JUDGED);
-  // In the gate's copy this file has no baseline above it (that is why JUDGED is the named checkout), so the walk from itself is only asked where it is meant to work.
   if (!process.env[TOOL_REPO_ENV]) assert.equal(root, findBaselineRoot(dirname(HERE)), "walking up from this file and from its directory find one root");
   assert.deepEqual(baselineAt(root), listing([]));
   assert.deepEqual(scriptFilesIn(root).filter((path) => path.startsWith("src/")), []);

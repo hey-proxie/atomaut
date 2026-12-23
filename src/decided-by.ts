@@ -1,6 +1,5 @@
 // @ts-check
-// THE SEAT A COMMENT SAYS POSTED IT, IN ONE PLACE. A pure leaf: it imports nothing, so `claim-stall.ts` (which loads the project's declaration and the rest of the
-// claim machinery) and `pr-hold-state.ts` (which every project's wake loads) can both import it without importing each other.
+/** A pure leaf: it imports nothing, so `claim-stall.ts` and `pr-hold-state.ts` can both import it without importing each other. */
 
 /**
  * The seat a comment says posted it: the role in the LAST `<!-- decided-by: <role> run: <id> -->` line `plugins/github/wrapper/gh` appends to a comment

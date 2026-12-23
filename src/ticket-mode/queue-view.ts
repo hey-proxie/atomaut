@@ -1,9 +1,4 @@
 // @ts-check
-// module: the queue as the page is sent it (A11-270) -- a list view the pages poll every 5 s, and one run in full, read on demand
-//
-// THE LIST VIEW IS SMALL BECAUSE THE PAGES POLL IT. `GET /api/queue` answered every field of every run the board ever queued, 1.1 MB on the agents host, and the shell reads it every 5 s on every page, over an SSH tunnel on
-// the chairman's Mac. A run in the list keeps the fields a list page, and the board-view code those pages run, read (`LIST_FIELDS`), with its ticket's key, title and address. `GET /api/queue/<key>` answers the run in
-// full, with its log, for the run's own page. A run that holds no path (it ended, and so did its ticket) drops the files it once held, which nothing reads of it.
 import { liveRunsOf } from "./queue/live-runs.ts";
 import type { Entry, Queue, WriterRun } from "./queue/queue-entries-and-outcomes.ts";
 import { isTicketWriter } from "./queue/writer-modes.ts";
@@ -27,6 +22,7 @@ import { repoHoldOf } from "./repo-holds/holds.ts";
 /**
  * The fields of a run the list pages read. It is the fields of `ViewEntry` (`board-view/view-types-and-filters.ts`), which every function the pages run on a run is typed by, and `tokens`, which a row draws. The UI's types
  * name a run by this list, so a page that reads a field left out fails its `tsc`.
+ * The pages poll the list every 5 s, so it keeps only the fields the list pages read, to stay small over a slow link.
  */
 export const LIST_FIELDS = [
   "ticket", "phase", "outcome", "waiting", "prompt", "allowance", "loginHeld", "declined", "trackerState", "pullStates", "queuedAt", "startedAt", "finishedAt", "workspace", "pane", "blockers", "model", "effort", "pathsFailure", "pathsRetryAt", "blockersReadAt", "blockersFailure", "toolVersion",
@@ -65,15 +61,24 @@ const PATH_PHASES: ReadonlySet<string> = new Set(["queued", "starting", "running
 /**
  * Whether nothing reads the files a run claimed (`paths`, `stepPaths`, `pullFiles`): it is neither queued nor live, and its ticket has ended, so it holds no path (`holds` and `contested` in `board-view/overlap-hold.ts`) and
  * is no wait. PURE.
+ * @param entry the run
  */
 const claimsNothing = (entry: Entry): boolean => !PATH_PHASES.has(entry.phase) && ENDED_TICKETS.has(entry.trackerState ?? "");
 
-/** A step-by-step plan's `stepPaths` keeps its keys, since which step a run is on is told by them (`currentStepOf`), and loses the files. */
+/**
+ * A step-by-step plan's `stepPaths` keeps its keys, since which step a run is on is told by them (`currentStepOf`), and loses the files.
+ * @param stepPaths the files each step claims, by step
+ */
 const withoutFiles = (stepPaths: NonNullable<Entry["stepPaths"]>): NonNullable<Entry["stepPaths"]> => Object.fromEntries(Object.keys(stepPaths).map((step) => [step, []]));
 
 type ViewBoard = Pick<ReadBoard, "store" | "pool" | "update" | "settings" | "now">;
 
-/** The CI of a run for the page, from the runs the board holds (A11-261). */
+/**
+ * The CI of a run for the page, from the runs the board holds (A11-261).
+ * @param board the board the CI budget is read from
+ * @param queue the queue the run is in
+ * @param entry the run
+ */
 const ciOf = (board: ViewBoard, queue: Queue, entry: Entry): CiView | undefined => ciViewOf(queue, entry, queue.ciBudget ?? board.settings.ciBudgetMinutes);
 
 /** What `/api/queue` answers, and every route that changes the queue. The UI's client names this type, so a field renamed here fails its `tsc`. */
@@ -82,11 +87,12 @@ export type QueueView = ReturnType<typeof queueView>;
 /**
  * The queue as the pages read it: the stored queue with each run as the list sends it, and why runs are held (`tickets.preflight`), or null while none is. The page's one picture of what the board is doing. `shortRuns` are the queued
  * short runs in the order they are offered a slot (HEY-284), worked out here and never stored.
+ * The tally of interventions and the runs' logs are not sent, except the events that opened a pull request: `/api/interventions` answers the tally, and a run's page reads its own log.
+ * `live` holds every live run, counted by the rule `update` uses, writer runs of every mode and the publish run among them, because `atomaut mcp`'s `restart_board` refuses to restart under any of them.
+ * `update` is read once, so the banner and each run's line agree.
+ * @param board the board the queue is read from
  */
 export function queueView(board: ViewBoard) {
-  // `pulls`: the review state of each open pull request the pool has read, by url, as the board words it (A11-119). `claimWarning`: the one line for review claims GitHub refuses, or null (A11-172). `hostAlerts`: what is wrong with the host itself, each with when it began (A11-279). `writers`: each run as the page
-  // is sent it, without a Grill run's ticket text (A11-134). `ci`: what each run's and its ticket's pushes cost in CI, read from the workflow runs the board holds, which are not sent (A11-261). The tally of interventions is not sent either: `/api/interventions` answers it (A11-257). The runs' logs are not sent but for the events that
-  // opened a pull request (`openedPullLog`); a run's page reads its own (`queueEntryView`).
   const stored = board.store.get();
   const queue = withoutKeys(stored, "ciSpend", "ciBudget", "interventions", "runLog");
   const pulls = board.pool.pullReviews?.() ?? {};
@@ -94,9 +100,6 @@ export function queueView(board: ViewBoard) {
   const places = startPlaces(stored, now);
   const shortRuns = shortRunTurns(stored, now);
   const entries = queue.entries.map((entry) => ({ ...listEntry(entry, ciOf(board, board.store.get(), entry)), ...repoHoldField(entry, stored), ...rereviewingField(entry, pulls), ...startPlaceField(places.get(entry.ticket.key)) }));
-  // `update`: the version this instance runs and the breaking update that drains, if one does (A11-169), so the page words the banner and each run's line from one reading. `afterMergeChecks`: the open checks, oldest first (A11-277).
-  // `publishWhen`: when a run can be published here (`tickets.providers.publish.when`), so the page ticks the runs `queuePublish` accepts. `live`: every live run by the rule `update` counts them by, writer runs of
-  // every mode and the publish run among them, which `atomaut mcp`'s `restart_board` refuses to restart under (A11-504).
   return { ...queue, entries, shortRuns, live: liveRunsOf(board.store.get()), publishWhen: board.settings.publishWhen, openedPullLog: openedPullLog(stored.runLog), writers: (queue.writers ?? []).filter(isTicketWriter).map(shownWriter), held: board.pool.held?.() ?? null, pulls, claimWarning: board.pool.claimWarning?.() ?? null, hostAlerts: board.pool.hostAlerts?.() ?? [], update: board.update(),
     ...afterMergeQueueView(board.settings.stateDir, (board.now ?? Date.now)()), ...idleFillQueueView(board.settings, (board.now ?? Date.now)()) };
 }
@@ -130,7 +133,10 @@ function rereviewingField(entry: Entry, pulls: Readonly<Record<string, string>>)
  */
 const startPlaceField = (startPlace: StartPlace | undefined): { startPlace?: StartPlace } => (startPlace === undefined ? {} : { startPlace });
 
-/** The events of each run's log that say the board opened a pull request for it, by ticket key: the whole of the log the Runs page reads (`unlistedPulls`, A11-286), which is the run's own page's to read in full. */
+/**
+ * The events of each run's log that say the board opened a pull request for it, by ticket key: the whole of the log the Runs page reads (`unlistedPulls`, A11-286), which is the run's own page's to read in full.
+ * @param runLog the log of each run, by ticket key
+ */
 function openedPullLog(runLog: Queue["runLog"]): Readonly<Record<string, readonly RunEvent[]>> {
   return Object.fromEntries(Object.entries(runLog ?? {}).flatMap(([key, events]) => {
     const opened = events.filter(({ kind }) => kind === "pr-opened");
@@ -138,13 +144,19 @@ function openedPullLog(runLog: Queue["runLog"]): Readonly<Record<string, readonl
   }));
 }
 
-/** A new-ticket run without its Grill's ticket text: the board keeps that text to compare, and the page is not sent it (A11-134). */
+/**
+ * A new-ticket run without its Grill's ticket text: the board keeps that text to compare, and the page is not sent it (A11-134).
+ * @param run the writer run as the board holds it
+ */
 export function shownWriter<Run extends WriterRun>(run: Run): Omit<Run, "startedFrom"> {
   const shown = withoutKeys(run, "startedFrom");
   return shown;
 }
 
-/** A run as the list is sent it: its list fields without those it is not read for (see {@link unreadFields}), its ticket's key, title and address, its last ticket change, and its CI. PURE. */
+/** A run as the list is sent it: its list fields without those it is not read for (see {@link unreadFields}), its ticket's key, title and address, its last ticket change, and its CI. PURE.
+ * @param entry the run as the board holds it
+ * @param ci the run's CI, when the board has it
+ */
 export function listEntry(entry: Entry, ci?: CiView): QueueListEntry {
   const unread = unreadFields(entry);
   const fields = LIST_FIELDS.filter((field) => entry[field] !== undefined && !unread.includes(field));
@@ -162,6 +174,7 @@ export function listEntry(entry: Entry, ci?: CiView): QueueListEntry {
 /**
  * The fields the page's code reads of a run only in a case this run is not in, so the list leaves them out: the pull requests a queued run's planner learns from are shown for a queued run alone (`learnsFrom`), and
  * what a blocker's merged pull requests declared is looked at only for a blocker the tracker has not completed, canceled or marked a duplicate (`isDoneFor`, `waitEndsIn`). PURE.
+ * @param entry the run
  */
 function unreadFields(entry: Entry): readonly (keyof Entry)[] {
   const filesUnread: readonly (keyof Entry)[] = claimsNothing(entry) ? ["paths", "pullFiles"] : [];
@@ -170,7 +183,11 @@ function unreadFields(entry: Entry): readonly (keyof Entry)[] {
   return [...filesUnread, ...learnedUnread, ...declaredUnread];
 }
 
-/** One run in full, with its log, as `GET /api/queue/<key>` answers it; null for a ticket the queue holds no run of. */
+/**
+ * One run in full, with its log, as `GET /api/queue/<key>` answers it; null for a ticket the queue holds no run of.
+ * @param board the board the queue is read from
+ * @param key the ticket key of the run
+ */
 export function queueEntryView(board: ViewBoard, key: string): QueueEntryView | null {
   const queue = board.store.get();
   const entry = queue.entries.find((candidate) => candidate.ticket.key === key);
@@ -182,10 +199,10 @@ export function queueEntryView(board: ViewBoard, key: string): QueueEntryView | 
 /**
  * A run as its own page is sent it, without the copies of its ticket's text the board keeps to tell a change by (`briefedAgainst`, `plannerRead`, `plannedAgainst`; A11-167, HEY-253): the page draws a change from `ticketChange` and
  * `ticketChanges`, which hold the two texts of a change, and each run already carries its ticket. The step a conflict round holds back (`afterRound`, A11-286) is a whole entry of its own, and is not sent.
+ * @param entry the run as the queue holds it
  */
 export function shownEntry(entry: Entry): Entry {
   const { ticketChanges, talkFrom } = entry;
   const shown = withoutKeys(entry, "briefedAgainst", "plannerRead", "plannedAgainst", "afterRound", "ticketChanges", "talkFrom");
-  // Only the latest change is drawn; and a talk session's copy of the run it replaced is shown as that run is.
   return { ...shown, ...(ticketChanges ? { ticketChanges: ticketChanges.slice(-1) } : {}), ...(talkFrom ? { talkFrom: shownEntry(talkFrom as Entry) } : {}) };
 }

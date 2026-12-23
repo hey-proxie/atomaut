@@ -1,9 +1,4 @@
 // @ts-check
-// module: a run whose worker waits on another ticket (A11-272) -- stopped and queued again behind that ticket, so it holds no slot and no path while it waits, and resumes its own session once the ticket is done
-//
-// A ticket can take hours or days. A run left `running` while its worker waits on one holds a slot and its whole footprint that long, and a ticket that needs those files is held behind it: the two wait on each
-// other. So the board records the ticket as a blocker in the tracker, closes the run's workspace (`pool-ticket-wait.ts`) and queues it again here. `waitsOn` holds it behind the ticket, through the tracker's
-// relation and through `stoppedForBlocker` while the tracker does not list it, and `prepare` resumes its Claude session when it starts, as it does for a run stopped for an update.
 import type { Wait } from "../wait-on/wait-types.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
@@ -35,6 +30,13 @@ export type BlockerWait = Pick<StoppedForBlocker, "keys" | "others">;
 /**
  * A live run whose worker waits on the tickets `wait.keys` is queued again behind them (A11-272), as {@link requeueStopped} queues one, with `stoppedForBlocker` saying when and on what, and `session` the Claude session
  * its agent had. Its `blockers` go, so the next fill reads them afresh, with the relation the board has just recorded. Only a live entry is changed. PURE.
+ * A ticket can take hours or days, and a run left running while its worker waits on one would hold a slot and its whole footprint that long, so the two would wait on each other.
+ * @param queue the queue the run is in
+ * @param key the ticket key of the run
+ * @param given the wait the worker declared, with its session
+ * @param given.session the Claude session the agent had
+ * @param given.wait the wait: the keys it queues the run behind, and the other events its note declared
+ * @param now the time, in ms
  */
 export function requeueBehindBlocker(queue: Queue, key: string, { session, ...wait }: BlockerWait & Readonly<{ session?: string; recorded?: readonly string[] }>, now: number): Queue {
   return requeueStopped(queue, key, now, { why: "blocker", record: { stoppedForBlocker: { at: now, ...wait } }, drops: ["blockers"], ...(session === undefined ? {} : { session }) });
@@ -91,12 +93,17 @@ export function noteListedStops(stopped: StoppedForBlocker, read: BlockersRead):
   return { ...stopped, keys: remaining, listed, ...(released === undefined ? {} : { released }) };
 }
 
-/** Whether a run starts by resuming the Claude session the board stopped it in: a run stopped for an update (A11-169), for a wait on another ticket (A11-272), held at the host's expired Claude login (HEY-120), or held for its ticket's CI spend (A11-261). */
+/**
+ * Whether a run starts by resuming the Claude session the board stopped it in: a run stopped for an update (A11-169), for a wait on another ticket (A11-272), held at the host's expired Claude login (HEY-120), or held for its ticket's CI spend (A11-261).
+ * @param entry the run
+ */
 export const resumesStoppedSession = (entry: Entry): boolean => entry.stoppedForUpdate !== undefined || entry.stoppedForBlocker !== undefined || entry.stoppedForLogin !== undefined || entry.ciHold !== undefined;
 
 /**
  * The keys of a queued stopped run whose states the board is due to read at `now`: those the tracker's blockers, once read, do not list, since no blocker read carries their states, and whose wait has not ended as last
  * read. At most one read a minute ({@link POLL_EVERY_MS}), as the wait's own reading. None before the blockers are read, since a run whose blockers are unread does not start (`fill`). PURE.
+ * @param entry the run
+ * @param now the time, in ms
  */
 export function unlistedKeysDue(entry: Entry, now: number): string[] {
   const stopped = entry.stoppedForBlocker;
@@ -104,13 +111,27 @@ export function unlistedKeysDue(entry: Entry, now: number): string[] {
   return unlistedStops(entry).filter((key) => !ticketWaitEnded(stopped.states?.[key] ?? "unknown"));
 }
 
-/** Whether a queued run's blockers have been read since it was queued. */
+/**
+ * Whether a queued run's blockers have been read since it was queued.
+ * @param entry the run
+ */
 const blockersRead = (entry: Entry): boolean => entry.phase === "queued" && entry.blockers !== undefined;
 
-/** Whether the states a stopped run waits on were read less than {@link POLL_EVERY_MS} before `now`. */
+/**
+ * Whether the states a stopped run waits on were read less than {@link POLL_EVERY_MS} before `now`.
+ * @param stopped the record of the stopped run
+ * @param stopped.readAt when its states were last read, in ms
+ * @param now the time, in ms
+ */
 const readLately = ({ readAt }: StoppedForBlocker, now: number): boolean => readAt !== undefined && now - readAt < POLL_EVERY_MS;
 
-/** Record the tracker's state of each unlisted key of the queued stopped run `key`, as read at `now` (see {@link unlistedKeysDue}). A key the read left out keeps what it had. PURE. */
+/**
+ * Record the tracker's state of each unlisted key of the queued stopped run `key`, as read at `now` (see {@link unlistedKeysDue}). A key the read left out keeps what it had. PURE.
+ * @param queue the queue the stopped run is in
+ * @param key the ticket key of the stopped run
+ * @param states the tracker's state of each key read
+ * @param now the time of the read, in ms
+ */
 export function recordStoppedStates(queue: Queue, key: string, states: ReadonlyMap<string, string>, now: number): Queue {
   return replace(queue, key, (entry) => {
     const stopped = entry.stoppedForBlocker;

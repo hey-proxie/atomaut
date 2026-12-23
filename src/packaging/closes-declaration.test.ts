@@ -11,12 +11,14 @@
  * applied to the other half of the body. It must never INFER a row from a branch name or a title: a
  * wrongly-closed row is worse than an open one, because it leaves work that looks done.
  */
+/**
+ * A `Closes #N` in ordinary prose also counts, because GitHub's closingIssuesReferences counts it too, so the gate must agree with GitHub.
+ * `extractClosesDeclaration` reports `Closes: none` even when its reason contains a real `closes #N`: an opt-out's reason is free prose, and policing it would give false MALFORMED verdicts, so GitHub closing that number is a known divergence.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { extractClosesDeclaration, closesDeclarationReport } from "../acceptance-commands/acceptance-report-and-closure.ts";
-
-// --- the four fixtures the issue itself names ---
 
 test('extractClosesDeclaration: THE ISSUE\'S OWN FIXTURE -- "Closes #451" -> closes [451]', () => {
   assert.deepEqual(extractClosesDeclaration("Closes #451"), { kind: "closes", numbers: [451] });
@@ -29,7 +31,7 @@ test('extractClosesDeclaration: THE ISSUE\'S OWN FIXTURE -- "Closes: none - reas
 test('extractClosesDeclaration: THE ISSUE\'S OWN FIXTURE -- "Closes: none" (no reason) is MALFORMED, not "none"', () => {
   const result = extractClosesDeclaration("Closes: none");
   assert.equal(result.kind, "malformed");
-  assert.match((/** @type {{detail: string}} */ (result)).detail, /names no reason/);
+  assert.match(((result)).detail, /names no reason/);
 });
 
 test("extractClosesDeclaration: THE ISSUE'S OWN FIXTURE -- a body with neither is MISSING", () => {
@@ -39,12 +41,10 @@ test("extractClosesDeclaration: THE ISSUE'S OWN FIXTURE -- a body with neither i
   assert.deepEqual(extractClosesDeclaration(undefined), { kind: "missing" });
 });
 
-// --- "malformed is not none" -- the distinction the issue explicitly calls out ---
-
 test("extractClosesDeclaration: THE #471 MEASUREMENT -- \"Closes\" in prose, with no number, is MALFORMED", () => {
   const result = extractClosesDeclaration("This PR closes out some loose ends.");
   assert.equal(result.kind, "malformed");
-  assert.match((/** @type {{detail: string}} */ (result)).detail, /names no `#<number>`/);
+  assert.match(((result)).detail, /names no `#<number>`/);
 });
 
 test("extractClosesDeclaration: a malformed issue number (not digits) is MALFORMED, never MISSING", () => {
@@ -59,8 +59,6 @@ test("extractClosesDeclaration: em-dash and plain hyphen after `none` both work,
     { kind: "none", reason: "a hyphen reason" });
 });
 
-// --- never infers: it reads only the word "Closes", never a branch name, a title, or a bare "#N" ---
-
 test("extractClosesDeclaration: a bare issue reference with no `Closes` keyword is NEVER inferred as a closure", () => {
   assert.deepEqual(extractClosesDeclaration("See #451 for context."), { kind: "missing" });
 });
@@ -69,8 +67,6 @@ test("extractClosesDeclaration: \"encloses\"/\"discloses\" do not false-match th
   assert.deepEqual(extractClosesDeclaration("This encloses a diagram and discloses nothing new."),
     { kind: "missing" });
 });
-
-// --- multiple issues in one declaration ---
 
 test("extractClosesDeclaration: multiple issues, comma-separated", () => {
   assert.deepEqual(extractClosesDeclaration("Closes #451, #452"), { kind: "closes", numbers: [451, 452] });
@@ -85,11 +81,6 @@ test("extractClosesDeclaration: a colon is accepted before the number too (`Clos
 });
 
 test("extractClosesDeclaration: THE #527 MEASUREMENT -- two SEPARATE Closes lines both report, not just the first", () => {
-  // Caught live on #522: the body declared `Closes #510` and `Closes #497` on separate lines, and the
-  // gate printed only `CLOSES: #510` -- #497 vanished with no warning, even though close-rows-for-merged-
-  // pr.mjs (which reads GitHub's own closingIssuesReferences, never this regex) closed both for real. A
-  // reporting defect, not a closing one -- but the report and GitHub disagreeing about a fact both see is
-  // exactly the shape this repository has already paid for.
   assert.deepEqual(extractClosesDeclaration("Closes #510\nCloses #497"), { kind: "closes", numbers: [510, 497] });
 });
 
@@ -104,13 +95,6 @@ test("extractClosesDeclaration: a separate line mixed with a comma-list on anoth
 
 test("extractClosesDeclaration: A DELIBERATE WIDENING -- a `closes #N` mention in ORDINARY PROSE now also "
   + "reports, and this is correct, not a regression", () => {
-  // Before #527's matchAll fix, `.exec()` once ignored every `Closes` keyword after the first, including
-  // one sitting in a prose sentence rather than its own declaration line. matchAll now collects it too.
-  // That WIDENS what this function reports -- and it is the right direction: GitHub's own
-  // closingIssuesReferences would close #999 here as well (the keyword is real, wherever it sits), so the
-  // gate reporting it is the gate agreeing with GitHub more closely, not less. Pinned as its own fixture
-  // so a future reader sees this as a stated decision rather than mistaking it for a bug on the day the
-  // count moves.
   assert.deepEqual(
     extractClosesDeclaration("Closes #510\n\nThis also closes #999 as a side effect."),
     { kind: "closes", numbers: [510, 999] });
@@ -118,28 +102,10 @@ test("extractClosesDeclaration: A DELIBERATE WIDENING -- a `closes #N` mention i
 
 test("extractClosesDeclaration: A KNOWN, LIVE DIVERGENCE FROM GITHUB -- `Closes: none` short-circuits even "
   + "when its own REASON TEXT contains a real `closes #N`", () => {
-  // #537's real body, verbatim in shape: `Closes: none — <reason>`, where the reason itself happens to
-  // read "...closes #494". CLOSES_NONE_PATTERN matches first (deliberately -- an opt-out's reason is
-  // prose, not a second declaration), so this function reports `none`. GitHub does NOT read it that way:
-  // it resolved the `closes #494` keyword INSIDE that reason text as a real closing reference and closed
-  // #494 when #537 merged, while #530 -- the PR that actually wires the gate -- stayed open. That is a
-  // measured, live disagreement between what this file reports and what GitHub does, on a real merged PR.
-  //
-  // NOT FIXED HERE, on purpose. Making `none` refuse to short-circuit because its reason text CONTAINS the
-  // word "closes" would be worse: an opt-out's whole point is that its reason is free prose, and policing
-  // that prose for accidental keywords would produce false MALFORMED verdicts on ordinary explanations.
-  // This test exists so the disagreement is a documented fact instead of a surprise the next reader
-  // rediscovers by reopening an issue -- the same shape `announcement.test.ts` uses to pin an old and a
-  // new NVDA container word side by side rather than picking a winner.
   assert.deepEqual(
     extractClosesDeclaration("Closes: none — the wiring PR (#530) closes #494."),
     { kind: "none", reason: "the wiring PR (#530) closes #494." });
-  // The pinned fact this test is FOR: GitHub itself closed #494 when this exact body's PR (#537) merged,
-  // even though this function reports `none`. Search this repo's issue tracker for #537/#494 for the
-  // live incident this fixture is named after.
 });
-
-// --- realistic PR-body shapes, not just the bare line ---
 
 test("extractClosesDeclaration: the declaration works embedded in a real multi-paragraph body", () => {
   const body = [
@@ -156,8 +122,6 @@ test("extractClosesDeclaration: the declaration works embedded in a real multi-p
   ].join("\n");
   assert.deepEqual(extractClosesDeclaration(body), { kind: "closes", numbers: [471] });
 });
-
-// --- closesDeclarationReport: THE COMPOSED VERDICT ---
 
 test("closesDeclarationReport: THE MEASUREMENT -- MISSING is ok:false", () => {
   const report = closesDeclarationReport("nothing to declare here");
@@ -183,12 +147,7 @@ test("closesDeclarationReport: a real `Closes #N` is ok:true and names the numbe
   assert.equal(report.line, "CLOSES: #471");
 });
 
-// --- MUTATION TARGET: documents the exact gap #468 measured ---
-
 test("MUTATION TARGET: without this check, an empty declaration is indistinguishable from a valid one", () => {
-  // The pre-#471 shape: nothing examined the body for a Closes: declaration at all, so a PR with no such
-  // line and a PR with `Closes #451` both passed the acceptance job identically -- precisely how A0's own
-  // row (#451) stayed open while the work that closed it merged to main.
   const noCheckAtAll = (body: string) => (body ? "ok" : "ok");
   assert.equal(noCheckAtAll("nothing declared"), "ok",
     "documents why the absence of this check cannot see the gap #468 measured");

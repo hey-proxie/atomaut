@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every read is the fake code host's rows (A11-160, step 9); `git` is an injected seam, and the clock is a constant; nothing imported reaches the network or a worktree
 /**
  * #3821: THE GATE READS THE NEWEST COMMENTS OF A CLAIMED ROW, WHATEVER THE ROW'S COMMENT COUNT.
@@ -75,7 +76,10 @@ function claimedHost(rows: Record<number, object[]>, { end = "answer" }: { end?:
 
 const io = { git: () => ({ status: 0, out: "" }), exists: () => false, mtime: () => null };
 
-/** What the claim-stall pass makes of a page for the row: `skip`, a release order, or neither (HELD). */
+/**
+ * What the claim-stall pass makes of a page for the row: `skip`, a release order, or neither (HELD).
+ * @param page the rows a read returned, each with its number and comments
+ */
 function verdictOn(page: { number: number; comments: object[] }[]) {
   const comments = page.find((r) => r.number === ROW)?.comments ?? [];
   const facts = claimFactsFrom({ row: ROW, session: SESSION, waiting: null, blockedBy: [], comments, openPrs: [], mergedPrs: MERGED, repo: REPO, trackerRepo: "a11ign/a11ign", sessionRows: 1 }, io);
@@ -85,10 +89,7 @@ function verdictOn(page: { number: number; comments: object[] }[]) {
   return { verdict: order?.release === undefined ? "held" : "released", why: reading.kind };
 }
 
-/** The page the code BEFORE #3821 returned: the first 100 comments, the only call it made. */
 const oldPage = (rows: Record<number, object[]>) => Object.entries(rows).map(([number, comments]) => ({ number: Number(number), comments: comments.slice(0, ISSUE_LIST_COMMENT_CAP) }));
-
-// --- the fixture: 112 comments, an old claim at the 10th, the live one at the 108th
 
 const ROWS_OVER_THE_CAP = { [ROW]: commentsOf(112, [10, 108]) };
 
@@ -122,8 +123,6 @@ test("#3821 a live claim that PRECEDES the merge is released by BOTH readings (t
   assert.equal(verdictOn(readClaimedRowComments(noGh)!).verdict, "released", "the claim at the 40th is in the newest 100, and the merge at the 60th is after it");
 });
 
-// --- Done-when 2: a row whose end cannot be read is never released
-
 test("#3821 a refused or erroring end-of-row read leaves the capped row OUT of the page, and the claim-stall pass SKIPS it, never releases it", () => {
   for (const end of ["throws", "null", "carries no row"] as const) {
     claimedHost({ ...ROWS_OVER_THE_CAP, 77: commentsOf(3, [1]) }, { end });
@@ -138,8 +137,6 @@ test("#3821 a refused list read (#5050: the by-label connection) is still `null`
   world.failures.set("readRowsByLabel", new Error("HTTP 403"));
   assert.equal(readClaimedRowComments(noGh), null);
 });
-
-// --- Done-when 1: the cost is one call for every capped row, never one per row
 
 test("#3821 two capped rows cost ONE end-of-row read, and it asks for those rows only", () => {
   const { asked } = claimedHost({ ...ROWS_OVER_THE_CAP, 3600: commentsOf(150, [140]), 77: commentsOf(3, [1]) });

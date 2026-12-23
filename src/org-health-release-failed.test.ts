@@ -1,13 +1,9 @@
-// no-token: none -- the reading is a function of values handed in, and `readReleaseRuns` reads the fake code host's release runs, jobs and changesets (A11-160, step 8); nothing here calls `gh`, ssh or the fleet.
 /**
- * `src/org-health.ts`, #4001: A FAILED `release.yml` RUN ON `main` IS RAISED WITHIN A TICK, NAMING THE JOB, instead of being found by a person going to look (a11ign/a11ign, 2026-10-07: it
- * failed in `guards` at 14:15Z, was found at 15:23Z, and the second failure at 15:23Z was read the same way).
- *
- * THE FIXTURE IS THAT DAY'S RUN LIST, in the shape `readReleaseRuns` projects it: two `workflow_dispatch` failures, the `status` runs between them that were skipped (the 14:26Z-14:59Z rows,
- * which must not read as a release) and the `status` success at 14:00Z. POSITIVE CONTROLS: that list trips; the same list with a later success clears; and the reader's three-call
- * path is driven (on the fake code host's release runs) to a failure it then names. MUTATIONS, each run by hand and recorded on the row: never trip (the failed-run tests go red), always trip (the clearing and
- * cancelled/skipped tests go red, and only they), read a skipped run as a success (the skipped-after-failure test goes red), and read a refused list as clear (the unknown test goes red).
+ * The tool is imported after `ATOMAUT_HOST` points at this fixture's host file, so it runs against the recorded project.
+ * The gate keeps the release list it reads for the machinery canary, so the canary costs no second call.
  */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- the reading is a function of values handed in, and `readReleaseRuns` reads the fake code host's release runs, jobs and changesets (A11-160, step 8); nothing here calls `gh`, ssh or the fleet.
 import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -22,7 +18,6 @@ import { changesetNamesOf } from "../plugins/github/rows/health-rows.ts";
 
 afterEach(() => forgetActivation());
 
-// THE PROJECT THIS FILE RUNS AGAINST IS A RECORDED ONE (`org-health-auto-off-refusal.test.ts`'s rule): the host file is set FIRST and the tool imported AFTER it, dynamically.
 const SCRATCH = mkdtempSync(join(tmpdir(), "org-health-release-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
@@ -65,7 +60,6 @@ const PENDING = ["the-release-guards-3991.md", "consumer-gate-yml-3992.md"];
 const failedWith = (runs: Run[] = THAT_DAY) => ({ runs, jobs: GUARDS, pending: PENDING });
 const reading = (releaseRuns: unknown) => releaseFailedReading({ releaseRuns: releaseRuns as never });
 
-// --- the reading
 
 test("POSITIVE CONTROL: the day's list, whose newest verdict is a failed dispatch, trips and names the job, the step, the run, the sha and what is pending", () => {
   const outcome = reading(failedWith());
@@ -123,7 +117,6 @@ test("a second failure is a NEW order: the discriminator is the run", () => {
   assert.equal(second.discriminator, `${SIGNAL}@37660000000`);
 });
 
-// --- the order
 
 const QUIET = { now: NOW, lastMergedAt: NOW - 60 * 60_000, work: { greenPrs: 0, claimableRows: 0 }, redPrs: [], refusals: {}, claimRefusals: [],
   drift: { behind: 0, ahead: 0, dirty: [] }, primarySince: null };
@@ -152,11 +145,13 @@ test("the tick says an unread release on stderr and offers nothing; a cleared on
   assert.deepEqual(silent, []);
 });
 
-// --- the reader
 
 /**
- * The fake code host in place, watched, holding the repository's `release.yml` runs, the jobs of the runs it is given (`name`/`conclusion`, and for a failed one the steps that failed) and the files of
- * `.changeset/`. What is not given is what the code host cannot answer: a refused read.
+ * The fake code host in place, watched, holding the repository's `release.yml` runs, the jobs of the runs it is given (`name`/`conclusion`, and for a failed one the steps that failed) and the files of `.changeset/`. What is not given is what the code host cannot answer: a refused read.
+ * @param options what the fake code host holds, and what it refuses by holding nothing
+ * @param options.runs the `release.yml` runs, newest first
+ * @param options.jobs the jobs of each run, keyed by run id
+ * @param options.changesets the files of `.changeset/`
  */
 function world({ runs, jobs = {}, changesets }: { runs?: Run[]; jobs?: Record<number, { name: string; conclusion: string | null; failedSteps?: string[] }[]>; changesets?: string[] }) {
   const watched = watchedRows(createFakeCodeHost());
@@ -184,17 +179,20 @@ test("the reader makes ONE call while the newest verdict is a success, and three
   assert.equal(reading(fact).status, "tripped");
 });
 
-// A called workflow's jobs are named `<caller job> / <job>`. release.yml calls its publishing workflow as job `release`, so the publishing job is `release / publish`.
-// These are the jobs of run 38332090768 (a11ign/a11ign, `workflow_dispatch` on main, 2026-10-13T01:25:50Z), as the API names and concludes them. The fake code host's `named` jobs are the projection
-// `{name, conclusion}`, so the name match runs for real: a fake that returned a pre-filtered list could not see a wrong name.
 const DISPATCH = 38332090768;
+/**
+ * A called workflow's jobs are named `<caller job> / <job>`: release.yml calls its publishing workflow as job `release`, so the publishing job is `release / publish`.
+ * These are the jobs of run 38332090768 as the API names them, not a pre-filtered list, so a wrong name would be seen.
+ */
 const PUBLISHED_JOBS = [
   { name: "release / ci gate result on this sha", conclusion: "success" },
   { name: "release / version", conclusion: "success" },
   { name: "release / publish", conclusion: "success" },
   { name: "release / tag", conclusion: "success" },
 ];
-// A promote-only dispatch (`action-tag-version`) skips the publishing job by its `needs`. Only `release / publish` being skipped is the row's fact; the rest is assumed.
+/**
+ * A promote-only dispatch skips the publishing job by its `needs`. Only `release / publish` being skipped is known; the rest is assumed.
+ */
 const PROMOTE_ONLY_JOBS = [
   { name: "release / ci gate result on this sha", conclusion: "success" },
   { name: "release / version", conclusion: "skipped" },
@@ -247,7 +245,6 @@ test("A11-540: a `.changeset/` list GitHub says it cut short is a stated unknown
   assert.deepEqual([read?.jobs, read?.pending], [failedJobsOf, null]);
 });
 
-// --- the gate: the signal is WIRED, which is what "within one tick" means
 
 test("orgHealthNow offers the order from the reader it is given, and nothing when the reader is not asked or the release is clean", () => {
   const decideArgs = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
@@ -265,5 +262,5 @@ test("orgHealthNow offers the order from the reader it is given, and nothing whe
 test("the gate's call site passes the real reader and the read is counted, so the signal is not dead for want of a fact (#2980's lesson)", () => {
   assert.ok(GH_READS.unconditional.some((r: string) => r.includes("readReleaseRuns") && r.includes("release.yml/runs")), "the read is counted where reads are counted");
   const gate = workGateSource();
-  assert.match(gate, /onReleaseRuns: \(runs\) => \{ releaseSeen\.runs = runs; \}/); // a11ign#5100: the same read, kept for the machinery canary so it costs no second call
+  assert.match(gate, /onReleaseRuns: \(runs\) => \{ releaseSeen\.runs = runs; \}/);
 });

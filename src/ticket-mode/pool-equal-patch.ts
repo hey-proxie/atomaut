@@ -1,11 +1,5 @@
 // @ts-check
-// module: the reviewer's approval carried to a head with an equal patch, and the arm bot asked to arm it (A11-482)
-//
-// A STACKED PULL REQUEST REBASED ONTO MAIN AFTER THE ONE BELOW IT MERGED HAS A NEW HEAD AND THE SAME PATCH. The verdict door refuses a second review at an equal patch, so a reviewer started for that head ends with nothing posted, and the
-// board started another, and another (agent-org#2097): no review was posted, no review event fired `auto-arm`, and the pull request sat approved and green until a person dispatched it. THE BOARD DECIDES, NOT THE REVIEWER: before it starts a
-// reviewer for a head, and while a reviewer it started has nothing posted, it asks the code host whether the reviewer's own approval stands at another commit with the head's patch. When it does, the approval is recorded for the head
-// (`reviewerMemory.carried`, on disk), the head is treated as reviewed (no reviewer starts, no verdict is called unposted), and the arm bot is asked once to arm the pull request (`requestStackMerge`, `auto-arm.yml`'s `arm-approved`, which
-// re-reads the pull request and trusts nothing the ask says). The board never merges. Only an approval is carried, never a block: a block at an equal patch keeps the re-review and stand-off paths (A11-156, A11-290).
+/** The board never merges: it only asks the arm bot to arm a pull request. */
 import { log, messageOf } from "./pool-state.ts";
 import { askRefusal } from "./merge-holds/person.ts";
 import { type PoolContext } from "./pool-context.ts";
@@ -32,13 +26,20 @@ const askedOf = (ctx: PoolContext): Asked => {
 /**
  * Whether the head is worth asking about: no review of the reviewer's is posted at it, and its approval sits at another commit. The read costs nothing on the common path: a head with no earlier approval, or one already reviewed,
  * asks the code host nothing.
+ * @param state the head's review state
  */
 const mayCarry = (state: ReviewState): boolean =>
   !reviewPostedAt(state.reviews, state.head) && state.reviews.some((review) => isReviewerAuthor(review.author) && review.state === "APPROVED" && review.commit !== state.head);
 
 /**
- * Whether the head of `state` carries the reviewer's approval from an earlier commit with an equal patch, recording the carry when the code host says one stands and asking the arm bot once for it (see the module's header). A head
- * whose checks have not settled is not asked about before a reviewer was started for it, as no reviewer would start for it either. `remember` writes the reviewer memory.
+ * Whether the head of `state` carries the reviewer's approval from an earlier commit with an equal patch, recording the carry when the code host says one stands and asking the arm bot once for it. A head
+ * whose checks have not settled is not asked about before a reviewer was started for it, as no reviewer would start for it either.
+ * A stacked pull request rebased onto main after the one below it merged has a new head with the same patch, and the verdict door refuses a second review at an equal patch, so a reviewer started for it posts nothing and no review event arms it: the pull request would sit approved until a person dispatched it. The board decides, not the reviewer, so it asks the code host before it starts one.
+ * An ended reviewer's verdict owed for the head is over once the approval carries, so nothing is re-posted, prompted or said as not posted.
+ * @param ctx the pool's context
+ * @param url the pull request
+ * @param state the head's review state
+ * @param remember writes the reviewer memory
  */
 export async function carryEqualPatchApproval(ctx: PoolContext, url: string, state: ReviewState, remember: () => void): Promise<boolean> {
   const { head } = state;
@@ -58,7 +59,6 @@ export async function carryEqualPatchApproval(ctx: PoolContext, url: string, sta
     if (standing === null) return false;
     held = standing;
     carried.set(key, held);
-    // What an ended reviewer's verdict was owed is over: the head's verdict is the carried approval, so nothing is re-posted, prompted or said as not posted.
     reposts.delete(key);
     remember();
   }
@@ -69,6 +69,11 @@ export async function carryEqualPatchApproval(ctx: PoolContext, url: string, sta
 /**
  * Asks the arm bot to arm the pull request whose head carries an approval, unless it was asked for this head already, or refused less than {@link STACK_MERGE_ASK_AGAIN_MS} ago. A made ask is recorded on the carry (on disk) and in
  * `stackMergeAsked`, so the stack merge's sweep does not ask again at once; a refused one is logged and made again on a later look. Returns whether the memory changed.
+ * The arm bot re-reads the pull request and trusts nothing the ask says.
+ * @param ctx the pool's context
+ * @param url the pull request
+ * @param head the head the approval carries to
+ * @param carried the approval carried to the head
  */
 async function armCarriedHead(ctx: PoolContext, url: string, head: string, carried: Carried): Promise<boolean> {
   const key = `${url}@${head}`;
@@ -106,6 +111,7 @@ function isNotToBeAsked(ctx: PoolContext, url: string, key: string): boolean {
 /**
  * Whether the carried approval still stands in what the host read: the reviewer's newest review is not a dismissal, and an approval of its still sits at a commit other than the head (`mayCarry`'s own test, since the commit GitHub attached a
  * review to need not be the one its opener named). A person who dismissed it, or a ruleset that did, takes the carry back, so the head is reviewed as any head with no verdict is.
+ * @param state the head's review state
  */
 function stillStands(state: ReviewState): boolean {
   const own = state.reviews.filter((review) => isReviewerAuthor(review.author) && review.state !== "COMMENTED").sort((a, b) => b.at - a.at);
@@ -114,6 +120,11 @@ function stillStands(state: ReviewState): boolean {
 
 /**
  * The approval at an equal patch the code host reads for the head, or null when it has none, cannot say, has said before that there is none, or could not answer less than {@link UNREAD_ASK_AGAIN_MS} ago. Never throws.
+ * Only an approval is carried, never a block: a block at an equal patch keeps the re-review and stand-off paths.
+ * @param ctx the pool's context
+ * @param url the pull request
+ * @param head the head the approval is read for
+ * @param key the pull request and head, as the memory keys them
  */
 async function standingApproval(ctx: PoolContext, url: string, head: string, key: string): Promise<Carried | null> {
   const read = ctx.codeHost.readEqualPatchApproval;

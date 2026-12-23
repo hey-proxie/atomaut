@@ -1,5 +1,4 @@
 // @ts-check
-// module: asking the ticket writer for one ticket, and recording that it was asked (A11-255)
 import { queueWriter } from "../queue.ts";
 import { MAX_WRITER_RUNS, type WriterForm } from "../queue/queue-entries-and-outcomes.ts";
 import { isTicketWriter } from "../queue/writer-modes.ts";
@@ -21,7 +20,13 @@ export type TicketRequest = Readonly<{ key: string; repository: string | null; r
 /** Where this sweep's requests are filed: the team of the epic `tickets.dependencyEpic`, and that epic's key. */
 export type Filing = Readonly<{ team: string; epic: string }>;
 
-/** The form of a request: the repository's clone when the host has one, else none and the writer places the ticket. */
+/**
+ * The form of a request: the repository's clone when the host has one, else none and the writer places the ticket.
+ * @param repository the repository the request concerns, as `owner/repo`
+ * @param deps the sweep's dependencies that find a repository's clone
+ * @param deps.clones the clones the host has, by name
+ * @param deps.cloneKeyOf the clone key of a repository, when the host names one
+ */
 const formOf = (repository: string, { clones, cloneKeyOf }: Pick<SweepContext["deps"], "clones" | "cloneKeyOf">): WriterForm => {
   const name = repository.split("/")[1] ?? "";
   const key = cloneKeyOf?.(repository) ?? (Object.hasOwn(clones, name) ? name : undefined);
@@ -34,7 +39,15 @@ export const MAX_REFUSAL_CHARS = 1000;
 /**
  * Ask the writer for one ticket, filed in the `team` the sweep read from the `epic` (A11-267). The request's `key` is recorded `requested` first in the state of `ctx`, then the run that `request` words is queued in the clone of
  * `repository`, and a run the queue refuses (the writer is off or its three places are taken) takes the record back. Answers false when nothing more can be asked this sweep. A request the board could not queue the ticket of
- * is asked again with the refusal's words (A11-498).
+ * is asked again with the refusal's words (A11-498). The text is made before the queue is read: it may read logs from the code host (a red group's failing jobs), and the run joins the queue as it is then.
+ * @param ctx the sweep's context: its dependencies, state and memory
+ * @param given the request to ask for
+ * @param given.key the key the request is recorded under
+ * @param given.repository the repository the request concerns
+ * @param given.request the function that words the request for a team and an epic
+ * @param filing where the ticket is filed
+ * @param filing.team the team of the epic the sweep read
+ * @param filing.epic the epic whose key the sweep read
  */
 export async function requestTicket(ctx: SweepContext, { key, repository, request }: TicketRequest & { repository: string }, { team, epic }: Filing): Promise<boolean> {
   const { deps, state, commit, memory } = ctx;
@@ -55,7 +68,6 @@ export async function requestTicket(ctx: SweepContext, { key, repository, reques
   commit();
   const form = formOf(repository, deps);
   try {
-    // The text may read logs from the code host (a red group's failing jobs), so it is made before the queue is read: the queue the run is added to is the one as it is then.
     const text = withRefusal(await request(team, epic), reask.refusal);
     deps.store.set(queueWriter(deps.store.get(), { id, request: text, mode: "quick", placement: placementOf(form), form, team, model: writer.model, effort: writer.effort }, deps.now()));
   } catch (err) {
@@ -73,6 +85,8 @@ export async function requestTicket(ctx: SweepContext, { key, repository, reques
 /**
  * The request's text, followed by the refusal of the last one, quoted as data, when there was one (A11-498). The refusal is the board's own line (ticket keys, a count, the queue's or the run's error line), still passed through
  * {@link quotableWithin}. The request is cut, not the section, so the whole stays within {@link WRITER_REQUEST_CHARS}. PURE.
+ * @param text the request's text
+ * @param refusal the refusal of the last request, or undefined when there was none
  */
 export function withRefusal(text: string, refusal: string | undefined): string {
   if (refusal === undefined) return text;

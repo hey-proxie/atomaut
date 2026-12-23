@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure functions over hand-made outcome records and run logs, and the checked-in check result; no model is asked
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -8,7 +9,14 @@ import { checkPaths, historiesOf, LINK_RATIO, linkOf, MAX_SET, MIN_PER_GROUP, pi
 import { SCHEMA } from "./config-schema.ts";
 import { DEFAULT_READINESS, parseTicketSettings } from "./settings.ts";
 
-/** A run's latest record, its run started at `since`: `rounds` rounds, `needsYou` of them handed to a person, written at `at`. */
+/**
+ * A run's latest record, its run started at `since`: `rounds` rounds, `needsYou` of them handed to a person, written at `at`.
+ * @param ticket the ticket key the run belongs to
+ * @param since when the run started
+ * @param rounds how many rounds the run had
+ * @param needsYou how many of them were handed to a person
+ * @param at when the record was written
+ */
 const record = (ticket: string, since: number, rounds: number, needsYou = 0, at = since + 1): OutcomeRecord => ({
   v: 1, run: `${ticket}@${since}`, ticket, at, model: "opus", effort: "high", repos: ["agent-org"], labels: [],
   rounds: Array.from({ length: rounds }, (_, index) => ({ startedAt: since + index, endedAt: since + index + 1, outcome: "reviewed" })),
@@ -18,7 +26,13 @@ const record = (ticket: string, since: number, rounds: number, needsYou = 0, at 
 const replan: RunEvent = { kind: "requeued", why: "replan", at: 1 };
 const nextStep: RunEvent = { kind: "requeued", why: "next-step", at: 2 };
 
-/** A checked ticket with `rounds` rounds over one run. */
+/**
+ * A checked ticket with `rounds` rounds over one run.
+ * @param key the ticket key
+ * @param score the ticket's score, or null when it could not be scored
+ * @param rounds the rounds of its one run
+ * @param extra the fields that differ from the defaults
+ */
 const ticket = (key: string, score: number | null, rounds: number, extra: Partial<CheckedTicket> = {}): CheckedTicket => ({ ticket: key, runs: 1, rounds, needsYou: 0, replans: 0, score, ...extra });
 
 test("A11-443: a ticket's history adds up the rounds and Needs-you of each run's latest record, and counts its re-plans from the run log", () => {

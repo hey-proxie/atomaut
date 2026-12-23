@@ -1,9 +1,8 @@
-// agent-org#1501 (ADR 0045 cut c; a11ign/a11ign#5460): THE HOST GATE'S RECEIVING SIDE of what a11ign's `deliberateRefusals` job refused. It lives in its own file, not
-// in `closes-mismatch-check.ts`, because that file is imported by the work gate's reads and this one imports the merge guard: the two in one file made an import
-// cycle that left `work-gate/reads.ts` asking for its own budget before it was initialised.
+/**
+ * Keep this in its own file: `closes-mismatch-check.ts` is imported by the work gate's reads, and this file imports the merge guard, so putting both in one file made an import cycle that left `work-gate/reads.ts` asking for its own budget before it was initialised.
+ */
 import { readFileSync } from "node:fs";
 import { acceptanceSourceOf } from "./acceptance-commands/acceptance-report-and-closure.ts";
-// agent-org#1578: THE FLAG'S READER IS THE DECISION SWITCHES', the one every `decisions.json` key is read through (absent file = off; a file that cannot be used = off, said once).
 import { readSwitches } from "./decision-provider.ts";
 import { printDiagnostic, processState } from "./triage-provider.ts";
 import { sourceLine } from "./acceptance-file.ts";
@@ -16,10 +15,20 @@ import {
   closesVerdictOf, lookupClaimedRowsOfTrackers, lookupOpenClaimedRows, trackerReposFor, type ClosesFacts,
 } from "./closes-mismatch-check.ts";
 
-/** agent-org#1578: THE KEY IN A PROJECT'S `.agent-org/decisions.json` THAT LETS AGENT-ORG ASK, FROM OUTSIDE THE PROJECT, WHAT ITS `deliberateRefusals` JOB ASKS. Absent is off; ON is SHADOW: the verdict is recorded and blocks nothing. */
+/**
+ * The key in a project's `.agent-org/decisions.json` that lets agent-org ask, from outside the project, what its `deliberateRefusals` job asks.
+ * Absent is off; on is shadow mode, where the verdict is recorded and blocks nothing.
+ */
 export const OUTSIDE_REFUSALS_FLAG = "outside.refusals";
 
-/** Is the outside home of the deliberate refusals switched on for the project whose `decisions.json` is at `switchesPath`? Only the literal `true` is on, as for `outside.arm`. */
+/**
+ * Is the outside home of the deliberate refusals switched on for the project whose `decisions.json` is at `switchesPath`? Only the literal `true` is on.
+ * @param switchesPath the project's `decisions.json`
+ * @param options the seams the switches are read through, each defaulted
+ * @param options.read the file reader, the real one unless a test swaps it
+ * @param options.diagnostic where a file that cannot be used is reported
+ * @param options.state the process-wide state, used when a caller passes none, so the key is read once per process
+ */
 export function outsideRefusalsOn(switchesPath: string, { read = readFileSync, diagnostic = printDiagnostic, state = processState }: { read?: typeof readFileSync; diagnostic?: (line: string) => void; state?: typeof processState; } = {}): boolean {
   return (readSwitches(switchesPath, { diagnostic, state, read }) as Record<string, boolean | undefined>)[OUTSIDE_REFUSALS_FLAG] === true;
 }
@@ -37,32 +46,20 @@ const tipOf = (repo: string, run: (args: string[]) => string, branch: string): s
   });
 
 /**
- * WHAT a11ign's `deliberateRefusals` JOB REFUSED, ASKED OF ONE PULL REQUEST BEFORE THE HOST ARMS IT (agent-org#1501). That job ran two commands on every
- * pull request: `merge-guard --ci-gate` (the `hold:` label and the head GitHub recorded against the branch's real tip) and this file's comparison of the
- * declared `Closes` with what GitHub will close. Neither was run by the gate: it names `deliberateRefusals` as one of the two jobs a hold turns red, and
- * the arming door (`arm-pr`) asked the hold alone. So a head that was not the tip, or a `Closes` GitHub would not honour, was refused by that job and by
- * nothing else, and the job leaving `gate`'s `needs` (a11ign/a11ign#5460) would have let both through to the merge.
- *
- * THE VERDICTS ARE THE JOB'S OWN, NOT COPIES: `mergeSafetyVerdict` for the first (its approvals and tests-first reads included, because `--ci-gate` asked
- * them) and `closesVerdictOf` for the second, so a reason says what a11ign's log said. The shape is the arming doors' (`clear`, or `refused` / `cannot-ask`
- * with a `why`), and `cannot-ask` is a refusal to arm: a read that failed is not a pull request that passed.
- *
- * AGENT PULL REQUESTS ONLY (ADR 0045 D4): a pull request whose head is in a fork, or whose author is no org identity (`ORG_LOGINS`, REST's spelling
- * included), is `clear` here -- an outside contributor never meets the org's process. The author is the PR's own `user.login`, never the branch name or
- * the body, which the author controls. A pull request that is not open asks nothing: there is nothing left to arm.
- *
+ * Asks one pull request what a11ign's `deliberateRefusals` job refused, before the host arms it. The arming door asks the hold alone, so a head that is not the branch's tip, or a `Closes` GitHub would not honour, would otherwise pass.
+ * The verdicts are the job's own, not copies, so a reason says what a11ign's log said. `cannot-ask` is a refusal to arm, because a read that failed is not a pull request that passed.
+ * Only agent pull requests are asked: an outside contributor never meets the org's process, so a fork head or a non-org author is `clear`. The author is the pull request's own `user.login`, because the branch name and the body are the author's to write.
+ * A caller that already holds the author spares an outside pull request every read, and a pull request that is not open asks nothing, as there is nothing left to arm.
  * @param pr the pull request and the caller's `gh` the verdict is asked with
  * @param pr.number the pull request's number
- * @param pr.repo `repo` is `owner/name`
+ * @param pr.repo the repository, as `owner/name`
  * @param pr.run the caller's own `gh`, so the identity and the call census are the caller's
- * @param pr.author the login the caller
- *   already read, which is only ever used to say "no org identity" sooner, never to say "an org identity" (the pull request's own `user.login` decides that)
+ * @param pr.author the login the caller already read, used only to say "no org identity" sooner, never "an org identity" (the pull request's own `user.login` decides that)
  * @param pr.reads the branch-tip and `Closes` facts reads, injectable for a test
  */
 export function deliberateRefusalVerdict({ number, repo, run, author: knownAuthor, reads = {} }: {
   number: number | string; repo: string; run: (args: string[]) => string; author?: string | null; reads?: DeliberateRefusalReads;
 }): DeliberateRefusal {
-  // A caller that already holds the author (`arm-pr` and the sweep both read it) spares an outside pull request every read below: no org identity, no refusal.
   if (outsideAuthor(knownAuthor)) return { kind: "clear" };
   let pull: any;
   try {
@@ -176,7 +173,12 @@ function labelNames(pull: any): string[] | null {
   return names !== null && names.every((name: unknown) => typeof name === "string") ? (names as string[]) : null;
 }
 
-/** The facts of the comparison read through `run`, for a pull request of `repo` at `head`: the acceptance file comes from the contents API at that commit, not from a checkout. */
+/**
+ * The facts of the comparison, read through `run` for the pull request. The acceptance file is read from the contents API at that commit, not from a checkout.
+ * @param run the caller's own `gh`
+ * @param body the pull request's body, where its `Closes` lines are
+ * @param pull the pull request's number, repository, head and author
+ */
 function hostFacts(run: (args: string[]) => string, body: string, pull: PullFacts): ClosesFacts {
   return {
     resolved: () => lookupClosingIssues(pull.number, pull.repo, run),
@@ -189,7 +191,10 @@ function hostFacts(run: (args: string[]) => string, body: string, pull: PullFact
       try {
         added = addedFilesTextOf(pull.repo, pull.number, run)
           .split("\n").filter(Boolean);
-      } catch { /* an unread diff resolves the body's own block, which is what `resolveAcceptanceSource` does for an absent list */ }
+      } catch {
+        // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+        // an unread diff resolves the body's own block, which is what `resolveAcceptanceSource` does for an absent list
+      }
       const source = acceptanceSourceOf({
         body, run: () => 0, diff: added === undefined ? { ok: false, why: "the changed files could not be read" } : { ok: true, files: added, added },
         readFile: (path) => fileAtTextOf(pull.repo, path, pull.headSha, run),

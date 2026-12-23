@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: pure -- both readings are functions of values handed in; the one disk read (`readDeclaredCopies`) is given a fake `list`/`read` or reads this checkout's own files, and nothing here calls `gh`, ssh or the fleet.
 /**
  * `packages/agent-org/src/org-health.ts`, #2937: TWO MORE QUESTIONS THE GATE ASKS ABOUT THE ORG -- a fleet that has captured nothing for a day while something waits for it,
@@ -49,13 +50,9 @@ const pairOf = (over: Partial<Pair> = {}): Pair => ({
 
 const recordedPairs = () => readDeclaredCopies({ root: FIXTURE_PROJECT, toolRoot: FIXTURE_TOOL }) as Pair[];
 
-// --- the constant is the row's
-
 test("the idle window is the chairman's 24 hours, written out here and pinned to the export", () => {
   assert.equal(FLEET_IDLE_HOURS, 24);
 });
-
-// --- 1. fleet-idle-while-work-waits
 
 test("fleet idle: zero captures for 24 h with a row waiting TRIPS, and the detail carries the count and the last-capture time", () => {
   const reading = fleetIdleReading({ now: NOW, fleet: IDLE_FOR_A_DAY, waiting: WAITING });
@@ -106,8 +103,6 @@ test("fleet idle: with no last-capture time the discriminator is keyed on WHAT W
   assert.notEqual(first.discriminator, joined.discriminator);
   assert.match(first.detail, /never recorded/);
 });
-
-// --- 2. copies-drifted
 
 test("copies: a pair that differs TRIPS, under the signal copies-drifted", () => {
   const reading = copyDriftReading({ pairs: [pairOf({ originalText: "one\nTWO\nthree\n" })] });
@@ -160,11 +155,8 @@ test("copies: an unreadable original, an unreadable directory and an EMPTY disco
   assert.equal(mixed.status, "tripped");
 });
 
-// --- the positive control: a RECORDED pair
-
 test("control: the recorded tree's declared copies are discovered, every original is readable, and the pair set is CLEAN", () => {
   const pairs = recordedPairs();
-  // The count is derived a second way, by a plain scan for a line opening with the header's first words, and asserted EQUAL: a floor is satisfied by 19, by 58 and by 157 (reported-counts.test.ts).
   const files = readdirSync(FIXTURE_LIB);
   const headed = files.filter((name) => readFileSync(join(FIXTURE_LIB, name), "utf8").match(/^\/\/ COPIED FROM `/m));
   assert.equal(pairs.length, headed.length, `discovery found ${pairs.length} pairs and a scan of lib/ finds ${headed.length} headed files`);
@@ -191,8 +183,6 @@ test("control: the recorded isolation-gate pair with ONE BYTE changed in the ori
   assert.equal(copyDriftReading({ pairs: untouched }).status, "clear", "the other pair is untouched, so the trip is the one pair's");
 });
 
-// --- discovery
-
 test("discovery: an unlistable directory is null, a file with no copy header is skipped, and a header's count is read as NOTHING, ONE LINE or N", () => {
   assert.equal(readDeclaredCopies({ root: "/r", toolRoot: "/tool", list: () => { throw new Error("EACCES"); } }), null);
   const files: Record<string, string> = {
@@ -211,14 +201,16 @@ test("discovery: an unlistable directory is null, a file with no copy header is 
   assert.ok(pairs.every((pair) => pair.original === "a/orig.mjs" && pair.originalText === "x\n"));
 });
 
-// --- an original that moved into an installed package (agent-org#809)
-
 const MOVED = "@hey-proxie/toolchain/lib/moved";
 const COMPARER = "src/packaging/bootstrap-copies-match-toolchain.test.ts";
 const movedHeader = (comparedIn: string | null) => `// COPIED FROM \`${MOVED}\` at 0.7.1 (agent-org#809): a test copy.\n${comparedIn === null ? "" : `// COMPARED IN \`${comparedIn}\` (agent-org#715): by names and behaviour.\n`}`
   + "// CHANGED FROM THE ORIGINAL: NOTHING but this header.\n// ==== end of copy header ====\nexport const moved = 1;\n";
 const TOOLCHAIN_MANIFEST = JSON.stringify({ name: "@hey-proxie/toolchain", exports: { "./lib/moved": { types: "./dist/lib/moved.d.ts", default: "./dist/lib/moved.mjs" } } });
-/** One tool holding `moved.ts` under `header`, and a project whose `files` are given; a path in neither is unreadable. */
+/**
+ * One tool holding `moved.ts` under `header`, and a project whose `files` are given; a path in neither is unreadable.
+ * @param header the text of the tool's `moved.ts`, copy header included
+ * @param project the project's files by absolute path, read in place of the checkout
+ */
 const movedPairs = (header: string, project: Record<string, string>) => {
   const files: Record<string, string> = { "/tool/src/lib/moved.ts": header, ...project };
   return readDeclaredCopies({ root: "/r", toolRoot: "/tool", list: () => ["moved.ts"], read: (path) => { if (path in files) return files[path]; throw new Error(`ENOENT ${path}`); } }) as Pair[];
@@ -250,7 +242,6 @@ test("control: a moved original that is truly gone, or a comparison that is not 
     assert.equal(reading.status, "unknown", `${name}: ${reading.detail}`);
     assert.match(reading.detail, /src\/lib\/moved\.ts/, `${name}: the unread copy is named`);
   }
-  // The control's other half: the SAME inputs with only the fault removed are clear, so each case above fails for its own fault.
   assert.equal(copyDriftReading({ pairs: movedPairs(movedHeader(COMPARER), { ...INSTALLED_MOVED, ...COMPARING_TEST }) }).status, "clear");
 });
 
@@ -283,8 +274,6 @@ test("the two real copies a11ign#4718 moved name the toolchain's module, and are
   const absent = real((path) => { if (path.startsWith("/r/")) throw new Error(`ENOENT ${path}`); return readFileSync(path, "utf8"); });
   assert.equal(copyDriftReading({ pairs: absent }).status, "unknown", "with the toolchain not installed the same two copies are unknown, not clear");
 });
-
-// --- the cause: both ride `org-health`
 
 test("both signals are OFFERED to ceo through the org-health cause, with the numbers in the prompt and the other tripped signals named", () => {
   const facts = { now: NOW, lastMergedAt: NOW - HOUR_MS, work: null, redPrs: [], refusals: {}, claimRefusals: [], drift: { behind: 0, ahead: 0, dirty: [] as string[] }, primarySince: null };

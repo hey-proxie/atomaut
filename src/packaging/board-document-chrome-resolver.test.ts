@@ -1,3 +1,7 @@
+/**
+ * The first test below reads this machine's real disk: a host without Chrome skips, and with CI=true it fails instead.
+ * An override that points at nothing is a misconfiguration, so it is never skipped.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -33,10 +37,6 @@ function probeThisMachine(): { found: string } | { missing: string } {
 }
 
 test("resolveChromeBinary finds the real Chrome on THIS machine, with no overrides", (context) => {
-  // Not mocked, deliberately: this is the one assertion that exercises the actual default candidate list against actual
-  // disk state. A host with none SKIPS, naming what is missing; on CI (`CI=true`, GitHub's documented default on its
-  // runners) absence is a FAILURE, so a runner image that loses Chrome fails here rather than skipping. An override
-  // that points at nothing is a misconfiguration, never a missing browser, so it is never skipped either.
   const probe = probeThisMachine();
   if ("missing" in probe && process.env.CI !== "true" && !process.env.BOARD_DOCUMENT_CHROME) {
     context.skip(`no Chrome on this machine -- ${probe.missing} Not run, and not a pass; with CI=true this absence fails.`);
@@ -91,13 +91,6 @@ test("REFUSES with a readable sentence naming the env var, never a raw ENOENT, w
   );
 });
 
-/**
- * A behavioural test on `resolveChromeBinary()` alone cannot catch a mutation that bypasses the CALL to
- * it -- reintroducing a bare hardcoded path at the call site in `main()` leaves this function, and every
- * test above, untouched and green. This is the source-scan that closes that gap, the same shape as
- * `route-navigated-is-not-evidence.test.ts` (#250): the hazard is a future (or REVERTED) line, and `tsc`
- * cannot see "this call site stopped calling the resolver".
- */
 test("main()'s PDF path actually CALLS resolveChromeBinary(), rather than hardcoding a path at the call site", () => {
   const code = blankComments(readFileSync(SCRIPT, "utf8"));
   const chromeAssignment = code.match(/\bchrome\s*=\s*([^;]+);/);

@@ -1,14 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the probes are the fake code host's, which RECORDS each ask (A11-160, step 9); nothing here reaches GitHub or any account's config.
-//
-// agent-org#995 (a11ign/a11ign#5043): IN `webhook` MODE THE TICK HANDS THE GATE THE SCOPES THE EVENTS NAMED (`A11Y_TICK_SCOPES_FILE`), AND ADDS A REPOSITORY WHOSE DATED WAIT CAME DUE
-// SINCE THE PREVIOUS TICK TO ITS `changed` SET, WITHOUT A GitHub CALL. Poll mode hands over neither, and a corrupt due-index makes every declared repository due.
-// Every test drives the real `refreshSnapshotOrSay` (and so the real `eventsForTick`) against a scratch state directory, with a fake code host that RECORDS each probe, so
-// "no call" is a count of zero and not a claim.
-//
-// POSITIVE CONTROL: a webhook tick whose events name pull request 12 hands the gate that scope in the variable, and the file reads back as exactly that scope. Mutation: drop the
-// `env.set(TICK_SCOPES_ENV, path)` line in `handOverScopes` -> red here.
-// NEGATIVE CONTROL: a poll host, a dead receiver, and a failed write each leave the variable UNSET (a stale value inherited from the parent is removed), and a poll tick writes neither
-// the scopes file nor the time file. Mutation: skip the `env.unset(TICK_SCOPES_ENV)` at the top of `refreshSnapshotOrSay` -> red on the poll test.
 
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -25,8 +16,8 @@ import { writeDueIndex, type DueEntry } from "../due-index.ts";
 import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { HandedVars } from "../handed-env.test.support.ts";
 
-// THE PROJECT THIS FILE RUNS AGAINST IS A RECORDED ONE: `work-tick.ts` resolves the checkout it serves when it is imported.
 const SCRATCH = tmpDirForFile("work-tick-scopes-and-due-");
+/** A copy of the fixture, since work-tick.ts resolves the checkout it serves when it is imported. */
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
 const HOST_FILE = join(SCRATCH, "host.json");
@@ -46,7 +37,10 @@ const project = { tracker: [{ repo: HOME_REPO }], code: [{ repo: HOME_REPO }, { 
 
 afterEach(() => forgetActivation());
 
-/** The fake code host (installed as the active one) answering 200 with one tag and a body that lists nothing, and RECORDING every probe it is asked (`calls`). */
+/**
+ * The fake code host (installed as the active one) answering 200 with one tag and a body that lists nothing, and RECORDING every probe it is asked (`calls`).
+ * So a test reads no call as a count of zero, not as a claim.
+ */
 const recordingGh = () => {
   const host = createFakeCodeHost();
   const readouts = host.rowsWorld.tail.readouts;
@@ -72,6 +66,14 @@ function hostAfterTickAt10s() {
 /**
  * One real `refreshSnapshotOrSay` at `nowMs` against `fixture`, with the heartbeat written `heartbeatAgeSeconds` before it (fresh by default). Returns what the tick said
  * and the gh calls it made.
+ *
+ * @param fixture the webhook or poll host, with its state directory and queue
+ * @param fixture.host the host configuration the tick reads
+ * @param fixture.alive the path of the receiver's heartbeat file
+ * @param nowMs the time the tick runs at, in milliseconds
+ * @param env the variables the tick hands over, which it sets or unsets
+ * @param configDir the cache directory the tick reads its generations from
+ * @param heartbeatAgeSeconds how old the receiver's heartbeat is when the tick runs
  */
 function tickAt(fixture: { host: HostConfig; alive: string }, nowMs: number, env: HandedVars, configDir: string, heartbeatAgeSeconds = 5) {
   writeFileSync(fixture.alive, `${new Date(nowMs - heartbeatAgeSeconds * SEC).toISOString()}\n`);
@@ -80,7 +82,11 @@ function tickAt(fixture: { host: HostConfig; alive: string }, nowMs: number, env
     refresh: (input) => refreshTickSnapshot({ ...input, nowMs }) });
   return { said, calls: gh.calls };
 }
-/** A webhook host (or a poll one) whose state directory is scratch; the queue, cursor and heartbeat sit where the receiver unit puts them. */
+/**
+ * A webhook host (or a poll one) whose state directory is scratch; the queue, cursor and heartbeat sit where the receiver unit puts them.
+ *
+ * @param source "webhook" or "poll", the event source the host declares
+ */
 function webhookHost(source: "webhook" | "poll" = "webhook") {
   const stateDir = tmpDir("work-tick-scopes-and-due-state-");
   mkdirSync(join(stateDir, "events"), { recursive: true });
@@ -149,7 +155,7 @@ test("a dead receiver hands over no scopes: it delivers nothing, so an empty lis
 test("a scopes file that cannot be written leaves the variable unset and says the gate reads whole", () => {
   const fixture = webhookHost();
   append(fixture.queue, entry({ number: 12, repo: OTHER }));
-  mkdirSync(join(fixture.stateDir, TICK_SCOPES_ENTRY)); // a directory where the file should be: the rename over it fails
+  mkdirSync(join(fixture.stateDir, TICK_SCOPES_ENTRY));
   const env = new HandedVars();
   const { said } = tickAt(fixture, T0 + 30 * SEC, env, polled());
   assert.equal(env.get(TICK_SCOPES_ENV), undefined, "the file the gate would read is the previous tick's, so it is not named");
@@ -168,8 +174,8 @@ test("POSITIVE CONTROL (due): an instant between the previous tick and now adds 
 
 test("an instant at or before the previous tick, or after now, does not make its repository due; one that has come due by a later tick does", () => {
   const { fixture, cfg, env } = hostAfterTickAt10s();
-  writeDue(fixture, OTHER, [due(T0 + 10 * SEC), due(T0 + 5 * SEC)]); // exactly at the previous tick, and before it
-  writeDue(fixture, HOME_REPO, [due(T0 + 120 * SEC)]); // after now
+  writeDue(fixture, OTHER, [due(T0 + 10 * SEC), due(T0 + 5 * SEC)]);
+  writeDue(fixture, HOME_REPO, [due(T0 + 120 * SEC)]);
   const quiet = tickAt(fixture, T0 + 60 * SEC, env, cfg);
   assert.deepEqual([counter(cfg, HOME_REPO), counter(cfg, OTHER)], [1, 1], "neither instant is in (previous, now]");
   assert.deepEqual(quiet.calls, []);

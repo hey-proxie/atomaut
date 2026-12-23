@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the tracker, the code host and the clock are all injected; nothing is spawned
-//
-// A11-249: a pull request the board holds is closed without merging (A11-229's announcement-emulator#14 was, with two commits that were not on main). The board lists what it still held against its base, keeps the list in the
-// ticket's folder, keeps the branch, and posts the list on the ticket. A pull request that held nothing unique is recorded as such. Every test runs the real pool over the contract's in-memory tracker and code host.
 import { refusingWrite } from "./missing-tickets/refusing-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -23,7 +21,11 @@ const BRANCH = "admin/a11-229-check-the-announcements";
 const COMMITS = [{ sha: FIRST, subject: "feat(check-report): refuse unknown options" }, { sha: SECOND, subject: "test: a browser.newContext() suite and per-source rates" }];
 const FILES = ["src/check-report.ts", "test/context.test.ts", "src/rates.ts"];
 
-/** NBF-1 over the in-memory tracker and code host, with what the sweep reads. */
+/**
+ * NBF-1 over the in-memory tracker and code host, with what the sweep reads.
+ * @param over the ticket source's fields that replace the fake ones
+ * @param hostOver the code host's fields that replace the fake ones
+ */
 function world(over: Partial<TicketSource> = {}, hostOver: Partial<CodeHost> = {}) {
   const tracker = createFakeTracker([fakeTicket("NBF-1", { status: "In Progress", statusType: "started" })]);
   const { assigned, read, download, keywords, stateTypes, pullStates, claim, claims, complete, comment, moveToWorkingState } = tracker;
@@ -35,18 +37,34 @@ function world(over: Partial<TicketSource> = {}, hostOver: Partial<CodeHost> = {
 
 type World = ReturnType<typeof world>;
 
-/** NBF-1's run, in `phase`, holding the pull request at `PULL`, which the tracker says is `state`; the code host holds it closed with `closedWork` (none: nothing unique). */
+/**
+ * NBF-1's run, in `phase`, holding the pull request at `PULL`, which the tracker says is `state`; the code host holds it closed with `closedWork` (none: nothing unique).
+ * @param made the world the run is held in
+ * @param made.store the store the run is an entry of
+ * @param made.tracker the fake tracker the pull request is linked on
+ * @param made.codeHost the fake code host that holds the pull request
+ * @param options what the run is in and what its pull request holds
+ * @param options.phase the phase of the run
+ * @param options.state the state the tracker says the pull request is in
+ * @param options.closedWork the commits and files the closed pull request holds that are not on main, none when nothing is unique
+ * @param options.closedWork.commits the commits the pull request holds that its base does not
+ * @param options.closedWork.files the files those commits change
+ * @param options.fields the entry fields to set on the run
+ */
 function holding({ store, tracker, codeHost }: World, { phase = "finished", state = "closed", closedWork, fields = {} }: { phase?: Entry["phase"]; state?: PullState; closedWork?: { commits: typeof COMMITS; files: string[] }; fields?: Partial<Entry> } = {}): void {
   codeHost.seedPull(REPOSITORY, 14, { state: state === "closed" ? "closed" : state, base: "main", head: SECOND, ...(closedWork === undefined ? {} : { closedWork: { branch: BRANCH, ...closedWork } }) });
   const [entry] = store.get().entries;
   const pulls = [{ repo: "announcement-emulator", url: PULL }];
-  // A run still running holds its pull request through a review round's list; a finished one through its outcome.
   store.set({ ...store.get(), entries: [{ ...entry, phase, ...(phase === "finished" ? { outcome: { kind: "ready-pr" as const, prs: pulls }, finishedAt: 100 } : { review: pulls }), ...fields }] });
   tracker.linkPull("NBF-1", PULL, state);
 }
 
 const folderOf = ({ settings }: World): string => join(settings.stateDir, "tickets", "NBF-1", CLOSED_PULLS_DIR);
-/** The comments the sweep posted: the board posts others on a merge. */
+/**
+ * The comments the sweep posted: the board posts others on a merge.
+ * @param made the world the comments are read from
+ * @param made.tracker the fake tracker that holds the comments
+ */
 const listed = ({ tracker }: World) => tracker.comments.filter(({ text }) => text.startsWith("Closed pull request"));
 const recordOf = (made: World): ClosedWorkRecord => JSON.parse(readFileSync(join(folderOf(made), "a11ign-announcement-emulator-14.json"), "utf8"));
 
@@ -64,7 +82,6 @@ test("A11-249: a pull request closed without merging, with two commits not on it
   assert.equal(key, "NBF-1");
   assert.ok(text.startsWith("Closed pull request #14: work not on main\n"), text);
   for (const named of [PULL, BRANCH, SECOND, FIRST, "refuse unknown options", "git fetch origin pull/14/head", ...FILES]) assert.ok(text.includes(named), `the comment names ${named}: ${text}`);
-  // The branch is kept: the sweep asks the code host to read, and never to delete anything, and the code host holds no deleted branch.
   assert.deepEqual(made.codeHost.calls.filter((call) => !call.startsWith("readClosedWork") && !call.startsWith("readPullMerge")), []);
   assert.deepEqual(made.codeHost.rowsWorld.deletedBranches, []);
 });

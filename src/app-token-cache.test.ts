@@ -1,8 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the cache is a temporary directory this file builds, and no program or network is reached
-//
-// A11-160: WHAT CORE KEEPS OF THE GITHUB PLUGIN'S IDENTITY MACHINERY IS WRITTEN DOWN TWICE, AND THIS HOLDS EACH PAIR TO ONE. A core file imports no plugin's code and the plugin's programs import nothing of core, so
-// four small facts are spelled on both sides until the code that needs them moves into the plugin: the roles, the App-token cache's file format (wake's refresh reads it, the minter writes it, the wrapper reads it
-// in shell), the App's JWT (the event feed's registration signs one) and the authoring switch's names. A test may import both sides, and it is the only thing that does.
+/**
+ * Core and the GitHub plugin spell four facts twice: the roles, the App-token cache's file format, the App's JWT and the authoring switch's names. This is the only file that imports both sides, until the code that needs them moves into the plugin.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";

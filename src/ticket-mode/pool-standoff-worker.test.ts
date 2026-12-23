@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host, the reviewer, herdr, the tracker and the clock are all injected fakes; nothing is spawned
-// module: the worker's round for a stand-off, and the A11-213 flag behind both routes (A11-290)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -13,13 +13,17 @@ import { STANDOFF_ROUND_FILE } from "./standoff-files.ts";
 /** The reviewer's block as the watch reads it, so the pull request's head is recorded blocked. */
 const BLOCKED = { verdictAtHead: "changes-requested", reviewDecision: "changes-requested" } as const;
 
-/** A stand-off sent to the worker, whose round has started (or, with `start: false`, is queued). */
+/**
+ * A stand-off sent to the worker, whose round has started (or, with `start: false`, is queued).
+ * The watch's tick starts the round it queued, so awaiting the watch starts that round unless the queue is paused.
+ * @param given the options of the round
+ * @param given.start whether the round starts, false to leave it queued
+ */
 async function workerRound({ start = true }: { start?: boolean } = {}) {
   const run = await standoffRun();
   run.pull.feedback = { ...BLOCKED };
   await run.startRereview("Fixed in the description: the measurement is redone, 340 KB.");
   await run.refuseRereview();
-  // The watch starts the tick it queued a round for, and awaiting the watch lets that tick start the round: a paused queue starts nothing, so a round that is not to start stays queued for the test to read.
   if (!start) run.fixture.store.set({ ...run.fixture.store.get(), paused: true });
   await run.pool.watchFeedback();
   if (start) {

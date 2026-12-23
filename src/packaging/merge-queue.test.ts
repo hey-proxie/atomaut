@@ -1,15 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- this file drives merge-queue.ts only through its pure exports and the fake code host; its own code never calls or spawns gh (#1482, route (a))
 /**
- * THE MERGE ROUTINE MUST BE ABLE TO EXPRESS THE RULE IT ENFORCES.
- *
- * 2026-09-06: the dispatcher merged two commits of a FROZEN branch onto `main` by name, while its PR was
- * open and its author was still fixing the six bugs its own first CI run had surfaced. Both rules it broke
- * had been relayed by that same dispatcher within the hour. The loop took BRANCH NAMES, so it could not
- * see a PR, a review state or a check -- and a routine that cannot express a rule will break it however
- * well the rule is known.
- *
- * `refusalFor` is the whole of the judgement, kept pure so it can be driven here. Every case below is a
- * state that has actually occurred in this repository tonight.
+ * `refusalFor` is the whole of the judgement, kept pure so it can be driven here. Nothing here calls or spawns the real command.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -29,8 +21,6 @@ test("a green, conflict-free PR is the only thing that merges", () => {
 });
 
 test("NO CHECKS IS NOT GREEN — the state that let a frozen branch through", () => {
-  // Before branch protection exists, a PR with no run is indistinguishable from one whose workflow never
-  // triggered. Treating "nothing failed" as "everything passed" is this repo's oldest defect.
   const why = refusalFor(pr({ statusCheckRollup: [] }));
   assert.match(String(why), /no checks have run/);
 });
@@ -56,8 +46,6 @@ test("UNKNOWN mergeability is not MERGEABLE — asked-and-answered vs not-yet-co
 });
 
 test("SKIPPED and NEUTRAL are not failures — a path-filtered job that did not run is fine", () => {
-  // The new `ci` workflow is path-scoped, so most PRs legitimately skip most jobs. Reading a skip as a
-  // failure would make the queue permanently empty, which is how a guard gets switched off.
   assert.equal(refusalFor(pr({
     statusCheckRollup: [{ name: "ci / lab", conclusion: "SKIPPED" },
       { name: "ci / lint", conclusion: "SUCCESS" }],
@@ -68,14 +56,6 @@ test("a draft is held, whatever its checks say", () => {
   assert.match(String(refusalFor(pr({ isDraft: true }))), /draft/);
 });
 
-/**
- * `--merge=<n>` AND `--merge <n>` MUST BEHAVE IDENTICALLY (#178).
- *
- * `--merge=156` fell through to the list branch silently before this fix -- a known flag, in the shape
- * every other command in this repo uses, discarded because the hand-rolled parser only matched the
- * space-separated form. On the highest-consequence CLI in the repo (it merges pull requests), that read
- * as "nothing to merge" and nothing said a merge did not happen.
- */
 test("--merge=<n> (equals form) is read, not silently dropped to list mode", () => {
   assert.equal(wantedPrNumber(["node", "merge-queue.ts", "--merge=156"]), "156");
 });
@@ -98,14 +78,6 @@ test("--merge as the last argument, with nothing after it, is null rather than a
   assert.equal(wantedPrNumber(["node", "merge-queue.ts", "--merge"]), null);
 });
 
-/**
- * A BRANCH'S POST-MERGE COMMITS ARE INVISIBLE, AND THE EVIDENCE THAT WOULD CATCH IT CAN ITSELF VANISH
- * (#152). Found recovering #123: commit `23a2a3e2` landed on `agent/ci-rebuild` AFTER its PR (#109) had
- * already merged an earlier point of the branch. `git log origin/<branch> --not origin/main` would have
- * caught it, but only if run before the branch ref moved again -- on a second run the ref had already
- * gone back to the exact commit that WAS merged, erasing the evidence. So the check has to run at the one
- * point it's guaranteed to see the truth: right after merging, before the branch is deleted.
- */
 test("orphanedCommitsFrom: ahead_by 0 after a merge means the branch was fully absorbed", () => {
   const result = orphanedCommitsFrom({ ahead_by: 0, commits: [] });
   assert.ok(result);
@@ -124,8 +96,6 @@ test("THE #123 SHAPE: commits landed on the branch that the merge never absorbed
 });
 
 test("a failed compare lookup is INCONCLUSIVE, never read as zero orphans", () => {
-  // Falling through to 0 here would mean "fully absorbed", which is the exact false confidence #152
-  // exists to prevent -- a lookup failure must never look like a clean answer.
   assert.equal(orphanedCommitsFrom(null), null);
   assert.equal(orphanedCommitsFrom({}), null, "no ahead_by field at all is a malformed answer, not zero");
 });
@@ -135,14 +105,6 @@ test("a missing commits array on a clean compare does not crash — ahead_by 0 n
   assert.ok(result);
   assert.deepEqual(result.commits, []);
 });
-
-// --- #1482: the ENTRY POINT, driven on the fake code host
-//
-// worker-judge's #1399 sweep: the merge lands, then the local orphaned-branch log write throws, and Node exited 1 -- this
-// script's "NOT mergeable" -- for a PR that merged. These drive `runMergeQueue`, the path `--merge` runs. What the dispatcher asks of
-// the code host (the open pull requests, the merge, the comparison with `main`, the branch's deletion) is the code host's `rows`
-// (A11-160, step 5), so the world is the fake's: no GitHub answer is stubbed here. How the GitHub plugin sends those four and reads
-// their answers is `plugins/github/rows/merge-guard-reads.test.ts`'s. Nothing here calls or spawns the real command.
 
 type Seed = { prs?: object[]; compare?: { ahead_by?: number; commits?: { sha: string; commit?: { message?: string } }[] } | Error };
 
@@ -177,14 +139,23 @@ test("#1482 CONTROL: a PR refused BEFORE the merge exits NOT_MERGEABLE, and noth
   assert.equal(world.pulls.get(77)!.merged, false);
 });
 
-/** The queue run with `operation` refused by the code host with `failure`. */
+/**
+ * The queue run with `operation` refused by the code host with `failure`.
+ * @param operation the code host operation that is refused
+ * @param failure the error the refused operation throws
+ * @param seed the pull requests and the comparison the world starts with
+ */
 function queueRefusing(operation: string, failure: Error, seed: Seed = {}) {
   const world = queueWorld(seed);
   world.failures.set(operation, failure);
   return { world, ...queue() };
 }
 
-/** Runs `--merge 77` through the entry point, capturing its output, errors and log appends. */
+/**
+ * Runs `--merge 77` through the entry point, capturing its output, errors and log appends.
+ * @param options the settings for this run
+ * @param options.appendFails when true, the log append throws
+ */
 function queue({ appendFails = false } = {}) {
   const out: string[] = [];
   const err: string[] = [];
@@ -196,7 +167,12 @@ function queue({ appendFails = false } = {}) {
   return { code, out: out.join(""), err: err.join(""), appended };
 }
 
-/** The fake code host with the open pull requests seeded, the way GitHub would list them for the queue. */
+/**
+ * The fake code host with the open pull requests seeded, the way GitHub would list them for the queue.
+ * @param seed the world to start from
+ * @param seed.prs the open pull requests the queue lists, PR 77 by default
+ * @param seed.compare the answer for the comparison of `agent/x-77` with `main`, or an error
+ */
 function queueWorld({ prs = [PR77], compare }: Seed = {}) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
@@ -296,9 +272,9 @@ test("--merge <n> names a pull request that is not open: NOT_MERGEABLE, and noth
   assert.equal(mergeCall(world.calls), -1);
 });
 
-test("#1482: the header documents every exit code, the merged-then-failed code included", () => {
+test("#1482: the block above EXIT documents every exit code, the merged-then-failed code included", () => {
   assert.deepEqual(EXIT, { DONE: 0, NOT_MERGEABLE: 1, CANNOT_TELL: 2, MERGED_THEN_STEP_FAILED: 3 });
-  const header = readFileSync(new URL("../merge-queue.ts", import.meta.url), "utf8").split("*/")[0];
-  for (const code of Object.values(EXIT)) assert.match(header, new RegExp(`\\*\\s+${code}\\s{2}\\S`), `the header documents ${code}`);
+  const block = readFileSync(new URL("../merge-queue.ts", import.meta.url), "utf8").split("export const EXIT")[0].split("/**").at(-1) ?? "";
+  for (const code of Object.values(EXIT)) assert.match(block, new RegExp(`\\*\\s+${code}\\s{2}\\S`), `the block documents ${code}`);
 });
 

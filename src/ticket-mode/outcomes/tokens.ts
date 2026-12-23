@@ -1,6 +1,8 @@
 // @ts-check
-// module: a model turn's usage, split as it is priced -- input, output, cache reads and the two cache writes. A LEAF: it imports nothing, so the outcome records of ticket mode (A11-430)
-// read usage the same way the trace store does without its row-mode imports. It lives in `ticket-mode/outcomes/` (ADR 0019 step 3); `src/trace/tokens.ts` re-exports it, and `store.ts` re-exports both names for its own readers.
+/**
+ * It imports nothing, so the outcome records of ticket mode can import it.
+ * `src/trace/tokens.ts` re-exports it and `store.ts` re-exports both names, so a move must update them.
+ */
 
 export type Tokens = { input: number; output: number; cacheRead: number; cacheWrite5m: number; cacheWrite1h: number };
 

@@ -1,24 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: run the contingency drill: clone, compose each agent's first message, from nothing but a checkout
-// THE CONTINGENCY DRILL, AS A COMMAND -- `.agent-org/roles/README.md`'s own acceptance test for itself, until
-// now typed by hand: clone, `cat`, copy a message, run a test. Automating the composition step is the
-// part worth having as a script: it produces every agent's actual first message, WITH the accumulated
-// memory named alongside it, from nothing but a checkout -- so a real drill (--clone) or an offline check
-// against the current tree (the default) both prove the same thing .agent-org/roles/README.md's own drill
-// section asks for, without a human re-typing the roster by hand each time.
-//
-// Usage:
-//   node packages/agent-org/src/reconstitution-drill.ts                          # against this checkout
-//   node packages/agent-org/src/reconstitution-drill.ts --checkout=<path>        # against an already-cloned path
-//   node packages/agent-org/src/reconstitution-drill.ts --clone --repo-url=<url> # do the actual git clone first
-//   node packages/agent-org/src/reconstitution-drill.ts --json                   # machine-readable
-//   node packages/agent-org/src/reconstitution-drill.ts --out-dir=<dir>          # one file per agent, ready to paste
-//
-// A found gap (a roster row with no message block, a missing role file, no memory index) is REPORTED, not
-// thrown past -- this script's whole purpose is to surface exactly that, which is what
-// .agent-org/roles/README.md means by "if a step needs something only this machine has, the drill has found a
-// real gap, and that is the result, not a failure of the drill."
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -80,7 +63,8 @@ function cloneFresh(repoUrl: string) {
 }
 
 /**
- * Runs the drill against one checkout path, returning a report -- gaps included, never thrown past.
+ * Runs the drill against one checkout path, returning a report. Gaps are included, never thrown past: a gap that needs something only this machine has is the drill's result, not its failure.
+ * @param checkoutPath the checkout to read the README, the roster and the memory index from
  */
 export function runDrill(checkoutPath: string) {
   const readmePath = resolve(checkoutPath, README_REL);
@@ -114,11 +98,10 @@ export function runDrill(checkoutPath: string) {
 }
 
 /**
- * DUPLICATES `roster()` in `packages/lab/src/packaging/roles-readme.test.ts` rather than importing it --
- * that file is not a module (no `export`) and lives on a branch under active review by another agent at
- * the time this was written, so importing from it would couple two unrelated units' history. Kept small
- * and pinned by this script's own test against a realistic fixture, per this repo's own rule for forced
- * duplication ("pin them equal with a test" -- CLAUDE.md, "a fact stated twice").
+ * Repeats `roster()` in `packages/lab/src/packaging/roles-readme.test.ts` rather than importing it: that file is not a module, so importing it would couple two unrelated units.
+ * The role file's path is derived from `README_REL`, not spelled, because a spelled directory broke when `docs/roles` moved into the package.
+ * This script's own test pins the two equal against a realistic fixture.
+ * @param readmeSource the README's text
  */
 function parseRoster(readmeSource: string) {
   const rows = [];
@@ -127,9 +110,6 @@ function parseRoster(readmeSource: string) {
     if (!match) continue;
     const [, role, agent, , linkPath] = match;
     if (role === "role") continue;
-    // DERIVED from README_REL rather than spelled: the roster's links are relative to the README, so the
-    // directory is whatever directory that file is in. Spelling it is how this broke when docs/roles moved
-    // into the package -- a literal that agreed with the README until the day it did not.
     rows.push({ agent, filePath: join(dirname(README_REL), linkPath) });
   }
   return rows;
@@ -140,10 +120,11 @@ function parseRoster(readmeSource: string) {
  * "## The first message for each agent, ready to paste" section. Two header shapes exist there:
  * a single backtick-quoted agent (`` **`orchestrator`:** ``), and one shared worker template
  * (`` **Each worker** (`worker-audit`, ...): ``) whose body uses `<name>` as a placeholder.
+ * @param readmeSource the README's text
  */
 function firstMessages(readmeSource: string) {
   const lines = readmeSource.split("\n");
-  const messages: Map<string, string> = new Map(); // agent -> message text
+  const messages: Map<string, string> = new Map();
   let workerTemplate: string | null = null;
   let workerNames: string[] = [];
 
@@ -178,6 +159,7 @@ function firstMessages(readmeSource: string) {
 
 /**
  * Reuses MEMORY.md's own `- [Title](file) — hook` index shape rather than re-deriving it.
+ * @param indexSource the text of MEMORY.md
  */
 function memoryEntries(indexSource: string) {
   const entries: { title: string; hook: string; }[] = [];

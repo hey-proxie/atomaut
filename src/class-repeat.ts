@@ -1,12 +1,9 @@
 // @ts-check
-// module: the class-repeat facts -- which failure classes have a SECOND closed row, read from the index and the tracker (#4126, child B of #4122)
-//
-// A CLASS is a way the org fails that has happened more than once; its definition (`id`, `name`, `guard`) is a row of the project's
-// `.agent-org/failure-classes.json`, and an INSTANCE is a CLOSED row carrying the label `class:<id>`. The gate COUNTS labels, so no
-// model judges membership, and a defect pull request never edits the index. A second closed row under one class is a repeat, and a
-// repeat means the guard failed. `org-health.ts` turns what this file reads into the `class-repeat` signal.
-//
-// A LEAF: it imports no org-health or work-gate name (the signal's name and the order text live there), so both can import it.
+/**
+ * The class-repeat facts: which failure classes have a second occurrence, read from the closed rows and the failure ledger.
+ * The gate counts labels, so no model judges membership, and a defect pull request never edits the index.
+ * A leaf: it imports no org-health or work-gate name (the signal's name and the order text live there), so both can import it.
+ */
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
@@ -73,6 +70,8 @@ const declaredKinds = (kinds: unknown): { kinds?: string[] } =>
 /**
  * An entry's optional `countedSince` (agent-org#1316): an ISO time, read as epoch ms. Absent when none is declared. A value that is present and is not a time is `"invalid"`, which
  * makes the whole index a stated gap: read as "count everything" it would put the storm back, and read as "count nothing" it would hide a real repeat.
+ *
+ * @param value the entry's `countedSince` as the index holds it, `undefined` when absent
  */
 const declaredCountedSince = (value: unknown): { countedSince?: number } | "invalid" => {
   if (value === undefined) return {};
@@ -84,6 +83,8 @@ const declaredCountedSince = (value: unknown): { countedSince?: number } | "inva
  * An entry's optional `notOccurrences` (agent-org#1551): the ledger refs a person has read as NOT the class, each with the reason. Absent when none are declared. A value that is
  * present and is not a list of `{ ref, reason }` non-empty strings is `"invalid"`, which makes the whole index a stated gap: read as absent it puts the false refs back, and read as
  * empty it would hide a real repeat.
+ *
+ * @param value the entry's `notOccurrences` as the index holds it, `undefined` when absent
  */
 const declaredNotOccurrences = (value: unknown): { notOccurrences?: { ref: string, reason: string }[] } | "invalid" => {
   if (value === undefined) return {};
@@ -106,8 +107,9 @@ export type ClassRepeatIo = {
 /**
  * THE FACT FOR THE `class-repeat` SIGNAL (#4126, #4451): the closed rows (`readClosedRowRepeats`), then, when asked, the ledger's repeats beside them, then, when a filer is given, the row
  * each repeating class is filed as (`fileClassRepeats`). NEVER THROWS, as the closed-row read does not: a ledger that cannot be read is `{ unreadable }` inside the fact.
- * @param run @param {string} repo @param {ClassRepeatIo} [io]
- * @returns
+ * @param run runs the code host's listing of rows
+ * @param repo the repository whose rows are read
+ * @param io what the caller injects; each field after `now` is opt-in
  */
 export function readClassRepeat(run: (args: string[]) => string, repo: string, io: ClassRepeatIo = {}): ClassRepeatFact {
   const closed = readClosedRowRepeats(run, repo, io);
@@ -124,8 +126,12 @@ export function readClassRepeat(run: (args: string[]) => string, repo: string, i
  * CLASS whose newest instance closed inside the window (`CLASS_REPEAT_WINDOW_MS`), to count that class's instances over all time. A class with no
  * recent instance cannot be offered this tick, so it is not listed: `gh` cannot filter a label PREFIX, and listing every class each tick would be one call
  * per class for nothing. NEVER THROWS: a refused call, an unparseable listing or a missing index is `{ unreadable }`, a stated unknown.
- * @param run @param {string} repo @param {ClassRepeatIo} [io]
- * @returns
+ * @param run runs the code host's listing of rows
+ * @param repo the repository whose closed rows are read
+ * @param io what the caller injects; `root`, `read` and `now` default to the live values
+ * @param io.root the project checkout the index is read from
+ * @param io.read reads a file's text from a path
+ * @param io.now the time the window is measured from, in epoch ms
  */
 function readClosedRowRepeats(run: RowsRun, repo: string, { root = HOME_SETTINGS, read = (path) => readFileSync(path, "utf8"), now = Date.now() }: ClassRepeatIo = {}): ClassRepeatFact {
   let index;
@@ -179,7 +185,9 @@ export function parseFailureClasses(text: string): FailureClass[] | null {
 }
 
 /**
- * @param run @param {string} repo @param {string | null} classId the class to list ALL closed instances of, or `null` for the newest-updated closed rows
+ * @param run runs the code host's listing of rows
+ * @param repo the repository whose closed rows are listed
+ * @param classId the class to list ALL closed instances of, or `null` for the newest-updated closed rows
  * @returns the closed rows carrying a `class:` label, `null` for an answer that is not a listing
  */
 function listClosed(run: RowsRun, repo: string, classId: string | null): ClassRow[] | null {
@@ -214,7 +222,10 @@ export type ClassGroup = { id: string, entry: FailureClass | null, rows: ClassRo
 /** The ledger keys that COUNT and name no failure class: orders (`prompt-session.ts`, #4452), the claim guard working (#1262) and a sweep overrun the guard released (#1314); one list, imported from the ledger, not a second spelling. */
 const LEDGER_COUNTER_KINDS: ReadonlySet<string> = new Set([UNCLASSIFIED_KIND, UNIDENTIFIED_CALLER_KIND, CLAIM_GUARD_HELD_KIND, SWEEP_WINDOW_RELEASED_KIND]);
 
-/** How many occurrences a group holds: its closed rows and its distinct ledger refs. */
+/**
+ * How many occurrences a group holds: its closed rows and its distinct ledger refs. A group repeats at its second occurrence, which means its guard failed.
+ * @param group the class group whose occurrences are counted
+ */
 export const occurrencesOf = (group: ClassGroup): number => group.rows.length + group.events.length;
 
 /**
@@ -223,12 +234,16 @@ export const occurrencesOf = (group: ClassGroup): number => group.rows.length + 
  * A CLASS'S REFS COUNT FROM ITS `countedSince` (agent-org#1316): a ref recorded before it is the defect the guard has since fixed, so it is no occurrence of the class, and a class
  * with one ref after the guard and one before is no repeat. A ref a class lists in `notOccurrences` (agent-org#1551) is left out of THAT class's entries the same way: the ledger
  * file keeps the line as the record, and a ref listed under one class still counts under another. Read per kind from the index, whose ids are the kinds (`groupByClass` matches a
- * ledger repeat by the same id).
+ * ledger repeat by the same id). A ref holds no tab, so a class and a ref joined by a tab make an unambiguous key (`recordFailure` refuses one).
+ * @param given the ledger's path, its reader, the time and the index
+ * @param given.ledgerPath the failure ledger's path
+ * @param given.read reads the ledger's text from a path
+ * @param given.now the current time in epoch ms
+ * @param given.index the failure-class index
  */
 function readLedgerRepeats({ ledgerPath, read, now, index }: { ledgerPath: string, read: (path: string) => string, now: number, index: FailureClass[] }): LedgerRepeat[] | { unreadable: string } {
   try {
     const countedSince = new Map(index.flatMap((c) => (c.countedSince === undefined ? [] : [[c.id, c.countedSince] as const])));
-    // `class\tref`, the pair the failure ledger itself keys by: a ref holds no tab (`recordFailure` refuses one)
     const notOccurrence = new Set(index.flatMap((c) => (c.notOccurrences ?? []).map(({ ref }) => `${c.id}\t${ref}`)));
     const entries = parseFailureLedger(read(ledgerPath), ledgerPath)
       .filter((entry) => entry.at <= now && entry.at >= (countedSince.get(entry.classKey) ?? Number.NEGATIVE_INFINITY))
@@ -241,8 +256,6 @@ function readLedgerRepeats({ ledgerPath, read, now, index }: { ledgerPath: strin
     return { unreadable: `the failure ledger ${ledgerPath} could not be read (${firstLine(err)})` };
   }
 }
-
-// ---- FILING THE CLASS ROW (#4451, move 1b of #4437) ----
 
 /** The milestone a class row is filed under, by the title `row-file --milestone` takes. */
 export const CLASS_ROW_MILESTONE = "Self-healing org";
@@ -261,7 +274,9 @@ export function liveClassRepeatIo(): ClassRepeatIo {
   return { ledgerPath: stateEntryPath(FAILURE_LEDGER_FILE), fileRow: runRowFile, statePath: stateEntryPath(FILED_CLASSES_STATE), match: liveMatch() };
 }
 
-/** `row-file` as a program: the gate runs from the primary checkout, which `row-file` refuses without the printed override. Throws with `row-file`'s own stderr on a refusal. */
+/** `row-file` as a program: the gate runs from the primary checkout, which `row-file` refuses without the printed override. Throws with `row-file`'s own stderr on a refusal.
+ * @param argv the arguments for `row-file`, without its program path
+ */
 export function runRowFile(argv: string[]): string {
   const program = fileURLToPath(new URL("./row-file.ts", import.meta.url));
   return execFileSync(process.execPath, [program, ...argv], { encoding: "utf8", env: { ...process.env, A11Y_POLICY_LAUNCH_REASON: LAUNCH_REASON }, stdio: ["ignore", "pipe", "pipe"] });
@@ -270,16 +285,22 @@ export function runRowFile(argv: string[]): string {
 /** The line `primaryLaunchDecision` prints before `row-file` does anything, when the gate runs from the primary checkout: it says the launch was allowed, never why a filing was refused. */
 const LAUNCH_NOTICE = /launched outside a linked worktree, proceeding anyway/;
 
-/** An occurrence as a line of the row's body: a closed row links itself, a ledger ref is quoted. */
+/** An occurrence as a line of the row's body: a closed row links itself, a ledger ref is quoted.
+ * @param group the class group whose occurrences are listed
+ */
 const occurrenceLines = (group: ClassGroup): string[] => [
   ...group.rows.map((row) => `- #${row.number}${row.closedAt === null ? "" : ` (closed ${new Date(row.closedAt).toISOString()})`}`),
   ...group.events.map((ref) => `- failure ledger \`${group.id}\`: ${ref}`),
 ];
 
-/** The title is stable per class, so `row-file`'s own refusal of a title an OPEN row already has backs up the memory if the memory is lost. */
+/** The title is stable per class, so `row-file`'s own refusal of a title an OPEN row already has backs up the memory if the memory is lost.
+ * @param group the class group the title names
+ */
 const classRowTitle = (group: ClassGroup): string => `${CLASS_ROW_TITLE_START}${group.id}${CLASS_ROW_TITLE_END}`.slice(0, MAX_TITLE_CHARS);
 
-/** Whether a title is `classRowTitle` of SOME class: the whole shape, or one cut at `MAX_TITLE_CHARS` (an id that long loses its ending and must not escape `rowOf`'s exclusion for it). */
+/** Whether a title is `classRowTitle` of SOME class: the whole shape, or one cut at `MAX_TITLE_CHARS` (an id that long loses its ending and must not escape `rowOf`'s exclusion for it).
+ * @param title the value to test, of any type
+ */
 function isClassRowTitle(title: unknown): boolean {
   if (typeof title !== "string" || !title.startsWith(CLASS_ROW_TITLE_START)) return false;
   const whole = title.endsWith(CLASS_ROW_TITLE_END) && title.length > CLASS_ROW_TITLE_START.length + CLASS_ROW_TITLE_END.length;
@@ -293,10 +314,11 @@ type FilingIo = { run: RowsRun, repo: string, fileRow: (argv: string[]) => strin
  * the repeat is inside `CLASS_REPEAT_WINDOW_MS`. A class already in the memory file is NOT filed again whatever happened since, which is what makes it one row per class; its entry says which occurrence it
  * covered, so a later one is still offered to `ceo`. A class is remembered only after `row-file` LANDED: a refusal is returned as `refused`, remembered nowhere, and retried next tick. NEVER THROWS.
  * Without a `statePath` nothing is remembered, so nothing is filed: a filer that cannot remember would file the class every tick.
- * @param fact @param {FilingIo} io
+ * @param fact the closed rows, the index and the ledger's repeats that the rows are filed for
  * @param fact.index the list of FailureClass
  * @param fact.rows the list of ClassRow
  * @param fact.ledger the list of LedgerRepeat or object with `unreadable`
+ * @param io the filer: the run, the repository, `fileRow`, the time and the memory file
  * @returns by class id, for every repeating class that has a row or was tried
  */
 export function fileClassRepeats(fact: { index: FailureClass[], rows: ClassRow[], ledger?: LedgerRepeat[] | { unreadable: string } }, io: FilingIo): Record<string, Filing> {
@@ -324,6 +346,12 @@ export function fileClassRepeats(fact: { index: FailureClass[], rows: ClassRow[]
 /**
  * File ONE class: make sure its label exists (a ledger kind has no closed row, so no label yet, and `org-health`'s order tells a human to put it on a row), then `row-file`, which does
  * NOT put it on the class row (#570). A refusal at either step is the filing's `refused`.
+ * @param group the class to file
+ * @param given what filing needs: the run, the repository, the row filer and the session
+ * @param given.run runs the `gh` calls that create the label
+ * @param given.repo the repository the row is filed in
+ * @param given.fileRow runs `row-file` with an argv and returns what it printed
+ * @param given.session the session the row is filed as
  */
 function fileOne(group: ClassGroup, { run, repo, fileRow, session }: Pick<FilingIo, "run" | "repo" | "fileRow" | "session">): Filing {
   try {
@@ -338,6 +366,7 @@ function fileOne(group: ClassGroup, { run, repo, fileRow, session }: Pick<Filing
  * The reason a refused `row-file` gave: the first line of its stderr that is not the launch-override notice (`execFileSync` puts the whole stderr in the message). The notice is always
  * first from the gate's checkout, so reading the first line logged every real refusal as "proceeding anyway" and sent a reader to a worktree rule that was already satisfied (#4615).
  * When the notice is all it wrote, that is said rather than the notice; with no stderr at all, the error's first line.
+ * @param err the error a refused `row-file` call threw
  */
 function refusalOf(err: unknown): string {
   const lines = String((err as { stderr?: unknown })?.stderr ?? "").split("\n").filter((line) => line.trim() !== "");
@@ -347,7 +376,9 @@ function refusalOf(err: unknown): string {
   return `row-file refused and wrote nothing after the launch notice (exit status ${(err as { status?: unknown })?.status ?? "unknown"})`;
 }
 
-/** The row number a successful `row-file` printed (its last line is the new row's URL), else the line itself so the memory is never empty. */
+/** The row number a successful `row-file` printed (its last line is the new row's URL), else the line itself so the memory is never empty.
+ * @param output what `row-file` printed
+ */
 function rowFiledAs(output: string): string {
   const last = output.trim().split("\n").pop() ?? "";
   const number = /\/issues\/(\d+)\s*$/.exec(last)?.[1];
@@ -359,12 +390,16 @@ function rowFiledAs(output: string): string {
  * the label marks an occurrence and this row is the fix (a11ign/agent-org#570), so its stable title is its dedupe and `rowOf` its other half.
  * `--tracker=` (the home tracker's key is the empty string) because the body's Region is the index under `.agent-org/`, which `rowTracker` reads as an org row and files in a11ign/agent-org,
  * where neither the milestone nor the class labels exist: the create was refused every tick (#4615).
+ * @param group the class group the row is filed for
+ * @param session the session the row is filed as, `work-gate` by default
  */
 export function classRowArgv(group: ClassGroup, session: string = FILER_SESSION): string[] {
   return ["--kind", "defect", "--tracker=", "--milestone", CLASS_ROW_MILESTONE, `--session=${session}`, "--title", classRowTitle(group), "--body", classRowBody(group)];
 }
 
-/** The body of the class row. It states what is known and asks for the one thing only a human-grade fix can do: a guard that stops the class EVERYWHERE. */
+/** The body of the class row. It states what is known and asks for the one thing only a human-grade fix can do: a guard that stops the class EVERYWHERE.
+ * @param group the class group the row describes
+ */
 export function classRowBody(group: ClassGroup): string {
   const entry = group.entry as FailureClass;
   const guard = entry.guard ?? `none in force (${entry.guardNote ?? "the index says nothing more"})`;
@@ -387,6 +422,7 @@ export function classRowBody(group: ClassGroup): string {
 /**
  * The `node -e` that is true once the class has a guard that is not the one it had when it repeated: a guard that is `null` must be set, and one that is set (a repeat inside the window
  * means it failed) must be replaced, which is what "the guard failed" asks. The old guard is carried as its sha1, so no quoting of free text reaches the shell.
+ * @param group the class group whose guard is checked
  */
 export function guardChangedCommand(group: ClassGroup): string {
   const was = createHash("sha1").update(String(group.entry?.guard ?? null)).digest("hex");
@@ -397,6 +433,7 @@ export function guardChangedCommand(group: ClassGroup): string {
 /**
  * THE NEWEST OCCURRENCE OF A GROUP, as the time it happened and a key naming it: a closed row's number, or a ledger ref. The key is what an order is discriminated by and what a filed row
  * COVERS, so the same newest occurrence is the same offer and a later one is a new one. A row wins a tie. `at` is `null` for a row with no close time and no event after it.
+ * @param group the class group whose newest occurrence is found
  */
 export function newestOccurrence(group: ClassGroup): { at: number | null, key: string } {
   const [row] = group.rows;
@@ -405,7 +442,11 @@ export function newestOccurrence(group: ClassGroup): { at: number | null, key: s
   return eventIsNewer ? { at: group.eventsNewestAt, key: group.events[group.events.length - 1] } : { at: rowAt, key: String(row.number) };
 }
 
-/** Remember what was filed. A refused write is REPORTED: the next tick then files the class again, and `row-file` refuses a title an open row has. */
+/** Remember what was filed. A refused write is REPORTED: the next tick then files the class again, and `row-file` refuses a title an open row has.
+ * @param statePath the memory file to write
+ * @param remembered what to write, as JSON
+ * @param log where a refused write is reported
+ */
 function writeRemembered<T extends object = Remembered>(statePath: string, remembered: T, log: (line: string) => void): void {
   const written = attempt(() => {
     mkdirSync(dirname(statePath), { recursive: true });
@@ -416,7 +457,10 @@ function writeRemembered<T extends object = Remembered>(statePath: string, remem
   if (!written.ok) log(`class-repeat: could not remember the filed classes in ${statePath} (${firstLine(written.error)}); the next tick files them again (#4451)\n`);
 }
 
-/** @returns what the memory file holds; an absent file is an empty memory and an unreadable one is REPORTED and read as empty (the next filing is then refused as a duplicate title if the row is open) */
+/** @returns what the memory file holds; an absent file is an empty memory and an unreadable one is REPORTED and read as empty (the next filing is then refused as a duplicate title if the row is open)
+ * @param statePath the memory file to read
+ * @param log where an unreadable file is reported
+ */
 function readRemembered<T extends object = Remembered>(statePath: string, log: (line: string) => void): T {
   try {
     const parsed = JSON.parse(readFileSync(statePath, "utf8"));
@@ -427,7 +471,10 @@ function readRemembered<T extends object = Remembered>(statePath: string, log: (
   }
 }
 
-/** Whether a repeat is worth a row THIS tick: a class with no guard always (it is filed once and remembered), one with a guard only while the repeat is fresh, as the order is. */
+/** Whether a repeat is worth a row THIS tick: a class with no guard always (it is filed once and remembered), one with a guard only while the repeat is fresh, as the order is.
+ * @param group the class group to judge
+ * @param now the current time in epoch ms
+ */
 function worthFiling(group: ClassGroup, now: number): boolean {
   const { at } = newestOccurrence(group);
   return occurrencesOf(group) >= 2 && group.entry !== null && (group.entry.guard === null || (at !== null && now - at <= CLASS_REPEAT_WINDOW_MS));
@@ -437,7 +484,9 @@ function worthFiling(group: ClassGroup, now: number): boolean {
  * EVERY CLASS ID THE ROWS OR THE LEDGER NAME, with its rows newest first. One row under two classes is an instance of each. Membership is the label and, for a ledger kind, the kind's name
  * and nothing else. A ledger repeat of an id no row carries is a group with no rows. A ledger COUNTER (`unclassified`, `unidentified-caller-order`, and `claim-guard-held`, a refusal that is the guard working, agent-org#1262) is no class at all: it is left out, so it is neither a
  * stranger read as `UNKNOWN` every tick nor a candidate for a class row (#4618). A key that is neither indexed nor a counter is still a stranger, which is what the reading is for.
- * @param index @param {ClassRow[]} rows @param {LedgerRepeat[]} [ledger] @returns {ClassGroup[]}
+ * @param index the failure-class index
+ * @param rows the closed rows, one per instance
+ * @param ledger the ledger's repeats, none when absent
  */
 export function groupByClass(index: FailureClass[], rows: ClassRow[], ledger: LedgerRepeat[] = []): ClassGroup[] {
   const byId: Map<string, ClassRow[]> = new Map();
@@ -449,13 +498,6 @@ export function groupByClass(index: FailureClass[], rows: ClassRow[], ledger: Le
     return { id, entry: index.find((c) => c.id === id) ?? null, rows: [...group].sort(newestFirst), events: seen?.refs ?? [], eventsNewestAt: seen?.newestAt ?? null };
   });
 }
-
-// ---- LABELLING THE INCIDENTS NOBODY CLASSED (#4633) ----
-//
-// The second-occurrence rule counts rows carrying one `class:<id>` label, so a defect nobody labelled is never counted. THE GATE'S TICK IS SYNCHRONOUS AND THE PROVIDER IS NOT, so the tick does
-// the cheap half: it lists the closed `defect` rows that carry no `class:` label and are not yet remembered, remembers them BEFORE anything is asked (a row is asked about once, whatever
-// came of it), and hands them to a detached child -- this file run as a program, the way `runRowFile` runs `row-file` -- that asks `classifyIncident` and applies the label. A host with
-// no provider, no key or the use switched off queues nothing at all (`liveMatchIo` is `undefined`), so nothing is listed, remembered or spawned.
 
 /** Where the rows already asked about are remembered between ticks: `{ [row]: { at, label, outcome? } }`. */
 const ASKED_STATE = "class-match-asked.json";
@@ -480,6 +522,11 @@ type ListedRow = ClosedRowTitled;
 /**
  * THE TICK'S HALF: settle the outcomes of labels already applied, then take the newest closed `defect` rows with no `class:` label that were never asked about, remember them, and hand them to
  * `ask`. NEVER THROWS: a refused listing is logged and the next tick tries again, nothing remembered. Without a readable memory nothing is asked, since a row could not be told from a new one.
+ * The second-occurrence rule counts only `class:` labels, so this is what puts a defect nobody labelled into the count.
+ * The gate's tick is synchronous and the provider is not, so each row is remembered before anything is asked, and is asked once whatever came of it.
+ * @param run runs the `gh` calls
+ * @param repo the repository whose rows are listed
+ * @param tick the match io, the clock and the log
  */
 function queueUnclassedRows(run: RowsRun, repo: string, tick: MatchTick): void {
   const log = tick.log ?? ((line: string) => process.stderr.write(line));
@@ -497,7 +544,13 @@ function queueUnclassedRows(run: RowsRun, repo: string, tick: MatchTick): void {
   if (!queued.ok) log(`class-repeat: matching incidents to a class failed (${firstLine(queued.error)}); the next tick tries again (#4633)\n`);
 }
 
-/** `kept` or `removed`, for each label the provider applied whose fate is now known: the row lost it, or has carried it a day. Each is recorded once. */
+/** `kept` or `removed`, for each label the provider applied whose fate is now known: the row lost it, or has carried it a day. Each is recorded once.
+ * @param asked the rows already asked about, changed in place
+ * @param listed the closed rows by number
+ * @param given the clock and the outcome recorder
+ * @param given.now the current time in epoch ms
+ * @param given.outcome records whether a label was kept
+ */
 function settleOutcomes(asked: Asked, listed: Map<number, ListedRow>, { now, outcome }: Pick<MatchTick, "now" | "outcome">): boolean {
   let settled = false;
   for (const [key, entry] of Object.entries(asked)) {
@@ -514,20 +567,25 @@ function settleOutcomes(asked: Asked, listed: Map<number, ListedRow>, { now, out
 
 type ClassifyIo = { run: RowsRun, repo: string, index: FailureClass[], deps: DecisionDeps, statePath: string, now?: () => number, log?: (line: string) => void };
 
-/** The argv a detached child is given: this file, the flag, the repository and the rows as JSON. */
+/** The argv a detached child is given: this file, the flag, the repository and the rows as JSON.
+ * @param repo the repository the rows are in
+ * @param rows the rows to classify
+ */
 export const classifyChildArgv = (repo: string, rows: UnclassedRow[]): string[] =>
   [fileURLToPath(import.meta.url), CLASSIFY_FLAG, repo, JSON.stringify(rows)];
 
-/** The code host's program as the child runs it: the gate's own environment (and so its account), the same call shape `run` has everywhere in this file. What it prints on stderr stays in a failure's message. */
+/** The code host's program as the child runs it: the gate's own environment (and so its account), the same call shape `run` has everywhere in this file. What it prints on stderr stays in a failure's message.
+ * @param args the arguments of the `gh` call
+ */
 const liveGh: RowsRun = (args) => rows().runnerWith({ echo: false })(args);
 
+/** A host declaration that cannot be read is a host with nothing to ask: the tick's other reads say so, and this one is optional. */
 function liveMatch(): MatchIo | undefined {
   try {
     const host = homeHostConfig();
     const switches = readSwitches(decisionSwitchesPath(HOME_SETTINGS), { diagnostic: () => {}, state: processState, read: readFileSync });
     return liveMatchIo({ host, switches, statePath: stateEntryPath(ASKED_STATE), logPath: decisionLogPathFrom(stateEntryPath("wake-ledger")) });
   } catch {
-    // A host declaration that cannot be read is a host with nothing to ask: the tick's other reads say so, and this one is optional.
     return undefined;
   }
 }
@@ -535,6 +593,12 @@ function liveMatch(): MatchIo | undefined {
 /**
  * THE MATCH IO FOR THE LIVE GATE, or `undefined` when nothing could be asked: no `jev` provider declared, or the use `failure-class-match` not switched on in `.agent-org/decisions.json`.
  * `undefined` is what keeps a host without the provider exactly as it was: no listing, no memory file, no process.
+ * @param given the host, the switches, the memory and log paths, and the child spawner
+ * @param given.host the host's config, whose `triage` names the provider
+ * @param given.switches the decision switches read from `decisions.json`
+ * @param given.statePath the memory file of rows already asked about
+ * @param given.logPath the decision log, when there is one
+ * @param given.spawnChild starts the detached child, `spawn` by default
  */
 export function liveMatchIo({ host, switches, statePath, logPath, spawnChild = spawn }: {
   host: Readonly<HostConfig>, switches: Readonly<Record<string, boolean | undefined>>, statePath: string, logPath?: string, spawnChild?: typeof spawn,
@@ -547,7 +611,9 @@ export function liveMatchIo({ host, switches, statePath, logPath, spawnChild = s
   };
 }
 
-/** The child: read the index and the host, ask, label. Exits quietly when it is given nothing it understands. */
+/** The child: read the index and the host, ask, label. Exits quietly when it is given nothing it understands.
+ * @param argv the child's arguments, after the program path
+ */
 async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   const given = parseClassifyArgv(argv);
   if (given === null) return;
@@ -556,7 +622,9 @@ async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   await labelUnclassedRows(given.rows, { run: liveGh, repo: given.repo, index, deps, statePath: stateEntryPath(ASKED_STATE) });
 }
 
-/** The repository and rows a child was given, or `null` for an argv that is not that. */
+/** The repository and rows a child was given, or `null` for an argv that is not that.
+ * @param argv the child's arguments, as `classifyChildArgv` builds them
+ */
 export function parseClassifyArgv(argv: string[]): { repo: string, rows: UnclassedRow[] } | null {
   const at = argv.indexOf(CLASSIFY_FLAG);
   if (at < 0 || typeof argv[at + 1] !== "string" || typeof argv[at + 2] !== "string") return null;
@@ -572,6 +640,15 @@ export function parseClassifyArgv(argv: string[]): { repo: string, rows: Unclass
 /**
  * THE CHILD'S HALF: ask `classifyIncident` about each row and apply the label it names. The label is created first (a class with no closed row has none yet), then put on the row.
  * `none-of-these` writes nothing to GitHub. Each row's answer is remembered as it lands, and a refused `gh` call is logged and leaves the row remembered, not retried: it was asked about once.
+ * @param unclassed the rows to classify, by number and title
+ * @param given what the child needs: the `gh` runner, the repository, the index, the decision deps, the memory path, the clock and the log
+ * @param given.run runs the `gh` calls
+ * @param given.repo the repository the labels go in
+ * @param given.index the failure-class index
+ * @param given.deps what the provider call needs
+ * @param given.statePath the memory file of rows already asked about
+ * @param given.now the clock, `Date.now` by default
+ * @param given.log where progress and failures are written
  */
 export async function labelUnclassedRows(unclassed: UnclassedRow[], { run, repo, index, deps, statePath, now = Date.now, log = (line) => process.stderr.write(line) }: ClassifyIo): Promise<Record<number, string | null>> {
   const applied: Record<number, string | null> = {};
@@ -597,6 +674,9 @@ export async function labelUnclassedRows(unclassed: UnclassedRow[], { run, repo,
 /**
  * WHICH CLASS IS A NEW INCIDENT, AS THE LABEL TO APPLY (#4633). `label` is `class:<id>` when the incident matched a known class and `null` when it is none-of-these, in which case NO label is
  * written: this only names it, and the gate applies it. The matching, its provider and its deterministic rule (exact kind) are `class-match.ts`.
+ * @param incident the defect's kind, title and cause
+ * @param index the failure-class index to match against
+ * @param deps what the provider call needs
  */
 export async function classifyIncident(incident: Incident, index: FailureClass[], deps: DecisionDeps): Promise<ClassMatch & { label: string | null }> {
   const match = await matchFailureClass(incident, index, deps);

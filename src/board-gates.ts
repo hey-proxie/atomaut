@@ -1,10 +1,7 @@
 // @ts-check
-// WHAT A RECORDED GATE SAID, AND WHICH ONE THE BOARD'S VERDICT SLOT MEANS -- pure, and in its own module (#429).
-//
-// Split out of `board-data.ts` so a test of the SELECTION can run anywhere, CI's acceptance job included:
-// `board-data.ts` spawns `gh` and `git`, so anything importing it is classed as needing a token, and the
-// row's own acceptance command would otherwise have been refused. Nothing here reads a file or starts a
-// process. `board-data.ts` re-exports every name, so no importer of it changes.
+/**
+ * This file reads no file and starts no process, so CI can test the selection: an import of `board-data.ts`, which spawns `gh` and `git`, would be classed as needing a token. `board-data.ts` re-exports every name, so none of its importers changes.
+ */
 
 /**
  * The banner each script prints as it starts: npm's `> <package>@<version> <script>`, and pnpm's same line with the
@@ -21,7 +18,7 @@ const SCRIPT_BANNER = /^> [^\s@]+@\S+ (\S+)(?: \S.*)?$/gm;
  * the appendix from FAIL to PASS with nothing wrong in either entry. See `isConformanceGate`'s own header
  * for what a gate IS here and why `promote`/throughput/diagnostic entries never compete for this slot.
  *
- * @returns
+ * @param gates the recorded gate runs, of any kind
  */
 export function latestVerdictGate(gates: any[]): any | null {
   const candidates = gates.filter(
@@ -54,12 +51,11 @@ export function latestVerdictGate(gates: any[]): any | null {
  * older standalone `rules-real-pages` FAIL had no separate run followed. It counts when its output is EXACTLY that
  * one stage -- see `isRulesRealPagesStage`.
  *
- * @returns
+ * The name must end at whitespace or the end of the command, not at a word boundary: `rules-real-pages-update` rewrites the baseline and must not count as the conformance job. A quoted job name is the same job.
+ *
+ * @param gate the recorded gate entry
  */
 export function isConformanceGate(gate: any): boolean {
-  // THE NAME ENDS AT WHITESPACE OR THE END -- never at `\b`, which let `rules-real-pages-update` through: the
-  // catalogue job that REWRITES the baseline, sharing the verdict contract, so its PASS took the slot
-  // (worker-capture's review of #946). A quoted value (`job="rules-real-pages"`) is the same job.
   return /(?:^|\s)-e\s+job=(["']?)rules-real-pages\1(?=\s|$)/.test(String(gate?.command ?? ""))
     || (/(?:^|\s)-e\s+job=(["']?)release-gate\1(?=\s|$)/.test(String(gate?.command ?? ""))
       && isRulesRealPagesStage(gate?.output));
@@ -74,7 +70,7 @@ export function isConformanceGate(gate: any): boolean {
  * renders `worstVerdict` over the ENTIRE output, so another stage's FAIL would be printed as the conformance
  * result. Keeping the slot on an older standalone reading is the safe direction; mislabelling is not.
  *
- * @returns
+ * @param output the text the gate printed, read for its script banners
  */
 export function isRulesRealPagesStage(output: string | undefined): boolean {
   const scripts = [...String(output ?? "").matchAll(SCRIPT_BANNER)].map((m) => m[1]);
@@ -82,6 +78,8 @@ export function isRulesRealPagesStage(output: string | undefined): boolean {
 }
 
 /** The single worst verdict a gate printed, or null when it printed none.
+ *
+ * @param gateOutput the text the gate printed
  */
 export function worstVerdict(gateOutput: string | undefined) {
   const order: Record<string, number> = { PASS: 0, INCONCLUSIVE: 1, BLOCKED: 2, FAIL: 3 };
@@ -101,14 +99,14 @@ export function worstVerdict(gateOutput: string | undefined) {
  * sentences. Deciding whether a FAIL blocks anything is a JUDGEMENT and is not derivable from the output,
  * which is why `note` on the entry carries it and why an unexplained FAIL renders as unexplained rather
  * than as an opinion this file invented.
+ *
+ * @param gateOutput the text the gate printed
  */
 export function gateVerdicts(gateOutput: string | undefined) {
   const lines = String(gateOutput ?? "").split("\n");
   const found: { verdict: string; line: string; }[] = [];
   for (const raw of lines) {
     const line = raw.trim();
-    // A verdict is the word at the head of its own clause, so `RULES: PASS -- ...` and `PASS -- ...`
-    // both count and the word inside a sentence ("a page that FAILS this rule") does not.
     const match = /^(?:[A-Za-z: ]{0,24}?\b)?(PASS|FAIL|BLOCKED|INCONCLUSIVE)\b\s*(?:[—-]\s*(.*))?$/.exec(line);
     if (match) found.push({ verdict: match[1], line });
   }

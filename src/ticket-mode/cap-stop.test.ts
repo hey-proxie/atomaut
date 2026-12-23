@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the hook decides on files; nothing is spawned
-// module: the Stop hook on the planner's round at the board's round cap (A11-343) -- it must decide before it ends `reviewed`, and it may stop on an item of the escalation list instead
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync, utimesSync, writeFileSync } from "node:fs";
@@ -11,7 +11,10 @@ import { parseCapDecision } from "./cap-decision.ts";
 
 const write = (dir: string, outcome: object): void => writeFileSync(join(dir, "outcome.json"), JSON.stringify(outcome));
 
-/** The planner's round at the cap: the board left its mark. */
+/**
+ * The planner's round at the cap: the board left its mark.
+ * @param outcome the outcome the agent wrote, `reviewed` unless the test gives another
+ */
 function capRound(outcome: object = { kind: "reviewed" }) {
   const dir = tmpDir("ticket-hook-cap-");
   write(dir, outcome);
@@ -30,14 +33,22 @@ test("A11-343: the planner's round at the cap is refused until it has written a 
   assert.match(said, /needs-human/);
 });
 
-/** The planner's round whose decision file says `decision`, ending `reviewed` again after the refusal before it: what the hook then says. */
+/**
+ * The planner's round whose decision file says `decision`, ending `reviewed` again after the refusal before it: what the hook then says.
+ * @param dir the round's folder
+ * @param decision the decision the planner writes to its decision file
+ */
 const saysOf = (dir: string, decision: object): string => {
   writeFileSync(join(dir, CAP_DECISION_FILE), JSON.stringify(decision));
   writeAgain(dir, { kind: "reviewed" });
   return stopVerdict(dir).say.join("\n");
 };
 
-/** The agent writing its outcome again after a refusal: a file newer than the one refused, and the count of refusals in a row started again. */
+/**
+ * The agent writing its outcome again after a refusal: a file newer than the one refused, and the count of refusals in a row started again.
+ * @param dir the round's folder
+ * @param outcome the outcome the agent writes again
+ */
 function writeAgain(dir: string, outcome: object): void {
   rmSync(join(dir, "stop-refusals"), { force: true });
   const later = Date.now() / 1000 + 5;

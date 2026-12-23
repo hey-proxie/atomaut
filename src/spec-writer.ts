@@ -37,7 +37,10 @@ export type SpecResult =
   | { status: "skipped"; reason: string }
   | { status: "cannot-ask"; reason: string };
 
-/** The flag as this checkout's declaration says it. A checkout with no declaration is a project that never declared it: OFF. */
+/**
+ * The flag as this checkout's declaration says it. A checkout with no declaration is a project that never declared it: OFF.
+ * @param checkout the project's checkout directory, where its declaration is read from
+ */
 export function readSpecWriterFlag(checkout: string): boolean {
   try {
     return specWriterFlagOf(readFileSync(join(checkout, PROJECT_DECLARATION_PATH), "utf8"));
@@ -47,12 +50,16 @@ export function readSpecWriterFlag(checkout: string): boolean {
   }
 }
 
-/** `rows.specWriter` of a project declaration's TEXT: on only when exactly `true`, so absent, unreadable and mistyped are all OFF. */
+/**
+ * `rows.specWriter` of a project declaration's TEXT: on only when exactly `true`, so absent, unreadable and mistyped are all OFF.
+ * Text that is not JSON is not a declaration that turned the flag on; the declaration reader refuses it where it matters.
+ * @param declarationText the text of the project declaration file
+ */
 export function specWriterFlagOf(declarationText: string): boolean {
   try {
     return JSON.parse(declarationText)?.rows?.specWriter === true;
   } catch (cause) {
-    void cause; // not JSON is not a declaration that turned the flag on; the declaration reader refuses it where it matters
+    void cause;
     return false;
   }
 }
@@ -69,7 +76,10 @@ export type WriteSpecInput = {
   refuse: (reason: string) => void | Promise<void>;
 };
 
-/** The whole run, in the order that matters: prompt, draft, proof on main, THEN the tests are committed and the row promoted. */
+/**
+ * The whole run, in the order that matters: prompt, draft, proof on main, THEN the tests are committed and the row promoted.
+ * @param input the row, its intent and checkout, whether the flag is on, and the effects the run makes
+ */
 export async function writeSpec(input: WriteSpecInput): Promise<SpecResult> {
   if (!input.enabled) return { status: "skipped", reason: "rows.specWriter is off: product-manager writes the spec by hand" };
   const prompt = readSpecWriterPrompt(input.checkout);
@@ -91,7 +101,10 @@ function draftFault(draft: SpecDraft): string | null {
   return null;
 }
 
-/** What one run of the row's tests on main says. Exit 0 is a passing oracle; a run with no exit code or no output is unread, not red. */
+/**
+ * What one run of the row's tests on main says. Exit 0 is a passing oracle; a run with no exit code or no output is unread, not red.
+ * @param reading the test run's exit code and its output, as the command gave them
+ */
 export function proveTestsFail(reading: TestRun): Proof {
   if (reading.exitCode === null || reading.output.trim() === "") {
     return { status: "cannot-ask", reason: "the tests' run on main gave no exit code or no output, so it is neither failing nor passing" };
@@ -107,7 +120,10 @@ function bounded(output: string): string {
   return `${output.slice(0, MAX_ERRORS_CHARS)}\n… (truncated from ${output.length} characters)`;
 }
 
-/** The prompt file's text, or the reason there is none. An absent or example-less file refuses; it is never replaced by a built-in prompt. */
+/**
+ * The prompt file's text, or the reason there is none. An absent or example-less file refuses; it is never replaced by a built-in prompt.
+ * @param checkout the project's checkout directory, where the prompt file is read from
+ */
 export function readSpecWriterPrompt(checkout: string): { ok: true; prompt: string } | { ok: false; reason: string } {
   let prompt: string;
   try {

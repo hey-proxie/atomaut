@@ -21,10 +21,6 @@ test("THE #165 INCIDENT: a positive behindBy is named, and explains why a fresh 
 });
 
 test("MUTATION target: a FAILED lookup (null) is never read as 'contains main's tip'", () => {
-  // The sharp one: `behind_by` falling through to 0 on a failed lookup would restore the exact false pass
-  // #182 is about, this time silently and for a different reason (a network error rather than a stale
-  // clock check). `ancestryReason` itself stays silent on `null` -- the CANNOT_ASK verdict is composed one
-  // layer up, in `mergeReadiness`, which is what actually distinguishes "0" from "could not ask".
   assert.deepEqual(ancestryReason(null), [],
     "the pure rule is silent on null by design; the caller must treat null as CANNOT_ASK, never as 0");
 });

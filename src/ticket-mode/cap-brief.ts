@@ -1,5 +1,4 @@
 // @ts-check
-// module: the planner's brief for the round at the board's round cap (A11-343)
 import type { PullRequest } from "./queue/queue-entries-and-outcomes.ts";
 import type { Ticket } from "./source.ts";
 import type { TicketRead } from "./ticket-read.ts";
@@ -29,6 +28,20 @@ const amendedPlanText = ({ takesPlans, pathsDir, planDir }: Readonly<{ takesPlan
  * and DECIDES. It records a Decision, after which the board starts one more round of the worker with it (`round`); it marks the run as waiting on a named ticket, which reads Waiting on the board and starts a round when that ticket's pull request merges (`waiting`);
  * or it escalates with a `needs-human` outcome, only when the reason is an item of the escalation list. The ticket's own Decisions are a person's: the planner neither amends nor overrides one. The round starts whether or not the machine configures a
  * planner (A11-495); `takesPlans` false says its tracker attaches no plans, so the brief asks for the decision alone.
+ * @param brief the planner's round's inputs: the ticket, its folders, its plans, its feedback and its facts
+ * @param brief.ticket the ticket the run is for
+ * @param brief.folder the folder holding the worktrees the pull requests' code is in
+ * @param brief.ticketDir the folder the board keeps this ticket's round files in
+ * @param brief.planDir the folder the amended plan is copied into
+ * @param brief.pathsDir the folder the plan's files were last downloaded into
+ * @param brief.planNames the names of the plan's files
+ * @param brief.prs the run's pull requests
+ * @param brief.feedback the feedback that reached the cap
+ * @param brief.facts the rounds, the open blockers and how many times the board was asked
+ * @param brief.notes what this machine says about itself, added to the brief when given
+ * @param brief.connectors the connectors the brief names
+ * @param brief.read how the ticket's text was read, when it was
+ * @param brief.takesPlans whether the machine's tracker takes plans; defaults to true
  */
 export function capPlanBriefText({ ticket, folder, ticketDir, planDir, pathsDir, planNames, prs, feedback, facts, notes, connectors = [], read, takesPlans = true }: {
   ticket: Ticket; folder: string; ticketDir: string; planDir: string; pathsDir: string; planNames: readonly string[]; prs: readonly PullRequest[]; feedback: string; facts: CapFacts;

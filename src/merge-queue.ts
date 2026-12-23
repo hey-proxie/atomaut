@@ -1,45 +1,10 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: refuse any route onto main other than the open-PR merge queue
 /**
- * THE MERGE QUEUE IS THE OPEN PRs, AND THIS REFUSES ANY OTHER ROUTE TO `main`.
- *
- * Written 2026-09-06, hours after the dispatcher merged two commits of a FROZEN branch onto `main` by
- * name -- `git merge origin/agent/ci-rebuild` inside a loop over branch names -- while its PR was still
- * open and its author was still fixing the six bugs its own first CI run had surfaced. `main` went red:
- * the same commit added an unfinished `ci.yml` and removed the `lint.yml` it replaced, so there was no
- * fallback.
- *
- * TWO RULES WERE BROKEN IN ONE ACT AND NEITHER WAS FORGOTTEN. The dispatcher had relayed both within the
- * hour -- the PR is the unit of review, and `.github/workflows` was that worker's alone until its PR
- * landed. **The loop took BRANCH NAMES, so it could not see a PR, a review state or a check.** A routine
- * that cannot express a rule will break it, however well the rule is known: this is the repo's own "a
- * check that cannot express the fault" pointed at a procedure instead of a test.
- *
- * The local gate could not have caught it either. `pnpm test` does not run the workflows, so a CI-only
- * change is invisible to every check run before a push -- the first CI-only blind spot named here.
- *
- * So the queue is asked for, never assembled:
- *
- *   node packages/agent-org/src/merge-queue.ts            # what is mergeable RIGHT NOW, and why each other PR is not
- *   node packages/agent-org/src/merge-queue.ts --merge N  # merge PR N through `gh pr merge`, or refuse with the reason
- *
- * It never runs `git merge` and never pushes. Landing a PR is `gh pr merge`, which cannot merge a branch
- * that has no PR, and refuses one whose checks are not green.
- *
- * Exit codes:
- *   0  the queue was read (or the named PR merged)
- *   1  the named PR is NOT mergeable -- the reason is printed
- *   2  could not tell: `gh` missing, unauthenticated, or no PRs at all
- *   3  the named PR MERGED, and a step after the merge failed (#1482) -- the merge stands and is not undone; the
- *      message names it, and says the orphaned-branch record was not written and the branch not checked or deleted
- *
- * 3 IS DISTINCT FROM 1, AND THAT IS #1482. `gh pr merge` lands, and the orphaned-branch log write after it could throw
- * uncaught -- which Node exits 1, this script's "NOT mergeable", for a PR that DID merge.
- *
- * 2 is distinct from 0 for this repo's most-recorded reason: "could not ask" and "asked and found
- * nothing" must never be the same answer. An empty queue reported as a clean read is a check that passes
- * having examined nothing.
+ * The queue is the open pull requests, and nothing else merges.
+ * It never runs `git merge` and never pushes: landing a PR is `gh pr merge`, which cannot merge a branch that has no PR and refuses one whose checks are not green.
  */
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -50,7 +15,13 @@ import { REPO } from "./project-identity.ts";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { newestPerName } from "./newest-check-run.ts";
 
-/** The exit codes the header documents, one name each (#1482). */
+/**
+ * The exit codes. 2 is not 0, since "could not ask" and "asked and found nothing" are never one answer, and 3 is not 1, since that pull request did merge.
+ *   0  the queue was read, or the named pull request merged
+ *   1  the named pull request is not mergeable: the reason is printed
+ *   2  the queue could not be read, or holds no pull request at all
+ *   3  the named pull request merged, and a step after the merge failed: the merge stands
+ */
 export const EXIT = { DONE: 0, NOT_MERGEABLE: 1, CANNOT_TELL: 2, MERGED_THEN_STEP_FAILED: 3 };
 
 /**
@@ -62,20 +33,16 @@ export type QueueIo = { append: (path: string, data: string) => void, logPath: (
 
 const reads = delegates("openPullsForQueue", "mergeQueuedPull", "compareWithMain", "deleteBranchOf");
 
-// ENTRY-POINT GUARD, and this file learned why the hard way. Without it, importing this module to test
-// `refusalFor` RAN the queue listing and then `process.exit(0)` -- so the test file reported PASS having
-// executed none of its eight assertions. A test that imports a script with top-level side effects tests
-// nothing and says it passed, which is the vacuity defect this repo names most.
-//
-// `pathToFileURL(...).href` and not string concatenation: a path containing a space is not
-// percent-encoded by `+`, so the guard silently never matches and `main()` never runs. That is
-// `entry-points.test.ts`'s own rule, which this file also failed on its first draft.
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   main();
 }
 
+/**
+ * Runs the queue only when this file is the entry point, so importing it runs nothing.
+ * A test that imports the module to call `refusalFor` would otherwise run the queue, exit, and pass having checked nothing.
+ * The check compares `pathToFileURL(...).href`, because string concatenation never matches a path containing a space.
+ */
 function main() {
-  // Guarded per #164: reads --merge; --json/--state go to gh.
   refuseUnknownFlags(["--merge"], { entry: import.meta.url, command: "node packages/agent-org/src/merge-queue.ts" });
   process.exitCode = runMergeQueue({ argv: process.argv });
 }
@@ -83,6 +50,12 @@ function main() {
 /**
  * #1482: THE ENTRY POINT WITH ITS SEAMS INJECTED. `main` is this plus the unknown-flag refusal and `process.exitCode`,
  * so a test drives the path `--merge` runs -- the order of the writes and the code the process exits with.
+ * @param given the command line and the seams a test replaces
+ * @param given.argv the command line as `process.argv` gives it
+ * @param given.append the appender for the orphaned-branch log, `appendFileSync` by default
+ * @param given.logPath the path of the orphaned-branch log
+ * @param given.out where the listing and the merge output are written
+ * @param given.err where refusals, warnings and errors are written
  * @returns one of `EXIT`
  */
 export function runMergeQueue({ argv, append = appendFileSync, logPath = orphanedBranchLogPath,
@@ -128,8 +101,15 @@ export function runMergeQueue({ argv, append = appendFileSync, logPath = orphane
  * MERGEABLE and the check rollup are separate questions and both must be asked: a PR can be free of
  * conflicts and still failing, and it can be green and still conflicting. Reporting one as the other is
  * how "it looked ready" happens.
+ * Only the newest run per check name counts, because the raw rollup keeps superseded runs, and a replaced failing run would block a green PR.
+ * No checks at all is not green: a PR with no run cannot be told from one whose workflow never triggered.
  *
- * @returns
+ * @param pr the pull request as the queue reads it
+ * @param pr.number the pull request's number
+ * @param pr.mergeable GitHub's mergeability: CONFLICTING, UNKNOWN or MERGEABLE
+ * @param pr.mergeStateStatus GitHub's merge state
+ * @param pr.isDraft whether the pull request is a draft
+ * @param pr.statusCheckRollup the checks on its head, superseded runs included
  */
 export function refusalFor(pr: {
         number: number; mergeable: string; mergeStateStatus: string; isDraft: boolean;
@@ -138,13 +118,7 @@ export function refusalFor(pr: {
   if (pr.isDraft) return "draft";
   if (pr.mergeable === "CONFLICTING") return "conflicts with main — its OWNER rebases it, not the dispatcher";
   if (pr.mergeable === "UNKNOWN") return "GitHub has not computed mergeability yet — ask again in a moment";
-  // NEWEST PER NAME (#634). This filtered the RAW rollup, which UNIONS superseded check-runs -- so a
-  // cancelled or replaced FAILED run survived on the head and this reported `checks failing` for a PR
-  // whose current runs were all green. It is the FIFTH call site of a fix applied four times elsewhere
-  // (#500, #517, #582, and `queue-table.ts`), and the one that decides whether a PR is mergeable.
   const checks = newestPerName(pr.statusCheckRollup ?? []);
-  // No checks at all is NOT green. Before branch protection exists, a PR with no run is indistinguishable
-  // from one whose workflow never triggered, and that is the state that let a frozen branch through.
   if (checks.length === 0) return "no checks have run — a PR with no run is not a green PR";
   const bad = checks.filter((c) => c.conclusion && !["SUCCESS", "NEUTRAL", "SKIPPED"].includes(c.conclusion));
   if (bad.length > 0) return `checks failing: ${bad.map((c) => c.name ?? "?").join(", ")}`;
@@ -168,7 +142,7 @@ export function refusalFor(pr: {
  * failure, one step past the guard built for it. A flag-name guard cannot see this; only reading the
  * value in both shapes can.
  *
- * @returns
+ * @param argv the command line, as `process.argv` gives it
  */
 export function wantedPrNumber(argv: string[]): string | null {
   const equalsForm = argv.find((arg) => arg.startsWith("--merge="));
@@ -186,7 +160,12 @@ export function orphanedBranchLogPath() {
  * `gh pr merge --delete-branch` in one call, which deletes the one piece of evidence that could show a
  * later commit was left behind. Every check is recorded, clean or not, for the same reason #201 records
  * agreement as well as disagreement: an absent line here would be indistinguishable from "never checked".
+ * A failure after the merge is caught and reported as a merge that stands, because an uncaught error would exit 1, the code for a PR that did not merge.
  *
+ * @param pr the pull request to merge
+ * @param pr.number the pull request's number
+ * @param pr.headRefName the branch the pull request was opened from
+ * @param io the injected reads, writes and output
  * @returns the exit code
  */
 function mergeAndCheckOrphans(pr: { number: number; headRefName: string; }, io: QueueIo): number {
@@ -194,9 +173,6 @@ function mergeAndCheckOrphans(pr: { number: number; headRefName: string; }, io: 
   try {
     return checkOrphansAfterMerge(pr, io);
   } catch (cause) {
-    // #1482: A FAILURE AFTER THE MERGE LANDED IS NOT "NOT MERGEABLE". Left uncaught, Node exits 1 -- this script's code
-    // for a PR that did not merge -- about a PR that did. So it is caught, the merge is NAMED as standing, what was not
-    // done is said, the error is quoted, and the check to finish by hand is given.
     io.err(`#${pr.number} MERGED -- \`gh pr merge\` succeeded, and that is not undone -- but the step after it failed: `
       + `${(cause as Error).message}. The orphaned-branch record for \`${pr.headRefName}\` was NOT written, `
       + "and the branch was NOT checked for commits the merge left behind, or deleted. Check it by hand: "
@@ -207,7 +183,13 @@ function mergeAndCheckOrphans(pr: { number: number; headRefName: string; }, io: 
 
 /**
  * #1482: everything AFTER the merge landed -- the compare, the orphaned-branch record, and the branch deletion.
- * @returns
+ * @param pr the pull request that has just merged
+ * @param pr.number the pull request's number
+ * @param pr.headRefName the branch the pull request was opened from
+ * @param io the injected reads, writes and output
+ * @param io.append the appender for the orphaned-branch log
+ * @param io.logPath the path of the orphaned-branch log
+ * @param io.err where warnings and errors are written
  */
 function checkOrphansAfterMerge(pr: { number: number; headRefName: string; }, { append, logPath, err }: QueueIo): number {
   const compareResult = lookup(() => reads.compareWithMain({ repo: REPO, branch: pr.headRefName }));
@@ -241,9 +223,9 @@ function checkOrphansAfterMerge(pr: { number: number; headRefName: string; }, { 
 
 /**
  * Never a silent no-op -- the record is the point, exactly like #201's disagreement log.
- * @param path the string
- * @param entry the entry value
- * @param [append]
+ * @param path the orphaned-branch log file
+ * @param entry the record, written as one JSON line
+ * @param append the appender, `appendFileSync` by default
  */
 function appendJsonl(path: string, entry: object, append: (path: string, data: string) => void = appendFileSync) {
   try {
@@ -271,6 +253,7 @@ function appendJsonl(path: string, entry: object, append: (path: string, data: s
  * `compare/main...<branch>` is that fact, asked of GitHub directly -- no local fetch of an arbitrary
  * contributor's branch required.
  *
+ * @param compareResult the compare answer from GitHub, or null when it could not be read
  * @returns null means INCONCLUSIVE
  */
 export function orphanedCommitsFrom(compareResult: { ahead_by?: number; commits?: { sha: string; commit?: { message?: string; }; }[]; } | null): { count: number; commits: { sha: string; message: string; }[]; } | null {
@@ -286,7 +269,7 @@ export function orphanedCommitsFrom(compareResult: { ahead_by?: number; commits?
 /**
  * Each lookup returns null on failure rather than an empty answer -- "could not ask" is not "found nothing".
  * @template T
- * @returns
+ * @param fn the read to attempt
  */
 function lookup<T>(fn: () => T): T | null {
   try {

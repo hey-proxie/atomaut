@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, the tracker and the clock are all injected; nothing is spawned
-//
-// A11-258: a run that ended `needs-human` is parked, and its pull request then merged (A11-248: the chairman dismissed the reviewer's block, agent-org#1885 merged as `Partial: step 1 of 2`, and the card stayed
-// at Needs you under its old question). The tracker refresh lets go of the parked workspace, and the same sweep then queues the next plan step on a `Partial:` merge, or completes the ticket on a `Closes` merge.
-// A needs-human about something unrelated to a pull request is left as it is. Every test runs the real pool over the contract's in-memory tracker and code host.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { closed, kept, logged, parkedNeedsHuman, PR, QUESTION, run, seedMerged, world } from "./pool-blocker-cleared.test.support.ts";

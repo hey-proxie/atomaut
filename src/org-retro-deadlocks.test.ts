@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `buildReport` takes every read as a value, so nothing here reaches `gh`
 /**
  * agent-org#930 (a11ign/a11ign#5009's summary has no reader): THE DAILY RETRO PRINTS THE CIRCULAR WAITS THE GATE FOUND. B4 writes every cycle
@@ -24,7 +25,12 @@ const reads = { merged: [], openPrs: [], journal: "", ledger: "", turns: [], han
 const lines = (blockingRecord: string | null | undefined) => renderReport(buildReport({ ...reads, blockingRecord } as any, NOW)).split("\n");
 const lineOf = (blockingRecord: string | null | undefined) => lines(blockingRecord).find((line) => line.startsWith(LINE));
 
-/** A record as the gate writes it: `deadlocks` for the cycles standing, `brokenDeadlocks` for the ones it stopped reading. */
+/**
+ * A record as the gate writes it: `deadlocks` for the cycles standing, `brokenDeadlocks` for the ones it stopped reading.
+ * @param given the cycles to write into the record
+ * @param given.standing the cycles still standing, each with the time it began
+ * @param given.broken the cycles the gate stopped reading, each with its minutes and the time it was read
+ */
 function recordOf({ standing = [], broken = [] }: { standing?: { since: number }[]; broken?: { minutes: number; at: number }[] }): string {
   return JSON.stringify({
     at: NOW, episodes: {}, samples: [],

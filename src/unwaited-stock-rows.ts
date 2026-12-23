@@ -1,23 +1,7 @@
 // @ts-check
-// UNWAITED STOCK ROWS: the `backlog` or `parked` rows that nothing will ever move, as a NUMBER in the daily retrospective (#4175, #4055 item 5).
-//
-// `idle-with-open-rows` (#3943) is clear as soon as ANY engineer holds a row and accepts `BACKLOG` as an explanation, so it cannot see a stock row whose
-// wait never existed or ended. `ceo` ruled (#4055, 2026-10-08): a number in the retrospective, not an `org-health` wake, and N is 24 hours.
-//
-// A ROW IS UNWAITED WHEN ALL OF THESE HOLD, and each is a field a reader can see, never a sentence (`waiting-conditions.md`):
-//   - it is open and carries `backlog` or `parked`, and the label was applied MORE THAN 24 HOURS before the reading. The age is the timeline's `labeled`
-//     event, not `createdAt` and not `updatedAt`: a comment must not reset it, and a row filed `ready` and parked last week is not new.
-//   - no `needs:chairman` or `meta` label (`STANDING_WAIT_LABELS`: a chairman wait the daily reminder moves, and a declared standing row; #4323),
-//     no `answer:*` label, no OPEN native `blockedBy` edge (a closed one is a wait that ended), no READABLE `Waiting-for:` line, no `Waits-on-done-when:`
-//     line, and no `Not-before:` still in the future (a past one is a wait that ended). `waitingOn` and `parseWaits` ARE those readers; nothing here re-spells them.
-//   - A `Waiting-for:` line is readable when `parseWaits` gives it a state other than `unreadable` (`manual` is one: a wait said out loud). A row parked on a
-//     SENTENCE ("ceo's dispatched run ... ends") has a field no one can ever clear, so it is counted, and `unwaitedLines` names it `unreadable wait` so the
-//     reader knows which sentence to turn into a field (#4237; #4090 sat ten hours on one). A real wait beside the sentence still moves the row.
-//
-// A READ THE TOOL COULD NOT MAKE IS `unknown`, NEVER 0 (`org-retro.ts`'s header, #1286). A refused list, a missing edge field or a refused timeline makes the
-// whole reading `unknown` and NAMES the read; it does not drop the row, because a dropped row is the org's idleness reported as health by an absence.
-//
-// A LEAF: relative imports of leaves only, like `org-retro.ts`, which imports it and runs before any install.
+/**
+ * Imports only leaves, on purpose: `org-retro.ts` imports this file and runs before any install.
+ */
 import { waitingOn } from "./waiting-condition.ts";
 import { parseWaits, namedDoneWhens } from "./wait-condition.ts";
 import { BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL } from "./project-vocabulary.ts";
@@ -64,9 +48,12 @@ const hasUnreadableWait = (row: StockRow): boolean => parseWaits(row.body).some(
 const firstLine = (err: unknown): string => String((err as any)?.message ?? err).split("\n")[0];
 
 /**
- * Every unwaited stock row at `now`, or `unknown` naming each read that was refused. The cheap waits are asked first, so a timeline is read only for a
- * row nothing else explains.
- * @returns
+ * Every unwaited stock row at the time read, or `unknown` naming each read that was refused. The cheap waits are asked first, so a timeline is read only for a
+ * row nothing else explains. `idle-with-open-rows` cannot see these rows: it is clear whenever any engineer holds a row and accepts `backlog` as an explanation.
+ * A read the tool could not make is `unknown`, never 0, because a dropped row is the org's idleness reported as health by an absence.
+ * @param options the tracker to read and the time of the reading
+ * @param options.reader the tracker's rows and their timelines
+ * @param options.now the time of the reading, in milliseconds
  */
 export function unwaitedStockRows({ reader, now }: { reader: TrackerReader; now: number; }): UnwaitedStock {
   let listed: StockRow[];
@@ -85,9 +72,11 @@ export function unwaitedStockRows({ reader, now }: { reader: TrackerReader; now:
 
 /**
  * Whether anything declares a wait that can end, or the row is a standing one. `waitingOn` is the reader for an OPEN `blockedBy` edge, a FUTURE `Not-before:` (a past one is none) and an
- * `answer:*` label; the two lines are `parseWaits`'s `Waiting-for:` and `namedDoneWhens`'s `Waits-on-done-when:`, both read outside code fences. An
- * `unreadable` `Waiting-for:` is `parseWaits` KEEPING a sentence as a wait that says nothing, so it is not one here (#4237).
- * @param row @param {number} now @returns {boolean}
+ * `answer:*` label; the two lines are `parseWaits`'s `Waiting-for:` and `namedDoneWhens`'s `Waits-on-done-when:`, both read outside code fences.
+ * A wait written as a sentence is not one: no one can clear a sentence, so the row is counted and `unwaitedLines` names it `unreadable wait`. A real wait beside that sentence still moves the row.
+ * @param row the open row
+ * @param now the time of the reading, in milliseconds
+ * @returns true when the row has a wait that moves it or is a standing row
  */
 function waits(row: StockRow, now: number): boolean {
   return labelNames(row).some((label) => STANDING_WAIT_LABELS.includes(label))
@@ -97,7 +86,11 @@ function waits(row: StockRow, now: number): boolean {
 }
 
 /**
- * @returns
+ * The candidate rows that have stood past the limit, or `unknown` naming each timeline that could not say when the stock label was applied.
+ * @param given the candidate rows, the tracker and the time of the reading
+ * @param given.candidates the rows nothing else explains
+ * @param given.reader the tracker to read timelines from
+ * @param given.now the time of the reading, in milliseconds
  */
 function ageCandidates({ candidates, reader, now }: { candidates: StockRow[]; reader: TrackerReader; now: number; }): UnwaitedStock {
   const rows: UnwaitedRow[] = [];
@@ -112,7 +105,11 @@ function ageCandidates({ candidates, reader, now }: { candidates: StockRow[]; re
   return { status: "read", count: rows.length, rows };
 }
 
-/** @param row @param {TrackerReader} reader @returns {number | string} the label's time, or the name of the read that could not be made */
+/**
+ * @param row the open row whose stock label is aged
+ * @param reader the tracker to read the row's timeline from
+ * @returns the label's time, or the name of the read that could not be made
+ */
 function ageOf(row: StockRow, reader: TrackerReader): number | string {
   try {
     const at = stockLabelledAt(row, reader.timeline(row.number));
@@ -124,8 +121,11 @@ function ageOf(row: StockRow, reader: TrackerReader): number | string {
 
 /**
  * WHEN THE ROW'S STOCK LABEL WAS APPLIED: the newest `labeled` event among the stock labels it still carries, so a row that left `backlog` and came back
- * is aged from the return. `null` when the timeline holds no such event (absence is not proof, so the caller says `unknown`, not "old").
- * @param row @param {TimelineEvent[]} events @returns {number | null}
+ * is aged from the return. The age is the `labeled` event and not `createdAt` or `updatedAt`: a comment must not reset it, and a row filed `ready` and parked last week is not new.
+ * `null` when the timeline holds no such event (absence is not proof, so the caller says `unknown`, not "old").
+ * @param row the stock row
+ * @param events the row's timeline entries
+ * @returns the label's time in milliseconds, or `null`
  */
 function stockLabelledAt(row: StockRow, events: TimelineEvent[]): number | null {
   const carried = labelNames(row).filter((label) => STOCK_LABELS.includes(label));

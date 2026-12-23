@@ -1,5 +1,9 @@
-// agent-org#475: the trace store keeps ONE line per event id, so a sum over its lines is a sum over its events. Fixtures only: a scratch store beside a scratch state. Nothing here
-// reads `~/.cache/atomaut`, GitHub or a transcript.
+/**
+ * Fixtures only: nothing here reads `~/.cache/atomaut`, GitHub or a transcript, and the store is a scratch one beside a scratch state.
+ * A sum over the store's lines is a sum over its events only because each id is kept once.
+ * The rewrite is synchronous, so a second writer that is still writing must be another process.
+ */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- no test here calls `gh`; the CLI cases run `trace.ts compact-store` against a scratch store
 import assert from "node:assert/strict";
 import { appendFileSync, closeSync, cpSync, existsSync, openSync, readdirSync, readFileSync, statSync, writeFileSync, writeSync } from "node:fs";
@@ -27,7 +31,6 @@ const scratch = () => {
   return { dir, store: join(dir, "events.ndjson") };
 };
 
-// The legacy file: an append-only log, a corrected copy appended after the stored one.
 const EVENT_A = event("a", { tokens: 1 });
 const EVENT_B = event("b", { tokens: 2 });
 const EVENT_C = event("c", { tokens: 3 }, "wake");
@@ -36,7 +39,7 @@ const EVENT_A_CORRECTED = event("a", { tokens: 10 });
 test("appending a differing copy of an id leaves ONE line for that id on disk, and readStore returns the same events as the log it replaces", () => {
   const { dir, store } = scratch();
   write(store, [EVENT_A, EVENT_B, EVENT_C]);
-  const oracle = join(dir, "oracle.ndjson"); // what the append-only log gave: the copy appended, readStore taking the last of each id
+  const oracle = join(dir, "oracle.ndjson");
   write(oracle, [EVENT_A, EVENT_B, EVENT_C, EVENT_A_CORRECTED]);
   assert.deepEqual(idsOnDisk(oracle), ["a", "b", "c", "a"], "positive control: the log keeps the superseded line, which is the defect");
   const open = openStore(store);
@@ -93,7 +96,7 @@ for (const stage of ["scanned", "written"] as RewriteStage[]) {
 test("a line a second writer appended to the OLD file after the rename (it had the file open) is carried to the new one", () => {
   const { store } = scratch();
   write(store, [EVENT_A, EVENT_A_CORRECTED, EVENT_B]);
-  const receiver = openSync(store, "a"); // the receiver's `appendFileSync` opened the file before the rename and writes after it
+  const receiver = openSync(store, "a");
   try {
     rewriteStore(store, { during: (at) => {
       if (at === "renamed") writeSync(receiver, line(RECEIVER));
@@ -113,7 +116,6 @@ test("a line the second writer is still writing (no newline yet) is not copied h
   const rewritten = rewriteStore(store, { during: (at) => {
     if (at !== "scanned") return;
     appendFileSync(store, whole.slice(0, half));
-    // the rewrite blocks this thread while it waits, so the rest of the line comes from another process, as the receiver's would
     writer = spawn(process.execPath, ["-e", `setTimeout(() => require("node:fs").appendFileSync(process.argv[1], process.argv[2]), 100)`, store, whole.slice(half)]);
   } });
   assert.ok(writer, "positive control: the half line was written during the rewrite");
@@ -129,7 +131,7 @@ test("a rewrite that finds the file replaced under it by another rewrite starts 
   const count = rewriteStore(store, { during: (at) => {
     if (at !== "written" || replaced) return;
     replaced = true;
-    rewriteStore(store); // the other rewriter: it finishes first, and its file is another inode
+    rewriteStore(store);
     appendFileSync(store, line(event("late", {}, "wake")));
   } });
   assert.ok(replaced);
@@ -146,17 +148,22 @@ test("a store whose last line is not a line (no newline, never completed) is ref
   assert.deepEqual(readdirSync(dir), ["events.ndjson"]);
 });
 
-// ---- compact-store ----
-
 const ENV_HOST = "ATOMAUT_HOST";
 
-/** `node src/trace/trace.ts compact-store ...`, as the host runs it. */
+/**
+ * `node src/trace/trace.ts compact-store ...`, as the host runs it.
+ * @param dir the scratch directory the host file is read from
+ * @param args the compact-store arguments, such as `--store` and `--dry-run`
+ */
 function cli(dir: string, ...args: string[]) {
   const run = spawnSync(process.execPath, ["src/trace/trace.ts", "compact-store", ...args], { cwd: ROOT, env: hostEnv(dir), encoding: "utf8" });
   return { status: run.status, out: run.stdout, err: run.stderr };
 }
 
-/** What `trace.ts` refuses to import without: a declared project, which the caller's own wins over (`tmp-fixtures-are-removed.test.ts` does the same). */
+/**
+ * What `trace.ts` refuses to import without: a declared project, which the caller's own wins over (`tmp-fixtures-are-removed.test.ts` does the same).
+ * @param dir the scratch directory the fixture project and host file are written into
+ */
 function hostEnv(dir: string): NodeJS.ProcessEnv {
   if (process.env[ENV_HOST]) return process.env;
   const project = join(dir, "project");
@@ -168,7 +175,6 @@ function hostEnv(dir: string): NodeJS.ProcessEnv {
 }
 
 const DIRTY = [event("x", { n: 1 }), event("y", { n: 1 }, "wake"), event("x", { n: 2 }), event("z", { n: 1 }, "gh_call"), event("y", { n: 2 }, "wake"), event("x", { n: 3 })];
-// x three times, y twice, z once: 6 lines, 3 ids, 3 removed (two turns, one wake)
 
 test("compact-store --dry-run changes nothing on disk and prints the lines, the distinct ids, the removed count and the count by kind", () => {
   const { dir, store } = scratch();

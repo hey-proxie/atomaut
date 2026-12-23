@@ -1,23 +1,28 @@
 // @ts-check
-// module: the readers' verdict on a file's text, the one check both the Settings page's refusals and a save's refusals come from
-//
-// THE READERS DECIDE. Each function here calls the reader that loads the file (`parseHostConfig`, `parseTicketSettings`, `parseProjectDeclaration`) and
-// answers with its message, or null when it accepts the text. The page reads a file with these, and so does a save, so a value the page shows as
-// refused is the value a save refuses, with the same words. The readers are loaded lazily, as `settings-read.ts` loads them, because `host-config.ts`
-// and `project-config.ts` resolve a project declaration at import and a ticket-only machine has none.
 import { dirname } from "node:path";
 import { parseTicketSettings } from "./settings.ts";
 import { hasTicketOnlyShape } from "./ticket-only-shape.ts";
 
 export type Json = Record<string, unknown>;
 
-/** A message a reader refused a file with, as the page shows it. */
+/**
+ * A message a reader refused a file with, as the page shows it. The page and a save both show this message, so a value the page shows as refused is the value a save refuses, with the same words.
+ * @param error the value a reader threw
+ */
 export const refusalOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** Whether the host file is shaped as a ticket-only one: the shape `isTicketOnlyHost` reads, a `tickets` block, no `primary` and no projects. */
+/**
+ * Whether the host file is shaped as a ticket-only one: the shape `isTicketOnlyHost` reads, a `tickets` block, no `primary` and no projects.
+ * @param host the host file's parsed content
+ */
 export const isTicketOnly = (host: Json): boolean => hasTicketOnlyShape(host);
 
-/** The host file's top level as `parseHostConfig` reads it, or null when it accepts it. A ticket-only host names no project to read it against, so it is not read. */
+/**
+ * The host file's top level as `parseHostConfig` reads it, or null when it accepts it. A ticket-only host names no project to read it against, so it is not read. `host-config.ts` is loaded lazily, because it resolves a project declaration at import and a ticket-only machine has none.
+ * @param text the host file's text
+ * @param hostPath the host file's path
+ * @param host the host file's parsed content
+ */
 export async function hostLevelRefusal(text: string, hostPath: string, host: Json): Promise<string | null> {
   if (isTicketOnly(host)) return null;
   try {
@@ -29,7 +34,10 @@ export async function hostLevelRefusal(text: string, hostPath: string, host: Jso
   }
 }
 
-/** The `tickets` block as `parseTicketSettings` reads the host file, or null when it accepts it. */
+/**
+ * The `tickets` block as `parseTicketSettings` reads the host file, or null when it accepts it.
+ * @param host the host file's parsed content
+ */
 export function ticketsRefusal(host: Json): string | null {
   try {
     parseTicketSettings(host);
@@ -39,7 +47,11 @@ export function ticketsRefusal(host: Json): string | null {
   }
 }
 
-/** A project's declaration as `parseProjectDeclaration` reads it, or null when it accepts it. */
+/**
+ * A project's declaration as `parseProjectDeclaration` reads it, or null when it accepts it. `project-config.ts` is loaded lazily, because it resolves a project declaration at import and a ticket-only machine has none.
+ * @param text the project declaration's text
+ * @param path the declaration's path
+ */
 export async function projectRefusal(text: string, path: string): Promise<string | null> {
   try {
     const { parseProjectDeclaration } = await import("../project-config.ts");
@@ -50,7 +62,11 @@ export async function projectRefusal(text: string, path: string): Promise<string
   }
 }
 
-/** The project's `messaging` key as the messaging reader reads it (A11-162), or null when it accepts it: that reader owns the key, and `parseProjectDeclaration` does not look at it. */
+/**
+ * The project's `messaging` key as the messaging reader reads it, or null when it accepts it: that reader owns the key, and `parseProjectDeclaration` does not look at it.
+ * @param text the project declaration's text
+ * @param path the declaration's path
+ */
 export async function messagingRefusal(text: string, path: string): Promise<string | null> {
   try {
     const { parseMessagingConfig } = await import("../messaging/config.ts");

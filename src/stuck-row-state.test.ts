@@ -1,14 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the rows `escalateStuck` writes are the fake code host's (A11-160, step 7); the repository and the board are injected as `repoOf` and `boardOf`, so nothing imported reaches the real declaration or `gh`
-/**
- * #4727: THE ROW THE TICK FILES FOR A STUCK CAUSE IS BORN IN A STATE.
- *
- * It was born with `answer:ceo` and nothing else (a11ign#4350, #4581, #4607, #4716): no state label, no release declaration and no board item,
- * so `row-without-exactly-one-state` and `row-off-board` fired on it within 20 minutes and cost `product-manager` two wakes. It is now created
- * `parked` + `answer:ceo` + `out-of-release` and put on the board at Backlog as part of filing.
- *
- * THE CONTROL: against the unmodified `fileRepositoryRow` the first case fails (the row it files carries `answer:ceo` and no more). Make the
- * board step a no-op and the second goes red; drop the title look and the third does.
- */
 import { afterEach, test } from "node:test";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
@@ -21,12 +12,21 @@ const SHA = "0123abcd";
 const KEY = `worker-4727/trunk-red/pr-agent-org#56/${SHA}`;
 const FILED = 4800;
 afterEach(() => forgetActivation());
-/** The `run` the tick is handed: the rows are the fake's, so nothing may reach it. */
+/**
+ * The `run` the tick is handed: the rows are the fake's, so nothing may reach it.
+ * @param args the command words the tick asks to run, which always throws
+ */
 const noRun = (args: string[]): string => { throw new Error(`the fake code host answers every read; nothing may run ${args.join(" ")}`); };
 const BOARD = { owner: "a11ign", number: 1 };
 const declared = (key: string): string | null => (key === "agent-org" ? "a11ign/agent-org" : null);
 
-/** One escalation of the keyed red over a fake code host whose next row is #4800; `open` are the rows it already holds, waiting on ceo, `fail` names an operation that is refused. */
+/**
+ * One escalation of the keyed red over a fake code host whose next row is #4800.
+ * @param given the escalation's inputs, all optional
+ * @param given.open the rows it already holds, waiting on ceo
+ * @param given.board the board the row is put on, or null for none
+ * @param given.fail the name of an operation the fake refuses, or null
+ */
 function escalate({ open = [] as { number: number; title: string; }[], board = BOARD as typeof BOARD | null, fail = null as string | null } = {}) {
   const host = createFakeCodeHost();
   const { rowsWorld: world } = host;

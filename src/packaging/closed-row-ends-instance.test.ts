@@ -1,18 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every row read and write here is the fake code host's rows (A11-160, steps 6 and 9); `git`, `herdr` and `row-claim` are injected seams, and the one `gh` stub left is the executor's call census, which answers `[]`; nothing imported reaches the real one
 /**
- * #3535: A CLOSED ROW ENDS ITS INSTANCE.
- *
- * #3530 was claimed by `worker-3530` at 19:32:06Z, closed NOT_PLANNED 51 seconds later, and its claim labels came off by hand at 19:47:05Z, 14 min 8 s
- * after the close, with the instance still building. The gate had releases for `stalled`, `blocked`, `merged` and `gone`, and none for `closed`.
- *
- * EVERY CASE CALLS THE GATE'S OWN DECISION FOR A CLAIMED ROW (`closedClaimsNow`, and `claimStallsNow` for the open-row control), never a copy of it, and
- * THE CONTROL EVERY "NOTHING IS ORDERED" ASSERTION IS READ AGAINST is the same fixture with the row still open: it yields neither the release nor the
- * interrupt, so the closed row's two orders are not what any claimed row yields.
- *
- * THE FAKE IS THE CODE HOST (A11-160, step 9; these cases stubbed `gh`'s REST answers, its closed-label connection and its `issue edit`). The world holds the closed rows and the claim labels they still carry;
- * the strip is asserted on the rows' labels and on the request the code host was given, and the aim of each tracker's read on what core's `run` was asked. What a read SENDS and how the plugin reads
- * GitHub's answer are the plugin's: `plugins/github/rows/{closed-claim-reads,misc-rows,rows-by-label-closed}.test.ts`. The ONE stub left is the executor's: the follow-ups' reads depend on herdr's listing and
- * ride the first wave's batch, and `census` counts WHICH calls went out and HOW, answering `[]` to every one (core hands `run` to the operations by design; no answer's shape is read).
+ * Every case calls the gate's own decision for a claimed row (`closedClaimsNow`, and `claimStallsNow` for the open-row control), never a copy of it.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -47,11 +36,19 @@ const noGh = (): string => { throw new Error("the fake code host acts on its own
 const record = (session: string) => ({ body: claimRecordComment({ session, branch: BRANCH, worktree: "../wt-3535" }),
   createdAt: "2026-10-04T19:32:06Z", author: { login: "a11ign-ai-workers" } });
 
-/** A CLOSED row as the closed `in-progress` read gives it, for the pure decision (the rows a tick reads are the fake code host's: `holdingClosedRows`). */
+/**
+ * A CLOSED row as the closed `in-progress` read gives it, for the pure decision (the rows a tick reads are the fake code host's: `holdingClosedRows`).
+ * @param session the holder's session name, as its claim label and claim record give it
+ * @param extra the row's fields to add to or override
+ */
 const closedRow = (session: string, extra: object = {}) => ({ number: 3535, title: "a closed row ends its instance",
   labels: ["in-progress", "started", `session:${session}`].map((name) => ({ name })), comments: [record(session)], closedByPullRequestsReferences: [], ...extra });
 
-/** The gate's decision for the closed rows of one tick, as `closedClaimsWhenWorkerListed` hands it over: the rows read, and herdr's listing they were decided with. */
+/**
+ * The gate's decision for the closed rows of one tick, as `closedClaimsWhenWorkerListed` hands it over: the rows read, and herdr's listing they were decided with.
+ * @param rows the closed rows the tick read, or null when they could not be read
+ * @param agents herdr's listing they were decided with, or null when herdr could not be asked
+ */
 function closedTick(rows: unknown[] | null, agents: Agent[] | null) {
   const log: string[] = [];
   const orders = closedClaimsNow({ rows: rows as never, agents }, { repo: REPO, log: (line) => { log.push(line); } }) as Order[];
@@ -81,11 +78,8 @@ test("#3535 (4) CONTROL: the SAME row still OPEN yields neither the release nor 
       agents: [{ label: "worker-3535", status: "working" }], restartAt: null, ledger: () => "", log: () => {}, read: () => ({}), write: () => {} } as never),
     merged: () => [], elsewhere: () => ({ open: [], merged: [] }), log: () => {} }) as Order[];
   assert.deepEqual(openTick(NOW), [], "an open row, claimed a minute ago and moving, is released and interrupted by nothing");
-  // POSITIVE CONTROL FOR THAT EMPTINESS: the same fixture, three hours on with nothing moving, DOES evaluate and orders -- so the empty reading above is the
-  // gate looking at a live claim and finding it healthy, not a fixture the tick could not read.
   const stalled = openTick(NOW + 3 * 60 * 60_000);
   assert.deepEqual(stalled.map((o) => [o.session, o.release?.why]), [["worker-3535", undefined]], "a nudge to the holder: an order, and not a closed release");
-  // ...and the closed row, the only difference, IS released and interrupted: the two readings are not the same population.
   assert.equal(closedTick([closedRow("worker-3535")], [{ label: "worker-3535", status: "working" }]).orders[0].release?.interrupt, true);
 });
 
@@ -149,8 +143,6 @@ test("#3535 (review of #313) a closing reference that names no head and no title
   assert.equal(closedTick([bare], [{ label: "worker-3535", status: "working" }]).orders.length, 1);
 });
 
-// --- THE PERFORMER
-
 function performer(request: object, { spare = true, interruptFails = false }: { spare?: boolean; interruptFails?: boolean } = {}) {
   const runs: string[][] = [];
   const execs: string[][] = [];
@@ -158,7 +150,6 @@ function performer(request: object, { spare = true, interruptFails = false }: { 
   const kept: string[] = [];
   const dropped: string[] = [];
   const warns: string[] = [];
-  // The row the instance held, closed, still carrying its claim labels: the performer re-reads them before it ends anything, and leaves its comment on the row.
   const host = createFakeCodeHost();
   const { rowsWorld: world } = host;
   world.repo = TRACKER;
@@ -212,22 +203,32 @@ test("#3535 an interrupt herdr refuses is NOT a release: nothing is changed and 
   assert.match(performed.warns.join(""), /could not be interrupted/);
 });
 
-// --- THE READ IS CONDITIONAL (Done-when 5)
-
 type Call = { args: string[]; repo: string | undefined };
 const OPEN_ROWS = [{ number: 41, title: "open row", labels: [{ name: "ready" }], body: "", blockedBy: { nodes: [] }, updatedAt: "2026-10-06T05:00:00Z" }];
 
-/** One listed worker's row as the code host holds it (#1113): `state` and `labels` decide which come back as a closed claim; `pulls` are its cross-referencing pull requests. */
+/**
+ * One listed worker's row as the code host holds it: `state` and `labels` decide which come back as a closed claim; `pulls` are its cross-referencing pull requests.
+ * @param number the row's number
+ * @param state the row's state, as the code host gives it
+ * @param labels the names of the row's labels
+ * @param pulls the pull requests that cross-reference the row
+ */
 const issue = (number: number, state: string, labels: string[], pulls: { number: number; head: string; }[] = []) => ({ number, state, labels,
   comments: [record(`worker-${number}`)], pulls });
 const CLAIM = ["in-progress", "started", "session:worker-3535"];
 
-/** `readOpenRowFollowUps` over whatever code host is installed, with herdr's listing handed in; the `run` it is given is one that throws, since the code host answers. */
+/**
+ * `readOpenRowFollowUps` over whatever code host is installed, with herdr's listing handed in; the `run` it is given is one that throws, since the code host answers.
+ * @param agents herdr's listing handed in, or null when herdr could not be read
+ */
 const followUpsOn = (agents: Agent[] | null) => readOpenRowFollowUps(OPEN_ROWS, noGh as never, undefined, () => agents) as { closedClaims: ReturnType<typeof closedClaimsWhenWorkerListed>; closedClaimLabels: unknown };
 
 const callKey = (call: Call) => JSON.stringify([call.args, call.repo]);
 
-/** The calls herdr's listing ADDS to what a tick asks with no listing at all (`null`: herdr could not be read): the follow-ups that depend on it. */
+/**
+ * The calls herdr's listing ADDS to what a tick asks with no listing at all (`null`: herdr could not be read): the follow-ups that depend on it.
+ * @param agents herdr's listing the follow-ups are decided with
+ */
 function addedBy(agents: Agent[]) {
   const without = census(null);
   const known = new Set([...without.batched, ...without.solo].map(callKey));
@@ -237,6 +238,7 @@ function addedBy(agents: Agent[]) {
 /**
  * THE EXECUTOR'S CENSUS (rule: core's executor policy, not GitHub's answers): every `gh` call one `readOpenRowFollowUps` makes with herdr's listing `agents`, as the executor saw them. `batched` went out together in
  * the first wave's batch, `solo` ran on its own, and `listings` is how many times herdr was asked. Every call is answered `[]`: the census counts which calls were made and how, and reads no answer.
+ * @param agents herdr's listing, or null when herdr could not be read
  */
 function census(agents: Agent[] | null) {
   const batched: Call[] = [];
@@ -250,7 +252,10 @@ function census(agents: Agent[] | null) {
 
 afterEach(() => forgetActivation());
 
-/** The fake code host in place, holding `rows` as a listed worker's rows would be found (the code host's `closedClaimedRowsOf`: A11-160, step 6); `pulls` are the pull requests that cross-reference a row. `asked(op)` are the requests it was given. */
+/**
+ * The fake code host in place, holding `rows` as a listed worker's rows would be found (the code host's `closedClaimedRowsOf`); a row's pulls are the pull requests that cross-reference it. `asked(op)` are the requests it was given.
+ * @param rows the rows the fake holds, each with its number, state, labels, comments and pulls
+ */
 function codeHostHolding(...rows: ReturnType<typeof issue>[]) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
@@ -310,7 +315,6 @@ test("#3535 (5) the call is refused, or herdr is unreadable: UNREAD (rows null),
   const agents = [{ label: "worker-9", status: "working" }];
   codeHostHolding().world.failures.set("closedClaimedRowsOf", Object.assign(new Error("Command failed: gh"), { status: 1, stderr: "HTTP 502", stdout: "" }));
   assert.deepEqual(closedClaimsWhenWorkerListed(agents, undefined, () => {}), { rows: null, agents });
-  // an answer that is not JSON is refused by the operation itself (`plugins/github/rows/closed-claim-reads.test.ts`, #948 (2, 3))
   assert.deepEqual(closedClaimsWhenWorkerListed(null), { rows: null, agents: null });
 });
 
@@ -327,9 +331,10 @@ test("#3535 the gate's `main` hands the follow-ups' closed claims to the orders:
   assert.match(main, /\.\.\.closedClaimsNow\(closedClaims, \{ trackerRepo: repoNow\(\), stateDir: REVIEWER_STATE_DIR \}\)/, "which turns them into orders beside the open claims' own");
 });
 
-// --- #3883: THE LABELS OF A CLOSED ROW WHOSE HOLDER IS NOT LISTED
-
-/** The org as herdr lists it: both standing panes (a COMPLETE listing) and whatever else is passed. */
+/**
+ * The org as herdr lists it: both standing panes (a COMPLETE listing) and whatever else is passed.
+ * @param others the other labels herdr lists, beside the two standing panes
+ */
 const org = (...others: string[]): Agent[] => ["ceo", "orchestrator", ...others].map((label) => ({ label, status: "idle" }));
 const stale = (number: number, ...names: string[]) => ({ number, labels: names.map((name) => ({ name })) });
 const DEBRIS = ["in-progress", "started", "session:worker-9", "was-ready", "answer:ceo"];
@@ -369,14 +374,18 @@ test("#3883 (3) both in ONE tick, and a row with `in-progress` but NO `session:`
   assert.deepEqual(closedClaimDebris(rows, org()).kept, [{ number: 1, holders: ["orchestrator"] }]);
 });
 
-// --- #3900: A STANDING SEAT IS ALWAYS LISTED, SO ITS HOLD ON A CLOSED ROW ENDS A DAY AFTER THE CLOSE
-
 const TICK = Date.parse("2026-10-07T12:00:00Z");
 const closedAgo = (hours: number) => new Date(TICK - hours * 3600_000).toISOString();
 const closed = (number: number, holder: string, closedAt: string | undefined) => ({ ...stale(number, "in-progress", "started", `session:${holder}`), closedAt });
 const tick = (rows: ReturnType<typeof closed>[]) => stripTick({ rows, unread: [], agents: org("worker-3900") }, { nowMs: TICK });
 
-/** One tick's act over the code host holding what `asked` carries: the removals it made, what it said on its log, how many rows it reports stripped, and the world. */
+/**
+ * One tick's act over the code host holding what `asked` carries: the removals it made, what it said on its log, how many rows it reports stripped, and the world.
+ * @param asked the tick's input: the closed rows read, the rows unread, and herdr's listing
+ * @param options the tick's settings
+ * @param options.nowMs the clock the tick reads, in milliseconds
+ * @param options.refuse the row number whose removal GitHub refuses
+ */
 function stripTick(asked: Parameters<typeof stripClosedClaims>[0] | { rows: ClosedRow[] | null; agents: Agent[]; unread?: string[]; }, { nowMs, refuse }: { nowMs?: number; refuse?: number } = {}) {
   const said: string[] = [];
   const held = holdingClosedRows((asked?.rows ?? []) as ClosedRow[], { refuse });
@@ -386,8 +395,13 @@ function stripTick(asked: Parameters<typeof stripClosedClaims>[0] | { rows: Clos
 
 /**
  * The fake code host holding `rows` as CLOSED rows still carrying a claim (the home tracker's, or a second tracker's where `repo` is set: `holdRepository`, `trackers` naming those that hold none), WATCHED: `edits()`
- * are the label removals it was asked for, in order. `refuse` makes the removal on that row number fail as GitHub fails it. With `aim`, its by-label read is answered from the tracker the read's `run` was AIMED at
+ * are the label removals it was asked for, in order. With `aim`, its by-label read is answered from the tracker the read's `run` was AIMED at
  * (core aims a tracker's read by handing the operation a `run` that names the repository, which an operation over the world never calls): the test's `run` answers the repository it was aimed at, and the code host reads that tracker's rows.
+ * @param rows the closed rows the fake holds, each with its number, labels and close time
+ * @param options the fake's settings
+ * @param options.refuse the row number whose label removal fails as GitHub fails it
+ * @param options.trackers the other trackers that hold no rows
+ * @param options.aim whether the by-label read follows the repository its `run` was aimed at
  */
 function holdingClosedRows(rows: ClosedRow[], { refuse, trackers = [], aim = false }: { refuse?: number; trackers?: string[]; aim?: boolean } = {}) {
   const host = withRepositoryReads(createFakeCodeHost());
@@ -436,10 +450,13 @@ test("#3900 (4) a missing or unparseable `closedAt` is KEPT: fail toward not str
   assert.deepEqual([edits, stripped], [[], 0]);
 });
 
-// --- agent-org#745: AN IDLE PANE ON A CLOSED ROW LOSES ITS CLAIM LABELS AFTER TEN MINUTES, IN EITHER TRACKER
-
 const minutesAgo = (minutes: number) => new Date(TICK - minutes * 60_000).toISOString();
-/** One tick over `rows`, with `worker-745` listed in `status` beside the standing panes. */
+/**
+ * One tick over `rows`, with `worker-745` listed in `status` beside the standing panes.
+ * @param rows the closed rows the tick reads
+ * @param status herdr's status for the holder: `idle`, `working`, and so on
+ * @param holder the listed worker's label
+ */
 const workerTick = (rows: ReturnType<typeof closed>[], status: string, holder = "worker-745") => stripTick({ rows, unread: [], agents: [...org(), { label: holder, status }] }, { nowMs: TICK });
 
 test("#745 (1) POSITIVE CONTROL: a row closed 11 minutes ago, held by a LISTED IDLE worker-<n>, is stripped", () => {
@@ -555,7 +572,6 @@ test("#3883 (6) the read: asked once, labels only, closed + in-progress, and ONL
   const asked = closedClaimLabelsWhenListed(org(), noGh, [undefined])!;
   assert.deepEqual(asked.rows?.map(({ number, labels }) => ({ number, labels })), [stale(1, "in-progress")], "the connection's `labels { nodes }` is back as the array the strip reads");
   assert.equal(held.requests("readRowsByLabel").length, 1);
-  // #5050: the premise "`issue list --state closed --label in-progress`" was a SEARCH; the same question is the closed by-label connection read (the query it sends is the plugin's: `rows-by-label-closed.test.ts`).
   const [ask] = held.requests("readRowsByLabel");
   assert.deepEqual([ask.label, ask.state], ["in-progress", "CLOSED"]);
   assert.match(ask.select, /^number labels\(first:50\)\{nodes\{name\}\} closedAt$/, "number, labels and closedAt");

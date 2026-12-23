@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: defaultRun
-//
-// #1406: no `gh` runs here: the bodies below are RECORDED, and `fetchLabels` reads the fake code host's rows (A11-160, step 7). The reason lives on these lines,
-// though since #1465 `acceptance-commands.ts` also reads one written after ` -- ` on the marker's own line.
 /**
  * #513: split out of `row-claim.test.ts`, because these tests made real GitHub API calls and the other 52 made
  * none. #1406: they no longer do. worker-capture's census on #1275 (5655682618) found this file making 2 live
@@ -63,8 +61,6 @@ test("fetchLabels reads #55 through the code host -- a closed row with no labels
   assert.equal(result.state, "CLOSED");
   assert.deepEqual(result.labels, []);
 });
-
-// --- #771: filedByLine, against the recorded #737 and #758 -- the issue's own named fixtures ---
 
 test("#771 ACCEPTANCE, RECORDED: #737 and #758 both carry only the OLDER 'Filed by `orchestrator`' prose "
   + "(no hyphen, no colon-value line) -- filedByLine must read both as absent, never infer from it", () => {

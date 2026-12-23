@@ -1,12 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the ticket port is a fake and the state directory is a temporary one; nothing here spawns `gh`
 /**
- * agent-org#491 (Phase 1 of a11ign/a11ign#4505): THE `overdue` LIST IS RECORDED AS DATA AND A MANAGER IS WOKEN ONLY FOR A STUCK-LINK NUMBER.
- *
- * The row's four named cases are the four tests whose names start with their sentence. The orders are the real ones: `overdueReading` through `orgHealthOrders`, the
- * entry the gate calls, so the key the list is judged unchanged by is the key the detector put on the order and not one this file invented.
- *
- * THE STANDING ROW IS WRITTEN OUT AS 928 HERE, never as `TABLE_ROW`, for the reason `work-gate-repeating-log-line-port.test.ts` writes its thresholds out: a test built
- * from the constant moves with it.
+ * The standing row is written out as 928 here, never as a constant, since a test built from the constant would move with it.
+ * The orders the settle leaves alone are told apart by their cause, not by a key that names `overdue`.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -24,13 +20,22 @@ const HOME = "a11ign/a11ign";
 const NOW = Date.parse("2026-10-10T12:00:00Z");
 const MIN = 60_000;
 
-// --- the orders
-
-/** An item open for `ageMinutes`, which is over the 100-minute bound of a PR. */
+/**
+ * An item open for `ageMinutes`, which is over the 100-minute bound of a PR.
+ * A reason that moved is a change, because it says who owes the next move.
+ * @param number the pull request number
+ * @param reason why the item is overdue, such as `red` or `no-owner`
+ * @param ageMinutes how long the item has been open, in minutes
+ */
 const pr = (number: number, reason = "red", ageMinutes = 240): OverdueCandidate =>
   ({ kind: "pr", number, reason, owner: "worker-1", since: NOW - ageMinutes * MIN });
 
-/** The orders `org-health` makes for one tick whose overdue list is `items`: the real reading through the real order builder. */
+/**
+ * The orders `org-health` makes for one tick whose overdue list is `items`: the real reading through the real order builder.
+ * The list's member order is not a change, because the detector sorts the key and so does the reading of it.
+ * @param items the overdue items the tick records
+ * @param now the time the reading is taken at, `NOW` by default
+ */
 const overdueOrders = (items: OverdueCandidate[], now = NOW) => orgHealthOrders([overdueReading({ now, items })]);
 
 const STUCK_LINKS: Reading[] = [
@@ -39,9 +44,10 @@ const STUCK_LINKS: Reading[] = [
   { signal: SIGNALS.REFUSED_ROW, status: "tripped", detail: "#4002 has been refused for 160 min", discriminator: `${SIGNALS.REFUSED_ROW}@4002`, firstTrippedAt: NOW - 160 * MIN },
 ];
 
-// --- the fake port and the state directory
-
-/** A fresh state directory per scenario; the one thing that survives between its ticks is the last key written, as in the gate. */
+/**
+ * A fresh state directory per scenario; the one thing that survives between its ticks is the last key written, as in the gate.
+ * @param env the environment the settle reads its switch from, empty by default
+ */
 function scenario(env: Record<string, string | undefined> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "overdue-list-"));
   const said: string[] = [];
@@ -74,18 +80,14 @@ function fakePort({ failWrites = false }: { failWrites?: boolean } = {}) {
   return { portFor, writes, scopesAsked };
 }
 
-// --- the row's Acceptance, one test per named case
-
 test("an overdue list that has not changed since the last write produces no order and no write", () => {
   const scene = scenario();
   try {
     const first = scene.tick(overdueOrders([pr(4001), pr(4002, "no-owner")]));
     assert.equal(first.writes.length, 1, "the first sight of the list is a write");
-    // the same items, an hour later: the clock ticked, the list did not change.
     const later = scene.tick(overdueOrders([pr(4001, "red", 300), pr(4002, "no-owner", 300)], NOW + 60 * MIN), { at: NOW + 60 * MIN });
     assert.deepEqual(later.delivered, [], "no order");
     assert.equal(later.writes.length, 0, "and no write");
-    // and the member order in the list is not a change: the detector sorts the key, and so does this reading of it.
     const reordered = scene.tick(overdueOrders([pr(4002, "no-owner", 10_000), pr(4001, "red", 10_000)]));
     assert.deepEqual([reordered.delivered, reordered.writes.length], [[], 0]);
     assert.deepEqual(scene.said.filter((line) => /overdue/.test(line)).length, 1, "only the change is said on stderr: a line written every tick is a repeating-log-line of its own");
@@ -105,14 +107,12 @@ test("a changed overdue list is written once through a fake port and produces no
     assert.match(first.writes[0].decision.text, /#4001 \(PR, red, open 4 h, owner worker-1\)/, "the detector's own wording of the item rides the comment");
     assert.deepEqual(first.scopesAsked, [HOME]);
 
-    // a merge takes #4001 out and a new item comes in: a different list, so a second write, and still no order.
     const second = scene.tick(overdueOrders([pr(4003, "needs-review")]));
     assert.deepEqual(second.delivered, []);
     assert.equal(second.writes.length, 1);
     assert.match(second.writes[0].decision.text, /pr#4003:needs-review/);
     assert.doesNotMatch(second.writes[0].decision.text, /4001/);
 
-    // a reason that moved is a change: who owes the next move has changed (`overdueReading`'s own rule).
     const third = scene.tick(overdueOrders([pr(4003, "red")]));
     assert.equal(third.writes.length, 1);
     assert.deepEqual(third.delivered, []);
@@ -129,7 +129,6 @@ test("a stuck-link number produces the order as today", () => {
       assert.deepEqual(delivered, orders, `${reading.signal}: the order is delivered untouched, text and key and session`);
       assert.equal(writes.length, 0, "and no row is written for it");
     }
-    // all three tripped together with an overdue list: the three numbers wake, the list does not, and the numbers' prompts are byte-identical to what they were.
     const together = orgHealthOrders([...STUCK_LINKS, overdueReading({ now: NOW, items: [pr(4001)] })]);
     const { delivered, writes } = scene.tick(together);
     assert.deepEqual(delivered, together.filter((order) => !/org-health\/overdue@/.test(order.causeKey)));
@@ -149,13 +148,10 @@ test("negative control: with the switch off, the overdue list produces today's o
     assert.deepEqual([writes.length, scopesAsked.length], [0, 0], "with no write and no port asked");
     assert.equal(orders[0].session, "ceo");
     assert.equal(orders[0].cause, "org-health");
-    // the control is real: the same tick with the switch unset records the list instead.
     const on = scenario();
     try { assert.deepEqual(on.tick(orders).delivered, []); } finally { on.done(); }
   } finally { scene.done(); }
 });
-
-// --- what the four cases do not say
 
 test("a write that fails keeps the order and records nothing, so the next tick writes the list", () => {
   const scene = scenario();
@@ -177,7 +173,6 @@ test("an order that is not the overdue list is left alone, whoever it is for", (
     const others = [
       ...orgHealthOrders([{ signal: SIGNALS.TOOL_VERSION, status: "tripped", detail: "a runner is behind", discriminator: `${SIGNALS.TOOL_VERSION}@node` }]),
       { session: "orchestrator", cause: "repeating-log-line", prompt: "a line", causeKey: "orchestrator/repeating-log-line/x" },
-      // an order that merely names `overdue` in its key, but is not of that cause.
       { session: "ceo", cause: "claim-stall", prompt: "p", causeKey: "ceo/org-health/overdue@pr#1:red" },
     ];
     const { delivered, writes } = scene.tick(others);

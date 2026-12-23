@@ -1,7 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// Every GitHub fact in this file is a fixture in the fake code host's world (A11-160, step 5): the pass reads it, and its default `arm` runs the REAL `runArmPr` over the same code host, so `arm-pr`'s own
-// reads and writes land in the fake too, the changed-file list of the authorship verdict among them (A11-160, step 9). The `run` the pass is handed must never run. True of the IMPORT and false of every CALL.
+/**
+ * Every GitHub fact in this file is a fixture in the fake code host, and nothing reaches the real one. The `run` the pass is handed must never run.
+ */
 /**
  * agent-org#1622: AN OUTSIDE PASS REPORTS "armed" ONLY AFTER A READ-BACK SAYS SO, AND EVERY REFUSAL `arm-pr` MAKES IS NAMED, NOT PASSED.
  *
@@ -45,17 +46,25 @@ const EJECTED_AT = "2026-10-04T14:48:06Z";
 
 afterEach(() => forgetActivation());
 
+/**
+ * The policy list the pass reads is what the caller's list shows, so a fact `arm-pr` reads that the list did not show is drift.
+ */
 type World = {
-  list?: Partial<OutsideArmPr>;   // the policy list the pass reads: what the CALLER's list shows (drift: a fact the list did not show is the pull request's)
-  pull?: Partial<FakeRowPull>;    // what the code host holds, and `arm-pr` reads: labels, body, author, state, an ejection
-  blockedBy?: number[];           // the open rows that block row #1, which the pull request closes
-  files?: string[];               // the files of the pull request, for the authorship read (the verdict that has not moved reads them through its `run`)
-  merged?: boolean;               // the pull request merged between the pass's list and `arm-pr`'s read of it
+  list?: Partial<OutsideArmPr>;
+  pull?: Partial<FakeRowPull>;
+  blockedBy?: number[];
+  files?: string[];
+  merged?: boolean;
 };
 
 const arms = (out: ReturnType<typeof drive>) => out.world.calls.filter((call) => call.startsWith("armPullAuto"));
 
-/** One pass over the pull request #7 with the real `arm-pr` under it. The lanes are empty unless a case brings its own. */
+/**
+ * One pass over the pull request #7 with the real `arm-pr` under it.
+ * @param scenario what the case sets on the pull request and the code host
+ * @param lanes the lanes the pass is given
+ * @param lanes.lanes the lanes the authorship read checks, empty unless a case brings its own
+ */
 function drive(scenario: World = {}, lanes: { lanes: Lane[] } = NO_LANES) {
   const { world, pull } = seeded(scenario);
   const lines: string[] = [];
@@ -67,7 +76,10 @@ function drive(scenario: World = {}, lanes: { lanes: Lane[] } = NO_LANES) {
   return { result, lines, world, pull };
 }
 
-/** The fake code host holding pull request #7, which closes row #1, with `arm-pr`'s reads of it counted in `world.calls`. */
+/**
+ * The fake code host holding pull request #7, which closes row #1, with `arm-pr`'s reads of it counted in `world.calls`.
+ * @param scenario the case's pull request, blocking rows, files and merge state
+ */
 function seeded(scenario: World) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
@@ -89,7 +101,12 @@ function seeded(scenario: World) {
 }
 const armPrWasReached = (out: ReturnType<typeof drive>) => out.world.calls.some((call) => call.startsWith("readPullForArming"));
 
-/** The four things every refusal must hold, and the reason it is named by. */
+/**
+ * The four things every refusal must hold, and the reason it is named by.
+ * @param name the case's name, for the assertion messages
+ * @param out the result of `drive`
+ * @param why the pattern the reason the refusal is named by must match
+ */
 function assertRefused(name: string, out: ReturnType<typeof drive>, why: RegExp) {
   assert.deepEqual(out.result.armed, [], `${name}: must not be armed`);
   assert.deepEqual(arms(out), [], `${name}: no arm write`);
@@ -98,8 +115,6 @@ function assertRefused(name: string, out: ReturnType<typeof drive>, why: RegExp)
   assert.match(left ? left.why : out.lines.join("\n"), why, `${name}: the reason`);
   for (const line of out.lines) assert.doesNotMatch(line, /\barmed\b/, `${name}: no log line says armed: ${line}`);
 }
-
-// --- the refusals, in arm-pr's own order, ejection first
 
 test("#1622 (1) ejected without a push: the merge queue's ejection is named as the ejection, and nothing is armed", () => {
   const out = drive({ pull: { ejectedAt: EJECTED_AT } });
@@ -127,8 +142,6 @@ test("#1622 (5) open blocker: a closing row that an OPEN row blocks is named as 
   assertRefused("open blocker", out, /blocked by open #9/);
   assert.ok(out.pull.comments.some((body) => body.includes("<!-- arm-refused: open-blocker 9 -->")), "the refusal is said once, on the pull request");
 });
-
-// --- the two the pass's verdict refuses before `arm-pr` is reached
 
 test("#1622 (8) draft not approved: the pass leaves it, and `arm-pr` is never called for it", () => {
   const out = drive({ list: { isDraft: true, reviewDecision: "REVIEW_REQUIRED" } });
@@ -166,8 +179,6 @@ test("#1622 (13) base not main in the list: the pass leaves it, and `arm-pr` is 
   assert.equal(armPrWasReached(out), false, "no arm-pr read");
 });
 
-// --- agent-org#1628: an approved draft is readied before `arm-pr` can refuse it
-
 test("#1628 an approved draft that `arm-pr` refuses (a hold only it reads) is not left ready: it is put back to a draft", () => {
   const out = drive({ list: { isDraft: true, reviewDecision: "APPROVED" }, pull: { labels: ["hold:ceo"] } });
   assertRefused("approved draft", out, /hold/i);
@@ -184,8 +195,6 @@ test("#1628 CONTROL: an approved draft that `arm-pr` arms stays ready and is not
   assert.equal(out.world.calls.some((call) => call.endsWith("undo")), false, "no put-back");
   assert.equal(out.pull.isDraft, false, "it is ready");
 });
-
-// --- the positive control
 
 test("#1622 CONTROL: an armable pull request IS armed, and only after its read-back says so", () => {
   const out = drive({});

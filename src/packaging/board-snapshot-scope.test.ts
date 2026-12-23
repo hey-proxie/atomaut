@@ -11,6 +11,7 @@
  * on the real operation, which returns GitHub's text untouched.
  *
  * THE ASSERTIONS ARE ON THE REQUESTS, as #852's are: a snapshot's contents cannot show what reading it cost.
+ * This file's closure must carry no token: it imports the code host slot, not `plugins/active.ts`, and names the code host's program only through a join.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -33,7 +34,6 @@ import { refusalCause, PROJECT_UNREADABLE, settleClosedStatus } from "../settle-
 import { closureRequirementMessage, deriveClosureRequirements } from "../acceptance-commands/command-classes-and-declarations.ts";
 import { REPO } from "../project-identity.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-// The code host slot itself, not `plugins/active.ts`: that one reaches the gate's helpers and with them a `token` this file's closure must not carry (the second test holds the line).
 import { forgetSlot, substituteHost } from "../plugins/code-host-slot.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
@@ -41,8 +41,10 @@ import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
 
 afterEach(() => forgetSlot());
 
-// Resolved from this file, never a path typed from the project's root: the tool sits at `packages/agent-org/` in the project and at the
-// root of its own checkout, and a typed path that names no file makes `deriveClosureRequirements` answer `[]` -- a clean reading of nothing.
+/**
+ * It is resolved from this file and never typed, since the tool sits at `packages/agent-org/` in the project and at the root of its own checkout.
+ * A typed path that names no file makes `deriveClosureRequirements` answer `[]`, a clean reading of nothing.
+ */
 const THIS_FILE = fileURLToPath(import.meta.url);
 const SNAPSHOT_SCRIPT = fileURLToPath(new URL("../board-snapshot.ts", import.meta.url));
 
@@ -73,7 +75,14 @@ function requestOf(answer: (issue: number) => string = (issue) => touched(issue)
   return { request, argv };
 }
 
-/** A response of the captured shape for any issue, for a case that hands the snapshot a text at the seam. The plugin's test pins the fake's rendering to the captures. */
+/**
+ * A response of the captured shape for any issue, for a case that hands the snapshot a text at the seam. The plugin's test pins the fake's rendering to the captures.
+ * @param issue the issue number the response is about
+ * @param options what the issue's item is on the board, and what the response reports
+ * @param options.onBoard whether the issue has an item on the board
+ * @param options.status the Status the item shows
+ * @param options.totalCount the count the response reports, when it is not the number of items it lists
+ */
 function touched(issue: number, { onBoard = true, status = "In progress", totalCount }:
   { onBoard?: boolean; status?: string; totalCount?: number } = {}) {
   const nodes = onBoard ? [{ id: `PVTI_${issue}`, project: { number: 1 }, fieldValueByName: { name: status } }] : [];
@@ -85,14 +94,17 @@ function touched(issue: number, { onBoard = true, status = "In progress", totalC
 /** The `request` a case on the fake hands: the code host's fake ignores the run it is given, so one that is reached is a mistake. */
 const NO_REQUEST = (): string => { throw new Error("the fake code host answers from its world, never through the request it is handed"); };
 
-/** A process that failed as `gh` does: its message, its exit status, and the response body it printed before exiting on `.stdout`. */
+/**
+ * A process that failed as `gh` does: its message, its exit status, and the response body it printed before exiting on `.stdout`.
+ * @param message the error message the process failed with
+ * @param stdout the response body it printed before it exited, when it printed one
+ */
 const failedProcess = (message: string, stdout?: string) => Object.assign(new Error(message), { status: 1, ...(stdout === undefined ? {} : { stdout }) });
 
 const BOUND_MS = 5 * 60 * 1000;
 const AT = new Date("2026-09-13T19:00:00.000Z");
 
 test("#1275: this file imports NOTHING from board-snapshot.ts -- the import that refused the row's acceptance", () => {
-  // ceo's condition: not even a constant. Read from this file's own import statements, not from a list typed here.
   const source = readFileSync(new URL(import.meta.url), "utf8");
   const specifiers = [...source.matchAll(/^(?:import\s[^;]*?|\}\s*)from\s+"([^"]+)";/gm)].map((match) => match[1]);
   assert.ok(specifiers.includes("../board-snapshot-scope.ts"),
@@ -103,7 +115,6 @@ test("#1275: this file imports NOTHING from board-snapshot.ts -- the import that
 test("#1275: this file's closure needs no token -- POSITIVE CONTROL: the same walk still charges a script that spawns the code host's program", () => {
   assert.deepEqual(deriveClosureRequirements(THIS_FILE).map((hit) => closureRequirementMessage(hit)), [],
     "the acceptance job has no token, no fleet and no corpus");
-  // A11-160: the call this walk used to charge board-snapshot.ts for moved into the code host, so the control is a script that makes it. The program is named through a join, never as a literal call in this file.
   const spawner = join(tmpDir("scope-closure-"), "spawner.ts");
   writeFileSync(spawner, `import { execFileSync } from "node:child_process";\nexecFileSync("${["g", "h"].join("")}", ["api", "user"]);\n`);
   const charged = deriveClosureRequirements(spawner);
@@ -158,15 +169,12 @@ test("#1275 ACCEPTANCE: a mutation that names its item is ROUTED to a scoped sna
 });
 
 test("#1275 CONTROL: a snapshot is still WRITTEN and PRINTED before the mutation runs", () => {
-  // Unaffected by the route, which is what makes it the row's control: send a named item down the full route and the
-  // ACCEPTANCE above goes red while this stays green.
   forgetScopedSnapshots();
   board([725]);
   const order: string[] = [];
   withScopedSnapshot(() => { order.push("mutate"); }, [725], contextOf(NO_REQUEST, {
     writeFile: () => { order.push("write"); }, log: (line) => { order.push(line); } }));
   assert.equal(order[0], "write", "one snapshot written -- never #399's guarantee deleted");
-  // #1352: the logged path is absolute now (the git common dir's checkout), so it is matched against the exported directory.
   assert.match(order[1] ?? "", new RegExp(`^board-snapshot: wrote ${SNAPSHOT_DIR.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/\\S+\\.json before mutating`),
     "and printed");
   assert.equal(order[2], "mutate", "and only then the mutation");
@@ -268,7 +276,7 @@ test("#1275: a scoped snapshot deleted from disk, or past the bound, is read aga
   withScopedSnapshot(() => {}, [725], at(0));
   withScopedSnapshot(() => {}, [725], at(1000));
   assert.equal(fake.reads(), 1, "still on disk and inside the bound: reused");
-  disk.clear(); // `rm -rf runs/`
+  disk.clear();
   withScopedSnapshot(() => {}, [725], at(2000));
   assert.equal(fake.reads(), 2, "the file is gone, so the reuse is not taken -- #852's disk re-read, per item");
   withScopedSnapshot(() => {}, [725], at(2000 + BOUND_MS));
@@ -308,12 +316,6 @@ test("#1275: one scoped snapshot of several issues names them all, in the file a
   assert.equal(path, `${SNAPSHOT_DIR}/2026-09-13T19-00-00-000Z-issue-725-726.json`);
   assert.deepEqual(JSON.parse(written[0].data).items.map((item: { number: number }) => item.number), [725, 726]);
 });
-
-// --- #1360: settling a closed row reads its Status ONCE, and a row already at Done issues no mutation ---
-//
-// ceo's ruling: done-when 1 holds only as a measured count. Each case drives settleClosedStatus with the lookup and a
-// move built the way the entry points build them -- scopedStatusOf for the Status, and withScopedSnapshot around the
-// mutation as moveProjectStatus does (#1275) -- and counts every request and every mutation. Counts, not floors.
 
 function settleCounted(rowNumber: number, facts: Parameters<typeof board>[1], { lookup = true } = {}) {
   const { fake, context, counter } = scopedRun([rowNumber], facts);
@@ -360,6 +362,12 @@ class MutationCounter {
 /**
  * The context `withBoardSnapshot` passes. `stillValid` stands in for that file's own predicate, which its #852 tests
  * hold: valid while the file is on this in-memory disk and inside the bound.
+ * @param request the seam a read goes through: it answers the arguments of a read with the text GitHub would
+ * @param overrides the values a case sets for the time, the disk, the log and the file writer
+ * @param overrides.at the time the snapshot is taken at
+ * @param overrides.disk the paths of the snapshot files on the in-memory disk
+ * @param overrides.log the function the snapshot logs its lines to
+ * @param overrides.writeFile the function that writes a snapshot file
  */
 function contextOf(request: (args: string[]) => string, overrides: { at?: Date; disk?: Set<string>;
   log?: (line: string) => void; writeFile?: (path: string, data: string) => void } = {}) {
@@ -373,7 +381,11 @@ function contextOf(request: (args: string[]) => string, overrides: { at?: Date; 
   };
 }
 
-/** A move shaped like moveProjectStatus: the mutation inside withScopedSnapshot, a throw reported as a refusal. */
+/**
+ * A move shaped like moveProjectStatus: the mutation inside withScopedSnapshot, a throw reported as a refusal.
+ * @param context the context the scoped snapshot is taken with
+ * @param counter the counter the mutation records itself on
+ */
 function moveThroughScope(context: ReturnType<typeof contextOf>, counter: MutationCounter) {
   return (rowNumber: number, status: string) => {
     try {
@@ -408,7 +420,6 @@ test("#1360 DONE-WHEN 1, measured: an unreadable Project costs exactly 1 request
 });
 
 test("#1360 CONTROL, today's cost: the same Done row settled WITHOUT the lookup costs 1 request and 1 mutation", () => {
-  // What the three counts above are measured against: the mutation the lookup saves is this one.
   const { requests, mutations } = settleCounted(1298, { status: "Done" }, { lookup: false });
   assert.equal(requests, 1);
   assert.equal(mutations, 1);
@@ -420,19 +431,17 @@ test("#1360 a row NOT on the board reads as null and is moved as before, still o
   assert.equal(mutations, 1, "null is not Done: the move runs, and gh's own 'is not an item' answer settles it");
 });
 
-// --- #1425: a Project the token cannot read is refused ONCE per process, not once per row
-//
-// closeRows job 103788334114 (trunk run 34781170721): 7 rows settled against a Project CI's token cannot read (#546),
-// each with its own failed read. #1360 cut each row to one read, and nothing recorded the refusal, so the next row read
-// again. A project-unreadable refusal is a fact about the token and the Project rather than about an item, so it
-// answers every later read in the process. Counts, not floors.
-
 const SEVEN_ROWS = [1393, 1332, 1267, 1400, 1394, 1350, 1384];
 
 /** The Project as CI's token meets it (#546): the read fails with exit 1 and GraphQL's NOT_FOUND on stdout. */
 const unreadableProject = { failure: failedProcess("Command failed: gh api graphql", CAPTURED_NO_PROJECT) };
 
-/** The close path over `rows` in ONE process: one scoped context, and the lookup and move as the entry points build them. */
+/**
+ * The close path over `rows` in ONE process: one scoped context, and the lookup and move as the entry points build them.
+ * A project-unreadable refusal is a fact about the token and the Project, not about an item, so it answers every later read in the process.
+ * @param rows the issue numbers settled, in order
+ * @param facts what the board holds for them, as `board` takes it
+ */
 function settleRows(rows: number[], facts: Parameters<typeof board>[1]) {
   const { fake, context, counter } = scopedRun(rows, facts);
   const outcomes = rows.map((n) => settleClosedStatus(n, { moveStatus: moveThroughScope(context, counter),

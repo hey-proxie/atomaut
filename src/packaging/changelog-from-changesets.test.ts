@@ -1,17 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-// A11-441 (step 2 of 2): this file runs the repository's own `changeset version` over scratch git repositories; nothing here needs the network or a token.
-/**
- * EACH RELEASE ADDS ITS OWN SECTION TO CHANGELOG.md, LISTING EVERY CHANGESET IT CONSUMED (A11-441, idea O1 of A11-429).
- *
- * The release is cut by the shared `release-per-merge.yml` in a11ign/toolchain (see `release.yml`'s header). Its `version` job puts the last tag's version and
- * CHANGELOG.md back, removes the changesets a tag already consumed, and runs this repository's own `changeset version` (the lockfile's `@changesets/cli`) on a release
- * commit on no branch. `main` is never written (chairman, a11ign/a11ign#928), which is why `main`'s CHANGELOG.md stops at 0.2.0 while every tag's carries every release.
- * The restore and the subtraction are toolchain's and tested there (`release-per-merge.test.ts`). What only THIS repository can get wrong is the input to the last step:
- * `.changeset/config.json`'s `changelog` generator and the `@changesets/cli` the lockfile installs. So this runs exactly that pair over the tree a release commit starts
- * from (the tag's version and CHANGELOG.md, plus 14 unreleased changesets) and reads the section it writes.
- *
- * The control: the same tree with the real config's `changelog` turned off gains no section at all, and the reading below sees that as a failure.
- */
+/** Nothing here may need the network or a token: the file runs the repository's own `changeset version` over scratch git repositories. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -35,11 +24,14 @@ const SCRATCH = tmpDirForFile("changelog-from-changesets-");
 const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" };
 let counter = 0;
 
-/** The tree a release commit starts from: the last tag's version and CHANGELOG.md, this repository's changeset config, and the unreleased changesets, each committed on its own as a merge would carry it. */
+/**
+ * The tree a release commit starts from: the last tag's version and CHANGELOG.md, this repository's changeset config, and the unreleased changesets, each committed on its own as a merge would carry it.
+ * It links this repository's node_modules, because `changeset version` resolves the config's `changelog` module from the tree it runs in.
+ * @param config the changeset config the tree is written with
+ */
 function releaseTree(config: Record<string, unknown>): string {
   const dir = join(SCRATCH, `tree-${counter++}`);
   mkdirSync(join(dir, ".changeset"), { recursive: true });
-  // `changeset version` resolves the config's `changelog` module from the tree it runs in, so the tree sees the repository's own installed packages.
   symlinkSync(`${REPO}node_modules`, join(dir, "node_modules"), "dir");
   git(dir, "init", "-q", "-b", "main");
   writeFileSync(join(dir, ".gitignore"), "node_modules\n");
@@ -70,12 +62,20 @@ function git(cwd: string, ...args: string[]): void {
   assert.equal(ran.status, 0, `git ${args.join(" ")}: ${ran.stderr}`);
 }
 
+/**
+ * Runs the repository's own `changeset version` in a tree. Only this repository can get its input wrong: `.changeset/config.json`'s `changelog` generator and the `@changesets/cli` its lockfile installs.
+ * @param dir the tree the command runs in
+ */
 function changesetVersion(dir: string): void {
   const ran = spawnSync(process.execPath, [CHANGESET_BIN, "version"], { cwd: dir, encoding: "utf8", timeout: 120_000, env: sandboxGitEnv({ ...GIT_ENV, CI: "true" }) });
   assert.equal(ran.status, 0, `changeset version: ${ran.stdout}${ran.stderr}`);
 }
 
-/** What is wrong with the CHANGELOG.md a release wrote, for the summaries it consumed; empty when the new section lists each of them once and the older section is kept. */
+/**
+ * What is wrong with the CHANGELOG.md a release wrote, for the summaries it consumed; empty when the new section lists each of them once and the older section is kept.
+ * @param changelog the CHANGELOG.md text a release wrote
+ * @param summaries the summary of each changeset the release consumed
+ */
 function changelogProblems(changelog: string, summaries: string[]): string[] {
   const section = sectionOf(changelog, NEXT_VERSION);
   if (section === undefined) return [`no "## ${NEXT_VERSION}" section`];
@@ -92,7 +92,11 @@ function changelogProblems(changelog: string, summaries: string[]): string[] {
   return problems;
 }
 
-/** The text under `## <version>`, up to the next version's heading. */
+/**
+ * The text under `## <version>`, up to the next version's heading.
+ * @param changelog the CHANGELOG.md text to search
+ * @param version the version whose section is wanted
+ */
 function sectionOf(changelog: string, version: string): string | undefined {
   const parts = changelog.split(/^## /m);
   const section = parts.find((part) => part.startsWith(`${version}\n`));

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `deliver` is driven through an injected `run`, the gate through `decide` with no reads, and the deferral record is a Map; nothing imported reaches the real `gh`
 /**
  * #3465: A FINISHING ORDER DEFERRED PAST THE BOUND GOES TO A FREE ENGINEER WHERE ITS CAUSE ALLOWS, and is raised to `ceo` where it does not.
@@ -5,8 +6,8 @@
  * #3448 bounded the wait at 15 minutes and reported it; the last sentence of its done-when 2 -- "re-laned to a free instance where the cause allows" -- was not
  * built, because no cause declared that any session could carry its order out. `draft-convinced-not-ready` with an attributed verdict now does (`mayRelane`).
  * THE BOUND IS WRITTEN OUT AS 15 MINUTES HERE, never as the constant, so a test built from it cannot move with it (`deferred-order-is-a-stall.test.ts`).
- *
- * Every "stays queued" is beside the "goes" it differs from in ONE field: 14 against 16 minutes, undeclared against declared, nobody free against somebody.
+ * A refusal must keep its shape, since a different one drops the seat from the deferral record and its wait starts again at zero.
+ * The deferral ledger is given relative to the working directory, because a long absolute TMPDIR would cut the log line the assertion reads.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -30,7 +31,12 @@ const BUSY_PM = { "product-manager": "working", "worker-capture": "idle", "worke
 const since = (minutes: number) => ({ deferredSince: new Map([[KEY, T0 - minutes * MINUTE]]), now: T0 });
 const noSettle = () => {};
 
-/** One tick of `deliver` with the deferral record `minutes` old; returns who was prompted with what, and what was refused. */
+/**
+ * One tick of `deliver` with the deferral record `minutes` old; returns who was prompted with what, and what was refused.
+ * @param order the order to deliver
+ * @param spec each session label's status, such as working or idle
+ * @param minutes how old the deferral record is, or null for no record
+ */
 function tick(order: Record<string, unknown>, spec: Record<string, string>, minutes: number | null) {
   const prompts: { to: string; text: string }[] = [];
   const recorded: { key: string; recipient?: string }[] = [];
@@ -70,7 +76,6 @@ test("#3465: a declared order with NO free engineer stays queued, SAYS SO, and k
   assert.deepEqual(nobody.prompts, []);
   assert.equal(nobody.refused.length, 1);
   assert.match(nobody.refused[0], /"product-manager" is working; not re-laned: no engineer is idle \(worker-capture=working, worker-judge=working, worker-tooling=working\)/);
-  // The refusal must still be read as a seat WAITING ITS TURN: a different shape would drop it from the deferral record, and the wait would start again at zero.
   const report = refusalReport(nobody.refused, (keys: string[]) => new Map(keys.map((k) => [k, 16 * MINUTE])));
   assert.match(report.undelivered[0], /deferred 16 min, over the 15-minute limit for a seat mid-turn/, "raised by the bound, not lost as an unclassified fault");
   const young = refusalReport(tick(DECLARED, { ...BUSY_PM, "worker-capture": "working" }, 10).refused, (keys: string[]) => new Map(keys.map((k) => [k, 10 * MINUTE])));
@@ -93,9 +98,6 @@ test("#3465: what is not re-laned -- an engineer the tick may not offer the orde
 test("#3465: an unreadable deferral record re-lanes nothing and SAYS SO, rather than guessing an age", () => {
   const dir = mkdtempSync(join(tmpdir(), "relane-"));
   const origin = process.cwd();
-  // The log line keeps the first 160 characters of the error, and the error names the record's PATH before what was wrong with it. Under an agent session's
-  // long TMPDIR an absolute path alone fills that, and the `not "<causeKey>\t<ms>"` the assertion reads is cut away. So the ledger is given RELATIVE to a working
-  // directory inside `dir`: the path the message names is then `./wake-deferred`, whatever TMPDIR is (#3792).
   process.chdir(dir);
   try {
     const lines: string[] = [];
@@ -120,7 +122,6 @@ test("#3465: the gate declares only the ATTRIBUTED ready-flip re-laneable -- a v
   const pr = (by: string) => ({ number: 4, isDraft: true, headRefOid: HEAD, author: { login: "worker-judge" }, labels: [],
     statusCheckRollup: [{ name: "ci", status: "COMPLETED", conclusion: "SUCCESS" }],
     comments: [{ body: `Review of #4 at \`${HEAD.slice(0, 8)}\`, by \`${by}\`: convinced.` }] });
-  // `decide`'s declared return type names only the fields every order has; these two are the ones this order adds.
   type FlippableOrder = ReturnType<typeof decide>[number] & { mayRelane?: boolean, action?: { kind: string } };
   const [attributed] = decide({ prs: [pr("reviewer")], readyRows: [] }) as FlippableOrder[];
   assert.equal(attributed.cause, "draft-convinced-not-ready", "POSITIVE CONTROL: the order exists");

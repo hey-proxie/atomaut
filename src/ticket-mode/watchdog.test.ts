@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the clock, the probe, the unit's age and the restart are injected; the record is a file in a throwaway folder; nothing is spawned or sent
-// A11-363: the watchdog restarts the instance for each of its three triggers, keeps the runs that are starting, counts and logs each restart, and leaves a stopped instance alone
 import { GB, hostSample, scopeSample, stall } from "./host-pressure/samples.test.support.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -14,7 +14,21 @@ import { readRecord, watchdogPath } from "./watchdog-record.ts";
 const MINUTE = 60_000;
 const NOON = Date.parse("2026-10-27T12:00:00Z");
 
-/** Figures of an instance that has run an hour, with a pass 4 s ago, a run started 2 min ago, and nothing waiting to start unless a test says so. */
+/**
+ * Figures of an instance that has run an hour, with a pass 4 s ago, a run started 2 min ago, and nothing waiting to start unless a test says so.
+ * @param over the figures a test sets, each left at its default when not given
+ * @param over.uptimeMs how long the instance has been up, in ms
+ * @param over.sinceFill ms since a fill pass last completed, or null when none has
+ * @param over.sinceStart ms since a run last started, or null when none has
+ * @param over.startable how many queued runs could start
+ * @param over.freeSlots how many slots are free
+ * @param over.starting how many runs are starting
+ * @param over.oldestStarting ms the oldest starting run has been starting, or null
+ * @param over.early the reason the last fill pass returned early, when it did
+ * @param over.holding the reason the board holds starts on purpose, or null
+ * @param over.startableFor ms a run has been startable, or null
+ * @param over.queued how many runs are queued
+ */
 function figures(over: { uptimeMs?: number; sinceFill?: number | null; sinceStart?: number | null; startable?: number; freeSlots?: number; starting?: number; oldestStarting?: number | null; early?: string; holding?: string | null; startableFor?: number | null; queued?: number } = {}): HealthFigures {
   return {
     at: NOON, uptimeMs: over.uptimeMs ?? 60 * MINUTE,
@@ -152,7 +166,13 @@ test("the probe reads the figures and the snapshot's age from /api/health, and s
   assert.deepEqual(await probeHealth(4747, 20, { fetchImpl: slow }), { kind: "unanswered", why: "no answer within 0 s" });
 });
 
-/** A watchdog run over a throwaway record: the probe answers `probes` in turn, the clock is `clock.now`, and every restart and log line is kept. */
+/**
+ * A watchdog run over a throwaway record: the probe answers `probes` in turn, the clock is `clock.now`, and every restart and log line is kept.
+ * @param probes the answers the probe gives, in turn
+ * @param options whether the instance is active, and whether its restart is refused
+ * @param options.activeForMs how long the instance has been active, or null when it is not running
+ * @param options.restartFails whether the service manager refuses the restart
+ */
 function watchdogOver(probes: Probe[], options: { activeForMs?: number | null; restartFails?: boolean } = {}) {
   const recordPath = watchdogPath(tmpDir("watchdog-"));
   const clock = { now: NOON };

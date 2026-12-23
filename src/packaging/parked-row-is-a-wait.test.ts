@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every reader here is pure; the facts are written out and no call is made.
 /**
  * `src/wait-condition.ts`, `src/unpark-satisfied.ts` and signal 9 of `src/org-health.ts`, #4230: A PARKED ROW IS A WAIT THE STALL SIGNALS READ.
@@ -35,8 +36,6 @@ const waits = (raw: Record<string, unknown>, now: number) => bareWaits({ items: 
 const openRef = { items: { "#4000": { state: "open" as const, labels: [], resolvedAt: null, changedAt: EARLY_CLOCK } } };
 const closedRef = { items: { "#4000": { state: "closed" as const, labels: [], resolvedAt: EARLY_CLOCK - HOUR_MS, changedAt: EARLY_CLOCK - HOUR_MS } } };
 
-// --- the failing case, written first
-
 test("`parked` is a wait field that does not clear itself", () => {
   assert.deepEqual(WAIT_FIELDS.find((f) => f.kind === PARKED_LABEL), { kind: "parked", selfClears: false });
   assert.deepEqual(waitFieldsOf(waitItemOf(row(), "row"), EARLY_CLOCK), [{ kind: "parked", label: "parked" }]);
@@ -68,8 +67,6 @@ test("the order to `product-manager` names the row and the one line to add", () 
   assert.match(order.prompt, /`parked`/);
 });
 
-// --- the negative controls: a correct park is quiet
-
 test("NEGATIVE CONTROL: a park whose readable condition is UNMET and open is not named, by signal 9 or by signal 8", () => {
   const parked = row({ body: "Waiting-for: closed #4000\n" });
   assert.deepEqual(waits(parked, LATE_CLOCK), []);
@@ -96,8 +93,6 @@ test("`answer:<session>` beside `parked` and no `Waiting-for:` is named as befor
   assert.equal(waitWithoutReasonReading({ now: LATE_CLOCK, bare: waits(young, LATE_CLOCK) }).status, "clear", "the answer keeps the 4 quiet hours it always had");
 });
 
-// --- a TRUE condition: un-parked exactly as today, and named by signal 8 if the tick could not act
-
 test("a parked row whose readable condition is TRUE is un-parked by the tick exactly as before: `parked` itself no longer counts as a wait standing", () => {
   const parked = row({ body: "Waiting-for: closed #4000\n" });
   const verdict = readSatisfaction(parked, closedRef, LATE_CLOCK);
@@ -111,8 +106,6 @@ test("a true condition on a parked row that still stands is a stale wait, and it
   assert.equal(stale.length, 1);
   assert.ok(stale[0].remove.some((r) => r.includes("`parked` label")));
 });
-
-// --- the label repair's instruction
 
 test("the state-label repair no longer says `parked` REPLACES `backlog` unconditionally: it says to read the wait first", () => {
   const [order] = orgHealthOrders([{ signal: SIGNALS.STATE_LABEL, status: "tripped", firstTrippedAt: null, discriminator: "state-label@x", detail: "1 row" }] as never);

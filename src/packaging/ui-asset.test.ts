@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- git runs in a repository this file builds in a temporary directory, `tar` reads a folder it builds, and the two workflows are parsed from this tree; nothing reaches the network
 /**
  * THE RELEASE SHIPS THE BOARD UI'S BUILD AS ONE TARBALL AND ITS CHECKSUM (A11-191), AND THE PULL REQUEST DRY-RUNS THE SAME STEP.
@@ -77,7 +78,6 @@ function repository() {
   const git = (...args: string[]): string => execFileSync("git", ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", ...args], { cwd: dir, env: GIT_ENV, encoding: "utf8" }).trim();
   git("init", "--quiet", "--initial-branch=main");
   let commitCount = 0;
-  /** A commit on the current HEAD, and its sha. */
   const commit = (label: string): string => {
     commitCount += 1;
     writeFileSync(join(dir, "file.txt"), `${label} ${commitCount}\n`);
@@ -88,7 +88,14 @@ function repository() {
   return { dir, git, commit };
 }
 
-/** The shape the shared workflow leaves: a merge on main, a release commit on top of it that is on no branch, and the tag on the release commit. */
+/**
+ * The shape the shared workflow leaves: a merge on main, a release commit on top of it that is on no branch, and the tag on the release commit.
+ * @param repo the repository the fixture builds in
+ * @param merge the sha of the merge the release is cut on top of
+ * @param tag the release tag to put on the release commit
+ * @param options the kind of tag to make
+ * @param options.annotated whether the tag is annotated rather than lightweight
+ */
 function releaseOnTopOf(repo: ReturnType<typeof repository>, merge: string, tag: string, { annotated = false } = {}): string {
   repo.git("checkout", "--quiet", "--detach", merge);
   const release = repo.commit(`release ${tag}`);
@@ -115,7 +122,11 @@ test("released-tag run as the workflow runs it prints the tag, prints nothing an
   assert.match(unknown.stderr, /^ui-asset: /);
 });
 
-/** A build as `astro build` leaves it. */
+/**
+ * A build as `astro build` leaves it.
+ * @param root the folder the build is written under
+ * @param label names the build's folder (`dist-<label>`), so two builds under one root differ
+ */
 function builtUi(root: string, label = "one"): string {
   const dist = join(root, `dist-${label}`);
   mkdirSync(join(dist, "_astro"), { recursive: true });
@@ -171,14 +182,16 @@ test("pack refuses a folder with no index.html, a tag that is not a release, and
   assert.equal(spawnSync(process.execPath, [SCRIPT, "frobnicate"], { encoding: "utf8" }).status, 1);
 });
 
-// ---- the workflows
-
 const runs = (job: Job): string[] => (job.steps ?? []).flatMap((step) => (step.run === undefined ? [] : [step.run]));
 const INSTALL = "pnpm --dir ui install --frozen-lockfile --ignore-scripts";
 const BUILD = "pnpm ui:build";
 const PACK = 'node scripts/ui-asset.ts pack ui/dist "$ASSET_TAG" "$RUNNER_TEMP/ui-asset"';
 
-/** The release's `ui-build` job and the pull request's `ui` job run the same install, build and pack, in that order, with the same pnpm and Node, and the dry run uploads only a run artifact. */
+/**
+ * The release's `ui-build` job and the pull request's `ui` job run the same install, build and pack, in that order, with the same pnpm and Node, and the dry run uploads only a run artifact.
+ * @param ci the parsed `ci.yml`, which holds the pull request's `ui` job
+ * @param release the parsed `release.yml`, which holds the release's `ui-build` job
+ */
 function dryRunProblems(ci: Workflow, release: Workflow): string[] {
   const dry = ci.jobs["ui"];
   const real = release.jobs["ui-build"];

@@ -1,15 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the pull request reads are fakes, the door is a fake, the canary state is a throwaway file; nothing reaches GitHub, herdr or a pane
-/**
- * agent-org#1649: A WRITTEN REVIEWER VERDICT THAT NEVER REACHES ITS PULL REQUEST, AND A CONFLICTING PULL REQUEST WHOSE WORKER IS IDLE, ARE HEALTH SIGNALS WITHIN FIFTEEN MINUTES.
- *
- * THE DROP (a11ign#1615): the outside reviewer wrote `• BEGIN REVIEW VERDICT #1615 at ...` and the strict reader rejected the bullet, so the door was never
- * called. The row's tests, each reached from the function the gate or wake calls and not from a helper:
- *   (1) the strict reader drops the bulleted block, and `reviews.verdictDelivery`'s reader reads it, with the body's own bullets kept;
- *   (2) with the flag OFF a bulleted block is not posted; ON it is posted once, through the door;
- *   (3) the record keeps a written verdict until GitHub shows it delivered, and reports it undelivered once it has stood fifteen minutes;
- *   (4) a conflicting pull request whose owner is idle is named, and one whose owner is working, or not listed, is not;
- *   (5) the canary tick reads both signals as samples, and a refused read is `null`, never zero.
- */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -36,12 +26,27 @@ const OPTIONS = { ...DEFAULT_CANARY_OPTIONS };
 
 afterEach(() => forgetActivation());
 
-/** A verdict block the way a reviewer writes it in its pane; `bullet` is the mark Codex puts before the first line of its final message. */
+/**
+ * A verdict block the way a reviewer writes it in its pane.
+ *
+ * @param pr the pull request number the verdict is for
+ * @param head the commit the review is of
+ * @param verdict the verdict word
+ * @param options the optional parts of the block
+ * @param options.bullet whether the first line carries the bullet Codex puts before the first line of its final message
+ * @param options.body the body text that follows the verdict line
+ */
 function pane(pr: number, head: string, verdict: string, { bullet = false, body = "**Review body**" }: { bullet?: boolean; body?: string } = {}): string {
   return ["some review output", `${bullet ? "• " : ""}BEGIN REVIEW VERDICT #${pr} at ${head}`, `verdict: ${verdict}`, body, `END REVIEW VERDICT #${pr}`].join("\n");
 }
 
-/** A verdict comment on the pull request, in the reviewer's own opener, which `verdictAtHead` reads. */
+/**
+ * A verdict comment on the pull request, in the reviewer's own opener, which `verdictAtHead` reads.
+ *
+ * @param pr the pull request number the verdict is for
+ * @param head8 the first eight characters of the head commit
+ * @param verdict the verdict words, as the reviewer wrote them
+ */
 function verdictComment(pr: number, head8: string, verdict: string) {
   return { body: `**Review of #${pr} at \`${head8}\`, by reviewer-${pr}: ${verdict}.**`, author: { login: `reviewer-${pr}` }, createdAt: "2026-10-16T12:00:00Z" };
 }
@@ -160,7 +165,11 @@ test("#1649 (5) THE SIGNALS: both are standard machinery signals, and the canary
   assert.deepEqual(logs, []);
 });
 
-/** Turns `reviews.verdictDelivery` ON in a state directory, as `machinery:flag` does. */
+/**
+ * Turns `reviews.verdictDelivery` ON in a state directory, as `machinery:flag` does.
+ *
+ * @param dir the state directory to switch the flag on in
+ */
 function switchDeliveryOn(dir: string): void {
   writeFileSync(join(dir, CANARY_STATE_FILE), `${JSON.stringify(withMachineryFlag(emptyCanaryState(), { name: VERDICT_DELIVERY_FLAG, on: true }), null, 1)}\n`);
 }

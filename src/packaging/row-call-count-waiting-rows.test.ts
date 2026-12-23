@@ -1,5 +1,5 @@
-// no-token: GH_READS -- #3384. Importing anything from `work-gate.ts` reaches `defaultRun`, and this file never lets it run: `rowCallCountSignals` is handed an injected `waitClearedAt`
-// and `readWaitClearedAt` reads a row's history from the fake code host's rows (A11-160, step 6).
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: GH_READS -- #3384. Importing anything from `work-gate.ts` reaches `defaultRun`, and this file never lets it run: `rowCallCountSignals` is handed an injected `waitClearedAt` and `readWaitClearedAt` reads a row's history from the fake code host's rows (A11-160, step 6).
 /**
  * #3384: THE CALL-COUNT SIGNAL AUDITS A ROW THAT IS ONLY WAITING. #2905's one open item was a word from the chairman, and a standing seat
  * holding it kept working on other things, so the row's count climbed through the whole wait and cost `product-manager` three audits.
@@ -22,14 +22,26 @@ const CLAIMED_AT = Date.parse("2026-10-03T05:00:00Z");
 const OVER = ROW_CALL_COUNT_SPLIT_THRESHOLD + 1;
 const MANY = 300;
 
-/** `n` turns of `session`, one a millisecond apart from `from`. */
+/**
+ * `n` turns of `session`, one a millisecond apart from `from`.
+ * @param from the time of the first turn, in milliseconds
+ * @param n how many turns to make
+ * @param session the session that takes the turns
+ */
 const turnsFrom = (from: number, n: number, session = SESSION) =>
   Array.from({ length: n }, (_, i) => ({ session, at: from + i })) as any[];
 
 const claimRecord = (row: number, session = SESSION, at = CLAIMED_AT) => ({ number: row, comments: [
   { body: `${CLAIM_RECORD_MARKER}\n**Claim record** -- claimed by \`${session}\`.`, createdAt: new Date(at).toISOString() }] });
 
-/** A claimed row, plus whatever makes it wait. */
+/**
+ * A claimed row, plus whatever makes it wait.
+ * @param number the row's number
+ * @param extra the wait to add: labels, a body line, or blocking rows
+ * @param extra.labels the labels that make the row wait
+ * @param extra.body the row's body, where a Not-before or hold line may sit
+ * @param extra.blockedBy the rows that block this one
+ */
 const claimedRow = (number: number, extra: { labels?: string[], body?: string, blockedBy?: any } = {}) => ({
   number, body: extra.body ?? "", blockedBy: extra.blockedBy ?? { nodes: [] },
   labels: ["in-progress", `session:${SESSION}`, ...(extra.labels ?? [])].map((name) => ({ name })),
@@ -39,7 +51,11 @@ const neverCleared = () => 0;
 
 afterEach(() => forgetActivation());
 
-/** The fake code host in place, holding row `number`'s history: the labels taken off it, as `{ name, at }`. The command the GitHub plugin sends for it is held beside the operation (`plugins/github/rows/gate-reads.test.ts`). */
+/**
+ * The fake code host in place, holding row `number`'s history: the labels taken off it, as `{ name, at }`. The command the GitHub plugin sends for it is held beside the operation (`plugins/github/rows/gate-reads.test.ts`).
+ * @param number the row whose history is set
+ * @param lifted the labels taken off the row, each with the time it was taken off
+ */
 function historyOf(number: number, ...lifted: { name: string, at: string }[]) {
   const host = createFakeCodeHost();
   host.rowsWorld.gate.events.set(number, lifted.map(({ name, at }): FakeRowEvent => ({ event: "unlabeled", label: name, actor: "ceo", at })));
@@ -47,7 +63,10 @@ function historyOf(number: number, ...lifted: { name: string, at: string }[]) {
   return host.rowsWorld;
 }
 
-/** The row with `wait` is silent at 300 calls; the same row without it signals, at the same count. */
+/**
+ * The row with `wait` is silent at 300 calls; the same row without it signals, at the same count.
+ * @param wait the wait the row declares, as claimedRow takes it
+ */
 function assertWaitSilences(wait: Parameters<typeof claimedRow>[1]) {
   const turns = turnsFrom(CLAIMED_AT + 1, MANY);
   assert.deepEqual(rowCallCountSignals([claimedRow(1, wait)], turns, [claimRecord(1)], { waitClearedAt: neverCleared }), []);

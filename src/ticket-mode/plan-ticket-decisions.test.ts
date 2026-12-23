@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker and the clock are all injected for the pool tests; the rest is pure text
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -64,7 +65,6 @@ async function planning(description: string) {
     tickets: { plan: "-plan-[^/]*\\.md$", planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } } });
   await made.pool.tick();
   const dir = ticketDir(made.settings, "A11-250");
-  /** The planner writes `text` as its plan and ends on planned; the board settles it. */
   const end = async (text: string) => {
     writeFileSync(join(dir, "plan", "A11-250-0001-plan-answer.md"), text);
     writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "planned" }));

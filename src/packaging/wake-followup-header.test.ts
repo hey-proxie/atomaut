@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: clearContext -- every herdr call is the injected `run`; nothing here reaches gh
 /**
  * #2538: THE FIRST-CONTACT PREAMBLE GOES ON A SESSION'S FIRST ORDER ONLY (chairman, relayed by `ceo`, 2026-09-25).
@@ -55,7 +56,6 @@ function recorder() {
   };
   const prompts = () => calls.filter((c) => c[2] === "agent" && c[3] === "prompt");
   return { run, cleared: () => prompts().filter((c) => c[5] === "/clear").map((c) => c[4]),
-    /** What was TYPED to `label` as the order -- the `/clear` is not the order. */
     ordered: (label: string) => prompts().filter((c) => c[4] === label && c[5] !== "/clear").map((c) => c[5]) };
 }
 
@@ -64,8 +64,6 @@ const ORDER_TEXT = "#2537 at `b778b0cb` has FAILING checks and is blocked.";
 const DELIVERED_AT = 1_791_000_000_000;
 const order = (session: string, extra: object = {}) => ({ session, cause: "pr-checks-failing",
   causeKey: `${session}/pr-checks-failing/pr-2537/b778b0cb`, prompt: ORDER_TEXT, ...extra });
-
-// --- THE FIVE DELIVERY FORMS, through `deliver` ---
 
 test("#2538 a STARTED target gets the FULL preamble, once", () => {
   const recording = recorder();
@@ -97,7 +95,6 @@ test("#2538 an UNCLEARED instance's order is one header line and the order, and 
     const [typed] = recording.ordered(label);
     assert.ok(typed, `${label}: the order WAS typed`);
     assert.deepEqual(counts(typed), [0, 0, 0], `${label}: the preamble is already in its window`);
-    // A reviewer's order also says its tree was re-pointed (#2771); nothing else rides along for anyone.
     const repointed = label.startsWith("reviewer-")
       ? `\n\nYour checkout of #2537, \`/fake-reviews/${label}\`, has just been re-pointed to the pull request's current head \`${FAKE_HEAD.slice(0, 8)}\`.` : "";
     assert.equal(typed, `[order:wake:${label}:${DELIVERED_AT} session:${label} cause:pr-checks-failing]\n\n${ORDER_TEXT}${repointed}`,
@@ -126,8 +123,6 @@ test("#2538 a process this tick STARTED for a resume is NEW, and is briefed in f
   assert.deepEqual(counts(typed).slice(1), [1, 1], "`resume` says nothing about a process that has no context to keep");
 });
 
-// --- THE ATTRIBUTION SURVIVES (done-when 3) ---
-
 test("#2538 token-audit still attributes a transcript that opens on a follow-up to its session", () => {
   const header = deliveredText("worker-2443", ORDER_TEXT, null, { followUp: true });
   const full = deliveredText("worker-2443", ORDER_TEXT, null);
@@ -135,8 +130,6 @@ test("#2538 token-audit still attributes a transcript that opens on a follow-up 
   assert.equal(sessionOf(full), "worker-2443", "and the full form is unchanged");
   assert.equal(sessionOf(ORDER_TEXT), null, "CONTROL: an order with no name is NOT attributed, so the two above prove the header");
 });
-
-// --- `prompt:session`, in both directions ---
 
 test("#2538 clearThenPrompt: an instance gets the header; a standing seat, cleared, gets the whole preamble", () => {
   const instance = recorder();

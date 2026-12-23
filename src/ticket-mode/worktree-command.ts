@@ -1,12 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: ticket:worktree -- a ticket-mode worker makes its worktree in the repository it chose: `ticket:worktree <repo> [--from <branch> [--step <n>]]`
-//
-// THE WORKER CHOOSES THE REPOSITORY WHEN NONE IS PLANNED OR DEFAULTED FROM ITS PROJECT (A11-116); THIS MAKES THE CHOICE SAFE. A worker reads its ticket and decides where the work lands, which a model can do
-// from what a ticket says (a repository named in its environment section, a URL path, a component) and a rule cannot. Making the worktree stays in
-// code, so every worker gets the same branch rules: the ticket's own branch, from the remote's default branch, never a branch checked out
-// elsewhere, and the same worktree, or the same branch, again on a retry (`worktree.ts`). The ticket and its branch arrive in the environment the
-// pool starts the worker with, so a worker names only the repository.
 import { existsSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { RUN_HOST_FILE_ENV } from "./jobserver/ticket-state-dir.ts";
@@ -32,6 +27,15 @@ export type Seams = Readonly<{ settings?: () => TicketSettings; install?: (workt
 /** A branch name `--from` takes: no leading `-`, which git would read as an option, and no characters a branch name never has. */
 const BRANCH = /^[\w.][\w./-]*$/;
 
+/**
+ * The worker chooses its repository, since a model can read where a ticket's work lands from what the ticket says, which a rule cannot. The ticket and its branch come from
+ * the environment the pool starts the worker with, so the worker names only the repository. A worktree made from a stacked branch records the branch it was branched from, so it can be rebased onto that branch later.
+ * @param argv the arguments after the command, the repository first
+ * @param env the environment the worker runs in
+ * @param seams the host's settings and the install of a made worktree's dependencies, each optional
+ * @param seams.settings the host's settings
+ * @param seams.install installs the dependencies of a made worktree
+ */
 export async function main(argv: string[], env: Record<string, string | undefined>,
   { settings = () => hostSettingsOf(env), install = installDependencies }: Seams = {}): Promise<{ code: number; out: string }> {
   const [repo, ...rest] = argv;
@@ -47,7 +51,6 @@ export async function main(argv: string[], env: Record<string, string | undefine
   try {
     const current = settings();
     const made = await makeWorktree(repo, { settings: current, key, branch, ...(from ? { from } : {}) });
-    // A worktree made from a stacked branch records what it was branched from, so atomaut can rebase it onto that branch later (A11-116).
     if (from !== undefined && made.sha !== undefined) writeStackBase(stackBaseFile(current, key), { repo, branch: from, sha: made.sha });
     const installed = await install(made.path);
     return { code: 0, out: [reportOf(made, branch), ...(installed === null ? [] : [installed])].join("\n") };
@@ -79,7 +82,7 @@ type TicketOptions = Readonly<{ from?: string; step?: number }>;
 const isBranch = (name: string | undefined): name is string => name !== undefined && BRANCH.test(name);
 
 /**
- * The options `rest` holds, the arguments after the repository: none, `--from <branch>`, or `--from <branch> --step <n>` with `n` the number of a plan step after the first (A11-557). Null when `rest` holds anything else. PURE.
+ * The options `rest` holds, the arguments after the repository: none, `--from <branch>`, or `--from <branch> --step <n>` with `n` the number of a plan step after the first. Null when `rest` holds anything else. PURE.
  */
 function optionsOf(rest: readonly string[]): TicketOptions | null {
   const [flag, from, ...step] = rest;
@@ -96,13 +99,21 @@ function stepOptionOf(from: string, step: readonly string[]): TicketOptions | nu
 }
 
 /**
- * The branch a worker works on: the ticket's own, `own`, or, for plan step `step` stacked on the step before it, a branch of its own, so the lower step's branch stays put while its pull request is reviewed (A11-557). PURE.
+ * The branch a worker works on: the ticket's own, `own`, or, for plan step `step` stacked on the step before it, a branch of its own, so the lower step's branch stays put while its pull request is reviewed. PURE.
  */
 const workBranchOf = (own: string, step: number | undefined): string => (step === undefined ? own : stepBranchOf(own, step));
 
 /**
  * The worktree for `repo` in this ticket's folder: made on the ticket's branch, from `from` when it is given and the default branch otherwise,
  * or the one an earlier run of the ticket left. REFUSES a repository the host file does not list, naming the ones it does.
+ * Making the worktree stays in code, so every worker gets the same branch rules: the ticket's own branch, never one checked out elsewhere, and the same worktree again on a retry.
+ * @param repo the repository the worktree is for, as the host file names it
+ * @param options the ticket's key, branch and host settings, with the branch it is made from and the git it is made with, when given
+ * @param options.settings the host's settings, which name the repositories and the worktree root
+ * @param options.key the ticket's key, which places the worktree
+ * @param options.branch the branch the worktree works on
+ * @param options.from the branch the worktree is made from, when given
+ * @param options.git the git the worktree is made with, when a caller gives one
  */
 export async function makeWorktree(repo: string, { settings, key, branch, from, git }: { settings: TicketSettings; key: string; branch: string; from?: string; git?: Git }): Promise<Prepared> {
   const clone = settings.clones[repo];

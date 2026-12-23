@@ -43,8 +43,6 @@ test("A11-82: a plan with CRLF line endings reads the same", () => {
   assert.deepEqual(parsePaths("## Paths\r\n- `atomaut:src/a.ts`\r\n- `atomaut:src/b/`\r\n"), ["atomaut:src/a.ts", "atomaut:src/b/"]);
 });
 
-// A11-125: one section of paths for `pr:open` and the overlap wait. A plan with only `## Paths` is read by both, one with both sections by its Paths alone,
-// and a plan written before the Paths section by its prefixed Region lines.
 const PATHS_ONLY = "# Plan\n\n## Approach\n- `atomaut:src/not/a/path.ts` is in the approach\n\n## Paths\n- `atomaut:src/ticket-mode/pool.ts`\n- `atomaut:src/ticket-mode/`\n- `atomaut:README.md`\n";
 const REGION_ONLY = "# Plan\n\n## Region\n\n```\natomaut:src/ticket-mode/pool.ts\nREADME.md\nnbl-ui-netbox:docs/guide.md\n```\n";
 

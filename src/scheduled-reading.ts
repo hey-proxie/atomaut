@@ -1,22 +1,4 @@
-// A fixed measurement (`count X at time T`) is a scheduled script, not a held session (#4639, class timed-reading-holds-a-worker).
-//
-// #3870's `git worktree list | wc -l` sat with an engineer for a day while the gate deferred other ready rows for lack of one. It is
-// plumbing, not judgment: the row declares the command, the checkout and the schedule, and this module runs the reading when it is due
-// and posts the number back on the row.
-//
-// THREE MORE LINE-ANCHORED FIELDS in the BODY, beside `Reading: <n> at T` (`reading-schedule.ts`, #4638):
-//   `Reading-script: <command>`        which measurement -- ONLY a command on ALLOWED_SCRIPTS, never a shell string
-//   `Reading-checkout: <name>`         the repository checkout it is read in, a directory name under the repos root
-//   `Reading-expect: [<op>] <integer>` optional bound, `<= >= < > ==`; a bare integer means `==`
-// A row with no `Reading-script:` is a hand-taken reading row and this module ignores it.
-//
-// THE RECORD IS THE RECEIPT. The comment carries `Reading <n> posted` (the line the schedule reads) AND the row's
-// `Reading <n>: <value> (<command>, <timestamp>)`, so one comment advances the schedule and states the number. The bound is only SAID on
-// the row: closing stays with the row's owner.
-//
-// NOTHING IS RUN FROM TEXT. The allowlist maps the declared command to a function that spawns `git` with an argument vector and counts
-// the lines itself, so there is no shell to inject into and a script outside the list is refused, with the reason, before anything runs.
-// The tick, the clock, the rows and the poster are all arguments: this file reaches no network and no `corpus`.
+/** This file reaches no network and no `corpus`: the tick, the clock, the rows and the poster all come in as arguments. */
 
 import { execFile } from "node:child_process";
 import { homedir } from "node:os";
@@ -61,13 +43,17 @@ export type TakeDueReadingDeps = {
 
 type Measurement = (checkout: string, run: RunCommand) => Promise<number>;
 
-/** Lines in `git worktree list`, counted exactly as `wc -l` counts them: newline characters. */
+/**
+ * Lines in `git worktree list`, counted exactly as `wc -l` counts them: newline characters.
+ * @param checkout the checkout whose worktrees are listed
+ * @param run the seam that runs one command
+ */
 const countWorktrees: Measurement = async (checkout, run) => {
   const out = await run("git", ["-C", checkout, "worktree", "list"], checkout);
   return (out.match(/\n/g) ?? []).length;
 };
 
-/** THE ALLOWLIST: one entry to start. Adding one is a reviewed change to this table, never a row's choice. */
+/** THE ALLOWLIST: one entry to start. Adding one is a reviewed change to this table, never a row's choice. Each entry maps a command to a function that spawns `git` with an argument vector, so no shell runs from a row's text. */
 const ALLOWED_SCRIPTS: Readonly<Record<string, Measurement>> = {
   "git worktree list | wc -l": countWorktrees,
 };
@@ -75,6 +61,10 @@ const ALLOWED_SCRIPTS: Readonly<Record<string, Measurement>> = {
 /** The commands a row may declare, for a test to pin and a refusal to name. */
 export const ALLOWED_COMMANDS: readonly string[] = Object.keys(ALLOWED_SCRIPTS);
 
+/**
+ * A row declares its reading in these line-anchored fields: the command (only one on ALLOWED_SCRIPTS, never a shell string), the checkout's directory name, and an optional bound.
+ * @param name the field's name, as the row writes it
+ */
 const FIELD = (name: string) => new RegExp(`^[ \\t]*#{0,6}[ \\t]*${name}:[ \\t]*(.+?)[ \\t]*$`, "im");
 const SCRIPT_FIELD = FIELD("Reading-script");
 const CHECKOUT_FIELD = FIELD("Reading-checkout");
@@ -102,6 +92,9 @@ const defaultRun: RunCommand = async (file, args, cwd) => {
  * One pass over one row: when its next owed reading is due, run the declared script and post the record.
  * ONE reading per row per pass, so a tick that was down does not stamp two readings with one instant.
  * A failed script posts NOTHING (no receipt, so the next pass retries) and the reason comes back in the result.
+ * It is plumbing, not judgment: the row declares the command, the checkout and the schedule. A timed reading does not hold a worker, and a row with no `Reading-script:` is a hand-taken reading that this ignores.
+ * @param row the row to read, with its number, body and comments
+ * @param deps the clock, the poster and the optional seams
  */
 export async function takeDueReading(row: ScheduledRow, deps: TakeDueReadingDeps): Promise<ReadingRun> {
   if (fieldValue(row.body, SCRIPT_FIELD) === null) return { kind: "none" };
@@ -118,20 +111,31 @@ export async function takeDueReading(row: ScheduledRow, deps: TakeDueReadingDeps
   return measureAndPost(row, owed.n, declaration, deps);
 }
 
-/** The first declared reading with no receipt on the row, or `null` when every one is posted. */
+/**
+ * The first declared reading with no receipt on the row, or `null` when every one is posted.
+ * @param row the row whose readings are read
+ */
 function nextOwed(row: ScheduledRow): { n: number; at: string } | null {
   const posted = readingsPosted(row.comments);
   return readingsDeclared(row.body).find((r) => !posted.has(r.n)) ?? null;
 }
 
-/** The first matching line's value, with one wrapping pair of backticks removed (a row is markdown). First wins, as `Reading:` does. */
+/**
+ * The first matching line's value, with one wrapping pair of backticks removed (a row is markdown). First wins, as `Reading:` does.
+ * @param body the row's body text
+ * @param field the line pattern to match
+ */
 function fieldValue(body: string | null | undefined, field: RegExp): string | null {
   const raw = field.exec(String(body ?? ""))?.[1];
   if (raw === undefined) return null;
   return raw.replace(/^`([^`]*)`$/, "$1").trim();
 }
 
-/** The row's declaration, or the reason it cannot be run. Checked BEFORE the clock so a bad row is refused when filed, not when due. */
+/**
+ * The row's declaration, or the reason it cannot be run. Checked BEFORE the clock so a bad row is refused when filed, not when due.
+ * @param row the row being declared
+ * @param reposRoot the directory the checkouts are under
+ */
 function declarationOf(row: ScheduledRow, reposRoot: string): Declaration | { refused: string } {
   const command = normalizeCommand(fieldValue(row.body, SCRIPT_FIELD) ?? "");
   const measure = Object.hasOwn(ALLOWED_SCRIPTS, command) ? ALLOWED_SCRIPTS[command] : undefined;
@@ -159,7 +163,16 @@ async function measureAndPost(row: ScheduledRow, readingNumber: number, declarat
   return { kind: "posted", n: readingNumber, value, comment, verdict };
 }
 
-/** The two lines the row's record needs, plus the bound's verdict when one was declared. */
+/**
+ * The two lines the row's record needs, plus the bound's verdict when one was declared. The comment is the receipt: its first line is the one the schedule reads, so one comment advances the schedule and states the number.
+ * A bound is only said on the row, since closing stays with the row's owner.
+ * @param args the reading's number, value, command, time and verdict
+ * @param args.n the reading's number
+ * @param args.value the number the reading measured
+ * @param args.command the declared command that was run
+ * @param args.at the time the reading was taken, as an ISO string
+ * @param args.verdict the comparison said on the row, or null when there is no bound
+ */
 export function readingComment(args: { n: number; value: number; command: string; at: string; verdict: ExpectVerdict | null }): string {
   const stamp = `${new Date(args.at).toISOString().slice(0, 19)}Z`;
   const lines = [`Reading ${args.n} posted`, `Reading ${args.n}: ${args.value} (${args.command}, ${stamp})`];
@@ -174,7 +187,11 @@ function verdictLine(verdict: ExpectVerdict | null, value: number): string | nul
   return `Expected ${verdict.bound}: ${outcome}. Closing stays with the row's owner.`;
 }
 
-/** The comparison said on the row, or `null` when the row declares no bound. A bound nobody can read is SAID, not skipped. */
+/**
+ * The comparison said on the row, or `null` when the row declares no bound. A bound nobody can read is SAID, not skipped.
+ * @param body the row's body text
+ * @param value the number the reading measured
+ */
 export function judgeExpectation(body: string | null | undefined, value: number): ExpectVerdict | null {
   const text = fieldValue(body, EXPECT_FIELD);
   if (text === null) return null;

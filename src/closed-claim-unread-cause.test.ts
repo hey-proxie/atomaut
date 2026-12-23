@@ -1,11 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake code host's rows answer from a world held in memory; `log` is an injected seam; nothing here reaches `gh` or the network (A11-160, step 6)
 /**
- * #948: A REFUSED CLOSED-CLAIM READ SAYS WHY.
- *
- * `readClosedClaimedRows` returned `null` from a bare `catch`, so the tick printed "UNREAD" on 31 consecutive ticks and nothing said what refused. Each case calls the gate's own read (`closedClaimsWhenWorkerListed`), never a copy
- * of it, and the log is the only thing asserted on a refusal: the answer is `null` before and after the change. THE CONTROL is a closed claimed row read successfully, which must log NOTHING. The read is the code host's
- * operation since A11-160 (step 6), so the refusal is the fake code host's (`world.failures`); the two cases about an answer that is not JSON are the operation's, and are held beside it
- * (`plugins/github/rows/closed-claim-reads.test.ts`, #948 (2, 3)).
+ * Each case calls the gate's own read, never a copy of it.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";

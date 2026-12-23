@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the board is made over a stub pool, a fake tracker and a temporary state directory; no socket is opened
-// A11-277: a runner closes an After-merge check with one line of evidence through the board's API, and the list leaves it
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -22,6 +22,7 @@ const DAY = 24 * 60 * 60 * 1000;
 /**
  * A board over a stub pool whose state directory holds A11-235's open check, an agent's (from a line no plan names a runner for), and A11-233's, which waits on the person for an item of the escalation list; a ticket with a run on
  * the queue shows its checks on its Run detail.
+ * @param now the time the board reads as now, in milliseconds
  */
 function board(now = 9_000) {
   const dir = tmpDir("after-merge-route-");

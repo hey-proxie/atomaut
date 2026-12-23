@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the reader reads files the gate wrote; the one CLI test puts a `gh` on PATH that records any call, and no account or network is touched.
-//
-// (agent-org#1517) THE GATE'S SNAPSHOT READER, claim (f): it prints the age of what it read and makes no `gh` call. Also: a store that cannot be read
-// is said with its reason and exits 1, never answered as an empty list.
-
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";

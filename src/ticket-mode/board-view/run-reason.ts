@@ -1,5 +1,4 @@
 // @ts-check
-// module: the reason line a run's card shows, and the question it keeps one click away (PURE)
 import { pullAnswer, type PullAnswer } from "./pull-answer.ts";
 import { awaitsNextPass, passLine, repeatedAfterMerge, stalledAfterMerge, stepQueuedLine, stepRunningLine } from "./plan-steps.ts";
 import { stackDepthLine, stepPausedLine } from "./step-stack.ts";
@@ -18,10 +17,17 @@ import { boardStopReason, itemAsked } from "../escalation.ts";
 /** The words a card's reason line says for an answered run, in place of its question. */
 const ANSWER_LINE: Readonly<Record<Exclude<PullAnswer, "cleared">, string>> = { approved: "Approved", answered: "Answered: awaiting review" };
 
-/** The line for an answered run: the fixed words of {@link ANSWER_LINE}, or, for a lifted review, the pull requests it was lifted on (A11-258). PURE. */
+/**
+ * The line for an answered run: the fixed words of {@link ANSWER_LINE}, or, for a lifted review, the pull requests it was lifted on. PURE.
+ * @param entry the run's card entry
+ * @param answer how the run's pull requests answered it: approved, answered, or cleared
+ */
 const answerLine = (entry: ViewEntry, answer: PullAnswer): string | null => (answer === "cleared" ? liftedBlockLine(entry) : ANSWER_LINE[answer]);
 
-/** What a card says of a run's agent sitting on a dialog (A11-174): the safety prompt the board declined for it (naming the subagent that raised it, A11-209), or the dialog a person must answer, with its first line when one could be read. PURE. */
+/**
+ * What a card says of a run's agent sitting on a dialog: the safety prompt the board declined for it (naming the subagent that raised it), or the dialog a person must answer, with its first line when one could be read. PURE.
+ * @param entry the run's card entry
+ */
 export function promptNote(entry: ViewEntry): string | null {
   if (entry.waiting === true) return namingItsStop(entry, entry.prompt === undefined ? "Waiting on a person" : `Waiting on a person: ${entry.prompt}`);
   if (entry.phase !== "running" || entry.declined === undefined) return null;
@@ -30,19 +36,25 @@ export function promptNote(entry: ViewEntry): string | null {
 }
 
 /**
- * `line`, a stop the board raised on the run `entry`, saying which item of the escalation list it is, or that it is on none (HEY-136). When the line is what the run itself asked, the item it named is the one. A talk
+ * `line`, a stop the board raised on the run `entry`, saying which item of the escalation list it is, or that it is on none. When the line is what the run itself asked, the item it named is the one. A talk
  * session's stays as written: it only says a person is waited for in its terminal. PURE.
+ * @param entry the run's card entry
+ * @param line the stop's words, as the run's card would say them
  */
 export function namingItsStop(entry: ViewEntry, line: string): string {
   if (entry.talk === true) return line;
   return boardStopReason(line, itemAsked(entry.outcome, (asked) => asked === line));
 }
 
-/** The day of a reset that is not today, as the card names it, `15 Oct `, or nothing for one later today: the viewer's clock, as {@link clockOf} is. PURE. */
+/**
+ * The day of a reset that is not today, as the card names it, `15 Oct `, or nothing for one later today: the viewer's clock, as {@link clockOf} is. PURE.
+ * @param ms the reset's time, in milliseconds
+ * @param now the time the card is drawn at, in milliseconds
+ */
 export const dayOf = (ms: number, now: number): string =>
   (new Date(ms).toDateString() === new Date(now).toDateString() ? "" : `${new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} `);
 
-/** What the card says when the pane had lost the run's environment (A11-279): the board started the run again with it, or could not. */
+/** What the card says when the pane had lost the run's environment: the board started the run again with it, or could not. */
 const ENVIRONMENT_LINES = {
   restored: "its environment was restored",
   missing: "environment missing: the gh wrapper will refuse its pull request until it is restarted",
@@ -51,21 +63,29 @@ const ENVIRONMENT_LINES = {
 /** How many characters of a worker's words, or of a declaration, one card line quotes. */
 const QUOTED_CHARS = 80;
 
-/** `text` cut to `max` characters with an ellipsis, so a worker's long list does not fill a card's line. */
+/**
+ * `text` cut to `max` characters with an ellipsis, so a worker's long list does not fill a card's line.
+ * @param text the words to cut
+ * @param max how many characters may stay
+ */
 const cutAt = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max).trimEnd()} …` : text);
 
-/** The merged pull requests of a run, as the board names them. PURE. */
+/**
+ * The merged pull requests of a run, as the board names them. PURE.
+ * @param entry the run's card entry
+ */
 const mergedLabels = (entry: ViewEntry): string[] => pullsOf(entry).filter(({ url }) => entry.pullStates?.[url] === "merged").map(({ url }) => pullLabel(url));
 
 /**
  * The reason line a run's card shows, and the question it keeps one click away. A needs-human run whose pull requests answered it says "Answered: awaiting
- * review" or "Approved" from them, or "the blocker cleared: the requested changes on … were lifted" (A11-258), and keeps what it asked as `question`; one whose pull requests merged says "the blocker cleared: … merged" (A11-258). A run whose block the reviewer is looking at again says that, and keeps what was asked as `question` (HEY-277). A text the card already shows as the rebase, retarget or verdict note is not said a
- * second time, as the line or as the question (A11-153). `now`, when given, lets a run waiting on background work say for how long (A11-236). PURE.
+ * review" or "Approved" from them, or "the blocker cleared: the requested changes on … were lifted", and keeps what it asked as `question`; one whose pull requests merged says "the blocker cleared: … merged". A run whose block the reviewer is looking at again says that, and keeps what was asked as `question`. A text the card already shows as the rebase, retarget or verdict note is not said a
+ * second time, as the line or as the question. `now`, when given, lets a run waiting on background work say for how long. PURE.
+ * @param entry the run's card entry
+ * @param now the time the card is drawn at, in milliseconds, when given
  */
 export function reasonOf(entry: ViewEntry, now?: number): Readonly<{ line: string | null; question: string | null }> {
   const shown = [rebaseNote(entry), retargetNote(entry), verdictNote(entry), checkNote(entry), queueNote(entry)];
   const once = (text: string | null): string | null => (text === null || shown.includes(text) ? null : text);
-  // A run the planner marked as waiting on another ticket says on what, and why, ahead of every other note: nothing is asked of a person (A11-343).
   const waiting = waitingLine(entry);
   if (waiting !== null) return { line: waiting, question: null };
   const asked = namedWhenStop(entry, once(askedReason(entry, now)));
@@ -75,12 +95,9 @@ export function reasonOf(entry: ViewEntry, now?: number): Readonly<{ line: strin
   if (first !== null) return first;
   const answer = pullAnswer(entry);
   if (answer !== null) return { line: answerLine(entry, answer), question: asked };
-  // A run the board handed back keeps the question it asked one click away: the hand-back is the line, but the worker's question is still to be answered (A11-154).
   const asking = entry.handedBack !== undefined && entry.outcome?.kind === "needs-human" ? namedWhenStop(entry, once(entry.outcome.reason ?? null)) : null;
-  // A Completed run says what completed it; what its worker said of it (a `done`'s reason, posted on the ticket) is kept one click away (A11-173).
   const completed = completedLine(entry);
   if (completed !== null) return { line: ticketChangeLine(entry) ?? completed, question: asking ?? asked };
-  // A `needs-human` run whose pull requests merged and whose next step is not simply queued says the blocker is gone and what happens next, in place of the question it asked, which stays one click away (A11-258).
   const cleared = blockerClearedLine(entry);
   if (cleared !== null) return { line: ticketChangeLine(entry) ?? namedWhenStuckOnItsPlan(entry, [cleared, stepNote(entry)].filter((part) => part !== null).join("; ")), question: asking ?? asked };
   return { line: lastReasonLine(entry, asked), question: asking };
@@ -109,28 +126,40 @@ function lastReasonLine(entry: ViewEntry, asked: string | null): string | null {
   return ticketChangeLine(entry) ?? asked ?? cancelledStopNote(entry) ?? notMergingLine(entry) ?? namedWhenStuckOnItsPlan(entry, stepNote(entry)) ?? mergeWait(entry);
 }
 
-/** `text` named as {@link namingItsStop} names a stop when the Needs-you card of the run `entry` says it: the run's hand-back, or what it asked as `needs-human`. What else a card says, and what an answered run once asked, is left as it is. PURE. */
+/**
+ * `text` named as {@link namingItsStop} names a stop when the Needs-you card of the run `entry` says it: the run's hand-back, or what it asked as `needs-human`. What else a card says, and what an answered run once asked, is left as it is. PURE.
+ * @param entry the run's card entry
+ * @param text the card's line, or null when it has none
+ */
 function namedWhenStop(entry: ViewEntry, text: string | null): string | null {
   if (text === null || runStatus(entry) !== "needs-you") return text;
   const stop = text === entry.handedBack || (entry.outcome?.kind === "needs-human" && text === entry.outcome.reason);
   return stop ? namingItsStop(entry, text) : text;
 }
 
-/** `line` named as {@link namingItsStop} names a stop when the run `entry` is a Needs-you card because of its plan: the tracker completed it early (A11-178), or its merged partial pull requests have queued no next step, their declaration still unread included (A11-168, A11-181). PURE. */
+/**
+ * `line` named as {@link namingItsStop} names a stop when the run `entry` is a Needs-you card because of its plan: the tracker completed it early, or its merged partial pull requests have queued no next step, their declaration still unread included. PURE.
+ * @param entry the run's card entry
+ * @param line the card's line, or null when it has none
+ */
 function namedWhenStuckOnItsPlan(entry: ViewEntry, line: string | null): string | null {
   const stuck = runStatus(entry) === "needs-you" && (completedEarly(entry) || (entry.partial !== undefined && settledByPulls(entry) === "completed"));
   return line !== null && stuck ? namingItsStop(entry, line) : line;
 }
 
-/** What a finished run the planner marked as waiting on another ticket reads (A11-343): `Waiting on A11-341: <why>`, and that a round starts when that ticket's pull request merges. Null for any other run. PURE. */
+/**
+ * What a finished run the planner marked as waiting on another ticket reads: `Waiting on A11-341: <why>`, and that a round starts when that ticket's pull request merges. Null for any other run. PURE.
+ * @param entry the run's card entry
+ */
 export function waitingLine(entry: ViewEntry): string | null {
   const wait = entry.waitingOnTicket;
   return entry.phase !== "finished" || wait === undefined || awaitsNextPass(entry) ? null : `Waiting on ${wait.key}: ${wait.reason.trim()}; the board starts a round when its pull request merges`;
 }
 
 /**
- * What a run that is Awaiting review waits on (A11-179, HEY-105): its review, its red checks, its running checks, from the heads the watch read, and `not read yet` for a pull request it has not read. Said whatever kind the outcome is
+ * What a run that is Awaiting review waits on: its review, its red checks, its running checks, from the heads the watch read, and `not read yet` for a pull request it has not read. Said whatever kind the outcome is
  * (`reviewed` or `ready-pr`), since the status means the same for both. A draft is left out: its Approve, not a review, is what it waits for. Null for any other run, and for one that waits on nothing. PURE.
+ * @param entry the run's card entry
  */
 function mergeWait(entry: ViewEntry): string | null {
   const waitsOnReview = entry.phase === "finished" && entry.outcome?.kind !== "draft-pr" && runStatus(entry) === "awaiting-review";
@@ -138,8 +167,9 @@ function mergeWait(entry: ViewEntry): string | null {
 }
 
 /**
- * What completed a Completed run (A11-173), or null: `completed: a11ign/agent-org #1815, a11ign/plugin #9 merged` (`the blocker cleared: a11ign/agent-org #1815 merged` for a run that ended `needs-human`, A11-258), with `; 2 after-merge checks listed` once the board listed the
- * ticket's After-merge lines. A merged pull request that overruled the outcome's `partial` says so, naming both (A11-181). A run Completed without a merged pull request of its own (a `done`, or the tracker's word) says nothing here. PURE.
+ * What completed a Completed run, or null: `completed: a11ign/agent-org #1815, a11ign/plugin #9 merged` (`the blocker cleared: a11ign/agent-org #1815 merged` for a run that ended `needs-human`), with `; 2 after-merge checks listed` once the board listed the
+ * ticket's After-merge lines. A merged pull request that overruled the outcome's `partial` says so, naming both. A run Completed without a merged pull request of its own (a `done`, or the tracker's word) says nothing here. PURE.
+ * @param entry the run's card entry
  */
 export function completedLine(entry: ViewEntry): string | null {
   if (entry.phase !== "finished" || runStatus(entry) !== "completed") return null;
@@ -152,8 +182,9 @@ export function completedLine(entry: ViewEntry): string | null {
 }
 
 /**
- * That a merged pull request's declaration disagreed with the run's outcome, naming both, or null when it did not (A11-181): `its outcome said Partial: "…", but a11ign/announcement-emulator #2 said Closes A11-155,
+ * That a merged pull request's declaration disagreed with the run's outcome, naming both, or null when it did not: `its outcome said Partial: "…", but a11ign/announcement-emulator #2 said Closes A11-155,
  * so the board followed the pull request`. The outcome's words are quoted as written, cut at a sensible length. PURE.
+ * @param entry the run's card entry
  */
 function overruledNote(entry: ViewEntry): string | null {
   const overruled = entry.partialOverruled;
@@ -163,8 +194,10 @@ function overruledNote(entry: ViewEntry): string | null {
 }
 
 /**
- * What the card says of a plan's steps (A11-168), or null: that a step merged and the next is queued, or running once it started; and, on a finished run whose partial pull
- * requests merged with no next step to queue, why nothing was queued, or that they were a pass of a repeating step. The tracker's own word on the ticket comes first, as it does for the run's status. PURE.
+ * What the card says of a plan's steps, or null: that a step merged and the next is queued, or running once it started; and, on a finished run whose partial pull
+ * requests merged with no next step to queue, why nothing was queued, or that they were a pass of a repeating step. The tracker's own word on the ticket comes first, as it does for the run's status.
+ * Its outcome's words are not acted on until the merged bodies are read against them, and a run held on a read that cannot be answered is said, not a silent Needs you. PURE.
+ * @param entry the run's card entry
  */
 function stepNote(entry: ViewEntry): string | null {
   const merged = entry.steps ?? [];
@@ -173,20 +206,23 @@ function stepNote(entry: ViewEntry): string | null {
   if (completedEarly(entry)) return completedEarlyLine(entry);
   const settled = entry.trackerState === "completed" || entry.trackerState === "canceled" || entry.trackerState === "duplicate";
   if (entry.partial === undefined || settled || settledByPulls(entry) !== "completed") return stepPausedLine(entry) ?? stackDepthLine(entry);
-  // Its outcome's words are not acted on until the merged bodies are read against them: said, so a run held on a read that cannot be answered is not a silent Needs you (A11-181).
   if (entry.declared === undefined) return `reading what ${mergedLabels(entry).join(", ")} declared (Closes or Partial:) before acting on its merge`;
   return mergedNote(entry);
 }
 
-/** What the card says of the merged partial pull requests of `entry` whose bodies were read, or null: why they queued nothing or that they were a pass of a repeating step, and that they overruled the outcome's words. PURE. */
+/**
+ * What the card says of the merged partial pull requests of `entry` whose bodies were read, or null: why they queued nothing or that they were a pass of a repeating step, and that they overruled the outcome's words. PURE.
+ * @param entry the run's card entry
+ */
 function mergedNote(entry: ViewEntry): string | null {
   const said = [stalledAfterMerge(entry) ?? repeatedAfterMerge(entry), overruledNote(entry)].filter((part) => part !== null);
   return said.length === 0 ? null : said.join(". ");
 }
 
 /**
- * What the card says of a run whose ticket the tracker completed while its work was partial and the board did not put back (A11-178): what the tracker did, what the run still has to do, and why
+ * What the card says of a run whose ticket the tracker completed while its work was partial and the board did not put back: what the tracker did, what the run still has to do, and why
  * the board could not undo it. Said of a partial pull request that merged, and of a later step whose own pull requests are still open. PURE.
+ * @param entry the run's card entry
  */
 function completedEarlyLine(entry: ViewEntry): string {
   const open = openPulls(entry).map(({ url }) => pullLabel(url));
@@ -196,7 +232,11 @@ function completedEarlyLine(entry: ViewEntry): string {
   return `Done in the tracker, but ${cause}; the board could not put it back (${entry.reopenFailure ?? "it has not been asked yet"})`;
 }
 
-/** What the worker says of a run: its handed-back reason, the board's resume of it, the background work it is waiting on, the question it asked, why it stopped, or where its work belongs. PURE. */
+/**
+ * What the worker says of a run: its handed-back reason, the board's resume of it, the background work it is waiting on, the question it asked, why it stopped, or where its work belongs. PURE.
+ * @param entry the run's card entry
+ * @param now the time the card is drawn at, in milliseconds, when given
+ */
 function askedReason(entry: ViewEntry, now?: number): string | null {
   const outcome = entry.outcome;
   const note = workingNote(entry, now);
@@ -204,10 +244,8 @@ function askedReason(entry: ViewEntry, now?: number): string | null {
   if (entry.handedBack) return entry.handedBack;
   const login = loginLine(entry);
   if (login !== null) return login;
-  // A worker out of allowance waits for the reset, whatever its last note said (A11-434).
   const allowance = allowanceLine(entry, now);
   if (allowance !== null) return allowance;
-  // An idle run is never shown as only running: the board's resume comes first, then what its worker last said (A11-279).
   if (note !== null && !note.stalled) return resumed === null ? note.text : `${resumed}; ${note.text}`;
   if (resumed !== null) return resumed;
   if (outcome === undefined) return null;
@@ -216,12 +254,17 @@ function askedReason(entry: ViewEntry, now?: number): string | null {
   return ["needs-human", "crashed", "checked", "done"].includes(outcome.kind) ? outcome.reason ?? null : null;
 }
 
-/** What the card of the run `entry` says while its pane is at Claude Code's login screen (HEY-120), or null: `Waiting: Claude login`. The host's sentence, with the host and the command, is the banner's and the needs-you item's. PURE. */
+/**
+ * What the card of the run `entry` says while its pane is at Claude Code's login screen, or null: `Waiting: Claude login`. The host's sentence, with the host and the command, is the banner's and the needs-you item's. PURE.
+ * @param entry the run's card entry
+ */
 export const loginLine = (entry: ViewEntry): string | null => (entry.phase === "running" && entry.loginHeld !== undefined ? "Waiting: Claude login" : null);
 
 /**
- * What a running run's card says while its worker is out of Claude allowance (A11-434), or null: `Waiting: allowance until 14:00`, with the day when the reset is not today, and, once the reset has
+ * What a running run's card says while its worker is out of Claude allowance, or null: `Waiting: allowance until 14:00`, with the day when the reset is not today, and, once the reset has
  * passed (`now`), that the allowance was due back then. PURE.
+ * @param entry the run's card entry
+ * @param now the time the card is drawn at, in milliseconds, when given
  */
 export function allowanceLine(entry: ViewEntry, now?: number): string | null {
   const held = entry.allowance;
@@ -231,8 +274,9 @@ export function allowanceLine(entry: ViewEntry, now?: number): string | null {
 }
 
 /**
- * What a running run's card says of the board's resume prompt (A11-279), or null when it sent none: "Resumed after a restart at 15:27", "Idle since 15:22, resumed at 15:32", or, when herdr would not take the prompt,
+ * What a running run's card says of the board's resume prompt, or null when it sent none: "Resumed after a restart at 15:27", "Idle since 15:22, resumed at 15:32", or, when herdr would not take the prompt,
  * "could not be prompted: <herdr's reason>". The times are the viewer's clock, as the card's other times are. PURE.
+ * @param entry the run's card entry
  */
 export function resumeLine(entry: ViewEntry): string | null {
   const { resume } = entry;
@@ -243,8 +287,9 @@ export function resumeLine(entry: ViewEntry): string | null {
 }
 
 /**
- * The line the board shows for a finished run whose open pull request it has stopped rerunning the cancelled runs of (A11-403), one per pull request, or null when none: "a11ign/agent-org #2017 is blocked behind a cancelled run of gate at 2f3f57e1: cancelled 3 times, the
+ * The line the board shows for a finished run whose open pull request it has stopped rerunning the cancelled runs of, one per pull request, or null when none: "a11ign/agent-org #2017 is blocked behind a cancelled run of gate at 2f3f57e1: cancelled 3 times, the
  * board has stopped rerunning it; a new push or a rerun clears it". A pull request that is no longer open says nothing, and the run's status does not change for it. PURE.
+ * @param entry the run's card entry
  */
 export function cancelledStopNote(entry: ViewEntry): string | null {
   const open = new Set(openPulls(entry).map(({ url }) => url));
@@ -253,8 +298,9 @@ export function cancelledStopNote(entry: ViewEntry): string | null {
 }
 
 /**
- * The line the board shows for a finished run whose pull request the merge queue removed and no round answers (A11-264), one per pull request, or null when none: the removal named with its reason ("removed from the merge queue: merge_conflict"
+ * The line the board shows for a finished run whose pull request the merge queue removed and no round answers, one per pull request, or null when none: the removal named with its reason ("removed from the merge queue: merge_conflict"
  * for a reason the board does not answer), or the pull request removed three times for failed checks with no push between ("removed from the merge queue 3 times: middleware"), which the arm bot is held off. The run's status does not change for it. PURE.
+ * @param entry the run's card entry
  */
 export function queueNote(entry: ViewEntry): string | null {
   const notes = entry.phase === "finished" && openPulls(entry).length > 0 ? Object.values(entry.queueHeads ?? {}).flatMap(({ note }) => (note === undefined ? [] : [note])) : [];
@@ -262,9 +308,10 @@ export function queueNote(entry: ViewEntry): string | null {
 }
 
 /**
- * The line the board shows for a finished run whose red checks it reran or could not hand to a worker (A11-154), one per pull request, or null when none: that a
+ * The line the board shows for a finished run whose red checks it reran or could not hand to a worker, one per pull request, or null when none: that a
  * check that failed for an infrastructure reason was rerun, such as "Reran test on 1a2b3c4: a runner was lost", or that it failed again after its rerun and a person
  * decides. The run's status does not change for it. PURE.
+ * @param entry the run's card entry
  */
 export function checkNote(entry: ViewEntry): string | null {
   const notes = entry.phase === "finished" && openPulls(entry).length > 0 ? Object.values(entry.checkHeads ?? {}).flatMap(({ note }) => (note === undefined ? [] : [note])) : [];
@@ -272,16 +319,22 @@ export function checkNote(entry: ViewEntry): string | null {
 }
 
 
-/** Whether a run that holds its copy of atomaut (it is live, or a parked workspace is open) was started on a version that is not the instance's. PURE. */
+/**
+ * Whether a run that holds its copy of atomaut (it is live, or a parked workspace is open) was started on a version that is not the instance's. PURE.
+ * @param entry the run's card entry
+ * @param instanceVersion the version the instance runs on, or null
+ */
 const isOffInstanceVersion = (entry: ViewEntry, instanceVersion: string | null): boolean => {
   const holdsVersion = entry.phase === "starting" || entry.phase === "running" || entry.workspace !== undefined;
   return holdsVersion && instanceVersion !== null && entry.toolVersion !== instanceVersion;
 };
 
 /**
- * What a run's card says of the update (A11-169), one line each, in order. While a breaking update drains, a live run says it is "finishing before the update" and a queued one "waits for the update".
+ * What a run's card says of the update, one line each, in order. While a breaking update drains, a live run says it is "finishing before the update" and a queued one "waits for the update".
  * A run the board stopped for an update says when, and which release it resumes on, until its round starts. A live or parked run whose version is not the instance's says which it is on. A run on
  * the instance's version, and every run while no update drains, say nothing. PURE.
+ * @param entry the run's card entry
+ * @param view the update the board is draining, when there is one
  */
 export function updateLines(entry: ViewEntry, view: UpdateView | undefined): string[] {
   if (view === undefined) return [];

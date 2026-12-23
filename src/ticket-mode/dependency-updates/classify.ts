@@ -1,8 +1,7 @@
 // @ts-check
-// module: what a Dependabot pull request is to the board -- a major update, a group of updates, or something to leave alone (A11-255)
-//
-// PURE, and fed OUTSIDE INPUT: a pull request's title and branch are the bot's, but the bot copies a package's own text into them. A field is therefore read only when it matches a strict pattern, and anything that does not
-// is `skip` with its reason, never guessed at. The pull request's AUTHOR is checked before this is called (`openDependencyPulls`), so this decides what a bot's pull request is and never whether it is the bot's.
+/**
+ * PURE, and fed outside input: the bot copies a package's own text into a pull request's title and branch, so a field is read only when it matches a strict pattern. The pull request's author is checked before this is called (`openDependencyPulls`), so this decides what a bot's pull request is and never whether it is the bot's.
+ */
 
 /** An update the agent has to make by hand: the package, the versions as the title names them, and the semver major it moves to. */
 export type MajorUpdate = Readonly<{ kind: "major"; package: string; from: string; to: string; major: number; ecosystem: string | null }>;
@@ -19,7 +18,10 @@ const VERSION = /^v?(\d{1,4})(?:\.\d+){0,2}(?:[-+][0-9A-Za-z.+-]+)?$/;
 /** A group's name: a word, as `dependabot.yml` writes a key. */
 const GROUP_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 
-/** The title without its commit-message prefix (`deps: `, `deps-dev: `, `chore(deps): `). */
+/**
+ * The title without its commit-message prefix (`deps: `, `deps-dev: `, `chore(deps): `).
+ * @param title the pull request's title as the bot wrote it
+ */
 const withoutPrefix = (title: string): string => title.trim().replace(/^[a-z][a-z-]*(?:\([^)]*\))?!?:\s*/i, "");
 
 const GROUP_TITLE = /^bump the (\S+) group\b/i;
@@ -28,7 +30,10 @@ const BUMP_TITLE = /^bump (\S+) from (\S+) to (\S+?)(?: in \S+)?$/i;
 const GROUP_BRANCH = /^dependabot\/[^/]+\/(?:.+\/)?([^/]+?)-[0-9a-f]{12,}$/i;
 const ECOSYSTEM_BRANCH = /^dependabot\/([A-Za-z0-9_]+)\//;
 
-/** The semver major of a version, or null when it is not one. */
+/**
+ * The semver major of a version, or null when it is not one.
+ * @param version a version as the title names it
+ */
 const majorOf = (version: string): number | null => {
   const found = VERSION.exec(version);
   return found === null ? null : Number(found[1]);
@@ -37,6 +42,9 @@ const majorOf = (version: string): number | null => {
 /**
  * What a Dependabot pull request is. A GROUP is named by its title (`bump the <group> group`) or its branch. A MAJOR is an ungrouped `bump <package> from <a> to <b>` whose semver majors differ, as Dependabot's own `update-types` count
  * them: `0.1.7` to `0.10.2` is a minor, which the standard configuration groups, and a red group catches it if it breaks. Everything else is skipped, a non-semver Actions sha move among it.
+ * @param pull the Dependabot pull request
+ * @param pull.title the pull request's title as the bot wrote it
+ * @param pull.headRefName the branch the pull request is opened from
  */
 export function classifyDependencyPull({ title, headRefName }: Readonly<{ title: string; headRefName: string }>): DependencyUpdate {
   const text = withoutPrefix(title);
@@ -52,8 +60,17 @@ export function classifyDependencyPull({ title, headRefName }: Readonly<{ title:
   return { kind: "major", package: name, from, to, major: after, ecosystem: ECOSYSTEM_BRANCH.exec(headRefName)?.[1] ?? null };
 }
 
-/** The key of a major in the state file: the repository, the package and the major it moves to, so a later pull request for the same major is the same ticket. */
+/**
+ * The key of a major in the state file: the repository, the package and the major it moves to, so a later pull request for the same major is the same ticket.
+ * @param repository the repository the pull request is in
+ * @param update the major update, for its package and the major it moves to
+ */
 export const majorKey = (repository: string, update: Pick<MajorUpdate, "package" | "major">): string => `${repository}:${update.package.toLowerCase()}@${update.major}`;
 
-/** The key of a red group in the state file: the pull request and the head that stayed red, so a push that turns it red again is a new ticket only if it stays red after its own rerun. */
+/**
+ * The key of a red group in the state file: the pull request and the head that stayed red, so a push that turns it red again is a new ticket only if it stays red after its own rerun.
+ * @param repository the repository the pull request is in
+ * @param number the pull request's number
+ * @param head the head commit that stayed red
+ */
 export const redGroupKey = (repository: string, number: number, head: string): string => `${repository}#${number}@${head}`;

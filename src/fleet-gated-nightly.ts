@@ -1,41 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
-// command: fleet-gated-nightly -- gather the open fleet-gated rows (no model), post the
-// examined count as a fact on #914, then wake `orchestrator` to run the by-row batch #914's bar requires.
-//
-// #1941: THE TIMER IS GONE AND THIS IS NOW A MANUAL COMMAND. The scheduled path is
-// `work-gate.ts`'s `fleet-batch-due` cause, which asks the same question every two minutes off a read
-// the tick already makes, and fires when the GATED SET CHANGES rather than at 01:00 UTC.
-//
-// The cadence was never chosen. #914 recorded what a PERSON did late at night, #1830 automated the
-// remembering, and the hour came along with it. Measured 2026-09-22 when the chairman asked why
-// everything waited for 1am: this firing costs 2.2s of CPU and 5s of wall clock, performs no capture,
-// and made the fleet wait up to twenty-three hours for a question worth asking the moment a row became
-// gated. `agent-practices.md` already forbade it -- "a cron is right for something that must happen at a
-// WALL-CLOCK time regardless of state; it is never right for 'has anything changed yet'".
-//
-// KEPT, NOT DELETED, because "fire the batch now" is a real thing to want at a terminal -- after a fleet
-// recovery, or to re-post the #914 record. It simply no longer owns the schedule.
-//
-// #914 ITSELF SAYS WHY THIS EXISTS: "the responsibility is currently discharged by a session remembering
-// to perform it" -- and the chairman's own measurement on #1830 is what that costs: the fleet sat 10/10
-// ready and idle for nine hours overnight while every individual judgement along the way was correct.
-// This firing does not replace the judgement (deciding what each row's capture means is `orchestrator`'s,
-// the same as it always was) -- it replaces the REMEMBERING, the same split `a11ign-work-tick.service`
-// already draws between a no-model tick and the model turn it wakes.
-//
-// TWO WRITES, NOT ONE, and they answer two different questions. The comment on #914 is this firing's OWN
-// claim -- what it examined, stated the moment it ran, independent of whether anyone ever reads it. The
-// wake is the delegation -- handing the examined list to the one session allowed near the fleet, exactly
-// as `orchestrator`'s own manual batches already work through #914's rows by hand. A firing that only
-// woke `orchestrator` and never wrote its own comment would leave no record if the wake failed to land
-// (a busy session, `herdr` unreachable) -- the exact "batch that runs and reports nothing" #914's own
-// gate-ruling paragraph names as this project's most-recorded shape.
-//
-// A REFUSED READ MUST NEVER READ AS "EXAMINED 0" -- `work-gate.ts`'s own rule, for the same reason:
-// `gh issue list` exits non-zero with empty stdout on a refusal, and reading that as zero rows would post
-// a comment claiming a clean sweep of nothing when nothing was actually asked. `fleetGatedRows` below
-// throws on a failed read rather than returning `[]`, and `main` reports CANNOT_ASK and posts nothing.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// command: fleet-gated-nightly -- gather the open fleet-gated rows (no model), post the examined count as a fact on #914, then wake `orchestrator` to run the by-row batch #914's bar requires.
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
@@ -47,9 +13,7 @@ import { herdrRun } from "./herdr-agents.ts";
 import { FLEET_GATED_SELECTOR } from "./work-gate/causes/rows-fleet-batch.ts";
 import { REVIEWER_STATE_DIR } from "./work-gate/vocabulary.ts";
 
-// #914 -- the standing-responsibility record this firing discharges (product-manager's 2026-09-20T08:34:20Z
-// ruling: #914 stays open as the record; #1830 is what performs it). Kept as a string, matching `gh`'s
-// own argv shape, not a number this file would otherwise coerce back and forth for no reason.
+/** The row the examined count is posted to. It is kept as a string to match `gh`'s own argv shape. */
 export const STANDING_ROW = "914";
 export const SESSION = "orchestrator";
 
@@ -58,17 +22,18 @@ export const EXIT = { OK: 0, CANNOT_ASK: 2 };
 
 const defaultHerdrRun = (args: string[]) => herdrRun(args);
 
-// `gh issue list` defaults to 30 -- fine for a label-scoped slice today, silent
-// truncation the day it is not. `board-data.ts`'s own `issues()` already met this: a higher number alone
-// just moves the cliff (`length === LIMIT` reads the same as "there were exactly LIMIT"), so the read
-// asks for more than this query should ever return AND refuses to report on a listing that might be
-// partial, the same as that read does.
+/**
+ * The most rows one read asks for, well above what this query should return. `gh issue list` defaults to 30, and a higher number only moves where a listing is cut short.
+ */
 const LIMIT = 500;
 
 export type FiringResult = { kind: "cannot-ask", message: string } | { kind: "quiet", comment: string } | { kind: "not-woken", comment: string, why: string } | { kind: "woke", comment: string, wakeReport: string | null };
 
 type WakeSeams = { herdrRun: (args: string[]) => string; allowance: (label: string) => string | null; sleep: ((ms: number) => void) | undefined; };
 
+/**
+ * Run by hand, after a fleet recovery or to re-post the #914 record. The scheduled path is `work-gate.ts`'s `fleet-batch-due` cause, since a cron is wrong for a question about state rather than a clock time.
+ */
 function main() {
   refuseUnknownFlags([], { entry: import.meta.url,
     command: "node packages/agent-org/src/fleet-gated-nightly.ts" });
@@ -104,15 +69,14 @@ function main() {
  * Its reads and writes go through the code host's rows, `herdrRun` and `allowance` (by default the state directory and the
  * seat's transcript), so every branch below is assertable without a real code host or `herdr` in the loop.
  *
- * @param [deps]
- *   `allowance` is why a seat is out of usage allowance, or `null`: {@link allowanceRead} by default, over `herdrRun` and the pause the tick records in `stateDir`.
- *   `sleep` is the clear's settle ({@link clearThenPrompt}): real by default, injected by a test that is not about it (#2546)
- * @param deps.herdrRun `allowance` is why a seat is out of usage allowance, or `null`: {@link allowanceRead} by default, over `herdrRun` and the pause the tick records in `stateDir`.
- * @param deps.stateDir `allowance` is why a seat is out of usage allowance, or `null`: {@link allowanceRead} by default, over `herdrRun` and the pause the tick records in `stateDir`.
- * @param deps.allowance `allowance` is why a seat is out of usage allowance, or `null`: {@link allowanceRead} by default, over `herdrRun` and the pause the tick records in `stateDir`.
- * @param deps.now the function
- * @param deps.sleep `sleep` is the clear's settle ({@link clearThenPrompt}): real by default, injected by a test that is not about it (#2546)
- * @returns
+ * The #914 comment is posted before the wake, so a wake that never lands still leaves a record of what was examined.
+ *
+ * @param deps what the firing reads and writes through, each part defaulting to the real one
+ * @param deps.herdrRun sends the seat its order and reads the seat's state
+ * @param deps.stateDir the directory the tick records usage pauses in
+ * @param deps.allowance says why a seat is out of usage allowance, or `null` when it is not ({@link allowanceRead} by default)
+ * @param deps.now the clock, as an ISO time, for the examined comment
+ * @param deps.sleep the clear's settle ({@link clearThenPrompt}): real by default, injected by a test that is not about it (#2546)
  */
 export function performFiring({ herdrRun = defaultHerdrRun, stateDir = REVIEWER_STATE_DIR,
   allowance = allowanceRead(herdrRun, stateDir), now = () => new Date().toISOString(), sleep }: {
@@ -143,21 +107,16 @@ export function performFiring({ herdrRun = defaultHerdrRun, stateDir = REVIEWER_
 /**
  * The wake half of a firing: types the order naming `issues` into `orchestrator` through `herdrRun`, cleared first, unless the seat may not be
  * prompted or `allowance` refuses it; `sleep` is the clear's settle. `comment` is what #914 was already told, carried into the result.
+ * A seat that cannot take the order is reported for a person to notice rather than failing the firing, since the #914 comment has already landed.
+ * An order typed at a seat out of usage allowance is answered with the limit message and offered to nobody, so the allowance is checked first.
+ * A prompt that never reached the seat is not a landed wake, so it is reported as not woken.
  */
 function wakeSeat(comment: string, issues: { number: number; }[], { herdrRun, allowance, sleep }: WakeSeams): FiringResult {
   const why = promptable(SESSION, readAgents(herdrRun)) ?? allowance(SESSION);
   if (why) {
-    // NOT FATAL: the #914 comment already landed, which is this firing's own contract. A seat that is busy,
-    // unreachable, or out of usage allowance itself or through the account's pause (HEY-86: an order typed
-    // then is answered with the limit message and offered to nobody again) is reported to the journal for a
-    // human to notice, as `work-tick.ts`'s own BLOCKED report is -- not escalated into "the firing failed".
     return { kind: "not-woken", comment, why };
   }
   const wakeReport = clearThenPrompt(herdrRun, SESSION, wakeText(issues), { sleep });
-  // A FAILED PROMPT IS NOT A LANDED WAKE. `clearThenPrompt` returns `PROMPT_REFUSED_PREFIX`-prefixed text
-  // when the order itself never reached the session (as opposed to a refused clear, where the text still
-  // went) -- reported as `woke` before this, a `journalctl` read could show `WOKE orchestrator` for a
-  // wake that never landed.
   if (wakeReport?.startsWith(PROMPT_REFUSED_PREFIX)) {
     return { kind: "not-woken", comment, why: wakeReport };
   }
@@ -168,9 +127,8 @@ function wakeSeat(comment: string, issues: { number: number; }[], { herdrRun, al
  * The fleet-gated rows open right now, on ANY milestone (#2443; #1830's query scoped by milestone, and the
  * selector both feeders share does not).
  * Throws on a refused read, and on a listing that saturated `LIMIT` and so MAY BE TRUNCATED; never
- * returns `[]` or a partial list for either. See this file's header for why that distinction is the
- * whole point. The listing is the code host's (`openRowsCarryingLabel`), run as the board's `gh` runs.
- * @returns
+ * returns `[]` or a partial list for either. A refused read must never read as zero rows: `gh` exits non-zero with empty output on a refusal.
+ * The listing is the code host's (`openRowsCarryingLabel`), run as the board's `gh` runs.
  */
 export function fleetGatedRows(): { number: number; comments: unknown[]; }[] {
   const issues = rows().openRowsCarryingLabel({ repo: REPO, label: FLEET_GATED_SELECTOR.label, limit: LIMIT, run: gh });
@@ -185,7 +143,8 @@ export function fleetGatedRows(): { number: number; comments: unknown[]; }[] {
 /**
  * PURE. What this firing states about itself, for #914 -- "examined N", never "all rows covered", per
  * this row's own Mutation: run against an empty set and it must say `examined 0`.
- * @param issues @param {string} firedAtIso
+ * @param issues the fleet-gated rows the firing examined
+ * @param firedAtIso when the firing ran, as an ISO time
  */
 export function examinedComment(issues: { number: number; }[], firedAtIso: string) {
   const numbers = issues.map((i) => `#${i.number}`).join(", ");
@@ -199,6 +158,8 @@ export function examinedComment(issues: { number: number; }[], firedAtIso: strin
  * PURE. The order handed to `orchestrator` -- names the rows so the woken session does not have to
  * re-run the query itself, matching `work-gate.ts`'s own orders (the answer arrives with the wake, the
  * session does not wake to go and look).
+ * This firing does not judge the captures: `orchestrator` still decides what each row's capture means, and the firing only replaces the remembering to ask.
+ * @param issues the rows to name in the order
  */
 export function wakeText(issues: { number: number; }[]) {
   const numbers = issues.map((i) => `#${i.number}`).join(", ");

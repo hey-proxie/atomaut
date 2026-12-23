@@ -1,44 +1,12 @@
 #!/usr/bin/env node
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: watchdog: did CI actually run before this commit reached main, checked automatically
-// DID CI ACTUALLY RUN BEFORE THIS COMMIT REACHED MAIN? -- #118, generalising `merge-guard.ts`'s
-// per-PR, on-demand check into an AUTOMATIC watchdog for every commit that lands.
-//
-// Three guards already prove CI is CONFIGURED -- `board-schedule.test.ts` (the crons exist),
-// `workflow-path-coverage.test.ts` (#70: every source directory is reachable by some filter), and
-// `pnpm test` (the code that decides is right). None of them asks whether a run any of that machinery
-// expected actually HAPPENED. On 2026-09-06 that gap was silent and real: two commits reached `main`
-// outside their PR, `ci.yml` arrived and `lint.yml` (retired the same day) went, and the local gate was
-// green throughout every one of the three guards above.
-//
-// `merge-guard.ts` (#161) already answers the run-half of this question, correctly, for one PR given
-// its number -- it reads check RUNS for a head sha rather than `mergeStateStatus`, which reports CLEAN
-// for a PR nothing has ever tested (#148: base was another open PR's branch, so `ci.yml`'s
-// `pull_request: branches: [main]` trigger never fired at all, and the check-run list was empty against
-// a merge state that read CLEAN). Nothing asked that question AUTOMATICALLY, for every commit that
-// actually reaches `main` -- which is exactly the shape #118 is filed against.
-//
-// ## Why this runs on PUSH to main, never on a schedule
-//
-// `board-schedule-liveness.ts` and `npm-token-liveness.mjs` are this repo's two existing instances of
-// the same rule, stated once so a third copy does not restate it and drift: a watchdog that is itself
-// scheduled has the disease it is watching for, because GitHub disables a scheduled workflow after 60
-// days without repository activity, silently, with no run and no red mark. `push` cannot be disabled by
-// inactivity, because a push IS the activity -- and a push to `main` is exactly the moment a commit that
-// might have bypassed its PR's checks has just landed.
-//
-// ## Three outcomes, never two -- the same discipline `merge-guard.ts` already established
-//
-//   TESTED       -- a pull request produced this commit, and every required context ran and concluded
-//   NOT TESTED   -- no pull request is associated with this commit, OR its required checks never ran
-//   CANNOT TELL  -- a lookup failed. Never reported as healthy: a rate limit or a network failure must
-//                   not read as "nothing to see here", which is this repo's most-recorded defect arriving
-//                   in the one place it would be most expensive -- the record of what actually shipped.
+/**
+ * It runs on push to main, never on a schedule: GitHub disables a scheduled workflow after 60 days without repository activity, silently, and a push cannot be disabled that way.
+ * Imports stay relative, not the package specifier: that export map points at `dist/`, which needs node_modules and a completed build. This file is reachable from a pre-install entry, where the package specifier dies with ERR_MODULE_NOT_FOUND.
+ */
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-// RELATIVE, NOT the `@a11ign/screenreader-fleet/cli-flags` package specifier: that export map
-// points at `dist/`, so it needs both `node_modules` AND a completed build. This file is reachable
-// from a pre-install entry (see `pre-install-import-graph.test.ts`, which derives that population
-// rather than naming it), and there it dies on startup with ERR_MODULE_NOT_FOUND.
 import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
 import { REPO } from "./project-identity.ts";
 import { gh, lookup, lookupRequiredContexts, lookupCheckRuns, checkReasons } from "./merge-guard.ts";
@@ -69,13 +37,14 @@ function main() {
   process.exit(verdict.code);
 }
 
+/**
+ * Reads the check runs of the pull request's own head, not the merge commit: `ci.yml` runs only on `pull_request` and `merge_group`, by design ("a check that runs after a merge cannot stop it"), so looking up `sha` would report NOT TESTED for every commit that reaches main through the intended flow.
+ * Check runs are read rather than `mergeStateStatus`, which reports CLEAN for a pull request nothing has tested.
+ * @param sha the commit on main being checked
+ */
 function facts(sha: string) {
   const pulls = lookupAssociatedPulls(sha);
   const required = lookupRequiredContexts();
-  // The PR's own HEAD sha is what actually ran checks -- the merge/squash commit that landed on `main`
-  // is a NEW sha `ci.yml` never triggers on directly (it is `pull_request`/`merge_group` only, by design:
-  // "a check that runs after a merge cannot stop it"). Looking up runs for `sha` itself would report
-  // NOT_TESTED for every commit that ever reaches `main` through this repo's own intended flow.
   const runs = pulls && pulls.length > 0 ? lookupCheckRuns(latestPull(pulls).headRefOid) : null;
   return { sha, pulls, required, runs };
 }
@@ -84,21 +53,29 @@ function facts(sha: string) {
  * A commit CAN be attributed to more than one pull request (a revert re-lands an earlier PR's diff, for
  * one) -- the most recently OPENED one is the one that actually produced this specific push, so it is the
  * one whose checks matter.
+ * @param pulls the pull requests GitHub associates with the commit
  */
 function latestPull(pulls: { number: number; headRefOid: string; }[]) {
   return pulls.reduce((latest, candidate) => (candidate.number > latest.number ? candidate : latest));
 }
 
-/** Every pull request GitHub associates with a commit, or `null` if the lookup failed. */
+/**
+ * Every pull request GitHub associates with a commit, or `null` if the lookup failed.
+ * @param sha the commit to look up
+ */
 function lookupAssociatedPulls(sha: string) {
   return lookup(() => rows().commitAssociatedPullsOf({ repo: REPO, sha, run: gh }));
 }
 
 /**
- * THE VERDICT, PURE -- so every state (including "no PR at all", which cannot be produced on demand
- * against a live repo without actually pushing straight to `main`) is exercisable without a network.
- *
- * @returns
+ * THE VERDICT is pure, so every state, including no pull request, is testable without a network.
+ * A failed lookup is CANNOT TELL and never healthy, because a rate limit or a network failure must not read as nothing to see here.
+ * `checkReasons` supplies the reasons; it reads `headRefOid` only to print a sha, so the merge commit's sha is passed and names the right commit.
+ * @param given the commit and the three lookups it was built from
+ * @param given.sha the commit on main
+ * @param given.pulls the pull requests GitHub associates with it, or null when the lookup failed
+ * @param given.required the required status contexts of main, or null when they could not be read
+ * @param given.runs the check runs of the latest pull request's head, or null when they could not be read
  */
 export function commitLiveness({ sha, pulls, required, runs }: {
         sha: string;
@@ -126,11 +103,6 @@ export function commitLiveness({ sha, pulls, required, runs }: {
       reasons: [`CANNOT SAY whether ${short} (#${pr.number}) was tested: could not read ${missing.join("; ")}.\n`
         + "  This is INCONCLUSIVE, not clear. Re-run with a network and a `gh` credential."] };
   }
-  // REUSED, NOT RE-DERIVED: `checkReasons` already tells "no runs at all" from "a required context
-  // missing" from "still running" from "failing" -- the exact taxonomy this row asks for, built for
-  // `merge-guard.ts`'s on-demand case and unchanged here. `pr.headRefOid` is not read by `checkReasons`
-  // for anything but the sha it prints, so passing the MERGE COMMIT's own sha (not the PR head's) still
-  // names the right commit in the message while `runs` itself was looked up correctly, by the PR's head.
   const reasons = checkReasons({ headRefOid: sha }, required, runs)
     .map((reason) => `${reason} (pull request #${pr.number})`);
   return { code: reasons.length > 0 ? EXIT.NOT_TESTED : EXIT.TESTED, pr: pr.number, reasons };

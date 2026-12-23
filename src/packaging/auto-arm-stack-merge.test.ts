@@ -1,12 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-// A11-238: this file runs the workflow's own steps with `gh` replaced by a stub first on PATH that answers from a table and records each call, so it never reaches GitHub and holds no token.
 /**
- * A11-238: A STACKED PULL REQUEST IS MERGED WITH GITHUB'S STACK MERGE (`PUT /pulls/{n}/merge-async`), UP TO ITSELF, BY THE ARM BOT; A NON-STACKED ONE STILL USES AUTO-MERGE.
- *
- * GitHub refuses `gh pr merge --auto` for any pull request in a stack. `arm-approved` reads the pull request's `stack` field and, for a stacked one whose base is `main` and whose
- * required checks are green, requests the stack merge for that number alone; a refusal is one keyed comment carrying the head it was given at. No other job
- * writes to a pull request: `relay` only dispatches. Like `auto-arm-workflow-honours-hold.test.ts`, this file RUNS the steps' `run:` text as the runner would (`bash -e`, the step's `env:`
- * resolved by hand), so what is asserted is what the workflow does, not what it says.
+ * This file runs the workflow's steps with `gh` replaced by a stub first on PATH, so it never reaches GitHub and holds no token.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -70,18 +65,29 @@ exit "$(jq -r '.exit // 0' <<<"$answer")"
 type Outcome = { status: number | null, out: string, calls: string[], outputs: string };
 
 const armApproved = () => stepRunning("arm-approved", "gh pr merge");
+/** The stack read of a stacked pull request. GitHub refuses `gh pr merge --auto` for any pull request in a stack, so a stacked one is merged by the stack merge. */
 const STACKED = { [`GET ${STACK_PATH}`]: { stdout: { stack: { number: 1874 } } } };
 const NOT_STACKED = { [`GET ${STACK_PATH}`]: { stdout: {} } };
 const withPr = (pr: object) => ({ "pr view": { stdout: pr } });
-/** `arm-approved` for an approved stacked pull request, with these answers on top. */
+/**
+ * `arm-approved` for an approved stacked pull request, with these answers on top.
+ * @param answers the stub's answers, overriding the defaults
+ * @param env variables set on top of the defaults for the run
+ */
 const runStacked = (answers: Table, env: Record<string, string> = {}) => run(armApproved(), { ...withPr(APPROVED_PR), ...STACKED, ...answers }, env);
 
+/**
+ * Runs a step's `run:` text the way the runner does, with the stub `gh` first on PATH. The approval re-read waits five real seconds between tries, so a stub `sleep` makes it instant.
+ * The step's own `env:` literals go in first; its `${{ }}` expressions are the runner's, so they are supplied here.
+ * @param step the workflow step to run
+ * @param table the answers the stub `gh` gives, keyed as the stub reads them
+ * @param extraEnv variables set on top of the step's env
+ */
 function run(step: Step, table: Table, extraEnv: Record<string, string> = {}): Outcome {
   const dir = mkdtempSync(join(tmpdir(), "auto-arm-stack-"));
   try {
     writeFileSync(join(dir, "gh"), STUB);
     chmodSync(join(dir, "gh"), EXECUTABLE);
-    // The approval re-read waits five real seconds between tries; the stub makes that instant.
     writeFileSync(join(dir, "sleep"), "#!/bin/sh\nexit 0\n");
     chmodSync(join(dir, "sleep"), EXECUTABLE);
     writeFileSync(join(dir, "table.json"), JSON.stringify(table));
@@ -92,7 +98,6 @@ function run(step: Step, table: Table, extraEnv: Record<string, string> = {}): O
       encoding: "utf8",
       env: {
         PATH: `${dir}:${process.env.PATH}`,
-        // The step's own literals first (HOLD_PREFIX, API_VERSION, the poll settings); the `${{ }}` expressions are the runner's, so they are supplied here.
         ...Object.fromEntries(Object.entries(step.env ?? {}).filter(([, v]) => !String(v).includes("${{"))),
         GH_TOKEN: "minted",
         PULL_REQUEST: String(PR),
@@ -110,7 +115,10 @@ function run(step: Step, table: Table, extraEnv: Record<string, string> = {}): O
   }
 }
 const putCalls = (calls: string[]) => calls.filter((c) => c.includes("-X PUT"));
-/** The one comment the run posted, or a failure when it posted none or several. */
+/**
+ * The one comment the run posted, or a failure when it posted none or several.
+ * @param out the outcome of a run, with the calls it made
+ */
 const onlyPost = (out: Outcome): string => {
   const posts = out.calls.filter((c) => c.includes("-X POST"));
   assert.equal(posts.length, 1, `exactly one comment is posted:\n${out.calls.join("\n")}`);
@@ -196,7 +204,10 @@ test("a 409 (a stack merge for this pull request is already running) is not a re
 
 const STACKS = `repos/${REPOSITORY}/stacks`;
 const STACK_1874 = `${STACKS}/1874`;
-/** Stack 1874 as GitHub lists it: #311 at the bottom, and the open members above it (a merged one is left out of the restack). */
+/**
+ * Stack 1874 as GitHub lists it: #311 at the bottom, and the open members above it (a merged one is left out of the restack).
+ * @param above the numbers of the open pull requests stacked above #311
+ */
 const stackOf = (above: number[]) => ({ [`GET ${STACK_1874}`]: { stdout: { number: 1874, base: { ref: "main" }, pull_requests: [{ number: PR, state: "open" }, { number: 300, state: "merged" }, ...above.map((number) => ({ number, state: "open" }))] } } });
 const NOT_AUTHORIZED = { [`PUT ${MERGE_ASYNC}`]: { stdout: { status: "pending", details: { message: "queued", uuid: "u-9" } } }, [`GET ${MERGE_ASYNC}/u-9`]: { stdout: { status: "failed", details: { message: "Enqueuer is not authorized to merge" } } } };
 
@@ -258,7 +269,10 @@ for (const [label, exit, word] of [["pending (gh exits 8)", 8, "pending"], ["red
   });
 }
 
-/** `arm-approved` for an approved pull request that the stack read says is not stacked: auto-merge, never the stack merge. */
+/**
+ * `arm-approved` for an approved pull request that the stack read says is not stacked: auto-merge, never the stack merge.
+ * @param stackRead the stub's answers to the stack read
+ */
 function assertArmedWithAutoMerge(stackRead: Table): Outcome {
   const out = run(armApproved(), { ...withPr(APPROVED_PR), ...stackRead });
   assert.equal(out.status, 0, out.out);

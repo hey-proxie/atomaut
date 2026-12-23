@@ -1,11 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- journalctl and the log files are recorded text the test hands the reader; nothing is run
-//
-// A11-478: the board reads its own log lines. The fixtures in `fixtures/board-log/` are recorded:
-// - `journal.jsonl` is `journalctl --user -u atomaut-instance.service -u agent-org-instance.service -u atomaut-watchdog.service -u agent-org-watchdog.service -o json` on the agents host, 2026-12-04 20:55:00Z to 21:01:10Z, the window in which
-//   `fill: 4 queued, and the host's load is past its 16 cores` was logged and the watchdog restarted the instance. Only the fields the reader asks for are kept, `/home/agent/` is written `/home/user/`, and the repository `a11ign/a11ign` is written `a11ign/web`.
-//   The reviewer start of #2112 has its MESSAGE stored as an array of UTF-8 bytes, as journald stores a message it does not keep as text. Two lines the host has not logged are added, each in the exact form its
-//   code writes: `start: A11-451 started in t-a11-451` (the line this ticket adds to `openRun`) and `ERROR watchdog: the restart was refused: …` (`watchdog.ts`).
-// - `instance.log` and `watchdog.log` are the same lines as launchd's unit log files hold them: only what each process wrote, an instance line with no time, a watchdog line with its own ISO time first.
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -15,12 +9,21 @@ import { defaultLogDeps, JOURNAL_LINES, journalArgs, type LogDeps, LogReadFailur
 import { tmpDir } from "../lib/tmp-fixture.ts";
 
 const fixture = (name: string): string => readFileSync(new URL(`./fixtures/board-log/${name}`, import.meta.url), "utf8");
+/**
+ * The recorded journal of the agents host, with only the fields the reader asks for kept, `/home/agent/` written `/home/user/` and the repository `a11ign/a11ign` written `a11ign/web`.
+ * Two lines the host never logged are added, each in the exact form its code writes, and the message of #2112 is stored as bytes, as journald stores a message it does not keep as text.
+ */
 const JOURNAL = fixture("journal.jsonl");
 const at = (iso: string): number => Date.parse(iso);
 /** The window starts at 20:55:00Z on 2026-12-04, before every recorded line. */
 const WINDOW = at("2026-12-04T20:55:00Z");
 
-/** Deps over recorded text: `journalctl` answers `journal` and records its arguments; the files are `files` by name. */
+/**
+ * Deps over recorded text: `journalctl` answers `journal` and records its arguments; the files are `files` by name.
+ * @param platform the platform the deps report
+ * @param journal the text `journalctl` answers with, or the error it fails with
+ * @param files the recorded file texts, keyed by their full path
+ */
 function recorded(platform: NodeJS.Platform, journal: string | Error = JOURNAL, files: Readonly<Record<string, string>> = {}) {
   const runs: (readonly string[])[] = [];
   const deps: LogDeps = {
@@ -35,6 +38,7 @@ function recorded(platform: NodeJS.Platform, journal: string | Error = JOURNAL, 
   return { deps, runs };
 }
 
+/** The launchd unit log files, as launchd holds them: only what each process wrote, an instance line with no time, a watchdog line with its own ISO time first. */
 const LAUNCHD_FILES = { "/home/user/.atomaut/logs/instance.log": fixture("instance.log"), "/home/user/.atomaut/logs/watchdog.log": fixture("watchdog.log") };
 
 testEach("kindsOf names each kind by its rule", [

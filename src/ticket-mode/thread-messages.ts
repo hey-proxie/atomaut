@@ -1,13 +1,5 @@
 // @ts-check
-// module: what the instance's two threads say to each other (A11-282) -- the board snapshot, a forwarded request and its answer, and the page's copies of tickets that travel with it
-//
-// THE BOARD THREAD OWNS THE QUEUE; THE REQUEST THREAD ONLY READS IT. The board thread (`board-thread.ts`) posts a snapshot of everything a read takes from the queue and the pool after
-// every change and once a second, and the request thread (`request-thread.ts`) answers reads from the latest. Every other request is forwarded whole and answered by the board
-// thread's own routes. Everything here is structured-cloned by `postMessage`: plain data, no functions.
-//
-// THE PAGE'S COPIES TRAVEL WITH A WRITE. A queue route queues "the page's copy of a ticket, else the tracker's" and keeps what the tracker said of a ticket it read again. Both threads
-// keep copies (`known`), and the request thread's are the page's, since it answers the lists. So a forwarded request carries the request thread's copies of the tickets its body
-// names, the board thread routes on them, and the answer carries back what the route left for those tickets.
+/** Everything here crosses a `postMessage`, which structured-clones it, so it stays plain data with no functions. */
 import type { GithubCallCounts } from "../plugins/contracts/call-counts.ts";
 import type { BoardLoadView } from "./board-load/board-load.ts";
 import type { BlockingSite } from "./blocking-ledger.ts";
@@ -23,7 +15,7 @@ import type { Pool } from "./pool.ts";
 
 /**
  * Everything a read takes from the board thread, as of `at` (ms since the epoch): the queue, the pool's readings, the terminal address (worked out on the board thread, so the
- * request thread never asks the exposure), the update, and the board thread's own loop reading and the spawns that held it.
+ * request thread never asks the exposure), the update, and the board thread's own loop reading and the spawns that held it. The board thread owns the queue; the request thread only reads it, from the latest snapshot.
  */
 export type BoardSnapshot = Readonly<{
   queue: Queue;
@@ -47,7 +39,10 @@ export type BoardSnapshot = Readonly<{
   at: number;
 }>;
 
-/** A board's copies of some tickets, and of their latest claims: null where it has none. */
+/**
+ * A board's copies of some tickets, and of their latest claims: null where it has none. The request thread's are the page's, since it answers the lists,
+ * and a queue route queues the page's copy of a ticket, so the copies travel with each forwarded write.
+ */
 export type KnownCopies = Readonly<{ tickets: readonly (readonly [string, Ticket | null])[]; claims: readonly (readonly [string, string | null])[] }>;
 
 /** The copies of tickets and claims a board keeps (`ReadBoard.known`). */
@@ -96,6 +91,8 @@ export type RequestThreadData = Readonly<{
 /**
  * The tickets a request's body names, whose copies travel with it: its `keys`, its `key`, and that ticket's sub-issues the page holds a copy of, as the parent's copy lists them
  * or as their own copies name their parent, since Queue children queues the page's copy of each. PURE.
+ * @param body the request's parsed JSON body, with its `keys` and `key`
+ * @param known the board's copies of tickets, read for a parent's sub-issues
  */
 export function namedKeys(body: Json, known: Pick<Known, "tickets">): string[] {
   const keys = Array.isArray(body.keys) ? body.keys.map(String) : [];

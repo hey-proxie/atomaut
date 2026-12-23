@@ -1,11 +1,6 @@
-// no-token: gh -- `board-truth-audit.ts` reaches `gh` only through the code host's rows; every call this file makes is the fake code host, and the live read was run by hand and is pasted on the pull request (a11ign/agent-org#517)
-// a11ign/agent-org#517: the board-truth audit flags an open row under a roadmap epic whose own `Roadmap` value is absent or another one. Fixtures only: nothing here reaches GitHub.
-//
-// A11-160, STEP 8: THE READER'S CASES RUN ON THE FAKE CODE HOST (`roadmapFactsOf`): the world holds each row's project items and its parent as the facts they are (`world.reports.board.roadmaps`), and `readBoardFacts` is asked what
-// it makes of them. The aliased GraphQL document, the owner and name variables and the refusal of an answer with no repository are the plugin's, held in `plugins/github/rows/board-rows.test.ts`.
-//
-// POSITIVE CONTROL: a row with no value and a row with the wrong value are each FOUND, and a row with the right value is not, in one audit, so an empty answer is a reading and not an unwired
-// question. Every `agrees` case below differs from its `disagrees` twin by ONE fact (the value, the project, the level of the epic).
+/** Fixtures only: nothing here reaches GitHub. Every `agrees` case differs from its `disagrees` twin by one fact (the value, the project, or the level of the epic), and the positive control shows that an empty answer is a reading and not an unwired question. */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- `board-truth-audit.ts` reaches `gh` only through the code host's rows; every call this file makes is the fake code host, and the live read was run by hand and is pasted on the pull request (a11ign/agent-org#517) a11ign/agent-org#517: the board-truth audit flags an open row under a roadmap epic whose own `Roadmap` value is absent or another one. Fixtures only: nothing here reaches GitHub.
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { QUESTIONS, boardTruthAudit, boardTruthTable, readBoardFacts } from "./board-truth-audit.ts";
@@ -26,7 +21,12 @@ const SPEND = "Agent spend (Haiku/Jev)";
 
 const row = (number: number, labels: string[] = ["ready"]) => ({ number, title: `row ${number}`, body: "", state: "OPEN", labels });
 const item = (project: string, value: string | null): RoadmapItem => ({ project, value });
-/** an epic (or a row): its items, and the node above it */
+/**
+ * an epic (or a row): its items, and the node above it. The audit holds a row to the nearest ancestor that has a value.
+ * @param ref the node's reference, `owner/repo#number`
+ * @param items the node's project items
+ * @param parent the node above it, or `null`
+ */
 const node = (ref: string, items: RoadmapItem[], parent: RoadmapNode | null = null): RoadmapNode => ({ ref, items, parent });
 const EPIC = node("a11ign/a11ign#4437", [item(P1, null), item(P2, SELF_HEALING)]);
 
@@ -57,7 +57,6 @@ test("the finding names the row, the epic and both values, so the fix is one `gh
 });
 
 test("the comparison is per project: an epic with a value on one project asks nothing of a row boarded only to another", () => {
-  // #517's own shape: its epic is `Self-healing org` on project 2 and unset on 1
   const only1 = { 1: node("a11ign/agent-org#1", [item(P1, null)], EPIC) };
   assert.deepEqual(numbers({ openRows: [row(1)], roadmaps: only1 }), [], "the epic has no value on project 1");
   const both = { 1: node("a11ign/agent-org#1", [item(P1, null), item(P2, SELF_HEALING)], EPIC) };
@@ -82,9 +81,7 @@ test("two levels, as the backfill was: a row whose parent has no value is held t
   const roadmaps = {
     1: node("a11ign/agent-org#1", [item(P2, null)], sub),
     2: node("a11ign/agent-org#2", [item(P2, SELF_HEALING)], sub),
-    // the nearest epic with a value wins: the sub-epic's own value is the one its child is held to
     3: node("a11ign/agent-org#3", [item(P2, SELF_HEALING)], node("a11ign/a11ign#11", [item(P2, SPEND)], EPIC)),
-    // a value three levels up is not an epic of this row
     4: node("a11ign/agent-org#4", [item(P2, null)], node("a11ign/a11ign#12", [item(P2, null)], node("a11ign/a11ign#13", [item(P2, null)], EPIC))),
   };
   assert.deepEqual(numbers({ openRows: [row(1), row(2), row(3), row(4)], roadmaps }), [1, 3]);
@@ -108,8 +105,6 @@ test("a keyed tracker is asked too, and its finding carries its key", () => {
   assert.match(boardTruthTable(audit, DAY), /\| lab#7 \| roadmap-value \|/);
 });
 
-// the reader: `readBoardFacts` asks once per 50 rows and reads the answer into the nodes above
-
 /** The fake code host serving `a11ign/agent-org`, holding the open rows `numbers` (each is `ready`). `calls` is every operation of its rows that was called, with the request. */
 function tracker(numbers: number[]) {
   const host = createFakeCodeHost();
@@ -120,7 +115,11 @@ function tracker(numbers: number[]) {
   return { world: host.rowsWorld, roadmaps: host.rowsWorld.reports.board.roadmaps, calls: watched.calls };
 }
 const read = () => readBoardFacts("a11ign/agent-org", { agents: () => null, now: NOW, trackers: [] });
-/** a project item of a row on project `project` of a11ign, with the `Roadmap` value it carries */
+/**
+ * a project item of a row on project `project` of a11ign, with the `Roadmap` value it carries
+ * @param project the project's number
+ * @param value the `Roadmap` value, or `null` when unset
+ */
 const onProject = (project: number, value: string | null = null) => ({ owner: "a11ign", project, value });
 
 test("readBoardFacts: the rows' values and their parents' are read, a parent in another repository is named whole, and a text value is read", () => {

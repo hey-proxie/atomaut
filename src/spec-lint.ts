@@ -1,31 +1,21 @@
-// A LEAF: `node:` builtins and relative imports only, and the one relative import is a TYPE. `org-retro.ts` imports this file, and `work-gate.ts`
-// imports that before any `pnpm install`/build, so a package import here would break the gate on a fresh checkout. That is why the spec block
-// is read by `parseSpec` below and not by `yaml`: `yaml` is a devDependency, which a published atomaut does not carry.
+/**
+ * This file is a leaf: `node:` builtins and relative imports only, and the one relative import is a type. `work-gate.ts` imports it before any `pnpm install` or build, so a package import here would break the gate on a fresh checkout.
+ */
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import type { Question } from "./decision-provider.ts";
 
 /**
- * THE SPEC LINT (a11ign#5117, the Haiku push). A build row carries ONE fenced `spec` block (a11ign#5109) and Haiku's success depends on what is in it:
- * missing detail costs a small model 3.3x against 1.6x for Sonnet, a written spec took it from 0/15 to 7/9, and a test oracle from 3/12 to 11/12. Sections being
- * PRESENT is not enough, so this refuses a spec whose CONTENT is vague, and names the FIELD, because a refusal that names no field cannot be acted on.
- *
- * Three halves, one file:
- *   1. {@link lintSpec} / {@link specLintRefusalReason}: DETERMINISTIC, and the only half that blocks. Same input, same answer, no model.
- *   2. {@link reviewSpec}: Jev's reading of "could an engineer who has never seen this repo build this from the spec alone?". It WARNS, never blocks.
- *   3. {@link underspecifiedReading}: the feedback loop. A worker that stops "underspecified" names the field; the daily retro counts by field.
- *
- * Behind `rows.specLint` in `.agent-org/project.json`, absent meaning OFF ({@link specLintFlagOf}). The caller asks the flag; nothing in this file reads it.
+ * The flag in `.agent-org/project.json`, OFF when it is absent. The caller asks the flag, and nothing in this file reads it.
  */
-
-// --- THE FLAG
-
 export const SPEC_LINT_FLAG = "rows.specLint";
 
 /**
  * `rows.specLint` of a project declaration's TEXT: on only when exactly `true`, so absent, unreadable and mistyped are all OFF. OFF is the flag's own meaning of
  * "I could not tell", because a lint that refuses promotions on a declaration it could not read would stop the board for a typo.
+ *
+ * @param declarationText the text of the project declaration
  */
 export function specLintFlagOf(declarationText: string): boolean {
   try {
@@ -34,8 +24,6 @@ export function specLintFlagOf(declarationText: string): boolean {
     return false;
   }
 }
-
-// --- THE SPEC BLOCK, and a reader for the subset of YAML it is written in
 
 export type SpecValue = string | boolean | null | SpecValue[] | { [key: string]: SpecValue };
 export type SpecMap = { [key: string]: SpecValue };
@@ -62,7 +50,11 @@ class Cursor {
     this.at += 1;
   }
 
-  /** Puts `line` in place of the line the reader is on, so the next parser reads it instead. */
+  /**
+   * Puts `line` in place of the line the reader is on, so the next parser reads it instead.
+   *
+   * @param line the line that takes the reader's place
+   */
   replaceCurrent(line: Line): void {
     this.lines[this.at] = line;
   }
@@ -83,7 +75,11 @@ function flowList(text: string, no: number): SpecValue[] {
   });
 }
 
-/** Splits a flow list's inside on the commas that are not inside a quote. */
+/**
+ * Splits a flow list's inside on the commas that are not inside a quote.
+ *
+ * @param inside the text between a flow list's brackets
+ */
 function flowItems(inside: string): string[] {
   const items: string[] = [];
   let quote = "";
@@ -102,7 +98,12 @@ function flowItems(inside: string): string[] {
   return current.trim() === "" && items.length === 0 ? [] : [...items, current];
 }
 
-/** The reader refuses what it cannot read: `line` is counted from the first line of the block. */
+/**
+ * The reader refuses what it cannot read: `line` is counted from the first line of the block.
+ *
+ * @param line the line of the block the refusal names, counted from its first line
+ * @param reason what the reader cannot read, in words a writer can act on
+ */
 function refuse(line: number, reason: string): never {
   throw Object.assign(new Error(reason), { specLine: line });
 }
@@ -112,12 +113,23 @@ function underItem(cur: Cursor, indent: number): SpecValue {
   return next !== undefined && next.indent > indent ? parseNode(cur, next) : null;
 }
 
-/** Under `key:` a list MAY sit at the key's own indent, which is how YAML is usually written. */
+/**
+ * Under `key:` a list MAY sit at the key's own indent, which is how YAML is usually written.
+ *
+ * @param cur the reader, on the line after the key
+ * @param indent the key's indent
+ */
 function underKey(cur: Cursor, indent: number): SpecValue {
   const next = cur.current();
   return next !== undefined && next.indent === indent && isItem(next.text) ? parseSequence(cur, indent) : underItem(cur, indent);
 }
 
+/**
+ * Reads the `- ` items at `indent`. A `- key: v` item opens a mapping whose later keys sit under `key`, so the item's line is read again as that mapping's first line.
+ *
+ * @param cur the reader, on the first item
+ * @param indent the items' indent
+ */
 function parseSequence(cur: Cursor, indent: number): SpecValue[] {
   const items: SpecValue[] = [];
   for (let line = cur.current(); line !== undefined && line.indent === indent && isItem(line.text); line = cur.current()) {
@@ -126,7 +138,6 @@ function parseSequence(cur: Cursor, indent: number): SpecValue[] {
       cur.advance();
       items.push(underItem(cur, indent));
     } else if (KEY.test(rest)) {
-      // `- key: v` opens a mapping whose later keys sit under `key`, so the item's line is read again as that mapping's first line.
       const inner = indent + (line.text.length - rest.length);
       cur.replaceCurrent({ no: line.no, indent: inner, text: rest });
       items.push(parseMapping(cur, inner));
@@ -175,8 +186,6 @@ function parseMapping(cur: Cursor, indent: number): SpecMap {
   return map;
 }
 
-// --- THE LINT
-
 /** The refusals the row names, one rule each. `unreadable`, `multiple-blocks` and `missing` are the structure the lint needs before it can ask any of them. */
 export type Rule = "unreadable" | "multiple-blocks" | "missing" | "file-absent" | "no-assertion" | "run-not-executable" | "run-misses-tests"
   | "vague" | "too-many-files" | "too-many-subsystems" | "empty-out-of-scope";
@@ -216,14 +225,10 @@ const REPO_PREFIX = /^([A-Za-z0-9_.-]+):(?!\/)/;
 /** A `then` is an assertion only when it names a VALUE a test can compare: a quoted string, a code span, a number, or null/true/false/empty. */
 const CONCRETE_VALUE = /`[^`]+`|"[^"]+"|'[^']+'|\b\d+\b|\b(?:null|undefined|true|false|empty)\b|\[\s*\]|\{\s*\}/i;
 
-// --- the `run:` command
-
 const SHELL_BUILTINS = new Set(["cd", "export", "set", "test", "[", "true", "false", "exit", "source", ".", "echo", "pushd", "popd", "unset", "time"]);
 const MAX_SHELL_NESTING = 2;
 
 const SHELL_C = /^(?:ba)?sh\s+-c\s+(['"])([\s\S]*)\1$/;
-
-// --- vague words, and what is out of scope
 
 /**
  * The phrases the row names. `handle edge cases` is allowed when it is followed by a colon and the cases, which is what "without a list" means; the other
@@ -237,9 +242,14 @@ const VAGUE_PHRASES: readonly { name: string; pattern: RegExp }[] = Object.freez
 ]);
 
 /**
- * THE REFUSAL AT PROMOTION, in the wording `row-file`'s `promoteRefusalReason` uses, or `null` when the spec is clean (or the row has no block and
- * `requireBlock` is not set). `requireBlock` is the caller's: a decomposition, investigation or fleet row has no spec block and is exempt by saying
- * nothing (a11ign#5109 made the same choice), so only a caller that KNOWS the row is a build row may ask for one.
+ * THE REFUSAL AT PROMOTION, in the wording `row-file`'s `promoteRefusalReason` uses, or `null` when the spec is clean (or the row has no block and `requireBlock` is not set).
+ * `requireBlock` is the caller's: a decomposition, investigation or fleet row has no spec block and is exempt by saying nothing, so only a caller that KNOWS the row is a build row may ask for one.
+ *
+ * @param body the row's body text, or null
+ * @param issueNumber the row's number
+ * @param deps the lint's three machine answers
+ * @param options the caller's choices
+ * @param options.requireBlock whether a row with no `spec` block is refused
  */
 export function specLintRefusalReason(body: string | null, issueNumber: number, deps: LintDeps, { requireBlock = false }: { requireBlock?: boolean } = {}): string | null {
   const result = lintRowBody(body ?? "", deps);
@@ -253,7 +263,12 @@ export function specLintRefusalReason(body: string | null, issueNumber: number, 
     `  Asked of #${issueNumber}'s EXISTING body at promotion time. Nothing was changed.`].join("\n");
 }
 
-/** The lint of a row's BODY. `none` is a row with no `spec` block: the caller decides whether that row is a build row, because the body cannot say. */
+/**
+ * The lint of a row's BODY. `none` is a row with no `spec` block: the caller decides whether that row is a build row, because the body cannot say.
+ *
+ * @param body the row's body text
+ * @param deps the lint's three machine answers
+ */
 export function lintRowBody(body: string, deps: LintDeps): { status: "none" } | ({ status: "linted" } & LintResult) {
   const blocks = specBlocksOf(body);
   if (blocks.length === 0) return { status: "none" };
@@ -265,7 +280,11 @@ export function lintRowBody(body: string, deps: LintDeps): { status: "none" } | 
   return { status: "linted", ...lintSpec(parsed.value, deps) };
 }
 
-/** The bodies of every fenced `spec` block in a row's body, in order. A row that carries more than one is refused by {@link lintRowBody}. */
+/**
+ * The bodies of every fenced `spec` block in a row's body, in order. A row that carries more than one is refused by {@link lintRowBody}.
+ *
+ * @param body the row's body text
+ */
 export function specBlocksOf(body: string): string[] {
   return [...body.matchAll(SPEC_FENCE)].map((match) => match[1]);
 }
@@ -273,7 +292,9 @@ export function specBlocksOf(body: string): string[] {
 /**
  * The block's text as a value. THE SUBSET: mappings, `- ` lists, plain and quoted scalars, `true`/`false`/`null`, one-line `[a, b]` lists, `#` comment lines.
  * No block scalars (`|`, `>`), anchors, tags, flow mappings or multiple documents: each is a `reason` naming its line, never a guess, because a spec
- * read wrongly and linted as clean is the one failure this file exists to prevent.
+ * read wrongly and linted as clean is the one failure this file exists to prevent. It does not use `yaml`, a devDependency that a published atomaut does not carry.
+ *
+ * @param text the text between a `spec` block's fences
  */
 export function parseSpec(text: string): ParseResult {
   try {
@@ -291,7 +312,12 @@ export function parseSpec(text: string): ParseResult {
   }
 }
 
-/** The node whose `first` line the reader `cur` is on: a list when it is an item, else a mapping, at that line's indent. */
+/**
+ * The node whose `first` line the reader `cur` is on: a list when it is an item, else a mapping, at that line's indent.
+ *
+ * @param cur the reader
+ * @param first the line the reader is on
+ */
 function parseNode(cur: Cursor, first: Line): SpecValue {
   return isItem(first.text) ? parseSequence(cur, first.indent) : parseMapping(cur, first.indent);
 }
@@ -307,7 +333,12 @@ function linesOf(text: string): Line[] {
   return lines;
 }
 
-/** Lint ONE parsed spec. Pure over `deps`: the same spec and the same answers are the same findings. */
+/**
+ * Lint ONE parsed spec. Pure over `deps`: the same spec and the same answers are the same findings. Sections being present is not enough: it refuses a spec whose content is vague, and names the field, because a refusal that names no field cannot be acted on.
+ *
+ * @param spec the parsed block
+ * @param deps the lint's three machine answers
+ */
 export function lintSpec(spec: SpecValue, deps: LintDeps): LintResult {
   const report: Report = { findings: [], unchecked: [], deps };
   if (!isMap(spec)) {
@@ -339,7 +370,12 @@ function checkVague(spec: SpecMap, report: Report): void {
   }
 }
 
-/** Every string in the value with the dotted/indexed path that names it. */
+/**
+ * Every string in the value with the dotted/indexed path that names it.
+ *
+ * @param value the value to walk
+ * @param path the path to this value, `""` at the top
+ */
 function stringsOf(value: SpecValue, path: string): [string, string][] {
   if (typeof value === "string") return [[path, value]];
   if (Array.isArray(value)) return value.flatMap((item, index) => stringsOf(item, `${path}[${index}]`));
@@ -369,7 +405,12 @@ function checkRun(spec: SpecMap, report: Report): void {
   }
 }
 
-/** The executables a command line starts: every segment's first word after `VAR=value` prefixes, and the inside of `bash -c '...'`. Builtins are not executables. */
+/**
+ * The executables a command line starts: every segment's first word after `VAR=value` prefixes, and the inside of `bash -c '...'`. Builtins are not executables.
+ *
+ * @param command the command line
+ * @param depth how many `bash -c` wrappers deep this call is, starting at 0
+ */
 export function executablesOf(command: string, depth = 0): string[] {
   return segmentsOf(command).flatMap((segment) => {
     const words = segment.split(/\s+/).filter((word) => !/^\w+=/.test(word));
@@ -380,7 +421,11 @@ export function executablesOf(command: string, depth = 0): string[] {
   });
 }
 
-/** The command split at the `&&`, `||`, `;`, `|` and newlines that are not inside a quote. */
+/**
+ * The command split at the `&&`, `||`, `;`, `|` and newlines that are not inside a quote.
+ *
+ * @param command the command line
+ */
 function segmentsOf(command: string): string[] {
   const segments: string[] = [];
   let quote = "";
@@ -444,6 +489,8 @@ function checkSize(listed: Listed[], report: Report): void {
 /**
  * The subsystem a path belongs to: its repository (a Region-style `repo:` prefix, else the row's own) and its top directory, two levels under `packages/`.
  * A test file and the source it tests are therefore one subsystem, and `.agent-org/roles/x.md` beside `atomaut:src/x.ts` are two: the split a row like that wants.
+ *
+ * @param path the path a row lists
  */
 export function subsystemOf(path: string): string {
   const repo = REPO_PREFIX.exec(path)?.[1] ?? "";
@@ -461,7 +508,12 @@ function checkFilesExist(listed: Listed[], report: Report): void {
   }
 }
 
-/** Every file the spec lists: `files:` and the tests path, each marked `new: true` or not. A malformed entry is a finding and not a silent drop. */
+/**
+ * Every file the spec lists: `files:` and the tests path, each marked `new: true` or not. A malformed entry is a finding and not a silent drop.
+ *
+ * @param spec the parsed block
+ * @param report the findings so far, which this adds to
+ */
 function listedFiles(spec: SpecMap, report: Report): Listed[] {
   const listed: Listed[] = [];
   if (isBlank(spec.files)) report.findings.push(finding("files", "missing", "`files:` is required: list the exact paths the worker may change"));
@@ -488,11 +540,11 @@ function listedFile(entry: SpecValue, field: string): Listed | null {
   return null;
 }
 
-// --- the defaults for the three questions
-
 /**
  * The lint's three questions answered from this machine. `roots` maps a Region `repo:` prefix to a checkout, with `""` the row's own repository; a prefix with
  * no root is `null` (could not tell), never `false`.
+ *
+ * @param roots the checkout of each repository, by its prefix
  */
 export function machineDeps(roots: Readonly<Record<string, string>>): LintDeps {
   return {
@@ -506,13 +558,22 @@ export function machineDeps(roots: Readonly<Record<string, string>>): LintDeps {
   };
 }
 
-/** `bash -n`: PARSES, does not run. `null` when bash itself could not be started. */
+/**
+ * `bash -n`: PARSES, does not run. `null` when bash itself could not be started.
+ *
+ * @param command the command line to parse
+ */
 export function bashParses(command: string): boolean | null {
   const result = spawnSync("bash", ["-n", "-c", command], { encoding: "utf8", timeout: 5000 });
   return result.error === undefined && result.status !== null ? result.status === 0 : null;
 }
 
-/** Is `name` an executable file on `PATH`, or (when it has a `/`) at that path. */
+/**
+ * Is `name` an executable file on `PATH`, or (when it has a `/`) at that path. A candidate that is missing or not executable is `false`, and that is the only answer this question has.
+ *
+ * @param name the executable's name, or a path
+ * @param env the environment to read `PATH` and `HOME` from
+ */
 export function executableOnPath(name: string, env: Readonly<Record<string, string | undefined>> = process.env): boolean {
   const candidates = name.includes("/") ? [name.replace(/^~(?=\/)/, env.HOME ?? "~")] : (env.PATH ?? "").split(delimiter).filter((dir) => dir !== "").map((dir) => join(dir, name));
   return candidates.some((candidate) => {
@@ -520,12 +581,10 @@ export function executableOnPath(name: string, env: Readonly<Record<string, stri
       accessSync(candidate, constants.X_OK);
       return true;
     } catch {
-      return false; // not there, or not executable: `false` is the answer, and the only one this question has
+      return false;
     }
   });
 }
-
-// --- JEV'S READING: a warning, never a block
 
 export const SPEC_REVIEW_LABEL = "spec:review";
 /** Woken when a spec scores below {@link SPEC_REVIEW_THRESHOLD}: the first reader for rows and process. */
@@ -541,6 +600,9 @@ export type ReviewVerdict = { warn: false; reason: string } | { warn: true; reas
 /**
  * Ask Jev through `ask` (the caller binds it to `decide`, so this file stays a leaf) and return the verdict. NEVER THROWS and NEVER BLOCKS: an `ask` that
  * throws is no reading, said in the reason, because this is a warning and the promotion has already been decided by the lint above.
+ *
+ * @param specText the spec block's text
+ * @param ask asks the provider the score question about the spec
  */
 export async function reviewSpec(specText: string, ask: (question: ScoreQuestion, specText: string) => Promise<{ value: string | number; fellBack: boolean } | null>): Promise<ReviewVerdict> {
   try {
@@ -553,6 +615,8 @@ export async function reviewSpec(specText: string, ask: (question: ScoreQuestion
 /**
  * What a score does. `fellBack` is the provider's own flag that the value is the deterministic fallback and not its reading: a fallback is NO reading, so it never
  * warns whatever number it carries. A score that is not a number in 1..5 is no reading either.
+ *
+ * @param answer the provider's answer, or null when it was not asked
  */
 export function specReviewVerdict(answer: { value: string | number; fellBack: boolean } | null): ReviewVerdict {
   if (answer === null) return { warn: false, reason: "Jev was not asked, so there is no reading and no warning" };
@@ -582,8 +646,6 @@ export function specReviewQuestion(): ScoreQuestion {
   };
 }
 
-// --- THE FEEDBACK LOOP: "underspecified" stops, counted by field
-
 /** A field above this many stops in a day files a class row, to tighten the lint or the spec writer's prompt. */
 export const UNDERSPECIFIED_DAILY_LIMIT = 2;
 /** A stop that names no field in {@link SPEC_FIELDS} is counted here, never dropped: "which field" being unanswered is itself the finding. */
@@ -595,9 +657,14 @@ export type UnderspecifiedReading = { status: "read"; total: number; byField: Re
 const STOP_LINE = /^[ \t>*_-]*underspecified[*_]*[ \t]*:[*_]*[ \t]*(.*)$/i;
 
 /**
- * THE STOPS in a window, from GitHub issue comments (`created_at`, `body`, `issue_url`): a worker that stops "underspecified" (a11ign#5110) writes a
+ * THE STOPS in a window, from GitHub issue comments (`created_at`, `body`, `issue_url`): a worker that stops "underspecified" writes a
  * line `Underspecified: <field>[, <field>]` in its comment on the row. Only a line that BEGINS with the word and a colon counts, so the retro's own
  * report line ("Underspecified stops by field: ...") posted on a row is not read back as stops.
+ *
+ * @param comments the row comments, as GitHub returns them
+ * @param window the window to read
+ * @param window.since the window's start, in milliseconds
+ * @param window.until the window's end, in milliseconds
  */
 export function underspecifiedStops(comments: readonly unknown[], { since, until }: { since: number; until: number }): UnderspecifiedStop[] {
   return comments.flatMap((comment) => {
@@ -628,14 +695,22 @@ function fieldsOfLine(rest: string): string[] {
   return tokens.length === 0 ? [UNNAMED_FIELD] : tokens.map(fieldOf);
 }
 
-/** The spec field a stop's token names: `tests.cases[2].then` is `tests.cases`, `` `Files` `` is `files`, and anything else is {@link UNNAMED_FIELD}. */
+/**
+ * The spec field a stop's token names: `tests.cases[2].then` is `tests.cases`, `` `Files` `` is `files`, and anything else is {@link UNNAMED_FIELD}.
+ * Only emphasis markers go: an underscore inside `out_of_scope` is part of the field's name, so only the edge underscores of `_files_` are stripped.
+ *
+ * @param token the text of one field the stop names
+ */
 export function fieldOf(token: string): string {
-  // Only emphasis markers go: an underscore INSIDE `out_of_scope` is the field's name, so only edge underscores (`_files_`) are stripped.
   const cleaned = token.toLowerCase().replace(/[`*]/g, "").trim().replace(/^_+|_+$/g, "").replace(/\[\d+\]/g, "");
   return SPEC_FIELDS.find((field) => cleaned === field || cleaned.startsWith(`${field}.`)) ?? UNNAMED_FIELD;
 }
 
-/** The count by field, and the fields above {@link UNDERSPECIFIED_DAILY_LIMIT} (the unnamed bucket included: it says the worker was not made to name one). */
+/**
+ * The count by field, and the fields above {@link UNDERSPECIFIED_DAILY_LIMIT} (the unnamed bucket included: it says the worker was not made to name one).
+ *
+ * @param stops the stops in the window
+ */
 export function underspecifiedReading(stops: readonly UnderspecifiedStop[]): UnderspecifiedReading {
   const byField: Record<string, number> = {};
   for (const { field } of stops) byField[field] = (byField[field] ?? 0) + 1;
@@ -643,7 +718,11 @@ export function underspecifiedReading(stops: readonly UnderspecifiedStop[]): Und
   return { status: "read", total: stops.length, byField, overLimit };
 }
 
-/** The report's lines. `null` is a read nobody made or that was refused: `unknown`, never `none`. */
+/**
+ * The report's lines. `null` is a read nobody made or that was refused: `unknown`, never `none`.
+ *
+ * @param reading the count by field, or null when it was not read
+ */
 export function underspecifiedLines(reading: UnderspecifiedReading | null | undefined): string[] {
   const label = "- Underspecified stops by field";
   if (reading === null || reading === undefined) return [`${label}: unknown (the row comments could not be read)`];

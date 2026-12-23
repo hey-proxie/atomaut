@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the code host is the fake, the writer queue is the real pure one in memory, the tracker is a stub and the state directory is temporary
-// A11-255: a Dependabot major, or a group that stays red, becomes one ticket, by the writer path
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -196,7 +196,11 @@ test("A11-255: a finished writer run with exactly one created ticket leads to on
   assert.deepEqual(rig.queued, [{ keys: ["A11-300"], choice: { model: "sonnet", effort: "medium" }, plan: false }]);
 });
 
-/** The writer was asked once more, its second request quotes `refusal`, and no line leaves the request to a person; then that re-ask ends having made A11-301, and two sweeps settle it. */
+/**
+ * The writer was asked once more, its second request quotes `refusal`, and no line leaves the request to a person; then that re-ask ends having made A11-301, and two sweeps settle it.
+ * @param rig the rig whose writer is asked again
+ * @param refusal the refusal the re-ask quotes
+ */
 async function reaskMade(rig: ReturnType<typeof board>, refusal: string): Promise<void> {
   assert.equal(rig.writers().length, 2, "the writer is asked again");
   assert.ok(rig.writers()[1]!.request.includes(`> ${refusal}\n`), "with the refusal's words in its request");
@@ -206,7 +210,10 @@ async function reaskMade(rig: ReturnType<typeof board>, refusal: string): Promis
   await rig.sweep();
 }
 
-/** The sweep over a fake code host, an in-memory queue, a stub tracker and a state file in a temporary directory. `again` is a restart: a new sweep over the same file and queue. */
+/**
+ * The sweep over a fake code host, an in-memory queue, a stub tracker and a state file in a temporary directory. `again` is a restart: a new sweep over the same file and queue.
+ * @param over the settings the rig replaces, each field one of the defaults
+ */
 function board(over: Overrides = {}) {
   const host = createFakeCodeHost("fake-worker");
   host.seedRepository(REPO);
@@ -245,36 +252,30 @@ function board(over: Overrides = {}) {
     holds(tickets: Record<string, Entry>, reruns: Record<string, string> = {}) {
       writeFileSync(statePath, JSON.stringify({ tickets, reruns }));
     },
-    /** What the tracker answers for the epic from now on. */
     setEpic(next: Ticket | null | "throws") { epic = next; },
     writers: () => store.get().writers ?? [],
     state: (): DependencyState => JSON.parse(readFileSync(statePath, "utf8")),
-    /** The writer run at `index` ends, having made `keys` (and failed with `failure`). */
     finish(index: number, keys: readonly string[], failure?: string) {
       const id = store.get().writers![index]!.id;
       store.set(writerEnded(store.get(), id, { tickets: keys.map((key) => ({ key, url: `https://linear.app/x/${key}`, inPick: true })), ...(failure === undefined ? {} : { failure }) }, clock.at));
     },
-    /** A pull request the bot opened, open. */
     major(number = 9, title = MAJOR_TITLE, body = `Release notes\n${CHANGELOG}`, headRefName = MAJOR_BRANCH) {
       return host.seedPull(REPO, number, { body, dependency: { title, headRefName, ...BOT } });
     },
     group(number = 7) {
       return host.seedPull(REPO, number, { dependency: { title: GROUP_TITLE, headRefName: GROUP_BRANCH, ...BOT } });
     },
-    /** A group the bot opened that is red, and a first sweep of it. */
     async redGroup(names: readonly string[] = ["test (ubuntu)"]) {
       const { url } = this.group();
       this.red(url, names);
       return url;
     },
-    /** A major and a red group, and the two sweeps that ask for both. */
     async majorAndGroup() {
       this.major(9);
       await this.redGroup();
       await this.sweep();
       await this.sweep();
     },
-    /** A major asked for, its writer run ended having made `keys` (and failed with `failure`), and two sweeps after. */
     async filed(keys: readonly string[], failure?: string) {
       this.major();
       await this.sweep();
@@ -362,7 +363,11 @@ test("A11-498: an add that throws with the ticket on the queue all the same (its
   assert.ok(rig.logs.some((line) => line.includes("queued A11-300 for o/r:@x/y@2, though the add said ENOSPC: no space left on device")));
 });
 
-/** Writer run `run`, a re-ask, makes a ticket the queue refuses again: no further run is asked for. */
+/**
+ * Writer run `run`, a re-ask, makes a ticket the queue refuses again: no further run is asked for.
+ * @param rig the rig whose writer runs are read
+ * @param run the index of the re-ask's writer run
+ */
 async function refusedAgainAsksNoMore(rig: ReturnType<typeof board>, run: number): Promise<void> {
   rig.finish(run, ["A11-301"]);
   await rig.sweep();
@@ -370,7 +375,12 @@ async function refusedAgainAsksNoMore(rig: ReturnType<typeof board>, run: number
   assert.equal(rig.writers().length, run + 1, "a refusal of a re-ask is asked no further time");
 }
 
-/** An hour on, the sweep asks the writer again: run `runs` is the new one, and its request quotes `refusal`. */
+/**
+ * An hour on, the sweep asks the writer again: run `runs` is the new one, and its request quotes `refusal`.
+ * @param rig the rig whose writer runs are read
+ * @param runs how many writer runs there are once the sweep has asked
+ * @param refusal the refusal the new request quotes
+ */
 async function askedAnHourOnWith(rig: ReturnType<typeof board>, runs: number, refusal: string): Promise<void> {
   rig.advance(RETRY_MS);
   await rig.sweep();
@@ -654,7 +664,13 @@ test("A11-267: a repository the code host cannot list is still said while the ep
   assert.equal(rig.writers().length, 0);
 });
 
-/** A request whose runs made no ticket: `attempts` of them, the last `ago` ms before the rig's first sweep, recorded by `release` (none: an entry written before HEY-27). */
+/**
+ * A request whose runs made no ticket: `attempts` of them, the last `ago` ms before the rig's first sweep, recorded by `release` (none: an entry with no release).
+ * @param given the entry's attempts, when its last run ended, and the release it failed in
+ * @param given.attempts how many runs made no ticket
+ * @param given.ago how long before the rig's first sweep the last run ended, in ms
+ * @param given.release the release the runs failed in, when one is recorded
+ */
 const failedEntry = ({ attempts = MAX_ATTEMPTS, ago = 0, release }: Readonly<{ attempts?: number; ago?: number; release?: string }> = {}): Entry =>
   ({ state: "failed", attempts, at: 1_700_000_000_000 - ago, reason: "No team is known", ...(release === undefined ? {} : { release }) });
 const TEN_MINUTES = 10 * 60 * 1000;
@@ -731,7 +747,10 @@ test("a filed entry stays when its pull request closes", async () => {
   assert.equal(rig.writers().length, 0);
 });
 
-/** A rig set up `over` the defaults with lab#147 as the live file held it: red group 147, open and red at its head, rerun once already, with three failed runs, the last ten minutes ago and none recording a release. */
+/**
+ * A rig set up `over` the defaults with lab#147 as the live file held it: red group 147, open and red at its head, rerun once already, with three failed runs, the last ten minutes ago and none recording a release.
+ * @param over the settings the rig replaces, each field one of the defaults
+ */
 function exhaustedGroup(over: Overrides = {}) {
   const rig = board({ release: "v2.0.0", ...over });
   rig.red(rig.group(147).url);

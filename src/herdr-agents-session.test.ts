@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `herdr` call here is an injected seam
 /**
  * `src/herdr-agents.ts`: EVERY herdr CALL TAKES A `session`, AND EVERY ONE DEFAULTS TO THE ORG'S.

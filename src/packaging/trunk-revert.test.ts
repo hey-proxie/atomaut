@@ -1,5 +1,5 @@
-// no-token: gh -- this file drives `trunkRedOrders`, `attributionOf`, `readTrunkRed` (over the fake code host's
-// world, never the real `gh`) and `decide`, all with fixture data; `readTrunkRed`'s default `gh` is never reached.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- this file drives `trunkRedOrders`, `attributionOf`, `readTrunkRed` (over the fake code host's world, never the real `gh`) and `decide`, all with fixture data; `readTrunkRed`'s default `gh` is never reached.
 /**
  * A RED `main` WAKES A FIXER, AND NOTHING REVERTS ANYTHING -- #2356, the chairman's ruling of 2026-09-24:
  * THE ORG ALWAYS FIXES FORWARD.
@@ -53,8 +53,6 @@ const red = (over: Partial<Red> = {}): Red => ({
   ...over,
 });
 
-// --- 1. the order: what it names, whichever way the re-check went ---
-
 test("OWN failure: one order naming the test, the run and the merge, saying FIX FORWARD", () => {
   const orders = trunkRedOrders(red());
   assert.equal(orders.length, 1);
@@ -81,9 +79,6 @@ test("INHERITED failure: the order is STILL emitted, to the pool, and says nothi
 });
 
 test("a DISJOINT parent failure (#1359, the 2026-09-13 live-data flake) is still THIS merge's own", () => {
-  // The real incident: the push failed test 722 (the README quickstart guard); the parent re-check failed
-  // too, but on two live-data tests this push never touched. A bare "the parent fails" flag called it
-  // inherited and refused; the shared-test comparison is what tells the two apart.
   const ownAttribution = attributionOf({ recheck: "fail", pushFailingTests: [TEST],
     parentFailingTests: ["fetchLabels against the real #55, live", "#771 ACCEPTANCE, LIVE"] });
   assert.equal(ownAttribution.kind, "own");
@@ -126,12 +121,9 @@ test("main is not red: no order", () => {
   assert.deepEqual(trunkRedOrders(null), []);
 });
 
-// --- 2. the session that merged it is gone: any idle engineer ---
-
 test("MERGED SESSION GONE -> an idle engineer, through wake's own router", () => {
   const [order] = trunkRedOrders(red({ originPr: { number: 9, title: "t", session: "worker-5" } }));
   const roster = ["worker-capture", "worker-judge", "worker-tooling"];
-  // `worker-5` was a spare instance: its workspace ended with its row, so herdr does not list it.
   const routed = routeWithFallback(order, [{ label: "worker-capture", status: "working" },
     { label: "worker-judge", status: "idle" }, { label: "worker-tooling", status: "working" }], roster);
   assert.deepEqual(routed, { label: "worker-judge" });
@@ -157,8 +149,6 @@ test("an order with NO fallback behaves exactly as `route` always did", () => {
   assert.doesNotMatch(String((routed as { refusal: string }).refusal), /fallback/);
 });
 
-// --- 3. first in decide(), and a drain does not withhold it ---
-
 test("the red-trunk order is the FIRST order decide() emits, ahead of even `answer-owed`, which was first before it", () => {
   const owed = { number: 914, labels: [{ name: "backlog" }, { name: "answer:product-manager" }] };
   const withRed = decide({ prs: [], readyRows: [], answerOwed: [owed], trunkRed: red() });
@@ -178,8 +168,6 @@ test("it is an ACTION cause: wake re-offers it on the twenty-minute expiry until
   assert.ok(!JUDGMENT_CAUSES.includes("trunk-red"),
     "a judgment cause is keyed on state and not re-asked, which is the wrong shape for a red main");
 });
-
-// --- reading the run: what counts as red ---
 
 test("newestVerdictRun looks THROUGH a cancelled or running run, so neither hides a red nor raises one", () => {
   const runs = { workflow_runs: [
@@ -203,6 +191,16 @@ const NO_RUN = (): string => {
 /**
  * The fake code host's world for one reading of the primary's trunk: the runs of `trunk.yml` on `main`, the jobs of each run, the annotations of the recheck job (seeded under its id, so a read by any other id
  * finds none), the failed log of each run and the pull request the head came from. `refuse` names the reads that answer a 403: the runs, or everything beside them.
+ *
+ * @param state the answers the fake host gives, and the reads it refuses
+ * @param state.runs the workflow runs of trunk.yml on main
+ * @param state.runs.workflow_runs the runs, each with its id and head sha
+ * @param state.jobs the jobs of each run, the recheck job among them
+ * @param state.jobs.jobs the job list of each run
+ * @param state.annotations the annotations of the recheck job
+ * @param state.log the failed log of each run
+ * @param state.pulls the pull requests the head came from
+ * @param state.refuse the reads that answer a 403
  */
 function fakeGh(state: { runs: { workflow_runs: { id: number; head_sha: string; [field: string]: unknown }[] }; jobs?: { jobs: { id: number; name: string; conclusion: string }[] }; annotations?: unknown[]; log?: string;
   pulls?: { number: number; title: string; labels: { name: string }[] }[]; refuse?: "runs" | "side-reads" }) {
@@ -258,7 +256,6 @@ test("END TO END with a fake gh: a red run yields the order, with the failing te
   const [order] = trunkRedOrders(found);
   assert.equal(order.session, "worker-tooling");
   assert.ok(order.prompt.includes(TEST) && order.prompt.includes(RUN_URL) && order.prompt.includes("#2372"));
-  // The recheck job's annotations are read by the JOB'S id -- an Actions job id is its check-run id.
   assert.ok(gh.calls.includes(`annotationsOfCheckRun ${PRIMARY_TRUNK.repo} 503`));
 });
 
@@ -270,8 +267,6 @@ test("a failed side-read degrades ONE fact and still sends the order: a red main
   assert.equal(found.originPr, null);
   assert.equal(trunkRedOrders(found)[0].session, "engineers");
 });
-
-// --- the recheck's hand-off ---
 
 test("recheckFromAnnotations: pass, fail-with-tests, and anything unreadable is UNKNOWN never pass", () => {
   assert.deepEqual(recheckFromAnnotations([{ message: "RECHECK_RESULT=pass" }]),
@@ -296,8 +291,6 @@ test("failingTestsFromJobLog reads a REAL gh run view --log-failed excerpt, time
     "a job with no lines is null, never an empty array read as 'no failure'");
 });
 
-// --- 4. the policy asked for on the row, pinned ---
-
 test("THE POLICY: other PRs keep merging onto a red main; the fix goes first by its ORDER; no queue jump is built", () => {
   assert.deepEqual({ ...RED_TRUNK_POLICY }, { othersKeepMerging: true, fixOrderIsFirst: true, fixPrJumpsQueue: false });
   const [order] = trunkRedOrders(red());
@@ -305,10 +298,11 @@ test("THE POLICY: other PRs keep merging onto a red main; the fix goes first by 
   assert.match(order.prompt, /outranks every other/);
 });
 
-// --- 5. nothing reverts ---
-
-// THE DELETED NAME IS SPELT IN PIECES, ON PURPOSE: the row's own open-check is a `git grep` for it over
-// `.github packages docs` that must print nothing, and a test that named it whole would be the one thing it found.
+/**
+ * The deleted script's name, spelt in pieces. The row's own open-check is a `git grep` for the name over `.github packages docs`, which must print nothing.
+ *
+ * A test that named the script whole would be the one thing that grep found.
+ */
 const DELETED_SCRIPT = ["trunk-revert", ".mjs"].join("");
 
 test("the revert script is GONE from the tool, and the guard that reverts nothing is still there", () => {

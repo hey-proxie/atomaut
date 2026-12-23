@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh`, `git`, `herdr` and `row-claim` call here is an injected seam, and nothing is written (a11ign/agent-org#834)
 /**
  * agent-org#834: A STALL RELEASE FOR A CLAIMED ROW IN A SECOND DECLARED TRACKER LANDS. `stillHolds` read the HOME repository's row and `row-claim decline` was run
@@ -27,7 +28,11 @@ const HOME: Request = { row: 476, session: "worker-476", why: "stalled", branch:
 
 /**
  * A release host. `labels` answers `gh issue view` by the repository it was asked in (`null` is a read that fails), `onOrigin` names the checkout in which the
- * holder's branch is on `origin`, so a tree read in the wrong checkout reads as "nothing to keep".
+ * holder's branch is on `origin`, so a tree read in the wrong checkout reads as "nothing to keep". With no `trackerRepo` seam, the live declaration answers.
+ * @param given the host's options, each optional
+ * @param given.labels the labels of the issue, by the repository it is read in
+ * @param given.onOrigin the checkouts whose `origin` holds the holder's branch
+ * @param given.clone what the host gives as the tracker's clone, or the refusal that says why there is none
  */
 function host({ labels = {}, onOrigin = [CLONE], clone = { clone: CLONE } as { clone: string } | { refusal: string } }:
   { labels?: Record<string, string[] | null>; onOrigin?: string[]; clone?: { clone: string } | { refusal: string } } = {}) {
@@ -119,7 +124,6 @@ test("a second tracker's row whose label no longer names the holder is refused a
   assert.deepEqual(fakeHost.closed, [], "and the holder's workspace was not ended");
   assert.deepEqual(fakeHost.comments(), [], "and no comment");
 
-  // THE HOME ROW CARRIES THE LABEL IN THIS FIXTURE (`labels` default), which is how a read in the wrong repository would have released it
   assert.equal(performRelease(KEYED, host().deps).released, true, "twin: the same request with the label on the tracker's row is released");
 });
 
@@ -142,7 +146,6 @@ test("a tracker the project does not declare, or whose clone the host does not g
   assert.match(got.why, /no-such-tracker#476: the project declares no tracker `no-such-tracker` -- not released, retried next tick/);
   assert.deepEqual([undeclared.gh, undeclared.execs, undeclared.closed], [[], [], []], "nothing asked, nothing run, and the home row of that number untouched");
 
-  // the LIVE declaration answers when the seam is not given: a key the project does not declare is no tracker, whatever the home one is
   const live = host();
   const liveDeps = withoutKeys(live.deps, "trackerRepo");
   assert.match(performRelease({ ...KEYED, tracker: "no-such-tracker" }, liveDeps).why, /the project declares no tracker/);

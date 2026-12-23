@@ -1,20 +1,14 @@
 /**
- * THE HOURLY TABLE AS A COMMAND -- ceo's ruling 2026-09-08, after a missed 19:17Z edition, a merge
- * unrelayed for an hour, and a red `audit` check the chairman found on seven merged PRs before anyone in
- * the org read the same view. A missed table produced by a habit is invisible; a missed table produced by
- * a script is a missing paste.
- *
- * These pin the parts that would silently give a wrong table rather than no table.
+ * Every test here drives a pure function or passes its own injected `run` to a fetcher, so nothing in this file calls the real `gh` or `git` wrappers, which the same module declares.
+ * The budget is read from the response headers, because `gh api rate_limit` reports zero used for these tokens and fails exactly when a pool is exhausted.
+ * The merge-commit check population reads each merge commit's own checks, since a PR's head sha never matches it and post-merge workflows attach only there.
+ * CANCELLED is not red because `ci.yml`'s cancel-in-progress supersedes a run with the next one on the same ref.
+ * Required checks are read through the branch and the rulesets, never the admin-only protection endpoint, which a non-admin credential is refused with a 404.
  */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: git
-//
-// #827/#790. Every test in this file drives a PURE function (`prRow`, `nonSuccessByName`,
-// `branchPrefixCensus`, `renderBranchPrefixes`, ...) or passes its own injected `run` fixture to a
-// fetcher (`fetchRemoteBranchesChecked`) -- `queue-table.ts`'s real `gh`/`git` wrappers are declared in
-// the same module these tests import from, which is why a closure walk reaches them, but nothing here
-// ever calls the real ones. #1405: that was not true of the budget line -- `render()` read it live through
-// `apiBudget()`, two `gh` calls per render and 24 per run. `collect()` reads it now, and `render()` is handed it.
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { loadavg, tmpdir } from "node:os";
@@ -52,8 +46,6 @@ test("the owner comes from the branch PREFIX, and a prefixless branch says so ra
 });
 
 test("behind=null survives to the row as null -- an unreadable count must not print as zero", () => {
-  // Zero and unknown are opposite answers: one says "current", the other says "I could not ask". A table
-  // that renders both as 0 tells the reader every PR is current on the morning nothing can be measured.
   assert.equal(prRow(pr(), null, NOW).behind, null);
   assert.equal(prRow(pr(), 0, NOW).behind, 0);
 });
@@ -136,11 +128,6 @@ test("all four sections are always printed, including the empty ones -- a sectio
 
 test("MUTATION TARGET: a FAILED fetch says so and exits INCOMPLETE -- every count would be unknown, not "
   + "zero", () => {
-  // Found by running it, not by reading it. The checkout this command happens to be in had no objects for
-  // a sha pushed a minute earlier, so `git rev-list --count <head>..<base>` exited 128 with `Invalid
-  // revision range` and EVERY row printed `behind=?`. The API knows what the shas are; only the local
-  // repository can say how far apart they are, and only for objects it holds. A table whose counts are
-  // all unknown while it says nothing about why is the vacuous answer this file exists to refuse.
   const trunk = { sha: "a".repeat(40), runId: "1", status: "completed", conclusion: "success" };
   const stale = render({ trunk, prs: [], merged: [], now: NOW, fetched: false, required: [], host: HOST_OK });
   assert.match(stale.text, /git fetch FAILED/);
@@ -158,13 +145,7 @@ test("fetchRefs asks for every branch, not just main -- a PR head that was never
     "a failed fetch must be reported to the caller, never silently tolerated");
 });
 
-// #600: ABSORBED IS A STATE THE STALL PREDICATE STRUCTURALLY CANNOT SEE.
-
 test("#600 a PR that is behind AND red is ABSORBED, even though its owner just pushed", () => {
-  // The train carries only GREEN PRs, so a red one cannot be carried at all -- it falls further behind
-  // while its owner fixes the red. An owner actively pushing keeps `updatedAt` fresh, so it is never
-  // "untouched" and never reads as stalled, while being the one that can least escape. Measured
-  // 2026-09-09: #564 was carried to zero behind at 07:30:30Z and read 14 behind seven merges later.
   const row = prRow(pr({ redChecks: ["gate"] }), 5, NOW);
   assert.equal(row.absorbed, true);
   assert.equal(row.stalled, false, "it was pushed a minute ago, so the stall predicate says nothing");
@@ -192,8 +173,6 @@ test("#600 an absorbed PR is not double-reported as stalled as well", () => {
   assert.match(renderStalled(rows)[0], /ABSORBED/, "and the more specific state wins");
 });
 
-// A COUNT WITHOUT ITS DENOMINATOR AND ITS WINDOW IS NOT A MEASUREMENT -- product-manager's requirement.
-
 test("section 4 states the WINDOW it covers, so a bare count cannot be read as a rate", () => {
   const merged = [
     { number: 2, mergedAt: "2026-09-09T07:10:29Z", checks: [{ name: "audit", conclusion: "FAILURE" }] },
@@ -213,8 +192,6 @@ test("a check is marked REQUIRED or NON-BLOCKING, because that is why a red one 
 });
 
 test("MUTATION TARGET: unknown required-contexts prints UNKNOWN, never 'non-blocking'", () => {
-  // Guessing in that direction understates the problem: it would tell a reader a red check is harmless
-  // on the one occasion nobody can confirm that it is.
   const merged = [{ number: 2, mergedAt: "2026-09-09T07:10:29Z",
     checks: [{ name: "audit", conclusion: "FAILURE" }] }];
   const { lines, incomplete } = renderMergedChecks(merged, null);
@@ -223,8 +200,6 @@ test("MUTATION TARGET: unknown required-contexts prints UNKNOWN, never 'non-bloc
 });
 
 test("merged PRs whose times could not be read is INCOMPLETE; nothing merged at all is not", () => {
-  // "Could not ask" and "asked and got nothing" are different answers, and only the first is a fault.
-  // A quiet hour must not report as a broken one.
   const unreadable = renderMergedChecks([{ number: 2, mergedAt: null, checks: [] }], []);
   assert.match(unreadable.lines[0], /merge times unreadable/);
   assert.equal(unreadable.incomplete, true);
@@ -234,19 +209,12 @@ test("merged PRs whose times could not be read is INCOMPLETE; nothing merged at 
   assert.equal(quiet.incomplete, false, "nothing merged is a legitimate state, not a lookup failure");
 });
 
-// SECTION 5: THE HOST, because on 2026-09-09 it was the bottleneck and the table named people instead.
-//
-// Four PRs read as "not carried by their owners" for twenty minutes while 58 concurrent git processes ran
-// on one repository and Spotlight indexed 164 worktrees. The table named four idle owners and the truth
-// was one contended machine.
-//
-// WHICH NUMBER TOOK TWO WRONG ANSWERS TO SETTLE, and both are pinned below: `free` is the wrong axis
-// (macOS keeps it small by design), and `Pages occupied by compressor` has FOUR WORDS before its number,
-// so a positional read returns the word "by" -- zero -- which reads as no memory pressure at all on a
-// host holding 12 GB compressed.
 import { renderHost, GIT_PROCESS_CEILING, LOAD_CEILING }
   from "../queue-table.ts";
 
+/**
+ * macOS keeps free memory small by design, so a low free figure is never a verdict. The pageout counters are since boot, so only a delta says anything.
+ */
 const HOST = { compressedMb: 2000, inactiveMb: 3000, freeMb: 180, pageouts: 1000,
   load: 2, gitProcesses: 3, worktrees: 12, topConsumers: null };
 
@@ -255,7 +223,6 @@ test("section 5 reports compressed, inactive AND free -- and never keys on free 
   assert.match(text, /compressed 2000 MB/);
   assert.match(text, /inactive 3000 MB/);
   assert.match(text, /free 180 MB/);
-  // 180 MB free on a quiet host is NORMAL. The first version of this section would have shouted here.
   assert.doesNotMatch(text, /CONTENDED/,
     "free is kept small by design; a low free figure is the working state of a working machine");
 });
@@ -271,23 +238,11 @@ test("MUTATION TARGET: the threshold is LOAD and the GIT COUNT, the two unambigu
 });
 
 test("pageouts print as a DELTA, and say so when there is no baseline", () => {
-  // CLAUDE.md: the counters are since-boot, so 6.6 GB left from an incident hours ago is
-  // indistinguishable from a host swapping right now. A bare total is not a measurement.
   assert.match(renderHost(HOST, null).lines.join("\n"), /no baseline yet/);
   assert.match(renderHost({ ...HOST, pageouts: 1500 }, 1000).lines.join("\n"), /\+500 since the last table/);
 });
 
 test("MUTATION TARGET: the compressor is read by LABEL, never by field position", () => {
-  // `Pages occupied by compressor:` has FOUR WORDS before its number. `awk '{print $3}'` returns "by",
-  // which is 0, which reads as no memory pressure. Two sessions measured this host minutes apart and got
-  // 0 MB and 12,344 MB; the difference was the field index. A parse error in a metric is
-  // indistinguishable from good news.
-  //
-  // DRIVEN AGAINST A FIXTURE, NOT AGAINST THIS MACHINE. The first version of this test called
-  // `hostState()` and asserted on the live reading -- which shells to `vm_stat`, a command that does not
-  // exist on the Linux runner CI uses, so it returned null and the test failed everywhere except the Mac
-  // it was written on. A test that can only pass on its author's machine is this repository's own
-  // "verified on a host you did not name" defect, one door along.
   const stat = [
     "Mach Virtual Memory Statistics: (page size of 16384 bytes)",
     "Pages free:                                3872.",
@@ -308,8 +263,6 @@ test("MUTATION TARGET: the compressor is read by LABEL, never by field position"
 });
 
 test("the page size comes from vm_stat's own header, never a hard-coded 4096", () => {
-  // Apple Silicon reports 16384. A parser assuming 4096 divides every figure by four and reports a
-  // starved host as comfortable -- the same class as the positional read, arriving through a constant.
   const stat = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: 3872.";
   assert.equal(Number((/page size of (\d+)/.exec(stat) ?? [])[1]), 16384);
 });
@@ -326,22 +279,6 @@ test("section 5 is always present, like the other four", () => {
   assert.match(text, /5\. THIS HOST/);
 });
 
-/**
- * SECTION 5 REPORTED A CONTENDED HOST AS FINE FOR NINETY MINUTES, and the mechanism is this repository's
- * most-repeated defect wearing a new hat.
- *
- * `hostState().load` shelled to `sysctl`, which lives in `/usr/sbin` -- not on the PATH a node script
- * inherits from a shell that exported a minimal one. `ask()` caught the ENOENT and returned null, and the
- * verdict was `(host.load ?? 0) > LOAD_CEILING`: **the absence of the reading, coalesced to zero, answers
- * "is this host contended" with "no".** Measured 2026-09-09T10:44Z -- real load 15.08 against a ceiling
- * of 12, and the table printed `load ?` with no contention warning under a heading whose own text says
- * "it was the bottleneck and nothing said so."
- *
- * A metric that fails into the REASSURING answer is worse than no metric, because it is believed. This is
- * the same sentence as `INCONCLUSIVE` never folding into "not merged" (prune), as CANNOT_ASK never
- * folding into READY (row-claim), and as the publish blocker's NOT EXAMINED never folding into `found: 0`
- * -- four instances in one day, in four unrelated files.
- */
 test("#681 hostContention: an UNREADABLE load is never a verdict that the host is fine", () => {
   const host = { compressedMb: 1, inactiveMb: 1, freeMb: 1, pageouts: 0, load: null,
     gitProcesses: 3, worktrees: 10, topConsumers: null };
@@ -356,7 +293,6 @@ test("#681 hostContention: an UNREADABLE load is never a verdict that the host i
 test("#681 MUTATION TARGET: restoring `host.load ?? 0` makes an unreadable load pass the ceiling test silently", () => {
   const host = { compressedMb: 1, inactiveMb: 1, freeMb: 1, pageouts: 0, load: null,
     gitProcesses: null, worktrees: 10, topConsumers: null };
-  // The pre-#681 expression, written out so the defect is reproducible rather than described:
   const oldVerdict = (host.load ?? 0) > LOAD_CEILING || (host.gitProcesses ?? 0) > GIT_PROCESS_CEILING;
   assert.equal(oldVerdict, false, "the old expression says `not contended` on two unreadable metrics");
   const { contended, unknown } = hostContention(host);
@@ -379,24 +315,11 @@ test("#681 a load genuinely above the ceiling is still reported as contended, wi
 test("#681 a NaN load is treated as unreadable, not as a number below the ceiling", () => {
   const host = { compressedMb: 1, inactiveMb: 1, freeMb: 1, pageouts: 0, load: NaN,
     gitProcesses: 1, worktrees: 10, topConsumers: null };
-  // `Number("")` and `Number(undefined)` are both NaN, and `NaN > 12` is false -- the identical
-  // failure-into-good-news the null case has, arriving through a parse rather than through a spawn.
   const { contended, unknown } = hostContention(host);
   assert.equal(contended, false);
   assert.deepEqual(unknown, ["load"]);
 });
 
-/**
- * AND THIS TEST NEARLY SHIPPED THE SAME DEFECT AS THE ONE ABOVE IT. Its first draft opened with
- * `const host = hostState(); assert.ok(host)` -- and `hostState()` shells to `vm_stat`, which does not
- * exist on the Linux runner, so it returned null and the assertion failed there while passing here. That
- * is precisely the fault fixed in this file hours earlier (`the compressor test ran vm_stat, so it could
- * only pass on the machine it was written on`), reintroduced by the person who fixed it, inside the
- * commit that fixes the same CLASS in the code under test.
- *
- * So the property is asserted where it actually lives: `loadavg()` is Node's own call and works on every
- * platform, which is the entire reason it replaced `sysctl`. The host-dependent half SKIPS HONESTLY.
- */
 test("#681 the load reads with no PATH dependency -- os.loadavg(), never a subprocess", () => {
   const [oneMinute] = loadavg();
   assert.equal(typeof oneMinute, "number");
@@ -441,9 +364,6 @@ test("#1003: hostState's load survives a PATH whose `sysctl` refuses -- the mech
   process.env.PATH = pathWithShoutingSysctl();
   try {
     const host = hostState();
-    // `vm_stat` is macOS-only and this half of `hostState` genuinely needs it. SKIPS HONESTLY, as the
-    // paragraph above this test has said since #681 -- a null here is "not this test's subject", never a
-    // pass to fake. The assertions above it still run everywhere.
     if (host === null) return;
     assert.equal(typeof host.load, "number");
     assert.ok(!Number.isNaN(host.load) && host.load >= 0,
@@ -457,10 +377,6 @@ test("#1003: hostState's load survives a PATH whose `sysctl` refuses -- the mech
 });
 
 test("#1003 REPRODUCED: the assertion this replaced fails on two readings of a number that moved", () => {
-  // The defect written out rather than described, and with no clock in it: the pair is the one measured on
-  // the run that failed. `assert.equal` on two samples of a moving quantity is the whole fault, and it is
-  // not about load averages -- it is about comparing a value to itself across an interval in which it is
-  // free to change.
   const readings = [20.875, 19.92];
   const sample = () => readings.shift() as number;
   const oneMinute = sample();
@@ -470,13 +386,6 @@ test("#1003 REPRODUCED: the assertion this replaced fails on two readings of a n
     + "with it");
 });
 
-/**
- * "CONTENDED" WITHOUT THE CONSUMER IS A VERDICT WITHOUT A CAUSE, and the remedies are disjoint enough
- * that naming the wrong one costs the whole cycle. Measured 2026-09-09T11:30Z: the table said "stop
- * running `npm test` locally" while the top five by CPU were Docker's VM at 134%, Spotlight at 61%,
- * WindowServer at 51% and Zoom at 39% -- not one of them ours. Every session could have stopped
- * everything and the load would not have moved.
- */
 test("#681 reliefFor: when NONE of the top five is ours, it says so and says throttling will not help", () => {
   const lines = reliefFor([
     { command: "com.apple.Virtualization.VirtualMachine", cpu: 134 },
@@ -503,15 +412,9 @@ test("#681 reliefFor: an unreadable consumer list refuses to guess a remedy", ()
   assert.deepEqual(reliefFor(null), ["     No CPU reading, so no cause -- do not guess at a remedy."]);
 });
 
-/**
- * `top -l 1` REPORTS 0.0% FOR EVERY PROCESS, because one sample has no interval to measure against.
- * Measured on a host at load 35 -- five processes all reading 0.0 while `ps` put `mds_stores` at 52%.
- * That is this file's own defect class arriving through a sampling window instead of a missing PATH:
- * an unmeasurable value printed as a small number reads as good news. `ps -r` needs no interval.
- */
 test("#681 topConsumers reads real percentages -- not the 0.0 a single top sample returns", () => {
   const consumers = topConsumers();
-  if (consumers === null) return; // no `ps`: not this test's subject, and not a pass to fake
+  if (consumers === null) return;
   assert.ok(consumers.length > 0, "something is always using the CPU");
   assert.ok(consumers.some((c) => c.cpu > 0),
     "every process reading 0.0% is the `top -l 1` signature, not a measurement");
@@ -523,10 +426,6 @@ test("#681 topConsumers reads real percentages -- not the 0.0 a single top sampl
 });
 
 test("#681 gitProcessCount: pgrep's exit 1 is a real ZERO, and any other failure is null", () => {
-  // pgrep exits 1 for "nothing matched" and 2+/ENOENT for "I could not look". The first draft asked a
-  // control question -- `pgrep -x <a name nothing has>` -- which returns the IDENTICAL exit status as
-  // the real query, so it answered nothing. A control sharing the failure mode of what it controls for
-  // is not a control (#645's shape).
   const host = hostState();
   if (host === null) return;
   assert.ok(host.gitProcesses === null || typeof host.gitProcesses === "number");
@@ -534,32 +433,6 @@ test("#681 gitProcessCount: pgrep's exit 1 is a real ZERO, and any other failure
     "pgrep exists on this machine, so the count is a number even when it is 0");
 });
 
-/**
- * SECTION 4 WAS BLIND TO EXACTLY THE INCIDENT ITS OWN HEADER CITES.
- *
- * That header reads: *"a red `audit` check sat on seven merged PRs for ninety minutes"* — and on
- * 2026-09-09 the section printed **NONE for three consecutive tables** while `ready-label-audit` had been
- * failing since 12:11Z. Measured on the real tree the moment the population changed:
- *
- *     commits examined: 10
- *       RED: audit                 -> 7 of 10
- *       RED: trunkBuildTest / run  -> 6 of 10
- *       RED: (the retired revert job) -> 4 of 10
- *
- * Seven of ten. The same number, the same check name, and the section written to catch it could not see
- * it.
- *
- * THE CAUSE IS THE POPULATION, NOT THE QUERY. It read `gh pr list --state merged --json
- * statusCheckRollup`, whose rollup hangs off `headRefOid` — the BRANCH TIP BEFORE THE MERGE. The merge
- * commit is a different sha. So the section answered *"did each PR's own CI pass before it merged"* while
- * its heading, and the chairman reading it, asked *"what is red on main"*.
- *
- * `ready-label-audit` runs on the `issues` event against main's tip, so its check-runs attach to merge
- * commits (861ffbb7, bdf9c0ba) that `gh pr list --json headRefOid` matches by construction never. It was
- * not MISSED — it was UNREACHABLE, along with every post-merge workflow, every scheduled run pinned to a
- * sha, and every non-code event. **That is precisely the class of check that can be red on main while
- * blocking nothing, which is the class this section exists to surface.**
- */
 import { mergeCommitsOnMain } from "../queue-table.ts";
 import { blankComments } from "../lib/blank-comments.ts";
 
@@ -577,8 +450,6 @@ test("#737 mergeCommitsOnMain reads the FIRST-PARENT chain and names the PR each
 });
 
 test("#737 THE REGRESSION: a check on the MERGE COMMIT is counted -- the old population could not reach it", () => {
-  // `ready-label-audit` runs on the `issues` event against main's tip. Its check-runs attach here and
-  // nowhere else; a PR's `headRefOid` is a different sha and always will be.
   const merged = [
     { number: 729, sha: "bdf9c0ba", checks: [{ name: "audit", conclusion: "FAILURE" }] },
     { number: 734, sha: "8786c9eb", checks: [{ name: "audit", conclusion: "FAILURE" }] },
@@ -609,18 +480,6 @@ test("#737 a direct commit to main with a red check still counts, with no PR num
 });
 
 
-/**
- * ONE FACT, FOUR COPIES, AND #734 CORRECTED TWO OF THEM.
- *
- * `.metadata_never_index` was measured on 2026-09-09 and does not work per-directory: placed on all 68
- * worktrees at 12:47Z and verified present, `mds_stores` read 54.8% at 12:45Z and 80% at 12:52Z. #734
- * corrected the claim in `.gitignore` and `scripts/spotlight-exclude.mjs` — and missed `queue-table.ts`'s
- * relief line and `docs/pipeline.md`'s remedy table, **which are the two a reader actually reaches**.
- *
- * The fix was found by grepping for the SENTENCE rather than revisiting the file that was edited. That is
- * this repository's most-repeated defect stated exactly: a fact in more than one place, with nothing
- * comparing them, and a correction that reached the copies its author was looking at.
- */
 test("#761 section 5 never recommends the marker, which was measured not to work", () => {
   const consumers = [{ command: "mds_stores", cpu: 80 }, { command: "WindowServer", cpu: 30 }];
   const relief = reliefFor(consumers).join("\n");
@@ -644,23 +503,6 @@ test("#761 no user application means no THROTTLED line -- the word must stay mea
     "printing it on every contended host is how a state word stops being read");
 });
 
-/**
- * CANCELLED IS NOT RED, AND THIS COUNTED IT FOR AN HOUR — reported to the chairman three times.
- *
- * `ci.yml` sets `concurrency: cancel-in-progress: true`, so every new run cancels the previous one on the
- * same ref. Measured on ten main commits at 14:2xZ:
- *
- *     audit   6 of 10   ->  SIX cancelled, TWO real failures
- *     check   3 of 10   ->  ALL THREE cancelled
- *
- * **The change that made section 4 see everything is the change that made it over-count.** A PR head
- * stops moving and rarely carries a cancellation; a merge commit on a fast-moving main carries them
- * constantly — and #740 moved this section's population from PR heads to merge commits an hour earlier.
- * Widening a population without re-reading what its members can say is the shape.
- *
- * And it inflates in the ALARMING direction, which is the direction that gets acted on: "audit red on 8
- * of 10" was quoted into three tables and a dispatch before anybody read a conclusion.
- */
 test("#784 CANCELLED is not red -- a superseded run is not a verdict about the commit", () => {
   const { byName } = nonSuccessByName([
     { number: 1, sha: "a", checks: [{ name: "audit", conclusion: "CANCELLED" }] },
@@ -679,9 +521,6 @@ test("#784 an EMPTY conclusion is in flight, not red -- and that was already tru
 });
 
 test("#784 the SAME list serves section 2 and section 4 -- it existed twice and was about to drift", () => {
-  // Section 4's tally and section 2's per-PR red list each carried their own copy. This fix changed one
-  // and would have left the other reporting cancelled runs as red on open PRs -- a remedy applied at one
-  // call site when the behaviour reaches several, in the commit fixing exactly that class.
   for (const conclusion of ["SUCCESS", "SKIPPED", "NEUTRAL", "CANCELLED", ""]) {
     assert.equal(isRed({ conclusion }), false, `${conclusion || "(empty)"} must not read as red anywhere`);
   }
@@ -697,30 +536,11 @@ test("#784 MUTATION TARGET: restoring the list without CANCELLED reproduces the 
     "the pre-fix list reports a superseded run as red, which is the six-of-ten that was quoted");
 });
 
-/**
- * `gh api rate_limit` REPORTS ZERO USED, ALWAYS, FOR THESE TOKENS.
- *
- * Measured 2026-09-09: after five real API calls it still read `core used 0, remaining 5000` on every
- * resource, while the SAME call's response headers read `X-Ratelimit-Used: 2109, Remaining: 2891`.
- *
- * The first version of `apiBudget` used that endpoint. It would have printed `5000/5000` on every table
- * while the pool ran to zero — **a meter reading full as the tank empties, which is the exact failure it
- * was written to catch**, and the same shape as `load ?` reading as a quiet host. Caught by making two
- * real calls and reading it again: a number that does not move when the thing it measures moves is not a
- * measurement.
- *
- * AND THE CALL FAILS EXACTLY WHEN THE POOL IS EXHAUSTED. With graphql at 0 of 5000, `gh api graphql -i`
- * exits non-zero, so a plain success-only read reported `graphql UNREADABLE` during the one outage the
- * line exists to report. GitHub sends `X-Ratelimit-*` on the 403 like any other response, and
- * `execFileSync` puts it on the thrown error's `stdout`.
- */
 test("#790 renderBudget names an EXHAUSTED pool as exhausted, not as a small number", () => {
   const out = renderBudget({
     core: { remaining: 2887, limit: 5000, used: 2113, resetInMinutes: 16 },
     graphql: { remaining: 0, limit: 5000, used: 5000, resetInMinutes: 15 },
   }, 11);
-  // The words, not the fraction: `graphql 0/5000` was the old spelling and it is banned now -- see the
-  // bare-fraction test below for the incident.
   assert.match(out, /graphql 5000 used, 0 remaining of 5000/);
   assert.match(out, /GRAPHQL IS EXHAUSTED/,
     "0 of 5000 in a row of numbers reads as a number; it needs its own line");
@@ -749,18 +569,6 @@ test("#790 both pools unreadable says so once, and still reports what the table 
   assert.match(renderBudget(null, 14), /could not read either pool.*spent 14/);
 });
 
-/**
- * A BARE FRACTION IS BANNED IN THIS LINE, and the reason is an incident rather than a preference.
- *
- * It read `core 4961/5000` until 2026-09-09 17:2xZ. `dispatcher` — who wrote the line two hours earlier
- * — read it as used-of-limit, declared an account-wide exhaustion that was not happening, froze eight
- * sessions, cancelled two scheduled passes and asked every session to hunt a loop that did not exist.
- * 4961 was REMAINING; 39 was used. `ceo` read the same pair of headers in the opposite direction a
- * quarter of an hour earlier, so it was not one person's slip.
- *
- * `4961/5000` is the natural spelling of a budget SPENT, which is what a reader arrives expecting, and
- * nothing in the glyphs says otherwise.
- */
 test("the budget line NAMES each quantity -- `used` and `remaining` beside their numbers, never a bare fraction", () => {
   const pool = { remaining: 4961, limit: 5000, used: 39, resetInMinutes: 54 };
   const out = renderBudget({ core: pool, graphql: pool }, 19);
@@ -778,11 +586,6 @@ test("MUTATION: the words are not decoration -- swapping used and remaining chan
   assert.match(out, /under 10%/, "and 39 of 5000 remaining must still raise its own line");
 });
 
-// --- #1405: the budget is READ by `collect()` and HANDED to `render()`. Drawing a table calls no `gh`: it
-// used to make two live calls per render, 24 per run of this file, spending the pools the line reports. ---
-
-// The argument lists of the two budget reads (one call per pool, each of its own kind: core through REST, graphql through GraphQL), the reading of the headers off the FAILED call of an exhausted pool (gh exits non-zero
-// on the 403 and puts the response on the error's `stdout`), and a pool that could not be read being `null`, never a zero, are `plugins/github/rows/queue-rows.test.ts`'s: they are how GitHub's answer is read.
 test("#1405 apiBudget is what the code host reads of the two pools, and null when it reads neither -- never a zero", () => {
   const world = tableWorld();
   const reading = {
@@ -824,10 +627,6 @@ test("#1405 wiring: collect() reads the budget LAST through the live runner, and
     "drawing a table reads no budget");
   assert.equal(typeof ghHeaders, "function");
 });
-
-// --- #790: branch prefixes -- a branch can exist with no owner prefix at all, and only naming it,
-// never assuming it does not exist, tells that apart from a normal role branch (`agent/`, `lead/`,
-// `dispatcher/`, `pm/`, `ceo/`). `main` is the sole accepted exception; it is the trunk, not a stray. ---
 
 test("branchPrefixCensus: every branch carries a prefix -- none named", () => {
   const census = branchPrefixCensus(["agent/foo-1", "lead/bar-2", "dispatcher/baz-3", "main"]);
@@ -917,9 +716,6 @@ test("section 6 reports a real branch census when collect() supplies one", () =>
   assert.match(text, /NO PREFIX\s+origin/);
 });
 
-// How the required checks are READ -- through `branches/main` and the rulesets, never the admin-only protection endpoint a non-admin credential is refused with a 404 (#2331), the rulesets when classic protection is gone
-// (#5020), and a protected branch with no list or no rule at all being unknown, never a default -- is the plugin's (`plugins/github/rows/required-contexts.test.ts`, whose cases these four were: they drove the reader
-// through a `gh` first on PATH). What the table does with the answer is below.
 test("requiredContexts is the list the code host reads, and null (printed as unknown) when it reads none -- not a default", () => {
   const world = tableWorld();
   world.gate.requiredChecks = ["gate"];
@@ -930,9 +726,10 @@ test("requiredContexts is the list the code host reads, and null (printed as unk
   assert.equal(requiredContexts(), null, "the classic `contexts: []` must not read as 'nothing is required'");
 });
 
-// #2245: `armed` was `Boolean(pr.auto_merge)`, and REST has no merge-queue field, so a pull request at the
-// FRONT of the queue (which leaves auto-merge on entry) printed UNARMED. These pin the answer, and WHICH
-// CALLS are made -- a fixture-only fix leaves the payload without the queue key.
+/**
+ * REST has no merge-queue field: a pull request at the front of the queue reads auto_merge null, so its queue state comes from GraphQL.
+ * @param over the fields that differ from the default pull request
+ */
 const restPr = (over = {}) => ({ number: 2239, head: { ref: "agent/x-2239", sha: "b".repeat(40) },
   updated_at: "2026-09-23T21:03:00Z", auto_merge: null, draft: false, labels: [], ...over });
 /** The observed shape (#2239 at 2026-09-23T21:03:26Z): REST `auto_merge: null`, GraphQL says position 1. */
@@ -981,7 +778,10 @@ test("#2245 a queued PR held by a person is the FAILURE state HELD+ARMED, not pl
   assert.match(armedLine([pr({ number: 2239, holders: ["ceo"], ...state })]), /HELD\+ARMED\(ceo\)/);
 });
 
-/** The observed shape (#2239 at 2026-09-23T21:03:26Z): the pull request's auto-merge is off, and the queue says position 1. */
+/**
+ * The observed shape: the pull request's auto-merge is off, and the queue says position 1.
+ * @param pull the open pull request the queue entry is for
+ */
 const queuedAtFront = (pull: FakeRowPull) => ({ state: "AWAITING_CHECKS", enqueuedAt: "2026-09-23T21:03:26Z", position: 1, headSha: pull.headRefOid ?? null, pull: pull.number, pullId: `PR_${pull.number}` });
 
 test("#2245 openPRs asks the QUEUE as well as the REST list, and reads a queued PR as armed", () => {
@@ -1012,9 +812,10 @@ test("#2245 a failing REST list is still `null` -- the queue call does not paper
   assert.equal(openPRs(), null);
 });
 
-// #2981: THE TABLE'S `red` AND `absorbed` ARE DECIDED BY red-pr.ts, THROUGH THE REAL openPRs READ.
-
-/** The check runs of a head the code host reads: REST check runs, `conclusion` LOWER-CASE. */
+/**
+ * The check runs of a head the code host reads: REST check runs, `conclusion` LOWER-CASE.
+ * @param runs each check run, as its name and its conclusion
+ */
 const checkRuns = (...runs: [string, string][]) =>
   runs.map(([name, conclusion], id) => ({ id, name, status: "completed", conclusion, completedAt: "2026-10-02T08:00:00Z" }));
 /** `openPRs` over one PR carrying `labels` whose head has `runs`, returning its row at `behind` commits behind. */
@@ -1033,7 +834,11 @@ function tableWorld() {
   substituteCodeHost(host);
   return host.rowsWorld;
 }
-/** An open pull request in the world, as the listing carries it: #2239 on `agent/x-2239`, not armed, with nothing running. */
+/**
+ * An open pull request in the world, as the listing carries it: on `agent/x-2239`, not armed, with nothing running.
+ * @param world the fake code host's world, which the pull request is put in
+ * @param over the fields that differ from the default pull request
+ */
 function openPull(world: ReturnType<typeof tableWorld>, over: Partial<FakeRowPull> = {}): FakeRowPull {
   const pull: FakeRowPull = { number: 2239, body: "", headRefName: "agent/x-2239", labels: [], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: "2026-09-23T21:03:00Z", updatedAt: "2026-09-23T21:03:00Z",
     comments: [], headRefOid: "b".repeat(40), ...over };
@@ -1056,7 +861,6 @@ test("#2981 a HELD PR with a REAL red is still absorbed, and the table names the
 });
 
 test("#2981 POSITIVE CONTROL: the same two jobs on an UNHELD PR are a breakage, and absorbed when behind", () => {
-  // `deliberateRefusals` failing with no hold is #294's head-vs-tip race or #549's `Closes` mismatch.
   const row = tableRow([], HOLD_ONLY);
   assert.deepEqual([...row.red!].sort(), ["deliberateRefusals", "gate"]);
   assert.equal(row.absorbed, true);
@@ -1074,20 +878,16 @@ test("#2981 a running, skipped or cancelled check is not red for the table eithe
   assert.deepEqual(row.red, []);
 });
 
-// #2245, reviewer-2's blocker at 6a19cbf3: the row's source-shape command matched the SPELLING
-// `armed = Boolean(pr.auto_merge)`, so `rawArmed = Boolean(pr.auto_merge)` beside the shared import
-// restored the defect and still exited 0. This scan reads no variable name: the three spellings of the
-// auto-merge/queue fields may appear in CODE only inside `armedState` and the GraphQL query constant.
+/** The three spellings of the auto-merge and queue fields may appear in code only inside `armedState` and the GraphQL query constant. */
 const AUTO_MERGE_FIELDS = /auto_merge|autoMergeRequest|mergeQueueEntry/;
 
-/** The code of `source` with comments, `armedState`'s body and `QUEUE_QUERY`'s string removed. */
+/** The code of `source` with comments, `armedState`'s body and `QUEUE_QUERY`'s string removed, and the return type of `queueEntries` too, since a type annotation names the fields without reading them. */
 function codeOutsideArmedState(source: string): string {
   const uncommented = blankComments(source);
   const start = uncommented.indexOf("export function armedState(");
   assert.ok(start >= 0, "armedState is in the script");
   const end = uncommented.indexOf("\n}\n", start);
   assert.ok(end > start, "armedState's body ends");
-  // A TYPE ANNOTATION names the fields without reading them: `queueEntries`' return type is a shape, not a derivation.
   return (uncommented.slice(0, start) + uncommented.slice(end))
     .replace(/export const QUEUE_QUERY =[\s\S]*?;\n/, "")
     .replace(/(export function queueEntries\([^\n]*\)): Map<[^\n]*> \| null \{/, "$1 {");

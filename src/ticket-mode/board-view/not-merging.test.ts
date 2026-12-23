@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure functions over plain data; nothing is spawned
-//
-// A11-291: a pull request approved at its head, with green required checks, mergeable and not in the merge queue, is "Approved, not merging" on the card after 15 minutes (it was "Awaiting review"), reaches Needs you under the escalation list's access
-// item after an hour, and a pull request that adds a repository's first merge flow reaches Needs you the day it is approved. a11ign/plugin#10 sat approved at 91cfe96d for a day in a repository with no merge flow. The watch over a pool is
-// `not-merging-watch.test.ts`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ARM, APPROVED, FIRST_FLOW_NOTE, FULL_FLOW, HEAD, HOUR_NOTE, LINE, MINUTE, NO_FLOW, NOW, PR, PRS, REPO, STUCK, flowOf, never, read, runWith } from "./not-merging.test.support.ts";
@@ -187,7 +184,13 @@ test("A11-291: a head that adds the merge bot to a repository with neither workf
 const ARMED_BLOCKED = read({ armed: true, blocked: true, mergeable: true });
 const WAITING: PullHead = { ...APPROVED, pending: ["gate"] };
 
-/** The heads `head` is marked as from `over`'s read at `now`, after `before`, in a repository whose flow merges into main. */
+/**
+ * The heads `head` is marked as from `over`'s read at `now`, after `before`, in a repository whose flow merges into main.
+ * @param head the pull request's head as the watch reads it
+ * @param over the host's read of the pull request
+ * @param before the heads marked at the previous watch, or undefined when there is none
+ * @param now the time of this watch, in milliseconds
+ */
 const markedFrom = async (head: PullHead, over: PullFeedback, before: Readonly<Record<string, PullHead>> | undefined, now: number): Promise<PullHead> =>
   (await markedHeads({ [PR]: head }, { [PR]: over }, before, now, async () => FULL_FLOW))[PR];
 

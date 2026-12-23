@@ -47,7 +47,10 @@ export function reviewerEnvironment(session: string, override: Record<string, st
     ...(repo === null ? {} : { GH_REPO: repo, [HOST_CONFIG_ENV]: hostConfigPath() }), ...override };
 }
 
-/** Where the reviewer's token lives in its tree: `plugins/github/wrapper/gh` reads `reviewer.token` here, and `ensureReviewerToken` (`reviewer-gate-sync.ts`) writes it. */
+/**
+ * Where the reviewer's token lives in its tree: `plugins/github/wrapper/gh` reads `reviewer.token` here, and `ensureReviewerToken` (`reviewer-gate-sync.ts`) writes it.
+ * @param tree the reviewer instance's checkout, which holds the token folder
+ */
 export const reviewerTokenDir = (tree: string) => `${tree}/node_modules/.cache/app-tokens`;
 
 /**
@@ -58,7 +61,7 @@ export const reviewerTokenDir = (tree: string) => `${tree}/node_modules/.cache/a
  */
 export const REVIEWER_TOKEN_REFRESH_SECONDS = 1800;
 
-// The minter is the GitHub plugin's program, run by its path and never imported (core imports no plugin's code).
+/** The minter is the GitHub plugin's program, run by its path and never imported (core imports no plugin's code). */
 export const APP_TOKEN_SCRIPT = fileURLToPath(new URL("../../../plugins/github/app-token.ts", import.meta.url));
 
 export const APP_TOKEN_MINT_TIMEOUT_MS = 30_000;
@@ -85,6 +88,7 @@ export function reviewerAppOf(read: () => ReturnType<typeof homeHostConfig> = ho
  * The repository a KEYED instance's pull request lives in, or `null` for the primary's instance (and for a session that is none):
  * `pr-review-verdict` (the verdict door) defaults to the primary's repository and reads `GH_REPO` for any other (#2952), so a
  * verdict posted without it would be refused or, worse, land on the primary's pull request of the same number (#2969).
+ * @param session the reviewer's session
  */
 export function reviewedRepositoryOf(session: string): string | null {
   const instance = reviewerInstance(session);
@@ -100,6 +104,8 @@ export const REVIEW_CHECKOUT_ROOT = `${process.env.HOME}/reviews`;
 
 /**
  * The path of `session`'s tree: named for the instance, and so for the pull request it may never leave.
+ * @param session the reviewer's session, which names the tree
+ * @param root the folder the trees are kept in, by default `REVIEW_CHECKOUT_ROOT`
  */
 export function reviewCheckoutPath(session: string, root: string = REVIEW_CHECKOUT_ROOT) {
   return `${root}/${session}`;

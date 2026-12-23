@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-// agent-org#888 (chairman, agent-org#885 class 3 and a11ign/a11ign#4988): this file parses ci.yml, and RUNS the steps of its `release-dry-run` job against fixture repositories; nothing here needs the network or a token.
 /**
  * A PULL REQUEST THAT CHANGES HOW THE TREE INSTALLS DRY-RUNS THE RELEASE'S VERSION STEP, AND THE CONSUMER'S INSTALL OF THE CANDIDATE.
  *
@@ -42,6 +42,10 @@ const clone = (w: Workflow): Workflow => structuredClone(w);
 const jobOf = (w: Workflow): Job => w.jobs[JOB] ?? { steps: [] };
 const stepsOf = (w: Workflow): Step[] => jobOf(w).steps ?? [];
 const stepNamed = (w: Workflow, prefix: string): Step => stepsOf(w).find((s) => (s.name ?? "").startsWith(prefix)) ?? {};
+/**
+ * The job's `touched` step. Only the root `package.json` counts, so a fixture's manifest beside a test does not, and neither does a path that merely begins with the name.
+ * @param w the parsed ci.yml, or a copy of it with one thing broken
+ */
 const touchedStep = (w: Workflow): Step => stepsOf(w).find((s) => s.id === "touched") ?? {};
 const versionStep = (w: Workflow): Step => stepNamed(w, "The release's version step");
 const consumerStep = (w: Workflow): Step => stepNamed(w, "The consumer's install");
@@ -51,7 +55,10 @@ const stepPath = (w: Workflow, find: (s: Step) => boolean): string => `${JOB_PAT
 /** The release call's inputs: `release.yml`'s one job that `uses:` the shared workflow. */
 const releaseCall = (): Record<string, unknown> => Object.values(RELEASE.jobs).find((j) => j.uses !== undefined)?.with ?? {};
 
-/** Every step after `touched` is conditional on it, and `touched` itself is not: an untouched change is a `success`, never a skip, because `gate` accepts `success` alone. */
+/**
+ * Every step after `touched` is conditional on it, and `touched` itself is not: an untouched change is a `success`, never a skip, because `gate` accepts `success` alone.
+ * @param workflow the parsed ci.yml, or a copy of it with one thing broken
+ */
 function scopeProblems(workflow: Workflow): string[] {
   const steps = stepsOf(workflow);
   const at = steps.findIndex((s) => s.id === "touched");
@@ -64,7 +71,10 @@ function scopeProblems(workflow: Workflow): string[] {
   return problems;
 }
 
-/** The job writes nothing, holds no credential, and reaches no action beyond a checkout, pnpm and Node. */
+/**
+ * The job writes nothing, holds no credential, and reaches no action beyond a checkout, pnpm and Node.
+ * @param workflow the parsed ci.yml, or a copy of it with one thing broken
+ */
 function writeProblems(workflow: Workflow): string[] {
   const job = jobOf(workflow);
   const problems: string[] = [];
@@ -81,7 +91,11 @@ function writeProblems(workflow: Workflow): string[] {
   return problems;
 }
 
-/** The toolchain is the release's: the pnpm, `changeset` CLI and Node `release.yml` hands the shared workflow. */
+/**
+ * The toolchain is the release's: the pnpm, `changeset` CLI and Node `release.yml` hands the shared workflow.
+ * @param workflow the parsed ci.yml, or a copy of it with one thing broken
+ * @param call the inputs release.yml passes to the shared workflow, which name the toolchain versions
+ */
 function toolchainProblems(workflow: Workflow, call: Record<string, unknown>): string[] {
   const problems: string[] = [];
   const env = jobOf(workflow).env ?? {};
@@ -94,7 +108,10 @@ function toolchainProblems(workflow: Workflow, call: Record<string, unknown>): s
   return problems;
 }
 
-/** The release's commands in the release's order, then the consumer's install with the consumer's flags. */
+/**
+ * The release's commands in the release's order, then the consumer's install with the consumer's flags.
+ * @param workflow the parsed ci.yml, or a copy of it with one thing broken
+ */
 function commandProblems(workflow: Workflow): string[] {
   const problems: string[] = [];
   const version = versionStep(workflow).run ?? "";
@@ -138,7 +155,10 @@ function consumerStepProblems(consumer: string): string[] {
   return problems;
 }
 
-/** `gate` waits for the job and reads its result, so a red dry run is a red required check. */
+/**
+ * `gate` waits for the job and reads its result, so a red dry run is a red required check.
+ * @param workflow the parsed ci.yml, or a copy of it with one thing broken
+ */
 function gateProblems(workflow: Workflow): string[] {
   const gate = workflow.jobs.gate;
   const needs = Array.isArray(gate?.needs) ? gate.needs : [gate?.needs];
@@ -195,8 +215,6 @@ test("each structural property is seen to FAIL on a copy with exactly that thing
   assert.notDeepEqual(gateProblems(broke((w) => withFieldAt(w, "jobs.gate.steps", (w.jobs.gate?.steps ?? []).map((s) => ({ ...s, run: (s.run ?? "").replace(`needs.${JOB}.result`, "needs.suite.result") }))))), [], "gate that never reads the job's result");
 });
 
-// ---- behaviour: the job's own scripts, run by bash in fixture repositories ----
-
 const SCRATCH = tmpDirForFile("release-dry-run-");
 const REAL_PNPM = spawnSync("bash", ["-c", "command -v pnpm"], { encoding: "utf8" }).stdout.trim();
 let counter = 0;
@@ -217,7 +235,12 @@ const LOCK_WITHOUT_CLI = `${LOCKFILE_HEAD}  .: {}\n`;
 
 type Fixture = "with-cli" | "without-cli" | "no-lockfile" | "lockfile-disagrees";
 
-/** A repository whose last commit changes `changedPath` on top of a base commit: what a pull request's merge ref looks like to `git diff HEAD^1 HEAD`. */
+/**
+ * A repository whose last commit changes `changedPath` on top of a base commit: what a pull request's merge ref looks like to `git diff HEAD^1 HEAD`.
+ * The change is a blank line, because git records it and every fixture format accepts it.
+ * @param kind the fixture to build, one of the kinds `files` takes
+ * @param changedPath the file the last commit adds a blank line to
+ */
 function repo(kind: Fixture, changedPath: string): string {
   const dir = fresh("repo");
   git(dir, "init", "-q", "-b", "main");
@@ -228,13 +251,16 @@ function repo(kind: Fixture, changedPath: string): string {
   git(dir, "add", "-A");
   git(dir, "commit", "-q", "-m", "base");
   mkdirSync(join(dir, changedPath, ".."), { recursive: true });
-  // A blank line is a change to git and valid in every format the fixtures use (JSON, YAML, `.npmrc`, TypeScript).
   writeFileSync(join(dir, changedPath), "\n", { flag: "a" });
   git(dir, "add", "-A");
   git(dir, "commit", "-q", "-m", "change");
   return dir;
 }
 
+/**
+ * The files of one fixture. `lockfile-disagrees` declares a dependency its lockfile does not, which `pnpm install --frozen-lockfile` refuses (ERR_PNPM_OUTDATED_LOCKFILE).
+ * @param kind the fixture to build
+ */
 function files(kind: Fixture): Record<string, string> {
   const dependsOnCli = JSON.stringify({ name: "fixture", version: "1.0.0", private: true, devDependencies: { "@changesets/cli": "link:./stub-cli" } });
   const bare = JSON.stringify({ name: "fixture", version: "1.0.0", private: true });
@@ -242,7 +268,6 @@ function files(kind: Fixture): Record<string, string> {
     case "with-cli": return { "package.json": dependsOnCli, "pnpm-lock.yaml": LOCK_WITH_CLI, ...STUB_CLI };
     case "without-cli": return { "package.json": bare, "pnpm-lock.yaml": LOCK_WITHOUT_CLI };
     case "no-lockfile": return { "package.json": bare };
-    // package.json declares a dependency the lockfile does not: `pnpm install --frozen-lockfile` refuses it (ERR_PNPM_OUTDATED_LOCKFILE).
     case "lockfile-disagrees": return { "package.json": dependsOnCli, "pnpm-lock.yaml": LOCK_WITHOUT_CLI, ...STUB_CLI };
   }
 }
@@ -269,7 +294,11 @@ function runStep(step: Step, cwd: string, options: { fake?: string[] } = {}) {
   };
 }
 
-/** Recorders: a command named here logs its argv to `$SHIM_LOG`; `npx pnpm@<v> ...` runs the real pnpm (offline fixtures need no registry), and any other npx is refused. */
+/**
+ * Recorders: a command named here logs its argv to `$SHIM_LOG`; `npx pnpm@<v> ...` runs the real pnpm (offline fixtures need no registry), and any other npx is refused.
+ * @param options the recorder settings
+ * @param options.fake the commands that log and exit 0 instead of running
+ */
 function shims(options: { fake?: string[] } = {}): { dir: string; log: string } {
   const dir = fresh("shims");
   const log = join(dir, "log");
@@ -294,7 +323,6 @@ test("`touched` is true for each of the four paths and false for a change that c
     [".github/workflows/some-new-workflow.yml", true],
     ["src/a.ts", false],
     ["README.md", false],
-    // Only the ROOT manifest is the release's: a fixture's `package.json` beside a test is not, and neither is a path that merely begins with the name.
     ["src/fixtures/package.json", false],
     ["package.json.md", false],
     [".github/CODEOWNERS", false],
@@ -304,7 +332,6 @@ test("`touched` is true for each of the four paths and false for a change that c
     assert.equal(ran.status, 0, `${path}: ${ran.output}`);
     assert.equal(ran.outputs, `touched=${expected}`, `${path} should give touched=${expected}`);
   }
-  // Both outcomes are in the table, so a script that always said `true` or always `false` fails above.
   assert.ok(cases.some(([, expected]) => expected) && cases.some(([, expected]) => !expected));
 });
 
@@ -320,7 +347,6 @@ test("the version step FAILS on a fixture whose lockfile omits @changesets/cli (
   const ran = runStep(versionStep(CI), repo("without-cli", "pnpm-lock.yaml"));
   assert.notEqual(ran.status, 0, `the dry run passed a tree whose release would fail:\n${ran.output}`);
   assert.match(ran.output, /changeset/);
-  // It got as far as the version command: the failure is the one the release met, not an install that never started.
   assert.ok(ran.calls.includes("pnpm exec changeset version"), `the version command never ran: ${ran.calls}`);
 });
 

@@ -1,10 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no `gh` call is made here; `addressed` is handed an order and a model, and the flag is read from a host file this test writes (a11ign/a11ign#5113)
-// #5113 (the wake half of a11ign#5111): with `workers.haikuBrief` on, a spawned Haiku seat's first order carries the stop-early and run-the-check text, and no other seat's does.
-//
-// POSITIVE CONTROL: the Haiku-seat, flag-on case carries the three strings. NEGATIVE CONTROL: the Sonnet-seat, flag-on case does not. Every "byte-identical" claim is an `assert.equal` of
-// two orders built by the real `addressed` and the real flag reader (a temp host.json named by `$ATOMAUT_HOST`), so a tail that fires for the wrong seat or with the flag off fails the
-// test that names it. THE MUTATIONS (the PR lists them): make `haikuBriefTail` return "" -> the positive control and the fires-once tests go red; drop its `isHaiku` test -> the
-// Sonnet, standing, reviewer and follow-up tests go red; drop its flag test -> the flag-off tests go red; make the reader accept any truthy value -> the "not true" test goes red.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -31,7 +26,7 @@ const HOST = {
 };
 const PUBLISHED = [STOP_EARLY_TEXT, VERIFY_TEXT, QUOTE_LINE];
 
-// ONE directory and one file for the whole test file, removed entry by entry in `after` (the run's private TMPDIR reports whatever a file leaves).
+/** The run's private TMPDIR reports any file left behind, so the one directory is removed entry by entry in `after`. */
 const DIR = mkdtempSync(join(tmpdir(), "haiku-brief-"));
 const HOST_FILE = join(DIR, "host.json");
 const ABSENT_FILE = join(DIR, "absent.json");
@@ -128,7 +123,6 @@ test("the text is the page's: the three published strings hash to the digest rea
   assert.match(VERIFY_TEXT, /^When you change code that can be run, built, or type-checked, run a real check/);
 });
 
-// ---- the call site: `deliver` -> `promptTarget` is what hands `addressed` the model the seat was STARTED on
 
 const ROW_ORDER = {
   session: "engineers", cause: "ready-row-unclaimed", causeKey: "engineers/ready-row-unclaimed/2131",
@@ -136,7 +130,11 @@ const ROW_ORDER = {
 };
 const HAIKU_TIER: TierProfile = { kind: "claude", model: HAIKU_MODEL_ID, effort: "high", why: "test", autocompactWindow: 95_000 };
 
-/** One tick that STARTS an engineer for the row (on `tier`, or the ordinary profile when `null`) and what herdr was told to prompt it with. */
+/**
+ * One tick that STARTS an engineer for the row and what herdr was told to prompt it with. `deliver` hands `addressed` the model the seat was started on.
+ * @param tier the profile the engineer is started on, or `null` for the ordinary one
+ * @param declaration the host file's contents, as `withHost` takes them
+ */
 function firstOrder(tier: TierProfile | null, declaration: unknown) {
   const calls: string[][] = [];
   const pane = startedPanes();
@@ -152,7 +150,11 @@ function firstOrder(tier: TierProfile | null, declaration: unknown) {
   assert.equal(prompts.length, 1, `the started seat is prompted once (sent: ${JSON.stringify(got.sent)}, refused: ${JSON.stringify(got.refused)})`);
   return { sent: got.sent, text: prompts[0][5] };
 }
-/** Runs `body` with `$ATOMAUT_HOST` naming a host file that says `declaration` (a string is written as is, `undefined` is a path with no file). */
+/**
+ * Runs `body` with `$ATOMAUT_HOST` naming a host file that says `declaration` (a string is written as is, `undefined` is a path with no file).
+ * @param declaration what the host file says, or `undefined` for a path with no file
+ * @param body the function run while `$ATOMAUT_HOST` names the file
+ */
 function withHost<T>(declaration: unknown, body: () => T): T {
   const previous = process.env[HOST_CONFIG_ENV];
   const path = declaration === undefined ? ABSENT_FILE : HOST_FILE;

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` here is a stub on PATH; nothing imported reaches the real one
 /**
  * #4387: A SPARE'S CLAIM IS RECORDED WHEN IT IS MADE (#2407). `worker-4069` claimed #4069, released it ninety seconds later and
@@ -26,7 +27,6 @@ const REFUSAL = /NOT CLAIMED: one instance, one row: worker-9 holds or has held 
 const ENTRY = fileURLToPath(new URL("../row-claim.ts", import.meta.url));
 const SESSIONS_JSON = ".agent-org/roles/sessions.json";
 
-// Rows are `ready` until a write labels them; `issue list` answers the rows labelled with the asking session RIGHT NOW from the same state.
 const GH_STUB = `#!/usr/bin/env node
 const fs = require("node:fs");
 const [, , ...args] = process.argv;
@@ -94,7 +94,13 @@ function claim(fixture: Fixture, session: string, row: number, command = "claim"
   });
 }
 
-/** The label going away is the whole of a release as far as `instanceNow` can see; the registry is not touched by one. */
+/**
+ * The label going away is the whole of a release as far as `instanceNow` can see; the registry is not touched by one.
+ * Without the label going away, the labels alone refuse the second row, and the registry is what this case is about.
+ * @param fixture the copied tool and project a claim runs in
+ * @param session the session that held the row
+ * @param row the row the session releases
+ */
 function release(fixture: Fixture, session: string, row: number) {
   const state = join(fixture.dir, "gh-state.json");
   const all = JSON.parse(readFileSync(state, "utf8")) as Record<string, string[]>;
@@ -161,7 +167,7 @@ test("#4387: a registry that cannot be read or written does not stop the claim, 
     assert.equal(readFileSync(fixture.registry, "utf8"), "not json\n", "and left as it was found");
 
     rmSync(fixture.registry);
-    release(fixture, "worker-9", FIRST); // the labels would refuse the second row on their own, and this case is about the registry
+    release(fixture, "worker-9", FIRST);
     chmodSync(dirname(fixture.registry), 0o555);
     const unwritable = claim(fixture, "worker-9", SECOND);
     chmodSync(dirname(fixture.registry), 0o755);
@@ -181,7 +187,7 @@ test("#4387: a DISPATCH is not a claim -- dispatch, decline, then a later claim 
     const dispatched = claim(fixture, "worker-9", FIRST, "dispatch");
     assert.match(dispatched.stdout, /DISPATCHED/, `the dispatch lands; stdout ${dispatched.stdout} stderr ${dispatched.stderr}`);
     assert.deepEqual(registered(fixture)["worker-9"].rows, [], "an offer the worker has not taken is not a row it holds");
-    release(fixture, "worker-9", FIRST); // the worker declines it
+    release(fixture, "worker-9", FIRST);
     const later = claim(fixture, "worker-9", SECOND);
     assert.doesNotMatch(later.stdout, /NOT CLAIMED/, `stdout ${later.stdout} stderr ${later.stderr}`);
     assert.deepEqual(registered(fixture)["worker-9"].rows, [SECOND]);

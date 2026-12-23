@@ -271,6 +271,8 @@ const CAN_SPAWN = /from\s+["']node:child_process["']|require\(\s*["']node:child_
  *
  * So: the per-spawn tests below hold the line, and the claims ABOUT THE SET sit beside them. Measured at the
  * conversion: 79 files spawn git and 79 scrub, so neither has a finding to make today.
+ *
+ * @param executable the file's own text, with its comments stripped
  */
 function spawnsGit(executable: string): boolean {
   return SPAWNS_GIT_DIRECTLY.test(executable) || SPAWNS_GIT_THROUGH_EXPRESSION.test(executable) || /\bwithGitSandbox\(/.test(executable);
@@ -299,6 +301,10 @@ const BINDING_HOPS = 2;
 /**
  * A bound name's verdict, from its declarations in the same file. "Not git" is proven only when every use of the name is one of those
  * declarations or the command of a spawn: a parameter, a reassignment or a read the file does not show would be a use this cannot see.
+ *
+ * @param name the bound name being followed
+ * @param executable the file's own text, with its comments stripped
+ * @param hops how many bindings have been followed so far
  */
 function bindingVerdict(name: string, executable: string, hops: number): CommandVerdict {
   if (hops >= BINDING_HOPS) return "unresolved";
@@ -319,7 +325,12 @@ const REASON: Record<"git" | "unresolved", string> = {
   unresolved: "command is not a string literal and cannot be shown not to be git: scrub it through a canonical helper, or exempt it in COMMAND_IS_NOT_GIT with a reason",
 };
 
-/** The spawns in a file whose command can be git and whose file neither scrubs nor is exempted, each named by its verdict. */
+/**
+ * The spawns in a file whose command can be git and whose file neither scrubs nor is exempted, each named by its verdict.
+ *
+ * @param file the file's path, as the tracked list names it
+ * @param executable the file's own text, with its comments stripped
+ */
 function unscrubbedCommands(file: string, executable: string): string[] {
   if (usesCanonicalHelper(executable)) return [];
   const problems: string[] = [];
@@ -332,7 +343,11 @@ function unscrubbedCommands(file: string, executable: string): string[] {
   return problems;
 }
 
-/** Each spawn call in a file that can spawn, with the verdict for its command. */
+/**
+ * Each spawn call in a file that can spawn, with the verdict for its command.
+ *
+ * @param executable the file's own text, with its comments stripped
+ */
 function spawnCommands(executable: string): { argument: string; verdict: CommandVerdict }[] {
   if (!SPAWN_CAPABILITY.test(executable)) return [];
   return [...executable.matchAll(SPAWN_CALL)].map((match) => {
@@ -341,7 +356,12 @@ function spawnCommands(executable: string): { argument: string; verdict: Command
   });
 }
 
-/** The text of a call's first argument, from `start` to the comma or closing bracket at depth zero. */
+/**
+ * The text of a call's first argument, from `start` to the comma or closing bracket at depth zero.
+ *
+ * @param text the file's own text
+ * @param start the offset just past the call's opening bracket
+ */
 function firstArgument(text: string, start: number): string {
   let depth = 0;
   let end = start;
@@ -368,13 +388,21 @@ function commandVerdict(command: string, executable: string, hops: number): Comm
   return "unresolved";
 }
 
-/** A literal names git by its last path segment; an escape can spell git in a way the text does not show, so it is not proven. */
+/**
+ * A literal names git by its last path segment; an escape can spell git in a way the text does not show, so it is not proven.
+ *
+ * @param value the text between the quotes of a literal command
+ */
 function literalVerdict(value: string): CommandVerdict {
   if (value.includes("\\")) return "unresolved";
   return value.split("/").pop() === "git" ? "git" : "not-git";
 }
 
-/** Imports one of the canonical helpers (by the specifier's last segment, so the package's and a relative one both count) AND actually calls it. */
+/**
+ * Imports one of the canonical helpers (by the specifier's last segment, so the package's and a relative one both count) AND actually calls it.
+ *
+ * @param executable the file's text, with its comments stripped
+ */
 function usesCanonicalHelper(executable: string): boolean {
   if (!CANONICAL_HELPER_IMPORT.test(executable)) return false;
   return /\bsandboxGitEnv\(/.test(executable) || /\bwithGitSandbox\(/.test(executable);
@@ -384,9 +412,6 @@ test("the discovery finds a non-trivial population -- vacuity guard for the walk
   const files = trackedSourceFiles();
   assert.ok(files.length > 200, `only found ${files.length} .ts/.mjs files in the tool -- the walk is broken`);
   const spawningGit = files.filter((f) => spawnsGit(stripComments(f.text)));
-  // MEASURED at a11ign/a11ign#3106 (this port, on the tool at agent-org 268dd20+): 379 files before the helpers are set aside, 78 of them spawn git. A lower bound, not a
-  // pin -- a NEW git-spawning file legitimately raises the count, and the test below is what catches one that is not classified. This
-  // guard exists only to catch the OTHER failure: the regex itself breaking and matching nothing.
   assert.ok(spawningGit.length >= 60,
     `only found ${spawningGit.length} git-spawning file(s), fewer than the 78 measured at the port -- the `
     + `discovery pattern itself is probably broken, not the population shrinking`);
@@ -426,8 +451,6 @@ test("every git-spawning file imports and USES a canonical GIT_* scrubbing helpe
   for (const { path: file, text } of files) {
     const executable = stripComments(text);
     if (!spawnsGit(executable)) continue;
-    // #446/trunk-red: a declared "the literal is data" file is classified, not skipped -- see
-    // GIT_IS_DATA_NOT_A_SPAWN, and the test below that proves each entry genuinely cannot spawn.
     if (file in GIT_IS_DATA_NOT_A_SPAWN) continue;
     if (file in GIT_IS_INJECTED_SEAM) continue;
     if (!usesCanonicalHelper(executable)) unclassified.push(file);
@@ -463,13 +486,9 @@ test("the spawn census sees the unresolved commands -- vacuity guard for the cla
   const unresolved = trackedSourceFiles()
     .flatMap((f) => spawnCommands(stripComments(f.text)))
     .filter((command) => command.verdict === "unresolved");
-  // MEASURED on this change (atomaut src/, the walk this guard reads): 97 unresolved spawn commands, including the exempted ones. A lower
-  // bound, not a pin: a classifier that matches nothing drops to zero, and this is what fails it.
   assert.ok(unresolved.length >= 90, `only ${unresolved.length} unresolved spawn command(s) -- the classifier is probably matching nothing`);
 });
 
-// --- The guard must be shown to fail, or it proves nothing (CLAUDE.md: "a guard must be shown to fail
-// before it is trusted") ---
 
 test("MUTATION: a file spawning git with no helper import is CAUGHT, not silently passed", () => {
   const fixture = 'import { execFileSync } from "node:child_process";\n'
@@ -482,7 +501,6 @@ test("MUTATION: a file spawning git with no helper import is CAUGHT, not silentl
 test("MUTATION: an import with no actual call is NOT classified SAFE -- 'imported' is not 'used'", () => {
   const fixture = 'import { execFileSync } from "node:child_process";\n'
     + 'import { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-env";\n'
-    // sandboxGitEnv is imported but never called -- the git spawn below is still bare.
     + 'execFileSync("git", ["status"], { cwd: "/tmp" });\n';
   assert.ok(spawnsGit(stripComments(fixture)));
   assert.ok(!usesCanonicalHelper(stripComments(fixture)),
@@ -491,7 +509,6 @@ test("MUTATION: an import with no actual call is NOT classified SAFE -- 'importe
 
 test("MUTATION: a call with no import of the helper is NOT classified SAFE -- a local `sandboxGitEnv` is not the canonical one", () => {
   const fixture = 'import { execFileSync } from "node:child_process";\n'
-    // A function of the same name, defined here: it scrubs nothing the canonical one does, and a text match on the call alone would pass it.
     + 'const sandboxGitEnv = () => ({ ...process.env });\n'
     + 'execFileSync("git", ["status"], { cwd: "/tmp", env: sandboxGitEnv() });\n';
   assert.ok(spawnsGit(stripComments(fixture)));
@@ -501,9 +518,6 @@ test("MUTATION: a call with no import of the helper is NOT classified SAFE -- a 
 });
 
 test("MUTATION: an indirected call through an injected seam is still discovered", () => {
-  // install-git-hooks.mjs's own shape: the literal "git" is the first argument to a locally-named `run`,
-  // never to execFileSync directly. A discovery anchored to node:child_process function names would miss
-  // this exact file.
   const fixture = 'const run = (cmd, args, opts) => execFileSync(cmd, args, opts);\n'
     + 'run("git", ["config", "core.hooksPath", "x"], { cwd: "/repo" });\n';
   assert.ok(spawnsGit(stripComments(fixture)),
@@ -566,7 +580,6 @@ test("MUTATION: a literal path ending in git is flagged, and an escape that spel
 });
 
 test("MUTATION: a call to a function whose name ends in spawn is not a spawn use of the name it is passed", () => {
-  // respawn's parameter `bin` is not the spawnSync command: the spawn inside it takes a name the file does not bind, so it must be flagged.
   const fixture = SPAWN_IMPORT
     + 'const bin = "node";\n'
     + 'function respawn(bin: string) { return spawnSync(bin, ["status"], { cwd: "/tmp" }); }\n'
@@ -598,10 +611,6 @@ test("CONTROL: a correctly classified file passes", () => {
 });
 
 test("MUTATION: a file using withGitSandbox with no literal git call is still discovered, not invisible", () => {
-  // Exactly the shape pre-commit-hook.test.ts, promotion-refuses-dirty.test.ts and lab-reset-removal.test.ts
-  // took after migrating: the literal "git" string disappears behind `sandbox.run`/`sandbox.commit`, and a
-  // discovery anchored ONLY to a literal git call would silently shrink the population by these three --
-  // the exact "reader examining less than it believes" failure this file's header names.
   const fixture = 'import { withGitSandbox } from "@hey-proxie/toolchain/lib/git-sandbox";\n'
     + 'withGitSandbox((sandbox) => { sandbox.run(["status"]); });\n';
   assert.ok(spawnsGit(stripComments(fixture)),

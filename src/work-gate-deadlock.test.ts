@@ -1,9 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no `gh` call is made here; the shelvings, the pull request's holder and the rows' `blockedBy` edges are handed in, and every effect (record file, ledger, row write) is a seam (agent-org#5009)
-// agent-org#878 stood red for 1h45m in a CIRCULAR WAIT the gate printed as two unrelated lines every tick: its worker waited for #884, and B4 shelved #884 because #878 also touched `ci.yml`. The fixture is that
-// shape as read 2026-10-11: PR #878 (held by worker-agent-org-862, closes #862) shelves #884, #874 and #888; #862 waits on #884 (the native edge `worker:state blocked --on 884` writes, agent-org#921).
-//
-// POSITIVE CONTROLS: the cycle is found and its holder woken once (a detector that never fires fails the first test, and the same fixture is the negative controls' base), and a cycle still standing on
-// the next tick escalates once. NEGATIVE CONTROLS: #874 and #888 are shelved by the same pull request and are plain B4 shelves, and a pull request whose closed row waits on nothing is not a cycle.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { B4_DEADLOCK_KIND, blockingImpactTick, DEADLOCK_ESCALATION_SESSION, deadlockSummary, MAX_TICK_GAP_MS, parseRecord, resolverOf, type BlockingOrder, type Shelved } from "./blocking-impact.ts";
@@ -17,7 +13,11 @@ const B4_PR = (n: number) => `overlaps #${n} in ${KEYED}, which already touches:
 const SHELVED = (...rows: number[]): Shelved[] => rows.map((number) => ({ number, reason: B4_PR(878), repo: KEYED }));
 const edge = (...blockers: number[]) => ({ blockedBy: { nodes: blockers.map((number) => ({ number, state: "OPEN" })) } });
 
-/** The gate's seams in memory: one record file, the ledger, the row writes and the log, across as many ticks as the test runs. */
+/**
+ * The gate's seams in memory: one record file, the ledger, the row writes and the log, across as many ticks as the test runs.
+ * @param options the seams' settings for this run
+ * @param options.unwritable whether the record file refuses every write
+ */
 function world({ unwritable = false }: { unwritable?: boolean } = {}) {
   let stored: string | null = null;
   const seen = { log: [] as string[], comments: [] as { row: number; body: string; repo?: string }[], ledger: [] as { classKey: string; ref: string }[] };
