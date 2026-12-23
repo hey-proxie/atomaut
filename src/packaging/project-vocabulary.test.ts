@@ -175,6 +175,7 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("ticket-mode/server.ts", ['"backlog"'], "the after value of a new-ticket request that keeps its tickets unqueued (A11-420), not the backlog label"),
   // A11-219: the `started` KIND of a run's event log (the run was started), the timeline's own word for it, not the board label.
   ...nonVocabulary("ticket-mode/queue/run-log.ts", ['"started"'], "the kind of a run's `started` event in its log, not a board label"),
+  ...nonVocabulary("ticket-mode/idle-queue/idle-time.ts", ['"started"'], "the kind of a run's `started` event in its log, not a board label"),
   ...nonVocabulary("ticket-mode/queue/queue-transitions.ts", ['"started"'], "logs a run's `started` event, not a board label"),
   ...nonVocabulary("ticket-mode/board-view/run-timeline.ts", ['"started"'], "rebuilds a run's `started` event, not a board label"),
   // A11-270: the host-shaped queue of the budget tests holds a ticket's state type `started` (as Linear names it) and a run's `started` log event, neither a board label.

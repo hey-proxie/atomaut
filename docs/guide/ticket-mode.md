@@ -339,7 +339,19 @@ Ticket mode is two services, both on `127.0.0.1`:
   gives each step a `### Step <N> of <M>: <title>` section that ends with its own path bullets, and the run's step is the one its
   `Partial:` line names, else the one after the last merged. A step whose section lists no paths (a plan that numbers its steps as table rows) holds only its open
   pull requests' files once its worker has ended, and the whole plan's paths while it is running or has no pull request open. A queued later step
-  contests only its own step's paths. A reviewer of a pull request whose body says `Partial: step N of M` is given that step's section
+  contests only its own step's paths.
+  **What holds no run (HEY-297).** A path under the root `docs/`, a `.md` file and a test file (`.test.` or `.spec.` in its name, `test_*.py`, `*_test.py`, `*_test.go`, or inside a `test`, `tests` or `__tests__` folder)
+  hold no run, as a file the repository declares generated does: a clash in one is settled by the rebase the run makes anyway. A run whose plan names only such files claims nothing, and not its repository.
+  **One shared file in review holds no run either (HEY-297).** A queued run starts when every run that blocks it is not at work and has an open pull request whose files are read and whole, and all of them together
+  share exactly one file with it, which is not a folder. The later run is brought up to date by the conflict round. Two or more shared files, or one shared with a run at work, still hold.
+  **A wait that lasts earns a reservation (A11-556, HEY-297).** After `tickets.overlapReserveMinutes` a waiting run holds a reservation on the files it has waited on, not on every file of its plan, and no newer queued run
+  that touches one of them starts ahead of it. The list only grows while the wait lasts, so the oldest run does not starve. Its card reads "Holds a reservation since 23:40 UTC on src/a.ts: newer runs that touch it wait", and the
+  held run's "Reserved by <key> since <time> UTC: both touch <files>". A wait that names no file reserves the run's whole claim.
+  **The board says when it stands idle on held work (HEY-297).** When a slot has been free for 10 minutes with runs queued and none of them startable, on a board that is neither paused nor holding on purpose,
+  `needs_attention` lists one `queue-held` item: "2 slots are free and none of 8 queued runs can start, for 14 min: src/mcp/needs-attention.ts holds 4 of them (HEY-284 has it)", with `start_anyway` for the oldest run held on that file,
+  or the ticket to wait for. When no run waits on a file it names the ticket that blocks the most runs. `node src/ticket-mode/idle-queue/minutes.ts --days=<n>`, run in a checkout on the board's host, prints the minutes of each UTC day with a free slot,
+  queued work and no start, from the run log, assuming today's slot count. A day can read high or low: the log holds no publish or new-ticket run, pause or other hold, nor a parked run a person resumed
+  in its terminal, and it keeps only each ticket's last events and the last 50 tickets that left the board. A reviewer of a pull request whose body says `Partial: step N of M` is given that step's section
   of the plan, told to hold the pull request to the ratchets' direction (a baseline or allow-list only shrinks, a rule or check only
   tightens), and shown the ticket's Done-when as the last step's.
 - **Held back because its repository is held (HEY-109, HEY-138, HEY-188, HEY-211).** The board holds a repository for one of two reasons: a run's push to it was refused twice for the
@@ -361,7 +373,8 @@ Ticket mode is two services, both on `127.0.0.1`:
   refused for it before.
 - **Planned to run side by side (A11-212).** A planning brief lists the paths every other queued and running ticket holds, grouped by repository, and asks for the narrowest claim that
   holds the change: files, or a folder only this ticket writes into, never a repository's whole `test/` or `captures/`. It asks the plan to avoid the held paths where the design allows
-  (per-feature folders, per-feature test data beside its tests, no edit to a registration point another ticket prepared), to say under `## Overlaps that remain` which ones it still shares
+  (docs, markdown and test files hold nobody and are not listed, HEY-297;
+  per-feature folders, per-feature test data beside its tests, no edit to a registration point another ticket prepared), to say under `## Overlaps that remain` which ones it still shares
   and why, to name a shared integration point (a route table, a registry, a fixtures file) in the plan of the ticket that first creates it, and to prepare it with per-feature entries or
   placeholders. A batch's `order.json` orders a ticket `after` another only when it needs that ticket's code or both change one file. A plan that claims a directory another queued or
   running ticket also writes into is sent back once by the planner's Stop hook, naming the narrower paths, and refused on the board as Needs you when it still does. A file claim is never
@@ -378,7 +391,8 @@ Ticket mode is two services, both on `127.0.0.1`:
 - **A conflict round is not a round of the board's own (A11-374).** The board's own rounds on one pull request are capped (three between a person's approvals); a round that only resolves a conflict with a base that other merges moved answers no review, so it counts toward no cap. A conflict at the base the last conflict round was started at counts, since that is the worker's own failure to resolve it. A conflict round's reason reads "Conflict <n> on #<pr>:", and from the 4th conflict on one pull request the feedback names the pull requests it keeps colliding with.
 - **Start anyway, for an overlap.** A run Blocked only on such an overlap, and on no ticket that blocks it, offers Start anyway. It
   starts beside the run it overlapped, the board says so on its row ("Started anyway: it overlapped NBF-1 #12 on src/pool.ts; a person
-  overrode the wait") and the log records it. It does not pass a blocker, nor a plan that could not be downloaded (A11-125).
+  overrode the wait") and the log records it. It does not pass a blocker, nor a plan that could not be downloaded (A11-125). `atomaut mcp`'s `start_anyway` (`key`, `reason`, `confirm: true`, and optionally `who`, the name
+  the entry is headed with) does the same and records the reason in the ticket's Decisions first (HEY-297); a refused start records nothing, and the recorded entry does not send the run back to planning.
 - **Stacked on its blocker when both land in one repository. Legacy since HEY-184: a run waits for its blocker to merge, and the board says "Waits for NBF-1 to merge"; only a run already recorded as stacked keeps its stack.** Before HEY-184 a queued run whose planner recorded its repository (a ticket planned in a
   batch) did not wait for a blocker that has an open pull request, a draft included, in that same repository. It started on top of it
   instead, and the board said "Stacked on NBF-1 #12". The brief names each such blocker's pull request and branch. The worker makes its

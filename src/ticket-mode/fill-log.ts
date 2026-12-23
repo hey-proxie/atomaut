@@ -46,6 +46,11 @@ export class FillLog {
       : { ...this.#state, startableSince: this.#state.startableSince ?? now };
   }
 
+  /** `count` queued runs stand beside a free slot at `now` with none of them startable and no hold on purpose: the stretch begins when the count goes from 0 to more, and ends when it falls back to 0, or at a start (HEY-297). */
+  idleHeld(count: number, now: number): void {
+    this.#state = { ...this.#state, idleHeldSince: count <= 0 ? null : this.#state.idleHeldSince ?? now };
+  }
+
   /** How long queued runs could start since this instance last started one, up to `now`, in ms: the ended stretches and the open one (HEY-271). */
   startableInAllMs(now: number): number {
     const { startableSince, startableEndedMs, lastStartAt } = this.#state;
@@ -65,6 +70,6 @@ export class FillLog {
 
   /** A run was recorded as starting at `at`: the total of startable time begins again. */
   started(at: number): void {
-    this.#state = { ...this.#state, lastStartAt: at, startableEndedMs: 0 };
+    this.#state = { ...this.#state, lastStartAt: at, startableEndedMs: 0, idleHeldSince: null };
   }
 }
