@@ -8,11 +8,11 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname, join } from "node:path";
 
 /** The kinds of signal, each one item kind of `needs_attention`. */
-export const BOARD_SIGNAL_KINDS = ["tracker-full", "workflow-not-starting", "ticketless-pull", "approval-not-covering-head", "unread-pull", "stalled", "target-missed", "filing-held", "idle-fill-cap", "claude-login", "needs-you", "run-frozen", "pressure-cause", "unblocked-idle", "long-wait", "reviewer-stalled", "board-load", "auto-update-stopped", "failure-repeats"] as const;
+export const BOARD_SIGNAL_KINDS = ["tracker-full", "workflow-not-starting", "ticketless-pull", "approval-not-covering-head", "unread-pull", "stalled", "target-missed", "filing-held", "idle-fill-cap", "claude-login", "needs-you", "run-frozen", "pressure-cause", "unblocked-idle", "long-wait", "reviewer-stalled", "board-load", "auto-update-stopped", "failure-repeats", "round-not-done"] as const;
 export type BoardSignalKind = (typeof BOARD_SIGNAL_KINDS)[number];
 
 /** The sources that write signals, each replacing its own list. */
-export const BOARD_SIGNAL_SOURCES = ["tracker-upkeep", "workflow-startups", "ticketless-pulls", "approval-coverage", "unread-pulls", "stalls", "readings", "board-filing", "idle-fill", "claude-login", "repo-moves", "run-frozen", "pressure-watch", "unblocked", "fleet-boxes", "suite-slots", "reviewer-stalls", "review-checkouts", "review-blocks", "board-load", "auto-update", "failure-alerts"] as const;
+export const BOARD_SIGNAL_SOURCES = ["tracker-upkeep", "workflow-startups", "ticketless-pulls", "approval-coverage", "unread-pulls", "stalls", "readings", "board-filing", "idle-fill", "claude-login", "repo-moves", "run-frozen", "pressure-watch", "unblocked", "fleet-boxes", "suite-slots", "reviewer-stalls", "review-checkouts", "review-blocks", "board-load", "auto-update", "failure-alerts", "dropped-rounds"] as const;
 export type BoardSignalSource = (typeof BOARD_SIGNAL_SOURCES)[number];
 
 /** Sources no longer written, whose list is dropped from the file at the next write: `host-memory`, the fixed hold the pressure guard replaced (HEY-143). */

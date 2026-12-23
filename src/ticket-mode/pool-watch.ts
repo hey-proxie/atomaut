@@ -1278,9 +1278,15 @@ async function queueFeedbackRound(ctx: PoolContext, entry: Entry, { lines, block
   recordQueueAnswer(ctx, entry, removals.heads);
   if (blocks.length > 0) update(ctx, (queue) => recordBlockAsked(queue, entry.ticket.key, Object.fromEntries(blocks.map(({ url, head }) => [url, head]))));
   // A round that answers only checks which count toward no cap (A11-343) is not one of the board's own rounds, and a run that has used them goes to the planner and not to a person.
-  update(ctx, (queue) => feedbackRound(queue, entry.ticket.key, lines.join("\n"), ctx.now(), checks.heads, { ...conflictAware(ctx, checksRoundOptions(checks, lines), { readable, lines }), findings }));
+  update(ctx, (queue) => feedbackRound(queue, entry.ticket.key, lines.join("\n"), ctx.now(), checks.heads, { ...conflictAware(ctx, checksRoundOptions(checks, lines), { readable, lines }), findings, stateOnly: isNobodysWord(entry, { reviewer, blocks, readable }) }));
   return true;
 }
+
+/**
+ * Whether the round for `entry` answers only states a merge settles (HEY-305): no line of the `reviewer`, no stale block of `blocks`, and no open pull request of `readable` with review feedback newer than the run's end. PURE.
+ */
+const isNobodysWord = (entry: Entry, { reviewer, blocks, readable }: Pick<RoundToQueue, "reviewer" | "blocks" | "readable">): boolean => reviewer.length === 0 && blocks.length === 0
+  && !readable.some(({ read }) => read.state === "open" && read.feedbackAt !== null && read.feedbackAt > (entry.finishedAt ?? 0));
 
 /** The pull requests of `entry` whose block a round asks the worker to answer: those a line of the `reviewer` names, and those of the stale `blocks`. PURE. */
 const blockedByRound = (entry: Entry, reviewer: readonly string[], blocks: readonly StaleBlock[]): string[] =>
@@ -1617,5 +1623,5 @@ export function startStackConflictRound(ctx: PoolContext, key: string, feedback:
   const { now } = ctx;
   const entry = ctx.store.get().entries.find((e) => e.ticket.key === key);
   if (entry === undefined) return;
-  update(ctx, (queue) => (isWatched(entry) ? feedbackRound(queue, key, feedback, now(), undefined, { conflictOnly: on }) : conflictRound(queue, key, feedback, now(), on)));
+  update(ctx, (queue) => (isWatched(entry) ? feedbackRound(queue, key, feedback, now(), undefined, { conflictOnly: on, stateOnly: true }) : conflictRound(queue, key, feedback, now(), on)));
 }

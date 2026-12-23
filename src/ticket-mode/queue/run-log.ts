@@ -80,9 +80,9 @@ type EventBody =
   /** `link` is the ticket's address, where the plan is attached. */
   | Readonly<{ kind: "planned"; link: string | null }>
   | Readonly<{ kind: "started"; model: string; effort: string; instance: string | null }>
-  /** `reason` is the first line of the feedback or the conflict, or null for a round no text started. `round-dropped` is a queued round whose pull requests all merged or closed before it started (HEY-196): its `cause` and `reason` are those of the `round` event that queued it, or null when the log holds none. */
-  | Readonly<{ kind: "round"; cause: RoundCause; reason: string | null }>
-  | Readonly<{ kind: "round-dropped"; cause: RoundCause | null; reason: string | null }>
+  /** `reason` is the first line of the feedback or the conflict, or null for a round no text started. `round-dropped` is a queued round whose pull requests all merged or closed before it started (HEY-196): its `cause` and `reason` are those of the `round` event that queued it, or null when the log holds none; `merged` is the pull requests of it that had merged, by address, and `unread` those the host could not say the state of (HEY-305). `stateOnly` marks a `round` that answers only red checks, a conflict or a queue removal, which a merge settles. */
+  | Readonly<{ kind: "round"; cause: RoundCause; reason: string | null; stateOnly?: true }>
+  | Readonly<{ kind: "round-dropped"; cause: RoundCause | null; reason: string | null; merged?: readonly string[]; unread?: readonly string[] }>
   | Readonly<{ kind: "pr-opened"; url: string }>
   | Readonly<{ kind: "verdict"; url: string; head: string; review: "approved" | "changes-requested" }>
   /**
@@ -148,6 +148,19 @@ export function markQueuedBy(queue: Queue, keys: readonly string[], origin: Queu
   };
   const logs = Object.fromEntries(Object.entries(queue.runLog ?? {}).map(([key, events]) => [key, keys.includes(key) ? marked(events) : events]));
   return { ...queue, runLog: logs };
+}
+
+/**
+ * `queue` with the `round` event just logged for ticket `key`, at `at`, marked as answering nobody's words (HEY-305). A log that does not end with it, as when the run was handed back instead, is left as it is. PURE.
+ * @param queue the queue the round was just queued on
+ * @param key the ticket's key
+ * @param at when the round was queued
+ */
+export function markStateOnly(queue: Queue, key: string, at: number): Queue {
+  const log = logOf(queue, key);
+  const last = log.at(-1);
+  if (last?.kind !== "round" || last.at !== at) return queue;
+  return { ...queue, runLog: { ...queue.runLog, [key]: [...log.slice(0, -1), { ...last, stateOnly: true }] } };
 }
 
 /**

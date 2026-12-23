@@ -37,7 +37,7 @@ export async function settleQueuedRounds(ctx: PoolContext): Promise<void> {
 }
 
 /** The state of each pull request the round names that the host could say, by URL. One it cannot say is left out, and the next watch asks again. */
-async function readStates(ctx: PoolContext, entry: Entry): Promise<Record<string, PullState>> {
+export async function readStates(ctx: PoolContext, entry: Entry): Promise<Record<string, PullState>> {
   const states: Record<string, PullState> = {};
   for (const { url } of openPulls(entry)) {
     const state = await readState(ctx, entry, url);

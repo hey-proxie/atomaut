@@ -16,7 +16,7 @@ import { capPlannerRound, type RoundOptions } from "./queue-cap.ts";
 import { MAX_FEEDBACK_ROUNDS, roundsLeft } from "./queue-round-cap.ts";
 import { conflictFields, conflictRoundFeedback, conflictRoundLeft, type ConflictOn } from "./queue-conflict-rounds.ts";
 import { countedFindings, type Finding, spentFindingNote } from "./queue-finding-rounds.ts";
-import { logEvent, logHas, shortReason, type RoundCause } from "./run-log.ts";
+import { logEvent, markStateOnly, logHas, shortReason, type RoundCause } from "./run-log.ts";
 import { pathsUnread } from "./start-reads.ts";
 import { declaredMark, repeatOf, undeclaredMark } from "../wait-on/wait-note.ts";
 import type { Judged } from "../wait-on/wait-verdict.ts";
@@ -111,10 +111,12 @@ export { MAX_FEEDBACK_ROUNDS, roundsLeft };
 export function feedbackRound(queue: Queue, key: string, feedback: string, now: number, heads?: CheckHeads, options?: RoundOptions): Queue {
   const entry = find(queue, key);
   if (entry === undefined || entry.phase !== "finished" || !isWatched(entry)) return queue;
-  const { findings = [] } = options ?? {};
+  const { findings = [], stateOnly = false } = options ?? {};
   const headed = withHeads(entry, heads);
   const spent = spentFindingNote(headed.findingRounds, findings);
-  return spent === null ? roundOrHandBack(queue, withFindings(headed, findings), feedback, now, "feedback", options) : handBack(queue, headed, { handedBack: spent, now });
+  if (spent !== null) return handBack(queue, headed, { handedBack: spent, now });
+  const queued = roundOrHandBack(queue, withFindings(headed, findings), feedback, now, "feedback", options);
+  return stateOnly ? markStateOnly(queued, key, now) : queued;
 }
 
 /** `entry` with a round counted for each of `findings`, or as it is when the round answers none. PURE. */
