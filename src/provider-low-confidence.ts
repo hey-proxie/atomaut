@@ -52,7 +52,7 @@ export type QuestionVerdict = "settled" | "still-low" | "too-few" | "not-asked";
 /** The module that asks each use's questions, so the row's Region names the file whose criteria the work changes. A use not listed gets the shared adapter alone. */
 const MODULE_OF_USE: Readonly<Record<string, string>> = {
   "model-routing": "engineer-route", "wake-triage": "triage-provider", "ci-failure-class": "ci-failure-class",
-  "failure-class-match": "class-match", "duplicate-row": "duplicate-row", "review-depth": "review-depth",
+  "failure-class-match": "class-match", "duplicate-row": "duplicate-row", "review-depth": "review/review-depth",
 };
 const ADAPTER = "decision-provider";
 
