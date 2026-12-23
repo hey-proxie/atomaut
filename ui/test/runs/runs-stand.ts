@@ -85,19 +85,28 @@ export function queueWith(runs: readonly RunFields[], { paused = false, max = 10
 
 /** The runs the Runs board draws, in the board's order: Planning, two In progress, Ready to merge, then Completed (five by name, the rest filler) and one Checked: 90 in all. */
 export function boardRuns(): RunFields[] {
-  const named: RunFields[] = [
+  const named = [...activeBoardRuns(), ...completedBoardRuns()];
+  const earlier = Array.from({ length: 80 }, (_, index) => completed({ key: `A11-${index + 2}`, title: `An earlier run, ${index + 2}`, startedAgo: 12 * HOUR + index * 20 * MINUTE, prs: [["a11ign/agent-org", 1000 + index]] }));
+  return [...named, ...earlier, checked({ key: "A11-100", title: "A ticket the worker checked and found nothing to change", startedAgo: 2 * HOUR })];
+}
+
+function activeBoardRuns(): RunFields[] {
+  return [
     planning({ key: "A11-184", title: "herdr's claude and codex integrations are installed by onboard and kept current, and herdr's plugins are auto-updated", startedAgo: 5 * MINUTE }),
     working({ key: "A11-181", title: "A run's outcome `partial` reopens a ticket whose pull request said Closes", startedAgo: 23 * MINUTE }),
     working({ key: "A11-183", title: "The fleet is split on Edge again (155 and 156): converge forward, hold Edge's self-update, and fail fleet:status on a split", startedAgo: 52 * MINUTE, repos: ["control", "screenreader-fleet"] }),
     ready({ key: "A11-180", title: "lab's cross-repo leg runs old-org tests against agent-org's internals and goes red on every atomaut release", startedAgo: 20 * MINUTE, tokens: { input: 74_200_000, output: 189_000 } }),
+  ];
+}
+
+function completedBoardRuns(): RunFields[] {
+  return [
     completed({ key: "A11-179", title: "The board shows Ready to merge for a pull request that is unreviewed and has a red required check", startedAgo: HOUR + 28 * MINUTE, tookMinutes: 47, afterMerge: 1, tokens: { input: 98_900_000, output: 308_000 } }),
     completed({ key: "A11-127", title: "a11ign's required checks gate, refusalOwners and acceptance are red on every pull request, so nothing can merge", startedAgo: 9 * HOUR + 48 * MINUTE, tookMinutes: 8 * 60 + 44, repos: ["a11ign", "agent-org", "lab"], prs: [["a11ign/lab", 149], ["a11ign/a11ign", 5718]], tokens: { input: 55_700_000, output: 195_000 } }),
     completed({ key: "A11-160", title: "GitHub code-host plugin: every gh call moves to plugins/github behind the codeHost contract", startedAgo: 7 * HOUR + 38 * MINUTE, tookMinutes: 7, prs: [["a11ign/agent-org", 1835]], tokens: { input: 163_500_000, output: 338_000 } }),
     completed({ key: "A11-178", title: "A partial pull request's merge closes its ticket, so the remaining steps are never queued", startedAgo: 11 * HOUR + 8 * MINUTE, tookMinutes: 45, prs: [["a11ign/agent-org", 1833]], afterMerge: 1, tokens: { input: 75_100_000, output: 273_000 } }),
     completed({ key: "A11-177", title: "ADR 0047: correct the announcement emulator's stale figures after the Gate", startedAgo: 11 * HOUR + 46 * MINUTE, tookMinutes: 21, repos: ["a11ign"], prs: [["a11ign/a11ign", 5717]], tokens: { input: 8_300_000, output: 41_000 } }),
   ];
-  const earlier = Array.from({ length: 80 }, (_, index) => completed({ key: `A11-${index + 2}`, title: `An earlier run, ${index + 2}`, startedAgo: 12 * HOUR + index * 20 * MINUTE, prs: [["a11ign/agent-org", 1000 + index]] }));
-  return [...named, ...earlier, checked({ key: "A11-100", title: "A ticket the worker checked and found nothing to change", startedAgo: 2 * HOUR })];
 }
 
 /**

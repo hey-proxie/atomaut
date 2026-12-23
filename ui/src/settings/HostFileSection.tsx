@@ -17,6 +17,8 @@ export type Editing = Readonly<{
   remote: string | null;
 }>;
 
+type Search = Readonly<{ query: string; setQuery: (query: string) => void; showDefaults: boolean; setShowDefaults: (show: boolean) => void }>;
+
 /**
  * The id of a group's heading, which names its section.
  * @param group the group's name, as its heading reads
@@ -38,22 +40,38 @@ const ofFile = (groups: readonly RowGroup[], file: EditFile): RowGroup[] =>
 export function HostFileSection({ view, page, editing }: Readonly<{ view: SettingsView; page: SettingsPage; editing: Editing }>) {
   const [query, setQuery] = useState("");
   const [showDefaults, setShowDefaults] = useState(true);
-  const groups = visibleGroups(pageGroups(view, page), { query, showDefaults });
-  const [hostGroups, projectGroups] = EDIT_FILES.map((file) => ofFile(groups, file));
-  const words = searchWords(query, matchCount(view, page, query));
+  const [hostGroups, projectGroups] = groupsByFile(view, page, { query, showDefaults });
+  return (
+    <>
+      <HostFileHeading view={view} page={page} editing={editing} search={{ query, setQuery, showDefaults, setShowDefaults }} />
+      <Groups groups={hostGroups} editing={editing} />
+      <ProjectFileGroups groups={projectGroups} editing={editing} />
+    </>
+  );
+}
+
+function groupsByFile(view: SettingsView, page: SettingsPage, filter: Readonly<{ query: string; showDefaults: boolean }>): RowGroup[][] {
+  const groups = visibleGroups(pageGroups(view, page), filter);
+  return EDIT_FILES.map((file) => ofFile(groups, file));
+}
+
+function HostFileHeading({ view, page, editing, search }: Readonly<{ view: SettingsView; page: SettingsPage; editing: Editing; search: Search }>) {
+  const words = searchWords(search.query, matchCount(view, page, search.query));
   return (
     <>
       <FileHeading title="Host file" file="host.json" words={HOST_WORDS} />
       {editing.remote === null ? null : <p className="settings-remote">{editing.remote}</p>}
-      <SearchRow query={query} setQuery={setQuery} showDefaults={showDefaults} setShowDefaults={setShowDefaults} />
+      <SearchRow query={search.query} setQuery={search.setQuery} showDefaults={search.showDefaults} setShowDefaults={search.setShowDefaults} />
       <p role="status" className="settings-search-status">{words}</p>
-      <Groups groups={hostGroups} editing={editing} />
-      {projectGroups.length === 0 ? null : (
-        <>
-          <FileHeading title="Project file" file="project.json" words={null} />
-          <Groups groups={projectGroups} editing={editing} />
-        </>
-      )}
+    </>
+  );
+}
+
+function ProjectFileGroups({ groups, editing }: Readonly<{ groups: readonly RowGroup[]; editing: Editing }>) {
+  return groups.length === 0 ? null : (
+    <>
+      <FileHeading title="Project file" file="project.json" words={null} />
+      <Groups groups={groups} editing={editing} />
     </>
   );
 }
@@ -84,19 +102,31 @@ function Groups({ groups, editing }: Readonly<{ groups: readonly RowGroup[]; edi
   const stagedIds = new Set(editing.staged.map(({ id }) => id));
   return (
     <>
-      {groups.map(({ group, rows }) => (
-        <section key={group} aria-labelledby={headingId(group)} className="settings-section">
-          <h3 id={headingId(group)} className="settings-section-title">{group}</h3>
-          <div className="settings-card">
-            {rows.map((row) => {
-              const id = idOf(row);
-              const edit = row.editable && row.input !== null ? { draft: editing.drafts[id], onType: (text: string) => editing.type(id, text), readOnly: editing.remote !== null } : null;
-              return <SettingRow key={id} row={row} edit={edit} staged={stagedIds.has(id)} problem={editing.problems[id]} />;
-            })}
-          </div>
-        </section>
+      {groups.map((section) => (
+        <GroupSection key={section.group} section={section} editing={editing} stagedIds={stagedIds} />
       ))}
     </>
+  );
+}
+
+function GroupSection({ section, editing, stagedIds }: Readonly<{ section: RowGroup; editing: Editing; stagedIds: Set<string> }>) {
+  return (
+    <section aria-labelledby={headingId(section.group)} className="settings-section">
+      <h3 id={headingId(section.group)} className="settings-section-title">{section.group}</h3>
+      <RowCard section={section} editing={editing} stagedIds={stagedIds} />
+    </section>
+  );
+}
+
+function RowCard({ section, editing, stagedIds }: Readonly<{ section: RowGroup; editing: Editing; stagedIds: Set<string> }>) {
+  return (
+    <div className="settings-card">
+      {section.rows.map((row) => {
+        const id = idOf(row);
+        const edit = row.editable && row.input !== null ? { draft: editing.drafts[id], onType: (text: string) => editing.type(id, text), readOnly: editing.remote !== null } : null;
+        return <SettingRow key={id} row={row} edit={edit} staged={stagedIds.has(id)} problem={editing.problems[id]} />;
+      })}
+    </div>
   );
 }
 
@@ -111,15 +141,27 @@ function Groups({ groups, editing }: Readonly<{ groups: readonly RowGroup[]; edi
 function SearchRow({ query, setQuery, showDefaults, setShowDefaults }: Readonly<{ query: string; setQuery: (query: string) => void; showDefaults: boolean; setShowDefaults: (show: boolean) => void }>) {
   return (
     <div className="settings-search-row">
-      <label className="settings-search">
-        <span className="visually-hidden">Search settings by key or description</span>
-        <SearchIcon />
-        <input type="text" value={query} placeholder="Search by key or description" onChange={(event) => setQuery(event.target.value)} />
-      </label>
-      <label className="settings-check">
-        <input type="checkbox" checked={showDefaults} onChange={(event) => setShowDefaults(event.target.checked)} />
-        Show settings at their defaults
-      </label>
+      <SearchBox query={query} setQuery={setQuery} />
+      <DefaultsToggle showDefaults={showDefaults} setShowDefaults={setShowDefaults} />
     </div>
+  );
+}
+
+function SearchBox({ query, setQuery }: Readonly<{ query: string; setQuery: (query: string) => void }>) {
+  return (
+    <label className="settings-search">
+      <span className="visually-hidden">Search settings by key or description</span>
+      <SearchIcon />
+      <input type="text" value={query} placeholder="Search by key or description" onChange={(event) => setQuery(event.target.value)} />
+    </label>
+  );
+}
+
+function DefaultsToggle({ showDefaults, setShowDefaults }: Readonly<{ showDefaults: boolean; setShowDefaults: (show: boolean) => void }>) {
+  return (
+    <label className="settings-check">
+      <input type="checkbox" checked={showDefaults} onChange={(event) => setShowDefaults(event.target.checked)} />
+      Show settings at their defaults
+    </label>
   );
 }

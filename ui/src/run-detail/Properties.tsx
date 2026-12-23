@@ -12,35 +12,72 @@ export function Properties({ entry, values }: Readonly<{ entry: RunEntry; values
   return (
     <aside aria-label="Run properties" className="props">
       <div className="props-head">Properties</div>
-      <dl className="props-list">
-        <dt>Ticket</dt>
-        <dd><TicketLink entry={entry} /></dd>
-        <dt>Repositories</dt>
-        <dd>{values.repos}</dd>
-        <dt>Model</dt>
-        <dd>{values.model}</dd>
-        <dt>Plan</dt>
-        <dd>{values.plan}</dd>
-        {values.worker === null ? null : (
-          <>
-            <dt>Worker</dt>
-            <dd className="mono"><span className="prop-key">{values.worker}</span></dd>
-          </>
-        )}
-        {values.tokens === null ? null : (
-          <>
-            <dt>Tokens</dt>
-            <dd className="prop-tokens">{values.tokens}</dd>
-          </>
-        )}
-        {values.version === null ? null : (
-          <>
-            <dt>Version</dt>
-            <dd>{values.version}</dd>
-          </>
-        )}
-      </dl>
+      {propertyListOf(entry, values)}
     </aside>
+  );
+}
+
+function propertyListOf(entry: RunEntry, values: PropertiesView) {
+  return (
+    <dl className="props-list">
+      {ticketAndReposRowsOf(entry, values)}
+      {modelAndPlanRowsOf(values)}
+      {workerRowOf(values.worker)}
+      {tokensRowOf(values.tokens)}
+      {versionRowOf(values.version)}
+    </dl>
+  );
+}
+
+function ticketAndReposRowsOf(entry: RunEntry, values: PropertiesView) {
+  return (
+    <>
+      <dt>Ticket</dt>
+      <dd><TicketLink entry={entry} /></dd>
+      <dt>Repositories</dt>
+      <dd>{values.repos}</dd>
+    </>
+  );
+}
+
+function modelAndPlanRowsOf(values: PropertiesView) {
+  return (
+    <>
+      <dt>Model</dt>
+      <dd>{values.model}</dd>
+      <dt>Plan</dt>
+      <dd>{values.plan}</dd>
+    </>
+  );
+}
+
+function workerRowOf(worker: PropertiesView["worker"]) {
+  if (worker === null) return null;
+  return (
+    <>
+      <dt>Worker</dt>
+      <dd className="mono"><span className="prop-key">{worker}</span></dd>
+    </>
+  );
+}
+
+function tokensRowOf(tokens: PropertiesView["tokens"]) {
+  if (tokens === null) return null;
+  return (
+    <>
+      <dt>Tokens</dt>
+      <dd className="prop-tokens">{tokens}</dd>
+    </>
+  );
+}
+
+function versionRowOf(version: PropertiesView["version"]) {
+  if (version === null) return null;
+  return (
+    <>
+      <dt>Version</dt>
+      <dd>{version}</dd>
+    </>
   );
 }
 

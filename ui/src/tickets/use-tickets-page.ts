@@ -30,17 +30,20 @@ export function useFilters(goal: string): FilterState {
   const menus = (projectTickets: readonly TicketView[], universe: readonly TicketView[], pattern: RegExp | null): Menu[] => [
     priorityMenu(projectTickets, filters.priorities), planMenu(projectTickets, pattern, planChoice), ...labelMenus(projectTickets, universe, labels.values),
   ].filter((menu): menu is Menu => menu !== null);
-  const choose = (menu: Menu, itemId: string) => {
-    const group = groupOfMenu(menu.id);
-    if (group !== undefined) {
-      if (itemId === ALL_ITEM) labels.replace(clearedRow(labels.values, group));
-      else labels.toggle(itemId);
-    }
-    else if (menu.id === "plan") plan.replace(new Set(itemId === ALL_ITEM ? [] : [itemId]));
-    else if (itemId === ALL_ITEM) priorities.replace(new Set());
-    else priorities.toggle(itemId);
-  };
-  return { filters, setSearch, menus, choose };
+  return { filters, setSearch, menus, choose: (menu, itemId) => chooseItem(menu, itemId, { labels, plan, priorities }) };
+}
+
+type Remembered = ReturnType<typeof useRemembered>;
+
+function chooseItem(menu: Menu, itemId: string, { labels, plan, priorities }: Readonly<{ labels: Remembered; plan: Remembered; priorities: Remembered }>): void {
+  const group = groupOfMenu(menu.id);
+  if (group !== undefined) {
+    if (itemId === ALL_ITEM) labels.replace(clearedRow(labels.values, group));
+    else labels.toggle(itemId);
+  }
+  else if (menu.id === "plan") plan.replace(new Set(itemId === ALL_ITEM ? [] : [itemId]));
+  else if (itemId === ALL_ITEM) priorities.replace(new Set());
+  else priorities.toggle(itemId);
 }
 
 /** The list the page draws: the sections the filters leave, and what the Assignee group and the count are made from. */

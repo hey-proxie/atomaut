@@ -63,16 +63,20 @@ export async function panelOver(runs: readonly Run[], more?: Parameters<typeof w
 export async function pageIn(page: Page, runs: readonly Run[] = [], more: Parameters<typeof writerBoard>[1] = (view) => ({ post: keeping(view) }), wrap: Wrap = (fetchWith) => fetchWith, config?: Parameters<typeof writerBoard>[2]) {
   const board = writerBoard(runs, more, config);
   const base = standFetch(standOn(board));
-  const view = render(
-    <ShellProvider fetchWith={wrap(base)}>
+  const view = renderShellPage(page, wrap(base));
+  await waitFor(() => expect(base.paths.some((path) => path.endsWith("/api/writer"))).toBe(true));
+  await waitFor(() => expect(screen.getByRole("button", { name: /^Notifications, \d+$/ })).toBeTruthy());
+  return { ...view, base, board };
+}
+
+function renderShellPage(page: Page, fetchWith: Fetch) {
+  return render(
+    <ShellProvider fetchWith={fetchWith}>
       <ShellFrame page={page}>
         <input aria-label="Search tickets" />
       </ShellFrame>
     </ShellProvider>,
   );
-  await waitFor(() => expect(base.paths.some((path) => path.endsWith("/api/writer"))).toBe(true));
-  await waitFor(() => expect(screen.getByRole("button", { name: /^Notifications, \d+$/ })).toBeTruthy());
-  return { ...view, base, board };
 }
 
 export const bell = () => screen.getByRole("button", { name: /^Notifications, \d+$/ });

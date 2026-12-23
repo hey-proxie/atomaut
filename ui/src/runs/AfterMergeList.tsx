@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type Dispatch, type SetStateAction } from "react";
 import { ageOf } from "../../../src/ticket-mode/after-merge/checks.ts";
 import { safeHref } from "../../../src/ticket-mode/board-view.ts";
 import type { AfterMergeCheck, CheckResult, ConfigView } from "../api/types.ts";
@@ -22,18 +22,33 @@ type RowProps = Readonly<{ check: AfterMergeCheck; now: number; disabled: boolea
 export function AfterMergeList({ checks, disabled }: Readonly<{ checks: readonly AfterMergeCheck[]; disabled: boolean }>) {
   const actions = useAfterMergeActions();
   if (checks.length === 0) return null;
-  const now = Date.now();
-  const needsYou = checks.filter((check) => check.state === "open" && needsYouOf(check) !== null);
-  const failed = checks.filter((check) => check.state === "failed");
-  const row = { now, disabled, actions };
+  const row = { now: Date.now(), disabled, actions };
   return (
     <ExtraGroup label="After-merge checks" count={checks.length}>
-      {needsYou.length === 0 ? null : <GroupHeading label="Needs you" />}
-      {needsYou.map((check) => <OpenRow key={check.id} check={check} {...row} />)}
+      <AfterMergeRows checks={checks} row={row} />
+    </ExtraGroup>
+  );
+}
+
+function AfterMergeRows({ checks, row }: Readonly<{ checks: readonly AfterMergeCheck[]; row: Omit<RowProps, "check"> }>) {
+  const failed = checks.filter((check) => check.state === "failed");
+  return (
+    <>
+      <NeedsYouRows checks={checks} row={row} />
       {failed.length === 0 ? null : <GroupHeading label="Failed: follow-up?" />}
       {failed.map((check) => <FailedRow key={check.id} check={check} {...row} />)}
       {checks.filter((check) => check.state === "open" && needsYouOf(check) === null).map((check) => <OpenRow key={check.id} check={check} {...row} />)}
-    </ExtraGroup>
+    </>
+  );
+}
+
+function NeedsYouRows({ checks, row }: Readonly<{ checks: readonly AfterMergeCheck[]; row: Omit<RowProps, "check"> }>) {
+  const needsYou = checks.filter((check) => check.state === "open" && needsYouOf(check) !== null);
+  return (
+    <>
+      {needsYou.length === 0 ? null : <GroupHeading label="Needs you" />}
+      {needsYou.map((check) => <OpenRow key={check.id} check={check} {...row} />)}
+    </>
   );
 }
 
@@ -46,22 +61,45 @@ export function AfterMergeList({ checks, disabled }: Readonly<{ checks: readonly
  * @param props.actions the posts that decide the check's follow-up
  */
 function FailedRow({ check, now, disabled, actions }: RowProps) {
-  const { config } = useShell();
   const [filing, setFiling] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const decide = async (writer: string | null) => setRefusal(await actions.decide(check.id, writer));
-  const writes = config?.writer === true;
   return (
     <div className="runs-extra-row">
+      <FailedHead check={check} now={now} />
+      <FailedActions disabled={disabled} onFile={() => setFiling(true)} onNoFollowUp={() => void decide(null)} />
+      <FailedNotes check={check} refusal={refusal} filing={filing} onQueued={(run) => void decide(run)} onClose={() => setFiling(false)} />
+    </div>
+  );
+}
+
+function FailedHead({ check, now }: Readonly<{ check: AfterMergeCheck; now: number }>) {
+  return (
+    <>
       <Title check={check} />
       <div className="run-meta">Failed: {check.result} · {ageOf(check.listedAt, now)}</div>
-      <div className="after-merge-actions">
-        <button type="button" className="ghost ghost-small" disabled={disabled || !writes} title={writes ? "" : "This machine names no ticket writer (tickets.writer)"} onClick={() => setFiling(true)}>File a follow-up</button>
-        <button type="button" className="ghost ghost-small" disabled={disabled} onClick={() => void decide(null)}>No follow-up</button>
-      </div>
-      {refusal === null ? null : <div role="alert" className="run-meta after-merge-refused">{refusal}</div>}
-      {filing && config !== null ? <FollowUpDialog check={check} config={config} onQueued={(run) => void decide(run)} onClose={() => setFiling(false)} /> : null}
+    </>
+  );
+}
+
+function FailedActions({ disabled, onFile, onNoFollowUp }: Readonly<{ disabled: boolean; onFile: () => void; onNoFollowUp: () => void }>) {
+  const { config } = useShell();
+  const writes = config?.writer === true;
+  return (
+    <div className="after-merge-actions">
+      <button type="button" className="ghost ghost-small" disabled={disabled || !writes} title={writes ? "" : "This machine names no ticket writer (tickets.writer)"} onClick={onFile}>File a follow-up</button>
+      <button type="button" className="ghost ghost-small" disabled={disabled} onClick={onNoFollowUp}>No follow-up</button>
     </div>
+  );
+}
+
+function FailedNotes({ check, refusal, filing, onQueued, onClose }: Readonly<{ check: AfterMergeCheck; refusal: string | null; filing: boolean; onQueued: (run: string) => void; onClose: () => void }>) {
+  const { config } = useShell();
+  return (
+    <>
+      {refusal === null ? null : <div role="alert" className="run-meta after-merge-refused">{refusal}</div>}
+      {filing && config !== null ? <FollowUpDialog check={check} config={config} onQueued={onQueued} onClose={onClose} /> : null}
+    </>
   );
 }
 
@@ -111,13 +149,27 @@ function OpenRow({ check, now, disabled, actions }: RowProps) {
   const asked = CLOSES.find(({ result }) => result === closing);
   return (
     <div className="runs-extra-row">
+      <OpenHead check={check} now={now} />
+      {asked === undefined ? (
+        <CloseButtons disabled={disabled} onAsk={setClosing} />
+      ) : <CloseField question={asked.question} onSend={(evidence) => actions.close(check.id, asked.result, evidence)} onCancel={() => setClosing(null)} />}
+    </div>
+  );
+}
+
+function OpenHead({ check, now }: Readonly<{ check: AfterMergeCheck; now: number }>) {
+  return (
+    <>
       <Title check={check} />
       <div className="run-meta">{openMeta(check, now)}</div>
-      {asked === undefined ? (
-        <div className="after-merge-actions">
-          {CLOSES.map(({ result, button }) => <button key={result} type="button" className="ghost ghost-small" disabled={disabled} onClick={() => setClosing(result)}>{button}</button>)}
-        </div>
-      ) : <CloseField question={asked.question} onSend={(evidence) => actions.close(check.id, asked.result, evidence)} onCancel={() => setClosing(null)} />}
+    </>
+  );
+}
+
+function CloseButtons({ disabled, onAsk }: Readonly<{ disabled: boolean; onAsk: (result: CheckResult) => void }>) {
+  return (
+    <div className="after-merge-actions">
+      {CLOSES.map(({ result, button }) => <button key={result} type="button" className="ghost ghost-small" disabled={disabled} onClick={() => onAsk(result)}>{button}</button>)}
     </div>
   );
 }
@@ -133,18 +185,32 @@ function CloseField({ question, onSend, onCancel }: Readonly<{ question: string;
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
-  const send = async () => {
-    setSending(true);
-    const refused = await onSend(text);
-    setSending(false);
-    setRefusal(refused);
-  };
+  const send = () => sendClose({ text, onSend, setSending, setRefusal });
   return (
     <div className="after-merge-field">
-      <input type="text" className="after-merge-input" aria-label={question} placeholder={question} maxLength={EVIDENCE_CHARS + 1} value={text} onChange={(event) => setText(event.target.value)} />
+      <CloseInput question={question} text={text} setText={setText} />
+      <CloseActions text={text} sending={sending} send={send} onCancel={onCancel} refusal={refusal} />
+    </div>
+  );
+}
+
+async function sendClose({ text, onSend, setSending, setRefusal }: Readonly<{ text: string; onSend: (evidence: string) => Promise<string | null>; setSending: Dispatch<SetStateAction<boolean>>; setRefusal: Dispatch<SetStateAction<string | null>> }>): Promise<void> {
+  setSending(true);
+  const refused = await onSend(text);
+  setSending(false);
+  setRefusal(refused);
+}
+
+function CloseInput({ question, text, setText }: Readonly<{ question: string; text: string; setText: (text: string) => void }>) {
+  return <input type="text" className="after-merge-input" aria-label={question} placeholder={question} maxLength={EVIDENCE_CHARS + 1} value={text} onChange={(event) => setText(event.target.value)} />;
+}
+
+function CloseActions({ text, sending, send, onCancel, refusal }: Readonly<{ text: string; sending: boolean; send: () => Promise<void>; onCancel: () => void; refusal: string | null }>) {
+  return (
+    <>
       <button type="button" className="primary ghost-small" disabled={!sendable(text) || sending} aria-busy={sending} onClick={() => void send()}>Close</button>
       <button type="button" className="ghost ghost-small" onClick={onCancel}>Cancel</button>
       {refusal === null ? null : <div role="alert" className="run-meta after-merge-refused">{refusal}</div>}
-    </div>
+    </>
   );
 }

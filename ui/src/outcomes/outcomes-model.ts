@@ -95,24 +95,24 @@ export function chosenRuns(view: OutcomesView, choice: Choice | null): readonly 
  */
 export function figureOf(group: OutcomeGroup, column: Column, pricedAt: string): Figure {
   switch (column) {
-    case "runs":
-      return { text: String(group.runs.length), full: plural(group.runs.length, "run"), runs: group.runs };
-    case "cost":
-    case "reviewerCost":
-      return { text: dollarsText(group[column]), full: dollarsFull(group[column], pricedAt), runs: group.runs };
-    case "roundsPerPr": {
-      const { value, rounds, prs, runs } = group.roundsPerPr;
-      if (value === null) return { text: DASH, full: "No run opened a pull request", runs: [] };
-      return { text: value.toFixed(1), full: `${plural(rounds, "round")} over ${plural(prs, "pull request")}`, runs };
-    }
-    case "firstPass":
-    case "needsYou": {
-      const { value, runs, of } = group[column];
-      if (value === null) return { text: DASH, full: column === "firstPass" ? "The reviewer reviewed no run" : "No run", runs: [] };
-      const met = column === "firstPass" ? "approved at the first review" : "handed to a person";
-      return { text: percent(value), full: `${runs.length} of ${plural(of.length, "run")} ${met}`, runs: of };
-    }
+    case "runs": return { text: String(group.runs.length), full: plural(group.runs.length, "run"), runs: group.runs };
+    case "cost": case "reviewerCost": return { text: dollarsText(group[column]), full: dollarsFull(group[column], pricedAt), runs: group.runs };
+    case "roundsPerPr": return roundsFigure(group);
+    case "firstPass": case "needsYou": return shareFigure(group, column);
   }
+}
+
+function roundsFigure(group: OutcomeGroup): Figure {
+  const { value, rounds, prs, runs } = group.roundsPerPr;
+  if (value === null) return { text: DASH, full: "No run opened a pull request", runs: [] };
+  return { text: value.toFixed(1), full: `${plural(rounds, "round")} over ${plural(prs, "pull request")}`, runs };
+}
+
+function shareFigure(group: OutcomeGroup, column: "firstPass" | "needsYou"): Figure {
+  const { value, runs, of } = group[column];
+  if (value === null) return { text: DASH, full: column === "firstPass" ? "The reviewer reviewed no run" : "No run", runs: [] };
+  const met = column === "firstPass" ? "approved at the first review" : "handed to a person";
+  return { text: percent(value), full: `${runs.length} of ${plural(of.length, "run")} ${met}`, runs: of };
 }
 
 /**

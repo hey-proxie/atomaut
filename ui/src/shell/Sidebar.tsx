@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { ViewConnection } from "../api/types.ts";
 import { connectionLabel } from "../../../src/ticket-mode/board-view.ts";
 import { NotificationCentre } from "../notifications/NotificationCentre.tsx";
 import { TicketSearch } from "../search/TicketSearch.tsx";
@@ -23,27 +24,39 @@ type NavLinkProps = Readonly<{ href: string; current: boolean; icon: ReactNode; 
  * @param props.children what the page puts in the middle section, or nothing.
  */
 export function Sidebar({ page, children }: Readonly<{ page: Page; children?: ReactNode }>) {
-  const { connectionsReady } = useShell();
   return (
     <aside aria-label="Atomaut" className="sidebar">
       <TopBarStart page={page} />
-      <div className="sidebar-head">
-        <div className="brand">
-          <Mark />
-          <span className="brand-name">Atomaut</span>
-          <div className="sidebar-spacer" />
-          <NotificationCentre />
-        </div>
-        <InstanceSwitcher />
-        <ConnectionPill />
-        {connectionsReady ? <LoopLine /> : null}
-        <TicketSearch page={page} />
-      </div>
+      <SidebarHead page={page} />
       <MainNav page={page} />
       {children}
       <div className="sidebar-spacer" />
       <NavLink href={settingsHref} current={isSettingsPage(page)} icon={<SettingsIcon />} label="Settings" />
     </aside>
+  );
+}
+
+function SidebarHead({ page }: Readonly<{ page: Page }>) {
+  const { connectionsReady } = useShell();
+  return (
+    <div className="sidebar-head">
+      <BrandRow />
+      <InstanceSwitcher />
+      <ConnectionPill />
+      {connectionsReady ? <LoopLine /> : null}
+      <TicketSearch page={page} />
+    </div>
+  );
+}
+
+function BrandRow() {
+  return (
+    <div className="brand">
+      <Mark />
+      <span className="brand-name">Atomaut</span>
+      <div className="sidebar-spacer" />
+      <NotificationCentre />
+    </div>
   );
 }
 
@@ -64,12 +77,7 @@ function NavLink({ href, current, icon, label, trailing }: NavLinkProps) {
  */
 function MainNav({ page }: Readonly<{ page: Page }>) {
   const { ticketCount, runningRuns } = useShell();
-  const running = runningRuns === null || runningRuns === 0 ? null : (
-    <span className="run-badge">
-      <span className="run-badge-dot" />
-      {runningRuns}
-    </span>
-  );
+  const running = runsBadgeOf(runningRuns);
   return (
     <nav aria-label="Main" className="sidebar-section main-nav">
       <NavLink href={ticketsHref} current={page === "tickets"} icon={<TicketsIcon />} label="Tickets" trailing={<span className="nav-count">{ticketCount ?? ""}</span>} />
@@ -77,6 +85,15 @@ function MainNav({ page }: Readonly<{ page: Page }>) {
       <NavLink href={outcomesHref} current={page === "outcomes"} icon={<OutcomesIcon />} label="Outcomes" />
       <NavLink href={lessonsHref} current={page === "lessons"} icon={<LessonsIcon />} label="Lessons" />
     </nav>
+  );
+}
+
+function runsBadgeOf(runningRuns: number | null) {
+  return runningRuns === null || runningRuns === 0 ? null : (
+    <span className="run-badge">
+      <span className="run-badge-dot" />
+      {runningRuns}
+    </span>
   );
 }
 
@@ -90,11 +107,17 @@ function LoopLine() {
   if (line === null) return null;
   return (
     <>
-      <p className={`loop-line${line.warn ? " loop-line-warn" : ""}`} title={line.title}>
-        {line.text}
-      </p>
-      {line.details.map((detail) => <p key={detail} className="loop-line">{detail}</p>)}
-      {line.flags.map((flag) => <p key={flag} className="loop-line loop-line-warn">{flag}</p>)}
+      <p className={`loop-line${line.warn ? " loop-line-warn" : ""}`} title={line.title}>{line.text}</p>
+      <LoopReadings details={line.details} flags={line.flags} />
+    </>
+  );
+}
+
+function LoopReadings({ details, flags }: Readonly<{ details: readonly string[]; flags: readonly string[] }>) {
+  return (
+    <>
+      {details.map((detail) => <p key={detail} className="loop-line">{detail}</p>)}
+      {flags.map((flag) => <p key={flag} className="loop-line loop-line-warn">{flag}</p>)}
     </>
   );
 }
@@ -121,13 +144,19 @@ function InstanceSwitcher() {
     <label className="switcher">
       <span className={`switcher-dot switcher-dot-${pillOf(queue.state, update).tone}`} aria-hidden="true" />
       <span className="visually-hidden">Instance</span>
-      <select value={connection?.name ?? ""} disabled={connections.length === 0} onChange={(event) => switchConnection(event.target.value)}>
-        {connections.map((candidate) => (
-          <option key={candidate.name} value={candidate.name}>
-            {connectionLabel(candidate)}
-          </option>
-        ))}
-      </select>
+      <ConnectionSelect connections={connections} connection={connection} switchConnection={switchConnection} />
     </label>
+  );
+}
+
+function ConnectionSelect({ connections, connection, switchConnection }: Readonly<{ connections: readonly ViewConnection[]; connection: ViewConnection | null; switchConnection: (name: string) => void }>) {
+  return (
+    <select value={connection?.name ?? ""} disabled={connections.length === 0} onChange={(event) => switchConnection(event.target.value)}>
+      {connections.map((candidate) => (
+        <option key={candidate.name} value={candidate.name}>
+          {connectionLabel(candidate)}
+        </option>
+      ))}
+    </select>
   );
 }

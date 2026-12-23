@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ANYONE } from "../../../src/ticket-mode/assignee-filter.ts";
 import { EmptyState } from "../lifecycle/EmptyState.tsx";
 import { useShell } from "../shell/ShellProvider.tsx";
+import type { Client } from "../api/client.ts";
 import { emptyPanelOf, NO_TICKETS_TEXT } from "./tickets-model.ts";
 import type { ListView } from "./use-tickets-page.ts";
 
@@ -13,17 +14,22 @@ import type { ListView } from "./use-tickets-page.ts";
  * @param props.onNewTicket opens the New ticket dialog, when the button is offered
  */
 export function EmptyPanelView({ list, writer, onNewTicket }: Readonly<{ list: ListView; writer: boolean; onNewTicket?: () => void }>) {
-  const { chooseScope, allTickets } = useShell();
+  const { allTickets } = useShell();
   const instanceText = useInstanceEmptyText(allTickets);
   if (list.source === null) return null;
   const panel = emptyPanelOf(list.source, instanceText);
-  const actions = panel.offersActions ? (
+  const actions = panel.offersActions ? <EmptyPanelActions writer={writer} onNewTicket={onNewTicket} /> : undefined;
+  return <EmptyState title={panel.title} text={panel.text ?? ""} {...(actions === undefined ? {} : { actions })} />;
+}
+
+function EmptyPanelActions({ writer, onNewTicket }: Readonly<{ writer: boolean; onNewTicket?: () => void }>) {
+  const { chooseScope } = useShell();
+  return (
     <>
       {writer ? <button type="button" className="primary primary-small" disabled={onNewTicket === undefined} onClick={onNewTicket}>New ticket</button> : null}
       <button type="button" className="ghost" onClick={() => chooseScope(ANYONE)}>Show anyone's tickets</button>
     </>
-  ) : undefined;
-  return <EmptyState title={panel.title} text={panel.text ?? ""} {...(actions === undefined ? {} : { actions })} />;
+  );
 }
 
 /**
@@ -36,13 +42,17 @@ function useInstanceEmptyText(listed: readonly unknown[]): string | null {
   const needed = listed.length === 0;
   useEffect(() => {
     if (!needed) return;
-    let live = true;
-    void client.pick().then((answer) => {
-      if (live) setText(answer.ok ? answer.data.empty : NO_TICKETS_TEXT);
-    });
-    return () => {
-      live = false;
-    };
+    return watchEmptyText(client, setText);
   }, [client, needed]);
   return text;
+}
+
+function watchEmptyText(client: Client, setText: (text: string | null) => void): () => void {
+  let live = true;
+  void client.pick().then((answer) => {
+    if (live) setText(answer.ok ? answer.data.empty : NO_TICKETS_TEXT);
+  });
+  return () => {
+    live = false;
+  };
 }

@@ -18,17 +18,21 @@ export function ListSkeleton({ label, rows = 8 }: Readonly<{ label: string; rows
         <SkeletonBlock shape="box" />
         <SkeletonBlock shape="count" />
       </div>
-      {Array.from({ length: rows }, (_, index) => (
-        <div className="skeleton-panel-row" key={index}>
-          <SkeletonBlock shape="box" />
-          <SkeletonBlock shape="dot" />
-          <SkeletonBlock shape="heading-short" />
-          <SkeletonBlock shape="text" width={ROW_WIDTHS[index % ROW_WIDTHS.length]} />
-          <span className="skeleton-spacer" />
-          <SkeletonBlock shape="pill" />
-        </div>
-      ))}
+      {Array.from({ length: rows }, (_, index) => <SkeletonRow key={index} width={ROW_WIDTHS[index % ROW_WIDTHS.length]} />)}
     </Skeleton>
+  );
+}
+
+function SkeletonRow({ width }: Readonly<{ width: CSSProperties["width"] }>) {
+  return (
+    <div className="skeleton-panel-row">
+      <SkeletonBlock shape="box" />
+      <SkeletonBlock shape="dot" />
+      <SkeletonBlock shape="heading-short" />
+      <SkeletonBlock shape="text" width={width} />
+      <span className="skeleton-spacer" />
+      <SkeletonBlock shape="pill" />
+    </div>
   );
 }
 
@@ -67,21 +71,33 @@ export function DetailSkeleton({ label }: Readonly<{ label: string }>) {
   return (
     <Skeleton label={label} className="skeleton-detail">
       <SkeletonBlock shape="crumb" />
-      <div className="skeleton-detail-head">
-        <SkeletonBlock shape="avatar" />
-        <div className="skeleton-detail-title">
-          <SkeletonBlock shape="title" width="70%" />
-          <SkeletonBlock shape="subtitle" />
-        </div>
-      </div>
-      <div className="skeleton-detail-columns">
-        <div className="skeleton-detail-main">
-          <SkeletonBlock shape="block" />
-          <SkeletonBlock shape="panel" />
-        </div>
-        <SkeletonBlock shape="side" />
-      </div>
+      <DetailHeadSkeleton />
+      <DetailColumnsSkeleton />
     </Skeleton>
+  );
+}
+
+function DetailHeadSkeleton() {
+  return (
+    <div className="skeleton-detail-head">
+      <SkeletonBlock shape="avatar" />
+      <div className="skeleton-detail-title">
+        <SkeletonBlock shape="title" width="70%" />
+        <SkeletonBlock shape="subtitle" />
+      </div>
+    </div>
+  );
+}
+
+function DetailColumnsSkeleton() {
+  return (
+    <div className="skeleton-detail-columns">
+      <div className="skeleton-detail-main">
+        <SkeletonBlock shape="block" />
+        <SkeletonBlock shape="panel" />
+      </div>
+      <SkeletonBlock shape="side" />
+    </div>
   );
 }
 
@@ -94,14 +110,18 @@ export function DetailSkeleton({ label }: Readonly<{ label: string }>) {
 export function SidebarSkeleton({ label, groups = 2 }: Readonly<{ label: string; groups?: number }>) {
   return (
     <Skeleton label={label} className="skeleton-sidebar">
-      {Array.from({ length: groups }, (_, group) => (
-        <div className="skeleton-sidebar-group" key={group}>
-          <SkeletonBlock shape={group === 0 ? "heading" : "heading-short"} />
-          <SkeletonBlock shape="line" />
-          <SkeletonBlock shape="line" width="80%" />
-          <SkeletonBlock shape="line" width={group === 0 ? "65%" : "85%"} />
-        </div>
-      ))}
+      {Array.from({ length: groups }, (_, group) => <SidebarGroupSkeleton key={group} first={group === 0} />)}
     </Skeleton>
+  );
+}
+
+function SidebarGroupSkeleton({ first }: Readonly<{ first: boolean }>) {
+  return (
+    <div className="skeleton-sidebar-group">
+      <SkeletonBlock shape={first ? "heading" : "heading-short"} />
+      <SkeletonBlock shape="line" />
+      <SkeletonBlock shape="line" width="80%" />
+      <SkeletonBlock shape="line" width={first ? "65%" : "85%"} />
+    </div>
   );
 }

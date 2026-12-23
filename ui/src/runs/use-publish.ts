@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import type { Client } from "../api/client.ts";
 import type { QueueView } from "../api/types.ts";
 import { prunePicked, toggled } from "./publish-model.ts";
@@ -26,16 +26,18 @@ export function usePublish({ client, refresh }: Readonly<{ client: Client; refre
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
 
-  const publish = async (keys: readonly string[]): Promise<boolean> => {
-    setBusy(true);
-    const answer = await client.publish(keys);
-    setBusy(false);
-    setRefusal(answer.ok ? null : answer.refusal);
-    if (answer.ok) refresh();
-    return answer.ok;
-  };
+  const publish = (keys: readonly string[]): Promise<boolean> => postKeys({ client, keys, refresh, setBusy, setRefusal });
 
   return { busy, refusal, clearRefusal: () => setRefusal(null), publish };
+}
+
+async function postKeys({ client, keys, refresh, setBusy, setRefusal }: Readonly<{ client: Client; keys: readonly string[]; refresh: () => void; setBusy: Dispatch<SetStateAction<boolean>>; setRefusal: Dispatch<SetStateAction<string | null>> }>): Promise<boolean> {
+  setBusy(true);
+  const answer = await client.publish(keys);
+  setBusy(false);
+  setRefusal(answer.ok ? null : answer.refusal);
+  if (answer.ok) refresh();
+  return answer.ok;
 }
 
 /** The ticks of the Runs page. */

@@ -3,11 +3,13 @@ import { useModalFocus } from "../lifecycle/use-modal-focus.ts";
 import { backupLine, RESTART_NOTE } from "./plugins-model.ts";
 import type { Given, Pending } from "./use-changes.ts";
 
+type Held = Record<string, string>;
+
 /** What the inputs of `fields` hold to begin with: each setting's suggestion. */
-const suggestions = (fields: Pending["fields"]): Record<string, string> => Object.fromEntries(fields.map(({ setting, suggested }) => [setting, suggested]));
+const suggestions = (fields: Pending["fields"]): Held => Object.fromEntries(fields.map(({ setting, suggested }) => [setting, suggested]));
 
 /** What the person gave, each of `held` trimmed. */
-const trimmed = (held: Readonly<Record<string, string>>): Given => Object.fromEntries(Object.entries(held).map(([setting, value]) => [setting, value.trim()]));
+const trimmed = (held: Readonly<Held>): Given => Object.fromEntries(Object.entries(held).map(([setting, value]) => [setting, value.trim()]));
 
 /**
  * The dialog that asks before a change the backend asks to have confirmed: an uninstall, a switch of a concern's plugin, a dangerous key of the host file. Its body is the backend's own
@@ -21,29 +23,45 @@ const trimmed = (held: Readonly<Record<string, string>>): Given => Object.fromEn
 export function ConfirmDialog({ pending, onCancel, onConfirm }: Readonly<{ pending: Pending; onCancel: () => void; onConfirm: (given: Given) => void }>) {
   const { dialog, onKeyDown } = useModalFocus(onCancel);
   const [held, setHeld] = useState(() => suggestions(pending.fields));
-  const ready = Object.values(held).every((value) => value.trim() !== "");
   return (
     <div className="dialog-overlay dialog-overlay-confirm">
       <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="confirm-title" className="dialog dialog-confirm" onKeyDown={onKeyDown}>
-        <div className="dialog-head">
-          <h2 id="confirm-title" className="dialog-title">{pending.heading}</h2>
-        </div>
-        <div className="dialog-body dialog-body-words">
-          <span>{pending.sentence} {RESTART_NOTE}</span>
-          {pending.fields.map(({ setting, explanation }) => (
-            <label key={setting} className="plugin-add-field">
-              <span className="plugin-command-label">{setting}</span>
-              <input type="text" className="plugin-add-input" autoComplete="off" spellCheck={false} value={held[setting] ?? ""} onChange={(event) => setHeld({ ...held, [setting]: event.target.value })} />
-              <span className="dialog-note">{explanation}</span>
-            </label>
-          ))}
-          <span className="dialog-note">{backupLine(pending.file)}</span>
-        </div>
-        <div className="dialog-foot">
-          <button type="button" className="ghost ghost-body" onClick={onCancel}>Cancel</button>
-          <button type="button" className="primary" disabled={!ready} onClick={() => onConfirm(trimmed(held))}>{pending.confirm}</button>
-        </div>
+        <ConfirmBody pending={pending} held={held} setHeld={setHeld} />
+        <ConfirmFoot pending={pending} held={held} onCancel={onCancel} onConfirm={onConfirm} />
       </div>
+    </div>
+  );
+}
+
+function ConfirmBody({ pending, held, setHeld }: Readonly<{ pending: Pending; held: Held; setHeld: (next: Held) => void }>) {
+  return (
+    <>
+      <div className="dialog-head"><h2 id="confirm-title" className="dialog-title">{pending.heading}</h2></div>
+      <div className="dialog-body dialog-body-words">
+        <span>{pending.sentence} {RESTART_NOTE}</span>
+        <ConfirmFields fields={pending.fields} held={held} setHeld={setHeld} />
+        <span className="dialog-note">{backupLine(pending.file)}</span>
+      </div>
+    </>
+  );
+}
+
+function ConfirmFields({ fields, held, setHeld }: Readonly<{ fields: Pending["fields"]; held: Held; setHeld: (next: Held) => void }>) {
+  return <>{fields.map(({ setting, explanation }) => (
+    <label key={setting} className="plugin-add-field">
+      <span className="plugin-command-label">{setting}</span>
+      <input type="text" className="plugin-add-input" autoComplete="off" spellCheck={false} value={held[setting] ?? ""} onChange={(event) => setHeld({ ...held, [setting]: event.target.value })} />
+      <span className="dialog-note">{explanation}</span>
+    </label>
+  ))}</>;
+}
+
+function ConfirmFoot({ pending, held, onCancel, onConfirm }: Readonly<{ pending: Pending; held: Held; onCancel: () => void; onConfirm: (given: Given) => void }>) {
+  const ready = Object.values(held).every((value) => value.trim() !== "");
+  return (
+    <div className="dialog-foot">
+      <button type="button" className="ghost ghost-body" onClick={onCancel}>Cancel</button>
+      <button type="button" className="primary" disabled={!ready} onClick={() => onConfirm(trimmed(held))}>{pending.confirm}</button>
     </div>
   );
 }

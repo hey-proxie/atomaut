@@ -24,31 +24,52 @@ type DialogProps = Readonly<{ request: NewTicketRequest; config: ConfigView; /**
  * @param props.onClose closes the dialog
  */
 export function NewTicketDialog({ request, config, paused, options, onClose }: DialogProps) {
-  const { dialog, onKeyDown } = useModalFocus<HTMLFormElement>(onClose);
-  const field = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => field.current?.focus(), []);
-  const { queue } = useShell();
-  const { form, change, sending } = request;
-  const submit = (event: SubmitEvent) => {
-    event.preventDefault();
-    request.send();
-  };
+  const { dialog, onKeyDown, field } = useDialogFocus(onClose);
   return (
     <div className="nt-overlay">
-      <form ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label="New ticket" className="nt-dialog" onKeyDown={onKeyDown} onSubmit={submit}>
-        <div className="nt-head">
-          <h2 className="nt-title">New ticket</h2>
-          <button type="button" className="ghost nt-close" aria-label="Close" onClick={onClose}><CloseIcon /></button>
-        </div>
-        <div className="nt-body">
-          {sending.phase === "refused" ? <RefusedBox sentence={sending.sentence} /> : null}
-          <RequestField request={form.request} onChange={(text) => change({ request: text })} field={field} />
-          <ModeCards mode={form.mode} grill={config.writerGrill} onChoose={(mode) => change({ mode })} />
-          <PlacementSection form={form} options={options} onChange={change} />
-          <AfterWritingSection after={form.after} queue={queue.data} disabled={sending.phase === "sending" || paused !== null} onChoose={(after) => change({ after })} />
-        </div>
+      <form ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label="New ticket" className="nt-dialog" onKeyDown={onKeyDown} onSubmit={(event) => submitRequest(event, request)}>
+        <DialogHead onClose={onClose} />
+        <DialogBody request={request} config={config} paused={paused} options={options} field={field} />
         <Footer request={request} config={config} paused={paused} onClose={onClose} />
       </form>
+    </div>
+  );
+}
+
+/**
+ * The dialog's focus: the modal's, then the request's box, focused as the dialog opens.
+ * @param onClose closes the dialog
+ */
+function useDialogFocus(onClose: () => void) {
+  const modal = useModalFocus<HTMLFormElement>(onClose);
+  const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => field.current?.focus(), []);
+  return { ...modal, field };
+}
+
+function submitRequest(event: SubmitEvent, request: NewTicketRequest) {
+  event.preventDefault();
+  request.send();
+}
+
+function DialogHead({ onClose }: Readonly<{ onClose: () => void }>) {
+  return (
+    <div className="nt-head">
+      <h2 className="nt-title">New ticket</h2>
+      <button type="button" className="ghost nt-close" aria-label="Close" onClick={onClose}><CloseIcon /></button>
+    </div>
+  );
+}
+
+function DialogBody({ request, config, paused, options, field }: Readonly<Pick<DialogProps, "request" | "config" | "paused" | "options"> & { field: RefObject<HTMLTextAreaElement | null> }>) {
+  const { queue } = useShell();
+  return (
+    <div className="nt-body">
+      {request.sending.phase === "refused" ? <RefusedBox sentence={request.sending.sentence} /> : null}
+      <RequestField request={request.form.request} onChange={(text) => request.change({ request: text })} field={field} />
+      <ModeCards mode={request.form.mode} grill={config.writerGrill} onChoose={(mode) => request.change({ mode })} />
+      <PlacementSection form={request.form} options={options} onChange={request.change} />
+      <AfterWritingSection after={request.form.after} queue={queue.data} disabled={request.sending.phase === "sending" || paused !== null} onChoose={(after) => request.change({ after })} />
     </div>
   );
 }
@@ -62,19 +83,22 @@ export function NewTicketDialog({ request, config, paused, options, onClose }: D
  * @param props.onClose closes the dialog
  */
 function Footer({ request, config, paused, onClose }: Pick<DialogProps, "request" | "config" | "paused" | "onClose">) {
-  const sending = request.sending.phase === "sending";
   const queues = request.form.after === "queue";
   return (
     <div className="nt-foot">
-      <div className="nt-pills">
-        <WriterPill config={config} />
-        {queues ? <QueuePill config={config} /> : null}
-      </div>
+      <div className="nt-pills"><WriterPill config={config} />{queues ? <QueuePill config={config} /> : null}</div>
       <button type="button" className="ghost nt-cancel" onClick={onClose}>Cancel</button>
-      <button type="submit" className="primary nt-write" disabled={!request.start.enabled || sending || paused !== null} aria-busy={sending} title={paused === null ? (request.start.reason ?? "") : `Paused until ${paused} is reachable`}>
-        {sending ? "Sending…" : queues ? "Write and queue" : "Write ticket"}
-      </button>
+      <WriteButton request={request} paused={paused} queues={queues} />
     </div>
+  );
+}
+
+function WriteButton({ request, paused, queues }: Readonly<{ request: NewTicketRequest; paused: string | null; queues: boolean }>) {
+  const sending = request.sending.phase === "sending";
+  return (
+    <button type="submit" className="primary nt-write" disabled={!request.start.enabled || sending || paused !== null} aria-busy={sending} title={paused === null ? (request.start.reason ?? "") : `Paused until ${paused} is reachable`}>
+      {sending ? "Sending…" : queues ? "Write and queue" : "Write ticket"}
+    </button>
   );
 }
 

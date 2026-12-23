@@ -11,20 +11,23 @@ export function PullRequests({ rows, board }: Readonly<{ rows: readonly PullRow[
   return (
     <section aria-labelledby="h-prs" className="detail-section">
       <h2 id="h-prs" className="detail-heading">Pull requests</h2>
-      {rows.length === 0 ? (
-        <div className="pulls-none">{noPullsText(board)}</div>
-      ) : (
-        <div className="pulls">
-          {rows.map(({ url, href, label, detail, state, tone }, index) => (
-            <div key={`${index}-${url}`} className="pull-row">
-              <PullMark tone={tone} />
-              {href === "" ? <span className="pull-label mono">{label}</span> : <a className="pull-label mono link" href={href} target="_blank" rel="noreferrer">{label}</a>}
-              <span className="pull-detail">{detail}</span>
-              <span className={`pull-state pull-${tone}`}>{state}</span>
-            </div>
-          ))}
-        </div>
-      )}
+      {pullListOf(rows, board)}
     </section>
+  );
+}
+
+function pullListOf(rows: readonly PullRow[], board: RunBoard) {
+  if (rows.length === 0) return <div className="pulls-none">{noPullsText(board)}</div>;
+  return <div className="pulls">{rows.map(pullItem)}</div>;
+}
+
+function pullItem({ url, href, label, detail, state, tone }: PullRow, index: number) {
+  return (
+    <div key={`${index}-${url}`} className="pull-row">
+      <PullMark tone={tone} />
+      {href === "" ? <span className="pull-label mono">{label}</span> : <a className="pull-label mono link" href={href} target="_blank" rel="noreferrer">{label}</a>}
+      <span className="pull-detail">{detail}</span>
+      <span className={`pull-state pull-${tone}`}>{state}</span>
+    </div>
   );
 }

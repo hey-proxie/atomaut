@@ -1,4 +1,4 @@
-import type { ConfigView } from "../api/types.ts";
+import type { ConfigView, WritersView } from "../api/types.ts";
 import { ErrorState } from "../lifecycle/ErrorState.tsx";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { NewTicketDialog } from "./NewTicketDialog.tsx";
@@ -18,11 +18,7 @@ import { useNewTicketRequest } from "./use-new-ticket-request.ts";
  */
 export function NewTicket({ config, paused, open, onClose }: Readonly<{ config: ConfigView; paused: string | null; open: boolean; onClose: () => void }>) {
   const { allTickets, writers } = useShell();
-  const request = useNewTicketRequest((view) => {
-    const run = view.runs.at(-1);
-    if (run !== undefined) writers.learn(run);
-    onClose();
-  });
+  const request = useNewTicketRequest((view) => learnFiledRun(writers, onClose, view));
   return (
     <>
       {writers.failure === null ? null : <ErrorState refusal={writers.failure} onRetry={writers.retry} onDismiss={writers.dismissFailure} />}
@@ -30,4 +26,10 @@ export function NewTicket({ config, paused, open, onClose }: Readonly<{ config: 
       {open ? <NewTicketDialog request={request} config={config} paused={paused} options={manualOptionsOf(config, allTickets)} onClose={onClose} /> : null}
     </>
   );
+}
+
+function learnFiledRun(writers: ReturnType<typeof useShell>["writers"], onClose: () => void, view: WritersView): void {
+  const run = view.runs.at(-1);
+  if (run !== undefined) writers.learn(run);
+  onClose();
 }

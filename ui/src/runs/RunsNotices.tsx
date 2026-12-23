@@ -23,8 +23,16 @@ export function RunsNotices({ queue, reviewer, now }: Notices) {
       <HeldBanner held={queue.held} />
       {off === null ? null : <StatusBanner>{off}</StatusBanner>}
       {claims === null ? null : <StatusBanner>{claims}</StatusBanner>}
-      {waitCycles(queue.entries).map((cycle) => <StatusBanner key={cycle.id}>{cycleSentence(cycle)}</StatusBanner>)}
-      {longWaits(queue.entries, now).map((wait) => <StatusBanner key={`${wait.key}-${wait.on}`}>{longWaitSentence(wait, now)}</StatusBanner>)}
+      <WaitBanners entries={queue.entries} now={now} />
+    </>
+  );
+}
+
+function WaitBanners({ entries, now }: Readonly<{ entries: QueueView["entries"]; now: number }>) {
+  return (
+    <>
+      {waitCycles(entries).map((cycle) => <StatusBanner key={cycle.id}>{cycleSentence(cycle)}</StatusBanner>)}
+      {longWaits(entries, now).map((wait) => <StatusBanner key={`${wait.key}-${wait.on}`}>{longWaitSentence(wait, now)}</StatusBanner>)}
     </>
   );
 }

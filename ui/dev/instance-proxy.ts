@@ -40,15 +40,18 @@ export function instanceProxy(readRemoteInfo: ReadRemoteInfo): InstanceProxy {
   let known: Promise<Instance> | null = null;
   const instance = (): Promise<Instance> => (known ??= readRemoteInfo().then(parseRemoteInfo));
   const forget = (used: Promise<Instance>) => { if (known === used) known = null; };
-  async function pass(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const used = instance();
-    const call: Call = { req, res, forget: () => forget(used) };
-    await used.then((target) => forwardTo(target, call), (err: Error) => answerUnread(call, err));
-  }
   return {
-    handle: (req, res, next) => (isApiCall(req.url) ? void pass(req, res) : next()),
+    handle: (req, res, next) => (isApiCall(req.url) ? void passOn({ req, res, instance, forget }) : next()),
     warm: () => { const used = instance(); used.catch(() => forget(used)); },
   };
+}
+
+async function passOn({ req, res, instance, forget }: {
+  req: IncomingMessage; res: ServerResponse; instance: () => Promise<Instance>; forget: (used: Promise<Instance>) => void;
+}): Promise<void> {
+  const used = instance();
+  const call: Call = { req, res, forget: () => forget(used) };
+  await used.then((target) => forwardTo(target, call), (err: Error) => answerUnread(call, err));
 }
 
 /** One call being passed on, and how to forget the read of the instance it used. */
@@ -91,16 +94,18 @@ function answerJson(res: ServerResponse, status: number, value: unknown): void {
 function send(instance: Instance, req: IncomingMessage, body: Buffer): Promise<Answer> {
   const options = { host: LOCALHOST, port: instance.port, method: req.method, path: req.url, headers: instanceHeaders(instance, req.headers, body), timeout: FORWARD_MS };
   return new Promise((done, fail) => {
-    const outgoing = request(options, (response) => {
-      const chunks: Buffer[] = [];
-      response.on("data", (chunk: Buffer) => chunks.push(chunk));
-      response.on("end", () => done({ status: response.statusCode ?? BAD_GATEWAY, contentType: response.headers["content-type"] ?? "application/json", body: Buffer.concat(chunks) }));
-      response.on("error", fail);
-    });
+    const outgoing = request(options, (response) => collectAnswer(response, done, fail));
     outgoing.on("timeout", () => outgoing.destroy(new Error(`no answer within ${FORWARD_MS / MS_PER_SECOND} seconds`)));
     outgoing.on("error", fail);
     outgoing.end(body);
   });
+}
+
+function collectAnswer(response: IncomingMessage, done: (answer: Answer) => void, fail: (reason?: unknown) => void): void {
+  const chunks: Buffer[] = [];
+  response.on("data", (chunk: Buffer) => chunks.push(chunk));
+  response.on("end", () => done({ status: response.statusCode ?? BAD_GATEWAY, contentType: response.headers["content-type"] ?? "application/json", body: Buffer.concat(chunks) }));
+  response.on("error", fail);
 }
 
 /**

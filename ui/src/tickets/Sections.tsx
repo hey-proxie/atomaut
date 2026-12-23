@@ -37,14 +37,18 @@ export function SectionView({ section, context }: Readonly<{ section: Section; c
   return (
     <section aria-label={section.status} className={context.row.paused ? "ticket-section ticket-section-paused" : "ticket-section"}>
       <SectionHead section={section} open={open} context={context} />
-      {open ? (
-        <>
-          {section.nodes.map((node) => <TicketTree key={node.ticket.key} node={node} depth={0} context={context.row} />)}
-          {section.nodes.length === 0 ? <div className="section-empty">No tickets match this filter.</div> : null}
-          <div className="section-foot">{footerText(section)}</div>
-        </>
-      ) : null}
+      {open ? <SectionContents section={section} context={context} /> : null}
     </section>
+  );
+}
+
+function SectionContents({ section, context }: Readonly<{ section: Section; context: SectionsContext }>) {
+  return (
+    <>
+      {section.nodes.map((node) => <TicketTree key={node.ticket.key} node={node} depth={0} context={context.row} />)}
+      {section.nodes.length === 0 ? <div className="section-empty">No tickets match this filter.</div> : null}
+      <div className="section-foot">{footerText(section)}</div>
+    </>
   );
 }
 
@@ -57,19 +61,31 @@ export function SectionView({ section, context }: Readonly<{ section: Section; c
  */
 function SectionHead({ section, open, context }: Readonly<{ section: Section; open: boolean; context: SectionsContext }>) {
   const { status, total } = section;
-  const pickable = pickableIn(section, context.queue).map(({ key }) => key);
-  const all = pickable.length > 0 && pickable.every((key) => context.row.selected.has(key));
   return (
     <div className="section-head">
-      <button type="button" className="fold-button" aria-label={`${open ? "Collapse" : "Expand"} ${status}`} aria-expanded={open} onClick={() => context.toggleSection(status)}>
-        <FoldChevron open={open} />
-      </button>
-      <label className="row-check">
-        <input type="checkbox" aria-label={`Select all shown in ${status}`} checked={all} disabled={pickable.length === 0 || context.row.paused} onChange={(event) => (event.target.checked ? context.row.pick(pickable) : context.row.unpick(pickable))} />
-      </label>
+      <FoldButton status={status} open={open} context={context} />
+      <SelectAllShown section={section} context={context} />
       <StatusIcon status={status} />
       <span className="section-name">{status}</span>
       <span className="section-count">{total}</span>
     </div>
+  );
+}
+
+function FoldButton({ status, open, context }: Readonly<{ status: string; open: boolean; context: SectionsContext }>) {
+  return (
+    <button type="button" className="fold-button" aria-label={`${open ? "Collapse" : "Expand"} ${status}`} aria-expanded={open} onClick={() => context.toggleSection(status)}>
+      <FoldChevron open={open} />
+    </button>
+  );
+}
+
+function SelectAllShown({ section, context }: Readonly<{ section: Section; context: SectionsContext }>) {
+  const pickable = pickableIn(section, context.queue).map(({ key }) => key);
+  const all = pickable.length > 0 && pickable.every((key) => context.row.selected.has(key));
+  return (
+    <label className="row-check">
+      <input type="checkbox" aria-label={`Select all shown in ${section.status}`} checked={all} disabled={pickable.length === 0 || context.row.paused} onChange={(event) => (event.target.checked ? context.row.pick(pickable) : context.row.unpick(pickable))} />
+    </label>
   );
 }

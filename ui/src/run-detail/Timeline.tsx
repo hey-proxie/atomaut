@@ -10,17 +10,19 @@ export function Timeline({ rows }: Readonly<{ rows: readonly TimelineRow[] }>) {
   return (
     <section aria-labelledby="h-time" className="detail-section">
       <h2 id="h-time" className="detail-heading">Timeline</h2>
-      <ol className="timeline">
-        {rows.map(({ text, when, tone }, index) => (
-          <li key={`${index}-${text}`} className="timeline-row">
-            <span className={`timeline-dot timeline-dot-${tone}`} />
-            <div className="timeline-text">
-              <div>{text}</div>
-              <div className="timeline-when">{when}</div>
-            </div>
-          </li>
-        ))}
-      </ol>
+      <ol className="timeline">{rows.map(timelineItem)}</ol>
     </section>
+  );
+}
+
+function timelineItem({ text, when, tone }: TimelineRow, index: number) {
+  return (
+    <li key={`${index}-${text}`} className="timeline-row">
+      <span className={`timeline-dot timeline-dot-${tone}`} />
+      <div className="timeline-text">
+        <div>{text}</div>
+        <div className="timeline-when">{when}</div>
+      </div>
+    </li>
   );
 }

@@ -50,38 +50,49 @@ type Actions = Readonly<{ busy: boolean; onRestore: () => void; onReadAgain: () 
 export function OutcomeBanner({ outcome, actions }: Readonly<{ outcome: Outcome | null; actions: Actions }>) {
   if (outcome === null) return null;
   switch (outcome.kind) {
-    case "saved":
-      return (
-        <SavedBanner action={<button type="button" className="banner-button banner-button-success" disabled={actions.busy} onClick={actions.onRestore}>Restore previous</button>}>
-          <strong className="banner-heading banner-heading-success">Saved to {outcome.file}.</strong> The previous file is kept as <code>{outcome.backup}</code>. {outcome.inForce.join(" ")}
-          {outcome.note === null ? null : ` ${outcome.note}`}
-        </SavedBanner>
-      );
-    case "restored":
-      return <SavedBanner>{outcome.text}</SavedBanner>;
-    case "refused":
-      return (
-        <div role="alert" className="alert-banner alert-banner-column">
-          <strong className="alert-banner-heading">{refusedHeading(outcome.file)}</strong>
-          <span><CodeWords text={outcome.sentence} /></span>
-        </div>
-      );
-    case "conflict":
-      return (
-        <div role="alert" className="status-banner">
-          <div className="status-banner-text">
-            <strong className="banner-heading banner-heading-warn">Not saved.</strong> {sentenceOf(CONFLICT_SENTENCE)}. Your edits are still here.
-          </div>
-          <button type="button" className="banner-button banner-button-warn" disabled={actions.busy} onClick={actions.onReadAgain}>Read the file again</button>
-        </div>
-      );
-    case "failed":
-      return (
-        <div role="alert" className="alert-banner alert-banner-column">
-          <span><CodeWords text={outcome.sentence} /></span>
-        </div>
-      );
+    case "saved": return savedOutcomeBanner(outcome, actions);
+    case "restored": return <SavedBanner>{outcome.text}</SavedBanner>;
+    case "refused": return refusedOutcomeBanner(outcome);
+    case "conflict": return conflictOutcomeBanner(actions);
+    case "failed": return failedOutcomeBanner(outcome);
   }
+}
+
+function savedOutcomeBanner(outcome: Extract<Outcome, { kind: "saved" }>, actions: Actions) {
+  return (
+    <SavedBanner action={<button type="button" className="banner-button banner-button-success" disabled={actions.busy} onClick={actions.onRestore}>Restore previous</button>}>
+      <strong className="banner-heading banner-heading-success">Saved to {outcome.file}.</strong> The previous file is kept as <code>{outcome.backup}</code>. {outcome.inForce.join(" ")}
+      {outcome.note === null ? null : ` ${outcome.note}`}
+    </SavedBanner>
+  );
+}
+
+function refusedOutcomeBanner(outcome: Extract<Outcome, { kind: "refused" }>) {
+  return (
+    <div role="alert" className="alert-banner alert-banner-column">
+      <strong className="alert-banner-heading">{refusedHeading(outcome.file)}</strong>
+      <span><CodeWords text={outcome.sentence} /></span>
+    </div>
+  );
+}
+
+function conflictOutcomeBanner(actions: Actions) {
+  return (
+    <div role="alert" className="status-banner">
+      <div className="status-banner-text">
+        <strong className="banner-heading banner-heading-warn">Not saved.</strong> {sentenceOf(CONFLICT_SENTENCE)}. Your edits are still here.
+      </div>
+      <button type="button" className="banner-button banner-button-warn" disabled={actions.busy} onClick={actions.onReadAgain}>Read the file again</button>
+    </div>
+  );
+}
+
+function failedOutcomeBanner(outcome: Extract<Outcome, { kind: "failed" }>) {
+  return (
+    <div role="alert" className="alert-banner alert-banner-column">
+      <span><CodeWords text={outcome.sentence} /></span>
+    </div>
+  );
 }
 
 function SavedBanner({ children, action }: Readonly<{ children: ReactNode; action?: ReactNode }>) {

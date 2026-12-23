@@ -29,17 +29,19 @@ export function CommandLine({ label, text, what = "command" }: Readonly<{ label?
  */
 export function CopyButton({ text, what = "command" }: Readonly<{ text: string; what?: "command" | "fix" }>) {
   const [copied, setCopied] = useState<Copied>("idle");
-  const copy = async () => {
-    try {
-      await globalThis.navigator.clipboard.writeText(text);
-      setCopied("copied");
-    } catch {
-      setCopied("failed");
-    }
-  };
+  const copy = () => copyTo(text, setCopied);
   return (
     <button type="button" className="ghost ghost-small" aria-label={`Copy the ${what}: ${text}`} onClick={() => void copy()}>
       {WORDS[copied]}
     </button>
   );
+}
+
+async function copyTo(text: string, report: (state: Copied) => void) {
+  try {
+    await globalThis.navigator.clipboard.writeText(text);
+    report("copied");
+  } catch {
+    report("failed");
+  }
 }

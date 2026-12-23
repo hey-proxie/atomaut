@@ -135,17 +135,19 @@ export function settingsFetch(stand: Stand, state: SettingsStand): Fetch & Reado
   const inner = standFetch(stand);
   const paths: string[] = [];
   const requests: Request[] = [];
-  const serve = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    const path = String(input);
-    const request = { method: init?.method ?? "GET", body: typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : undefined };
-    paths.push(path);
-    requests.push({ ...request, path });
-    if (state.drops?.some((dropped) => path.endsWith(dropped)) === true) throw new TypeError("Failed to fetch");
-    if (stand.holdInstance === true) return inner(input, init);
-    const own = answerSettings(state, path, request);
-    return own === null ? inner(input, init) : new Response(own.body, { status: own.status, headers: { "Content-Type": "application/json" } });
-  };
+  const serve = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => serveSettingsCall({ stand, state, inner, paths, requests }, input, init);
   return Object.assign(serve as Fetch, { paths, requests });
+}
+
+async function serveSettingsCall({ stand, state, inner, paths, requests }: Readonly<{ stand: Stand; state: SettingsStand; inner: Fetch; paths: string[]; requests: Request[] }>, input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const path = String(input);
+  const request = { method: init?.method ?? "GET", body: typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : undefined };
+  paths.push(path);
+  requests.push({ ...request, path });
+  if (state.drops?.some((dropped) => path.endsWith(dropped)) === true) throw new TypeError("Failed to fetch");
+  if (stand.holdInstance === true) return inner(input, init);
+  const own = answerSettings(state, path, request);
+  return own === null ? inner(input, init) : new Response(own.body, { status: own.status, headers: { "Content-Type": "application/json" } });
 }
 
 /**

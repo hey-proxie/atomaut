@@ -10,14 +10,19 @@ import { useEffect, useRef, useState } from "react";
 export function useReachability(unreachable: string | null, onRecover: () => void): Readonly<{ reconnected: boolean }> {
   const [wasDown, setWasDown] = useState(false);
   const before = useRef<string | null>(null);
-  const recover = useRef(onRecover);
-  useEffect(() => {
-    recover.current = onRecover;
-  });
+  const recover = useLatestRef(onRecover);
   useEffect(() => {
     if (unreachable !== null) setWasDown(true);
     else if (before.current !== null) recover.current();
     before.current = unreachable;
   }, [unreachable]);
   return { reconnected: wasDown && unreachable === null };
+}
+
+function useLatestRef<T>(value: T) {
+  const ref = useRef(value);
+  useEffect(() => {
+    ref.current = value;
+  });
+  return ref;
 }

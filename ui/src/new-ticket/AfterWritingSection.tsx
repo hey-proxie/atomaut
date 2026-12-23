@@ -17,12 +17,25 @@ export function AfterWritingSection({ after, queue, disabled, onChoose }: Props)
     <div className="nt-placement">
       <div className="nt-placement-head">
         <span className="nt-placement-title">After writing</span>
-        <div role="radiogroup" aria-label="After writing" className="nt-toggle nt-after-toggle">
-          <button type="button" role="radio" aria-checked={after === "backlog"} disabled={disabled} onClick={() => onChoose("backlog")}>Keep in backlog</button>
-          <button type="button" role="radio" aria-checked={after === "queue"} disabled={disabled} onClick={() => onChoose("queue")}>Queue them</button>
-        </div>
+        <AfterToggle after={after} disabled={disabled} onChoose={onChoose} />
       </div>
       <p className="nt-auto-text">{afterTextOf(after, queue)}</p>
+    </div>
+  );
+}
+
+/**
+ * The toggle of the two choices, disabled whenever the form cannot be sent.
+ * @param props the toggle's props
+ * @param props.after the choice made
+ * @param props.disabled whether the choices are disabled
+ * @param props.onChoose takes the choice the person makes
+ */
+function AfterToggle({ after, disabled, onChoose }: Readonly<{ after: AfterWriting; disabled: boolean; onChoose: (after: AfterWriting) => void }>) {
+  return (
+    <div role="radiogroup" aria-label="After writing" className="nt-toggle nt-after-toggle">
+      <button type="button" role="radio" aria-checked={after === "backlog"} disabled={disabled} onClick={() => onChoose("backlog")}>Keep in backlog</button>
+      <button type="button" role="radio" aria-checked={after === "queue"} disabled={disabled} onClick={() => onChoose("queue")}>Queue them</button>
     </div>
   );
 }

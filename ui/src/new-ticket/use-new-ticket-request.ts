@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type Dispatch, type SetStateAction } from "react";
 import { writerStart } from "../../../src/ticket-mode/board-view.ts";
 import type { WritersView } from "../api/types.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
@@ -32,24 +32,43 @@ export function useNewTicketRequest(accepted: (view: WritersView) => void, prefi
   const [form, setForm] = useState<NewTicketForm>(() => ({ ...EMPTY_FORM, request: prefill }));
   const [sending, setSending] = useState<Sending>(IDLE);
   const start = writerStart(form, { grill: config?.writerGrill === true });
+  const send = () => void sendRequest({ shell: { client, config, connection }, form, start, sending, setForm, setSending, accepted });
 
-  const send = async () => {
-    if (!start.enabled || sending.phase === "sending") return;
-    const tab = form.mode === "grill" ? window.open("", "_blank") : null;
-    setSending({ phase: "sending" });
-    const answer = await client.writeTickets(bodyOf(form));
-    if (!answer.ok) {
-      tab?.close();
-      return setSending({ phase: "refused", sentence: answer.refusal });
-    }
-    setForm((now) => (now === form ? EMPTY_FORM : now));
-    setSending(IDLE);
-    accepted(answer.data);
-    const run = answer.data.runs.at(-1);
-    if (tab === null) return;
-    if (run === undefined) tab.close();
-    else openTerminalWhenReady(tab, connection, lookAtWriterRun(client, config?.terminal ?? null, run.id));
-  };
+  return { form, change: (fields) => setForm((before) => ({ ...before, ...fields })), sending, start, send };
+}
 
-  return { form, change: (fields) => setForm((before) => ({ ...before, ...fields })), sending, start, send: () => void send() };
+type Shell = Pick<ReturnType<typeof useShell>, "client" | "config" | "connection">;
+type Run = WritersView["runs"][number];
+
+type SendInputs = Readonly<{
+  shell: Shell;
+  form: NewTicketForm;
+  start: NewTicketRequest["start"];
+  sending: Sending;
+  setForm: Dispatch<SetStateAction<NewTicketForm>>;
+  setSending: Dispatch<SetStateAction<Sending>>;
+  accepted: (view: WritersView) => void;
+}>;
+
+async function sendRequest({ shell, form, start, sending, setForm, setSending, accepted }: SendInputs): Promise<void> {
+  if (!start.enabled || sending.phase === "sending") return;
+  const tab = form.mode === "grill" ? window.open("", "_blank") : null;
+  setSending({ phase: "sending" });
+  const answer = await shell.client.writeTickets(bodyOf(form));
+  if (!answer.ok) return refuseRequest({ tab, sentence: answer.refusal, setSending });
+  setForm((now) => (now === form ? EMPTY_FORM : now));
+  setSending(IDLE);
+  accepted(answer.data);
+  pointRunTab({ tab, run: answer.data.runs.at(-1), shell });
+}
+
+function refuseRequest({ tab, sentence, setSending }: Readonly<{ tab: Window | null; sentence: string; setSending: Dispatch<SetStateAction<Sending>> }>): void {
+  tab?.close();
+  setSending({ phase: "refused", sentence });
+}
+
+function pointRunTab({ tab, run, shell }: Readonly<{ tab: Window | null; run: Run | undefined; shell: Shell }>): void {
+  if (tab === null) return;
+  if (run === undefined) tab.close();
+  else openTerminalWhenReady(tab, shell.connection, lookAtWriterRun(shell.client, shell.config?.terminal ?? null, run.id));
 }

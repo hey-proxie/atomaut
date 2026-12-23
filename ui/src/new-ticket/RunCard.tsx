@@ -24,17 +24,23 @@ export function RunCard({ run, readAt, busy, onStop }: CardProps) {
   const queues = queuesWhenDoneOf(run, useShell().config);
   return (
     <section aria-label="New ticket request" className={`run-card run-card-${run.status}`}>
-      <div className="run-head">
-        <span className="run-dot" aria-hidden="true" />
-        <strong className="run-label">{WRITER_STATUS_LABEL[run.status] ?? run.status}</strong>
-        <span className="run-by">{[headLineOf(run), ...(queues === "" ? [] : [queues])].join(" · ")}</span>
-        <div className="run-spacer" />
-        <OpenTerminal run={run} readAt={readAt} />
-        {actions.stop ? <button type="button" className="ghost run-stop" disabled={busy} onClick={() => onStop(run.id)}>Stop</button> : null}
-      </div>
+      <RunHead run={run} queues={queues} readAt={readAt} busy={busy} stop={actions.stop} onStop={onStop} />
       <div className="run-request">“{run.request}”</div>
       <RunNote run={run} />
     </section>
+  );
+}
+
+function RunHead({ run, queues, readAt, busy, stop, onStop }: Readonly<{ run: Run; queues: string; readAt: number | null; busy: boolean; stop: boolean; onStop: (id: string) => void }>) {
+  return (
+    <div className="run-head">
+      <span className="run-dot" aria-hidden="true" />
+      <strong className="run-label">{WRITER_STATUS_LABEL[run.status] ?? run.status}</strong>
+      <span className="run-by">{[headLineOf(run), ...(queues === "" ? [] : [queues])].join(" · ")}</span>
+      <div className="run-spacer" />
+      <OpenTerminal run={run} readAt={readAt} />
+      {stop ? <button type="button" className="ghost run-stop" disabled={busy} onClick={() => onStop(run.id)}>Stop</button> : null}
+    </div>
   );
 }
 
@@ -56,18 +62,20 @@ function RunNote({ run }: Readonly<{ run: Run }>) {
  * @param props.readAt when the runs were last read, or null before the first read.
  */
 function OpenTerminal({ run, readAt }: Readonly<{ run: Run; readAt: number | null }>) {
-  const { client, config, connection } = useShell();
+  const shell = useShell();
   const href = useTerminalHref(run);
   if (href === null) return null;
-  const follow = (event: MouseEvent) => {
-    const plain = event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey;
-    if (!plain || readAt === null || Date.now() - readAt <= POLL_MS) return;
-    const tab = window.open("", "_blank");
-    if (tab === null) return;
-    event.preventDefault();
-    openTerminalWhenReady(tab, connection, lookAtWriterRun(client, config?.terminal ?? null, run.id));
-  };
+  const follow = (event: MouseEvent) => followTerminalClick(event, { run, readAt, shell });
   return <a className="ghost" href={href} target="_blank" rel="noreferrer" title="Opens the writer's session in herdr" onClick={follow}>Open terminal</a>;
+}
+
+function followTerminalClick(event: MouseEvent, { run, readAt, shell }: Readonly<{ run: Run; readAt: number | null; shell: ReturnType<typeof useShell> }>): void {
+  const plain = event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+  if (!plain || readAt === null || Date.now() - readAt <= POLL_MS) return;
+  const tab = window.open("", "_blank");
+  if (tab === null) return;
+  event.preventDefault();
+  openTerminalWhenReady(tab, shell.connection, lookAtWriterRun(shell.client, shell.config?.terminal ?? null, run.id));
 }
 
 /**

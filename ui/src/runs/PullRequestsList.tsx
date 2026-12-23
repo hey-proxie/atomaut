@@ -14,15 +14,17 @@ export function PullRequestsList({ entries, reviews, runLog }: Readonly<{ entrie
   if (pulls.length === 0) return null;
   return (
     <ExtraGroup label="Pull requests" count={pulls.length}>
-      {pulls.map((pull) => {
-        const href = safeHref(pull.url);
-        return (
-          <div key={pull.url} className="runs-extra-row">
-            {href === "" ? <span className="run-title">{pull.label}</span> : <a className="run-title" href={href} target="_blank" rel="noreferrer">{pull.label}</a>}
-            <div className="run-meta">{pull.text}</div>
-          </div>
-        );
-      })}
+      {pulls.map((pull) => <PullRow key={pull.url} pull={pull} />)}
     </ExtraGroup>
+  );
+}
+
+function PullRow({ pull }: Readonly<{ pull: ReturnType<typeof unlistedPulls>[number] }>) {
+  const href = safeHref(pull.url);
+  return (
+    <div className="runs-extra-row">
+      {href === "" ? <span className="run-title">{pull.label}</span> : <a className="run-title" href={href} target="_blank" rel="noreferrer">{pull.label}</a>}
+      <div className="run-meta">{pull.text}</div>
+    </div>
   );
 }

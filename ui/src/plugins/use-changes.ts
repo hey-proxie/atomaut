@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { Answer } from "../api/answer.ts";
 import type { Client } from "../api/client.ts";
 import type { PollState } from "../api/use-poll.ts";
@@ -82,78 +82,111 @@ type Inputs = Readonly<{
  * @param inputs.started called as a change starts
  */
 export function useChanges({ client, read, held, started }: Inputs): Changes {
+  const state = useChangeState(held.answer);
+  const deps = { client, read, started, state };
+  return {
+    notice: state.notice, switched: state.switched, pending: state.pending, busy: state.busy || (state.after !== null && state.after === held.answer && held.state === "ready"),
+    act: (action, plugin, concern, answer) => startAction(deps, { action, plugin, concern, answer }),
+    storeSecret: (plugin, concern, setting, value, answer) => startSecretStore(deps, { plugin, concern, setting, value, answer }),
+    change: (changes, said, base) => startSettingsChange(deps, { changes, said, base }),
+    clear: () => state.setNotice(null), cancel: () => state.setPending(null),
+    confirm: (given) => confirmPending(deps, given),
+  };
+}
+
+type ChangeState = Readonly<{
+  notice: Notice | null;
+  setNotice: Dispatch<SetStateAction<Notice | null>>;
+  pending: Pending | null;
+  setPending: Dispatch<SetStateAction<Pending | null>>;
+  switched: Changes["switched"];
+  setSwitched: Dispatch<SetStateAction<Changes["switched"]>>;
+  busy: boolean;
+  setBusy: Dispatch<SetStateAction<boolean>>;
+  after: PluginsAnswer | null;
+  setAfter: Dispatch<SetStateAction<PluginsAnswer | null>>;
+  latest: { current: PluginsAnswer | null };
+}>;
+
+type Deps = Readonly<{ client: Client; read: () => void; started: () => void; state: ChangeState }>;
+
+type ActArgs = Readonly<{ action: PluginAction; plugin: Plugin; concern: Concern; answer: PluginsAnswer }>;
+
+function useChangeState(answer: PluginsAnswer | null): ChangeState {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [switched, setSwitched] = useState<Changes["switched"]>(null);
   const [busy, setBusy] = useState(false);
   const [after, setAfter] = useState<PluginsAnswer | null>(null);
-  const latest = useRef(held.answer);
-  latest.current = held.answer;
+  const latest = useRef(answer);
+  latest.current = answer;
+  return { notice, setNotice, pending, setPending, switched, setSwitched, busy, setBusy, after, setAfter, latest };
+}
 
-  const request = (action: PluginAction, plugin: Plugin, concern: Concern, answer: PluginsAnswer, confirmation: Confirmation) => async (given: Given = {}): Promise<Notice> => {
+function startAction(deps: Deps, { action, plugin, concern, answer }: ActArgs): void {
+  const fields = action === "install" ? plugin.installSettings : [];
+  const sentence = action === "install" || action === "uninstall" ? plugin.controls.confirm[action] : undefined;
+  if (sentence === undefined && fields.length === 0) {
+    void runChange(deps, requestOf(deps, { action, plugin, concern, answer, confirmation: NOT_CONFIRMED }));
+    return;
+  }
+  deps.state.setNotice(null);
+  deps.state.setPending({ ...dialogOf(action, plugin, concern), file: concern.file, fields, go: requestOf(deps, { action, plugin, concern, answer, confirmation: CONFIRMED }) });
+}
+
+function requestOf(deps: Deps, { action, plugin, concern, answer, confirmation }: ActArgs & Readonly<{ confirmation: Confirmation }>): (given?: Given) => Promise<Notice> {
+  return async (given: Given = {}): Promise<Notice> => {
     const settings = action === "install" && plugin.installSettings.length > 0 ? { settings: given } : {};
-    const done = noticeOf(await client.pluginAction({ action, name: plugin.name, base: answer.bases[concern.file] ?? "", ...confirmation, ...settings }), concern.file);
-    if (done.kind === "applied" && switchesPlugin(action, concern)) setSwitched({ concern: concern.concern, name: plugin.name });
+    const done = noticeOf(await deps.client.pluginAction({ action, name: plugin.name, base: answer.bases[concern.file] ?? "", ...confirmation, ...settings }), concern.file);
+    if (done.kind === "applied" && switchesPlugin(action, concern)) deps.state.setSwitched({ concern: concern.concern, name: plugin.name });
     return done;
   };
+}
 
-  function act(action: PluginAction, plugin: Plugin, concern: Concern, answer: PluginsAnswer) {
-    const fields = action === "install" ? plugin.installSettings : [];
-    const sentence = action === "install" || action === "uninstall" ? plugin.controls.confirm[action] : undefined;
-    if (sentence === undefined && fields.length === 0) {
-      void run(request(action, plugin, concern, answer, NOT_CONFIRMED));
-      return;
-    }
-    setNotice(null);
-    setPending({ ...dialogOf(action, plugin, concern), file: concern.file, fields, go: request(action, plugin, concern, answer, CONFIRMED) });
-  }
+async function runChange(deps: Deps, go: () => Promise<Notice | null>): Promise<void> {
+  deps.state.setBusy(true);
+  deps.state.setNotice(null);
+  deps.state.setSwitched(null);
+  deps.started();
+  const done = await go();
+  deps.state.setBusy(false);
+  deps.state.setNotice(done);
+  if (done === null) return;
+  deps.state.setAfter(deps.state.latest.current);
+  deps.read();
+}
 
-  async function run(go: () => Promise<Notice | null>) {
-    setBusy(true);
-    setNotice(null);
-    setSwitched(null);
-    started();
-    const done = await go();
-    setBusy(false);
-    setNotice(done);
-    if (done === null) return;
-    setAfter(latest.current);
-    read();
-  }
+function startSecretStore(deps: Deps, { plugin, concern, setting, value, answer }: Readonly<{ plugin: Plugin; concern: Concern; setting: string; value: string; answer: PluginsAnswer }>): void {
+  void runChange(deps, async () => storedNotice(await deps.client.pluginSecret({ name: plugin.name, setting, value, base: answer.bases[concern.file] ?? "" }), plugin.name, concern.file));
+}
 
-  function storeSecret(plugin: Plugin, concern: Concern, setting: string, value: string, answer: PluginsAnswer) {
-    void run(async () => storedNotice(await client.pluginSecret({ name: plugin.name, setting, value, base: answer.bases[concern.file] ?? "" }), plugin.name, concern.file));
-  }
+function startSettingsChange(deps: Deps, { changes, said, base }: Readonly<{ changes: readonly Change[]; said: string; base: string | undefined }>): void {
+  void runChange(deps, () => previewChange(deps, { changes, said, base }));
+}
 
-  function change(changes: readonly Change[], said: string, base: string | undefined) {
-    const file: EditFile = "host.json";
-    void run(async () => {
-      const preview = await client.previewSettings(file, changes);
-      if (!preview.ok) return failure(preview);
-      if (base !== undefined && preview.data.base !== base) return { kind: "conflict" } as const;
-      const dangerous = preview.data.changes.filter((entry) => entry.dangerous !== null && entry.changed);
-      if (dangerous.length === 0) return save(file, changes, said, preview.data);
-      const sentence = dangerous.map((entry) => entry.dangerous).join(" ");
-      setPending({ heading: `Change ${dangerous.map((entry) => entry.key).join(", ")}?`, sentence, confirm: "Change", file, fields: [], go: () => save(file, changes, said, preview.data) });
-      return null;
-    });
-  }
+async function previewChange(deps: Deps, { changes, said, base }: Readonly<{ changes: readonly Change[]; said: string; base: string | undefined }>): Promise<Notice | null> {
+  const file: EditFile = "host.json";
+  const preview = await deps.client.previewSettings(file, changes);
+  if (!preview.ok) return failure(preview);
+  if (base !== undefined && preview.data.base !== base) return { kind: "conflict" } as const;
+  const dangerous = preview.data.changes.filter((entry) => entry.dangerous !== null && entry.changed);
+  if (dangerous.length === 0) return saveChange(deps.client, { file, changes, said, preview: preview.data });
+  const sentence = dangerous.map((entry) => entry.dangerous).join(" ");
+  deps.state.setPending({ heading: `Change ${dangerous.map((entry) => entry.key).join(", ")}?`, sentence, confirm: "Change", file, fields: [], go: () => saveChange(deps.client, { file, changes, said, preview: preview.data }) });
+  return null;
+}
 
-  async function save(file: EditFile, changes: readonly Change[], said: string, preview: SettingsPreview): Promise<Notice> {
-    const saved = await client.saveSettings({ file, changes, base: preview.base, confirmed: dangerousIn(preview) });
-    if (!saved.ok) return failure(saved);
-    return { kind: "applied", said, inForce: inForceOfSaved(saved.data), backup: nameOf(saved.data.backup), file };
-  }
+function confirmPending(deps: Deps, given: Given): void {
+  const { pending } = deps.state;
+  if (pending === null) return;
+  deps.state.setPending(null);
+  void runChange(deps, () => pending.go(given));
+}
 
-  return {
-    notice, switched, pending, busy: busy || (after !== null && after === held.answer && held.state === "ready"), act, storeSecret, change, clear: () => setNotice(null),
-    confirm: (given) => {
-      if (pending === null) return;
-      setPending(null);
-      void run(() => pending.go(given));
-    },
-    cancel: () => setPending(null),
-  };
+async function saveChange(client: Client, { file, changes, said, preview }: Readonly<{ file: EditFile; changes: readonly Change[]; said: string; preview: SettingsPreview }>): Promise<Notice> {
+  const saved = await client.saveSettings({ file, changes, base: preview.base, confirmed: dangerousIn(preview) });
+  if (!saved.ok) return failure(saved);
+  return { kind: "applied", said, inForce: inForceOfSaved(saved.data), backup: nameOf(saved.data.backup), file };
 }
 
 /**
