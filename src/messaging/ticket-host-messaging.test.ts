@@ -214,8 +214,8 @@ test("HEY-102 acceptance 4: doctor's four voice rows run on a ticket-only host w
   const failing = rows.filter((row) => !row.ok);
   assert.deepEqual(failing.map((row) => row.name).filter((name) => FOUR_VOICE_ROWS.includes(name)), FOUR_VOICE_ROWS, "each of the four fails, by its own name");
   for (const row of failing) assert.doesNotMatch(row.fix ?? "", /project\.json/, `${row.name}: its fix names a file this host does not have`);
-  assert.equal(rows.find((row) => row.name === "voice Whisper")?.fix, "start Whisper, or point it at where it listens: `atomaut plugin config voice sttUrl=<url>`");
-  assert.equal(rows.find((row) => row.name === "voice Kokoro")?.fix, "start Kokoro, or point it at where it listens: `atomaut plugin config voice ttsUrl=<url>`");
+  assert.equal(rows.find((row) => row.name === "voice Whisper")?.fix, "start Whisper, or point it at where it listens: `atomaut plugin config voice sttUrl=<url>`, then restart the listener, which reads its settings when it starts");
+  assert.equal(rows.find((row) => row.name === "voice Kokoro")?.fix, "start Kokoro, or point it at where it listens: `atomaut plugin config voice ttsUrl=<url>`, then restart the listener, which reads its settings when it starts");
   assert.match(rows.find((row) => row.name === "voice microphone")?.detail ?? "", /gives only digital silence/);
   assert.match(rows.find((row) => row.name === "voice listener microphone")?.detail ?? "", /hears only digital silence/);
   const project = projectHost({ provider: "voice" });
