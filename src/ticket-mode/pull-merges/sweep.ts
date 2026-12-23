@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { CodeHost, PullMerge } from "../../plugins/contracts/code-host.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
+import { samePull } from "../board-view/pull-url.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { OUTCOME_FILE } from "../outcome.ts";
 import type { PoolContext } from "../pool-context.ts";
@@ -67,14 +68,64 @@ export async function syncPullMerges(ctx: PoolContext): Promise<void> {
 }
 
 /**
+ * Ask the code host now how the pull request at `url` stands, because a delivery said it closed or was opened again (HEY-287), and record the answer in each finished run that holds it, without the pass's ten minutes. No finished run holding
+ * it short of merged, nothing is asked. A run that recorded it closed records it open again when the host reads it so: the tracker is asked no more about a run that all its pull requests closed.
+ * @param ctx the pool
+ * @param url the pull request's address
+ */
+export async function recordPullStandingNow(ctx: PoolContext, url: string): Promise<void> {
+  const read = holdersOf(ctx, url).length === 0 ? null : await readEnded(ctx, url);
+  if (read === null) return;
+  const pass: Pass = { ctx, memory: memoryOf(ctx), budget: new Budget() };
+  for (const { pull, recorded } of holdersOf(ctx, url)) recordStanding(pass, { pull, read, at: ctx.now() }, recorded);
+}
+
+/**
+ * The finished runs of `ctx` that hold the pull request at `url` and have not recorded it merged: the pull request as each holds it, and the state it recorded.
+ * @param ctx the pool
+ * @param url the pull request's address
+ */
+const holdersOf = (ctx: PoolContext, url: string) => finishedRuns(ctx).flatMap((entry) => pullsOf(entry)
+  .filter((pull) => samePull(pull.url, url) && entry.pullStates?.[pull.url] !== "merged")
+  .map((pull) => ({ pull: { key: entry.ticket.key, url: pull.url }, recorded: entry.pullStates?.[pull.url] })));
+
+/**
+ * Record what the host reads of a pull request a run holds, where it differs from the state `recorded`: that it ended, or that a closed one is open again.
+ * @param pass what the pass works on
+ * @param standing the pull request, what the host read of it, and the time
+ * @param recorded the state the run holds
+ */
+function recordStanding(pass: Pass, standing: Ended, recorded: string | undefined): void {
+  if (standing.read.state === "open") {
+    if (recorded === "closed") recordReopened(pass, standing.pull);
+  } else if (recorded !== standing.read.state) recordEnded(pass, standing);
+}
+
+/**
+ * Record that a pull request recorded closed is open again.
+ * @param pass what the pass works on
+ * @param pull the pull request
+ */
+function recordReopened(pass: Pass, pull: Pull): void {
+  pass.memory.closedTimes.delete(pull.url);
+  update(pass.ctx, (queue) => replace(queue, pull.key, (entry) => ({ ...entry, pullStates: { ...entry.pullStates, [pull.url]: "open" } })));
+  log(`${pull.key}: ${pullLabel(pull.url)} open again (read from the code host)`);
+}
+
+/**
+ * The pull requests of `entry` whose record says neither merged nor closed.
+ * @param entry the run
+ */
+const openPullsOf = (entry: Entry): string[] => pullsOf(entry).map(({ url }) => url).filter((url) => entry.pullStates?.[url] !== "merged" && entry.pullStates?.[url] !== "closed");
+
+/**
  * Ask the code host about each pull request of `entry` the tracker still reads as open, when its run has been finished for {@link OPEN_READ_MS}, and record the merge or the close it reads. A state the tracker already reads as ended stands.
  * @param pass what the pass works on
  * @param entry the finished run
  */
 async function adoptOpenReads(pass: Pass, entry: Entry): Promise<void> {
   if (pass.ctx.now() - (entry.finishedAt ?? pass.ctx.now()) < OPEN_READ_MS) return;
-  const open = pullsOf(entry).filter(({ url }) => entry.pullStates?.[url] !== "merged" && entry.pullStates?.[url] !== "closed");
-  for (const { url } of open) await adoptOne(pass, { key: entry.ticket.key, url });
+  for (const url of openPullsOf(entry)) await adoptOne(pass, { key: entry.ticket.key, url });
 }
 
 /**

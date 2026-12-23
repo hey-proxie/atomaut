@@ -390,3 +390,13 @@ test("on a ticket-only host, a new-ticket request runs the writer, which files i
   const [, ready] = await board.api("GET", "/api/writer", {}) as [number, any];
   assert.deepEqual([ready.runs[0].status, ready.runs[0].tickets.map(({ key }: { key: string }) => key)], ["done", ["NBF-101"]]);
 });
+
+test("HEY-287: ticket:serve on a host with a webhook receiver looks at the stored deliveries, by a cursor of its own", async () => {
+  const root = tmpDir("serve-webhook-");
+  const events = { source: "webhook", receiver: { port: await freePort(), secretPath: join(root, "secret"), tunnel: "tailscale" } };
+  const host = await hostFile(root, { events });
+  const cursor = join(root, "state", "tickets", "github-events.cursor");
+  const outcome = await runServe(host, root, { stopWhen: () => existsSync(cursor) });
+  assert.equal(existsSync(cursor), true, outcome.stderr);
+  assert.doesNotMatch(outcome.stderr, /change hints: the host file's events could not be read/);
+});

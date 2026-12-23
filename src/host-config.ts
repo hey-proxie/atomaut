@@ -620,7 +620,7 @@ function readMinConfidence(triage: Record<string, unknown>, source: string): num
  * is not `cloudflare` or `tailscale`, and a `reconcileMinutes` that is not a positive integer. No port, path or tunnel is ever defaulted.
  * @param host @param {string} source @returns {Readonly<EventsDeclaration>}
  */
-function readEvents(host: Record<string, unknown>, source: string): Readonly<EventsDeclaration> {
+export function readEvents(host: Record<string, unknown>, source: string): Readonly<EventsDeclaration> {
   if (!Object.hasOwn(host, "events")) return POLL;
   const events = requiredObject(host.events, "events", source);
   const kind = Object.hasOwn(events, "source") ? requiredString(events, "source", "events.", source) : "poll";
