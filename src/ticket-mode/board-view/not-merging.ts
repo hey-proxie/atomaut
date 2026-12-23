@@ -78,15 +78,15 @@ const hasNoFlowFile = (flow: MergeFlow | null | undefined): boolean => flow?.arm
  */
 const intoDefaultBranch = (read: PullFeedback, flow: MergeFlow | null | undefined): boolean => flow === null || flow === undefined || read.base === null || read.base === flow.defaultBranch;
 
+/** What one pull request's marks are read from: its address, head and host read, the head the last watch recorded, the time of this watch and the flow lookup. */
+type HeadMark = Readonly<{ url: string; head: PullHead; read: PullFeedback; earlier: PullHead | undefined; now: number; flowOf: FlowOf }>;
+
 /**
  * The stamp a head keeps or starts: kept from the last watch while the head is the same, else started now, and only from a read that is ready to merge.
- * @param head the pull request's head as the watch records it
- * @param read the host's read of the pull request
- * @param earlier the head the last watch recorded, if any
- * @param now the time of this watch, in milliseconds
+ * @param mark the pull request's mark, with its head, its host read, the head the last watch recorded and the time of this watch
  */
-const sinceOf = (head: PullHead, read: PullFeedback, earlier: PullHead | undefined, now: number): number | undefined =>
-  earlier?.head === head.head && earlier.unmergedSince !== undefined ? earlier.unmergedSince : isApprovedUnmerged(head, read) ? now : undefined;
+const sinceOf = (mark: HeadMark): number | undefined =>
+  mark.earlier?.head === mark.head.head && mark.earlier.unmergedSince !== undefined ? mark.earlier.unmergedSince : isApprovedUnmerged(mark.head, mark.read) ? mark.now : undefined;
 
 /**
  * The heads as the watch records them, each marked by what its read says (A11-291): `unmergedSince` while it is approved and green and nothing merges it (kept from `before` while the head and the reading stay, else `now`; a moment in which GitHub
@@ -101,27 +101,24 @@ const sinceOf = (head: PullHead, read: PullFeedback, earlier: PullHead | undefin
 export async function markedHeads(heads: Readonly<Record<string, PullHead>>, reads: Readonly<Record<string, PullFeedback>>, before: Readonly<Record<string, PullHead>> | undefined, now: number, flowOf: FlowOf): Promise<Readonly<Record<string, PullHead>>> {
   const marked: Record<string, PullHead> = {};
   for (const [url, head] of Object.entries(heads)) {
-    const unmarked = withoutKeys(head, "unmergedSince", "notMerging", "firstFlow", "armedBlockedSince", "unarmedSince");
     const read = reads[url];
-    marked[url] = read === undefined ? unmarked : { ...unmarked, ...(await marksOf(url, head, read, before?.[url], now, flowOf)) };
+    marked[url] = read === undefined ? withoutMarks(head) : { ...withoutMarks(head), ...(await marksOf({ url, head, read, earlier: before?.[url], now, flowOf })) };
   }
   return marked;
 }
 
+const withoutMarks = (head: PullHead): PullHead => withoutKeys(head, "unmergedSince", "notMerging", "firstFlow", "armedBlockedSince", "unarmedSince");
+
 /**
  * The marks one head earns from this read (A11-291), and the stamp it keeps from the last watch.
- * @param url the pull request's address
- * @param head the pull request's head as the watch records it
- * @param read the host's read of the pull request
- * @param earlier the head the last watch recorded, if any
- * @param now the time of this watch, in milliseconds
- * @param flowOf asks the host for a repository's merge flow
+ * @param mark the pull request's mark, with its address, head, host read, the head the last watch recorded, the time of this watch and the flow lookup
  */
-async function marksOf(url: string, head: PullHead, read: PullFeedback, earlier: PullHead | undefined, now: number, flowOf: FlowOf): Promise<Pick<PullHead, "unmergedSince" | "notMerging" | "firstFlow" | "armedBlockedSince" | "unarmedSince">> {
+async function marksOf(mark: HeadMark): Promise<Pick<PullHead, "unmergedSince" | "notMerging" | "firstFlow" | "armedBlockedSince" | "unarmedSince">> {
+  const { url, head, read, now, flowOf } = mark;
   const repository = repositoryOf(url);
   const firstFlow = repository !== null && read.state === "open" && head.review === "approved" && touchesFlowFile(read) && hasNoFlowFile(await flowOf(repository));
-  const first = { ...(firstFlow ? { firstFlow: true as const } : {}), ...(await outOfQueueMarkOf(url, head, read, earlier, now, flowOf)) };
-  const since = isApprovedUnqueued(head, read) ? sinceOf(head, read, earlier, now) : undefined;
+  const first = { ...(firstFlow ? { firstFlow: true as const } : {}), ...(await outOfQueueMarkOf(mark)) };
+  const since = isApprovedUnqueued(head, read) ? sinceOf(mark) : undefined;
   if (since === undefined) return first;
   if (!isPastNotMergingMinutes(since, now) || repository === null) return { unmergedSince: since, ...first };
   const flow = await flowOf(repository);
@@ -148,14 +145,10 @@ export function whyNotMerging(repository: string, read: PullFeedback, flow: Merg
 /**
  * The out-of-queue stamp one head carries (A11-481): kept from the last watch while the head and the reading stay, else started now. Once it is older than {@link NOT_MERGING_MINUTES} the flow is asked, as the card's count asks it, and a pull
  * request stacked on another's branch, which waits on its base, loses it: its count starts again and never reaches `needs_attention`'s limit. PURE apart from `flowOf`.
- * @param url the pull request's address
- * @param head the pull request's head as the watch records it
- * @param read the host's read of the pull request
- * @param earlier the head the last watch recorded, if any
- * @param now the time of this watch, in milliseconds
- * @param flowOf asks the host for a repository's merge flow
+ * @param mark the pull request's mark, with its address, head, host read, the head the last watch recorded, the time of this watch and the flow lookup
  */
-async function outOfQueueMarkOf(url: string, head: PullHead, read: PullFeedback, earlier: PullHead | undefined, now: number, flowOf: FlowOf): Promise<Pick<PullHead, "armedBlockedSince" | "unarmedSince">> {
+async function outOfQueueMarkOf(mark: HeadMark): Promise<Pick<PullHead, "armedBlockedSince" | "unarmedSince">> {
+  const { url, head, read, earlier, now, flowOf } = mark;
   const stamp = outOfQueueStampOf(head, read);
   if (stamp === null) return {};
   const since = (earlier?.head === head.head ? earlier[stamp] : undefined) ?? now;

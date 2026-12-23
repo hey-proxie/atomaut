@@ -28,8 +28,12 @@ export async function boardLogRoute(deps: BoardLogRouteDeps, method: string, pat
   if (method !== "GET" || path !== "/api/board-log") return undefined;
   const named = logAskOf(query, deps.now());
   if ("error" in named) return refuse(400, named.error);
+  return readLogAnswer(deps, named.ask);
+}
+
+async function readLogAnswer(deps: BoardLogRouteDeps, ask: BoardLogAsk): Promise<Answer> {
   try {
-    return [200, await (deps.boardLog ?? readBoardLog)(named.ask)];
+    return [200, await (deps.boardLog ?? readBoardLog)(ask)];
   } catch (err) {
     if (err instanceof LogReadFailure) return refuse(502, `the board's log could not be read: ${err.message}`);
     throw err;

@@ -62,80 +62,130 @@ export type BoardThreadDeps = Readonly<{
  * @param deps the board, its health view, the request thread's start and the instance's hooks
  */
 export function startBoardThread(deps: BoardThreadDeps): Readonly<{ queueChanged: () => void; stop: () => Promise<void> }> {
-  const { board, health, start, every = setInterval, now = Date.now, listening = () => undefined, err = (line) => process.stderr.write(line), exit = (code) => process.exit(code) } = deps;
-  let terminal = deps.terminal;
-  let heard = false;
-  const mayRestart = restartBudget(now);
-  let current: RequestThread | null = null;
-  let stopping = false;
-  const startedAt = deps.startedAt ?? now() - process.uptime() * 1000;
-  let figures: Readonly<{ at: number; value: HealthFigures | null }> | null = null;
-  const card = budgetCard(deps.budgetWaits);
-  const snapshot = () => {
-    const at = now();
-    const view = health();
-    if (figures === null || at - figures.at >= SNAPSHOT_MS) figures = { at, value: figuresOf(board, view, at, startedAt) };
-    const made = snapshotOf(board, terminal, view, at, figures.value);
-    return { ...made, queue: card(made.queue), eventSources: deps.eventSources?.() ?? null };
-  };
+  const thread = new BoardThread(deps);
+  thread.start();
+  return { queueChanged: () => thread.postSnapshot(), stop: () => thread.stop() };
+}
 
-  const run = (): ((message: ToRequests) => void) => {
-    const first = snapshot();
-    const thread = start({ ...deps.data, snapshot: first });
-    let sent = first.queue;
-    current = thread;
-    const post = (message: ToRequests): void => {
-      try {
-        thread.postMessage(message.kind === "snapshot" ? withoutQueueSent(message, sent) : message);
-        if (message.kind === "snapshot") sent = message.snapshot.queue ?? sent;
-      } catch (error) {
-        err(`ticket:serve: the request thread could not be told a ${message.kind}: ${String((error as Error)?.message ?? error)}\n`);
-        if (message.kind === "answer") thread.postMessage({ kind: "answer", id: message.id, status: 500, value: { error: "the instance failed to answer" }, known: { tickets: [], claims: [] } });
-      }
-    };
-    thread.on("message", (message) => {
-      if (message.kind === "listening") {
-        if (!heard) listening(message.port);
-        heard = true;
-        return;
-      }
-      if (message.kind === "terminal") return refreshTerminal();
-      void answerCall(board, message).then(post);
-    });
-    thread.on("error", (error) => err(`ticket:serve: the request thread failed: ${String(error?.stack ?? error)}\n`));
-    thread.on("exit", (code) => {
-      if (stopping) return;
-      if (code === LISTEN_FAILED) {
-        exit(REFUSED_EXIT);
-        return;
-      }
-      if (!mayRestart()) {
-        err(`ERROR ticket:serve: the request thread exited ${code}, its ${RESTARTS + 1}th exit within ${RESTART_WINDOW_MS / 1000} s, so the instance stops and its service starts it again\n`);
-        exit(1);
-        return;
-      }
-      err(`ticket:serve: the request thread exited ${code}, so it is started again\n`);
-      tell = run();
-    });
-    return post;
-  };
+type ThreadHooks = Readonly<{
+  every: NonNullable<BoardThreadDeps["every"]>;
+  now: () => number;
+  listening: (port: number) => void;
+  err: (line: string) => void;
+  exit: (code: number) => void;
+}>;
 
-  let tell = run();
-  const stop = (): Promise<void> => new Promise((done) => {
-    stopping = true;
-    const timer = setTimeout(done, STOP_WAIT_MS);
-    timer.unref?.();
-    current?.on("exit", () => { clearTimeout(timer); done(); });
-    tell({ kind: "stop" });
-  });
-  const postSnapshot = () => tell({ kind: "snapshot", snapshot: snapshot() });
-  let refreshing: Promise<void> | null = null;
-  function refreshTerminal(): void {
-    refreshing ??= board.terminalAddress().then((address) => { terminal = address; postSnapshot(); }, () => undefined).finally(() => { refreshing = null; });
+function hooksOf(deps: BoardThreadDeps): ThreadHooks {
+  const { every = setInterval, now = Date.now, listening = () => undefined, err = (line) => process.stderr.write(line), exit = (code) => process.exit(code) } = deps;
+  return { every, now, listening, err, exit };
+}
+
+/** The state of one board thread: its request thread, the snapshots it is sent, and the instance's restarts and stop. */
+class BoardThread {
+  private readonly hooks: ThreadHooks;
+  private readonly deps: BoardThreadDeps;
+  private readonly startedAt: number;
+  private readonly mayRestart: () => boolean;
+  private readonly card: (queue: Queue) => Queue;
+  private terminal: string | null;
+  private heard = false;
+  private current: RequestThread | null = null;
+  private stopping = false;
+  private figures: Readonly<{ at: number; value: HealthFigures | null }> | null = null;
+  private refreshing: Promise<void> | null = null;
+  private tell: (message: ToRequests) => void = () => undefined;
+
+  constructor(deps: BoardThreadDeps) {
+    this.deps = deps;
+    this.hooks = hooksOf(deps);
+    this.terminal = deps.terminal;
+    this.mayRestart = restartBudget(this.hooks.now);
+    this.startedAt = deps.startedAt ?? this.hooks.now() - process.uptime() * 1000;
+    this.card = budgetCard(deps.budgetWaits);
   }
-  refreshTerminal();
-  every(postSnapshot, SNAPSHOT_MS);
-  return { queueChanged: postSnapshot, stop };
+
+  start(): void {
+    this.tell = this.run();
+    this.refreshTerminal();
+    this.hooks.every(() => this.postSnapshot(), SNAPSHOT_MS);
+  }
+
+  stop(): Promise<void> {
+    return new Promise((done) => {
+      this.stopping = true;
+      const timer = setTimeout(done, STOP_WAIT_MS);
+      timer.unref?.();
+      this.current?.on("exit", () => { clearTimeout(timer); done(); });
+      this.tell({ kind: "stop" });
+    });
+  }
+
+  postSnapshot(): void {
+    this.tell({ kind: "snapshot", snapshot: this.snapshot() });
+  }
+
+  private run(): (message: ToRequests) => void {
+    const first = this.snapshot();
+    const thread = this.deps.start({ ...this.deps.data, snapshot: first });
+    this.current = thread;
+    const post = postMessages(thread, this.hooks.err, first.queue);
+    thread.on("message", (message) => this.onMessage(post, message));
+    thread.on("error", (error) => this.hooks.err(`ticket:serve: the request thread failed: ${String(error?.stack ?? error)}\n`));
+    thread.on("exit", (code) => this.onExit(code));
+    return post;
+  }
+
+  private onMessage(post: (message: ToRequests) => void, message: ToBoard): void {
+    if (message.kind === "listening") {
+      this.noteListening(message.port);
+      return;
+    }
+    if (message.kind === "terminal") return this.refreshTerminal();
+    void answerCall(this.deps.board, message).then(post);
+  }
+
+  private noteListening(port: number): void {
+    if (!this.heard) this.hooks.listening(port);
+    this.heard = true;
+  }
+
+  private refreshTerminal(): void {
+    this.refreshing ??= this.deps.board.terminalAddress().then((address) => { this.terminal = address; this.postSnapshot(); }, () => undefined).finally(() => { this.refreshing = null; });
+  }
+
+  private onExit(code: number): void {
+    if (this.stopping) return;
+    if (code === LISTEN_FAILED) return this.hooks.exit(REFUSED_EXIT);
+    if (!this.mayRestart()) return this.endInstance(code);
+    this.hooks.err(`ticket:serve: the request thread exited ${code}, so it is started again\n`);
+    this.tell = this.run();
+  }
+
+  private endInstance(code: number): void {
+    this.hooks.err(`ERROR ticket:serve: the request thread exited ${code}, its ${RESTARTS + 1}th exit within ${RESTART_WINDOW_MS / 1000} s, so the instance stops and its service starts it again\n`);
+    this.hooks.exit(1);
+  }
+
+  private snapshot() {
+    const at = this.hooks.now();
+    const view = this.deps.health();
+    if (this.figures === null || at - this.figures.at >= SNAPSHOT_MS) this.figures = { at, value: figuresOf(this.deps.board, view, at, this.startedAt) };
+    const made = snapshotOf(this.deps.board, this.terminal, view, at, this.figures.value);
+    return { ...made, queue: this.card(made.queue), eventSources: this.deps.eventSources?.() ?? null };
+  }
+}
+
+function postMessages(thread: RequestThread, err: (line: string) => void, queued: Queue): (message: ToRequests) => void {
+  let sent = queued;
+  return (message) => {
+    try {
+      thread.postMessage(message.kind === "snapshot" ? withoutQueueSent(message, sent) : message);
+      if (message.kind === "snapshot") sent = message.snapshot.queue ?? sent;
+    } catch (error) {
+      err(`ticket:serve: the request thread could not be told a ${message.kind}: ${String((error as Error)?.message ?? error)}\n`);
+      if (message.kind === "answer") thread.postMessage({ kind: "answer", id: message.id, status: 500, value: { error: "the instance failed to answer" }, known: { tickets: [], claims: [] } });
+    }
+  };
 }
 
 /**
@@ -173,13 +223,16 @@ export async function answerCall(board: Pick<ThreadBoard, "api" | "known">, call
   board.known.claims.clear();
   applyCopies(board.known, call.known);
   const keys = call.known.tickets.map(([key]) => key);
-  let answer: [number, unknown];
-  try {
-    answer = await board.api(call.method, call.path, call.body, new URLSearchParams(call.query));
-  } catch (err) {
-    answer = [400, { error: String((err as Error)?.message ?? err) }];
-  }
+  const answer = await routedAnswer(board, call);
   return { kind: "answer", id: call.id, status: answer[0], value: answer[1], known: copiesOf(board.known, keys) };
+}
+
+async function routedAnswer(board: Pick<ThreadBoard, "api">, call: CallMessage): Promise<[number, unknown]> {
+  try {
+    return await board.api(call.method, call.path, call.body, new URLSearchParams(call.query));
+  } catch (err) {
+    return [400, { error: String((err as Error)?.message ?? err) }];
+  }
 }
 
 /**

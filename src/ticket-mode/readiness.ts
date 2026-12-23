@@ -102,72 +102,95 @@ export function instanceReadiness(stateDir: string, ask: ReadinessDeps["ask"] = 
  * @param deps the state folder, the model asked through `ask`, the clock and the log
  */
 export function createReadiness(deps: ReadinessDeps) {
-  const store = keptScores(deps);
-  const kept = store.loaded;
-  const asked = new Set<string>();
-  const latest = new Map<string, string>();
-  const waiting: Ticket[] = [];
-  const settling = new Set<Promise<void>>();
+  const state: Scorer = { deps, store: keptScores(deps), asked: new Set<string>(), latest: new Map<string, string>(), waiting: [], settling: new Set<Promise<void>>(), slots: runSlots() };
+  return { readinessOf: (ticket: Ticket) => readinessOf(state, ticket), idle: () => idle(state) };
+}
+
+type Scorer = {
+  deps: ReadinessDeps;
+  store: KeptScores;
+  asked: Set<string>;
+  latest: Map<string, string>;
+  waiting: Ticket[];
+  settling: Set<Promise<void>>;
+  slots: ReturnType<typeof runSlots>;
+};
+
+function runSlots() {
   let running = 0;
+  return {
+    full: (): boolean => running >= READINESS_PARALLEL,
+    take: (): void => { running += 1; },
+    free: (): void => { running -= 1; },
+  };
+}
 
-  function readinessOf(ticket: Ticket): ReadinessView {
-    const read = store.load();
-    if ("unreadable" in read) return { state: "failed", reason: `The kept scores cannot be read: ${read.unreadable}`.slice(0, REASON_CHARS) };
-    const hash = descriptionHash(ticket.description);
-    const record = read.records.get(ticket.key);
-    if (record?.hash === hash) return viewOf(record);
-    if (ticket.description.trim() === "") {
-      const empty: ReadinessRecord = { hash, at: deps.now(), score: 0, reasons: ["The ticket has no description."] };
-      keep(ticket.key, empty);
-      return viewOf(empty);
-    }
-    latest.set(ticket.key, hash);
-    if (!asked.has(`${ticket.key} ${hash}`)) {
-      asked.add(`${ticket.key} ${hash}`);
-      waiting.push(ticket);
-      drain();
-    }
-    return { state: "pending" };
+function readinessOf(state: Scorer, ticket: Ticket): ReadinessView {
+  const read = state.store.load();
+  if ("unreadable" in read) return { state: "failed", reason: `The kept scores cannot be read: ${read.unreadable}`.slice(0, REASON_CHARS) };
+  const hash = descriptionHash(ticket.description);
+  const record = read.records.get(ticket.key);
+  if (record?.hash === hash) return viewOf(record);
+  if (ticket.description.trim() === "") return noDescriptionView(state, ticket, hash);
+  state.latest.set(ticket.key, hash);
+  askOnce(state, ticket, hash);
+  return { state: "pending" };
+}
+
+function noDescriptionView(state: Scorer, ticket: Ticket, hash: string): ReadinessView {
+  const empty: ReadinessRecord = { hash, at: state.deps.now(), score: 0, reasons: ["The ticket has no description."] };
+  keep(state, ticket.key, empty);
+  return viewOf(empty);
+}
+
+function askOnce(state: Scorer, ticket: Ticket, hash: string): void {
+  const pending = `${ticket.key} ${hash}`;
+  if (state.asked.has(pending)) return;
+  state.asked.add(pending);
+  state.waiting.push(ticket);
+  drain(state);
+}
+
+function keep(state: Scorer, key: string, record: ReadinessRecord): void {
+  state.store.loaded().set(key, record);
+  writeRecords(state.deps.stateDir, state.store.loaded());
+}
+
+function drain(state: Scorer): void {
+  while (!state.slots.full() && state.waiting.length > 0) startScore(state);
+}
+
+function startScore(state: Scorer): void {
+  const ticket = state.waiting.shift()!;
+  const hash = descriptionHash(ticket.description);
+  state.slots.take();
+  const call = score(state, ticket, hash).catch((error: unknown) => state.deps.log(`the readiness of ${ticket.key} could not be kept: ${(error as Error).message}`)).finally(() => {
+    state.slots.free();
+    state.asked.delete(`${ticket.key} ${hash}`);
+    state.settling.delete(call);
+    drain(state);
+  });
+  state.settling.add(call);
+}
+
+async function score(state: Scorer, ticket: Ticket, hash: string): Promise<void> {
+  const answer = await askModel(state.deps, ticket);
+  const scored = answerOf(answer);
+  if (state.latest.get(ticket.key) !== hash) return;
+  if ("failed" in scored) state.deps.log(`the readiness of ${ticket.key} could not be scored: ${scored.failed}`);
+  keep(state, ticket.key, { hash, at: state.deps.now(), ...scored });
+}
+
+async function askModel(deps: ReadinessDeps, ticket: Ticket): Promise<ExecResult> {
+  try {
+    return await deps.ask(readinessPrompt(ticket));
+  } catch (error) {
+    return { status: null, stdout: "", stderr: (error as Error).message };
   }
+}
 
-  function keep(key: string, record: ReadinessRecord): void {
-    kept().set(key, record);
-    writeRecords(deps.stateDir, kept());
-  }
-
-  function drain(): void {
-    while (running < READINESS_PARALLEL && waiting.length > 0) {
-      const ticket = waiting.shift()!;
-      const hash = descriptionHash(ticket.description);
-      running += 1;
-      const call = score(ticket, hash).catch((error: unknown) => deps.log(`the readiness of ${ticket.key} could not be kept: ${(error as Error).message}`)).finally(() => {
-        running -= 1;
-        asked.delete(`${ticket.key} ${hash}`);
-        settling.delete(call);
-        drain();
-      });
-      settling.add(call);
-    }
-  }
-
-  async function score(ticket: Ticket, hash: string): Promise<void> {
-    let answer: ExecResult;
-    try {
-      answer = await deps.ask(readinessPrompt(ticket));
-    } catch (error) {
-      answer = { status: null, stdout: "", stderr: (error as Error).message };
-    }
-    const scored = answerOf(answer);
-    if (latest.get(ticket.key) !== hash) return;
-    if ("failed" in scored) deps.log(`the readiness of ${ticket.key} could not be scored: ${scored.failed}`);
-    keep(ticket.key, { hash, at: deps.now(), ...scored });
-  }
-
-  async function idle(): Promise<void> {
-    while (settling.size > 0) await Promise.all([...settling]);
-  }
-
-  return { readinessOf, idle };
+async function idle(state: Scorer): Promise<void> {
+  while (state.settling.size > 0) await Promise.all([...state.settling]);
 }
 
 function writeRecords(stateDir: string, records: ReadonlyMap<string, ReadinessRecord>): void {
@@ -176,17 +199,21 @@ function writeRecords(stateDir: string, records: ReadonlyMap<string, ReadinessRe
   writeFileSync(path, `${JSON.stringify({ scores: Object.fromEntries(records) })}\n`);
 }
 
+const READINESS_TASK = [
+  "You score how ready a ticket is for a coding agent to build it unattended, with nobody to answer its questions.",
+  "Check three things:",
+  "1. Acceptance criteria: the ticket says how to tell it is done, in terms a test or a check can prove.",
+  "2. Scope: what is in and what is out is clear enough that two people would build the same thing.",
+  "3. Repository: the codebase the work lands in is named, in the description or by the project.",
+  "",
+  `Answer with JSON only, no prose: {"score": <0 to 100, where 100 is ready to build>, "reasons": ["<what is missing or vague, one short sentence each>"]}. Give at most ${MAX_REASONS} reasons, and none when nothing is missing.`,
+  "",
+];
+
 /** What the model is asked about `ticket`: the three things a ticket needs to be worked unattended, and the ticket. PURE. */
 export function readinessPrompt(ticket: Pick<Ticket, "key" | "title" | "project" | "description">): string {
   return [
-    "You score how ready a ticket is for a coding agent to build it unattended, with nobody to answer its questions.",
-    "Check three things:",
-    "1. Acceptance criteria: the ticket says how to tell it is done, in terms a test or a check can prove.",
-    "2. Scope: what is in and what is out is clear enough that two people would build the same thing.",
-    "3. Repository: the codebase the work lands in is named, in the description or by the project.",
-    "",
-    `Answer with JSON only, no prose: {"score": <0 to 100, where 100 is ready to build>, "reasons": ["<what is missing or vague, one short sentence each>"]}. Give at most ${MAX_REASONS} reasons, and none when nothing is missing.`,
-    "",
+    ...READINESS_TASK,
     `Ticket ${ticket.key}: ${ticket.title}`,
     `Project: ${ticket.project ?? "(none)"}`,
     "Description:",
@@ -229,6 +256,35 @@ function holdsScore(answer: { score?: unknown; reasons?: unknown } | null): answ
   return answer !== null && typeof answer === "object" && typeof answer.score === "number" && Number.isFinite(answer.score);
 }
 
+class KeptScores {
+  readonly #deps: Pick<ReadinessDeps, "stateDir" | "log">;
+  #records: Map<string, ReadinessRecord> | null = null;
+  #saidUnreadable: string | null = null;
+
+  constructor(deps: Pick<ReadinessDeps, "stateDir" | "log">) {
+    this.#deps = deps;
+  }
+
+  load(): KeptRecords {
+    if (this.#records !== null) return { records: this.#records };
+    const read = readRecords(this.#deps.stateDir);
+    if ("records" in read) this.#records = read.records;
+    else this.#saidUnreadable = reportedUnreadable(this.#deps, this.#saidUnreadable, read.unreadable);
+    return read;
+  }
+
+  loaded(): Map<string, ReadinessRecord> {
+    if (this.#records === null) throw new Error("the readiness scores were kept to before the file was read");
+    return this.#records;
+  }
+}
+
+function reportedUnreadable(deps: Pick<ReadinessDeps, "log">, said: string | null, unreadable: string): string | null {
+  if (said === unreadable) return said;
+  deps.log(`the readiness scores are not used, and none is asked for or written, until the file is put right or removed: ${unreadable}`);
+  return unreadable;
+}
+
 /**
  * The kept scores, read once; or, while the file cannot be read, why. An unreadable file is read again on the next load (nothing is kept from it), so a file put right is used without a
  * restart, and until then the scorer asks nothing of the model and writes nothing. The unreadable file is said once per reason, not on every page read.
@@ -236,24 +292,8 @@ function holdsScore(answer: { score?: unknown; reasons?: unknown } | null): answ
  *
  * @param deps the state folder the scores are kept in, and the log
  */
-function keptScores(deps: Pick<ReadinessDeps, "stateDir" | "log">) {
-  let records: Map<string, ReadinessRecord> | null = null;
-  let saidUnreadable: string | null = null;
-  function load(): KeptRecords {
-    if (records !== null) return { records };
-    const read = readRecords(deps.stateDir);
-    if ("records" in read) records = read.records;
-    else if (saidUnreadable !== read.unreadable) {
-      saidUnreadable = read.unreadable;
-      deps.log(`the readiness scores are not used, and none is asked for or written, until the file is put right or removed: ${read.unreadable}`);
-    }
-    return read;
-  }
-  function loaded(): Map<string, ReadinessRecord> {
-    if (records === null) throw new Error("the readiness scores were kept to before the file was read");
-    return records;
-  }
-  return { load, loaded };
+function keptScores(deps: Pick<ReadinessDeps, "stateDir" | "log">): KeptScores {
+  return new KeptScores(deps);
 }
 
 /**
@@ -266,15 +306,22 @@ function keptScores(deps: Pick<ReadinessDeps, "stateDir" | "log">) {
 function readRecords(stateDir: string): KeptRecords {
   const path = readinessPath(stateDir);
   if (!existsSync(path)) return { records: new Map() };
+  return readKeptFile(path);
+}
+
+function readKeptFile(path: string): KeptRecords {
   try {
-    const kept = JSON.parse(readFileSync(path, "utf8")) as unknown;
-    if (!holdsScores(kept)) return { unreadable: `${path} does not hold { "scores": { ... } }` };
-    const fault = firstRecordFault(kept.scores, path);
-    if (fault !== null) return { unreadable: fault };
-    return { records: new Map(Object.entries(kept.scores as Record<string, ReadinessRecord>)) };
+    return recordsOf(JSON.parse(readFileSync(path, "utf8")) as unknown, path);
   } catch (error) {
     return { unreadable: `${path} cannot be read: ${(error as Error).message}`.slice(0, REASON_CHARS) };
   }
+}
+
+function recordsOf(kept: unknown, path: string): KeptRecords {
+  if (!holdsScores(kept)) return { unreadable: `${path} does not hold { "scores": { ... } }` };
+  const fault = firstRecordFault(kept.scores, path);
+  if (fault !== null) return { unreadable: fault };
+  return { records: new Map(Object.entries(kept.scores as Record<string, ReadinessRecord>)) };
 }
 
 function firstRecordFault(scores: Record<string, unknown>, path: string): string | null {

@@ -100,29 +100,42 @@ function withApprovedRoundsAhead(offering: Offering, ordered: readonly Entry[]):
 
 /** Offer the `free` slots to the runs of `ordered` in turn, from `queue` at `now`: those `ready` that take one or have one `kept` and `fits` the host, and the overlap stack of each that starts on one. */
 function offerSlots(ordered: readonly Entry[], { queue, now, kept, ready }: Offering, { free, fits }: WalkReading): Pick<StartWalk, "walked" | "stacks"> {
-  const runs = new Set<string>();
-  const unfit = new Set<string>();
-  const walked: Entry[] = [];
-  const stacks = new Map<string, Entry["overlapStack"]>();
-  const hasSlot = (entry: Entry): boolean => runs.has(runOf(entry)) || runs.size < free;
-  const awaited = queue.entries.some((entry) => awaitsOnlyReads(entry, queue, now));
-  const mayStart = (entry: Entry): boolean => {
-    const waitsForPriority = awaited && isSelfQueuedFinding(entry, queue);
-    if (!ready.has(entry) || waitsForPriority) return false;
-    const holders = [...queue.entries, ...walked.filter((taken) => !kept.has(taken)).map(asStarting)];
-    if (overlapWait(entry, holders) !== null || reservedBy(entry, holders) !== null) return false;
-    if (!runs.has(runOf(entry)) && heldAsUnfit(entry, unfit, fits)) return false;
-    const stack = overlapStackOf(entry, holders);
-    if (stack !== null) stacks.set(entry.ticket.key, overlapRecordOf(stack));
-    return true;
-  };
+  const offer: Offer = { queue, now, kept, ready, free, fits, runs: new Set<string>(), unfit: new Set<string>(), walked: [], stacks: new Map<string, Entry["overlapStack"]>(), awaited: queue.entries.some((entry) => awaitsOnlyReads(entry, queue, now)) };
   for (const entry of ordered) {
-    const takesSlot = hasSlot(entry) && (kept.has(entry) || mayStart(entry));
-    if (!takesSlot) continue;
-    walked.push(entry);
-    runs.add(runOf(entry));
+    if (hasSlot(offer, entry) && keptOrMayStart(offer, entry)) takeSlot(offer, entry);
   }
-  return { walked, stacks };
+  return { walked: offer.walked, stacks: offer.stacks };
+}
+
+type Offer = Readonly<{ queue: Queue; now?: number; free: number; fits: (entry: Entry) => boolean; kept: ReadonlySet<Entry>; ready: ReadonlySet<Entry>; awaited: boolean;
+  runs: Set<string>; unfit: Set<string>; walked: Entry[]; stacks: Map<string, Entry["overlapStack"]> }>;
+
+function hasSlot(offer: Offer, entry: Entry): boolean {
+  return offer.runs.has(runOf(entry)) || offer.runs.size < offer.free;
+}
+
+function keptOrMayStart(offer: Offer, entry: Entry): boolean {
+  return offer.kept.has(entry) || mayStart(offer, entry);
+}
+
+function takeSlot(offer: Offer, entry: Entry): void {
+  offer.walked.push(entry);
+  offer.runs.add(runOf(entry));
+}
+
+function mayStart(offer: Offer, entry: Entry): boolean {
+  const waitsForPriority = offer.awaited && isSelfQueuedFinding(entry, offer.queue);
+  if (!offer.ready.has(entry) || waitsForPriority) return false;
+  const holders = [...offer.queue.entries, ...offer.walked.filter((taken) => !offer.kept.has(taken)).map(asStarting)];
+  if (overlapWait(entry, holders) !== null || reservedBy(entry, holders) !== null) return false;
+  if (!offer.runs.has(runOf(entry)) && heldAsUnfit(entry, offer.unfit, offer.fits)) return false;
+  recordStackOf(offer, entry, holders);
+  return true;
+}
+
+function recordStackOf(offer: Offer, entry: Entry, holders: Entry[]): void {
+  const stack = overlapStackOf(entry, holders);
+  if (stack !== null) offer.stacks.set(entry.ticket.key, overlapRecordOf(stack));
 }
 
 /** Whether the queued run `entry` of `queue` has a priority and waits at `now` for nothing but the board's own reads of its blockers and plan, none of which has failed. PURE. */
@@ -267,17 +280,22 @@ type LegacyRun = Omit<WriterRun, "tickets" | "phase" | "placement"> & Readonly<{
 export function writerAsRead(run: LegacyRun): WriterRun {
   const { drafts = [], tickets: filed = [], placement = placementOf(run.form), ...others } = withoutKeys(run, "rejected");
   const rest = { ...others, placement };
-  const tickets: WriterTicket[] = [...filed, ...drafts.flatMap(({ status, created }) => (status === "created" && created !== undefined
-    ? [{ key: created.key, url: created.url, inPick: created.inPick !== false }] : []))];
+  const tickets = ticketsAsRead(filed, drafts);
   if (drafts.some(({ status }) => status === "pending" || status === "discarded")) {
     return { ...rest, phase: "finished", tickets, failure: LEGACY_REVIEW_FAILURE, finishedAt: run.finishedAt ?? run.queuedAt };
   }
-  if (run.phase === "creating") {
-    const unmade = drafts.some(({ status }) => status !== "created");
-    return { ...rest, phase: "finished", tickets, ...(unmade ? { failure: LEGACY_CREATING_FAILURE } : {}), finishedAt: run.finishedAt ?? run.queuedAt };
-  }
+  if (run.phase === "creating") return { ...rest, phase: "finished", tickets, ...creatingFailure(drafts), finishedAt: run.finishedAt ?? run.queuedAt };
   if (run.phase === "waiting") return { ...rest, phase: "running", tickets, startedAt: undefined };
   return { ...rest, phase: run.phase, tickets };
+}
+
+function ticketsAsRead(filed: readonly WriterTicket[], drafts: readonly LegacyDraft[]): WriterTicket[] {
+  return [...filed, ...drafts.flatMap(({ status, created }) => (status === "created" && created !== undefined
+    ? [{ key: created.key, url: created.url, inPick: created.inPick !== false }] : []))];
+}
+
+function creatingFailure(drafts: readonly LegacyDraft[]) {
+  return drafts.some(({ status }) => status !== "created") ? { failure: LEGACY_CREATING_FAILURE } : {};
 }
 
 /**

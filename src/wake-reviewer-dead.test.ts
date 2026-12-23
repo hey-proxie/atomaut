@@ -42,46 +42,47 @@ type Registry = Record<string, { spawnedAt: number; absentTicks?: number; absent
 
 /**
  * `ticks` passes over `agents`, each fed the last one's registry.
- * @param ticks how many passes to make
- * @param agents the herdr panes each pass lists
- * @param start the registry the first pass starts from
- * @param run the herdr command runner, when a test needs one
+ * @param options the passes to make, what each pass lists, the registry the first pass starts from, and the herdr runner
+ * @param options.ticks how many passes to make
+ * @param options.agents the herdr panes each pass lists
+ * @param options.start the registry the first pass starts from
+ * @param options.run the herdr command runner, when a test needs one
  */
-function passes(ticks: number, agents: { label: string; status: string }[], start: Registry, run?: (args: string[]) => string) {
-  const seams = { lines: [] as Line[], warns: [] as string[], run };
+function passes({ ticks, agents, start, run }: { ticks: number; agents: { label: string; status: string }[]; start: Registry; run?: (args: string[]) => string; }) {
+  const seams = { lines: [] as Line[], warns: [] as string[], run, cleared: [] as string[][] };
   let registry = start;
-  const cleared: string[][] = [];
   for (let tick = 0; tick < ticks; tick++) {
-    const got = pass(agents, registry, seams);
-    registry = got.registry;
-    cleared.push(got.cleared);
+    registry = pass(agents, registry, seams);
   }
-  return { registry, cleared, lines: seams.lines, warns: seams.warns };
+  return { registry, cleared: seams.cleared, lines: seams.lines, warns: seams.warns };
 }
 
 /**
  * One teardown pass over an OPEN pull request, with the seams recorded; returns the registry to feed the next tick.
  * @param agents the herdr panes the pass lists
  * @param registry the registry the pass starts from
- * @param seams the recorders for lines and warnings, and the herdr runner
+ * @param seams the recorders for lines, warnings and cleared keys, and the herdr runner
  * @param seams.lines the array each absence line is pushed onto
  * @param seams.warns the array each warning is pushed onto
+ * @param seams.cleared the array each pass's cleared keys are pushed onto
  * @param seams.run the herdr command runner, when a test needs one
  */
-function pass(agents: { label: string; status: string }[], registry: Registry, seams: { lines: Line[]; warns: string[]; run?: (args: string[]) => string }) {
-  return endFinishedReviewers(agents, {
+function pass(agents: { label: string; status: string }[], registry: Registry, seams: { lines: Line[]; warns: string[]; cleared: string[][]; run?: (args: string[]) => string }) {
+  const got = endFinishedReviewers(agents, {
     registry, now: T0, run: seams.run ?? (() => ""), prState: () => "open",
     removeCheckout: () => { throw new Error("an OPEN pull request's checkout must never be removed"); },
     record: () => { throw new Error("no ENDING is recorded for an instance whose pull request is open"); },
     recordAbsence: (line: object) => { seams.lines.push(line as Line); }, warn: (line: string) => seams.warns.push(line),
   });
+  seams.cleared.push(got.cleared);
+  return got.registry;
 }
 
 test("#2465 (a) a COMPLETE listing that keeps lacking the instance CLEARS it, and the next start is allowed", () => {
   const before = spawnableReviewer(order, COMPLETE, { [DEAD]: { spawnedAt: T0 } });
   assert.match(String((before as { refusal?: string }).refusal), /herdr does not list it now/, "the premise: it refuses today");
 
-  const got = passes(REVIEWER_DEAD_AFTER_TICKS, COMPLETE, { [DEAD]: { spawnedAt: T0 } });
+  const got = passes({ ticks: REVIEWER_DEAD_AFTER_TICKS, agents: COMPLETE, start: { [DEAD]: { spawnedAt: T0 } } });
 
   assert.deepEqual(got.registry, {}, "the key is gone");
   assert.deepEqual(got.cleared, [...Array(REVIEWER_DEAD_AFTER_TICKS - 1).fill([]), [DEAD]], "cleared on the last of N, and not before");
@@ -92,7 +93,7 @@ test("#2465 (a) a COMPLETE listing that keeps lacking the instance CLEARS it, an
 
 test("#2465 (b) a PARTIAL listing lacking the instance AND the standing panes still REFUSES and clears nothing", () => {
   const start = { [DEAD]: { spawnedAt: T0 } };
-  const got = passes(REVIEWER_DEAD_AFTER_TICKS * 3, PARTIAL, start);
+  const got = passes({ ticks: REVIEWER_DEAD_AFTER_TICKS * 3, agents: PARTIAL, start });
 
   assert.deepEqual(Object.keys(got.registry), [DEAD], "not cleared, however many ticks the listing stays partial");
   assert.ok("refusal" in spawnableReviewer(order, PARTIAL, got.registry), "and the start is still refused");
@@ -104,32 +105,32 @@ test("#2465 one standing pane is not a complete listing, and a listing missing e
   assert.equal(listingIsComplete(panes("ceo", "reviewer-2454")), false, "no `orchestrator`");
   assert.equal(listingIsComplete(panes("orchestrator", "reviewer-2454")), false, "no `ceo`");
   assert.equal(listingIsComplete([]), false, "an empty answer is not a complete one");
-  const got = passes(REVIEWER_DEAD_AFTER_TICKS * 2, panes("ceo"), { [DEAD]: { spawnedAt: T0 } });
+  const got = passes({ ticks: REVIEWER_DEAD_AFTER_TICKS * 2, agents: panes("ceo"), start: { [DEAD]: { spawnedAt: T0 } } });
   assert.deepEqual(Object.keys(got.registry), [DEAD]);
 });
 
 test("#2465 a listing that SHOWS the instance starts the count again: N absences must be consecutive", () => {
   const start = { [DEAD]: { spawnedAt: T0 } };
-  const absent = passes(REVIEWER_DEAD_AFTER_TICKS - 1, COMPLETE, start);
+  const absent = passes({ ticks: REVIEWER_DEAD_AFTER_TICKS - 1, agents: COMPLETE, start });
   assert.deepEqual(Object.keys(absent.registry), [DEAD], "one short of the limit: still registered");
 
-  const seen = passes(1, [...COMPLETE, ...panes(DEAD)], absent.registry);
+  const seen = passes({ ticks: 1, agents: [...COMPLETE, ...panes(DEAD)], start: absent.registry });
   assert.deepEqual(seen.registry, { [DEAD]: { spawnedAt: T0 } }, "seen once: the counter is gone, spawnedAt untouched");
 
-  const again = passes(REVIEWER_DEAD_AFTER_TICKS - 1, COMPLETE, seen.registry);
+  const again = passes({ ticks: REVIEWER_DEAD_AFTER_TICKS - 1, agents: COMPLETE, start: seen.registry });
   assert.deepEqual(Object.keys(again.registry), [DEAD], "and it takes N more, not one");
 });
 
 test("#2465 a partial tick between complete ones neither advances nor resets the count", () => {
-  const first = passes(REVIEWER_DEAD_AFTER_TICKS - 1, COMPLETE, { [DEAD]: { spawnedAt: T0 } });
-  const middle = passes(5, PARTIAL, first.registry);
+  const first = passes({ ticks: REVIEWER_DEAD_AFTER_TICKS - 1, agents: COMPLETE, start: { [DEAD]: { spawnedAt: T0 } } });
+  const middle = passes({ ticks: 5, agents: PARTIAL, start: first.registry });
   assert.deepEqual(middle.cleared.flat(), [], "a run of partial listings clears nothing");
-  const last = passes(1, COMPLETE, middle.registry);
+  const last = passes({ ticks: 1, agents: COMPLETE, start: middle.registry });
   assert.deepEqual(last.cleared, [[DEAD]], "the Nth COMPLETE absence still counts, so a failing listing cannot starve a real death");
 });
 
 test("#2465 the refusal stays READABLE: one absences line per change, naming the PR, the instance and the listing", () => {
-  const got = passes(4, PARTIAL, { [DEAD]: { spawnedAt: T0 } });
+  const got = passes({ ticks: 4, agents: PARTIAL, start: { [DEAD]: { spawnedAt: T0 } } });
   assert.equal(got.lines.length, 1, "one line for a state that does not change, not one per tick");
   assert.deepEqual(got.lines[0], { session: DEAD, pr: 2453, at: new Date(T0).toISOString(), event: "absent-unconfirmed",
     absentTicks: 0, needed: REVIEWER_DEAD_AFTER_TICKS, listing: "partial", presence: "absent from the listing" });
@@ -144,35 +145,39 @@ test("#2465 observeOpenReviewer: the three verdicts, and a live instance keeps o
   assert.equal(observeOpenReviewer(entry, { listed: false, complete: false }).absentTicks, 2, "held, not reset");
 });
 
+function assertTickClearsOpenReviewer(dir: string): void {
+  const ledger = join(dir, "wake-ledger");
+  const paths = reviewerPathsFrom(ledger);
+  const workspaces = (labels: string[]) => `{"result":{"workspaces":[${labels
+    .map((label, i) => `{"label":"${label}","workspace_id":"w${i}","agent_status":"idle"}`).join(",")}]}}`;
+  writeFileSync(join(dir, "gh"), "#!/bin/sh\ncase \"$*\" in\n  \"issue list\"*) printf '%s' '[]' ;;\n"
+    + "  *'pulls/2453'*) printf '%s' 'open' ;;\n  *) exit 1 ;;\nesac\n");
+  chmodSync(join(dir, "gh"), STUB_MODE);
+  mkdirSync(join(dir, "reviews", DEAD), { recursive: true });
+  writeFileSync(paths.registry, JSON.stringify({ [DEAD]: { spawnedAt: T0 } }));
+  const tick = (labels: string[]) => {
+    writeFileSync(join(dir, "herdr"), `#!/bin/sh\ncase "$*" in\n  *'workspace list') printf '%s' '${workspaces(labels)}' ;;\n  *) : ;;\nesac\n`);
+    chmodSync(join(dir, "herdr"), STUB_MODE);
+    return spawnSync(process.execPath, [TICK_ENTRY, `--ledger=${ledger}`], { encoding: "utf8",
+      env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" } });
+  };
+
+  for (let i = 0; i < REVIEWER_DEAD_AFTER_TICKS - 1; i++) tick(["ceo", "orchestrator"]);
+  assert.deepEqual(Object.keys(readReviewerRegistry(paths.registry)), [DEAD], "one short of N: kept");
+  const last = tick(["ceo", "orchestrator"]);
+
+  assert.deepEqual(readReviewerRegistry(paths.registry), {}, `cleared on the Nth tick; got ${last.stderr}`);
+  assert.match(last.stderr, /CLEARED reviewer-2453/);
+  assert.equal(existsSync(join(dir, "reviews", DEAD)), true, "its checkout is left for `prepareReviewCheckout` to re-point");
+  const lines = readFileSync(paths.absences, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(lines.map((line) => line.event), ["absent-seen", "absent-seen", "cleared"]);
+  assert.equal(existsSync(paths.endings), false, "and no ENDING was written: the pull request is still open");
+}
+
 test("#2465 THE TICK: a registered reviewer under an OPEN pr that herdr stops listing is cleared and the next start proceeds", () => {
   const dir = mkdtempSync(join(tmpdir(), "wake-tick-dead-"));
   try {
-    const ledger = join(dir, "wake-ledger");
-    const paths = reviewerPathsFrom(ledger);
-    const workspaces = (labels: string[]) => `{"result":{"workspaces":[${labels
-      .map((label, i) => `{"label":"${label}","workspace_id":"w${i}","agent_status":"idle"}`).join(",")}]}}`;
-    writeFileSync(join(dir, "gh"), "#!/bin/sh\ncase \"$*\" in\n  \"issue list\"*) printf '%s' '[]' ;;\n"
-      + "  *'pulls/2453'*) printf '%s' 'open' ;;\n  *) exit 1 ;;\nesac\n");
-    chmodSync(join(dir, "gh"), STUB_MODE);
-    mkdirSync(join(dir, "reviews", DEAD), { recursive: true });
-    writeFileSync(paths.registry, JSON.stringify({ [DEAD]: { spawnedAt: T0 } }));
-    const tick = (labels: string[]) => {
-      writeFileSync(join(dir, "herdr"), `#!/bin/sh\ncase "$*" in\n  *'workspace list') printf '%s' '${workspaces(labels)}' ;;\n  *) : ;;\nesac\n`);
-      chmodSync(join(dir, "herdr"), STUB_MODE);
-      return spawnSync(process.execPath, [TICK_ENTRY, `--ledger=${ledger}`], { encoding: "utf8",
-        env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" } });
-    };
-
-    for (let i = 0; i < REVIEWER_DEAD_AFTER_TICKS - 1; i++) tick(["ceo", "orchestrator"]);
-    assert.deepEqual(Object.keys(readReviewerRegistry(paths.registry)), [DEAD], "one short of N: kept");
-    const last = tick(["ceo", "orchestrator"]);
-
-    assert.deepEqual(readReviewerRegistry(paths.registry), {}, `cleared on the Nth tick; got ${last.stderr}`);
-    assert.match(last.stderr, /CLEARED reviewer-2453/);
-    assert.equal(existsSync(join(dir, "reviews", DEAD)), true, "its checkout is left for `prepareReviewCheckout` to re-point");
-    const lines = readFileSync(paths.absences, "utf8").trim().split("\n").map((line) => JSON.parse(line));
-    assert.deepEqual(lines.map((line) => line.event), ["absent-seen", "absent-seen", "cleared"]);
-    assert.equal(existsSync(paths.endings), false, "and no ENDING was written: the pull request is still open");
+    assertTickClearsOpenReviewer(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -206,7 +211,7 @@ test("#2534 (a) an AGENTLESS instance under an OPEN pr is CLOSED and cleared aft
   assert.match(String((before as { refusal?: string }).refusal), /holds NO agent/, "the premise: the label blocks the spawn today, and says why");
 
   const fakeHerdr = herdr(AGENTLESS);
-  const got = passes(REVIEWER_DEAD_AFTER_TICKS, AGENTLESS, { [DEAD]: { spawnedAt: T0 } }, fakeHerdr.run);
+  const got = passes({ ticks: REVIEWER_DEAD_AFTER_TICKS, agents: AGENTLESS, start: { [DEAD]: { spawnedAt: T0 } }, run: fakeHerdr.run });
 
   assert.deepEqual(got.registry, {}, "the key is gone");
   assert.deepEqual(fakeHerdr.closed, [`w-${DEAD}`], "the workspace was closed, once, on the last tick and not before");
@@ -219,7 +224,7 @@ test("#2534 (a) an AGENTLESS instance under an OPEN pr is CLOSED and cleared aft
 test("#2534 (b) the same agentless instance under a PARTIAL listing neither closes nor clears", () => {
   const partial = [...PARTIAL, { label: DEAD, status: "unknown" }];
   const fakeHerdr = herdr(partial);
-  const got = passes(REVIEWER_DEAD_AFTER_TICKS * 3, partial, { [DEAD]: { spawnedAt: T0 } }, fakeHerdr.run);
+  const got = passes({ ticks: REVIEWER_DEAD_AFTER_TICKS * 3, agents: partial, start: { [DEAD]: { spawnedAt: T0 } }, run: fakeHerdr.run });
 
   assert.deepEqual(Object.keys(got.registry), [DEAD]);
   assert.deepEqual(fakeHerdr.closed, [], "nothing closed");
@@ -228,27 +233,27 @@ test("#2534 (b) the same agentless instance under a PARTIAL listing neither clos
 });
 
 test("#2534 (c) ONE agentless tick then a live status starts the count again: a pane between create and start closes nothing", () => {
-  const first = passes(REVIEWER_DEAD_AFTER_TICKS - 1, AGENTLESS, { [DEAD]: { spawnedAt: T0 } });
+  const first = passes({ ticks: REVIEWER_DEAD_AFTER_TICKS - 1, agents: AGENTLESS, start: { [DEAD]: { spawnedAt: T0 } } });
   const fakeHerdr = herdr(LIVE);
-  const seen = passes(1, LIVE, first.registry, fakeHerdr.run);
+  const seen = passes({ ticks: 1, agents: LIVE, start: first.registry, run: fakeHerdr.run });
   assert.deepEqual(seen.registry, { [DEAD]: { spawnedAt: T0 } }, "the counter is gone");
 
-  const again = passes(REVIEWER_DEAD_AFTER_TICKS - 1, AGENTLESS, seen.registry, fakeHerdr.run);
+  const again = passes({ ticks: REVIEWER_DEAD_AFTER_TICKS - 1, agents: AGENTLESS, start: seen.registry, run: fakeHerdr.run });
   assert.deepEqual(Object.keys(again.registry), [DEAD], "and it takes N more");
   assert.deepEqual(fakeHerdr.closed, [], "nothing was ever closed");
-  assert.deepEqual(passes(1, AGENTLESS, { [DEAD]: { spawnedAt: T0 } }).cleared, [[]], "a single agentless tick clears nothing");
+  assert.deepEqual(passes({ ticks: 1, agents: AGENTLESS, start: { [DEAD]: { spawnedAt: T0 } } }).cleared, [[]], "a single agentless tick clears nothing");
 });
 
 test("#2534 a workspace that will NOT close keeps its key, one tick short of dead, and says so; the retry then succeeds", () => {
   const stuck = herdr(AGENTLESS, { closeFails: true });
-  const got = passes(REVIEWER_DEAD_AFTER_TICKS, AGENTLESS, { [DEAD]: { spawnedAt: T0 } }, stuck.run);
+  const got = passes({ ticks: REVIEWER_DEAD_AFTER_TICKS, agents: AGENTLESS, start: { [DEAD]: { spawnedAt: T0 } }, run: stuck.run });
   assert.deepEqual(Object.keys(got.registry), [DEAD], "the key stays: clearing it over a live label only moves the refusal");
   assert.deepEqual(got.cleared.flat(), []);
   assert.match(got.warns.join("\n"), /could not be closed/);
   assert.equal(got.lines.at(-1)?.event, "close-failed");
 
   const ok = herdr(AGENTLESS);
-  const retry = passes(1, AGENTLESS, got.registry, ok.run);
+  const retry = passes({ ticks: 1, agents: AGENTLESS, start: got.registry, run: ok.run });
   assert.deepEqual(retry.registry, {}, "the next tick closes it and clears the key");
   assert.deepEqual(ok.closed, [`w-${DEAD}`]);
 });
@@ -257,7 +262,7 @@ test("#2534 a STANDING seat is never closed or cleared by this path, even when i
   const ceoGone = [...panes("orchestrator", "reviewer-2454"), { label: "ceo", status: "unknown" }];
   const fakeHerdr = herdr(ceoGone);
   const start = { ceo: { spawnedAt: T0 }, orchestrator: { spawnedAt: T0 } };
-  const got = passes(REVIEWER_DEAD_AFTER_TICKS * 2, ceoGone, start, fakeHerdr.run);
+  const got = passes({ ticks: REVIEWER_DEAD_AFTER_TICKS * 2, agents: ceoGone, start, run: fakeHerdr.run });
   assert.deepEqual(got.registry, start, "nothing cleared");
   assert.deepEqual(fakeHerdr.closed, [], "nothing closed");
   assert.deepEqual(got.lines, [], "and nothing said");

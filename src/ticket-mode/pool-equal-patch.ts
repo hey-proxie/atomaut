@@ -5,6 +5,8 @@ import { askRefusal } from "./merge-holds/person.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { type Carried, isReviewerAuthor, reviewerLogin, type ReviewState, reviewPostedAt } from "./reviewer-port.ts";
 import { STACK_MERGE_ASK_AGAIN_MS, stackMergeRequestOf } from "./stack-merge.ts";
+import type { EqualPatchApproval } from "../plugins/contracts/equal-patch.ts";
+import { attemptAsync } from "../lib/attempt.ts";
 
 /**
  * What a pool remembers while it runs, by `url@head`: the heads the code host said have no approval at an equal patch (a head's patch never changes, so that answer holds), when a read last could not answer (asked again only after
@@ -44,26 +46,37 @@ const mayCarry = (state: ReviewState): boolean =>
 export async function carryEqualPatchApproval(ctx: PoolContext, url: string, state: ReviewState, remember: () => void): Promise<boolean> {
   const { head } = state;
   const key = `${url}@${head}`;
-  const { carried, reposts } = ctx.reviewerMemory;
-  let held = carried.get(key);
-  if (held !== undefined && !stillStands(state)) {
-    carried.delete(key);
-    remember();
-    log(`${url}: the approval at ${held.from.slice(0, 8)} carried to ${head.slice(0, 8)} no longer stands, so the head is reviewed`);
-    return false;
-  }
-  if (held === undefined) {
-    const cannotCarry = !mayCarry(state) || (!state.settled && !ctx.reviewerStarted.has(key));
-    if (cannotCarry) return false;
-    const standing = await standingApproval(ctx, url, head, key);
-    if (standing === null) return false;
-    held = standing;
-    carried.set(key, held);
-    reposts.delete(key);
-    remember();
-  }
-  if (await armCarriedHead(ctx, url, head, held)) remember();
+  const { carried } = ctx.reviewerMemory;
+  const held = carried.get(key);
+  if (held !== undefined && !stillStands(state)) return dropStaleCarry({ carried, url, key, held, state, remember });
+  const carry = held ?? (await approvalToCarry(ctx, { url, state, remember }));
+  if (carry === null) return false;
+  if (await armCarriedHead(ctx, { url, head, carried: carry })) remember();
   return true;
+}
+
+function dropStaleCarry({ carried, url, key, held, state, remember }: { carried: Map<string, Carried>; url: string; key: string; held: Carried; state: ReviewState; remember: () => void }): boolean {
+  carried.delete(key);
+  remember();
+  log(`${url}: the approval at ${held.from.slice(0, 8)} carried to ${state.head.slice(0, 8)} no longer stands, so the head is reviewed`);
+  return false;
+}
+
+async function approvalToCarry(ctx: PoolContext, { url, state, remember }: { url: string; state: ReviewState; remember: () => void }): Promise<Carried | null> {
+  const { head } = state;
+  const key = `${url}@${head}`;
+  const { carried, reposts } = ctx.reviewerMemory;
+  if (cannotCarry(ctx, state, key)) return null;
+  const standing = await standingApproval(ctx, { url, head, key });
+  if (standing === null) return null;
+  carried.set(key, standing);
+  reposts.delete(key);
+  remember();
+  return standing;
+}
+
+function cannotCarry(ctx: PoolContext, state: ReviewState, key: string): boolean {
+  return !mayCarry(state) || (!state.settled && !ctx.reviewerStarted.has(key));
 }
 
 /**
@@ -71,32 +84,44 @@ export async function carryEqualPatchApproval(ctx: PoolContext, url: string, sta
  * `stackMergeAsked`, so the stack merge's sweep does not ask again at once; a refused one is logged and made again on a later look. Returns whether the memory changed.
  * The arm bot re-reads the pull request and trusts nothing the ask says.
  * @param ctx the pool's context
- * @param url the pull request
- * @param head the head the approval carries to
- * @param carried the approval carried to the head
+ * @param arm the pull request, the head the approval carries to, and the approval carried to it
+ * @param arm.url the pull request
+ * @param arm.head the head the approval carries to
+ * @param arm.carried the approval carried to the head
  */
-async function armCarriedHead(ctx: PoolContext, url: string, head: string, carried: Carried): Promise<boolean> {
+async function armCarriedHead(ctx: PoolContext, { url, head, carried }: { url: string; head: string; carried: Carried }): Promise<boolean> {
   const key = `${url}@${head}`;
-  const { refusedAt } = askedOf(ctx);
-  const refused = refusedAt.get(key);
-  const askedOrRefusedRecently = carried.asked !== undefined || (refused !== undefined && ctx.now() - refused < STACK_MERGE_ASK_AGAIN_MS);
-  if (askedOrRefusedRecently || isNotToBeAsked(ctx, url, key)) return false;
+  if (isAskedOrRefusedRecently(ctx, key, carried) || isNotToBeAsked(ctx, url, key)) return false;
   const carry = `${url}: approved at equal patch: the approval at ${carried.from.slice(0, 8)} stands for ${head.slice(0, 8)}, so no reviewer was started`;
-  try {
-    const request = stackMergeRequestOf(url);
-    if (request === null) throw new Error("it is not a GitHub pull request address");
-    if (ctx.codeHost.requestStackMerge === undefined) throw new Error("the code host cannot ask the arm bot");
-    await ctx.codeHost.requestStackMerge(request);
-  } catch (err) {
-    refusedAt.set(key, ctx.now());
-    log(`${carry}, and the arm bot could not be asked to arm it (${messageOf(err)}); it is asked again on a later look`);
-    return false;
-  }
-  refusedAt.delete(key);
-  ctx.reviewerMemory.carried.set(key, { ...carried, asked: ctx.now() });
-  ctx.stackMergeAsked.set(url, { head, at: ctx.now() });
+  const asked = await attemptAsync(() => requestArmBot(ctx, url));
+  if (!asked.ok) return refusedArmBot(ctx, key, `${carry}, and the arm bot could not be asked to arm it (${messageOf(asked.error)}); it is asked again on a later look`);
+  recordArmAsk(ctx, { url, head, key, carried });
   log(`${carry} and the arm bot was asked to arm it`);
   return true;
+}
+
+function isAskedOrRefusedRecently(ctx: PoolContext, key: string, carried: Carried): boolean {
+  const refused = askedOf(ctx).refusedAt.get(key);
+  return carried.asked !== undefined || (refused !== undefined && ctx.now() - refused < STACK_MERGE_ASK_AGAIN_MS);
+}
+
+async function requestArmBot(ctx: PoolContext, url: string): Promise<void> {
+  const request = stackMergeRequestOf(url);
+  if (request === null) throw new Error("it is not a GitHub pull request address");
+  if (ctx.codeHost.requestStackMerge === undefined) throw new Error("the code host cannot ask the arm bot");
+  await ctx.codeHost.requestStackMerge(request);
+}
+
+function refusedArmBot(ctx: PoolContext, key: string, line: string): boolean {
+  askedOf(ctx).refusedAt.set(key, ctx.now());
+  log(line);
+  return false;
+}
+
+function recordArmAsk(ctx: PoolContext, { url, head, key, carried }: { url: string; head: string; key: string; carried: Carried }): void {
+  askedOf(ctx).refusedAt.delete(key);
+  ctx.reviewerMemory.carried.set(key, { ...carried, asked: ctx.now() });
+  ctx.stackMergeAsked.set(url, { head, at: ctx.now() });
 }
 
 /** Whether a person holds the pull request at `url`, by `ctx`'s record, which is then said and waited on for `key` as a refused ask is. */
@@ -122,25 +147,29 @@ function stillStands(state: ReviewState): boolean {
  * The approval at an equal patch the code host reads for the head, or null when it has none, cannot say, has said before that there is none, or could not answer less than {@link UNREAD_ASK_AGAIN_MS} ago. Never throws.
  * Only an approval is carried, never a block: a block at an equal patch keeps the re-review and stand-off paths.
  * @param ctx the pool's context
- * @param url the pull request
- * @param head the head the approval is read for
- * @param key the pull request and head, as the memory keys them
+ * @param ask the pull request, the head the approval is read for, and the key the memory keys them by
+ * @param ask.url the pull request
+ * @param ask.head the head the approval is read for
+ * @param ask.key the pull request and head, as the memory keys them
  */
-async function standingApproval(ctx: PoolContext, url: string, head: string, key: string): Promise<Carried | null> {
+async function standingApproval(ctx: PoolContext, { url, head, key }: { url: string; head: string; key: string }): Promise<Carried | null> {
   const read = ctx.codeHost.readEqualPatchApproval;
   const { none, unreadAt } = askedOf(ctx);
   const unread = unreadAt.get(key);
   const askedLately = unread !== undefined && ctx.now() - unread < UNREAD_ASK_AGAIN_MS;
   if (read === undefined || none.has(key) || askedLately) return null;
-  let answer: Awaited<ReturnType<typeof read>>;
-  try {
-    answer = await read(url, head, reviewerLogin());
-  } catch (err) {
-    log(`${url}: whether an approval stands at an equal patch of ${head.slice(0, 8)} could not be read (${messageOf(err)}); a later look asks again`);
-    answer = null;
-  }
+  const answer = await readApproval(read, url, head);
   if (answer === null) unreadAt.set(key, ctx.now());
   else unreadAt.delete(key);
   if (answer === "none") none.add(key);
   return answer === null || answer === "none" ? null : { from: answer.commit, review: answer.review, at: ctx.now() };
+}
+
+async function readApproval(read: NonNullable<PoolContext["codeHost"]["readEqualPatchApproval"]>, url: string, head: string): Promise<EqualPatchApproval | "none" | null> {
+  try {
+    return await read(url, head, reviewerLogin());
+  } catch (err) {
+    log(`${url}: whether an approval stands at an equal patch of ${head.slice(0, 8)} could not be read (${messageOf(err)}); a later look asks again`);
+    return null;
+  }
 }

@@ -108,12 +108,16 @@ export function settleWaitMs(ms: number, env: NodeJS.ProcessEnv = process.env) {
  */
 export function settleAfter(run: (args: string[]) => string, label: string, command: string, sleep: (ms: number) => void, session: string = ORG_SESSION): string | null {
   try {
-    run(["--session", session, "agent", "prompt", herdrAgentName(label), command]);
-    run(["--session", session, "agent", "wait", herdrAgentName(label), "--until", "idle", "--until", "done",
-      "--timeout", String(CLEAR_TIMEOUT_MS)]);
-    sleep(CLEAR_SETTLE_MS);
+    submitAndSettle({ run, label, command, sleep, session });
     return null;
   } catch (err) {
     return `${label}: ${command} refused (${herdrReason(err, CLEAR_REFUSAL_EXCERPT)})`;
   }
+}
+
+function submitAndSettle({ run, label, command, sleep, session }: { run: (args: string[]) => string; label: string; command: string; sleep: (ms: number) => void; session: string; }): void {
+  run(["--session", session, "agent", "prompt", herdrAgentName(label), command]);
+  run(["--session", session, "agent", "wait", herdrAgentName(label), "--until", "idle", "--until", "done",
+    "--timeout", String(CLEAR_TIMEOUT_MS)]);
+  sleep(CLEAR_SETTLE_MS);
 }

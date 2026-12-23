@@ -77,28 +77,55 @@ async function closeSalvaged(deps: PullRouteDeps, body: Body): Promise<Answer> {
   const key = body.key as string;
   const named = await resolved(deps, body.pull);
   if ("error" in named) return refuse(400, named.error);
-  const next = body.successor === undefined ? null : await resolved(deps, body.successor);
-  if (next !== null && "error" in next) return refuse(400, `successor: ${next.error}`);
-  const { pull } = named;
-  const ticket = await descriptionOf(deps.source, key);
+  const successor = await successorOf(deps, body.successor);
+  if (Array.isArray(successor)) return successor;
+  return closeDecided({ deps, body, key, pull: named.pull, successor });
+}
+
+type CloseInput = Readonly<{ deps: PullRouteDeps; body: Body; key: string; pull: PullRef; successor: PullRef | null }>;
+
+async function successorOf(deps: PullRouteDeps, successor: unknown): Promise<PullRef | null | Answer> {
+  if (successor === undefined) return null;
+  const next = await resolved(deps, successor);
+  return "error" in next ? refuse(400, `successor: ${next.error}`) : next.pull;
+}
+
+async function closeDecided(input: CloseInput): Promise<Answer> {
+  const decision = await decisionToClose(input.deps.source, input.key, input.pull);
+  if (Array.isArray(decision)) return decision;
+  const carried = await recordCarryOver(input);
+  if (Array.isArray(carried)) return carried;
+  const refused = await closeOnHost(input.deps.codeHost, input.pull, { key: input.key, decision, heading: carried.heading, work: carried.work, successor: input.successor });
+  if (refused !== null) return refused;
+  return [200, { url: input.pull.url, key: input.key, heading: carried.heading, branch: carried.work.branch, commits: carried.work.commits.length, files: carried.work.files.length, filesComplete: carried.work.filesComplete, ...(input.successor === null ? {} : { successor: input.successor.url }) }];
+}
+
+async function decisionToClose(source: TicketSource, key: string, pull: PullRef): Promise<string | Answer> {
+  const ticket = await descriptionOf(source, key);
   if (Array.isArray(ticket)) return ticket;
   const decision = closeDecisionOf(ticket.description, pull);
   if (decision === null) {
     return refuse(409, `${key}'s Decisions record no decision to close ${pull.short}: record one first, for example with add_decision "Close ${pull.short}: superseded by …", then call close_pr again`);
   }
-  const held = await openWorkOf(deps.codeHost, pull);
+  return decision;
+}
+
+async function recordCarryOver(input: CloseInput): Promise<Answer | Readonly<{ work: ClosedWork; heading: string }>> {
+  const held = await openWorkOf(input.deps.codeHost, input.pull);
   if (Array.isArray(held)) return held;
-  const { work } = held;
-  const [status, written] = await recordDecision(deps, key, { text: carryOverText(work, pull), ...whoOf(body) });
+  const [status, written] = await recordDecision(input.deps, input.key, { text: carryOverText(held.work, input.pull), ...whoOf(input.body) });
   if (status !== 200) return [status, written];
   const { heading } = written as { heading: string };
-  const successor = next === null ? null : next.pull;
+  return { work: held.work, heading };
+}
+
+async function closeOnHost(codeHost: CodeHost, pull: PullRef, said: Parameters<typeof closeComment>[0]): Promise<Answer | null> {
   try {
-    await deps.codeHost.closePull!(pull.url, closeComment({ key, decision, heading, work, successor }));
+    await codeHost.closePull!(pull.url, closeComment(said));
+    return null;
   } catch (err) {
-    return refuse(502, `the carry-over was recorded in ${key}'s Decisions under "${heading}", but the code host did not close ${pull.short}: ${firstLine(err)}`);
+    return refuse(502, `the carry-over was recorded in ${said.key}'s Decisions under "${said.heading}", but the code host did not close ${pull.short}: ${firstLine(err)}`);
   }
-  return [200, { url: pull.url, key, heading, branch: work.branch, commits: work.commits.length, files: work.files.length, filesComplete: work.filesComplete, ...(successor === null ? {} : { successor: successor.url }) }];
 }
 
 /**

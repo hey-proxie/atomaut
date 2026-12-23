@@ -33,11 +33,18 @@ export async function paneRoute(deps: PaneRouteDeps, method: string, path: strin
   if (method !== "GET" || path !== "/api/pane") return undefined;
   const asked = paneAskOf(query);
   if ("error" in asked) return refuse(400, asked.error);
-  if (deps.pane === undefined) return refuse(501, "this board's pool reads no pane");
+  if (!hasPane(deps)) return refuse(501, "this board's pool reads no pane");
+  return paneAnswerOf(deps, asked);
+}
+
+function hasPane(deps: PaneRouteDeps): deps is PaneRouteDeps & { pane: NonNullable<PaneRouteDeps["pane"]> } {
+  return deps.pane !== undefined;
+}
+
+async function paneAnswerOf(deps: PaneRouteDeps & { pane: NonNullable<PaneRouteDeps["pane"]> }, asked: Readonly<{ key: string; lines: number }>): Promise<Answer> {
   try {
     const tail = await deps.pane(asked.key, asked.lines);
-    if (tail === null) return refuse(404, `${asked.key} has no run on the board`);
-    return [200, paneRecord(tail, asked.lines, deps.now(), await instanceLeakPatterns())];
+    return tail === null ? refuse(404, `${asked.key} has no run on the board`) : [200, paneRecord({ tail, lines: asked.lines, readAt: deps.now(), patterns: await instanceLeakPatterns() })];
   } catch (err) {
     if (err instanceof PaneReadFailure) return refuse(502, err.message);
     throw err;
@@ -47,12 +54,10 @@ export async function paneRoute(deps: PaneRouteDeps, method: string, path: strin
 /**
  * What a pane read answers, with the text and the prompt it shows redacted by `patterns`. The text's ANSI escapes are stripped by the pool's read before this (`pool-pane-read.ts`), and
  * the prompt is read from the text before redaction, with its fields redacted the same way. PURE.
- * @param tail the place of the run and the pane's text, or null text when it has no pane
- * @param lines the number of lines asked for
- * @param readAt the time the pane was read
- * @param patterns the instance's leak patterns, which the text is redacted by
+ * @param read the place of the run and the pane's text (null text when it has no pane), the number of lines asked for, the time the pane was read, and the instance's leak patterns, which the text is redacted by
  */
-function paneRecord(tail: PaneTail, lines: number, readAt: number, patterns: readonly LeakPattern[]): PaneRead {
+function paneRecord(read: Readonly<{ tail: PaneTail; lines: number; readAt: number; patterns: readonly LeakPattern[] }>): PaneRead {
+  const { tail, lines, readAt, patterns } = read;
   const { text, ...place } = tail;
   if (text === null) return { ...place, lines, text: null, redactions: [], prompt: null, readAt };
   const redacted = redactPane(text, patterns);

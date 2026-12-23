@@ -85,14 +85,19 @@ export function capDecided(queue: Queue, key: string, decision: CapDecision, now
   const entry = find(queue, key);
   const cap = entry?.capRound;
   if (entry === undefined || cap === undefined || entry.phase !== "finished") return queue;
+  if (decision.decision === "waiting") return markedWaiting({ queue, key, entry, decision, now });
   const without = withoutKeys(entry, "capRound");
-  if (decision.decision === "waiting") {
-    const waiting = replace(queue, key, () => ({ ...without, waitingOnTicket: { key: decision.ticket, reason: decision.reason, since: now } }));
-    return logEvent(waiting, key, now, { kind: "cap", step: "waiting", detail: `${decision.ticket}: ${shortReason(decision.reason) ?? "no reason given"}` });
-  }
   const round: Entry = { ...reviewRound(without, openPulls(without), now), feedback: afterDecision(cap.latest, decision.reason), rounds: entry.rounds ?? 0 };
   const decided = logEvent(queuedLast(queue, round), key, now, { kind: "cap", step: "decided", detail: shortReason(decision.reason) ?? "no reason given" });
   return logEvent(decided, key, now, { kind: "round", cause: "cap-round", reason: shortReason(cap.latest) });
+}
+
+type WaitingInput = Readonly<{ queue: Queue; key: string; entry: Entry; decision: Extract<CapDecision, { decision: "waiting" }>; now: number }>;
+
+function markedWaiting({ queue, key, entry, decision, now }: WaitingInput): Queue {
+  const without = withoutKeys(entry, "capRound");
+  const waiting = replace(queue, key, () => ({ ...without, waitingOnTicket: { key: decision.ticket, reason: decision.reason, since: now } }));
+  return logEvent(waiting, key, now, { kind: "cap", step: "waiting", detail: `${decision.ticket}: ${shortReason(decision.reason) ?? "no reason given"}` });
 }
 
 /**

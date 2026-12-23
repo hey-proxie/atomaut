@@ -19,7 +19,7 @@ import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
 import { INSIDE, type ReviewTrust, OUTSIDE } from "../../review/review-trust.ts";
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { REVIEW_CHECKOUT_ROOT, reviewCheckoutPath, type ReviewerApp, APP_TOKEN_SCRIPT, reviewerTokenDir, APP_TOKEN_MINT_TIMEOUT_MS } from "./reviewer-environment.ts";
-import { clearedBeforeInstall, installArgs, installFailed, installFinished, type TreeInstallAsync, uiSteps, uiStepFailed } from "./review-install.ts";
+import { clearedBeforeInstall, installArgs, installFailed, installFinished, type TreeInstallAsync, type TreeInstallFacts, uiSteps, uiStepFailed } from "./review-install.ts";
 import type { ReviewDiff } from "./review-diff.ts";
 import { recordRemoval } from "../../worktree-removal-log.ts";
 import type { Depth } from "../../review/review-depth.ts";
@@ -103,22 +103,35 @@ export async function prepareReviewCheckoutAsync({ pr, session, trust = INSIDE, 
   const where = reviewTreeLocation(session, given);
   if ("refusal" in where) return where;
   const { repoRoot, ref: refOf } = where;
-  const ref = refOf(pr);
+  return checkoutOrRefusalAsync({ pr, path, repoRoot, ref: refOf(pr), trust, git, exists, link, expected });
+}
+
+type TreeCheckout = { pr: number; path: string; repoRoot: string; ref: string; trust: ReviewTrust; git: GitAsync; exists: (path: string) => boolean; link: CheckoutDepsAsync["link"]; expected: ExpectedHead | undefined; };
+
+async function checkoutOrRefusalAsync(request: TreeCheckout): Promise<{ path: string; head: string; note?: string; } | { refusal: string; }> {
   try {
-    const unfetched = await fetchReviewHead({ run: (args) => git("git", ["-C", repoRoot, ...args]), pr, ref, expected });
-    if (unfetched !== null) return checkoutRefusedBecause(pr, path, unfetched);
-    const head = (await git("git", ["-C", repoRoot, ...REVIEW_GIT.head(ref)])).trim();
-    if (exists(path)) await git("git", ["-C", path, ...REVIEW_GIT.detach(head)]);
-    else await git("git", ["-C", repoRoot, ...REVIEW_GIT.add(path, head)]);
-    const at = (await git("git", ["-C", path, ...REVIEW_GIT.at()])).trim();
-    const moved = checkoutMismatch({ pr, path, head, at, present: () => exists(path) });
-    if (moved !== null) return moved;
-    if (trust === OUTSIDE) return { path, head, note: OUTSIDE_CHECKOUT_NOTE };
-    const linkDependencies = link ?? linkReviewTreeAsync;
-    return linkedCheckout({ pr, path, head }, await linkDependencies({ path, repoRoot }));
+    return await checkoutTreeAsync(request);
   } catch (err) {
-    return checkoutRefusal(pr, path, err);
+    return checkoutRefusal(request.pr, request.path, err);
   }
+}
+
+async function checkoutTreeAsync({ pr, path, repoRoot, ref, trust, git, exists, link, expected }: TreeCheckout): Promise<{ path: string; head: string; note?: string; } | { refusal: string; }> {
+  const unfetched = await fetchReviewHead({ run: (args) => git("git", ["-C", repoRoot, ...args]), pr, ref, expected });
+  if (unfetched !== null) return checkoutRefusedBecause(pr, path, unfetched);
+  const head = (await git("git", ["-C", repoRoot, ...REVIEW_GIT.head(ref)])).trim();
+  const moved = await placeCheckoutAsync({ pr, path, repoRoot, head, git, exists });
+  if (moved !== null) return moved;
+  if (trust === OUTSIDE) return { path, head, note: OUTSIDE_CHECKOUT_NOTE };
+  const linkDependencies = link ?? linkReviewTreeAsync;
+  return linkedCheckout({ pr, path, head }, await linkDependencies({ path, repoRoot }));
+}
+
+async function placeCheckoutAsync({ pr, path, repoRoot, head, git, exists }: Pick<TreeCheckout, "pr" | "path" | "repoRoot" | "git" | "exists"> & { head: string; }): Promise<{ refusal: string; } | null> {
+  if (exists(path)) await git("git", ["-C", path, ...REVIEW_GIT.detach(head)]);
+  else await git("git", ["-C", repoRoot, ...REVIEW_GIT.add(path, head)]);
+  const at = (await git("git", ["-C", path, ...REVIEW_GIT.at()])).trim();
+  return checkoutMismatch({ pr, path, head, at, present: () => exists(path) });
 }
 
 /**
@@ -162,15 +175,23 @@ export async function linkKeyedDependenciesAsync({ path, repoRoot, fs, install =
   const plan = keyedPlan(fs, path, repoRoot);
   if ("answer" in plan) return plan.answer;
   if (plan.missing.length === 0) return linkCloneEntries({ fs, path, modules: plan.modules });
-  const facts = { fs, path, repoRoot, declared: plan.names, missing: plan.missing };
-  const cleared = clearedBeforeInstall(fs, path);
+  return installMissingAsync({ fs, path, repoRoot, declared: plan.names, missing: plan.missing }, install);
+}
+
+async function installMissingAsync(facts: TreeInstallFacts, install: TreeInstallAsync): Promise<LinkResult> {
+  const cleared = clearedBeforeInstall(facts.fs, facts.path);
   if (cleared !== null) return cleared;
+  const failed = await installKeyedAsync(facts, install);
+  return failed === null ? installFinished(facts) : failed.answer;
+}
+
+async function installKeyedAsync(facts: TreeInstallFacts, install: TreeInstallAsync): Promise<{ answer: LinkResult; } | null> {
   try {
-    await install({ cwd: path, args: installArgs(fs, path) });
+    await install({ cwd: facts.path, args: installArgs(facts.fs, facts.path) });
+    return null;
   } catch (err) {
-    return installFailed(facts, err);
+    return { answer: installFailed(facts, err) };
   }
-  return installFinished(facts);
 }
 
 /** Runs the `ui/` steps of the tree at `path` (read through `fs`) with `install`, and answers `linked` with the note of the first that failed. */
@@ -242,14 +263,24 @@ export async function removeReviewCheckoutAsync({ pr, session, key = "", git = d
   const where = given === undefined ? reviewRepoRootOf(session) : { repoRoot: given };
   if ("refusal" in where) return `could not remove ${path} (${where.refusal})`;
   const { repoRoot } = where;
+  return removeOrReasonAsync({ pr, path, session, key, git, exists, repoRoot, record });
+}
+
+type TreeRemoval = { pr: number; path: string; session: string; key: string; git: GitAsync; exists: (path: string) => boolean; repoRoot: string; record: typeof recordRemoval; };
+
+async function removeOrReasonAsync(request: TreeRemoval): Promise<string | null> {
   try {
-    if (exists(path)) await removeLoggedCheckoutAsync({ path, session, git, repoRoot, record });
-    if (exists(path)) return `${path} is still there after \`git worktree remove\``;
-    for (const ref of reviewRefsOf(pr, key)) await git("git", ["-C", repoRoot, ...REVIEW_GIT.dropRef(ref)]);
-    return null;
+    return await removeTreeAsync(request);
   } catch (err) {
-    return `could not remove ${path} (${firstLine(err)})`;
+    return `could not remove ${request.path} (${firstLine(err)})`;
   }
+}
+
+async function removeTreeAsync({ pr, path, session, key, git, exists, repoRoot, record }: TreeRemoval): Promise<string | null> {
+  if (exists(path)) await removeLoggedCheckoutAsync({ path, session, git, repoRoot, record });
+  if (exists(path)) return `${path} is still there after \`git worktree remove\``;
+  for (const ref of reviewRefsOf(pr, key)) await git("git", ["-C", repoRoot, ...REVIEW_GIT.dropRef(ref)]);
+  return null;
 }
 
 /**
@@ -265,13 +296,21 @@ export async function removeReviewCheckoutAsync({ pr, session, key = "", git = d
 async function removeLoggedCheckoutAsync({ path, session, git, repoRoot, record }: { path: string; session: string; git: GitAsync; repoRoot: string; record: typeof recordRemoval; }): Promise<void> {
   const line = removalLine(path, session);
   record({ ...line, event: "removing" });
-  try {
-    await git("git", ["-C", repoRoot, ...REVIEW_GIT.remove(path)]);
-  } catch (cause) {
-    record({ ...line, event: "failed", detail: firstLine(cause) });
-    throw cause;
+  const failure = await removeCheckoutOrCauseAsync({ path, git, repoRoot });
+  if (failure !== null) {
+    record({ ...line, event: "failed", detail: firstLine(failure.cause) });
+    throw failure.cause;
   }
   record({ ...line, event: "removed" });
+}
+
+async function removeCheckoutOrCauseAsync({ path, git, repoRoot }: { path: string; git: GitAsync; repoRoot: string; }): Promise<{ cause: unknown; } | null> {
+  try {
+    await git("git", ["-C", repoRoot, ...REVIEW_GIT.remove(path)]);
+    return null;
+  } catch (cause) {
+    return { cause };
+  }
 }
 
 /** {@link import("../../reviewer/reviewer-gate-sync.ts").uncommittedPathsOf} over an async `git`: it rejects when git cannot read the tree, so a caller that removes a tree never removes one it could not inspect.
@@ -310,20 +349,42 @@ export async function spawnReviewerAsync(order: { session: string; cause?: strin
   }): Promise<{ label: string; workspace: string; profile: { kind: string; model: string; effort: string; }; } | { refusal: string; }> {
   const start = reviewerToStart(order, agents, registry);
   if ("refusal" in start) return start;
-  const reviewer = start;
-  const outside = order.trust === OUTSIDE;
-  const minted = outside || token === undefined ? null : await token(cwd);
-  if (minted !== null) return mintedRefusal(reviewer.session, minted);
-  const pane = await openPaneAsync(run, reviewer.session, paneEnvironment(reviewer.session, order.trust, env, cwd), cwd, { tmpBase });
+  return spawnPaneAsync({ order, session: start.session, run, env, cwd, tmpBase, codexConfig, token });
+}
+
+type SpawnOrder = { session: string; cause?: string; causeKey?: string; reviewDepth?: Depth; model?: string; trust?: ReviewTrust; };
+
+type SpawnAnswer = { label: string; workspace: string; profile: { kind: string; model: string; effort: string; }; } | { refusal: string; };
+
+type PaneSpawn = { order: SpawnOrder; session: string; run: (args: string[]) => Promise<string>; env?: Record<string, string>; cwd: string; tmpBase?: string; codexConfig?: () => string | null; token?: (tree: string) => Promise<string | null>; };
+
+async function spawnPaneAsync({ order, session, run, env, cwd, tmpBase, codexConfig, token }: PaneSpawn): Promise<SpawnAnswer> {
+  const minted = order.trust === OUTSIDE || token === undefined ? null : await token(cwd);
+  if (minted !== null) return mintedRefusal(session, minted);
+  const pane = await openPaneAsync(run, session, paneEnvironment(session, order.trust, env, cwd), cwd, { tmpBase });
   if ("refusal" in pane) return pane;
-  const invocation = startInvocation(order, reviewer.session, pane.pane);
-  if ("refusal" in invocation) return { refusal: `${invocation.refusal}${await closedNoteAsync(run, pane.workspace)}` };
+  return startPaneAgentAsync({ order, session, run, codexConfig, pane: pane.pane, workspace: pane.workspace });
+}
+
+type PaneAgent = { order: SpawnOrder; session: string; run: (args: string[]) => Promise<string>; codexConfig?: () => string | null; pane: string; workspace: string; };
+
+async function startPaneAgentAsync({ order, session, run, codexConfig, pane, workspace }: PaneAgent): Promise<SpawnAnswer> {
+  const invocation = startInvocation(order, session, pane);
+  if ("refusal" in invocation) return { refusal: `${invocation.refusal}${await closedNoteAsync(run, workspace)}` };
+  const failed = await runInvocationAsync({ run, args: invocation.args, session, codexConfig, workspace });
+  if (failed !== null) return failed;
+  return { label: session, workspace, profile: invocation.profile };
+}
+
+type InvocationRun = { run: (args: string[]) => Promise<string>; args: string[]; session: string; codexConfig?: () => string | null; workspace: string; };
+
+async function runInvocationAsync({ run, args, session, codexConfig, workspace }: InvocationRun): Promise<{ refusal: string; } | null> {
   try {
-    await run(invocation.args);
+    await run(args);
+    return null;
   } catch (err) {
-    return { refusal: `${startRefusal(reviewer.session, err, codexConfig)}${await closedNoteAsync(run, pane.workspace)}` };
+    return { refusal: `${startRefusal(session, err, codexConfig)}${await closedNoteAsync(run, workspace)}` };
   }
-  return { label: reviewer.session, workspace: pane.workspace, profile: invocation.profile };
 }
 
 /** The mint for a reviewer's token in `tree`, async: {@link ensureReviewerTokenAsync}, or the reason it cannot be asked when the app is unknown.
@@ -348,25 +409,37 @@ export function reviewerTokenMinterAsync(app: ReviewerApp): (tree: string) => Pr
 export async function ensureReviewerTokenAsync(tree: string, app: AppIdentity | null, { now = Date.now(), script = APP_TOKEN_SCRIPT }: { now?: number; script?: string; } = {}): Promise<string | null> {
   if (app === null) return null;
   const dir = reviewerTokenDir(tree);
+  return tokenOrRefusalAsync({ dir, app, now, script });
+}
+
+async function tokenOrRefusalAsync({ dir, app, now, script }: { dir: string; app: AppIdentity; now: number; script: string; }): Promise<string | null> {
   try {
-    if (!tokenIsStale(dir, now)) return null;
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    return await mintTokenInto({ dir, app, script });
+    return await refreshTokenAsync({ dir, app, now, script });
   } catch (cause) {
     return tokenCacheRefusal(dir, cause);
   }
 }
 
+async function refreshTokenAsync({ dir, app, now, script }: { dir: string; app: AppIdentity; now: number; script: string; }): Promise<string | null> {
+  if (!tokenIsStale(dir, now)) return null;
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  return await mintTokenInto({ dir, app, script });
+}
+
 async function mintTokenInto({ dir, app, script }: { dir: string; app: AppIdentity; script: string; }): Promise<string | null> {
   const scratch = mkdtempSync(join(dir, "mint-"));
   try {
-    const minted = await realExecAsync(process.execPath, [script, "reviewer"], { timeoutMs: APP_TOKEN_MINT_TIMEOUT_MS, ...exactly(mintEnvironment(app, scratch)) });
-    if (minted.status !== 0) return mintRefusal(minted.stderr);
-    renameSync(join(scratch, "reviewer.token"), join(dir, "reviewer.token"));
-    return null;
+    return await mintIntoScratchAsync({ dir, app, script, scratch });
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
+}
+
+async function mintIntoScratchAsync({ dir, app, script, scratch }: { dir: string; app: AppIdentity; script: string; scratch: string; }): Promise<string | null> {
+  const minted = await realExecAsync(process.execPath, [script, "reviewer"], { timeoutMs: APP_TOKEN_MINT_TIMEOUT_MS, ...exactly(mintEnvironment(app, scratch)) });
+  if (minted.status !== 0) return mintRefusal(minted.stderr);
+  renameSync(join(scratch, "reviewer.token"), join(dir, "reviewer.token"));
+  return null;
 }
 
 /** The verdict door run through `realExecAsync`: the door is a script executed directly, with a PATH and a HOME and nothing else of this process's environment. It rejects with `status` and `stderr` on the error, as `runDoor` throws.

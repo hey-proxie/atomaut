@@ -54,12 +54,14 @@ export function recordRuns(queue: Queue, key: string, read: readonly BranchCiRun
  */
 export function mergedRuns(held: Readonly<Record<string, BranchCiRun>>, read: readonly BranchCiRun[], total?: CiTotal): Record<string, BranchCiRun> {
   const merged = { ...held };
-  for (const run of total === undefined ? read : notInTotal(read, total)) {
-    const before = held[run.id];
-    const unread = before !== undefined && before.status === "completed" && run.jobs.length === 0 && (run.attempt ?? 1) <= (before.attempt ?? 1);
-    merged[run.id] = unread ? { ...before, status: run.status } : run;
-  }
+  for (const run of total === undefined ? read : notInTotal(read, total)) merged[run.id] = mergedRun(held, run);
   return merged;
+}
+
+function mergedRun(held: Readonly<Record<string, BranchCiRun>>, run: BranchCiRun): BranchCiRun {
+  const before = held[run.id];
+  const unread = before !== undefined && before.status === "completed" && run.jobs.length === 0 && (run.attempt ?? 1) <= (before.attempt ?? 1);
+  return unread ? { ...before, status: run.status } : run;
 }
 
 /** What a step of the budget records: the total the worker was warned at, the multiple the ticket is held for and the budget it is of, and when the run was held. */
