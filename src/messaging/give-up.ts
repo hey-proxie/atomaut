@@ -6,9 +6,11 @@
 import type { MessagingEvent } from "./event.ts";
 import { STATUS, type KeyRecord } from "./ledger.ts";
 
-export const RELEASE_GIVE_UP = Object.freeze({ failedTries: 20, afterMs: 24 * 3_600_000 });
+const HOUR_MS = 3_600_000;
 
-type GiveUp = typeof RELEASE_GIVE_UP;
+export const RELEASE_GIVE_UP = Object.freeze({ failedTries: 20, afterMs: 24 * HOUR_MS });
+
+export type GiveUp = typeof RELEASE_GIVE_UP;
 export type GiveUpPlan = { action: "give-up"; tries: number; error: string | null; };
 type Abandonment = GiveUpPlan | { action: "none"; why: "abandoned"; };
 
@@ -16,13 +18,11 @@ type Abandonment = GiveUpPlan | { action: "none"; why: "abandoned"; };
  * What to do about a message not yet delivered that its kind gives up: nothing once it was given up, give it up when it has failed or waited too long, and
  * `null` while it is still to be sent.
  * @param record what the ledger says about its key, if anything
- * @param kind the kind's policy
- * @param kind.holdDownMs how long a new episode waits, not read here
- * @param kind.giveUp when the kind is given up, if ever
+ * @param policy when its kind is given up, or null when never
  * @param nowMs the current time, in epoch milliseconds
  */
-export function planAbandonment(record: KeyRecord | undefined, { giveUp: policy }: { holdDownMs: number; giveUp?: GiveUp; }, nowMs: number): Abandonment | null {
-  if (record === undefined || policy === undefined) return null;
+export function planAbandonment(record: KeyRecord | undefined, policy: GiveUp | null, nowMs: number): Abandonment | null {
+  if (record === undefined || policy === null) return null;
   return record.givenUp ? { action: "none", why: "abandoned" } : planIfSpent(record, policy, nowMs);
 }
 

@@ -1,6 +1,6 @@
 /**
- * A unit an update removed leaves no failure behind (HEY-340). Grafana's "stays failed" alert ends at the unit's next start or success, and a removed unit has neither, so it would stand until the unit's
- * lines age out. The board asks the log store which units an update removed, and leaves their alerts out.
+ * A unit the auto-update service removed leaves no failure behind (HEY-340). Grafana's "stays failed" alert ends at the unit's next start or success, and a removed unit has neither, so it would stand until the unit's
+ * lines age out. The board asks the log store which units that service's update removed, and leaves their alerts out.
  * @module
  */
 import { log, messageOf } from "../pool-state.ts";

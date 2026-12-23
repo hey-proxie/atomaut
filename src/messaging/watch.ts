@@ -90,7 +90,7 @@ const FLEET_STATE_MAX_AGE_MS = 130 * 60_000;
  * As {@link observed}, for a source whose failure to ask fails the run: all of it but a backlog still being read.
  * @param observation what the source read
  */
-function required(observation: Observation): Observed {
+function failingWhenUnanswered(observation: Observation): Observed {
   return { ...observed(observation), unanswered: observation.cannotAsk.filter(({ progressing }) => !progressing).map(({ source }) => source) };
 }
 
@@ -100,11 +100,10 @@ function observed({ events, cannotAsk, notApplicable = [] }: Observation): { eve
   return { events, notes: [...asked, ...absent] };
 }
 
-
 const INCIDENTS: Source = {
   name: "incidents",
   async observe({ now, readers }) {
-    return required(await observeIncidents({ now: () => now, readers, config: { fleetStateMaxAgeMs: FLEET_STATE_MAX_AGE_MS }, log: () => {} }));
+    return failingWhenUnanswered(await observeIncidents({ now: () => now, readers, config: { fleetStateMaxAgeMs: FLEET_STATE_MAX_AGE_MS }, log: () => {} }));
   },
 };
 
@@ -117,7 +116,7 @@ export const RELEASES: Source = {
     const { events, notes, cannotAsk } = await observeReleases({
       repos: releaseRepos, listReleases: (repo) => github.api(`repos/${repo}/releases?per_page=${RELEASES_PER_PAGE}`), seen: seenKeys(history), log: () => {},
     });
-    const asked = required({ events, cannotAsk });
+    const asked = failingWhenUnanswered({ events, cannotAsk });
     return { ...asked, notes: [...notes, ...asked.notes] };
   },
 };

@@ -478,7 +478,6 @@ export async function readTrunkRuns({ github, repo, workflow = "trunk.yml" }: Re
   return asArray(body?.workflow_runs, "workflow_runs");
 }
 
-
 /**
  * The newest merge into `main`, by the pull request's own `merged_at`. NOT the newest commit: `main` carries "Merge origin/main into <branch>"
  * commits that came in with a branch, and a clock built on them would read a merge that never happened. Closed pulls come back by last

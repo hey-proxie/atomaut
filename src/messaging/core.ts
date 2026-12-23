@@ -3,7 +3,7 @@ import { askFields, createAsks, firstLineOf, refusalFor } from "./asks.ts";
 import type { FailureEvent } from "../failure-ledger.ts";
 import { normalizeEvent, stateFingerprint } from "./event.ts";
 import type { MessagingEvent } from "./event.ts";
-import { RELEASE_GIVE_UP, giveUp, planAbandonment, type GiveUpPlan } from "./give-up.ts";
+import { RELEASE_GIVE_UP, giveUp, planAbandonment, type GiveUp, type GiveUpPlan } from "./give-up.ts";
 import { STATUS, deliveredTimestamps, deliveryLine, describeError, foldLedger, applyLine } from "./ledger.ts";
 import type { KeyRecord, createLedger } from "./ledger.ts";
 import { AUDIENCE, AUDIENCES } from "./provider-contract.ts";
@@ -29,12 +29,12 @@ export const REFUSE_ASKING_ANNOUNCEMENTS_FLAG = "messaging.refuseAskingAnnouncem
  */
 export const DEFAULT_CONFIG = Object.freeze({
   kinds: Object.freeze({
-    request: Object.freeze({ holdDownMs: 0, remind: true, silent: false, audience: AUDIENCE.ask, rowLess: null as string | null }),
-    incident: Object.freeze({ holdDownMs: 30 * MINUTE_MS, remind: true, silent: false, audience: AUDIENCE.announcement, rowLess: null as string | null }),
-    summary: Object.freeze({ holdDownMs: 0, remind: false, silent: true, audience: AUDIENCE.announcement, rowLess: null as string | null }),
-    release: Object.freeze({ holdDownMs: 0, remind: false, silent: false, audience: AUDIENCE.announcement, rowLess: null as string | null, giveUp: RELEASE_GIVE_UP }),
-    milestone: Object.freeze({ holdDownMs: 0, remind: false, silent: false, audience: AUDIENCE.announcement, rowLess: null as string | null }),
-    watch: Object.freeze({ holdDownMs: 0, remind: false, silent: false, audience: AUDIENCE.announcement, rowLess: null as string | null }),
+    request: Object.freeze({ holdDownMs: 0, remind: true, silent: false, audience: AUDIENCE.ask, rowLess: null as string | null, giveUp: null as GiveUp | null }),
+    incident: Object.freeze({ holdDownMs: 30 * MINUTE_MS, remind: true, silent: false, audience: AUDIENCE.announcement, rowLess: null as string | null, giveUp: null as GiveUp | null }),
+    summary: Object.freeze({ holdDownMs: 0, remind: false, silent: true, audience: AUDIENCE.announcement, rowLess: null as string | null, giveUp: null as GiveUp | null }),
+    release: Object.freeze({ holdDownMs: 0, remind: false, silent: false, audience: AUDIENCE.announcement, rowLess: null as string | null, giveUp: RELEASE_GIVE_UP as GiveUp | null }),
+    milestone: Object.freeze({ holdDownMs: 0, remind: false, silent: false, audience: AUDIENCE.announcement, rowLess: null as string | null, giveUp: null as GiveUp | null }),
+    watch: Object.freeze({ holdDownMs: 0, remind: false, silent: false, audience: AUDIENCE.announcement, rowLess: null as string | null, giveUp: null as GiveUp | null }),
   }),
   reminders: Object.freeze({ max: 3, everyMs: 24 * HOUR_MS }),
   rate: Object.freeze({ burst: DEFAULT_RATE.burst, hourlyCap: DEFAULT_RATE.hourlyCap, windowMs: HOUR_MS }),
@@ -266,7 +266,7 @@ function planWhatToDo(event: MessagingEvent, record: KeyRecord | undefined, nowM
   if (!open && clearedAt !== null && event.firstSeenAt <= clearedAt) return { action: "none", why: "already-cleared" };
   if (event.resolved) return planResolution(record, { open });
   const policy = config.kinds[event.kind];
-  if (!open) return planAbandonment(record, policy, nowMs) ?? planFirstSend(event, policy, nowMs);
+  if (!open) return planAbandonment(record, policy.giveUp, nowMs) ?? planFirstSend(event, policy, nowMs);
   if (record && record.stateHash !== stateFingerprint(event)) return { action: "send", kind: "update" };
   return planReminder(record, policy, nowMs, config);
 }

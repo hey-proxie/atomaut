@@ -42,7 +42,12 @@ function unreadSource(source: string, error: unknown, log: (line: string) => voi
   if (error instanceof NotApplicable) return { events: [], cannotAsk: [], notApplicable: [{ source, reason: error.message }] };
   const reason = describeError(error);
   log(`cannot-ask ${source}: ${reason}`);
-  return { events: [], cannotAsk: [{ source, reason, ...((error as { progressing?: unknown } | null)?.progressing === true ? { progressing: true as const } : {}) }] };
+  return { events: [], cannotAsk: [{ source, reason, ...progressOf(error) }] };
+}
+
+/** The mark of a {@link stillReading} `error`, and nothing for any other. */
+function progressOf(error: unknown): { progressing?: true } {
+  return (error as { progressing?: unknown } | null)?.progressing === true ? { progressing: true } : {};
 }
 
 export function requireReader(readers: Record<string, unknown>, name: string): Function {

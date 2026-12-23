@@ -71,9 +71,9 @@ export const removalPattern = (units: readonly string[]): string => `^atomaut up
  * @param sinceMs how far back to read
  */
 export async function removals(logs: string, units: readonly string[], sinceMs: number): Promise<UnitAt[]> {
-  const query = `unit:=${JSON.stringify(UPDATE_UNIT)} _msg:~${JSON.stringify(removalPattern(units))} | sort by (_time desc)`;
-  const found = await rows(logs, query, sinceMs);
-  const removed = new RegExp(removalPattern(units));
+  const pattern = removalPattern(units);
+  const found = await rows(logs, `unit:=${JSON.stringify(UPDATE_UNIT)} _msg:~${JSON.stringify(pattern)} | sort by (_time desc)`, sinceMs);
+  const removed = new RegExp(pattern);
   return found.flatMap(({ host = "", _msg: message = "", _time: at = "" }) => {
     const unit = removed.exec(message)?.[1];
     return unit === undefined ? [] : [{ host, unit, at: Date.parse(at) }];
