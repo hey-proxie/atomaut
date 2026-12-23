@@ -5,7 +5,7 @@
  */
 import { readFileSync } from "node:fs";
 import { parsePsi } from "../ticket-mode/host-pressure/psi.ts";
-import { IO_FULL_MARK } from "../ticket-mode/host-pressure/state.ts";
+import { IO_FULL_MARK } from "../ticket-mode/host-pressure/io-full-mark.ts";
 
 export const REMOVALS_PER_PAUSE = 100;
 export const REMOVAL_PAUSE_MS = 1_000;
