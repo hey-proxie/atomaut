@@ -5,11 +5,25 @@ const MINUTE_MS = 60_000;
 export const TICK_INTERVAL_MS = 126_000;
 const MINUTES_PER_HOUR = 60;
 
-export type CannotAsk = { source: string; reason: string };
-export type Observation = { events: Record<string, unknown>[]; cannotAsk: CannotAsk[] };
+/** A reader throws this to say the project HAS NO SUCH SOURCE (no workflow, no fleet file): nothing to ask, so nothing failed. */
+export class NotApplicable extends Error {
+  override name = "NotApplicable";
+}
 
 /**
- * Run ONE reader. A throw is `cannot-ask`: no event, one log line, and the result says which source and why.
+ * What a reader throws while it works through a backlog and gets further at each run: the source is unread this time, and nothing is broken.
+ * @param message how far the backlog is
+ */
+export const stillReading = (message: string): RangeError => Object.assign(new RangeError(message), { progressing: true });
+
+/** `progressing` marks a source that could not be read YET ({@link stillReading}). */
+export type CannotAsk = { source: string; reason: string; progressing?: true };
+export type Unread = { source: string; reason: string };
+export type Observation = { events: Record<string, unknown>[]; cannotAsk: CannotAsk[]; notApplicable?: Unread[] };
+
+/**
+ * Run ONE reader. A throw is `cannot-ask`: no event, one log line, and the result says which source and why. A {@link NotApplicable} is no failure to ask: it is
+ * returned apart and not logged here, since the caller says it once.
  * It never returns `resolved: true` for a failed read, since a false all clear would have the chairman told "cleared" about something nobody looked at, and never an event, since that is a false alarm.
  * Absence is not proof, so "could not ask" and "asked, and it is fine" are different values.
  * @param source the name of the source being read
@@ -25,9 +39,15 @@ export async function observe(source: string, read: () => Promise<Record<string,
 }
 
 function unreadSource(source: string, error: unknown, log: (line: string) => void): Observation {
+  if (error instanceof NotApplicable) return { events: [], cannotAsk: [], notApplicable: [{ source, reason: error.message }] };
   const reason = describeError(error);
   log(`cannot-ask ${source}: ${reason}`);
-  return { events: [], cannotAsk: [{ source, reason }] };
+  return { events: [], cannotAsk: [{ source, reason, ...progressOf(error) }] };
+}
+
+/** The mark of a {@link stillReading} `error`, and nothing for any other. */
+function progressOf(error: unknown): { progressing?: true } {
+  return (error as { progressing?: unknown } | null)?.progressing === true ? { progressing: true } : {};
 }
 
 export function requireReader(readers: Record<string, unknown>, name: string): Function {

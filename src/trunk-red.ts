@@ -41,6 +41,7 @@
 // while each run read `success`. So a repository's newest verdict run is asked for its jobs even when green, and the order names the leg.
 // WHAT THIS DOES NOT DO: escalate a stuck atomaut red to `answer:ceo`. `stuckRowOf` reads a `pr-<n>` subject as a row of the PRIMARY, and
 // labelling a11ign's #56 for agent-org's would be wrong, so a keyed subject (`pr-agent-org#56`) names no row and is reported, not labelled.
+import { refusalStatus } from "./lib/gh-status.ts";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { stateEntryPath } from "./host-config.ts";
@@ -112,12 +113,6 @@ const defaultRun: RowsRun = (args) => {
     throw error;
   }
 };
-
-/** The HTTP status `gh` printed (`gh: Not Found (HTTP 404)`) on the error it threw, or `null` when it printed none (a timeout, a missing binary, a fixture's bare `Error`). */
-function refusalStatus(error: any): number | null {
-  const found = /\(HTTP (\d{3})\)/.exec(`${error?.stderr ?? ""}\n${error?.message ?? ""}`);
-  return found ? Number(found[1]) : null;
-}
 
 /** How long a repository found to have NO such workflow is not asked again, and how often it is said (agent-org#693). */
 export const NO_WORKFLOW_RECHECK_EVERY_MS = 86_400_000;

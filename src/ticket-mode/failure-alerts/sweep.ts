@@ -13,6 +13,7 @@ import { log, messageOf } from "../pool-state.ts";
 import { downTarget } from "../units-down/items.ts";
 import { unitItems } from "../units-down/sync.ts";
 import { alertSignals, firingAlerts } from "./grafana.ts";
+import { withoutRemovedUnits } from "./removed-units.ts";
 import { sendSamples, type Sample } from "./remote-write.ts";
 
 /** How long the last items stand while Grafana cannot be read, before one item says so. */
@@ -41,14 +42,17 @@ async function syncItems(ctx: Board, monitoring: MonitoringSettings | null): Pro
   write(ctx.settings.stateDir, [...alerts.filter(({ target }) => !listedDown.has(target ?? "")), ...units]);
 }
 
+/** Where the alerts are read from, and the log store that says which of their units were removed. */
+type Stack = Readonly<{ grafana: string; tokenFile: string; logs: string | null }>;
+
 /** The items of what `monitoring`'s Grafana says fires now, or, with a note on `ctx`, what stands while it cannot be read. */
 async function alertItems(ctx: Board, monitoring: MonitoringSettings | null): Promise<BoardSignal[]> {
-  const { grafana = null, tokenFile = null } = monitoring ?? {};
-  return grafana === null || tokenFile === null ? [] : readAlerts(ctx, { grafana, tokenFile });
+  const { grafana = null, tokenFile = null, logs = null } = monitoring ?? {};
+  return grafana === null || tokenFile === null ? [] : readAlerts(ctx, { grafana, tokenFile, logs });
 }
 
 /** The items of what `stack`'s Grafana says fires now, or, with a note on `ctx`, what stands while it cannot be read. */
-async function readAlerts(ctx: Board, stack: Readonly<{ grafana: string; tokenFile: string }>): Promise<BoardSignal[]> {
+async function readAlerts(ctx: Board, stack: Stack): Promise<BoardSignal[]> {
   try {
     return await firingItems(ctx, stack);
   } catch (error) {
@@ -56,9 +60,10 @@ async function readAlerts(ctx: Board, stack: Readonly<{ grafana: string; tokenFi
   }
 }
 
-async function firingItems(ctx: Board, stack: Readonly<{ grafana: string; tokenFile: string }>): Promise<BoardSignal[]> {
-  const alerts = await firingAlerts(stack);
+async function firingItems(ctx: Board, stack: Stack): Promise<BoardSignal[]> {
+  const firing = await firingAlerts(stack);
   unreadSince.delete(ctx);
+  const alerts = await withoutRemovedUnits(firing, { logs: stack.logs, now: ctx.now(), board: ctx });
   return alertSignals(alerts, actWords(stack.grafana));
 }
 

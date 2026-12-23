@@ -39,7 +39,7 @@ To stop this happening on an unattended host, use a token that does not end with
 A unit of atomaut's that cannot work stops trying (HEY-296). It is then listed by `systemctl --user --failed`, and stays so.
 
 - **It reached its limit.** `atomaut-chairman-listen`, `atomaut-otel-receiver`, the project's `event-receiver`, `atomaut-trace-publish-serve`, `atomaut-ui` and `atomaut-terminal` may start 20 times in an hour. `systemctl --user status <unit>` then says `start-limit-hit`.
-- **It refused a setting.** The project's `event-tunnel` exits with status 2 for a setting no retry can mend, such as an exposure that serves on loopback only, and is not started again. The instance stops on a refusal the same way.
+- **It refused a setting.** The project's `event-tunnel` exits with status 2 for a setting no retry can mend, such as an exposure that serves on loopback only, and is not started again. On such a host the install leaves the tunnel out and removes one that is there, and `atomaut doctor` has an `event tunnel` row that names the setting that turns it on. The instance stops on a refusal the same way.
 - **It does not stop otherwise.** `atomaut-herdr`, `atomaut-instance`, the event tunnel, and the monitoring tunnel and Vector units retry for ever, and each unit file says why.
 
 To start one again, read why it failed, mend that, and clear the count:
@@ -54,7 +54,7 @@ systemctl --user start <unit>
 
 **The board lists it for as long as it is failed (HEY-330).** At each tracker refresh, an enabled unit in the user's systemd folder whose name starts with `atomaut-`, `monitoring-` or the project's unit prefix, and that is `failed`, is an item of `needs_attention`: the unit, the host, since when, and the last line its own process wrote (a line that may hold a secret is not quoted). It goes when the unit runs, or is disabled: a disabled, masked, static or transient unit is not listed. For `atomaut-terminal` it also names who holds its port and, where this user can end that holder, gives the one command that hands the port over. Ask the person who uses the holder before you run it. The board itself runs none of it. Units of the system manager and launchd jobs on macOS are not listed.
 
-Where the monitoring store is installed (`docs/guide/monitoring.md`), Grafana's **Stays failed** alert, which the board configured to read it also lists in `needs_attention`, names the host and the unit: it failed twice or more, or refused to run, and nothing has started it for 15 minutes. It ends when the unit starts or succeeds, and after 3 days for a unit that was removed. Run the store's install again after an update, so that the rule is loaded.
+Where the monitoring store is installed (`docs/guide/monitoring.md`), Grafana's **Stays failed** alert, which the board configured to read it also lists in `needs_attention`, names the host and the unit: it failed twice or more, or refused to run, and nothing has started it for 15 minutes. It ends when the unit starts or succeeds, and after 3 days for a unit that was removed. The board drops the item of a unit the auto-update service removed at its next refresh, where `tickets.monitoring.logs` is set. Run the store's install again after an update, so that the rule is loaded.
 
 ## A review is blocked
 
