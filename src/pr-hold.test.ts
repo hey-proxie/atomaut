@@ -165,13 +165,15 @@ test("a GONE holder's single order falls back to `orchestrator`, carrying the de
 
 test("a listing that is not the whole org, or no listing, is silence and the memory stays as it was", () => {
   const memory: Memory = { [holdHolderKey({ pr: { number: 4971, since: HELD_AT, approved: true }, holder: HOLDER })]: { idleSince: HELD_AT } };
-  for (const agents of [null, [{ label: HOLDER, status: "idle" }], [{ label: "ceo", status: "idle" }, { label: HOLDER, status: "idle" }]]) {
-    const result = tick({ agents, memory, at: 600 });
-    assert.deepEqual(result.orders, []);
-    assert.deepEqual(result.memory, memory, "an unreadable org proves nothing about the holder");
-  }
+  for (const agents of [null, [{ label: HOLDER, status: "idle" }], [{ label: "ceo", status: "idle" }, { label: HOLDER, status: "idle" }]]) assertUnreadableListingIsSilent(agents, memory);
   assert.equal(tick({ agents: listing("idle"), memory, at: 600 }).orders.length, 1, "control: the complete listing over the same memory acts");
 });
+
+function assertUnreadableListingIsSilent(agents: { label: string; status: string }[] | null, memory: Memory): void {
+  const result = tick({ agents, memory, at: 600 });
+  assert.deepEqual(result.orders, []);
+  assert.deepEqual(result.memory, memory, "an unreadable org proves nothing about the holder");
+}
 
 test("a released hold, a re-taken hold and a second holder: memory is pruned to the holds that exist, and each hold has its own clocks", () => {
   const first = tick({ at: 0 });

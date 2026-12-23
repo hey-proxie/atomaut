@@ -180,13 +180,14 @@ test("a repository that never released says `never released` and trips on the sa
   const never = (kind: "npm" | "tag"): [World, any] => kind === "npm"
     ? [replayWorld({ registryStatus: "404" }), WORKER_REPOSITORY]
     : [replayWorld({ releases: [], time: undefined }), { repo: WORKER, release: { kind: "tag" }, releasablePaths: WORKER_PATHS }];
-  for (const kind of ["npm", "tag"] as const) {
+  const assertTripsOnTheClock = (kind: "npm" | "tag") => {
     const [world, repository] = never(kind);
     const [reading] = releaseBehindReadings({ now: at("2026-10-09T10:00:00Z"), behind: [factOf(world, repository)] });
     assert.equal(reading.status, "tripped", kind);
     assert.match(reading.detail, /latest release never released/, kind);
     assert.equal(releaseBehindReadings({ now: at("2026-10-08T11:00:00Z"), behind: [factOf(world, repository)] })[0].status, "clear", kind);
-  }
+  };
+  for (const kind of ["npm", "tag"] as const) assertTripsOnTheClock(kind);
 });
 
 test("a long unreleased tail is bounded to the oldest 20: found in them it trips and says what it did not read; found in none it is UNKNOWN, never clear", () => {

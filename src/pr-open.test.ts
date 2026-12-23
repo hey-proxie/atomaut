@@ -88,14 +88,16 @@ test("#4898: follow-ups that cannot travel with the entry are SAID, with the one
 });
 
 test("#4898: POSITIVE CONTROL -- any other failure of the create is still exit 1, nothing sent, with the cause, and attaches nothing", () => {
-  for (const status of [1, 4, undefined]) {
-    const outcome = send("create", ["--head", "agent/x"], { status });
-    assert.equal(outcome.code, EXIT_NOTHING_SENT, `status ${status}`);
-    assert.doesNotMatch(outcome.said, /QUEUED/);
-    assert.match(outcome.said, /gh refused/);
-    assert.deepEqual(outcome.attached, []);
-  }
+  for (const status of [1, 4, undefined]) assertOtherFailureSendsNothing(status);
 });
+
+function assertOtherFailureSendsNothing(status: number | undefined): void {
+  const outcome = send("create", ["--head", "agent/x"], { status });
+  assert.equal(outcome.code, EXIT_NOTHING_SENT, `status ${status}`);
+  assert.doesNotMatch(outcome.said, /QUEUED/);
+  assert.match(outcome.said, /gh refused/);
+  assert.deepEqual(outcome.attached, []);
+}
 
 test("#4898: the queued entry the wrapper leaves is read back; no file, or a torn one, is 'not held' and never a guess", () => {
   const dir = tmpDir("pr-open-queued-");
