@@ -538,10 +538,9 @@ test("#1480 CONTROL: a failure before anything landed exits CANNOT_ASK; a --clos
   assert.deepEqual(clean.calls, ["list", "comment 9", "close 9", "comment 10", "close 10"]);
 });
 
-test("#1480: the script's header documents every exit code, each on its own line", () => {
-  const text = readFileSync(SCRIPT, "utf8");
-  const header = text.slice(0, text.indexOf("\nimport "));
+test("#1480: the block above EXIT documents every exit code, each on its own line", () => {
+  const block = readFileSync(SCRIPT, "utf8").split("export const EXIT")[0].split("/**").at(-1) ?? "";
   for (const code of Object.values(EXIT)) {
-    assert.match(header, new RegExp(`^//\\s+${code}\\s+\\S`, "m"), `exit ${code} has its own line in the header`);
+    assert.match(block, new RegExp(`^ \\*\\s+${code}\\s+\\S`, "m"), `exit ${code} has its own line in the block`);
   }
 });
