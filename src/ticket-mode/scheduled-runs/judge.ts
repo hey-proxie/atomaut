@@ -11,27 +11,23 @@ const PASSED = "success";
 const says = ({ conclusion }: WorkflowRunBrief): boolean => conclusion !== null && (conclusion === PASSED || FAILED.has(conclusion));
 
 /**
- * The workflows of one repository after its scheduled `runs` are listed, over those `known`. The newest scheduled run that says decides: a failure makes its workflow red, a success that is not older than the red run drops it.
- * A workflow with no such run in the listing keeps its record.
+ * The workflows of one repository after its scheduled `runs` are listed, over those `known`. The runs that say are taken oldest first: a failure makes its workflow red, and a success that is not older than the red run drops it, so a
+ * pass between two listings ends the red spell. A workflow with no such run in the listing keeps its record.
  */
 export function judged(known: Readonly<Record<string, WorkflowRecord>>, runs: readonly WorkflowRunBrief[]): Record<string, WorkflowRecord> {
   const workflows = new Map(Object.entries(known));
-  for (const run of newestSayingRuns(runs)) {
-    const after = afterRun(workflows.get(run.workflow), run);
-    if (after === undefined) workflows.delete(run.workflow);
-    else workflows.set(run.workflow, after);
-  }
+  for (const run of sayingRuns(runs)) keep(workflows, run.workflow, afterRun(workflows.get(run.workflow), run));
   return Object.fromEntries(workflows);
 }
 
-/** The newest scheduled run that says, of each workflow of `runs`. */
-function newestSayingRuns(runs: readonly WorkflowRunBrief[]): WorkflowRunBrief[] {
-  const newest = new Map<string, WorkflowRunBrief>();
-  for (const run of runs.filter((each) => each.event === "schedule" && says(each))) {
-    const held = newest.get(run.workflow);
-    if (held === undefined || run.createdAt > held.createdAt) newest.set(run.workflow, run);
-  }
-  return [...newest.values()];
+/** The scheduled runs of `runs` that say, oldest first. */
+const sayingRuns = (runs: readonly WorkflowRunBrief[]): WorkflowRunBrief[] =>
+  runs.filter((each) => each.event === "schedule" && says(each)).sort((a, b) => a.createdAt - b.createdAt);
+
+/** Set the record of the workflow at `path` in `workflows` to `record`, or forget it when there is none. */
+function keep(workflows: Map<string, WorkflowRecord>, path: string, record: WorkflowRecord | undefined): void {
+  if (record === undefined) workflows.delete(path);
+  else workflows.set(path, record);
 }
 
 /** The record of a workflow `before` once its newest saying scheduled `run` is read, or undefined for nothing to remember. */
@@ -46,6 +42,8 @@ function afterRun(before: WorkflowRecord | undefined, run: WorkflowRunBrief): Wo
 const opened = ({ name, runId, createdAt }: WorkflowRunBrief): RedWorkflow =>
   ({ name, episodeRun: runId, since: createdAt, scheduledRun: runId, scheduledAt: createdAt, shownRun: runId, firstError: null, errorLines: [] });
 
-/** `red` with the newer failed run `runId` (`name`, `createdAt`): the same spell, so its fix ticket is not asked for again. */
-const failedAgain = (red: RedWorkflow, { name, runId, createdAt }: WorkflowRunBrief): RedWorkflow =>
-  ({ ...red, name, scheduledRun: runId, scheduledAt: createdAt, shownRun: runId, firstError: null, errorLines: [] });
+/** `red` with the newer failed run `runId` (`name`, `createdAt`): the same spell, so its fix ticket is not asked for again. Lines already read stay, with the run they are of, until those of a later run are read. */
+function failedAgain(red: RedWorkflow, { name, runId, createdAt }: WorkflowRunBrief): RedWorkflow {
+  const unread = red.firstError === null && red.errorLines.length === 0;
+  return { ...red, name, scheduledRun: runId, scheduledAt: createdAt, shownRun: unread ? runId : red.shownRun };
+}

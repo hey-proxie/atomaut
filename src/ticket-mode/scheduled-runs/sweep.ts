@@ -51,7 +51,7 @@ async function readDue(ctx: PoolContext, reads: ScheduledReads): Promise<void> {
   const at = now();
   const after = Object.fromEntries(await inTurn(await reads.repositories(ctx), async (repository) =>
     [repository, await recordOf({ codeHost: ctx.codeHost, say: reads.say, repository }, before[repository], at)] as const));
-  if (Object.values(after).every(({ listedAt }) => listedAt !== at)) return;
+  if (JSON.stringify(after) === JSON.stringify(before)) return;
   saveScheduledRuns(path, after);
   setSignals(stateDir, "scheduled-runs", signalsOf(after));
 }
@@ -99,10 +99,15 @@ const isUnscheduled = (declared: DeclaredIn | undefined): boolean => declared ==
 /** The record of the workflow at `path`, `red` until now, by how it stands on the default branch of the repository of `read`: a pass of any run clears it. */
 async function stood(read: RepositoryRead, path: string, red: RedWorkflow): Promise<WorkflowRecord> {
   const standing = await standingOf(read, path.slice(path.lastIndexOf("/") + 1));
-  if (standing === null) return red;
-  if (standing.kind !== "failed") return { clearedRun: red.scheduledRun, clearedAt: red.scheduledAt };
-  const [job] = standing.jobs;
-  return { ...red, shownRun: standing.runId, ...await errorLinesOf(read.codeHost, job) };
+  if (standing?.kind === "green") return { clearedRun: red.scheduledRun, clearedAt: red.scheduledAt };
+  return standing?.kind === "failed" ? shown(read.codeHost, red, standing) : red;
+}
+
+/** `red` showing the `failed` run of its standing, with that run's lines read through `codeHost`. Lines of the same run already held stay when its log cannot be read this time. */
+async function shown(codeHost: CodeHost, red: RedWorkflow, failed: Extract<WorkflowStanding, { kind: "failed" }>): Promise<RedWorkflow> {
+  const lines = await errorLinesOf(codeHost, failed.jobs[0]);
+  if (lines === null && failed.runId === red.shownRun) return red;
+  return { ...red, shownRun: failed.runId, ...lines ?? { firstError: null, errorLines: [] } };
 }
 
 /** How `workflow` (a file name) of `repository` stands, read through `codeHost`, or null when the host cannot say. */
@@ -114,10 +119,10 @@ async function standingOf({ codeHost, repository }: RepositoryRead, workflow: st
   }
 }
 
-/** The first and last error lines of the log of `job`, read through `codeHost`, or none when there is no job or log to read. */
-async function errorLinesOf(codeHost: CodeHost, job: QueueFailureJob | undefined): Promise<Pick<RedWorkflow, "firstError" | "errorLines">> {
+/** The first and last error lines of the log of `job`, read through `codeHost`, or null when there is no job or log to read. */
+async function errorLinesOf(codeHost: CodeHost, job: QueueFailureJob | undefined): Promise<Pick<RedWorkflow, "firstError" | "errorLines"> | null> {
   const text = job === undefined ? null : await codeHost.readCheckLog(job.detailsUrl).catch(() => null);
-  if (text === null) return { firstError: null, errorLines: [] };
+  if (text === null) return null;
   const first = firstErrorLine(text);
   return { firstError: "line" in first ? first.line : null, errorLines: errorLinesOfLog(text).slice(-MAX_LINES) };
 }

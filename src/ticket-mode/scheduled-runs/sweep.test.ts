@@ -138,6 +138,43 @@ test("HEY-342: a listing that fails, a rejected one, and a standing that cannot 
   assert.deepEqual(loadSignals(other.dir), held);
 });
 
+test("HEY-342: a standing with no run that says clears nothing", async () => {
+  const board = boardOver();
+  await board.sweep(FAILING);
+  board.stands({ kind: "none" });
+  await board.sweep([]);
+  assert.equal(board.items().length, 1);
+});
+
+test("HEY-342: a pass between two listings ends the red spell, so the next failure asks for a new fix ticket", async () => {
+  const board = boardOver();
+  await board.sweep(FAILING);
+  board.stands(failedStanding(15));
+  await board.sweep([run(TREE, 15, "failure"), run(TREE, 13, "success"), ...FAILING]);
+  assert.deepEqual(board.keys(), [`scheduled-red:${REPOSITORY}:${TREE}:15`]);
+});
+
+test("HEY-342: error lines already read stay while a later read of them fails", async () => {
+  const board = boardOver();
+  await board.sweep(FAILING);
+  const held = loadSignals(board.dir);
+  board.host.checksAndClaims.logs.delete(JOB);
+  await board.sweep(FAILING);
+  assert.deepEqual(loadSignals(board.dir), held);
+  board.stands(null);
+  await board.sweep([run(TREE, 14, "failure"), ...FAILING]);
+  assert.deepEqual(loadSignals(board.dir), held);
+});
+
+test("HEY-342: with no repository served any more, its item is dropped", async () => {
+  const served = [REPOSITORY];
+  const board = boardOver(served);
+  await board.sweep(FAILING);
+  served.length = 0;
+  await board.sweep(FAILING);
+  assert.deepEqual([board.items(), board.keys()], [[], []]);
+});
+
 test("HEY-342: a red workflow missing from the listing stays red", async () => {
   const board = boardOver();
   await board.sweep(FAILING);
