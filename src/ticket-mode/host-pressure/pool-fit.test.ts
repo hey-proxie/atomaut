@@ -43,10 +43,10 @@ test("HEY-143: a run that does not fit waits with its reason, and the pool says 
   assert.equal(run.opened(), 0);
   assert.equal(run.entry("NBF-1").phase, "queued");
   const reason = "waits for memory: needs about 4.0 GB (assumed: no worker run of its kind has been measured), 0.0 GB free; 2 cores and 2.0 GB kept for short work";
-  assert.deepEqual(run.entry("NBF-1").fitWait, { wait: reason, brief: "needs 4.0 GB" });
+  assert.deepEqual(run.entry("NBF-1").fitWait, { wait: reason, brief: "needs 4.0 GB", on: "memory" });
   assert.match(waitNote(run.entry("NBF-1"), run.store.get().entries) ?? "", new RegExp(reason.replace(/[()]/g, "\\$&")));
   assert.equal(run.pool.figures().runs.holding, "1 queued that the host cannot take now: NBF-1 (needs 4.0 GB)");
-  assert.deepEqual(run.pool.heldForFit(), [{ run: "NBF-1", wait: reason, brief: "needs 4.0 GB" }]);
+  assert.deepEqual(run.pool.heldForFit(), [{ run: "NBF-1", wait: reason, brief: "needs 4.0 GB", on: "memory" }]);
 });
 
 test("HEY-143: it starts on its own once it fits, and its wait is taken off", async () => {

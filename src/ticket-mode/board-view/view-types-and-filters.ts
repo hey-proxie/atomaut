@@ -82,7 +82,7 @@ export type ViewEntry = Readonly<{
   /** Set on a queued round or talk session held back by the working agent of an earlier session: what it waits for (A11-154). */
   sessionWait?: string;
   /** Set on a queued run that does not fit the host now (HEY-143): why it waits. */
-  fitWait?: Readonly<{ wait: string; brief: string }>;
+  fitWait?: Readonly<{ wait: string; brief: string; on?: "load" | "memory" | "disk" }>;
   /** Set on a round or talk session started after the board closed the leftover of an earlier session beside it: what it closed (A11-154). */
   sessionNote?: string;
   /** Set when a person started the run past the overlap it was Blocked on: the run it overlapped, and where (A11-125). */

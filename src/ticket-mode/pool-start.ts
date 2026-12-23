@@ -309,7 +309,7 @@ function pathsIn(files: readonly string[], plan: string | null): { paths: string
 /** Why a pass starts nothing on purpose (`holding` in the health figures): a restart does not mend either. */
 const DRAINING = "an update is draining, so no run starts until it has applied";
 const STOPPING = "the instance is stopping, so no run starts";
-const PREFLIGHT_FAILING = "a command of tickets.preflight fails, so no run starts";
+export const PREFLIGHT_FAILING = "a command of tickets.preflight fails, so no run starts";
 
 /** The most queued runs a line says the reason of. */
 const WHY_LISTED = 8;

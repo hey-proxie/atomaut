@@ -1,0 +1,66 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- herdr, the tracker and the code host are fakes or throw; the store is a server on loopback
+/** HEY-338: the board sends its figures on the minute it keeps runs capped, asking nothing of another service */
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { test } from "node:test";
+import { logged } from "../pool-blocker-cleared.test.support.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import type { PoolDeps } from "../pool.ts";
+
+/** A stand-in store that answers `status` and keeps each request's body. It holds the process open for nothing. */
+async function store(status = 204) {
+  const bodies: string[] = [];
+  const server = createServer((request, response) => {
+    const chunks: Buffer[] = [];
+    request.on("data", (chunk: Buffer) => chunks.push(chunk));
+    request.on("end", () => { bodies.push(Buffer.concat(chunks).toString("latin1")); response.writeHead(status).end(); });
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  server.unref();
+  return { bodies, url: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
+}
+
+/** A tracker, code host or herdr, the `service`, that throws whatever is asked of it. */
+const untouchable = <T>(service: string): T => new Proxy(() => {}, { get: () => () => { throw new Error(`${service} was asked`); }, apply: () => { throw new Error(`${service} was asked`); } }) as T;
+
+/** A board that sends to `metrics`, with no tracker, code host or herdr to ask. */
+function board(metrics: string | null) {
+  const made = poolFixture(metrics === null ? {} : { tickets: { monitoring: { metrics } } });
+  return made.restart({ source: untouchable<PoolDeps["source"]>("the tracker"), codeHost: untouchable<PoolDeps["codeHost"]>("the code host"), herdr: untouchable<PoolDeps["herdr"]>("herdr") });
+}
+
+/** How many requests `run` makes, none of which leaves the process. */
+async function fetchesDuring(run: () => Promise<void>): Promise<number> {
+  const realFetch = globalThis.fetch;
+  let fetched = 0;
+  try {
+    globalThis.fetch = (() => { fetched += 1; return Promise.resolve(new Response()); }) as typeof fetch;
+    await run();
+    return fetched;
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+}
+
+test("HEY-338: one request a pass, asking nothing of the tracker, the code host or herdr", async () => {
+  const { url, bodies } = await store();
+  const pool = board(url);
+  const lines = await logged(async () => { await pool.keepRunsCapped(); await pool.keepRunsCapped(); });
+  assert.equal(bodies.length, 2);
+  for (const name of ["atomaut_slots_used", "atomaut_slots_total", "atomaut_runs", "atomaut_tickets_queued", "atomaut_tickets_held"]) assert.ok(bodies[0]!.includes(name), name);
+  assert.doesNotMatch(bodies[0]!, /NBF-1/);
+  assert.deepEqual(lines.filter((line) => line.startsWith("monitoring:")), []);
+});
+
+test("HEY-338: with no tickets.monitoring.metrics nothing is sent", async () => {
+  assert.equal(await fetchesDuring(() => board(null).keepRunsCapped()), 0);
+});
+
+test("HEY-338: a refused send rejects nothing and is logged once until one gets through", async () => {
+  const { url, bodies } = await store(500);
+  const pool = board(url);
+  const lines = await logged(async () => { await pool.keepRunsCapped(); await pool.keepRunsCapped(); });
+  assert.equal(bodies.length, 2);
+  assert.equal(lines.filter((line) => line.includes("the board's figures could not be sent")).length, 1);
+});

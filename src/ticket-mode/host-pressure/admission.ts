@@ -18,7 +18,7 @@ import { gigabytes, BYTES_PER_GB, reserveOf, reserveWords } from "../jobserver/b
 import { floorOf, shortReason } from "../jobserver/floor.ts";
 import { freeMemory, freeTokens, heldFirm, type Ledger } from "../jobserver/ledger.ts";
 import { expectedPeak, type Expected, type Peaks } from "./peaks.ts";
-import type { HostSample, Sample } from "./sample.ts";
+import type { HostSample, Resource, Sample } from "./sample.ts";
 import { serviceMemory, unleasedServices } from "./services.ts";
 import type { PressureState } from "./state.ts";
 
@@ -34,8 +34,11 @@ export type Claim = Readonly<{ memoryBytes: number; tokens: number; at: number }
 /** What the board has under way beside what the host's sample shows: its live runs, the claims of the starts since, and whether a reviewer is reviewing. A reviewer's scope says nothing of that: it stands while a finished one waits in its pane (HEY-290). */
 export type UnderWay = Readonly<{ runs: number; claims: readonly Claim[]; reviewing?: boolean }>;
 
-/** A start, with what it claims; or why it waits, in full for its card and `brief` for a list. */
-export type Admission = Readonly<{ start: true; claim: Omit<Claim, "at"> }> | Readonly<{ wait: string; brief: string }>;
+/** What of the host a wait is short of, recorded so nothing reads it from the sentence (HEY-338). */
+export type WaitOn = "load" | "memory" | "disk";
+
+/** A start, with what it claims; or why it waits, in full for its card and `brief` for a list, and `on` what of the host. */
+export type Admission = Readonly<{ start: true; claim: Omit<Claim, "at"> }> | Readonly<{ wait: string; brief: string; on?: WaitOn }>;
 
 /** What a kind with no history is taken to need: a reviewer less than a run that writes code. */
 const DEFAULT_BYTES = 1.5 * BYTES_PER_GB;
@@ -63,11 +66,20 @@ type Free = Readonly<{ memoryBytes: number; tokens: number }>;
 export function admit(candidate: Candidate, host: HostView, underWay: UnderWay): Admission {
   const { sample, state } = host;
   if ("unavailable" in sample) return { start: true, claim: { memoryBytes: 0, tokens: 0 } };
-  if (state?.state === "pressure") return { wait: `waits while the host is under pressure (${state.why})`, brief: "host under pressure" };
+  if (state?.state === "pressure") return { wait: `waits while the host is under pressure (${state.why})`, brief: "host under pressure", ...pressedWait(state) };
   const short = shortReason(sample);
-  if (short !== null) return { wait: short, brief: "host short of memory" };
+  if (short !== null) return { wait: short, brief: "host short of memory", on: "memory" };
   const standing = standingOf(candidate, { ...host, sample }, underWay);
   return shortfall(standing, { ...host, sample }) ?? { start: true, claim: { memoryBytes: standing.claim.memoryBytes, tokens: standing.claim.tokens } };
+}
+
+/** What the resources a host under pressure is `pressedOn` are called in a wait, in the order one is taken. */
+const PRESSED: readonly (readonly [Resource, WaitOn])[] = [["cpu", "load"], ["memory", "memory"], ["io", "disk"]];
+
+/** The `on` of a wait on a host under pressure, by what its state says is `pressedOn`: none when it names no resource. PURE. */
+function pressedWait({ pressedOn = [] }: PressureState): Readonly<{ on?: WaitOn }> {
+  const pressed = PRESSED.find(([resource]) => pressedOn.includes(resource));
+  return pressed === undefined ? {} : { on: pressed[1] };
 }
 
 /** A host that can be read. */
@@ -169,11 +181,11 @@ const servicesNote = (kept: number): string => (kept > 0 ? ` (${gigabytes(kept)}
 
 /** The wait of a start that needs `memoryBytes`, a figure from `source`, with `free` bytes left, and `notes` on what is kept back or could not be borrowed. PURE. */
 function shortOfMemory({ memoryBytes, source }: Need, free: number, notes: string): Admission {
-  return { wait: `waits for memory: needs about ${gigabytes(memoryBytes)} (${source}), ${gigabytes(free)} free${notes}`, brief: `needs ${gigabytes(memoryBytes)}` };
+  return { wait: `waits for memory: needs about ${gigabytes(memoryBytes)} (${source}), ${gigabytes(free)} free${notes}`, brief: `needs ${gigabytes(memoryBytes)}`, on: "memory" };
 }
 
 /** The wait of a start that needs `tokens`, a figure from `source`, with `free` CPU tokens left, and `notes` on what could not be borrowed. PURE. */
 function shortOfCpu({ tokens, source }: Need, free: number, notes: string): Admission {
   const cores = `${tokens} core${tokens === 1 ? "" : "s"}`;
-  return { wait: `waits for CPU: needs ${cores} (${source}), ${free} free${notes}`, brief: `needs ${cores}` };
+  return { wait: `waits for CPU: needs ${cores} (${source}), ${free} free${notes}`, brief: `needs ${cores}`, on: "load" };
 }
