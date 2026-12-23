@@ -1,6 +1,6 @@
-`move_ticket` takes any open ticket of another board's repository: with no run, queued, or finished (parked), for the repository the call names, the one its run's repository moved to, or the one its text names (HEY-318, step 2 of 2).
+A worker's finding names the repository it is about, and the board files it here, sends it to the board whose connection lists that repository, or holds it (HEY-318, step 1 of 2).
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/repo-holds/move-route.test.ts src/ticket-mode/repo-holds/move-record.test.ts src/mcp/move-tool.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/board-filing/other-board.test.ts src/ticket-mode/repo-holds/repository-owner.test.ts src/ticket-mode/board-filing/moved-repo.test.ts src/ticket-mode/board-filing/found.test.ts src/ticket-mode/brief-scope.test.ts
 ```
