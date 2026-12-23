@@ -7,6 +7,7 @@
 import type { StartPlace } from "../board-view/view-types-and-filters.ts";
 import { walkStarts } from "../queue.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { type ShortRunTurn, shortRunTurns } from "../short-run-turn/turn.ts";
 import { runOf, slotsHeld } from "../queue/queue-transitions.ts";
 import { retryTime } from "../queue/start-reads.ts";
 import { LEVEL_UP_MS, leadersOf, levelOf, NOT_RECORDED, priorityRank, startKindOf, type StartKind, waitingSince } from "./order.ts";
@@ -18,19 +19,36 @@ const levelName = (rank: number): string => LEVEL_NAMES[rank - 1];
 const KIND_WORDS: Readonly<Partial<Record<StartKind, string>>> = { decisions: "a Decisions round", interrupted: "stopped at work and queued again", talk: "a talk session", round: "a feedback round", step: "the next step of its plan", planned: "planned, and goes on to its first step" };
 
 /**
- * The place at `now` of each queued run of `queue` that can start or keeps its planner's slot, by ticket key: none while the queue is paused. The tickets of a batch share a place, since they take one slot. PURE.
+ * The place at `now` of each queued run of `queue` that can start or keeps its planner's slot, by ticket key: none while the queue is paused. The tickets of a batch share a place, since they take one slot. A due short run (HEY-284) takes a slot
+ * before them, so each place counts after those, and a due deciding round has none.
  */
 export function startPlaces(queue: Queue, now: number): ReadonlyMap<string, StartPlace> {
-  if (queue.paused) return new Map();
+  return queue.paused ? new Map() : placesBehind(queue, now, dueShortRuns(queue, now));
+}
+
+/** The places of {@link startPlaces} in the running `queue` at `now`, each counted after the `due` short runs. PURE. */
+function placesBehind(queue: Queue, now: number, due: readonly ShortRunTurn[]): ReadonlyMap<string, StartPlace> {
   const { walked, kept, ready, stacked } = walkStarts(queue, { free: Number.POSITIVE_INFINITY, now, fits: (entry) => entry.fitWait === undefined });
   const leaders = leadersOf(queue.entries, { now, ready });
-  const placeable = withoutUnkept(walked, kept, queue.max - slotsHeld(queue));
+  const placeable = withoutUnkept(withoutDueRounds(walked, due), kept, freeAfter(queue, due));
   const runs = [...new Set(placeable.map(runOf))];
   return new Map(placeable.map((entry) => {
-    const place = runs.indexOf(runOf(entry)) + 1;
+    const place = runs.indexOf(runOf(entry)) + 1 + (kept.has(entry) ? 0 : due.length);
     const reason = placeReason({ entry, leader: leaders.get(runOf(entry)) ?? entry, now, isStackedOn: stacked.has(entry.ticket.key) });
     return [entry.ticket.key, { place, reason, ...(kept.has(entry) ? { keepsSlot: true as const } : {}) }];
   }));
+}
+
+/** The due short runs of `queue` at `now` (HEY-284). PURE. */
+const dueShortRuns = (queue: Queue, now: number): ShortRunTurn[] => shortRunTurns(queue, now).filter((turn) => turn.due);
+
+/** The slots of `queue` free once the `due` short runs have theirs. PURE. */
+const freeAfter = (queue: Queue, due: readonly ShortRunTurn[]): number => queue.max - slotsHeld(queue) - due.length;
+
+/** The `walked` runs that are not a deciding round of the `due` short runs, which goes before them (HEY-284). PURE. */
+function withoutDueRounds(walked: readonly Entry[], due: readonly ShortRunTurn[]): Entry[] {
+  const rounds = new Set(due.filter(({ kind }) => kind === "decide").map(({ id }) => id));
+  return walked.filter((entry) => !rounds.has(entry.ticket.key));
 }
 
 /**

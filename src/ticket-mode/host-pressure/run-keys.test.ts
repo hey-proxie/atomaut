@@ -71,3 +71,9 @@ test("HEY-172: the reviewer of a held pull request is keyed the same way, and th
   assert.deepEqual(ticketRunKeys("reviewer", placed({ plannedRepo: "control" }, ["Ticket mode"], null), CLONES), ["run:reviewer:control/Ticket mode"]);
   assert.deepEqual(ticketRunKeys("worker", placed({}, ["Feature"], "github.com/me/atomaut"), CLONES), ["run:worker:atomaut/Feature"]);
 });
+
+test("HEY-284: a stand-off's deciding round is keyed as decide, and its worker's round stays a round", () => {
+  const roundAt = (stage: string): Queue => ({ entries: [entry("HEY-8", { review: [] as unknown as Entry["review"], standoff: { stage } as Entry["standoff"] })] }) as unknown as Queue;
+  const keysAt = (stage: string): string[] => runKeysOf({ queue: roundAt(stage), clones: ["atomaut"], plans: true }, "agent-org-run-HEY_8");
+  assert.deepEqual([keysAt("planner"), keysAt("worker")], [["run:decide:atomaut/Feature"], ["run:round:atomaut/Feature"]]);
+});
