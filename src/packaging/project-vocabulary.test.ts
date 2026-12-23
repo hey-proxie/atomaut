@@ -153,9 +153,9 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   // does NOT move them out of. See this file's own header and `project-vocabulary.ts`'s header for why: moving them would either break that
   // leaf's no-import contract or state the same four facts twice, and `project-vocabulary.ts` imports them from here instead (assertion 1, above,
   // pins the values equal).
-  ...nonVocabulary("claim-labels.ts", ['"ready"', '"was-ready"', '"in-progress"', '"started"'], "the import-free leaf the claim-lifecycle labels are defined in (#804)"),
+  ...nonVocabulary("claims/claim-labels.ts", ['"ready"', '"was-ready"', '"in-progress"', '"started"'], "the import-free leaf the claim-lifecycle labels are defined in (#804)"),
   // A11-464: the name of a command (`atomaut session:claim`), not a label prefix.
-  ...nonVocabulary("session-claim.ts", ['`session:'], "the command's own name at the start of what it prints"),
+  ...nonVocabulary("claims/session-claim.ts", ['`session:'], "the command's own name at the start of what it prints"),
   ...nonVocabulary("commands.ts", ['"session:'], "the command table's name for `session:claim`, a command and not a session label"),
   // A11-144: Linear's state TYPE for work begun, which Pick reads off a ticket to mark it taken. It is the tracker's own word, not a board label, and the
   // board's `started` label of claim-labels.ts is a different fact that happens to spell the same.
@@ -189,7 +189,7 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("decision-run/classes/ready-queue-empty.ts", ['"backlog"', '"ready"'], "TicketState values of the ticket port, not labels"),
   // #3942: the same leaf holds `STATE_LABELS`, whose `backlog` and `blocked` ARE vocabulary labels. It cannot import the vocabulary (no imports, same contract), so it keeps its
   // own copy and `state-label-exactly-one.test.ts` ("STATE_LABELS is the six names ...") pins each equal to the vocabulary's, which is what stops the copy drifting.
-  ...nonVocabulary("claim-labels.ts", ['"backlog"', '"blocked"'], "the import-free leaf's own copy of two vocabulary labels in STATE_LABELS, pinned equal to them (#3942)"),
+  ...nonVocabulary("claims/claim-labels.ts", ['"backlog"', '"blocked"'], "the import-free leaf's own copy of two vocabulary labels in STATE_LABELS, pinned equal to them (#3942)"),
   // `worker-stop-hook.ts`: the `state` of the `blocked` DECLARATION the bound writes (`worker-state.ts`'s `DeclaredState`, the same word as the label because the state
   // IS the label's name there). It is a worker-state declaration's state, not the GitHub label, which the hook reaches through `applyBlocked`, never by spelling it.
   ...nonVocabulary("worker-stop-hook.ts", ['"blocked"'], "the declared state of a worker's blocked declaration (`DeclaredState`), not a label the hook writes"),
@@ -310,7 +310,7 @@ test("#2619 ACCEPTANCE, MUTATION TARGET: a walk of the tool's src finds no vocab
   + "CODE outside project-vocabulary.ts that this change ADDED without a declaration above", () => {
   const current = vocabularyEntries(join(TOOL_ROOT, "src"));
   // Positive control: the walk finds the declared leaf copies, so an empty answer cannot pass for "none was added".
-  assert.ok(current.includes(hitName("claim-labels.ts", '"ready"')), "the walk did not find the claim-labels leaf: it is reading the wrong tree");
+  assert.ok(current.includes(hitName("claims/claim-labels.ts", '"ready"')), "the walk did not find the claim-labels leaf: it is reading the wrong tree");
   const { undeclared, judged } = judgePin({
     repo: TOOL_ROOT, paths: ["src"], scan: (root) => vocabularyEntries(join(root, "src")), current, declared: DECLARED_NON_VOCABULARY_HITS,
   });
