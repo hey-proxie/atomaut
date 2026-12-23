@@ -5,12 +5,28 @@
  *
  * THE FIRST LOOK TAKES THE BASELINE and adds nothing: what a process had read before the hold is not the hold's. A process born later counts all it has done.
  */
+import { ticketKeyOf } from "../host-memory/words.ts";
 import type { RunProcess } from "./run-processes.ts";
 
 export type HoldResource = "io" | "cpu";
 
 /** The share of all runs' total that a run needs to be named the cause. */
 export const CAUSE_SHARE = 0.5;
+
+/** The longest a command is kept in a message or an event. */
+const COMMAND_MAX = 160;
+
+/** `command` as it is kept in a message or an event. PURE. */
+export const clip = (command: string): string => (command.length > COMMAND_MAX ? command.slice(0, COMMAND_MAX) : command);
+
+/** What the run of `unit` is called: its ticket's key, else the unit. PURE. */
+export const nameOf = (unit: string): string => ticketKeyOf({ unit }) ?? unit;
+
+/**
+ * Which figure of a process a hold adds up, in place of the one of its resource. With `reapedIntoParent` the kernel adds a child's figure to its parent's when the child is reaped, as `/proc/<pid>/io` does: what the hold had already
+ * read of an ended child is then taken off the nearest ancestor that lives, so it is not counted twice and what the child did before the hold is not the hold's.
+ */
+export type Counting = Readonly<{ of: (process: RunProcess) => number; reapedIntoParent: boolean }>;
 
 /** What one process has added up to in a hold: the process, the total, the reading at the previous look (so a look adds only what is new), and whether it is the pane's shell or the agent, which are never stopped. */
 export type Tally = { readonly process: RunProcess; total: number; last: number; guarded: boolean };
@@ -26,16 +42,20 @@ export class Hold {
   #cause: Cause | null = null;
   #quiet = 0;
   #baselined = false;
+  readonly #counting: Counting;
+  #alive: ReadonlySet<string> = new Set();
 
   /**
    * A hold begun at `since` on `resource`.
    *
    * @param since when the hold began
    * @param resource what holds starts
+   * @param counting the figure to add up, when it is not the resource's own
    */
-  constructor(since: number, resource: HoldResource) {
+  constructor(since: number, resource: HoldResource, counting?: Counting) {
     this.#since = since;
     this.#resource = resource;
+    this.#counting = counting ?? { of: (process) => (resource === "io" ? process.diskBytes : process.cpuTicks), reapedIntoParent: false };
   }
 
   get since(): number {
@@ -70,15 +90,25 @@ export class Hold {
     this.#quiet = 0;
     this.#starts = starts;
     const guarded = guardedOf(processes);
-    for (const process of processes) this.#take(process, guarded);
+    const alive = new Set(processes.map(keyOf));
+    const reaped = this.#reapedBy(processes, alive);
+    for (const process of processes) this.#take(process, guarded, reaped.get(keyOf(process)) ?? 0);
+    this.#alive = alive;
     this.#baselined = true;
   }
 
-  #take(process: RunProcess, guarded: ReadonlySet<string>): void {
+  /** What each of `processes` has had added to its figure by children that ended since the last look, by its key: their last readings. `alive` are the keys of `processes`. */
+  #reapedBy(processes: readonly RunProcess[], alive: ReadonlySet<string>): Map<string, number> {
+    if (!this.#counting.reapedIntoParent) return new Map();
+    const ended = [...this.#alive].filter((key) => !alive.has(key)).map((key) => this.#tallies.get(key)!);
+    return passedUp(ended, processes);
+  }
+
+  #take(process: RunProcess, guarded: ReadonlySet<string>, reaped: number): void {
     const key = keyOf(process);
-    const reading = this.#resource === "io" ? process.diskBytes : process.cpuTicks;
+    const reading = this.#counting.of(process);
     const tally = this.#tallies.get(key) ?? this.#open(key, process, reading);
-    tally.total += Math.max(0, reading - tally.last);
+    tally.total += Math.max(0, reading - tally.last - reaped);
     tally.last = reading;
     tally.guarded = guarded.has(key);
   }
@@ -125,7 +155,31 @@ export class Hold {
  * @param process.pid its pid
  * @param process.started its start time
  */
-const keyOf = ({ pid, started }: Readonly<{ pid: number; started: number }>): string => `${pid}:${started}`;
+export const keyOf = ({ pid, started }: Readonly<{ pid: number; started: number }>): string => `${pid}:${started}`;
+
+/**
+ * What passed to each living process from the `ended` ones, by its key: the last reading of each ended process goes to its nearest ancestor among `processes`, and to none when it has none there. PURE.
+ *
+ * @param ended the tallies of the processes that ended
+ * @param processes the processes that live
+ */
+function passedUp(ended: readonly Tally[], processes: readonly RunProcess[]): Map<string, number> {
+  const living = new Map(processes.map((process) => [process.pid, keyOf(process)]));
+  const endedByPid = new Map(ended.map((tally) => [tally.process.pid, tally]));
+  const passed = new Map<string, number>();
+  for (const tally of ended) {
+    const heir = living.get(livingAncestor(tally, endedByPid));
+    if (heir !== undefined) passed.set(heir, (passed.get(heir) ?? 0) + tally.last);
+  }
+  return passed;
+}
+
+/** The pid of the first ancestor of the process of `tally` that is not itself among `ended`. PURE. */
+function livingAncestor(tally: Tally, ended: ReadonlyMap<number, Tally>): number {
+  let { ppid } = tally.process;
+  while (ended.has(ppid)) ppid = ended.get(ppid)!.process.ppid;
+  return ppid;
+}
 
 /**
  * The processes of each run that are never stopped: its pane's shell (a process of its own scopes, not a heavy command's, whose parent is outside them) and the agent (the shell's direct child). PURE.

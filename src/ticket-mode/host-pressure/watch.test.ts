@@ -35,7 +35,7 @@ const pane = (unit: string, first: number, reader: Partial<RunProcess> = {}): Ru
  */
 function proc(made: Pick<RunProcess, "pid" | "ppid" | "unit"> & Partial<RunProcess>): RunProcess {
   const budget = made.budget === true;
-  return { started: 1000 + made.pid, command: `cmd-${made.pid}`, argv: [], diskBytes: 0, cpuTicks: 0, scope: budget ? `${made.unit}-cmd-1.scope` : `${made.unit}-1.scope`, budget, ...made };
+  return { started: 1000 + made.pid, command: `cmd-${made.pid}`, argv: [], readBytes: 0, diskBytes: 0, cpuTicks: 0, scope: budget ? `${made.unit}-cmd-1.scope` : `${made.unit}-1.scope`, budget, ...made };
 }
 
 /**
@@ -60,11 +60,12 @@ function rig(options: Partial<WatchOptions> = {}) {
   const stops: { unit: string; body: CommandStopped }[] = [];
   const told: string[] = [];
   const logged: string[] = [];
-  const state = { held: 1, frozen: [] as string[], reused: new Set<number>() };
+  const state = { held: 1, frozen: [] as string[], reused: new Set<number>(), disk: null as number | null };
   const watch = new PressureWatch({
     stateDir,
     processes: async (scopes) => [...table.values()].filter((each) => scopes.includes(each.scope)),
     startOf: async (pid) => (state.reused.has(pid) ? 99_999 : table.get(pid)?.started ?? null),
+    hostDisk: async () => (state.disk === null ? null : { read: state.disk, written: 0 }),
     held: () => state.held,
     frozen: () => state.frozen,
     signal: (pid, signal) => void sent.push(`${signal} ${pid}`),
@@ -249,7 +250,7 @@ test("HEY-159: a sample that cannot be read counts as a quiet look", async () =>
 test("HEY-159: a process table that cannot be read is said once and stops nothing", async () => {
   const stateDir = tmpDir("watch-");
   const logged: string[] = [];
-  const watch = new PressureWatch({ stateDir, processes: async () => { throw new Error("EACCES: no"); }, startOf: async () => null, held: () => 1, frozen: () => [], signal: () => {}, stopped: () => {}, tell: () => {}, log: (line) => void logged.push(line) });
+  const watch = new PressureWatch({ stateDir, processes: async () => { throw new Error("EACCES: no"); }, startOf: async () => null, hostDisk: async () => null, held: () => 1, frozen: () => [], signal: () => {}, stopped: () => {}, tell: () => {}, log: (line) => void logged.push(line) });
   for (let at = 5000; at < 60_000; at += 5000) await watch.onSample(hostSample({ at, ...IO_FULL, scopes: [scopeSample({ unit: FIRST, scope: `${FIRST}-1.scope`, bytes: GB })] }));
   assert.equal(logged.length, 1);
   assert.match(logged[0]!, /^host pressure: the pressure watch could not read the runs' processes: EACCES: no$/);
@@ -281,5 +282,18 @@ test("HEY-274: a run's hold on the disk ends when the board becomes the disk's m
   const scopes = [scopeSample({ unit: FIRST, scope: `${FIRST}-1.scope`, bytes: GB })];
   const both: Partial<HostSample> = { psi: { memory: stall(), cpu: stall(95), io: stall(90, 86) } };
   for (let at = 6 * 60_000 + LOOK_MS; at <= 11 * 60_000; at += LOOK_MS) { grow(); await host.watch.onSample(hostSample({ at, scopes, ...both }), ["io"]); }
+  assert.deepEqual(host.sent, []);
+});
+
+test("HEY-326: with no start held, the run that reads most of a pressed disk is told through the watch, and nothing is named or stopped", async () => {
+  const host = rig();
+  host.put(...pane(FIRST, 10, { command: "grep -r foresay /home" }), ...pane(SECOND, 20));
+  host.state.held = 0;
+  host.state.disk = 0;
+  const grow = (): void => { const reader = host.table.get(13)!; host.table.set(13, { ...reader, readBytes: reader.readBytes + 100 * MB }); host.state.disk! += 100 * MB; };
+  await host.looks(5, grow, IO_FULL);
+  assert.equal(host.told.length, 1);
+  assert.match(host.told[0]!, /^agent-org-run-HEY_1: The board sees your command `grep -r foresay \/home` \(pid 13\) stalling the host's disk/);
+  assert.deepEqual(host.signals(), []);
   assert.deepEqual(host.sent, []);
 });

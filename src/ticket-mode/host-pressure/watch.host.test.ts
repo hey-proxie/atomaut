@@ -151,6 +151,7 @@ test("HEY-159: a run's heavy reads are named at 3 s and its reader is stopped at
     stateDir,
     processes: (scopes) => readRunProcesses(proc, sliceDir, scopes),
     startOf: (pid) => startTimeOf(proc, pid),
+    hostDisk: async () => null,
     held: () => (reading() ? 1 : 0),
     frozen: () => [],
     signal: (pid, signal) => { sent.push(`${signal} ${pid}`); process.kill(pid, signal); },
