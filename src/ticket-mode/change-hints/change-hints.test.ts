@@ -170,7 +170,7 @@ function asked(open: readonly HeldPull[]) {
   const windows: { run: () => void; ms: number }[] = [];
   let finish = (): void => undefined;
   const hint = readRequests({
-    reads: { openPulls: () => open, recordMerge: (url) => new Promise<void>((resolve) => { merges.push(url); finish = resolve; }), readPulls: async (urls) => void reads.push([...urls]) },
+    reads: { openPulls: () => open, recordStanding: (url) => new Promise<void>((resolve) => { merges.push(url); finish = resolve; }), readPulls: async (urls) => void reads.push([...urls]) },
     log: () => undefined,
     later: (run, ms) => windows.push({ run, ms }),
   });

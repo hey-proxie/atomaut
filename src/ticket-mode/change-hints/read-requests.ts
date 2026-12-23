@@ -14,10 +14,10 @@ export const READ_WINDOW_MS = 20_000;
 /** A pull request the board holds open, with the head commits it has on record for it. */
 export type HeldPull = Readonly<{ url: string; heads: readonly string[] }>;
 
-/** What the board does for hints: what it holds open, the read of a merge, and the read of some pull requests of one repository. */
+/** What the board does for hints: what it holds open, the read of how one stands, and the read of some pull requests of one repository. */
 export type HintedReads = Readonly<{
   openPulls(): readonly HeldPull[];
-  recordMerge(url: string): Promise<void>;
+  recordStanding(url: string): Promise<void>;
   readPulls(urls: readonly string[]): Promise<void>;
 }>;
 
@@ -121,7 +121,7 @@ function readReopened(asking: Asking, hint: ChangeHint): void {
 function readEnding(asking: Asking, url: string): void {
   const { ending } = asking.waiting;
   const pull = canonicalPull(url);
-  const read = () => saidOnFailure(asking.deps, `how ${url} ended could not be recorded`, () => asking.deps.reads.recordMerge(url));
+  const read = () => saidOnFailure(asking.deps, `how ${url} ended could not be recorded`, () => asking.deps.reads.recordStanding(url));
   const reading: Promise<void> = (ending.get(pull)?.then(read) ?? read()).then(() => {
     if (ending.get(pull) === reading) ending.delete(pull);
   });

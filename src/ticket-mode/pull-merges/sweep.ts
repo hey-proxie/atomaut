@@ -73,7 +73,7 @@ export async function syncPullMerges(ctx: PoolContext): Promise<void> {
  * @param ctx the pool
  * @param url the pull request's address
  */
-export async function recordPullMergeNow(ctx: PoolContext, url: string): Promise<void> {
+export async function recordPullStandingNow(ctx: PoolContext, url: string): Promise<void> {
   const holders = holdersOf(ctx, url);
   const read = holders.length === 0 ? null : await readEnded(ctx, url);
   if (read === null) return;

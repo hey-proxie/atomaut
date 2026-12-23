@@ -5,7 +5,7 @@
 import { boardPullsOf } from "../kept-pulls.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { startGreenReviewersOf } from "../pool-reviewers.ts";
-import { recordPullMergeNow } from "../pull-merges/sweep.ts";
+import { recordPullStandingNow } from "../pull-merges/sweep.ts";
 import type { HeldPull, HintedReads } from "./read-requests.ts";
 
 /**
@@ -13,7 +13,7 @@ import type { HeldPull, HintedReads } from "./read-requests.ts";
  * @param ctx the pool
  */
 export function hintedReadsOf(ctx: PoolContext): HintedReads {
-  return { openPulls: () => openPullsOf(ctx), recordMerge: (url) => recordMerge(ctx, url), readPulls: (urls) => readPulls(ctx, urls) };
+  return { openPulls: () => openPullsOf(ctx), recordStanding: (url) => recordStanding(ctx, url), readPulls: (urls) => readPulls(ctx, urls) };
 }
 
 /**
@@ -34,13 +34,13 @@ function headsOf(ctx: PoolContext, url: string): string[] {
 }
 
 /**
- * Records how the closed pull request at `url` ended.
+ * Records how the closed or reopened pull request at `url` stands.
  * @param ctx the pool
  * @param url the pull request's address
  */
-async function recordMerge(ctx: PoolContext, url: string): Promise<void> {
+async function recordStanding(ctx: PoolContext, url: string): Promise<void> {
   ctx.codeHost.refreshPull?.(url);
-  await recordPullMergeNow(ctx, url);
+  await recordPullStandingNow(ctx, url);
 }
 
 /**
