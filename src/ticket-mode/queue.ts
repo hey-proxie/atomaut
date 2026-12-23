@@ -74,7 +74,7 @@ export function walkStarts(queue: Queue, reading: WalkReading): StartWalk {
   const ready = new Set(queue.entries.filter((entry) => startable(entry, queue, now)));
   const offering = { queue, now, kept, ready };
   const ordered = afterPriority(inStartOrder(queue.entries, { now, ready }), queue);
-  const { walked, stacks } = offerSlots(approvedFirst(offering, ordered), offering, reading);
+  const { walked, stacks } = offerSlots(withApprovedRoundsAhead(offering, ordered), offering, reading);
   return { walked, kept, ready, stacked: keysWithStackAbove(queue.entries), stacks };
 }
 
@@ -85,7 +85,7 @@ type Offering = Readonly<{ queue: Queue; now?: number; kept: ReadonlySet<Entry>;
  * `ordered`, offered from `offering`, with the approved rounds moved ahead of the new tickets of their priority that could start (`approvedRoundsAhead`, HEY-325). Which could is asked with no limit on slots, of the runs the host was not last found unable to take: `fits` keeps
  * what it admits, so it is asked only of the order slots are offered in. PURE.
  */
-function approvedFirst(offering: Offering, ordered: readonly Entry[]): readonly Entry[] {
+function withApprovedRoundsAhead(offering: Offering, ordered: readonly Entry[]): readonly Entry[] {
   if (!ordered.some(isApprovedRound)) return ordered;
   const { walked } = offerSlots(ordered, offering, { free: Number.POSITIVE_INFINITY, fits: (entry) => entry.fitWait === undefined });
   return approvedRoundsAhead(ordered, new Set(walked));
