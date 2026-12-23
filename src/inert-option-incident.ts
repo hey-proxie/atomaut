@@ -73,7 +73,10 @@ type NoteMergedPr = Readonly<{ pr: MergedOptionPr; already: Set<string>; now: nu
 
 function noteMergedPr({ pr, already, now, fileJson, result }: NoteMergedPr): void {
   const where = `${pr.repo}#${pr.number}`;
-  if (pr.acceptanceText === null) { result.unknown.push({ ref: where, reason: "the acceptance file this pull request added could not be read" }); return; }
+  if (pr.acceptanceText === null) {
+    result.unknown.push({ ref: where, reason: "the acceptance file this pull request added could not be read" });
+    return;
+  }
   const { declarations } = parseConsumerDeclarations(pr.acceptanceText);
   if (declarations.length === 0) return;
   const mergedAt = Date.parse(pr.mergedAt ?? "");

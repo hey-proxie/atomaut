@@ -79,7 +79,9 @@ function hangFileDifferences(readFile: HostReads["readFile"]): string[] {
 
 /** The settings the file holds as `readFile` gives it, or the phrase for why it could not be read. */
 function readHangFile(readFile: HostReads["readFile"]): Map<string, string> | string {
-  try { return sysctlLines(readFile(HANG_CONF_PATH)); } catch (cause) {
+  try {
+    return sysctlLines(readFile(HANG_CONF_PATH));
+  } catch (cause) {
     return codeOf(cause) === "ENOENT" ? `${HANG_CONF_PATH} does not exist` : `NOT READ: ${HANG_CONF_PATH} (${describe(cause)})`;
   }
 }

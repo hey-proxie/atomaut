@@ -31,15 +31,24 @@ const promptedPane = (args: readonly string[]): string | undefined => {
  * The board reads herdr's start time to tell a restart, so that time moves on each restart.
  */
 export function faultyHerdr() {
+  const { status, base, state, prompts } = herdrWorldOf();
+  const run = (args: string[]): string => runWhileUp(args, { state, prompts, base });
+  const kill = (): void => { state.down = true; };
+  const restart = (panes: ReadonlyMap<string, string>): void => {
+    state.down = false;
+    state.starts += 1;
+    restoreScreens({ base, status }, panes);
+  };
+  const restartReads: RestartReads = { bootId: () => "fixture-boot", herdrStart: () => String(state.starts) };
+  return { run, status, screens: base.screens, envs: base.envs, calls: base.calls, prompts, kill, restart, restartReads, isDown: () => state.down };
+}
+
+function herdrWorldOf() {
   const status = new Map<string, string>();
   const base = fakeHerdr(status);
   const state = { down: false, starts: 1 };
   const prompts = new Map<string, string[]>();
-  const run = (args: string[]): string => runWhileUp(args, { state, prompts, base });
-  const kill = (): void => { state.down = true; };
-  const restart = (panes: ReadonlyMap<string, string>): void => { state.down = false; state.starts += 1; restoreScreens({ base, status }, panes); };
-  const restartReads: RestartReads = { bootId: () => "fixture-boot", herdrStart: () => String(state.starts) };
-  return { run, status, screens: base.screens, envs: base.envs, calls: base.calls, prompts, kill, restart, restartReads, isDown: () => state.down };
+  return { status, base, state, prompts };
 }
 
 function runWhileUp(args: string[], { state, prompts, base }: Readonly<{ state: { down: boolean }; prompts: Map<string, string[]>; base: ReturnType<typeof fakeHerdr> }>): string {

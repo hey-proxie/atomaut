@@ -282,22 +282,29 @@ type BaseMergeSettle = Readonly<{ ctx: PoolContext; entry: Entry; pull: OpenPull
  * @param settling.ctx the pool
  * @param settling.entry the run
  * @param settling.pull its pull request
+ * @param settling.pull.url the URL of its pull request
+ * @param settling.pull.read the feedback read for it
  * @param settling.head its current head
  * @param settling.known what is recorded of the base merge
  * @param settling.kind the step the base merge needs
  * @param settling.result the host's answer to the update
  */
-function settleUpdate({ ctx, entry, pull, head, known, kind, result }: BaseMergeSettle): ConflictListing | null {
-  const { url, read } = pull;
+function settleUpdate({ ctx, entry, pull: { url, read }, head, known, kind, result }: BaseMergeSettle): ConflictListing | null {
   switch (result.kind) {
-    case "updated": remember({ ctx, entry, url, base: read.base, next: { head, step: kind } }); return null;
+    case "updated":
+      remember({ ctx, entry, url, base: read.base, next: { head, step: kind } });
+      return null;
     case "up-to-date": return null;
     case "refused":
-      if (!(known?.step === "refused" && known.head === head && known.reason === result.reason)) log(`${entry.ticket.key}: ${url} could not be brought up to date with ${read.base ?? "its base"} (${result.reason}); the next watch asks again`);
-      ctx.baseMerges.set(url, { head, step: "refused", reason: result.reason, at: known?.step === "refused" && known.head === head ? known.at : ctx.now() });
+      settleRefusal({ ctx, entry, url, head, known, base: read.base, reason: result.reason });
       return null;
     case "conflict": return listingOf(ctx, entry, { url, read: { ...read, head } });
   }
+}
+
+function settleRefusal({ ctx, entry, url, head, known, base, reason }: { ctx: PoolContext; entry: Entry; url: string; head: string; known: BaseMerge | undefined; base: PullFeedback["base"]; reason: string }): void {
+  if (!(known?.step === "refused" && known.head === head && known.reason === reason)) log(`${entry.ticket.key}: ${url} could not be brought up to date with ${base ?? "its base"} (${reason}); the next watch asks again`);
+  ctx.baseMerges.set(url, { head, step: "refused", reason, at: known?.step === "refused" && known.head === head ? known.at : ctx.now() });
 }
 
 /**

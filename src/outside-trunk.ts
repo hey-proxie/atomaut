@@ -200,13 +200,22 @@ const sweepCommits = ({ state, commits, window, deps }: { state: OutsideTrunkSta
   const owed = unansweredOf(state, commits, checked);
   const asked = owed.slice(0, MAX_SHAS_PER_RUN);
   const outcomes: Outcome[] = [];
-  const runAndNote = (check: Check): Outcome => { const outcome = deps.run(check); deps.say(`outside-trunk: ${outcome.line}`); outcomes.push(outcome); return outcome; };
+  const runAndNote = runNoterOf(deps, outcomes);
   runAndNote({ name: "close-rows-sweep", script: "close-rows-sweep.ts", args: [`--window=${window}`] });
   for (const sha of asked) if (commitAnswered(sha, runAndNote)) checked[sha] = true;
   runAndNote({ name: "board:liveness", script: "board-schedule-liveness.ts", args: ["--post"] });
   deps.writeState({ at: deps.now, checked, owed: [...owed.slice(asked.length), ...asked.filter((sha) => checked[sha] !== true)] });
   return { ran: true, outcomes, skipped: owed.length - asked.length };
 };
+
+function runNoterOf(deps: OutsideTrunkDeps, outcomes: Outcome[]): (check: Check) => Outcome {
+  return (check) => {
+    const outcome = deps.run(check);
+    deps.say(`outside-trunk: ${outcome.line}`);
+    outcomes.push(outcome);
+    return outcome;
+  };
+}
 
 const answeredBefore = (state: OutsideTrunkState | null, commits: string[]): Record<string, true> => {
   const checked: Record<string, true> = {};

@@ -119,7 +119,12 @@ export type RequestHealthDeps = Readonly<{ latest: () => LatestSnapshot; now?: (
 export function startRequestHealth({ latest, now = Date.now, err = (line) => process.stderr.write(line), watchdog = () => null, every, onWindow }: RequestHealthDeps): Readonly<{ listening: () => void; view: () => RequestHealthView }> {
   const monitor = startLoopMonitor({ every, onWindow });
   const calls = countRequestSpawns(err);
-  return { listening: () => { calls.answering = true; }, view: () => requestHealthView(monitor.read(), latest(), now(), calls.syncCalls, watchdog(), callOutcomes.figures()) };
+  return {
+    listening: () => {
+      calls.answering = true;
+    },
+    view: () => requestHealthView(monitor.read(), latest(), now(), calls.syncCalls, watchdog(), callOutcomes.figures()),
+  };
 }
 
 function countRequestSpawns(err: (line: string) => void): { answering: boolean; syncCalls: number } {

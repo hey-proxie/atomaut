@@ -32,9 +32,14 @@ function decisionBlocksOf(lines: Lines): string[] {
   while (at < lines.length) {
     const block = decisionBlockAt(lines, at);
     if (block === null) at += 1;
-    else { quoted.push(block.text); at = block.end; }
+    else at = quoteBlockInto(quoted, block);
   }
   return quoted;
+}
+
+function quoteBlockInto(quoted: string[], block: Readonly<{ text: string; end: number }>): number {
+  quoted.push(block.text);
+  return block.end;
 }
 
 /**

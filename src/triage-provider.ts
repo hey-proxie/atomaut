@@ -141,14 +141,24 @@ export async function askProvider(request: ProviderRequest, deps: TriageDeps): P
  */
 async function ask(given: { request: ProviderRequest; key: string; fetchFn: typeof fetch; timeoutMs: number; }): Promise<ProviderReply> {
   const controller = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timedOut = new Promise<ProviderReply>((resolve) => { timer = setTimeout(() => { controller.abort(); resolve({ failed: "the API timed out" }); }, given.timeoutMs); });
+  const timeout = timeoutAfter(controller, given.timeoutMs);
   const call = postRequest({ request: given.request, key: given.key, fetchFn: given.fetchFn, signal: controller.signal }).catch((): ProviderReply => ({ failed: "the API call failed" }));
   try {
-    return await Promise.race([call, timedOut]);
+    return await Promise.race([call, timeout.reply]);
   } finally {
-    clearTimeout(timer);
+    clearTimeout(timeout.timer);
   }
+}
+
+function timeoutAfter(controller: AbortController, timeoutMs: number): { reply: Promise<ProviderReply>; timer: ReturnType<typeof setTimeout> | undefined } {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const reply = new Promise<ProviderReply>((resolve) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      resolve({ failed: "the API timed out" });
+    }, timeoutMs);
+  });
+  return { reply, timer };
 }
 
 async function postRequest({ request, key, fetchFn, signal }: { request: ProviderRequest; key: string; fetchFn: typeof fetch; signal: AbortSignal; }): Promise<ProviderReply> {

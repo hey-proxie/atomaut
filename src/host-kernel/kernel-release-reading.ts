@@ -36,11 +36,19 @@ function orderedReading(running: string, entries: string[]): KernelReading {
 type Attempt<T> = { value: T } | { why: string };
 
 function readRelease(uname: () => string): Attempt<string> {
-  try { return { value: uname().trim() }; } catch (cause) { return { why: `the running kernel (uname -r) could not be read: ${describe(cause)}` }; }
+  try {
+    return { value: uname().trim() };
+  } catch (cause) {
+    return { why: `the running kernel (uname -r) could not be read: ${describe(cause)}` };
+  }
 }
 
 function readBootEntries(bootEntries: () => string[]): Attempt<string[]> {
-  try { return { value: bootEntries() }; } catch (cause) { return { why: `/boot could not be listed: ${describe(cause)}` }; }
+  try {
+    return { value: bootEntries() };
+  } catch (cause) {
+    return { why: `/boot could not be listed: ${describe(cause)}` };
+  }
 }
 
 /**

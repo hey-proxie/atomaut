@@ -57,10 +57,10 @@ const wants = ({ filter }: Subscriber, event: CodeHostEvent): boolean => (filter
 
 export function createFakeCodeHost(login: string | null = "fake-worker") {
   const world = fakeWorldOf(login);
-  return {
-    ...hostOf(world), ...exposedStateOf(world), ...exposedCiOf(world), ...exposedCallsOf(world),
+  return Object.assign(hostOf(world), {
+    ...exposedStateOf(world), ...exposedCiOf(world), ...exposedCallsOf(world),
     ...ownerSeedsOf(world), ...repoSeedOf(world), ...defaultBranchSeedOf(world), ...pullSeedOf(world), ...emitAndRerunsOf(world),
-  };
+  });
 }
 
 function fakeWorldOf(login: string | null) {

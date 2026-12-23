@@ -74,7 +74,11 @@ function collectRecordLine(line: string, collect: DenialCollect): boolean {
 }
 
 function parseRecord(line: string) {
-  try { return { record: JSON.parse(line) }; } catch { return null; }
+  try {
+    return { record: JSON.parse(line) };
+  } catch {
+    return null;
+  }
 }
 
 /** The days a transcript's denials are collected into: each day's incident and the latest denial's timestamp. */
@@ -102,7 +106,10 @@ function collectDenial(block: Block, record: any, collect: DenialCollect): void 
   const denied = denialKeyOf(block, record, collect);
   if (denied === null) return;
   const seen = collect.days.get(denied.key);
-  if (seen !== undefined) { collect.days.set(denied.key, { ...seen, denials: seen.denials + 1, latest: Math.max(seen.latest, denied.at) }); return; }
+  if (seen !== undefined) {
+    collect.days.set(denied.key, { ...seen, denials: seen.denials + 1, latest: Math.max(seen.latest, denied.at) });
+    return;
+  }
   const shape = denialShape(typeof block.tool_use_id === "string" ? collect.commands.get(block.tool_use_id) ?? null : null);
   collect.days.set(denied.key, { cwdDir: denied.cwdDir, session: denied.session, day: denied.day, shape, denials: 1, ref: `${denied.key} ${shape}`, latest: denied.at });
 }

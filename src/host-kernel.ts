@@ -4,7 +4,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readAgents, absentSeats } from "./herdr-agents.ts";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
@@ -13,8 +13,10 @@ import { persistentRoles } from "./project-roles.ts";
 import { stateEntryPath } from "./host-config.ts";
 import { hostExposure } from "./plugins/host-exposure.ts";
 import { rows } from "./plugins/rows.ts";
-import { asRoot, codeOf, describe, hangConfFindings, HANG_CONF, pathOf, realHostReads, standing, type Finding, type HostReads } from "./hang-settings.ts";
+import { describe, hangConfFindings, HANG_CONF, realHostReads, type Finding, type HostReads } from "./hang-settings.ts";
 import { type KernelReading, kernelReading, realBootEntries, realUname } from "./host-kernel/kernel-release-reading.ts";
+import { crashRecordsFindings, kdumpFindings } from "./host-kernel/crash-preparedness-reading.ts";
+export { crashRecordsFindings, kdumpFindings, newestPstoreRecords, PSTORE_ROOT } from "./host-kernel/crash-preparedness-reading.ts";
 
 export { hangConfFindings, HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, realHostReads, type Finding, type HostReads } from "./hang-settings.ts";
 export { type KernelReading, kernelReading, parseRelease } from "./host-kernel/kernel-release-reading.ts";
@@ -45,11 +47,6 @@ export const DRAIN_POLL_MS = 30_000;
 /** The values the read-back posts. Read, never judged: `hung_task_panic=0` is intended, not a gap. */
 const SYSCTLS = Object.freeze(["softlockup_panic", "panic_on_rcu_stall", "panic_on_oops", "hung_task_panic", "panic"]);
 
-const KDUMP_LOADED_PATH = "/sys/kernel/kexec_crash_loaded";
-const KDUMP_APPLY = "sudo sed -i 's/^USE_KDUMP=0/USE_KDUMP=1/' /etc/default/kdump-tools && sudo systemctl restart kdump-tools";
-export const PSTORE_ROOT = "/var/lib/systemd/pstore";
-const PSTORE_APPLY = `sudo setfacl -R -m g:adm:rX -m d:g:adm:rX ${PSTORE_ROOT} /var/crash`;
-
 /**
  * WHAT `host:check` RAISES, as FINDINGS (which wake a session; a note does not): the loop guard, a reboot nobody has read back, and the crash preparedness
  * (the hang settings, kdump, the crash records). The read-back is owed to the row that asked, and a finding is how the org learns that it is, since nothing else runs after a boot.
@@ -70,78 +67,6 @@ export function kernelFindings({ uname = realUname, bootEntries = realBootEntrie
   const record = last.record;
   const older = stillOlderFinding(record, kernelReading(uname, bootEntries), now());
   return [...readBackFindings(record, bootedAt), ...older === null ? [] : [older], ...preparedness];
-}
-
-/**
- * CRASH RECORDS THIS USER CAN READ. A refusal on the archive or on any file of its newest record is the finding, since a diagnosis would then need root; an archive that is
- * not there holds no record, so it is not one. Any other failure is `NOT READ`. The finding names the path the file system refused.
- * @param reads the host reads
- */
-export function crashRecordsFindings(reads: HostReads): Finding[] {
-  const failure = firstUnreadPstoreRecord(reads);
-  return failure === null ? [] : pstoreFailureFindings(failure);
-}
-
-function firstUnreadPstoreRecord(reads: HostReads): { at: string; cause: unknown } | null {
-  let at = PSTORE_ROOT;
-  try {
-    for (const record of newestPstoreRecords(reads)) { at = record; reads.readFile(record); }
-    return null;
-  } catch (cause) { return { at: pathOf(cause) ?? at, cause }; }
-}
-
-function pstoreFailureFindings({ at, cause }: { at: string; cause: unknown }): Finding[] {
-  if (codeOf(cause) === "ENOENT" && at === PSTORE_ROOT) return [];
-  if (codeOf(cause) !== "EACCES" && codeOf(cause) !== "EPERM") return [standing("crash records", "NOT READ", `the crash records under ${PSTORE_ROOT} could not be checked (${describe(cause)}).`)];
-  return [asRoot(standing("crash records", "CRASH RECORDS NOT READABLE", `${at} is refused to this user, so the next crash needs root to diagnose. As root: \`${PSTORE_APPLY}\`.`), PSTORE_APPLY)];
-}
-
-/**
- * The files of the newest numbered folder that holds any, under the pstore archive (`<boot stamp>/<nnn>/<file>`), newest first by number and not by spelling. systemd-pstore writes the
- * directories world-readable and the FILES 0600 root, so listing the archive proves nothing: the files are what get opened. An entry that is not a folder is passed over.
- * @param reads the host reads
- * @param reads.listDir lists the names in a folder
- * @param root the archive folder to search
- */
-export function newestPstoreRecords({ listDir }: HostReads, root: string = PSTORE_ROOT): string[] {
-  const walk = (dir: string, depth: number): string[] => {
-    const names = newestFirst(listDir(dir));
-    if (depth === 0) return names.map((name) => join(dir, name));
-    for (const name of names) {
-      const found = walkDeeper({ dir, name, depth, walk });
-      if (found !== null) return found;
-    }
-    return [];
-  };
-  return walk(root, 2);
-}
-
-function newestFirst(names: string[]): string[] {
-  return [...names].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
-}
-
-function walkDeeper({ dir, name, depth, walk }: { dir: string; name: string; depth: number; walk: (dir: string, depth: number) => string[]; }): string[] | null {
-  try {
-    const found = walk(join(dir, name), depth - 1);
-    return found.length > 0 ? found : null;
-  } catch (cause) {
-    if (codeOf(cause) === "ENOTDIR") return null;
-    throw cause;
-  }
-}
-
-/**
- * KDUMP LOADED: `/sys/kernel/kexec_crash_loaded` reads 1 once `kdump-tools` has loaded the capture kernel. Without it the next crash leaves the pstore excerpt and no dump.
- * @param reads the host reads
- * @param reads.readFile reads a file as text
- */
-export function kdumpFindings({ readFile }: HostReads): Finding[] {
-  const read = readKdumpFlag(readFile);
-  if ("unread" in read) return [standing("kdump", "NOT READ", `${KDUMP_LOADED_PATH} could not be read (${read.unread}), so whether kdump is loaded is unknown, not "yes".`)];
-  const loaded = read.value;
-  if (loaded === "1") return [];
-  return [asRoot(standing("kdump", "KDUMP NOT LOADED",
-    `${KDUMP_LOADED_PATH} reads ${loaded}: the next crash leaves the pstore excerpt and no full dump. As root: \`${KDUMP_APPLY}\`; then \`cat ${KDUMP_LOADED_PATH}\` reads 1.`), KDUMP_APPLY)];
 }
 
 /**
@@ -175,14 +100,20 @@ export function recordStore(path: string = stateEntryPath("kernel-reboot.json"))
 }
 
 function readRecordText(path: string): string | null {
-  try { return readFileSync(path, "utf8"); } catch (cause) {
+  try {
+    return readFileSync(path, "utf8");
+  } catch (cause) {
     if ((cause as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw new Error(`${path} could not be read`, { cause });
   }
 }
 
 function parseRecord(path: string, text: string): RebootRecord {
-  try { return JSON.parse(text); } catch (cause) { throw new Error(`${path} is not JSON`, { cause }); }
+  try {
+    return JSON.parse(text);
+  } catch (cause) {
+    throw new Error(`${path} is not JSON`, { cause });
+  }
 }
 
 function writeRecord(path: string, record: RebootRecord | null) {
@@ -206,12 +137,12 @@ function readBackFindings(record: RebootRecord | null, bootedAt: () => number): 
     detail: `the host rebooted at ${new Date(record.at).toISOString()} (${record.from} to ${record.to}) and nothing has posted the reading yet: \`node src/host-kernel.ts --read-back\`.` }];
 }
 
-function readKdumpFlag(readFile: HostReads["readFile"]): { value: string } | { unread: string } {
-  try { return { value: readFile(KDUMP_LOADED_PATH).trim() }; } catch (cause) { return { unread: describe(cause) }; }
-}
-
 function readBootedAt(bootedAt: () => number): { value: number } | { unread: string } {
-  try { return { value: bootedAt() }; } catch (cause) { return { unread: describe(cause) }; }
+  try {
+    return { value: bootedAt() };
+  } catch (cause) {
+    return { unread: describe(cause) };
+  }
 }
 
 /** @returns when this boot happened, in ms */
@@ -322,7 +253,12 @@ export async function drainedReboot(deps: RebootDeps): Promise<RebootResult> {
 }
 
 function stopTickTimer({ run }: RebootDeps): string | undefined {
-  try { run(["systemctl", "--user", "stop", TICK_TIMER]); return undefined; } catch (cause) { return describe(cause); }
+  try {
+    run(["systemctl", "--user", "stop", TICK_TIMER]);
+    return undefined;
+  } catch (cause) {
+    return describe(cause);
+  }
 }
 
 async function drainAndReboot(deps: RebootDeps, { reading, previous }: { reading: KernelReading; previous: RebootRecord | null }): Promise<RebootResult> {
@@ -338,7 +274,12 @@ async function drainAndReboot(deps: RebootDeps, { reading, previous }: { reading
 }
 
 function runRebootCommand({ run }: RebootDeps): string | undefined {
-  try { runPrivileged([...REBOOT_ARGV], run); return undefined; } catch (cause) { return describe(cause); }
+  try {
+    runPrivileged([...REBOOT_ARGV], run);
+    return undefined;
+  } catch (cause) {
+    return describe(cause);
+  }
 }
 
 /**
@@ -411,7 +352,11 @@ function lastReboot({ store }: RebootDeps): { record: RebootRecord | null; } | {
 }
 
 function readLastRecord(makeStore: () => RecordStore): { record: RebootRecord | null; } | { unread: string; } {
-  try { return { record: makeStore().read() }; } catch (cause) { return { unread: describe(cause) }; }
+  try {
+    return { record: makeStore().read() };
+  } catch (cause) {
+    return { unread: describe(cause) };
+  }
 }
 
 /**

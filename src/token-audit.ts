@@ -59,7 +59,9 @@ function turnsUnder(root: string, turnsOfText: (text: string) => Turn[]): Turn[]
 }
 
 function turnsIn(file: string, turnsOfText: (text: string) => Turn[]): Turn[] {
-  try { return turnsOfText(readFileSync(file, "utf8")); } catch {
+  try {
+    return turnsOfText(readFileSync(file, "utf8"));
+  } catch {
     // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // unreadable: counted below
     return [];
@@ -166,7 +168,11 @@ export function transcriptFiles(root: string) {
 }
 
 function entriesOf(root: string) {
-  try { return readdirSync(root, { withFileTypes: true }); } catch { return []; }
+  try {
+    return readdirSync(root, { withFileTypes: true });
+  } catch {
+    return [];
+  }
 }
 
 /**

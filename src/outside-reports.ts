@@ -88,7 +88,11 @@ export function liveDeps(say: (line: string) => void = printDiagnostic, project:
 }
 
 const readDeclarationText = (settings: string): string | null => {
-  try { return readFileSync(join(settings, PROJECT_DECLARATION_PATH), "utf8"); } catch { return null; }
+  try {
+    return readFileSync(join(settings, PROJECT_DECLARATION_PATH), "utf8");
+  } catch {
+    return null;
+  }
 };
 
 const runDeclaredScript = (root: string, declared: Declared, extra: string[]): { code: number | null; line: string } => {
@@ -173,7 +177,11 @@ export function declaredReport(text: string, name: string): Declared | "undeclar
  * @param text the declaration file's text
  */
 const parseDeclarationJson = (text: string): unknown => {
-  try { return JSON.parse(text); } catch { return undefined; }
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
 };
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

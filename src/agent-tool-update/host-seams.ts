@@ -229,14 +229,22 @@ function revertClaudeCode(ctx: SeamContext, to: string): void {
 function smokeScratchPane(herdr: (args: string[]) => string, kind: SmokeKind, startArgs: string[]): SmokeRaw {
   const product = SMOKES.find((s) => s.kind === kind)!.product;
   const name = herdrAgentName(`smoke-${kind}-${Date.now().toString(36)}`);
-  const scratch: ScratchWorkspace = {};
+  const { scratch, noteWorkspace } = scratchWorkspaceRecorder();
   try {
-    return openScratchPane({ herdr, name, product, startArgs, noteWorkspace: (workspace) => { scratch.workspace = workspace; } });
+    return openScratchPane({ herdr, name, product, startArgs, noteWorkspace });
   } catch (cause) {
     return { opened: false, why: causeOf(cause) };
   } finally {
     if (scratch.workspace !== undefined) closeSmokeWorkspace({ herdr, workspace: scratch.workspace });
   }
+}
+
+function scratchWorkspaceRecorder() {
+  const scratch: ScratchWorkspace = {};
+  const noteWorkspace = (workspace: string | undefined): void => {
+    scratch.workspace = workspace;
+  };
+  return { scratch, noteWorkspace };
 }
 
 /**
@@ -291,7 +299,9 @@ function readScratchScreen(herdr: (args: string[]) => string, name: string): str
 }
 
 function closeSmokeWorkspace({ herdr, workspace }: { herdr: (args: string[]) => string; workspace: string }): void {
-  try { herdr(["--session", "org", "workspace", "close", workspace]); } catch {
+  try {
+    herdr(["--session", "org", "workspace", "close", workspace]);
+  } catch {
     // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // reported by the next run's `unknown` seat; nothing to add here
   }
@@ -316,7 +326,11 @@ function readInstalledVersions(codex: ReturnType<typeof codexCaller>, runProgram
  * @param read reads the version
  */
 function versionReading(tool: Tool, read: () => string): string {
-  try { return read(); } catch (cause) { throw new Error(`${tool}: ${causeOf(cause)}`); }
+  try {
+    return read();
+  } catch (cause) {
+    throw new Error(`${tool}: ${causeOf(cause)}`);
+  }
 }
 
 /**
@@ -324,7 +338,11 @@ function versionReading(tool: Tool, read: () => string): string {
  * @param codex runs the `codex` seam with its arguments
  */
 function codexCliVersion(codex: ReturnType<typeof codexCaller>): string {
-  return /codex-cli (\S+)/.exec(codex(["--version"]))?.[1] ?? (() => { throw new Error("no version in `codex --version`"); })();
+  const version = /codex-cli (\S+)/.exec(codex(["--version"]))?.[1];
+  if (version === undefined) {
+    throw new Error("no version in `codex --version`");
+  }
+  return version;
 }
 
 /**
@@ -342,7 +360,11 @@ function codexDaemonVersion(codex: ReturnType<typeof codexCaller>): string {
  * @param runProgram runs a program with its arguments and returns its output
  */
 function claudeCodeVersion(runProgram: typeof run): string {
-  return /^(\S+) \(Claude Code\)/.exec(runProgram("claude", ["--version"]).trim())?.[1] ?? (() => { throw new Error("no version in `claude --version`"); })();
+  const version = /^(\S+) \(Claude Code\)/.exec(runProgram("claude", ["--version"]).trim())?.[1];
+  if (version === undefined) {
+    throw new Error("no version in `claude --version`");
+  }
+  return version;
 }
 
 /**
@@ -350,7 +372,11 @@ function claudeCodeVersion(runProgram: typeof run): string {
  * @param file the auto-update target file
  */
 function readTarget(file: string): string | undefined {
-  try { return versionOfRelease(readFileSync(file, "utf8").trim()) || undefined; } catch { return undefined; }
+  try {
+    return versionOfRelease(readFileSync(file, "utf8").trim()) || undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -381,7 +407,9 @@ function flip(link: string, to: string): void {
  * @param next the link left beside the flip
  */
 function clearPreviousLink(next: string): void {
-  try { renameSync(next, `${next}.old`); } catch {
+  try {
+    renameSync(next, `${next}.old`);
+  } catch {
     // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // none left behind
   }

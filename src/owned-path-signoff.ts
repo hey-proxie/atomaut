@@ -270,7 +270,11 @@ export function loadFacts(path = resolve(REPO, "docs/owned-path-facts.json")): {
  * @param text the file's text
  */
 const parseJsonOrUndefined = (text: string) => {
-  try { return JSON.parse(text); } catch { return undefined; }
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
 };
 
 /** `agree`: the same pass or fail as the job. `disagree`: the two differ, which the canary counts. `not-compared`: the home did not run to an end, or the job's verdict was not read. */

@@ -242,7 +242,12 @@ async function cloneIfAbsent(repository: HostRepository, slot: Readonly<{ root: 
 async function cloneIntoStaging(repository: HostRepository, { root, staging, path, git, timeoutMs }: Readonly<{ root: string; staging: string; path: string; git: Git; timeoutMs: number }>): Promise<void> {
   const attempt = { abandoned: false };
   const work = startCloning(repository, { root, staging, git, attempt });
-  await awaitClone(repository, { work, staging, path, timeoutMs, abandon: () => { attempt.abandoned = true; } });
+  await awaitClone(repository, {
+    work, staging, path, timeoutMs,
+    abandon: () => {
+      attempt.abandoned = true;
+    },
+  });
 }
 
 function startCloning(repository: HostRepository, { root, staging, git, attempt }: Readonly<{ root: string; staging: string; git: Git; attempt: { abandoned: boolean } }>): Promise<string> {

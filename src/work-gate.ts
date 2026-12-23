@@ -372,26 +372,41 @@ function holderSidesOf(tick: ReturnType<typeof readGateTick>) {
 }
 
 function orgHealthOrdersOf(tick: ReturnType<typeof readGateTick>, sides: ReturnType<typeof holderSidesOf>) {
-  const { releaseSeen, boardSeen } = sides;
   const { prs, otherScopes, readyRows, openRowsRead, allOpen, claimedComments, decideArgs, decided, incident, pools } = tick;
   return endGateSpan("orgHealth", orgHealthSkipped(tick.pacing, { primaryRead: tick.primaryRead }) ? [] : orgHealthTogether({ prsRead: prs, keyedPrsRead: pullRequestsOfOthers(otherScopes), readyRead: readyRows, openRowsRead, claimedComments: claimedCommentsForClock(allOpen, claimedComments), decideArgs, decided, held: incident.held, pools }, { readToolAgreement, readNodeStrips,
     raiseReleaseIncidents: (reads) => { fileReleaseIncidents(reads, { run: defaultRun, tracker: repoNow() }); },
     readClassRepeat: () => readClassRepeat(defaultRun, repoNow(), liveClassRepeatIo()), readReleaseBehind: releaseBehindNow, readFlagSwitches: readFlagSwitchesFor(tick.openRowsRead), readTickRecord: () => readTickRecordState(stateEntryPath(TICK_RECORD_FILE)), readTickHealth: tickHealthNow, readSweeps: readSweepFact, readWaits: unparkingWaits(() => tick.waitReads, { run: defaultRun }), readSessionPrOutside: () => ({ enabled: sides.sessionPrOutsideOn, prs: sides.sessionPrNamed === null ? null : sides.sessionPrNamed.map((pr) => ({ ...pr, since: tick.reenqueueState.memo[`outside:${pr.number}`] ?? Date.now() })) }) },
-    { repo: repoNow(), openRowsRead, claimedComments: claimedCommentsForClock(allOpen, claimedComments), now: Date.now(), onReleaseRuns: (runs) => { releaseSeen.runs = runs; }, onBoardTruthOffers: (count) => { boardSeen.offers = count; } }));
+    orgHealthClockOf(sides, tick)));
+}
+
+function orgHealthClockOf(sides: ReturnType<typeof holderSidesOf>, { openRowsRead, allOpen, claimedComments }: ReturnType<typeof readGateTick>): Parameters<typeof orgHealthTogether>[2] {
+  const { releaseSeen, boardSeen } = sides;
+  return {
+    repo: repoNow(), openRowsRead, claimedComments: claimedCommentsForClock(allOpen, claimedComments), now: Date.now(),
+    onReleaseRuns: (runs) => {
+      releaseSeen.runs = runs;
+    },
+    onBoardTruthOffers: (count) => {
+      boardSeen.offers = count;
+    },
+  };
 }
 
 function tickLanesOf(tick: ReturnType<typeof readGateTick>, holder: ReturnType<typeof holderOrdersOf>) {
   const verdictDeliveryOn = machineryFlagOn(tick.reenqueueState, VERDICT_DELIVERY_FLAG);
   const lanes = tickLanes({ prs: tick.prs, readyRows: tick.readyRows, others: tick.others, pacedSkips: tick.pacedSkips, primaryRefused: primaryRefusedLanes({ promotableRows: tick.promotableRows, chairmanBlocked: tick.chairmanBlocked, openRowsRead: tick.openRowsRead }, { primaryRead: tick.primaryRead }), unarmed: tick.armingSplit === null ? null : tick.armingSplit.unarmed, releaseRuns: holder.releaseSeen.runs ?? null, boardTruthOffers: holder.boardSeen.offers ?? null, suppressions: tick.incident.suppressions, stranded: tick.armingSplit?.stranded ?? [], ownerless: ownerlessUnreached(tick.prs, tick.required), authorFallbacks: authorFallbackTimes(), sessionPrOutside: holder.sessionPrNamed === null ? null : holder.sessionPrNamed.map((pr) => pr.number), conflictingIdle: conflictingIdleNow({ on: verdictDeliveryOn, prs: tick.prs, agents: tick.herdrListing, ownerOf: ownerOfPr }), verdictUndelivered: verdictUndeliveredNow({ on: verdictDeliveryOn, dir: REVIEWER_STATE_DIR, pull: pullReadOf(defaultRun, repoNow()) }), ejectedNetwork: tick.armingSplit === null ? null : tick.armingSplit.networkNotRequeued.flatMap((ejection) => (ejection.at === null ? [] : [ejection.at])) });
-  tick.orders.push(...lanes.orders); endGateSpan("machineryCanary");
+  tick.orders.push(...lanes.orders);
+  endGateSpan("machineryCanary");
   return lanes;
 }
 
 function emitOrders(tick: ReturnType<typeof readGateTick>, lanes: ReturnType<typeof tickLanes>, shelvedHere: ReturnType<typeof shelvedRowsOf>) {
   const performed = tick.performedOnPrs + tick.strippedClosedClaims;
   const { openRowsRead } = tick;
-  tick.orders.push(...deadMansSwitch({ orders: tick.orders, drain: tick.drain, performed, openRows: openRowsRead, agents: tick.herdrListing }), ...retrospectiveTick()); endGateSpan("deadMansSwitch+retrospective");
-  const emitted = quietOrgHealth(settleOverdueLists(tick.orders, { portFor: portOf }), { dir: REVIEWER_STATE_DIR }); endGateSpan("settleOrders");
+  tick.orders.push(...deadMansSwitch({ orders: tick.orders, drain: tick.drain, performed, openRows: openRowsRead, agents: tick.herdrListing }), ...retrospectiveTick());
+  endGateSpan("deadMansSwitch+retrospective");
+  const emitted = quietOrgHealth(settleOverdueLists(tick.orders, { portFor: portOf }), { dir: REVIEWER_STATE_DIR });
+  endGateSpan("settleOrders");
   for (const order of emitted) process.stdout.write(`${JSON.stringify(order)}\n`);
 
   endGateSpan("reportWithheld", reportWithheld({ drain: tick.drain, blocked: [...shelvedHere, ...partitionFleetBatch(tick.allOpen).waiting, ...tick.others.flatMap((other) => other.blocked)] }));

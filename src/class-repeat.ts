@@ -270,15 +270,17 @@ function unclassedBatchOf(listed: ListedRow[], asked: Asked): UnclassedRow[] {
  */
 function settleOutcomes(asked: Asked, listed: Map<number, ListedRow>, { now, outcome }: Pick<MatchTick, "now" | "outcome">): boolean {
   let settled = false;
-  const record = (key: number, kind: "kept" | "removed"): void => {
-    settled = true;
-    outcome(key, kind === "kept");
-  };
   for (const [key, entry] of Object.entries(asked)) {
     const kind = settledKindOf(entry, listed.get(Number(key)), now);
-    if (kind !== null) { entry.outcome = kind; record(Number(key), kind); }
+    if (kind !== null) settled = recordSettled({ entry, key: Number(key), kind, outcome });
   }
   return settled;
+}
+
+function recordSettled({ entry, key, kind, outcome }: { entry: Asked[string]; key: number; kind: "kept" | "removed"; outcome: MatchTick["outcome"] }): true {
+  Object.assign(entry, { outcome: kind });
+  outcome(key, kind === "kept");
+  return true;
 }
 
 function settledKindOf(entry: Asked[string], row: ListedRow | undefined, now: number): "kept" | "removed" | null {

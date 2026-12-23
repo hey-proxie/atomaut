@@ -64,7 +64,7 @@ let closedRowsRefusal: string | null = null;
 export function readClosedAnswerRows(run: (args: string[]) => string = defaultRun, goneTest: (() => ((session: string) => boolean) | null) | null = null,
   conditional: ConditionalReads | null = isGhRun(run) ? conditionalFor(undefined) : null): any[] | null {
   let verb = "";
-  const reading: ClosedRowsRead = { run, goneTest, conditional, setVerb: (next: string) => { verb = next; } };
+  const reading: ClosedRowsRead = { run, goneTest, conditional, setVerb: (next: string) => (verb = next) };
   try {
     return readClosedRowsWith(reading);
   } catch (err) {
@@ -93,7 +93,14 @@ function readClosedRowsWith(reading: ClosedRowsRead): any[] | null {
 }
 
 function readAnswerLabelNames(reading: ClosedRowsRead): string[] | null {
-  return readUnlessRefused({ what: "the answer: label names", run: reading.run, read: () => { reading.setVerb("label list"); return codeHostRows().labelNamesWithPrefix({ prefix: ANSWER_PREFIX, run: reading.run }); } });
+  return readUnlessRefused({
+    what: "the answer: label names",
+    run: reading.run,
+    read: () => {
+      reading.setVerb("label list");
+      return codeHostRows().labelNamesWithPrefix({ prefix: ANSWER_PREFIX, run: reading.run });
+    },
+  });
 }
 
 function namesOfLiveSessions(names: string[], goneTest: (() => ((session: string) => boolean) | null) | null): string[] {

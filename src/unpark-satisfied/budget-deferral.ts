@@ -18,7 +18,13 @@ export type Deferral = { until: (number: number) => number | null, hold: (number
 type DeferralFileIo = { read: (path: string) => string; write: (path: string, text: string) => void };
 type DeferralStore = { load: () => Record<string, number>; hold: (key: string, untilMs: number) => void };
 
-const deferralFileIo: DeferralFileIo = { read: (p) => readFileSync(p, "utf8"), write: (p, text) => { writeFileSync(`${p}.tmp`, text); renameSync(`${p}.tmp`, p); } };
+const deferralFileIo: DeferralFileIo = {
+  read: (path) => readFileSync(path, "utf8"),
+  write: (path, text) => {
+    writeFileSync(`${path}.tmp`, text);
+    renameSync(`${path}.tmp`, path);
+  },
+};
 
 /**
  * THE DEFERRALS OF ONE REPOSITORY, in a file. Read on first use and written whenever a row is held (entries already past are dropped then, so the file does not grow); a file that cannot be read is

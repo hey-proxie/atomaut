@@ -446,7 +446,10 @@ function readLogLine(raw: unknown): LogLineReading {
 
 function answersOf(raw: Record<string, unknown>): RoutingDecision["answers"] {
   const answers: RoutingDecision["answers"] = {};
-  SCORED.forEach((question) => { const given = givenOf(raw[question]); if (given !== undefined) answers[question] = given; });
+  SCORED.forEach((question) => {
+    const given = givenOf(raw[question]);
+    if (given !== undefined) answers[question] = given;
+  });
   return answers;
 }
 

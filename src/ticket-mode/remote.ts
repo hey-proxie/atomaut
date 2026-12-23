@@ -1,18 +1,17 @@
 // @ts-check
-import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SshConnection } from "./connections.ts";
 import { terminalPort } from "./terminal-address.ts";
+import { type Exit, runToEnd, startDetached } from "./remote-process-runs.ts";
+export type { Exit } from "./remote-process-runs.ts";
 import { parseRemoteInfo, Unreachable, type RemoteInfo } from "./remote-info-parsing.ts";
 
 export { localTerminal, terminalPort } from "./terminal-address.ts";
 export { parseRemoteInfo, Unreachable, type RemoteInfo } from "./remote-info-parsing.ts";
 
-/** How a process ended: its exit code, null when a signal ended it, and the end of what it wrote to stderr. */
-export type Exit = Readonly<{ code: number | null; stderr: string }>;
 
 /** What this module runs. A test replaces each part. */
 export type Runner = Readonly<{
@@ -40,7 +39,6 @@ const INFO_OPTIONS = [...SSH_OPTIONS, "-o", "ClearAllForwardings=yes"];
 const TUNNEL_OPTIONS = ["-N", ...SSH_OPTIONS, "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3",
   "-o", "StreamLocalBindMask=0177"];
 const INFO_MS = 30_000;
-const INFO_BYTES = 64 * 1024;
 const UP_MS = 15_000;
 const PROBE_MS = 200;
 const FIRST_RETRY_MS = 500;
@@ -104,7 +102,12 @@ export function createRemotes(connections: readonly SshConnection[], options: Op
 
 function closingFlag() {
   let closed = false;
-  return { closing: () => closed, markClosed: () => { closed = true; } };
+  return {
+    closing: () => closed,
+    markClosed: () => {
+      closed = true;
+    },
+  };
 }
 
 type CloseFlag = ReturnType<typeof closingFlag>;
@@ -218,7 +221,9 @@ class RemoteTunnel {
     this.failures += 1;
     const delay = Math.min(LAST_RETRY_MS, FIRST_RETRY_MS * 2 ** (this.failures - 1));
     if (this.failures === 1) this.shared.log(`ticket:ui: cannot reach ${this.connection.name} over SSH: ${reason}. Trying again, up to every ${LAST_RETRY_MS / 1000} seconds`);
-    const retry = () => { if (!this.shared.closing() && this.state.kind === "down") void this.connectTunnel().catch(() => {}); };
+    const retry = () => {
+      if (!this.shared.closing() && this.state.kind === "down") void this.connectTunnel().catch(() => {});
+    };
     this.state = { kind: "down", reason, due: this.shared.now() + delay, cancel: this.shared.schedule(retry, delay) };
   }
 
@@ -409,44 +414,6 @@ export type Remotes = ReturnType<typeof createRemotes>;
  */
 export function processRunner(): Runner {
   return { run: runToEnd, start: startDetached, freePort: freePortOnLoopback, privateSocket: newPrivateSocket, listening: listeningAt };
-}
-
-const STDERR_TAIL_CHARS = 4096;
-
-function runToEnd(argv: readonly string[], timeoutMs: number): Promise<Exit & Readonly<{ stdout: string }>> {
-  return new Promise((done) => watchRun(launch(argv), timeoutMs, done));
-}
-
-function launch(argv: readonly string[]) {
-  return spawn(argv[0], argv.slice(1), { stdio: ["ignore", "pipe", "pipe"] });
-}
-
-type Child = ReturnType<typeof launch>;
-
-function watchRun(child: Child, timeoutMs: number, done: (exit: Exit & Readonly<{ stdout: string }>) => void): void {
-  let stdout = "";
-  let stderr = "";
-  const finish = (exit: Exit & { stdout: string }) => { clearTimeout(timer); done(exit); };
-  child.stdout.on("data", (chunk: Buffer) => { if (stdout.length < INFO_BYTES) stdout += chunk.toString("utf8"); });
-  child.stderr.on("data", (chunk: Buffer) => { stderr = (stderr + chunk.toString("utf8")).slice(-STDERR_TAIL_CHARS); });
-  const timer = setTimeout(() => { child.kill("SIGKILL"); done({ code: null, stdout: "", stderr }); }, timeoutMs);
-  child.on("error", (err) => finish({ code: 127, stdout: "", stderr: err.message }));
-  child.on("close", (code) => finish({ code, stdout, stderr }));
-}
-
-function startDetached(argv: readonly string[]): Readonly<{ exited: Promise<Exit>; stop(): void }> {
-  const child = launch(argv);
-  child.stdout.resume();
-  return { exited: exitOf(child), stop: () => { child.kill("SIGTERM"); } };
-}
-
-function exitOf(child: Child): Promise<Exit> {
-  let stderr = "";
-  child.stderr.on("data", (chunk: Buffer) => { stderr = (stderr + chunk.toString("utf8")).slice(-STDERR_TAIL_CHARS); });
-  return new Promise<Exit>((done) => {
-    child.on("error", (err) => done({ code: 127, stderr: err.message }));
-    child.on("close", (code) => done({ code, stderr }));
-  });
 }
 
 function freePortOnLoopback(): Promise<number> {

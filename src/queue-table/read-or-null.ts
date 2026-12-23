@@ -6,4 +6,10 @@
  * Runs `fn`, and returns its value, or null when it throws.
  * @param fn the read to try
  */
-export const ask = <T>(fn: () => T): T | null => { try { return fn(); } catch { return null; } };
+export const ask = <T>(fn: () => T): T | null => {
+  try {
+    return fn();
+  } catch {
+    return null;
+  }
+};

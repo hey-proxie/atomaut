@@ -200,7 +200,11 @@ function pickFromTranscript<T>({ file, label, reader, pick }: Readonly<{ file: s
 }
 
 function readWholeTranscript(file: string, reader: { readText: (file: string) => string; }): { text: string; } | null {
-  try { return { text: reader.readText(file) }; } catch { return null; }
+  try {
+    return { text: reader.readText(file) };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -221,7 +225,11 @@ export function namesAnotherSession(file: string, label: string, reader: { readH
 }
 
 function readHeadOf(file: string, reader: { readHead: (file: string) => string; }): { head: string; } | null {
-  try { return { head: reader.readHead(file) }; } catch { return null; }
+  try {
+    return { head: reader.readHead(file) };
+  } catch {
+    return null;
+  }
 }
 
 /**

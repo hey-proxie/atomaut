@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 
-import { harness, refusalOf, replyOver, STAMP } from "./reply-fixture.ts";
+import { correctedOf, harness, refusalOf, replyOver, STAMP } from "./reply-fixture.ts";
 import { forgetActivation } from "../plugins/active.ts";
 
 afterEach(() => forgetActivation());
@@ -44,10 +44,10 @@ describe("#3565: a refusal reads the row itself and names the fix with its value
 
   test("a pull request is found by the second read: '#2881 is merged' becomes the pr placeholders, because the issue read refuses a pull request", async () => {
     const { reply, provider } = harness({ issue: async (number: number) => { throw new TypeError(`${number} is a pull request`); } });
-    const refused = (await reply.send("#2881 is merged"));
+    const refused = refusalOf(await reply.send("#2881 is merged"));
     assert.equal(refused.corrected, "#{{pr:2881.number}} is {{pr:2881.state}}");
     assert.match(refused.problems[0].reason, /it is a pull request and reads "merged" now/);
-    assert.equal((await reply.send(refused.corrected)).outcome, "sent");
+    assert.equal((await reply.send(correctedOf(refused))).outcome, "sent");
     assert.equal(provider.sent[0].text, `#2881 is merged\n\n${STAMP}`);
   });
 
@@ -83,7 +83,7 @@ describe("#3565: a refusal reads the row itself and names the fix with its value
 
   test("an opinion under 'My read:' is carried into the corrected text as written", async () => {
     const { reply } = harness(closedRow);
-    const refused = (await reply.send("#3542 is closed.\nMy read: that is fine, and 7 is plenty."));
+    const refused = refusalOf(await reply.send("#3542 is closed.\nMy read: that is fine, and 7 is plenty."));
     assert.equal(refused.corrected, "#{{issue:3542.number}} is {{issue:3542.state}}.\nMy read: that is fine, and 7 is plenty.");
   });
 

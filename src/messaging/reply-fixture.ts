@@ -52,6 +52,16 @@ export function freshLedger() {
 type Outcome = Awaited<ReturnType<ReturnType<typeof createReply>["send"]>>;
 
 /**
+ * The corrected text of a refused send, for a test that sends it again. Throws, naming the outcome it had, when the refusal offers no correction.
+ * @param outcome what `reply.send` returned
+ */
+export function correctedOf(outcome: Outcome): string {
+  const { corrected } = refusalOf(outcome);
+  if (corrected === undefined) throw new Error("the refusal offered no corrected text");
+  return corrected;
+}
+
+/**
  * A send's refusal, for a test that reads its `problems` or `corrected`. Throws, naming the outcome it had, when the send did not refuse.
  * @param outcome what `reply.send` returned
  */

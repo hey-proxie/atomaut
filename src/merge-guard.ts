@@ -97,7 +97,7 @@ function mergeCommand(number: number) {
 }
 
 function reportMergeOutcome({ number, verdictCode, overridden, remaining, allowClaimedClose }: { number: number; verdictCode: number; overridden: string[]; remaining: string[]; allowClaimedClose: string | null }) {
-  for (const reason of overridden) { console.error(`OVERRIDDEN by --allow-claimed-close=${allowClaimedClose}: ${reason}`); }
+  reportOverrides(overridden, allowClaimedClose);
   const code = verdictCode === EXIT.CANNOT_ASK ? EXIT.CANNOT_ASK
     : (remaining.length > 0 ? EXIT.REFUSED : EXIT.READY);
   if (code === EXIT.READY) {
@@ -107,6 +107,12 @@ function reportMergeOutcome({ number, verdictCode, overridden, remaining, allowC
     console.error(`REFUSING #${number}:\n${remaining.map((r) => `- ${r}`).join("\n")}`);
   }
   process.exit(code);
+}
+
+function reportOverrides(overridden: string[], allowClaimedClose: string | null): void {
+  for (const reason of overridden) {
+    console.error(`OVERRIDDEN by --allow-claimed-close=${allowClaimedClose}: ${reason}`);
+  }
 }
 
 /**

@@ -115,7 +115,10 @@ class BoardThread {
       this.stopping = true;
       const timer = setTimeout(done, STOP_WAIT_MS);
       timer.unref?.();
-      this.current?.on("exit", () => { clearTimeout(timer); done(); });
+      this.current?.on("exit", () => {
+        clearTimeout(timer);
+        done();
+      });
       this.tell({ kind: "stop" });
     });
   }
@@ -150,7 +153,14 @@ class BoardThread {
   }
 
   private refreshTerminal(): void {
-    this.refreshing ??= this.deps.board.terminalAddress().then((address) => { this.terminal = address; this.postSnapshot(); }, () => undefined).finally(() => { this.refreshing = null; });
+    this.refreshing ??= this.deps.board.terminalAddress()
+      .then((address) => {
+        this.terminal = address;
+        this.postSnapshot();
+      }, () => undefined)
+      .finally(() => {
+        this.refreshing = null;
+      });
   }
 
   private onExit(code: number): void {

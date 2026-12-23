@@ -283,7 +283,11 @@ function readAnswers(answerLines: Record<string, unknown>): Array<[string, Answe
   const answers: Array<[string, AnswerReading]> = [];
   for (const [question, raw] of Object.entries(answerLines)) {
     const answer = readAnswer(raw);
-    if (answer !== undefined) answers.push([question, answer]); else return undefined;
+    if (answer !== undefined) {
+      answers.push([question, answer]);
+    } else {
+      return undefined;
+    }
   }
   return answers;
 }

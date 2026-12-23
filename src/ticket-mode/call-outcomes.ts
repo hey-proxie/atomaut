@@ -48,13 +48,23 @@ export function createCallLedger(now: () => number = Date.now): CallLedger {
   const counts = countsByService(now);
   const last = lastByService();
   const ledger: CallLedger = {
-    record: (service, failed) => { ledger.count(service, failed); ledger.observe(service, failed); },
-    observe: (service, failed) => { last[service][failed ? "failed" : "ok"] = now(); },
-    count: (service, failed) => { counts[service].calls.add(); if (failed) counts[service].failures.add(); },
+    record: (service, failed) => recordCall({ ledger, service, failed }),
+    observe: (service, failed) => (last[service][failed ? "failed" : "ok"] = now()),
+    count: (service, failed) => countCall({ counts, service, failed }),
     lastCalls: (service) => lastCallsWithin(last[service], now),
     figures: () => figuresOf(counts),
   };
   return ledger;
+}
+
+function recordCall({ ledger, service, failed }: { ledger: CallLedger; service: CallService; failed: boolean }): void {
+  ledger.count(service, failed);
+  ledger.observe(service, failed);
+}
+
+function countCall({ counts, service, failed }: { counts: ServiceCounts; service: CallService; failed: boolean }): void {
+  counts[service].calls.add();
+  if (failed) counts[service].failures.add();
 }
 
 type ServiceCounts = Record<CallService, { calls: RollingCount; failures: RollingCount }>;

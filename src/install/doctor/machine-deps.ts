@@ -136,11 +136,19 @@ function nodeVersionReading() {
 }
 
 function fileModeOf(path: string) {
-  try { return statSync(path).mode & 0o777; } catch { return null; }
+  try {
+    return statSync(path).mode & 0o777;
+  } catch {
+    return null;
+  }
 }
 
 function fileOwnedByUser(path: string) {
-  try { return statSync(path).uid === process.getuid?.(); } catch { return null; }
+  try {
+    return statSync(path).uid === process.getuid?.();
+  } catch {
+    return null;
+  }
 }
 
 function herdrVersionReading() {

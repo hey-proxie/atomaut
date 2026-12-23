@@ -9,18 +9,19 @@ import { spawn } from "node:child_process";
 import type { ChildProcessByStdio } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { Readable, Writable } from "node:stream";
+import { fileURLToPath } from "node:url";
 import { decide as decideDefault, decisionLogPathFrom, decisionsIn, type DecisionDeps } from "./decision-provider.ts";
 import { applyDecision, leaseItem, releaseItem, type ApplyResult, type LeaseResult } from "./decision-run/apply.ts";
 import { BriefTooLargeError, BriefUnreadableItemError, buildBrief, type Brief } from "./decision-run/brief.ts";
-import { DecisionClassError, loadClasses, type DecisionAction, type DecisionClass, type DecisionOrder } from "./decision-run/registry.ts";
+import { DecisionClassError, loadClasses, type DecisionClass, type DecisionOrder } from "./decision-run/registry.ts";
 import { runDecision, type DecisionRunDeps, type DecisionRunResult, type ExecOptions, type ExecResult } from "./decision-run/run.ts";
 import { seatModeOf, seatsPath } from "./seat/seat-mode.ts";
 import type { AccountLimit } from "./account-limit.ts";
 import { githubTicketAdapter } from "./ticket-port/github-adapter.ts";
-import type { ItemRef, StateChange, TicketPort } from "./ticket-port/port.ts";
+import type { ItemRef, TicketPort } from "./ticket-port/port.ts";
 import { tierFor } from "./serve-by-run-tier.ts";
+import { applicable, type RowPlan } from "./serve-by-run/row-plans.ts";
 
 /** The tiers a run is started at: model aliases `claude --model` reads. A run is NEVER a standing seat, so there is no tier above Sonnet here. */
 export const TIER_HAIKU = "haiku";
@@ -123,11 +124,6 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
  */
 export const causeOfOrder = (order: Pick<DecisionOrder, "causeKey" | "cause">): string => order.cause ?? order.causeKey.split("/")[1] ?? "";
 
-/** One row's decision: its post, and the change to that row's own state (`{}` for none). What `applyDecision` takes, once per row. */
-type RowPlan = Readonly<{ item: ItemRef; kind: string; text: string; change: StateChange }>;
-
-const sameItem = (a: ItemRef, b: ItemRef): boolean => a.tracker === b.tracker && a.scope === b.scope && a.id === b.id;
-
 /**
  * The `served-by-run` record beside the wake ledger, the way the digest and the decision log sit beside it.
  * @param ledgerPath the wake ledger's path
@@ -188,7 +184,9 @@ type Say = (line: string) => void;
 type Seats = Readonly<{ path: string; diagnostic: Say }>;
 
 function diagnosticOf(options: ServeOrdersOptions): Say {
-  return options.diagnostic ?? ((line: string) => { process.stderr.write(`${line}\n`); });
+  return options.diagnostic ?? ((line: string) => {
+    process.stderr.write(`${line}\n`);
+  });
 }
 
 async function registryOrNull(classesDir: string, say: Say): Promise<ReadonlyMap<string, DecisionClass> | null> {
@@ -302,17 +300,34 @@ export function claudeExec(argv: readonly string[], options: ExecOptions): Promi
   });
 }
 
-function watchChild(input: Readonly<{ child: ChildProcessByStdio<Writable, Readable, null>; options: ExecOptions; resolve: (result: ExecResult) => void; reject: (err: unknown) => void }>): void {
-  const { child, options } = input;
+function watchChild({ child, options, resolve, reject }: Readonly<{ child: ChildProcessByStdio<Writable, Readable, null>; options: ExecOptions; resolve: (result: ExecResult) => void; reject: (err: unknown) => void }>): void {
+  const watch = watchOutput(child, options.timeoutMs);
+  child.on("error", (err) => {
+    watch.clear();
+    reject(err);
+  });
+  child.on("close", (code) => {
+    watch.clear();
+    resolve({ exitCode: code ?? 1, stdout: watch.text(), timedOut: watch.timedOut() });
+  });
+  endStdin(child, options.stdin);
+}
+
+function watchOutput(child: ChildProcessByStdio<Writable, Readable, null>, timeoutMs: number): { text: () => string; timedOut: () => boolean; clear: () => void } {
   let stdout = "";
   let timedOut = false;
-  const timer = setTimeout(() => { timedOut = true; child.kill("SIGKILL"); }, options.timeoutMs);
+  const timer = setTimeout(() => {
+    timedOut = true;
+    child.kill("SIGKILL");
+  }, timeoutMs);
   child.stdout.setEncoding("utf8");
-  child.stdout.on("data", (chunk: string) => { stdout += chunk; });
-  child.on("error", (err) => { clearTimeout(timer); input.reject(err); });
-  child.on("close", (code) => { clearTimeout(timer); input.resolve({ exitCode: code ?? 1, stdout, timedOut }); });
+  child.stdout.on("data", (chunk: string) => (stdout += chunk));
+  return { text: () => stdout, timedOut: () => timedOut, clear: () => clearTimeout(timer) };
+}
+
+function endStdin(child: ChildProcessByStdio<Writable, Readable, null>, stdin: ExecOptions["stdin"]): void {
   child.stdin.on("error", () => {});
-  child.stdin.end(options.stdin);
+  child.stdin.end(stdin);
 }
 
 /**
@@ -453,32 +468,6 @@ function buildBriefFor(bound: BriefBound): { brief: ReturnType<typeof buildBrief
     if (err instanceof BriefUnreadableItemError || err instanceof BriefTooLargeError) return { served: fallback("brief") };
     throw err;
   }
-}
-
-/**
- * One post per row and at most one change on it, every row among `named`: what `applyDecision` takes, row by row. It is checked whole, before the first row is applied, so a
- * refusal writes nothing. Anything else is `null`, and the order is the seat's: no post, two posts on one row, a change on a row with no post, or a row the class did not name.
- * @param actions the actions the class's answer turned into
- * @param named the rows the class named, the served item among them
- */
-function applicable(actions: readonly DecisionAction[], named: readonly ItemRef[]): RowPlan[] | null {
-  const posts = actions.filter((action): action is Extract<DecisionAction, { type: "post" }> => action.type === "post");
-  const changes = actions.filter((action): action is Extract<DecisionAction, { type: "change" }> => action.type === "change");
-  if (posts.length === 0 || posts.length + changes.length !== actions.length) return null;
-  const plans: RowPlan[] = [];
-  for (const post of posts) {
-    if (!addPlanIfApplicable({ post, changes, named, plans })) return null;
-  }
-  if (changes.some((action) => !plans.some((plan) => sameItem(plan.item, action.item)))) return null;
-  return plans;
-}
-
-function addPlanIfApplicable(input: Readonly<{ post: Extract<DecisionAction, { type: "post" }>; changes: readonly Extract<DecisionAction, { type: "change" }>[]; named: readonly ItemRef[]; plans: RowPlan[] }>): boolean {
-  if (!input.named.some((item) => sameItem(item, input.post.item)) || input.plans.some((plan) => sameItem(plan.item, input.post.item))) return false;
-  const own = input.changes.filter((action) => sameItem(action.item, input.post.item));
-  if (own.length > 1) return false;
-  input.plans.push({ item: input.post.item, kind: input.post.kind, text: input.post.text, change: own[0]?.change ?? {} });
-  return true;
 }
 
 /**

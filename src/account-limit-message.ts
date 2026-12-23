@@ -201,7 +201,11 @@ function saidOn(line: string): { role: string; text: string; at: number; } | nul
 }
 
 function entryOf(line: string): TranscriptEntry | null {
-  try { return JSON.parse(line); } catch { return null; }
+  try {
+    return JSON.parse(line);
+  } catch {
+    return null;
+  }
 }
 
 /**

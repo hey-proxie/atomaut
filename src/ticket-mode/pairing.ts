@@ -83,5 +83,10 @@ type LiveCell = Readonly<{ get: () => LiveCode | null; set: (next: LiveCode | nu
  */
 function liveCell(): LiveCell {
   let live: LiveCode | null = null;
-  return { get: () => live, set: (next) => { live = next; } };
+  return {
+    get: () => live,
+    set: (next) => {
+      live = next;
+    },
+  };
 }

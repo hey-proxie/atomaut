@@ -54,7 +54,11 @@ function versionFindings(found: string, wanted: string, version: (pnpm: string) 
 }
 
 function runningVersion(found: string, version: (pnpm: string) => string): { version: string } | { error: unknown } {
-  try { return { version: version(found).trim() }; } catch (error) { return { error }; }
+  try {
+    return { version: version(found).trim() };
+  } catch (error) {
+    return { error };
+  }
 }
 
 function doesNotRunFinding(found: string, cause: unknown, wanted: string): Finding {

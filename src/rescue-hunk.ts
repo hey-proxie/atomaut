@@ -150,7 +150,9 @@ export function mergeThreeWay({ base, main, branch }: { base: string; main: stri
  */
 function mergeCopiesIn(dir: string, texts: { base: string; main: string; branch: string; }): { merged: string; conflicts: number; } {
   const paths = { base: join(dir, "base"), main: join(dir, "main"), branch: join(dir, "branch") };
-  writeFileSync(paths.base, texts.base); writeFileSync(paths.main, texts.main); writeFileSync(paths.branch, texts.branch);
+  writeFileSync(paths.base, texts.base);
+  writeFileSync(paths.main, texts.main);
+  writeFileSync(paths.branch, texts.branch);
   return mergeFile(paths);
 }
 

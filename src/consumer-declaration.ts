@@ -44,7 +44,8 @@ export function parseConsumerDeclarations(text: string): ConsumerDeclarations {
   (text ?? "").split(/\r?\n/).forEach((raw, index) => {
     const read = readDeclarationLine(raw, index + 1);
     if (read === null) return;
-    if ("reason" in read) errors.push(read); else declarations.push(read);
+    if ("reason" in read) errors.push(read);
+    else declarations.push(read);
   });
   return { declarations, errors };
 }

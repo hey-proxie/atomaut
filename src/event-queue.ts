@@ -139,7 +139,11 @@ export function parseEvent(text: string): QueueLine | null {
 }
 
 function jsonOrNull(text: string): unknown {
-  try { return JSON.parse(text); } catch { return null; }
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
 }
 
 /**

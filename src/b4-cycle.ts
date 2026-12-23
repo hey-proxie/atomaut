@@ -119,11 +119,17 @@ export function advanceDeadlocks(previous: Record<string, DeadlockEpisode>, seen
   const moves: DeadlockMove[] = [];
   for (const deadlock of seen) {
     const step = advanceEpisode({ deadlock, previous, episodes, now });
-    if (step !== null) { episodes[step.key] = step.episode; moves.push(...step.moves); }
+    if (step !== null) {
+      episodes[step.key] = step.episode;
+      moves.push(...step.moves);
+    }
   }
-  const broken = Object.entries(previous).filter(([key]) => !Object.hasOwn(episodes, key))
+  return { episodes, moves, broken: brokenEpisodesOf(previous, episodes, now) };
+}
+
+function brokenEpisodesOf(previous: Record<string, DeadlockEpisode>, episodes: Record<string, DeadlockEpisode>, now: number): BrokenDeadlock[] {
+  return Object.entries(previous).filter(([key]) => !Object.hasOwn(episodes, key))
     .map(([key, { shelved, pr, since, escalated }]) => ({ key, shelved, pr, since, minutes: Math.max(0, Math.round((now - since) / MS_PER_MINUTE)), escalated }));
-  return { episodes, moves, broken };
 }
 
 /** What one cycle read this tick does to the episodes: the episode it leaves under its key, and the moves it asks for. */
