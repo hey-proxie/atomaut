@@ -80,7 +80,7 @@ type EventBody =
   /** `link` is the ticket's address, where the plan is attached. */
   | Readonly<{ kind: "planned"; link: string | null }>
   | Readonly<{ kind: "started"; model: string; effort: string; instance: string | null }>
-  /** `reason` is the first line of the feedback or the conflict, or null for a round no text started. `round-dropped` is a queued round whose pull requests all merged or closed before it started (HEY-196): its `cause` and `reason` are those of the `round` event that queued it, or null when the log holds none; `merged` is the pull requests of it that had merged, by address, and `unread` those the host could not say the state of; `stateOnly` marks a `round` that answers only red checks, a conflict or a queue removal, which a merge settles (HEY-305). */
+  /** `reason` is the first line of the feedback or the conflict, or null for a round no text started. `round-dropped` is a queued round whose pull requests all merged or closed before it started (HEY-196): its `cause` and `reason` are those of the `round` event that queued it, or null when the log holds none; `merged` is the pull requests of it that had merged, by address, and `unread` those the host could not say the state of (HEY-305). `stateOnly` marks a `round` that answers only red checks, a conflict or a queue removal, which a merge settles. */
   | Readonly<{ kind: "round"; cause: RoundCause; reason: string | null; stateOnly?: true }>
   | Readonly<{ kind: "round-dropped"; cause: RoundCause | null; reason: string | null; merged?: readonly string[]; unread?: readonly string[] }>
   | Readonly<{ kind: "pr-opened"; url: string }>

@@ -53,7 +53,8 @@ async function dropEntry(ctx: PoolContext, entry: Entry, type: string): Promise<
   const { key } = entry.ticket;
   const states = isQueuedRound(entry) ? await readStates(ctx, entry) : null;
   if (states !== null && handledAsRound(ctx, key, states)) return;
-  update(ctx, (queue) => remove(states !== null && mayHaveMerged(entry, states) ? logRoundDropped(queue, entry, { states, now: ctx.now() }) : queue, key, ctx.now()));
+  const unsaid = states !== null && mayHaveMerged(entry, states) ? states : null;
+  update(ctx, (queue) => remove(unsaid === null ? queue : logRoundDropped(queue, entry, { states: unsaid, now: ctx.now() }), key, ctx.now()));
   log(`${key}: its ticket is ${type} in the tracker, so the board dropped its queued run instead of starting it`);
 }
 
