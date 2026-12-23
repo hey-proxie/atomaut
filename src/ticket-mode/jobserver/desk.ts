@@ -112,17 +112,12 @@ export class Desk {
 
   /** Give `ask` its lease, refuse it, or keep it until it fits; `reply` is told which. Those who already wait have their turn first. */
   acquire(ask: Ask, reply: Reply): Pending {
-    this.#serve();
+    this.serve();
     const unit = this.#seams.unitOf(ask.pid);
     const since = this.#seams.now();
     const waiter: Waiter = { ask, reply, asker: { unit, pid: ask.pid }, since, service: unit === null ? this.#seams.serviceOf(ask.pid) : null, patience: { from: since, shortMs: 0 } };
     this.#answer(waiter);
     return { withdraw: () => { this.#waiters = this.#waiters.filter((each) => each !== waiter); } };
-  }
-
-  /** Give those who wait their turn now, as after requests are withdrawn: cores may have been kept for one of them. */
-  serve(): void {
-    this.#serve();
   }
 
   /** The asks that wait, in the order they asked. */
@@ -134,7 +129,7 @@ export class Desk {
   /** Take back the lease `id`, and give those who wait their turn. False when there is none. */
   release(id: string): boolean {
     const taken = this.#takeBack((lease) => lease.id === id);
-    if (taken) this.#serve();
+    if (taken) this.serve();
     return taken;
   }
 
@@ -155,7 +150,7 @@ export class Desk {
     const { jobs, reason } = shareNow({ lease, look: this.#look(), owed: this.#owed(), settled: this.#isSettled(), kept: this.#reservation() !== null });
     const resized = resizedTo(lease, Math.max(jobs, ask.running));
     this.#put(resized);
-    this.#serve();
+    this.serve();
     return { ok: true, jobs, memoryBytes: resized.memoryBytes, reason };
   }
 
@@ -168,7 +163,7 @@ export class Desk {
   sweep(): void {
     this.#noteCalm();
     this.#takeBack((lease) => this.#isLapsed(lease));
-    this.#serve();
+    this.serve();
   }
 
   leases(): Ledger {
@@ -314,27 +309,31 @@ export class Desk {
     const kept = this.#reservation();
     if (kept === null || kept.waiter === waiter) return null;
     if (isOneJob(waiter.ask) && this.#ledger.filter((lease) => lease.passed === true).length < kept.room) return null;
-    return keptWords(this.#waitingAsk(kept.waiter, kept.waiter));
+    return keptWords(this.#namedAsk(kept.waiter));
   }
 
   /** `waiter` as the list names it, when cores are `kept` for the ask named so, if any. */
   #waitingAsk(waiter: Waiter, kept: Waiter | undefined): WaitingAsk {
-    const { ask, asker, since, service } = waiter;
     const least = this.#leastOf(waiter);
     const short = this.#shortage(waiter, this.#wantedBy(waiter));
-    const free = this.#freeWhenShort(waiter);
+    const free = this.#freeWhenShort(waiter, short);
     return {
-      name: ask.name, unit: asker.unit, ...(service === null ? {} : { service }), ...(ask.jobs === undefined ? {} : { jobs: ask.jobs }), ...(least === null || least === ask.jobs ? {} : { least }),
-      ...(ask.memoryBytes === undefined ? {} : { memoryBytes: ask.memoryBytes }), since, waitedMs: this.#seams.now() - since, reason: short ?? this.#heldBack(waiter) ?? NEXT_LOOK,
+      ...this.#namedAsk(waiter), ...(least === null || least === waiter.ask.jobs ? {} : { least }), reason: short ?? this.#heldBack(waiter) ?? NEXT_LOOK,
       ...(free === null ? {} : { freeJobs: free }), ...(waiter === kept ? { reserved: true as const } : {}),
     };
   }
 
-  /** The free cores when they are why `waiter` waits, else null. */
-  #freeWhenShort(waiter: Waiter): number | null {
+  /** Who a waiter is by its `asker` and `service`, what its `ask` named, and how long ago it asked, by `since`. */
+  #namedAsk({ ask, asker, since, service }: Waiter): Omit<WaitingAsk, "reason"> {
+    const { name, jobs, memoryBytes } = ask;
+    return { name, unit: asker.unit, ...(service === null ? {} : { service }), ...(jobs === undefined ? {} : { jobs }), ...(memoryBytes === undefined ? {} : { memoryBytes }), since, waitedMs: this.#seams.now() - since };
+  }
+
+  /** The free cores when they are why `waiter` waits, as `short` says, else null. */
+  #freeWhenShort(waiter: Waiter, short: string | null): number | null {
     const look = this.#look();
     const { sample } = look;
-    if ("unavailable" in sample || !this.#shortage(waiter, this.#wantedBy(waiter))?.startsWith("waits for CPU")) return null;
+    if ("unavailable" in sample || short?.startsWith("waits for CPU") !== true) return null;
     return tokensFor(waiter.asker, { ...look, sample });
   }
 
@@ -402,8 +401,8 @@ export class Desk {
     return true;
   }
 
-  /** Give each waiter whose request now fits its lease, in the order they asked. One that does not fit is passed over, until cores are kept for it. */
-  #serve(): void {
+  /** Give each waiter whose request now fits its lease, in the order they asked. One that does not fit is passed over, until cores are kept for it. Also called after requests are withdrawn, since cores may have been kept for one of them. */
+  serve(): void {
     this.#lapseForMemory();
     for (const waiter of [...this.#waiters]) this.#serveOne(waiter);
   }
