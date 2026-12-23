@@ -120,7 +120,7 @@ test("HEY-160: release of a filing sent to the board that owns a moved repositor
   const board = boardOf([...REAL_HELD, moved]);
   const [status, answer] = board.call("POST", "/api/filings/release", { id: moved.id });
   assert.equal(status, 409);
-  assert.match((answer as { error: string }).error, /was sent to the board that owns its repository: it is not filed on this board, so dismiss it once that board has it$/);
+  assert.match((answer as { error: string }).error, /belongs to another board's repository and is not filed here, so dismiss it once that board has it$/);
   assert.deepEqual(board.marks(), NO_MARKS);
   assert.equal(board.call("POST", "/api/filings/dismiss", { id: moved.id, reason: "that board has it" })[0], 200, "a dismissal is allowed");
 });

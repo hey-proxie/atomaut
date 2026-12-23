@@ -2,7 +2,7 @@
 /**
  * `atomaut mcp`'s tools for held filings (HEY-160): filings, filing_release, filing_dismiss and filing_merge.
  *
- * A FILING IS HELD when a guard rail stops the board filing what a worker found: the daily cap of agent-filed tickets, a tracker at its issue limit, a finding in an escalation item's area, or a finding sent to another board
+ * A FILING IS HELD when a guard rail stops the board filing what a worker found: the daily cap of agent-filed tickets, a tracker at its issue limit, a finding in an escalation item's area, or a finding about another board's repository
  * (`ticket-mode/board-filing/`). These tools are the person's way to act on one. They call the board's routes (`board-filing/route.ts`), which only write the person's marks: THE BOARD'S FILING PASS IS THE ONE FILER, and files what was
  * released at its next tracker refresh, so nothing is filed twice. A refusal is the route's own sentence, unchanged. They are the person's, so the ticket hook refuses them to every run under any server name (`tool-names.ts`).
  */
@@ -41,7 +41,7 @@ export function filingTools(deps: FilingDeps): Tool[] {
 function filingsTool(deps: FilingDeps, now: () => number): Tool {
   return readTool({ board: deps.board, now }, { name: "filings", title: "Held filings", inputSchema: objectSchema({ state: { type: "string", enum: STATES, description: "held (the default), released, dismissed or all" }, detail: DETAIL_SCHEMA }),
     description: "The tickets the board would file for what its workers found but holds back: because the daily cap of agent-filed tickets is reached, the tracker is near its issue limit, the finding is in an escalation item's area "
-      + "(a person decides), or it was sent to the board that owns a moved repository. The same defect found by several workers is one group, listed once with the others named. They are listed in the order they are filed. Each line starts with the id that filing_release, "
+      + "(a person decides), or it is about another board's repository. The same defect found by several workers is one group, listed once with the others named. They are listed in the order they are filed. Each line starts with the id that filing_release, "
       + "filing_dismiss and filing_merge take." }, (_, args) => filings(deps, now(), args));
 }
 
@@ -52,7 +52,7 @@ function filingsTool(deps: FilingDeps, now: () => number): Tool {
 function releaseTool(deps: FilingDeps): Tool {
   return actionTool({ name: "filing_release", title: "Release a held filing", annotations: CHANGES, inputSchema: objectSchema({ id: ID_SCHEMA, ids: IDS_SCHEMA, confirm: CONFIRM_SCHEMA }, ["confirm"]),
     description: "Give id, or ids for up to 50 at once. File a held filing now, past the daily cap, with the others of its group (the same defect found by other workers) related to it. The board files it at its next tracker refresh, not inside this call, and the tracker's "
-      + "issue limit still holds what is past the room left under it, which the answer says, and a request to the ticket writer waits until the writer has room, listed by `filings` as waiting for it. Releasing a finding in an escalation item's area is the person's yes to it: call this only on their decision. The board refuses a filing sent to another board. Needs confirm: true." }, (args) => release(deps, args));
+      + "issue limit still holds what is past the room left under it, which the answer says, and a request to the ticket writer waits until the writer has room, listed by `filings` as waiting for it. Releasing a finding in an escalation item's area is the person's yes to it: call this only on their decision. The board refuses a filing about another board's repository. Needs confirm: true." }, (args) => release(deps, args));
 }
 
 /**

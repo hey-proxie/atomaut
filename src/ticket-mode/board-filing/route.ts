@@ -424,7 +424,7 @@ const stopsInNumber = (entry: HeldEntry, prefix: string): boolean => entry.runKe
  * The sentence that refuses a filing sent to another board.
  * @param entry the moved filing
  */
-const movedRefusal = (entry: HeldEntry): string => `${entry.id} was sent to the board that owns its repository: it is not filed on this board, so dismiss it once that board has it`;
+const movedRefusal = (entry: HeldEntry): string => `${entry.id} belongs to another board's repository and is not filed here, so dismiss it once that board has it`;
 
 /**
  * The group of `id`: its own when it is not held, else its group among `held`.

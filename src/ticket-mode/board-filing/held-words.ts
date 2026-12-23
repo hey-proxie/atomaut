@@ -12,7 +12,7 @@ export function whyWords(why: HeldWhy, escalation: string | null): string {
   if (why === "tracker-full") return "held: the tracker is near its issue limit";
   if (why === "writer") return "waiting for the ticket writer";
   if (why === "retry") return "held: the last try did not file it, and the board tries again";
-  if (why === "moved") return "sent to the board that owns its repository";
+  if (why === "moved") return "for another board: its repository is not one of this board's";
   return `a person decides: ${escalation === null ? "an escalation item" : `${escalation} area`}`;
 }
 

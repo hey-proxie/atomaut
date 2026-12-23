@@ -374,7 +374,8 @@ Ticket mode is two services, both on `127.0.0.1`:
   (a planning run commits and pushes nothing). `needs_attention` lists one `repo-held` item for each held repository, naming the queued runs it holds and what to do about them.
   A held run never starts, so it cannot re-plan itself: when its ticket's text changes, the board re-plans it at its next tracker refresh (a plan with no "Planned against" stamp is not re-planned, nor is a run already filed on another board), and the new plan drops the moved repository from a stale one (HEY-211).
   A held run, or one filed on another board and not closed here, whose ticket is Done, Canceled or a duplicate is taken off the queue.
-  **New tickets for a moved repository** are not filed on this board. A `file_ticket` call whose `repo` names it, and a finding of a worker in it, are filed on the board that owns where the
+  **New tickets for a moved repository** are not filed on this board. A `file_ticket` call whose `repo` names it, and a finding of a worker in it that names no repository (see
+  [Other machines' instances](other-machines.md) for one that does), are filed on the board that owns where the
   repository moved: the connection in `connections.json` whose `repos` lists it (see [Other machines' instances](other-machines.md)). With no such connection, `file_ticket` is refused,
   saying where the repository went, and a finding is held for a person. A call that carries a `parent` is refused too, and an owning board that cannot be reached or refuses the ticket
   leaves it unfiled with that board's answer.

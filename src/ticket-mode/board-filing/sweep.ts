@@ -7,8 +7,8 @@
  *    once. "No ticket" is the ledger (`ledger.ts`: not filed here in the last 7 days), then the tracker's open tickets that name the target, then its tickets closed in the last 7 days that name it. A search that fails is an
  *    unknown, not a clear: nothing is filed for it this pass, and the next pass asks again. A `stalled` item that names a ticket (a run, or a pull request a run holds) is about a ticket the tracker already has, so it is never filed (`detectors.ts`): a stalled pull request that no ticket holds is.
  * 2. THE WORKERS' FINDINGS. A worker that finds a defect outside its ticket's Region writes `found-on-path.json` in its ticket's folder (`found.ts`), and the board files it, relates it to the worker's ticket, and never lets the
- *    worker call the tracker. A finding that names an existing ticket is related to it instead, and one that names an escalation item is held. A finding of a run whose repository moved (HEY-138) is never filed or related here: it is
- *    filed on the board that owns the repository (`../repo-holds/owning-board.ts`), or held while no connection names that board.
+ *    worker call the tracker. A finding that names an existing ticket is related to it instead, and one that names an escalation item is held. A finding about another board's repository (`../repo-holds/repository-owner.ts`: the one its
+ *    worker or title names, HEY-318, else one its run worked in that moved, HEY-138) is never filed or related here: it is filed on the board that owns it, or held while no connection names that board.
  * 3. THE WORKERS' REQUESTS TO THE TICKET WRITER (HEY-161): each entry of a run's `writer-request.json` (`writer-requests.ts`) is queued once as a quick, auto-placed request, through the same hold (`agent-hold.ts`) as the tickets above.
  *
  * THE ORDER OF A PASS (HEY-265). It first gathers everything unsettled (`gather.ts`), the findings of runs that left the queue included, and sets aside what the daily cap does not govern. The rest is grouped (`held.ts`), so one defect is one

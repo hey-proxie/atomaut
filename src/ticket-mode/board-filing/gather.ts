@@ -1,14 +1,16 @@
 // @ts-check
 /**
  * What a filing pass finds unsettled (HEY-265): the detector items that are due, the findings and writer requests of the runs on the queue, and those of runs that left it, as long as the last pass held them. What the daily cap does not
- * govern is settled here and not answered: a finding in an escalation item's area is held for a person before any other rule, a moved repository's goes to the board that owns it, one that names a ticket is related to that ticket, and one
+ * govern is settled here and not answered: a finding in an escalation item's area is held for a person before any other rule, one about another board's repository goes to that board or is held, one that names a ticket is related to that ticket, and one
  * whose step has happened is dropped. A run that left the queue is also read when a person released a finding of it that a decision dropped (HEY-324).
  */
 import { join } from "node:path";
 import { toolPinOf } from "../pool-pin.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { reposOfEntry } from "../repo-holds/holds.ts";
-import { type MovedRepo, movedRepoOf } from "../repo-holds/owning-board.ts";
+import { movedRepoOf, ownerWanted } from "../repo-holds/owning-board.ts";
+import { type Elsewhere, namedRepositories, type RepositoryOwner, repositoryOwner } from "../repo-holds/repository-owner.ts";
+import { warmOrigins } from "../reviewer-port.ts";
 import { ticketDir } from "../ticket-paths.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { declinedIn } from "./descent/declined.ts";
@@ -222,28 +224,79 @@ function holdEscalated(state: PassState, finding: PendingFinding, escalation: st
 }
 
 /**
- * Settle the finding `read` when its repository is another board's: sent there, or held. A run that left the queue no longer says its repository, so what was held as moved stays held as it was.
+ * Settle the finding `read` when it is not this board's to file: sent to the board that owns its repository, or held. The repository the finding names decides, so a run that left the queue can still be answered
+ * for; one that names none goes by the repositories its run worked in, which a run off the queue no longer says, so what was held as moved stays held as it was.
  * @param state the pass
  * @param read the finding
  */
 async function settleElsewhere(state: PassState, read: Read): Promise<boolean> {
-  const { run, finding } = read;
+  const { run, found, finding } = read;
   const sent = state.ledger.unconfirmed?.[finding.id];
   if (sent !== undefined) holdUnconfirmed(state.movedPass(), finding, sent);
   if (sent !== undefined) return true;
+  const named = await namedOwner(state, found);
+  if (named !== undefined) return settleNamed(state, read, named);
   if (run.entry === undefined) return keepMoved(state, finding);
   const moved = movedRepoOf(run.entry, state.ctx.store.get());
   if (moved !== undefined) await sendFinding(state, finding, moved);
   return moved !== undefined;
 }
 
+/** The repository a finding is about, whose it is, and why the connections file was refused, or null. */
+type Named = Readonly<{ repository: string; owner: RepositoryOwner; refusal: string | null }>;
+
+/**
+ * Whose repository `found` is about: the one its worker gave, else the one repository of another board its title names. Undefined when neither says.
+ * @param state the pass
+ * @param found the finding
+ */
+async function namedOwner(state: PassState, found: Finding): Promise<Named | undefined> {
+  const read = state.movedPass().owning.read();
+  const [only, ...others] = namedRepositories(found.title, read);
+  const repository = found.repository ?? (others.length === 0 ? only : undefined);
+  if (repository === undefined) return undefined;
+  const { clones } = state.ctx.settings;
+  const owner = repositoryOwner(repository, { queue: state.ctx.store.get(), read, clones, origins: await warmOrigins(clones) });
+  return { repository, owner, refusal: read.refusal };
+}
+
+/**
+ * Settle the finding `read`, whose repository is known by name, answering false for one of this board's, which goes on to be filed here. Another board's or an unknown one is not sent or held once the step it asks
+ * for has happened.
+ * @param state the pass
+ * @param read the finding
+ * @param named the repository, and whose it is
+ */
+async function settleNamed(state: PassState, read: Read, named: Named): Promise<boolean> {
+  const { finding } = read;
+  const { owner } = named;
+  if (owner.kind === "own") return false;
+  if (!finding.released && (await dropIfHappened(state, read))) return true;
+  if (owner.kind === "elsewhere") await sendFinding(state, finding, owner.target);
+  else holdUnowned(state, finding, named);
+  return true;
+}
+
+/**
+ * Hold `finding`, about a repository that is not this board's and that no connection lists.
+ * @param state the pass
+ * @param finding what the pass would file
+ * @param named the repository it is about
+ */
+function holdUnowned(state: PassState, finding: PendingFinding, named: Named): void {
+  const { repository, refusal } = named;
+  const reason = `${finding.runKey}'s worker found "${finding.title}" in ${repository}, which is neither one of this board's nor in any connection's repos: not filed on this board`;
+  const act = `${ownerWanted(repository, refusal)} and the board files it there on its next pass, or drop it with filing_dismiss`;
+  state.holdAside(finding.id, { key: null, since: finding.since, reason, act }, movedMeta(finding));
+}
+
 /**
  * Send `finding` to the board that owns its repository, unless the last try was a short while ago, and hold it when that board has not taken it.
  * @param state the pass
  * @param finding what the pass would file
- * @param moved the repository that moved, and where to
+ * @param moved the repository, and the name its board is found by
  */
-async function sendFinding(state: PassState, finding: PendingFinding, moved: MovedRepo): Promise<void> {
+async function sendFinding(state: PassState, finding: PendingFinding, moved: Elsewhere): Promise<void> {
   if (!state.isResting(finding.id)) await fileMovedFinding(state.movedPass(), moved, finding);
   if (!state.isDone(finding.id) && !state.isAside(finding.id)) holdRefused(state, finding, moved.movedTo);
 }

@@ -124,7 +124,7 @@ testEach("a merge with ids that are no list of 2 to 20, or with no into, sends t
 testEach("a refusal from the board is the tool's answer, unchanged", [
   { name: "an ambiguous prefix", tool: "filing_release", args: { id: "found:HEY-110:", confirm: true }, route: "POST /api/filings/release", status: 409, error: "found:HEY-110: is the start of 2 held filings: name more of the id" },
   { name: "a filing that is not held", tool: "filing_dismiss", args: { id: ID, reason: "no", confirm: true }, route: "POST /api/filings/dismiss", status: 404, error: `${ID} is not a held filing: filings lists the held ones` },
-  { name: "a filing sent to another board", tool: "filing_release", args: { id: ID, confirm: true }, route: "POST /api/filings/release", status: 409, error: `${ID} was sent to the board that owns its repository: it is not filed on this board, so dismiss it once that board has it` },
+  { name: "a filing sent to another board", tool: "filing_release", args: { id: ID, confirm: true }, route: "POST /api/filings/release", status: 409, error: `${ID} belongs to another board's repository and is not filed here, so dismiss it once that board has it` },
   { name: "a merge into an id outside ids", tool: "filing_merge", args: { ids: [ID, "found:HEY-110:bbbbbbbb"], into: "found:HEY-9:cccccccc" }, route: "POST /api/filings/merge", status: 400, error: "into must be one of ids, or a ticket's key such as HEY-160" },
 ], async ({ tool, args, route, status, error }) => {
   const answer = await call(tool, args, { [route]: () => [status, { error }] });

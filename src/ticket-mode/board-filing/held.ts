@@ -13,7 +13,7 @@ import { WRITER_REQUEST_PREFIX } from "./ledger.ts";
 /** The file's name in the board's state directory, the pass's to write: a run that names it is refused by the ticket hook. */
 export const HELD_FILE = "held-filings.json";
 
-/** Why a filing is held: the daily cap, a tracker at its issue limit, a finding in an escalation item's area, a finding sent to the board that owns a moved repository, a try the tracker did not take, which the board makes again, or a request the ticket writer has no room for yet (HEY-265). */
+/** Why a filing is held: the daily cap, a tracker at its issue limit, a finding in an escalation item's area, a finding about another board's repository, a try the tracker did not take, which the board makes again, or a request the ticket writer has no room for yet (HEY-265). */
 export const HELD_WHYS = ["cap", "tracker-full", "escalation", "moved", "retry", "writer"] as const;
 export type HeldWhy = (typeof HELD_WHYS)[number];
 
