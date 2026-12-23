@@ -30,6 +30,25 @@ const recorder = (answer: (argv: string[]) => { status: number | null; stderr: s
   const run: RunQueued = (_call, argv) => { seen.push(argv); return answer(argv); };
   return { seen, run };
 };
+const setEnv = (env: Record<string, string>): NodeJS.ProcessEnv => {
+  const saved = { ...process.env };
+  Object.assign(process.env, env);
+  return saved;
+};
+const restoreEnv = (env: Record<string, string>, saved: NodeJS.ProcessEnv): void => {
+  Object.keys(env).forEach((key) => {
+    if (saved[key] === undefined) delete process.env[key];
+    else process.env[key] = saved[key];
+  });
+};
+const withEnv = (env: Record<string, string>, body: () => void): void => {
+  const saved = setEnv(env);
+  try {
+    body();
+  } finally {
+    restoreEnv(env, saved);
+  }
+};
 
 test("#4898: the retry makes nothing BEFORE the reset and makes the call AFTER it, once, and clears it", () => {
   const dir = join(tmpDirForFile("gh-queue-retry-"), "q1");
@@ -123,9 +142,7 @@ test("#4898 END TO END: a refused `gh` write is queued by the wrapper, the gate'
   const before = rig.calls();
 
   const tickEnv = { PATH: `${bin}:${process.env.PATH}`, A11Y_GH_QUEUE_HOME: home };
-  const saved = { ...process.env };
-  Object.assign(process.env, tickEnv);
-  try {
+  withEnv(tickEnv, () => {
     assert.deepEqual(ghQueueTick({ home, nowMs: (reset + 4) * 1000 }), [], "before the reset: nothing is asked of GitHub");
     assert.equal(rig.calls(), before);
 
@@ -133,9 +150,7 @@ test("#4898 END TO END: a refused `gh` write is queued by the wrapper, the gate'
     const said = ghQueueTick({ home, nowMs: (reset + 6) * 1000 });
     assert.equal(said.length, 1);
     assert.match(said[0], /completed .* \[issue comment\]/);
-  } finally {
-    Object.keys(tickEnv).forEach((key) => { if (saved[key] === undefined) delete process.env[key]; else process.env[key] = saved[key]; });
-  }
+  });
   const made = rig.calls().slice(before.length);
   assert.match(made, /ARGS<issue><comment><7><--body-file><->/, "the same call");
   assert.match(made, new RegExp(`CWD ${rig.root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`), "from the directory it was made in");
@@ -155,9 +170,7 @@ test("A11-160: spawnQueued runs `gh` as the queue's account, from the call's dir
   writeFileSync(join(bin, "gh"), ["#!/bin/sh", "pwd", "echo \"cfg=$GH_CONFIG_DIR retry=$A11Y_GH_QUEUE_RETRY ws=$HERDR_WORKSPACE_ID session=$CLAUDE_CODE_SESSION_ID pr_open=$A11Y_PR_OPEN\"", "echo \"args=$*\"", "cat", "echo \"fatal: nope\" >&2", "exit 3", ""].join("\n"), { mode: 0o755 });
   writeFileSync(join(queue, "5-1.stdin"), "the comment\nbody");
   const call = (over: Partial<QueuedCall>): QueuedCall => ({ id: "5-1", dir: queue, argv: ["issue", "comment", "7", "--body-file", "-"], then: [], queuedAtS: 5, resetAtS: 6, attempts: 0, kind: "primary", resource: "graphql", cwd, workspace: "w9", session: "s1", ...over }) as QueuedCall;
-  const saved = process.env.PATH;
-  process.env.PATH = `${bin}:${saved}`;
-  try {
+  withEnv({ PATH: `${bin}:${process.env.PATH}` }, () => {
     const made = spawnQueued(call({}), ["issue", "comment", "7", "--body-file", "-"]);
     assert.equal(made.status, 3, "its exit status, as `spawnSync` gave it");
     assert.deepEqual(made.stdout?.split("\n"), [cwd, `cfg=${join(root, "cfg")} retry=1 ws=w9 session=s1 pr_open=`, "args=issue comment 7 --body-file -", "the comment", "body"], "the call's directory, the account whose queue it is, its workspace and session, and the stdin it was queued with");
@@ -167,7 +180,5 @@ test("A11-160: spawnQueued runs `gh` as the queue's account, from the call's dir
     assert.deepEqual(spawnQueued(call({ cwd: join(root, "gone") }), ["issue", "view", "1"]), { status: 1, stderr: `the directory the call was made from is gone: ${join(root, "gone")}` }, "a directory that is gone is a failure, and nothing is started");
     rmSync(join(queue, "5-1.stdin"));
     assert.match(spawnQueued(call({}), ["issue", "view", "1"]).stdout ?? "", /args=issue view 1\n$/, "a call with no stdin file is handed an empty one");
-  } finally {
-    process.env.PATH = saved;
-  }
+  });
 });

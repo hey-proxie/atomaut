@@ -42,10 +42,27 @@ const ROW = { key: "agent-org", number: 914 };
 /** The root files a test names, so the path rule is read without the project's tree. */
 const ROOT_FILES = new Set(["README.md"]);
 
-/** A scratch directory and its record file; removed by the caller's `finally`. */
+/** Runs `run` with a scratch store, removed afterwards even when `run` throws. */
+function withScratch(run: (store: ReturnType<typeof scratch>) => void) {
+  const store = scratch();
+  try {
+    run(store);
+  } finally {
+    store.done();
+  }
+}
+
+/** A scratch directory and its record file. */
 function scratch() {
   const dir = mkdtempSync(join(tmpdir(), "ceo-one-shot-"));
   return { dir, path: join(dir, "lane-stand-ins.json"), done: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+function assertFlagOffDeliversLikeBefore(path: string) {
+  const before = deliver([GATE_ORDER] as never, held, STANDING, { sleep: () => {}, run: herdr().run });
+  const after = drive([GATE_ORDER], { path, enabled: false });
+  assert.deepEqual(after.got, before, "the outcome is what it was before this change");
+  assert.equal(after.calls.filter((a) => a.join(" ").includes("workspace create")).length, 0, "nothing was started");
 }
 
 /**
@@ -99,15 +116,7 @@ test("flag OFF: the order is byte-identical to the order at origin/main, and so 
   assert.equal(JSON.stringify(off[0]), GATE_ORDER_LITERAL);
   const orders = [GATE_ORDER];
   assert.equal(withCeoOneShot(orders, { enabled: () => false }), orders, "the very array comes back");
-  const store = scratch();
-  try {
-    const before = deliver([GATE_ORDER] as never, held, STANDING, { sleep: () => {}, run: herdr().run });
-    const after = drive([GATE_ORDER], { path: store.path, enabled: false });
-    assert.deepEqual(after.got, before, "the outcome is what it was before this change");
-    assert.equal(after.calls.filter((a) => a.join(" ").includes("workspace create")).length, 0, "nothing was started");
-  } finally {
-    store.done();
-  }
+  withScratch((store) => assertFlagOffDeliversLikeBefore(store.path));
 });
 
 test("flag ON: the order is addressed to engineers with the sibling cause and briefRole ceo, and the prompt names ceo.md and not engineer.md", { skip: SKIP_FIXTURE }, () => {
@@ -117,71 +126,75 @@ test("flag ON: the order is addressed to engineers with the sibling cause and br
   assert.equal(on.briefRole, "ceo");
   assert.equal(on.causeKey, KEY, "the ledger's identity and the row the claim reads are the standing order's own");
   assert.equal(on.prompt, GATE_ORDER.prompt);
-  const store = scratch();
-  try {
-    const run = drive([GATE_ORDER], { path: store.path });
-    assert.deepEqual(run.got.sent, [`${SEAT} <- ${KEY} (STARTED sonnet/high)`], JSON.stringify(run.got));
-    const prompt = String(run.prompt(SEAT));
-    assert.match(prompt, /roles\/ceo\.md/);
-    assert.doesNotMatch(prompt, /engineer\.md/);
-    const engineer = drive([{ ...GATE_ORDER, session: "engineers" }], { path: store.path });
-    const control = String(engineer.prompt(SEAT));
-    assert.match(control, /roles\/engineer\.md/, "NEGATIVE CONTROL: the engineer order names engineer.md");
-    assert.doesNotMatch(control, /ceo\.md/);
-  } finally {
-    store.done();
-  }
+  withScratch((store) => assertCeoPromptNamesCeoMd(store.path));
 });
+
+function assertCeoPromptNamesCeoMd(path: string) {
+  const run = drive([GATE_ORDER], { path });
+  assert.deepEqual(run.got.sent, [`${SEAT} <- ${KEY} (STARTED sonnet/high)`], JSON.stringify(run.got));
+  const prompt = String(run.prompt(SEAT));
+  assert.match(prompt, /roles\/ceo\.md/);
+  assert.doesNotMatch(prompt, /engineer\.md/);
+  const engineer = drive([{ ...GATE_ORDER, session: "engineers" }], { path });
+  const control = String(engineer.prompt(SEAT));
+  assert.match(control, /roles\/engineer\.md/, "NEGATIVE CONTROL: the engineer order names engineer.md");
+  assert.doesNotMatch(control, /ceo\.md/);
+}
 
 test("flag ON, a fleet-or-lab row while one ceo run is live: the order is held and names the live run; with no live run it is spawned", { skip: SKIP_FIXTURE }, () => {
   assert.notEqual(fleetOrLabAcceptance(FLEET_BODY), null, "premise: the fixture's Acceptance names a FLEET_LAB_PATTERNS command");
   assert.equal(fleetOrLabAcceptance(PLAIN_BODY), null, "premise: and the plain one does not");
-  const store = scratch();
-  try {
-    writeStandIn({ seat: "worker-agent-org-913", row: 913, owner: "ceo" }, { path: store.path });
-    const live = [{ label: "worker-agent-org-913", status: "working" }];
-    const second = drive([GATE_ORDER], { path: store.path, body: FLEET_BODY, live });
-    assert.deepEqual(second.got.sent, []);
-    assert.match(second.got.refused.join("\n"), /held: .*worker-agent-org-913 for #913/);
-    assert.equal(second.calls.filter((a) => a.join(" ").includes("workspace create")).length, 0, "no pane was opened");
-    assert.deepEqual(readStandIns(store.path).map((r) => r.seat), ["worker-agent-org-913"], "and no record was written for the held row");
-    assert.deepEqual(drive([GATE_ORDER], { path: store.path, body: FLEET_BODY, live: [] }).got.sent, [`${SEAT} <- ${KEY} (STARTED sonnet/high)`]);
-    assert.deepEqual(drive([GATE_ORDER], { path: store.path, body: PLAIN_BODY, live }).got.sent, [`${SEAT} <- ${KEY} (STARTED sonnet/high)`]);
-  } finally {
-    store.done();
-  }
+  withScratch((store) => assertFleetRowHeldWhileRunLive(store.path));
 });
+
+function assertFleetRowHeldWhileRunLive(path: string) {
+  writeStandIn({ seat: "worker-agent-org-913", row: 913, owner: "ceo" }, { path });
+  const live = [{ label: "worker-agent-org-913", status: "working" }];
+  const second = drive([GATE_ORDER], { path, body: FLEET_BODY, live });
+  assert.deepEqual(second.got.sent, []);
+  assert.match(second.got.refused.join("\n"), /held: .*worker-agent-org-913 for #913/);
+  assert.equal(second.calls.filter((a) => a.join(" ").includes("workspace create")).length, 0, "no pane was opened");
+  assert.deepEqual(readStandIns(path).map((r) => r.seat), ["worker-agent-org-913"], "and no record was written for the held row");
+  assert.deepEqual(drive([GATE_ORDER], { path, body: FLEET_BODY, live: [] }).got.sent, [`${SEAT} <- ${KEY} (STARTED sonnet/high)`]);
+  assert.deepEqual(drive([GATE_ORDER], { path, body: PLAIN_BODY, live }).got.sent, [`${SEAT} <- ${KEY} (STARTED sonnet/high)`]);
+}
 
 test("flag ON: an IDLE standing engineer is never given the one-shot order; the row's own seat is started instead", { skip: SKIP_FIXTURE }, () => {
-  const store = scratch();
-  try {
-    const idle = [{ label: "worker-capture", status: "idle" }];
-    const recorder = herdr();
-    const claimer: SpawnClaimer = { claim: () => ({ row: 914, key: "agent-org", branch: "agent/b", worktree: "/tmp/wt-agent-org-914", launchDir: "/tmp" }), release: () => "", tier: () => null };
-    const oneShot = createCeoOneShot({ readRow: () => ({ body: PLAIN_BODY }), path: store.path });
-    const ready = withCeoOneShot([GATE_ORDER], { enabled: () => true, rowOf: () => ROW, rootFiles: ROOT_FILES, readRow: () => ({ body: PLAIN_BODY }) });
-    const got = deliver(ready as never, [{ label: "worker-capture", status: "idle" }, ...held.slice(1)], STANDING, { sleep: () => {}, run: recorder.run, claimer, ceoOneShot: oneShot, claimable: () => null });
-    assert.deepEqual(got.sent, [`${SEAT} <- ${KEY} (STARTED sonnet/high)`], JSON.stringify(got));
-    assert.equal(recorder.prompt("worker-capture"), undefined, "the idle standing seat was not typed into");
-    const plain = herdr();
-    const control = deliver([{ ...GATE_ORDER, session: "engineers" }] as never, idle, STANDING, { sleep: () => {}, run: plain.run });
-    assert.match(control.sent.join("\n"), /^worker-capture <- /);
-  } finally {
-    store.done();
-  }
+  withScratch((store) => assertIdleStandingSeatIsSkipped(store.path));
 });
 
+function assertIdleStandingSeatIsSkipped(path: string) {
+  const idle = [{ label: "worker-capture", status: "idle" }];
+  const recorder = herdr();
+  const claimer: SpawnClaimer = { claim: () => ({ row: 914, key: "agent-org", branch: "agent/b", worktree: "/tmp/wt-agent-org-914", launchDir: "/tmp" }), release: () => "", tier: () => null };
+  const oneShot = createCeoOneShot({ readRow: () => ({ body: PLAIN_BODY }), path });
+  const ready = withRowBody(PLAIN_BODY);
+  const got = deliver(ready as never, [{ label: "worker-capture", status: "idle" }, ...held.slice(1)], STANDING, { sleep: () => {}, run: recorder.run, claimer, ceoOneShot: oneShot, claimable: () => null });
+  assert.deepEqual(got.sent, [`${SEAT} <- ${KEY} (STARTED sonnet/high)`], JSON.stringify(got));
+  assert.equal(recorder.prompt("worker-capture"), undefined, "the idle standing seat was not typed into");
+  assertPlainOrderReachesIdleSeat(idle);
+}
+
+function withRowBody(body: string) {
+  return withCeoOneShot([GATE_ORDER], { enabled: () => true, rowOf: () => ROW, rootFiles: ROOT_FILES, readRow: () => ({ body }) });
+}
+
+function assertPlainOrderReachesIdleSeat(idle: { label: string; status: string }[]) {
+  const plain = herdr();
+  const control = deliver([{ ...GATE_ORDER, session: "engineers" }] as never, idle, STANDING, { sleep: () => {}, run: plain.run });
+  assert.match(control.sent.join("\n"), /^worker-capture <- /);
+}
+
 test("flag ON: a row under a future Fleet-hold-until is held; one whose hold has passed is not", { skip: SKIP_FIXTURE }, () => {
-  const store = scratch();
-  try {
-    const future = `${PLAIN_BODY}\nFleet-hold-until: 2999-01-01T00:00:00Z\n`;
-    const past = `${PLAIN_BODY}\nFleet-hold-until: 2001-01-01T00:00:00Z\n`;
-    assert.match(drive([GATE_ORDER], { path: store.path, body: future }).got.refused.join("\n"), /Fleet-hold-until: 2999-01-01T00:00:00Z/);
-    assert.equal(drive([GATE_ORDER], { path: store.path, body: past }).got.sent.length, 1);
-  } finally {
-    store.done();
-  }
+  withScratch((store) => assertHoldDateDecidesRefusal(store.path));
 });
+
+function assertHoldDateDecidesRefusal(path: string) {
+  const future = `${PLAIN_BODY}\nFleet-hold-until: 2999-01-01T00:00:00Z\n`;
+  const past = `${PLAIN_BODY}\nFleet-hold-until: 2001-01-01T00:00:00Z\n`;
+  assert.match(drive([GATE_ORDER], { path, body: future }).got.refused.join("\n"), /Fleet-hold-until: 2999-01-01T00:00:00Z/);
+  assert.equal(drive([GATE_ORDER], { path, body: past }).got.sent.length, 1);
+}
 
 test("flag ON: a row that cannot be read is held, not guessed", () => {
   const unreadable = createCeoOneShot({ readRow: () => { throw new Error("gh: rate limited"); }, path: "/nonexistent/lane-stand-ins.json" });
@@ -204,56 +217,58 @@ test("SPAWN_CAUSES is still exactly [\"ready-row-unclaimed\"], and a fixture cop
 });
 
 test("flag ON: the spawn path writes a record naming the seat, the row and ceo BEFORE the claim, and the REAL laneReason honours that record", { skip: SKIP_FIXTURE }, () => {
-  const store = scratch();
   const live = ["ceo", "product-manager", "orchestrator", "liaison"];
   const labels = ["lane:ceo", "in-progress"];
-  try {
-    assert.equal(readStandIns(store.path).length, 0, "premise: no record yet");
-    assert.match(String(laneReason(labels, SEAT, { liveSessions: live, standIns: readStandIns(store.path), row: 914 })), /ceo's lane/, "the positive control: with no record the seat is refused");
-    const run = drive([GATE_ORDER], { path: store.path });
-    assert.equal(run.got.sent.length, 1, JSON.stringify(run.got));
-    assert.equal(run.heldAtClaim.length, 1);
-    assert.deepEqual(run.heldAtClaim[0].map(({ seat, row, owner }) => ({ seat, row, owner })), [{ seat: SEAT, row: 914, owner: "ceo" }], "the claim found the record already written");
-    const records = readStandIns(store.path);
-    assert.equal(laneReason(labels, SEAT, { liveSessions: live, standIns: records, row: 914 }), null, "the seat's claim of the row is not refused");
-    assert.match(String(laneReason(labels, "worker-capture", { liveSessions: live, standIns: records, row: 914 })), /ceo's lane/, "a standing non-ceo session is still refused");
-    assert.match(String(laneReason(labels, SEAT, { liveSessions: live, standIns: records, row: 915 })), /ceo's lane/, "and the seat is refused another row");
-  } finally {
-    store.done();
-  }
+  withScratch((store) => assertRecordWrittenBeforeClaim(store.path, live, labels));
 });
+
+function assertRecordWrittenBeforeClaim(path: string, live: string[], labels: string[]) {
+  assert.equal(readStandIns(path).length, 0, "premise: no record yet");
+  assert.match(String(laneReason(labels, SEAT, { liveSessions: live, standIns: readStandIns(path), row: 914 })), /ceo's lane/, "the positive control: with no record the seat is refused");
+  const run = drive([GATE_ORDER], { path });
+  assert.equal(run.got.sent.length, 1, JSON.stringify(run.got));
+  assert.equal(run.heldAtClaim.length, 1);
+  assert.deepEqual(run.heldAtClaim[0].map(({ seat, row, owner }) => ({ seat, row, owner })), [{ seat: SEAT, row: 914, owner: "ceo" }], "the claim found the record already written");
+  assertRecordHonouredByLaneReason(path, live, labels);
+}
+
+function assertRecordHonouredByLaneReason(path: string, live: string[], labels: string[]) {
+  const records = readStandIns(path);
+  assert.equal(laneReason(labels, SEAT, { liveSessions: live, standIns: records, row: 914 }), null, "the seat's claim of the row is not refused");
+  assert.match(String(laneReason(labels, "worker-capture", { liveSessions: live, standIns: records, row: 914 })), /ceo's lane/, "a standing non-ceo session is still refused");
+  assert.match(String(laneReason(labels, SEAT, { liveSessions: live, standIns: records, row: 915 })), /ceo's lane/, "and the seat is refused another row");
+}
 
 test("flag ON, the claim refused: the record is taken back, so none outlives a seat that never ran", { skip: SKIP_FIXTURE }, () => {
-  const store = scratch();
-  try {
-    const run = drive([GATE_ORDER], { path: store.path, refuseClaim: true });
-    assert.equal(run.got.sent.length, 0);
-    assert.equal(run.heldAtClaim[0].length, 1, "premise: it was there at the claim");
-    assert.deepEqual(readStandIns(store.path), []);
-  } finally {
-    store.done();
-  }
+  withScratch((store) => assertRefusedClaimLeavesNoRecord(store.path));
 });
 
+function assertRefusedClaimLeavesNoRecord(path: string) {
+  const run = drive([GATE_ORDER], { path, refuseClaim: true });
+  assert.equal(run.got.sent.length, 0);
+  assert.equal(run.heldAtClaim[0].length, 1, "premise: it was there at the claim");
+  assert.deepEqual(readStandIns(path), []);
+}
+
 test("flag OFF: no record is written (the writer is not called); the control that ignores the flag calls it", { skip: SKIP_FIXTURE }, () => {
-  const store = scratch();
-  try {
-    const noRecordWhenOff = ({ enabledInTransform }: { enabledInTransform: boolean }) => {
-      const calls: object[] = [];
-      const write = ((record: object) => { calls.push(record); }) as unknown as typeof writeStandIn;
-      drive([GATE_ORDER], { path: store.path, enabled: enabledInTransform, write });
-      assert.deepEqual(calls, [], "the writer was called with the flag off");
-      return calls;
-    };
-    noRecordWhenOff({ enabledInTransform: false });
-    assert.throws(() => {
-      noRecordWhenOff({ enabledInTransform: true });
-    }, /the writer was called with the flag off/);
-    assert.deepEqual(readStandIns(store.path), [], "and the real writer was never reached either");
-  } finally {
-    store.done();
-  }
+  withScratch((store) => assertFlagOffWritesNothing(store.path));
 });
+
+function assertFlagOffWritesNothing(path: string) {
+  assertNoRecordWritten({ enabledInTransform: false, path });
+  assert.throws(() => {
+    assertNoRecordWritten({ enabledInTransform: true, path });
+  }, /the writer was called with the flag off/);
+  assert.deepEqual(readStandIns(path), [], "and the real writer was never reached either");
+}
+
+function assertNoRecordWritten({ enabledInTransform, path }: { enabledInTransform: boolean; path: string }) {
+  const calls: object[] = [];
+  const write = ((record: object) => { calls.push(record); }) as unknown as typeof writeStandIn;
+  drive([GATE_ORDER], { path, enabled: enabledInTransform, write });
+  assert.deepEqual(calls, [], "the writer was called with the flag off");
+  return calls;
+}
 
 test("the flag is exactly `true` in the host declaration: absent, false, a string and an unreadable file are off", () => {
   const said: string[] = [];
@@ -304,17 +319,20 @@ test("ROUTED_TO, FLEET_LAB_PATTERNS and fleetOrLabAcceptance are byte-identical 
 });
 
 test("#914: a lane:ceo PATH row converts to the one-shot order; a DECISION row keeps the gate's order, and the row's body is the only difference", () => {
-  const withBody = (body: string) => withCeoOneShot([GATE_ORDER], { enabled: () => true, rowOf: () => ROW, rootFiles: ROOT_FILES, readRow: () => ({ body }) });
-  const path = withBody(PLAIN_BODY)[0] as typeof GATE_ORDER & { briefRole: string };
+  const path = withRowBody(PLAIN_BODY)[0] as typeof GATE_ORDER & { briefRole: string };
   assert.equal(path.session, "engineers", "a path row is converted");
   assert.equal(path.cause, CEO_ONE_SHOT_SPAWN_CAUSES[0]);
   assert.equal(path.briefRole, "ceo");
   for (const body of [DECISION_BODY, NO_REGION_BODY]) {
-    const kept = withBody(body)[0];
-    assert.equal(kept.session, "ceo", "a decision row keeps the gate's session, so the standing seat reads it");
-    assert.equal(kept.cause, "ready-row-unclaimed");
+    assertDecisionRowKeepsGateOrder(body);
   }
 });
+
+function assertDecisionRowKeepsGateOrder(body: string) {
+  const kept = withRowBody(body)[0];
+  assert.equal(kept.session, "ceo", "a decision row keeps the gate's session, so the standing seat reads it");
+  assert.equal(kept.cause, "ready-row-unclaimed");
+}
 
 test("#914: the filter fails closed: no row reader, no row, or a row that cannot be read keeps the gate's order; with the flag OFF the SAME array comes back", () => {
   const base = { enabled: () => true, rowOf: () => ROW, rootFiles: ROOT_FILES };
