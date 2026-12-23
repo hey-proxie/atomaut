@@ -36,9 +36,14 @@ export type JobserverOptions = Readonly<{
   isAlive?: (pid: number) => boolean;
   /** What the board is the main cause of, asked at each look (HEY-274). Never rejects. Absent, nothing is set aside as the board's own. */
   own?: () => Promise<readonly OwnResource[]>;
+  /** How long after its socket starts to listen no lease is given, so the live commands are back first (HEY-339): {@link SETTLE_MS} when absent. */
+  settleMs?: number;
   /** Told of each look, after it is judged. */
   onSample?: (sample: Sample, state: PressureState | null) => Promise<void>;
 }>;
+
+/** A holder tries again every 2 s, so each has at least two chances in this long. */
+export const SETTLE_MS = 5_000;
 
 export class Jobserver {
   readonly #options: JobserverOptions;
@@ -68,11 +73,15 @@ export class Jobserver {
   /** Look at the host, serve the socket, and go on looking every {@link SAMPLE_MS}. */
   async start(): Promise<void> {
     await this.tick();
-    const served = await attemptAsync(() => serveJobserver(jobserverSocket(this.#options.stateDir), this.#desk, (err) => this.#options.log(`jobserver: its socket failed: ${firstLine(err)}`)));
+    const served = await attemptAsync(() => serveJobserver(jobserverSocket(this.#options.stateDir), this.#desk, this.#serving()));
     if (served.ok) this.#socket = served.value;
     else this.#options.log(`jobserver: its socket cannot be served, so each worker estimates its own budget: ${firstLine(served.error)}`);
     this.#timer = setInterval(() => void this.tick(), SAMPLE_MS);
     this.#timer.unref();
+  }
+
+  #serving(): Readonly<{ onError: (err: Error) => void; settleMs: number }> {
+    return { onError: (err) => this.#options.log(`jobserver: its socket failed: ${firstLine(err)}`), settleMs: this.#options.settleMs ?? SETTLE_MS };
   }
 
   /** One look, never two at once: the state, the learning and the leases brought up to date. Never rejects, so the timer that runs it cannot end the instance. */
@@ -143,6 +152,7 @@ export class Jobserver {
       isAlive: this.#options.isAlive ?? processLives,
       now: this.#seams.now,
       newId: () => randomBytes(4).toString("hex"),
+      log: this.#options.log,
     });
   }
 

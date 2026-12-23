@@ -246,3 +246,77 @@ test("HEY-249: what a service grows by after its lease is the reservation in use
   world.sample = hostSample({ availableBytes: 23 * GB, services: [{ service, bytes: 5 * GB, recentBytes: 5 * GB }] });
   assert.deepEqual([desk.budget(null).memoryBytes, desk.budget(null).jobs], [before.memoryBytes, before.jobs]);
 });
+
+/** The jobs all leases of `desk` hold together. */
+const leasedJobs = (desk: ReturnType<typeof madeUpDesk>["desk"]): number => desk.leases().reduce((sum, lease) => sum + lease.jobs, 0);
+
+function assertNeverPast({ sums, waiting }: ReturnType<typeof threeAtOnce>): void {
+  assert.ok(sums.every((sum) => sum <= 14), sums.join(" "));
+  assert.equal(waiting, 0, "each got its turn");
+}
+
+/** Put three asks for `jobs` to a new desk at once, then release its leases one by one: the sum of the leased jobs after each step, and how many still wait. */
+function threeAtOnce(jobs: Readonly<{ jobs?: number }>): Readonly<{ sums: number[]; waiting: number }> {
+  const { desk, world } = madeUpDesk();
+  Object.assign(world.units, { 3: "agent-org-run-HEY_3" });
+  const sums = [1, 2, 3].map((pid) => (asked(desk, { pid, wait: true, ...jobs }), leasedJobs(desk)));
+  while (desk.leases().length > 0) {
+    desk.release(desk.leases()[0]!.id);
+    sums.push(leasedJobs(desk));
+  }
+  return { sums, waiting: desk.waiting().length };
+}
+
+test("HEY-339: three asks at once on 16 cores never pass them together, by default or with --jobs=12, after each grant and each release", () => {
+  for (const jobs of [{}, { jobs: 12 }]) assertNeverPast(threeAtOnce(jobs));
+});
+
+/** A desk whose process 9 holds `jobs` of the 16 cores, taken on as it says. */
+function heldAt(jobs: number) {
+  const made = madeUpDesk();
+  assert.ok(made.desk.hold({ pid: 9, name: "held", jobs, memoryBytes: GB, at: 0 }).ok);
+  return made;
+}
+
+test("HEY-339: a job a caller that holds nothing may always take stops at the cores less the reserve, and a single one at the cores", () => {
+  assert.equal(granted(asked(heldAt(13).desk, { pid: 1, jobs: 1 })).jobs, 1);
+  assert.equal(asked(heldAt(14).desk, { pid: 1, jobs: 1, wait: true }).answers[0]!.ok, false);
+  assert.equal(granted(asked(heldAt(14).desk, { pid: 1, single: true, memoryBytes: GB })).jobs, 1);
+  assert.equal(asked(heldAt(16).desk, { pid: 1, single: true, memoryBytes: GB, wait: true }).answers[0]!.ok, false);
+});
+
+test("HEY-339: a held share goes on the ledger past the cores, and is said once with when and why", () => {
+  const { desk, world } = heldAt(12);
+  assert.ok(desk.hold({ pid: 1, name: "replay", jobs: 8, memoryBytes: 2 * GB, at: 0, estimated: "connect ENOENT" }).ok);
+  assert.equal(leasedJobs(desk), 20);
+  assert.equal(desk.budget(null).jobs, 1);
+  assert.deepEqual(world.logged.slice(1), [`jobserver: took on replay (${UNIT_A}): 8 jobs, 2.0 GB since 1970-01-01T00:00:00.000Z, started on a local estimate: connect ENOENT`]);
+  assert.match(world.logged[0]!, /, held before the board restarted$/);
+});
+
+test("HEY-339: a hold for a process that is gone is refused, and one after share took the elastic lease back leaves one lease", () => {
+  const { desk, world } = madeUpDesk();
+  world.dead.add(1);
+  assert.deepEqual(desk.hold({ pid: 1, name: "replay", jobs: 2, memoryBytes: GB, at: 0 }), { ok: false, reason: "no process 1" });
+  world.dead.delete(1);
+  desk.share({ pid: 1, name: "replay", at: 0, startedJobs: 2, perJobBytes: GB, running: 2 });
+  const held = desk.hold({ pid: 1, name: "replay", jobs: 2, memoryBytes: 2 * GB, at: 0 });
+  assert.ok(held.ok);
+  assert.deepEqual(desk.leases().map(({ id }) => id), [held.lease.id]);
+});
+
+/** Put back by `hold` an elastic lease started with `startedJobs`, then ask its share while `running`: the answer is for what runs, on the same lease. */
+function assertCorrected({ startedJobs, running }: Readonly<{ startedJobs: number; running: number }>): void {
+  const { desk } = madeUpDesk();
+  const elastic = { startedJobs, perJobBytes: GB };
+  const held = desk.hold({ pid: 1, name: "replay", jobs: startedJobs, memoryBytes: startedJobs * GB, at: 0, elastic });
+  assert.ok(held.ok);
+  const answer = desk.share({ pid: 1, name: "replay", at: 0, startedJobs, perJobBytes: GB, running });
+  assert.equal(answer.ok && answer.jobs, running);
+  assert.deepEqual(desk.leases().map(({ id, jobs }) => [id, jobs]), [[held.lease.id, running]]);
+}
+
+test("HEY-339: an elastic lease that hold put back is corrected by the next share to what its command runs, grown or shrunk", () => {
+  assertCorrected({ startedJobs: 2, running: 8 });
+  assertCorrected({ startedJobs: 8, running: 1 });
+});
