@@ -279,13 +279,6 @@ export function parseBeforeTick(text: string, source: string = PROJECT_DECLARATI
 const UNDECLARED_STATE_DIR = ".cache/atomaut";
 
 /**
- * Where state lands when it is written by a process that does not resolve through `stateEntryPath`, whatever the host declares (HEY-213).
- * Today that is the lab's `run-job.yml`, which writes `${HOME}/.cache/a11ign/lab-jobs` itself. A reader of such state reads this path as
- * well as the routed one, through `legacyCacheEntryPath`, until the writer asks the tool where to write.
- */
-const LEGACY_CACHE_STATE_DIR = ".cache/a11ign";
-
-/**
  * Handed by the shadow-window runner (#2846) to the CANDIDATE gate it runs, naming the COPY of the state directory that candidate may read
  * (`decide(args)` has no state-directory parameter, so an environment variable is the only way to give it one). The runner makes that
  * directory and writes `SHADOW_COPY_MARKER` into it last.
@@ -355,14 +348,6 @@ export function stateEntryPath(name: string, { host, home = process.env.HOME, en
   if (declared?.stateDir !== undefined) return name === "" ? declared.stateDir : stateFilePath(declared, name);
   const directory = testRunStateDir(home, env) ?? `${home ?? homedir()}/${UNDECLARED_STATE_DIR}`;
   return name === "" ? directory : `${directory}/${name}`;
-}
-
-/**
- * Where a process that does not resolve through `stateEntryPath` writes one state entry (HEY-213): `${HOME}/.cache/a11ign/<name>`, on every
- * host and whatever its `stateDir`. `name` is the entry and `home` defaults to `HOME`, then to the account's home, as in `stateEntryPath`.
- */
-export function legacyCacheEntryPath(name: string, { home = process.env.HOME }: { home?: string | undefined; } = {}): string {
-  return `${home ?? homedir()}/${LEGACY_CACHE_STATE_DIR}/${name}`;
 }
 
 /** This host's declaration where it has one: a ticket-only run has none to read, and neither has a project with no `host.json`. */
