@@ -73,17 +73,17 @@ function walked(walk: Walk, event: RunEvent): Walk {
   return { closed, open: phase === null ? null : { phase, from: event.at } };
 }
 
-/** The phase `event` puts its run in ({@link PHASE_AFTER}), or undefined when it moves it nowhere ({@link isNoMove}). PURE. */
-const phaseAfter = (event: RunEvent): Phase | null | undefined => (isNoMove(event) ? undefined : PHASE_AFTER[event.kind]);
+/** The phase `event` puts its run in ({@link PHASE_AFTER}), or undefined when it moves it nowhere ({@link movesNothing}). PURE. */
+const phaseAfter = (event: RunEvent): Phase | null | undefined => (movesNothing(event) ? undefined : PHASE_AFTER[event.kind]);
 
-/** Whether `event` reads like a move and is none ({@link isNoRequeue}), or is an answer that resumes no parked run: only one given through the board's answer route (`answer`) does. PURE. */
-const isNoMove = (event: RunEvent): boolean => (event.kind === "answered" && event.by !== "answer") || isNoRequeue(event);
+/** Whether `event` reads like a move and is none: it queues no work ({@link queuesNoWork}), or it is an answer that resumes no parked run: only one given through the board's answer route (`answer`) does. PURE. */
+const movesNothing = (event: RunEvent): boolean => (event.kind === "answered" && event.by !== "answer") || queuesNoWork(event);
 
 /**
- * Whether `event` words a requeue and queues nothing that waits: a choice made for a run already started (`next`), a re-review, which queues no worker, and a talk session, which a person opens and whose removal or failure the log
+ * Whether `event` is worded as queueing a run and queues no waiting work: a choice made for a run already started (`next`), a re-review, which queues no worker, and a talk session, which a person opens and whose removal or failure the log
  * does not say. PURE.
  */
-const isNoRequeue = (event: RunEvent): boolean => (event.kind === "requeued" && event.next === true) || (event.kind === "round" && (event.cause === "rereview" || event.cause === "talk"));
+const queuesNoWork = (event: RunEvent): boolean => (event.kind === "requeued" && event.next === true) || (event.kind === "round" && (event.cause === "rereview" || event.cause === "talk"));
 
 /** The phase the run of `key` is in on the board of `queue` at this moment, or null when it is in neither or is not on it. PURE. */
 function phaseNow(queue: Queue, key: string): Phase | null {

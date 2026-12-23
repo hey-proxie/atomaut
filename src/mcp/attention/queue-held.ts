@@ -70,7 +70,7 @@ function holderOf(path: string, runs: readonly Held[], entries: readonly ViewEnt
   return holders.find((key) => !isQueued(key)) ?? holders[0] ?? "";
 }
 
-/** Start anyway for the oldest of `runs`, held on a file `holder` has, that it can start; else the wait for the ticket that blocks the oldest. `entries` is the queue. PURE. */
+/** Start anyway for the oldest of `runs`, held by the run `holder`, that it can start; else the wait for the ticket that blocks the oldest, or for `holder`. `entries` is the queue. PURE. */
 function startAct(runs: readonly ViewEntry[], entries: readonly ViewEntry[], holder: string): string {
   const oldest = [...runs].sort((a, b) => (a.queuedAt ?? 0) - (b.queuedAt ?? 0));
   const startable = oldest.find((entry) => runActions(entry, undefined, entries).includes("start-anyway"));
