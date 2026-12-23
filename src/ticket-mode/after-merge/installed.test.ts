@@ -42,6 +42,16 @@ test("HEY-317: a merge into the tool's own repository is installed when its acce
   assert.equal(isInstalled({ toolRoot: root, now: () => 1, merges: () => [{ url: OWN, at: 0 }] }, "A11-481"), true);
 });
 
+test("HEY-317: a name that starts with the key still holds the change, in any case", () => {
+  const root = toolFolder("a11ign/agent-org", ["A11-7-X.md"]);
+  assert.equal(holdsChange(root, "A11-7"), true);
+});
+
+test("HEY-317: the word before the dash need not be admin", () => {
+  const root = toolFolder("a11ign/agent-org", ["chairman-a11-8-x.md"]);
+  assert.equal(holdsChange(root, "A11-8"), true);
+});
+
 test("A11-302: a change merged into the tool's repository is installed only when the running release holds it; one merged into another repository, once its own release has had an hour", () => {
   const root = toolFolder("a11ign/agent-org", ["admin~a11-301-x.md"]);
   let now = 10_000_000;
