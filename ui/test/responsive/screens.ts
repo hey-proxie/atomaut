@@ -1,4 +1,3 @@
-// module: the screens of the responsive checks (A11-427) -- what each one opens and does before it is captured, the locators of the shell, and the measures the checks share
 import type { Browser, Locator, Page } from "playwright-core";
 import type { Size } from "../../../src/ticket-mode/capture.ts";
 import { boxOf, drawn, openAt, PHONE, type Opened } from "./layout.ts";
@@ -19,6 +18,9 @@ export const scopeDialog = (page: Page) => page.getByRole("dialog", { name: "Pro
  */
 export type Screen = Readonly<{ name: string; route: string; ready: (page: Page) => Promise<unknown>; act?: (page: Page) => Promise<unknown>; taps?: string }>;
 
+/**
+ * The screens the checks capture. The sidebar's projects and goals are the desktop's own: the chips that open the sheet are drawn at 1024px and below.
+ */
 export const SCREENS: readonly Screen[] = [
   { name: "tickets", route: "/tickets", ready: rows },
   { name: "runs", route: "/runs", ready: runRows },
@@ -33,7 +35,6 @@ export const SCREENS: readonly Screen[] = [
   { name: "settings", route: "/settings/models", ready: (page) => page.locator("#new-runs-model").waitFor() },
   { name: "plugins", route: "/settings/plugins", ready: (page) => page.getByRole("button", { name: /^Publisher/ }).waitFor() },
   {
-    // The sidebar's projects and goals are the desktop's own: the chips that open the sheet are drawn at 1024px and below.
     name: "tickets-scope", route: "/tickets", ready: rows, taps: "[role=dialog]",
     act: async (page) => {
       if (!(await drawn(projectChip(page)))) return;
@@ -58,14 +59,29 @@ export const SCREENS: readonly Screen[] = [
   },
 ];
 
-/** Opens the screen named `name`, as `openScreenOf` does. */
+/**
+ * Opens the screen named `name`, as `openScreenOf` does.
+ * @param browser the browser to open the screen in
+ * @param origin the site's origin
+ * @param name the screen's name in `SCREENS`
+ * @param size the viewport to open it at, the phone's by default
+ */
 export function openScreen(browser: Browser, origin: string, name: string, size: Size = PHONE): Promise<Opened> {
   const screen = SCREENS.find((candidate) => candidate.name === name);
   if (screen === undefined) throw new Error(`no screen is named ${name}`);
   return openScreenOf(browser, origin, screen, size);
 }
 
-/** Opens `screen` at `size` on the site at `origin`, and does what it does before it is captured. */
+/**
+ * Opens `screen` at `size` on the site at `origin`, and does what it does before it is captured.
+ * @param browser the browser to open the screen in
+ * @param origin the site's origin
+ * @param screen the screen to open
+ * @param screen.route the page path it opens
+ * @param screen.ready waits until the page has drawn what the check captures
+ * @param screen.act what is done on the page before the capture, if anything
+ * @param size the viewport to open it at
+ */
 export async function openScreenOf(browser: Browser, origin: string, { route, ready, act }: Screen, size: Size = PHONE): Promise<Opened> {
   const opened = await openAt(browser, origin, route, size, { ready });
   await act?.(opened.page);
@@ -97,7 +113,11 @@ export async function expectFullScreen(element: Locator): Promise<void> {
   expect([box.x, box.y, box.width, box.height]).toEqual([0, 0, PHONE.width, PHONE.height]);
 }
 
-/** Scrolls the page and fails unless `strip` still hangs under the top bar. */
+/**
+ * Scrolls the page and fails unless `strip` still hangs under the top bar.
+ * @param page the page to scroll
+ * @param strip the strip that must stay under the top bar
+ */
 export async function expectStuckUnderBar(page: Page, strip: Locator): Promise<void> {
   await page.mouse.wheel(0, 600);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);

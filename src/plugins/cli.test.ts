@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every command runs against a scratch copy of a host file, in a scratch folder
 import { after, test } from "node:test";
 import { spawnSync } from "node:child_process";
@@ -12,6 +13,8 @@ import { buildCatalog } from "./registry.ts";
 import type { CatalogPlugin, PluginSettings, StepResult } from "./manifest.ts";
 
 const RUN = "post {prs} into {dir}";
+const PLACEHOLDER = "<your instruction, naming {prs} and {dir}>";
+const SLACK_INSTALL = `atomaut plugin install slack --set 'run=${PLACEHOLDER}' --confirm`;
 const NOTE = "a note the person wrote, which a write keeps";
 
 /** A host file as a person writes it: a `_` note and a layout that a write must not churn. */
@@ -37,7 +40,12 @@ after(() => made.forEach((dir) => rmSync(dir, { recursive: true, force: true }))
 /** What loading the plugin a change leaves records, so a test reads which plugins were released, with which settings, and in what order against the write. */
 type Left = { plugin: string; settings: PluginSettings; hostBefore: string };
 
-/** A plugin that is left: it answers `machineName`, and releases as `release` says (nothing to release by default). */
+/**
+ * A plugin that is left: it answers `machineName`, and releases as `release` says (nothing to release by default).
+ * @param over what the plugin answers and does, where it differs from the default
+ * @param left the list each plugin that is left is recorded in, with its settings and the host file as it was
+ * @param hostPath the host file, read before the plugin is released, or empty for none
+ */
 const leaving = (over: Partial<Outgoing> = {}, left: Left[] = [], hostPath = ""): ((plugin: CatalogPlugin, settings: PluginSettings) => Promise<Outgoing>) => async (plugin, settings) => {
   left.push({ plugin: plugin.name, settings, hostBefore: hostPath === "" ? "" : readFileSync(hostPath, "utf8") });
   return { machineName: null, release: () => ({ ok: true, detail: "" }), ...over };
@@ -61,7 +69,12 @@ async function assertReleasedFirst(command: string): Promise<void> {
   assert.match(result.out, /took this board's tailscale serve entries off the tailnet/);
 }
 
-/** A scratch host file holding `initial`, and a runner of one command against it that captures what it says. `outgoing` answers for a plugin the command leaves. */
+/**
+ * A scratch host file holding `initial`, and a runner of one command against it that captures what it says. `outgoing` answers for a plugin the command leaves.
+ * @param initial the host file's text when the test starts
+ * @param project the project file's path, or undefined for none
+ * @param outgoing answers for the plugin a command leaves, given the host file's path and the list it is recorded in
+ */
 function scratch(initial: string = HOST, project?: string, outgoing?: (hostPath: string, left: Left[]) => ReturnType<typeof leaving>) {
   const dir = mkdtempSync(join(tmpdir(), "plugin-cli-"));
   made.push(dir);
@@ -94,16 +107,16 @@ test("`plugin list` shows each concern in order with the plugin enabled for it, 
     "exposure: tailscale (from tickets.providers.exposure)",
     "messaging: none (host.json's tickets.messaging is not set, so messaging is off)",
   ]);
-  assert.match(out, /^ {2}fake-reviewer +available +contract 2\.4 +fake/m);
+  assert.match(out, /^ {2}fake-reviewer +available +contract 2\.6 +fake/m);
   assert.match(out, /^ {2}fake-publisher +available +contract 1\.1 +fake/m);
   assert.match(out, /^ {2}fake-messaging +available +contract 1\.2 +fake/m, "the messaging contract is 1.2 since HEY-68");
   assert.match(out, /^ {2}fake-exposure +available +contract 1\.2 +fake/m, "the exposure's unserve names the caller's loopback port since A11-279");
   assert.match(out, /^ {2}slack +enabled +contract 1\.1 +plugins\/slack$/m, "the publisher is a bundled package since A11-161");
-  assert.match(out, /^ {2}atomic +available +contract 2\.4 +plugins\/atomic-reviewer$/m, "and so is the reviewer, whose folder is not its name");
-  assert.match(out, /^ {2}fake-tracker +available +contract 1\.14 +fake/m);
-  assert.match(out, /^ {2}fake-codeHost +available +contract 4\.14 +fake/m);
-  assert.match(out, /^ {2}linear +enabled +contract 1\.14 +plugins\/linear$/m);
-  assert.match(out, /^ {2}github +enabled +contract 4\.14 +plugins\/github$/m, "the code host is the bundled github, enabled by the default");
+  assert.match(out, /^ {2}atomic +available +contract 2\.6 +plugins\/atomic-reviewer$/m, "and so is the reviewer, whose folder is not its name");
+  assert.match(out, /^ {2}fake-tracker +available +contract 1\.15 +fake/m);
+  assert.match(out, /^ {2}fake-codeHost +available +contract 4\.19 +fake/m);
+  assert.match(out, /^ {2}linear +enabled +contract 1\.15 +plugins\/linear$/m);
+  assert.match(out, /^ {2}github +enabled +contract 4\.19 +plugins\/github$/m, "the code host is the bundled github, enabled by the default");
   assert.match(out, /^ {2}local +available +contract 1\.1 +plugins\/local$/m, "local is a bundled plugin since A11-162");
   assert.match(out, /^ {2}tailscale +enabled +contract 1\.2 +plugins\/tailscale$/m);
   assert.match(out, /^ {2}telegram +available +contract 1\.1 +plugins\/telegram$/m, "and so is telegram, which no project here enables");
@@ -216,7 +229,7 @@ test("uninstall removes the block, the concern falls back to its default, and th
   assert.match(out, /uninstalled slack: the publisher falls back to its default, none/);
   assert.equal(JSON.parse(host.text()).tickets.providers.publish, undefined);
   assert.equal(settingsOf(host.text()).publish, null);
-  assert.equal((await host.run("uninstall", "slack")).err, "atomaut plugin: slack is not installed: run `atomaut plugin install slack`");
+  assert.equal((await host.run("uninstall", "slack")).err, `atomaut plugin: slack is not installed: run \`${SLACK_INSTALL}\``);
 });
 
 test("uninstalling the only tracker or code host is refused by name, since its default would put it back", async () => {
@@ -377,8 +390,6 @@ test("the plugin command is in the command table, so `atomaut plugin` runs it", 
   assert.equal(COMMANDS.plugin, "plugins/cli.ts");
 });
 
-// ---- A11-162: `enable` switches within a concern, and the plugin it leaves is released first
-
 const TAILNET = "agents.tail1234.ts.net";
 const TERMINAL_ON_TAILNET = `https://${TAILNET}:9444/?ws={workspace}&pane={pane}&view=terminal`;
 const RELEASED = "took this board's tailscale serve entries off the tailnet: ui (port 9500), terminal (port 9501)";
@@ -392,7 +403,13 @@ const SWITCHED = `{
 }
 `;
 
-/** The plugin a command leaves, as the CLI loads it: it answers `machineName`, records the host file as it was when it was released, and releases as `outcome` says. */
+/**
+ * The plugin a command leaves, as the CLI loads it: it answers `machineName`, records the host file as it was when it was released, and releases as `outcome` says.
+ * @param seen the host file's text at each release, in order
+ * @param options what the plugin answers and does on release
+ * @param options.machineName the name the plugin answers, or null for none
+ * @param options.outcome the answer the release gives
+ */
 function leavingTailscale(seen: string[], { machineName = TAILNET as string | null, outcome = { ok: true, detail: RELEASED } as { ok: boolean; detail: string } } = {}) {
   return (hostPath: string, left: Left[]) => async (plugin: CatalogPlugin, settings: PluginSettings): Promise<Outgoing> => {
     left.push({ plugin: plugin.name, settings, hostBefore: readFileSync(hostPath, "utf8") });
@@ -509,7 +526,11 @@ test("A11-162: a plugin with nothing to release is not built to be left: a messa
   assert.deepEqual([outgoing.machineName, outgoing.release()], [null, { ok: true, detail: "" }]);
 });
 
-/** The plugin a command leaves, when the host file is changed by someone else while it is being released: `restored` records what it was asked to put back. */
+/**
+ * The plugin a command leaves, when the host file is changed by someone else while it is being released: `restored` records what it was asked to put back.
+ * @param restored the list each thing the plugin is asked to put back is recorded in
+ * @param putBack the answer the put-back gives
+ */
 function leavingWhileTheFileChanges(restored: StepResult[], putBack: StepResult = { ok: true, detail: "put back" }) {
   const released: StepResult = { ok: true, detail: RELEASED, settings: { released: [{ service: "ui", port: 9500, local: 5001 }] } };
   return (hostPath: string, left: Left[]) => async (plugin: CatalogPlugin, settings: PluginSettings): Promise<Outgoing> => {
@@ -560,14 +581,13 @@ test("A11-162: a plugin whose restore throws is named as not put back, with the 
   assert.match(result.err, /the file changed since you looked: read it again\. tailscale had been released, so it could NOT be put back: tailscale is gone/);
 });
 
-// A11-161: the publisher and the reviewer are plugins like the rest: installed, enabled, disabled, configured and uninstalled with `atomaut plugin`, and the reviewer's `required` is the concern's own setting.
 const WITH_REVIEWER = HOST.replace('"exposure"', '"reviewer": { "provider": "atomic" },\n      "exposure"');
 
 test("A11-161: `plugin list` shows slack and atomic as bundled plugins, from the folders plugins/slack and plugins/atomic-reviewer, with the state their blocks give them", async () => {
   const host = scratch(WITH_REVIEWER);
   const { out } = await host.run("list");
   for (const line of [/^publisher: slack \(from tickets\.providers\.publish\)$/m, /^reviewer: atomic \(from tickets\.providers\.reviewer\)$/m, /^ {2}slack +enabled +contract 1\.1 +plugins\/slack$/m,
-    /^ {2}atomic +enabled +contract 2\.4 +plugins\/atomic-reviewer$/m]) assert.match(out, line);
+    /^ {2}atomic +enabled +contract 2\.6 +plugins\/atomic-reviewer$/m]) assert.match(out, line);
 });
 
 test("A11-161: the publisher is switched off and on, keeping its settings, and each change is read back from the file", async () => {
@@ -660,9 +680,6 @@ test("A11-161: uninstalling the reviewer keeps an explicit `required`: the block
 
 const hostOf = (providers: Record<string, unknown>) => JSON.stringify({ clones: { app: "/tmp/app" }, tickets: { providers } });
 
-/** Slack's command is refused without `run`, the person's own instruction for the publish run: the manifest has no value to suggest. */
-const NEEDS_A_PERSON = ["slack"];
-
 const STARTING_POINTS: readonly (readonly [string, Record<string, unknown>, Record<string, unknown> | undefined])[] = [
   ["nothing set", {}, undefined],
   ["tailscale on", { exposure: { provider: "tailscale" } }, undefined],
@@ -673,10 +690,10 @@ const STARTING_POINTS: readonly (readonly [string, Record<string, unknown>, Reco
   ["github-issues", { tracker: { provider: "github-issues" } }, undefined],
 ];
 
-/** Runs every install command the page would show on the `hostText` and `projectText` files, bar those that need a person. */
+/** Runs every install command the page would show on the `hostText` and `projectText` files. */
 async function assertEveryCommandAccepted(hostText: string, projectText: string): Promise<void> {
   const entries = await entriesOf(scratch(hostText), scratch(projectText));
-  const offered = entries.filter(({ installed, name }) => !installed && !NEEDS_A_PERSON.includes(name));
+  const offered = entries.filter(({ installed }) => !installed);
   assert.ok(offered.length > 0);
   for (const { installCommand } of offered) await assertAccepted(installCommand, hostText, projectText);
 }
@@ -690,12 +707,15 @@ async function entriesOf(host: Scratch, project: Scratch) {
 
 /** Runs `installCommand` as pasted, on fresh copies of the `hostText` and `projectText` files, and fails unless the CLI accepts it. */
 async function assertAccepted(installCommand: string, hostText: string, projectText: string): Promise<void> {
-  const [program, subcommand, ...argv] = shellWords(installCommand);
+  const [program, subcommand, ...argv] = shellWords(installCommand).map(filledIn);
   assert.deepEqual([program, subcommand], ["atomaut", "plugin"]);
   const project = scratch(projectText);
   const { status, err } = await scratch(hostText, project.hostPath).run(...argv);
   assert.equal(status, 0, `${installCommand}: ${err}`);
 }
+
+/** A `word` of a printed command, with the person's own value where its placeholder stood (HEY-268). */
+const filledIn = (word: string): string => word.replace(`run=${PLACEHOLDER}`, `run=${RUN}`);
 
 /** The words a real shell makes of `command`, as a person who pastes it would have them. */
 function shellWords(command: string): string[] {
@@ -718,4 +738,14 @@ test("HEY-255: telegram's printed command over voice writes both paths with `~` 
   const result = await host.run(...shellWords(telegram.installCommand).slice(2));
   assert.equal(result.status, 0, result.err);
   assert.deepEqual(JSON.parse(project.text()).messaging, { provider: "telegram", enabled: true, ...core, tokenFile: "~/.config/agent-org/telegram-token", chairmanFile: "~/.config/agent-org/telegram-chairman.json" });
+});
+
+test("HEY-268: slack's printed command pasted unedited is refused, naming the placeholder, and nothing is written", async () => {
+  const initial = hostOf({});
+  const host = scratch(initial);
+  const { status, err } = await host.run(...shellWords(SLACK_INSTALL).slice(2));
+  assert.equal(status, 1);
+  assert.equal(err, `atomaut plugin: run still holds its placeholder: put your own value in place of \`${PLACEHOLDER}\``);
+  assert.equal(host.text(), initial);
+  assert.equal(host.backup(), null);
 });

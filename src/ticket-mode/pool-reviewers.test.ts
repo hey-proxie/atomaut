@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a sweep over a hand-made context, with a code host that lists nothing and a gate that was never loaded in this file
-//
-// A11-161: with reviews required and the reviewer off, the sweep lists the open pull requests so each reads "waiting on the reviewer (off)". Where the gate does not load it cannot name the repositories to
-// list, and it says so once and not on every sweep. This file loads no gate, so the gate does not load here.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -29,7 +27,6 @@ test("A11-161: where the gate does not load, a sweep with reviews required and t
   assert.deepEqual([...ctx.offPulls], [], "nothing was listed");
 });
 
-// A11-213: the reviewer cannot read the tracker, so the ticket's explicit decisions reach it in the brief, from the run that holds the pull request.
 const HELD_PR = "https://github.com/o/r/pull/7";
 const DESCRIPTION = "## Problem\n\nThe policy must reach the second repository.\n\nThis step widens the policy by the chairman's decision on 2026-10-24.\n\n## Done-when\n\n### Before merge\n\n- applied";
 const holding = (description: string, url = HELD_PR): PoolContext => ({ settings: { plan: null, stateDir: tmpDir("brief-held-") }, store: { get: () => ({ entries: [{ ticket: { key: "A11-203", description }, review: [{ repo: "r", url }] } as unknown as Entry] }) } }) as unknown as PoolContext;
@@ -41,12 +38,16 @@ test("A11-213: a brief carries the decisions of the ticket whose run holds the p
   assert.match(brief.doneWhen ?? "", /^## Done-when/);
 });
 
+test("HEY-302: a ticket with only an Acceptance section sends its reviewer that section", async () => {
+  const brief = await briefOf(holding("## Problem\n\nA problem.\n\n## Acceptance\n\n- every form is still held"), HELD_PR, state);
+  assert.equal(brief.doneWhen, "## Acceptance\n\n- every form is still held");
+});
+
 test("A11-213: a ticket with no decision, and a pull request no run holds, give a brief with none", async () => {
   assert.deepEqual(await briefOf(holding("## Problem\n\nA problem."), HELD_PR, state), { doneWhen: null });
   assert.deepEqual(await briefOf(holding(DESCRIPTION), "https://github.com/o/r/pull/8", state), { doneWhen: null }, "one a person opened has no ticket to quote");
 });
 
-// A11-249: the work the ticket's earlier pull requests held when they were closed unmerged reaches the reviewer too, from the records the board kept in the ticket's folder.
 const CLOSED_COMMIT = "a".repeat(40);
 
 /** A context whose run holds the pull request, with a record of closed pull request #14 that held one commit and one file in the ticket's folder, and a record of #15 that held nothing. */
@@ -70,10 +71,13 @@ test("A11-249: a ticket with no closed work gives a brief with no closedWork key
   assert.equal("closedWork" in await briefOf(holding(DESCRIPTION), HELD_PR, state), false);
 });
 
-// A11-257: the plan's decisions reach the reviewer too, from the plan files the run holds, beside the ticket's own and with the escalation list.
 const PLAN = "# Plan\n\n## Approach\n\nDo it.\n\n## Decisions made without a person\n\n- Product: the pill says Held. Reason: the board's word for it.\n\n## Paths\n\n- `atomaut:src/a.ts`\n";
 
-/** A context whose run holds the pull request, on a machine that names its plan files, with the plan files `plans` (name to text) in the run's `paths` folder. */
+/**
+ * A context whose run holds the pull request, on a machine that names its plan files, with the plan files `plans` (name to text) in the run's `paths` folder.
+ * @param description the ticket's description
+ * @param plans the plan files, by file name, with each one's text
+ */
 function holdingWithPlan(description: string, plans: Record<string, string>): PoolContext {
   const settings = { plan: "plan", stateDir: tmpDir("brief-plan-") };
   const dir = join(ticketDir(settings as never, "A11-203"), "paths");

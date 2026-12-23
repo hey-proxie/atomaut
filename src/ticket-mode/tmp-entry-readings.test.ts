@@ -45,14 +45,35 @@ test("HEY-45: the history keeps 8 days and no more, at the first read after a st
   assert.equal(text(), `${yesterday}\n${readingLine(NOW, { count: 3 })}\n`);
 });
 
-test("HEY-45: a line that ages out while the board runs goes at the next read; one exactly 8 days old stays", () => {
+test("HEY-311: a full history is not rewritten at each read after the first: the next 100 reads only add their lines", () => {
+  const { dir, path, text } = stateDir();
+  const full = Array.from({ length: TMP_READINGS_KEEP_MS / MINUTE_MS }, (_, minute) => readingLine(NOW - TMP_READINGS_KEEP_MS + minute * MINUTE_MS, { count: 1 }));
+  writeFileSync(path, `${full.join("\n")}\n`);
+  const history = new TmpHistory();
+  history.keep(dir, NOW, { count: 2 });
+  const inode = lstatSync(path).ino;
+  const lineCount = () => text().split("\n").length;
+  const before = lineCount();
+  for (let minute = 1; minute <= 100; minute += 1) {
+    history.keep(dir, NOW + minute * MINUTE_MS, { count: 3 });
+    assert.equal(lstatSync(path).ino, inode, `read ${minute} rewrote the file`);
+  }
+  assert.equal(lineCount(), before + 100);
+});
+
+test("HEY-311: while the board runs, the oldest line may be a day past the 8: then every line older than 8 days goes at once, and one exactly 8 days old stays", () => {
   const { dir, text } = stateDir();
   const history = new TmpHistory();
+  const lines = (...ats: number[]) => ats.map((at) => `${readingLine(at, { count: 1 })}\n`).join("");
+  const nineDaysOn = NOW + TMP_READINGS_KEEP_MS + DAY_MS;
+  const eightDaysBeforeTheCut = nineDaysOn + 1 - TMP_READINGS_KEEP_MS;
   history.keep(dir, NOW, { count: 1 });
-  history.keep(dir, NOW + TMP_READINGS_KEEP_MS, { count: 2 });
-  assert.equal(text(), `${readingLine(NOW, { count: 1 })}\n${readingLine(NOW + TMP_READINGS_KEEP_MS, { count: 2 })}\n`);
-  history.keep(dir, NOW + TMP_READINGS_KEEP_MS + 1, { count: 3 });
-  assert.equal(text(), `${readingLine(NOW + TMP_READINGS_KEEP_MS, { count: 2 })}\n${readingLine(NOW + TMP_READINGS_KEEP_MS + 1, { count: 3 })}\n`);
+  history.keep(dir, eightDaysBeforeTheCut - 1, { count: 1 });
+  history.keep(dir, eightDaysBeforeTheCut, { count: 1 });
+  history.keep(dir, nineDaysOn, { count: 1 });
+  assert.equal(text(), lines(NOW, eightDaysBeforeTheCut - 1, eightDaysBeforeTheCut, nineDaysOn), "a line exactly 9 days old causes no cut");
+  history.keep(dir, nineDaysOn + 1, { count: 1 });
+  assert.equal(text(), lines(eightDaysBeforeTheCut, nineDaysOn, nineDaysOn + 1));
 });
 
 test("HEY-45: a line a crash cut short costs itself and not the first read after the restart", () => {

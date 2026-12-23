@@ -61,6 +61,18 @@ describe("the callout of a run whose pull request is approved and not merging (A
   });
 });
 
+describe("the callout of a run whose block is being re-reviewed (HEY-277)", () => {
+  const PULL = "https://github.com/a11ign/plugin/pull/10";
+
+  it("is titled Awaiting review, not as a draft, and says the reviewer is looking again, with the question beneath", () => {
+    const entry = { ...runFor("awaiting"), outcome: { kind: "needs-human", reason: "The round ended with no reply." }, review: [{ repo: "plugin", url: PULL }], outcomeBlocks: { [PULL]: "91cfe96d0a1b" }, rereviewing: [PULL] } as unknown as RunEntry;
+    const queue = queueOf([entry as never]);
+    const callout = calloutOf(entry, queue, boardOf(entry, queue));
+    expect(callout.title).toBe("Awaiting review");
+    expect(callout.paragraphs).toEqual(["The reviewer is looking again at a11ign/plugin #10 at `91cfe96d`", "The round ended with no reply."]);
+  });
+});
+
 describe("the callout of a run parked on a wait (A11-272)", () => {
   const parkedRun = (waitText: string) => ({ ...runFor("running"), working: { reason: "waits", at: Date.now(), waiting: true, waits: [{ kind: "ticket", key: "A11-229", until: "done" }], waitText } }) as unknown as RunEntry;
 

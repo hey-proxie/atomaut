@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, the code host and the clock are all injected fakes; nothing is spawned
-// module: a planned batch starts every ticket with no unfinished blocker at once, within tickets.max (A11-442, F3 step 1) -- the starts a pass chose open side by side, and the overlap and blocker rules decide as before
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -25,7 +25,11 @@ const PASS_TURNS = 40;
 const RELEASE_ROUNDS = 10;
 /** The length of a git commit id in hex. */
 const SHA_LENGTH = 40;
-/** A commit id made of one repeated hex digit. */
+/**
+ * A commit id made of one repeated hex digit.
+ *
+ * @param digit the hex digit the commit id repeats
+ */
 const sha = (digit: string): string => digit.repeat(SHA_LENGTH);
 const turns = async (count = PASS_TURNS): Promise<void> => { for (let turn = 0; turn < count; turn += 1) await new Promise((resolve) => setImmediate(resolve)); };
 
@@ -36,6 +40,9 @@ const planOf = (files: readonly string[]): string => `# Plan\n\n## Paths\n\n${fi
  * A pool of four slots, one of them held by A11-499's run, over a tracker that holds a batch its planner has just settled: each ticket of `plans` queued again with its plan attached (its `## Paths` naming the files
  * given), placed in agent-org, and blocked in the tracker by the tickets `after` names, as the board records a batch's `order.json`. Every pause just after a start (`wait`) holds until `release`, so a test sees which
  * starts a pass opened before any of them settled.
+ *
+ * @param plans each ticket key of the batch, with the files its plan's `## Paths` names
+ * @param after each ticket key, with the tickets that block it in the tracker
  */
 async function plannedBatch(plans: Readonly<Record<string, readonly string[]>>, after: Readonly<Record<string, readonly string[]>> = {}) {
   const root = tmpDir("ticket-parallel-starts-");
@@ -53,7 +60,6 @@ async function plannedBatch(plans: Readonly<Record<string, readonly string[]>>, 
   const pool = createPool(store, { settings, source: tracker, hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: herdr.run, hostFile: "/work/.agent-org/host.json", now: () => START,
     load: () => ({ load: 1, cores: 14 }), transcriptsRoot: join(root, "transcripts"), wait, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost(),
     restartReads: { bootId: () => "boot-1", herdrStart: () => "1" } });
-  // A11-499's run takes one of the four slots before the batch is queued again.
   await pool.tick();
   await pool.startReadsSettled();
   status.set(herdrName(RUNNING), "working");
@@ -61,7 +67,6 @@ async function plannedBatch(plans: Readonly<Record<string, readonly string[]>>, 
   store.set(keys.reduce((next, key) => batchPlanDone(next, key, "agent-org", [], START), enqueue(store.get(), keys.map((key) => fakeTicket(key)), { model: "sonnet", effort: "high" }, 1, batch)));
   const started = (): string[] => herdr.calls.filter((args) => args.includes("agent") && args.includes("start"))
     .map((args) => String(args[args.indexOf("start") + 1])).filter((label) => label !== herdrName(RUNNING));
-  /** A pass with every pause after a start held: it reads what the starts are decided on, and the passes those reads wake open what they can. */
   const passHeld = async (): Promise<void> => {
     gate.closed = true;
     void pool.tick();
@@ -119,7 +124,6 @@ test("A11-442: two stacked review rounds in one clone, queued in one pass, still
   };
   const pool = fixture.restart({ git, now: () => START });
   const ticking = pool.tick();
-  // Each held fetch is let go after a few turns, so a second round that opened beside the first would be counted while the first is still held.
   for (let turn = 0; turn < RELEASE_ROUNDS; turn += 1) {
     await turns();
     for (const resume of fetching.held.splice(0)) resume();

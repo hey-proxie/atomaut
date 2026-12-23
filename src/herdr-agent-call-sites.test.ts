@@ -1,15 +1,15 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr is a recording fake (a `run` seam, or a `herdr` program on a temporary PATH); nothing reaches a real herdr, `gh` or a Claude process
-//
-// A11-241: EVERY `herdr agent <verb> <name>` CALL ADDRESSES THE AGENT BY `herdrAgentName(label)`, not by its label. Each case below drives one call site through its own seam with a seat whose label is over
-// 32 characters (a keyed worker, `worker-announcement-emulator-1000`), and asserts the argument herdr was given is the shortened name. A call that went back to the full label fails its case: herdr would
-// answer `invalid_agent_name` to it. (A label herdr already accepts is unchanged by the function, so the suite's other tests could not tell the two apart.)
+/**
+ * tidyRoster keeps its told-once memory in the state directory, so the test stands a shadow copy in for it and no run touches the real one.
+ */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ACCOUNT_LIMIT_FLAG } from "./account-limit.ts";
-import { restartNotices } from "./claim-stall.ts";
+import { restartNotices } from "./claims/claim-stall.ts";
 import { type ClaimFacts, type Reading } from "./claim-stall/stall-causes-and-claim-readings.ts";
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "./host-config.ts";
 import { herdrAgentName, HERDR_AGENT_NAME } from "./herdr-agents.ts";
@@ -28,10 +28,16 @@ import { REPO as TRACKER } from "./project-identity.ts";
 import { freeLimitMenuSeats, paneReader, sessionAllowance } from "./wake/exit-and-limits.ts";
 import { outsidePaneReader } from "./wake/fyi-delivery-and-limits.ts";
 
+/**
+ * herdr answers `invalid_agent_name` to a name over 32 characters, so every call sends the shortened name.
+ */
 const LONG = "worker-announcement-emulator-1000";
 const SHORT = herdrAgentName(LONG);
 
-/** A herdr that records each call and answers `answers[verb]` (default `{}`), as the `run` seam of the org's wake. */
+/**
+ * A herdr that records each call and answers with `answers[verb]`, `{}` by default, as the `run` seam of the org's wake.
+ * @param answers the reply herdr gives for each agent verb, by verb name
+ */
 function recorder(answers: Record<string, string> = {}) {
   const calls: string[][] = [];
   const run = (args: string[]): string => {
@@ -39,7 +45,6 @@ function recorder(answers: Record<string, string> = {}) {
     const verb = args[args.indexOf("agent") + 1];
     return answers[verb] ?? "{}";
   };
-  /** The name each call of `verb` addressed, the argument after the verb. */
   const named = (verb: string) => calls.filter((args) => args[args.indexOf("agent") + 1] === verb).map((args) => args[args.indexOf("agent") + 2]);
   return { run, calls, named };
 }
@@ -147,7 +152,6 @@ function madeDir(prefix: string): string {
 test("A11-241: a blocked seat is told the declare-or-decide instruction, and its pane read, by the short name (work-tick's tidyRoster, worker-state's paneOf)", () => {
   const herdr = fakeHerdrOnPath();
   const state = madeDir("long-name-state-");
-  // tidyRoster keeps its told-once memory in the state directory: a shadow copy stands in for it, so no run reads or writes the real one.
   writeFileSync(join(state, SHADOW_COPY_MARKER), "");
   const shadow = process.env[SHADOW_STATE_DIR_ENV];
   process.env[SHADOW_STATE_DIR_ENV] = state;
@@ -158,7 +162,12 @@ test("A11-241: a blocked seat is told the declare-or-decide instruction, and its
     const before = herdr.calls().length;
     mkdirSync(join(state, "ledger"), { recursive: true });
     const meter = { phase: (_name: string, f: () => unknown) => f() } as never;
-    try { tidyRoster([{ label: LONG, status: "blocked" }], join(state, "ledger", "l.jsonl"), meter); } catch { /* the tear-downs after the tell need a project; only the tell is read */ }
+    try {
+      tidyRoster([{ label: LONG, status: "blocked" }], join(state, "ledger", "l.jsonl"), meter);
+    } catch {
+      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+      // the tear-downs after the tell need a project; only the tell is read
+    }
     const sent = herdr.calls().slice(before).filter((line) => line.includes("agent prompt"));
     assert.ok(sent.length > 0 && sent.every((line) => line.startsWith(`--session org agent prompt ${SHORT} `)), herdr.calls().slice(before).join("\n"));
   } finally {

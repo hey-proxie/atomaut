@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr is an injected stand-in that refuses; nothing is spawned
-// A11-282: the tick lists herdr without holding the board thread's loop. The synchronous `herdrRun` left herdr's own refusal in the journal on every pass; the asynchronous listing must not stop the watch in silence.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { poolFixture } from "./pool-fixture.ts";
@@ -17,7 +17,10 @@ async function stderrDuring(run: () => Promise<void>): Promise<string> {
   return said.join("");
 }
 
-/** An `execFile` failure as the asynchronous herdr rejects it: the command on the first line of its message, then what herdr printed on stderr. */
+/**
+ * An `execFile` failure as the asynchronous herdr rejects it: the command on the first line of its message, then what herdr printed on stderr.
+ * @param printed what herdr printed on stderr
+ */
 const refusal = (printed: string): Error => new Error(`Command failed: herdr --session tickets workspace list\n${printed}\n`);
 
 test("A11-282: a herdr that refuses the tick's listing leaves its refusal on stderr, as the synchronous listing did, and the pass goes on", async () => {

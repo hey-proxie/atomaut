@@ -1,13 +1,7 @@
 // @ts-check
-// module: the pool's side of a stand-off (A11-290) -- recording a re-review the verdict door refused, routing it, and settling the planner's round
-//
-// A RE-REVIEW THAT STAYS NOT CONVINCED AT AN UNCHANGED HEAD IS NEVER LOST. The door refuses a second review at an equal patch (exit 3) and keeps a copy of the verdict file it refused beside it; when the re-review's reviewer has ended and the block
-// still stands, `recordRefusedRereview` reads that file, logs `rereview: still not convinced` with the reasons on the run, opens the stand-off, and posts the result as a comment on the pull request. `startStandoffRound` then routes the stand-off once
-// for each head: to the deciding agent when the worker's reply disputes a decision (only it can change one), else to the worker. `settlePlannerRound` takes the deciding agent's decision, attaches an amended plan, and leaves the re-review to the sweep:
-// the plan's decisions are in the re-review's brief and its look, so an amended decision is a new answer and the reviewer re-reviews bound by it.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
-import { reviewVerdict as readVerdict, type Verdict } from "../review-verdict.ts";
+import { reviewVerdict as readVerdict, type Verdict } from "../review/review-verdict.ts";
 import type { Reply } from "../plugins/contracts/code-host.ts";
 import { samePull } from "./board-view/pull-url.ts";
 import { samePullMoved } from "./repo-moves/moves.ts";
@@ -28,7 +22,11 @@ import { disputedDecision } from "./standoff-dispute.ts";
 import { isRereviewComment, rereviewComment, standoffPlannerFeedback, standoffWorkerFeedback } from "./standoff-words.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 
-/** The run of the queue that holds the pull request at `url`, under the name it was recorded with or the one its repository has since moved to (HEY-152), or undefined when none does (one a person opened, or a run since removed). */
+/**
+ * The run of the queue that holds the pull request at `url`, under the name it was recorded with or the one its repository has since moved to (HEY-152), or undefined when none does (one a person opened, or a run since removed).
+ * @param ctx the pool
+ * @param url the pull request's address
+ */
 export const heldBy = (ctx: PoolContext, url: string): Entry | undefined => {
   const queue = ctx.store.get();
   const holding = (same: (held: string) => boolean): Entry | undefined => queue.entries.find((entry) => pullsOf(entry).some((pull) => same(pull.url)));
@@ -44,13 +42,24 @@ const ENDED_AS: Readonly<Record<Verdict, string>> = { "not-convinced": "still no
 /** Whether the board's own record of a re-review is among `replies` already, posted at `since` or after. */
 const recordedOnPull = (replies: readonly Reply[], since: number): boolean => replies.some(({ text, at }) => isRereviewComment(text) && at >= since);
 
-/** The pool's memory of a re-review recorded for a pull request no run holds (it keeps no log): one key for each re-review, which began at `since`. */
+/**
+ * The pool's memory of a re-review recorded for a pull request no run holds (it keeps no log): one key for each re-review, which began at `since`.
+ * @param re a re-review of a pull request
+ * @param re.url the pull request's address
+ * @param re.head the commit the re-review looked at
+ * @param re.since when the re-review began
+ */
 const memoOf = ({ url, head, since }: ReReview): string => `${url}@${head}#rereview-recorded@${since}`;
 
 /** A re-review of `url` at `head` that began at `since`. */
 type ReReview = Readonly<{ url: string; head: string; since: number }>;
 
-/** Whether the re-review was recorded already: the run's log says so when a run holds the pull request, and the pool's memory of the sweep does when none does. */
+/**
+ * Whether the re-review was recorded already: the run's log says so when a run holds the pull request, and the pool's memory of the sweep does when none does.
+ * @param ctx the pool
+ * @param held the run that holds the pull request, if any
+ * @param re the re-review
+ */
 const wasRecorded = (ctx: PoolContext, held: Entry | undefined, re: ReReview): boolean =>
   (held === undefined ? ctx.refusedHeads.has(memoOf(re)) : logHas(ctx.store.get(), held.ticket.key, (event) => event.kind === "rereview" && samePullMoved(ctx.store.get().repoMoves, event.url, re.url) && event.head === re.head && event.at >= re.since));
 
@@ -72,6 +81,17 @@ type RefusedBlock = Readonly<{ at: number; over?: string }>;
  * since its look began. Its verdict and reasons are logged on the run that holds the pull request, as a `rereview` event ("rereview: still not convinced"), the stand-off is opened for a `not convinced` one (a `needs a decision` one opens none, and is put before a person by {@link decisionAskedOf}), and the result is commented on
  * the pull request. Once for each re-review: the log is what says it was done, or, for a pull request no run holds, the pool `ctx`'s memory of the sweep. `repliesSince` reads the worker's replies after the block, `keepAsk` is handed the refused verdict's text before the record is written,
  * since no later sweep reads the file again (HEY-82), and `markRefusedOver` marks the head's look once a refusal over an earlier commit's block is recorded (HEY-250).
+ * A re-review that stays not convinced at an unchanged head is never lost: the verdict door keeps a copy of the verdict it refused, and this reads it once the reviewer has ended.
+ * Replies that could not be read are not "no reply": whether the worker disputed a decision is unknown, so nothing is recorded on this sweep, and the next sweep asks again.
+ * A comment already on the pull request says the re-review was recorded, after a restart or for a pull request no run holds, so it is not posted again.
+ * @param ctx the pool
+ * @param reviewer the reviewer of the head
+ * @param url the pull request's address
+ * @param state the review state of the head
+ * @param seams the worker's replies, the refused ask's keeper and the refusal's mark
+ * @param seams.repliesSince reads the worker's replies since a time, or null when they cannot be read
+ * @param seams.keepAsk keeps the refused verdict's text
+ * @param seams.markRefusedOver marks a refusal over a block at an earlier commit
  */
 export async function recordRefusedRereview(ctx: PoolContext, reviewer: ReviewerPort, url: string, state: ReviewState, { repliesSince, keepAsk, markRefusedOver }: RefusalSeams): Promise<void> {
   const { head } = state;
@@ -82,7 +102,6 @@ export async function recordRefusedRereview(ctx: PoolContext, reviewer: Reviewer
   const held = heldBy(ctx, url);
   const began = { url, head, since: look.at };
   const mark = (): void => { if (block.over !== undefined) markRefusedOver(block.over); };
-  // Asked of the log first: the scan of the reviewer's checkout below is made only for a re-review not recorded yet.
   if (wasRecorded(ctx, held, began)) {
     if (block.over !== undefined && refusedNotConvincedSince(reviewer, ref, look.at)) mark();
     return;
@@ -90,10 +109,8 @@ export async function recordRefusedRereview(ctx: PoolContext, reviewer: Reviewer
   const refused = refusedVerdictOf(reviewer, ref, look.at);
   if (refused === null || !recordsNow(block, refused.verdict, held)) return;
   const said = await repliesSince(block.at);
-  // Replies that could not be read are not "no reply" (the reviewer's reading of this, `repliesAfter`): whether the worker disputed a decision, which only the planner may settle, is unknown, so nothing is recorded or routed on this sweep. The refused verdict stays on disk, and the next sweep asks again.
   if (said === null) return;
   keepAsk(refused.text);
-  // The comment is the board's own record, left on the pull request: one already there (a restart, a pull request no run holds) says the re-review was recorded, and is not posted again.
   ctx.refusedHeads.add(memoOf(began));
   if (held === undefined && recordedOnPull(said, look.at)) return mark();
   const replies = said.filter(({ text }) => !isRereviewComment(text));
@@ -109,6 +126,13 @@ export async function recordRefusedRereview(ctx: PoolContext, reviewer: Reviewer
  * The block a verdict of the head of `state`, the pull request at `url`, may have been refused over, once the `reviewer` of the pool `ctx` has ended or is gone; null when there is none to record. A block posted at the head needs a re-review of it
  * (`reviewerRereviewed`). One at an earlier commit, among `reviews`, needs none: a head rebased with an equal patch keeps the block there, and its first reviewer was already refused (HEY-250). That one is not asked for again once the look says it was
  * recorded (`refusedOver`), which also stops the retry of the refused verdict and lets an answer summon a re-review.
+ * @param deps the pool and the reviewer
+ * @param deps.ctx the pool
+ * @param deps.reviewer the reviewer of the head
+ * @param url the pull request's address
+ * @param state the review state of the head
+ * @param state.head the commit the review is of
+ * @param state.reviews the reviews of the pull request
  */
 async function refusedBlockOf({ ctx, reviewer }: Readonly<{ ctx: PoolContext; reviewer: ReviewerPort }>, url: string, { head, reviews }: ReviewState): Promise<RefusedBlock | null> {
   const key = `${url}@${head}`;
@@ -127,7 +151,12 @@ async function refusedBlockOf({ ctx, reviewer }: Readonly<{ ctx: PoolContext; re
  */
 const recordsNow = (block: RefusedBlock, verdict: Verdict, held: Entry | undefined): boolean => block.over === undefined || (verdict === "not-convinced" && (held === undefined || held.phase === "finished"));
 
-/** Posts the record of a refused re-review on its pull request, as the code host's `commentOnPull` does. A host without it is said once, and a post that fails is said: the result is in the run's log either way. */
+/**
+ * Posts the record of a refused re-review on its pull request, as the code host's `commentOnPull` does. A host without it is said once, and a post that fails is said: the result is in the run's log either way.
+ * @param ctx the pool
+ * @param url the pull request's address
+ * @param comment the record to post
+ */
 async function commentRefused(ctx: PoolContext, url: string, comment: string): Promise<void> {
   const { codeHost, refusedHeads } = ctx;
   if (codeHost.commentOnPull === undefined) {
@@ -148,6 +177,11 @@ export const refusedNotConvincedSince = (reviewer: ReviewerPort, ref: { pr: stri
 /**
  * The verdict file the door refused, when it was written since the re-review began (`since`) and carries a verdict: its text and its word. Null otherwise. A reviewer's own file that the door never saw (it ended without calling it) is no refusal,
  * so only the door's copy is read.
+ * @param reviewer the reviewer whose verdict file is read
+ * @param ref the pull request and the head
+ * @param ref.pr the pull request's address
+ * @param ref.head the commit the re-review looked at
+ * @param since when the re-review began
  */
 function refusedVerdictOf(reviewer: ReviewerPort, ref: { pr: string; head: string }, since: number): { text: string; verdict: Verdict } | null {
   const file = reviewer.verdictFileOf(ref);
@@ -177,6 +211,9 @@ export function decisionAskedOf(ctx: PoolContext, url: string, state: ReviewStat
  * Routes the open stand-off of a finished run, once for each head (A11-290): a round of the deciding agent when the worker's reply disputes a decision of the plan or the ticket, or the board opened the stand-off itself for a block the worker contested
  * (A11-553), on every machine whether or not `tickets.planner` is set, else a round of the worker, which carries the re-reviewer's reasons. A stand-off the deciding agent has decided goes to the worker, with what it decided, unless it overrode the review: that
  * block was a defect and the re-review is the round that follows. Returns whether a round was queued; the stand-off of a head the pull request has left is not routed (the heads' record settles it).
+ * The deciding agent is asked only when the worker's reply disputes a decision, since only it can change one, so a dispute goes to it and nothing else does.
+ * @param ctx the pool
+ * @param entry the run whose stand-off is routed
  */
 export function startStandoffRound(ctx: PoolContext, entry: Entry): boolean {
   const { standoff } = entry;
@@ -203,6 +240,9 @@ function routableStage(stage: NonNullable<Entry["standoff"]>["stage"]): boolean 
 /**
  * What makes a stand-off a dispute for the deciding agent, in words, or null when it is none (A11-290, A11-553): the worker kept its code and answered a stale block (a stand-off the board opened itself), the ticket's Decisions changed and the re-review, which
  * had them, stayed not convinced (a reviewer that denies a Decision it was given is the deciding agent's to answer at once), or the worker's reply disputes a decision of the plan or the ticket.
+ * @param ctx the pool
+ * @param entry the run whose stand-off is read
+ * @param standoff the stand-off of the run
  */
 function decisionAtIssue(ctx: PoolContext, entry: Entry, standoff: NonNullable<Entry["standoff"]>): string | null {
   if (standoff.contested === true) return "the worker contests the review and pushed nothing";
@@ -218,6 +258,10 @@ export type StandoffSettled = Readonly<{ decided: Decided } | { refused: string 
  * The deciding agent's round ended `reviewed`: its decision is read from the run's folder. An `amended` one first attaches the amended plan (`attachAmended`, which answers null once it is attached, else the words that refuse it); an `overridden` one passes the
  * board's two guards first and is taken as `upheld`, with the guard's words, when either trips (A11-553). The decision is then written into the ticket's Decisions, whichever it is, and the round ends. Answers the decision for the caller to end the run with and record,
  * and whether the ticket holds it, or the refusal.
+ * The re-review is left to the sweep: the plan's decisions are in the re-review's brief and its look, so an amended decision is a new answer and the reviewer re-reviews bound by it.
+ * @param ctx the pool
+ * @param entry the run whose planner round ended
+ * @param attachAmended attaches the amended plan, answering null once it is attached or the words that refuse it
  */
 export async function settlePlannerRound(ctx: PoolContext, entry: Entry, attachAmended: () => Promise<string | null>): Promise<StandoffSettled> {
   const read = decisionOf(runPlace(ctx, entry).dir);
@@ -229,7 +273,10 @@ export async function settlePlannerRound(ctx: PoolContext, entry: Entry, attachA
   return { decided: await settleDecision(ctx, entry, read) };
 }
 
-/** What the deciding agent's round wrote in {@link STANDOFF_DECISION_FILE}, or why it is no decision. An amended one is judged on its plan folder later, when the plan is attached. */
+/**
+ * What the deciding agent's round wrote in {@link STANDOFF_DECISION_FILE}, or why it is no decision. An amended one is judged on its plan folder later, when the plan is attached.
+ * @param dir the run's folder
+ */
 function decisionOf(dir: string): PlannerDecision | string {
   const path = join(dir, STANDOFF_DECISION_FILE);
   if (!existsSync(path)) return `the planner's round wrote no ${STANDOFF_DECISION_FILE}`;
@@ -246,5 +293,9 @@ export function recordPlannerDecision(ctx: PoolContext, key: string, decided: De
   update(ctx, (queue) => (decided.recorded ? planned(queue) : decisionUnrecorded(planned(queue), key)));
 }
 
-/** The worker's round for the stand-off ended: both routes that apply have ended. */
+/**
+ * The worker's round for the stand-off ended: both routes that apply have ended.
+ * @param ctx the pool
+ * @param key the run's ticket
+ */
 export const recordWorkerRoundEnded = (ctx: PoolContext, key: string): void => update(ctx, (queue) => workerRoundEnded(queue, key));

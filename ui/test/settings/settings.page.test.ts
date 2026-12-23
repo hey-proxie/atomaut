@@ -46,7 +46,11 @@ const READY = (page: Page) => page.getByText("Host file", { exact: false }).firs
 
 const type = (page: Page, key: string, value: string) => page.getByLabel(key, { exact: true }).fill(value);
 
-/** Stages `tickets.writer.model` on Models and the dangerous `tickets.drafts` on Workers, as the Edited and Review boards have them, and ends on `path`. */
+/**
+ * Stages `tickets.writer.model` on Models and the dangerous `tickets.drafts` on Workers, as the Edited and Review boards have them, and ends on `path`.
+ * @param page the page to stage the settings on
+ * @param path the path the page ends on
+ */
 async function stagedTwo(page: Page, path: string): Promise<void> {
   await opened(page, MODELS);
   await type(page, "tickets.writer.model", "sonnet");
@@ -55,7 +59,11 @@ async function stagedTwo(page: Page, path: string): Promise<void> {
   if (path !== WORKERS) await opened(page, path);
 }
 
-/** Opens a path of the page and waits until its settings are drawn. */
+/**
+ * Opens a path of the page and waits until its settings are drawn.
+ * @param page the page to open the path on
+ * @param path the path to open
+ */
 async function opened(page: Page, path: string): Promise<void> {
   await page.goto(`${site.origin}${path}`);
   await READY(page);
@@ -64,7 +72,10 @@ async function opened(page: Page, path: string): Promise<void> {
 
 const review = (page: Page) => page.getByRole("button", { name: "Review changes" }).click();
 
-/** Opens Models, stages the writer's model and asks for the review of it. */
+/**
+ * Opens Models, stages the writer's model and asks for the review of it.
+ * @param page the page to open Models on
+ */
 async function reviewingWriter(page: Page): Promise<void> {
   await opened(page, MODELS);
   await type(page, "tickets.writer.model", "sonnet");
@@ -123,7 +134,11 @@ const BOARDS: readonly Board[] = [
   },
 ];
 
-/** One board's state at one screen: opened, driven, measured for horizontal overflow, and written as `settings-<board>-<W>x<H>.png` in this page's captures. */
+/**
+ * One board's state at one screen: opened, driven, measured for horizontal overflow, and written as `settings-<board>-<W>x<H>.png` in this page's captures.
+ * @param board the board to open and measure
+ * @param screen the viewport it is drawn at
+ */
 async function assertFitsThenCapture(board: Board, screen: (typeof SCREENS)[number]): Promise<void> {
   const state = board.state?.() ?? stateOf();
   const context = await browser.newContext({ viewport: screen, deviceScaleFactor: 1 });
@@ -135,9 +150,14 @@ async function assertFitsThenCapture(board: Board, screen: (typeof SCREENS)[numb
   }
 }
 
+/**
+ * Opens the board's page in the context, and drives it when the board has a drive. A held instance answers none of the reads, the settings' among them, so the Loading board routes none of them.
+ * @param context the browser context to open the page in
+ * @param board the board to open
+ * @param state the settings the page reads
+ */
 async function openAndDrive(context: BrowserContext, board: Board, state: SettingsStand): Promise<Page> {
   await serveInstance(context, { stand: standOn(board.connection ?? HERE, { hold: board.hold }) });
-  // The Loading board is every read still out, the settings' among them: a held instance answers none of them.
   if (board.hold !== true) await routeSettings(context, state);
   const page = await context.newPage();
   if (board.drive === undefined) await opened(page, board.path);
@@ -156,10 +176,22 @@ async function assertFitsThenCaptureBoard(page: Page, board: Board, screen: (typ
   writeFileSync(join(CAPTURES, captureName(`settings-${board.file}`, screen)), await page.screenshot({ fullPage: true }));
 }
 
-/** An instance sized as the boards draw it (37 tickets, three runs running), on a connection, that offers models, a planner and a writer. */
+/** What `/api/health` says of the repositories' sources of GitHub changes (HEY-287). */
+const EVENT_SOURCES = [
+  { repository: "atomaut", source: "webhook", reason: "a delivery from this repository in the last 7 days" },
+  { repository: "plugin", source: "poll", reason: "no delivery from this repository in 7 days" },
+  { repository: "toolchain", source: "poll", reason: "set to webhook in tickets.eventSources, but the event receiver is down; polled meanwhile", failing: true },
+];
+
+/**
+ * An instance sized as the boards draw it (37 tickets, three runs running), on a connection, that offers models, a planner and a writer.
+ * @param connection the connection the instance is on
+ * @param hold the options of the instance
+ * @param hold.hold whether the instance leaves every call unanswered
+ */
 function standOn(connection: ViewConnection, { hold = false }: { hold?: boolean } = {}): Stand {
   const sized = boardSizedStand(connection);
-  const instance = { ...sized.instances?.[connection.name], config: { ...modelsConfig(), viewer: { id: "u-me", name: "Me" }, pickDefault: "you" } as never };
+  const instance = { ...sized.instances?.[connection.name], config: { ...modelsConfig(), viewer: { id: "u-me", name: "Me" }, pickDefault: "you" } as never, health: { eventSources: EVENT_SOURCES } };
   return { connections: [connection], instances: { [connection.name]: instance }, ...(hold ? { holdInstance: true } : {}) };
 }
 
@@ -170,7 +202,6 @@ describe("each of the ten boards' states, at 1440px and at 390px, with no horizo
 });
 
 describe("the page in Chromium, over the built site", () => {
-  /** A page of the built site in a fresh context, its instance calls answered by the stand-ins. */
   async function open(path: string, { state = stateOf(), connection = HERE }: Readonly<{ state?: SettingsStand; connection?: ViewConnection }> = {}) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const asked = await serveInstance(context, { stand: standOn(connection) });

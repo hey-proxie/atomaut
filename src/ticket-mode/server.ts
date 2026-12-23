@@ -1,15 +1,18 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: ticket:serve -- ticket mode's instance on 127.0.0.1: the queue, the pool of workers and their API, with no page. `ticket:ui` is the page
-//
-// THE INSTANCE IS THE QUEUE'S ONE WRITER. The page's service, and anything else that talks to this API, asks the server to change the queue;
-// the server applies the pure transition (`queue.ts`), saves the file and wakes the pool. The pool runs in this process.
-//
-// IT SERVES NO PAGE, AND ANSWERS ONLY TO ITS KEY. It binds 127.0.0.1, and nothing secret goes in a URL. A script on this machine reads the
-// instance's key from its mode-600 file (`board-key.ts`) and sends it as `x-ticket-token`. So does the page's service (`ui-server.ts`), which a
-// browser pairs with, for this machine or for another one it reaches over SSH or https. A browser's cookie opens nothing here. A `Host` that
-// is not this server's is refused, which stops a DNS-rebinding page from reaching it, and a write from another origin is refused. The Linear
-// key never leaves this process.
+/**
+ * The instance is the queue's one writer, and the pool runs in this process.
+ * It binds 127.0.0.1, serves no page and answers only a request carrying its key, which is sent as `x-ticket-token`.
+ * A `Host` that is not this server's is refused, which stops a DNS-rebinding page from reaching it.
+ * A browser's cookie opens nothing here, and nothing secret goes in a URL.
+ * The Linear key never leaves this process.
+ */
+import { createKeeper, type Keeper, type KeeperDeps } from "./accepted-writes/keeper.ts";
+import { unwatched } from "./accepted-writes/scope.ts";
+import { boardGuard } from "./missing-tickets/board.ts";
+import { forgetMissing } from "./missing-tickets/post.ts";
 import { existsSync, realpathSync, renameSync, writeFileSync, mkdirSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -28,8 +31,8 @@ import { mintTerminalCode, type TerminalMint } from "./terminal-pair.ts";
 import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { AnswerNotDelivered, createPool, startsReviewers, type PoolDeps } from "./pool.ts";
-import { decisionRoute } from "./decision-route.ts";
-import { decisionLanded } from "./pool-decisions-change.ts";
+import { decisionWritingRoute, writesDecisions } from "./decision-writing-route.ts";
+import { boardWrites } from "./person-writes.ts";
 import { type McpRouteDeps, mcpRoutes } from "./mcp-routes.ts";
 import { releaseWait } from "./queue/queue-blocker-wait.ts";
 import type { QueuedWritten } from "./pool-context.ts";
@@ -39,6 +42,7 @@ import { fileOnOwningBoard, movedRepoNamed, owningBoardDeps, type OwningBoardDep
 import { gateReviewJudge, loadReviewerGate, reviewedRepositoriesOf, warmOrigins } from "./reviewer-port.ts";
 import { reviewingBeforeActivation } from "../plugins/reviewing-helpers.ts";
 import { defaultHerdr } from "./pool-herdr.ts";
+import { log } from "./pool-state.ts";
 import { defaultDrainStore, updateNoteOf } from "./pool-drain.ts";
 import { runningToolVersion, toolDir } from "../install/tool-versions.ts";
 import { nextVersion, toolFolderReads } from "./update-next.ts";
@@ -49,12 +53,12 @@ import { markQueuedBy, type QueuedOrigin } from "./queue/run-log.ts";
 import { amend, childOrder, enqueue, find, type PlanFirst, type Queue, type RunChoice, type WriterRun } from "./queue/queue-entries-and-outcomes.ts";
 import type { QueueAfter } from "./queue/queue-after-writing.ts";
 import { WRITER_REQUEST_CHARS } from "./writer-limits.ts";
-import { isTrackerFull } from "./board-filing/agent-hold.ts";
 import { loadLedger } from "./board-filing/ledger.ts";
-import { agentName, queueAgentWriterRequest } from "./board-filing/writer-requests.ts";
+import { agentName, freshId, queueAgentWriterRequest } from "./board-filing/writer-requests.ts";
+import { askedAgain } from "./failed-retry.ts";
 import { type Placement, placementOf } from "./writer-placement.ts";
 import { approve, queuePublish, setMax, pauseQueue, resumeQueue, startAnyway } from "./queue/queue-transitions.ts";
-import { dismissFinishedWriters, dismissWriter, loadQueue, queueWriter, saveQueue, writerOf } from "./queue.ts";
+import { dismissFinishedWriters, dismissWriter, queueWriter, writerOf } from "./queue.ts";
 import { claimantOf, hostFilePath, plansInBatches, readTicketSettings, type TicketSettings } from "./settings.ts";
 import { EFFORTS, MODELS } from "./settings-read.ts";
 import type { View } from "./settings-view.ts";
@@ -73,7 +77,13 @@ import { pageAddressOf } from "./page-address-route.ts";
 import { paneInputRoute } from "./pane-input-route.ts";
 import { liveHostAlertReads } from "./host-alerts.ts";
 import { liveMemorySeams } from "./host-memory/reading.ts";
+import { BoardLoad } from "./board-load/board-load.ts";
+import { liveAutoUpdateSeams } from "./auto-update-watch/reads.ts";
+import { liveUnitsDownSeams } from "./units-down/live.ts";
+import { liveUsageSeams } from "./board-load/usage.ts";
 import type { HostView } from "./host-pressure/admission.ts";
+import type { Sample } from "./host-pressure/sample.ts";
+import { heldLoad, type PressureState } from "./host-pressure/state.ts";
 import { fleetWatch } from "./host-pressure/fleet-drivers.ts";
 import { Relief } from "./host-pressure/relief.ts";
 import { liveProcessReads, signalProcess } from "./host-pressure/run-processes.ts";
@@ -96,7 +106,7 @@ import { idleBlockerSweep } from "./idle-blockers.ts";
 import { idleFillSweep } from "./idle-fill/sweep.ts";
 import { liveClaudeLoginReads } from "./claude-login.ts";
 import { fileLedger } from "./idle-fill/ledger.ts";
-import { loadSignals, setSignals } from "./board-signals/store.ts";
+import { setSignals } from "./board-signals/store.ts";
 import { askClaude, retroSweep } from "./retro/retro-job.ts";
 import { lessonsRoute } from "./retro/lessons-route.ts";
 import { operatorOf } from "./operator/sweep.ts";
@@ -105,8 +115,11 @@ import { afterMergeRoute } from "./after-merge/route.ts";
 import { sessionAnswerRoute } from "./session-answers.ts";
 import { sessionAsksRoute } from "./session-asks.ts";
 import { boardSignalsRoute } from "./board-signals/route.ts";
+import { findingKeys, parkedKeys } from "./board-filing/descent/chains.ts";
 import { filingsRoute } from "./board-filing/route.ts";
-import { noteFiled, noteRefused } from "./tracker-upkeep/sweep.ts";
+import { noteFiled, noteQueued, noteRefused } from "./tracker-upkeep/sweep.ts";
+import { filingRoom } from "./tracker-upkeep/filing-room.ts";
+import { loadUpkeep, recentlyArchivedIn } from "./tracker-upkeep/state.ts";
 import { boardUnroutedWaits, type WaitSweep } from "./unrouted-waits/board.ts";
 import { startHealth } from "./health-route.ts";
 import { CLOSES_WAIT_MS, STARTS_WAIT_MS, untilNoneStarting } from "./shutdown-wait.ts";
@@ -115,13 +128,18 @@ import { instanceReadiness, type Readiness, type ReadinessDeps } from "./readine
 import { answerKeyed, holdsRun, plansOf, readChoice, type ReadBoard, readinessAnswer, readRoute, type SavedChoice, terminalRunFor, trackerReads, writersViewOf } from "./read-routes.ts";
 import { queueView, type QueueView } from "./queue-view.ts";
 import { startBoardThread } from "./board-thread.ts";
+import { startChangeHints } from "./change-hints/start.ts";
+import { sourceBook, type SourceBook } from "./change-hints/source-book.ts";
+import { declaredRepositories } from "./change-hints/declared.ts";
 import { startExitCode } from "./start-exit.ts";
+import { openQueueFiles } from "./queue-store/files.ts";
+import { historySweep } from "./queue-store/history.ts";
+import { createQueueStore, flushAtExit, onceSaved } from "./queue-store/store.ts";
 import { REQUEST_THREAD } from "./thread-messages.ts";
 import { toolVersionOf } from "../plugins/health-read.ts";
 import { agentOrgVersionDefault } from "./plugin-contract.ts";
 import { servedFigures } from "./reliability/served.ts";
 
-// The reads moved to `read-routes.ts` (A11-282); the UI's client and the tests name them here.
 export type { QueueEntryView, QueueListEntry, QueueView, RunDetailEntry } from "./queue-view.ts";
 export { holdsKey, type ConfigView, type PickView, type ProjectView, type SavedChoice, type TicketsPageView, type TicketView, type WritersView } from "./read-routes.ts";
 
@@ -142,6 +160,8 @@ export const REVIEW_START_MS = 60_000;
 const TERMINAL_PAIR_MS = 5_000;
 
 export type BoardDeps = Readonly<{
+  /** The waits and limits of the writes answered "not yet" (HEY-272), which a test shortens. */
+  writeLimits?: Pick<KeeperDeps, "waitsMs" | "searchPauseMs" | "giveUpMs" | "heldMs">;
   settings: TicketSettings;
   source: TicketSource;
   /** The enabled code host plugin's implementation, which the pool reads every pull request through (A11-160). */
@@ -151,7 +171,7 @@ export type BoardDeps = Readonly<{
   hostPath?: string;
   queuePath: string;
   choicePath: string;
-  pool?: Sweeping<Pick<ReturnType<typeof createPool>, "tick" | "stop" | "close" | "dismiss" | "remove" | "respond" | "reconcile" | "ensureSession" | "refreshTracker" | "watchFeedback" | "releaseReviewers" | "retargetStacked" | "rebaseStacked" | "applyEdit" | "discardEdit" | "stopWriterRun" | "reviewNewHeads"> & Partial<Pick<ReturnType<typeof createPool>, "retry" | "cloneMissing" | "startGreenReviewers" | "recoverStalledReviewers" | "keepRunsCapped" | "held" | "figures" | "endStarts" | "settleCloses" | "hostAlerts" | "pullReviews" | "claimWarning" | "holdsForPressure" | "heldForFit" | "reviewerRunKeys" | "phaseOfRun" | "waitsOnFleetJob" | "tellRun" | "noteCommandStopped" | "talk" | "reviewerState" | "answer" | "readPane" | "typeIntoPane" | "review">>>;
+  pool?: Sweeping<Pick<ReturnType<typeof createPool>, "tick" | "stop" | "close" | "dismiss" | "remove" | "respond" | "reconcile" | "ensureSession" | "refreshTracker" | "watchFeedback" | "releaseReviewers" | "retargetStacked" | "rebaseStacked" | "applyEdit" | "discardEdit" | "stopWriterRun" | "reviewNewHeads"> & Partial<Pick<ReturnType<typeof createPool>, "retry" | "cloneMissing" | "startGreenReviewers" | "recoverStalledReviewers" | "keepRunsCapped" | "holdStart" | "held" | "figures" | "endStarts" | "settleCloses" | "hostAlerts" | "pullReviews" | "claimWarning" | "holdsForPressure" | "heldForFit" | "reviewerRunKeys" | "hintedReads" | "phaseOfRun" | "waitsOnFleetJob" | "tellRun" | "noteCommandStopped" | "talk" | "reviewerState" | "answer" | "readPane" | "typeIntoPane" | "review">>>;
   poolDeps?: Omit<PoolDeps, "settings" | "source" | "codeHost" | "hook">;
   now?: () => number;
   /**
@@ -183,7 +203,11 @@ export type BoardDeps = Readonly<{
   askReadiness?: ReadinessDeps["ask"];
 }>;
 
-/** A rule that also accepts "", which clears the part: the host file's value is in force again. */
+/**
+ * A rule that also accepts "", which clears the part: the host file's value is in force again.
+ *
+ * @param check the rule a non-empty value is held to
+ */
 const clearable = (check: (value: string) => void) => (value: string) => { if (value !== "") check(value); };
 
 /** Each part of the saved choice, with the rule its value is held to. The writer's parts may be cleared. */
@@ -201,7 +225,7 @@ type Board = ReadBoard & Readonly<{
   pool: NonNullable<BoardDeps["pool"]>;
   now: () => number;
   wake: () => void;
-  queueTickets: (tickets: readonly Ticket[], choice: RunChoice, options: { plan: boolean; again?: boolean; keepExisting?: boolean }) => readonly QueuedChoice[];
+  queueTickets: (tickets: readonly Ticket[], choice: RunChoice, options: { plan: boolean; again?: boolean; keepExisting?: boolean; origin?: QueuedOrigin }) => readonly QueuedChoice[];
   plugins: PluginsApi;
   readiness: Readiness;
 }>;
@@ -218,7 +242,12 @@ type Refusal = Readonly<{ status: number; error: string }>;
 /** What {@link refuseTaken} found: the refusal, or null, and the tickets to queue, each the tracker's copy where the check read it again. */
 type TakenCheck = Readonly<{ refusal: Refusal | null; tickets: readonly Ticket[] }>;
 
-/** The 503 a queue route answers with when the tracker cannot say who holds a ticket. */
+/**
+ * The 503 a queue route answers with when the tracker cannot say who holds a ticket.
+ *
+ * @param key the ticket whose holder could not be read
+ * @param err the error the tracker failed with
+ */
 const unreadable = (key: string, err: unknown): Refusal => ({ status: 503, error: `could not ask the tracker who holds ${key}: ${String((err as Error)?.message ?? err)}` });
 
 /** What a stopped request's queueing answers (A11-420): it queues nothing. */
@@ -239,13 +268,17 @@ const STARTUP_PROGRAM = `import(${JSON.stringify(new URL("../plugins/activate-ho
 
 const runStartupProgram = (program: string): Promise<{ status: number | null; error?: Error }> => runNodeProgram(program, 120_000);
 
-/** Runs `program` as a module in a child of this Node, and answers how it ended. Not a synchronous spawn, so the board thread's loop is not held while the child works (A11-282). Never rejects. */
+/**
+ * Runs `program` as a module in a child of this Node, and answers how it ended. Not a synchronous spawn, so the board thread's loop is not held while the child works. Never rejects.
+ *
+ * @param program the module source the child runs
+ * @param timeoutMs how long the child may run, in milliseconds
+ */
 export function runNodeProgram(program: string, timeoutMs: number): Promise<{ status: number | null; error?: Error }> {
   return new Promise((done) => {
     try {
       const child = spawn(process.execPath, ["--input-type=module", "-e", program], { stdio: ["ignore", "inherit", "inherit"], timeout: timeoutMs });
       child.once("error", (error) => done({ status: null, error }));
-      // A child ended by a signal, such as the timeout's, has no status: it is said with what ended it, as `spawnSync` said it.
       child.once("close", (status, signal) => done(signal === null ? { status } : { status: null, error: new Error(`the check was ended by ${signal} (it is given ${timeoutMs / 1000} s)`) }));
     } catch (error) {
       done({ status: null, error: error instanceof Error ? error : new Error(String(error)) });
@@ -256,21 +289,25 @@ export function runNodeProgram(program: string, timeoutMs: number): Promise<{ st
 /** The pool's sweeps answer a promise (A11-356: they wait on the code host's reads), and a stand-in that does the work at once answers none: the server waits for whichever it is given. */
 export type Sweeping<P> = { [K in keyof P]: K extends "watchFeedback" | "releaseReviewers" | "retargetStacked" | "reviewNewHeads" | "startGreenReviewers" | "recoverStalledReviewers" ? (() => void | Promise<void>) | Extract<P[K], undefined> : P[K] };
 
+/**
+ * It still takes `--no-open`, so a script that passes it keeps working.
+ * The load is made first, so every synchronous spawn from start-up on is in `/api/health`'s ledger.
+ * The reviewer gate loads before the pool is made, because the pool reads it (`reviewer-port.ts`).
+ * The reviewer's `load()` returns its refusal rather than throwing it, since the pool asks it why it cannot start here.
+ * The reliability watches read the figures `/api/health` serves, and their reader is pointed at the board only once the board is made, as the pool is made inside it.
+ * A queue change before the request thread starts is in its first snapshot, which is why `thread?.queueChanged()` is optional.
+ * The request thread kills the checks it started before the instance ends, as its own exit handlers do not run when this thread exits.
+ * The runs still starting are waited for first, since an instance that ends while a run's agent is not open leaves herdr nothing to list. A second signal stops at once.
+ * The HTTP server runs on the request thread, so the pool's synchronous calls hold no request.
+ */
 async function serve(): Promise<void> {
-  // `--no-open` opened no browser when the instance served the page. It is still taken, so a script that passes it keeps working.
   refuseUnknownFlags(["--no-open"], { entry: import.meta.url, command: "atomaut ticket:serve" });
-  // First, so every synchronous spawn from start-up on is in `/api/health`'s ledger (A11-282).
-  const health = startHealth("ticket:serve");
+  const load = new BoardLoad(liveUsageSeams());
+  const health = startHealth("ticket:serve", load);
   const settings = readTicketSettings();
   writeSearchIgnores(settings, liveIgnoreSeams((line) => void process.stderr.write(`ticket:serve: ${line}\n`)));
-  // The gate's modules load only for an instance that starts reviewers or must say its open pull requests wait on one (reviews required), and before its pool is made, which reads them
-  // (`reviewer-port.ts`). A reviewer plugin's own `load()` is asked below, which reads the same gate.
   if (startsReviewers(settings) || settings.reviewerRequired) await loadReviewerGate();
-  // A11-84: the routing wrapper is checked, and re-rendered when it has diverged, before the pool is made (see `checkGhWrapperAtStart`).
   await checkGhWrapperAtStart();
-  // The tracker and the code host are the enabled plugins' (`plugins/linear` and `plugins/github`, unless the host file names others): a plugin the loader refuses refuses the start, by name.
-  // The reviewer plugin is given the board's collaborators: its herdr session, the code host it reads every pull request through (activated beside it, so asked when used) and the heads the pool
-  // remembers its reviewers by.
   const reviewerHeads = new Map<string, string>();
   const reviewerSeen = new Map<string, number>();
   const { reviewing, activated } = reviewingBeforeActivation({ session: settings.herdrSession, run: defaultHerdr, clones: settings.clones, instance: claimantOf(settings), heads: reviewerHeads, seen: reviewerSeen, tmpBase: privateBase() });
@@ -280,34 +317,33 @@ async function serve(): Promise<void> {
   const codeHost = active.codeHost();
   const publisher = active.publisher() ?? undefined;
   const reviewer = active.reviewer() ?? undefined;
-  // The reviewer reads the gate before the pool is made, which asks it why it cannot start here (a host with no `primary`): `load` keeps that refusal rather than throwing it.
   if (reviewer !== undefined && startsReviewers(settings)) await reviewer.load();
   const key = boardKey(boardKeyPath(settings.stateDir));
   const dir = join(settings.stateDir, "tickets");
   const paths = { queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json") };
-  // The request thread is told of every queue change once it runs; a change before it starts is in its first snapshot.
   let thread: ReturnType<typeof startBoardThread> | null = null;
-  // The reliability watches read the figures `/api/health` serves (A11-366), which are worked out from the board once it is made: the pool is made inside it, so it is given a reader that is pointed at them below.
   const served = servedFigures();
   const savedChoice = (): RunChoice => { const { model, effort } = readChoice(paths.choicePath); return { model, effort }; };
-  const { jobserver, relief } = pressureGuardOf(settings.stateDir, () => board, { keys: () => ({ queue: board.store.get(), clones: Object.keys(settings.clones), plans: settings.planner !== null }), fleetCommand: () => settings.fleetCommand });
+  const { jobserver, relief } = pressureGuardOf(settings.stateDir, () => board, { keys: () => ({ queue: board.store.get(), clones: Object.keys(settings.clones), plans: settings.planner !== null }), fleetCommand: () => settings.fleetCommand, load });
   const hostView = (): HostView => jobserver.hostView();
-  const pressure = (): PressureRead => pressureRead({ ...hostView(), held: board.pool.heldForFit?.() ?? [], frozen: relief.frozen() });
+  const pressure = (): PressureRead => pressureRead({ ...hostView(), share: load.view().share, held: board.pool.heldForFit?.() ?? [], frozen: relief.frozen() });
   const boardDeps: BoardDeps = { settings, source, codeHost, key, ...paths, exposure: active.exposure(), queueChanged: () => thread?.queueChanged(), budget: () => jobserver.view(), pressure,
-    poolDeps: { ...(publisher === undefined ? {} : { publisher }), ...(reviewer === undefined ? {} : { reviewer }), reviewerHeads, reviewerSeen, serveCheck: liveServeCheck, hostAlertReads: liveHostAlertReads(), claudeLoginReads: liveClaudeLoginReads(), privateTmpBase: privateBase(), legacyTmp: { root: LEGACY_TMP_ROOT }, runScopes: liveScopeSeams(), hostFileReadable, strayProcesses: liveProcessSeams(), hostView,
+    poolDeps: { ...(publisher === undefined ? {} : { publisher }), ...(reviewer === undefined ? {} : { reviewer }), reviewerHeads, reviewerSeen, serveCheck: liveServeCheck, hostAlertReads: liveHostAlertReads(), claudeLoginReads: liveClaudeLoginReads(), privateTmpBase: privateBase(), legacyTmp: { root: LEGACY_TMP_ROOT }, runScopes: liveScopeSeams(), hostFileReadable, strayProcesses: liveProcessSeams(), hostView, boardLoad: () => load.view(), autoUpdate: liveAutoUpdateSeams(), unitsDown: liveUnitsDownSeams(),
+      load: () => heldLoad({ load: loadavg()[0]!, cores: availableParallelism() }, hostView().state),
       healthFigures: served.read, runChoice: savedChoice } };
   const board = createBoard(boardDeps);
+  flushAtExit(board.store, log);
   served.pointAt(board, health.view, Date.now() - process.uptime() * 1000);
   await jobserver.start();
-  // The request thread kills the checks it started before the instance ends: its own exit handlers do not run when this thread exits.
-  // The runs that are still starting are waited for first (A11-363): an instance that ends while a run's agent is not open yet leaves herdr nothing to list, and the next one queues the run again. No run starts
-  // meanwhile. A second signal is a person who will not wait, and stops at once.
   let stopping = false;
+  let stopHints = (): void => undefined;
+  process.on("exit", () => stopHints());
   const endNow = (signal: "SIGINT" | "SIGTERM" | "SIGHUP"): Promise<void> => Promise.all([thread?.stop(), jobserver.close()]).then(() => {}).finally(() => process.exit(128 + constants.signals[signal]));
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
     process.on(signal, () => {
       if (stopping) return void endNow(signal);
       stopping = true;
+      stopHints();
       board.pool.endStarts?.();
       void untilNoneStarting({ starting: () => startingRunCount(board.store.get()) })
         .then((left) => { if (left > 0) process.stderr.write(`ticket:serve: ${left} run${left === 1 ? " was" : "s were"} still starting after ${STARTS_WAIT_MS / 1000} s, so the instance stops anyway\n`); })
@@ -317,12 +353,13 @@ async function serve(): Promise<void> {
   }
   await board.pool.ensureSession();
   await board.pool.reconcile();
-  // The HTTP server runs on the request thread (A11-282), so the pool's synchronous calls below hold no request. This thread stays the queue's one writer.
   health.counting(() => codeHost.readCallCounts?.() ?? null);
-  thread = startBoardThread({ board, health: health.view, terminal: settings.terminal,
+  const sources = sourceBookOf(settings);
+  thread = startBoardThread({ board, health: health.view, terminal: settings.terminal, budgetWaits: () => jobserver.waiting(), eventSources: sources.rows,
     data: { role: REQUEST_THREAD, settings, key, claimant: claimantOf(settings), paths, toolVersion: toolVersionOf(), agentOrgVersion: agentOrgVersionDefault() },
     start: (workerData) => new Worker(new URL("./request-thread.ts", import.meta.url), { workerData }),
     listening: (port) => {
+      board.resumeWrites();
       process.stdout.write(`ticket mode instance: 127.0.0.1:${port}, which serves no page\n  open the board: atomaut ticket:ui\n`
         + `  watch the workers: herdr session attach ${settings.herdrSession}\n  worktrees under ${settings.worktreeRoot}\n`);
     } });
@@ -332,7 +369,34 @@ async function serve(): Promise<void> {
   const unroutedWaits = unroutedWaitsOf(board, boardDeps);
   startFeedbackSweeps(board.pool, (run, ms) => { setInterval(run, intervalMs(process.env, ms === REVIEW_START_MS ? "REVIEW_START_MS" : ms === CLONE_INSTALL_MS ? "CLONE_INSTALL_MS" : "FEEDBACK_MS", ms)); }, { dependencyUpdates: dependencyUpdatesOf(board, boardDeps, unroutedWaits), unroutedWaits: unroutedWaits.sweep, idleBlockers: idleBlockersOf(board, boardDeps), idleFill: idleFillOf(board, boardDeps), retro: retroOf(board, boardDeps), operator: operatorOf(boardDeps),
     ciLedger: ciLedgerSweep({ path: ciDaysPath(settings.stateDir), queue: board.store.get, now: boardDeps.now ?? Date.now }),
+    history: historySweep({ store: board.store, ledgerPath: ciDaysPath(settings.stateDir), now: boardDeps.now ?? Date.now }),
     cloneInstall: cloneInstallSweep({ clones: () => settings.clones }) });
+  stopHints = await startHintsBesideTimers(board.pool, settings.stateDir, sources);
+}
+
+/**
+ * What keeps each repository's source of change hints for the board of `settings` (HEY-287).
+ *
+ * @param settings the board's settings
+ * @param settings.clones the host's clones
+ * @param settings.eventSources what `tickets.eventSources` names
+ * @param settings.stateDir the board's state directory
+ */
+function sourceBookOf({ clones, eventSources, stateDir }: TicketSettings): SourceBook {
+  return sourceBook({ clones, settings: eventSources, stateDir, origins: (cloned) => warmOrigins(cloned), declared: declaredRepositories, log: (line) => void process.stderr.write(`ticket:serve: ${line}\n`) });
+}
+
+/**
+ * Beside the timers, never instead of them: a delivery the host's receiver stored, or an event `gh event listen` prints, has its pull request read at once (HEY-287). Answers what stops the sources, whose listeners are processes of the board's own and end with it.
+ *
+ * @param pool the board's pool
+ * @param stateDir the board's state directory
+ * @param book where each repository's source is kept
+ */
+async function startHintsBesideTimers(pool: ReturnType<typeof createBoard>["pool"], stateDir: string, book: SourceBook): Promise<() => void> {
+  const reads = pool.hintedReads?.();
+  if (reads === undefined) return () => undefined;
+  return startChangeHints({ env: process.env, stateDir, reads, book, log: (line) => void process.stderr.write(`ticket:serve: ${line}\n`) });
 }
 
 /**
@@ -342,17 +406,30 @@ async function serve(): Promise<void> {
  * @param board the board, once it is made
  * @param named what runs are named by, and where the fleet client's argv is read
  * @param named.keys what runs are named by
+ * @param named.load the board's own load, which says what of the host's stalls the board causes itself (HEY-274)
  * @param named.fleetCommand the argv of the fleet client (`tickets.fleetCommand`), which marks a run that drives the fleet
  */
-function pressureGuardOf(stateDir: string, board: () => ReturnType<typeof createBoard>, named: Readonly<{ keys: () => Omit<KeySource, "reviewers">; fleetCommand: () => readonly string[] }>): Readonly<{ jobserver: Jobserver; relief: Relief }> {
+function pressureGuardOf(stateDir: string, board: () => ReturnType<typeof createBoard>, named: Readonly<{ keys: () => Omit<KeySource, "reviewers">; fleetCommand: () => readonly string[]; load: BoardLoad }>): Readonly<{ jobserver: Jobserver; relief: Relief }> {
   const log = (line: string): void => void process.stderr.write(`ticket:serve: ${line}\n`);
   const relief = new Relief({ stateDir, log, sliceDir: liveMemorySeams().sliceDir, write: (path, text) => writeFile(path, text), ownUnit: unitOfProcess(process.pid),
     phaseOf: (unit) => board().pool.phaseOfRun?.(unit) ?? null, tell: (unit, text) => void board().pool.tellRun?.(unit, text),
     fleet: fleetWatch({ processes: liveProcessReads(liveMemorySeams().sliceDir).processes, fleetCommand: named.fleetCommand, waitsOnJob: (unit) => board().pool.waitsOnFleetJob?.(unit) ?? false, now: Date.now }) });
   const watch = pressureWatchOf({ stateDir, log, relief, board });
   const jobserver = new Jobserver({ stateDir, log, keys: () => ({ ...named.keys(), reviewers: board().pool.reviewerRunKeys?.() }),
-    onSample: async (sample, state) => { await relief.onSample(sample, state); await watch.onSample(sample); } });
+    own: () => named.load.look(),
+    onSample: (sample, state) => afterLook({ relief, watch, load: named.load }, sample, state) });
   return { jobserver, relief };
+}
+
+/** What each look at the host is handed to: the board's load, which keeps the stalls it caused, and the two guards. */
+type LookedOn = Readonly<{ relief: Relief; watch: PressureWatch; load: BoardLoad }>;
+
+/** Hand a look at the host, `sample` judged `state`, to each of `parts`. */
+async function afterLook(parts: LookedOn, sample: Sample, state: PressureState | null): Promise<void> {
+  const setAside = state?.setAside ?? [];
+  parts.load.noteSetAside(setAside, sample.at);
+  await parts.relief.onSample(sample, state);
+  await parts.watch.onSample(sample, setAside);
 }
 
 /**
@@ -387,6 +464,10 @@ function heldStarts(board: () => ReturnType<typeof createBoard>): number {
 /**
  * An interval the load script and its tests shorten (A11-282): `ATOMAUT_<name>`, a whole number of ms, or `fallback` when it is absent or is not one. Not a host setting,
  * so the Settings page does not name it.
+ *
+ * @param env the environment the override is read from
+ * @param name the override's name, without its `ATOMAUT_` prefix
+ * @param fallback the interval when the override is absent or is not a whole number
  */
 export function intervalMs(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
   const value = Number(env[`ATOMAUT_${name}`]);
@@ -394,43 +475,49 @@ export function intervalMs(env: NodeJS.ProcessEnv, name: string, fallback: numbe
 }
 
 /**
- * The sweeps the server runs on the feedback cadence, each on its own timer (A11-106): one that throws is said, and the others still run on theirs. `every` is
- * what schedules a sweep, which `serve` passes `setInterval` for, so a test sees each sweep and its interval without a timer.
+ * The sweeps the server runs on the feedback cadence, each on its own timer (A11-106): one that throws is said, and the others still run on theirs.
+ * The release sweep is its own, since `watchFeedback` returns early when no run is watched, and a merged run is no longer watched.
+ * Retargeting and reviewing new heads do not wait for a watched run. A missing clone is cloned, so a plan or a worker that names its repository finds it.
+ * The green heads' review sweep runs on its own minute, since the wait between a green head and its review is the reviewer's start waiting for a sweep.
+ * A sweep is not started over itself, since it waits on the code host's reads and can still be running at its next turn.
+ * `every` is what schedules a sweep, which `serve` passes `setInterval` for, so a test sees each sweep and its interval without a timer.
+ *
+ * @param pool the pool whose sweeps run
+ * @param every schedules a sweep at its interval, in ms
+ * @param board the board's own sweeps, each absent when its feature is off
+ * @param board.dependencyUpdates turns the Dependabot pull requests into tickets
+ * @param board.unroutedWaits reads the waits on a person that no escalation item names
+ * @param board.idleBlockers completes or queues the tickets that hold queued runs back
+ * @param board.idleFill fills the idle slots from the ready backlog
+ * @param board.retro writes the daily lessons
+ * @param board.operator runs the operator's sweep
+ * @param board.ciLedger writes the CI ledger
+ * @param board.history cuts the history the ledger has not counted
+ * @param board.cloneInstall refreshes the clones' installs
  */
 export function startFeedbackSweeps(pool: Sweeping<Pick<ReturnType<typeof createPool>, "watchFeedback" | "releaseReviewers" | "retargetStacked" | "rebaseStacked" | "reviewNewHeads"> & Partial<Pick<ReturnType<typeof createPool>, "startGreenReviewers" | "recoverStalledReviewers" | "cloneMissing" | "keepRunsCapped">>>,
-  every: (run: () => void, ms: number) => unknown, board: { dependencyUpdates?: () => void | Promise<void>; unroutedWaits?: () => void | Promise<void>; idleBlockers?: () => void | Promise<void>; idleFill?: () => void | Promise<void>; retro?: () => void | Promise<void>; operator?: () => void | Promise<void>; ciLedger?: () => void; cloneInstall?: () => void | Promise<void> } = {}): void {
+  every: (run: () => void, ms: number) => unknown, board: { dependencyUpdates?: () => void | Promise<void>; unroutedWaits?: () => void | Promise<void>; idleBlockers?: () => void | Promise<void>; idleFill?: () => void | Promise<void>; retro?: () => void | Promise<void>; operator?: () => void | Promise<void>; ciLedger?: () => void; history?: () => void; cloneInstall?: () => void | Promise<void> } = {}): void {
   const sweeps: { sweep: () => unknown; failure: string; ms?: number }[] = [
     { sweep: () => pool.watchFeedback(), failure: "the pull requests' feedback could not be read" },
-    // Its own sweep, not `watchFeedback`'s: that one returns early when no run is watched, and a merged run is no longer watched.
     { sweep: () => pool.releaseReviewers(), failure: "the reviewers of merged or closed pull requests could not be released" },
-    // A stacked pull request is retargeted when its base merges, whether or not a run is watched.
     { sweep: () => pool.retargetStacked(), failure: "the stacked pull requests' bases could not be checked" },
-    // The stacked branches are rebased when their blocker's branch moves (A11-116). Asynchronous, so a failure is said when it settles.
     { sweep: () => pool.rebaseStacked(), failure: "the stacked branches could not be rebased" },
-    // A reviewer on each new head of every open pull request, whatever its run is in (A11-119): not the watched runs' only.
     { sweep: () => pool.reviewNewHeads(), failure: "the reviewers of open pull requests could not be started" },
-    // A repository of the organisation this machine has no clone of is cloned (A11-355), so a plan or a worker that names one finds it. Asynchronous, so a failure is said when it settles.
     ...(pool.cloneMissing === undefined ? [] : [{ sweep: () => pool.cloneMissing?.(), failure: "the organisation's repositories could not be cloned" }]),
-    // The first review of a green head, on its own minute: the idle time between a green head and its review is its reviewer's start waiting for a sweep (A11-306).
     ...(pool.startGreenReviewers === undefined ? [] : [{ sweep: () => pool.startGreenReviewers?.(), failure: "the reviewers of green pull requests could not be started", ms: REVIEW_START_MS }]),
     ...stalledReviewerSweeps(pool),
     ...(pool.keepRunsCapped === undefined ? [] : [{ sweep: () => pool.keepRunsCapped?.(), failure: "the panes' run scopes and OOM scores could not be checked", ms: REVIEW_START_MS }]),
-    // A Dependabot major, or a group whose gate stays red, is asked of the ticket writer once (A11-255). Asynchronous, so a failure is said when it settles.
     ...(board.dependencyUpdates === undefined ? [] : [{ sweep: board.dependencyUpdates, failure: "the dependency updates could not be turned into tickets" }]),
-    // A wait on a person that names no item of the escalation list fires `unrouted-human-wait` after 30 minutes, and its kind is filed once (A11-461). Asynchronous, so a failure is said when it settles.
     ...(board.unroutedWaits === undefined ? [] : [{ sweep: board.unroutedWaits, failure: "the waits on a person that no item of the escalation list names could not be read" }]),
-    // A ticket In Progress with no run that holds queued runs back is completed or queued (A11-347). Asynchronous, so a failure is said when it settles.
     ...(board.idleBlockers === undefined ? [] : [{ sweep: board.idleBlockers, failure: "the tickets that hold queued runs back with no run could not be completed or queued" }]),
     ...(board.idleFill === undefined ? [] : [{ sweep: board.idleFill, failure: "the idle slots could not be filled from the ready backlog" }]),
-    // The daily ticket-mode retro writes each repository's lessons (A11-432): it does nothing unless tickets.lessons is on and today's has not run. Asynchronous, so a failure is said when it settles.
     ...(board.retro === undefined ? [] : [{ sweep: board.retro, failure: "the daily retro could not write the lessons" }]),
     ...(board.operator === undefined ? [] : [{ sweep: board.operator, failure: "the operator run could not read the board or its ledger" }]),
-    ...(board.ciLedger === undefined ? [] : [{ sweep: board.ciLedger, failure: "the CI ledger could not be written" }]),
+    ...ledgerSweeps(board),
     ...(board.cloneInstall === undefined ? [] : [{ sweep: board.cloneInstall, failure: "the clones' installs could not be refreshed", ms: CLONE_INSTALL_MS }]),
   ];
   const said = (failure: string, err: unknown) => process.stderr.write(`ticket:serve: ${failure}: ${String((err as Error)?.message ?? err)}\n`);
   for (const { sweep, failure, ms = FEEDBACK_MS } of sweeps) {
-    // A sweep waits on the code host's reads (A11-356), so one can still be running when its next turn comes: it is not started over itself, and the next turn after it settles runs it again.
     let running = false;
     every(() => {
       if (running) return;
@@ -447,6 +534,12 @@ export function startFeedbackSweeps(pool: Sweeping<Pick<ReturnType<typeof create
   }
 }
 
+/** The sweep of the CI ledger and, after it, that of the history, which keeps what the ledger has not counted (HEY-274); none for a `board` that has no such sweep. PURE. */
+const ledgerSweeps = (board: Readonly<{ ciLedger?: () => void; history?: () => void }>): { sweep: () => void; failure: string }[] => [
+  ...(board.ciLedger === undefined ? [] : [{ sweep: board.ciLedger, failure: "the CI ledger could not be written" }]),
+  ...(board.history === undefined ? [] : [{ sweep: board.history, failure: "the history that nothing reads any more could not be cut" }]),
+];
+
 /** The sweep that continues, then replaces, a reviewer herdr calls working that retries a provider error or says nothing (HEY-260), for a `pool` that has it. */
 function stalledReviewerSweeps(pool: Readonly<{ recoverStalledReviewers?: () => void | Promise<void> }>): { sweep: () => unknown; failure: string; ms: number }[] {
   return pool.recoverStalledReviewers === undefined ? [] : [{ sweep: () => pool.recoverStalledReviewers?.(), failure: "the stalled reviewers could not be recovered", ms: REVIEW_START_MS }];
@@ -456,6 +549,10 @@ function stalledReviewerSweeps(pool: Readonly<{ recoverStalledReviewers?: () => 
  * THE `gh` WRAPPER AT START-UP (A11-84): the installed wrapper is checked before the pool is made, because every worker's `gh` and the reviewer's token mint depend on
  * it. The check logs a divergence LOUDLY and re-renders the wrapper through the one guarded writer, and a refused re-render is logged and the instance starts anyway.
  * A child that cannot be run at all is logged here, so the instance never runs silent.
+ *
+ * @param given the check's optional writer of its report, and its optional runner of the start-up program
+ * @param given.err where each line of the report is written
+ * @param given.run runs the start-up program and answers how it ended
  */
 export async function checkGhWrapperAtStart({ err = (line: string) => process.stderr.write(line), run = runStartupProgram }:
     { err?: (line: string) => void; run?: (program: string) => Promise<{ status: number | null; error?: Error }> | { status: number | null; error?: Error } } = {}): Promise<void> {
@@ -465,13 +562,20 @@ export async function checkGhWrapperAtStart({ err = (line: string) => process.st
   err(`ERROR gh wrapper: cannot be checked (${why.split("\n")[0]}), so the instance does not know its App identity is in place\n`);
 }
 
-/** The request handler, with every dependency named, so a test drives it without a socket. */
+/**
+ * The request handler, with every dependency named, so a test drives it without a socket.
+ * A new-ticket run queues its tickets through the board's own checks, which exist once this function returns, and the pool calls them only as a run ends.
+ * Every queue add goes through `queueTickets`, the one place it is made.
+ * The returned `known`, `terminalAddress` and `update` are what the board thread's snapshot reads, and `queueWritten` is returned so a test drives it as the pool does.
+ * `readiness` is returned so a test can wait for its background scoring.
+ *
+ * @param deps the dependencies the board is made from, each of which a test may replace
+ */
 export function createBoard(deps: BoardDeps) {
   const { settings, source, codeHost, key } = deps;
   const now = deps.now ?? Date.now;
-  let queue: Queue = loadQueue(deps.queuePath, settings.max);
-  const store = { get: () => queue, set: (next: Queue) => { queue = next; saveQueue(deps.queuePath, next); deps.queueChanged?.(next); } };
-  // A new-ticket run queues its tickets through the board's own checks (A11-420), which exist once the board does: the pool calls this only as a run ends.
+  const files = openQueueFiles({ path: deps.queuePath, max: settings.max, log });
+  const store = createQueueStore(files.queue, { save: files.save, changed: deps.queueChanged, err: log });
   const queueWritten = (keys: readonly string[], after: QueueAfter, stillWanted: () => boolean): Promise<QueuedWritten> => queueWrittenOf(board, keys, after, stillWanted);
   const pool = deps.pool ?? createPool(store, { queueWritten, ...deps.poolDeps, settings, source, codeHost, hook: { node: process.execPath, bin: BIN } });
   const known = { tickets: new Map<string, Ticket>(), claims: new Map<string, string>() };
@@ -479,10 +583,6 @@ export function createBoard(deps: BoardDeps) {
   const claimant = (): string => (claimantName ??= claimantOf(settings));
   let warnedNoName = false;
 
-  /**
-   * The terminal address the page is handed. Served under a name by the exposure, it is the exposure's address unless the stored one names another machine. When the exposure serves
-   * the terminal and cannot name this machine, the stored address is handed over, and the reason is logged once.
-   */
   async function terminalAddress(): Promise<string | null> {
     const ports = deps.exposure?.ports() ?? null;
     if (deps.exposure === undefined || ports === null) return settings.terminal;
@@ -494,26 +594,18 @@ export function createBoard(deps: BoardDeps) {
     return effectiveTerminal(settings.terminal, name === null ? null : deps.exposure.terminal({ name, port: ports.terminal }));
   }
 
-  const wake = () => { void pool.tick(); };
-  /**
-   * Add tickets to the queue as Queue does, with `choice`, and planned first when `plan` is on, then wake the pool. The one place a queue add is made. A ticket already on the
-   * queue is left as it is, unless `again` is set, which is a person's Queue: it is queued again on `choice` (A11-543), unless `keepExisting` is set, which leaves it on the choice it has. The choices answer each ticket as the queue holds it now.
-   * With an `origin` (the idle fill, A11-559) the `queued` event of each ticket this adds says the board queued it, and why.
-   */
+  const wake = () => { boardWrites.background(() => { unwatched(() => { void pool.tick(); }); }); };
   function queueTickets(tickets: readonly Ticket[], choice: RunChoice, { plan, again = false, keepExisting = false, origin }: { plan: boolean; again?: boolean; keepExisting?: boolean; origin?: QueuedOrigin }): readonly QueuedChoice[] {
     const first = plan ? planFirst(tickets) : null;
+    const queue = store.get();
     const queued = again ? queueOnChoice(queue, { tickets, choice, now: now(), planFirst: first, keepExisting }) : { queue: enqueue(queue, tickets, choice, now(), first), choices: [] };
     const added = tickets.filter((ticket) => find(queue, ticket.key) === undefined).map(({ key }) => key);
-    store.set(origin === undefined ? queued.queue : markQueuedBy(queued.queue, added, origin));
+    store.set(origin === undefined ? queued.queue : markQueuedBy(queued.queue, added, { ...origin, findings: findingKeys(settings.stateDir, queued.queue.entries) }));
     wake();
     return queued.choices;
   }
   const plans = plansOf(settings, source);
 
-  /**
-   * Which of `tickets` to plan before they are worked, and on what: each without a plan of its own, when this board plans at all. They are
-   * planned together when the planner plans batches.
-   */
   function planFirst(tickets: readonly Ticket[]): PlanFirst | null {
     if (!plans || settings.plan === null) return null;
     const pattern = new RegExp(settings.plan);
@@ -532,20 +624,41 @@ export function createBoard(deps: BoardDeps) {
     return answerKeyed(request, response, { port: settings.port, key, api });
   }
 
+  const writes = keeperOf({ queuePath: deps.queuePath, limits: deps.writeLimits, now, run: (path, body) => routed({ method: "POST", path, body, query: new URLSearchParams() }) });
+
   async function api(method: string, path: string, body: Json, query = new URLSearchParams()): Promise<[number, unknown]> {
-    return routeApi(board, method, path, body, query);
+    const within = Number(query.get("answerWithin"));
+    const inTime = method === "POST" && within > 0 ? writes.answer(path, body, within) : undefined;
+    return inTime ?? routed({ method, path, body, query });
   }
 
-  // `known`, `terminalAddress` and `update` are what the board thread's snapshot reads, and where a forwarded write's copies of the page's tickets are kept (`board-thread.ts`).
-  // `queueWritten` is the pool's way to queue a new-ticket run's tickets (A11-420), returned so a test of the board drives it as the pool does.
-  // `readiness` is returned so a test of the board can wait for its background scoring (A11-443).
-  return { handle, api, pool, store, queueTickets, queueWritten, wake, plugins, known, terminalAddress, update, readiness };
+  function routed({ method, path, body, query }: Readonly<{ method: string; path: string; body: Json; query: URLSearchParams }>): Promise<[number, unknown]> {
+    return boardWrites.during({ method, path }, () => {
+      const answer = routeApi(board, method, path, body, query);
+      return method === "GET" ? answer : onceSaved(store, answer);
+    });
+  }
+
+  return { handle, api, resumeWrites: writes.resume, pool, store, queueTickets, queueWritten, wake, plugins, known, terminalAddress, update, readiness };
+}
+
+/** The keeper of the writes this board accepted, those a POST with `answerWithin` asks for (HEY-272), saved beside the queue file at `queuePath`, told the time by `now`, with `limits` in place of its own, running each route by `run`. */
+function keeperOf({ queuePath, limits, now, run }: Readonly<{ queuePath: string; limits: BoardDeps["writeLimits"]; now: () => number; run: (path: string, body: Json) => Promise<[number, unknown]> }>): Keeper {
+  return createKeeper({ ...limits, path: join(dirname(queuePath), "accepted-writes.json"), now, run: (path, body) => run(path, body as Json) });
 }
 
 /**
  * A new-ticket run's tickets queued as the run ends (A11-420): checked as `POST /api/queue` checks them, and added by `queueTickets` on the choice the request was stamped with. A
  * refusal, `refuseTaken`'s or the one `enqueue` throws (`refuseParents` and the rest), is answered as its sentence. A ticket that cannot be read throws. `stillWanted` is asked once the
  * tracker has been read, just before the add, which nothing can come between: a request stopped while its tickets were being read queues none.
+ *
+ * @param board the board the tickets are queued on
+ * @param keys the keys of the tickets to queue
+ * @param after the choice the tickets are queued on, and whether they are planned first
+ * @param after.model the model the tickets are queued on
+ * @param after.effort the effort the tickets are queued on
+ * @param after.plan whether the tickets are planned first
+ * @param stillWanted answers whether the request still wants its tickets queued
  */
 async function queueWrittenOf(board: Board, keys: readonly string[], { model, effort, plan }: QueueAfter, stillWanted: () => boolean): Promise<QueuedWritten> {
   const taken = await checkedForQueue(board, keys);
@@ -564,7 +677,10 @@ async function queueWrittenOf(board: Board, keys: readonly string[], { model, ef
  *
  * A PARENT IS QUEUED AS ITS OPEN SUB-ISSUES, never itself (A11-76, `refuseParents`). A page whose list was read before a parent's sub-issues existed still offers the parent's
  * checkbox, so Select all sends it, and a writer run that files an epic hands its parent over with its children: refusing the whole batch for that one key queued nothing (A11-429).
- * Each parent is replaced by its open sub-issues in the order `POST /api/queue-children` gives them, a sub-issue that is itself a parent by its own, and a key named twice is queued once.
+ * Each parent is replaced by its open sub-issues in the order `POST /api/queue-children` gives them, a sub-issue that is itself a parent by its own, and a ticket named twice, by whatever keys the tracker knows it, is queued once.
+ *
+ * @param board the board whose tracker, store and known tickets are read
+ * @param keys the keys the request names
  */
 async function checkedForQueue(board: Pick<Board, "settings" | "source" | "store" | "known" | "claimant">, keys: readonly string[]): Promise<TakenCheck> {
   const tickets: Ticket[] = [];
@@ -575,7 +691,7 @@ async function checkedForQueue(board: Pick<Board, "settings" | "source" | "store
     const ticket = await queuedTicket(board, key, of);
     const children = ticket.children ?? [];
     if (children.length === 0) {
-      tickets.push(ticket);
+      if (!tickets.some((taken) => taken.key === ticket.key)) tickets.push(ticket);
       return;
     }
     const order = childOrder(children, board.source.blockers ? await board.source.blockers(children) : null);
@@ -589,12 +705,14 @@ async function checkedForQueue(board: Pick<Board, "settings" | "source" | "store
  * The first of `tickets` another instance holds, as the answer a queue route refuses with (A11-144, A11-168). A ticket in work with no run here is read again, with
  * its claim, and decided on what the tracker says now: one moved to Todo since the list was read, or claimed by this instance, is queued, with the copy just read. A tracker
  * that cannot be asked is a 503, never "taken": the board does not say another instance holds a ticket it could not read.
+ * A list whose claims could not be read marks nothing, so every ticket in work with no run here is read again.
+ *
+ * @param board the board whose settings, tracker, store and known tickets are read
+ * @param tickets the tickets to check, as the list read them
  */
 async function refuseTaken(board: Pick<Board, "settings" | "source" | "store" | "known" | "claimant">, tickets: readonly Ticket[]): Promise<TakenCheck> {
   const checked: Ticket[] = [];
   for (const listed of tickets) {
-    // Every ticket in work with no run here is read again, not only one the list marked taken: a list whose claims could not be read marked nothing, and the board does not
-    // queue a ticket another instance may hold on a read that failed.
     if (holdsRun(board, listed.key) || !inWork(listed, board.settings.takenStates)) {
       checked.push(listed);
       continue;
@@ -612,6 +730,9 @@ async function refuseTaken(board: Pick<Board, "settings" | "source" | "store" | 
 /**
  * The ticket and its latest claim as the tracker says them now, or the 503 a queue route answers with when it cannot be asked. A ticket the tracker has none of throws as
  * `queuedTicket` does, so a route's own error handling words it.
+ *
+ * @param source the tracker the ticket is read from
+ * @param key the ticket's key
  */
 async function readHolder(source: TicketSource, key: string): Promise<Readonly<{ ticket: Ticket; claimant: string | undefined }> | Refusal> {
   let ticket: Ticket | null;
@@ -628,7 +749,14 @@ async function readHolder(source: TicketSource, key: string): Promise<Readonly<{
   }
 }
 
-/** Keep what the tracker just said of `ticket` and its latest claim, so the list and the queue routes after it decide on the same copy. */
+/**
+ * Keep what the tracker just said of `ticket` and its latest claim, so the list and the queue routes after it decide on the same copy.
+ *
+ * @param board the board whose known tickets are kept
+ * @param board.known the tickets and claims the board has been told of
+ * @param ticket the ticket the tracker just said
+ * @param claimant the ticket's latest claimant, or none
+ */
 function rememberHolder({ known }: Pick<Board, "known">, ticket: Ticket, claimant: string | undefined): void {
   known.tickets.set(ticket.key, ticket);
   if (claimant === undefined) known.claims.delete(ticket.key);
@@ -638,6 +766,12 @@ function rememberHolder({ known }: Pick<Board, "known">, ticket: Ticket, claiman
 /**
  * The ticket a queue route adds: the page's copy, else the tracker's. A ticket with an open decision is queued like any other, and its planner settles it (A11-257).
  * Throws when the tracker has no such ticket: `of` names the parent it is a sub-issue of, when it is one.
+ *
+ * @param board the board whose known tickets and tracker are read
+ * @param board.known the tickets the board has been told of
+ * @param board.source the tracker, which reads a ticket the board does not know
+ * @param key the key of the ticket to add
+ * @param of the key of the parent the ticket is a sub-issue of, when it is one
  */
 async function queuedTicket({ known, source }: Pick<Board, "known" | "source">, key: string, of?: string): Promise<Ticket> {
   const copy = known.tickets.get(key);
@@ -647,7 +781,15 @@ async function queuedTicket({ known, source }: Pick<Board, "known" | "source">, 
   return fresh;
 }
 
-/** The route table: each request is answered by the first group that names its method and path, and a path none names is a 404. */
+/**
+ * The route table: each request is answered by the first group that names its method and path, and a path none names is a 404.
+ *
+ * @param board the board the routes act on
+ * @param method the request's method
+ * @param path the request's path
+ * @param body the request's parsed body
+ * @param query the request's query string
+ */
 async function routeApi(board: Board, method: string, path: string, body: Json, query: URLSearchParams): Promise<[number, unknown]> {
   return (await readRoute(board, method, path, query))
     ?? (await postRoute(board, method, path, body))
@@ -679,11 +821,11 @@ function storeRoute(board: Board, request: Readonly<{ method: string; path: stri
     ?? sessionAsksRoute(asks, method, path, query)
     ?? sessionAnswerRoute(asks, method, path, body)
     ?? boardSignalsRoute({ stateDir, now }, method, path)
-    ?? filingsRoute({ stateDir, now }, { method, path, body, query });
+    ?? filingsRoute({ stateDir, now, onBoard: () => keysOnBoard(store.get()) }, { method, path, body, query });
 }
 
 /**
- * The routes of a held repository: a person's release of its hold (HEY-109), and the move of a queued run to the board that owns it (HEY-138).
+ * The routes of a held repository: a person's release of its hold (HEY-109), and the move of a ticket to the board that owns its repository (HEY-138, HEY-318).
  *
  * @param board what holds the queue, the clones and the pool
  * @param request the request's method, path and body
@@ -696,15 +838,18 @@ async function heldRepoRoutes(board: Board, request: MoveRequest): Promise<[numb
 /**
  * What the MCP routes act on (A11-476, A11-477): the tracker, the clock, the code host, and the repositories a bare `repo#n` is resolved against, the dependency sweep's when a test names them, else the reviewer gate's;
  * the pool's read of a run's terminal (A11-479) and its review by hand (HEY-5), when the pool has them; the address of the board's page (A11-480), from the exposure, as the terminal's is; and the host file a setting is read and set in (A11-504).
+ *
+ * @param board the board the MCP routes act on
  */
 function mcpDepsOf(board: Board): McpRouteDeps {
   const { deps } = board;
   const { readPane, review } = board.pool;
   return { source: board.source, now: board.now, codeHost: deps.codeHost, repositories: async () => deps.repositories?.() ?? gateRepositories(deps.settings.clones),
-    pageAddress: () => pageAddressOf(deps.exposure, deps.settings.uiPort), ...(readPane === undefined ? {} : { pane: readPane }), ...(review === undefined ? {} : { review }), ...hostReaderOf(deps), settings: settingKeysOf(board), ...limitNotesOf(board),
+    pageAddress: () => pageAddressOf(deps.exposure, deps.settings.uiPort), monitoringLogs: deps.settings.monitoring?.logs ?? null, ...(readPane === undefined ? {} : { pane: readPane }), ...(review === undefined ? {} : { review }), ...hostReaderOf(deps), settings: settingKeysOf(board), ...limitNotesOf(board),
     say: (line) => void process.stderr.write(`ticket:serve: ${line}\n`),
     movedRepo: (repo) => movedRepoNamed(board.store.get(), repo), fileElsewhere: (movedTo, filing) => fileOnOwningBoard(owningDepsOf(board), movedTo, filing),
-    unlinked: (blocker, waiter) => releaseUnlinked(board, blocker, waiter) };
+    unlinked: (blocker, waiter) => releaseUnlinked(board, blocker, waiter),
+    commented: (key) => forgetMissing(boardGuard(board.settings.stateDir, board.now), key) };
 }
 
 /** A person removed the relation `blocker` blocks `waiter` on `board` (HEY-248): the waiter's queued run, if the board stopped it for a wait on `blocker`, no longer waits on it, and the pool is woken to start it. */
@@ -733,38 +878,53 @@ function owningDepsOf(board: Pick<Board, "settings">): OwningBoardDeps {
 }
 
 /**
- * What the move of a moved repository's queued run acts on (HEY-138): the queue, the tracker, the pool's Remove and the owning board.
+ * What the move of a ticket to the board that owns its repository acts on (HEY-138, HEY-318): the queue, the tracker, the pool's Remove, Dismiss and hold on starts, the owning board and the record of moves.
  *
  * @param board what holds them
  */
 function moveDepsOf(board: Board): MoveRouteDeps {
   const { store, source, now, pool, wake } = board;
-  return { store, source, now, remove: (key) => pool.remove(key), wake, owning: owningDepsOf(board) };
+  return { store, source, now, remove: (key) => pool.remove(key), dismiss: (key) => pool.dismiss(key), holdStart: (key) => pool.holdStart?.(key) ?? (() => {}), wake, stateDir: board.settings.stateDir, owning: owningDepsOf(board) };
 }
 
 /** What the write route tells of the tracker's plan limit (A11-535), into `stateDir`'s record at `now`: a refused new ticket is reported in `needs_attention` at once, and a filed one ends the report. */
-function limitNotesOf({ settings: { stateDir }, now }: Pick<Board, "settings" | "now">): Pick<McpRouteDeps, "noteRefused" | "noteFiled"> {
-  return { noteRefused: (message) => noteRefused(stateDir, message, now()), noteFiled: () => noteFiled(stateDir) };
+function limitNotesOf({ settings: { stateDir }, now }: Pick<Board, "settings" | "now">): Pick<McpRouteDeps, "noteRefused" | "noteFiled" | "recentlyArchived"> {
+  return { noteRefused: (message) => noteRefused(stateDir, message, now()), noteFiled: () => noteFiled(stateDir), recentlyArchived: () => recentlyArchivedIn(stateDir) };
 }
 
-/** The repositories the board works in, as the reviewer gate names them (the clones' origins read first), or none when the gate does not load: a bare `repo#n` then names no repository, and the refusal says so. */
+/**
+ * The repositories the board works in, as the reviewer gate names them (the clones' origins read first), or none when the gate does not load: a bare `repo#n` then names no repository, and the refusal says so.
+ *
+ * @param clones the board's clones, whose origins are read
+ */
 async function gateRepositories(clones: TicketSettings["clones"]): Promise<readonly string[]> {
   try {
     return reviewedRepositoriesOf(clones, await warmOrigins(clones));
   } catch (err) {
-    void err; // a host without a loadable gate names its repositories nowhere else
+    void err;
     return [];
   }
 }
 
-/** What `atomaut mcp`'s `config` reads and sets a host setting through (A11-504): the host file and the queue file this board reads, and the Settings page's own view of them, read by the page's own `GET /api/settings`. */
+/**
+ * What `atomaut mcp`'s `config` reads and sets a host setting through (A11-504): the host file and the queue file this board reads, and the Settings page's own view of them, read by the page's own `GET /api/settings`.
+ *
+ * @param board the board whose files are read
+ */
 function settingKeysOf(board: Board): NonNullable<McpRouteDeps["settings"]> {
   const { paths } = board;
   return { hostPath: paths.hostPath ?? hostFilePath(), ...(paths.queuePath === undefined ? {} : { queuePath: paths.queuePath }), exists: existsSync,
     view: async () => ((await readRoute(board, "GET", "/api/settings", new URLSearchParams())) as [number, View])[1] };
 }
 
-/** The routes that act on one queued run: amend, remove, retry, approve, respond, answer, start anyway, stop, close, dismiss, type into its pane, and apply or discard its edit; and a decision for its ticket, which needs no run. */
+/**
+ * The routes that act on one queued run: amend, remove, retry, approve, respond, answer, start anyway, stop, close, dismiss, type into its pane, and apply or discard its edit; and a decision for its ticket, which needs no run.
+ *
+ * @param board the board the run is on
+ * @param method the request's method
+ * @param path the request's path
+ * @param body the request's parsed body
+ */
 async function queueActionRoute(board: Board, method: string, path: string, body: Json): Promise<[number, unknown] | undefined> {
   const { wake } = board;
   const action = /^\/api\/queue\/([A-Za-z0-9_-]+)\/(amend|remove|retry|approve|respond|talk|start-anyway|stop|close|dismiss|apply-edit|discard-edit|answer|decision|input)$/.exec(path);
@@ -791,10 +951,10 @@ async function queueActionRoute(board: Board, method: string, path: string, body
  * @param parts.body the request's body
  */
 async function queueActionOf({ board, verb, key, body }: Readonly<{ board: Board; verb: string; key: string; body: Json }>): Promise<[number, unknown] | undefined> {
-  const { store, pool, now } = board;
+  const { store, pool } = board;
   if (verb === "answer") return answerRoute(board, key, body);
   if (verb === "input") return paneInputRoute(pool.typeIntoPane, key, body);
-  if (verb === "decision") return decisionRoute({ source: board.source, now, landed: (written) => store.set(decisionLanded(store.get(), written, now())) }, key, body);
+  if (writesDecisions(verb, body)) return decisionWritingRoute({ ...board, start: () => overrideOverlap({ board, key }), view: () => queueView(board) }, { verb, key, body });
   if (verb === "amend") store.set(amend(store.get(), key, validChange(body, ["model", "effort"])));
   const notRemoved = verb === "remove" ? await refusalOf(() => pool.remove(key)) : undefined;
   if (notRemoved !== undefined) return notRemoved;
@@ -853,6 +1013,10 @@ async function overrideOverlap({ board, key }: Readonly<{ board: Board; key: str
 /**
  * A person's answer to the run waiting on them (A11-250): `{ answer, who? }`. The pool writes it into the ticket's Decisions and then sends it to the run. The answer is the queue and what the pool did: `written`, `delivered`
  * and, when the run was not told, `why`. A refusal is a 400 with its reason; an answer in the ticket that herdr would not take to the run is a 502, which says so.
+ *
+ * @param board the board the run is on
+ * @param key the run's key
+ * @param body the request's body, with the `answer` and an optional `who`
  */
 async function answerRoute(board: Board, key: string, body: Json): Promise<[number, unknown]> {
   const { pool, wake } = board;
@@ -872,7 +1036,9 @@ async function answerRoute(board: Board, key: string, body: Json): Promise<[numb
 
 /**
  * A change to a run's model or effort, or to the settings', names only what it changes, and each part is held to the rules queueing uses.
- * `parts` are the ones this change may name: a queued run has no planning choice of its own to change.
+ *
+ * @param body the request's body, which names the parts it changes
+ * @param parts the parts this change may name: a queued run has no planning choice of its own to change
  */
 function validChange<P extends keyof SavedChoice>(body: Json, parts: readonly P[]): Partial<Pick<SavedChoice, P>> {
   const named = parts.filter((part) => body[part] !== undefined).map((part) => [part, String(body[part])] as const);
@@ -884,6 +1050,11 @@ function validChange<P extends keyof SavedChoice>(body: Json, parts: readonly P[
  * The Plugins section's actions (A11-163): install, enable, disable and uninstall a plugin, written as `atomaut plugin` writes them, through the one writer. A refusal is the CLI's sentence and
  * nothing is written. The change takes effect when the board restarts, which the answer says. `/api/plugins/secret` stores a secret typed on the page (A11-445): its answer and its refusals never
  * carry the value, and nothing on this route logs the body.
+ *
+ * @param board the board whose plugins act
+ * @param method the request's method
+ * @param path the request's path
+ * @param body the request's parsed body
  */
 async function pluginActionRoute(board: Board, method: string, path: string, body: Json): Promise<[number, unknown] | undefined> {
   const notAPluginAction = method !== "POST" || (path !== "/api/plugins/action" && path !== "/api/plugins/secret");
@@ -899,6 +1070,11 @@ async function pluginActionRoute(board: Board, method: string, path: string, bod
 /**
  * The Settings page's edits: a preview, a save and a restore of one file, each checked by the readers (`settings-edit.ts`). They sit beside the other
  * writes, so they are behind the instance's key and its same-origin refusal, and a file is named here by its kind, never by a path a request gives.
+ *
+ * @param board the board whose files are edited
+ * @param method the request's method
+ * @param path the request's path
+ * @param body the request's parsed body
  */
 async function settingsEditRoute(board: Board, method: string, path: string, body: Json): Promise<[number, unknown] | undefined> {
   const edit = /^\/api\/settings\/(preview|save|restore)$/.exec(path);
@@ -912,13 +1088,21 @@ async function settingsEditRoute(board: Board, method: string, path: string, bod
   return [200, await saveEdit(options, file, changes, { base: String(body.base ?? ""), confirmed })];
 }
 
-/** The file a Settings edit names: the host file or the primary project's declaration, and no other. */
+/**
+ * The file a Settings edit names: the host file or the primary project's declaration, and no other.
+ *
+ * @param value the `file` the request names
+ */
 function editFileOf(value: unknown): EditFile {
   if (value === "host.json" || value === "project.json") return value;
   throw new Error("file must be host.json or project.json");
 }
 
-/** The changes a Settings edit names: each a key with its value, or with `remove: true`. */
+/**
+ * The changes a Settings edit names: each a key with its value, or with `remove: true`.
+ *
+ * @param value the `changes` the request gives
+ */
 function changesOf(value: unknown): Change[] {
   if (!Array.isArray(value)) throw new Error("changes must be a list of { key, value } or { key, remove: true }");
   return value.map((change): Change => {
@@ -929,13 +1113,20 @@ function changesOf(value: unknown): Change[] {
   });
 }
 
-/** The new-ticket request routes: a request is queued, and a run is stopped or dismissed. The board makes the tickets when a run's drafts are read. */
+/**
+ * The new-ticket request routes: a request is queued, and a run is stopped or dismissed. The board makes the tickets when a run's drafts are read.
+ *
+ * @param board the board the request is for
+ * @param method the request's method
+ * @param path the request's path
+ * @param body the request's parsed body
+ */
 async function writerRoute(board: Board, method: string, path: string, body: Json): Promise<[number, unknown] | undefined> {
   if (method === "POST" && path === "/api/writer") return newTicketRequest(board, body);
   if (method === "POST" && path === "/api/grill-ticket") return grillTicketRoute(board, body);
   if (method === "POST" && path === "/api/writer/dismiss-finished") return dismissFinishedRoute(board, body);
-  const writer = /^\/api\/writer\/([A-Za-z0-9_-]+)\/(stop|dismiss)$/.exec(path);
-  if (method === "POST" && writer) return writerRunAction(board, writer[1], writer[2]);
+  const writer = /^\/api\/writer\/([A-Za-z0-9_-]+)\/(stop|dismiss|retry)$/.exec(path);
+  if (method === "POST" && writer) return writer[2] === "retry" ? writerRetryRoute(board, writer[1], body) : writerRunAction(board, writer[1], writer[2]);
   return undefined;
 }
 
@@ -1063,6 +1254,26 @@ async function writerRunAction(board: Board, run: string, verb: string): Promise
   return [200, writersViewOf(store.get())];
 }
 
+/** Whether the upkeep's record in `stateDir` leaves an agent no room to file (HEY-293). */
+const hasNoFilingRoom = (stateDir: string): boolean => filingRoom(loadUpkeep(stateDir)) === 0;
+
+/**
+ * A failed request asked again by a person's session (HEY-285), which the daily cap does not count since the board failed it. A tracker with no filing room still holds it (HEY-293).
+ *
+ * @param board the board the request is on
+ * @param run the failed request's id
+ * @param body the request as the route was sent it: `agent`, who asked
+ */
+function writerRetryRoute(board: Board, run: string, body: Json): [number, unknown] {
+  const { settings, store, now, wake } = board;
+  const agent = agentName(body.agent);
+  if (hasNoFilingRoom(settings.stateDir)) return [429, { error: "held because the tracker is near or at its issue limit" }];
+  const id = freshId(store.get(), now());
+  store.set(askedAgain(store.get(), run, { agent, as: id, now: now() }));
+  wake();
+  return [200, takePlaceAndAnswer(board, id)];
+}
+
 /**
  * The model and effort a new-ticket request is stamped with: the saved choice's writer parts, read now, else the host file's. A machine that names no writer is said to name none,
  * though a caller that checked before it asked has already said so.
@@ -1094,13 +1305,29 @@ function agentWriterRequest(board: Board, body: Json, request: string): [number,
   const named = PERSON_ONLY_FIELDS.filter((field) => body[field] !== undefined);
   if (named.length > 0) throw new Error(`an agent's request names no ${named.join(", ")}: the writer places its tickets`);
   const queued = queueAgentWriterRequest({ settings, store, choice: () => readChoice(deps.choicePath), now, wake },
-    { request, agent, ledger: loadLedger(settings.stateDir), trackerFull: isTrackerFull(loadSignals(settings.stateDir)) });
-  return "held" in queued ? [429, { error: queued.held.text }] : [200, { ...writersViewOf(store.get()), id: queued.id }];
+    { request, agent, ledger: loadLedger(settings.stateDir), trackerFull: hasNoFilingRoom(settings.stateDir) });
+  return "held" in queued ? [429, { error: queued.held.text }] : [200, takePlaceAndAnswer(board, queued.id)];
+}
+
+/**
+ * Take one place of the tracker's filing room for the queued agent's request `id` until the next count (HEY-293), and answer the list of `board`'s requests with it. A record that cannot be written is said in the board's
+ * log, and the request stays queued.
+ * @param board the board the request is queued on
+ * @param id the new request's id
+ */
+function takePlaceAndAnswer(board: Board, id: string): unknown {
+  const { settings, store } = board;
+  const unrecorded = noteQueued(settings.stateDir);
+  if (unrecorded !== null) log(`board filing: ${unrecorded}`);
+  return { ...writersViewOf(store.get()), id };
 }
 
 /**
  * The choices a new-ticket request's form made, each one checked: a repository the machine has, a priority the drafts may name, a ticket's key. The
  * fields left out are not requirements. Throws naming the field at fault.
+ *
+ * @param body the request's parsed body
+ * @param settings the instance's settings, whose clones name the repositories
  */
 function writerForm(body: Json, settings: TicketSettings): Readonly<Record<string, string | undefined>> {
   const text = (name: string): string | undefined => {
@@ -1121,6 +1348,9 @@ function writerForm(body: Json, settings: TicketSettings): Readonly<Record<strin
  * Who places a new-ticket request's ticket (A11-199), from the body's `placement` and the choices `writerForm` read. A body that names no placement is read as
  * the form implies, so a caller from before placement keeps its behaviour. An `auto` request that names a choice is refused rather than dropped, so a caller
  * that thinks it placed a ticket learns it did not. Throws naming the fault.
+ *
+ * @param body the request's parsed body
+ * @param form the choices the request's form made
  */
 function writerPlacement(body: Json, form: WriterRun["form"]): Placement {
   if (body.placement === undefined) return placementOf(form);
@@ -1134,6 +1364,9 @@ function writerPlacement(body: Json, form: WriterRun["form"]): Placement {
 /**
  * The queue defaults a request that asked "Queue them" is stamped with (A11-420): the saved choice's `model` and `effort`, read now, so a Settings change reaches the next request and
  * this one keeps its own, and planned first. Undefined for a request that keeps its tickets in the backlog. Throws naming the allowed values for any other `after`.
+ *
+ * @param body the request's parsed body, whose `after` says where its tickets go
+ * @param saved the saved choice the queue defaults are read from
  */
 function queueAfterOf(body: Json, saved: SavedChoice): QueueAfter | undefined {
   const after = body.after === undefined ? "backlog" : body.after;
@@ -1141,7 +1374,14 @@ function queueAfterOf(body: Json, saved: SavedChoice): QueueAfter | undefined {
   return after === "queue" ? { model: saved.model, effort: saved.effort, plan: true } : undefined;
 }
 
-/** The POST routes that queue tickets, save the choice and settings, change the queue's pause and cap, and mint the terminal's pairing code. */
+/**
+ * The POST routes that queue tickets, save the choice and settings, change the queue's pause and cap, and mint the terminal's pairing code.
+ *
+ * @param board the board the routes act on
+ * @param method the request's method
+ * @param path the request's path
+ * @param body the request's parsed body
+ */
 async function postRoute(board: Board, method: string, path: string, body: Json): Promise<[number, unknown] | undefined> {
   if (method !== "POST") return undefined;
   if (path === "/api/terminal-pair") return terminalPairRoute(board);
@@ -1170,6 +1410,7 @@ async function terminalPairRoute(board: Board): Promise<[number, unknown]> {
 
 /**
  * The queue's tickets: checked as the board checks them wherever it queues, then queued again on the request's choice, and answered as the queue's view with each ticket's choice.
+ * A body with `by: "operator"` is the operator run's (HEY-324): the runs it adds are logged as queued by the board.
  *
  * @param board the board the tickets are queued on
  * @param body the request as the route was sent it
@@ -1180,9 +1421,13 @@ async function queueRoute(board: Board, body: Json): Promise<[number, unknown]> 
   const keys = Array.isArray(body.keys) ? body.keys.map(String) : [];
   const taken = await checkedForQueue(board, keys);
   if (taken.refusal !== null) return [taken.refusal.status, { error: taken.refusal.error }];
-  const choices = queueTickets(taken.tickets, choice, { plan: body.plan === true, again: true, keepExisting: body.keepExisting === true });
+  const origin: QueuedOrigin | undefined = body.by === "operator" ? { by: "board", reason: "operator" } : undefined;
+  const choices = queueTickets(taken.tickets, choice, { plan: body.plan === true, again: true, keepExisting: body.keepExisting === true, origin });
   return [200, { ...queueView(board), choices }];
 }
+
+/** The keys that are or have been on the board of `queue`: queued or running now, or with a run log. PURE. */
+const keysOnBoard = (queue: Queue): ReadonlySet<string> => new Set([...queue.entries.map(({ ticket }) => ticket.key), ...Object.keys(queue.runLog ?? {})]);
 
 /**
  * A parent is never queued itself (`queue.ts`'s `refuseParents`): this queues its open sub-issues in its place (A11-76). The parent is read afresh, so a sub-issue finished since the
@@ -1303,18 +1548,32 @@ async function maxRoute(board: Board, body: Json): Promise<[number, unknown]> {
   return [200, queueView(board)];
 }
 
-/** The name the exposure answers to on this machine, or null when it has none: an exposure that serves nothing is not asked. */
+/**
+ * The name the exposure answers to on this machine, or null when it has none: an exposure that serves nothing is not asked.
+ *
+ * @param exposure the enabled exposure plugin, or none when there is none
+ */
 async function servedName(exposure: Exposure | undefined): Promise<string | null> {
   return exposure === undefined || exposure.ports() === null ? null : exposure.machineName();
 }
 
-/** The choice with `change` made to it. A writer part changed to "" is cleared, so the file names no value for it again. */
+/**
+ * The choice with `change` made to it. A writer part changed to "" is cleared, so the file names no value for it again.
+ *
+ * @param choice the saved choice before the change
+ * @param change the parts to change, each with its new value
+ */
 function applyChange(choice: SavedChoice, change: Partial<SavedChoice>): SavedChoice {
   const { writerModel, writerEffort, ...kept } = { ...choice, ...change };
   return { ...kept, ...(writerModel ? { writerModel } : {}), ...(writerEffort ? { writerEffort } : {}) };
 }
 
-/** Written beside the file and renamed over it, so the request thread, which reads it for `/api/config`, never reads half of it (A11-282). */
+/**
+ * Written beside the file and renamed over it, so the request thread, which reads it for `/api/config`, never reads half of it.
+ *
+ * @param path the saved choice's file
+ * @param choice the choice to save
+ */
 function writeChoice(path: string, choice: SavedChoice): void {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(`${path}.next`, `${JSON.stringify(choice)}\n`);
@@ -1340,6 +1599,11 @@ function checkModel(model: string): void {
 /**
  * A chairman session's fix made by hand, counted with the Needs-you cards in the health number (A11-257). The tally is a count: what was fixed is required, so a fix is never recorded blind, and `key` is the ticket
  * it was for, when it was for one. The board's log keeps both words, since the tally keeps neither. Answers the view after it.
+ *
+ * @param board the board whose queue is counted
+ * @param board.store the queue's store, which the fix is counted in
+ * @param board.now the clock the fix is counted at
+ * @param body the request's body, with the `what` fixed and an optional `key`
  */
 function recordFix({ store, now }: Pick<Board, "store" | "now">, body: Json): InterventionsView {
   if (typeof body.what !== "string" || body.what.trim() === "") throw new Error("say what was fixed by hand: { \"what\": \"<what>\", \"key\": \"<ticket, optional>\" }");
@@ -1352,13 +1616,16 @@ function recordFix({ store, now }: Pick<Board, "store" | "now">, body: Json): In
 /**
  * What the board is told of the update: the version this instance runs, the breaking update that drains, read from the drain record each time it is asked (A11-169), and `next`, the version a
  * normal or breaking update is moving to while `atomaut update` holds its lock (A11-217), which the page reads to know a restart is an update's. A checkout install has no tool folder, so no `next`.
+ * A folder that cannot be read while an update builds does not fail the queue read, so the page then has no target.
+ *
+ * @param deps the dependencies the board was made with
+ * @param store the queue's store, read for the drain's note
  */
 function updateReader(deps: BoardDeps, store: Pick<Board["store"], "get">): Board["update"] {
   const drainStore = deps.poolDeps?.drain ?? defaultDrainStore();
   const version = deps.version === undefined ? runningToolVersion() : deps.version;
   const reads = toolFolderReads(toolDir(process.env, homedir()));
   const next = deps.next ?? (() => nextVersion(version, reads));
-  // A folder that cannot be read while an update builds is no reason to fail the queue read: the page then has no target, as before.
   const nextOrNull = (): string | null => {
     try {
       return next();
@@ -1369,7 +1636,12 @@ function updateReader(deps: BoardDeps, store: Pick<Board["store"], "get">): Boar
   return () => ({ version, note: updateNoteOf(drainStore.read(), store.get()), next: nextOrNull() });
 }
 
-/** The daily retro's sweep over a board made by {@link createBoard} (A11-432): it reads the queue's run logs and asks `claude` without holding the loop. `serve` schedules it with the feedback sweeps. */
+/**
+ * The daily retro's sweep over a board made by {@link createBoard} (A11-432): it reads the queue's run logs and asks `claude` without holding the loop. `serve` schedules it with the feedback sweeps.
+ *
+ * @param board the board whose store is read
+ * @param deps the dependencies the board was made with
+ */
 export function retroOf(board: Pick<ReturnType<typeof createBoard>, "store">, deps: BoardDeps): () => Promise<void> {
   const { settings } = deps;
   return retroSweep({
@@ -1381,6 +1653,9 @@ export function retroOf(board: Pick<ReturnType<typeof createBoard>, "store">, de
 /**
  * The sweep over a ticket that holds queued runs back, is In Progress and has no run (A11-347), over a board made by {@link createBoard}: it completes the ticket whose pull requests all merged, one of them closing it, and queues
  * any other on the saved choice. `serve` schedules it with the feedback sweeps (`startFeedbackSweeps`).
+ *
+ * @param board the board's store and its queue add
+ * @param deps the dependencies the board was made with
  */
 export function idleBlockersOf(board: Pick<ReturnType<typeof createBoard>, "store" | "queueTickets">, deps: BoardDeps): () => Promise<void> {
   const { settings, source } = deps;
@@ -1400,7 +1675,7 @@ export function idleFillOf(board: Pick<ReturnType<typeof createBoard>, "store" |
   const { settings, source } = deps;
   const host = deps.poolDeps?.load ?? (() => ({ load: loadavg()[0], cores: availableParallelism() }));
   return idleFillSweep({
-    source, store: board.store, queueTickets: board.queueTickets, settings: () => settings.idleFill, ticketLabel: () => trackerLabelOf(settings), clones: () => Object.keys(settings.clones),
+    source, parked: () => parkedKeys(settings.stateDir), store: board.store, queueTickets: board.queueTickets, settings: () => settings.idleFill, ticketLabel: () => trackerLabelOf(settings), clones: () => Object.keys(settings.clones),
     takenStates: settings.takenStates, claimant: () => claimantOf(settings), host, held: () => (board.pool.held?.() ?? null) !== null || board.pool.holdsForPressure?.() === true, now: deps.now ?? Date.now, ledger: fileLedger(settings.stateDir),
     runChoice: () => { const { model, effort } = readChoice(deps.choicePath); return { model, effort }; },
     signals: (signals) => setSignals(settings.stateDir, "idle-fill", signals), log: (line) => process.stderr.write(`ticket:serve: ${line}\n`),
@@ -1419,6 +1694,9 @@ function trackerLabelOf(settings: TicketSettings): string | null {
 /**
  * The sweep for the health signal `unrouted-human-wait` (A11-461), over a board made by {@link createBoard}: it fires the signal for a wait on a person that names no item of the escalation list, and files, or comments on, the ticket of its kind. Its `requests`
  * go to the dependency sweep ({@link dependencyUpdatesOf}), which asks the writer for them. `serve` schedules `sweep` with the feedback sweeps.
+ *
+ * @param board the board whose store is read
+ * @param deps the dependencies the board was made with
  */
 export function unroutedWaitsOf(board: Pick<ReturnType<typeof createBoard>, "store">, deps: BoardDeps): WaitSweep {
   return boardUnroutedWaits({ store: board.store, source: deps.source, queuePath: deps.queuePath, stateDir: deps.settings.stateDir, now: deps.now ?? Date.now });
@@ -1427,6 +1705,10 @@ export function unroutedWaitsOf(board: Pick<ReturnType<typeof createBoard>, "sto
 /**
  * The sweep that turns a Dependabot major, or a group that stays red, into a ticket by the writer path (A11-255), over a board made by {@link createBoard}. `serve` schedules it with the feedback sweeps
  * (`startFeedbackSweeps`).
+ *
+ * @param board the board's store, its queue add and its wake
+ * @param deps the dependencies the board was made with
+ * @param waits the wait sweep whose requests this sweep also asks the writer for
  */
 export function dependencyUpdatesOf(board: Pick<ReturnType<typeof createBoard>, "store" | "queueTickets" | "wake">, deps: BoardDeps, waits?: Pick<WaitSweep, "requests">): () => Promise<void> {
   const { settings, source, codeHost, queuePath, repositories } = deps;

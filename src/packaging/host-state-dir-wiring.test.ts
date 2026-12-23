@@ -1,22 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// Nothing here reaches the network or a real `gh`. Each reading is a child `node` importing the tool's own modules against a `host.json`
-// this file writes to a temp directory and deletes, with `HOME` pointed at a path that is not the real one.
 
 /**
- * #2799 (child 5c of #2623): THE DRAIN MARKER, THE REVIEWER STATE, THE SHADOW GATE'S LIVE DIRECTORY AND THE WAKE LEDGER READ THE HOST'S
- * `stateDir`, not a hard-coded `~/.cache/a11ign` -- with the running unit untouched.
- *
- * #2793 (child 5b) gave `host.json` a `stateDir` and the reader `stateFilePath`, and four constants went on spelling a11ign's directory:
- * `DRAIN_MARKER` and `REVIEWER_STATE_DIR` (`work-gate.ts`), `LIVE_STATE_DIR` (`shadow-gate.ts`) and `ledgerPathFrom`'s default
- * (`wake.ts`). Until they read the host's, #2623's cut-over would point `host.json` at the installed tool while the gate, the drain marker,
- * the reviewer state and the wake ledger still read a11ign's directory.
- *
- * **It changes nothing that runs.** A host that declares no `stateDir` resolves each of the four to the string it always did (asserted below
- * against the real modules under a fixture with none). Editing a11ign's `host.json` is #2623's cut-over, not this row's.
- *
- * THE FOUR ARE READ BY IMPORTING THEM in a child process whose `ATOMAUT_HOST` names a fixture, because three of them are constants
- * computed at import and a test that re-derived them would be reading its own copy of the derivation.
+ * The drain marker, the reviewer state, the shadow gate's live directory and the wake ledger read the host's `stateDir`, and a host that declares none resolves each to the default directory as before.
+ * Nothing here reaches the network or a real `gh`.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -44,7 +31,11 @@ const DISTINCT_PATHS = 3;
 const FOUR = ["DRAIN_MARKER", "REVIEWER_STATE_DIR", "LIVE_STATE_DIR", "ledgerPathFrom([])"] as const;
 type Four = Record<(typeof FOUR)[number], string>;
 
-/** A host that is nothing like a11ign's, with or without a `stateDir`. */
+/**
+ * A host that is nothing like a11ign's, with or without a `stateDir`.
+ *
+ * @param extra the fields added to the fixture host, over its defaults
+ */
 const fixtureHost = (extra: Record<string, unknown> = {}) => JSON.stringify({
   schema: 1, home: "/srv/acme", binDir: "/srv/acme/bin", primary: "widgets",
   projects: [{ id: "widgets", checkout: FIXTURE_CHECKOUT }],
@@ -66,11 +57,17 @@ function fourUnder(hostJson: string | null): Four {
   return JSON.parse(run.stdout) as Four;
 }
 
-/** Import the tool's modules against `hostJson` (or the run's laid host when null) and return what the four resolved to. */
+/**
+ * Import the tool's modules against `hostJson` (or the run's laid host when null) and return what the four resolved to.
+ * The four are read by importing them, since three are constants computed at import and a re-derivation would read its own copy.
+ * A child `node` does the import, with `HOME` pointed at a path that is not the real one. A null host reads the host file
+ * this process found the project through, which is unset in the project's own CI, where the tool sits inside the project.
+ *
+ * @param hostJson the host.json text to import against, or null for the run's own host
+ */
 function readFourUnder(hostJson: string | null) {
   const dir = mkdtempSync(join(tmpdir(), "state-dir-wiring-"));
   try {
-    // `null` reads the host file this process itself found the project through (unset in the project's own CI, where the tool sits inside the project).
     const env: Record<string, string | undefined> = { ...process.env, HOME: FIXTURE_HOME, ATOMAUT_HOST: hostJson === null ? process.env[HOST_ENV] : undefined };
     if (hostJson !== null) {
       const file = join(dir, "host.json");

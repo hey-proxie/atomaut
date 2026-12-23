@@ -1,4 +1,5 @@
-// #4633: which known failure class is an incident? A fake `fetch`, a fake `readKey`, a fixture index and a temp directory only: no network, no real key, no corpus.
+/** The tests use only a fake `fetch`, a fake `readKey`, a fixture index and a temp directory: no network, no real key, no corpus. */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here calls `gh`; every dependency is injected, and the tracker is the fake code host (A11-160, step 9)
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -24,6 +25,7 @@ const HOST = JSON.stringify({
   gh: { workers: "/h/w", leads: "/h/l", leadsHeader: [], leadsWorkspaces: [] },
 });
 const withTriage = (triage?: unknown) => parseHostConfig(triage === undefined ? HOST : JSON.stringify({ ...JSON.parse(HOST), triage }));
+/** A confidence exactly at this floor stands; one under it is the rule's answer. */
 const FLOOR = 0.9;
 const JEV = { provider: "jev", keyPath: KEY_PATH, minConfidence: FLOOR };
 const ON = { "failure-class-match": true } as const;
@@ -128,7 +130,6 @@ test("a confidence under the floor is the rule's answer: none-of-these for an un
   assert.match(String(miss.reason), /under the floor/);
   const hit = await matchFailureClass(KIND_MATCH, INDEX, rig({ triage: JEV, reply: under }).deps);
   assert.equal(hit.classId, "main-red");
-  // ...and at exactly the floor the provider's answer stands, so the floor test is not vacuous.
   assert.equal((await matchFailureClass(INCIDENT, INDEX, rig({ triage: JEV, reply: { body: choice("copy-drift", FLOOR) } }).deps)).classId, "copy-drift");
 });
 
@@ -169,8 +170,6 @@ test("the state is three short fields: a long title and cause are cut, a blank-f
   assert.equal(incidentState({ kind: "k", title: "t", cause: "" }).cause, "");
 });
 
-// ---- more than 12 classes: guard first, then id ----
-
 const MANY = [
   ...Array.from({ length: FLAT_CLASS_LIMIT }, (_, i) => entry(`unguarded-${i}`)),
   entry("copy-drift", "copies-drifted check"),
@@ -209,8 +208,6 @@ test("two steps with no provider: the rule places a kind in either group and ask
   assert.equal(rigged.net.calls.length, 0);
 });
 
-// ---- the decision log and its outcome ----
-
 test("a provider-classed incident is a decision-log line (fields named, values never) and its eventual outcome is a second line", async () => {
   const rigged = rig({ triage: JEV });
   await matchFailureClass(INCIDENT, INDEX, rigged.deps);
@@ -237,8 +234,6 @@ test("a fallback taken after the provider answered under the floor is logged as 
   assert.deepEqual([line.fellBack, line.answers.class.asked, line.answers.class.value], [true, "copy-drift", NONE_OF_THESE]);
 });
 
-// ---- the index file ----
-
 test("the index parser carries a declared `kinds` and leaves an entry without one exactly as it was", () => {
   const parsed = parseFailureClasses(JSON.stringify({ classes: [{ id: "a", name: "A", guard: null }, { id: "b", name: "B", kinds: ["k1", 3, ""] }, { id: "c", name: "C", kinds: [] }] }));
   assert.deepEqual(parsed, [
@@ -248,8 +243,7 @@ test("the index parser carries a declared `kinds` and leaves an entry without on
   ]);
 });
 
-// ---- replay: the 2026-10-09 copy-drift incidents ----
-
+/** The fake provider's answers in the replay show that an answer reaches the label, not that a model is right. */
 const COPY_DRIFT_ROWS: [number, string][] = [
   [4370, "atomaut: the two drifted copies say what they changed (fixture-symbols 2 lines, sandbox-exhaustion 15), so copies-drifted clears"],
   [4371, "atomaut: two copy headers follow the originals a11ign#4273 renames (sandbox-exhaustion, tree-wide-guard)"],
@@ -261,7 +255,6 @@ const COPY_DRIFT_ROWS: [number, string][] = [
 ];
 
 test("replay of the 2026-10-09 copy-drift rows: the kind rule groups none of them, a fake answer groups the six that are copy drift and not #4607", async () => {
-  // The fake provider answers copy-drift for a title that speaks of copies, standing in for the real model; the test is that the answer REACHES the label, not that a model is right.
   const answering = (async (_url: string, init: any) => {
     const title: string = JSON.parse(init.body).state.title;
     const value = /cop(y|ies)/.test(title) ? "copy-drift" : NONE_OF_THESE;
@@ -281,15 +274,16 @@ test("replay of the 2026-10-09 copy-drift rows: the kind rule groups none of the
   assert.deepEqual([...grouped], [["class:copy-drift", [4370, 4371, 4515, 4557, 4569, 4582]]]);
 });
 
-// ---- the production path: the gate's tick lists and remembers, a child asks and labels ----
-
 const CLASS_INDEX = JSON.stringify({ classes: [{ id: "copy-drift", name: "the copy-drift failure", guard: null }] });
 type Listed = { number: number; title?: string; labels?: string[]; state?: string; pr?: boolean };
 
 /** The runner the live tool hands the code host's operations. The fake acts on its world and never calls it. */
 const NO_GH = (): string => { throw new Error("the fake code host runs nothing"); };
 
-/** The listings of closed rows the code host was asked for. */
+/**
+ * The listings of closed rows the code host was asked for.
+ * @param world the fake code host's rows world
+ */
 const listingsRead = (world: FakeRowsWorld): string[] => world.calls.filter((call) => call.startsWith("closedClassRowsOf") || call.startsWith("closedRowsTitledOf"));
 
 function tick(rows: Listed[], opts: { match?: Partial<MatchIo>; asked?: object; now?: number } = {}) {
@@ -311,6 +305,7 @@ function tick(rows: Listed[], opts: { match?: Partial<MatchIo>; asked?: object; 
 /**
  * The fake code host in place with `rows` as the rows of its world: closed ones (an `open` one is open) closed at the same time, so the tracker lists them in the order given. A pull request is not a row of the
  * tracker's world, so one is left out: that the code host drops it from the listing is the plugin's (`plugins/github/rows/class-row-reads.test.ts`).
+ * @param rows the rows to put in the world, each closed unless its state is `open`
  */
 function tracker(rows: Listed[]): FakeRowsWorld {
   const host = createFakeCodeHost();
@@ -356,7 +351,6 @@ test("a caller that gives no match io reads no listing and asks nobody, so a hos
 
 test("a refused or malformed listing is logged, nothing is remembered and nothing is asked", () => {
   const ticker = tick([{ number: 10 }], { match: {} });
-  // the match listing is the one that lists the titles of the closed rows: the closed-row listing of the class rows is read first and is not refused here
   ticker.world.tail.classes.onClosedRowsRead = (listing) => { if (listing === "titled-rows") throw new Error("HTTP 403 rate limited"); };
   const bad = readClassRepeat(NO_GH, "o/r", {
     root: "/nowhere", read: () => CLASS_INDEX, match: { statePath: ticker.statePath, ask: () => assert.fail("asked"), outcome: () => {} }, log: (line) => ticker.logs.push(line),
@@ -364,7 +358,6 @@ test("a refused or malformed listing is logged, nothing is remembered and nothin
   assert.ok("index" in bad);
   assert.match(ticker.logs.join(""), /failed \(HTTP 403 rate limited\)/);
   assert.deepEqual(ticker.memory(), {});
-  // and a listing that is not a list of rows is logged as such, and nothing is asked or remembered either
   ticker.world.tail.classes.onClosedRowsRead = null;
   ticker.world.tail.classes.notAListing = ["titled-rows"];
   ticker.logs.length = 0;
@@ -407,7 +400,6 @@ test("the child with no provider labels nothing and a refused label call does no
 
   const refusing = rig({ triage: JEV });
   const lines: string[] = [];
-  // the write is refused for row #10 only: the fake refuses by operation name, so the refusal is lifted once row #10's has been made
   world.failures.set("addLabelToRowIn", new Error("HTTP 422"));
   const first = await labelUnclassedRows([{ number: 10, title: "a" }], { run: NO_GH, repo: "o/r", index, deps: refusing.deps, statePath, log: (line) => lines.push(line) });
   world.failures.delete("addLabelToRowIn");

@@ -1,14 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: `perPullRequestOrders` and `stallReasonOf` over in-memory pull requests, and (11) over the fake code host's rows (A11-160, step 6); nothing reaches `gh`, `git` or herdr
-/**
- * #3476: A PULL REQUEST THAT CONFLICTS WITH ITS BASE IS NOT ASKED FOR A FIRST REVIEW OF THAT HEAD.
- *
- * THE DEFECT, a11ign/agent-org#148, 2026-10-04: #145 merged at 13:37:16Z and made it DIRTY; its reviewer approved at 13:44:58Z, 7m42s
- * later, at a head the rebase had to replace. `draftOrder` read red, then a settled green head, and never asked whether the pull request
- * could merge, so a DIRTY one sat in the reviewer lane exactly as a clean one does.
- *
- * THE CONTROLS ARE THE ROW'S: (2) is the non-empty case (1)'s emptiness is read against, and (2) and (4) each differ from (1) in ONE fact
- * (the merge state; the head and the merge state). (5) pins the other direction: a verdict already given is not withdrawn by a conflict.
- */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { perPullRequestOrders } from "./work-gate/pr-orders.ts";
@@ -86,15 +77,6 @@ test("(6) a KEYED repository's conflicted pull request is withheld the same way,
   assert.equal(order.session, "reviewer-agent-org-148");
 });
 
-/**
- * a11ign/a11ign#3597: A PULL REQUEST RED ONLY ON A CHECK THAT IS NOT REQUIRED IS ASKED FOR A REVIEW. agent-org#211, #212 and #213 were green
- * on `gate` (the one required context) and red on `typecheck`: `failingChecksOrder` read the required set and ordered nothing,
- * `reviewableHead` read every check and answered `null`, so `draftOrder` returned nothing and no `reviewer-agent-org-<n>` was ever started.
- *
- * THE CONTROLS: (7) is the case itself and goes RED if `reviewableHead` reads the whole rollup again; (8) is the case that stops the fix
- * over-reaching, and differs from (7) in ONE fact (which check is red); (9) pins the unread list, which must keep the answer given before
- * #3597; (10) and (11) pin the two other callers of the same question.
- */
 const REQUIRED = ["gate"];
 const check = (name: string, over: Record<string, unknown>) => ({ name, status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-10-04T13:00:00Z", ...over });
 const GATE_OK = check("gate", {});

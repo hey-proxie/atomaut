@@ -1,10 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: pnpm -- the install is a recording stand-in over a temporary disk; nothing here reaches a registry, a browser download or GitHub
 /**
- * A11-459: A REVIEW TREE HAS ITS `ui/` PACKAGE'S DEPENDENCIES AND THE BROWSER ITS TESTS DRIVE.
- *
- * `ui/` is a package of its own, not a workspace member, so the root links gave a review tree no `ui/node_modules`, and a pull request whose Acceptance runs the UI tests ended its reviewer with no
- * verdict ("ui-deps-missing"). The same Acceptance runs `pnpm --dir ui exec playwright-core install chromium`, which the reviewer's sandbox cannot do (no write to `~/.cache`), so the tick makes
- * the install and the browser itself, in the async start the board runs (the synchronous one runs on the board's thread and stays spawn-free), on a real disk.
+ * `linkReviewTreeAsync` makes the install and the browser step itself, since the reviewer's sandbox cannot write `~/.cache` to fetch the browser.
+ * It does so only in the async start, because the synchronous one runs on the board's thread and must stay spawn-free.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,7 +16,13 @@ const realFs = { existsSync, readFileSync, mkdirSync, readdirSync, lstatSync, re
 const cleanups: (() => void)[] = [];
 afterEach(() => { while (cleanups.length > 0) cleanups.pop()?.(); });
 
-/** A tick's checkout with root dependencies, and a review tree that has a `ui/` package when `ui` says so, with a lockfile of its own when `lock` says so. */
+/**
+ * A tick's checkout with root dependencies, and a review tree that has a `ui/` package when `ui` says so, with a lockfile of its own when `lock` says so.
+ *
+ * @param given the options a test sets
+ * @param given.ui whether the review tree has a `ui/` package
+ * @param given.lock whether that package has a lockfile of its own
+ */
 function world({ ui = true, lock = true } = {}) {
   const dir = tmpDir("review-tree-ui-");
   const primary = join(dir, "primary");
@@ -34,7 +38,12 @@ function world({ ui = true, lock = true } = {}) {
   return { primary, tree };
 }
 
-/** An install that records `<cwd relative to the tree> pnpm <args>` and, for `install`, lays the `ui/node_modules` a real one would. */
+/**
+ * An install that records `<cwd relative to the tree> pnpm <args>` and, for `install`, lays the `ui/node_modules` a real one would.
+ *
+ * @param tree the review tree the calls are recorded against
+ * @param failOn an argument that makes the call throw, or none
+ */
 function recordingInstall(tree: string, failOn?: string) {
   const calls: string[] = [];
   const run = ({ cwd, args }: { cwd: string; args: string[]; }) => {

@@ -1,15 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads and writes files in temporary directories and runs `git` in repositories this file builds; nothing reaches `gh`, `herdr` or the network
-/**
- * `npm run check:changed` CHECKS A CHANGE AND NOT THE WHOLE TREE (A11-307), AND THE TESTS IT SELECTS CANNOT MISS ONE THAT COVERS THE CHANGE.
- *
- * `scripts/rstest/import-graph.ts` and `select-tests.ts` choose the test files. Each case here builds a small tree in a temporary directory and names what is selected, and why:
- *   - a leaf module's change selects every test that imports it, directly or through any number of files (the three-hop chain is the case a one-hop walk fails);
- *   - a changed test runs itself, a test that names a changed file's path runs, a deleted file is still found through the specifier its importers kept;
- *   - a change the graph cannot follow FALLS BACK to the whole suite, one case per fallback, and the runner's setup files equal the rstest config's (a new one cannot be forgotten);
- *   - the lint scope is the changed files ESLint has a config for, and the whole tree when a lint input changed;
- *   - a tree reader is a test that lists the REPOSITORY, not one it made (HEY-54): a temporary directory is not, and a path the file cannot account for is;
- *   - on a real git repository: committed, staged, unstaged, untracked and deleted files are all changed, and the output says how many tests run out of how many, and why.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -183,7 +173,7 @@ test("a test that runs or reads a file by a relative path literal, without impor
 const TREE_READERS: Tree = {
   "src/lib/tree-wide-guard.ts": "export const walk = () => [];\n",
   "src/guard.test.ts": 'import { walk } from "./lib/tree-wide-guard.ts";\nwalk;\n',
-  "src/lists.test.ts": 'import { readdirSync } from "node:fs";\nreaddirSync(".");\n',
+  "src/lists.test.ts": 'import { readdirSync } from "node:fs";\nreaddirSync(".", { recursive: true });\n',
   "src/through-helper.test.ts": 'import { other } from "./helper.ts";\nother;\n',
   "src/helper.ts": 'import { walk } from "./lib/tree-wide-guard.ts";\nexport const other = walk;\n',
   "src/leaf.ts": "export const leaf = 1;\n",
@@ -266,9 +256,10 @@ test("a source change does not select a test that lists a temporary directory, a
   const files: Tree = {
     ...CHAIN,
     "src/temporary.test.ts": `${IMPORTS}${TEMPORARY}const sandbox = { home: tmpDir("x-") };\nreaddirSync(sandbox.home);\n`,
-    "src/walks.test.ts": `${IMPORTS}${HERE}const SRC = join(HERE, "..");\nreaddirSync(join(SRC, "work-gate"));\n`,
+    "src/walks.test.ts": `${IMPORTS}${HERE}const WORK = join(HERE, "work-gate");\nreaddirSync(WORK);\n`,
   };
-  assert.deepEqual(selectedFiles(select({ ...files, "src/brand-new.ts": "export {};\n" }, ["src/brand-new.ts"])), ["src/walks.test.ts"]);
+  assert.deepEqual(selectedFiles(select({ ...files, "src/work-gate/brand-new.ts": "export {};\n" }, ["src/work-gate/brand-new.ts"])), ["src/walks.test.ts"]);
+  assert.deepEqual(selectedFiles(select({ ...files, "src/brand-new.ts": "export {};\n" }, ["src/brand-new.ts"])), []);
 });
 
 /** A tree whose one reader of temporary directories may still run what the tool loads at run time: a plugin by its entry, a decision class, a host unit. */
@@ -398,9 +389,10 @@ test("the plan for a leaf change lists the tests it will run and why, the lint s
   assert.match(lines[1], /^lint: 1 changed file, cache node_modules\/\.cache\/eslint\/[0-9a-f]{16}$/);
   assert.deepEqual(lines.slice(2), [
     "typecheck: the whole program (tsc --noEmit, incremental in node_modules/.cache/tsc)",
+    "changesets: every file in .changeset/ names this package",
     "tests: 2 of 3: the tests that import or name a changed file (2)",
-    "  src/deep.test.ts: imports src/leaf.ts (changed) through src/top.ts -> src/mid.ts",
-    "  src/direct.test.ts: imports src/leaf.ts (changed)",
+    "  src/deep.test.ts: reaches leaf in src/leaf.ts (changed)",
+    "  src/direct.test.ts: reaches leaf in src/leaf.ts (changed)",
   ]);
 });
 

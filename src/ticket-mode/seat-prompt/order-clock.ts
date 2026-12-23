@@ -1,7 +1,5 @@
 /**
- * The clock of a seat's last order (HEY-91): when the seat was last sent one, which decides whether its context is kept.
- *
- * Moved, unchanged, from `wake/merge-queue-wait.ts` and `wake/fyi-delivery-and-limits.ts`.
+ * The clock of a seat's last order: when the seat was last sent one, which decides whether its context is kept.
  *
  * @module
  */
@@ -10,7 +8,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 /**
- * WHEN THE SEAT'S LAST ORDER LANDED, for a decision that must read the clock and not a transcript: one file per seat in a directory the caller names, written only after a prompt landed ({@link orderClockIn}). A DIRECTORY THE CALLER NAMES, NEVER A DEFAULT: a test that delivers to `ceo` would otherwise stamp the host's real record and keep the real `ceo`'s window. Without a clock the answer is "cannot tell", which is a clear. `stateFile` is where the seat's own end-of-wake state lives (#4072), `null` when the caller names no directory for it.
+ * WHEN THE SEAT'S LAST ORDER LANDED, for a decision that must read the clock and not a transcript: one file per seat in a directory the caller names, written only after a prompt landed ({@link orderClockIn}). A DIRECTORY THE CALLER NAMES, NEVER A DEFAULT: a test that delivers to `ceo` would otherwise stamp the host's real record and keep the real `ceo`'s window. Without a clock the answer is "cannot tell", which is a clear. `stateFile` is where the seat's own end-of-wake state lives, `null` when the caller names no directory for it.
  */
 export type OrderClock = { now: () => number, lastOrderAt: (label: string) => number | null, recordOrder: (label: string) => void, stateFile?: (label: string) => string | null };
 
@@ -20,10 +18,11 @@ export const NO_CLOCK = { now: Date.now, lastOrderAt: () => null, recordOrder: (
 export const lastOrderFile = (dir: string, label: string) => join(dir, `last-order-${label.replaceAll(/[^\w.-]/g, "_")}`);
 
 /**
- * @param dir where the per-seat records live (the ledger's directory)
+ * An absent or unreadable record is "cannot tell", never "long ago" and never "just now".
  *
- * @param [now] the clock the records are stamped with, `Date.now` by default
- * @param [stateDir] where `<label>.md` state files live; beside `dir`, as `state/`, unless a caller says otherwise (#4072)
+ * @param dir where the per-seat records live (the ledger's directory)
+ * @param now the clock the records are stamped with, `Date.now` by default
+ * @param stateDir where `<label>.md` state files live; beside `dir`, as `state/`, unless a caller says otherwise
  */
 export function orderClockIn(dir: string, now: () => number = Date.now, stateDir: string = join(dirname(dir), "state")): OrderClock {
   return {
@@ -33,7 +32,7 @@ export function orderClockIn(dir: string, now: () => number = Date.now, stateDir
       try {
         const at = Number(readFileSync(lastOrderFile(dir, label), "utf8").trim());
         return Number.isFinite(at) && at > 0 ? at : null;
-      } catch { return null; } // absent or unreadable is "cannot tell", never "long ago" and never "just now"
+      } catch { return null; }
     },
     recordOrder(label) {
       try {

@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname, join } from "node:path";
 import { utcDay } from "../board-filing/ledger.ts";
 
-/** The ledger's file name, the board's to write: a run that names it is refused by the ticket hook. */
+/** The ledger's file name, the board's to write: a run that writes it is refused by the ticket hook. */
 export const IDLE_FILL_FILE = "idle-fill.json";
 
 /** The UTC day and the tickets queued on it, one key for each run queued. */

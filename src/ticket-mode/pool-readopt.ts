@@ -1,24 +1,15 @@
 // @ts-check
-// module: what a pool does with the runs it finds live when it starts up, and with a run it marked crashed whose worker is still there (A11-240)
-//
-// HERDR DECIDES WHETHER A RUN IS LOST, WHATEVER PHASE THE QUEUE FILE HOLDS IT IN. A run caught `starting` has no workspace on record (`markRunning` records it only after the agent is open), but its herdr name is fixed before
-// it opens anything (`runPlace`), so one listing finds it. A run herdr lists with a pane is ADOPTED: a `running` one carries on as it was, a `starting` one is marked running in the workspace herdr lists, and the ordinary
-// watch takes over (its outcome file is read, and a workspace with no agent still ends after two listings). An adopted pane is sent no key and no second start (A11-78): it is never in `startedHere`. Its only prompt is the
-// watch's resume of a run left idle at a prompt with no outcome (A11-279, `pool-resume.ts`). A run
-// herdr does not list, or lists with its pane gone, is LOST IN A RESTART (unless it was `starting`, or `running` with no workspace yet: its agent never opened, so it is queued again as it was, `requeueOrLose`, A11-294), and goes back on the queue once when the board has no pull request on record for it (`loseInRestart`). `unknown` alone does not lose a run: it cannot tell a seat still
-// starting from an ended one (`herdr-agents.ts`), only a pane that is gone can, and the watch ends one that never shows an agent.
-//
-// A RUN ALREADY MARKED CRASHED WHOSE PANE IS WORKING IS TAKEN BACK on the next watch pass (`readoptCrashed`). Only `working` counts: an idle or done pane beside a crashed run may be a worker that has finished.
 
 import { readAgentsAsync, rootPaneOf, type ListedAgent } from "../herdr-agents.ts";
+import { publishBoardFigures } from "./board-figures/publish.ts";
 import { closeWorkspaceLater } from "./pool-close.ts";
 import { type PoolContext } from "./pool-context.ts";
-import { filedOf, retryPublishOnce, retryWriterOnce } from "./pool-board-runs.ts";
+import { filedOf, recordPublishFailure, retryPublishOnce, retryWriterOnce } from "./pool-board-runs.ts";
 import { log, messageOf, publishPlace, runMembers, runPlace, update, updateEach, writerPlace } from "./pool-state.ts";
 import { takeTicket } from "./pool-start.ts";
 import { isParked } from "./board-view/pull-status-and-notes.ts";
 import { isLive, type Entry, type Phase, type WriterRun } from "./queue/queue-entries-and-outcomes.ts";
-import { markPublishRunning, publishFailed, unpark } from "./queue/queue-transitions.ts";
+import { markPublishRunning, unpark } from "./queue/queue-transitions.ts";
 import { adoptCrashed, adoptStarting, loseInRestart, requeueStarting, agentNotOpened } from "./queue/queue-readopt.ts";
 import { joined, markWriterRunning, writerEnded } from "./queue.ts";
 import { HERDR_CALL_MS } from "./pool-herdr.ts";
@@ -35,7 +26,9 @@ const RESTARTED = "the pool restarted while it was running";
  * After a restart: every run the file holds as `starting` or `running` is looked up in herdr's listing by its name. One that herdr lists with a pane is adopted ({@link adoptRun}); one it does not list, or lists with
  * its pane gone, ended lost in a restart and is queued again once if the board has no pull request on record for it ({@link loseInRestart}); its worktree is kept either way. A parked run herdr no longer lists is unparked, keeping its
  * outcome. A publish run or a new-ticket run is adopted the same way when it was starting, and failed when herdr no longer has it. It reads herdr's listing and the queue file and nothing else: a run herdr lists is
- * adopted as it is, its pane sent no key, no prompt and no second start (A11-78). Each run it lists with a pane is put in its scope ({@link capListed}).
+ * adopted as it is, its pane sent no key, no prompt and no second start (A11-78). Each run it lists with a pane is put in its scope ({@link capListed}), and then the scopes finished runs left are looked at (`end-left-scopes.ts`, HEY-292).
+ * Herdr decides whether a run is lost, whatever phase the queue file holds it in.
+ * @param ctx the pool's context
  */
 export async function reconcile(ctx: PoolContext): Promise<void> {
   const { store } = ctx;
@@ -58,9 +51,13 @@ export async function reconcile(ctx: PoolContext): Promise<void> {
   reconcilePublish(ctx, withPane, listed);
   reconcileWriters(ctx, withPane, listed);
   await capListed(ctx, withPane);
+  await endLeftScopes(ctx);
 }
 
-/** herdr's listing of the board of `ctx` by agent name, or null when it cannot be read. Listed without holding the loop (A11-282): each unknown agent it lists is a pane read besides. */
+/**
+ * herdr's listing of the board of `ctx` by agent name, or null when it cannot be read. Listed without holding the loop (A11-282): each unknown agent it lists is a pane read besides.
+ * A run caught `starting` has no workspace on record, but its herdr name is fixed before it opens anything, so one listing by name finds it.
+ */
 async function listedByName(ctx: PoolContext): Promise<ReadonlyMap<string, ListedAgent> | null> {
   const agents = await readAgentsAsync((args) => ctx.herdrCall(args, HERDR_CALL_MS), ctx.session);
   return agents === null ? null : new Map(agents.map((agent) => [agent.label, agent]));
@@ -76,8 +73,14 @@ const panesIn = (listed: ReadonlyMap<string, ListedAgent>) => (name: string): Li
  * The runs' scopes and OOM scores, checked again while the instance of `ctx` runs (HEY-141): a herdr that restarted gave its restored panes new shells outside every scope, and the panes that are no run's have
  * herdr's own score. Each run herdr lists with a pane is put in its scope when it is not, a reviewer too, whose peaks are learnt from its scope (HEY-143), and every pane is raised to a run's score, and the scopes a finished run left are ended (`end-left-scopes.ts`, HEY-244). The tickets' own
  * processes are looked after first (HEY-261), since that needs no answer of herdr's.
+ * The board's figures (HEY-338) are sent on this minute too, with or without run scopes, and beside the caps, so a slow store delays none.
  */
 export async function keepRunsCapped(ctx: PoolContext): Promise<void> {
+  await Promise.all([publishBoardFigures(ctx), capRuns(ctx)]);
+}
+
+/** The caps and clean-ups of {@link keepRunsCapped} on `ctx`, which a board with no run scopes has none of. */
+async function capRuns(ctx: PoolContext): Promise<void> {
   if (ctx.deps.runScopes === undefined) return;
   await keepTicketProcesses(ctx);
   const listed = await listedByName(ctx);
@@ -88,7 +91,14 @@ export async function keepRunsCapped(ctx: PoolContext): Promise<void> {
   await endLeftProcesses(ctx);
 }
 
-/** A run herdr lists with a pane, caught `starting`: running in the workspace herdr lists, and then what its start was cut short of is done (the tracker move and claim). */
+/**
+ * A run herdr lists with a pane, caught `starting`: running in the workspace herdr lists, and then what its start was cut short of is done (the tracker move and claim).
+ * An adopted pane is sent no key and no second start (A11-78), and its only prompt is the watch's resume of a run left idle at a prompt with no outcome (A11-279, `pool-resume.ts`).
+ * The ordinary watch takes over: its outcome file is read, and a workspace with no agent still ends after two listings.
+ * @param ctx the pool's context
+ * @param members the queue entries of the run's tickets
+ * @param agent the agent herdr lists for the run
+ */
 function adoptRun(ctx: PoolContext, members: readonly Entry[], agent: ListedAgent): void {
   const { now, store } = ctx;
   const seat = seatOrLog(agent, `the run of ${members.map(({ ticket }) => ticket.key).join(", ")}`);
@@ -100,37 +110,63 @@ function adoptRun(ctx: PoolContext, members: readonly Entry[], agent: ListedAgen
   }
 }
 
-/** {@link seatOf}, saying in the log what was not adopted when herdr lists the run with no workspace id. */
+/**
+ * {@link seatOf}, saying in the log what was not adopted when herdr lists the run with no workspace id.
+ * @param agent the agent herdr lists
+ * @param what the run, as the log names it
+ */
 function seatOrLog(agent: ListedAgent, what: string): Readonly<{ workspace: string; pane: string }> | null {
   const seat = seatOf(agent);
   if (seat === null) log(`herdr lists ${agent.label} with no workspace id, so ${what} caught starting by the restart was not adopted`);
   return seat;
 }
 
-/** The workspace herdr lists for a run and its root pane, or null when herdr lists the run with no workspace id (it always gives one, so this is only a listing that cannot be used). */
+/**
+ * The workspace herdr lists for a run and its root pane, or null when herdr lists the run with no workspace id (it always gives one, so this is only a listing that cannot be used).
+ * @param agent the agent herdr lists
+ */
 function seatOf(agent: ListedAgent): Readonly<{ workspace: string; pane: string }> | null {
   return agent.workspace === undefined ? null : { workspace: agent.workspace, pane: rootPaneOf(agent.workspace) };
 }
 
-/** What a start does in the tracker once the agent is open, for a run adopted without having done it. A talk session starts none of it. Nothing waits on it: a failure goes to the log. */
+/**
+ * What a start does in the tracker once the agent is open, for a run adopted without having done it. A talk session starts none of it. Nothing waits on it: a failure goes to the log.
+ * @param ctx the pool's context
+ * @param entry the queue entry of the adopted run
+ */
 function takeBack(ctx: PoolContext, entry: Entry): void {
   if (entry.talk === true) return;
   void takeTicket(ctx, entry).catch((err) => log(`${entry.ticket.key}: its ticket could not be taken for the run adopted after a restart (${messageOf(err)})`));
 }
 
-/** A run herdr does not list (or lists with its pane gone): requeued as it was when none of its tickets had an agent open (A11-294), lost in the restart when one had (every ticket of a batch's run is ended, and each is queued again by its own pull requests). */
+/**
+ * A run herdr does not list (or lists with its pane gone): requeued as it was when none of its tickets had an agent open (A11-294), lost in the restart when one had (every ticket of a batch's run is ended, and each is queued again by its own pull requests).
+ * `unknown` alone does not lose a run: it cannot tell a seat still starting from an ended one (`herdr-agents.ts`), only a pane that is gone can, and the watch ends one that never shows an agent.
+ * @param ctx the pool's context
+ * @param members the queue entries of the run's tickets
+ * @param leftover the workspace herdr still lists for the run, with no pane, if any
+ */
 function requeueOrLose(ctx: PoolContext, members: readonly Entry[], leftover: ListedAgent | undefined): void {
   closeLeftover(ctx, leftover);
   if (members.every(agentNotOpened)) updateEach(ctx, members, (queue, key) => requeueStarting(queue, key, ctx.now()));
   else updateEach(ctx, members, (queue, key) => loseInRestart(queue, key, ctx.now()));
 }
 
-/** A workspace herdr still lists with no pane is closed first, so the run queued again does not open a second under its name. */
+/**
+ * A workspace herdr still lists with no pane is closed first, so the run queued again does not open a second under its name.
+ * @param ctx the pool's context
+ * @param leftover the workspace herdr still lists for the run, if any
+ */
 function closeLeftover(ctx: PoolContext, leftover: ListedAgent | undefined): void {
   if (leftover?.workspace !== undefined) closeWorkspaceLater(ctx, leftover.workspace);
 }
 
-/** A publish run caught `starting` is adopted when herdr lists its pane, and one herdr no longer has fails, and is started again once when it posted nothing (A11-494). */
+/**
+ * A publish run caught `starting` is adopted when herdr lists its pane, and one herdr no longer has fails, and is started again once when it posted nothing (A11-494).
+ * @param ctx the pool's context
+ * @param withPane what herdr lists with a pane, by name
+ * @param listed the agents herdr lists, by name
+ */
 function reconcilePublish(ctx: PoolContext, withPane: (name: string) => ListedAgent | undefined, listed: ReadonlyMap<string, ListedAgent>): void {
   const { store } = ctx;
   const publish = store.get().publish;
@@ -147,11 +183,16 @@ function reconcilePublish(ctx: PoolContext, withPane: (name: string) => ListedAg
 
 /** The publish run of the pool `ctx` failed in the restart, and is started again once when it posted nothing (A11-494). */
 function failPublish(ctx: PoolContext): void {
-  update(ctx, (queue) => publishFailed(queue, RESTARTED, ctx.now()));
+  recordPublishFailure(ctx, RESTARTED);
   retryPublishOnce(ctx);
 }
 
-/** Each new-ticket run caught `starting` is adopted when herdr lists its pane, and one herdr no longer has fails, with the tickets it filed, and is queued again once when it filed none (A11-494). */
+/**
+ * Each new-ticket run caught `starting` is adopted when herdr lists its pane, and one herdr no longer has fails, with the tickets it filed, and is queued again once when it filed none (A11-494).
+ * @param ctx the pool's context
+ * @param withPane what herdr lists with a pane, by name
+ * @param listed the agents herdr lists, by name
+ */
 function reconcileWriters(ctx: PoolContext, withPane: (name: string) => ListedAgent | undefined, listed: ReadonlyMap<string, ListedAgent>): void {
   const { store } = ctx;
   for (const run of store.get().writers ?? []) {
@@ -189,13 +230,18 @@ function failWriter(ctx: PoolContext, run: WriterRun): void {
   retryWriterOnce(ctx, run.id, filed.problem);
 }
 
-/** A finished run the board marked crashed that holds no workspace: the kind {@link readoptCrashed} looks for. */
+/**
+ * A finished run the board marked crashed that holds no workspace: the kind {@link readoptCrashed} looks for.
+ * @param entry the queue entry
+ */
 const crashedWithoutPane = (entry: Entry): boolean => entry.phase === "finished" && entry.outcome?.kind === "crashed" && entry.workspace === undefined;
 
 /**
  * Take back each run the board marked crashed whose herdr workspace is listed `working` (A11-240): the worker carried on, so the run is running again in that workspace and pane, with its outcome dropped, and the
  * card says it was marked crashed and found alive. A batch's run is taken back whole, every ticket marked crashed with it. A ticket the board had put back from the working state is moved there and claimed again.
- * `agents` is the listing the pass reads once. Any other status leaves a crashed run crashed.
+ * `agents` is the listing the pass reads once. Any other status leaves a crashed run crashed. Only `working` counts: an idle or done pane beside a crashed run may be a worker that has finished.
+ * @param ctx the pool's context
+ * @param agents the listing the pass reads once
  */
 export function readoptCrashed(ctx: PoolContext, agents: readonly ListedAgent[]): void {
   const { now, store } = ctx;

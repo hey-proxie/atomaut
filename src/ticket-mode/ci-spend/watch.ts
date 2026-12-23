@@ -1,9 +1,3 @@
-// module: the sweep that reads what each ticket's pushes cost in CI, and acts on the budget (A11-261)
-//
-// EVERY `FEEDBACK_MS` (`watchFeedback` starts it), for every run that is starting, running, or finished with a pull request open, the code host is asked for the workflow runs on the ticket's branch in each repository the run works in
-// (`readBranchCi`, contract 1.22). A run reads as soon as its worker pushes, before a pull request exists: that is the point, since the pushes that cost the most are a live worker's. What is read is merged into `Queue.ciSpend` and a completed run is
-// never asked for again. The ticket's weighted total then decides a step (`budget.ts`): past the budget the worker is told once in its pane; at twice it, and at each further whole budget, the run is held (`hold.ts`): a live run is stopped and queued
-// again, a finished one only has the reason on its next round. After every pull request of a finished run has merged or closed the ticket is read once more at once (the closing read, HEY-201), then only while a run is not completed, for {@link CLOSING_READS_MS}; no budget step is taken then. A code host without the read, or one that cannot be asked, changes nothing and is said once. When a hold is due, and which runs are never held, is `budget.ts` and `live-settings.ts` (HEY-122).
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { sendToAgentAsync } from "../pool-resume.ts";
 import { closedOrGone } from "../pool-drain.ts";
@@ -15,8 +9,8 @@ import type { PoolContext } from "../pool-context.ts";
 import { budgetStep, holdDue, holdReason, warnPrompt } from "./budget.ts";
 import { requeueForCiHold, tellFinishedRun } from "./hold.ts";
 import { liveCiSettings, type CiSettings } from "./live-settings.ts";
-import { mergedRuns, recordAdvisory, recordBudgetStep, recordClosedRead, recordRuns, runsOf, settledAttempts } from "./store.ts";
-import { totalsOf } from "./weigh.ts";
+import { mergedRuns, recordAdvisory, recordBudgetStep, recordClosedRead, recordRuns, runsOf, settledAttempts, type TicketCi } from "./store.ts";
+import { ticketFiguresOf } from "./total.ts";
 
 /** The sweeps under way, so a slow one is not started a second time beside itself. */
 const sweeping = new WeakSet<PoolContext>();
@@ -51,19 +45,31 @@ const privacy = new WeakMap<PoolContext, Map<string, boolean>>();
 /** What a sweep holds of one run while it acts on the budget: the settings it read, and whether the run is advisory. */
 type Spending = Readonly<{ entry: Entry; weighted: number; budget: number; advisory: boolean }>;
 
-/** Whether the board acts on the budget of `entry`, and reads its CI as it goes: a run of its own (not a batch's planning run) with a repository, that is live, or finished with a pull request open. */
+/**
+ * Whether the board acts on the budget of `entry`, and reads its CI as it goes: a run of its own (not a batch's planning run) with a repository, that is live, or finished with a pull request open.
+ * A live run is read as soon as its worker pushes, before a pull request exists, since the pushes that cost the most are a live worker's.
+ * @param entry the run on the board
+ */
 const budgeted = (entry: Entry): boolean =>
   entry.batch === undefined && (entry.repos?.length ?? 0) > 0 && (isLive(entry) || (entry.phase === "finished" && openPulls(entry).length > 0));
 
-/** The weighted minutes the ticket's pushes have cost, from the runs the board holds. */
-const weightedOf = (ctx: PoolContext, key: string): number => totalsOf(runsOf(ctx.store.get(), key)).weighted;
+/**
+ * The weighted minutes the ticket's pushes have cost, from the runs the board holds.
+ * @param ctx the pool whose queue holds the runs
+ * @param key the ticket's key
+ */
+const weightedOf = (ctx: PoolContext, key: string): number => ticketFiguresOf(ctx.store.get().ciSpend?.[key]).weighted;
 
-/** Whether the board may act on this run's worker: it is running, on its own, with nobody talking to it. A run still starting is acted on once it runs. */
+/**
+ * Whether the board may act on this run's worker: it is running, on its own, with nobody talking to it. A run still starting is acted on once it runs.
+ * @param entry the run on the board
+ */
 const actable = (entry: Entry): boolean => entry.phase === "running" && entry.batch === undefined && entry.talk !== true;
 
 /**
  * One sweep: read the CI of every run that is starting, running, or finished with a pull request open, and act on the budget. Never throws, and never overlaps itself. The caller does not wait on it. A code host without
  * `readBranchCi` changes nothing.
+ * @param ctx the pool whose queue, settings and code host the sweep uses
  */
 export async function watchCiSpend(ctx: PoolContext): Promise<void> {
   const { codeHost, store } = ctx;
@@ -98,7 +104,22 @@ function closing(ctx: PoolContext, entry: Entry): boolean {
   return ctx.now() - record.closedReadAt < CLOSING_READS_MS && Object.values(record.runs).some((run) => run.status !== "completed");
 }
 
-/** The entries due to be read, with no more than {@link FIRST_READS_PER_SWEEP} of the tickets this board has not read in full since it started: runs that are budgeted before closing reads, then the ones tried longest ago first. */
+/**
+ * Whether nothing reads the jobs of a ticket's CI `record` any more at `now` (HEY-274), so that its counted runs can become a total. Its readers are the budget, while the ticket's run on the board (`entry`, or undefined for a ticket that left) is
+ * live or has a pull request open; the closing read, and the reads for {@link CLOSING_READS_MS} after it; and the CI ledger, which its caller asks. A run that ended without a pull request is given the same time, since its round may go on. PURE.
+ */
+export function isCiReadOver(entry: Entry | undefined, record: TicketCi, now: number): boolean {
+  if (entry === undefined) return true;
+  if (entry.phase !== "finished" || budgeted(entry)) return false;
+  const awaitsClosingRead = record.closedReadAt === undefined && entry.batch === undefined && (entry.repos?.length ?? 0) > 0 && pullsOf(entry).length > 0;
+  return !awaitsClosingRead && now - Math.max(record.closedReadAt ?? 0, entry.finishedAt ?? 0) >= CLOSING_READS_MS;
+}
+
+/**
+ * The entries due to be read, with no more than {@link FIRST_READS_PER_SWEEP} of the tickets this board has not read in full since it started: runs that are budgeted before closing reads, then the ones tried longest ago first.
+ * @param ctx the pool whose tickets are read
+ * @param due the entries due to be read, in the order the sweep holds them
+ */
 function firstReadsLimited(ctx: PoolContext, due: readonly Entry[]): Entry[] {
   const unread = (entry: Entry): boolean => lastRead.get(ctx)?.has(entry.ticket.key) !== true;
   const tried = (entry: Entry): number => lastTried.get(ctx)?.get(entry.ticket.key) ?? Number.NEGATIVE_INFINITY;
@@ -131,7 +152,13 @@ async function spendingOf(ctx: PoolContext, key: string, settings: CiSettings): 
   return entry === undefined || !budgeted(entry) ? null : { entry, weighted, budget, advisory };
 }
 
-/** Whether the run of `entry` is advisory, recorded on `ctx`'s queue when that changes (an idle sweep writes nothing): it works only in public repositories, and `settings` do not hold those. */
+/**
+ * Whether the run of `entry` is advisory, recorded on `ctx`'s queue when that changes (an idle sweep writes nothing): it works only in public repositories, and `settings` do not hold those.
+ * @param ctx the pool whose queue records the flag
+ * @param entry the run on the board
+ * @param settings the CI settings of this sweep
+ * @param settings.holdPublic whether public repositories are held too
+ */
 async function markedAdvisory(ctx: PoolContext, entry: Entry, { holdPublic }: CiSettings): Promise<boolean> {
   const key = entry.ticket.key;
   const advisory = !holdPublic && await onlyPublic(ctx, entry);
@@ -167,7 +194,15 @@ async function workerTold(ctx: PoolContext, spending: Spending): Promise<boolean
   return actable(spending.entry) && await tellWorker(ctx, spending);
 }
 
-/** Tell the running worker `spending` describes, in its pane on `ctx`'s herdr, that its ticket is past the budget. True when herdr took the prompt; a refusal is said and the next sweep tells it again. */
+/**
+ * Tell the running worker `spending` describes, in its pane on `ctx`'s herdr, that its ticket is past the budget. True when herdr took the prompt; a refusal is said and the next sweep tells it again.
+ * @param ctx the pool whose herdr holds the pane
+ * @param spending the run's spend against the budget
+ * @param spending.entry the run on the board
+ * @param spending.weighted the weighted minutes its ticket has cost
+ * @param spending.budget the budget the ticket is held to
+ * @param spending.advisory whether the run is advisory
+ */
 async function tellWorker(ctx: PoolContext, { entry, weighted, budget, advisory }: Spending): Promise<boolean> {
   const refusal = await sendToAgentAsync(ctx, runPlace(ctx, entry), warnPrompt(weighted, budget, { advisory }));
   if (refusal !== null) log(`${entry.ticket.key} could not be told its ticket is past its CI budget: ${refusal}`);
@@ -176,7 +211,13 @@ async function tellWorker(ctx: PoolContext, { entry, weighted, budget, advisory 
 
 /**
  * Hold the run `spending` describes at `multiple` times the budget, on `ctx`. A running run is stopped and queued again, as the update drain stops one, with the session its agent had; nothing is queued beside an agent that would not close, and the next sweep tries again. A
- * finished run is not stopped. A run still starting, or one a person is talking to, is left for a later sweep.
+ * finished run is not stopped. A run still starting, or one a person is talking to, is left for a later sweep. The close is asked without holding the loop, so a run that ended or was stopped meanwhile is not queued again.
+ * @param ctx the pool the run is on
+ * @param spending the run's spend against the budget
+ * @param spending.entry the run on the board
+ * @param spending.weighted the weighted minutes its ticket has cost
+ * @param spending.budget the budget the ticket is held to
+ * @param multiple the multiple of the budget the hold is taken at
  */
 async function hold(ctx: PoolContext, { entry, weighted, budget }: Spending, multiple: number): Promise<void> {
   const { claudeSessions, now } = ctx;
@@ -188,7 +229,6 @@ async function hold(ctx: PoolContext, { entry, weighted, budget }: Spending, mul
     return log(`${key}: ${reason}; its next round carries the reason`);
   }
   if (!actable(entry) || !await closedOrGone(ctx, entry, "for its CI spend")) return;
-  // The close was asked without holding the loop: a run that ended or was stopped meanwhile is not queued again.
   if (!actable(find(ctx.store.get(), key) ?? entry)) return;
   const session = entry.workspace === undefined ? undefined : claudeSessions.get(entry.workspace);
   forgetRun(ctx, runPlace(ctx, entry).name);
@@ -218,7 +258,12 @@ async function isPrivate(ctx: PoolContext, repository: string): Promise<boolean>
   return answer;
 }
 
-/** Say `line` in the log, once for `topic`. */
+/**
+ * Say `line` in the log, once for `topic`.
+ * @param ctx the pool the line is said for
+ * @param topic what the line is about, so it is said once per topic
+ * @param line the line the log gets
+ */
 function sayOnce(ctx: PoolContext, topic: string, line: string): void {
   const topics = said.get(ctx) ?? new Set<string>();
   said.set(ctx, topics);
@@ -230,6 +275,10 @@ function sayOnce(ctx: PoolContext, topic: string, line: string): void {
 /**
  * Read the workflow runs of the branch of `entry`'s ticket in each repository its run works in, with `readBranchCi`, and record on `ctx`'s queue what changed, or that the history was read in full for the first time (of a branch that has run nothing
  * too: the runs it gains later are new). A repository that cannot be named, or that the code host cannot be asked about, is said once, leaves what is held as it is, and leaves the history unread.
+ * Only a read that every repository answered keeps a finished run's CI from being asked again for a while, so a failed one is tried by the next sweep.
+ * @param ctx the pool whose queue records the runs
+ * @param entry the run on the board
+ * @param readBranchCi the code host's read of a branch's workflow runs
  */
 async function readTicket(ctx: PoolContext, entry: Entry, readBranchCi: NonNullable<PoolContext["codeHost"]["readBranchCi"]>): Promise<void> {
   const { store, now } = ctx;
@@ -252,23 +301,37 @@ async function readTicket(ctx: PoolContext, entry: Entry, readBranchCi: NonNulla
       readInFull = false;
     } else read.push(...runs);
   }
-  // Only a read that every repository answered keeps a finished run's CI from being asked again for a while: a failed one is tried by the next sweep, as the log says.
   if (readInFull) noteTime(lastRead, ctx, key, now());
   const record = store.get().ciSpend?.[key];
-  const held = record?.runs ?? {};
   const firstFull = readInFull && record?.historyReadAt === undefined;
-  if (firstFull || JSON.stringify(mergedRuns(held, read)) !== JSON.stringify(held)) update(ctx, (queue) => recordRuns(queue, key, read, now(), readInFull ? began : undefined));
+  if (firstFull || saysMore(record, read)) update(ctx, (queue) => recordRuns(queue, key, read, now(), readInFull ? began : undefined));
   if (readInFull && closingRead) update(ctx, (queue) => recordClosedRead(queue, key, began));
 }
 
-/** Record `key` at `now` in the pool's `times`. */
+/** Whether the runs `read` say more of a ticket's CI than its `record` holds. PURE. */
+function saysMore(record: TicketCi | undefined, read: readonly BranchCiRun[]): boolean {
+  const held = record?.runs ?? {};
+  return JSON.stringify(mergedRuns(held, read, record?.total)) !== JSON.stringify(held);
+}
+
+/**
+ * Record `key` at `now` in the pool's `times`.
+ * @param times the times kept per pool, by ticket key
+ * @param ctx the pool the time is kept for
+ * @param key the ticket's key
+ * @param now the time, in ms since the epoch
+ */
 function noteTime(times: WeakMap<PoolContext, Map<string, number>>, ctx: PoolContext, key: string, now: number): void {
   const held = times.get(ctx) ?? new Map<string, number>();
   times.set(ctx, held);
   held.set(key, now);
 }
 
-/** The repository (`owner/name`) a clone's `origin` names on the code host, or null when it cannot be read or names another host's. */
+/**
+ * The repository (`owner/name`) a clone's `origin` names on the code host, or null when it cannot be read or names another host's. A clone with no `origin` is one the code host cannot be asked about, so the caller says it.
+ * @param ctx the pool whose clones and code host are used
+ * @param repo the clone's name in the settings, or a repository already named as `owner/name`
+ */
 async function fullNameOf(ctx: PoolContext, repo: string): Promise<string | null> {
   if (repo.includes("/")) return repo;
   const known = resolved.get(ctx) ?? new Map<string, string>();
@@ -282,7 +345,7 @@ async function fullNameOf(ctx: PoolContext, repo: string): Promise<string | null
     if (named !== null) known.set(repo, named.fullName);
     return named?.fullName ?? null;
   } catch (err) {
-    void err; // a clone with no `origin` is not one the code host can be asked about; it is said below
+    void err;
     return null;
   }
 }
@@ -290,6 +353,8 @@ async function fullNameOf(ctx: PoolContext, repo: string): Promise<string | null
 /**
  * Whether the sweep reads this run's CI now. A live run is read every sweep: its pushes are what cost. A finished run is read when it has not been read since the board started, while any of its workflow runs is not completed, and otherwise once every
  * {@link FINISHED_READ_MS}, so the code host is not asked about every quiet pull request every three minutes. A run whose closing read is still to make is read at once, without the quiet time (a workflow run may have begun since the last read), and again after {@link FINISHED_READ_MS} when that read failed (HEY-201). It reads the queue and the clock and changes nothing.
+ * @param ctx the pool whose queue and clock are read
+ * @param entry the run on the board
  */
 function dueToRead(ctx: PoolContext, entry: Entry): boolean {
   if (isLive(entry)) return true;

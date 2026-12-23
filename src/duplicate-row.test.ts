@@ -1,10 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- nothing here calls `gh`; the row reads are the fake code host's rows and the provider is a fake `fetch`
-//
-// #4634: `row-file` ASKS WHETHER A NEW ROW DUPLICATES AN OPEN ONE, over candidates code chose. #4535 and #4536 were twins and were filed anyway.
-//
-// NO NETWORK, NO `corpus`: the provider is a fake `fetch` that records every call and answers per question name, the open rows are a fixture in the fake code host's world.
-// POSITIVE CONTROLS, NAMED: the "provider on" case below is the non-empty population every "asks nobody" case is read against -- the same rig, the same title and rows, with
-// the provider declared and the use switched on, DOES send a request. Each refusal case has its negative twin (the same pair answered `no`).
+/**
+ * Nothing here reaches the network: the provider is a fake `fetch`.
+ */
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -49,7 +47,10 @@ function rig({ triage = JEV as unknown, absent = false, on = true, open = [{ num
   return { input, gh, net, lines, keyReads, dir, log: () => (dir === undefined ? [] : readLog(join(dir, "decisions"))) };
 }
 
-/** A fake `fetch` that answers each question by name from `says` (default `no` at 1.0) and records the request bodies. */
+/**
+ * A fake `fetch` that answers each question by name from `says` (default `no` at 1.0) and records the request bodies.
+ * @param says the answer each question gets, by name, or a function of the request's number
+ */
 function fakeFetch(says: Says | ((n: number) => Says) = {}) {
   const requests: { state: Record<string, unknown>; questions: Record<string, unknown> }[] = [];
   const fn = (async (_url: string, init: { body: string }) => {
@@ -65,7 +66,13 @@ function fakeFetch(says: Says | ((n: number) => Says) = {}) {
   return { fn, requests };
 }
 
-/** The fake code host holding the open rows, each with the Region body; `outage` refuses the listing as GitHub's 502 would. `calls` records the reads the code host was asked for. */
+/**
+ * The fake code host holding the open rows, each with the Region body; `outage` refuses the listing as GitHub's 502 would. `calls` records the reads the code host was asked for.
+ * The open rows are read over REST because `gh issue list` spends the GraphQL pool the managers App shares (agent-org#1005).
+ * @param open the open rows, each with its number and title
+ * @param given the options
+ * @param given.outage whether the listing is refused, as GitHub's 502 would refuse it
+ */
 function fakeGh(open: Open[], { outage = false } = {}) {
   const host = createFakeCodeHost();
   const { rowsWorld: world } = host;
@@ -91,8 +98,6 @@ test("provider on, same change above the floor: REFUSED, both rows named, the wa
   assert.deepEqual(gh.calls, ["openRestListingOf issues", "rowBodyIn #4535"], "the board and the candidate's row were read");
 });
 
-// agent-org#1005: the open rows are read over REST, the core pool, never `gh issue list`, which spends the GraphQL pool the managers App shares. THE ARGUMENT LIST is the plugin's (`plugins/github/rows/misc-rows.test.ts`); what core
-// asks the code host for is the REST listing of the issues, and not a pull request listing.
 test("the open rows are asked as the REST listing of issues", async () => {
   const { input, gh } = rig({ says: {} });
   await duplicateRowCheck(input);

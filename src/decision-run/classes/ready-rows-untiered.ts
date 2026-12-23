@@ -1,19 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a class file: it builds a question and maps an answer to port changes; it spawns nothing and reaches no tracker.
-// agent-org#909 (Move 3 of a11ign/a11ign#4505): THE CLASS `ready-rows-untiered` -- THE TIER LINE OF A READY ROW, CHOSEN BY A ONE-SHOT RUN.
-//
-// Three answers: `sonnet-line` posts a comment opening `Tier: sonnet -- <reason>` (the chairman's direction of 2026-10-09 is that `tier:haiku` is a reasoned override, never
-// routine, so this is the default); `haiku-label` posts the reason and adds `tier:haiku`, and is ALLOWED ONLY when the row's body shows an Acceptance that is a command in a fenced
-// block, which is checked here and not left to the prompt; `escalate` writes nothing, so `serveByRun` finds no action and the standing seat is prompted with the order.
-// Nothing here switches the class on (`seatModeOf("ready-rows-untiered")` stays `seat`).
-//
-// THE ORDER IS A SWEEP (`untieredSweepOrder`): its prompt lists N rows, one per line as `  <tracker>#<n> <title>`. A run decides ONE row, the first listed; the sweep key changes
-// when that row leaves the set, so the next tick asks about the next one. `itemOf` is the row a caller leases and reads for this order.
-//
-// WHAT THE PORT CANNOT SHOW: a `Tier:` line in a COMMENT, and the `tier:haiku` label (`TicketFlag` has no such flag, so `flagsOf` drops it). "The gap is gone" is therefore read
-// from the state (no longer `ready`), the body and any flag the item does show; the apply's staleness check (any event newer than the read) is what covers the rest.
 import type { ItemRef, TicketFlag } from "../../ticket-port/port.ts";
 import { homeProjectDeclaration } from "../../project-config.ts";
-import { READY_LABEL } from "../../claim-labels.ts";
+import { READY_LABEL } from "../../claims/claim-labels.ts";
 import { hasTierDecision } from "../../untiered-ready-rows.ts";
 import { HAIKU_TIER_LABEL } from "../../worker-profile.ts";
 import type { BriefQuestion } from "../brief.ts";
@@ -61,6 +50,11 @@ const SCHEMA = {
 type Read = Readonly<{ ref: ItemRef | null; open: boolean; checkable: boolean }>;
 const read = new Map<string, Read>();
 
+/**
+ * The port cannot show a `Tier:` comment or the `tier:haiku` label, so the gap is read from the state, the body and any flag the row does show; the apply's staleness check covers the rest.
+ * @param order the decision order, whose first listed row is the one read.
+ * @param port the ticket port the row is read through.
+ */
 export function buildQuestion(order: DecisionOrder, port: Parameters<DecisionClass["buildQuestion"]>[1]): BriefQuestion {
   const ref = itemOf(order);
   const item = ref === null ? null : port.readItem(ref);
@@ -83,6 +77,7 @@ export function buildQuestion(order: DecisionOrder, port: Parameters<DecisionCla
 /**
  * Whether the body's Acceptance section holds a fenced block with at least one command line. A block of comments only, or no block, is not machine-checkable: the Haiku label is
  * allowed on this test and not on a run's say-so.
+ * @param body the row's markdown body.
  */
 export function acceptanceIsCommand(body: string): boolean {
   const section = /^#{1,6}[ \t]*Acceptance\b[^\n]*\n([\s\S]*?)(?=^#{1,6}[ \t]|(?![\s\S]))/im.exec(body);
@@ -91,7 +86,10 @@ export function acceptanceIsCommand(body: string): boolean {
   return block !== null && (block[1] ?? "").split(/\r?\n/).some((line) => line.trim() !== "" && !line.trim().startsWith("#"));
 }
 
-/** The first row the order lists, or `null` when none parses or its tracker is not declared here. */
+/**
+ * The first row the order lists, or `null` when none parses or its tracker is not declared here. A run decides one row, the first listed, and the sweep moves on once that row leaves the set.
+ * @param order the decision order whose prompt lists the rows.
+ */
 export function itemOf(order: Pick<DecisionOrder, "prompt">): ItemRef | null {
   const found = /^[ \t]+([a-z0-9-]*)#(\d+)\b/m.exec(order.prompt ?? "");
   const scope = found === null ? null : scopeOf(found[1] ?? "");
@@ -99,8 +97,9 @@ export function itemOf(order: Pick<DecisionOrder, "prompt">): ItemRef | null {
 }
 
 /**
- * The repository a listed row's tracker key (`agent-org#7`) names, read from the project's declaration and never written here (#2616). The empty key and the FIRST tracker's own key
+ * The repository a listed row's tracker key (`agent-org#7`) names, read from the project's declaration and never written here. The empty key and the FIRST tracker's own key
  * are the primary's. An undeclared key, or a declaration that cannot be read, is `null`: no item, and so no action.
+ * @param trackerKey the part of a listed row's key before `#`, such as `agent-org`, or empty for the primary.
  */
 export function scopeOf(trackerKey: string): string | null {
   try {
@@ -124,27 +123,33 @@ export function tierQuestion(): BriefQuestion {
   };
 }
 
+/**
+ * An order never asked, an unreadable row or one no longer open gets no action, so the standing seat has the order.
+ * `tier:haiku` is a label the claim path reads and not yet a named port flag, so the adapter writes it as an unnamed flag of that name.
+ * @param answer the run's answer, its `answer` and `text`.
+ * @param order the decision order the answer is for.
+ */
 export function actionsFor(answer: unknown, order: DecisionOrder): readonly DecisionAction[] {
   if (typeof answer !== "object" || answer === null) return [];
   const { answer: chosen, text } = answer as { answer?: unknown; text?: unknown };
   if (typeof chosen !== "string") return [];
   const seen = read.get(order.causeKey);
-  // Never asked, an unreadable row, one that is no longer open: each is no action, and the standing seat has the order.
   if (seen === undefined || seen.ref === null || !seen.open) return [];
   const reason = reasonOf(text);
   if (reason === "") return [];
   const item = seen.ref;
   if (chosen === SONNET_LINE) return [{ type: "post", item, kind: "tier", text: `${SONNET_PREFIX}${reason}` }];
-  // Anything but the two answers that write (`escalate` included, and a name outside `allowed`) is no action.
   if (chosen !== HAIKU_LABEL || !seen.checkable) return [];
   return [
     { type: "post", item, kind: "tier", text: `${HAIKU_TIER_LABEL}: ${reason}` },
-    // `tier:haiku` is a label the claim path reads and not (yet) a named port flag; the adapter writes an unnamed flag as the label of that name.
     { type: "change", item, change: { addFlags: [HAIKU_TIER_LABEL as TicketFlag] } },
   ];
 }
 
-/** A run's reason as ONE line of at most {@link REASON_MAX_CHARS}: line breaks and fences collapsed, so the line stays outside any code fence. `""` is no reason. */
+/**
+ * A run's reason as ONE line of at most {@link REASON_MAX_CHARS}: line breaks and fences collapsed, so the line stays outside any code fence. `""` is no reason.
+ * @param text the run's reason, as it answered.
+ */
 export function reasonOf(text: unknown): string {
   if (typeof text !== "string") return "";
   const one = text.replace(/```|~~~/g, " ").replace(/\s+/g, " ").trim().replace(/^Tier:\s*sonnet\s*--\s*/i, "").trim();

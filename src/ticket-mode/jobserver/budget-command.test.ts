@@ -2,59 +2,50 @@
 // no-token: none -- a socket in a throwaway folder over a desk in memory; the command to run is never started
 /** HEY-143: `atomaut budget` prints what may be used, takes and gives back leases, and runs a command under one; a board that does not answer never blocks it */
 import assert from "node:assert/strict";
-import { createServer, type Socket } from "node:net";
 import { test } from "node:test";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { parseSize } from "./budget-args.ts";
-import { JOBS_ENV, main, MEMORY_ENV, RUN_ENV } from "./budget-command.ts";
+import { JOBS_ENV, main, MEMORY_ENV, RUN_ENV, SHARE_ENV } from "./budget-command.ts";
 import type { CommandDeps } from "./budget-host.ts";
 import { NOT_ANSWERING } from "./budget-share.ts";
 import { connectJobserver } from "./client.ts";
+import { command, GB, silentBoard, type Host, type Run } from "./budget-command.test.support.ts";
+import { HOLD_RETRY_MS } from "./share-hold.ts";
 import { FLOOR, hostSample } from "../host-pressure/samples.test.support.ts";
-import { closedAfter, madeUpDesk, socketPath, UNIT_A, until } from "./desk.test.support.ts";
-import { serveJobserver } from "./socket.ts";
+import { UNIT_A, until } from "./desk.test.support.ts";
 
-const GB = 1024 ** 3;
+const LOCAL = new RegExp(`^budget: ${NOT_ANSWERING} \\(.+\\)$`);
 
-type Run = Readonly<{ argv: readonly string[]; env: NodeJS.ProcessEnv; held: number }>;
-
-/** What differs from a board that answers, a `systemd-run` that works and a command that succeeds. */
-type Host = Readonly<{ served?: boolean; scopes?: boolean; env?: NodeJS.ProcessEnv; exit?: number }>;
-
-/** The command's dependencies over a made-up desk on a real socket, on the host `over` describes. */
-async function command(over: Host = {}) {
-  const path = socketPath();
-  const made = madeUpDesk();
-  if (over.served !== false) await serveOn(path, made);
-  const said = { out: [] as string[], err: [] as string[], ran: [] as Run[] };
-  return { ...made, ...said, deps: depsOf(over, { ...said, path, held: () => made.desk.leases().length }) };
-}
-
-/** Serve the desk of `made` on `path` until the test ends. */
-async function serveOn(path: string, made: ReturnType<typeof madeUpDesk>): Promise<void> {
-  const server = await serveJobserver(path, made.desk);
-  closedAfter(() => server.close());
-}
-
-/** What the command writes to and reads from, in one test. */
-type Seen = Readonly<{ out: string[]; err: string[]; ran: Run[]; path: string; held: () => number }>;
-
-/** The dependencies of the command on a host with `env`, whether it makes `scopes` and the `exit` its command ends with, writing to `seen`. */
-function depsOf({ env = {}, scopes = true, exit = 0 }: Host, seen: Seen): CommandDeps {
-  return {
-    env: { [RUN_UNIT_ENV]: UNIT_A, ...env },
-    out: (line) => seen.out.push(line),
-    err: (line) => seen.err.push(line),
-    connect: () => connectJobserver(seen.path),
-    local: async () => ({ jobs: 4, memoryBytes: 3 * GB, state: "calm", reason: "this machine" }),
-    canScope: async () => scopes,
-    run: async (argv, runEnv) => {
-      seen.ran.push({ argv, env: runEnv, held: seen.held() });
-      return exit;
-    },
-    pid: 1,
-    now: () => 77,
+/** A command that asks its share on a host that calmed, under an elastic lease of 3 jobs, its cap at `cap` and each raise of it ending as `onRaise` does; answers what was said, in the order it was said. */
+async function grownShare(cap: number, onRaise: () => void = () => {}): Promise<string[]> {
+  const made = await onBusyHost();
+  const said: string[] = [];
+  const deps = { ...made.deps, systemctl: capped({ cap, said, onRaise }), out: (line: string) => said.push(line) };
+  const run: CommandDeps["run"] = async (_argv, env) => {
+    await main(["share", "--running=2", "--jobs=40"], { ...deps, env });
+    calmDown(made);
+    return main(["share", "--running=2", "--jobs=40"], { ...deps, env });
   };
+  await main(["run", "--elastic", "--name=replay", "--jobs=14", "--memory=14G", "--", "make"], { ...deps, run });
+  return said;
+}
+
+/** A `systemctl` over a scope capped at `cap`, which puts each change into `said` and ends it as `onRaise` does. */
+function capped({ cap, said, onRaise }: Readonly<{ cap: number; said: string[]; onRaise: () => void }>): CommandDeps["systemctl"] {
+  return async (args) => {
+    if (args[0] === "show") return `MemoryMax=${cap}\n`;
+    said.push(args.join(" "));
+    onRaise();
+    return "";
+  };
+}
+
+/** A command whose host is busy, with a fixed lease of 6 beside it, so an elastic run of it starts with 3. */
+async function onBusyHost() {
+  const made = await command();
+  made.world.state = { state: "busy", why: "load", quiet: 0 };
+  made.desk.acquire({ pid: 2, name: "other", jobs: 6 }, () => {});
+  return made;
 }
 
 test("HEY-143: budget prints jobs, memory and state, then why", async () => {
@@ -99,23 +90,17 @@ test("HEY-143: with no board, acquire grants a local lease and release is nothin
   const { deps, out, err } = await command({ served: false });
   assert.equal(await main(["acquire", "--name=suite"], deps), 0);
   assert.deepEqual(out, ["local"]);
-  assert.equal(err[0], `budget: ${NOT_ANSWERING}`);
+  assert.match(err[0]!, LOCAL);
   assert.equal(await main(["release", "local"], deps), 0);
   assert.equal(await main(["release", "abc"], deps), 0);
 });
 
 test("HEY-143: a board that takes the connection and does not answer is left, the connection closed and the share local", async () => {
   const { deps, out, err } = await command({ served: false });
-  const path = socketPath();
-  const open = new Set<Socket>();
-  const silent = createServer((socket) => void open.add(socket.on("close", () => open.delete(socket)).resume()));
-  await new Promise<void>((done) => silent.listen(path, done));
-  closedAfter(() => {
-    for (const socket of open) socket.destroy();
-    silent.close();
-  });
+  const { path, open } = await silentBoard();
   assert.equal(await main(["acquire", "--name=suite"], { ...deps, connect: () => connectJobserver(path, 50) }), 0);
-  assert.deepEqual([out, err[0]], [["local"], `budget: ${NOT_ANSWERING}`]);
+  assert.deepEqual(out, ["local"]);
+  assert.match(err[0]!, LOCAL);
   await until(() => open.size === 0);
 });
 
@@ -124,7 +109,7 @@ test("HEY-143: run holds a lease around the command, names its scope after the r
   assert.equal(await main(["run", "--name=suite", "--jobs=4", "--memory=2G", "--", "npm", "test", "--jobs=9"], deps), 3);
   const [{ argv, env, held }] = ran as [Run];
   const scope = `${UNIT_A}-cmd-771.scope`;
-  assert.deepEqual(argv, ["systemd-run", "--user", "--scope", "--quiet", "--slice-inherit", `--unit=${scope}`, "-p", "PartOf=atomaut-herdr.service", "--", "npm", "test", "--jobs=9"]);
+  assert.deepEqual(argv, ["systemd-run", "--user", "--scope", "--quiet", "--slice-inherit", `--unit=${scope}`, "-p", "PartOf=atomaut-herdr.service", "-p", `MemoryMax=${4 * GB}`, "-p", "MemorySwapMax=0", "-p", "OOMPolicy=kill", "--", "npm", "test", "--jobs=9"]);
   assert.deepEqual([env[JOBS_ENV], env[MEMORY_ENV], env[RUN_ENV], held], ["4", String(2 * GB), "1:suite", 1]);
   await until(() => desk.leases().length === 0);
 });
@@ -160,7 +145,7 @@ test("HEY-143: with no board, run still runs the command, with at least one job 
   const { deps, ran, err } = await command({ served: false });
   assert.equal(await main(["run", "--name=suite", "--", "make"], deps), 0);
   assert.deepEqual([ran[0]!.env[JOBS_ENV], ran[0]!.env[MEMORY_ENV]], ["3", String(3 * GB)]);
-  assert.equal(err[0], `budget: ${NOT_ANSWERING}`);
+  assert.match(err[0]!, LOCAL);
   await main(["run", "--name=suite", "--", "make"], { ...deps, local: async () => ({ jobs: 0, memoryBytes: 0, state: "pressure", reason: "" }) });
   assert.deepEqual([ran[1]!.env[JOBS_ENV], ran[1]!.env[MEMORY_ENV]], ["1", String(GB)]);
 });
@@ -191,7 +176,7 @@ test("HEY-246: a board that does not answer cuts the declared jobs to its local 
   const local = { ...deps, local: async () => ({ jobs: 16, memoryBytes: 8 * GB, state: "calm" as const, reason: "this machine" }) };
   assert.equal(await main(["run", "--name=replay", "--jobs=12", "--memory=24G", "--", "make"], local), 0);
   assert.deepEqual([ran[0]!.env[JOBS_ENV], ran[0]!.env[MEMORY_ENV]], ["4", String(8 * GB)]);
-  assert.equal(err[0], `budget: ${NOT_ANSWERING}`);
+  assert.match(err[0]!, LOCAL);
   assert.match(err[1]!, /^budget: 4 jobs, 8\.0 GB for replay \(12 asked; memory fits 4 at 2\.0 GB each/);
 });
 
@@ -215,7 +200,7 @@ test("HEY-249: with no board on a short host, run waits and goes on when the hos
   const local = [SHORT, SHORT, { jobs: 4, memoryBytes: 3 * GB, state: "calm", reason: "this machine" } as const];
   const pauses: number[] = [];
   const code = await main(["run", "--name=suite", "--", "true"], { ...deps, local: async () => local.shift()!, pause: async (ms) => void pauses.push(ms) });
-  assert.deepEqual([code, pauses, ran.length], [0, [5000, 5000], 1]);
+  assert.deepEqual([code, pauses.filter((ms) => ms !== HOLD_RETRY_MS), ran.length], [0, [...Array<number>(10).fill(1000), 5000, 5000], 1]);
   assert.equal(err.filter((line) => line.includes("waiting")).length, 1, "said once");
 });
 
@@ -236,4 +221,192 @@ test("HEY-249: --single holds one token and the whole total, and waits for it th
   world.sample = hostSample();
   desk.sweep();
   assert.equal(await waiting, 0);
+});
+
+/** A command as a test made it. */
+type Made = Awaited<ReturnType<typeof command>>;
+
+/** Turn the host of `made` calm, free of the fixed lease, for a minute. */
+function calmDown(made: Made): void {
+  made.desk.release("lease-1");
+  Object.assign(made.world, { state: { state: "calm", why: "", quiet: 0 } });
+  made.desk.sweep();
+  Object.assign(made.world, { now: made.world.now + 60_000 });
+}
+
+test("HEY-291: an elastic run starts with what is free, and its command sees the number rise when it asks on a calm host", async () => {
+  const made = await onBusyHost();
+  const { deps, err, out } = made;
+  const run: CommandDeps["run"] = async (_argv, env) => {
+    assert.equal(env[JOBS_ENV], "3");
+    await main(["share", "--running=2", "--jobs=40"], { ...deps, env });
+    calmDown(made);
+    return main(["share", "--running=2", "--jobs=40"], { ...deps, env });
+  };
+  assert.equal(await main(["run", "--elastic", "--name=replay", "--jobs=14", "--memory=14G", "--", "make"], { ...deps, run }), 0);
+  assert.deepEqual(out, ["3", "12"]);
+  assert.equal(err[0], "budget: 3 jobs, 3.0 GB for replay (elastic: ask again with atomaut budget share --running=<n>)");
+});
+
+test("HEY-291: a run without --elastic gets no share to ask with, keeps its fixed lease, and is told so by share", async () => {
+  const made = await command({ env: { [SHARE_ENV]: "inherited" } });
+  const { deps, desk, out, err } = made;
+  made.desk.acquire({ pid: 2, name: "other", jobs: 6 }, () => {});
+  const run: CommandDeps["run"] = async (_argv, env) => {
+    assert.equal(env[SHARE_ENV], undefined);
+    calmDown(made);
+    const code = await main(["share", "--running=0"], { ...deps, env });
+    assert.deepEqual(desk.leases().map((lease) => lease.jobs), [4]);
+    return code;
+  };
+  assert.equal(await main(["run", "--name=suite", "--jobs=4", "--", "make"], { ...deps, run }), 0);
+  assert.deepEqual(out, ["4"]);
+  assert.match(err.at(-1)!, /this lease is fixed/);
+});
+
+const TOLD = JSON.stringify({ pid: 1, name: "replay", at: 0, startedJobs: 3, perJobBytes: GB });
+const UNDER = { [RUN_ENV]: "1:replay", [JOBS_ENV]: "3", [SHARE_ENV]: TOLD };
+
+test("HEY-291: with no board, share says the jobs the command started with", async () => {
+  const { deps, out, err } = await command({ served: false, env: UNDER });
+  assert.equal(await main(["share", "--running=2"], deps), 0);
+  assert.deepEqual([out, err], [["3"], ["budget: board not answering: the 3 you started with"]]);
+});
+
+test("HEY-291: a board that refuses leaves the command the jobs it started with", async () => {
+  const { deps, out, err, world } = await command({ env: UNDER });
+  world.dead.add(1);
+  assert.equal(await main(["share", "--running=2"], deps), 0);
+  assert.deepEqual([out, err], [["3"], ["budget: board refused: no process 1: the 3 you started with"]]);
+});
+
+test("HEY-291: share outside any budget run exits 1 and prints nothing", async () => {
+  const { deps, out, err } = await command();
+  assert.equal(await main(["share", "--running=1"], deps), 1);
+  assert.deepEqual([out, err], [[], ["budget: share is asked by a command inside budget run, and this is none"]]);
+});
+
+test("HEY-291: share with no --running or a wrong one, --elastic with --single, and acquire --elastic exit 2", async () => {
+  const { deps, desk, ran, out } = await command({ env: UNDER });
+  const wrong = [["share"], ["share", "--running=two"], ["share", "--running=-1"], ["acquire", "--name=x", "--elastic"]];
+  for (const argv of wrong) assert.equal(await main(argv, deps), 2, argv.join(" "));
+  assert.equal(await main(["run", "--name=x", "--elastic", "--single", "--", "make"], { ...deps, env: {} }), 2);
+  assert.deepEqual([out, desk.leases(), ran], [[], [], []]);
+});
+
+test("HEY-291: with no board, an elastic run starts with what the estimate has free, not all of --jobs", async () => {
+  const { deps, ran } = await command({ served: false });
+  const local = { ...deps, local: async () => ({ jobs: 4, memoryBytes: 30 * GB, state: "calm" as const, reason: "" }) };
+  await main(["run", "--elastic", "--name=replay", "--jobs=14", "--memory=14G", "--", "make"], local);
+  assert.deepEqual([ran[0]!.env[JOBS_ENV], ran[0]!.env[MEMORY_ENV]], ["4", String(4 * GB)]);
+  const told = JSON.parse(ran[0]!.env[SHARE_ENV]!);
+  assert.deepEqual([told.startedJobs, told.perJobBytes], [4, GB]);
+});
+
+test("HEY-291: budget names a lease that has long held far less than it could, and --json lists it", async () => {
+  const made = await onBusyHost();
+  const { deps, desk, world, out } = made;
+  desk.acquire({ pid: 1, name: "replay", elastic: true }, () => {});
+  await main([], deps);
+  assert.doesNotMatch(out[0]!, /could hold/);
+  calmDown(made);
+  world.now += 45 * 60_000;
+  await main([], deps);
+  assert.equal(out[1]!.split("\n")[2], `replay (${UNIT_A}) has held 3 jobs for 46 min and could hold 12`);
+  await main(["--json"], deps);
+  assert.deepEqual(JSON.parse(out[2]!).small.map((lease: { couldHold: number }) => lease.couldHold), [12]);
+});
+
+const BUS = "DBUS_SESSION_BUS_ADDRESS";
+const OWN_BUS = "unix:path=/run/user/7/bus";
+
+/** Run `make` on the host `over` describes, and answer the command as it was started, and what was said. */
+async function ranOn(over: Host) {
+  const made = await command(over);
+  await main(["run", "--name=suite", "--", "make"], made.deps);
+  return { argv: made.ran[0]!.argv, env: made.ran[0]!.env, err: made.err };
+}
+
+test("HEY-294: in a run the command gets no session bus, and a person's command keeps its own", async () => {
+  assert.equal((await ranOn({ env: { [BUS]: OWN_BUS } })).env[BUS], "disabled:");
+  assert.equal((await ranOn({ env: { [BUS]: OWN_BUS }, scopes: false })).env[BUS], "disabled:");
+  assert.equal((await ranOn({ env: { [BUS]: OWN_BUS, [RUN_UNIT_ENV]: "" } })).env[BUS], OWN_BUS);
+});
+
+test("HEY-294: a run whose pane names no unit is known by its cgroup, and an empty name or another cgroup is no run", async () => {
+  const cgroup = "/user.slice/agent-org-runs.slice/agent-org-run-reviewer_7-123.scope";
+  const bare = { [RUN_UNIT_ENV]: undefined, [BUS]: OWN_BUS };
+  const found = await ranOn({ env: bare, cgroup });
+  assert.ok(found.argv.includes("--unit=agent-org-run-reviewer_7-cmd-771.scope"), found.argv.join(" "));
+  assert.equal(found.env[BUS], "disabled:");
+  for (const over of [{ env: bare, cgroup: "/user.slice/app.slice/app-term.scope" }, { env: bare }, { env: { [RUN_UNIT_ENV]: "" }, cgroup }]) assert.deepEqual((await ranOn(over)).argv, ["make"]);
+});
+
+test("HEY-294: a run's command that gets no scope is said to run without a cap", async () => {
+  assert.ok((await ranOn({ scopes: false })).err.includes("budget: suite gets no scope here, so it runs without a memory cap"));
+  assert.ok((await ranOn({ env: { [RUN_UNIT_ENV]: "" } })).err.every((line) => !line.includes("cap")));
+});
+
+test("HEY-294: a command that ends with 137 past its cap is told why, and keeps its exit code", async () => {
+  const shown = `ActiveState=failed\nResult=oom-kill\nMemoryPeak=${4 * GB}\nMemoryMax=${4 * GB}\n`;
+  const { deps, err } = await command({ exit: 137, systemctl: async (args) => (args[0] === "show" ? shown : "") });
+  assert.equal(await main(["run", "--name=probe", "--jobs=2", "--memory=2G", "--", "make"], deps), 137);
+  assert.match(err.at(-1)!, /^budget: probe was stopped: it grew past 4\.0 GB \(2\.0 GB leased and 2\.0 GB of headroom\)/);
+});
+
+test("HEY-294: the cap rises to the answer's memory and headroom before the larger number is printed", async () => {
+  const scope = `${UNIT_A}-cmd-771.scope`;
+  assert.deepEqual(await grownShare(5 * GB), ["3", `set-property --runtime ${scope} MemoryMax=${16 * GB}`, "12"]);
+});
+
+test("HEY-294: a cap above the lease's is not lowered", async () => {
+  assert.deepEqual(await grownShare(30 * GB), ["3", "12"]);
+});
+
+test("HEY-294: when the cap cannot rise, the command is told the jobs it started with", async () => {
+  const said = await grownShare(5 * GB, () => { throw new Error("no"); });
+  assert.deepEqual([said[0], said.at(-1)], ["3", "3"]);
+});
+
+test("HEY-294: where systemd makes a scope but refuses a cap on it, the command keeps its scope, runs uncapped and is said to", async () => {
+  const made = await command();
+  const deps: CommandDeps = { ...made.deps, canScope: async (properties) => properties.length === 0 };
+  assert.equal(await main(["run", "--name=suite", "--", "make"], deps), 0);
+  assert.deepEqual(made.ran[0]!.argv.filter((arg) => arg.startsWith("--unit=") || arg.startsWith("Memory") || arg.startsWith("OOMPolicy")), [`--unit=${UNIT_A}-cmd-771.scope`]);
+  assert.ok(made.err.includes("budget: suite gets no memory cap here: systemd-run refuses one"));
+});
+
+/** A command whose process 2 holds 8 of the 12 cores a lease can take, so 4 are free. */
+async function withFourFree() {
+  const made = await command();
+  made.desk.acquire({ pid: 2, name: "other", jobs: 8 }, () => {});
+  return made;
+}
+
+test("HEY-306: run --min-jobs=4 with 4 cores free starts at once, and the command is told 4 in its environment and on stderr", async () => {
+  const { deps, ran, err } = await withFourFree();
+  assert.equal(await main(["run", "--name=replay", "--jobs=6", "--min-jobs=4", "--", "make"], deps), 0);
+  assert.equal(ran[0]!.env[JOBS_ENV], "4");
+  assert.equal(err[0], "budget: 4 jobs, 4.0 GB for replay (6 asked; 4 cores free: start at most $ATOMAUT_BUDGET_JOBS)");
+});
+
+test("HEY-306: a --min-jobs that is wrong, has no --jobs or goes with --single or --elastic exits 2, taking nothing", async () => {
+  const { deps, desk, ran } = await command();
+  const run = ["run", "--name=x"];
+  const wrong = [[...run, "--min-jobs=2"], [...run, "--jobs=2", "--min-jobs=3"], [...run, "--jobs=2", "--min-jobs=0"], [...run, "--jobs=2", "--min-jobs=1", "--single"], [...run, "--jobs=2", "--min-jobs=1", "--elastic"]];
+  for (const argv of wrong) assert.equal(await main([...argv, "--", "make"], deps), 2, argv.join(" "));
+  assert.deepEqual([desk.leases().length, ran.length], [0, 0]);
+});
+
+test("HEY-306: budget lists who waits, in text and JSON: name, run, asked, waited and what it waits for", async () => {
+  const { deps, desk, world, out } = await withFourFree();
+  await main([], deps);
+  await main(["--json"], deps);
+  assert.ok(!out.join("\n").includes("waiting"), out.join("\n"));
+  desk.acquire({ pid: 1, name: "replay", jobs: 6, wait: true }, () => {});
+  world.now += 2 * 60_000;
+  await main([], deps);
+  await main(["--json"], deps);
+  assert.equal(out[2]!.split("\n").at(-1), `waiting: replay (${UNIT_A}) asked for 6 jobs 2 min ago: 4 free`);
+  assert.deepEqual(JSON.parse(out[3]!).waiting, [{ name: "replay", unit: UNIT_A, jobs: 6, since: 1000, waitedMs: 120_000, reason: "waits for CPU: asks for 6 jobs, 4 free", freeJobs: 4 }]);
 });

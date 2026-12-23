@@ -1,35 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads two JSON files and the source tree; nothing here reaches gh or herdr
 /**
- * (agent-org#826, Phase 0b of a11ign/a11ign#4505; A11-160) NO FILE OUTSIDE `plugins/github/` MAY CALL `gh`: THE BASELINE OF FILES THAT DID IS EMPTY (A11-160, step 9), AND A FILE THAT GAINS A CALL IS REFUSED BY NAME.
- *
- * A11-160 MOVES EVERY `gh` CALL INTO `plugins/github` (Decision 2 of A11-157: core depends only on the contracts), step by step, and this ratchet is how each step is held. `plugins/github/` is
- * exempt, by path, because it is where a `gh` call is meant to be. `src/ticket-port/` WAS EXEMPT while it held the row mode adapter and what only row mode imported; step 4 moved those into the plugin
- * (behind the code host's `rows`), so the directory is a port of types and delegates and holds no call, and a call there is refused like any other. The scan is WIDER than it was
- * (`gh-call-inventory.ts`): `src/`, `scripts/` and `plugins/`, and every shell script of `host/`, `src/` and `plugins/`. The files that scan newly sees are in the baseline at the count they hold,
- * which is not a new call and was held there; the last step of A11-160 emptied `files`, and the rule is now "no file outside `plugins/github/` calls gh".
- *
- * THE RULE HELD IS THE LAST SENTENCE OF `ceo`'s ADR 0046 RULING (item 4, with decision 5's adapter): "the rule is new code only, held by agent-org#485's inventory and the detector
- * filed after #484". This is that detector. New GitHub-specific code goes through the ticket port or the code-host port, never into a file that is not the adapter.
- *
- * WHY A FAILING CHECK AND NOT A ROW FILED AFTERWARDS. The ruling words it "detector that files a row". A check on the pull request stops the call BEFORE it merges; a row filed
- * afterwards lets the call land and asks someone to undo it. It is also the shape `mjs-ratchet.test.ts` takes for "can only go down" (#4249). If `ceo` wants the row-filing form
- * as well, it is one further row on top of this one; this choice is reversed on #826.
- *
- * WHY `gh-call-inventory.test.ts` DOES NOT HOLD THIS. It holds the scanner (an independent reader must find no spawner the scan lacks), and the inventory it prints is not
- * committed (a11ign/a11ign#5126), so no copy of it can bless a new call. The inventory says what is there; `docs/gh-call-baseline.json` says what MAY be there.
- *
- * WHAT FAILS: a file of a fresh inventory that (a) is outside `plugins/github/` and has no baseline entry, or (b) holds more `spawns` or more `calls` than its entry. The message
- * names the file and both numbers.
- *
- * WHAT DOES NOT, AND WHY IT IS A DOOR ON PURPOSE: a count BELOW its entry, and a baselined file that is gone. If either failed, every pull request that removed a call would have to
- * edit the baseline, and that file would be a B4 overlap between all of them. So the baseline only ever needs editing to LOWER it, by hand or by anyone who notices, and a RISE HAS
- * NO DOOR: nothing here can be satisfied by raising a number except raising it in `docs/gh-call-baseline.json`, which a reviewer sees as a plain rise.
- *
- * NO SECOND SCANNER. The tree is read through `buildInventory` and `judgedRoot` from `gh-call-inventory.ts`, so this shares the inventory's tree rule (`ATOMAUT_TOOL_REPO`, test
- * files and fixtures not counted) and the two cannot disagree about what a call is. `calls` is the sum of a file's shape counts.
- *
- * THE FIXTURE TREES NAME THE COMMAND THROUGH `COMMAND`, never as a literal call in this file's own source: `acceptance-commands.ts` reads a spawn of the quoted name as "this test
- * needs a token", and nothing here spawns anything.
+ * No file outside `plugins/github/` may call `gh`: a file that gains a call is refused by name. A failing check stops a call before it merges, where a filed row would let it land and ask someone to undo it.
+ * The tree is read through the inventory's own scanner, so the two cannot disagree about what a call is.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -38,13 +11,18 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { buildInventory, judgedRoot, type Inventory } from "./gh-call-inventory.ts";
 
+/** The command the fixtures name, never written as a literal call in this file: the acceptance gate reads a spawn of the quoted name as a test that needs a token. */
 const COMMAND = "gh";
+/** The committed baseline: what may be there. The inventory says what is there, and it is not committed, so no copy of it can bless a new call. */
 const BASELINE_PATH = "docs/gh-call-baseline.json";
-/** The ticket port's directory: it was exempt while it held row mode's calls, and holds none since A11-160's step 4 moved them into the plugin. */
+/** The ticket port's directory, which is not exempt: it is a port of types and delegates and holds no call, so a call there is refused like any other. */
 const PORT_DIRECTORY = "src/ticket-port/";
-/** The plugin's directory: exempt by path, because it is where a `gh` call is meant to be (A11-160). */
+/** The plugin's directory: exempt by path, because it is where a `gh` call is meant to be. */
 const PLUGIN_DIRECTORY = "plugins/github/";
-/** What no baseline entry is needed for. */
+/**
+ * What needs no baseline entry: a file under the plugin's directory.
+ * @param file the file's path in the tree
+ */
 const isExempt = (file: string): boolean => file.startsWith(PLUGIN_DIRECTORY);
 
 type Allowance = { spawns: number; calls: number };
@@ -54,7 +32,11 @@ const WHERE_NEW_CODE_GOES = "A call to GitHub belongs in `plugins/github/`, behi
 
 const spawn = (callee: string, args: string[]): string => `${callee}("${COMMAND}", [${args.map((arg) => JSON.stringify(arg)).join(", ")}]);\n`;
 
-/** Judge `files` against the baseline `before` would be written as. Every control below goes through this, so none can touch the committed baseline. */
+/**
+ * Judges `after` against the baseline that `before` would be written as. Every control below goes through this, so none can touch the committed baseline.
+ * @param before the tree the baseline is written from
+ * @param after the tree that is judged
+ */
 function judge(before: Record<string, string>, after: Record<string, string>): { baseline: Baseline; found: string[]; inventory: Inventory } {
   const old = tree(before);
   const next = tree(after);
@@ -68,7 +50,10 @@ function judge(before: Record<string, string>, after: Record<string, string>): {
   }
 }
 
-/** A throwaway tree, `files` keyed by path under it, removed by the caller through the returned `done`. */
+/**
+ * A throwaway tree with the files written under it, removed by the caller through the returned `done`.
+ * @param files the file texts, keyed by their path under the tree
+ */
 function tree(files: Record<string, string>): { root: string; done: () => void } {
   const root = mkdtempSync(join(tmpdir(), "gh-call-ratchet-"));
   for (const [path, text] of Object.entries(files)) {
@@ -78,7 +63,11 @@ function tree(files: Record<string, string>): { root: string; done: () => void }
   return { root, done: () => rmSync(root, { recursive: true, force: true }) };
 }
 
-/** One line per offender, each naming the file and both numbers; empty when the tree holds no more than the baseline allows. */
+/**
+ * One line per offender, each naming the file and both numbers; empty when the tree holds no more than the baseline allows. A count below its entry, or a baselined file that is gone, is not reported: otherwise every pull request that removed a call would edit the baseline and overlap every other.
+ * @param inventory the scanned tree
+ * @param baseline the allowances the tree is judged against
+ */
 function offenders(inventory: Inventory, baseline: Baseline): string[] {
   const found: string[] = [];
   for (const [file, entry] of Object.entries(inventory.files)) {
@@ -94,12 +83,18 @@ function offenders(inventory: Inventory, baseline: Baseline): string[] {
   return found;
 }
 
-/** What the inventory says of a file, in the baseline's two numbers. `calls` is the sum of the shape counts. */
+/**
+ * What the inventory says of a file, in the baseline's two numbers. `calls` is the sum of the shape counts.
+ * @param entry the inventory's entry for one file
+ */
 function allowanceOf(entry: Inventory["files"][string]): Allowance {
   return { spawns: entry.spawns, calls: Object.values(entry.calls).reduce((sum, count) => sum + count, 0) };
 }
 
-/** The baseline a tree would be written as: every inventory file outside the exemptions. How `docs/gh-call-baseline.json` was first produced. */
+/**
+ * The baseline a tree would be written as: every inventory file outside the exemptions.
+ * @param inventory the scanned tree
+ */
 function baselineOf(inventory: Inventory): Baseline {
   const files: Record<string, Allowance> = {};
   for (const [file, entry] of Object.entries(inventory.files)) {
@@ -116,8 +111,6 @@ test("the committed baseline admits today's tree: the real inventory yields no o
   const inventory = buildInventory(root);
   const found = offenders(inventory, baseline);
   assert.deepEqual(found, [], `${found.join("\n")}\n${WHERE_NEW_CODE_GOES}`);
-  // Positive controls: a scan that finds nothing would yield no offender for anything. It must see the plugin (which is exempt, so the exemption has something to exempt), and each place the
-  // scan was widened to read: a script, and a shell script.
   const plugin = Object.keys(inventory.files).filter((file) => file.startsWith(PLUGIN_DIRECTORY));
   assert.ok(plugin.length > 0 && plugin.some((file) => inventory.files[file]!.spawns > 0), `${PLUGIN_DIRECTORY} is not in the inventory with a spawn: the scan does not see the plugin, so its exemption exempts nothing`);
   assert.ok(Object.keys(inventory.files).some((file) => /\.sh$/.test(file)), "no shell script is in the inventory: the scan does not read them");
@@ -160,14 +153,12 @@ test("negative control: a baselined file that gains a call site is reported with
 });
 
 test("negative control: either number rising alone is enough: a shape written beside an existing spawn, and a spawn whose arguments are built elsewhere", () => {
-  // A file that spawns through one wrapper and writes its arguments at the wrapper's call sites: a new call site raises `calls` and leaves `spawns` where it was.
   const wrapped = (shapes: string[][]): string => `const run = (args: string[]) => execFileSync("${COMMAND}", args);\n${shapes.map((shape) => `run(${JSON.stringify(shape)});\n`).join("")}`;
   const before = { "src/w.ts": wrapped([["issue", "list"]]) };
   const calls = judge(before, { "src/w.ts": wrapped([["issue", "list"], ["pr", "view"]]) });
   assert.equal(calls.found.length, 1);
   assert.match(calls.found[0]!, /spawns 1 \(baseline 1\)/);
   assert.match(calls.found[0]!, /calls 2 \(baseline 1\)/);
-  // The other way: a second spawn site whose arguments come from another file raises `spawns` and no shape.
   const spawns = judge(before, { "src/w.ts": `${wrapped([["issue", "list"]])}execFileSync("${COMMAND}", somewhereElse);\n` });
   assert.equal(spawns.found.length, 1);
   assert.match(spawns.found[0]!, /spawns 2 \(baseline 1\)/);

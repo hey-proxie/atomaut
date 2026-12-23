@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the tracker is the fake in memory; nothing is spawned and no network is reached
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -103,6 +104,19 @@ test("comment posts one comment and writes no Decisions entry; it needs confirm 
   assert.equal((await post("/api/tracker/A11-1/comment", { body: "again" }))[0], 400);
   assert.deepEqual(await post("/api/tracker/A11-404/comment", { body: "x", confirm: true }), [404, { error: "the tracker has no ticket A11-404: nothing was posted" }]);
   assert.equal(tracker.comments.length, 1);
+});
+
+test("HEY-272: a comment posted by hand is told, so the board posts on that ticket again; a refused one is not", async () => {
+  const told: string[] = [];
+  const route = (over: Partial<TicketSource>, key = "A11-1") => {
+    const { tracker } = overTracker();
+    return trackerWriteRoute({ source: { ...tracker, ...over } as TicketSource, now: () => NOW, commented: (each) => void told.push(each) }, "POST", `/api/tracker/${key}/comment`, { body: "restored", confirm: true });
+  };
+  await route({ comment: async () => { throw new Error("Entity not found"); } });
+  assert.deepEqual(told, []);
+  await route({});
+  await route({ read: async () => fakeTicket("A11-1"), comment: async () => {} }, "a11-1");
+  assert.deepEqual(told, ["A11-1", "A11-1"]);
 });
 
 test("set_state records the decision before it moves the ticket", async () => {

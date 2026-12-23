@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure: a host object, the real catalog and the loader's result as data
 import { test } from "node:test";
 import { spawnSync } from "node:child_process";
@@ -35,7 +36,7 @@ test("A11-163: the health lists every concern in the order tracker, code host, p
 test("A11-163: a row shows the name, agent-org's own version, the contract version and the state, and where its code lives", () => {
   const health = healthOf(FRESH);
   const linear = pluginOf(health, "linear");
-  assert.deepEqual([linear.name, linear.version, linear.contract, linear.state, linear.where], ["linear", VERSION, "1.14", "enabled", "plugins/linear"]);
+  assert.deepEqual([linear.name, linear.version, linear.contract, linear.state, linear.where], ["linear", VERSION, "1.15", "enabled", "plugins/linear"]);
   assert.deepEqual([pluginOf(health, "github").state, pluginOf(health, "github").version], ["enabled", VERSION], "the bundled package.json's 0.0.0 is not shown");
   assert.equal(pluginOf(health, "slack").where, "plugins/slack", "the publisher is a bundled package");
   assert.equal(pluginOf(health, "atomic").where, "plugins/atomic-reviewer", "the reviewer's folder is not its name: it is `atomic`, which live host files name");
@@ -60,14 +61,13 @@ test("A11-163: a concern a host file leaves to its default runs the default, whi
 
 test("A11-163: a required concern with no plugin running says the board cannot run, with the command; an optional one says None and how to add one", () => {
   const catalog = defaultCatalog();
-  // The reader refuses a disabled tracker, so the state is built from the report directly: the page must still say it in these words if it ever reads one.
   const providers = resolveProviders(FRESH, catalog);
   const off = { ...providers, blocks: { ...providers.blocks, tracker: { ...providers.blocks.tracker, enabled: false } } };
   const health = pluginHealth({ catalog, providers: off, messaging: NO_MESSAGING, load: NO_LOAD, checks: {}, version: VERSION });
   assert.deepEqual(concernOf(health, "tracker").empty, { text: "No tracker enabled: the board cannot run", commands: ["atomaut plugin enable linear", "atomaut plugin install github-issues --replace"] });
   assert.equal(concernOf(health, "codeHost").empty, null);
   const none = concernOf(healthOf(FRESH), "publisher").empty;
-  assert.deepEqual(none, { text: "None", commands: ["atomaut plugin install slack"] });
+  assert.deepEqual(none, { text: "None", commands: ["atomaut plugin install slack --set 'run=<your instruction, naming {prs} and {dir}>' --confirm"] });
   assert.deepEqual(concernOf(healthOf(FRESH), "messaging").empty, { text: "None", commands: [`atomaut plugin install telegram --set 'tokenFile=~/.config/agent-org/telegram-token' --set 'chairmanFile=~/.config/agent-org/telegram-chairman.json'`, "atomaut plugin install voice"] });
   const empty = healthOf({ tickets: { providers: { ...FRESH.tickets.providers, publish: { provider: "slack", enabled: false, run: "post {prs} into {dir}" } } } });
   assert.deepEqual(concernOf(empty, "publisher").empty, { text: "None", commands: ["atomaut plugin enable slack"] }, "a disabled plugin is enabled, not installed again");
@@ -145,6 +145,38 @@ test("HEY-239: telegram offers Install with both files asked, with voice enabled
   };
   for (const platform of ["linux", "darwin"]) states.forEach((messaging) => assertAsked(platform, messaging));
   assert.deepEqual(pluginOf(healthOf(FRESH), "voice").installSettings, [], "a plugin that asks for nothing");
+});
+
+test("HEY-308: slack that is not installed offers no Install, since only the person can write its run, and keeps its install command", () => {
+  const slack = pluginOf(healthOf(FRESH), "slack");
+  assert.deepEqual(slack.controls.offered, []);
+  assert.deepEqual(slack.installSettings, []);
+  assert.equal(slack.installCommand, "atomaut plugin install slack --set 'run=<your instruction, naming {prs} and {dir}>' --confirm");
+});
+
+test("HEY-308: a plugin that offers Install stops offering it once a setting of its manifest declares a placeholder", () => {
+  const base = defaultCatalog();
+  const telegramOf = base.plugins.find(({ name }) => name === "telegram")!;
+  const withPlaceholder: CatalogPlugin = { ...telegramOf, settings: { ...telegramOf.settings, announcementsFile: { ...telegramOf.settings.announcementsFile, placeholder: "<your file>" } } };
+  const offered = (catalog = base) => pluginOf(healthOf(FRESH, { catalog }), "telegram").controls.offered;
+  assert.equal(offered().includes("install"), true);
+  assert.equal(offered({ ...base, plugins: base.plugins.map((plugin) => (plugin.name === "telegram" ? withPlaceholder : plugin)) }).includes("install"), false);
+});
+
+test("HEY-308: slack run by the old tickets.publish key offers no Install, and still says how to move the key", () => {
+  const slack = pluginOf(healthOf({ tickets: { ...FRESH.tickets, publish: { run: "post {prs} into {dir}" } } }), "slack");
+  assert.deepEqual(slack.controls.offered, ["configure"]);
+  assert.match(slack.controls.refused.install ?? "", /run `atomaut doctor --fix`/);
+  assert.deepEqual(pluginOf(healthOf(FRESH), "slack").controls.refused, {}, "no sentence where no old key is read");
+});
+
+test("HEY-308: an installed slack keeps its controls, enabled and disabled", () => {
+  const offeredWith = (block: { enabled: boolean }) => {
+    const publish = { provider: "slack", run: "post {prs} into {dir}", ...block };
+    return pluginOf(healthOf({ tickets: { providers: { ...FRESH.tickets.providers, publish } } }), "slack").controls.offered;
+  };
+  assert.deepEqual(offeredWith({ enabled: true }), ["disable", "uninstall", "configure"]);
+  assert.deepEqual(offeredWith({ enabled: false }), ["enable", "uninstall", "configure"]);
 });
 
 test("A11-445: a Keychain secret is a field only on a Mac, and a setting whose sibling holds the plugin's source is no field", () => {
@@ -228,7 +260,7 @@ test("A11-163: doctor's sections are the plugins a block names and any that fail
   const health = healthOf({ tickets: { providers: { ...FRESH.tickets.providers, exposure: { provider: "tailscale", enabled: false } } } });
   const tracker = concernOf(health, "tracker");
   assert.deepEqual(sectionPlugins(tracker).map(({ name }) => name), ["linear"]);
-  assert.equal(sectionHeader(tracker.label, sectionPlugins(tracker)[0]), "tracker: linear (enabled, contract 1.14, plugins/linear)");
+  assert.equal(sectionHeader(tracker.label, sectionPlugins(tracker)[0]), "tracker: linear (enabled, contract 1.15, plugins/linear)");
   assert.deepEqual(sectionPlugins(concernOf(health, "exposure")).map(({ name }) => name), ["tailscale"], "a disabled plugin still has its section");
   assert.deepEqual(sectionPlugins(concernOf(health, "publisher")), [], "an optional concern with none has no plugin section");
 });

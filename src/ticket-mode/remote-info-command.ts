@@ -1,10 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: ticket:remote-info -- print this instance's port, key and terminal address as JSON, for another machine's `ticket:ui` that runs it over ssh
-//
-// THE KEY GOES ONLY TO A PIPE. Another machine's `ticket:ui` runs `ssh <this machine> atomaut ticket:remote-info` and reads the JSON from stdout,
-// so the key travels inside the SSH connection and lands in that service's memory. A person who runs this in a terminal would put the key on their
-// screen, so it refuses when stdout is a terminal.
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
@@ -13,7 +10,14 @@ import type { RemoteInfo } from "./remote.ts";
 import type { TicketSettings } from "./settings.ts";
 import { readTicketSettings } from "./settings.ts";
 
-/** What this machine's board answers as, for another board to reach it. REFUSES when stdout is a terminal, and when the board has no key yet. */
+/**
+ * What this machine's board answers as, for another board to reach it. REFUSES when stdout is a terminal, and when the board has no key yet.
+ * The key goes only to a pipe: another machine's board reads it over ssh, so a person at a terminal would have it on their screen.
+ * @param settings the board's settings: its port, its state folder and its terminal address
+ * @param options what the caller asks for
+ * @param options.toTerminal whether stdout is a terminal
+ * @param readKey reads the board key from the given file path
+ */
 export function remoteInfo(settings: TicketSettings, { toTerminal }: { toTerminal: boolean; }, readKey: (path: string) => string = readBoardKey): RemoteInfo {
   if (toTerminal) throw new Error("this prints the board's key for another machine's board to read over ssh, so it refuses to print it to a terminal");
   return { port: settings.port, key: readKey(boardKeyPath(settings.stateDir)), terminal: settings.terminal };

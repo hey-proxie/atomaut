@@ -1,39 +1,61 @@
 import { ticketsHref } from "../shell/routes.ts";
-import { screenOf, type Step } from "./update-copy.ts";
+import { screenOf, type Screen, type Step } from "./update-copy.ts";
 import type { UpdateView } from "./update-model.ts";
 
 /**
- * The page while the board restarts for an update, on the page that was open (A11-217): the card of `AtomautUpdating`, `AtomautUpdatingBreaking`, `AtomautUpdatingSlow` and `AtomautUpdatingBack`, which the
+ * The page while the board restarts for an update, on the page that was open: the card of `AtomautUpdating`, `AtomautUpdatingBreaking`, `AtomautUpdatingSlow` and `AtomautUpdatingBack`, which the
  * frame draws in the main column in place of the page. The sidebar beside it stays as the last known state. The steps are a story, not progress from the updater.
+ * @param props the update to show
+ * @param props.view the update's state, which picks the card's words and steps
  */
 export function UpdatingScreen({ view }: Readonly<{ view: Exclude<UpdateView, Readonly<{ kind: "none" }>> }>) {
   const screen = screenOf(view);
   return (
     <div role="status" aria-live="polite" className="updating-card">
-      <div className="updating-head">
-        {screen.working ? <Spinner /> : <Tick />}
-        <div className="updating-titles">
-          <h1 className="updating-title">{screen.title}</h1>
-          <span className="updating-sub">{screen.sub}</span>
-        </div>
-      </div>
-      <ol className="updating-steps">
-        {screen.steps.map((step) => (
-          <StepRow key={step.text} step={step} />
-        ))}
-      </ol>
+      <UpdatingHead screen={screen} />
+      <StepList steps={screen.steps} />
       <div className="updating-runs">{screen.runsNote}</div>
-      {screen.slowNote ? (
-        <div className="updating-slow">
-          <strong className="updating-slow-heading">Taking longer than usual.</strong> This page keeps trying every few seconds. If it does not come back, run <code className="updating-code">atomaut doctor</code> on the host.
-        </div>
-      ) : null}
-      {screen.backLink ? (
-        <a className="updating-back-link" href={ticketsHref}>
-          Back to Tickets
-        </a>
-      ) : null}
+      {screen.slowNote ? <SlowNote /> : null}
+      {screen.backLink ? <BackLink /> : null}
     </div>
+  );
+}
+
+function UpdatingHead({ screen }: Readonly<{ screen: Screen }>) {
+  return (
+    <div className="updating-head">
+      {screen.working ? <Spinner /> : <Tick />}
+      <div className="updating-titles">
+        <h1 className="updating-title">{screen.title}</h1>
+        <span className="updating-sub">{screen.sub}</span>
+      </div>
+    </div>
+  );
+}
+
+function StepList({ steps }: Readonly<{ steps: readonly Step[] }>) {
+  return (
+    <ol className="updating-steps">
+      {steps.map((step) => (
+        <StepRow key={step.text} step={step} />
+      ))}
+    </ol>
+  );
+}
+
+function SlowNote() {
+  return (
+    <div className="updating-slow">
+      <strong className="updating-slow-heading">Taking longer than usual.</strong> This page keeps trying every few seconds. If it does not come back, run <code className="updating-code">atomaut doctor</code> on the host.
+    </div>
+  );
+}
+
+function BackLink() {
+  return (
+    <a className="updating-back-link" href={ticketsHref}>
+      Back to Tickets
+    </a>
   );
 }
 

@@ -1,5 +1,4 @@
 // @ts-check
-// module: the code host contract suite's checks of the classes section of `rows` (A11-160, step 9)
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { RowsClasses } from "../contracts/code-host-rows-classes.ts";
 import { expect, type Conditional } from "./suite.ts";
@@ -15,21 +14,33 @@ export const CLASSES_OPERATIONS = [
 /** An answer that is JSON but no comment: GitHub's error document, printed to standard output as the program exits non-zero (#563). */
 const NOT_FOUND = JSON.stringify({ message: "Not Found", documentation_url: "https://docs.github.com/rest" });
 
+type Repo = Subject["probe"]["repository"];
+
+function refusedClassRunReads(rows: CodeHostRows, repo: Repo): Record<string, () => unknown> {
+  return {
+    redCheckOf: () => rows.redCheckOf({ repo, number: 1, head8: "abcdef12", run: refused }), recentRunsOf: () => rows.recentRunsOf({ repo, kind: "on-main", limit: 10, run: refused }),
+    jobFailedStepOf: () => rows.jobFailedStepOf({ repo, jobId: 1, run: refused }), jobLogTextOf: () => rows.jobLogTextOf({ repo, jobId: 1, run: refused }),
+    changedFilesPageOf: () => rows.changedFilesPageOf({ repo, number: 1, perPage: 100, run: refused }), pullMergedAtOf: () => rows.pullMergedAtOf({ repo, number: 1, run: refused }),
+    openPullBehindBy: () => rows.openPullBehindBy({ repo, number: 1, run: refused }),
+  };
+}
+
+function refusedClassRowReads(rows: CodeHostRows, repo: Repo): Record<string, () => unknown> {
+  return {
+    sharedFailureRowsOf: () => rows.sharedFailureRowsOf({ label: "x", state: "open", newest: 20, run: refused }),
+    closedClassRowsOf: () => rows.closedClassRowsOf({ repo, classLabel: null, perPage: 100, run: refused }), closedRowsTitledOf: () => rows.closedRowsTitledOf({ repo, perPage: 100, run: refused }),
+    labelledRowsOf: () => rows.labelledRowsOf({ repo, label: "x", run: refused }),
+    mainCommitLoginsSince: () => rows.mainCommitLoginsSince({ repo, since: new Date(0), run: refused }), mergedPullsSince: () => rows.mergedPullsSince({ repo, since: new Date(0), maxPages: 1, run: refused }),
+    commentBodyOf: () => rows.commentBodyOf({ repo, id: 1, run: refused }),
+    openRowsCarryingLabel: () => rows.openRowsCarryingLabel({ repo, label: "x", limit: 10, run: refused }),
+  };
+}
+
 /** The checks of this section: a refused read throws or answers null, a refused write throws. Each is `withRunRows(...)` or `withRows(...)` of `rows-support.ts`. */
 export const CLASSES_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
   "a read the rows could not make for the classes section throws, never an empty answer": withRunRows("no refused read is asked", ({ rows, probe }) => {
     const { repository: repo } = probe;
-    const reads: Record<string, () => unknown> = {
-      redCheckOf: () => rows.redCheckOf({ repo, number: 1, head8: "abcdef12", run: refused }), recentRunsOf: () => rows.recentRunsOf({ repo, kind: "on-main", limit: 10, run: refused }),
-      jobFailedStepOf: () => rows.jobFailedStepOf({ repo, jobId: 1, run: refused }), jobLogTextOf: () => rows.jobLogTextOf({ repo, jobId: 1, run: refused }),
-      changedFilesPageOf: () => rows.changedFilesPageOf({ repo, number: 1, perPage: 100, run: refused }), pullMergedAtOf: () => rows.pullMergedAtOf({ repo, number: 1, run: refused }),
-      openPullBehindBy: () => rows.openPullBehindBy({ repo, number: 1, run: refused }), sharedFailureRowsOf: () => rows.sharedFailureRowsOf({ label: "x", state: "open", newest: 20, run: refused }),
-      closedClassRowsOf: () => rows.closedClassRowsOf({ repo, classLabel: null, perPage: 100, run: refused }), closedRowsTitledOf: () => rows.closedRowsTitledOf({ repo, perPage: 100, run: refused }),
-      labelledRowsOf: () => rows.labelledRowsOf({ repo, label: "x", run: refused }),
-      mainCommitLoginsSince: () => rows.mainCommitLoginsSince({ repo, since: new Date(0), run: refused }), mergedPullsSince: () => rows.mergedPullsSince({ repo, since: new Date(0), maxPages: 1, run: refused }),
-      commentBodyOf: () => rows.commentBodyOf({ repo, id: 1, run: refused }),
-      openRowsCarryingLabel: () => rows.openRowsCarryingLabel({ repo, label: "x", limit: 10, run: refused }),
-    };
+    const reads = { ...refusedClassRunReads(rows, repo), ...refusedClassRowReads(rows, repo) };
     for (const [name, read] of Object.entries(reads)) expect(throws(read), `${name} must throw when the read is refused: a read that could not be made is never an empty answer`);
   }),
   "a write the rows could not make for the classes section throws, so no caller reads it as done": withRunRows("no refused write is asked", ({ rows, probe }) => {

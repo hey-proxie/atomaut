@@ -1,16 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the row's label events, comments and label are the fake code host's (A11-160, step 7), and `herdr` is an injected seam (`ask`); nothing imported reaches `gh`
-/**
- * #3874: AN `answer:ceo` THE TICK PLACED IS A ROW WITH A COMMENT THAT SAYS WHAT IS ASKED.
- *
- * `escalateStuck` labelled #3289 `answer:ceo` as the tick's own account and wrote nothing, so `ceo` found no question, guessed one, and the
- * worker read the guess as an answer to a question it never asked. The key was then recorded as escalated, and every later tick said
- * `ALREADY ESCALATED` for the rest of the day.
- *
- * Mutations, each confirmed to break its own tests: delete the `ask.post(...)` line in `escalateStuck` and "writes the question" goes red;
- * swap it to after `target.place` and the ordering test goes red; delete the `reaskCleared` call and the re-ask tests go red; make
- * `labelRemoval` ignore `REASK_AFTER_MS` and "inside the hour" goes red; make it treat a `labeled` last event as a removal and "is ON the row"
- * goes red; drop the marker check and "once" goes red; ignore a pending comment (`commentAwaitsLabel` always false) and both retry tests go red; drop `ask` from `escalationMemory` and the production-wiring test goes red.
- */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { escalateStuck, sessionStateOf, REASK_AFTER_MS } from "../wake/merge-queue-wait.ts";
@@ -21,7 +10,11 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 
 afterEach(() => forgetActivation());
-/** The `run` the tick is handed: the rows are the fake's, so nothing may reach it. */
+/**
+ * The `run` the tick is handed: the rows are the fake's, so nothing may reach it.
+ *
+ * @param args the command the tick tried to run
+ */
 const noRun = (args: string[]): string => { throw new Error(`the fake code host answers every read; nothing may run ${args.join(" ")}`); };
 
 const KEY = "worker-3289/answer-owed/row-3289";
@@ -40,7 +33,12 @@ type Comment = [number, string, string, boolean];
 /** What the fake row remembers between ticks: its label events, and its comments with the body each was posted with. */
 type Row = { events: Event[]; comments: { id: number; login: string; at: string; body: string; marked: boolean }[] };
 
-/** A row holding `events` and `comments` as `gh api` would have printed them (`marked` is what the fixture says; a posted body is checked for the marker). */
+/**
+ * A row holding `events` and `comments` as `gh api` would have printed them (`marked` is what the fixture says; a posted body is checked for the marker).
+ *
+ * @param events the label events the row holds
+ * @param comments the comments the row holds, as `[id, login, createdAt, marked]`
+ */
 const rowOf = (events: Event[] = [], comments: Comment[] = []): Row =>
   ({ events, comments: comments.map(([id, login, at, marked]) => ({ id, login, at, body: "", marked })) });
 
@@ -91,14 +89,30 @@ const labelled: Event = ["labeled", "a11ign-ai-workers", "2026-10-06T17:49:31Z"]
 const removedAt = (minutesAgo: number): Event => ["unlabeled", REMOVED_BY, new Date(T0 - minutesAgo * MIN).toISOString()];
 const answer = (at: number): Comment => [4242, REMOVED_BY, new Date(at).toISOString(), false];
 
-/** The same escalated key, `minutesAgo` after its label was removed, with `comments` on the row. */
+/**
+ * The same escalated key, `minutesAgo` after its label was removed, with `comments` on the row.
+ * A label that is on the row is never asked again, however long ago it went on.
+ *
+ * @param minutesAgo how long before the clock the label was removed
+ * @param comments the comments on the row
+ * @param events the label events on the row
+ */
 function reask(minutesAgo: number, comments: Comment[] = [answer(T0 - minutesAgo * MIN - 4_000)], events: Event[] = [labelled, removedAt(minutesAgo)]) {
   return escalate(STUCK, { memory: { escalated: new Set([KEY]) }, row: rowOf(events, comments) });
 }
 
 /**
- * One escalation over a fake code host holding row #3289 as `row` says: its label events and its comments. `row` is what a second tick shares: a posted comment is written back to it and a label that lands adds a
- * `labeled` event, as the label edit did when the row was a table. `failPost` refuses the asker's comment and `failLabel` the code host's label write.
+ * One escalation over a fake code host holding row #3289 as `options.row` says: its label events and its comments.
+ * A posted comment is written back to `row` and a label that lands adds a `labeled` event, as the label edit did when the row was a table.
+ *
+ * @param stuck the stuck causes the tick is handed
+ * @param options the fixture the escalation runs over
+ * @param options.memory the memory the tick hands escalateStuck
+ * @param options.row the row #3289 holds before the tick
+ * @param options.state the target session's state as herdr reports it
+ * @param options.now the clock, in milliseconds
+ * @param options.failPost whether the asker's comment is refused
+ * @param options.failLabel whether the code host's label write is refused
  */
 function escalate(stuck: string[], { memory = {}, row = rowOf(), state = "idle", now = T0, failPost = false, failLabel = false }: {
   memory?: Memory; row?: Row; state?: string; now?: number; failPost?: boolean; failLabel?: boolean } = {}) {
@@ -121,7 +135,6 @@ function escalate(stuck: string[], { memory = {}, row = rowOf(), state = "idle",
     held.comments.push({ id: 7000 + held.comments.length, body, createdAt: new Date(now).toISOString(), author: "a11ign-ai-workers" });
   }, stateOf: () => state, now: () => now };
   const labelled = escalateStuck(stuck, noRun, (line: string) => log.push(line), { ask, record: (k: string) => recorded.push(k), ...memory });
-  /** The label calls that landed: the code host's label write, which adds the label to the row once. */
   const edits = held.labels.includes(ESCALATION) ? [ESCALATION] : [];
   if (edits.length > 0) {
     order.push("label");
@@ -165,7 +178,6 @@ test("asked ONCE: after a re-ask and its label, a second removal finds the marke
 });
 
 test("a label that is ON the row (its last event is `labeled`) is an open question and is not asked again", () => {
-  // The label went ON two hours ago, so only its last event being `labeled` keeps this quiet, never the hour.
   const onTwoHoursAgo: Event = ["labeled", "a11ign-ai-workers", new Date(T0 - 120 * MIN).toISOString()];
   const { posted, edits } = reask(61, [], [removedAt(180), onTwoHoursAgo]);
   assert.deepEqual([posted, edits], [[], []]);

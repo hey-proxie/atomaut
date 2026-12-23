@@ -1,31 +1,27 @@
-// A LEAF, `node:` IMPORTS ONLY: `host-units.ts` resolves the project it serves when it is imported and refuses a host with none declared, so a
-// check that needs only a PATH and a `package.json` lives where it can be asked without one (#2896).
+/**
+ * Imports only `node:` modules, because `host-units.ts` resolves the project when it is imported and refuses a host with none declared, and this check must be askable without one.
+ */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 /**
- * IS `pnpm` ON THE PATH, AND IS IT THE ONE THE PROJECT DECLARES (#2896)? The tick's own pre-step is `pnpm run primary:update`, and a
- * host without `pnpm` ran it, failed, and said nothing: it was absent from the agent host until 2026-10-01 and nothing here noticed.
- * `installedCopy` and `running` were never the claim that matters: a unit can be current, enabled and active while the program its
- * `ExecStartPre` names is not on the PATH.
+ * IS `pnpm` ON THE PATH, AND IS IT THE ONE THE PROJECT DECLARES?
+ * A unit can be current, enabled and active while the program its `ExecStartPre` names is not on the PATH, so the unit checks cannot see this.
  *
  * ASKED OF THE PATH THIS PROCESS HOLDS, because the tick runs the gate (and so this file) under the unit's declared PATH and a person
  * runs `host:check` under theirs: the two readings disagree exactly when a unit's PATH lacks the directory `pnpm` lives in.
- * The version is read with a cwd that is NOT the project's, because pnpm 10 re-executes the version a project's `packageManager`
- * names, and a version read inside the project would always agree with it.
  *
  * A PROJECT THAT DECLARES NO pnpm IS NOT ASKED. An unreadable `package.json` is not "declares none" either, but it is
  * `missingUnitPrograms`'s kind of finding and is not repeated here.
  * CHECKS AND CANNOT FIX: `host:install` installs units, never programs.
- * @param deps `repoRoot` is REQUIRED: the project this host serves, which this leaf does not resolve itself
- * @param deps.path the string
- * @param deps.repoRoot `repoRoot` is REQUIRED: the project this host serves, which this leaf does not resolve itself
- * @param deps.read the read
- * @param deps.exists the exists
- * @param deps.version the function
- * @returns
+ * @param deps the inputs: the PATH to search, the project this host serves, and the readers and the version check
+ * @param deps.path the PATH to search for pnpm, colon-separated
+ * @param deps.repoRoot the project this host serves, which this leaf does not resolve itself
+ * @param deps.read reads the project's package.json
+ * @param deps.exists tells whether a candidate pnpm file is there
+ * @param deps.version runs a found pnpm and returns its version
  */
 export function pnpmDrift({ path = process.env.PATH ?? "", repoRoot, read = readFileSync, exists = existsSync,
   version = installedPnpmVersion }: {
@@ -58,7 +54,8 @@ export function pnpmDrift({ path = process.env.PATH ?? "", repoRoot, read = read
 /**
  * The version `packageManager` pins when it names pnpm (`pnpm@10.34.5` or `pnpm@10.34.5+sha512...`), else null: no manifest, no
  * field or another manager all mean this project asks nothing of pnpm.
- * @param repoRoot @param {typeof readFileSync} read @returns {string | null}
+ * @param repoRoot the project whose package.json is read
+ * @param read reads the package.json text
  */
 function declaredPnpmVersion(repoRoot: string, read: typeof readFileSync): string | null {
   try {
@@ -69,6 +66,9 @@ function declaredPnpmVersion(repoRoot: string, read: typeof readFileSync): strin
   }
 }
 
-/** `<pnpm> --version` run from the temp directory, never the project (see {@link pnpmDrift}). @param {string} pnpm */
+/**
+ * `<pnpm> --version` run from the temp directory, never the project: pnpm 10 re-executes the version a project's `packageManager` names, so a version read inside the project would always agree with it.
+ * @param pnpm the path of the pnpm program to run
+ */
 const installedPnpmVersion = (pnpm: string) =>
   execFileSync(pnpm, ["--version"], { cwd: tmpdir(), encoding: "utf8", timeout: 30_000 });

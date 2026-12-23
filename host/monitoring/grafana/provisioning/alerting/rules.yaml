@@ -1,0 +1,113 @@
+# The first three of the four rules (HEY-289). The fourth, "should have happened", is written by the installer from `../../../should-have-run.yaml`.
+# A failure is a unit systemd marked failed (kind `unit-failed`), or an error line of the board's instance or watchdog (kind: its text with numbers and ids collapsed). The other units' lines repeat
+# what `unit-failed` already says. A success is a `Finished` line: a `Started` line is written for a service that then crashes, too.
+# Each query keeps only what must fire, so a row is an alert. `host` + `unit` + `kind` is a failure's identity.
+# A line that ends `error=<code>` (`src/ticket-mode/error-line.ts`) is counted under that code, not under its words.
+# A query sees only its `relativeTimeRange`, whatever its own `_time` filters say: each range covers all they look back over.
+# "New" and "far above" compare the last hour with the 7 days before the last day, not before the last hour: else an incident's own earlier lines would end its alert.
+# They stay silent for a host until the store holds its lines from before those 8 days (the `host:in(...)` filter), so a new install raises nothing false.
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: failures
+    folder: Monitoring
+    interval: 1m
+    rules:
+      - uid: unit-keeps-failing
+        title: A unit keeps failing
+        condition: B
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels: { rule: keeps-failing, kind: unit-failed }
+        annotations: { summary: "{{ $labels.unit }} on {{ $labels.host }} keeps failing: {{ $values.A.Value }} in 3 h, none succeeded in the last hour" }
+        data:
+          - refId: A
+            datasourceUid: victorialogs
+            relativeTimeRange: { from: 10800, to: 0 }
+            model:
+              refId: A
+              queryType: stats
+              expr: >-
+                _time:3h (event:=failed OR (event:=started _msg:~"^Finished "))
+                | stats by (host, unit) count() if (event:=failed) failures, count() if (event:=failed _time:1h) recent, count() if (event:=started _time:1h) successes
+                | filter failures:>=5 recent:>=1 successes:=0
+                | fields host, unit, failures
+          - &fires
+            refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: threshold, expression: A, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+      - uid: line-keeps-failing
+        title: The board keeps logging one failure
+        condition: B
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels: { rule: keeps-failing }
+        annotations: { summary: "{{ $labels.unit }} on {{ $labels.host }} keeps failing: {{ $values.A.Value }} in 3 h: {{ $labels.kind }}" }
+        data:
+          - refId: A
+            datasourceUid: victorialogs
+            relativeTimeRange: { from: 10800, to: 0 }
+            model:
+              refId: A
+              queryType: stats
+              expr: >-
+                _time:3h level:=error event:=log unit:~"-(instance|watchdog)\\.service$" !_msg:~"^(Failed to start |[^ ]+\\.service: )"
+                | copy _msg kind | collapse_nums at kind prettify
+                | extract_regexp " error=(?P<code>[a-z][a-z-]*)( ticket=[A-Za-z0-9_-]+)?( run=[^ ]+)?$" from _msg | format if (code:*) "error=<code>" as kind
+                | stats by (host, unit, kind) count() failures, count() if (_time:1h) recent
+                | filter failures:>=20 recent:>=1
+                | fields host, unit, kind, failures
+          - *fires
+      - uid: new-and-repeats
+        title: A new failure repeats
+        condition: B
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels: { rule: new-and-repeats }
+        annotations: { summary: "{{ $labels.unit }} on {{ $labels.host }} fails in a new way: {{ $values.A.Value }} in the last hour, none in the 7 days before today: {{ $labels.kind }}" }
+        data:
+          - refId: A
+            datasourceUid: victorialogs
+            relativeTimeRange: { from: 777600, to: 0 }
+            model:
+              refId: A
+              queryType: stats
+              expr: >-
+                host:in(_time:1d offset 8d | fields host) _time:8d
+                (event:=failed OR (level:=error event:=log unit:~"-(instance|watchdog)\\.service$" !_msg:~"^(Failed to start |[^ ]+\\.service: )"))
+                | copy _msg kind | collapse_nums at kind prettify
+                | extract_regexp " error=(?P<code>[a-z][a-z-]*)( ticket=[A-Za-z0-9_-]+)?( run=[^ ]+)?$" from _msg | format if (code:*) "error=<code>" as kind | format if (event:=failed) "unit-failed" as kind
+                | stats by (host, unit, kind) count() total, count() if (_time:1h) recent, count() if (_time:1d) today
+                | math (total - today) as before
+                | filter recent:>=5 before:=0
+                | fields host, unit, kind, recent
+          - *fires
+      - uid: far-above-usual
+        title: A failure is far above its usual rate
+        condition: B
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels: { rule: far-above-usual }
+        annotations: { summary: "{{ $labels.unit }} on {{ $labels.host }} fails far more than usual: {{ $values.A.Value }} in the last hour: {{ $labels.kind }}" }
+        data:
+          - refId: A
+            datasourceUid: victorialogs
+            relativeTimeRange: { from: 777600, to: 0 }
+            model:
+              refId: A
+              queryType: stats
+              # Over 10 times the hourly mean of those 168 hours: recent > 10 * before / 168.
+              expr: >-
+                host:in(_time:1d offset 8d | fields host) _time:8d
+                (event:=failed OR (level:=error event:=log unit:~"-(instance|watchdog)\\.service$" !_msg:~"^(Failed to start |[^ ]+\\.service: )"))
+                | copy _msg kind | collapse_nums at kind prettify
+                | extract_regexp " error=(?P<code>[a-z][a-z-]*)( ticket=[A-Za-z0-9_-]+)?( run=[^ ]+)?$" from _msg | format if (code:*) "error=<code>" as kind | format if (event:=failed) "unit-failed" as kind
+                | stats by (host, unit, kind) count() total, count() if (_time:1h) recent, count() if (_time:1d) today
+                | math (recent * 168 - (total - today) * 10) as excess
+                | filter recent:>=50 excess:>0
+                | fields host, unit, kind, recent
+          - *fires

@@ -1,10 +1,4 @@
 // @ts-check
-// module: the contract versions of this release, and the fakes: one in-memory plugin per concern (A11-158, A11-159, A11-160, A11-161, A11-162)
-//
-// THERE IS NO BUILT-IN PLUGIN. Until A11-161 a concern whose code still lived in core (the publisher's `slack`, the reviewer's `atomic`) was a row here, pinned there by `CORE_RUNS`, so a host
-// file that named it read while core ran its code unconditionally. Every concern is now a bundled package (`plugins/<name>`) the registry finds from its manifest, and core runs whichever
-// plugin a host enables: nothing is pinned, and `none` is the absence of an enabled plugin. What stays is each concern's contract version, which a plugin written now declares, and the fakes
-// core's own tests build on (`src/plugins/fakes/`); they run no host, so a host file cannot enable one.
 import type { Concern } from "./concerns.ts";
 import { CONCERNS } from "./concerns.ts";
 import { CODE_HOST_CONTRACT_VERSION, EXPOSURE_CONTRACT_VERSION, MESSAGING_CONTRACT_VERSION, PUBLISHER_CONTRACT_VERSION, REVIEWER_CONTRACT_VERSION, TRACKER_CONTRACT_VERSION } from "./contracts/versions.ts";
@@ -17,10 +11,13 @@ export const CONTRACT_VERSIONS: Readonly<Record<Concern, string>> = {
   reviewer: REVIEWER_CONTRACT_VERSION, exposure: EXPOSURE_CONTRACT_VERSION, messaging: MESSAGING_CONTRACT_VERSION,
 };
 
-/** The tooling a fake declares: the fake tracker's writer tools, so a core test of the writer builds on the fake, and none for the rest. */
+/**
+ * The tooling a fake declares: the fake tracker's writer tools, so a core test of the writer builds on the fake, and none for the rest.
+ * @param concern the concern the fake stands for
+ */
 const fakeTooling = (concern: Concern): Tooling => (concern === "tracker" ? Object.freeze({ ...NO_TOOLING, connectorServers: ["fake"], writer: FAKE_TRACKER_WRITING }) : NO_TOOLING);
 
-/** The fakes, one per concern: in-memory implementations (`src/plugins/fakes/`) that pass their concern's suite and that core's own tests use. They run no host. */
+/** The fakes, one per concern: in-memory implementations (`src/plugins/fakes/`) that pass their concern's suite and that core's own tests use. They run no host, so a host file cannot enable one. */
 export const FAKES: readonly CatalogPlugin[] = Object.freeze(CONCERNS.map((concern): CatalogPlugin => Object.freeze({
   name: `fake-${concern}`, concern, description: `An in-memory ${concern} that passes the ${concern} contract suite, for core's tests.`,
   contract: CONTRACT_VERSIONS[concern], entry: null, settings: Object.freeze({}), tooling: fakeTooling(concern), where: "fake", dir: null,

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `systemctl`, `launchctl`, `herdr` and the process list are recording stand-ins, and every unit is written into a temporary HOME
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -19,7 +20,10 @@ const done = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });
 /** The services `unitFor` writes on a Linux host: the listener is a macOS service, and `listener-service.test.ts` checks its plist. */
 const LINUX_SERVICES = SERVICE_NAMES.filter((service) => service !== "listener");
 
-/** The unit text with the section `[Unit]` and the `[Service]` lines, as systemd reads them. */
+/**
+ * The unit text with the section `[Unit]` and the `[Service]` lines, as systemd reads them.
+ * @param text the unit's text
+ */
 const lines = (text: string) => text.split("\n");
 
 test("the herdr unit runs `herdr --session <s> server` with the instance's environment and the agent-org home as its working directory", () => {
@@ -72,7 +76,7 @@ test("starting herdr STARTS the unit and never restarts it, on systemd and on la
   await startService("herdr", services);
   const lift = "systemctl --user set-property --runtime agent-org-runs.slice MemoryMax=infinity MemorySwapMax=infinity";
   const weigh = "systemctl --user set-property --runtime agent.slice CPUWeight=25 IOWeight=25";
-  assert.deepEqual(calls, ["systemctl --user daemon-reload", lift, weigh, "systemctl --user enable atomaut-herdr.service", "systemctl --user start atomaut-herdr.service"]);
+  assert.deepEqual(calls, ["systemctl --user daemon-reload", lift, weigh, "systemctl --user enable atomaut-herdr.service", "systemctl --user reset-failed atomaut-herdr.service", "systemctl --user start atomaut-herdr.service"]);
   calls.length = 0;
   await startService("instance", services);
   assert.equal(calls.some((call) => call.includes("herdr")), false, "starting the instance names no herdr call: the Wants= does it");
@@ -120,8 +124,6 @@ test("a machine with no herdr service spawns the server directly as before, and 
   assert.deepEqual(spawned, ["tickets"]);
   assert.deepEqual(calls.filter((call) => call.includes("start")), []);
 });
-
-// ---- where the server runs ----
 
 const server = (pid: number, session = "work") => ({ pid, argv: ["/opt/bin/herdr", "--session", session, "server"] });
 
@@ -172,9 +174,11 @@ test("on macOS a herdr server in the herdr job's group is the unit's, one in the
   assert.equal(herdrPlace({ ...darwin(41), platform: "win32" }).kind, "unknown");
 });
 
-// ---- start herdr, and the one move ----
-
-/** Whether the command starts the herdr unit's server, on systemd or on launchd. */
+/**
+ * Whether the command starts the herdr unit's server, on systemd or on launchd. The unit's own start puts the server in the unit, as launchd and systemd do, and the move's last step waits for that.
+ * @param file the program the command runs
+ * @param args its arguments
+ */
 const startsUnit = (file: string, args: string[]): boolean => (file === "systemctl" && args.includes("start")) || (file === "launchctl" && args[0] === "bootstrap");
 
 function mover(place: HerdrPlace, options: { live?: number | null } = {}) {
@@ -183,7 +187,6 @@ function mover(place: HerdrPlace, options: { live?: number | null } = {}) {
   const run: ServiceDeps["run"] = (file, args) => {
     calls.push([file, ...args].join(" "));
     if (file === "herdr" && args.includes("stop")) current = { kind: "none" };
-    // The unit's own start puts the server in the unit, as launchd and systemd do: the move's last step waits for that.
     if (startsUnit(file, args)) current = { kind: "unit", where: "/app.slice/atomaut-herdr.service" };
     return done();
   };
@@ -270,7 +273,7 @@ test("stopping herdr says it ends every pane and agent, and stopping the instanc
 test("the drain's forced update is started without waiting for it, since it restarts the instance that asked", () => {
   const { services, calls } = setup();
   runAutoUpdateNow(services);
-  assert.deepEqual(calls, ["systemctl --user start --no-block atomaut-auto-update.service"]);
+  assert.deepEqual(calls, ["systemctl --user reset-failed atomaut-auto-update.service", "systemctl --user start --no-block atomaut-auto-update.service"]);
 });
 
 test("start herdr --move registers the unit before it stops the server, so an instance that finds none in between starts the unit", async () => {

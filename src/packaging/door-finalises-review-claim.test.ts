@@ -6,8 +6,7 @@
  * and does not fail the post: the posted review is the authority every reader checks first.
  *
  * NO CAPABILITY DECLARATION: nothing here reaches the network. `gh` is a shell stub first on `PATH`, answering from files in a temporary directory and
- * logging its argv, so the door's own `gh` calls never reach the real client. THE CONTROLS ARE THE POINT: each case that writes the claim has the same case
- * with the one fact that stops it (no instance, a failed write), so a door that never writes passes nothing.
+ * logging its argv, so the door's own `gh` calls never reach the real client.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -26,7 +25,11 @@ const REPO = "a11ign/agent-org";
 
 interface Run { status: number | null; calls: string[]; stderr: string }
 
-/** The door's `gh` calls that write a claim: a status POST under the claim's context. */
+/**
+ * The door's `gh` calls that write a claim: a status POST under the claim's context.
+ *
+ * @param calls the argv of each `gh` call the door made, one string per call
+ */
 const claimWrites = (calls: string[]): string[] => calls.filter((call) => call.includes("--method POST") && call.includes("context=agent-org/review"));
 
 function runDoor({ verdict, instance, failClaim = false }: { verdict: "convinced" | "not-convinced"; instance?: string; failClaim?: boolean }): Run {
@@ -38,7 +41,6 @@ function runDoor({ verdict, instance, failClaim = false }: { verdict: "convinced
     writeFileSync(join(dir, "reviews.json"), "[]");
     writeFileSync(join(dir, "checks.json"), JSON.stringify({ check_runs: [{ name: "lint", conclusion: "success" }] }));
     if (failClaim) writeFileSync(join(dir, "fail-claim"), "");
-    // ONE LOG LINE PER CALL, argv joined. A read answers by running the door's own `--jq` over the API-shaped JSON in the directory, as `gh` does.
     writeFileSync(join(dir, "gh"), `#!/usr/bin/env bash
 D="${dir}"
 a="$*"; printf '%s\\n' "\${a//$'\\n'/ }" >> "$D/log"

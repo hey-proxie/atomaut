@@ -1,18 +1,24 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `gh` is a stub that answers GraphQL from a table of repositories and records each call: no network
-// A11-365: a repository's open pull requests are read once per sweep, in one query, and shared by every reader in the plugin
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import { corePolicy } from "../../src/plugins/policy.ts";
 import { createCodeHost } from "./code-host.ts";
 import { type AsyncGh, GhFailure } from "./gh.ts";
-import { createPullSnapshots, FAILURE_TTL_MS, MAX_PAGES, SNAPSHOT_TTL_MS, STALE_TTL_MS, TERMINAL_TTL_MS } from "./pull-snapshot.ts";
+import { MAX_ROLLUP_PAGES } from "./rollup-pages.ts";
+import { createPullSnapshots, rollupOf, FAILURE_TTL_MS, MAX_PAGES, SNAPSHOT_TTL_MS, STALE_TTL_MS, TERMINAL_TTL_MS } from "./pull-snapshot.ts";
 
 const HEAD = "a".repeat(40);
 const at = (minute: number) => `2026-10-28T10:${String(minute).padStart(2, "0")}:00Z`;
 
-/** A pull request as the snapshot's query answers it. */
-const pull = (repo: string, number: number, over: Record<string, unknown> = {}) => ({
+/**
+ * A pull request as the snapshot's query answers it.
+ * @param repo the repository, as `owner/name`
+ * @param number the pull request's number
+ * @param over the fields that replace the defaults
+ */
+const pull =(repo: string, number: number, over: Record<string, unknown> = {}) => ({
   number, state: "OPEN", url: `https://github.com/${repo}/pull/${number}`, title: `change ${number}`, body: "", isDraft: false, isCrossRepository: false, headRefName: `admin/x-${number}`, headRefOid: HEAD, baseRefName: "main",
   author: { login: "worker-bot", __typename: "User" }, reviewDecision: null, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", mergeQueueEntry: null, autoMergeRequest: null,
   files: { nodes: [{ path: "src/a.ts" }], pageInfo: { hasNextPage: false, endCursor: null } }, reviews: { nodes: [] }, comments: { nodes: [] }, reviewThreads: { nodes: [] },
@@ -25,7 +31,29 @@ const pull = (repo: string, number: number, over: Record<string, unknown> = {}) 
 
 type Repo = { pulls: ReturnType<typeof pull>[]; closed?: ReturnType<typeof pull>[]; private?: boolean; bot?: boolean; pages?: ReturnType<typeof pull>[][] };
 
-/** A `gh` that answers the snapshot's query for the repositories in `world`, and a query by number for any pull request it holds, and records each call. A repository `unreadable` refuses. */
+/** A `gh` over `pulls` that answers a later page of the check list of commit `oid-<n>` from the `pages` of number `n`, or refuses it where `n` is in `refused`, and records each call. */
+function longGithub(pulls: ReturnType<typeof pull>[], pages: Record<number, unknown[][]>, refused: number[] = []) {
+  const world = github({ "a11ign/long": { pulls } });
+  const calls: string[][] = [];
+  const gh: AsyncGh = async (args) => {
+    calls.push([...args]);
+    const value = (name: string) => args.find((arg) => arg.startsWith(`${name}=`))?.slice(name.length + 1);
+    const oid = value("oid");
+    if (oid === undefined) return world.gh(args);
+    const number = Number(oid.slice("oid-".length));
+    if (refused.includes(number)) throw new GhFailure(args, { status: 1, stdout: "", stderr: "gh: HTTP 502" });
+    const index = Number(value("cursor"));
+    const contexts = { pageInfo: { hasNextPage: index + 1 < pages[number].length, endCursor: String(index + 1) }, nodes: pages[number][index] };
+    return JSON.stringify({ data: { repository: { object: { statusCheckRollup: { contexts } } } } });
+  };
+  return { gh, calls };
+}
+
+/**
+ * A `gh` that answers the snapshot's query for the repositories in `world`, and a query by number for any pull request it holds, and records each call. A repository in `refused` refuses.
+ * @param world the repositories the `gh` holds, by `owner/name`
+ * @param refused the repositories whose reads are refused
+ */
 function github(world: Record<string, Repo>, refused: string[] = []) {
   const calls: string[][] = [];
   const gh: AsyncGh = async (args) => {
@@ -320,4 +348,59 @@ test("A11-365: a list that cannot be read whole is no snapshot: a page with no p
   const second = (page: string) => { let onFirstPage = true; return createPullSnapshots({ gh: async () => { const now = onFirstPage ? listed({ hasNextPage: true, endCursor: "c1" }) : page; onFirstPage = false; return now; } }).snapshot("o/r"); };
   assert.equal((await second(listed({ hasNextPage: false })))?.pulls.size, 1, "POSITIVE CONTROL: two whole pages are one list");
   assert.equal(await second(listed(undefined)), null, "a later page that cannot be read makes the whole list unknown, not the part read");
+});
+
+const checkRun = (name: string, conclusion: string, minute: number) => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion, startedAt: at(minute), completedAt: at(minute), detailsUrl: null });
+const fill = (count: number, from = 0) => Array.from({ length: count }, (_, index) => checkRun(`job-${from + index}`, "SUCCESS", 1));
+
+/** A pull request `number` whose check list is `pages`, the first in the pull request and the rest asked by commit, each page's cursor its index. */
+function paged(number: number, pages: unknown[][]) {
+  const contexts = { pageInfo: { hasNextPage: pages.length > 1, endCursor: "1" }, nodes: pages[0] };
+  return pull("a11ign/long", number, { commits: { nodes: [{ commit: { oid: `oid-${number}`, statusCheckRollup: { contexts } } }] } });
+}
+
+const checksOf = async (gh: AsyncGh, number: number) => {
+  const read = await createPullSnapshots({ gh }).pull("a11ign/long", number);
+  return { ...rollupOf(read!.node), why: read!.node.rollupCut };
+};
+
+test("HEY-329: a one-page pull request costs one call, and one of 128 checks two, whose second page's gate is marked required", async () => {
+  const one = longGithub([paged(1, [fill(3)])], {});
+  assert.equal((await checksOf(one.gh, 1)).checks.length, 3);
+  assert.equal(one.calls.length, 1);
+
+  const pages = [fill(100), [...fill(27, 100), checkRun("gate", "SUCCESS", 5)]];
+  const two = longGithub([paged(1, pages)], { 1: pages });
+  const read = await checksOf(two.gh, 1);
+  assert.deepEqual([read.checks.length, read.cut], [128, false]);
+  assert.equal(read.checks.at(-1)?.isRequired, true);
+  assert.equal(two.calls.length, 2);
+  assert.ok(two.calls[1].includes("oid=oid-1") && two.calls[1].includes("cursor=1"), "the later page is asked by commit and cursor");
+});
+
+test("HEY-329: a pull request read by its number has every page of its checks too", async () => {
+  const pages = [fill(100), fill(100, 100), fill(5, 200)];
+  const closed = { ...paged(9, pages), state: "MERGED" };
+  const { gh } = longGithub([], { 9: pages });
+  const world = github({ "a11ign/long": { pulls: [], closed: [closed] } });
+  const both: AsyncGh = (args) => (args.some((arg) => arg.startsWith("oid=")) ? gh(args) : world.gh(args));
+  assert.deepEqual([(await checksOf(both, 9)).checks.length, (await checksOf(both, 9)).cut], [205, false]);
+});
+
+test("HEY-329: a list longer than the pages read stays cut and says so", async () => {
+  const pages = Array.from({ length: MAX_ROLLUP_PAGES + 1 }, (_, index) => fill(100, index * 100));
+  const { gh, calls } = longGithub([paged(1, pages)], { 1: pages });
+  const read = await checksOf(gh, 1);
+  assert.deepEqual([read.checks.length, read.cut], [MAX_ROLLUP_PAGES * 100, true]);
+  assert.equal(read.why, "the check list could not be read whole: it is longer than the 10 pages read");
+  assert.equal(calls.length, MAX_ROLLUP_PAGES);
+});
+
+test("HEY-329: a later page that fails cuts that pull request only, keeps what was read, and the others are still read", async () => {
+  const pages = [fill(100), fill(2, 100)];
+  const { gh } = longGithub([paged(1, pages), paged(2, pages)], { 1: pages, 2: pages }, [1]);
+  const snapshot = await createPullSnapshots({ gh }).snapshot("a11ign/long");
+  const [first, second] = [1, 2].map((number) => rollupOf(snapshot!.pulls.get(number)!));
+  assert.deepEqual([first.checks.length, first.cut, second.checks.length, second.cut], [100, true, 102, false]);
+  assert.equal(snapshot!.pulls.get(1)!.rollupCut, "the check list could not be read whole: gh: HTTP 502");
 });

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no gh, herdr or git is run; the rows, comments and agents are fixtures, the tick's memory is an object, and the lines come from claim-stall-tick.ts's own formatter
 /**
  * `repeating-lines.allowlist.json`, agent-org#941: THE CLAIM-STALL COUNT LINE IS A POSITION READING, NOT A FAULT.
@@ -39,7 +40,11 @@ const AGENT_ORG = { key: "agent-org", repo: "a11ign/agent-org" };
 const noGit = { git: () => ({ status: 0, out: "" }), exists: () => false, mtime: () => null };
 const ALL_IDLE = [{ label: "ceo", status: "done" }, { label: "orchestrator", status: "done" }];
 
-/** A claimed row, young, with its claim record exactly as `row-claim.ts` writes it. */
+/**
+ * A claimed row, young, with its claim record exactly as `row-claim.ts` writes it.
+ * @param number the row's number
+ * @param session the worker session that holds the row
+ */
 const claimed = (number: number, session: string) => ({ number, comments: [{
   body: claimRecordComment({ session, branch: `agent/x-${number}`, worktree: `../wt-${number}` }),
   createdAt: new Date(T0 - 20 * MIN).toISOString(), author: { login: "a11ign-ai-workers" } }] });
@@ -52,7 +57,15 @@ function trackerWith(count: number): TrackerClaims {
   return { ...AGENT_ORG, rows: sessions.map((s, i) => rowOf(941 + i, s)), claimedComments: sessions.map((s, i) => claimed(941 + i, s)) };
 }
 
-/** Every line one tick of the pass prints, with the newline the formatter ends each with taken off. */
+/**
+ * Every line one tick of the pass prints, with the newline the formatter ends each with taken off.
+ * @param opts the tracker claims, the home's rows and comments, and the agents, each defaulting as in the signature
+ * @param opts.trackers the trackers whose claims are read
+ * @param opts.home the home repository's rows and claimed comments
+ * @param opts.home.rows the home repository's open rows
+ * @param opts.home.comments the claimed comments on the home repository, or `null` when they could not be read
+ * @param opts.agents the agents and their statuses
+ */
 function linesOf({ trackers = [], home = { rows: [], comments: [] as object[] | null }, agents = ALL_IDLE }: {
   trackers?: TrackerClaims[]; home?: { rows: object[]; comments: object[] | null }; agents?: { label: string; status: string; }[];
 }): string[] {
@@ -69,7 +82,6 @@ const allowedBy = (allow: ReturnType<typeof loadAllowlist>, line: string) => all
 const SHORT_COUNT_LINE = linesOf({ trackers: [trackerWith(3)] }).find((line) => line.startsWith("claim-stall: tracker "));
 const TOP_COUNT_LINE = linesOf({ trackers: [trackerWith(11)] }).find((line) => line.startsWith("claim-stall: tracker "));
 
-// The faulting forms, each from the formatter, and each in the shape the row names.
 const UNREAD_OPEN = linesOf({ trackers: [{ ...AGENT_ORG, rows: null, claimedComments: null }] }).find((line) => line.includes("UNREAD"));
 const UNREAD_COMMENTS = linesOf({ trackers: [{ ...AGENT_ORG, rows: trackerWith(2).rows, claimedComments: null }] }).find((line) => line.includes("UNREAD"));
 const HOME_NO_COMMENTS = linesOf({ home: { rows: trackerWith(2).rows ?? [], comments: null } }).find((line) => line.includes("NO claim was evaluated"));

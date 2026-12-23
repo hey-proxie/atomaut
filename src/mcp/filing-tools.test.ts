@@ -28,7 +28,7 @@ test("HEY-160: the four tools are offered in the order the names list them, the 
   assert.deepEqual(tools.map(({ name }) => name), ["filings", "filing_release", "filing_dismiss", "filing_merge"]);
   assert.deepEqual(tools.map(({ annotations }) => annotations?.readOnlyHint), [true, false, false, false]);
   assert.deepEqual(tools.slice(1).map(({ annotations }) => annotations?.destructiveHint), [false, false, false]);
-  assert.deepEqual(tools.map(({ inputSchema }) => (inputSchema as { required?: string[] }).required ?? []), [[], ["id", "confirm"], ["id", "reason", "confirm"], ["ids", "into"]]);
+  assert.deepEqual(tools.map(({ inputSchema }) => (inputSchema as { required?: string[] }).required ?? []), [[], ["confirm"], ["reason", "confirm"], ["ids", "into"]]);
 });
 
 test("HEY-160: filings lists each held group with its id, why, title, who found it and the runs of the others like it", async () => {
@@ -72,6 +72,12 @@ test("HEY-160: a confirmed release posts the id and answers the board's sentence
   const sentence = "released \"pnpm 12\" with 3 more like it: it is filed at the board's next tracker refresh, past the daily cap";
   const { text, isError, calls } = await call("filing_release", { id: ID, confirm: true }, { "POST /api/filings/release": { sentence, group: group() } });
   assert.deepEqual({ text, isError, calls }, { text: sentence, isError: undefined, calls: [{ method: "POST", path: "/api/filings/release", body: { id: ID } }] });
+});
+
+test("HEY-327: filing_dismiss and its ids name detector items, and release and merge do not", () => {
+  const tools = filingTools({ board: {} as never });
+  const named = tools.filter(({ description, inputSchema }) => /detector item/.test(description + JSON.stringify(inputSchema))).map(({ name }) => name);
+  assert.deepEqual(named, ["filing_dismiss"]);
 });
 
 test("HEY-160: a confirmed dismissal posts the id and the reason and answers the board's sentence", async () => {
@@ -118,9 +124,34 @@ testEach("a merge with ids that are no list of 2 to 20, or with no into, sends t
 testEach("a refusal from the board is the tool's answer, unchanged", [
   { name: "an ambiguous prefix", tool: "filing_release", args: { id: "found:HEY-110:", confirm: true }, route: "POST /api/filings/release", status: 409, error: "found:HEY-110: is the start of 2 held filings: name more of the id" },
   { name: "a filing that is not held", tool: "filing_dismiss", args: { id: ID, reason: "no", confirm: true }, route: "POST /api/filings/dismiss", status: 404, error: `${ID} is not a held filing: filings lists the held ones` },
-  { name: "a filing sent to another board", tool: "filing_release", args: { id: ID, confirm: true }, route: "POST /api/filings/release", status: 409, error: `${ID} was sent to the board that owns its repository: it is not filed on this board, so dismiss it once that board has it` },
+  { name: "a filing sent to another board", tool: "filing_release", args: { id: ID, confirm: true }, route: "POST /api/filings/release", status: 409, error: `${ID} belongs to another board's repository and is not filed here, so dismiss it once that board has it` },
   { name: "a merge into an id outside ids", tool: "filing_merge", args: { ids: [ID, "found:HEY-110:bbbbbbbb"], into: "found:HEY-9:cccccccc" }, route: "POST /api/filings/merge", status: 400, error: "into must be one of ids, or a ticket's key such as HEY-160" },
 ], async ({ tool, args, route, status, error }) => {
   const answer = await call(tool, args, { [route]: () => [status, { error }] });
   assert.deepEqual({ text: answer.text, isError: answer.isError }, { text: error, isError: true });
+});
+
+const SECOND = `found:HEY-110:${"b".repeat(64)}`;
+
+test("HEY-265: a release and a dismissal of several ids post them as one call, and a list of one is sent as an id, which an older board takes", async () => {
+  const routes = { "POST /api/filings/release": { sentence: "released both", group: group() }, "POST /api/filings/dismiss": { sentence: "dismissed both", group: group() } };
+  assert.deepEqual((await call("filing_release", { ids: [ID, SECOND], confirm: true }, routes)).calls.map(({ body }) => body), [{ ids: [ID, SECOND] }]);
+  assert.deepEqual((await call("filing_dismiss", { ids: [ID, SECOND], reason: "no", confirm: true }, routes)).calls.map(({ body }) => body), [{ ids: [ID, SECOND], reason: "no" }]);
+  assert.deepEqual((await call("filing_release", { ids: [ID], confirm: true }, routes)).calls.map(({ body }) => body), [{ id: ID }]);
+});
+
+testEach("ids that are not 1 to 50 ids, or are given beside an id, send the board nothing", [
+  { name: "both", args: { id: ID, ids: [SECOND] }, text: "name either id or ids, not both" },
+  { name: "none", args: { ids: [] }, text: "ids must be a list of 1 to 50 held filings' ids" },
+  { name: "51", args: { ids: Array(51).fill(ID) }, text: "ids must be a list of 1 to 50 held filings' ids" },
+  { name: "not text", args: { ids: [7] }, text: "ids must be a list of 1 to 50 held filings' ids" },
+], async ({ args, text }) => {
+  const answer = await call("filing_release", { ...args, confirm: true });
+  assert.deepEqual({ text: answer.text, isError: answer.isError, calls: answer.calls }, { text, isError: true, calls: [] });
+});
+
+test("HEY-265: filings names a filing's severity, and says that a request waits for the ticket writer", async () => {
+  const { text } = await call("filings", {}, { "GET /api/filings?state=held": view("held", [group({ severity: "defect" }), group({ id: "writer-request:HEY-9:ee", why: "writer" })]) });
+  assert.match(text, /\[defect; held by the daily cap\]/);
+  assert.match(text, /- writer-request:HEY-9:ee \[waiting for the ticket writer\]/);
 });

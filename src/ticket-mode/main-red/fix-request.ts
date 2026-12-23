@@ -1,9 +1,4 @@
 // @ts-check
-// module: the request a check red on main becomes for the ticket writer (A11-428) -- the fix ticket's template, rendered from checked fields only, and the requests the held pull requests call for
-//
-// THE WRITER IS A PRIVILEGED RUN, and a job's log is OUTSIDE INPUT. So the request is built as `dependency-updates/ticket-request.ts` builds its own: the repository and the pull requests rebuilt from addresses matched
-// against `github.com` only, the check's name made quotable, and the error lines of its log quoted as data in a fence and cut to a few short lines. The request begins `unattended:` so the writer takes the create-ticket
-// skill's unattended form, and names the `Ticket mode` goal label in place of a Bucket. Which checks to ask for is read from the queue: the record of a pull request held as red on main (`not-ours`, A11-179) keeps the checks no ticket owns, with their error lines (`unowned`).
 import type { TicketRequest } from "../dependency-updates/request.ts";
 import type { Entry as DependencyEntry } from "../dependency-updates/filed.ts";
 import { MAX_LINES, quotable } from "../dependency-updates/ticket-request.ts";
@@ -20,7 +15,10 @@ const MAX_PULLS = 10;
 /** A pull request's address on github.com, and the repository (`owner/name`) it is in. */
 const PULL_URL = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/pull\/(\d+)$/;
 
-/** The repository a pull request's address is in, rebuilt from its parts, or null for any other address. PURE. */
+/**
+ * The repository a pull request's address is in, rebuilt from its parts, or null for any other address. PURE.
+ * @param url the pull request's address
+ */
 export const repositoryOfPull = (url: string): string | null => PULL_URL.exec(url)?.[1] ?? null;
 
 /** What a fix request is built from: the team it is filed in, the repository, the check, the pull requests it holds and the error lines of its log, which may be none. */
@@ -32,6 +30,8 @@ type Held = { repository: string; check: string; pulls: string[]; lines: readonl
 /**
  * The fix requests the queue calls for (A11-428): one for each repository and check a held pull request names with no owner, keyed by the check's current record ({@link currentFix}), so a check whose fix was asked for,
  * filed or failed is asked for again only when the dependency sweep's own rule says so (`due`). PURE.
+ * @param queue the board's queue of runs
+ * @param tickets the dependency sweep's records of the fix tickets it filed
  */
 export function fixRequests(queue: Queue, tickets: Readonly<Record<string, DependencyEntry>>): readonly TicketRequest[] {
   return heldChecks(queue).map(({ repository, check, pulls, lines }) => ({
@@ -41,17 +41,20 @@ export function fixRequests(queue: Queue, tickets: Readonly<Record<string, Depen
   }));
 }
 
-/** The checks the queue's held pull requests hold with no owner and no fix of the board's, each once for its repository, with every pull request it holds and the first error lines read. PURE. */
+/**
+ * The checks the queue's held pull requests hold with no owner and no fix of the board's, each once for its repository, with every pull request it holds and the first error lines read. Only a
+ * finished run's open pull requests count: their records are made again on every watch, while a run that left finished, or a pull request that merged or closed, keeps a record that says nothing
+ * now. A check the record names a fix for is owned: one whose fix merged waits for the update that runs it again, and is asked for afresh only if it is held again after that. PURE.
+ * @param queue the board's queue of runs
+ */
 function heldChecks(queue: Queue): Held[] {
   const held = new Map<string, Held>();
-  // Only a finished run's open pull requests: their records are made again on every watch. A run that left `finished`, or a pull request that merged or closed, keeps the record it was last given, which says nothing now.
   for (const entry of queue.entries.filter(({ phase }) => phase === "finished")) {
     const open = new Set(openPulls(entry).map(({ url }) => url));
     Object.entries(entry.checkHeads ?? {}).forEach(([url, record]) => {
       const repository = repositoryOfPull(url);
       if (record.step !== "not-ours" || repository === null || !open.has(url)) return;
       Object.entries(record.unowned ?? {}).forEach(([check, lines]) => {
-        // A check the record names a fix for is owned: one whose fix merged waits for the update that runs it again, and is asked for afresh only if it is held again after that.
         if (Object.hasOwn(record.fixes ?? {}, check)) return;
         const at = JSON.stringify([repository, check]);
         const known = held.get(at) ?? { repository, check, pulls: [], lines: [] };
@@ -62,7 +65,12 @@ function heldChecks(queue: Queue): Held[] {
   return [...held.values()];
 }
 
-/** The request for one check red on main in one repository. PURE. */
+/**
+ * The request for one check red on main in one repository. The writer is a privileged run and a job's log is outside input, so the request is built from checked fields only: the
+ * repository and pull requests are rebuilt from github.com addresses, and the log's error lines are quoted as data. It begins `unattended:` so the writer takes the create-ticket
+ * skill's unattended form. PURE.
+ * @param facts the team, repository, check, held pull requests and error lines the request names
+ */
 export function fixRequest(facts: FixFacts): string {
   const { team, repository, check, pulls } = facts;
   const name = quotable(check);

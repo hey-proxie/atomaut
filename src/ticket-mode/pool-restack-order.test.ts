@@ -1,14 +1,14 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the pool over the fake code host: a stack world is seeded in memory, and nothing is spawned
-// module: the pool's feedback watch restacks the stacked members first, so a conflict names the stack and the merged member (A11-248)
-//
-// The server runs the conflict watch and the restack on separate timers. When the member below merges, GitHub reads the member above as conflicting at once, and a watch that read it before the restack
-// would start a plain conflict round that names neither. The pool's `watchFeedback` runs the restack first.
-import { test } from "node:test";
+import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost, fakePullUrl } from "../plugins/fakes/code-host.ts";
 import type { CodeHost } from "../plugins/contracts/code-host.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { poolFixture } from "./pool-fixture.ts";
+import { wokenPassFinished } from "./pool-settled-fixture.ts";
+
+afterEach(wokenPassFinished);
 
 const REPOSITORY = "a11ign/agent-org";
 const BOTTOM = fakePullUrl(REPOSITORY, 1);
@@ -18,7 +18,12 @@ const NEXT_BRANCH = "a11-2-the-next-member";
 const NEXT_HEAD = "b".repeat(40);
 const NOW = 1_000_000;
 
-/** A finished run holding `url`, an open pull request that is ready to merge, with `over` laid on it. */
+/**
+ * A finished run holding `url`, an open pull request that is ready to merge, with `over` laid on it.
+ * @param key the ticket's key
+ * @param url the pull request's URL
+ * @param over the fields laid over the run
+ */
 const finishedRun = (key: string, url: string, over: Record<string, unknown> = {}): Entry => ({
   ticket: { key, branch: `${key.toLowerCase()}-work` }, phase: "finished", finishedAt: NOW / 2, outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url }] }, pullStates: { [url]: "open" }, ...over,
 }) as unknown as Entry;
@@ -32,7 +37,12 @@ const STACKED_ON_BOTTOM = {
 /** The run of the bottom member, whose pull request merged. */
 const bottomRun = (): Entry => ({ ticket: { key: "A11-1" }, phase: "finished", outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url: BOTTOM }] }, pullStates: { [BOTTOM]: "merged" } }) as unknown as Entry;
 
-/** A pool over a queue of the bottom run and the next member's run, where GitHub says the next member conflicts, and the merge of `main` into it is refused as a conflict. */
+/**
+ * A pool over a queue of the bottom run and the next member's run, where GitHub says the next member conflicts, and the merge of `main` into it is refused as a conflict.
+ * The server runs the conflict watch and the restack on separate timers, and when the member below merges, GitHub reads the member above as conflicting at once, so a watch that read it before the restack would start a plain conflict round that names neither.
+ * @param over the optional settings for the pool
+ * @param over.codeHost wraps the fake code host into the one the pool uses
+ */
 function conflictingStack(over: { codeHost?: (host: ReturnType<typeof createFakeCodeHost>) => CodeHost } = {}) {
   const host = createFakeCodeHost("worker-bot");
   host.seedPull(REPOSITORY, 1, { head: BOTTOM_BRANCH, state: "merged" });

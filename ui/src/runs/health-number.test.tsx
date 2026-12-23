@@ -4,7 +4,6 @@ import { standFetch } from "../../test/fixtures.ts";
 import { runsStand } from "../../test/runs/runs-stand.ts";
 import { RunsApp } from "./RunsApp.tsx";
 
-// A11-257: the health number, the person-interventions of today, on the pool bar.
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
@@ -94,7 +93,6 @@ describe("the health number", () => {
   });
 });
 
-// A11-300: the tests that flaked three times in seven days, listed on the pool bar as needing a fix.
 const flakyView = (counts: readonly number[]) => ({ limit: 3, days: 7, tests: counts.map((count, index) => ({ test: `src/a${index}.test.ts > flakes`, check: "suite (2)", count, last: 0, runs: [] })) });
 
 /** The Runs page with `/api/flakes` answered by `answer`. */

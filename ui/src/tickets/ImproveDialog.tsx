@@ -12,6 +12,10 @@ export type Improving = Readonly<{ ticket: TicketView; view: Extract<ReadinessVi
 /**
  * The New ticket dialog, filled in with the ticket a low readiness score was pressed on, its score and its reasons (A11-443). The person reads the request and sends it, or changes it first;
  * nothing is sent on the press. Once the board queued the writer, its run shows in the strip as any request's does.
+ * @param props what the dialog is filled in from
+ * @param props.improving the ticket and its scored readiness
+ * @param props.config the instance's config
+ * @param props.onClose closes the dialog
  */
 export function ImproveDialog({ improving, config, onClose }: Readonly<{ improving: Improving; config: ConfigView; onClose: () => void }>) {
   const { allTickets, unreachable, connection, writers } = useShell();

@@ -60,6 +60,21 @@ test("HEY-248: a run with no merged step is planned again on a new decision, as 
   assert.notEqual(run.entry(KEY).plan, undefined);
 });
 
+test("HEY-297: a run with no merged step keeps its plan when the only new decision records why it was started anyway", async () => {
+  const run = await queuedRun(withDecision(BODY, "Start anyway: the host is idle (it overlapped NBF-2 on src/a.ts)"), []);
+  await run.pool.refreshTracker();
+  assert.equal(run.entry(KEY).ticketChange, undefined, "no stale mark");
+  await run.pool.tick();
+  assert.equal(run.entry(KEY).plan, undefined, "it is not planned again");
+});
+
+test("HEY-297: a second decision beside it plans the run again", async () => {
+  const run = await queuedRun(`${withDecision(BODY, "Start anyway: idle")}* **Decision:** ship it behind a flag\n`, []);
+  await run.pool.refreshTracker();
+  await run.pool.tick();
+  assert.notEqual(run.entry(KEY).plan, undefined);
+});
+
 test("HEY-248: a decision asks for a re-plan only when its own words start with Re-plan, after its list mark and label", () => {
   assert.equal(asksForReplan(["* **Decision:** Re-plan: drop step 3"]), true);
   assert.equal(asksForReplan(["- replan, the premise is false"]), true);

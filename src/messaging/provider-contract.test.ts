@@ -1,7 +1,4 @@
 // @ts-check
-// THE CONFORMANCE SUITE, AND PROOF THAT IT CAN FAIL (a11ign/a11ign#2900 done-when 5). Passing the fake provider proves little on its
-// own -- a suite that accepts everything passes it too -- so each way a provider can be wrong is built here as a deliberately broken
-// provider, and the suite must reject exactly that one and name the check.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -10,7 +7,12 @@ import { ConformanceError, runProviderConformance } from "./provider-contract.ts
 import { FULL_CAPABILITIES, createFakeProvider } from "./fake-provider.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 
-/** The checks of messaging contract 1.2 (HEY-68), sorted. */
+/**
+ * The checks of messaging contract 1.2 (HEY-68), sorted.
+ * A suite that accepts everything passes the fake too, so each way a provider can be wrong is built as a deliberately broken provider that the suite must reject by name.
+ * A provider written before the two capabilities existed declares neither key at all, and is held to the same.
+ * The provider that returns one `messageRef` for every message declares neither edit nor pin: the fake can find no message called "always", which is not the fault that test is about.
+ */
 const CHECKS_OF_1_2 = ["duplex-declares-interrupt", "identity-shape", "interrupt-stops-a-send", "spoken-form-is-enforced"];
 /** What is in `skipped` besides 1.2's checks, which have their own tests below. */
 const skippedBefore12 = (skipped: { check: string; reason: string }[]) => skipped.filter(({ check }) => !CHECKS_OF_1_2.includes(check));
@@ -26,7 +28,10 @@ async function failedChecks(provider: unknown): Promise<string[]> {
   }
 }
 
-/** A provider with one behaviour broken, wrapping a working fake. @param {(real: any) => {id?: string, send?: (message: {text: string, silent?: boolean}) => Promise<unknown>, poll?: unknown, capabilities?: unknown, edit?: unknown, pin?: unknown}} override */
+/**
+ * A provider with one behaviour broken, wrapping a working fake.
+ * @param override the members that replace the working fake's, given that fake
+ */
 function broken(override: (real: any) => { id?: string; send?: (message: { text: string; silent?: boolean; }) => Promise<unknown>; poll?: unknown; capabilities?: unknown; edit?: unknown; pin?: unknown; }) {
   const real = createFakeProvider();
   return { ...real, ...override(real) };
@@ -63,7 +68,6 @@ test("a provider that declares neither edit nor pin passes, and their three chec
   assert.deepEqual(skippedBefore12(skipped).map((entry) => entry.check).sort(), asked);
   assert.deepEqual(skippedBefore12(skipped).map((entry) => entry.reason).sort(), ["capabilities.edit is not declared", "capabilities.edit is not declared", "capabilities.pin is not declared"]);
   for (const check of asked) assert.equal(passed.includes(check), false, `${check} was skipped and must not also be a pass`);
-  // A provider written before the two capabilities existed declares neither key at all, and is held to the same.
   const older = withoutKeys(FULL_CAPABILITIES, "edit", "pin");
   assert.deepEqual(skippedBefore12((await runProviderConformance(broken(() => ({ capabilities: older })))).skipped).map((entry) => entry.check).sort(), asked);
 });
@@ -128,7 +132,6 @@ test("FAILS a provider that returns no `messageRef`", async () => {
 });
 
 test("FAILS a provider that returns the same `messageRef` for two messages", async () => {
-  // It declares neither edit nor pin: the fake can find no message called "always", and that is not the fault this test is about.
   const same = broken((real) => ({
     send: async (message) => ({ ...(await real.send(message)), messageRef: "always" }),
     capabilities: { ...FULL_CAPABILITIES, edit: false, pin: false },

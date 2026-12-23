@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `gh` is a fake that answers from a table of pull requests, branches and default branches: no network, and no pull request is touched
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -16,9 +17,9 @@ type World = {
   heads?: Record<string, string[]>;
   /** The branches that exist. */
   branches?: string[];
-  /** The commit a branch is at now, by name (A11-466). A branch not named here is at the commit its merged pull request merged, so it has nothing since. */
+  /** The commit a branch is at now, by name. A branch not named here is at the commit its merged pull request merged, so it has nothing since. */
   branchHeads?: Record<string, string>;
-  /** The commits that are on the default branch, whatever pull request they came by (A11-466). */
+  /** The commits that are on the default branch, whatever pull request they came by. */
   onDefault?: string[];
   /** The message `gh pr edit` fails with, when it refuses the edit. */
   editRefused?: string;
@@ -26,14 +27,30 @@ type World = {
   unreadable?: string[];
 };
 
-/** The value that follows `flag` in `args`, as `gh` reads its options. */
+/**
+ * The value that follows `flag` in `args`, as `gh` reads its options.
+ * @param args the `gh` argv
+ * @param flag the option whose value is wanted
+ */
 const valueAfter = (args: string[], flag: string) => args[args.indexOf(flag) + 1];
 
-/** The commit a merged pull request from `branch` merged, and the one the branch is at unless `world` says it moved on. */
+/**
+ * The commit a merged pull request from `branch` merged.
+ * @param branch the branch the pull request came from
+ */
 const mergedOid = (branch: string) => `merged-${branch}`;
+
+/**
+ * The commit `branch` is at: the one it is at unless `world` says it moved on.
+ * @param world the fake GitHub's world
+ * @param branch the branch whose commit is wanted
+ */
 const headOf = (world: World, branch: string) => world.branchHeads?.[branch] ?? mergedOid(branch);
 
-/** A `gh` that answers from `world` and records each call. A `pr edit` moves the base in `world`, as GitHub does. */
+/**
+ * A `gh` that answers from `world` and records each call. A `pr edit` moves the base in `world`, as GitHub does.
+ * @param world the fake GitHub's world
+ */
 function fakeGh(world: World) {
   const calls: string[][] = [];
   const pulls: Record<string, { base: string; state: string }> = {
@@ -93,6 +110,13 @@ function compareAnswer(world: World, subcommand: string): string {
 /** The bases the run's blockers are on, which the sweep may move: the stacked pull request's base is one of them in every test but the one that says otherwise. */
 const STACKED_ON = new Set(["nbf-1-fit"]);
 
+/**
+ * Runs one sweep: each call is one instance's sweep, with its own memory of the default branch.
+ * @param urls the pull requests the sweep reads
+ * @param gh the fake `gh`
+ * @param previous the notes the last sweep left, by pull request
+ * @param stacked the bases the run was stacked on
+ */
 const sweep = (urls: string[], gh: Gh, previous: Record<string, string> = {}, stacked: ReadonlySet<string> = STACKED_ON) => {
   const said: string[] = [];
   const notes = sweepRetargets({ urls, previous, stacked, defaults: new Map(), gh, log: (line) => said.push(line) });
@@ -117,7 +141,10 @@ test("A11-106: a stacked pull request whose base merged is moved to the default 
 });
 
 const GONE: World = { base: "nbf-1-fit", heads: { "nbf-1-fit": ["CLOSED"] } };
-/** The `gh` calls among `calls` that change a pull request on GitHub: its base, its labels, its branch, its state. */
+/**
+ * The `gh` calls among `calls` that change a pull request on GitHub: its base, its labels, its branch, its state.
+ * @param calls the `gh` argv lists a fake GitHub was asked
+ */
 const writes = (calls: string[][]) => calls.filter((args) => args[1] === "edit" || args.includes("-X") || ["push", "rebase", "merge", "ready", "close"].includes(args[1] ?? args[0]));
 const MOVED = `${STACKED}: its base nbf-1-fit is gone with nothing merged from it, so it now targets main`;
 
@@ -267,7 +294,6 @@ test("A11-466: a base whose head is on the default branch is retargeted, as a sq
 
 test("A11-149: two instances sweep one stacked pull request, and one edit moves its base: the second reads the default branch and edits nothing", () => {
   const fake = fakeGh({ base: "nbf-1-fit", heads: { "nbf-1-fit": ["MERGED"] }, branches: ["nbf-1-fit"] });
-  // Each sweep is one instance's pool, with its own memory of the default branch, and the two share the one pull request on GitHub.
   const first = sweep([STACKED], fake.gh);
   const second = sweep([STACKED], fake.gh);
   assert.deepEqual([first.notes, second.notes], [{}, {}], "neither says anything: the first retargeted it and the second found it done");
@@ -275,7 +301,7 @@ test("A11-149: two instances sweep one stacked pull request, and one edit moves 
   assert.equal(fake.pulls[STACKED].base, "main", "the base is the default branch after both sweeps");
 });
 
-// A11-282: THE SWEEP IS THE SAME WHETHER ITS `gh` HOLDS THE PROCESS OR NOT. The instance's loop runs it through an asynchronous `gh`; these hold the two to one answer.
+/** The instance's loop runs the sweep through an asynchronous `gh`, so these worlds hold the synchronous and the asynchronous sweep to one answer. */
 const WORLDS: Record<string, World> = {
   "a merged base is moved": { base: "nbf-1-fit", heads: { "nbf-1-fit": ["MERGED"] }, branches: ["nbf-1-fit"] },
   "a deleted base with nothing merged is moved": { base: "nbf-1-fit", heads: { "nbf-1-fit": ["CLOSED"] } },
@@ -310,7 +336,13 @@ test("A11-282: the branch is looked for, and compared with the default branch, e
   }
 });
 
-/** Asserts that a base `base` whose pull requests are in `states`, and whose branch has `moved` on or not, is compared with the default branch exactly when `ancestryDecides` says it matters. */
+/**
+ * Asserts that a base `base` whose pull requests are in `states`, and whose branch has `moved` on or not, is compared with the default branch exactly when `ancestryDecides` says it matters.
+ * @param args the base, its pull requests' states and whether its branch moved on
+ * @param args.base the base branch
+ * @param args.states the states of its pull requests
+ * @param args.moved whether its branch has moved on
+ */
 function assertComparedExactlyWhenDecisive({ base, states, moved }: { base: string; states: string[]; moved: boolean }): void {
   const heads = states.map((state) => ({ state, oid: "c1" }));
   const calls: string[] = [];

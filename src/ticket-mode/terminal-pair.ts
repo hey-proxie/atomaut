@@ -1,20 +1,10 @@
 // @ts-check
-// module: the instance's request for a worker terminal's pairing code, for a paired browser that follows a worker link (A11-93)
-//
-// THE SAME CALL THE PLUGIN'S OWN `pair` MAKES, from the same place: this process, on the terminal's machine, over loopback with no proxy headers,
-// which herdr web ui takes as "this PC" (its `decideAccess`). Its token, when one is set, is read from the plugin's config directory, as the plugin
-// reads it, and sent as a bearer. Neither the code nor the token is logged, returned, or put in a thrown message: a failure is a note, and the
-// link then goes out plain, which is today's behaviour. The mint is an optimisation, never a requirement.
 import { join } from "node:path";
 import { pluginConfigDir } from "../install/terminal.ts";
 import { escapeRegExp } from "../lib/escape-regexp.ts";
 import { type Queue, writerStatus } from "./queue/queue-entries-and-outcomes.ts";
 import type { TicketSettings } from "./settings.ts";
 
-/*
- * A RUN'S TERMINAL LINK (A11-129). A worker link whose run has ended says so, rather than redirecting to a terminal that is gone (herdr web ui's page
- * spins there). The board answers that from its own record: which run held the workspace and pane the link names, and whether it still does.
- */
 
 /** The values a worker terminal's link carries: the workspace, pane and key of the run it opens, as `terminalLink` wrote them into the template. */
 export type TerminalValues = Readonly<{ workspace?: string; pane?: string; key?: string }>;
@@ -23,18 +13,30 @@ export type TerminalValues = Readonly<{ workspace?: string; pane?: string; key?:
 export type TerminalRun = Readonly<{ state: "live" | "unknown" }>
   | Readonly<{ state: "ended"; outcome: "failed" | "finished"; run: string; kind: "ticket" | "writer" | "publish"; reason?: string }>;
 
-/** The workspace and pane a link names, when it names both, else null. PURE. */
+/**
+ * The workspace and pane a link names, when it names both, else null. PURE.
+ * @param values the values a link carries, or null when it carries none
+ */
 const placeOf = (values: TerminalValues | null): Readonly<{ workspace: string; pane: string }> | null =>
   values?.workspace === undefined || values.pane === undefined ? null : { workspace: values.workspace, pane: values.pane };
 
-/** A run that has ended, with its reason when it has one. */
+/**
+ * A run that has ended, with its reason when it has one.
+ * @param outcome how the run ended: failed or finished
+ * @param run the run's id, or a ticket's key for a ticket run
+ * @param kind which kind of run it was: a ticket, a writer or a publish run
+ * @param reason why the run failed or finished, when it says
+ */
 const ended = (outcome: "failed" | "finished", run: string, kind: "ticket" | "writer" | "publish", reason: string | undefined): TerminalRun =>
   ({ state: "ended", outcome, run, kind, ...(reason === undefined ? {} : { reason }) });
 
 /**
  * The run that holds the terminal a link names: `live` when a run's agent is in it now (a ticket run, parked or running; a new-ticket run or a publish run
  * while it runs), `ended` with the run it was when that run has ended, and `unknown` for a link no run holds, or one that is not the template's address.
- * A run that holds it now is live, whatever a run that held it before says. PURE.
+ * A run that holds it now is live, whatever a run that held it before says. A link whose run has ended says so, rather than redirecting to a terminal that is gone, since herdr web ui's page spins there. PURE.
+ * @param queue the board's queue of runs
+ * @param template the terminal link's address, with {workspace}, {pane} and {key} in it
+ * @param link the link a person followed
  */
 export function terminalRunOf(queue: Queue, template: string, link: string): TerminalRun {
   const place = placeOf(runOfTerminalLink(template, link));
@@ -54,6 +56,8 @@ export function terminalRunOf(queue: Queue, template: string, link: string): Ter
 /**
  * The values a link carries when it is `template` with each `{workspace}`, `{pane}` and `{key}` filled in, or null when it is not that address. Each value
  * is read as `terminalLink` encoded it, so one that cannot be decoded is not the address either. PURE.
+ * @param template the terminal link's address, with {workspace}, {pane} and {key} in it
+ * @param link the link to read against the template
  */
 export function runOfTerminalLink(template: string, link: string): TerminalValues | null {
   const parts = template.split(/\{(workspace|pane|key)\}/);
@@ -86,7 +90,11 @@ const CODE = /^\d{6}$/;
 /**
  * A code for the worker terminal on `port`, this machine's own (`localTerminalPort`). `{ code: null, note }` when there is no such port, which
  * `settings` says is `tickets.terminal` absent or another machine's, or the terminal does not answer, refuses, answers something else, or is too
- * slow. NEVER throws.
+ * slow. NEVER throws. It makes the call the plugin's own `pair` makes: over loopback with no proxy headers, which herdr web ui takes as this PC. Neither the code nor the token is
+ * logged, returned or put in a thrown message, and a failure leaves the link plain, since the mint is an optimisation.
+ * @param settings the board's settings, which name the terminal and its session
+ * @param port this machine's port for the worker terminal, or null when it has none
+ * @param deps the home folder, the file reader, the request function and the time the call may take
  */
 export async function mintTerminalCode(settings: TicketSettings, port: number | null, deps: MintDeps): Promise<TerminalMint> {
   if (port === null) return { code: null, note: settings.terminal === null ? "tickets.terminal is not set" : "tickets.terminal is served by another machine" };
@@ -113,6 +121,8 @@ export async function mintTerminalCode(settings: TicketSettings, port: number | 
 /**
  * The bearer token herdr web ui's `pair` reads: `HERDR_WEB_TOKEN` from `env`, then from `.env`, where a later file wins, as the plugin merges them.
  * An empty value means no token. PURE over `read`.
+ * @param configDir the plugin's config folder, where its env files are
+ * @param read the text of the file at a path, or null when there is none
  */
 export function pluginToken(configDir: string, read: (path: string) => string | null): string | null {
   let token: string | undefined;

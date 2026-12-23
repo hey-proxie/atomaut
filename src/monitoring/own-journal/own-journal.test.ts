@@ -1,0 +1,190 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- it runs only the reader, with a stand-in journalctl of its own
+/** HEY-321: a board with no monitoring store counts its own host's journal by the rules the store's lines are made with. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { parse } from "yaml";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { MONITORING_DIR } from "../journal.ts";
+import { EVENT_CASES, NOT_ERRORS, STILL_ERRORS } from "../line-cases.test.support.ts";
+import { lineWith, MADE_UP_SECRETS, MORE_SECRET_LINES } from "../secrets.test.support.ts";
+import { endOf, journalReader } from "./reader.ts";
+import { EVENT_IDS, kindOf, SHAPE_RULES, shapeOf } from "./rules.ts";
+import { JournalTally } from "./tally.ts";
+
+const SINCE = Date.parse("2026-12-23T00:00:00Z");
+const FAILED = "d9b373ed55a64feb8242e02dbe79a49c";
+const RESTART = "5eb03494b6584870a536b337290809b3";
+
+const record = (fields: Record<string, unknown>, minute = 0): string =>
+  JSON.stringify({ _HOSTNAME: "agents", __REALTIME_TIMESTAMP: String((SINCE + minute * 60_000) * 1000), ...fields });
+
+const said = (unit: string, message: unknown, more: Record<string, string> = {}) => record({ _SYSTEMD_USER_UNIT: unit, MESSAGE: message, ...more });
+
+function tallyOf(records: readonly string[], unit?: string) {
+  const tally = new JournalTally({ sinceMs: SINCE, unit }, "agents");
+  records.forEach((line) => tally.add(line));
+  return tally.read();
+}
+
+test("failed and restarted units are counted, the most failed first, with the last time", () => {
+  const event = (unit: string, id: string, minute: number) => record({ UNIT: unit, MESSAGE_ID: id, MESSAGE: "x" }, minute);
+  const read = tallyOf([event("once.service", FAILED, 1), event("twice.service", FAILED, 2), event("twice.service", FAILED, 5), event("twice.service", RESTART, 3), event("again.service", RESTART, 4)]);
+  assert.deepEqual(read.failedUnits, [
+    { host: "agents", unit: "twice.service", failed: 2, restarts: 1, last: "2026-12-23T00:05:00.000Z" },
+    { host: "agents", unit: "once.service", failed: 1, restarts: 0, last: "2026-12-23T00:01:00.000Z" },
+    { host: "agents", unit: "again.service", failed: 0, restarts: 1, last: "2026-12-23T00:04:00.000Z" },
+  ]);
+  assert.equal(read.ownHost, "agents");
+});
+
+test("lines that differ only in numbers and ids are one row, and a coded line is counted under its code", () => {
+  const variants = [
+    "run 17 of 3f2a9c4e-7b1e-4c2a-9d3f-1a2b3c4d5e11 failed at 2026-12-23T01:02:03Z from 192.0.2.7 (commit 9b1c, 0x1F, deadbeef) after 12ms",
+    "run 4 of 0f3a9c12-1111-4222-8333-444455556666 failed at 2026-12-22T23:59:59Z from 198.51.100.23 (commit 4d2e, 0xab, cafebabe) after 9000ms",
+  ];
+  const coded = ["HEY-1 crashed error=run-crashed", "another way to say it error=run-crashed ticket=HEY-2 run=abc"];
+  const read = tallyOf([...variants, ...coded, ...coded].map((line) => said("a.service", line)));
+  assert.deepEqual(read.errors.map(({ kind, total }) => [kind, total]).map(([kind, total]) => [String(kind).slice(0, 15), total]), [["error=run-crash", 4], ["run <N> of <UUI", 2]]);
+  assert.equal(read.errors[1]?.example, variants[0]);
+  assert.equal(kindOf("fe80::1 and 2001:db8::2:1 refused"), "<IP> and <IP> refused");
+  assert.notEqual(kindOf("cannot open the cache"), kindOf("cannot open the database"));
+});
+
+test("the lists stop at the store's limits, and a unit filter keeps that unit only", () => {
+  const records = Array.from({ length: 40 }, (_, index) => `u${index}.service`).flatMap((unit) => [record({ UNIT: unit, MESSAGE_ID: FAILED, MESSAGE: "it failed" })]);
+  const read = tallyOf(records);
+  assert.deepEqual([read.failedUnits.length, read.errors.length], [30, 20]);
+  const one = tallyOf(records, "u35.service");
+  assert.deepEqual([one.failedUnits.map((row) => row.unit), one.errors.map((row) => row.unit)], [["u35.service"], ["u35.service"]]);
+});
+
+test("a line with a secret of each pattern appears nowhere, and a message of bytes is read", () => {
+  const secrets = [...Object.entries(MADE_UP_SECRETS).map(([name, secret]) => lineWith(name, secret)), ...MORE_SECRET_LINES];
+  const records = secrets.map((line) => record({ UNIT: "s.service", MESSAGE_ID: FAILED, MESSAGE: `error: ${line}` }));
+  const bare = secrets.map((line) => said("s.service", [...Buffer.from(line)], { PRIORITY: "3" }));
+  const inASentence = records.filter((_, index) => secrets[index] !== MADE_UP_SECRETS["key-body-line"]);
+  assert.deepEqual(tallyOf([...inASentence, ...bare]).errors, []);
+  const read = tallyOf([said("b.service", [...Buffer.from("cannot read \u{fffd}")])]);
+  assert.equal(read.errors[0]?.example, "cannot read \u{fffd}");
+});
+
+test("a line that is not JSON is refused without being quoted", () => {
+  assert.throws(() => tallyOf(["hunter2 {"]), (error: Error) => error.message === "journalctl wrote a line that is not JSON");
+});
+
+test("the shared cases are counted as Vector counts them", () => {
+  for (const [unit, line] of NOT_ERRORS) assert.equal(shapeOf({ _SYSTEMD_USER_UNIT: unit }, line).level, "info", `${unit} ${line}`);
+  for (const [unit, line] of STILL_ERRORS) assert.equal(shapeOf({ _SYSTEMD_USER_UNIT: unit }, line).level, "error", `${unit} ${line}`);
+  for (const { name, fields, event, level, unit } of EVENT_CASES) assert.deepEqual(shapeOf(fields, fields.message ?? ""), { unit, event, level }, name);
+});
+
+test("every expression and message id of vector.yaml.in's shape is one of these rules, and the reverse", () => {
+  const template = readFileSync(`${MONITORING_DIR}/vector/vector.yaml.in`, "utf8").replace("@HOLDS_NO_SECRET@", "true");
+  const shape = (parse(template) as { transforms: { shape: { source: string } } }).transforms.shape.source;
+  const code = shape.split("\n").filter((line) => !line.trim().startsWith("#")).join("\n");
+  const theirs = [...code.matchAll(/r'([^']*)'/g)].map((match) => match[1]);
+  const ours = Object.values(SHAPE_RULES).map((rule) => `${rule.ignoreCase ? "(?i)" : ""}${rule.source.replaceAll("\\/", "/")}`);
+  assert.deepEqual([...new Set(theirs)].sort(), ours.sort());
+  const events = [...shape.matchAll(/\.MESSAGE_ID == "([0-9a-f]+)" \{ event = "([a-z]+)" \}/g)].map((match) => [match[1], match[2]]);
+  assert.deepEqual(Object.fromEntries(events), EVENT_IDS);
+});
+
+/** A reader whose `journalctl` is the shell `script`, first on `PATH`, with the time limit `readMs` when given. */
+function readerOver(script: string, readMs?: number) {
+  const directory = tmpDir("own-journal-");
+  writeFileSync(join(directory, "journalctl"), `#!/bin/sh\ncd "${directory}"\n${script}\n`);
+  chmodSync(join(directory, "journalctl"), 0o755);
+  return { directory, journal: journalReader({ host: "agents", platform: "linux", readMs, env: { ...process.env, PATH: `${directory}:${process.env.PATH}` } }) };
+}
+
+/**
+ * Whether the process whose id the file at `path` holds ends within 5 s. A killed process keeps its id until its parent has read its exit, which a busy machine does a moment after the read is refused.
+ * @param path the file that holds the process's id
+ */
+async function ended(path: string): Promise<boolean> {
+  const until = Date.now() + 5_000;
+  while (runs(path) && Date.now() < until) await new Promise((done) => setTimeout(done, 20));
+  return !runs(path);
+}
+
+/** Whether the process whose id the file at `path` holds still runs. */
+function runs(path: string): boolean {
+  try {
+    process.kill(Number(readFileSync(path, "utf8")), 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const printed = record({ UNIT: "a.service", MESSAGE_ID: FAILED, MESSAGE: "it failed" });
+
+test("the real child reads its journalctl since the asked time and answers", async () => {
+  const { directory, journal } = readerOver(`echo "$@" > args\necho '${printed}'`);
+  const read = await journal.read({ sinceMs: SINCE, unit: "a.service" });
+  assert.deepEqual([read.ownHost, read.failedUnits[0]?.failed, read.errors[0]?.total, read.partial], ["agents", 1, 1, undefined]);
+  assert.match(readFileSync(join(directory, "args"), "utf8"), new RegExp(`^--since=@${SINCE / 1000} --output=json --all --no-pager --output-fields=MESSAGE,MESSAGE_ID,PRIORITY,`));
+});
+
+test("a journalctl that could not read it all is answered as partial, and one with no journal is refused", async () => {
+  const partial = readerOver("echo 'Hint: You are currently not seeing messages from other users and the system.' >&2");
+  assert.equal((await partial.journal.read({ sinceMs: SINCE })).partial, true);
+  const none = readerOver("echo 'No journal files were found.' >&2");
+  await assert.rejects(none.journal.read({ sinceMs: SINCE }), /No journal files were found/);
+});
+
+test("a journalctl that fails is refused with its first line", async () => {
+  const { journal } = readerOver(`echo '${printed}'\necho 'Failed to open journal: no' >&2\necho second >&2\nexit 1`);
+  await assert.rejects(journal.read({ sinceMs: SINCE }), { message: "journalctl ended with 1: Failed to open journal: no" });
+});
+
+test("a read past its limit is killed with its journalctl, and only two run at once", async () => {
+  const { directory, journal } = readerOver("echo $$ >> pids\nexec sleep 60", 2_000);
+  const late = { status: 502, message: "this host's journal was not read in 2 s: ask for a shorter time (--since)" };
+  const first = [journal.read({ sinceMs: SINCE }), journal.read({ sinceMs: SINCE })].map((read) => assert.rejects(read, late));
+  await assert.rejects(journal.read({ sinceMs: SINCE }), { status: 503 });
+  await Promise.all(first);
+  const pids = join(directory, "pids");
+  assert.ok(existsSync(pids), "journalctl had started");
+  for (const [index, pid] of readFileSync(pids, "utf8").trim().split("\n").entries()) {
+    writeFileSync(`${pids}.${index}`, pid);
+    assert.ok(await ended(`${pids}.${index}`), `${pid} still runs 5 s after its read was given up`);
+  }
+  await assert.rejects(journal.read({ sinceMs: SINCE }), { status: 502 }, "a finished read frees its place");
+});
+
+test("a finished read leaves nothing that acts at its time limit", async () => {
+  const { journal } = readerOver(`echo '${printed}'`, 1_000);
+  const read = await journal.read({ sinceMs: SINCE });
+  await new Promise((done) => setTimeout(done, 1_200));
+  assert.equal(read.failedUnits.length, 1, "and the process is still here");
+});
+
+test("a message with a line or paragraph separator is one line", async () => {
+  const { journal } = readerOver(`printf '%s\\n' '${record({ UNIT: "a.service", PRIORITY: "3", MESSAGE: "made\u2028up\u2029here" })}'`);
+  assert.equal((await journal.read({ sinceMs: SINCE })).errors[0]?.total, 1);
+});
+
+test("a host with no journalctl on PATH is told which program could not be run", async () => {
+  const journal = journalReader({ host: "agents", platform: "linux", env: { PATH: tmpDir("own-journal-empty-") } });
+  await assert.rejects(journal.read({ sinceMs: SINCE }), { message: "spawn journalctl ENOENT" });
+});
+
+test("the host's own name, when asked for, leaves out lines another name wrote", async () => {
+  const lines = ["agents", "old-name"].map((host) => record({ _HOSTNAME: host, UNIT: "a.service", MESSAGE_ID: FAILED, MESSAGE: "it failed" }));
+  const { journal } = readerOver(lines.map((line) => `echo '${line}'`).join("\n"));
+  const named = await journal.read({ sinceMs: SINCE, host: "agents" });
+  assert.deepEqual([named.failedUnits.map((row) => row.host), named.errors.map((row) => row.host)], [["agents"], ["agents"]]);
+  assert.equal((await journal.read({ sinceMs: SINCE })).failedUnits.length, 2);
+});
+
+test("a child that could not be started at all, with no streams, is refused with its error", async () => {
+  const child = new EventEmitter();
+  const ended = endOf(child as Parameters<typeof endOf>[0]);
+  child.emit("error", new Error("spawn EMFILE"));
+  await assert.rejects(ended, { message: "spawn EMFILE" });
+});

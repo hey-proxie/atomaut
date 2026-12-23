@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the download is a zip made in memory, and the binary is written to a map
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -16,7 +17,7 @@ test("a zip that is cut short, damaged or without bun is refused, never written 
   const zip = makeZip({ "bun-linux-x64/bun": BINARY }, { store: true });
   assert.throws(() => zipEntry(zip.subarray(0, zip.length - 30), "bun"), /not a zip file/);
   const corrupt = Buffer.from(zip);
-  corrupt[60] ^= 0xff; // inside the stored data, after the 30-byte header and the 17-byte name
+  corrupt[60] ^= 0xff;
   assert.throws(() => zipEntry(corrupt, "bun"), /does not match its checksum/);
   assert.throws(() => zipEntry(makeZip({ "bun-linux-x64/bunx": BINARY }), "bun"), /holds no bun/);
   assert.throws(() => zipEntry(Buffer.from("<html>rate limited</html>"), "bun"), /not a zip file/);
@@ -44,7 +45,12 @@ function deps(present: string[], over: Partial<BunDeps> = {}) {
   return { deps: value, written, asked };
 }
 
-/** A zip holding `entries`, each deflated or stored, as `zip` would write it. */
+/**
+ * A zip holding `entries`, each deflated or stored, as `zip` would write it.
+ * @param entries each file's bytes, keyed by its name in the zip
+ * @param options how the members are written
+ * @param options.store leave each member uncompressed, instead of deflated
+ */
 function makeZip(entries: Record<string, Buffer>, { store = false }: { store?: boolean } = {}): Buffer {
   const members: ZipMember[] = [];
   for (const [name, data] of Object.entries(entries)) {
@@ -73,7 +79,11 @@ function zipMember(name: string, data: Buffer, { store, offset }: { store: boole
   return { local: Buffer.concat([local, nameBytes, body]), central: Buffer.concat([central, nameBytes]) };
 }
 
-/** A little-endian record of `size` bytes, with each `[offset, bits, value]` field written at its offset; `bits` is 16 or 32. */
+/**
+ * A little-endian record of `size` bytes, with each `[offset, bits, value]` field written at its offset; `bits` is 16 or 32.
+ * @param size the record's length in bytes
+ * @param fields the values to write, each as `[offset, bits, value]`
+ */
 function recordOf(size: number, fields: [offset: number, bits: 16 | 32, value: number][]): Buffer {
   const record = Buffer.alloc(size);
   for (const [offset, bits, value] of fields) {

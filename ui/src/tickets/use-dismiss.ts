@@ -3,17 +3,14 @@ import { useEffect, type RefObject } from "react";
 /**
  * Closes what the caller shows (it calls this only while it is shown) when the person presses Escape or clicks outside `container`, as the boards' popover and menus do. Escape also
  * gives the focus back to `opener`, the control that opened it; a click elsewhere leaves the focus where the click put it.
+ * @param close the function that hides what the caller shows
+ * @param container the element whose own clicks do not count as outside
+ * @param opener the control that opened the shown element, focused again on Escape
  */
 export function useDismiss(close: () => void, container: RefObject<HTMLElement | null>, opener: RefObject<HTMLElement | null>): void {
   useEffect(() => {
-    const outside = (event: PointerEvent) => {
-      if (!container.current?.contains(event.target as Node)) close();
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      close();
-      opener.current?.focus();
-    };
+    const outside = closeOnOutsidePress(close, container);
+    const escape = closeOnEscape(close, opener);
     document.addEventListener("pointerdown", outside);
     document.addEventListener("keydown", escape);
     return () => {
@@ -21,4 +18,18 @@ export function useDismiss(close: () => void, container: RefObject<HTMLElement |
       document.removeEventListener("keydown", escape);
     };
   }, [close, container, opener]);
+}
+
+function closeOnOutsidePress(close: () => void, container: RefObject<HTMLElement | null>): (event: PointerEvent) => void {
+  return (event) => {
+    if (!container.current?.contains(event.target as Node)) close();
+  };
+}
+
+function closeOnEscape(close: () => void, opener: RefObject<HTMLElement | null>): (event: KeyboardEvent) => void {
+  return (event) => {
+    if (event.key !== "Escape") return;
+    close();
+    opener.current?.focus();
+  };
 }

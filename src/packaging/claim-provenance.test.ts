@@ -1,15 +1,9 @@
 /**
- * #683: a CLOSED row must still answer "who worked this". The `session:<name>` label is correctly removed
- * when a row closes, and the row read that as attribution being DESTROYED — but GitHub keeps the
- * `LabeledEvent` that applied the label forever, so the record survives the label. See
- * `packages/agent-org/src/claim-provenance.ts`'s header for the measurement that decided the build: 189 of 295 closed
- * rows still name their claimant, and 77 of the 83 sitting behind a branch with no open PR — and for why
- * this reads the repository's own event log rather than GitHub's GraphQL timeline, which narrows a
- * nested history AND the `totalCount` describing it, so no assertion on the response can see it.
- *
- * THE MUTATION THE ROW ASKS FOR IS THE LAST TEST IN THE FIRST GROUP: take the record away, and the row
- * must be reported UNATTRIBUTABLE BY NAME. "Nobody claimed this" and "the record is missing" produced the
- * identical blank before this existed, and they are different states.
+ * A closed row still answers who worked it, because GitHub keeps the labeled event after the session label is removed at close.
+ * The audit reads the repository's own event log, not GitHub's GraphQL timeline, since the timeline narrows a nested history and its `totalCount`, which no assertion on the response could see.
+ * A PR opened after the label change with no session label is a finding, since the arm step copies the row's label onto its PR; before that change, absence says nothing.
+ * The listing's `stateReason` is asked of `gh` by the plugin, asserted in `plugins/github/rows/misc-rows.test.ts`, not here.
+ * A closing pull request with no `createdAt` must throw, since an empty one would read as the earlier side of the label change and drop out of the count.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -17,7 +11,7 @@ import {
   claimsFromEvents, describeClaims, unattributableClosedRows, parseEventLines, labelEventsByIssue,
   parseClosedRows, claimsWithNoEvent, fetchClosedRowEvents, PROVENANCE_REQUIRED_FROM,
   reportableUnattributable, attributionFor, closingPrFromResponse, ARM_LABELS_FROM, fetchClosingPullRequest,
-} from "../claim-provenance.ts";
+} from "../claims/claim-provenance.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
@@ -44,8 +38,6 @@ function fakeProvenance({ closed = [] as { number: number; closedAt: string; sta
 const row = (number: number, closedAt: string, events: unknown[] = []) =>
   ({ number, title: `row ${number}`, closedAt, events }) as never;
 const ev = (event: "labeled" | "unlabeled", label: string, at: string) => ({ event, label, at });
-
-// --- claimsFromEvents: pure ---
 
 test("a claim applied and later removed yields the session and the window it was held", () => {
   const claims = claimsFromEvents([
@@ -117,8 +109,6 @@ test("a row that DOES name its claimant renders the session, the window and no r
   assert.doesNotMatch(rendered, /UNATTRIBUTABLE/);
 });
 
-// --- the gate boundary: history is REPORTED, new rows are GATED ---
-
 test("a row closed BEFORE the boundary is out of the gated population, however unattributable", () => {
   const rows = [row(3, "2026-09-08T09:00:00Z", [])];
   assert.deepEqual(unattributableClosedRows(rows as never, { since: PROVENANCE_REQUIRED_FROM }), []);
@@ -131,8 +121,6 @@ test("a row closed AFTER the boundary with no claim event is a finding", () => {
   assert.deepEqual(unattributableClosedRows(rows as never, { since: PROVENANCE_REQUIRED_FROM })
     .map((r) => r.number), [4]);
 });
-
-// --- reading the event log: every unrecognised shape THROWS ---
 
 const line = (number: number, event: string, label: string, at: string) =>
   JSON.stringify({ number, event, label, at });
@@ -170,8 +158,6 @@ test("a closed row missing closedAt THROWS -- the boundary cannot be applied to 
     /number\/title\/closedAt/);
 });
 
-// --- the floor: the search asserts about ITSELF ---
-
 test("THE FLOOR: a live session label whose applying event is absent means the log is SHORT", () => {
   const byNumber = labelEventsByIssue(parseEventLines(line(1, "labeled", "session:a", "2026-09-09T10:00:00Z")));
   assert.deepEqual(claimsWithNoEvent([{ number: 1, labels: ["session:a"] }], byNumber), []);
@@ -186,8 +172,6 @@ test("an UNLABELED event does not satisfy the floor -- only the event that APPLI
   const byNumber = labelEventsByIssue(parseEventLines(line(4, "unlabeled", "session:a", "2026-09-09T10:00:00Z")));
   assert.deepEqual(claimsWithNoEvent([{ number: 4, labels: ["session:a"] }], byNumber), [4]);
 });
-
-// --- fetchClosedRowEvents: failure never degrades to an empty population ---
 
 const FIRST_CLOSED = [{ number: 1, closedAt: "2026-09-09T10:00:00Z" }];
 
@@ -218,26 +202,19 @@ test("the floor passes when every live claim's applying event is in the log", ()
   assert.equal(rows.length, 1);
 });
 
-// --- #848: THE THREE VERDICTS. Ten rows read as one population on 2026-09-09 because "no claim event"
-// was printed as "unattributable": five had been closed by a merged PR that declared them, three were
-// never worked, and two needed a person. These pin the split, with #887 (a record gap) and #853 (a real
-// bypass) as the two fixtures that must read DIFFERENTLY.
-
 const closedRow = (number: number, closedAt: string, stateReason?: string) =>
   ({ number, title: `row ${number}`, closedAt, events: [], stateReason });
 
 test("#848: a row closed NOT_PLANNED is not reported -- it was never worked", () => {
   const rows = [
-    closedRow(798, "2026-09-09T15:04:24Z", "NOT_PLANNED"),   // a junk row from a write used as a probe
-    closedRow(397, "2026-09-09T17:45:30Z", "NOT_PLANNED"),   // premise refuted by measurement
-    closedRow(853, "2026-09-09T17:46:42Z", "COMPLETED"),     // the real bypass
+    closedRow(798, "2026-09-09T15:04:24Z", "NOT_PLANNED"),
+    closedRow(397, "2026-09-09T17:45:30Z", "NOT_PLANNED"),
+    closedRow(853, "2026-09-09T17:46:42Z", "COMPLETED"),
   ];
 
   assert.deepEqual(reportableUnattributable(rows as never, { since: PROVENANCE_REQUIRED_FROM })
     .map((r) => r.number), [853]);
 
-  // The vacuity guard: without the filter all three come back, so the assertion above is about the
-  // filter and not about an empty input.
   assert.equal(unattributableClosedRows(rows as never, { since: PROVENANCE_REQUIRED_FROM }).length, 3);
 });
 
@@ -290,9 +267,6 @@ test("#848: a closing-PR response that cannot be parsed THROWS rather than readi
 });
 
 test("#848: a PR opened AFTER #839 with no session label is a finding -- there, absence means something", () => {
-  // `arm-pr` copies the row's `session:` label onto its PR since #839, so a PR opened after it without
-  // one closed a row nobody claimed through `row-claim`. Before #839 the same absence says nothing, which
-  // is why the pre-#839 shape above is `work` and this one is not.
   const { verdict, line } = attributionFor({
     number: 912, headRefName: "agent/unclaimed-912", merged: true,
     createdAt: ARM_LABELS_FROM, sessionLabels: [],
@@ -302,11 +276,6 @@ test("#848: a PR opened AFTER #839 with no session label is a finding -- there, 
 });
 
 test("#848: NOT_PLANNED reaches the filter through the REAL fetch path -- asked for, and carried", () => {
-  // The first version filtered on `stateReason` while `fetchClosedRowEvents` never asked `gh` for it and
-  // rebuilt each row without it, so in production the filter could not fire and the audit's
-  // "N closed NOT_PLANNED are not counted" always said 0. The synthetic rows above carried the field by
-  // hand, which is how every assertion passed. THAT THE LISTING ASKS `gh` FOR IT is the plugin's to assert
-  // (`plugins/github/rows/misc-rows.test.ts`); here the row's reason must come out the other end.
   fakeProvenance({ closed: [
     { number: 798, closedAt: "2026-09-09T15:04:24Z", stateReason: "NOT_PLANNED" },
     { number: 853, closedAt: "2026-09-09T17:46:42Z", stateReason: "COMPLETED" },
@@ -317,19 +286,14 @@ test("#848: NOT_PLANNED reaches the filter through the REAL fetch path -- asked 
 });
 
 test("#848: a closing PR with no createdAt THROWS -- read as the earlier side of #839 it would leave the finding", () => {
-  // worker-capture's review of #942: `createdAt` defaulted to "" compared earlier than ARM_LABELS_FROM, so a
-  // malformed response read as `work` and dropped out of the count -- the one field that failed OPEN.
   const closer = (createdAt: unknown) => JSON.stringify({ data: { repository: { issue: { timelineItems: { nodes: [
     { closer: { number: 913, headRefName: "agent/unclaimed-912", merged: true, createdAt, labels: { nodes: [] } } },
   ] } } } } });
   for (const createdAt of [undefined, null, "", 20260910]) {
     assert.throws(() => closingPrFromResponse(closer(createdAt), 912), /no createdAt/, `createdAt ${String(createdAt)}`);
   }
-  // The control: the same closer WITH a createdAt parses, so the throws above are about the field.
   assert.equal(closingPrFromResponse(closer(ARM_LABELS_FROM), 912)?.createdAt, ARM_LABELS_FROM);
 });
-
-// --- fetchClosingPullRequest: the code host names the pull request behind a row's closing event ---
 
 test("the pull request that closed a row is read through the code host: its branch, merge, opening time and session labels", () => {
   const world = fakeProvenance({ closed: FIRST_CLOSED });

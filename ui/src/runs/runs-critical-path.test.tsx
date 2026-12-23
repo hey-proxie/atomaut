@@ -3,8 +3,6 @@ import { PERSONAL, queueingConfig } from "../../test/fixtures.ts";
 import { pageOn, rowOf, textOf } from "./runs-harness.tsx";
 import { noteLines, type RunEntry } from "./runs-model.ts";
 
-// A11-442: a person opening the board sees which runs of a planned batch decide when it finishes.
-
 const MINUTE = 60_000;
 const after = (key: string) => ({ blockers: [{ key, state: "unstarted", status: "Todo" }] });
 

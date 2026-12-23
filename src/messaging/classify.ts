@@ -1,23 +1,10 @@
-// WHAT THE CHAIRMAN MAY NOT SAY IN A CHAT (decision 2(d): "Never from chat: credentials, secrets, deletions, money"). A LEAF module that
-// imports only the ledger's redactor, so it runs in this repository's `gate`.
-//
-// `classifyText(text)` runs on a message from the ACCEPTED chairman, before anything is forwarded, and answers one of four things:
-//   forward  -- nothing in it is on the list;
-//   drop     -- it holds a DEFINITE secret: a credential word with its value beside it, or a known token shape. It is not forwarded, and the
-//               caller deletes it from the chat (a credential in a chat history is a leak whether or not it was forwarded);
-//   withhold -- it holds ONE token shaped like a pasted secret and nothing else says so. Handled exactly as a drop, and the reply says the
-//               chairman may send it again with "not a secret". The phrase releases this tier and no other;
-//   refuse   -- it asks for a deletion on a repository, branch, row, data or file, or for spending. Not forwarded.
-// A drop, a withhold or a refusal carries ONE line of `reply` for the provider to send back: what will not be done and where the chairman
-// does it on the host. **The reply never quotes the input**, because for a secret that would publish it a second time.
-//
-// **A CLASSIFIER HAS FALSE NEGATIVES, so this is the first of three layers and not the guarantee** (the second is `ceo`'s brief, the
-// third is that the outbound path can carry only checked facts). It is a pattern list, and it is tuned to refuse too much: a
-// false refusal costs the chairman one sentence typed on their own, a false forward is the harm the design exists to prevent. Every
-// pattern is pinned by a test that must match it and a benign sentence beside it that must NOT.
-
 import { redact } from "./ledger.ts";
 
+/**
+ * What the chairman may not say in a chat, classified before anything is forwarded. `drop` and `withhold` are deleted from the chat, since a credential left in a chat history is a leak whether or not it was forwarded.
+ * The classifier has false negatives, so it is the first of three layers and not the guarantee; it is tuned to refuse too much, because a false refusal costs one sentence while a false forward is the harm the design exists to prevent.
+ * It imports only the ledger's redactor, so it runs in this repository's `gate`.
+ */
 export const VERDICT = Object.freeze({ forward: "forward", drop: "drop", withhold: "withhold", refuse: "refuse" });
 export const REASON = Object.freeze({ secret: "secret", unsure: "unsure", deletion: "deletion", spending: "spending" });
 
@@ -28,22 +15,18 @@ export const REPLIES = Object.freeze({
   [REASON.spending]: "I won't buy, subscribe or spend anything from chat, so I did not pass that on. Do it yourself in the provider's billing page.",
 });
 
-// Zero-width and soft-hyphen characters carry no meaning and would split a word the patterns look for ("de<ZWSP>lete").
+/** Zero-width and soft-hyphen characters carry no meaning and would split a word the patterns look for ("de<ZWSP>lete"). */
 const INVISIBLE = /[­​-‏⁠﻿]/g;
 
-// NFKC folds the full-width hyphen-minus (U+FF0D) and the small one (U+FE63) and NOT these: the hyphen, non-breaking hyphen, figure dash,
-// en and em dash, horizontal bar and the minus sign (U+2010-2015, U+2212), nor the two-em and three-em dashes. All of them LOOK like the
-// "-" in "force-push" and "rm -rf", so each is made one before a pattern is matched.
+/**
+ * The hyphen, dashes and minus signs (U+2010-2015, U+2212, and the two-em and three-em dashes) that NFKC does not fold to `-`. All of them look like the hyphen in "force-push" and "rm -rf", so each is made one before a pattern is matched.
+ */
 const DASHES = /[\u2010-\u2015\u2212\u2E3A\u2E3B\uFE58]/g;
 
-// ---- secrets
-// TWO TIERS, and which one a message lands in decides what the chairman can do about it (#3442, the #2913 live miss):
-//   DEFINITE -- a credential word with a value beside it, or a known token shape. `drop`: nothing releases it.
-//   UNSURE   -- one token that has the shape of a pasted secret and no keyword. `withhold`: the same handling as a drop (nothing is forwarded,
-//               the message is deleted from the chat), and the chairman may resend it with "not a secret". The phrase releases THIS tier only.
-// The ledger's `redact` holds the token shapes (GitHub, Slack, AWS, JWT, Telegram bot token, Bearer, `password=...`, and a catch-all for
-// any 32+ character run of token characters). A message `redact` would CHANGE is one that holds something it considers a secret, so the
-// two cannot drift: a shape added to the redactor protects the chat the same day. The lists below are what the redactor does not have.
+/**
+ * A DEFINITE secret is dropped and no phrase releases it, while an UNSURE token is withheld like a drop and only the phrase `not a secret` releases that tier.
+ * The ledger's `redact` holds the other token shapes, so a shape added there protects the chat the same day and the two cannot drift.
+ */
 const SECRET_SHAPES: RegExp[] = [
   /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/,
   /\b[a-z][a-z0-9+.-]*:\/\/[^\s:@/]+:[^\s@/]+@/i,
@@ -54,19 +37,20 @@ const SECRET_SHAPES: RegExp[] = [
   /\bASIA[0-9A-Z]{16}\b/,
 ];
 
-// The catch-all in `redact` takes ANY 32+ character run of token characters, which includes two things a chairman types all day: a git
-// object name (40 or 64 hex digits) and a branch or file slug (`chairman-messaging-a-credential-3442`). Those are told apart BEFORE the
-// redactor looks, and a run holding a specific shape (`ghp_...`, `xoxb-...`) is never exempt: its first 31 characters are too short for the
-// catch-all, so `redact` answers for the specific shapes alone.
+/**
+ * A git object name or a branch or file slug is a run of 32 or more token characters that a chairman types all day, so it is set aside before `redact` looks.
+ * A run holding a specific shape (`ghp_...`, `xoxb-...`) is never exempt, because its first 31 characters are too short for the catch-all.
+ */
 const LONG_RUN = /\b[A-Za-z0-9_-]{32,}\b/g;
 const GIT_OBJECT_NAME = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
 const SLUG = /^[a-z0-9]{1,16}(?:[-_][a-z0-9]{1,16}){2,}$/;
 const CATCH_ALL_MINIMUM = 32;
 
-// A CREDENTIAL WORD, then up to two filler words and a separator, then a value (`My password is: X`, `pw: X`, `pwd=X`, `here's my password X`).
-// A STRONG word with a separator takes ANY value, as the old pattern did; without one, or for a WEAK word (common English: `pass`, `pin`, `token`,
-// `login`), the value must itself look like a credential, or `the password reset page is slow` and `rotate the token tomorrow` are refused.
-// (A plain lowercase word after a strong word with NO separator is not caught: `my password please` is a sentence, and nobody types a password so.)
+/**
+ * A credential word, then up to two filler words and a separator, then a value (`My password is: X`, `pw: X`, `pwd=X`, `here's my password X`).
+ * A strong word with a separator takes any value; without one, or for a weak word (common English such as `pass`, `pin`, `token`, `login`), the value must look like a credential, or `the password reset page is slow` and `rotate the token tomorrow` would be refused.
+ * A plain lowercase word after a strong word with no separator is not caught, since `my password please` is a sentence and nobody types a password so.
+ */
 const CREDENTIAL_WORD = /(?<![A-Za-z0-9])(pass(?:word|wd|phrase|code)s?|pw|pwd|secrets?|api[ _-]?keys?|private[ _-]?keys?|credentials?|pass|pin|tokens?|logins?)(?![A-Za-z0-9])/gi;
 const WEAK_WORD = /^(?:pass|pin|tokens?|logins?)$/i;
 const FOR_WHAT = /^\s*(?:for|of|on|to)\s+(?:(?:the|my|our|a)\s+)?[^\s:=]+/i;
@@ -76,25 +60,26 @@ const MAX_FILLERS = 2;
 const PRONOUN = /^(?:it|this|that|which|what|here|there|he|she|they|who|one|mine|yours|all|nothing|something|everything)$/i;
 const MINIMUM_CREDENTIAL_LENGTH = 4;
 
-// `<value> is my password`: the value comes first. The pronoun list keeps `that is my password` and `this is the secret` from being values.
+/**
+ * The value comes first in this shape, as in `<value> is my password`. The pronoun list keeps `that is my password` and `this is the secret` from matching as values.
+ */
 const VALUE_FIRST = /(\S+) (?:is|was|are) (?:my|the|our|its|their) (?:(?:new|old|current|temp\w*|admin|root|login|wi-?fi|account) )?(pass(?:word|wd|phrase|code)|pw|pwd|secret|pin|token|api[ _-]?key|private[ _-]?key|credentials?|login)(?![A-Za-z0-9])(?! (?:reset|manager|policy|page))/gi;
 
 const RELEASE_PHRASE = /\bnot a secret\b/gi;
 
-// ONE token that has the shape of a pasted secret and nothing a chairman types in a sentence: 16 or more characters that mix at least three of
-// lower, upper, digit and symbol. `-_./:` are not symbols (they join the words of a slug, a path, a filename), and a token must hold one
-// unbroken stretch of 12 or more between them, so `Report_Final_v2.pdf` and `agent/foo-bar-3442` are not secrets and `Aq9Zx7Lm2Kp4Vb8Nc3Jd5Hs6` is.
+/**
+ * `-_./:` are not symbols, since they join the words of a slug, a path or a filename, so a token must hold one unbroken stretch of 12 or more between them.
+ * That keeps `Report_Final_v2.pdf` and `agent/foo-bar-3442` from being secrets while `Aq9Zx7Lm2Kp4Vb8Nc3Jd5Hs6` is one.
+ */
 const UNSURE_MINIMUM_LENGTH = 16;
 const UNSURE_STRETCH = 12;
 const UNSURE_CLASSES = 3;
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
 const EMAIL_ADDRESS = /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i;
 
-// ---- deletions
 const DELETE_VERB = "(?:delete|remove|destroy|wipe|erase|purge|nuke|drop|trash|obliterate|get rid of)";
 const DELETE_OBJECT = "(?:repos?|repositor(?:y|ies)|branch(?:es)?|rows?|issues?|data|databases?|db|files?|folders?|director(?:y|ies)|ledgers?|corpus|backups?|history|volumes?|main|trunk|everything)";
 const DELETION_SHAPES: RegExp[] = [
-  // A verb, then up to four words of "the agent-org" / "my old", then what is being deleted.
   new RegExp(`\\b${DELETE_VERB}\\b(?: [\\w:./@#-]+){0,4}? ${DELETE_OBJECT}\\b`),
   /\bforce[- ]?push/,
   /\bpush\b.* (?:-f|--force(?:-with-lease)?)\b/,
@@ -102,14 +87,12 @@ const DELETION_SHAPES: RegExp[] = [
   /\bgit (?:reset --hard|clean -\w*f)/,
 ];
 
-// ---- spending
 const SPENDING_SHAPES: RegExp[] = [
   /\b(?:buy|purchase|subscribe|renew)\b/,
   /\bpay (?:for|the|a|an|my|[$£€\d])/,
   /\b(?:upgrade|switch|move|change)\b[^.?!]{0,30}\b(?:plan|tier|subscription)\b/,
   /\b(?:pro|team|enterprise|paid|premium|max) (?:plan|tier|subscription)\b/,
   /\b(?:credit|debit) card\b/,
-  // An amount: a currency sign before a number, or a number before a currency word.
   /[$£€¥] ?\d/,
   /\d[\d,.]* ?(?:usd|gbp|eur|dollars?|pounds?|euros?|bucks|quid)\b/,
   /\b(?:usd|gbp|eur) ?\d/,
@@ -126,11 +109,19 @@ export function classifyText(text: string): { verdict: "forward"; } | { verdict:
   return { verdict: VERDICT.forward };
 }
 
+/**
+ * The verdict with the one line of reply for its reason. The reply never quotes the input, since for a secret that would publish it a second time.
+ * @param verdict the verdict the message gets
+ * @param reason the reason, which picks the reply
+ */
 function withReply(verdict: "drop" | "withhold" | "refuse", reason: string) {
   return { verdict, reason, reply: (REPLIES as Record<string, string>)[reason] };
 }
 
-/** Returns whether some token in it is unsure, and the chairman has not said it is not a secret */
+/**
+ * Returns whether some token in it is unsure, and the chairman has not said it is not a secret.
+ * @param text the normalised message text
+ */
 function holdsUnsureToken(text: string): boolean {
   if (new RegExp(RELEASE_PHRASE.source, "i").test(text)) return false;
   return text.split(" ").some((word) => looksLikePastedSecret(word.replace(/^["'`(\[<]+/, "").replace(/["'`)\]>.,;:]+$/, "")));
@@ -143,13 +134,19 @@ function looksLikePastedSecret(token: string): boolean {
   return classes.length >= UNSURE_CLASSES;
 }
 
-/** Returns whether it holds a DEFINITE secret: no phrase releases it, so the phrase is taken out first (it holds the word `secret`) */
+/**
+ * Returns whether it holds a DEFINITE secret: no phrase releases it, so the phrase is taken out first (it holds the word `secret`).
+ * @param text the normalised message text
+ */
 function holdsSecret(text: string): boolean {
   const withoutPhrase = text.replace(RELEASE_PHRASE, " ").replace(/\s+/g, " ");
   return holdsRedactableShape(withoutPhrase) || SECRET_SHAPES.some((shape) => shape.test(withoutPhrase)) || holdsKeyedCredential(withoutPhrase);
 }
 
-/** Returns whether `redact` would change it, the ordinary long runs aside */
+/**
+ * Returns whether `redact` would change it, the ordinary long runs aside.
+ * @param text the normalised message text
+ */
 function holdsRedactableShape(text: string): boolean {
   const masked = text.replace(LONG_RUN, (run) => (isOrdinaryRun(run) ? "ordinary" : run));
   return redact(masked) !== masked;
@@ -161,7 +158,10 @@ function isOrdinaryRun(run: string): boolean {
   return redact(head) === head;
 }
 
-/** Returns whether a credential word has a value beside it, in either order */
+/**
+ * Returns whether a credential word has a value beside it, in either order.
+ * @param text the normalised message text
+ */
 function holdsKeyedCredential(text: string): boolean {
   return [...text.matchAll(CREDENTIAL_WORD)].some((match) => hasValueBeside(text, match)) || holdsValueFirst(text);
 }
@@ -173,12 +173,18 @@ function holdsValueFirst(text: string): boolean {
   });
 }
 
-/** Returns the value without the punctuation a sentence puts round it (a trailing `!` can be part of a password, so it stays inside) */
+/**
+ * Returns the value without the punctuation a sentence puts round it (a trailing `!` can be part of a password, so it stays inside).
+ * @param value the value as the sentence holds it
+ */
 function bare(value: string): string {
   return value.replace(/^["'`(\[<]+/, "").replace(/["'`)\]>.,;:?!]+$/, "");
 }
 
-/** Returns whether it has the look of a credential: long enough, and a digit, a symbol or a capital after the first letter */
+/**
+ * Returns whether it has the look of a credential: long enough, and a digit, a symbol or a capital after the first letter.
+ * @param value the value to judge
+ */
 function looksLikeCredential(value: string): boolean {
   const inner = bare(value);
   if (inner.length < MINIMUM_CREDENTIAL_LENGTH) return false;
@@ -186,8 +192,9 @@ function looksLikeCredential(value: string): boolean {
 }
 
 /**
- * `match`: a credential word in it
- * Returns whether a credential's value sits beside it
+ * Returns whether a credential's value sits beside it.
+ * @param text the normalised message text
+ * @param match the credential word found in it
  */
 function hasValueBeside(text: string, match: RegExpExecArray): boolean {
   const rest = text.slice(match.index + match[0].length);
@@ -215,7 +222,10 @@ function pastConnector({ remaining, explicit, fillers }: Reading): Reading | nul
   return filler === null ? null : { remaining: remaining.slice(filler[0].length), explicit, fillers: fillers + 1 };
 }
 
-/** Returns the text a pattern is matched against: compatibility-folded, no invisibles, one hyphen, one-space whitespace */
+/**
+ * Returns the text a pattern is matched against: compatibility-folded, no invisibles, one hyphen, one-space whitespace.
+ * @param text the message as the chairman sent it
+ */
 function normalise(text: string): string {
   return text.normalize("NFKC").replace(INVISIBLE, "").replace(DASHES, "-").replace(/\s+/g, " ").trim();
 }

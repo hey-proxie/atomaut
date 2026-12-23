@@ -1,13 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: clearContext -- every herdr call is the injected `run`; the clock, the transcripts and the roster are injected too, so nothing here reaches gh
 /**
- * #3440: A STANDING LEAD IS KEPT, OR COMPACTED, NOT CLEARED, WHEN ITS PREVIOUS ORDER WAS RECENT (chairman's order of 2026-10-04, lever 1, #928).
- *
- * `ceo`'s ruling: previous order at or under N (30 minutes) and a window at or under the fill threshold (50% of 200k) is KEPT and typed in the
- * follow-up shape; recent and over it is `/compact`ed; otherwise, and whenever either fact cannot be read, it is `/clear`ed and typed whole.
- * `wake-no-clear-for-instances.test.ts` still pins `worker-<n>` and `reviewer-<n>`, unedited.
- *
- * THE CONTROLS ARE THE TWO NON-EMPTY CASES, (1) kept and (2) cleared: every "sent no /clear" assertion below is read against a run in which
- * the order WAS typed and a run in which a /clear WAS sent, because "nothing was cleared" is also what a decision that clears nothing reports.
+ * A standing lead's context is kept when its previous order was at most 30 minutes ago (KEEP_WITHIN_MS) and its window is at most the fill threshold (KEEP_FILL_TOKENS, 50% of 200k); it is compacted when the order was recent and the window is over the threshold; otherwise, and whenever either fact cannot be read, it is cleared.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -34,7 +28,9 @@ const ROSTER = ["ceo", "product-manager", "orchestrator", "worker-capture", "wor
 const agents = (labels: string[]) => labels.map((label) => ({ label, status: "idle" }));
 const order = (session: string) => ({ session, cause: "changes-requested", causeKey: `${session}/changes-requested/pr-3440/k`,
   prompt: "Your PR has a refusal to answer." });
+/** The first-contact order: typed into a cleared window, never into a kept or compacted one. */
 const FIRST_CONTACT = /an org session in this repository/;
+/** The follow-up order: typed into a kept or compacted window, never into a cleared one. */
 const FOLLOW_UP = /\[(?:order:\S+ )?session:[a-z0-9-]+ cause:\S+\]/;
 
 /** One scenario, run through BOTH callers: what the window was done to, what was typed. */
@@ -53,7 +49,11 @@ const SCENARIOS: Scenario[] = [
 ];
 const rootFor = (s: Scenario) => (s.tokens === null ? NO_TRANSCRIPTS : transcriptRootFor(LEAD, s.tokens));
 
-/** A transcript root whose newest turn for `label` read `cacheRead` tokens (the shape `instanceCacheRead` reads). */
+/**
+ * A transcript root whose newest turn for `label` read `cacheRead` tokens (the shape `instanceCacheRead` reads).
+ * @param label the session whose transcript this is
+ * @param cacheRead the cache-read tokens of that turn
+ */
 function transcriptRootFor(label: string, cacheRead: number): string {
   const dir = join(scratch, `t-${rootCount++}`);
   mkdirSync(dir, { recursive: true });
@@ -75,7 +75,11 @@ function viaDeliver(scenario: Scenario) {
   return { recording, clock, got, typedOrder: recording.typed().at(-1) ?? "" };
 }
 
-/** A clock at {@link NOW} whose record says `label`'s previous order landed `agoMs` earlier (`null`: none on record). */
+/**
+ * A clock at {@link NOW} whose record says `label`'s previous order landed `agoMs` earlier (`null`: none on record).
+ * @param label the seat whose previous order the record holds
+ * @param agoMs how long before {@link NOW} that order landed, or `null` for none
+ */
 function clockWith(label: string, agoMs: number | null) {
   const recorded: string[] = [];
   return { recorded,
@@ -84,7 +88,10 @@ function clockWith(label: string, agoMs: number | null) {
     recordOrder: (who: string) => { recorded.push(who); } };
 }
 
-/** A `run` recording every herdr call; `typed()` is what each session was sent, in order. */
+/**
+ * A `run` recording every herdr call; `typed()` is what each session was sent, in order.
+ * @param refuse the texts whose prompt is refused, when the prompt contains one of them
+ */
 function recorder(refuse: string[] = []) {
   const calls: string[][] = [];
   return { calls,
@@ -109,7 +116,6 @@ for (const scenario of SCENARIOS) {
     assert.deepEqual(got.refused, []);
     assert.deepEqual(recording.commands(), COMMANDS[scenario.action], `the window commands sent before the order: ${JSON.stringify(recording.typed())}`);
     assert.equal(recording.typed().length, COMMANDS[scenario.action].length + 1, "and the order WAS typed, so a short list is not an empty run");
-    // THE PROPERTY (done-when 5): never a first-contact order into a kept window, never a follow-up into a cleared one.
     assert.match(typedOrder, scenario.action === CONTEXT_ACTION.CLEARED ? FIRST_CONTACT : FOLLOW_UP);
     assert.doesNotMatch(typedOrder, scenario.action === CONTEXT_ACTION.CLEARED ? FOLLOW_UP : FIRST_CONTACT);
     assert.deepEqual(clock.recorded, [LEAD], "the order's time is recorded once it landed");
@@ -177,7 +183,10 @@ test("#3440 (7) the batched-wake header states what THIS delivery did, and the s
   }
 });
 
-/** What `queueOrLose` writes to stderr and `promptOrQueue` to stdout, captured. */
+/**
+ * What `queueOrLose` writes to stderr and `promptOrQueue` to stdout, captured.
+ * @param fn the call whose output is captured
+ */
 function captured(fn: () => unknown) {
   const out: string[] = [];
   const err: string[] = [];
@@ -217,7 +226,6 @@ test("#3440 (8) a per-row instance never reaches the clock: it is kept whatever 
     assert.deepEqual(clearBeforeOrder(recording.run, label, noSettle, NO_TRANSCRIPTS, undefined, throwing), { sent: false, refusal: null });
     assert.deepEqual(recording.calls, [], `${label}: nothing sent`);
   }
-  // the positive control: the SAME throwing clock does reach a standing lead, so the clock is the thing being avoided.
   assert.throws(() => clearBeforeOrder(recorder().run, LEAD, noSettle, NO_TRANSCRIPTS, undefined, throwing), /record read/);
 });
 

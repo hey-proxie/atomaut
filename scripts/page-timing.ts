@@ -1,11 +1,6 @@
-// A11-270: how long each board page waits for its reads, through the same path the page's service sends them, for a pull request's before and after and the after-merge check.
-//
-//   node scripts/page-timing.ts [--connection <name>] [--runs <n>]
-//
-// WHAT RUNS. The connection is opened in this process, as `ticket:ui` opens it (`readConnections`, `createConnections`, `proxy`), so no browser and no paired session is needed, and an ssh
-// connection's tunnel is this process's own. Each run reads every page's set of reads (the reads its island makes when it is drawn) at once, as the page does, and a page's time is the time
-// its slowest read took. The first run of each page includes opening the connection: that is the first load. It prints, per page, the first run, p50 and p95, and any read that did not
-// answer 200; then the size of each read. Nothing is written, and the tunnel is closed on exit. `timePages` takes any reader, so a measurement of a scratch instance can use it too.
+/**
+ * Nothing is written: the script only reads the instance.
+ */
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -33,14 +28,26 @@ export type ReadOf = (path: string) => Promise<readonly [number, unknown]>;
 type PageTimes = Readonly<{ times: readonly number[]; failed: ReadonlySet<string> }>;
 export type Timing = Readonly<{ runs: number; pages: Readonly<Record<string, PageTimes>>; sizes: ReadonlyMap<string, number> }>;
 
-/** A run's page: the shell's reads, and the run's own full read (A11-270). */
+/**
+ * A run's page: the shell's reads, and the run's own full read.
+ *
+ * @param key the ticket key of the run
+ */
 export const runPage = (key: string): readonly string[] => [...SHELL, `/api/queue/${encodeURIComponent(key)}`];
 
-/** The nearest-rank percentile of `sorted`. */
+/**
+ * The nearest-rank percentile of `sorted`.
+ *
+ * @param sorted the times, in ascending order
+ * @param p the percentile, from 0 to 100
+ */
 export const percentile = (sorted: readonly number[], p: number): number => sorted[Math.max(0, Math.ceil((p / 100) * sorted.length) - 1)];
 const ms = (value: number): string => `${Math.round(value)}`.padStart(7);
 const size = (bytes: number): string => (bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(2)} MB` : `${(bytes / 1000).toFixed(1)} KB`);
 
+/**
+ * The connection is opened in this process, as `ticket:ui` opens it, so no browser and no paired session is needed.
+ */
 async function main(): Promise<void> {
   const { values } = parseArgs({ options: { connection: { type: "string" }, runs: { type: "string", default: "20" } } });
   const runs = wholeRuns(values.runs);
@@ -68,6 +75,13 @@ function chosenConnection(wanted: string | undefined) {
   return { connection, all: read.connections };
 }
 
+/**
+ * The tunnel is this process's own, so it is closed on exit.
+ *
+ * @param connections the opened connections
+ * @param connection the one being timed
+ * @param runs how many times each page is read
+ */
 async function timeThenClose(connections: ReturnType<typeof createConnections>, connection: Connection, runs: number): Promise<void> {
   try {
     await printTiming((path) => proxy(connections, connection.name, { method: "GET", path, body: null }), connection, runs);
@@ -77,14 +91,18 @@ async function timeThenClose(connections: ReturnType<typeof createConnections>, 
 }
 
 async function printTiming(readOf: ReadOf, connection: Connection, runs: number): Promise<void> {
-  // The newest run of the queue stands for the Run page, when the queue holds one.
   const [, queue] = await readOf("/api/queue");
   const key = (queue as { entries?: readonly { ticket: { key: string } }[] })?.entries?.at(-1)?.ticket.key;
   const timing = await timePages(readOf, runs, key === undefined ? PAGES : { ...PAGES, Run: runPage(key) });
   console.log(reportOf(timing, `connection ${connection.name} (${connection.kind})`));
 }
 
-/** The report: a line per page with its first run, p50 and p95 in ms and any read that did not answer 200, then each read's size. */
+/**
+ * The report: a line per page with its first run, p50 and p95 in ms and any read that did not answer 200, then each read's size.
+ *
+ * @param timing the measured times and sizes
+ * @param heading the line that names the connection
+ */
 export function reportOf(timing: Timing, heading: string): string {
   const lines = [`${heading}, ${timing.runs} runs of each page`, `${"page".padEnd(10)}${"first".padStart(7)}${"p50".padStart(7)}${"p95".padStart(7)}  ms`];
   for (const [page, timesOfPage] of Object.entries(timing.pages)) lines.push(pageLine(page, timesOfPage));
@@ -98,7 +116,15 @@ function pageLine(page: string, { times, failed }: PageTimes): string {
   return `${page.padEnd(10)}${ms(times[0])}${ms(percentile(sorted, 50))}${ms(percentile(sorted, 95))}${failures}`;
 }
 
-/** Every page's reads (`pages`: the pages above unless a test names its own), `runs` times over, one page after another. */
+/**
+ * Every page's reads (`pages`: the pages above unless a test names its own), `runs` times over, one page after another.
+ * The first run of each page includes opening the connection, which is the first load. It takes any reader, so a measurement
+ * of a scratch instance can use it too.
+ *
+ * @param readOf reads one path of the instance
+ * @param runs how many times each page is read
+ * @param pages the paths each page reads
+ */
 export async function timePages(readOf: ReadOf, runs: number, pages: Readonly<Record<string, readonly string[]>> = PAGES): Promise<Timing> {
   const timed = Object.fromEntries(Object.keys(pages).map((page) => [page, { times: [] as number[], failed: new Set<string>() }]));
   const sizes = new Map<string, number>();
@@ -116,7 +142,12 @@ function recordPage(page: { times: number[]; failed: Set<string> }, sizes: Map<s
   }
 }
 
-/** A page's reads, made at once; its time is the slowest's. */
+/**
+ * A page's reads, made at once; its time is the slowest's.
+ *
+ * @param readOf reads one path of the instance
+ * @param paths the paths the page reads
+ */
 async function timePage(readOf: ReadOf, paths: readonly string[]) {
   const started = performance.now();
   const reads = await Promise.all(paths.map(async (path) => {

@@ -1,13 +1,13 @@
-// module: the GitHub plugin's onboard steps, and what `atomaut update` keeps true for it -- the stacking extension is installed for the workers' account, and each App's key is copied into the host's apps folder (A11-160)
-//
-// Moved out of `install/onboard.ts` (`stackLine`, `reviewerIdentity`) and `install/update.ts` (`keepStackExtension`) with their words unchanged. Each step's `summary` (A11-222) is its line in a person's words; the `detail` is the internal sentence, shown under `--verbose` or as the fix. The extension serves stacked pull requests only, so a failure to
-// install it is said with its reason and the command to run by hand, and is never thrown: doctor fails on it until it is there.
 import { isAbsolute, join } from "node:path";
 import type { OnboardStep, PluginDeps, PluginSettings, StepResult } from "../../src/plugins/manifest.ts";
 import { accountRunner } from "./gh.ts";
 import { type Account, ensureStackExtension, installCommand, STACK_EXTENSION, type StackExtension, stackRequired, workerAccount } from "./stack-extension.ts";
 
-/** What onboard says of the extension, whatever the install did. */
+/**
+ * What onboard says of the extension, whatever the install did. The extension serves stacked pull requests only, so a failure is said with its reason and the command to run by hand, and is never thrown: doctor fails on it until it is there.
+ * @param stack the extension's state after the install
+ * @param account the workers' account the extension is installed for
+ */
 function line(stack: StackExtension, account: Account): string {
   if (stack.state === "present") return `the ${STACK_EXTENSION} extension is installed (${stack.version}), which a worker links a stacked pull request with`;
   if (stack.state === "installed") return `installed the ${STACK_EXTENSION} extension (${stack.version}), which a worker links a stacked pull request with`;
@@ -20,7 +20,11 @@ type ReviewerApp = Readonly<{ slug: string; appId: number; installationId: numbe
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const expandHome = (path: string, home: string): string => (path === "~" || path.startsWith("~/") ? join(home, path.slice(1)) : path);
 
-/** The reviewer's identity the host file already holds, when its key is readable: nothing more is asked of a host that has it. */
+/**
+ * The reviewer's identity the host file already holds, when its key is readable: nothing more is asked of a host that has it.
+ * @param settings the plugin's settings, which hold the host file's identities
+ * @param deps the `mode` that reads the key's file
+ */
 function heldReviewer(settings: PluginSettings, deps: Pick<PluginDeps, "mode">): Record<string, unknown> | null {
   const current = isObject(settings.identity) && isObject(settings.identity.reviewer) ? settings.identity.reviewer : null;
   return current !== null && typeof current.keyPath === "string" && deps.mode(current.keyPath) !== null ? current : null;
@@ -36,21 +40,29 @@ const APP_KEY_STEP: OnboardStep = {
   async run(settings, deps): Promise<StepResult> {
     const app = deps.flags.reviewerApp as ReviewerApp | undefined;
     if (heldReviewer(settings, deps) !== null || app === undefined) return { ok: true, detail: "" };
-    if (!deps.interactive) {
-      return { ok: false, detail: `NO reviewer App key is set for ${app.slug}. Run \`atomaut onboard --profile <name>\` at a terminal, which asks for the path of the App's downloaded .pem file.`, summary: "Reviewer App key is not set" };
-    }
+    if (!deps.interactive) return keyNotSet(app.slug);
     const answer = (await deps.ask(`Path to the downloaded private key (.pem) of the reviewer App ${app.slug}, or an empty line to add it later: `)).trim();
     if (answer === "") return { ok: true, detail: "" };
-    const source = expandHome(answer, deps.home);
-    if (!isAbsolute(source)) throw new Error("the reviewer App's key must be an absolute path");
-    const key = readAppKey(deps, source);
-    const keyPath = join(deps.agentOrgHome, "apps", `${app.slug}.pem`);
-    deps.writeFile(keyPath, key);
-    const identity = isObject(settings.identity) ? settings.identity : {};
-    return { ok: true, detail: `copied the reviewer App's key to ${keyPath}, mode 600; its text is not shown`, summary: "Reviewer App key copied",
-      settings: { identity: { ...identity, reviewer: { mode: "github-apps", slug: app.slug, appId: app.appId, installationId: app.installationId, keyPath } } } };
+    return copyAppKey({ app, answer, settings, deps });
   },
 };
+
+function keyNotSet(slug: string): StepResult {
+  return { ok: false, detail: `NO reviewer App key is set for ${slug}. Run \`atomaut onboard --profile <name>\` at a terminal, which asks for the path of the App's downloaded .pem file.`, summary: "Reviewer App key is not set" };
+}
+
+type KeyCopy = Readonly<{ app: ReviewerApp; answer: string; settings: PluginSettings; deps: Parameters<OnboardStep["run"]>[1] }>;
+
+function copyAppKey({ app, answer, settings, deps }: KeyCopy): StepResult {
+  const source = expandHome(answer, deps.home);
+  if (!isAbsolute(source)) throw new Error("the reviewer App's key must be an absolute path");
+  const key = readAppKey(deps, source);
+  const keyPath = join(deps.agentOrgHome, "apps", `${app.slug}.pem`);
+  deps.writeFile(keyPath, key);
+  const identity = isObject(settings.identity) ? settings.identity : {};
+  return { ok: true, detail: `copied the reviewer App's key to ${keyPath}, mode 600; its text is not shown`, summary: "Reviewer App key copied",
+    settings: { identity: { ...identity, reviewer: { mode: "github-apps", slug: app.slug, appId: app.appId, installationId: app.installationId, keyPath } } } };
+}
 
 /** The text of the key at `source`, read with `deps`. THROWS, saying where, when it cannot be read. */
 function readAppKey(deps: Pick<PluginDeps, "readFile">, source: string): string {
@@ -61,6 +73,9 @@ function readAppKey(deps: Pick<PluginDeps, "readFile">, source: string): string 
   }
 }
 
+/**
+ * Each step's `summary` is its line in a person's words; the `detail` is the internal sentence, shown under `--verbose` or as the fix.
+ */
 export const ONBOARD_STEPS: readonly OnboardStep[] = [{
   name: "gh stack extension",
   explain: `Installs ${STACK_EXTENSION} for the workers' account when it is missing, which a worker links a stacked pull request with. Skipped when the stack setting is false.`,
@@ -73,8 +88,10 @@ export const ONBOARD_STEPS: readonly OnboardStep[] = [{
 }, APP_KEY_STEP];
 
 /**
- * What `atomaut update` keeps true: the extension is present on every run (A11-106), whatever the `stack` setting says, as update always kept it. Said when it was installed, and as an
+ * What `atomaut update` keeps true: the extension is present on every run, whatever the `stack` setting says. Said when it was installed, and as an
  * error when it is missing and could not be installed; a present one says nothing. Never throws.
+ * @param settings the plugin's settings, which hold the `stack` setting and the workers' account
+ * @param deps the functions that run `gh` and read the environment
  */
 export function keep(settings: PluginSettings, deps: PluginDeps): readonly StepResult[] {
   const { stack } = ensured(settings, deps);
@@ -83,7 +100,11 @@ export function keep(settings: PluginSettings, deps: PluginDeps): readonly StepR
   return [];
 }
 
-/** The extension, ensured for the workers' account: what `keep` runs at every update, onboard's step and the stacking row's repair (A11-500). */
+/**
+ * The extension, ensured for the workers' account: what `keep` runs at every update, onboard's step and the stacking row's repair.
+ * @param settings the plugin's settings, which hold the workers' account
+ * @param deps the functions that run `gh` and read the environment
+ */
 export function ensured(settings: PluginSettings, deps: Pick<PluginDeps, "exec" | "env">): { stack: StackExtension; account: Account } {
   const account = workerAccount(settings.gh, deps.env);
   return { stack: ensureStackExtension(accountRunner(deps, account)), account };

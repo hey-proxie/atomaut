@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- runs `eslint` and `tsc` from this tree's node_modules over projects this file builds in temporary directories; nothing reaches `gh`, `herdr` or the network
 /**
  * THE LINT CACHE CANNOT HIDE A LINT ERROR, AND THE TYPECHECK STAYS WHOLE-PROGRAM (A11-307).
@@ -28,7 +29,11 @@ type Tree = Record<string, string>;
 
 const configWith = (rule: string): string => `export default [{ files: ["**/*.ts"], rules: { "no-debugger": ${JSON.stringify(rule)} } }];\n`;
 
-/** A project whose only lint input is `eslint.config.ts`, and one file that fails `no-debugger` when the rule is on. */
+/**
+ * A project whose only lint input is `eslint.config.ts`, and one file that fails `no-debugger` when the rule is on.
+ *
+ * @param config the text of the `eslint.config.ts` the project lints with
+ */
 function lintProject(config: string): string {
   const root = tmpDir("check-changed-lint-");
   write(root, {
@@ -48,13 +53,21 @@ function write(root: string, files: Tree): void {
   }
 }
 
-/** ESLint's config loader (jiti) writes its transpile cache to TMPDIR, so each run gets one of this test's own, which the runner removes. */
+/**
+ * @param root the project directory the lint runs in
+ * @param message the pattern the lint output must match
+ */
 const lintAndExpectFailure = (root: string, message: RegExp): void => {
   const failed = lint(root);
   assert.equal(failed.status, 1, failed.output);
   assert.match(failed.output, message);
 };
 
+/**
+ * ESLint's config loader (jiti) writes its transpile cache to TMPDIR, so each run gets one of this test's own, which the runner removes.
+ *
+ * @param root the project directory to lint
+ */
 const lint = (root: string) => runKeyedEslint({ root, eslintEntry: ESLINT_ENTRY, targets: ["src/a.ts"], output: "captured", env: { ...process.env, TMPDIR: tmpDir("check-changed-jiti-") } });
 
 test("a file that passes is served from the cache, and the cache is written under node_modules/.cache/eslint", { timeout: ESLINT_TIMEOUT_MS }, () => {
@@ -62,7 +75,7 @@ test("a file that passes is served from the cache, and the cache is written unde
   assert.equal(lint(root).status, 0);
   const directory = lintCacheDirectory(root, lintCacheKey(root));
   assert.ok(directory.includes(join("node_modules", ".cache", "eslint")), directory);
-  assert.ok(readdirSync(directory).some((name) => name.startsWith(".cache_")), `no cache file in ${directory}`);
+  assert.deepEqual(readdirSync(directory), ["results"], `no cache file in ${directory}`);
   assert.equal(lint(root).status, 0);
   assert.equal(lintCacheDirectory(root, lintCacheKey(root)), directory);
 });

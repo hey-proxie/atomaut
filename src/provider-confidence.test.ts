@@ -1,5 +1,8 @@
-// #4748: the confidence reading over a FIXTURE decision log. No network, no live log, no `gh`: the lines are written here, in the shape `decision-provider.ts`'s `logged` and `settle` write them.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads lines this file builds and, for the CLI, one temporary file; nothing here reaches `gh`, `herdr` or `git`
+/**
+ * The fixture reads no network, no live log and no `gh`: the lines are written here, in the shape `decision-provider.ts`'s `logged` and `settle` write them. The CLI runs with `HOME` set to the temporary directory, so the host declaration it reads is not the live one's.
+ */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
@@ -13,12 +16,23 @@ const NOW = Date.parse("2026-10-10T08:00:00Z");
 const DAY = 24 * HOUR;
 
 type Answer = Record<string, unknown>;
-/** An answer the provider gave at or over the floor. */
+/**
+ * An answer the provider gave at or over the floor.
+ * @param value the answer the provider gave
+ * @param confidence the provider's confidence in it
+ */
 const given = (value: string | number, confidence: number): Answer => ({ value, confidence, fellBack: false });
-/** An answer the provider gave and the floor replaced: it keeps `asked` and the confidence, which is how it is told from a refusal. */
+/**
+ * An answer the provider gave and the floor replaced: it keeps `asked` and the confidence, which is how it is told from a refusal.
+ * @param confidence the provider's confidence, which is under the floor
+ * @param floor the floor that held the answer back
+ */
 const underFloor = (confidence: number, floor = 0.7): Answer =>
   ({ value: "no", confidence, fellBack: true, asked: "yes", reason: `yes at ${confidence}, under the floor ${floor}` });
-/** An answer the provider never gave: a 422, a timeout or a refusal. No confidence, no `asked`. */
+/**
+ * An answer the provider never gave: a 422, a timeout or a refusal. No confidence, no `asked`.
+ * @param reason why the provider gave no answer
+ */
 const refused = (reason = "the API answered HTTP 422"): Answer => ({ value: "no", fellBack: true, reason });
 const decision = (use: string, answers: Record<string, Answer>, at = NOW - HOUR, id = "row-1") =>
   ({ use, id, fields: ["title"], questions: Object.keys(answers), answers, via: "jev", fellBack: false, at });
@@ -34,7 +48,6 @@ test("one row per use and question, each counting the decisions that asked it", 
   const reading = readingOf([
     decision("model-routing", { score: given(3, 0.9), subsystems: given("no", 0.9) }),
     decision("model-routing", { score: given(4, 0.9) }),
-    // the SAME question name under another use is its own row, not folded into the first
     decision("wake-triage", { score: given(2, 0.9) }),
   ]);
   assert.equal(reading.decisions, 3);
@@ -166,7 +179,6 @@ test("the CLI prints the reading of a log file, takes `--since 24h` as the row s
   const recent = decision("model-routing", { score: underFloor(0.61) }, Date.now() - HOUR);
   const old = decision("model-routing", { score: given(3, 0.99) }, Date.now() - 3 * DAY);
   writeFileSync(log, `${[recent, old].map((entry) => JSON.stringify(entry)).join("\n")}\n`);
-  // HOME is the temporary directory so the host declaration is not the live one's.
   const run = (...args: string[]) => spawnSync(process.execPath, [join(import.meta.dirname, "provider-confidence.ts"), ...args], { encoding: "utf8", env: { ...process.env, HOME: dir } });
   const day = run("--since", "24h", `--log=${log}`);
   assert.equal(day.status, 0, day.stderr);

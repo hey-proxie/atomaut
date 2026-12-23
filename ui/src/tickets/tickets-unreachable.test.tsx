@@ -6,8 +6,6 @@ import { ShellProvider } from "../shell/ShellProvider.tsx";
 import { answers, BACKLOG, bar, keysShown, rowOf, textOf, tick } from "./tickets-harness.tsx";
 import { TicketsPage } from "./TicketsPage.tsx";
 
-// The Instance unreachable board: an SSH connection the proxy cannot reach shows the last tickets it read beneath the board's alert, with Check now. A local connection's failure never does.
-
 const REFUSAL = "cannot reach personal over SSH: agents: Permission denied (publickey).";
 const KEPT_AT = "2026-10-24T10:00:00.000Z";
 
@@ -26,19 +24,27 @@ async function pageGoingDown() {
   return { ...page, link };
 }
 
+/**
+ * Renders the Tickets page on the stand, and waits until it is drawn unless `drawn` is false: a restarting instance keeps the skeleton, under its quiet line, until it answers.
+ * @param stand the instances the page reads
+ * @param connection the connection the page is opened on
+ * @param options the wait for the page to be drawn
+ * @param options.drawn whether to wait until the skeleton is gone
+ */
 async function pageOn(stand: Stand, connection = "personal", { drawn = true }: Readonly<{ drawn?: boolean }> = {}) {
   history.replaceState(null, "", `/tickets?connection=${connection}`);
   const fetchWith = standFetch(stand);
   const view = render(<ShellProvider fetchWith={fetchWith}><ShellFrame page="tickets"><TicketsPage /></ShellFrame></ShellProvider>);
-  // A restarting instance keeps the skeleton, under its quiet line, until it answers.
   if (drawn) await waitFor(() => expect(screen.queryByRole("status", { name: "Loading tickets" })).toBeNull());
   return { ...view, fetchWith };
 }
 
-/** The instance of an SSH connection that can be taken down: while `link.down` is set the queue read (and so the pill) finds it unreachable. */
+/**
+ * The instance of an SSH connection that can be taken down: while `link.down` is set the queue read (and so the pill) finds it unreachable. Its tickets and failure are getters, not a spread of them, which would read each once.
+ * @param tickets the tickets the instance lists until it is taken down
+ */
 function flaky(tickets: readonly TicketView[] = BACKLOG) {
   const link = { down: false, tickets };
-  // Getters, not a spread of them, which would read each once.
   const instance: InstanceAnswers = {
     config: answers().config, queue: answers().queue, writer: answers().writer, post: () => ({ ok: true }),
     get tickets() { return link.tickets; },

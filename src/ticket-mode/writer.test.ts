@@ -1,10 +1,11 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the outcomes and tool results are handed in as JSON text and files in a temporary folder; nothing here spawns anything
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { CREATED_FILE, MAX_CREATED, createdKeyOf, createdKeysOf, parseWriterOutcome, readCreatedKeys } from "./writer.ts";
+import { CREATED_FILE, MAX_CREATED, createdKeyOf, createdKeysOf, createdTicketOf, parseWriterOutcome, readCreatedKeys } from "./writer.ts";
 import * as limits from "./writer-limits.ts";
 import { inPickScope } from "./pick-scope.ts";
 
@@ -35,7 +36,6 @@ test("A11-135: a needs-human outcome gives its reason, and keeps any ticket it m
 
 test("A11-135: a creation's key is read from the result the tracker's tool returned, in any of its shapes", () => {
   assert.equal(keyOf({ identifier: "A11-140", title: "x" }), "A11-140");
-  // Linear's own MCP answers with the key as `id`, as its get_issue does.
   assert.equal(keyOf({ id: "A11-135", title: "x", url: "https://linear.app/x" }), "A11-135");
   assert.equal(keyOf([{ type: "text", text: JSON.stringify({ issue: { identifier: "A11-141" } }) }]), "A11-141");
   assert.equal(keyOf({ content: [{ type: "text", text: JSON.stringify({ id: "A11-142" }) }] }), "A11-142");
@@ -93,4 +93,16 @@ test("A11-302: a verifier run's and a migration pass's outcomes are read by thei
   assert.match(parseWriterOutcome('{ "kind": "migrated", "checks": [] }', "migrate") as string, /lists its checks/);
   assert.match(parseWriterOutcome('{ "kind": "migrated", "checks": [{ "id": "A11-1#1" }] }', "quick") as string, /which a new-ticket run cannot end on/);
   assert.match(parseWriterOutcome('{ "kind": "passed", "evidence": "x" }') as string, /which a new-ticket run cannot end on/);
+});
+
+test("HEY-285: an answer of another shape is read for its shallowest ticket, never a parent or one of two", () => {
+  const id = "7d1c5e2a-0000-4000-8000-000000000001";
+  const shape = { wrapper: "issue", fields: ["identifier", "id"] };
+  assert.deepEqual(createdTicketOf({ data: { created: { identifier: "A11-150", id } } }, shape), { identifier: "A11-150", id });
+  assert.deepEqual(createdTicketOf({ identifier: "A11-151", id: "A11-151" }, shape), { identifier: "A11-151" }, "a key is no UUID");
+  assert.equal(createdTicketOf({ id, parent: { identifier: "A11-1" } }, shape), null);
+  assert.equal(createdTicketOf({ parent: { identifier: "A11-1" } }, shape), null);
+  assert.equal(createdTicketOf({ id, blockedBy: [{ identifier: "A11-3" }] }, shape), null, "what an entity holds is another ticket");
+  assert.equal(createdTicketOf({ error: "duplicate", existing: { identifier: "A11-7" } }, shape), null, "an error made nothing");
+  assert.equal(createdTicketOf({ issues: [{ identifier: "A11-2" }, { identifier: "A11-3" }] }, shape), null);
 });

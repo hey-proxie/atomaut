@@ -22,7 +22,7 @@ testEach("a run may not call a held filings route from Bash", [
 
 testEach("a run may not name the files the pass and the routes keep the held filings and the marks in", [
   { name: "the marks", command: "echo '{\"dismissed\":{}}' > ~/.local/state/atomaut/filing-marks.json" },
-  { name: "the held filings", command: "cat /home/ai/.local/state/atomaut/held-filings.json" },
+  { name: "the held filings", command: "echo '[]' > /home/ai/.local/state/atomaut/held-filings.json" },
 ], ({ command }) => {
   const verdict = toolVerdict("Bash", { command });
   assert.equal(verdict.code, 2, command);
@@ -31,6 +31,7 @@ testEach("a run may not name the files the pass and the routes keep the held fil
 
 testEach("a repository's own api/filings file, and a command that only names the route, are let through", [
   { name: "api/filings.ts", command: "cat src/api/filings.ts" },
+  { name: "a read of the held filings", command: "cat /home/ai/.local/state/atomaut/held-filings.json" },
   { name: "this repository's route module", command: "git add src/ticket-mode/board-filing/route.ts" },
   { name: "a commit message that names the route", command: "git commit -m \"feat(mcp): filings reads GET /api/filings\"" },
 ], ({ command }) => {

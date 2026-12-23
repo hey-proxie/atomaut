@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake code host's rows hold the pair of repositories in memory, and `git` runs in scratch repositories; nothing reaches `gh` or the network
 /**
  * agent-org#575, a11ign/a11ign#4737: A `claim`, `dispatch`, `decline` AND `conflict` IN A DECLARED KEYED TRACKER WRITE THAT TRACKER, never the first
@@ -30,7 +31,7 @@ import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { parseProjectDeclaration } from "./project-config.ts";
 import { PROJECT_NUMBER, PROJECT_OWNER } from "./board-snapshot.ts";
-import { CLAIM_RECORD_MARKER } from "./claim-labels.ts";
+import { CLAIM_RECORD_MARKER } from "./claims/claim-labels.ts";
 import {
   NO_BOARD_DECLARED, claimCloneFor, claimLineFor, claimRecordComment, claimRow, claimWithWorktree, declineRow, dispatchRow, latestCheckFor,
   moveProjectStatus, recordCheck, recordConflict, scopeHash, claimRecordFrom, trackerClaimRefusal, labelSetForClaim, type Tracker,
@@ -54,8 +55,6 @@ const TRACKER: Tracker = { key: "agent-org", repo: SECOND_REPO, board: { owner: 
 const ROW = 575;
 const SESSION = "worker-agent-org-575";
 const BODY = "## Region\n\nNo file declared here.\n\n## Acceptance\n\n```bash\ntrue\n```\n\n## Open-check\n\nTRUE ALREADY\n";
-
-// --- 1. the refusal
 
 test("POSITIVE: a claim and a decline in a declared keyed tracker, named as ADR 0040 decision 2 names them, are not refused", () => {
   assert.equal(trackerClaimRefusal({ mode: "claim", key: "agent-org", number: ROW, session: SESSION, worktree: "../wt-agent-org-575" }, TWO_TRACKERS), null);
@@ -88,8 +87,6 @@ test("the first tracker's claim is never refused for its names -- every claim wr
   }
 });
 
-// --- 2. the write
-
 type Seen = { op: string; repo: string | null };
 
 /** The code host operations that WRITE a row, and so whose repository a keyed claim must get right. */
@@ -97,14 +94,20 @@ const ROW_WRITES = ["setRowLabels", "editRowLabels", "ensureLabelIn", "postRowCo
 /** The operations that READ a row: whose repository a keyed claim must get right too. */
 const ROW_READS = ["readRestRow", "readRestComments", "blockedByOf", "bodyAndLabelsOf"];
 
-/** `run` for a claim whose `gh` is the code host's: it is for `git` and the board snapshot only, so a `gh` through it is a loud mistake, and a claim handed it makes no batch of its own. */
+/**
+ * `run` for a claim whose `gh` is the code host's: it is for `git` and the board snapshot only, so a `gh` through it is a loud mistake, and a claim handed it makes no batch of its own.
+ * @param cmd the program the claim tried to run through `run`
+ */
 const noGh = (cmd: string): string => {
   throw new Error(`a claim reached \`${cmd}\` through its run: GitHub is the code host's`);
 };
 
 const CLAIM_DEPS = { run: noGh as never, drained: [], instance: { spare: false, rows: [] }, persistent: false };
 
-/** The fake, with the claim record a claim of SESSION leaves in the keyed tracker's repository, so a decline has a claim to release. */
+/**
+ * The fake, with the claim record a claim of SESSION leaves in the keyed tracker's repository, so a decline has a claim to release.
+ * @param seed the labels and bodies the fake starts with, as `fakeGithub` takes them
+ */
 function heldKeyedRow(seed: Parameters<typeof fakeGithub>[0]) {
   const record = claimRecordComment({ session: SESSION, branch: "agent/x-agent-org-575", worktree: "../wt-agent-org-575" });
   const gh = fakeGithub(seed);
@@ -116,6 +119,14 @@ function heldKeyedRow(seed: Parameters<typeof fakeGithub>[0]) {
  * Two repositories that BOTH have an issue 575, so a write that went to the wrong one is a write to a real, wrong issue: the first tracker's is the fake code host's own repository (A11-160, step 7), the second's is
  * a foreign one. The fake's `rows` are watched: every operation that reads or writes a row is noted with the repository it was aimed at, and a Status move is kept whole (owner, board and address), since the fake
  * would put it on the home row of the same number.
+ * A pull request of the tracker's repository is `merged #1055` once it has merged.
+ * @param seed what the two rows start with
+ * @param seed.first the labels of the first tracker's row
+ * @param seed.second the labels of the keyed tracker's row
+ * @param seed.bodies the bodies of the two rows
+ * @param seed.bodies.first the first tracker's row body
+ * @param seed.bodies.second the keyed tracker's row body
+ * @param seed.referenced whether the referenced pull request #1055 is open or closed
  */
 function fakeGithub(seed: { first?: string[], second?: string[], bodies?: { first?: string, second?: string }, referenced?: "open" | "closed" } = {}) {
   const host = createFakeCodeHost();
@@ -125,7 +136,6 @@ function fakeGithub(seed: { first?: string[], second?: string[], bodies?: { firs
   world.rows.set(ROW, row(seed.first ?? ["ready"], seed.bodies?.first ?? BODY));
   world.foreignRows.set(`${SECOND_REPO}#${ROW}`, row(seed.second ?? ["ready"], seed.bodies?.second ?? BODY));
   if (seed.referenced !== undefined) {
-    // A pull request of the tracker's repository: `merged #1055` is true once it has merged.
     const merged = seed.referenced === "closed";
     world.rules.otherRepos.set(SECOND_REPO, new Map([[1055, { number: 1055, body: "", headRefName: "agent/x-1055", labels: [], isDraft: false, armed: false, merged, mergedAt: merged ? "2026-10-09T00:00:00Z" : null,
       createdAt: "2026-10-08T00:00:00Z", comments: [] }]]));
@@ -150,7 +160,6 @@ function fakeGithub(seed: { first?: string[], second?: string[], bodies?: { firs
   const view = (held: FakeRow) => ({
     get labels() { return held.labels; },
     get state() { return held.state; },
-    /** The bodies of its comments, oldest first. */
     get comments() { return held.comments.map((comment) => comment.body); },
     say: (body: string) => { held.comments.push({ id: world.nextCommentId++, body, createdAt: new Date(world.now()).toISOString() }); },
   });
@@ -158,7 +167,6 @@ function fakeGithub(seed: { first?: string[], second?: string[], bodies?: { firs
   const second = () => view(world.foreignRows.get(`${SECOND_REPO}#${ROW}`)!);
   return {
     world, moves, first, second,
-    /** What a claim wrote to rows, by operation and the repository it was aimed at. */
     get writes(): Seen[] { return seen.filter((call) => ROW_WRITES.includes(call.op)); },
     get reads(): Seen[] { return seen.filter((call) => ROW_READS.includes(call.op)); },
     forget: (key: string) => world.foreignRows.delete(key),
@@ -194,7 +202,6 @@ test("`claim` in a keyed tracker labels THAT tracker's issue, comments there and
 
   assert.deepEqual(gh.moves, [{ owner: PROJECT_OWNER, projectNumber: SECOND_BOARD, url: `https://github.com/${SECOND_REPO}/issues/${ROW}`, status: "In progress" }],
     "ONE Status move, on the tracker's board, for the tracker's issue");
-  // The snapshot is the board's own reading through `run`, which a claim here is handed none of: `noGh` throws for a `gh`, so a snapshot taken would have failed the claim above.
 });
 
 test("every read the keyed claim makes about the ROW goes to the tracker's repository too", () => {
@@ -230,8 +237,6 @@ test("a keyed tracker's row already held by another session is refused, from THA
   assert.equal(result.claimed, false);
   assert.deepEqual(gh.writes, [], "refused before any write");
 });
-
-// --- 3. decline
 
 test("`decline` in a keyed tracker releases THAT tracker's issue -- labels, release record and the card back to Ready -- and not the first's", () => {
   const record = claimRecordComment({ session: SESSION, branch: "agent/x-agent-org-575", worktree: "../wt-agent-org-575" });
@@ -280,8 +285,6 @@ test("agent-org#1568: a release of a row claimed from `backlog` puts `backlog` b
   assert.deepEqual(gh.first().labels, ["ready"], "the first tracker's row 575 is untouched");
 });
 
-// --- 4. the board move
-
 test("`moveProjectStatus` for a tracker on another board is one Status move on THAT board with no snapshot; for the first board it is the snapshot's, as before", () => {
   const gh = fakeGithub();
   let snapshots = 0;
@@ -310,8 +313,6 @@ test("a failed move on a keyed tracker's board is reported as the half-applied c
   assert.match((moved as { reason: string }).reason, /could not move #575's Status to "In progress" -- HTTP 502/);
 });
 
-// --- 5. what the CLI adds on top
-
 test("the printed line names a keyed row `<key>#<n>` as `check` does, and the first tracker's line is the line it always was", () => {
   assert.equal(claimLineFor("claim", ROW, SESSION, { key: "agent-org" }), `STARTED -- agent-org#575 is now in-progress / session:${SESSION} / started`);
   assert.equal(claimLineFor("claim", ROW, "worker-575", {}), "STARTED -- #575 is now in-progress / session:worker-575 / started");
@@ -325,13 +326,10 @@ test("THE WIRING: `--tracker=` reaches the write through `claimOrDispatch` and `
   assert.match(between("function runDispatchOrClaim(", "\n/**"), /tracker: trackerOfKey\(key\)/);
   assert.match(between("function runDecline(", "\n/**"), /declineRow\(issueNumber, mySession, \{[^}]*\.\.\.\(tracker \? \{ tracker \} : \{\}\)/);
   assert.match(between("function trackerOfKey(", "\n}\n"), /if \(key === ""\) return undefined/, "the empty key is no tracker, so a first-tracker call is unchanged");
-  // a11ign/a11ign#4737: the clone reaches the tree-making claim, and the conflict log is told the key.
   assert.match(between("function runDispatchOrClaim(", "\n/**"), /claimCloneFor\(key, \{ branch, worktree \}\)[\s\S]*clone: cloned\.clone/);
   assert.match(claim, /claimWithWorktree\(issueNumber, mySession, \{[^}]*claimDeps[^}]*\.\.\.\(clone === undefined \? \{\} : \{ clone \}\)/);
   assert.match(between("function runDeclineOrConflict(", "\n/**"), /runConflict\(issueNumber, rest, trackerKeyOf\(rest\)\)/);
 });
-
-// --- 6. a11ign/a11ign#4737: dispatch, a tracker with no board, the conflict log, the clone, and the rollback
 
 test("`dispatch` in a keyed tracker writes `in-progress` and `session:` on THAT tracker's issue and not `started`; the first tracker's issue is untouched", () => {
   const gh = fakeGithub();
@@ -377,11 +375,12 @@ test("the conflict log keeps a keyed row's `check` and `conflict` under the trac
   }
 });
 
-// --- the clone: a keyed claim's worktree is made from THAT repository's clone, whatever directory the process runs in
-
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
 
-/** Two repositories, each with its own bare origin holding `main`: the keyed one (`agent-org`) and the first tracker's checkout the process runs in. */
+/**
+ * Two repositories, each with its own bare origin holding `main`: the keyed one (`agent-org`) and the first tracker's checkout the process runs in.
+ * The first tracker's origin holds a branch ending `-575` of another repository's row, which the row-branch rule must not read as this row's.
+ */
 function twoCheckouts() {
   const dir = mkdtempSync(resolve(tmpdir(), "row-claim-clone-"));
   const make = (name: string, extraBranch?: string) => {
@@ -397,7 +396,6 @@ function twoCheckouts() {
     if (extraBranch) git(checkout, "push", "--quiet", "origin", `main:refs/heads/${extraBranch}`);
     return checkout;
   };
-  // The FIRST tracker's origin already holds a branch ending `-575` -- another repository's row 575, which #2014's rule must not read as this row's.
   return { dir, keyed: make("agent-org"), primary: make("a11y-witness", "agent/someone-elses-575") };
 }
 
@@ -411,7 +409,6 @@ test("a keyed claim's worktree is made FROM THE TRACKER'S CLONE, not from the di
     const claim = ((_n: number, _s: string, deps: { worktree?: string }) => ({ claimed: true, statusMoved: true, seen: deps.worktree })) as never;
     const stamp = () => {};
 
-    // CONTROL: with no clone the process's cwd decides, and the first tracker's origin refuses row 575 for its own, unrelated branch.
     const control = claimWithWorktree(ROW, SESSION, { branch: "agent/x-agent-org-575", worktree: "../wt-agent-org-575", run: inPrimary, claim, stamp,
       exists: () => false });
     assert.equal(control.claimed, false);
@@ -441,14 +438,11 @@ test("`claimCloneFor`: a keyed claim that makes a tree needs `clones.<key>` and 
   assert.equal(claimCloneFor("agent-org", {}, { cloneOf }), null, "a claim that creates no worktree has no clone to name");
 });
 
-// --- the rollback
-
 test("a keyed claim that throws AFTER its labels landed is undone in the same call: the labels taken back, the tree and branch removed, and the error says so", () => {
   const fx = twoCheckouts();
   try {
     const gh = fakeGithub();
     const run = (cmd: string, args: string[]) => (cmd === "git" ? git(fx.keyed, ...args.filter((a, at) => !(a === "-C" || args[at - 1] === "-C"))) : noGh(cmd));
-    // The claim writes its labels through the fake, then fails at the claim record -- the half-way the row names. The refusal is the CLAIM's alone: the release that undoes it posts its own record.
     const claim = ((issueNumber: number, mySession: string, deps: object) => {
       gh.world.failures.set("postRowComment", new Error("HTTP 502 posting the claim record"));
       try {
@@ -490,8 +484,6 @@ test("CONTROL: the first tracker's claim that throws leaves what it made for `de
     rmSync(fx.dir, { recursive: true, force: true });
   }
 });
-
-// --- 3. the claim record remembers the scope it was claimed with (#4739, class `row-not-finishable`, #4627)
 
 /** A row the way the template writes one: prose, a fenced Region, an Acceptance command, and sections the hash must never read. */
 const SCOPED = [
@@ -602,9 +594,11 @@ test("a body that cannot be read leaves the line OUT rather than hashing nothing
   assert.equal(claimRecordFrom([record]).scope, null, "`null` is could-not-read, never a hash of an empty body");
 });
 
-// --- 3. #1281: a claim on a row whose `Waiting-for:` is unmet
-
-/** The fake, with the referenced item #1055 of the tracker's repository in `state`. */
+/**
+ * The fake, with the referenced item #1055 of the tracker's repository in `state`.
+ * @param state whether the referenced item #1055 is open or closed
+ * @param seed the labels and bodies the two rows start with, as `fakeGithub` takes them
+ */
 const withReferenced = (state: "open" | "closed", seed: Parameters<typeof fakeGithub>[0]) => fakeGithub({ ...seed, referenced: state });
 const WAITING_BODY = `${BODY}\nWaiting-for: merged #1055\n`;
 

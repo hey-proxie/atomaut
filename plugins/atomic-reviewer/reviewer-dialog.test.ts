@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr is a fake that lists a seat and shows a pane, the Codex config is a temporary CODEX_HOME, and nothing is spawned or sent anywhere
-//
-// THE DIALOG A BLOCKED REVIEWER IS STOPPED ON (A11-221, contract 1.6): `unblock` answers Codex's trust dialog for a repository the host file names, and reports every other dialog as stuck without pressing a key.
-// The pane fixtures hold the dialog of announcement-emulator#7, as the ticket quotes it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -20,7 +18,11 @@ import type { PluginDeps } from "../../src/plugins/manifest.ts";
 const PR_URL = `https://github.com/${REPO}/pull/7`;
 const REF = { pr: PR_URL, head: "h1" };
 
-/** Codex's trust dialog for `root`, as the pane draws it: the question, the repository root it names, and the options with the first selected. */
+/**
+ * Codex's trust dialog for `root`, as the pane draws it: the question, the repository root it names, and the options with the first selected.
+ * @param root the repository root the dialog names
+ * @param selected the number of the option the cursor is on, `1` or `2`
+ */
 const trustPane = (root: string, selected = "1") => `
   Trust this folder? Codex can read, edit, and run files here. Trusting will apply to the repository root: ${root}
 
@@ -40,12 +42,18 @@ const UPDATE_PANE = `
   Press enter to continue
 `;
 
-/** The text the port reports for {@link UPDATE_PANE} (A11-496): its question, then its choices. */
+/** The text the port reports for {@link UPDATE_PANE}: its question, then its choices. */
 const UPDATE_TEXT = "Update available! 0.41.0 -> 0.42.0\nUpdate now\nSkip";
 
 /**
  * A seat's reviewer-7 in the tickets' session, whose agent has `status` and whose pane shows `pane`, over a real Codex trust on `workstation`: the port, the keys herdr was sent and the panes it was asked for. The head the seat was
  * started for is h1.
+ * @param workstation the machine the Codex trust is made on, from `machine()`
+ * @param given the reviewer's state: its agent's status, the pane it shows, and the failures to make
+ * @param given.status the status of the reviewer's agent
+ * @param given.pane the text of the pane the reviewer shows, by default the trust dialog for alpha
+ * @param given.pressRefused whether herdr refuses every key press
+ * @param given.herdrDown whether herdr fails to list the session
  */
 async function blockedPort(workstation: ReturnType<typeof machine>, { status = "blocked", pane = trustPane(workstation.clones.alpha), pressRefused = false, herdrDown = false }: { status?: string; pane?: string; pressRefused?: boolean; herdrDown?: boolean } = {}) {
   await loadReviewerGate();
@@ -116,7 +124,13 @@ test("A11-221: a trust dialog for a root the host file does not name sends no ke
   assert.equal(readFileSync(workstation.file, "utf8"), "", "and nothing was trusted");
 });
 
-/** Asserts that the trust dialog for `root`, shown to the blocked reviewer behind `port`, is left stuck on its first line, with its trust flagged and no key in `sent`. */
+/**
+ * Asserts that the trust dialog for `root`, shown to the blocked reviewer behind `port`, is left stuck on its first line, with its trust flagged and no key in `sent`.
+ * @param given the blocked reviewer from `blockedPort`
+ * @param given.port the reviewer's port
+ * @param given.sent the keys sent to the reviewer
+ * @param root the repository root the trust dialog names
+ */
 async function assertStuckOnRoot({ port, sent }: BlockedPort, root: string): Promise<void> {
   const answer = await port.unblock!(REF);
   assert.ok(answer !== null && "stuck" in answer && answer.stuck.startsWith("Trust this folder?"), root);
@@ -169,7 +183,13 @@ test("A11-221: a reviewer that is not blocked has its pane left unread, and so h
   assert.deepEqual(read, []);
 });
 
-/** Asserts that the reviewer behind `port`, whose agent has `status`, gets no answer and has its pane left unread, so `read` is empty. */
+/**
+ * Asserts that the reviewer behind `port`, whose agent has `status`, gets no answer and has its pane left unread, so `read` is empty.
+ * @param given the blocked reviewer from `blockedPort`
+ * @param given.port the reviewer's port
+ * @param given.read the pane reads made for the reviewer
+ * @param status the status the reviewer's agent has
+ */
 async function assertPaneUnread({ port, read }: BlockedPort, status: string): Promise<void> {
   assert.equal(await port.unblock!(REF), null, status);
   assert.deepEqual(read, [], status);

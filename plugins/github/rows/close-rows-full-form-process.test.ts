@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the closer runs as a subprocess with a stub `gh` first on PATH, which answers from its arguments; nothing reaches GitHub
 /**
  * #2995, DONE-WHEN 3, AS A REAL PROCESS: THE ROW CLOSER SETTLES A ROW OF THE TRACKER THAT A PULL REQUEST OF ANOTHER REPOSITORY NAMED IN THE FULL FORM (`Closes owner/repo#N`).
@@ -17,7 +18,9 @@ import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "src");
 const PROJECT = process.env.A11IGN_CHECKOUT ?? "/home/agent/repos/a11y-witness";
-// The project is found through the host file, never by counting directories up from `src`. Default it only when the file is there: a CI runner has no primary checkout.
+/**
+ * The host file that names the project. The project is found through it, never by counting directories up from `src`, and the default is set only when the file is there, since a CI runner has no primary checkout.
+ */
 const PROJECT_HOST = join(PROJECT, ".agent-org/host.json");
 if (!process.env.ATOMAUT_HOST && existsSync(PROJECT_HOST)) {
   process.env.ATOMAUT_HOST = PROJECT_HOST;
@@ -26,7 +29,11 @@ if (!process.env.ATOMAUT_HOST && existsSync(PROJECT_HOST)) {
 const TRACKER = "a11ign/a11ign";
 const LAYER = "a11ign/agent-org";
 
-/** A `gh` that answers the closer's one pull-request read and records every other call. */
+/**
+ * A `gh` that answers the closer's one pull-request read and records every other call.
+ * @param options the settings of the fake row
+ * @param options.rowState the state of the tracker's row, `OPEN` or `CLOSED`
+ */
 function runCloser({ rowState }: { rowState: any }) {
   const dir = tmpDir("close-rows-full-form-");
   const calls = join(dir, "calls.log");

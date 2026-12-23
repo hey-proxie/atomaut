@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads package.json and the shipped unit templates from disk; nothing here runs a unit or reaches a remote.
 /**
  * (#4389, ADR 0043's amendment) NO RUNTIME LOADER: `tsx` is not a dependency, no unit and no package script names `--import tsx`, and every shipped unit that runs `node` runs the
@@ -15,14 +16,16 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HOST_NODE = "%h/.local/bin/node";
-// One entry per command line that runs node: `event-tunnel` runs it twice, `up` (ExecStart) and `down` (ExecStop), a11ign/a11ign#5197.
-const NODE_UNITS = ["confidence-post", "crash-recover", "event-receiver", "event-tunnel", "event-tunnel", "kernel-reboot", "otel-receiver", "shadow-window", "tmp-prune", "trace-ingest", "trace-publish", "trace-publish-serve", "work-tick", "worktree-prune"];
+const NODE_UNITS = ["compile-cache-prune", "confidence-post", "crash-recover", "event-receiver", "event-tunnel", "event-tunnel", "kernel-reboot", "otel-receiver", "shadow-window", "tmp-prune", "trace-ingest", "trace-publish", "trace-publish-serve", "work-tick", "worktree-prune"];
 const NODE_FLOOR_THAT_STRIPS = 24;
 
 type Manifest = { dependencies?: Record<string, string>; devDependencies?: Record<string, string>; engines?: { node?: string }; scripts?: Record<string, string> };
 const manifest: Manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
 
-/** The command lines of a template, comments dropped: a comment may explain the loader this row removed. */
+/**
+ * The command lines of a template, comments dropped: a comment may explain the loader this row removed.
+ * @param text the full text of one unit template
+ */
 const commandLines = (text: string): string[] => text.split("\n").filter((line) => /^Exec(Start|StartPre|Stop|Reload)=/.test(line));
 /** The shipped templates by unit name. */
 const templates = (): Map<string, string> => new Map(readdirSync(join(ROOT, "host")).filter((file) => file.endsWith(".service.in"))
@@ -30,7 +33,11 @@ const templates = (): Map<string, string> => new Map(readdirSync(join(ROOT, "hos
 
 /** A line that loads TypeScript through `tsx`, as a flag (`--import tsx`, `--import=tsx`, `--loader tsx`) or a runner (`tsx file.ts`, `pnpm exec tsx`). */
 const NAMES_TSX = /(--import[= ]|--loader[= ]|\bexec\s+|\bnpx\s+|^|\s)tsx\b/;
-/** The program a `node` ExecStart runs: its first argument that is not a flag. @returns null where the line does not run node */
+/**
+ * The program a `node` ExecStart runs: its first argument that is not a flag.
+ * @param line one command line of a unit template
+ * @returns null where the line does not run node
+ */
 function nodeProgramOf(line: string): { binary: string; program: string | undefined; preload: string | undefined } | null {
   const words = line.replace(/^Exec\w+=-?/, "").split(/\s+/);
   const at = words.findIndex((word) => /(^|\/)node$/.test(word));

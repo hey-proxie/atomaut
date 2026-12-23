@@ -1,5 +1,5 @@
-// no-token: gh -- nothing here reaches a real `gh`, `herdr` or the network: every host, tool, project and bin directory is a temp directory this
-// file builds and deletes, and the one program the launcher is made to start under a probe exits before it runs.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- nothing here reaches a real `gh`, `herdr` or the network: every host, tool, project and bin directory is a temp directory this file builds and deletes, and the one program the launcher is made to start under a probe exits before it runs.
 /**
  * #3532: `host:install` PUTS AN `atomaut` COMMAND IN `binDir`, AND IT RUNS THE TOOL'S CHECKOUT.
  *
@@ -13,6 +13,8 @@
  *     code. The control is a launcher rendered for a different checkout, which the same reader must tell apart.
  *  3. `host:check` (`hostUnitDrift`) reports it NOT INSTALLED when absent and DIVERGED when edited, by its path, and nothing when it is current.
  *  4. From a linked worktree the launcher and the project's own bin resolve the same project root, and this says WHICH rule each one answered by.
+ *
+ * The import of `./host-units-project.ts` comes first, since it makes a fixture project the tool's before `host-units.ts` resolves one.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -23,7 +25,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { toolNodeModules } from "./tool-node-modules.ts";
-import { PROJECT_ROOT, TOOL_ROOT } from "./host-units-project.ts"; // FIRST of the tool imports: it makes a fixture project the tool's before `host-units.ts` resolves one (#3233)
+import { PROJECT_ROOT, TOOL_ROOT } from "./host-units-project.ts";
 
 const { hostIdentityDrift, ownedIdentityFiles } = await import("../host-units/host-drift-findings-and-notes.ts");
 const { hostIdentityInstall } = await import("../host-units/gh-wrapper-and-notes.ts");
@@ -41,7 +43,10 @@ test.after(() => {
   for (const dir of scratchDirs) rmSync(dir, { recursive: true, force: true });
 });
 
-/** A `tool` that is only a `src/bin.ts`: it says which checkout it is and exits with 2 for `unknown-command`, as the real one does. */
+/**
+ * A `tool` that is only a `src/bin.ts`: it says which checkout it is and exits with 2 for `unknown-command`, as the real one does.
+ * @param name the name the stub reports as its checkout, and the directory it is made in
+ */
 function stubTool(name: string): string {
   const tool = join(scratch(), name);
   mkdirSync(join(tool, "src"), { recursive: true });
@@ -68,21 +73,25 @@ function where(binDir: string, tool?: string) {
   return { host: hostWith(binDir, tool), env: {}, scriptDir: binDir, workersDir: join(root, "workers"), leadsDir: join(root, "leads"), out: () => {} };
 }
 
-/** The fixture host, with a scratch `binDir` and, when given, a `tool`: everything else the install reads is injected below. */
+/**
+ * The fixture host, with a scratch `binDir` and, when given, a `tool`: everything else the install reads is injected below.
+ * The home is a scratch directory: the launcher runs `<home>/tool/current` when the machine has one, and a test must not find the machine's own.
+ */
 function hostWith(binDir: string, tool?: string) {
-  // A scratch home: the launcher runs `<agent-org home>/tool/current` when the machine has one (A11-285), and a test must not find the machine's own.
   return { ...homeHostConfig(), home: scratch(), binDir, ...(tool === undefined ? {} : { tool }) };
 }
 
-/** What the launcher printed and exited with, run from a directory that is no repository and with no `ATOMAUT_HOST`. */
+/**
+ * What the launcher printed and exited with, run from a directory that is no repository and with no `ATOMAUT_HOST`.
+ * @param launcher the path of the installed launcher
+ * @param args the command-line arguments to pass it
+ */
 function runFromElsewhere(launcher: string, args: string[]) {
   const env = { ...sandboxGitEnv(), PATH: `${NODE_DIR}:/usr/bin:/bin` } as NodeJS.ProcessEnv;
   delete env[HOST_ENV];
   const ran = spawnSync(launcher, args, { cwd: scratch(), env, encoding: "utf8" });
   return { status: ran.status, stdout: ran.stdout, stderr: ran.stderr };
 }
-
-// --- 1. the install writes the rendered launcher
 
 test("1. `host:install` writes an executable atomaut into binDir whose bytes are the rendered shipped launcher", () => {
   const tool = stubTool("tool-a");
@@ -101,8 +110,6 @@ test("1. the positive control: the owned list HAS the launcher for a host with a
   assert.ok(without.includes("gh"), "and the list is the same list otherwise: the control reads the gh wrapper in both");
 });
 
-// --- 2. it runs THE host's tool, with arguments and exit code
-
 test("2. the launcher, RUN from a scratch directory, executes the tool the host names and passes arguments and the exit code through", () => {
   const tool = stubTool("tool-a");
   const { launcher } = installInto(tool);
@@ -119,9 +126,11 @@ test("2. the control: a launcher that execs a DIFFERENT checkout's bin.ts is tol
   assert.notEqual(ranTool(ofB), "tool-a", "the launcher of B does not satisfy the question 'does it run A'");
 });
 
-// --- 3. host:check reports it
-
-/** `host:check`'s own drift, with systemd stubbed and the fixture project's shipped directory, narrowed to the launcher's path. */
+/**
+ * `host:check`'s own drift, with systemd stubbed and the fixture project's shipped directory, narrowed to the launcher's path.
+ * @param deps the install's environment, as `where` gives it
+ * @param launcher the path of the launcher whose findings are kept
+ */
 function launcherFindings(deps: ReturnType<typeof where>, launcher: string) {
   const asked = { ...deps, systemctl: () => NO_SYSTEMD_USER_LINES, shippedDir: join(TOOL_ROOT, "host") };
   return (hostUnitDrift(asked as never) as { unit: string, problem: string }[]).filter((d) => d.unit === launcher);
@@ -137,8 +146,6 @@ test("3. an absent launcher is NOT INSTALLED, an edited one DIVERGED, an install
   assert.ok(!existsSync(join(binDir, "atomaut")));
   assert.deepEqual(hostIdentityDrift(deps as never).filter((d: { unit: string }) => d.unit === launcher).length, 1, "and the identity drift alone names it too");
 });
-
-// --- 4. from a linked worktree, the same project as the project's own bin
 
 /**
  * A preload for every node process of the command: it records which project the tool resolved (or that it refused) and ends the process BEFORE the
@@ -156,7 +163,13 @@ if (!program.endsWith("bin.ts")) {
 }
 `;
 
-/** What the command resolved when run from the linked worktree, one line per node process that got as far as asking; `env` is added to a clean one. */
+/**
+ * What the command resolved when run from the linked worktree, one line per node process that got as far as asking.
+ * `ATOMAUT_HOST`, when set through env, is the explicit override: it names the primary project's main checkout and never a linked worktree.
+ * @param project the project from `projectWithLinkedWorktree`
+ * @param argv the command and its arguments
+ * @param env the variables added to a clean environment
+ */
 function resolvedRoot(project: ReturnType<typeof projectWithLinkedWorktree>, argv: string[], env: Record<string, string> = {}): string {
   const out = join(scratch(), "probe.out");
   const clean = { ...sandboxGitEnv(), PATH: `${NODE_DIR}:/usr/bin:/bin`, NODE_OPTIONS: `--import ${project.probe}`, PROBE_OUT: out } as NodeJS.ProcessEnv;
@@ -167,14 +180,16 @@ function resolvedRoot(project: ReturnType<typeof projectWithLinkedWorktree>, arg
   return existsSync(out) ? readFileSync(out, "utf8").trim() : "(the command never asked)";
 }
 
-/** A project (its main checkout and a LINKED worktree of it) with the tool installed in its own `node_modules`, as a project's `pnpm run` finds it. */
+/**
+ * A project (its main checkout and a LINKED worktree of it) with the tool installed in its own `node_modules`, as a project's `pnpm run` finds it.
+ * The launcher's standalone copy sits where no declared project is within three levels up, since a monorepo's `src` there would answer first.
+ * The project's own copy sits outside node_modules, since Node 24 refuses to strip the types of a `.ts` file under one.
+ */
 function projectWithLinkedWorktree() {
   const root = scratch();
   const main = join(root, "project");
   mkdirSync(join(main, ".agent-org"), { recursive: true });
   cpSync(join(PROJECT_ROOT, ".agent-org/project.json"), join(main, ".agent-org/project.json"));
-  // The launcher's tool is a COPY of the sources laid out STANDALONE (`<root>/agent-org/src`, nothing declaring a project within three levels up),
-  // whatever layout this suite runs in: the gate runs it from a monorepo whose `src` up three IS a declared project, which would answer first.
   const standalone = join(root, "agent-org");
   cpSync(join(TOOL_ROOT, "src"), join(standalone, "src"), { recursive: true });
   cpSync(join(TOOL_ROOT, "package.json"), join(standalone, "package.json"));
@@ -188,11 +203,9 @@ function projectWithLinkedWorktree() {
   git(main, "worktree", "add", "-q", "-b", "agent/x", linked);
   const probe = join(root, "probe.mjs");
   writeFileSync(probe, PROBE);
-  // Outside node_modules: Node 24 refuses to strip the types of a `.ts` under it (#4389), so the project's own copy of the tool is run from a directory that is none.
   const installed = join(root, "own-copy/agent-org");
   cpSync(join(TOOL_ROOT, "src"), join(installed, "src"), { recursive: true });
   cpSync(join(TOOL_ROOT, "package.json"), join(installed, "package.json"));
-  // A copy of the tool is given the `node_modules` an install would have given it.
   symlinkSync(toolNodeModules(), join(installed, "node_modules"));
   symlinkSync(toolNodeModules(), join(standalone, "node_modules"));
   return { root, main, linked, standalone, hostFile, probe, ownBin: join(installed, "src/bin.ts") };
@@ -202,18 +215,6 @@ function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", ["-c", "user.email=t@example.test", "-c", "user.name=t", ...args], { cwd, encoding: "utf8", env: sandboxGitEnv() });
 }
 
-/**
- * #3532 POINT 4: FROM A LINKED WORKTREE THE LAUNCHER RESOLVES THE PROJECT THE WAY `pnpm run <alias>` DID, AND THE RULE IT ANSWERS BY IS NAMED HERE.
- *
- * Measured 2026-10-04 before `resolveHomeCheckout` gave the standalone layout the installed layout's rule, the launcher refused (unset) or answered the
- * main checkout (`ATOMAUT_HOST` set), and the row's ruling (`product-manager`, option (a)) widened the Region to close it. The three readings now:
- *
- *   - the project's own bin (the tool in `node_modules`): the INSTALLED layout, the git repository of the working directory, the LINKED worktree;
- *   - the launcher, `ATOMAUT_HOST` unset: the STANDALONE layout, which now answers by THE SAME RULE: the working directory's repository, when it holds
- *     the declaration (and still refuses by name when it does not: `installed-layout.test.ts` and `home-checkout-refusal.test.ts` pin that);
- *   - the launcher, `ATOMAUT_HOST` set: the OTHER rule, that host file's PRIMARY project's checkout, the main checkout and not the worktree. It is
- *     the explicit override and it wins; no value of it can name a linked worktree, so it is not what `atomaut <cmd>` is run with from one.
- */
 test("4. from a linked worktree the launcher and the project's own bin resolve the same project root, by the working directory's repository", () => {
   const project = projectWithLinkedWorktree();
   hostIdentityInstall(where(join(project.root, "bin"), project.standalone) as never);

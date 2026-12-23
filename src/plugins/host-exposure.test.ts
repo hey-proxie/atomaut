@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- host files are written into a temporary home; the exposure plugin is loaded and asked for its ports, and no program is run
-// A11-279: the exposure a process other than the board resolves (the event tunnel, the kernel notes) is the project's host file's, else the instance's host file's, else local
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -12,7 +12,11 @@ const TAILSCALE = { providers: { exposure: { provider: "tailscale" } } };
 const LOCAL = { providers: { exposure: { provider: "local" } } };
 const hostText = (tickets: Record<string, unknown>): string => JSON.stringify({ clones: { a: "/src/a" }, tickets });
 
-/** A home with the instance's host file (`<home>/.atomaut/host.json`) and a project host file elsewhere, each holding `tickets` when it is given. */
+/**
+ * A home with the instance's host file (`<home>/.atomaut/host.json`) and a project host file elsewhere, each holding `tickets` when it is given.
+ * @param project the tickets of the project host file, where null writes an empty one
+ * @param instance the tickets of the instance host file, where null writes none
+ */
 function machine(project: Record<string, unknown> | null, instance: Record<string, unknown> | null) {
   const home = tmpDir("host-exposure-");
   const projectFile = join(home, "project", ".agent-org", "host.json");
@@ -23,7 +27,11 @@ function machine(project: Record<string, unknown> | null, instance: Record<strin
   return { home, env: { ATOMAUT_HOST: projectFile, HOME: home } };
 }
 
-/** The ports the exposure resolved for `env` serves the board on, or null for one that serves nothing. Activation is once per process, so each case starts from none. */
+/**
+ * The ports the exposure resolved for `env` serves the board on, or null for one that serves nothing. Activation is once per process, so each case starts from none.
+ * @param env the environment the exposure resolves from
+ * @param home the home directory whose host files it reads
+ */
 async function portsOf(env: Record<string, string>, home: string) {
   forgetActivation();
   return (await hostExposure(env, home)).ports();

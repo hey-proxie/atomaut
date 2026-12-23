@@ -1,10 +1,8 @@
 // @ts-check
-// module: the Settings page's search -- which rows a query leaves: each group's rows whose key or explanation contains the query, ignoring case
-//
-// A PLAIN SUBSTRING, NEVER A PATTERN: the query is matched as text, so a typed `(` is a character and not an error. An empty query leaves every group and row.
-//
-// SENT TO THE BROWSER AS IT IS, LIKE `label-filters.ts`: `ui-server.ts` serves it as `/settings-search.js` with the types stripped. So it imports
-// nothing and uses no Node API. PURE throughout, and tested without a browser.
+/**
+ * The Settings page's search: which rows a query leaves in each group, matching the key or the explanation, ignoring case.
+ * It imports nothing and uses no Node API, because `ui-server.ts` serves this file to the browser with its types stripped.
+ */
 
 /** The part of a settings row a search reads: its name and what it says. */
 export type Searchable = Readonly<{ key: string; explanation: string }>;
@@ -12,7 +10,12 @@ export type Searchable = Readonly<{ key: string; explanation: string }>;
 /** A group of settings rows, as the Settings page draws it. */
 export type Searched<T extends Searchable> = Readonly<{ group: string; rows: readonly T[] }>;
 
-/** The groups as the query leaves them, in their order: every group stays, holding only the rows that match. */
+/**
+ * The groups as the query leaves them, in their order: every group stays, holding only the rows that match.
+ * The query is matched as a plain substring, never a pattern, so a typed `(` is a character and not an error.
+ * @param groups the settings groups, each with its rows, in the order the page draws them
+ * @param query the text typed in the search box; an empty one leaves every group and row
+ */
 export function searchGroups<T extends Searchable>(groups: readonly Searched<T>[], query: string): Searched<T>[] {
   if (query === "") return [...groups];
   const wanted = query.toLowerCase();

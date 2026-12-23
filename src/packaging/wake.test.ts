@@ -1,24 +1,8 @@
-// no-token: defaultGh -- `wake.ts`'s only `execFileSync("gh", ...)` (the escalation half's runner,
-// `escalateStuck`'s default `run`) lives at a private, unexported binding this file never calls: every
-// herdr seam here is handed an injected `run`, including the subprocess ticks at the foot of this file,
-// whose stuck array is always empty so `escalateStuck` never iterates into it. What row mode asks of GitHub (the
-// escalation's label, the drop's comment, the rows an engineer holds) is the fake code host's world (A11-160, step 9).
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: defaultGh -- `wake.ts`'s only `execFileSync("gh", ...)` (the escalation half's runner, `escalateStuck`'s default `run`) lives at a private, unexported binding this file never calls: every herdr seam here is handed an injected `run`, including the subprocess ticks at the foot of this file, whose stuck array is always empty so `escalateStuck` never iterates into it. What row mode asks of GitHub (the escalation's label, the drop's comment, the rows an engineer holds) is the fake code host's world (A11-160, step 9).
 /**
- * `packages/agent-org/src/wake.ts` -- #912's remaining half: work-gate says there is work, this says who
- * takes it.
- *
- * DRIVEN THROUGH INJECTED SEAMS, never a running org. Every export here takes its `run` or its reader as a
- * parameter, so these tests answer "given these agent states and these orders, who gets woken and what is
- * refused" -- which is this module's whole question. Standing up herdr to ask it would test herdr.
- *
- * WITH ONE DELIBERATE EXCEPTION, AT THE FOOT OF THIS FILE: three tests spawn `wake.ts` as a process with
- * a stub `herdr` on `PATH`. They exist because a seam is exactly what a DELETED CALL goes around -- a
- * reviewer removed the tick's only `backlogReport(handoffBacklog(...))` call and every test above stayed
- * green. Nothing there starts an agent either; the stub answers one question with one literal.
- *
- * The cases that matter are the REFUSALS. A wake that fires is visible immediately; a wake that silently
- * does not is the 2026-09-08 shape the lead-orchestrator brief records, where "every session went idle at
- * 20:52Z and nothing woke anyone for ten" hours.
+ * Every export takes its `run` or its reader as a parameter, so the tests never start a running org.
+ * The process tests near the foot of this file are the one exception: they run `wake.ts` with a stub `herdr` on `PATH`, because a seam is what a deleted call goes around.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -54,7 +38,7 @@ import { ledgerLine } from "../wake/session-endings.ts";
 import { AUTOCOMPACT_WINDOW_TOKENS, PER_ROW_DISALLOWED_TOOLS, WORKER_SETTINGS_PATH }
   from "../worker-profile.ts";
 import { sparePathsFrom } from "../wake/session-endings.ts";
-import { homeHostConfig, hostConfigPath } from "../host-config.ts"; // #850: the pane carries the host the gate resolved
+import { homeHostConfig, hostConfigPath } from "../host-config.ts";
 import { handoffBacklog, backlogReport, fitBatch, waitedFor, staleReport, BATCH_WRAPPER_BYTES } from "../wake/fyi-queue.ts";
 import { handoffBatches, PROMPT_ARG_MAX, HANDOFF_BATCH_BYTES, targetLabelBytes } from "../wake/session-endings.ts";
 import { startedPanes } from "./started-pane.ts";
@@ -63,18 +47,28 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";
 import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
-/** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
+/**
+ * #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay.
+ * The settle exists because `agent prompt` returns before the agent consumes the text, and `/clear` moves nothing observable, so it is a fixed delay rather than a wait.
+ */
 const noSettle = () => {};
 const deliver: typeof settlingDeliver = (orders, agents, roster, deps) => settlingDeliver(orders, agents, roster, { ...deps, sleep: noSettle });
 const deliverHandoffs: typeof settlingDeliverHandoffs = (handoffs, agents, roster, deps) =>
   settlingDeliverHandoffs(handoffs, agents, roster, { ...deps, sleep: noSettle });
 
 
+/**
+ * Builds the agent list `route` reads. `route` picks an engineer by liveness alone: whether a row is yours is `row-claim.ts`'s question, so the pool only picks someone free to go and ask it.
+ * @param spec a map of session label to the status herdr reports for it
+ */
 const agents = (spec: Record<string, string>) =>
   Object.entries(spec).map(([label, status]) => ({ label, status }));
 const ROSTER = ["worker-capture", "worker-judge", "worker-tooling"];
 
-/** Narrowing that ASSERTS rather than casts -- a wrong shape fails here with the value, not at a cast. */
+/**
+ * Narrowing that ASSERTS rather than casts -- a wrong shape fails here with the value, not at a cast.
+ * @param got the value `route` or a spawn returned, expected to be a refusal
+ */
 function refusalText(got: unknown): string {
   assert.ok(got && typeof got === "object" && "refusal" in got, `expected a refusal, got ${JSON.stringify(got)}`);
   return (got as { refusal: string }).refusal;
@@ -108,10 +102,6 @@ test("a session herdr does not know is REFUSED, never silently dropped", () => {
   assert.match(refusalText(got), /no workspace labelled "reviewer-3"/);
 });
 
-/**
- * The engineer pool. `work-gate` addresses engineers collectively because whether a row is YOURS is
- * `row-claim.ts`'s question; this only picks someone free to go and ask it.
- */
 test("the engineers pool takes the first FREE engineer in roster order, deterministically", () => {
   const got = route("engineers",
     agents({ "worker-capture": "working", "worker-judge": "idle", "worker-tooling": "idle" }), ROSTER);
@@ -134,10 +124,6 @@ test("an engineer absent from herdr reads as absent, not as idle", () => {
   assert.match(refusalText(got), /worker-judge=absent/);
 });
 
-/**
- * THE LEDGER IS WHY THE GATE CAN TICK EVERY TWO MINUTES. `causeKey` is derived by `work-gate` from GitHub
- * state alone, so the same unreviewed PR at the same head yields the same key on every tick.
- */
 test("a causeKey already delivered is not delivered again", () => {
   const orders = [{ causeKey: "reviewer/draft/pr-1/abc" }, { causeKey: "reviewer/draft/pr-2/def" }];
   assert.deepEqual(undelivered(orders, new Set(["reviewer/draft/pr-1/abc"])),
@@ -158,8 +144,6 @@ test("a missing ledger is an empty ledger; an unreadable one is NOT", () => {
 });
 
 test("readLedger ignores blank lines rather than storing an empty causeKey", () => {
-  // The line format is `<epochMs>\t<causeKey>` since wakes started expiring. Blank and whitespace-only
-  // lines are still skipped; what changed is that a line with no timestamp is unknown-age, not a key.
   const now = Date.now();
   const raw = `${now}\ta\n\n  \n${now}\tb\n`;
   assert.deepEqual(readLedger("x", () => raw), new Set(["a", "b"]));
@@ -191,11 +175,6 @@ test("deliver sends the prompt to the routed agent and records only what herdr a
   assert.deepEqual(refused, []);
   assert.deepEqual(sent, ["reviewer <- k1"]);
   assert.deepEqual(recorded, ["k1"]);
-  // The prompt herdr receives is the ADDRESSED one -- the order's text plus who the session is. Asserting
-  // the raw `order.prompt` here is what this test did until 2026-09-17, and it passed while the agent on
-  // the other end had no idea what to put in `--session=`.
-  // TWO calls now: the context is cleared, then the order is delivered. A session on its 500th turn
-  // costs ~24x one on its 10th for identical output, so the clear pays for itself in one turn.
   assert.equal(calls.length, 3, "clear, wait, then the order");
   assert.deepEqual(calls[0], ["--session", "org", "agent", "prompt", "reviewer", "/clear"]);
   assert.deepEqual(calls[1], ["--session", "org", "agent", "wait", "reviewer",
@@ -214,17 +193,10 @@ test("a prompt herdr REFUSES is not recorded, so the next tick retries it", () =
     { run: () => { throw new Error("agent_blocked"); }, record: (k: string) => recorded.push(k) });
   assert.deepEqual(sent, []);
   assert.deepEqual(recorded, [], "recording a wake that never landed loses it for good");
-  // This `run` refuses everything, so the /clear is refused too and reports first. The refusal that
-  // matters here is the PROMPT's -- found by name rather than by index, or adding a step ahead of it
-  // silently changes what this asserts.
   assert.ok(refused.some((r: string) => /k1: herdr refused the prompt to "reviewer" \(agent_blocked/.test(r)),
     `expected a prompt refusal, got ${JSON.stringify(refused)}`);
 });
 
-/**
- * The bug this test exists for: two orders for the pool in one tick both routed to the same idle engineer,
- * because the first wake had not changed the roster the second one read.
- */
 test("an agent woken THIS tick is working, so a second order goes to the next engineer", () => {
   const { sent, refused } = deliver(
     [{ session: "engineers", causeKey: "k1", prompt: "row 1" },
@@ -243,8 +215,6 @@ test("deliver never mutates the agent list it was handed", () => {
   assert.deepEqual(live, [{ label: "reviewer", status: "idle" }]);
 });
 
-// --- work-tick: the gate's exit code decides whether the orders mean anything (#912) ---
-
 test("work-tick: a gate that COULD NOT ASK stops the tick -- its silence is never fed forward as quiet", () => {
   const got = afterGate(GATE.CANNOT_ASK);
   assert.equal(got.deliver, false, "delivering an empty stdout from a refused read reports a quiet org");
@@ -260,27 +230,18 @@ test("work-tick: WORK delivers", () => {
   assert.equal(afterGate(GATE.WORK).deliver, true);
 });
 
-/**
- * PARTIAL is the one worth pinning: one lane answered, the other did not. The orders that exist are real,
- * and holding them back because a different queue was unreachable is the quiet-org error inverted.
- */
 test("work-tick: PARTIAL still delivers the real orders, and says which lane went unread", () => {
   const got = afterGate(GATE.PARTIAL);
   assert.equal(got.deliver, true);
   assert.match(String(got.why), /one lane could not be read/);
 });
 
-/**
- * agent-org#1414: a gate whose only unread lanes were SKIPPED BY DESIGN exits PACED, and the tick must not call that "could not be read" -- 663 ticks
- * of it were offered as a fault that never clears. A refused lane keeps PARTIAL and its wording, so the two lines are never one.
- */
 test("work-tick: a PACED gate still delivers, says no lane could not be read; a PARTIAL one still says it", () => {
   const paced = afterGate(GATE.PACED);
   assert.equal(paced.deliver, true, "the orders the gate printed are real");
   assert.match(String(paced.why), /skipped by pacing, none refused/);
   assert.doesNotMatch(String(paced.why), /could not be read/);
   assert.notEqual(GATE.PACED, GATE.PARTIAL, "two codes, or the split is lost before the tick sees it");
-  // the other direction: the refused form is unchanged
   assert.match(String(afterGate(GATE.PARTIAL).why), /one lane could not be read/);
   assert.doesNotMatch(String(afterGate(GATE.PARTIAL).why), /skipped by pacing/);
 });
@@ -291,8 +252,6 @@ test("work-tick: an exit code nobody documented is treated as CANNOT_ASK, never 
     assert.equal(afterGate(code).exit, TICK_EXIT.CANNOT_ASK);
   }
 });
-
-// --- spawnInvocation: a fresh worker per cause, at the tier that cause deserves ---
 
 test("spawnInvocation builds a herdr start command carrying the cause's model and effort", () => {
   const got = spawnInvocation({ cause: "draft-awaiting-verdict" }, "reviewer-1630", "w7:t1");
@@ -324,15 +283,10 @@ test("the `--` separator is present, or herdr eats the agent's flags as its own"
   assert.equal(args[args.indexOf("--kind") + 1], "claude", "herdr must be told which product to start");
 });
 
-// --- #1952: THE CALLER. `spawnInvocation` was tested and had NO PRODUCTION CALLER ---
-//
-// Measured at `f34e5d817` while `ceo` ruled #1950: `grep -F spawnInvocation packages` outside the tests
-// returned ONE line, its own `export function`. Everything above this comment tested a command string
-// nothing ever ran. So these tests are driven through `deliver` -- the production entry -- and NOT through
-// `spawnWorker` alone: a seam is exactly what a DELETED CALL goes around, which is the lesson this file's
-// own header records about `backlogReport`.
-
-/** A `herdr` that records every call and answers `workspace create` as the live org did on 2026-09-23. */
+/**
+ * A `herdr` that records every call and answers `workspace create` with a pane id.
+ * @param refuse decides which command lines fail; a failure carries a second line, so a test can tell an excerpt from the whole message
+ */
 function recordingHerdr(refuse: (said: string) => boolean = () => false) {
   const calls: string[][] = [];
   const pane = startedPanes();
@@ -341,8 +295,6 @@ function recordingHerdr(refuse: (said: string) => boolean = () => false) {
     const answered = pane(args);
     if (answered !== null) return answered;
     const said = args.join(" ");
-    // Multi-line on purpose: a refusal quotes the FIRST line, and a test that never sees a second one
-    // cannot tell a bounded excerpt from the whole message.
     if (refuse(said)) throw new Error(`herdr: refused\nstack frame nobody needs`);
     if (said.includes("workspace create")) {
       return JSON.stringify({
@@ -369,7 +321,7 @@ test("#1952 ACCEPTANCE: deliver STARTS a process when no engineer exists, and th
   const got = deliver([ROW_ORDER], NOBODY, ROSTER, { run: herdr.run, record: (k) => recorded.push(k) });
 
   assert.deepEqual(herdr.said("workspace create"),
-    [`--session org workspace create --label worker-capture --no-focus --env GH_CONFIG_DIR=/home/agent/workers/gh --env ATOMAUT_HOST=${hostConfigPath()}`],
+    [`--session org workspace create --label worker-capture --no-focus --env DBUS_SESSION_BUS_ADDRESS=disabled: --env GH_CONFIG_DIR=/home/agent/workers/gh --env ATOMAUT_HOST=${hostConfigPath()}`],
     "the pane comes from a workspace created for the role, and `--no-focus` keeps the tick off the display");
   assert.deepEqual(herdr.said("agent start"),
     ["--session org agent start worker-capture --kind claude --pane wB:p1 -- --model sonnet --effort high "
@@ -387,15 +339,10 @@ test("#1952 ACCEPTANCE: deliver STARTS a process when no engineer exists, and th
 });
 
 test("#1952: the name is a LIVE ADDRESS, because `session:<name>` is an address arm-pr refuses off-list", () => {
-  // #2505: the roster `route` walks is EMPTY (the standing three are retired), so the first absent role no longer
-  // decides the name -- the row does, and `worker-2131` is a member of the spare family `sessions.json` declares.
   const herdr = recordingHerdr();
   deliver([ROW_ORDER], NOBODY, [], { run: herdr.run });
   const name = herdr.said("agent start")[0].split(" ")[4];
   assert.equal(name, "worker-2131", "named for the row, never a pick");
-  // THE CLAIMABILITY PROPERTY, against the file that decides it. `arm-pr`'s `isLiveSession` reads this file's `live`
-  // names AND its family, and refuses a `session:` label outside them, and B2 caps one row in build per NAME -- so a
-  // process called `eng-2131` would start fine and be unable to claim, label or comment on anything.
   assert.ok(isLiveSession(name), `the started name must be a live address; ${name} is not`);
   assert.ok(!isLiveSession("eng-2131"), "the positive control: an address off the roster and off the family is refused");
   assert.ok(!isLiveSession("worker-capture"), "and a retired standing name is refused too (#2505)");
@@ -405,7 +352,6 @@ test("#1952: a session that is FREE is still prompted, never replaced by a fresh
   const herdr = recordingHerdr();
   const free = agents({ "worker-capture": "working", "worker-judge": "idle", "worker-tooling": "working" });
   const got = deliver([ROW_ORDER], free, ROSTER, { run: herdr.run });
-  // Positive control for this emptiness: the ACCEPTANCE test above, which starts one from the same order.
   assert.deepEqual(herdr.said("workspace create"), [], "beside the standing path means route is asked FIRST");
   assert.deepEqual(got.sent, ["worker-judge <- engineers/ready-row-unclaimed/2131"],
     "and the standing delivery is unchanged -- no STARTED clause, because nothing was started");
@@ -447,9 +393,6 @@ test("#1952: an order addressed to a NAMED session never starts one, whatever it
 test("#1952: a busy, blocked or agentless role's ADDRESS is never lent to a second process", () => {
   for (const status of ["working", "blocked", "unknown"]) {
     const held = agents({ "worker-capture": status, "worker-judge": status, "worker-tooling": status });
-    // #2403: the held address is skipped and the FAMILY supplies the next -- the address is never reused, and
-    // the pool no longer ends at the three, so what is refused here is a process under a held label. #2469: the
-    // family's address is the ROW's (`worker-2131`), not the lowest free counter.
     assert.deepEqual(spawnableRole(ROW_ORDER, held, ROSTER), { role: "worker-2131" });
     const herdr = recordingHerdr();
     assert.deepEqual(deliver([ROW_ORDER], held, ROSTER, { run: herdr.run }).sent,
@@ -457,16 +400,13 @@ test("#1952: a busy, blocked or agentless role's ADDRESS is never lent to a seco
     assert.deepEqual(herdr.said("workspace create").filter((line) => /--label worker-(capture|judge|tooling) /.test(line)), [],
       `a ${status} role's label is not reused`);
   }
-  // The one state that IS lent, so the three refusals above are not vacuous.
   assert.deepEqual(spawnableRole(ROW_ORDER, NOBODY, ROSTER), { role: "worker-capture" });
 });
 
-// #2279: THE PILOT COULD NOT FIRE. All three standing engineer roles are permanently occupied and only an ABSENT
-// role is spawnable, so `spawnableRole` had nothing to start into -- reported live as three UNDELIVERED orders.
-// The roster is the `sessions.json` engineer roles, so the fix is two addresses in that file and no new mechanism.
 const STANDING = ["worker-capture", "worker-judge", "worker-tooling"];
-// #2403: the spares are a FAMILY (`worker-<n>`, n from 4), not five addresses, so the ones that hold a process in a
-// fixture are named here; the roster `route` walks is the addresses the file lists.
+/**
+ * The spare addresses a fixture holds a process under. The real family is open-ended (`worker-<n>`, n from 4), so this names only the ones the fixtures use.
+ */
 const SPARES = ["worker-4", "worker-5", "worker-6", "worker-7", "worker-8"];
 const REAL_ROSTER = engineerRoles();
 
@@ -483,8 +423,6 @@ test("#2279 / #2505: the roster is sessions.json's engineer addresses -- NONE si
     family?: { prefix: string; from: number } }[] }).live;
   const families = live.filter((s) => s.family !== undefined);
   assert.equal(families.length, 1, "#2403: ONE entry says `worker-<n>` for n from 4 is a spare engineer role");
-  // #2406: was `null` ("an address, not a briefed session"). A spare is still an address with no standing session,
-  // but every engineer address is briefed by the ONE shared file, and `addressed()` tells it to read it.
   assert.deepEqual([families[0].role, families[0].spare, families[0].brief, families[0].family],
     ["engineer", true, ".agent-org/roles/engineer.md", { prefix: "worker-", from: 4 }],
     "a spare is an address, but every engineer address is briefed by the shared engineer brief");
@@ -499,9 +437,6 @@ test("#2279: `wake` offers work to the file's roster by default, and `--roster` 
 });
 
 test("#2279: the roster FOLLOWS THE FILE it is given -- names, order and role filter all come from it", () => {
-  // The two tests above read the REAL file, whose engineers are today's five, so a hardcoded array of those five
-  // passes them (reviewer's mutation at e4ecd910). A fixture whose engineers differ from today's, in a different
-  // order and interleaved with non-engineers, can only be answered by reading the path.
   const dir = mkdtempSync(join(tmpdir(), "wake-roster-"));
   try {
     const path = join(dir, "sessions.json");
@@ -530,7 +465,7 @@ test("#2279 ACCEPTANCE: with all three standing engineers WORKING, `deliver` STA
   const got = deliver([ROW_ORDER], standingBusy, REAL_ROSTER, { run: herdr.run });
 
   assert.deepEqual(herdr.said("workspace create"),
-    [`--session org workspace create --label worker-2131 --no-focus --env GH_CONFIG_DIR=/home/agent/workers/gh --env ATOMAUT_HOST=${hostConfigPath()}`]);
+    [`--session org workspace create --label worker-2131 --no-focus --env DBUS_SESSION_BUS_ADDRESS=disabled: --env GH_CONFIG_DIR=/home/agent/workers/gh --env ATOMAUT_HOST=${hostConfigPath()}`]);
   assert.equal(herdr.said("agent start").length, 1);
   assert.ok(herdr.said("agent start")[0].startsWith("--session org agent start worker-2131 --kind claude "));
   assert.deepEqual(got.sent, ["worker-2131 <- engineers/ready-row-unclaimed/2131 (STARTED sonnet/high)"]);
@@ -545,9 +480,6 @@ test("#2279 / #2469: a counter-named spare holding a process does not move the N
 });
 
 test("#2403: every address held, INCLUDING worker-4 to worker-8, starts worker-<row> -- there is no ceiling to refuse at", () => {
-  // Was #2279's POSITIVE CONTROL for the ceiling: the same order and roster with the five spares all holding a
-  // process was REFUSED, and the text named the list as the ceiling. The chairman ruled on 2026-09-24 that the
-  // pool has none, so the same fixture now allocates the next number and the refusal text is gone.
   const herdr = recordingHerdr();
   const everyone = agents(Object.fromEntries([...REAL_ROSTER, ...SPARES].map((r) => [r, "working"])));
   const got = deliver([ROW_ORDER], everyone, REAL_ROSTER, { run: herdr.run });
@@ -625,8 +557,6 @@ test("#1952: the capped cause still reaches MAX_DELIVERIES rather than starting 
   assert.equal(got.stuck.length, 1);
 });
 
-// --- addressed: the woken session is told WHO IT IS, and that nobody is at the terminal (2026-09-17) ---
-
 test("the woken session is told its own name, because the order's command asks for it", () => {
   const got = addressed({ session: "engineers", prompt: "claim it with --session=<you>" }, "worker-capture");
   assert.match(got, /You are `worker-capture`/);
@@ -649,15 +579,6 @@ test("the order's own text survives intact -- the prefix adds, never replaces", 
   assert.ok(got.includes("Draft #1630 needs a verdict."));
 });
 
-// --- #1433/#1435: a wake that did not stick must be asked again (2026-09-18) ---
-
-/**
- * THE LEDGER RECORDED "I SENT A PROMPT", NOT "THE WORK GOT DONE". Every wake was one-shot and permanent,
- * so an agent that failed, stalled or simply did not claim left the row stranded for ever. Measured
- * 2026-09-18: rows #1433 and #1435 Ready and unclaimed, no open PRs, all eight sessions idle, the gate
- * emitting both orders correctly, and the tick exiting QUIET because both keys were in the ledger from
- * the night before.
- */
 test("a wake older than the window is offered again", () => {
   const old = `${Date.now() - WAKE_TTL_MS - 1}\tengineers/ready-row-unclaimed/1433`;
   assert.deepEqual([...readLedger("x", () => old)], [],
@@ -682,30 +603,12 @@ test("the window is long enough that an agent reading a brief is never interrupt
 });
 
 test("deliveryCounts spans the WHOLE ledger, not the live window", () => {
-  // CONTIGUOUS DELIVERIES STILL ALL COUNT, however old. The original fixture here put a 3.3-hour gap
-  // between its second and third entries, which `RUN_IDLE_RESET_MS` now correctly reads as a NEW RUN --
-  // so the gaps are inside the window and the assertion tests what it meant to: age does not forgive a
-  // delivery, silence does.
   const ancient = Date.now() - 10 * WAKE_TTL_MS;
   const raw = [`${ancient}\tk`, `${ancient + 1000}\tk`, `${ancient + 2000}\tk`].join("\n");
   assert.equal(deliveryCounts("x", () => raw).get("k"), 3,
     "reading only the live window would report 1 for a cause on its fortieth attempt");
 });
 
-/**
- * A QUIET SPELL ENDS A RUN, BECAUSE `endedRuns` CANNOT END ONE FOR A STANDING ROW.
- *
- * A run ends when a cause STOPS BEING EMITTED. That worked while `lane-backlog-unpromoted` was keyed on
- * a COUNT (`.../ceo/3`): any row entering or leaving the lane changed the key and reset the counter as a
- * side effect. #1799 was right that the count key re-litigated a judgment whenever an unrelated row
- * moved, and 2026-09-20's fix re-keyed it per row -- but THE CHURN THAT WAS REMOVED WAS ALSO THE THING
- * KEEPING THE COUNTER FRESH.
- *
- * MEASURED 2026-09-21: `ceo/lane-backlog-unpromoted/row-1234` -- 6 deliveries, ZERO resets, capped and
- * permanently unreachable, while the old count-keyed entries in the SAME ledger carry RESETs throughout.
- * One fix created the other's failure, in the same file, one day apart. `ceo` had two live questions it
- * could no longer be asked and every session read idle.
- */
 test("a gap longer than RUN_IDLE_RESET_MS starts the count again", () => {
   const first = Date.now() - 5 * RUN_IDLE_RESET_MS;
   const raw = [`${first}\tk`, `${first + 1000}\tk`,
@@ -715,9 +618,6 @@ test("a gap longer than RUN_IDLE_RESET_MS starts the count again", () => {
 });
 
 test("the idle reset measures DELIVERY silence, not cause silence", () => {
-  // Deliberately longer than `JUDGMENT_TTL_MS`, so it can only fire after the cause has had a full
-  // chance to be re-offered and was not. A shorter window would forgive an ignored cause every two
-  // hours and the breaker would never trip at all.
   assert.ok(RUN_IDLE_RESET_MS > JUDGMENT_TTL_MS,
     "shorter than the judgment TTL and the cap could never be reached by a judgment cause; EQUAL to it "
     + "and a gap of exactly one TTL both re-offers the cause and fails to reset (#2227)");
@@ -726,13 +626,10 @@ test("the idle reset measures DELIVERY silence, not cause silence", () => {
 });
 
 /**
- * #2227: THE RELATIONSHIP BETWEEN THE TWO TWO-HOUR CONSTANTS, DRIVEN ON THE BOUNDARY THAT DECIDED IT.
- *
- * A judgment cause is re-offered on the first tick whose gap REACHES `JUDGMENT_TTL_MS` (`readLedger`),
- * and a run resets only on a gap that STRICTLY EXCEEDS `RUN_IDLE_RESET_MS` (`startsNewRun`). Equal
- * constants made a gap of exactly one TTL do both at once, so whether a standing cause escalated turned on
- * `7200000` against `7200001`: a grid dividing two hours escalated after six, and any drift reset the run
- * and it never did. Every ledger below is the SHIPPED readers over a real ledger text, not a model of them.
+ * Lays out one delivery of a cause per gap, each `gap` milliseconds after the one before, and returns it as ledger text.
+ * @param first the clock of the first delivery, in milliseconds
+ * The shipped timer fires every two minutes, so a real gap between re-offers is the TTL plus about a tick of drift.
+ * @param gaps the milliseconds between each delivery and the one before it
  */
 const runOfDeliveries = (first: number, gaps: number[]) => {
   let at = first;
@@ -753,8 +650,6 @@ test("a gap of exactly the re-offer interval IS the re-offer, and it continues t
 });
 
 test("delivery drift on top of the re-offer interval does not reset the run either", () => {
-  // The shipped timer is `OnUnitActiveSec=2min`, so a real gap is the TTL plus a tick's worth of drift.
-  // Before #2227 every one of these gaps was a NEW RUN and a standing cause never escalated.
   const first = Date.now() - 10 * RUN_IDLE_RESET_MS;
   const drifted = runOfDeliveries(first, Array(GAPS_IN_A_TRIPPED_RUN).fill(JUDGMENT_TTL_MS + 60_000));
   assert.equal(deliveryCounts("x", () => drifted).get("k"), MAX_DELIVERIES,
@@ -794,12 +689,6 @@ test("a cause below the limit is still delivered", () => {
   assert.deepEqual(sent, ["reviewer <- k1"]);
 });
 
-/**
- * #2685: A CAUSE `work-gate.ts` MARKED `outageNow` IS AT THE CAP FOR A REASON IT SHARES WITH EVERY OTHER
- * ONE MARKED THE SAME WAY THIS RUN -- so it is named in `outaged`, not `stuck`, and never reaches
- * `finishTick`'s call into `escalateStuck`, which would otherwise label its row `answer:ceo` on its own,
- * as if the cause were stuck for a reason unique to it.
- */
 test("#2685: an outage-marked capped cause is named in `outaged`, never `stuck`", () => {
   const counts = new Map([["k1", MAX_DELIVERIES]]);
   const { sent, stuck, outaged } = deliver(
@@ -838,14 +727,6 @@ test("#2685: an unmarked cause at the cap is unaffected -- outageNow is opt-in, 
     "an ordinary capped cause reads exactly as it always has");
 });
 
-// --- the largest saving: a standing session's context only grows (2026-09-18) ---
-
-/**
- * Measured on the live org within ONE session: turn 1 read 37k, turn 548 read 895k. Every turn re-reads
- * the whole accumulated conversation, so turn 548 paid 24x turn 1 for the same few hundred output
- * tokens. Across the org that day: 786M input against 782k output, and 7% of a weekly allowance for a
- * day in which very little shipped. `/clear` on worker-capture took it 690k -> 37k.
- */
 test("every delivery CLEARS the session's context before prompting it", () => {
   const calls: string[][] = [];
   deliver([{ session: "reviewer", causeKey: "k", prompt: "p" }], agents({ reviewer: "idle" }), ROSTER,
@@ -873,22 +754,9 @@ test("clearContext reports a refusal rather than throwing, and null on success",
     /ceo: \/clear refused \(no socket/);
 });
 
-/**
- * THE CLEAR MUST SETTLE BEFORE THE ORDER IS SENT, and its absence broke the live org within minutes.
- * `agent prompt` SUBMITS text and returns; it does not wait for the agent to consume it. So the order was
- * typed into the same input the clear was still sitting in, and `ceo` received one concatenated line:
- *
- *     Unknown command: /clearYou are `ceo`, an org session in this repository...
- *
- * The clear refused as an unknown command AND the order was mangled into its argument: two turns spent,
- * no work done, which is the exact opposite of this function's purpose.
- */
 test("the clear WAITS for the agent to settle, or it races the order that follows", () => {
   const calls: string[][] = [];
   clearContext((a: string[]) => { calls.push(a); return ""; }, "ceo", noSettle);
-  // SUBMIT then WAIT, as two commands. `prompt --wait` requires an observed state CHANGE within 5000ms
-  // and a `/clear` to an already-`done` agent changes nothing observable -- two of three live wakes came
-  // back `agent_prompt_stalled`. `agent wait` matches a STATE, so an already-idle agent passes at once.
   assert.equal(calls.length, 2, "one submit, one wait -- the settle is a delay, not a command");
   assert.deepEqual(calls[0].slice(5), ["/clear"], "the submit carries no wait flags");
   assert.equal(calls[1][3], "wait");
@@ -902,24 +770,9 @@ test("the clear timeout is bounded and not absurd", () => {
 });
 
 test("the settle is EXACTLY the measured five seconds -- 0 mangles, and a long one stalls every tick", () => {
-  // MEASURED on the live org: 0s produced `Unknown command: /clearYou are...`; 2s and 5s both produced
-  // clean prompts. There is nothing to synchronise on -- `/clear` moves neither the agent's status nor
-  // its `state_change_seq` (it sat at 6221 across one) -- so this is a delay and is named as one.
-  //
-  // EXACT, NOT A RANGE (#2546). The old pin allowed anything from 2s to 15s, which let a fast test lower the production
-  // value and still pass. `sleep` is injectable now, so no test needs to touch the constant to be fast, and
-  // `wake-clear-settle.test.ts` pins the same number beside the order of calls and the real-by-default control.
   assert.equal(CLEAR_SETTLE_MS, 5_000, "the value measured clean with margin on the live org; change it only with a new measurement");
 });
 
-// --- #1564: a question already answered must not be asked again (2026-09-18) ---
-
-/**
- * `orchestrator` was woken for `lane-backlog-unpromoted`, spent four shell commands establishing that
- * #1564 is a research row with no Acceptance waiting on a `ceo` ruling, and answered "staying put" --
- * correctly. The twenty-minute expiry would then have asked it again, and again, until the six-delivery
- * STUCK cap stopped it two hours later: six full model turns to reach one conclusion six times.
- */
 test("a JUDGMENT cause outlives the action window -- its answer is durable while it is fresh", () => {
   const stale = `${Date.now() - WAKE_TTL_MS * 3}\torchestrator/lane-backlog-unpromoted/lane:orchestrator/1`;
   const judgment = new Set(["lane-backlog-unpromoted"]);
@@ -928,16 +781,6 @@ test("a JUDGMENT cause outlives the action window -- its answer is durable while
     "re-asking buys a model turn to reach a conclusion somebody already reached");
 });
 
-/**
- * THE OTHER HALF, AND IT COST A MORNING. Shipped as NEVER EXPIRES, this latched
- * `product-manager/ready-queue-empty/22` off at 08:52 and left six agents idle behind an empty Ready
- * queue for over four hours -- the very defect `ready-queue-empty` exists to catch. The key could not see
- * it: its discriminator is the BACKLOG depth, which barely moves, while the shelf it reports on drained,
- * refilled and drained again underneath it.
- *
- * So both directions are pinned here. A judgment cause that expires too fast restores #1699's six futile
- * turns; one that never expires restores this. Only the pair says the window is a window.
- */
 test("a judgment cause DOES eventually expire -- durable is not eternal", () => {
   const ancient = `${Date.now() - JUDGMENT_TTL_MS - 1}\tproduct-manager/ready-queue-empty/22`;
   assert.deepEqual([...readLedger("x", () => ancient, Date.now(), new Set(["ready-queue-empty"]))], [],
@@ -960,12 +803,9 @@ test("the state is in the KEY, so a real change still reaches the owner at once"
   const judgment = new Set(["lane-backlog-unpromoted"]);
   const stale = `${Date.now() - WAKE_TTL_MS * 3}\torchestrator/lane-backlog-unpromoted/lane:orchestrator/1`;
   const live = readLedger("x", () => stale, Date.now(), judgment);
-  // The discriminator is the lane's row count: two rows is a different key, so it is not suppressed.
   assert.ok(!live.has("orchestrator/lane-backlog-unpromoted/lane:orchestrator/2"),
     "a lane that grew is a new question and must not inherit the old answer's silence");
 });
-
-// --- the delivery cap resets when the CAUSE stops, not when the clock moves (2026-09-18) ---
 
 /**
  * THE NINE HOURS THIS COST. `MAX_DELIVERIES` exists to stop a cause that keeps coming back and going
@@ -978,6 +818,7 @@ test("the state is in the KEY, so a real change still reaches the owner at once"
  * the 20-minute liveness TTL, so any window wide enough for the cap to trigger still contains them. The
  * signal is not age. It is whether the cause STOPPED being true and started again -- and from the ledger
  * alone, a gap in DELIVERY is indistinguishable from a gap in EMISSION. So emission is written down.
+ * @param lines the ledger lines, each without its newline
  */
 const ledgerOf = (lines: string[]) => lines.join("\n") + "\n";
 
@@ -997,11 +838,6 @@ test("deliveries AFTER a reset count again, so a genuinely stuck cause is still 
     "a reset is not an amnesty -- the new run counts from zero and can reach the cap on its own");
 });
 
-/**
- * THE OTHER DIRECTION, and the one that matters more: a reset that fires while the cause is STILL being
- * emitted would restore the nagging `MAX_DELIVERIES` exists to stop. `endedRuns` may only name keys that
- * were emitted last tick and are absent now.
- */
 test("endedRuns names only causes that STOPPED being emitted -- never one still on offer", () => {
   const io = { store: "a\nb\nc\n" };
   const read = (() => io.store) as never;
@@ -1027,7 +863,6 @@ test("the #1452 sequence end to end: capped, cause clears, offered again", () =>
     discriminator: "1452", prompt: "claim it", causeKey: key };
   const agents = [{ label: "ceo", name: "ceo", status: "idle" }];
 
-  // while B4 blocks the row the gate emits nothing for it, so the run ends
   const store = { s: `${key}\n` };
   for (const ended of endedRuns([], "x",
     { read: (() => store.s) as never, write: ((_p: string, d: string) => { store.s = d; }) as never })) {
@@ -1035,23 +870,12 @@ test("the #1452 sequence end to end: capped, cause clears, offered again", () =>
   }
   assert.equal(deliveryCounts("x", (() => ledger) as never).get(key), 0);
 
-  // the blocking PR merges, the gate emits it again, and it is DELIVERED rather than reported STUCK
   const { sent, stuck } = deliver([order], agents, ["ceo"],
     { run: (() => "") as never, record: () => {}, counts: deliveryCounts("x", (() => ledger) as never) });
   assert.deepEqual(stuck, [], "this is the nine hours: it was reported STUCK instead of woken");
   assert.equal(sent.length, 1);
 });
 
-/**
- * THE ORDER THAT TOLD `product-manager` TO MESSAGE ITSELF. This line is appended to every order
- * regardless of recipient, so the wake that reached `product-manager` about #1717's refused verdict
- * ended "message `product-manager`" -- which the chairman read, reasonably, as the order having fired
- * twice. It had fired once; it just named a dead end.
- *
- * The routing rule already has the answer: `product-manager` is the first reader for rows, its own onward
- * route is `ceo`, and `ceo`'s is the chairman -- whom no session can message, so the line says so instead
- * of naming something unreachable.
- */
 test("the escalation line names someone OTHER than the recipient, for every session", () => {
   const order = { session: "x", cause: "c", subject: "s", discriminator: "d",
     prompt: "do the thing", causeKey: "k" };
@@ -1068,23 +892,6 @@ test("the escalation line names someone OTHER than the recipient, for every sess
     "and everyone else still goes to the first reader for rows");
 });
 
-// --- a blocked session says so, because nothing else will (2026-09-19) ---
-
-/**
- * THE WORKER THAT REMOVED ITSELF FROM THE POOL IN SILENCE. `WAKEABLE` is `idle`/`done`, so a session
- * herdr reports as `blocked` -- stopped mid-turn on a question nobody is going to answer -- is never
- * offered another cause. It writes nothing to any row, and to every check the org has it looks exactly
- * like an idle agent.
- *
- * Measured: `worker-capture` sat `blocked` on row #1335 behind an "How should I proceed?" menu, and the
- * only thing that found it was the chairman reading the terminal. The wake prompt already forbids asking
- * ("nobody is at this terminal to answer you"), so this does not try to prevent it -- an instruction
- * cannot stop a model reaching for a tool it has, and a session can meet a question genuinely worth
- * asking. What was missing is that asking made it disappear.
- *
- * `work-tick.ts` calls this BEFORE its quiet exit, because a blocked session is most invisible exactly
- * when the queue is quiet: `afterGate` returns `deliver: false` on QUIET and `wake` never runs at all.
- */
 test("a session herdr calls `blocked` is named, so asking a human cannot be silent", () => {
   assert.deepEqual(blockedSessions([
     { label: "worker-capture", status: "blocked" },
@@ -1093,11 +900,6 @@ test("a session herdr calls `blocked` is named, so asking a human cannot be sile
   ]), ["worker-capture"]);
 });
 
-/**
- * THE POSITIVE CONTROL. A predicate that named every session would make the tick shout on every quiet
- * minute, which is how a real signal becomes something people filter out -- the failure this whole file
- * is written against one level up.
- */
 test("no session is named when none is blocked, including a full and busy roster", () => {
   assert.deepEqual(blockedSessions([]), [], "an empty roster names nobody");
   assert.deepEqual(blockedSessions(WAKEABLE.map((status, i) => ({ label: `s${i}`, status }))), [],
@@ -1116,21 +918,6 @@ test("several blocked sessions are all named, in the order herdr gave them", () 
   "reporting only the first would leave the second exactly as invisible as before");
 });
 
-/**
- * ENDING A TURN WITH A QUESTION IS THE SAME AS STOPPING.
- *
- * `--disallowedTools AskUserQuestion` stopped a session raising a MENU and waiting. It did not stop a
- * session ending its turn with a question in prose, which has the same outcome: nobody reads the
- * terminal, so the work does not happen -- except this way it also looks like progress.
- *
- * MEASURED 2026-09-21: `product-manager` ended two consecutive turns this way. The second held a
- * COMPLETE, EVIDENCED ROW DRAFT -- two incidents, commit hashes, timestamps -- and asked permission to
- * file it, when filing is the first line of its own brief (`agent-practices.md`: "first reader for rows,
- * the queue and process ... filing and amendments"). The row did not get filed; the chairman filed it.
- *
- * The preamble already said "never stop and wait on a human", and that was satisfied LITERALLY: the
- * turn ended, nothing blocked. The instruction was about blocking; the failure was about the work.
- */
 test("the preamble refuses a question as an ending, and says what to do instead", () => {
   const out = addressed({ prompt: "Do the thing." } as never, "product-manager");
   assert.match(out, /ENDING YOUR TURN WITH A QUESTION IS THE SAME AS STOPPING/);
@@ -1141,8 +928,6 @@ test("the preamble refuses a question as an ending, and says what to do instead"
 });
 
 test("it names polling as the specific waste it is", () => {
-  // The first of the two turns polled a PR for a verdict that `draft-awaiting-verdict` already has a
-  // cause for -- a turn spent on a question the tick answers by itself.
   const out = addressed({ prompt: "Do the thing." } as never, "product-manager");
   assert.match(out, /polling a pull request for a verdict that has its own cause/);
   assert.match(out, /The gate will bring you back when something changes/,
@@ -1162,8 +947,6 @@ test("a stuck cause labels its row answer:ceo", () => {
 });
 
 test("a causeKey naming no row is reported, never guessed at", () => {
-  // `chairman` and `ready-queue` are subjects, not rows. Labelling the wrong row would be worse than
-  // labelling none, so it says so and moves on.
   const world = forge(0, 1234);
   const out: string[] = [];
   const labelled = escalateStuck(["ceo/chairman-blocked/0: delivered 6 times"], undefined, (line: string) => out.push(line));
@@ -1181,7 +964,6 @@ test("stuckRowOf reads row- and pr- keys and nothing else", () => {
 });
 
 test("a refused label is reported, never swallowed", () => {
-  // A breaker whose alarm silently fails is the exact shape being fixed.
   const world = forge(9);
   world.failures.set("addLabelToRow", new Error("HTTP 403: forbidden"));
   const out: string[] = [];
@@ -1191,16 +973,9 @@ test("a refused label is reported, never swallowed", () => {
   assert.deepEqual(world.rows.get(9)?.labels, []);
 });
 
-// HANDOFFS -- THE AUTHORED ORDERS `prompt-session.ts` COULD NOT DELIVER (#1966).
-//
-// `deliver` above has handled a busy target since #912: the order is simply not recorded, and the next
-// tick offers it again. `prompt-session.ts` had no equivalent -- it printed `NOT PROMPTED` and exited,
-// and that was the end of the order. Measured 2026-09-22 on draft #1963: three refusals in 4m37s, no
-// trace on the row, the PR, the ledger or any log.
-//
-// The half tested here is the delivery: what the queue holds, when it is dropped, and -- the case the
-// whole thing turns on -- that an order NOT delivered is still there afterwards.
-
+/**
+ * A handoff's identity is its target and text, since there is no GitHub state to derive a causeKey from, so the same words sent twice share an id. A refused handoff stays queued, because the author is gone and nothing else holds a copy.
+ */
 const HANDOFF = { id: handoffId("reviewer", "Draft #1963"), session: "reviewer",
   prompt: "Draft #1963", queuedAt: 1_000 };
 
@@ -1211,9 +986,6 @@ function recorder(): { run: (a: string[]) => string; calls: string[][] } {
 }
 
 test("an authored order's identity is its TARGET and its TEXT, and nothing else", () => {
-  // Not a causeKey: there is no GitHub state to derive one from. Two calls that would send the same
-  // words to the same session are the same order -- which is what makes an author's second, hopeful
-  // attempt collapse into the first instead of clearing the reviewer twice.
   assert.equal(handoffId("reviewer", "Draft #1963"), handoffId("reviewer", "Draft #1963"));
   assert.notEqual(handoffId("reviewer", "Draft #1963"), handoffId("reviewer", "Draft #1965"));
   assert.notEqual(handoffId("reviewer", "Draft #1963"), handoffId("reviewer-2", "Draft #1963"));
@@ -1222,8 +994,6 @@ test("an authored order's identity is its TARGET and its TEXT, and nothing else"
 });
 
 test("the queue sits beside the ledger, under the SAME --ledger both halves are given", () => {
-  // The author's command and the tick have to agree on one path or the order is written where nothing
-  // looks. One definition, used by `prompt-session.ts`, `wake.ts` and `work-tick.ts`.
   assert.equal(handoffQueuePath("/var/x/wake-ledger"), `/var/x/${HANDOFF_QUEUE_FILE}`);
   assert.equal(ledgerPathFrom(["--ledger=/tmp/l"]), "/tmp/l");
   assert.equal(ledgerPathFrom([]), join(homeHostConfig().stateDir ?? "", "wake-ledger"));
@@ -1243,8 +1013,6 @@ test("queueing APPENDS -- two authors at once both land, with no lock between th
 });
 
 test("a duplicate collapses on READ, and the FIRST queuedAt survives", () => {
-  // The age that matters is how long the order has been waiting, not when a hopeful second call
-  // restated it. A later `queuedAt` winning would reset the staleness clock on every retry.
   const raw = [JSON.stringify({ ...HANDOFF, queuedAt: 1_000 }),
     JSON.stringify({ ...HANDOFF, queuedAt: 9_000 })].join("\n");
   const got = readHandoffs("q", (() => raw) as never);
@@ -1258,16 +1026,11 @@ test("a missing queue is empty; an unreadable one is NOT, and a malformed line T
     "nobody has queued anything yet -- the ordinary case");
   assert.throws(() => readHandoffs("/unreadable",
     (() => { throw Object.assign(new Error("denied"), { code: "EACCES" }); }) as never), /denied/);
-  // `parseOrders`' rule, for its reason: a SKIPPED order is the defect this queue exists to remove, and
-  // an order this script cannot read is still an order somebody is waiting on. The throw reaches
-  // `work-tick`, which prints it -- loud within one tick beats quietly one prompt short.
   assert.throws(() => readHandoffs("q", (() => '{"session":"reviewer"}') as never),
     /missing id\/session\/prompt/);
 });
 
 test("A REFUSED HANDOFF STAYS QUEUED -- the assertion the whole row is about", () => {
-  // The author is gone. If this tick drops the order because the reviewer is still busy, nothing else
-  // in the world has a copy, and the draft is one nobody has been told about.
   const { run, calls } = recorder();
   const dropped: string[][] = [];
   const out = deliverHandoffs([HANDOFF], agents({ reviewer: "working" }), ROSTER,
@@ -1293,16 +1056,12 @@ test("a delivered handoff is CLEARED first, then prompted, then and only then dr
   assert.equal(verbs[0], "agent prompt reviewer /clear", "the clear is why this command exists at all");
   assert.match(String(verbs.at(-1)), /^agent prompt reviewer You are `reviewer`/,
     "and the order arrives addressed, exactly as one the gate derived would");
-  // REPORT BEFORE RECORD, read backwards: the queue IS the record, so removal is the receipt. A crash
-  // between the prompt and this drop re-delivers -- visible -- rather than losing the order.
   assert.deepEqual(dropped, [[HANDOFF.id]]);
   assert.deepEqual([...out.busied], ["reviewer"],
     "and the session is marked busy, so the gate's own orders this tick go elsewhere");
 });
 
 test("a delivered order tells its reader HOW LONG it waited", () => {
-  // A prompt written 40 minutes ago may name a head that has since moved, and `update-branch`
-  // invalidates a verdict sha. Handing it over silently trades one invisible failure for another.
   const order = handoffOrder(HANDOFF, HANDOFF.queuedAt + 40 * 60_000);
   assert.equal(order.session, "reviewer");
   assert.equal(order.causeKey, HANDOFF.id);
@@ -1312,10 +1071,6 @@ test("a delivered order tells its reader HOW LONG it waited", () => {
 });
 
 test("DELIVERY APPENDS, so nothing a concurrent author wrote can be collateral of it", () => {
-  // #2009's blocker, pinned at its cause rather than at its symptom. The first cut re-read the queue and
-  // rewrote it without the delivered ids, and an author appending between that read and that write lost
-  // the append -- after `prompt-session.ts` had already printed `QUEUED` and `DO NOT RETRY` to the only
-  // process holding a copy. A writer that only ever appends has no such window to lose anything in.
   const writes: { data: string; opts: unknown }[] = [];
   dropHandoffs("/q", [HANDOFF.id], { now: 5_000,
     write: ((_p: string, d: string, o: unknown) => writes.push({ data: d, opts: o })) as never });
@@ -1327,13 +1082,11 @@ test("DELIVERY APPENDS, so nothing a concurrent author wrote can be collateral o
 });
 
 test("the reviewer's own reproduction: an append DURING the drop survives it", () => {
-  // Reproduced against the committed function by injecting an append into the write callback -- which
-  // left the queue empty and the concurrent order gone. The same injection, run against this one.
   const onDisk: string[] = [JSON.stringify(HANDOFF)];
   const racer = { id: "handoff/ceo/deadbeef", session: "ceo", prompt: "later", queuedAt: 2_000 };
   dropHandoffs("/q", [HANDOFF.id], {
     write: ((_p: string, data: string) => {
-      onDisk.push(JSON.stringify(racer));   // the author's append, landing mid-drop
+      onDisk.push(JSON.stringify(racer));
       onDisk.push(data.trim());
     }) as never,
   });
@@ -1344,9 +1097,6 @@ test("the reviewer's own reproduction: an append DURING the drop survives it", (
 });
 
 test("a delivered line retires only what PRECEDES it -- the same order sent again is live", () => {
-  // `handoffId` is a hash of the target and the text, so an author who sends the same words to the same
-  // session twice a day apart sends the same id twice. A set of retired ids consulted out of order would
-  // swallow the second one in silence, which is this row's own defect one layer down.
   const again = { ...HANDOFF, queuedAt: 9_000 };
   const raw = [JSON.stringify(HANDOFF), JSON.stringify({ delivered: HANDOFF.id, at: 5_000 }),
     JSON.stringify(again)].join("\n");
@@ -1359,24 +1109,19 @@ test("a delivered line retires only what PRECEDES it -- the same order sent agai
 });
 
 test("dropping nothing writes nothing -- an empty delivery never touches the queue", () => {
-  // A tick that delivered nothing has nothing to say, and a line per tick would grow the file for no
-  // information at all.
   const writes: unknown[] = [];
   dropHandoffs("/q", [], { write: ((...args: unknown[]) => { writes.push(args); }) as never });
   assert.deepEqual(writes, [], "an empty delivery must not write");
 });
 
 test("ON A REAL FILE: queue, queue again mid-tick, deliver one -- and the other is still there", () => {
-  // The seams above prove the SHAPE of every write; this proves the two halves agree about a real file
-  // with real `O_APPEND` semantics. The order is deliberately the losing one under the old code: the
-  // second author's append lands after this tick would have read the queue, and before it writes.
   const dir = mkdtempSync(join(tmpdir(), "wake-handoffs-"));
   try {
     const path = join(dir, HANDOFF_QUEUE_FILE);
     const first = queueHandoff(path, { session: "reviewer", prompt: "Draft #1963", now: 1_000 });
-    const beingDelivered = readHandoffs(path);          // the tick reads
+    const beingDelivered = readHandoffs(path);
     const second = queueHandoff(path, { session: "ceo", prompt: "later", now: 2_000 });
-    dropHandoffs(path, beingDelivered.map((h) => h.id));  // ... and only then writes
+    dropHandoffs(path, beingDelivered.map((h) => h.id));
 
     assert.deepEqual(readHandoffs(path).map((h) => h.id), [second.id],
       "the delivered order is gone and the one queued during the tick survived it");
@@ -1388,8 +1133,6 @@ test("ON A REAL FILE: queue, queue again mid-tick, deliver one -- and the other 
 });
 
 test("an order nobody ever takes is NAMED, never silently held", () => {
-  // A target that never becomes free -- a session herdr reports `unknown`, a label never started --
-  // would otherwise hold an order in silence, which is this row's own defect moved one file over.
   const now = 10 * 60 * 60 * 1000;
   const fresh = { ...HANDOFF, queuedAt: now - 60_000 };
   const old = { ...HANDOFF, id: "handoff/ceo/1", queuedAt: now - HANDOFF_STALE_MS - 1 };
@@ -1399,9 +1142,6 @@ test("an order nobody ever takes is NAMED, never silently held", () => {
 });
 
 test("A QUIET GATE STILL RUNS wake WHEN AN ORDER IS QUEUED", () => {
-  // The case the queue exists for is a reviewer who is busy REVIEWING -- which is very often a tick with
-  // nothing else outstanding. Exiting on the gate's code alone would hold the order back exactly when it
-  // is the only work there is, and the author was told something would deliver it.
   assert.deepEqual(afterGate(GATE.QUIET), { deliver: false, exit: TICK_EXIT.QUIET },
     "an empty queue is still a quiet tick");
   assert.deepEqual(afterGate(GATE.QUIET, { queued: 0 }), { deliver: false, exit: TICK_EXIT.QUIET });
@@ -1413,33 +1153,18 @@ test("A QUIET GATE STILL RUNS wake WHEN AN ORDER IS QUEUED", () => {
 });
 
 test("an empty stdin is NOT a quiet tick while an order is queued", () => {
-  // `main` exits QUIET on this, and the case a queued order exists for is a reviewer busy REVIEWING --
-  // very often a tick with nothing else outstanding. Reading an empty stdin as an empty org would hold
-  // the order back exactly when it is the only work there is.
   assert.equal(nothingToDeliver([], []), true, "no orders and no queue really is a quiet tick");
   assert.equal(nothingToDeliver([], [HANDOFF]), false, "a queued order is work with no gate order behind it");
   assert.equal(nothingToDeliver([{ causeKey: "k" }], []), false);
 });
 
-// A QUEUE THAT NEVER DRAINS TO A SESSION THAT IS NEVER IDLE (#2102).
-//
-// #1966 replaced "NOT PROMPTED, and that was the end of the order" with a queue, which was right. What
-// it did not decide is what happens when the drain condition never becomes true.
-//
-// MEASURED 2026-09-23 by replaying the live handoff queue -- `handoffQueuePath(ledgerPathFrom([]))`, and
-// it is named that way rather than spelled out because `control-plane-checkout-is-one-fact.test.ts`
-// classifies every directory a tracked file names under a home root, and this one is not its business --
-// 59 orders pending, 57 of them for `product-manager` and every other session's queue empty, oldest
-// 9.7h, 31 over two hours. Among them `ceo`'s own RULING on #2094, a STOP-THE-LINE, two MAIN IS RED
-// reports and an ORG-WIDE report -- the ruling reached its target only because `ceo` sent it again by a
-// path outside this mechanism. Nothing the tick printed said any of it.
-//
-// TWO DEFECTS, AND THE SECOND IS WHY THE FIRST WAS SURVIVABLE FOR TEN HOURS. The backlog was invisible;
-// and `deliver` marks a session `working` the moment it accepts a prompt, so a per-order loop reached
-// exactly ONE of the 57 per tick and refused the other 56 -- one order every two minutes against an
-// inbox filling faster than that.
-
-/** `count` orders for one session, `gap` minutes apart, oldest first -- the shape that actually occurred. */
+/** `count` orders for one session, `gap` minutes apart, oldest first.
+ * @param session the session every order is addressed to
+ * @param count how many orders to make
+ * @param now the clock the orders' ages are measured from, in milliseconds
+ * Orders for one session go out as one delivery, because `deliver` marks a session working once it accepts a prompt, so one order per tick would starve the rest.
+ * @param gap minutes between consecutive orders, the newest being one gap old
+ */
 function backlogOf(session: string, count: number, now: number, gap = 10): {
   id: string; session: string; prompt: string; queuedAt: number;
 }[] {
@@ -1452,16 +1177,8 @@ function backlogOf(session: string, count: number, now: number, gap = 10): {
 }
 
 test("ONE DIALECT FOR A WAIT: minutes under the hour, hours above it", () => {
-  // Two dialects would be read side by side in the same output. The minutes branch is `handoffOrder`'s
-  // existing wording to the letter, so the sentence it has always printed is unchanged; "587 minute(s)"
-  // is a number a reader has to do arithmetic on before it means anything.
   assert.equal(waitedFor(40 * 60_000), "40 minute(s)");
   assert.equal(waitedFor(0), "0 minute(s)");
-  // A SMALL NEGATIVE PROVES NOTHING, and `npm run mutate` said so: `waitedFor(-5)` rounds to `-0`, which
-  // a template literal prints as "0", so dropping the `Math.max(0, ms)` clamp is INVISIBLE at that
-  // magnitude and the mutant survived. A clock that went backwards goes back by minutes or hours, not by
-  // five milliseconds, and at that magnitude the clamp is the difference between "0 minute(s)" and
-  // "-120 minute(s)" in a report somebody is meant to act on.
   assert.equal(waitedFor(-5), "0 minute(s)", "a clock that went backwards is not a negative wait");
   assert.equal(waitedFor(-2 * 3_600_000), "0 minute(s)",
     "and the magnitude that actually distinguishes the clamp: unclamped this reads -120 minute(s)");
@@ -1470,13 +1187,7 @@ test("ONE DIALECT FOR A WAIT: minutes under the hour, hours above it", () => {
 });
 
 test("THE BACKLOG IS A READING PER TARGET: count, oldest, and how many are stale", () => {
-  // THE POSITIVE CONTROL for the empty case below -- this is the population being non-empty, and it is
-  // the 2026-09-23 shape: one session holding everything while the others hold nothing.
   const now = 10 * 60 * 60 * 1000;
-  // THE FRESH SESSION IS ALPHABETICALLY FIRST, DELIBERATELY. The first draft of this used `reviewer-2`,
-  // which sorts after `product-manager` by name as well as by age -- so `sort by name` and `sort by worst
-  // wait` agreed on the fixture and `npm run mutate` reported the name-sort mutant as a SURVIVOR. A
-  // fixture where the two orderings agree cannot pin either of them.
   const got = handoffBacklog([...backlogOf("product-manager", 57, now),
     ...backlogOf("ceo", 1, now, 1)], now);
 
@@ -1492,7 +1203,6 @@ test("THE BACKLOG IS A READING PER TARGET: count, oldest, and how many are stale
 });
 
 test("equal ages sort by NAME, so the same queue prints the same way twice", () => {
-  // `route`'s own rule, for its reason: a report that reorders itself between ticks cannot be diffed.
   const now = 1_000_000;
   const same = [{ id: "a", session: "zzz", prompt: "x", queuedAt: now - 5 },
     { id: "b", session: "aaa", prompt: "x", queuedAt: now - 5 }];
@@ -1515,17 +1225,12 @@ test("THE TICK REPORTS THE COUNT AND THE OLDEST AGE -- the row's own Acceptance"
 });
 
 test("THE CONTROL: A QUIET QUEUE REPORTS NOTHING", () => {
-  // Without this, every assertion above passes against a reporter that prints unconditionally, and the
-  // tick grows a line that is noise on the overwhelming majority of ticks. This repo's Assertions rule
-  // names where the positive control lives; it is the two tests immediately above.
   assert.deepEqual(handoffBacklog([]), []);
   assert.deepEqual(backlogReport([]), []);
   assert.deepEqual(backlogReport(handoffBacklog([])), []);
 });
 
 test("a backlog with nothing stale is reported WITHOUT the stalled-inbox warning", () => {
-  // The warning is the loud half and it must stay loud. A queue two minutes deep is the mechanism
-  // working, and shouting about it is how a reader learns to skip the line that matters.
   const now = 10 * 60 * 60 * 1000;
   const fresh = backlogReport(handoffBacklog(backlogOf("reviewer", 2, now, 1), now)).join("");
   assert.match(fresh, /QUEUE BACKLOG reviewer: 2 authored order\(s\) waiting/);
@@ -1534,9 +1239,6 @@ test("a backlog with nothing stale is reported WITHOUT the stalled-inbox warning
 });
 
 test("57 ORDERS FOR ONE SESSION ARE ONE DELIVERY, NOT 57 -- and all 57 are retired", () => {
-  // THE THROUGHPUT DEFECT, pinned at its arithmetic. `deliver` marks a session `working` as soon as it
-  // accepts a prompt, so the per-order loop this replaces sent ONE and refused 56 on every tick, for
-  // ever. The old shape fails this on two counts at once: `refused` had 56 entries and `ids` had 1.
   const { run, calls } = recorder();
   const now = 10 * 60 * 60 * 1000;
   const out = deliverHandoffs(backlogOf("product-manager", 57, now),
@@ -1556,8 +1258,6 @@ test("57 ORDERS FOR ONE SESSION ARE ONE DELIVERY, NOT 57 -- and all 57 are retir
 });
 
 test("ONE order is still ONE order, with its own id and its own wording", () => {
-  // The common case -- an author prompting one reviewer about one draft -- must not start reading like a
-  // digest of itself, and `WOKE reviewer <- handoff/reviewer/1a2b3c4d` stays greppable back to the queue.
   const [only] = handoffBatches([HANDOFF], { now: HANDOFF.queuedAt + 40 * 60_000 });
   assert.equal(only.causeKey, HANDOFF.id, "not `batch-of-1`");
   assert.deepEqual(only.ids, [HANDOFF.id]);
@@ -1567,11 +1267,6 @@ test("ONE order is still ONE order, with its own id and its own wording", () => 
 });
 
 test("A BATCH IS BOUNDED BY BYTES, AND THE KERNEL IS WHY", () => {
-  // MEASURED ON THIS HOST 2026-09-23 by spawning `/bin/true` with arguments of increasing length:
-  // 131,071 bytes is accepted and 131,072 is E2BIG -- `MAX_ARG_STRLEN`, 32 pages. `deliver` passes the
-  // prompt as ONE argv entry. The queue that produced this row held 136,919 characters for one session,
-  // so an unbounded "one delivery whose body is all 57 reports" would have failed E2BIG on the very
-  // backlog it was written for.
   assert.equal(PROMPT_ARG_MAX, 131_072);
   assert.ok(HANDOFF_BATCH_BYTES * 2 <= PROMPT_ARG_MAX,
     "and the budget leaves the ceiling above it, because a single oversized order is taken anyway");
@@ -1587,16 +1282,6 @@ test("A BATCH IS BOUNDED BY BYTES, AND THE KERNEL IS WHY", () => {
 });
 
 test("MANY TINY ORDERS OVERFLOW TOO, AND THE AUTHORED TEXT IS NOT WHAT THE KERNEL COUNTS", () => {
-  // THE REVIEW BLOCKER ON #2125, PINNED. The budget used to charge only `h.prompt`, so 3,000 valid
-  // ONE-BYTE orders cost 3,000 bytes of the 64 KiB and all 3,000 were carried -- while the argv that
-  // `deliver` actually hands `execFileSync` rendered 165,408 bytes against the 131,072-byte ceiling.
-  // The kernel refused it with E2BIG, herdr reported a refusal, `deliverHandoffs` retired nothing, and
-  // the queue stalled exactly as this row describes. The per-order heading and the batch's own wrapper
-  // are 50-odd bytes and 2 KB that nobody had charged for.
-  //
-  // THE FIXTURE IS THE CONFOUND THE OTHER BOUNDS TESTS LACK: their prompts are thousands of bytes each,
-  // where framing is a rounding error and an uncharged heading changes no count. Here the framing is
-  // FIFTY TIMES the authored text, so the two readings cannot agree.
   const now = 10 * 60 * 60 * 1000;
   const tiny = backlogOf("product-manager", 3_000, now, 1).map((h) => ({ ...h, prompt: "x" }));
   const [batch] = handoffBatches(tiny, { now, budget: HANDOFF_BATCH_BYTES });
@@ -1620,10 +1305,6 @@ test("MANY TINY ORDERS OVERFLOW TOO, AND THE AUTHORED TEXT IS NOT WHAT THE KERNE
 });
 
 test("A BATCH RESERVES MORE THAN THE WRAPPER IT ACTUALLY RENDERS", () => {
-  // `BATCH_WRAPPER_BYTES` is a reserve taken before the first order is charged, and both things it
-  // reserves for -- `batchedOrder`'s header and `addressed`'s prefix and footer -- are PROSE SOMEBODY
-  // WILL EDIT. Prose that grows past its reserve has to fail here rather than at an execFileSync, so
-  // this measures the rendered wrapper instead of trusting the comment that states its size.
   const now = 10 * 60 * 60 * 1000;
   const three = backlogOf("product-manager", 3, now);
   const [batch] = handoffBatches(three, { now });
@@ -1641,11 +1322,6 @@ test("A BATCH RESERVES MORE THAN THE WRAPPER IT ACTUALLY RENDERS", () => {
 });
 
 test("THE BUDGET COUNTS BYTES, AND AN EM DASH COSTS THREE OF THEM", () => {
-  // `npm run mutate` reported `fitBatch counts characters, not bytes` as a SURVIVOR: the test above
-  // fills its prompts with "x", where a character IS a byte, so both readings agree and neither is
-  // pinned. THE REAL QUEUE IS FULL OF EM DASHES -- this repo writes them everywhere -- and the ceiling
-  // `fitBatch` exists to stay under counts bytes. A character count would therefore let roughly three
-  // times as much text into one argv as the kernel accepts, which is E2BIG with extra steps.
   const now = 10 * 60 * 60 * 1000;
   const wide = backlogOf("product-manager", 60, now).map((h) => ({ ...h, prompt: "\u2014".repeat(4_000) }));
   assert.equal(Buffer.byteLength(wide[0].prompt, "utf8"), 12_000, "4,000 characters, 12,000 bytes");
@@ -1658,16 +1334,6 @@ test("THE BUDGET COUNTS BYTES, AND AN EM DASH COSTS THREE OF THEM", () => {
 });
 
 test("THE NAME IS SUBSTITUTED AFTER THE BUDGET, SO THE BUDGET HAS TO KNOW HOW WIDE IT IS", () => {
-  // THE SECOND REVIEW BLOCKER ON #2125, PINNED. `chargeFor` moved the budget off the authored text and
-  // onto the heading and the wrapper -- and `addressed` still does one more thing to the body before
-  // `execFileSync` sees it: it replaces every `<you>` with the target's name. `work-gate.ts` writes
-  // that placeholder into the row orders it queues, so this is the real corpus and not a contrivance.
-  // `<you>` is five bytes; `worker-capture` is fourteen. Reproduced by the reviewer at `43f5e65e`:
-  // 3,000 `engineers` orders repeating `<you>` 100 times were charged as 112 fitting and rendered
-  // 163,952 bytes -- past the 65,536-byte budget AND past the kernel's 131,072-byte ceiling.
-  //
-  // THE FIXTURE IS THE CONFOUND: an order is 500 authored bytes and 1,400 rendered ones, so a charge
-  // taken before substitution and a charge taken after it cannot agree.
   const now = 10 * 60 * 60 * 1000;
   const withPlaceholder = backlogOf("engineers", 3_000, now, 1)
     .map((h) => ({ ...h, prompt: "<you>".repeat(100) }));
@@ -1688,10 +1354,6 @@ test("THE NAME IS SUBSTITUTED AFTER THE BUDGET, SO THE BUDGET HAS TO KNOW HOW WI
   assert.doesNotMatch(addressed(batch, widest), /<you>/,
     "and it is all gone after `addressed`, which is why the charge has to anticipate it");
 
-  // THE CONTROL, and it is the whole finding: the SAME 500 authored bytes with no placeholder in them
-  // fit MORE orders, because nothing expands. A charge on the authored text alone cannot tell these
-  // two fixtures apart -- it takes the same count for both, and only one of them renders inside the
-  // budget.
   const inert = withPlaceholder.map((h) => ({ ...h, prompt: "xxxxx".repeat(100) }));
   const [control] = handoffBatches(inert, { now, budget: HANDOFF_BATCH_BYTES, roster: ROSTER });
   assert.ok(control.ids.length > batch.ids.length,
@@ -1703,9 +1365,6 @@ test("THE NAME IS SUBSTITUTED AFTER THE BUDGET, SO THE BUDGET HAS TO KNOW HOW WI
 });
 
 test("A NAMED TARGET IS CHARGED EXACTLY; THE ENGINEER POOL IS CHARGED AT ITS WIDEST", () => {
-  // `handoffBatches` runs BEFORE `route` picks the engineer, so for the pool there is no name to charge
-  // and the charge has to hold whichever way the routing goes. Under-charging here is E2BIG; the only
-  // safe reading of an unknown target is the widest one it could be.
   assert.equal(targetLabelBytes("reviewer-2"), "reviewer-2".length,
     "a named session renders its own name and nothing else");
   assert.equal(targetLabelBytes("engineers", ROSTER),
@@ -1721,15 +1380,6 @@ test("A NAMED TARGET IS CHARGED EXACTLY; THE ENGINEER POOL IS CHARGED AT ITS WID
 });
 
 test("THE CALL SITE IS CHARGED TOO -- deliverHandoffs budgets against the roster it routes to", () => {
-  // THE MUTANT THAT SURVIVED THE TWO TESTS ABOVE, and it is the whole reason this one exists.
-  // `handoffBatches` TAKES the roster, so both of them pass against a `deliverHandoffs` that never
-  // passes one -- an `engineers` batch would then be charged `<you>`'s own five bytes per occurrence
-  // and every order in it under-charged. Dropping `roster` from the one call in `deliverHandoffs`
-  // changed NO assertion: 0 red, 119 green.
-  //
-  // SO THE SUBJECT IS THE ARGV, READ OFF THE RECORDER. `deliver` hands exactly one string to
-  // `execFileSync`, and that string is the only thing the kernel ever measures -- an argument to a
-  // helper is not.
   const now = 10 * 60 * 60 * 1000;
   const queued = backlogOf("engineers", 3_000, now, 1)
     .map((h) => ({ ...h, prompt: "<you>".repeat(100) }));
@@ -1769,9 +1419,6 @@ test("WHAT DID NOT FIT STAYS QUEUED -- a bound must never be a drop", () => {
 });
 
 test("FIFO: the oldest order is in the batch, whatever it costs", () => {
-  // The failure being fixed is an order that waited ten hours. Filling a batch with whatever is newest
-  // would starve exactly that order for ever while the queue looked like it was draining -- and a single
-  // order bigger than the budget must still be attempted, for the same reason.
   const now = 10 * 60 * 60 * 1000;
   const huge = { id: "handoff/ceo/huge", session: "ceo", prompt: "y".repeat(HANDOFF_BATCH_BYTES * 2),
     queuedAt: now - 9 * 3_600_000 };
@@ -1782,8 +1429,6 @@ test("FIFO: the oldest order is in the batch, whatever it costs", () => {
 });
 
 test("each target gets its OWN delivery, and a busy one blocks only its own", () => {
-  // The queue is per session and so is the stall. `product-manager` being unreachable must not hold an
-  // order addressed to a reviewer who is sitting idle.
   const { run } = recorder();
   const now = 10 * 60 * 60 * 1000;
   const out = deliverHandoffs([...backlogOf("product-manager", 3, now), ...backlogOf("reviewer-2", 2, now)],
@@ -1796,8 +1441,6 @@ test("each target gets its OWN delivery, and a busy one blocks only its own", ()
 });
 
 test("a refused BATCH retires nothing at all, not even part of it", () => {
-  // The assertion the whole queue is for, at the batch's granularity: nothing leaves the queue until
-  // herdr has accepted the delivery that carried it. Partial credit here would lose orders silently.
   const { run, calls } = recorder();
   const now = 10 * 60 * 60 * 1000;
   const dropped: string[][] = [];
@@ -1811,17 +1454,11 @@ test("a refused BATCH retires nothing at all, not even part of it", () => {
 });
 
 test("AN ORDER JUST DELIVERED IS NOT ANNOUNCED AS 'still not delivered'", () => {
-  // `main` prints `STALE QUEUED ORDER <id> ... still not delivered` for anything past two hours, and
-  // built those lines from the PRE-delivery list -- so an order handed over seconds earlier was announced
-  // as undelivered. With a batch retiring dozens at once that is dozens of false statements per tick, in
-  // the one output an operator is meant to trust.
   const { run } = recorder();
   const now = 10 * 60 * 60 * 1000;
   const queued = backlogOf("product-manager", 30, now);
   const out = deliverHandoffs(queued, agents({ "product-manager": "idle" }), ROSTER, { run, now });
 
-  // THE POSITIVE CONTROL, and it is the pre-fix behaviour exactly: told nothing was retired, the same
-  // function names every stale order. So the empty result below is a subtraction, not a mute reporter.
   const pretendNothingLanded = staleReport(queued, [], now);
   assert.ok(pretendNothingLanded.length > 0, "these orders ARE stale by age");
   assert.match(String(pretendNothingLanded[0]), /STALE QUEUED ORDER handoff\/product-manager\/.* still not delivered/);
@@ -1832,8 +1469,6 @@ test("AN ORDER JUST DELIVERED IS NOT ANNOUNCED AS 'still not delivered'", () => 
 });
 
 test("stale lines survive for what the delivery did NOT carry", () => {
-  // The other half: a bound that leaves orders behind must leave their stale lines behind too, or the
-  // subtraction above would have silenced the very backlog this row is about.
   const now = 10 * 60 * 60 * 1000;
   const queued = backlogOf("product-manager", 30, now);
   const carried = queued.slice(0, 10).map((h) => h.id);
@@ -1842,30 +1477,27 @@ test("stale lines survive for what the delivery did NOT carry", () => {
   assert.match(lines, new RegExp(queued[15].id.replace(/\//g, "\\/")), "left behind: still announced");
 });
 
-// THE TICK ITSELF, RUN AS A PROCESS.
-//
-// THE REVIEW BLOCKER THIS CLOSES (#2125 at `43f5e65e`): every assertion above drives `handoffBacklog`
-// and `backlogReport` directly, and the reviewer deleted the ONE call that joins them to the tick --
-// `wake.ts`'s `for (const line of backlogReport(handoffBacklog(handoffs)))` -- and watched all 114
-// tests stay green. Two functions that work and are never called is precisely the shape of the defect
-// #2102 is about: a fact the org could have printed and did not.
-//
-// SO THE SUBJECT HERE IS THE ENTRY POINT, not an export of it. `herdr` is a stub on PATH rather than a
-// seam, because the seam is what the deleted line went around -- a test that injects one cannot fail
-// for the deletion. This file's own header says these tests never stand up a running org, and that
-// still holds: nothing here starts an agent, and the stub answers one question with one literal.
-
 const WAKE_ENTRY = fileURLToPath(new URL("../wake.ts", import.meta.url));
-const STUB_MODE = 0o755; // the tick invokes `herdr` as a command, so the stub has to be runnable
+/** The tick invokes `herdr` as a command, so the stub has to be runnable. */
+const STUB_MODE = 0o755;
 
-/** herdr answering with one session in `status`, or refusing outright when `status` is null. */
+/**
+ * herdr answering with one session in `status`, or refusing outright when `status` is null.
+ * @param status the state herdr reports for the one session, or null to refuse outright
+ */
 const herdrStub = (status: string | null) => (status === null
   ? "#!/bin/sh\nexit 1\n"
   : "#!/bin/sh\ncase \"$*\" in\n  *'workspace list') printf '%s' "
     + `'{"result":{"workspaces":[{"label":"product-manager","agent_status":"${status}"}]}}'`
     + " ;;\n  *) : ;;\nesac\n");
 
-/** One real tick: the queue on disk, the gate's orders on stdin, and herdr stubbed on PATH. */
+/**
+ * One real tick: the queue on disk, the gate's orders on stdin, and herdr stubbed on PATH.
+ * @param given the tick's inputs
+ * @param given.queued the handoffs written to the queue file before the tick
+ * @param given.stdin the gate's orders, one JSON line each
+ * @param given.herdr the status herdr reports for the one session, or null when herdr cannot answer
+ */
 function runTick({ queued, stdin = "", herdr = "working" as string | null }:
   { queued: { id: string; session: string; prompt: string; queuedAt: number }[];
     stdin?: string; herdr?: string | null }) {
@@ -1887,7 +1519,7 @@ function runTick({ queued, stdin = "", herdr = "working" as string | null }:
 
 test("THE TICK PRINTS THE BACKLOG -- the entry point, not the two functions it calls", () => {
   const now = Date.now();
-  const ages = [9.5, 8.5, 7.5]; // hours, so all three are stale and the oldest is the row's own 9.5h
+  const ages = [9.5, 8.5, 7.5];
   const queued = backlogOf("product-manager", ages.length, now)
     .map((h, i) => ({ ...h, queuedAt: now - ages[i] * 3_600_000 }));
   const ran = runTick({ queued });
@@ -1905,10 +1537,6 @@ test("THE TICK PRINTS THE BACKLOG -- the entry point, not the two functions it c
 });
 
 test("THE CONTROL: A REAL TICK OVER A QUIET QUEUE SAYS NOTHING ABOUT A BACKLOG", () => {
-  // Without this the test above passes against a tick that prints the header unconditionally, and the
-  // line becomes noise on the overwhelming majority of ticks. The gate's own order on stdin is what
-  // keeps the tick from exiting QUIET before it would have printed anything at all -- an empty tick
-  // proves nothing here.
   const order = JSON.stringify({ session: "product-manager", causeKey: "row/1", prompt: "a row" });
   const ran = runTick({ queued: [], stdin: `${order}\n` });
 
@@ -1919,9 +1547,6 @@ test("THE CONTROL: A REAL TICK OVER A QUIET QUEUE SAYS NOTHING ABOUT A BACKLOG",
 });
 
 test("A TICK THAT CANNOT REACH herdr STILL PRINTS THE BACKLOG -- the worst tick to be silent on", () => {
-  // `readAgents` returning null exits the tick without delivering anything, so this is the one tick
-  // where a ten-hour backlog is most worth saying and the least likely to be said. The report sits
-  // ABOVE that exit for exactly this case.
   const now = Date.now();
   const queued = backlogOf("product-manager", 2, now, 10).map((h) => ({ ...h, queuedAt: now - 3_600_000 }));
   const ran = runTick({ queued, herdr: null });
@@ -1930,13 +1555,6 @@ test("A TICK THAT CANNOT REACH herdr STILL PRINTS THE BACKLOG -- the worst tick 
   assert.match(ran.stderr, /CANNOT ASK: herdr did not answer/, "and the tick did take that exit");
   assert.equal(ran.status, 2, "CANNOT_ASK");
 });
-
-// #2226: THE ENGINEER POOL PICKS ON ELIGIBILITY AS WELL AS LIVENESS.
-//
-// Five `ready-row-unclaimed` deliveries went to two sessions `row-claim` then refused (B2), each a model
-// turn spent to learn what `inBuildReason` answers with no model at all. The fixtures are the two refused
-// populations by their real numbers: `worker-judge`'s #2213 (CHANGES_REQUESTED) and `worker-tooling`'s
-// #1926 (a row in build).
 
 const REVIEW_REFUSED = { number: 2213, head: "a".repeat(40), reviewDecision: "CHANGES_REQUESTED", dispute: null };
 /** A row whose PR is open and unanswered: `worker-judge`'s shape. */
@@ -1948,6 +1566,9 @@ const ROW_IN_BUILD = { number: 1926, declaresPaths: true, subIssues: 0, closingP
 const ROW_FINE = { number: 2000, declaresPaths: true, subIssues: 0, closingPr: { state: "MERGED" as const } };
 
 const ALL_IDLE = agents({ "worker-capture": "idle", "worker-judge": "idle", "worker-tooling": "idle" });
+/**
+ * What B2 would refuse each engineer for, or null when it would not. The pool skips a refused engineer, because each such delivery spends a model turn to learn what needs no model.
+ */
 const VERDICTS: Record<string, string | null> = {
   "worker-capture": "holds #1926 in build", "worker-judge": "CHANGES_REQUESTED on #2213", "worker-tooling": null,
 };
@@ -2007,7 +1628,6 @@ test("#2226 (4): a lookup that CANNOT ASK does not refuse -- pinned in both dire
   assert.match(warned.join(""), /could not read the rows "worker-judge" holds/, "and the quiet offer is SAID");
   assert.deepEqual(route("engineers", agents({ "worker-judge": "idle" }), ["worker-judge"], cannotAsk),
     { label: "worker-judge" });
-  // The other direction, or the fail-open above passes against a reader that never refuses anything.
   const refusing = engineerEligibility({ lookup: () => [ROW_IN_BUILD], warn: () => {} });
   assert.equal(refusing("worker-judge"), "holds #1926 in build");
 });
@@ -2029,8 +1649,6 @@ test("#2226: `deliver` skips the refused engineer, wakes the eligible one, and n
 
   const none = recordingHerdr();
   const idle = agents({ "worker-capture": "idle", "worker-judge": "idle", "worker-tooling": "idle" });
-  // #2403: with the spare family there is an address to START into, so the row is made unclaimable here -- the
-  // refusal this pins is `route`'s, and it is only reported when the spawn path has also declined.
   const refused = deliver([ROW_ORDER], idle, ROSTER,
     { run: none.run, ineligibleReason: () => "CHANGES_REQUESTED on #2213", claimable: () => "held" });
   assert.deepEqual(none.said("agent prompt"), [], "no order reaches a session that will refuse it");
@@ -2063,30 +1681,19 @@ test("#2226 (5): the recipient rides AFTER the key, so no reader counts it as a 
   assert.equal(deliveryCounts("x", () => reset).get(key), 1, "a RESET still ends the run when lines carry recipients");
 });
 
-// THE VERDICT, OVER THE CODE HOST'S ROWS (A11-160, step 9): `engineerEligibility()` with its DEFAULT lookup asks the code host which rows `worker-judge` holds and
-// refuses the engineer holding #1926 -- a row in build. The fake code host holds that row (the in-progress row carrying `session:worker-judge`, whose Region names a path under `docs/`,
-// a directory both this repository and a11ign's tree track: `declaredRegionFiles` recognises only tracked ones, and a row declaring no file is not in build, #3073). No `gh` is stubbed.
-// The process cases below keep the WIRING: `main` hands `deliver` the precheck, and an injected seam is exactly what a deleted call goes around.
+/**
+ * Holds row #1926 in build for `worker-judge`, in the fake code host. Its Region names a path under `docs/`, which both repositories track, because `declaredRegionFiles` recognises only tracked files and a row declaring none is not in build.
+ */
 function holdsRowInBuild() {
   const world = forge();
-  world.repo = REPO; // the claim's lookups read the project's own tracker, which the world must be
+  world.repo = REPO;
   world.rows.set(1926, fakeRow(world, 1926, { body: "## Region\n\n- docs/messaging.md\n", labels: ["in-progress", "session:worker-judge"] }));
   return world;
 }
 
 /**
- * A TRIPPED BREAKER MUST REACH A PERSON, NOT A JOURNAL.
- *
- * `MAX_DELIVERIES` is a circuit breaker and its reasoning is sound. What was missing is the half every
- * real breaker has: TRIPPING RAISES AN ALARM. This one wrote `STUCK <key>` to stderr and stopped.
- *
- * MEASURED 2026-09-21: two of `ceo`'s causes tripped, the tick printed `STUCK` every two minutes for
- * over half an hour, every session read idle, and the only thing that noticed was the chairman saying
- * "the AI agents have all stopped completely".
- */
-/**
- * The fake code host the escalation and the drop ask (A11-160, step 9): the rows of `numbers`, open and bare. The label and the comment are written to the world, and the `run` a caller hands is not
- * consulted, so a test says nothing of GitHub's own answers.
+ * The fake code host the escalation and the drop ask (A11-160, step 9): the rows of `numbers`, open and bare. The label and the comment are written to the world, and the run a caller hands is not consulted, so a test says nothing of GitHub's own answers.
+ * @param numbers the row numbers to create, each open and bare
  */
 function forge(...numbers: number[]): FakeRowsWorld {
   const host = createFakeCodeHost();
@@ -2121,17 +1728,20 @@ const FAILED_CYCLE = `${JSON.stringify({ role: "worker-4", row: 2131, at: 1, cle
 
 const SESSIONS_JSON = ".agent-org/roles/sessions.json";
 
+/**
+ * Runs one tick as a process over a queue of one row order. The drain only applies where the roster marks a role `drain`, which the real file does not, so `drainedRoster` runs a copy that does; without it a ledger line is unneeded, and with it a failed cycle is the drain's own release, not a bypass of it. The `gh` stub cannot answer, so the tick's rows are unreadable, as the wiring cases below expect.
+ * @param given the tick's options
+ * @param given.cycles the cycle ledger text to write, or null for none
+ * @param given.drainedRoster whether to run a copy whose roster marks the engineer drained
+ */
 function runPoolTick({ cycles = FAILED_CYCLE as string | null, drainedRoster = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "wake-pool-"));
   try {
     const ledger = join(dir, "wake-ledger");
-    // The drain is only in force where the roster marks a role `drain`: the real file marks none (#2505), so a tick
-    // that must SEE the drain runs a copy whose roster does (`drainedRoster`). Without it a ledger line is unneeded;
-    // with it, a failed cycle is the drain's own release, not a bypass of it.
     if (cycles !== null) writeFileSync(sparePathsFrom(ledger).cycles, cycles);
     const { entry, env: copyEnv } = drainedRoster ? copyWakeWithDrainedRoster(join(dir, "checkout")) : { entry: WAKE_ENTRY, env: {} };
     writeFileSync(join(dir, "herdr"), herdrStub("idle").replace("product-manager", "worker-judge"));
-    writeFileSync(join(dir, "gh"), "#!/bin/sh\nexit 1\n"); // a `gh` that cannot answer: the tick's rows are unreadable, which is what the wiring cases below pin
+    writeFileSync(join(dir, "gh"), "#!/bin/sh\nexit 1\n");
     chmodSync(join(dir, "herdr"), STUB_MODE);
     chmodSync(join(dir, "gh"), STUB_MODE);
     const order = JSON.stringify({ ...ROW_ORDER, session: "engineers" });
@@ -2148,11 +1758,8 @@ function runPoolTick({ cycles = FAILED_CYCLE as string | null, drainedRoster = f
 }
 
 /**
- * `wake.ts` and its local-import closure, copied under `copyRoot` with a `sessions.json` that MARKS `worker-judge`
- * DRAINED. The real file marks nobody since #2505 retired the standing three, and `wake.ts` reads the roster from
- * the project's checkout with no seam, so the drain's WIRING (`main` handing `deliver` the drain) can only be driven as a process
- * against a copy whose project is the copy. The roster is the real file plus the three standing engineers as they stood at `90b65b787`, before the
- * spare family -- the same fixture `wake-drain.test.ts` builds. Returns the copied entry and the environment that points it at the copy.
+ * Copies `wake.ts` and its local-import closure under `copyRoot`, with a `sessions.json` that marks `worker-judge` drained. The real file marks nobody, and `wake.ts` reads the roster from the project checkout with no seam, so the drain's wiring can only be driven as a process against a copy whose project is the copy. Returns the copied entry and the environment that points it at the copy.
+ * @param copyRoot the directory the copy is written under
  */
 function copyWakeWithDrainedRoster(copyRoot: string): { entry: string; env: Record<string, string> } {
   const copy = copyToolAndProject(WAKE_ENTRY, importClosure(WAKE_ENTRY), copyRoot);
@@ -2174,8 +1781,6 @@ test("#2226 (4): THE TICK with a `gh` that cannot answer still offers the order"
     "and the ledger line NAMES THE RECIPIENT, which the causeKey alone never could");
 });
 
-// --- THE WIRING, AS A PROCESS: `main` hands `deliver` the drain and the precheck ---
-
 test("#2324: THE TICK with the drain in force (no ledger line) refuses a standing engineer, and says it is drained", () => {
   const { ran, written } = runPoolTick({ cycles: null, drainedRoster: true });
   assert.match(ran.stderr, /UNDELIVERED engineers\/ready-row-unclaimed\/2131: no engineer is idle and allowed to claim \(worker-judge=drained \(#2324\)\)/,
@@ -2183,8 +1788,6 @@ test("#2324: THE TICK with the drain in force (no ledger line) refuses a standin
   assert.equal(ran.status, 1);
   assert.equal(written, "", "the row stays offered");
 });
-
-// --- #3769: THE SPAWNED TICK SETTLES ON A TEST CLOCK, AND NOTHING IN PRODUCTION SETS IT ---
 
 const HOST_DIR = fileURLToPath(new URL("../../host/", import.meta.url));
 const namesTheClock = (text: string) => text.includes(SETTLE_TEST_CLOCK_ENV);
@@ -2218,14 +1821,19 @@ test("#3769 (3): nothing under the host's unit files sets the test clock (the po
   assert.deepEqual(offenders, [], "a unit that sets the test clock would make the production tick settle in no time");
 });
 
-// agent-org#1416: an order for a session the org does not know is dropped once the bound has passed; a session that is working, or paused by the account limit, is not.
 const UNKNOWN_NOW = Date.parse("2026-10-15T08:00:00Z");
 const UNKNOWN_PROMPT = "Sent to you by `ceo` (reply on the row):\n\nThe review of #1325 is still owed.";
 type UnknownSeat = { label: string; status: string; };
 
-/** One tick of the drop, reading the queue the way the tick does, so a drop made on one tick is not there on the next. */
+/**
+ * One tick of the drop, reading the queue the way the tick does, so a drop made on one tick is not there on the next. Its `post` is ignored: the fake code host writes the row comment itself (A11-160, step 9).
+ * @param queuePath the handoff queue file the tick reads and drops from
+ * @param agents the sessions herdr reports this tick
+ * @param now the tick's clock, in milliseconds
+ * @param given the tick's options
+ * @param given.paused whether the account is paused by the limit
+ */
 function unknownTick(queuePath: string, agents: UnknownSeat[], now: number, { paused = false }: { paused?: boolean } = {}) {
-  // `post` is the `run` the drop hands the code host's `commentOnRow`; the fake ignores it and writes the comment to the row (A11-160, step 9).
   return dropUnknownHandoffs(readHandoffs(queuePath), { agents, roster: [], isLead: () => false, holder: () => null,
     post: () => "", queuePath, paused, now });
 }
@@ -2267,7 +1875,6 @@ test("an order for a WORKING session is not dropped, however long it waits, and 
     const order = queueHandoff(queuePath, { session: "worker-agent-org-1325", prompt: UNKNOWN_PROMPT, now: UNKNOWN_NOW });
     const world = forge(1325);
     const working: UnknownSeat[] = [{ label: "worker-agent-org-1325", status: "working" }];
-    // The first tick is the one that would START the clock if the session were unknown, so the bound is measured past it: a check on one tick alone proves nothing.
     unknownTick(queuePath, working, UNKNOWN_NOW);
     const busy = unknownTick(queuePath, working, UNKNOWN_NOW + 3 * UNKNOWN_SESSION_MS);
     assert.deepEqual(busy.kept.map((h) => h.id), [order.id], "a working session's order is kept, however long past the bound");

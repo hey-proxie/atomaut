@@ -1,4 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure transitions, and one file in a temporary directory
+/**
+ * Planned tickets that name one repository and no file each claim all of it, so a later one waits for an earlier one to push a branch it can stack on, in a pass of its own.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -8,7 +12,7 @@ import { isParked, runActions, runStatus, waitNote, workingNote } from "./board-
 import { recordBlockerDeclared, replan } from "./queue/queue-ticket-text.ts";
 import { liveRunCount } from "./queue/live-runs.ts";
 import { amend, byIdentifier, childOrder, refuseParents, dismiss, enqueue, isLive, leaveBatch, BACKGROUND_GONE, BACKGROUND_GONE_MS, clearEdit, clearMove, recordMove, PLAN_BATCH_MAX, remove, retry, talkRound, type Outcome, type Queue, writerStatus } from "./queue/queue-entries-and-outcomes.ts";
-import { approve, checkRound, conflictRound, holdForSession, keepCheckHeads, recordCheckHeads, respond, batchPlanDone, recordPathsFailure, startAnyway, feedbackRound, MAX_FEEDBACK_ROUNDS, markPublishRunning, markPublishStarting, publishDone, publishFailed, publishStarts, queuePublish, finish, markResumed, markRunning, markStarting, observe, park, noteWorking, recordBlockers, recordRepos, planDone, watchWorking, recordPullStates, recordTrackerStates, setMax, pauseQueue, resumeQueue, unpark, unreadBlockerKeys, unsettledKeys, pathsUnread, recordPaths, recordPullFiles, recordRetargets, recordVerdictNotPosted, unreadPaths, completableRuns } from "./queue/queue-transitions.ts";
+import { approve, checkRound, conflictRound, holdForSession, keepCheckHeads, recordCheckHeads, respond, batchPlanDone, recordPathsFailure, startAnyway, feedbackRound, MAX_FEEDBACK_ROUNDS, markPublishRunning, markPublishStarting, publishDone, publishFailed, queuePublish, finish, markResumed, markRunning, markStarting, observe, park, noteWorking, recordBlockers, recordRepos, planDone, watchWorking, recordPullStates, recordTrackerStates, setMax, pauseQueue, resumeQueue, unpark, unreadBlockerKeys, unsettledKeys, pathsUnread, recordPaths, recordPullFiles, recordRetargets, recordVerdictNotPosted, unreadPaths, completableRuns } from "./queue/queue-transitions.ts";
 import { clearPartial, nextStepRuns, planStepsUnread, queueNextStep, recordPlanSteps } from "./queue/queue-next-step.ts";
 import { afterMergeDue, afterMergeUnposted, markAfterMergePosted, markAfterMergeUnposted, recordAfterMerge } from "./queue/queue-after-merge.ts";
 import { talk } from "./queue/talk.ts";
@@ -113,7 +117,6 @@ test("A11-77: a batch's planned ticket keeps the blockers its planner said to wa
   queue = recordBlockerDeclared(queue, "B", pull, { kind: "none" });
   assert.deepEqual(nextStarts(queue, 0, 14).map((e) => e.ticket.key), ["A", "C"], "A is still queued, so its merged pull request does not let B go (A11-206)");
   queue = finish(queue, "A", { kind: "ready-pr", prs: [] }, 2);
-  // B and C name one repository and no file (A11-374): each claims all of it, so C waits for B to push a branch it can stack on, in a pass of its own.
   assert.deepEqual(nextStarts(queue, 0, 14).map((e) => e.ticket.key), ["B"], "once A's run has ended, its pull request has merged and been read, B starts, and C waits to stack on it");
   const retried = retry(finish(queue, "B", { kind: "crashed", reason: "gone" }, 3), "B", 4);
   assert.deepEqual([at(retried, "B").plannedRepo, at(retried, "B").waitMerged], [undefined, undefined], "a retried run has no planned repository, so it has no mark either");
@@ -419,7 +422,11 @@ test("clearing a move drops the record and leaves the run as it was", () => {
 const GREEN_HEAD = { head: "h1", approved: true, review: "approved", red: [], pending: [] } as const;
 const readyToMerge = (fields: Record<string, unknown> = {}) => endedWith({ kind: "reviewed", prs: [pr] }, { review: [pr], pullStates: { [pr.url]: "open" }, pullHeads: { [pr.url]: GREEN_HEAD }, ...fields });
 
-/** A queue whose one run, A, ended with `outcome` after a worker in session `s1`. */
+/**
+ * A queue whose one run, A, ended with `outcome` after a worker in session `s1`.
+ * @param outcome how run A ended
+ * @param fields the entry's own fields, set over run A once it has ended
+ */
 function endedWith(outcome: Parameters<typeof finish>[2], fields: Record<string, unknown> = {}): Queue {
   const queue = markRunning(markStarting(enqueue(emptyQueue(3), [ticket("A"), ticket("B")], choice, 1), "A", 2), "A", "w1", "w1:p1");
   const ended = finish(queue, "A", outcome, 3, { tokens: { input: 1, output: 2 }, session: "s1" });
@@ -456,10 +463,17 @@ test("after three rounds of its own, the next feedback goes to the cap round's d
     "Respond to review starts the count again");
 });
 
-/** A conflict on the pull request `pr` at a base that is new to the run (A11-374). */
+/**
+ * A conflict on the pull request `pr` at a base that is new to the run.
+ * A conflict round answers no review, so it is no round of the board's own. The run is told how often its pull request conflicted.
+ */
 const ON_PR = { [pr.url]: { base: "base-1" } };
 
-/** A run, A, parked on `outcome` with its workspace open, after a review round that resumed session `s1` and holds the pull request `pr`. */
+/**
+ * A run, A, parked on `outcome` with its workspace open, after a review round that resumed session `s1` and holds the pull request `pr`.
+ * @param outcome how run A was parked
+ * @param fields the entry's own fields, set over run A once it is parked
+ */
 function parkedOn(outcome: Parameters<typeof park>[2], fields: Record<string, unknown> = {}): Queue {
   const queue = markRunning(markStarting(enqueue(emptyQueue(3), [ticket("A"), ticket("B")], choice, 1), "A", 2), "A", "w1", "w1:p1");
   const parked = park(queue, "A", outcome, 3, { session: "s1" });
@@ -469,7 +483,6 @@ function parkedOn(outcome: Parameters<typeof park>[2], fields: Record<string, un
 test("A11-89: a parked run whose pull request conflicts is queued as a review round that resumes its worker, keeps its session, and holds no workspace", () => {
   const queue = conflictRound(parkedOn({ kind: "needs-human", reason: "which colour?" }), "A", "a conflict line", 9, ON_PR);
   assert.deepEqual(keys(queue), ["B", "A"]);
-  // A conflict round answers no review (A11-374): it is no round of the board's own, and the run is told how often this pull request conflicted.
   assert.deepEqual(entryOfA(queue), { ticket: ticket("A"), repos: [], model: "opus", effort: "high", session: "s1", review: [pr], phase: "queued", queuedAt: 9,
     feedback: `Conflict 1 on #${pr.url.split("/").pop()}:\na conflict line`, rounds: 0, conflictRounds: { [pr.url]: 1 }, conflictBase: { [pr.url]: "base-1" }, ciSince: 2 });
 });
@@ -509,8 +522,6 @@ test("Publish on a machine that publishes before review queues a run awaiting on
 
 test("a publish run holds a slot while it is live, starts while workers are paused, and its result marks its runs Published or leaves them as they were", () => {
   const queued = queuePublish(pauseQueue(readyToMerge()), ["A"], 36);
-  assert.equal(publishStarts(queued), true, "the person just asked for it");
-  assert.equal(publishStarts({ ...queued, max: 0 }), false, "but it needs a free slot");
   const running = markPublishRunning(markPublishStarting(queued, 37), "w9", "w9:p1");
   assert.equal(nextStarts({ ...resumeQueue(enqueue(running, [ticket("C"), ticket("D")], choice, 38)), max: 2 }, 1, 8).length, 1, "it holds one of two slots");
   const done = publishDone(running, ["https://slack/1", "https://slack/2"], 50);
@@ -855,25 +866,23 @@ test("A11-236: working status clears waiting along with the idle clock and the s
   assert.equal(plain?.waiting, undefined);
 });
 
-// A11-82: runs that share a path in one repository start in turn, and a review round keeps the footprint of the run it continues.
 test("A11-82: runs that share a path in one repository start in turn: the earlier one starts and the later waits for it, while disjoint and other-repository runs start together", () => {
   const queued = resumeQueue(enqueue(emptyQueue(4), [ticket("A"), ticket("B"), ticket("C"), ticket("D")], choice, 1));
-  const queue = recordPaths(queued, new Map([["A", ["app:src/pool.ts"]], ["B", ["app:src/"]], ["C", ["lib:src/pool.ts"]], ["D", ["app:docs/"]]]));
+  const queue = recordPaths(queued, new Map([["A", ["app:src/pool.ts", "app:src/queue.ts"]], ["B", ["app:src/"]], ["C", ["lib:src/pool.ts"]], ["D", ["app:config/"]]]));
   assert.deepEqual(nextStarts(queue, 0, 14).map((e) => e.ticket.key), ["A", "C", "D"], "B shares src/pool.ts with A, and waits for it in this pass");
   const running = markRunning(markStarting(queue, "A", 2), "A", "w1", "w1:p1");
   assert.deepEqual(nextStarts(running, 0, 14).map((e) => e.ticket.key), ["C", "D"], "with A live, B is held, and the rest start");
   assert.equal(runStatus(running.entries.find((e) => e.ticket.key === "B")!, running.entries), "blocked", "B shows Blocked");
   const reviewed = finish(running, "A", { kind: "draft-pr", prs: [pr] }, 3);
-  const open = { ...reviewed, entries: reviewed.entries.map((e) => (e.ticket.key === "A" ? { ...e, pullStates: { [pr.url]: "open" as const }, pullFiles: { [pr.url]: ["src/pool.ts"] } } : e)) };
+  const open = { ...reviewed, entries: reviewed.entries.map((e) => (e.ticket.key === "A" ? { ...e, pullStates: { [pr.url]: "open" as const }, pullFiles: { [pr.url]: ["src/pool.ts", "src/queue.ts"] } } : e)) };
   assert.deepEqual(nextStarts(open, 0, 14).map((e) => e.ticket.key), ["C", "D"], "a finished run with a pull request open still holds its path");
   const merged = { ...open, entries: open.entries.map((e) => (e.ticket.key === "A" ? { ...e, pullStates: { [pr.url]: "merged" as const } } : e)) };
   assert.deepEqual(nextStarts(merged, 0, 14).map((e) => e.ticket.key), ["B", "C", "D"], "once its pull request merges, B starts");
 });
 
-// A11-125: a run that has just ended with a pull request open holds its files from that moment, and while they are unread it holds its repository.
 test("A11-125: a finished run with a pull request whose files are not read yet holds its repository, and holds only its files once they are read", () => {
   const queued = resumeQueue(enqueue(emptyQueue(4), [ticket("A"), ticket("B"), ticket("C"), ticket("D")], choice, 1));
-  const queue = recordPaths(queued, new Map([["A", ["app:src/plan.ts"]], ["B", ["app:src/other.ts"]], ["C", ["lib:src/pool.ts"]], ["D", ["app:docs/"]]]));
+  const queue = recordPaths(queued, new Map([["A", ["app:src/plan.ts"]], ["B", ["app:src/other.ts"]], ["C", ["lib:src/pool.ts"]], ["D", ["app:config/"]]]));
   const ended = finish(markRunning(markStarting(queue, "A", 2), "A", "w1", "w1:p1"), "A", { kind: "draft-pr", prs: [pr] }, 3);
   const open = (fields: Record<string, unknown>) => ({ ...ended, entries: ended.entries.map((e) => (e.ticket.key === "A" ? { ...e, pullStates: { [pr.url]: "open" as const }, ...fields } : e)) });
   assert.deepEqual(nextStarts(open({}), 0, 14).map((e) => e.ticket.key), ["C"], "unread: B and D share its repository, and wait for the watch");
@@ -882,7 +891,6 @@ test("A11-125: a finished run with a pull request whose files are not read yet h
   assert.deepEqual(nextStarts(open({ pullFiles: { [pr.url]: ["README.md"] } }), 0, 14).map((e) => e.ticket.key), ["B", "C", "D"], "read: only what it changes holds, and B and D start");
 });
 
-// A11-125: a run whose plan could not be downloaded takes no slot another run could use, and the read that finds its plan clears why it waits.
 test("A11-125: a run whose plan could not be downloaded takes no slot, and the read that finds its plan clears why it waits", () => {
   const failing = recordPathsFailure(resumeQueue(enqueue(emptyQueue(1), [ticket("A"), ticket("B")], choice, 1)), new Map([["A", "the link is gone"]]));
   const withB = recordPaths(failing, new Map([["B", ["app:src/b.ts"]]]));
@@ -892,7 +900,6 @@ test("A11-125: a run whose plan could not be downloaded takes no slot, and the r
   assert.equal(recordPathsFailure(recordPaths(withB, new Map([["A", ["app:src/a.ts"]]])), new Map([["A", "again"]])).entries[0].pathsFailure, "again", "and a later failure is recorded");
 });
 
-// A11-125: Start anyway passes a queued run's overlap, records it, and keeps the record through a start, a finish, a retry and a review round.
 test("A11-125: Start anyway passes a run's overlap and the record survives a start, a finish, a retry and a review round", () => {
   const queued = recordPaths(resumeQueue(enqueue(emptyQueue(3), [ticket("A"), ticket("B")], choice, 1)), new Map([["A", ["app:src/pool.ts"]], ["B", ["app:src/"]]]));
   const running = markRunning(markStarting(queued, "A", 2), "A", "w1", "w1:p1");
@@ -916,7 +923,7 @@ test("A11-125: Start anyway passes a run's overlap and the record survives a sta
 });
 
 test("A11-125: Start anyway is refused for a run that is not queued, that overlaps nothing, or that waits on a ticket", () => {
-  const queued = recordPaths(resumeQueue(enqueue(emptyQueue(3), [ticket("A"), ticket("B"), ticket("C")], choice, 1)), new Map([["A", ["app:src/pool.ts"]], ["B", ["app:docs/"]], ["C", ["app:src/"]]]));
+  const queued = recordPaths(resumeQueue(enqueue(emptyQueue(3), [ticket("A"), ticket("B"), ticket("C")], choice, 1)), new Map([["A", ["app:src/pool.ts"]], ["B", ["app:config/"]], ["C", ["app:src/"]]]));
   const running = markRunning(markStarting(queued, "A", 2), "A", "w1", "w1:p1");
   assert.throws(() => startAnyway(running, "B", 5), /nothing overlaps B now, so there is no overlap to start past/, "B shares no path with A");
   const blocked = recordBlockers(running, new Map([["C", [{ key: "Z", state: "started", status: "In Progress", pulls: {} }]]]));
@@ -997,12 +1004,11 @@ test("A11-106: what a finished run's stacked pull requests need said of their ba
   assert.equal("retargets" in recordRetargets(queuedA(), "A", note).entries[0], false, "a queued run has no pull request to say of");
 });
 
-/*
- * Writer runs (A11-94): a new-ticket request is its own record, holds a worker slot only while it runs, and keeps its drafts until each is settled.
- */
-
 const request = { id: "w1", request: "Show the requests a person made", mode: "quick" as const, placement: "auto" as const, form: {} };
-/** A ticket the run filed, as the board holds it once the tracker has read it back (A11-135). */
+/**
+ * A ticket the run filed, as the board holds it once the tracker has read it back.
+ * @param key the ticket's identifier
+ */
 const filed = (key: string) => ({ key, url: `https://linear.app/x/${key}`, inPick: true });
 
 test("a writer run is queued, starts on a free slot, and holds one while it runs and while it starts", () => {
@@ -1312,11 +1318,15 @@ test("A11-154: a hand-back goes when the run is answered in its terminal and end
 
 const FIRST_STEP_PR = "https://github.com/a11ign/agent-org/pull/1811";
 const SECOND_STEP_PR = "https://github.com/a11ign/agent-org/pull/1812";
-/** Ticket A, planned and run: a worker on a session ended on a partial pull request that merged, with its plan paths, a state move and an earlier step. */
+/**
+ * Ticket A, planned and run: a worker on a session ended on a partial pull request that merged, with its plan paths, a state move and an earlier step.
+ * Its merged pull request's body declares nothing that overrules the outcome, so the partial is acted on as the worker wrote it.
+ * @param partial the partial the worker declared on its outcome
+ * @param over the entry's own fields, set over run A's entry
+ */
 const mergedPartial = (partial: string, over: Partial<Queue["entries"][number]> = {}) => {
   let queue = finish(markRunning(markStarting(enqueue(emptyQueue(1), [ticket("A")], choice, 0), "A", 1), "A", "w1", "w1:p1"), "A", { kind: "ready-pr", prs: [{ repo: "agent-org", url: FIRST_STEP_PR }], partial }, 9);
   queue = recordPullStates(recordMove(queue, "A", { from: "Todo", to: "In Progress" }), new Map([["A", { [FIRST_STEP_PR]: "merged" as const }]]));
-  // The merged pull request's body was read and declared nothing that overrules the outcome (A11-181): the run's partial is acted on as the worker wrote it.
   return { ...queue, entries: queue.entries.map((e) => ({ ...e, session: "session-1", planned: true, paths: ["atomaut:src/a.ts"], plannedRepo: "agent-org", projectRepo: "agent-org", declared: { kind: "none" as const, urls: [FIRST_STEP_PR] }, ...over })) };
 };
 
@@ -1331,7 +1341,6 @@ test("A11-168: queueNextStep appends the merged step and its pull requests, and 
   assert.deepEqual(second.steps?.map(({ step }) => step), [1, 2], "a later step is appended after the earlier one");
 });
 
-// A11-175: the paths each step section of the plan lists are recorded with the plan's paths, and travel with them to the next step and through a round.
 const STEP_PATHS = { "1": ["atomaut:src/a.ts"], "2": ["atomaut:src/b/"] };
 
 test("A11-175: recordPaths records the step sections' paths beside the plan's, replaces them when the plan is read again, and leaves a run that has started as it is", () => {
@@ -1383,7 +1392,7 @@ test("A11-168: a finished run whose partial pull request merged is due its next 
 
 test("A11-168: no next step is due for a run with no declaration, an unmerged or closed pull request, a settled ticket, a parked workspace, or a declaration that moves nowhere", () => {
   assert.deepEqual(nextStepRuns(mergedPartial("step 1 of 9", { partial: undefined })), [], "no declaration: the pull request completes the ticket");
-  assert.deepEqual(nextStepRuns(recordPullStates(mergedPartial("step 1 of 9"), new Map([["A", { [FIRST_STEP_PR]: "open" as const }]]))), [], "still open");
+  assert.deepEqual(nextStepRuns(mergedPartial("step 1 of 9", { pullStates: { [FIRST_STEP_PR]: "open" } })), [], "still open");
   assert.deepEqual(nextStepRuns(recordPullStates(mergedPartial("step 1 of 9"), new Map([["A", { [FIRST_STEP_PR]: "closed" as const }]]))), [], "closed unmerged");
   assert.deepEqual(nextStepRuns(mergedPartial("step 1 of 9", { trackerState: "completed" })), [], "the tracker finished the ticket");
   assert.deepEqual(nextStepRuns(mergedPartial("step 1 of 9", { workspace: "w1", pane: "w1:p1" })), [], "its workspace is still open");
@@ -1456,14 +1465,17 @@ test("A11-173: the plan's step count is wanted by a merged partial run that give
   assert.deepEqual(planStepsUnread(mergedPartial("the work", { steps: [{ step: 1, of: 9, prs: [] }] })), [], "the record gives it");
   assert.deepEqual(planStepsUnread(mergedPartial("the work", { planSteps: 0 })), [], "already counted, even as 0");
   assert.deepEqual(planStepsUnread(mergedPartial("the work", { partial: undefined })), [], "no declaration");
-  assert.deepEqual(planStepsUnread(recordPullStates(mergedPartial("the work"), new Map([["A", { [FIRST_STEP_PR]: "open" as const }]]))), [], "a pull request still open");
+  assert.deepEqual(planStepsUnread(mergedPartial("the work", { pullStates: { [FIRST_STEP_PR]: "open" } })), [], "a pull request still open");
   assert.deepEqual(planStepsUnread(mergedPartial("the work", { trackerState: "completed" })), [], "a settled ticket");
   assert.equal(recordPlanSteps(mergedPartial("the work"), "A", 0).entries[0].planSteps, 0);
   assert.equal(recordPlanSteps(queuedA(), "A", 9).entries[0].planSteps, undefined, "recorded on a finished run only");
 });
 
 const AFTER_MERGE_TICKET = { ...ticket("A"), description: "## Done-when\n\n### Before merge\n\n- a test\n\n### After merge (who runs it)\n\n- the laptop run. The chairman, after merge." };
-/** Ticket A, whose description has an After-merge line, ended on a ready pull request that merged. */
+/**
+ * Ticket A, whose description has an After-merge line, ended on a ready pull request that merged.
+ * @param over the entry's own fields, set over run A's entry
+ */
 const mergedWithChecks = (over: Partial<Queue["entries"][number]> = {}): Queue => {
   const queue = finish(markRunning(markStarting(enqueue(emptyQueue(1), [AFTER_MERGE_TICKET], choice, 0), "A", 1), "A", "w1", "w1:p1"), "A", { kind: "ready-pr", prs: [{ repo: "agent-org", url: FIRST_STEP_PR }] }, 9);
   return { ...recordPullStates(queue, new Map([["A", { [FIRST_STEP_PR]: "merged" as const }]])), entries: recordPullStates(queue, new Map([["A", { [FIRST_STEP_PR]: "merged" as const }]])).entries.map((e) => ({ ...e, ...over })) };
@@ -1476,7 +1488,7 @@ test("A11-173: a Completed run whose pull requests merged is due its After-merge
   assert.deepEqual(recorded.entries[0].afterMerge, lines);
   assert.deepEqual(afterMergeDue(recorded), [], "recorded once, never again");
   assert.deepEqual(afterMergeDue(mergedWithChecks({ partial: "step 1 of 3" })), [], "a partial run is not Completed");
-  assert.deepEqual(afterMergeDue(recordPullStates(mergedWithChecks(), new Map([["A", { [FIRST_STEP_PR]: "open" as const }]]))), [], "the pull request is still open");
+  assert.deepEqual(afterMergeDue(mergedWithChecks({ pullStates: { [FIRST_STEP_PR]: "open" } })), [], "the pull request is still open");
   assert.deepEqual(afterMergeDue(mergedWithChecks({ ticket: ticket("A") })), [], "a ticket with no After-merge line");
   assert.deepEqual(afterMergeDue(mergedWithChecks({ trackerState: "completed" })).map(({ entry }) => entry.ticket.key), ["A"], "a ticket the tracker closed on Closes is listed too");
   assert.deepEqual(afterMergeUnposted(recorded).map((e) => e.ticket.key), ["A"], "listed and not yet posted");

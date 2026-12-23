@@ -1,12 +1,10 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure functions; nothing is spawned
-//
-// A11-259: `derivedName` is the one function that makes a name some rule accepts from a real name, and `cloneKeys` keeps the reviewer keys of the host's clones distinct. These hold both to the ticket's lines:
-// a dotted repository gets a valid key, a name ending in digits does not read as a seat's number, and two repositories that make the same name stay two.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { HERDR_AGENT_RULE, REVIEWER_KEY_RULE, cloneKeys, derivedName, isReviewerKey } from "./derived-name.ts";
 import { HERDR_AGENT_NAME, herdrAgentName } from "./herdr-agents.ts";
-import { reviewerInstance, reviewerSeat } from "./review-attribution.ts";
+import { reviewerInstance, reviewerSeat } from "./review/review-attribution.ts";
 
 const keyOf = (name: string) => derivedName(name, REVIEWER_KEY_RULE);
 

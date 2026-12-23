@@ -2,7 +2,13 @@ import { ActionIcon } from "../runs/icons.tsx";
 import { MESSAGE_TITLE, PUBLISH_TERMINAL_TITLE } from "../runs/publish-model.ts";
 import type { Callout as CalloutView, MergeRow, RunBoard } from "./run-detail-model.ts";
 
-/** "Current state": the board's title in its colours, the backend's own words beneath, and, on the boards of a run a person merges, the row to the pull request. */
+/**
+ * "Current state": the board's title in its colours, the backend's own words beneath, and, on the boards of a run a person merges, the row to the pull request.
+ * @param props the callout's inputs
+ * @param props.board the board the run sits on, which sets the colours
+ * @param props.callout the title, the paragraphs and the help line the backend gave
+ * @param props.merge the row to the pull request, or null on a board where nobody merges
+ */
 export function Callout({ board, callout, merge }: Readonly<{ board: RunBoard; callout: CalloutView; merge: MergeRow | null }>) {
   return (
     <section aria-label="Current state" className={`callout callout-${board}`}>
@@ -14,20 +20,30 @@ export function Callout({ board, callout, merge }: Readonly<{ board: RunBoard; c
   );
 }
 
-/** The row beneath the words: the publish run's terminal while it posts, the button to the pull request a person merges, the posted message, and the board's sentence about merging. */
+/**
+ * The row beneath the words: the publish run's terminal while it posts, the button to the pull request a person merges, the posted message, and the board's sentence about merging.
+ * @param props the row's inputs
+ * @param props.board the board the run sits on, which makes the row taller on every board but ready
+ * @param props.row the terminal, pull request, message and note of the merge
+ */
 function Merge({ board, row }: Readonly<{ board: RunBoard; row: MergeRow }>) {
   const { terminalHref, open, messageHref, note } = row;
   return (
     <div className={board === "ready" ? "callout-merge" : "callout-merge callout-merge-tall"}>
-      {terminalHref === null ? null : (
-        <a className="ghost callout-terminal" href={terminalHref} target="_blank" rel="noreferrer" title={PUBLISH_TERMINAL_TITLE}>
-          <ActionIcon verb="talk" />
-          Open terminal
-        </a>
-      )}
+      {terminalLinkOf(terminalHref)}
       {open === null ? null : <a className="callout-open" href={open.href} target="_blank" rel="noreferrer">{open.label}</a>}
       {messageHref === null ? null : <a className="ghost callout-message" href={messageHref} target="_blank" rel="noreferrer" title={MESSAGE_TITLE}>Slack message</a>}
       <span className="callout-help">{note}</span>
     </div>
+  );
+}
+
+function terminalLinkOf(terminalHref: string | null) {
+  if (terminalHref === null) return null;
+  return (
+    <a className="ghost callout-terminal" href={terminalHref} target="_blank" rel="noreferrer" title={PUBLISH_TERMINAL_TITLE}>
+      <ActionIcon verb="talk" />
+      Open terminal
+    </a>
   );
 }

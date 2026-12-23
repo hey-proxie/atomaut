@@ -1,20 +1,15 @@
 // @ts-check
-// module: the deps a test gives a plugin (A11-159) -- every seam answers nothing, so a test names only the ones it uses
-//
-// `fetch` refuses, `exec` is a program that cannot start, `probe` finds nothing answering, and every file is unreadable, so a plugin that reaches past what its test injected fails loudly instead of touching the
-// network, a program or the disk.
 import type { ExecResult, MessagingHelpers, PluginDeps, PublishingHelpers, ReviewerHelpers } from "../manifest.ts";
 import { corePolicy } from "../policy.ts";
 import { coreRowsHelpers } from "../code-host-slot.ts";
-import "../rows.ts"; // registers the part of row mode that reads nothing of the project, so a test needs no project to build a code host; the part that reads it is `row-mode.ts`'s
+import "../rows.ts";
 
 const NO_PROGRAM: ExecResult = { status: null, stdout: "", stderr: "no program is injected" };
 
 const GATE_NOT_INJECTED = "the reviewer gate is not injected: a test that needs it gives `reviewing: gateHelpers()` (src/plugins/reviewing-gate.ts)";
 
 /**
- * The reviewer's helpers a test is given: none of the gate. The gate's modules are most of the core, so a fake that handed them would put every plugin's test in the closure of
- * all of it (HEY-154). `loadGate` resolves and `gateRefusal` says why there is no gate; `gate` and `board` refuse by name, as every other seam here does.
+ * The reviewer's helpers a test is given: none of the gate. The gate's modules are most of the core, so handing them out would put every plugin's test in the closure of all of it.
  */
 const noGate = (): ReviewerHelpers => ({
   loadGate: () => Promise.resolve(),
@@ -34,29 +29,38 @@ const notInjected = (group: "messaging" | "publishing", name: string, inject: st
   throw new Error(`the ${group} helper ${name} is not injected: a test that needs it gives \`${group}: ${inject}\``);
 };
 
-/** The messaging helpers a test is given: plain functions that refuse, so a plugin that destructures them in `create` still builds. Their module reaches the messaging files, which most plugins' tests have no use for (HEY-237). */
+/** The messaging helpers a test is given: plain functions that refuse, so a plugin that destructures them in `create` still builds. Their module reaches the messaging files, which most plugins' tests have no use for. */
 const noMessaging = (): MessagingHelpers => ({
   redactingFetch: notInjected("messaging", "redactingFetch", "messagingHelpers()"), readSecretFile: notInjected("messaging", "readSecretFile", "messagingHelpers()"), secretFileProblem: notInjected("messaging", "secretFileProblem", "messagingHelpers()"),
   readChairman: notInjected("messaging", "readChairman", "messagingHelpers()"), readAnnouncementsChatId: notInjected("messaging", "readAnnouncementsChatId", "messagingHelpers()"),
 });
 
-/** The publishing helpers a test is given: plain functions that refuse. Their module reaches the publish protocol, which most plugins' tests have no use for (HEY-237). */
+/** The publishing helpers a test is given: plain functions that refuse. Their module reaches the publish protocol, which most plugins' tests have no use for. */
 const noPublishing = (): PublishingHelpers => ({
   briefText: notInjected("publishing", "briefText", "publishingHelpers()"), result: notInjected("publishing", "result", "publishingHelpers()"),
 });
 
-/** Plugin deps for a test: `over` replaces any seam. */
+const unansweredSeams = (): Pick<PluginDeps, "fetch" | "exec" | "execAsync" | "readFile" | "mode" | "probe" | "place"> => ({
+  fetch: () => Promise.reject(new Error("fetch is not injected")),
+  exec: () => NO_PROGRAM,
+  execAsync: () => Promise.resolve(NO_PROGRAM),
+  readFile: (path) => { throw new Error(`ENOENT: ${path}`); },
+  mode: () => null,
+  probe: () => Promise.resolve(null),
+  place: () => Promise.resolve({ kind: "no-project" }),
+});
+
+/**
+ * Plugin deps for a test: `over` replaces any seam. Every other seam answers nothing, so a plugin that reaches past what its test injected fails loudly instead of touching the network, a program or the disk.
+ * This file loads `../rows.ts`, which registers the part of row mode that reads nothing of the project, so a test needs no project to build a code host.
+ *
+ * @param over the seams a test replaces, each by its name
+ */
 export function fakePluginDeps(over: Partial<PluginDeps> = {}): PluginDeps {
   return {
     env: {}, stateDir: "/state", log: () => undefined, pick: "assigned", clones: {}, policy: corePolicy(),
-    fetch: () => Promise.reject(new Error("fetch is not injected")),
-    exec: () => NO_PROGRAM,
-    execAsync: () => Promise.resolve(NO_PROGRAM),
-    readFile: (path) => { throw new Error(`ENOENT: ${path}`); },
-    mode: () => null,
-    probe: () => Promise.resolve(null),
+    ...unansweredSeams(),
     messaging: noMessaging(), publishing: noPublishing(), reviewing: noGate(), rows: coreRowsHelpers,
-    place: () => Promise.resolve({ kind: "no-project" }),
     ...over,
   };
 }

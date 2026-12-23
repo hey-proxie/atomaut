@@ -1,23 +1,11 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: generate the daily board report from GitHub and git, never from what an agent said
-// The daily board report, GENERATED FROM GITHUB AND GIT — never from what an agent said.
-//
-// The rule this file exists to enforce, and the reason it is a script rather than a habit: a report
-// assembled by hand from peer messages is a report of CLAIMS. This project's own record is a catalogue of
-// correct values read from the wrong place — a journal window spanning two runs, a progress file
-// describing a FINISHED run while a new one was a minute old, a commit message quoted while the artefact
-// was on disk. Every one of those was true of something; none was true of the thing being reported.
-//
-// This is the DAILY edition, and it is the data trail. The weekly document the board actually reads is
-// `board-document.ts`, which shares this one's data layer rather than re-deriving it.
-//
-// NOTHING RUNS ON IMPORT: `node -e "import(...)"` is the only real check that an .mjs file still
-// loads, and without the guard at the bottom that check would post a board edition as a side effect.
-// realpathSync'd because npm's `.bin` symlink makes a non-realpath'd comparison never match.
-//
-// It writes to stdout by default. `--post` publishes it as a comment on the board-report issue, so the
-// generating and the publishing are separate acts and a bad report can be seen before it is posted.
+/**
+ * NOTHING RUNS ON IMPORT: loading this file must run nothing, since `node -e "import(...)"` is the only real check that it still loads, and without the guard at the bottom that check would post a board edition as a side effect.
+ * The guard at the bottom uses realpathSync because npm's `.bin` symlink makes a non-realpath'd comparison never match.
+ */
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
@@ -29,19 +17,12 @@ import {
 import { editionDay, editionTitle, outsideBoardOn, scheduledRunFindsWorkDone } from "./board-discussion.ts";
 import { liveToolVersion } from "./lib/tool-version.ts";
 import { homeProjectDeclaration } from "./project-config.ts";
-import { claimsFromEvents, labelEventsByIssue, parseEventLines } from "./claim-provenance.ts";
+import { claimsFromEvents, labelEventsByIssue, parseEventLines } from "./claims/claim-provenance.ts";
 import { rows } from "./plugins/rows.ts";
 
 const argv = process.argv.slice(2);
 const flag: (name: string) => string | undefined = (name): string | undefined => argv.find((a) => a.startsWith(`${name}=`))?.split("=").slice(1).join("=");
 
-// ---- THE QUEUE'S FLOW, three readings and NO threshold (#2282) ----
-//
-// Nothing measured whether the queue was healthy, and the org argued from a filed-per-day figure with no
-// closed-per-day beside it (107 filed against 78 closed reads as a crisis until the second number is on the
-// table). These readings put the flow side by side so a ceiling on OPEN rows, if ever ruled, is ruled by
-// `ceo` from two weeks of them. The report picks no number itself: nobody has evidence for one, and a cap
-// chosen before the readings exist is the invented figure #1950's ruling warned against.
 export const FLOW_DAYS = 14;
 /** The listing's cap. A listing of exactly this many rows may be TRUNCATED, and is printed as a floor. */
 export const FLOW_LIST_LIMIT = 1000;
@@ -51,20 +32,29 @@ const AGING_DAYS = 7;
 const MINUTES_PER_HOUR = 60;
 const HOURS_PER_DAY = 24;
 
-/** @param all @param {string} since */
+/**
+ * @param all the issues to filter
+ * @param since the ISO time a close must be at or after
+ */
 const closedSince = (all: any[], since: string) => all.filter((i) => i.state === "CLOSED" && i.closedAt && Date.parse(i.closedAt) >= Date.parse(since));
 
-/** A row's name where two trackers' rows share one table: `agent-org#7` beside `#7`, because both trackers have a row 7 (#4080). @param {string} key @param {number} number */
+/**
+ * A row's name where two trackers' rows share one table: `agent-org#7` beside `#7`, because both trackers have a row 7.
+ * @param key the tracker's key, empty for the home tracker
+ * @param number the row's issue number
+ */
 export const trackerRowName = (key: string, number: number) => (key === "" ? `#${number}` : `${key}#${number}`);
 
 /** The window a posted edition is looked for in. An edition is one comment per day, and 48 hours reaches back past London's midnight whatever hour the run is. */
 const POSTED_LOOKBACK_MS = 48 * HOURS_MS;
 
+/**
+ * Generating and posting are separate acts, so a bad report can be read before it is posted. The already-posted check runs before anything is collected, because collecting is the slow part it exists to skip.
+ */
 function main() {
   refuseUnknownFlags(["--post", "--issue", "--since", "--allow-dirty-read-set"],
     { entry: import.meta.url, command: "pnpm run board:report" });
   const post = argv.includes("--post");
-  // THE SECOND ACTOR DOES NOTHING (agent-org#1574, behind `outside.board`): before anything is collected, because collecting is the minute this skip exists to save.
   const issueToPost = flag("--issue");
   const isEditionAlreadyPosted = post && issueToPost && scheduledRunFindsWorkDone({ on: outsideBoardOn() }) && editionPosted({ day: editionDay(), issue: issueToPost });
   if (isEditionAlreadyPosted) {
@@ -104,8 +94,13 @@ function main() {
 }
 
 /**
- * Is the date's edition already a comment on the report issue? It is the comment whose first line is the title `render` writes (`# Board report — <day>`). A failed read answers false:
- * the post that follows is the same API, so a GitHub that cannot be asked fails there, loudly, and a skip on a failed read would publish nothing and call it done.
+ * Is the day's edition already a comment on the report issue? A failed read answers false: the post that follows uses the same API, so a GitHub that cannot be asked fails there, loudly.
+ * A skip on a failed read would publish nothing and call it done.
+ * @param given the day, the issue, the render instant and the git-host call
+ * @param given.day the edition's day
+ * @param given.issue the number of the report issue to look in
+ * @param given.now the instant the lookback counts back from
+ * @param given.run how the GitHub CLI is called
  */
 export function editionPosted({ day, issue, now = new Date(), run = gh }: { day: string; issue: string; now?: Date; run?: (args: string[]) => string; }): boolean {
   const since = new Date(now.getTime() - POSTED_LOOKBACK_MS).toISOString();
@@ -118,9 +113,11 @@ export function editionPosted({ day, issue, now = new Date(), run = gh }: { day:
 }
 
 /**
- * @param factSet the factSet value
- * @param [now] the render instant: the title's day is London's, from editionDay (#1442)
- * @param [readVersion] the tool version line (#3468); injected so a test reads no git
+ * Each section is its own function because `local/max-physical-lines-per-function` budgets physical lines, and `max-lines-per-function` counts only code lines, which a prose-heavy report would let grow unchecked.
+ * Each section takes the whole fact set and destructures only what it reads, so what a section depends on is visible in its first line.
+ * @param factSet the facts `facts` gathers for the edition
+ * @param now the instant the edition is titled for; its day is London's, from `editionDay`
+ * @param readVersion answers the tool version line; injected so a test reads no git
  */
 export function render(factSet: any, now: Date = new Date(), readVersion: () => string = () => readToolVersionLine()) {
   const { sinceLabel } = factSet;
@@ -148,18 +145,10 @@ export function render(factSet: any, now: Date = new Date(), readVersion: () => 
   return lines.join("\n");
 }
 
-/** ONE FUNCTION PER SECTION, and not as a style preference.
- *
- * A comment-dense renderer runs to twice its code-line budget without that budget noticing:
- * `max-lines-per-function` sets `skipComments: true`, so it measures CODE lines while a board report is
- * mostly prose. This file's `render` reached 157 physical lines against a 90-line budget with `pnpm run lint`
- * green throughout, because the physical budget was then a test (`function-size.test.ts`). It is a lint rule
- * now, `local/max-physical-lines-per-function` (#908), and it is the budget that actually holds here.
- *
- * Each section takes the whole fact set and destructures only what it reads, so what a section depends on
- * is visible in its first line rather than inferred from its body.
+/**
+ * @param factSet the facts `facts` gathers for the edition
+ * @param lines the report's lines, appended to in place
  */
-/** @param factSet @param {string[]} lines */
 export function release(factSet: any, lines: string[]) {
   const { ms } = factSet;
   lines.push("## Release");
@@ -178,7 +167,10 @@ export function release(factSet: any, lines: string[]) {
   lines.push("");
 }
 
-/** @param factSet @param {string[]} lines */
+/**
+ * @param factSet the facts `facts` gathers for the edition
+ * @param lines the report's lines, appended to in place
+ */
 export function blockerTable(factSet: any, lines: string[]) {
   const { blockers } = factSet;
   lines.push("## Blockers");
@@ -195,7 +187,10 @@ export function blockerTable(factSet: any, lines: string[]) {
   lines.push("");
 }
 
-/** @param factSet @param {string[]} lines */
+/**
+ * @param factSet the facts `facts` gathers for the edition
+ * @param lines the report's lines, appended to in place
+ */
 export function issuesClosed(factSet: any, lines: string[]) {
   const { merges, closed } = factSet;
   lines.push("## Issues closed");
@@ -208,7 +203,12 @@ export function issuesClosed(factSet: any, lines: string[]) {
   lines.push("");
 }
 
-/** @param factSet @param {string[]} lines */
+/**
+ * The push state is always printed, including when it is zero, because a state that shows only when it is interesting cannot be told from a check that did not run.
+ * A zero is 0 by construction on a GitHub runner, which has only what was pushed, so it shows the runner cannot tell whether anything is unpushed. The rule that replaces it is that all work is pushed, and the dispatcher's branch count is what would contradict it.
+ * @param factSet the facts `facts` gathers for the edition
+ * @param lines the report's lines, appended to in place
+ */
 export function whatMerged(factSet: any, lines: string[]) {
   const { merges, unpushed, since } = factSet;
   lines.push("## What merged");
@@ -217,19 +217,10 @@ export function whatMerged(factSet: any, lines: string[]) {
     + "over different windows read as a disagreement** — measured on this report's first edition, where a "
     + "peer's 17 (since 09:00) and this script's 42 (since midnight) were both right.");
   lines.push("");
-  // ALWAYS PRINTED, INCLUDING WHEN IT IS ZERO. A push state that appears only when it is interesting is
-  // one the reader cannot tell from a check that did not run — the `unchecked is not clean` rule, on the
-  // one number that decides whether anything read from GitHub's default branch is current.
   if (unpushed === null) {
     lines.push("**`origin/main` could not be compared** — no such ref in this checkout. Reported as unknown "
       + "rather than as zero: \"nothing is waiting to push\" and \"we could not ask\" are different answers.");
   } else if (unpushed === 0) {
-    // THIS LINE MEANS LESS THAN IT DID, AND SAYS SO. It was written when the report ran from a laptop,
-    // where local commits could genuinely sit ahead of `origin/main`. From a GitHub runner the comparison
-    // is 0 by construction -- the runner has only what was pushed -- so a clean reading here is not
-    // evidence that nothing is unpushed. It is evidence that the runner cannot tell. The rule that
-    // replaces it is that all work is pushed; the dispatcher's own branch count is what would contradict
-    // it, and if a branch is ever found unpushed this report says so rather than staying silent.
     lines.push("All work is on GitHub: `main` and `origin/main` are level "
       + `(\`${git(["rev-parse", "--short", "main"])}\`), checked. **This report cannot itself detect an `
       + "unpushed local branch** — it runs from GitHub, which has only what was pushed — so this line "
@@ -243,7 +234,10 @@ export function whatMerged(factSet: any, lines: string[]) {
   lines.push("");
 }
 
-/** @param factSet @param {string[]} lines */
+/**
+ * @param factSet the facts `facts` gathers for the edition
+ * @param lines the report's lines, appended to in place
+ */
 export function authorship(factSet: any, lines: string[]) {
   const { strays } = factSet;
   if (strays.length > 0) {
@@ -260,10 +254,13 @@ export function authorship(factSet: any, lines: string[]) {
   }
 }
 
-/** @param factSet @param {string[]} lines */
+/**
+ * `latestGate` is the newest conformance result, not the newest gate entry of any kind.
+ * @param factSet the facts `facts` gathers for the edition
+ * @param lines the report's lines, appended to in place
+ */
 export function lastGate(factSet: any, lines: string[]) {
   const { latestGate, gateIsFresh } = factSet;
-  // WHICH GATE, named (#429): `latestGate` is the newest CONFORMANCE result, not the newest entry of any kind.
   lines.push("## Last conformance gate result (`rules-real-pages`)");
   if (latestGate) {
     lines.push(`\`${latestGate.command}\` — run by **${latestGate.reportedBy}** at ${latestGate.at}`
@@ -282,23 +279,18 @@ export function lastGate(factSet: any, lines: string[]) {
   lines.push("");
 }
 
-/** @param factSet @param {string[]} lines */
+/**
+ * A fleet-hours total with no run behind it is refused, not printed with a caveat, since a number is only meaningful with the runs it summed.
+ * A total naming a run that has not finished is refused too, because that number cannot have come from the run it cites.
+ * @param factSet the facts `facts` gathers for the edition
+ * @param lines the report's lines, appended to in place
+ */
 export function fleetHoursSection(factSet: any, lines: string[]) {
   const { fleetHours } = factSet;
   lines.push("## Fleet hours");
   if (!fleetHours || fleetHours.status === "not instrumented") {
     lines.push("**not instrumented.** " + (fleetHours?.note ?? ""));
   } else if (!fleetHours.run || !fleetHours.runFinishedAt) {
-    // A TOTAL WITH NO RUN BEHIND IT IS REFUSED, not printed with a caveat.
-    //
-    // "Fleet hours: 214" is a number whose whole meaning is which runs it summed, and this project's
-    // record is precisely the failure of numbers that were correct about something other than the thing
-    // being reported. So the report will not carry the figure at all until the entry names its source.
-    // Refusing is cheaper than a footnote nobody reads, and it cannot be satisfied by remembering.
-    // TWO REFUSALS, and the second is the harder case. A total with no `run` is a missing field, which
-    // is visible. A total naming a run that has not FINISHED is a field that is filled and false — added
-    // 2026-09-06 after a total named `a11y-job-capture.service` while it sat at 285 of 1,645, so the
-    // number could not have come from the run it cited whatever else was true of it.
     const missing = fleetHours.run
       ? "names a run with no `runFinishedAt`, so that run had not finished and the total cannot have come "
         + "from it"
@@ -321,7 +313,11 @@ export function fleetHoursSection(factSet: any, lines: string[]) {
   lines.push("");
 }
 
-/** @param factSet @param {string[]} lines */
+/**
+ * An uninspectable PR is never counted as no conflict, because "no conflicts found" and "could not look" must not print the same line.
+ * @param factSet the facts `facts` gathers for the edition
+ * @param lines the report's lines, appended to in place
+ */
 export function conflictMetricsSection(factSet: any, lines: string[]) {
   const { conflict, since } = factSet;
   lines.push("## Conflict metrics");
@@ -345,9 +341,6 @@ export function conflictMetricsSection(factSet: any, lines: string[]) {
     lines.push(`**${neededReconciliation} of ${of}** merged PRs needed to reconcile with a diverged `
       + `\`main\` (the closest signal git retains after the fact — see method above; this is not the `
       + "same claim as \"hit a textual conflict\").");
-    // REFUSED RATHER THAN FOLDED IN: an uninspectable PR (no merge commit to read, a lookup failure) is
-    // never silently counted as "no conflict" -- "no conflicts found" and "could not look" must not
-    // print the same line.
     if (unresolvable > 0) {
       lines.push(`**${unresolvable}** of those merges could not be inspected (no readable merge commit) and `
         + "are excluded from both sides of that count, not folded into the zero.");
@@ -366,7 +359,10 @@ export function conflictMetricsSection(factSet: any, lines: string[]) {
   lines.push("");
 }
 
-/** @param factSet @param {string[]} lines */
+/**
+ * @param factSet the facts `facts` gathers for the edition
+ * @param lines the report's lines, appended to in place
+ */
 export function queue(factSet: any, lines: string[]) {
   const { open, ready, awaiting } = factSet;
   lines.push("## Queue");
@@ -378,7 +374,11 @@ export function queue(factSet: any, lines: string[]) {
   }
 }
 
-/** @param factSet @param {string[]} lines */
+/**
+ * The report picks no number itself: nobody has evidence for one, and a cap chosen before the readings exist is an invented figure.
+ * @param factSet the facts `facts` gathers for the edition
+ * @param lines the report's lines, appended to in place
+ */
 export function flow(factSet: any, lines: string[]) {
   lines.push("");
   lines.push("## Queue flow");
@@ -390,7 +390,10 @@ export function flow(factSet: any, lines: string[]) {
   flowAges(factSet, lines);
 }
 
-/** @param factSet @param {string[]} lines */
+/**
+ * @param factSet the facts `facts` gathers for the edition
+ * @param lines the report's lines, appended to in place
+ */
 export function flowAges(factSet: any, lines: string[]) {
   const { ages, now } = factSet.flow;
   lines.push(`### Age of open rows — from \`createdAt\` to ${new Date(now).toISOString()}`);
@@ -406,7 +409,10 @@ export function flowAges(factSet: any, lines: string[]) {
   lines.push("");
 }
 
-/** @param factSet @param {string[]} lines */
+/**
+ * @param factSet the facts `facts` gathers for the edition
+ * @param lines the report's lines, appended to in place
+ */
 export function flowLatency(factSet: any, lines: string[]) {
   const { latency, capped } = factSet.flow;
   lines.push(`### Ready-to-claim latency — claims that began in the last ${FLOW_DAYS} days`);
@@ -434,7 +440,10 @@ export function flowLatency(factSet: any, lines: string[]) {
   lines.push("");
 }
 
-/** @param sortedAscending @param {number} fraction 0..1 */
+/**
+ * @param sortedAscending the values, smallest first
+ * @param fraction the rank wanted, from 0 to 1
+ */
 function nearestRank(sortedAscending: number[], fraction: number) {
   const index = Math.min(sortedAscending.length - 1, Math.max(0, Math.ceil(fraction * sortedAscending.length) - 1));
   return sortedAscending[index];
@@ -447,7 +456,10 @@ function duration(ms: number) {
   return hours < HOURS_PER_DAY * 2 ? `${hours.toFixed(1)} h` : `${(hours / HOURS_PER_DAY).toFixed(1)} d`;
 }
 
-/** @param factSet @param {string[]} lines */
+/**
+ * @param factSet the facts `facts` gathers for the edition
+ * @param lines the report's lines, appended to in place
+ */
 export function flowPerDay(factSet: any, lines: string[]) {
   const { perDay, listed, capped, source } = factSet.flow;
   const total: (k: "filed" | "closed") => number = (k): number => perDay.reduce((n: number, x: any) => n + x[k], 0);
@@ -464,9 +476,11 @@ export function flowPerDay(factSet: any, lines: string[]) {
   lines.push("");
 }
 
-/** What a listing AT its cap does and does not lose. FILED is complete whenever the listing reaches back past
- * the window's first day, because it is ordered by creation; CLOSED is not, since a row created before the
- * listing's oldest and closed inside the window is missed.
+/**
+ * A listing at its cap loses CLOSED rows before FILED ones: it is ordered by creation, so FILED is complete whenever it reaches back past the window's first day, but a row created before its oldest and closed inside the window is missed.
+ * @param given the listing's oldest row and the per-day counts
+ * @param given.oldestListed the creation time of the oldest row listed, or null
+ * @param given.perDay the filed and closed count of each day of the window
  */
 function capNote({ oldestListed, perDay }: { oldestListed: string | null; perDay: { day: string; }[]; }) {
   const reaches = oldestListed !== null && (londonDay(oldestListed) ?? "") < perDay[0].day;
@@ -478,16 +492,19 @@ function capNote({ oldestListed, perDay }: { oldestListed: string | null; perDay
         + "the window).");
 }
 
-/** The day is LONDON's, from `editionDay`, like the edition's own title (#1302): a second zone here is the
- * split that guard exists to stop. @param {string | null | undefined} iso @returns {string | null} */
+/**
+ * The day is LONDON's, from `editionDay`, like the edition's own title: a second zone here is the split that guard exists to stop.
+ * @param iso the ISO time to take the day of, if there is one
+ * @returns the London day, or null when there is no time
+ */
 function londonDay(iso: string | null | undefined): string | null {
   return iso ? editionDay(new Date(Date.parse(iso))) : null;
 }
 
 /**
- * One section per tracker beyond the home one (#4080), after the home queue and its flow. Rows carry the key form so a row 7 here is not the home tracker's. The queue flow
- * and the milestone are the home tracker's alone: the flow reads that repository's label-event log, and a second tracker has no `v1` milestone to be late against.
- * @param factSet @param {string[]} lines
+ * Rows carry the key form so a row 7 here is not the home tracker's. The queue flow and the milestone are the home tracker's alone: the flow reads that repository's label-event log, and a second tracker has no `v1` milestone to be late against.
+ * @param factSet the facts `facts` gathers for the edition
+ * @param lines the report's lines, appended to in place
  */
 export function otherTrackerSections(factSet: any, lines: string[]) {
   for (const tracker of factSet.otherTrackers ?? []) {
@@ -505,10 +522,9 @@ export function otherTrackerSections(factSet: any, lines: string[]) {
 }
 
 /**
- * The line a reader finds under the header to say which atomaut made this report (#3468, of #3443): the host runs ONE version and a reading says which.
- * It calls `liveToolVersion` and does not re-spell "which tag is live", because a second spelling is the two-versions defect #3443 closes. A tool checkout at
- * no release tag cannot name a version, and the report says so with the cause rather than print a guess or leave a blank a reader takes for "unversioned".
- * @param [run] git in the tool checkout (`liveToolVersion`'s own default when left out); injected by the test
+ * The line a reader finds under the header to say which atomaut made this report. It calls `liveToolVersion` rather than spelling out which tag is live, because a second spelling could disagree with it.
+ * A tool checkout at no release tag cannot name a version, so the report says so with the cause rather than print a guess or a blank.
+ * @param run the git call in the tool checkout; `liveToolVersion` supplies its own when left out, and the test injects one
  * @returns `atomaut vX.Y.Z`
  */
 export function readToolVersionLine(run?: (args: string[]) => string): string {
@@ -517,7 +533,10 @@ export function readToolVersionLine(run?: (args: string[]) => string): string {
   return `atomaut ${tag}`;
 }
 
-/** @param readVersion answers the line, or throws (or answers nothing) when it cannot @returns {string} */
+/**
+ * @param readVersion answers the version line, or throws, or answers nothing, when it cannot
+ * @returns the version line, or a line saying why it was not read
+ */
 function toolVersionParagraph(readVersion: () => string): string {
   try {
     const line = readVersion()?.trim();
@@ -529,7 +548,10 @@ function toolVersionParagraph(readVersion: () => string): string {
 }
 
 /**
- * Everything the sections read, gathered once.
+ * Everything the sections read, gathered once. Every figure is read from GitHub or git here, never from what an agent reported, because a figure read from the wrong place is true of something else.
+ * Meta rows are containers, not work, so the open rows exclude them.
+ * @param since the ISO time the window starts at
+ * @param sinceLabel the window's start, as the report words it
  */
 function facts(since: string, sinceLabel: string) {
   const all = issues();
@@ -540,7 +562,6 @@ function facts(since: string, sinceLabel: string) {
   const conflict = conflictMetrics(since);
 
   const closed = closedSince(all, since);
-  // Meta rows are containers, not work -- see `countable` in board-data.ts, and section 6 prints the rule.
   const open = countable(all.filter((i: any) => i.state === "OPEN"));
   const blockers = open.filter((i: any) => i.milestone?.title === MILESTONE);
   const ready = readyRows(open);
@@ -552,12 +573,14 @@ function facts(since: string, sinceLabel: string) {
 }
 
 /**
- * #4080 (row 2 of #4056): EVERY DECLARED TRACKER OTHER THAN THE HOME ONE, read the way the home tracker is (`issues()`, paged and proved complete). The home tracker is
- * the one `REPO` names, and `facts()` reads it with the rest of the edition; a tracker whose repository is `REPO` is skipped here so no tracker is read twice. A read that
- * fails is `unread` NAMING that tracker and its cause, and the other trackers' rows are still returned: a refused tracker is never an empty one.
- * @returns
+ * A tracker whose repository is `REPO` is skipped here, so no tracker is read twice: `facts()` reads the home tracker with the rest of the edition.
+ * A read that fails is `unread`, naming that tracker and its cause, and the other trackers' rows are still returned, since a refused tracker is never an empty one.
+ * @param given the declared trackers, the window's start and the git-host call
+ * @param given.trackers the declared trackers, each with its key and repository
+ * @param given.since the ISO time closed rows must be at or after
+ * @param given.run how the GitHub CLI is run; the default calls `gh`
  */
-export function readOtherTrackers({ trackers, since, run = gh }: { trackers: readonly { key: string; repo: string; }[]; since: string; run?: (args: string[]) => string; }): { key: string; repo: string; open?: any[]; ready?: any[]; closed?: any[]; unread?: string; }[] {
+export function readOtherTrackers({ trackers, since, run = gh }:{ trackers: readonly { key: string; repo: string; }[]; since: string; run?: (args: string[]) => string; }): { key: string; repo: string; open?: any[]; ready?: any[]; closed?: any[]; unread?: string; }[] {
   return trackers.filter((tracker) => tracker.repo !== REPO).map(({ key, repo }) => {
     try {
       const all = issues({ run, repo });
@@ -570,17 +593,14 @@ export function readOtherTrackers({ trackers, since, run = gh }: { trackers: rea
 }
 
 /**
- * A `gh issue list` cannot page, and past 1000 issues its newest-first listing drops the OLDEST rows, which
- * are the open ones the age reading exists to count (#2435 found the tracker at 1201). So the reads are split
- * by what each needs: the OPEN rows are a small set that fits one listing, and everything filed or closed in
- * the window was UPDATED in the window, so one paged REST read `since` its start holds every such row. Both
- * columns of the per-day table are then complete, and only an open set that itself fills the cap is a floor.
+ * `gh issue list` cannot page, and past 1000 issues it drops the oldest rows, which are the open ones the age reading counts, so the open rows and the window's rows are read separately.
+ * The window's rows come from REST, which leaves pull requests out where `issues` would return them. An unreadable label-event log is recorded in the edition, never swallowed, because the other two readings do not depend on it.
+ * @param now the instant the window counts back from, in milliseconds
  */
 function readFlow(now: number) {
   const shape = "number,state,createdAt,closedAt,labels";
   const openRows = rows().rowsListedIn({ repo: REPO, state: "open", limit: FLOW_LIST_LIMIT, fields: shape, run: gh });
   const since = new Date(now - (FLOW_DAYS + 1) * DAY_MS).toISOString();
-  // One REST row per line, in the listing shape `flowReadings` reads: `issues` returns pull requests too, and the code host leaves them out.
   const windowRows = jsonLines(rows().windowRowsTextOf({ repo: REPO, since, run: gh }));
   const read = { rows: mergeFlowRows(openRows, windowRows), capped: openRows.length >= FLOW_LIST_LIMIT,
     source: `every open issue (\`gh issue list --state open --limit ${FLOW_LIST_LIMIT}\`) plus every issue updated since ${since} (paged REST, not capped)` };
@@ -588,7 +608,6 @@ function readFlow(now: number) {
     const raw = rows().labelEventLogTextOf({ repo: REPO, run: gh });
     return flowReadings({ ...read, events: labelEventsByIssue(parseEventLines(raw)), now });
   } catch (cause) {
-    // Recorded in the edition itself, never swallowed: the other two readings do not depend on the log.
     return flowReadings({ ...read, events: null, eventsError: `the label-event log could not be read (${(cause as Error).message.split("\n")[0]})`, now });
   }
 }
@@ -596,7 +615,8 @@ function readFlow(now: number) {
 /**
  * Pure: the union of the open rows and the rows touched in the window, one entry per issue.
  * @template {{ number: number }} Row
- * @param openRows @param {Row[]} windowRows
+ * @param openRows the rows of every open issue
+ * @param windowRows the rows updated since the window's start
  */
 export function mergeFlowRows<Row extends { number: number }>(openRows: Row[], windowRows: Row[]) {
   return [...new Map([...windowRows, ...openRows].map((r) => [r.number, r])).values()];
@@ -608,19 +628,22 @@ function jsonLines(raw: string) {
 }
 
 /**
- * Pure: the three readings from raw inputs. `events` is `null` when the event log could not be read, and
- * that is reported as unread, never as an empty history.
- * `source` and `capped` are supplied by a reader that KNOWS how it read (`readFlow` pages, so it is not
- * capped); left out, the rows are taken to be one `gh issue list --state all` of `listLimit`, which is capped
- * when it comes back full.
+ * A null `events` is reported as unread, never as an empty history, since the log could not be read.
+ * `source` and `capped` come from a reader that knows how it read: `readFlow` pages, so it is not capped. The log covers pull requests too, so it is cut to the rows in the issue listing, the only rows ever claimed.
+ * @param given the rows and how they were read
+ * @param given.rows the issue rows, open and closed
+ * @param given.listLimit the cap the listing was taken with
+ * @param given.source what the rows were read from, for the edition to say
+ * @param given.capped whether the listing hit its cap
+ * @param given.events the label events by issue number, or null when the log was not read
+ * @param given.eventsError why the event log was not read, when it was not
+ * @param given.now the instant the windows count back from, in milliseconds
  */
 export function flowReadings({ rows, listLimit = FLOW_LIST_LIMIT, source, capped = rows.length >= listLimit, events, eventsError, now }: { rows: any[]; listLimit?: number; source?: string; capped?: boolean; events: Map<number, any[]> | null; eventsError?: string; now: number; }) {
   const sinceMs = now - FLOW_DAYS * DAY_MS;
   const open = rows.filter((r) => r.state === "OPEN")
     .map((r) => ({ ...r, labelNames: r.labelNames ?? r.labels.map((label: any) => label.name) }));
   const perDay = filedAndClosedPerDay(rows, now);
-  // The repository's event log is ISSUES AND PULL REQUESTS together, and a PR carries `session:` labels of
-  // its own. Only a row in the issue listing is a row that was ever claimed, so the log is cut to those.
   const issueNumbers = new Set(rows.map((r) => r.number));
   const rowEvents = events && new Map([...events].filter(([n]) => issueNumbers.has(n)));
   const latency = rowEvents === null
@@ -632,11 +655,9 @@ export function flowReadings({ rows, listLimit = FLOW_LIST_LIMIT, source, capped
 }
 
 /**
- * Pure: filed and closed per London day over the last `FLOW_DAYS` days, today included (and partial).
- * `closed` is the count of rows whose LATEST close falls on that day: every close, sweeps and not-planned
- * included, so it is not engineer throughput.
- * @param rows @param {number} now
- * @returns
+ * Filed and closed per London day over the last `FLOW_DAYS` days, today included and partial. A row counts as closed on the day of its LATEST close, sweeps and not-planned included, so closed is not engineer throughput.
+ * @param rows the issue rows, with their creation and close times
+ * @param now the instant the last day is counted back from, in milliseconds
  */
 export function filedAndClosedPerDay(rows: { createdAt?: string; closedAt?: string | null; state: string; }[], now: number): { day: string; filed: number; closed: number; }[] {
   const days = lastDays(now).map((day) => ({ day, filed: 0, closed: 0 }));
@@ -650,9 +671,10 @@ export function filedAndClosedPerDay(rows: { createdAt?: string; closedAt?: stri
   return days;
 }
 
-/** The last `FLOW_DAYS` London days, oldest first. Stepped back in HALF-days and de-duplicated, because a
- * 23-hour day (spring forward) can be skipped whole by a 24-hour step.
- * @param now @returns {string[]} */
+/**
+ * The last `FLOW_DAYS` London days, oldest first. It steps back in half-days and drops repeats, because a 23-hour day (spring forward) can be skipped whole by a 24-hour step.
+ * @param now the instant the last day is counted back from, in milliseconds
+ */
 function lastDays(now: number): string[] {
   const days: string[] = [];
   for (let step = 0; days.length < FLOW_DAYS; step += 1) {
@@ -663,16 +685,12 @@ function lastDays(now: number): string[] {
 }
 
 /**
- * Pure: for each `session:` claim that BEGAN inside the window, the time from the row's `ready` label to
- * that claim. The anchor is the latest `ready` label applied at or before the claim, and never earlier than
- * the end of the row's previous claim, so a row claimed, released and claimed again measures its second wait
- * from the release and not from the first `ready`. A claim with no `ready` event before it, or with no
- * recorded start, is COUNTED in `unmeasurable` and left out of the figures: "could not be timed" and "took
- * no time" must not share a value.
- * @param byNumber @param {number} sinceMs
- * @returns
+ * Each claim that began inside the window is timed from the row's latest `ready` label at or before the claim, and never from before the end of the row's previous claim, so a re-claimed row measures from its release.
+ * A claim with no `ready` event before it, or no recorded start, is counted in `unmeasurable` and left out, since "could not be timed" and "took no time" must not share a value.
+ * @param byNumber the label events of each issue, by issue number
+ * @param sinceMs the instant the window starts, in milliseconds
  */
-export function readyToClaimWaits(byNumber: Map<number, import("./claim-provenance.ts").LabelEvent[]>, sinceMs: number): { waitsMs: number[]; unmeasurable: number; } {
+export function readyToClaimWaits(byNumber: Map<number, import("./claims/claim-provenance.ts").LabelEvent[]>, sinceMs: number): { waitsMs: number[]; unmeasurable: number; } {
   const waitsMs: number[] = [];
   let unmeasurable = 0;
   for (const events of byNumber.values()) {
@@ -696,9 +714,9 @@ export function readyToClaimWaits(byNumber: Map<number, import("./claim-provenan
 }
 
 /**
- * Pure: age of each open row in buckets, split ready / backlog / everything else so the three sum to the
- * open count the Queue section prints.
- * @param open @param {number} now
+ * Age of each open row in buckets, split ready / backlog / everything else so the three sum to the open count the Queue section prints.
+ * @param open the open rows, with their creation time and label names
+ * @param now the instant ages are counted to, in milliseconds
  */
 export function openRowAges(open: { createdAt?: string; labelNames: string[]; }[], now: number) {
   const empty = () => ({ young: 0, aging: 0, old: 0 });

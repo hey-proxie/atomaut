@@ -1,7 +1,5 @@
-// a11ign/a11ign#3494: the trace store, first slice. Fixtures only: nothing here reads `~/.claude`, `~/.cache/atomaut` or GitHub.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every source is an injected fixture; the only `gh` calls in the slice are in `resolveSubject`, which no test here calls with a real `gh`
-// The records are in the shapes measured on 2026-10-04: an `assistant` record per content block sharing one `message.id`, `usage.cache_creation` split by TTL, and a
-// `user` record wrapped in `<pasted_content` for a delivered order.
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -29,7 +27,21 @@ const usage = (input: number, output: number, read: number, write1h: number) => 
   input_tokens: input, output_tokens: output, cache_read_input_tokens: read, cache_creation_input_tokens: write1h,
   cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: write1h },
 });
-/** One block of an API message: the harness writes the message once per block, each with the SAME id and the usage as it stood. */
+/**
+ * One block of an API message: the harness writes the message once per block, each with the SAME id and the usage as it stood.
+ * @param timestamp when the block was written
+ * @param id the API message id, the same for every block of one message
+ * @param model the model that wrote the message
+ * @param tokens the usage as it stood when the block was written
+ * @param tokens.input_tokens the input tokens of the message
+ * @param tokens.output_tokens the output tokens of the message
+ * @param tokens.cache_read_input_tokens the tokens read from the cache
+ * @param tokens.cache_creation_input_tokens the tokens written to the cache
+ * @param tokens.cache_creation how the cache writes split by lifetime
+ * @param tokens.cache_creation.ephemeral_5m_input_tokens the writes with a 5-minute lifetime
+ * @param tokens.cache_creation.ephemeral_1h_input_tokens the writes with a 1-hour lifetime
+ * @param extra more fields spread onto the record
+ */
 const block = (timestamp: string, id: string, model: string, tokens: { input_tokens: any; output_tokens: any; cache_read_input_tokens: any; cache_creation_input_tokens: any; cache_creation: { ephemeral_5m_input_tokens: number; ephemeral_1h_input_tokens: any; }; }, extra = {}) => JSON.stringify({
   type: "assistant", timestamp, requestId: `req_${id}`, message: { id, model, role: "assistant", content: [{ type: "text", text: "x" }], usage: tokens }, ...extra,
 });
@@ -67,7 +79,6 @@ const worker = () => read(WORKER, "w.jsonl");
 const orchestrator = () => read(ORCHESTRATOR, "o.jsonl");
 const turns = (events: any[]) => events.filter((event: { kind: string; }) => event.kind === "turn");
 
-/** A follow-up order as #4068 types it: no identity sentence, the session in the header. */
 const followUp = (timestamp: string, session: string, body = "a follow-up order.") => JSON.stringify({
   type: "user", timestamp, message: { role: "user", content: `\n\n<pasted_content id="2">\n[order:wake:${session}:${at(timestamp)} session:${session} cause:blocker-cleared]\n\n${body}\n</pasted_content>` },
 });
@@ -86,21 +97,16 @@ test("#4083 NAMING: a transcript whose only wake is a follow-up header belongs t
 });
 
 test("COST: the price table reproduces Claude Code's own cost_usd on the Haiku request it was checked against; Sonnet 5.5 is the page's rate, not the client's", () => {
-  // From `CLAUDE_CODE_ENABLE_TELEMETRY=1 OTEL_LOGS_EXPORTER=console claude -p ...`, 2026-10-04: api_request.cost_usd.
   assert.equal(costOf("claude-haiku-4-5-20251001", tokensOf(usage(10, 43, 12548, 9289))), 0.0200578);
-  // The same day's Sonnet 5.5 request: Claude Code 2.1.289's `cost_usd` was 0.051018, which is a $0.20 cache read (4 + 40 + 8650 x 0.2 + 12311 x 4, over 1e6). The pricing page
-  // (read 2026-10-08, #4057) lists $0.10, so the table prices it at 0.050153. `cost_usd` is the client's estimate and the page is the billing rate; the two differ by 8650 x 0.1 / 1e6.
   const request = tokensOf(usage(2, 4, 8650, 12311));
   assert.equal(costOf("claude-sonnet-5-5", request), 0.050153);
   assert.equal(costOf("claude-sonnet-5-5", tokensOf({ input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 1_000_000, cache_creation_input_tokens: 0 })), 0.1);
   assert.notEqual(costOf("claude-sonnet-5-5", request), 0.051018, "the old figure is no longer reproduced: that is the point");
-  // A figure that disagrees with the page is not a verification of the row, so no Sonnet 5.5 row is `verified`; Haiku 4.5 (which matches its page) is the only one.
   assert.equal(PRICES.find((price) => price.prefix === "claude-sonnet-5-5")?.verified, false);
   assert.deepEqual(PRICES.filter((price) => price.verified).map((price) => price.prefix), ["claude-haiku-4-5"], "exactly one row is marked verified: Haiku 4.5, whose cost_usd agrees with the page");
 });
 
 test("COST (#4186): a Haiku 5.5 turn is priced, not null, and Haiku 4.5 is unchanged", () => {
-  // The tokens of the one scored Haiku 5.5 triage run on #4183 (session 33fb0cf8): the CLI's own total_cost_usd was $0.00384.
   const run = tokensOf({ input_tokens: 2, output_tokens: 4324, cache_read_input_tokens: 535, cache_creation_input_tokens: 8345 });
   assert.equal(run.cacheWrite1h, 8345, "CONTROL: the write is read as the 1-hour kind, the rate every transcript uses");
   const haiku55 = costOf("claude-haiku-5-5", run);
@@ -116,7 +122,6 @@ test("COST (#4186): a Haiku 5.5 turn is priced, not null, and Haiku 4.5 is uncha
 
 test("COST (#3582): claude-sonnet-5 and claude-opus-5 are priced at their own rates, and the 5.5 ids still at theirs", () => {
   const tokens = tokensOf({ input_tokens: 1_000_000, output_tokens: 1_000_000, cache_read_input_tokens: 1_000_000, cache_creation_input_tokens: 0 });
-  // Published rates (claude-api model docs, 2026-09-25): input + output + cache read, per million tokens.
   assert.equal(costOf("claude-sonnet-5", tokens), 2 + 10 + 0.2, "Sonnet 5 stays at $0.20: only Sonnet 5.5 moved (#4057)");
   assert.equal(costOf("claude-opus-5", tokens), 5 + 25 + 0.5);
   assert.equal(costOf("claude-opus-5-5", tokens), 4 + 20 + 0.2, "5.5 is not priced as 5: the shorter prefix must stand after the longer");
@@ -129,7 +134,6 @@ test("COST (#4057): Fable 5.1 reads at $0.25 and Fable 5 at $1 (the page lists t
   const read = tokensOf({ input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 1_000_000, cache_creation_input_tokens: 0 });
   assert.equal(costOf("claude-fable-5-1", read), 0.25);
   assert.equal(costOf("claude-fable-5", read), 1);
-  // POSITIVE CONTROL: with the `claude-fable-5-1` row deleted, a 5.1 turn falls through to the `claude-fable-5` prefix and is charged $1, so the ORDER of the two rows is what the test pins.
   const prefixes = PRICES.map((price) => price.prefix);
   assert.ok(prefixes.indexOf("claude-fable-5-1") >= 0 && prefixes.indexOf("claude-fable-5-1") < prefixes.indexOf("claude-fable-5"), "5.1 stands before 5");
   const without = PRICES.filter((price) => price.prefix !== "claude-fable-5-1");
@@ -165,7 +169,7 @@ test("TRANSCRIPT ID (#3589): a turn carries the file name of its transcript with
 
 test("TURNS: one per message id, from its LAST block (a transcript writes a message once per block)", () => {
   const found = turns(worker().events);
-  assert.equal(found.length, 3, "3 message ids, not 6 assistant records"); // positive control for the emptiness checks below
+  assert.equal(found.length, 3, "3 message ids, not 6 assistant records");
   const first = found.find((turn: { id: string; }) => turn.id === "turn:msg_1");
   assert.equal(first?.tokens?.output, 246, "the final block's output_tokens, not the first's 20");
   assert.equal(first?.wallClockMs, 8000, "from the order at :00 to the last block at :08");
@@ -174,7 +178,12 @@ test("TURNS: one per message id, from its LAST block (a transcript writes a mess
   assert.equal(found.find((turn: { id: string; }) => turn.id === "turn:msg_3")?.costUsd, null);
 });
 
-/** An assistant record whose one block is a tool call, as the harness writes it. */
+/**
+ * An assistant record whose one block is a tool call, as the harness writes it.
+ * @param timestamp when the record was written
+ * @param id the API message id the block belongs to
+ * @param toolId the id of the tool call
+ */
 const toolUse = (timestamp: string, id: string, toolId: string) => JSON.stringify({
   type: "assistant", timestamp, requestId: `req_${id}`, message: { id, model: "claude-sonnet-5-5", role: "assistant", content: [{ type: "tool_use", id: toolId, name: "Bash", input: { command: "pnpm test" } }], usage: usage(1, 30, 100, 0) },
 });
@@ -245,8 +254,8 @@ test("SUBJECT: what a cause key names, and the cases it must NOT guess", () => {
     "product-manager/pr-review-blocked/3412:AWAITING_REVIEW": { row: null, pr: 3412, repo: null },
     "product-manager/answer-owed/row-3494": { row: 3494, pr: null, repo: null },
     "engineers/ready-row-unclaimed/3494": { row: 3494, pr: null, repo: null },
-    "product-manager/row-call-count-signal/3494,3495": { row: null, pr: null, repo: null }, // two rows: no guess
-    "orchestrator/fleet-batch-due/12345": { row: null, pr: null, repo: null }, // a bare number of a cause not in the table
+    "product-manager/row-call-count-signal/3494,3495": { row: null, pr: null, repo: null },
+    "orchestrator/fleet-batch-due/12345": { row: null, pr: null, repo: null },
     "ceo/org-health/order-deferred-too-long@deferred:orchestrator/pr-checks-failing/pr-3460/ejected": { row: null, pr: null, repo: null },
   };
   for (const [key, expected] of Object.entries(cases)) assert.deepEqual(subjectOf(key), expected, key);
@@ -434,7 +443,7 @@ test("WAKE-CACHE reads what the ingest writes: a second transcript file for the 
 
 test("ARGS --week: an ISO week, a bare week number of this year, or any day in the week; each is that week's Monday 00:00 UTC", () => {
   const now = at("2026-10-05T12:00:00Z");
-  const monday = at("2026-09-28T00:00:00Z"); // ISO week 40 of 2026: 4 January 2026 is a Sunday, so week 1 starts Monday 2025-12-29
+  const monday = at("2026-09-28T00:00:00Z");
   assert.equal(parseWeek("2026-W40", now), monday);
   assert.equal(parseWeek("40", now), monday);
   assert.equal(parseWeek("2026-10-04", now), monday, "a Sunday is the last day of its week");
@@ -446,7 +455,12 @@ test("ARGS --week: an ISO week, a bare week number of this year, or any day in t
   assert.throws(() => parseWeek("last week", now), /--week must be an ISO week/);
 });
 
-/** A `gh api` that answers from a table and fails like gh does for anything else: a pull request, or the timeline of a row (the cross-references a pull request naming it leaves there). */
+/**
+ * A `gh api` that answers from a table and fails like gh does for anything else: a pull request, or the timeline of a row (the cross-references a pull request naming it leaves there).
+ * @param tables the answers to serve
+ * @param tables.pulls pull requests by number, each returned as the API returns it
+ * @param tables.timelines timeline events by issue number
+ */
 const fakeGh = ({ pulls, timelines }) => (args: any[]) => {
   const path = args[0] === "-X" ? args[2] : args[0];
   const pull = /pulls\/(\d+)$/.exec(path);
@@ -482,22 +496,26 @@ test("SUBJECT OF A NUMBER: only a 404 means 'this is a row'; any other failure t
   assert.throws(() => resolveSubject(9001, ROW_REPO, broken), /403/);
 });
 
-// a11ign/a11ign#3519 (slice 2b of #3494): a standing seat's turns land on the rows they were about. The product-manager transcript below is in the shape of the one whose
-// turns #3406's trace lacked: a wake whose ledger key names SEVERAL rows (`row-call-count-signal/9001,9002`, which `subjectOf` leaves unattributed because the first of
-// the list is a guess), a wake with no ledger line at all (an order typed by `prompt:session`) in which the seat nonetheless acts on a row, and a read of a row.
-
-/** One block of an API message that calls a tool, whose command is `command`. */
+/**
+ * One block of an API message that calls a tool, whose command is `command`.
+ * @param timestamp when the block was written
+ * @param id the API message id the block belongs to
+ * @param command the shell command the tool call runs
+ */
 const toolBlock = (timestamp: string, id: string, command: string) => JSON.stringify({
   type: "assistant", timestamp, requestId: `req_${id}`,
   message: { id, model: "claude-opus-5-5", role: "assistant", content: [{ type: "tool_use", id: `tu_${id}`, name: "Bash", input: { command } }], usage: usage(5, 50, 1000, 0) },
 });
 
 const PM_LEDGER = parseLedger(`${at("2026-10-04T12:28:00Z") - 1000}\tproduct-manager/row-call-count-signal/9001,9002`);
+/**
+ * A standing seat's transcript, whose wakes name several rows or none in their ledger keys. The second wake has no ledger line: an order typed by `prompt:session`.
+ */
 const PRODUCT_MANAGER = [
   wake("2026-10-04T12:28:00.000Z", "product-manager"),
   toolBlock("2026-10-04T12:28:10.000Z", "pm_1", "gh issue view 9002 --json labels; gh issue comment 9002 --body-file /tmp/ruling.md"),
   block("2026-10-04T12:28:20.000Z", "pm_2", "claude-opus-5-5", usage(5, 70, 1000, 0)),
-  wake("2026-10-04T13:00:00.000Z", "product-manager", "orchestrator, #9003 STOPPED at done-when 3."), // no ledger line: typed by prompt:session
+  wake("2026-10-04T13:00:00.000Z", "product-manager", "orchestrator, #9003 STOPPED at done-when 3."),
   toolBlock("2026-10-04T13:00:10.000Z", "pm_3", "gh issue edit 9004 --add-label lane:orchestrator && gh issue edit 9003 --add-blocked-by 9004"),
   toolBlock("2026-10-04T13:00:20.000Z", "pm_4", "gh issue view 9005 --json body"),
   toolBlock("2026-10-04T13:00:30.000Z", "pm_5", "cd /home/agent/repos/agent-org-wt-1 && gh pr comment 9100 --body x"),
@@ -539,7 +557,7 @@ test("PRODUCT-MANAGER: a turn that WROTE to a row is on that row, whatever its w
 test("STORE: a corrected copy of an event REPLACES the stored one on disk; an identical copy adds nothing; readStore returns the corrected one (agent-org#475)", () => {
   const path = join(tmpDir("trace-supersede-"), "events.ndjson");
   const before = readPm().events.find((event) => event.id === "turn:pm_1");
-  const stale = { ...before, rows: undefined, touchedRows: undefined, row: null }; // the turn as stored before the attribution fix
+  const stale = { ...before, rows: undefined, touchedRows: undefined, row: null };
   const store = openStore(path);
   assert.deepEqual(appendToStore(store, [stale]), { added: 1, superseded: 0, skipped: 0 });
   assert.deepEqual(appendToStore(store, [stale]), { added: 0, superseded: 0, skipped: 1 });
@@ -555,7 +573,7 @@ test("STORE: a corrected copy of an event REPLACES the stored one on disk; an id
 test("STORE: the light read parses every line but the `gh_call` ones, which it holds by id only; an event with one of those ids is never superseded by it (A11-514)", () => {
   const path = join(tmpDir("trace-light-"), "events.ndjson");
   const call = { id: "gh-call:aa:0", kind: "gh_call", source: "gh-ledger", at: 1, account: "app:workers", keyedBy: null };
-  const reordered = { kind: "gh_call", id: "gh-call:aa:1", source: "gh-ledger", at: 2 }; // another writer's key order: parsed, never guessed at
+  const reordered = { kind: "gh_call", id: "gh-call:aa:1", source: "gh-ledger", at: 2 };
   const turn = { id: "turn:x", kind: "turn", source: "claude", at: 3 };
   writeFileSync(path, [call, reordered, turn].map((event) => `${JSON.stringify(event)}\n`).join(""));
   const { events, unparsed } = readStoreLight(path);
@@ -581,7 +599,6 @@ test("REPORT: the totals are per actor, a Codex reviewer is its own actor, and t
   assert.doesNotMatch(text, /NOT IN THIS STORE YET[^\n]*Codex/);
 });
 
-// STORED BEFORE ITS PRICE (#3638): the per-row and per-pull-request totals and the repricing function the readers share.
 const storedTurn = (id: string, model: string, costUsd: number|null, extra = {}) => ({ id, kind: "turn", source: "transcript", at: at("2026-10-04T11:00:00Z"), session: "reviewer-9100", row: null, pr: 9100, repo: null, cause: null, causeKey: null,
   wakeId: null, model, tokens: { input: 1000, output: 500, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 }, costUsd, wallClockMs: null, ...extra });
 
@@ -639,7 +656,13 @@ test("REPRICED: the waterfall's dollars are at PRICES too (a turn stored null of
   assert.deepEqual([drawn.spend.priced, drawn.spend.unpriced], [1, 1]);
 });
 
-/** A `gh api` that counts what reaches it, and answers the closed-pull-requests list (newest update first), the open-issue list, an issue and an empty timeline the way GitHub does. A search is refused outright. */
+/**
+ * A `gh api` that counts what reaches it, and answers the closed-pull-requests list (newest update first), the open-issue list, an issue and an empty timeline the way GitHub does. A search is refused outright.
+ * A real reply names its rate pool; a fake that does not is refused (see POOL).
+ * @param options the pull requests and issues to serve
+ * @param options.merged the merged pull requests, newest update first
+ * @param options.open the open issues
+ */
 function listingGh({ merged = [], open = [] } = {}) {
   const seen: any[] = [];
   const gh = (args: any[]) => {
@@ -653,7 +676,7 @@ function listingGh({ merged = [], open = [] } = {}) {
     if (/\/timeline\?/.test(args[0])) return [];
     return { created_at: "2026-09-29T10:00:00Z", user: { login: "someone" } };
   };
-  return Object.assign(gh, { seen, rate: { remaining: 4000, resource: "core" } }); // a real reply names its pool; a fake that does not is refused (see POOL)
+  return Object.assign(gh, { seen, rate: { remaining: 4000, resource: "core" } });
 }
 const mergedItem = (number: number, body = "", { mergedAt = "2026-09-29T11:00:00Z", updatedAt = mergedAt } = {}) => ({ number, created_at: "2026-09-29T09:00:00Z", updated_at: updatedAt, merged_at: mergedAt, body });
 
@@ -740,14 +763,25 @@ test("BUDGET: a failure that is not the budget is not swallowed, and a pull requ
   assert.deepEqual(githubEventsOfMerged({ pulls, rowRepo: "a11ign/a11ign", held, gh: idle }), { events: [], unreadRows: [] }, "nothing to read, so even a budget of 0 reads and marks nothing");
 });
 
-// THE SUBJECTS THE WAKES NAME (#3688). The re-delivered table judged a repeat from the store's GitHub record of the row or pull request its key names, and the store held that record only for the rows a
-// pull request MERGED IN THE WINDOW closed: a wake naming any other subject was `unexplained` for want of a record to read.
+/**
+ * The store held a GitHub record only for the rows that a merged pull request closed, so a wake naming any other subject was unexplained for want of one.
+ */
 const NAMED_WEEK = at("2026-09-28T00:00:00Z");
 const NAMED_ROW_REPO = "a11ign/a11ign";
 const namedWake = (id: string, when: string, key: string) => ({ id, kind: "wake", source: "wake-ledger", at: at(when), session: key.split("/")[0], row: null, pr: null, repo: null, cause: "x", causeKey: key, wakeId: id });
-/** A repeat: the same key delivered twice, at 11:00 and 11:30 of the 29th unless the times are given. */
+/**
+ * A repeat: the same key delivered twice, at 11:00 and 11:30 of the 29th unless the times are given.
+ * @param key the cause key both deliveries carry
+ * @param first when the first delivery happened
+ * @param second when the second delivery happened
+ */
 const repeated = (key: string, first = "2026-09-29T11:00:00Z", second = "2026-09-29T11:30:00Z") => [namedWake(`wake:${key}:1`, first, key), namedWake(`wake:${key}:2`, second, key)];
-/** A `gh` that answers an issue or pull request (created 10:00 on the 29th) and a timeline per subject; a path containing a fragment of `broken` answers with an HTTP error. */
+/**
+ * A `gh` that answers an issue or pull request (created 10:00 on the 29th) and a timeline per subject; a path containing a fragment of `broken` answers with an HTTP error.
+ * @param options the timelines to serve and the path fragments to refuse
+ * @param options.timelines the timeline events by path, without the `/timeline` suffix
+ * @param options.broken the path fragments that answer with an HTTP error
+ */
 function namedGh({ timelines = {}, broken = [] } = {}) {
   const seen: any[] = [];
   const gh = (args: string[]) => {
@@ -761,7 +795,10 @@ function namedGh({ timelines = {}, broken = [] } = {}) {
 }
 const blockedAt = (when: string) => ({ event: "labeled", id: 1, created_at: when, actor: { login: "someone" }, label: { name: "blocked" } });
 const readNamed = ({ held, gh, since = NAMED_WEEK }) => githubEventsOfNamed({ held, since, rowRepo: NAMED_ROW_REPO, gh });
-/** The re-delivered class's repeats of the week of the 28th, as [after a change, unchanged, unexplained]. */
+/**
+ * The re-delivered class's repeats of the week of the 28th, as [after a change, unchanged, unexplained].
+ * @param events the wake and event records to aggregate
+ */
 function splitOf(events: (TraceEvent|{ id: any; kind: string; source: string; at: number; session: any; row: null; pr: null; repo: null; cause: string; causeKey: any; wakeId: any; })[]) {
   const week = aggregate({ events, pulls: [], rowRepo: NAMED_ROW_REPO, now: at("2026-10-06T00:00:00Z"), since: NAMED_WEEK, held: { from: NAMED_WEEK, basis: "test fixture" } }).weeks.find((one) => one.start === NAMED_WEEK);
   const { afterChange, unchanged, unexplained } = week.repeats.classes.find((entry) => entry.id === "redelivered").split;
@@ -818,9 +855,10 @@ test("NAMED (#3688): a subject GitHub refuses is named with the reason and the n
   assert.equal(underlying.seen.filter((path) => /issues\/14$/.test(path)).length, 1, "row 14 is named by two keys and read once");
 });
 
-// CONDITIONAL READS (#4097). One map render spent 105 of its 123 calls re-reading the open rows and unmerged pull requests the wakes name; the ETag of a row's own record and of a head's check-runs
-// was measured to hold, and the timeline's and a list's was not (see VALIDATED_READS).
-/** A GitHub that answers `pages` (path before the `?` -> `{ etag, body }`) and a 304 to a request carrying the ETag it holds; `asked` is every argument list that reached it. */
+/**
+ * A GitHub that answers `pages` (path before the `?` -> `{ etag, body }`) and a 304 to a request carrying the ETag it holds; `asked` is every argument list that reached it.
+ * Only a row's own record and a head's check-runs hold their ETag: the timeline and a list were measured not to, so only those are sent one.
+ */
 function fakeGithub(pages: { [x: string]: any; "repos/a11ign/a11ign/issues/12"?: { etag: string; body: { created_at: string; user: { login: string; }; }; }; "repos/a11ign/a11ign/issues/12/timeline"?: { etag: string; body: never[]; }; "repos/a11ign/a11ign/pulls"?: { etag: string; body: never[]; }; "repos/a11ign/a11ign/issues/14"?: { etag: string; body: { created_at: string; user: { login: string; }; }; }; "repos/a11ign/a11ign/issues/14/timeline"?: { etag: string; body: never[]; }; "repos/a11ign/agent-org/pulls/5"?: { etag: string; body: { created_at: string; user: { login: string; }; }; }|{ etag: string; body: { created_at: string; user: { login: string; }; }; }; "repos/a11ign/agent-org/issues/5/timeline"?: { etag: string; body: never[]; }; }) {
   const asked: any[] = [];
   const run = (args: any[]) => {
@@ -881,7 +919,11 @@ test("VALIDATED (#4097): a missing or corrupt store of validators asks for every
   assert.equal(readValidators(dir).get(ROW_12)?.etag, 'W/"a"', "POSITIVE CONTROL: a store that was written is read back");
 });
 
-/** Rows 12 and 14 and agent-org's pull request 5, the three subjects `NAMING_WAKES` name, behind a fake GitHub. */
+/**
+ * Rows 12 and 14 and agent-org's pull request 5, the three subjects `NAMING_WAKES` name, behind a fake GitHub.
+ * @param etag the ETag of row 12's record
+ * @param timeline the timeline events of row 12
+ */
 const namedPages = (etag = 'W/"a"', timeline = []) => ({ ...rowPages(etag, timeline),
   "repos/a11ign/a11ign/issues/14": { etag: 'W/"14"', body: { created_at: "2026-09-29T10:00:00Z", user: { login: "someone" } } }, "repos/a11ign/a11ign/issues/14/timeline": { etag: 'W/"t"', body: [] },
   "repos/a11ign/agent-org/pulls/5": { etag: 'W/"5"', body: { created_at: "2026-09-29T10:00:00Z", user: { login: "someone" } } }, "repos/a11ign/agent-org/issues/5/timeline": { etag: 'W/"t"', body: [] } });
@@ -945,13 +987,22 @@ test("NAMED (#3688): the footer says how many subjects the wakes name that were 
   assert.match(githubSummary({ github: { ...github, named: { unread: 3, failed: [{ subject: "row 12", message: "HTTP 404" }] } }, budget: 1500, unread: 0 }), /rows whose GitHub events are not yet read: 0; subjects the wakes name, not yet read: 3; could not read row 12: HTTP 404$/);
 });
 
-/** A `gh` that answers `{}` and reports the rate limit a reply would carry: `remaining` counts down from `start` by one per call, from the pool `resource`. */
+/**
+ * A `gh` that answers `{}` and reports the rate limit a reply would carry: `remaining` counts down from `start` by one per call, from the pool `resource`.
+ * @param options the starting rate limit and its pool
+ * @param options.start the remaining calls before the first reply
+ * @param options.resource the rate-limit pool the replies name
+ */
 function meteredFake({ start, resource = "core" }) {
   const gh = () => { gh.rate = { remaining: start - (gh.made += 1), resource }; return {}; };
   return Object.assign(gh, { rate: null, made: 0 });
 }
 
-/** The error `execFileSync` throws for a `gh api` that exits 1: `gh` says the status on stderr, and the message carries it after the command. */
+/**
+ * The error `execFileSync` throws for a `gh api` that exits 1: `gh` says the status on stderr, and the message carries it after the command.
+ * @param status the HTTP status the failed reply carries
+ * @param text the words after the status, "Error" when none is given
+ */
 const ghFailure = (status: number, text = "Error") => Object.assign(new Error(`Command failed: gh api repos/a11ign/a11ign/commits/b79830d/check-runs\ngh: ${text} (HTTP ${status})`), { status: 1, stderr: `gh: ${text} (HTTP ${status})\n`, stdout: `HTTP/2.0 ${status} ${text}\r\n\r\n{}` });
 
 test("RETRY (#3700): the status of a failed gh call is read off its stderr, its message or its -i reply, and a failure naming none is null, never 0", () => {
@@ -984,7 +1035,12 @@ function assertTriedAgain(status: number) {
   assert.equal(underlying.made, 2, `HTTP ${status} was tried again`);
 }
 
-/** A `gh` whose calls throw `failures` in order and then answer; `made` is every call that reached it. */
+/**
+ * A `gh` whose calls throw `failures` in order and then answer; `made` is every call that reached it.
+ * @param failures the errors to throw, one per call, in order
+ * @param options the rate limit the answers report
+ * @param options.rate the remaining calls and the pool they come from
+ */
 function flakyGh(failures: string|any[], { rate = { remaining: 4000, resource: "core" } } = {}) {
   const gh = () => {
     gh.made += 1;
@@ -1133,7 +1189,9 @@ test("BUDGET LINE (#3644): what a run may spend, on which pool, how paced and wh
   assert.match(stopped, /X-Ratelimit-Remaining unread at the first reply, unread at the last/);
 });
 
-// SELF: this file names `search/issues` in order to look for it, so the scan below is of the sources only and never of a test.
+/**
+ * This file names `search/issues` in order to look for it, so the scan reads the sources only and never a test.
+ */
 const TRACE_DIR = dirname(fileURLToPath(import.meta.url));
 const callsSearchApi = (text: string) => /search\/issues/.test(text);
 test("NO SEARCH (#3644): no source of src/trace/ reads the search API; the scan finds one where there is one", () => {
@@ -1143,7 +1201,10 @@ test("NO SEARCH (#3644): no source of src/trace/ reads the search API; the scan 
   assert.equal(callsSearchApi('ghApi(["-X", "GET", "search/issues", "-f", "q=repo:a/b is:pr"])'), true, "POSITIVE CONTROL: the marker notices the call it is looking for, so the empty list above is the sources and not a scan that finds nothing");
 });
 
-/** A directory holding one worker's transcript, `projects/p/worker-9001.jsonl`, as a run's `root` reads it under `projects/`. */
+/**
+ * A directory holding one worker's transcript, `projects/p/worker-9001.jsonl`, as a run's `root` reads it under `projects/`.
+ * @param prefix the start of the temporary directory's name
+ */
 const workerTree = (prefix: string): string => {
   const dir = tmpDir(prefix);
   mkdirSync(join(dir, "projects", "p"), { recursive: true });
@@ -1154,10 +1215,8 @@ const workerTree = (prefix: string): string => {
 test("GH LEDGER (#3516): the run reads the gh ledgers after the transcripts, keys the calls to the turns it just read, and a second run reads nothing; the report summarises the calls and prints none", () => {
   const dir = workerTree("trace-gh-ledger-");
   const shell = "/usr/bin/zsh -c source /home/agent/.claude/shell-snapshots/snapshot-zsh-1791154712872-8w57yj.sh 2>/dev/null || true";
-  // The id on a line is the transcript's file name (`CLAUDE_CODE_SESSION_ID`), here `worker-9001`; a line with no id is a unit's or one of before the wrapper wrote it.
   const call = (time: string, resource: string, cost: string|number, id = "worker-9001") => ["2026-10-04T" + time + "Z", "a11ign-ai-workers", resource, cost, 0, "issue view", "w1AX", shell, ...(id ? [id] : [])].join("\t");
   const ledgerFile = join(dir, "gh-calls.tsv");
-  // msg_1 ended 10:00:08 and msg_2 at 10:00:30: both calls after the first and before the second name the session. The third is after every turn (the last, msg_3, is at 11:00:09), and the id-less one is never joined by time.
   writeFileSync(ledgerFile, `${[call("10:00:15", "graphql", 3), call("10:00:15", "graphql?", ""), call("11:30:00", "core", ""), call("10:00:15", "graphql", "", null)].join("\n")}\n`);
   const input = { root: join(dir, "projects"), since: 0, ledger: LEDGER, rowRepo: ROW_REPO, storePath: join(dir, "events.ndjson"), ghLedgers: [ledgerFile], now: at("2026-10-04T12:00:00Z") };
   const first = ingestTranscripts(input);
@@ -1179,7 +1238,6 @@ test("LIGHT RUNS (A11-514): the clock's `--ingest` reads the store light between
   const shell = "/usr/bin/zsh -c true";
   const ledgerFile = join(dir, "gh-calls.tsv");
   writeFileSync(ledgerFile, `${["2026-10-04T10:00:15Z", "a11ign-ai-workers", "graphql", 3, 0, "issue view", "w1AX", shell, "worker-9001"].join("\t")}\n`);
-  // A prompt:session log that cannot be read: only a run that goes on to settle the wakes reads it, so its failure in the report says the settlement ran.
   const unreadablePromptLog = join(dir, "prompt-session-log");
   mkdirSync(unreadablePromptLog);
   const fullReads: string[] = [];
@@ -1202,7 +1260,7 @@ test("LIGHT RUNS (A11-514): the clock's `--ingest` reads the store light between
 });
 
 const DEFERRED_PR = "orchestrator/pr-review-blocked/pr-9100";
-const SPAN = { key: DEFERRED_PR, startMs: at("2026-10-04T10:31:00Z"), endMs: at("2026-10-04T10:43:03Z"), how: /** @type {const} */ ("delivered") };
+const SPAN = { key: DEFERRED_PR, startMs: at("2026-10-04T10:31:00Z"), endMs: at("2026-10-04T10:43:03Z"), how: ("delivered") };
 
 test("DEFERRAL (#3510): a span is keyed by its cause key's pull request (subjectOf), joined to the row through the pull request, and read twice is one event", () => {
   const [event] = eventsOfDeferrals([SPAN], ROW_REPO);
@@ -1226,7 +1284,7 @@ test("DEFERRAL (#3510): the log is ingested INCREMENTALLY through the ingest sta
   assert.deepEqual([first.report.read, first.report.spans, first.report.added], [1, 1, 1]);
   const second = run(first.state);
   assert.deepEqual([second.report.read, second.report.unchanged, second.report.spans], [0, 1, 0], "nothing is read twice");
-  const later = { key: "orchestrator/ready-queue-empty/x", startMs: SPAN.endMs, endMs: SPAN.endMs + 60_000, how: /** @type {const} */ ("gone") };
+  const later = { key: "orchestrator/ready-queue-empty/x", startMs: SPAN.endMs, endMs: SPAN.endMs + 60_000, how: ("gone") };
   writeFileSync(logFile, deferralLogText([SPAN, later]));
   const third = run(second.state);
   assert.deepEqual([third.report.spans, third.report.added, third.report.reread], [1, 1, []], "only the span the log gained");

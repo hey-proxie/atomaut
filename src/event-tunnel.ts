@@ -1,32 +1,6 @@
-// a11ign/a11ign#5197: THE LAST MILE OF THE EVENT FEED -- the two host steps no unit can take, and the reading that says whether the feed is live.
-//
-//   node src/event-tunnel.ts up           serve the receiver's loopback port at `events.publicUrl`'s path, open to the internet, through the exposure plugin (the unit's ExecStart)
-//   node src/event-tunnel.ts down         take that one path off the internet (the unit's ExecStop)
-//   node src/event-tunnel.ts register     create the webhook secret file if absent, then set the scheduler App's webhook URL and secret
-//   node src/event-tunnel.ts deliveries   print the App's recent deliveries (id, event, action, status), never a payload or a secret
-//
-// THE UNIT is `host/event-tunnel.service.in` (owned by `host-units.ts`, shipped for `events.tunnel: "tailscale-funnel"`) and runs `up` and `down`; the receiver is `event-receiver.ts`.
-// `up` and `down` touch ONE path on port 443 and never `reset` or an unscoped `off`: the node's other serve mounts (the trace pages, tailnet-only on 8443) are not this file's.
-//
-// `up` WAITS FOR ITS EXPOSURE (A11-279). The unit is a user unit, and a user manager knows no system unit: its `After=tailscaled.service` orders against nothing, so at boot `up` ran before tailscaled had a name and the unit failed for
-// good. `up` now polls the exposure's `readiness` for up to {@link READY_WAIT_MS} (inside the unit's `TimeoutStartSec`), serves once it is ready, and exits 1 when it never is; the unit's `Restart=on-failure` starts it again.
-//
-// THE EXPOSURE PLUGIN DOES THE SERVING (A11-162): this file runs no `tailscale`. It asks the exposure the host file enables to serve the path open to the internet (contract 1.1), and a
-// host on `local` refuses by name: "the events tunnel needs an exposure that serves to the internet".
-//
-// BOTH READ FIRST (what the exposure holds at the path, which needs no root) and change nothing when the path is already in the state asked for, and both READ AFTER and fail when it is not.
-// Why: tailscaled refuses a non-root change to the serve config whenever the config being sent holds a FILE-PATH handler anywhere in it, new or not (`ipn/localapi/serve.go`,
-// `HasPathHandler`), and the node's trace pages are exactly one. A mount applied once by root therefore stays, and a oneshot that re-ran `tailscale funnel` at every login would fail
-// against a path that is already correctly served. The read-after is the other half: a `down` that was refused must not leave the unit `inactive` over a path that is still public.
-//
-// THE SECRET is generated once into the file the receiver reads (`events.receiver.secretPath`, mode 600 in a 700 directory) and is NEVER REPLACED by this file: a second `register` that
-// rotated it would break every delivery until the App's copy caught up, and the file is the one place both halves read it from. It appears in no output, argument or error here.
-//
-// REGISTRATION IS `PATCH /app/hook/config` BY THE APP'S OWN JWT (not an installation token): GitHub accepts `url`, `content_type`, `secret` and `insecure_ssl` there and has NO field for
-// `active` or for the subscribed events. Those two are the chairman's clicks in the App's settings (the row's step 4c), and this file says so rather than pretending to set them.
-//
-// A DELIVERY READ answers "is the feed live" from GitHub's side (`GET /app/hook/deliveries`): a `ping` is answered 200 by the receiver and, by design, never queued, so its proof is its
-// status here and the receiver's heartbeat, while a `pull_request` is proven by its `deliveryId` in the queue.
+/**
+ * This file runs no `tailscale`: the exposure plugin does the serving, and a host on `local` refuses by name.
+ */
 import { createSign, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -35,6 +9,16 @@ import { pathToFileURL } from "node:url";
 import type { Exposure } from "./plugins/contracts/exposure.ts";
 import { hostExposure } from "./plugins/host-exposure.ts";
 import { hostFilePath } from "./install/paths.ts";
+import { REFUSED_EXIT } from "./install/refused-exit.ts";
+import { PluginActivationRefusal } from "./plugins/code-host-slot.ts";
+import { TicketSettingsRefusal } from "./ticket-mode/settings-refusal.ts";
+
+/** The errors known by name that say a setting is wrong: this file's own, and the host declaration reader's, whose module is imported only once a command runs. */
+const SETTING_REFUSALS: ReadonlySet<string> = new Set(["EventTunnelRefusal", "HostConfigRefusal"]);
+
+/** Whether `error` says a setting is wrong, so that no retry can succeed: a refusal of a host file's reader, or one the plugin loader calls final. */
+const isSettingRefusal = (error: unknown): boolean =>
+  error instanceof TicketSettingsRefusal || (error instanceof PluginActivationRefusal && error.final) || (error instanceof Error && SETTING_REFUSALS.has(error.name));
 
 /** GitHub's API. */
 const GITHUB_API = "https://api.github.com";
@@ -66,11 +50,21 @@ export class EventTunnelFailure extends Error {
   }
 }
 
+/** A setting no retry can mend, which `why` says. `up` exits {@link REFUSED_EXIT} on it, and the unit's `RestartPreventExitStatus` stops on that (HEY-296). */
+const refusal = (why: string): EventTunnelFailure => Object.assign(new EventTunnelFailure(why), { name: "EventTunnelRefusal" });
+
+/** What `command` exits with after `error`: {@link REFUSED_EXIT} when `up` met a setting no retry can mend, else 1. */
+const exitAfter = (command: string | undefined, error: unknown): number =>
+  command === "up" && isSettingRefusal(error) ? REFUSED_EXIT : 1;
+
 type Call = { fetch: Fetch, app: App, privateKey: string, now: number, apiBase?: string };
 
 const textOrNull = (value: unknown) => (typeof value === "string" && value !== "" ? value : null);
 
-/** One delivery as a line a person can quote: the GUID is `X-GitHub-Delivery`, which is the `deliveryId` the receiver queues. */
+/**
+ * One delivery as a line a person can quote: the GUID is `X-GitHub-Delivery`, which is the `deliveryId` the receiver queues.
+ * @param delivery the delivery as GitHub listed it
+ */
 export const deliveryLine = (delivery: Delivery) =>
   `${delivery.deliveredAt} ${delivery.guid} ${delivery.event}${delivery.action === null ? "" : `.${delivery.action}`} ${delivery.statusCode} ${delivery.status}${delivery.redelivery ? " (redelivery)" : ""}`;
 
@@ -79,7 +73,11 @@ const FUNNEL_PORT = 443;
 
 type Mount = { publicUrl: string, port: number };
 
-/** The path the receiver is served at: `events.publicUrl`'s. */
+/**
+ * The path the receiver is served at: `events.publicUrl`'s.
+ * @param mount the receiver's public address and its loopback port
+ * @param mount.publicUrl the public address of the event feed
+ */
 const pathOf = ({ publicUrl }: Mount): string => new URL(publicUrl).pathname;
 
 /** How long `up` waits for the exposure to be ready, and how often it looks: the unit allows 60 s to start. */
@@ -92,16 +90,18 @@ const realSleep = (ms: number): Promise<void> => new Promise((resolve) => { setT
 
 const realFetch: Fetch = (url, init) => globalThis.fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
 
-export async function main(argv: string[], deps: { out?: (line: string) => unknown, fetch?: Fetch, now?: () => number, exposure?: () => Promise<Exposure>, sleep?: (ms: number) => Promise<void> } = {}): Promise<number> {
-  const { out = (line: string) => process.stdout.write(`${line}\n`), fetch = realFetch, now = () => Math.floor(Date.now() / 1000), exposure = hostExposure, sleep = realSleep } = deps;
+/** This process's host declaration. The reader is imported on first need: a usage line needs none. */
+const homeHost = async (): Promise<unknown> => (await import("./host-config.ts")).homeHostConfig();
+
+export async function main(argv: string[], deps: { out?: (line: string) => unknown, fetch?: Fetch, now?: () => number, exposure?: () => Promise<Exposure>, sleep?: (ms: number) => Promise<void>, readHost?: () => unknown } = {}): Promise<number> {
+  const { out = (line: string) => process.stdout.write(`${line}\n`), fetch = realFetch, now = () => Math.floor(Date.now() / 1000), exposure = hostExposure, sleep = realSleep, readHost = homeHost } = deps;
   const [command] = argv;
   if (!knownCommand(command)) {
     out("usage: node src/event-tunnel.ts <up|down|register|deliveries>");
-    return 2;
+    return REFUSED_EXIT;
   }
   try {
-    const { homeHostConfig } = await import("./host-config.ts");
-    const host = homeHostConfig() as Parameters<typeof declaredTunnel>[0];
+    const host = await readHost() as Parameters<typeof declaredTunnel>[0];
     if (command === "up" || command === "down") {
       const mount = funnelFacts(host);
       await changeTunnel(command, mount, { out, sleep, exposure: await exposure(), env: process.env });
@@ -116,7 +116,7 @@ export async function main(argv: string[], deps: { out?: (line: string) => unkno
     return 0;
   } catch (error) {
     out(error instanceof Error ? error.message : String(error));
-    return 1;
+    return exitAfter(command, error);
   }
 }
 
@@ -130,7 +130,18 @@ function knownCommand(command: string | undefined): boolean {
   return command === "register" || command === "deliveries" || command === "up" || command === "down";
 }
 
-/** The scheduler App, the public URL and the secret path, from the host's declaration -- or a refusal naming the field that is missing. */
+/**
+ * The scheduler App, the public URL and the secret path, from the host's declaration -- or a refusal naming the field that is missing.
+ * @param host the host declaration
+ * @param host.github the GitHub settings
+ * @param host.github.identity the identities, the scheduler's among them
+ * @param host.events the event feed's settings
+ * @param host.events.tunnel the exposure the feed uses
+ * @param host.events.publicUrl the feed's public address
+ * @param host.events.receiver the local receiver
+ * @param host.events.receiver.secretPath the file holding the webhook secret
+ * @param host.events.receiver.port the receiver's loopback port
+ */
 export function declaredTunnel(host: { github?: { identity?: Record<string, unknown> }, events?: { tunnel?: string, publicUrl?: string, receiver?: { secretPath: string, port: number } } }): Declared {
   const scheduler = host.github?.identity?.scheduler as { mode?: string, appId?: string, keyPath?: string } | undefined;
   if (scheduler?.mode !== "github-apps" || !scheduler.appId || !scheduler.keyPath) {
@@ -143,16 +154,29 @@ export function declaredTunnel(host: { github?: { identity?: Record<string, unkn
   return { app: { appId: scheduler.appId, keyPath: scheduler.keyPath }, publicUrl: events.publicUrl, secretPath: events.receiver.secretPath };
 }
 
-/** The two facts the funnel needs, or a refusal naming what is missing. Shares `declaredTunnel`'s reading of `events`. */
+/**
+ * The two facts the funnel needs, or a refusal naming what is missing. Shares `declaredTunnel`'s reading of `events`.
+ * @param host the host declaration
+ */
 export function funnelFacts(host: Parameters<typeof declaredTunnel>[0]): { publicUrl: string, port: number } {
   const { events } = host;
   if (events?.tunnel !== "tailscale-funnel" || events.publicUrl === undefined || events.receiver === undefined) {
-    throw new EventTunnelFailure("`events.tunnel` is not `tailscale-funnel` with a `publicUrl` and a `receiver`: nothing is exposed to serve");
+    throw refusal("`events.tunnel` is not `tailscale-funnel` with a `publicUrl` and a `receiver`: nothing is exposed to serve");
   }
   return { publicUrl: events.publicUrl, port: events.receiver.port };
 }
 
-/** `up` or `down` as the unit runs it: `up` first refuses an exposure that serves nothing to the internet, naming the host files read, and waits for the exposure to be ready; then {@link changeFunnel}. */
+/**
+ * `up` or `down` as the unit runs it: `up` first refuses an exposure that serves nothing to the internet, naming the host files read, and waits for the exposure to be ready; then {@link changeFunnel}.
+ * @param command `up` to serve the path, `down` to take it off the internet
+ * @param mount the receiver's public address and its loopback port
+ * @param deps the output, the sleep, the exposure and the environment
+ * @param deps.out where each line of output goes
+ * @param deps.sleep waits between polls
+ * @param deps.exposure the exposure the path is served through
+ * @param deps.env the process environment
+ * @param deps.home the home directory, where the host files are
+ */
 export async function changeTunnel(command: "up" | "down", mount: Mount, deps: { out: (line: string) => unknown, sleep: (ms: number) => Promise<void>, exposure: Pick<Exposure, "portState" | "serve" | "unserve" | "ports" | "readiness">, env: NodeJS.ProcessEnv, home?: string }): Promise<void> {
   const { out, sleep, exposure, env, home = homedir() } = deps;
   if (command === "up") {
@@ -162,7 +186,16 @@ export async function changeTunnel(command: "up" | "down", mount: Mount, deps: {
   changeFunnel(command, mount, { out, exposure });
 }
 
-/** Moves the path to the state `command` names, or says it is already there. Throws when the state afterwards is not the one asked for, so a refused change is never reported as done. */
+/**
+ * Moves the path to the state `command` names, or says it is already there. Throws when the state afterwards is not the one asked for, so a refused change is never reported as done.
+ * It reads the path first and changes nothing when it already has the state asked for: tailscaled refuses a non-root change while the serve config holds a file-path handler, and the node's trace pages are one.
+ * It touches one path on port 443 and never resets the exposure or runs an unscoped `off`, since the node's other serve mounts are not this file's.
+ * @param command `up` to serve the path, `down` to take it off the internet
+ * @param mount the receiver's public address and its loopback port
+ * @param deps the output and the exposure
+ * @param deps.out where each line of output goes
+ * @param deps.exposure the exposure the path is served through
+ */
 export function changeFunnel(command: "up" | "down", mount: Mount, deps: { out: (line: string) => unknown, exposure: Pick<Exposure, "portState" | "serve" | "unserve" | "ports"> }): void {
   const { out, exposure } = deps;
   const wanted = command === "up";
@@ -176,19 +209,36 @@ export function changeFunnel(command: "up" | "down", mount: Mount, deps: { out: 
   }
 }
 
-/** What a refusal to serve the path means: an exposure that serves nothing cannot reach the internet, and any other has its own reason. */
+/**
+ * What a refusal to serve the path means: an exposure that serves nothing cannot reach the internet, and any other has its own reason.
+ * @param exposure the exposure that refused
+ * @param command `up` or `down`, the change that was refused
+ * @param path the path the change was for
+ * @param why the exposure's own reason
+ */
 function failureOf(exposure: Pick<Exposure, "ports">, command: "up" | "down", path: string, why: string): EventTunnelFailure {
   if (exposure.ports() === null) return new EventTunnelFailure(`the events tunnel needs an exposure that serves to the internet: ${why}`);
   return new EventTunnelFailure(`the exposure could not ${command === "up" ? "serve" : "remove"} ${path}: ${why}`);
 }
 
-/** Whether the exposure holds the receiver's loopback port at the funnel path AND has the port open to the internet (the exposure's internet is per port, not per path). */
+/**
+ * Whether the exposure holds the receiver's loopback port at the funnel path AND has the port open to the internet (the exposure's internet is per port, not per path).
+ * @param exposure the exposure to ask
+ * @param mount the receiver's public address and its loopback port
+ */
 export function pathIsServed(exposure: Pick<Exposure, "portState">, mount: Mount): boolean {
   const state = exposure.portState(FUNNEL_PORT, mount.port, { path: pathOf(mount) });
   return state.kind === "ours" && state.funnel;
 }
 
-/** Wait until the exposure says it can serve (tailscaled running, with a name), looking every {@link READY_POLL_MS}. Throws, with the exposure's last reason, when it is not ready within {@link READY_WAIT_MS}. */
+/**
+ * Wait until the exposure says it can serve (tailscaled running, with a name), looking every {@link READY_POLL_MS}. Throws, with the exposure's last reason, when it is not ready within {@link READY_WAIT_MS}.
+ * The unit's `After=tailscaled.service` orders against nothing in a user manager, so `up` waits for tailscaled to have a name rather than trust that order.
+ * @param exposure the exposure to ask
+ * @param deps the output and the sleep
+ * @param deps.out where each line of output goes
+ * @param deps.sleep waits between polls
+ */
 export async function waitUntilReady(exposure: Pick<Exposure, "readiness">, deps: { out: (line: string) => unknown, sleep: (ms: number) => Promise<void> }): Promise<void> {
   for (let waited = 0; ; waited += READY_POLL_MS) {
     const why = exposure.readiness();
@@ -199,15 +249,25 @@ export async function waitUntilReady(exposure: Pick<Exposure, "readiness">, deps
   }
 }
 
-/** The refusal of a host whose exposure serves nothing to the internet, naming the host files that were read: this process's, and the instance's when it is another file. */
+/**
+ * The refusal of a host whose exposure serves nothing to the internet, naming the host files that were read: this process's, and the instance's when it is another file.
+ * @param env the process environment, which names the host file
+ * @param home the home directory the host files are under
+ */
 function loopbackOnly(env: NodeJS.ProcessEnv, home: string): EventTunnelFailure {
   const mine = hostFilePath(env, home);
   const instance = hostFilePath({ ...env, ATOMAUT_HOST: undefined }, home);
   const files = mine === instance ? mine : `${mine} and the instance's ${instance}`;
-  return new EventTunnelFailure(`the events tunnel needs an exposure that serves to the internet: ${files} name no exposure but local, which serves on loopback only. Set tickets.providers.exposure.provider to tailscale in the instance's host file`);
+  return refusal(`the events tunnel needs an exposure that serves to the internet: ${files} name no exposure but local, which serves on loopback only. Set tickets.providers.exposure.provider to tailscale in the instance's host file`);
 }
 
-/** The newest deliveries GitHub recorded for the App's webhook: what the log says happened to each, with no payload. */
+/**
+ * The newest deliveries GitHub recorded for the App's webhook: what the log says happened to each, with no payload.
+ * A `ping` is answered 200 and never queued, so its proof is its status here and the receiver's heartbeat, while a `pull_request` is proven by its delivery id in the queue.
+ * @param call the App's call state
+ * @param options how many deliveries to list
+ * @param options.count the number of deliveries, at most 100
+ */
 export async function recentDeliveries(call: Call, { count = DELIVERIES_PER_PAGE }: { count?: number } = {}): Promise<Delivery[]> {
   const list = await callApp(call, { method: "GET", path: `/app/hook/deliveries?per_page=${Math.min(Math.max(1, Math.trunc(count)), 100)}` });
   if (!Array.isArray(list)) throw new EventTunnelFailure("the delivery list is not a list");
@@ -239,6 +299,10 @@ async function callApp({ fetch, app, privateKey, now, apiBase = GITHUB_API }: Ca
 /**
  * The App's RS256 JWT, which authenticates it (not an installation) for the calls below. THE GITHUB PLUGIN'S MINTER SIGNS THE SAME JWT (`plugins/github/app-token.ts`), which is a program that imports nothing
  * of core, and core imports no plugin's code, so the signer is written twice until this file's GitHub calls move into the plugin with the event feed (A11-160, step 8): `app-token.test.ts` holds the two to one token.
+ * @param input the App's identity and key, and the clock
+ * @param input.appId the App's id, which is the JWT's issuer
+ * @param input.privateKey the App's private key, in PEM
+ * @param input.now the clock, in seconds
  */
 export function appJwt({ appId, privateKey, now }: { appId: string, privateKey: string, now: number }): string {
   const header = base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
@@ -247,7 +311,14 @@ export function appJwt({ appId, privateKey, now }: { appId: string, privateKey: 
   return `${header}.${claims}.${base64url(signature)}`;
 }
 
-/** Sets where GitHub posts and what it signs with. Returns the URL GitHub now holds, which is the one thing worth quoting back (the secret is write-only there too). */
+/**
+ * Sets where GitHub posts and what it signs with. Returns the URL GitHub now holds, which is the one thing worth quoting back (the secret is write-only there too).
+ * Registration uses the App's own JWT, since GitHub takes these fields there and has no field for `active` or the subscribed events, which are set by hand in the App's settings.
+ * @param call the App's call state
+ * @param input the public URL and the secret
+ * @param input.publicUrl the address GitHub posts to
+ * @param input.secret the secret GitHub signs with
+ */
 export async function registerWebhook(call: Call, { publicUrl, secret }: { publicUrl: string, secret: string }): Promise<{ url: string }> {
   if (secret === "") throw new EventTunnelFailure("the secret is empty: refusing to set a webhook that signs with nothing");
   const config = await callApp(call, { method: "PATCH", path: "/app/hook/config", body: { url: publicUrl, content_type: "json", secret, insecure_ssl: "0" } }) as { url?: unknown };
@@ -255,7 +326,13 @@ export async function registerWebhook(call: Call, { publicUrl, secret }: { publi
   return { url: publicUrl };
 }
 
-/** The secret file's state after the call: `created` this time, or `kept` because one was already there (and is never read, rewritten or measured). */
+/**
+ * The secret file's state after the call: `created` this time, or `kept` because one was already there (and is never read, rewritten or measured).
+ * It never replaces an existing secret: a rotated one would break every delivery until the App's copy caught up. The secret appears in no output, argument or error here.
+ * @param path the secret file's path
+ * @param options the random source, injectable for a test
+ * @param options.random returns a new secret
+ */
 export function ensureSecretFile(path: string, { random = () => randomBytes(SECRET_BYTES).toString("hex") }: { random?: () => string } = {}): "created" | "kept" {
   if (existsSync(path)) return "kept";
   mkdirSync(dirname(path), { recursive: true, mode: SECRET_DIR_MODE });

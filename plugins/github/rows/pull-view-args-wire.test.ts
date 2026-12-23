@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the arguments are built, never run: no GitHub CLI runs
 /**
  * A11-160 (step 9, part B): THE TWO CALLS THE GATE'S CONDITIONAL AND NARROWED READS ADD, as ARGUMENTS. The gate's tests (`src/packaging/work-gate-scopes-and-due-index.test.ts`) run on the fake code host, whose argument lists

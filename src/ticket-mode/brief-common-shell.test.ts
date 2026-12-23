@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure builders over text; nothing is read or spawned
-// A11-509: every brief's "Commands that stall an unattended run" says in one line that commands are checked as bash, names the zsh-only forms, and reads a file list with `xargs` or
-// a `while read` loop, never `mapfile`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BOTH_SHELLS_LINE, SEARCHES_LINE, STALLING_COMMANDS } from "./brief-common.ts";
@@ -25,8 +24,8 @@ test("A11-509: the stalling-commands section, and so the worker brief, carries t
   assert.ok(work.includes(BOTH_SHELLS_LINE), "the worker brief says it");
 });
 
-test("HEY-143: every brief's section says heavy parallel commands are sized and run by the budget, and no brief names a memory cap", () => {
-  const line = "**Heavy parallel commands** (readings, browser pools, test matrices, builds, anything that starts many processes): run `atomaut budget` first and size the pool from its answer, never from a fixed number. Run the command as `atomaut budget run --name=<what it is> -- <command>`, which waits until the host can take it, gives it `$ATOMAUT_BUDGET_JOBS` and `$ATOMAUT_BUDGET_MEMORY`, and returns its share when it ends. Pass `--jobs` and `--memory` when you know them, start no more than `$ATOMAUT_BUDGET_JOBS` (the board cuts the jobs you declare to what the host's memory holds, and says the number it allows on stderr), and keep the same `--name` for the same command across runs and tickets, because what it took is kept by name. Between batches, ask again and resize. Under memory pressure the board may freeze your run until the host is calm. That is not a failure: carry on when it thaws.";
+test("HEY-143: every brief's section says heavy parallel commands are sized and run by the budget, and no brief names a unit's memory setting", () => {
+  const line = "**Heavy parallel commands** (readings, browser pools, test matrices, builds, anything that starts many processes): run `atomaut budget` first and size the pool from its answer, never from a fixed number. Run the command as `atomaut budget run --name=<what it is> -- <command>`, which waits until the host can take it, gives it `$ATOMAUT_BUDGET_JOBS` and `$ATOMAUT_BUDGET_MEMORY`, and returns its share when it ends. Pass `--jobs` and `--memory` when you know them, start no more than `$ATOMAUT_BUDGET_JOBS` (the board cuts the jobs you declare to what the host's memory and free cores hold, and says the number it allows on stderr; pass `--min-jobs=<n>` for a command that needs at least that many), and keep the same `--name` for the same command across runs and tickets, because what it took is kept by name. A command that grows well past the memory it was given is stopped, with the reason on stderr, so name `--memory` when you know it. Between batches, ask again and resize. A long command that works through many independent items can grow when the host turns calm: run it with `atomaut budget run --elastic`, have it run `atomaut budget share --running=<items under way> --jobs=<items not finished, at least 1>` when an item ends, at most once every 5 seconds, and start items only while fewer than the number it last printed are under way, even where that is above `$ATOMAUT_BUDGET_JOBS`. Under memory pressure the board may freeze your run until the host is calm. That is not a failure: carry on when it thaws.";
   assert.ok(STALLING_COMMANDS.includes(`\n\n${line}\n\n`), "the section says it, and goes on to the searches line");
   const work = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones: { "agent-org": "/work/agent-org" }, worktreeCommand: "w", prOpenCommand: "pr:open" });
   assert.ok(work.includes(line), "the worker brief says it");
@@ -50,4 +49,11 @@ test("HEY-261: every brief's section says a server that outlives the session is 
   for (const said of [/survives a restart of your session, a change of model and a restart of the board/, /`atomaut process log\|restart\|stop <name>`/, /The board stops it when the ticket ends or its limit passes/, /stopped after 4 tries and you are told/, /no reason to write `working`/]) assert.match(line, said);
   const work = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones: { "agent-org": "/work/agent-org" }, worktreeCommand: "w", prOpenCommand: "pr:open" });
   assert.ok(work.includes(line), "the worker brief says it");
+});
+
+test("HEY-326: the searches line, one line of the worker brief, keeps a search to the worktree or one repository's git commands, never the clones' folder or the home folder", () => {
+  assert.ok(!SEARCHES_LINE.includes("\n"), "one line");
+  for (const said of [/search inside your own worktree, never the folder that holds the clones, the worktree root or your home/, /use `git grep` or `git ls-files` in that one repository/, /stalls the host's disk, .*stop it and search a narrower folder/]) assert.match(SEARCHES_LINE, said);
+  const work = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones: { "agent-org": "/work/agent-org" }, worktreeCommand: "w", prOpenCommand: "pr:open" });
+  assert.ok(work.includes(SEARCHES_LINE), "the worker brief says it");
 });

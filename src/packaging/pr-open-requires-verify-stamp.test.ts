@@ -1,15 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `main` is handed `run`, `git`, `runAcceptance`, `prHead` and `verifyStamp` as seams, the gate marks pull requests ready through the fake code host's rows (A11-160, step 6), and the project is a throwaway git repository
-/**
- * a11ign/a11ign#3215: A PULL REQUEST IS MARKED READY ONLY ON A GREEN VERIFY STAMP FOR ITS HEAD.
- *
- * Two doors make a pull request ready, and both read the stamp `pnpm run verify` writes: `pr:open` (a create without `--draft`) and the
- * gate's `gh pr ready` after a `convinced` verdict. A DRAFT opens on a passing body alone (the row's decision, asserted both ways).
- *
- * THE PROJECT HERE IS A FIXTURE, and says so: a git repository whose `verify` script answers `--check` as the real one does (exit 0 or 1,
- * `  - <reason>` lines, the head, the body's hash and the steps). What is under test is the reading and the two doors, not the wording of a
- * project's reasons, which the project's own tests pin. The stamp lives where git puts a per-worktree file, and the author's tree is a LINKED
- * worktree, so "the gate reads a stamp it did not write, in a tree it is not in" is the case the gate meets.
- */
 import { afterEach, test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -25,7 +15,6 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { VERIFY_STATE, readVerifyStamp, verifyDeclaration, withVerifyStamps, worktreeAtHead } from "../verify-stamp.ts";
 
-// The code host is the fake one (A11-160, step 9): what `pr-open` asks of it is a named operation of its rows, and a fake answers `fake-...` argument lists that name the step.
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
 
@@ -34,10 +23,12 @@ const ACCEPTANCE = 'Acceptance: node -e "process.exit(0)"';
 const CLOSES = "Closes: none — a reason";
 const BODY = [ACCEPTANCE, CLOSES, "Mutation: none -- the fixture changes no test"].join("\n\n");
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
-// agent-org#519: the body is no longer an acceptance source, so the open's diff ADDS this file and `readFile` hands back the body's text as its content.
+/** The body is no longer an acceptance source, so the open's diff adds this file, and `readFile` returns the body's text as its content. */
 const ACCEPTANCE_FILE = ".acceptance/agent~x.md";
 
-/** The project's `verify --check`: the contract `verify-stamp.ts` reads, in a script of its own so the spawn is the real one. */
+/**
+ * The project's `verify --check`: the contract `verify-stamp.ts` reads, in a script of its own so the spawn is the real one. It answers `--check` as the real one does, and the wording of its reasons is pinned by the project's own tests.
+ */
 const VERIFY_MJS = `
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -134,13 +125,24 @@ test("#3215 (6): a project that declares no verify command is NOT refused, and s
   assert.equal(open(declared, { draft: false }).code, EXIT_NOTHING_SENT, "THE CONTROL: the same open in a project that declares one is refused");
 });
 
-/** Stamps `head` (with `over`), then runs the READY `pr-open create` that the stamp is meant to let through or refuse. */
+/**
+ * Stamps `head` (with `over`), then runs the READY `pr-open create` that the stamp is meant to let through or refuse.
+ * @param project the fixture project to stamp and open in
+ * @param head the commit the stamp is written for
+ * @param over the stamp's overrides, when any
+ * @param over.body the body the stamp is written for, in place of the default
+ * @param over.steps the status of each step, in place of a pass
+ */
 function openAfterStamp(project: ReturnType<typeof fixture>, head: string, over?: { body?: string, steps?: Record<string, string> }) {
   project.stamp(head, over);
   return open(project, { draft: false });
 }
 
-/** A project checkout with a commit, and the author's linked worktree on a branch of its own. `declares`: whether `package.json` has a `verify` script. */
+/**
+ * A project checkout with a commit, and the author's linked worktree on a branch of its own. The author's tree is a linked worktree, as the gate meets it: the stamp lives in git's per-worktree file, and the gate reads one it did not write.
+ * @param options the fixture's settings
+ * @param options.declares whether `package.json` has a `verify` script
+ */
 function fixture({ declares = true } = {}) {
   const root = tmpDir("verify-stamp-test-");
   const checkout = join(root, "project");
@@ -168,7 +170,14 @@ function fixture({ declares = true } = {}) {
   return { checkout, author, commit, stamp };
 }
 
-/** `pr-open create` from the author's tree, through the real reading of the fixture's stamp. */
+/**
+ * `pr-open create` from the author's tree, through the real reading of the fixture's stamp.
+ * @param project the fixture project whose author's tree is opened from
+ * @param options the open's settings
+ * @param options.draft whether the open is a draft
+ * @param options.body the pull request's body
+ * @param options.acceptance the exit status the body's acceptance check answers with
+ */
 function open(project: ReturnType<typeof fixture>, { draft, body = BODY, acceptance = 0 }: { draft: boolean, body?: string, acceptance?: number }) {
   const sent: string[][] = [];
   const out: string[] = [];
@@ -189,7 +198,11 @@ function open(project: ReturnType<typeof fixture>, { draft, body = BODY, accepta
   return { code, sent, out: out.join(""), err: err.join("") };
 }
 
-/** A convinced-verdict draft at `head` from a reviewer who is not its author, owned by `worker-3215`. */
+/**
+ * A convinced-verdict draft at `head` from a reviewer who is not its author, owned by `worker-3215`.
+ * @param head the commit the draft is at
+ * @param body the draft's body
+ */
 const convincedDraft = (head: string, body = BODY) => ({
   number: 7, isDraft: true, headRefOid: head, body, headRefName: "agent/x",
   statusCheckRollup: [{ name: "ci", status: "COMPLETED", conclusion: "SUCCESS" }],
@@ -199,7 +212,10 @@ const convincedDraft = (head: string, body = BODY) => ({
 type Order = { session: string, cause: string, causeKey: string, prompt: string, action?: { kind: string, pr: number, repo?: string } };
 const ordersFrom = (project: ReturnType<typeof fixture>, pr: unknown) =>
   decide({ prs: withVerifyStamps([pr as never], { checkout: project.checkout }), readyRows: [] }) as Order[];
-/** What the gate asked the code host to mark ready, as the fake records it (`<repo>#<number>`, the repository empty for the primary's own). */
+/**
+ * What the gate asked the code host to mark ready, as the fake records it (`<repo>#<number>`, the repository empty for the primary's own).
+ * @param orders the gate's decided orders, run against the fake code host
+ */
 const readyCalls = (orders: Order[]) => {
   const world = hostWithDraft();
   performActions(orders, undefined, () => {});
@@ -267,7 +283,6 @@ test("#3215 (7): the withheld ready is told to the AUTHOR once, and a pull reque
   assert.match(reasonChanged[0].prompt, /step ts: fail/);
   assert.equal(reasonChanged[0].causeKey, first[0].causeKey, "a changed REASON is not new work: the author is not woken twice for one head");
 
-  // Not convinced, and no verdict at all: the order is exactly the one an unstamped pull request gets.
   const refused = { ...pr, comments: [{ body: `Review of #7 at \`${head.slice(0, 8)}\`, by \`reviewer\`: not convinced.` }] };
   const bare = { ...pr, comments: [] };
   for (const untouched of [refused, bare]) {
@@ -276,7 +291,6 @@ test("#3215 (7): the withheld ready is told to the AUTHOR once, and a pull reque
   }
   assert.notEqual(decide({ prs: [bare], readyRows: [] }).length, 0, "the control: the untouched order is a real order, so the equality above is not two empty lists");
 
-  // A verdict the author signed still wakes a human, stamp or no stamp.
   const selfSigned = { ...pr, comments: [{ body: `Review of #7 at \`${head.slice(0, 8)}\`, by \`a11ign-ai-workers\`: convinced.` }] };
   assert.equal(ordersFrom(project, selfSigned)[0].session, "product-manager");
 });

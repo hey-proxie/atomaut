@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- install.sh runs against a bare repository this file builds, in a temporary HOME; nothing reaches the network, `gh` or the real home
 /**
  * `install.sh` IN A TEMPORARY HOME, FROM A LOCAL BARE REPOSITORY WITH FAKE RELEASE TAGS.
@@ -34,10 +35,20 @@ const programPath = (name: string) => execFileSync("/bin/sh", ["-c", `command -v
 
 const gitIn = (cwd: string) => (args: string[]) => execFileSync("git", args, { cwd, env: GIT_ENV, stdio: "pipe" });
 
-/** A release, v0.12.0, whose package.json declares a dependency, pushed to the bare repository. */
+/**
+ * A release, v0.12.0, whose package.json declares a dependency, pushed to the bare repository.
+ * @param root the scratch folder that holds the working copy `work`
+ * @param repo the bare repository the release is pushed to
+ */
 const dependencyRelease = (root: string, repo: string): void => pushRelease(root, repo, "v0.12.0", { dependencies: { leftpad: "^1.0.0" } });
 
-/** A further release `tag`, whose package.json is `manifest` and whose `src/bin.ts` prints the tag, pushed to the bare repository. */
+/**
+ * A further release `tag`, whose package.json is `manifest` and whose `src/bin.ts` prints the tag, pushed to the bare repository.
+ * @param root the scratch folder that holds the working copy `work`
+ * @param repo the bare repository the tag is pushed to
+ * @param tag the release tag to commit and push
+ * @param manifest the package.json fields to add beyond name and type
+ */
 function pushRelease(root: string, repo: string, tag: string, manifest: Record<string, unknown>): void {
   const work = join(root, "work");
   commitRelease(work, tag, manifest, `console.log("fixture ${tag}");\n`);
@@ -54,7 +65,10 @@ function commitRelease(work: string, tag: string, manifest: Record<string, unkno
   git(["tag", tag]);
 }
 
-/** A folder holding a `node` that says it is v22.11.0. */
+/**
+ * A folder holding a `node` that says it is v22.11.0.
+ * @param root the scratch folder the node folder is made in
+ */
 function oldNodeDir(root: string): string {
   const dir = join(root, "old-node");
   mkdirSync(dir, { recursive: true });
@@ -65,7 +79,11 @@ function oldNodeDir(root: string): string {
 const launch = (home: string, path: string, args: string[] = []) =>
   execFileSync(join(home, ".local", "bin", "atomaut"), args, { encoding: "utf8", env: { HOME: home, PATH: path } }).trim();
 
-/** The folder `current` names, by its name under `versions/`. */
+/**
+ * The folder `current` names, by its name under `versions/`.
+ * @param home the temporary HOME that install.sh ran in
+ * @param agentOrgHome the atomaut folder, ~/.atomaut unless a case moves it
+ */
 const currentOf = (home: string, agentOrgHome = join(home, ".atomaut")) => readlinkSync(join(agentOrgHome, "tool", "current"));
 
 const lastLine = (text: string) => text.trimEnd().split("\n").at(-1) ?? "";
@@ -249,7 +267,6 @@ test("the Node fix is the command for how node was installed: Homebrew, nvm, fnm
   assert.match(fixes(path, { NVM_DIR: "/x/.nvm" }), /^ {4}nvm install 24 && nvm use 24$/m);
   assert.match(fixes(path, { FNM_DIR: "/x/fnm" }), /^ {4}fnm install 24 && fnm use 24$/m);
   assert.match(fixes(path), /Download Node\.js 24 or newer from https:\/\/nodejs\.org\/en\/download, or with a version manager, run:/);
-  // Homebrew: node sits in `brew --prefix`/bin.
   const prefix = join(root, "homebrew");
   mkdirSync(join(prefix, "bin"), { recursive: true });
   writeFileSync(join(prefix, "bin", "node"), "#!/bin/sh\necho v22.11.0\n", { mode: 0o755 });
@@ -358,13 +375,18 @@ test("--help prints the usage and no report", () => {
   assert.doesNotMatch(result.stdout, /Installing atomaut|install OK|FAILED/);
 });
 
-// A11-191: a release that ships a UI build has it downloaded from its GitHub Release, checked against its checksum, and unpacked into its version folder before current moves.
-// GitHub is a static server on 127.0.0.1 (`fixtures/release-server.ts`); ATOMAUT_RELEASES_URL points the script at it.
-
-/** A release, v0.13.0, whose package.json declares a UI build, pushed to the bare repository. */
+/**
+ * A release, v0.13.0, whose package.json declares a UI build, pushed to the bare repository.
+ * @param root the scratch folder that holds the working copy `work`
+ * @param repo the bare repository the release is pushed to
+ */
 const uiRelease = (root: string, repo: string): void => pushRelease(root, repo, "v0.13.0", { atomaut: { shipsUiBuild: true } });
 
-/** A built UI whose page says `label`. */
+/**
+ * A built UI whose page says `label`.
+ * @param root the scratch folder the build is made in
+ * @param label the text the page and its script show
+ */
 function uiDist(root: string, label: string): string {
   const dist = join(root, `dist-${label}`);
   mkdirSync(join(dist, "_astro"), { recursive: true });
@@ -391,17 +413,23 @@ async function withGithub() {
 /**
  * `ATOMAUT_HOME: ""` above is the variable unset as far as `${ATOMAUT_HOME:-...}` reads it, so the default home is what is tested.
  * `path` holds node, the tools and an `npm` (so preflight finds a way to run pnpm); `bare` holds node and the tools only, with no way to run pnpm.
+ * A herdr is on every PATH unless a case turns it off, because without one install.sh ends with a note that the exact-output cases do not expect.
+ * @param options the settings for this fixture
+ * @param options.herdr whether a herdr is on the PATH, true unless a case turns it off
  */
 function fixture({ herdr = true }: { herdr?: boolean } = {}) {
   const root = tmpDir("install-sh-");
   const home = join(root, "home");
   mkdirSync(home);
-  // herdr is on every PATH but the ones that test it missing (A11-223): without it install.sh ends with a note, which the exact-output cases are not about.
   const bare = `${nodeDir(root)}:${toolsDir(root)}${herdr ? `:${herdrDir(root)}` : ""}`;
   return { root, home, repo: releaseRepo(root), bare, path: `${stub(root, "default-npm", "npm")}:${bare}` };
 }
 
-/** A folder holding a `herdr` that prints the version it is told to (A11-223). */
+/**
+ * A folder holding a `herdr` that prints the version it is told to.
+ * @param root the scratch folder the herdr folder is made in
+ * @param version the version the herdr prints
+ */
 function herdrDir(root: string, version = "0.9.3"): string {
   const dir = join(root, "herdr-bin");
   mkdirSync(dir, { recursive: true });
@@ -409,7 +437,14 @@ function herdrDir(root: string, version = "0.9.3"): string {
   return dir;
 }
 
-/** A folder holding one stub program that records its arguments in `<root>/<name>-args`, and makes `node_modules` when it is not told to fail. */
+/**
+ * A folder holding one stub program that records its arguments in `<root>/<name>-args`, and makes `node_modules` when it is not told to fail.
+ * @param root the scratch folder the stub's folder is made in
+ * @param folder the name of the folder made under root
+ * @param name the program the stub stands in for, npm or corepack
+ * @param options the stub's settings
+ * @param options.fails whether the stub exits 1 instead of making node_modules
+ */
 function stub(root: string, folder: string, name: "npm" | "corepack", { fails = false }: { fails?: boolean } = {}): string {
   const dir = join(root, folder);
   mkdirSync(dir, { recursive: true });
@@ -417,7 +452,10 @@ function stub(root: string, folder: string, name: "npm" | "corepack", { fails = 
   return dir;
 }
 
-/** A folder holding `node`, a link to the node running this test. */
+/**
+ * A folder holding `node`, a link to the node running this test.
+ * @param root the scratch folder the bin folder is made in
+ */
 function nodeDir(root: string): string {
   const bin = join(root, "path-bin");
   mkdirSync(bin, { recursive: true });
@@ -425,7 +463,10 @@ function nodeDir(root: string): string {
   return bin;
 }
 
-/** A folder holding only the programs install.sh runs, linked in, so a PATH made of it finds no npm and no corepack. */
+/**
+ * A folder holding only the programs install.sh runs, linked in, so a PATH made of it finds no npm and no corepack.
+ * @param root the scratch folder the tools folder is made in
+ */
 function toolsDir(root: string): string {
   const dir = join(root, "tools");
   if (!existsSync(dir)) {
@@ -435,7 +476,10 @@ function toolsDir(root: string): string {
   return dir;
 }
 
-/** A bare repository holding one commit per tag. */
+/**
+ * A bare repository holding one commit per tag.
+ * @param root the scratch folder the working copy and the bare repository are made in
+ */
 function releaseRepo(root: string): string {
   const work = join(root, "work");
   const bare = join(root, "atomaut.git");
@@ -629,8 +673,6 @@ test("a build that unpacks but cannot be moved into place fails the install and 
   assert.equal(currentOf(home), join("versions", "v0.2.0"));
   assert.deepEqual(versionsOf(home), ["v0.2.0"]);
 });
-
-// ---- A11-223: install.sh names herdr as needed, and says onboard installs it
 
 test("A11-223: with no herdr on PATH install.sh still ends OK, and notes that onboard installs the pinned herdr", () => {
   const { home, repo, path } = fixture({ herdr: false });

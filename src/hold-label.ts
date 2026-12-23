@@ -1,7 +1,7 @@
 // @ts-check
-// A LEAF, IMPORTING NOTHING: the label that is a hold on a pull request, and who holds one. Moved out of `pr-hold-state.ts`, which re-exports
-// both, so `red-pr.ts` decides what a hold excuses without importing that file's graph, which reads the project declaration at import and so
-// cannot load on a machine that declares none, such as ticket mode's (`src/ticket-mode/settings.ts`).
+/**
+ * This file imports nothing: `red-pr.ts` reads holds from here without loading `pr-hold-state.ts`, whose import reads the project declaration and cannot load on a machine that declares none, such as ticket mode's.
+ */
 
 /**
  * THE LABEL PREFIX THAT IS A HOLD ON A PR. Exported, because it is now the ONLY spelling: three copies
@@ -27,9 +27,12 @@
  */
 export const HOLD_PREFIX = "hold:";
 
+/** The holder of the label the ticket board puts on a pull request (`hold:board`): no session, so no seat is asked about it (HEY-305). */
+export const BOARD_HOLDER = "board";
+
 /**
  * Who is holding this PR, if anybody.
- * @returns
+ * @param labels the label names the pull request carries
  */
 export function holdersOf(labels: string[]): string[] {
   return labels.filter((label) => label.startsWith(HOLD_PREFIX));

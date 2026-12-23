@@ -1,8 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `row-file`'s read-back runs on the fake code host's rows (A11-160, step 7); `defect-class-line.ts` reads a row's labels only through the reader it is given, `pr-open`'s `main` and `row-file`'s `createIssue` take `git`, `gh` and the label reader as seams, and every one here is a fake; nothing reaches GitHub
-// #4123 (child A of #4122): a pull request that closes a `defect` row carries exactly one `Class:` line, and `row-file --kind defect` is what puts the label on the row.
-//
-// EVERY REFUSAL HAS ITS ACCEPTING TWIN differing by ONE fact, so a check that always refuses is red in the twin and one that never refuses is red in the first.
-// `defectBody` is the control for every "refused" below: the same body with a well-formed line is accepted, so a refusal is the line's doing and not the fixture's.
+/**
+ * Every code host call here is a fake, so no test reaches GitHub.
+ */
 import assert from "node:assert/strict";
 import { afterEach, test, beforeEach } from "node:test";
 import { CI_BODY_REPORTS, rowLabelsFromEnv, runCiBodyReports } from "./acceptance-commands/acceptance-report-and-closure.ts";
@@ -16,7 +16,6 @@ import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 
-// The code host is the fake one (A11-160, step 9): what `pr-open` asks of it is a named operation of its rows, and a fake answers `fake-...` argument lists that name the step.
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 
 afterEach(() => forgetActivation());
@@ -27,18 +26,26 @@ const NONE = `Class: none ${EM} a one-off typo in a doc, no mechanism behind it`
 
 const bodyWith = (...lines: string[]) => `## Acceptance\n\nnode -e "process.exit(0)"\n\nCloses #4107\n${lines.join("\n")}\n`;
 const LABELS = { "a11ign/a11ign#4107": ["defect", "ready"], "a11ign/a11ign#4108": ["ready"] };
-/** The reader `pr-open` is handed: `(number, repo)`. */
+/**
+ * The reader `pr-open` is handed: `(number, repo)`.
+ * @param number the number of the row whose labels are read
+ * @param repo the repository the row is in
+ */
 const rowLabels = (number: number, repo: string) => {
   const labels = (LABELS as Record<string, string[]>)[`${repo}#${number}`];
   if (!labels) throw new Error(`HTTP 403 reading ${repo}#${number}`);
   return labels;
 };
 
-// agent-org#519: the body is no longer an acceptance source, so every body below is read from the file the diff adds (`.acceptance/`), and `git` says the diff adds it.
+/** The acceptance text is read from the file the diff adds, since the body is no longer an acceptance source. */
 const ACCEPTANCE_FILE = ".acceptance/agent~defect-class-line.md";
 const gitAddingAcceptance = (args: string[]) => (args[0] === "diff" ? ACCEPTANCE_FILE : "x");
 
-/** `pr-open create`, nothing sent anywhere; returns the exit code, what it said and whether it went to `gh`. */
+/**
+ * `pr-open create`, nothing sent anywhere; returns the exit code, what it said and whether it went to `gh`.
+ * @param body the pull request body to open
+ * @param deps the readers `pr-open` is given, the row labels reader by default
+ */
 function openPr(body: any, deps = { rowLabels }) {
   const sent: any[] = [];
   const err: any[] = [];
@@ -51,7 +58,11 @@ function openPr(body: any, deps = { rowLabels }) {
   return { code, sent, said: [...out, ...err].join("") };
 }
 
-/** The CI parse over the same body: what the acceptance job prints, with the label reader CI is given. */
+/**
+ * The CI parse over the same body: what the acceptance job prints, with the label reader CI is given.
+ * @param body the pull request body the acceptance job reads
+ * @param labelsOf reads a row's labels from its repository and number
+ */
 const ciParse = (body: any, labelsOf = (row: any) => rowLabels(row.number, row.repo ?? "a11ign/a11ign")) =>
   runCiBodyReports({ body, run: () => 0, diff: { ok: true, files: [ACCEPTANCE_FILE], added: [ACCEPTANCE_FILE] }, readFile: () => body, rowLabels: labelsOf }, CI_BODY_REPORTS.filter((r) => r.name === "class"));
 
@@ -172,18 +183,23 @@ test("row-file does not report a defect row filed when the read-back lacks the l
 const FILING_BODY = "## Region\n\nscripts/foo.ts\n\n## Acceptance\n\n```\nnpx tsx --test x\n```\n\n## Open-check\n\n```\ngh issue view 735 --json state\n```\n";
 const FILED_URL = "https://github.com/a11ign/a11ign/issues/900";
 
-/** `createIssue` with every seam a fake, returning what reached `gh issue create` and what was made. */
+/**
+ * `createIssue` with every seam a fake, returning what reached `gh issue create` and what was made.
+ * A filing lands in the tracker its Region names, so the row is set as #900 in every repository the test may file into.
+ * Only the labels made before `gh issue create` count, since the board and lane labels come after it.
+ * @param extra the flags added to the filing
+ * @param given the options of the filing
+ * @param given.labelsOnRow the labels the filed row reads back with, or `null` for the default set
+ */
 function fileWith(extra: any, { labelsOnRow = null as string[] | null } = {}) {
   const created: any[] = [];
   const ensured: any[] = [];
   const said: any[] = [];
-  // The filed row reads back as the fake code host holds it: its body and its milestone.
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   world.repo = REPO;
   const filedRow = fakeRow(world, 900, { body: `${FILING_BODY}\n\nFiled-by: worker-1\n` });
   world.rows.set(900, filedRow);
-  // The tracker a filing lands in is the one its Region names (#4078): the row is #900 of each repository this test may file into.
   for (const repo of new Set([REPO, "a11ign/a11ign", "a11ign/agent-org"])) {
     if (repo !== world.repo) world.foreignRows.set(`${repo}#900`, filedRow);
     world.filing.rowMilestones.set(`${repo}#900`, "CI reset");
@@ -198,11 +214,11 @@ function fileWith(extra: any, { labelsOnRow = null as string[] | null } = {}) {
     const withKind = extra.length > 0;
     const code = createIssue(argv, {
       spawnGh: (a) => { created.push(...a); return FILED_URL; },
-      run: (_cmd, args) => (readsRowsByLabel(args) !== null ? connectionOf([]) : ""), // #5039: the claimed rows' by-label read -- none held
+      run: (_cmd, args) => (readsRowsByLabel(args) !== null ? connectionOf([]) : ""),
       fetchBoardStatus: () => "Backlog",
       fetchLabels: () => ({ number: 900, title: "a defect", labels: labelsOnRow ?? ["backlog", "lane:any", ...(withKind ? ["defect"] : [])] }),
       moveStatus: () => ({ moved: true }), loadLanesConfig: () => ({ lanes: [] }),
-      ensureLabels: (labels) => { if (created.length === 0) ensured.push(...labels); }, // only the labels made BEFORE `gh issue create`; the board and lane labels come after
+      ensureLabels: (labels) => { if (created.length === 0) ensured.push(...labels); },
     });
     return { code, created, ensured, said: said.join("") };
   } finally {

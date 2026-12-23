@@ -1,8 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- git runs in a remote this file builds; the services, `systemctl` and the dependency install are stand-ins (`update-fixture.ts`)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { update } from "./update.ts";
@@ -11,7 +12,10 @@ import { currentVersionName, withUpdateLock } from "./tool-install.ts";
 import { unitFor, type ServiceName } from "./service.ts";
 import { updateFixture } from "./update-fixture.ts";
 
-/** An install at v0.1.0 in version folders, with the process running from it, and v0.2.0 cut since. */
+/**
+ * An install at v0.1.0 in version folders, with the process running from it, and v0.2.0 cut since.
+ * @param options the fixture's options, such as each service's starting state
+ */
 function installedAtFirst(options: Parameters<typeof updateFixture>[0] = {}) {
   const rig = updateFixture(options);
   rig.release("0.1.0");
@@ -65,6 +69,21 @@ test("the folder of the process that prunes is kept, and nothing is pruned when 
   assert.equal(existsSync(old), true, "a queue that cannot be read says nothing about what is in use");
 });
 
+test("HEY-280: a run that names its version folder at the old home keeps it", () => {
+  const rig = installedAtFirst({ states: { instance: "running" } });
+  const old = join(rig.home, ".agent-org");
+  rig.state.inUse = [join(old, "tool", "versions", "v0.1.0")];
+  rig.runFromVersion("v0.2.0");
+  update({ version: undefined, channel: "release" }, rig.deps());
+  assert.equal(existsSync(join(rig.tool, "versions", "v0.1.0")), true, "on a host that moved before a link was left");
+  symlinkSync(join(rig.home, ".atomaut"), old, "dir");
+  update({ version: undefined, channel: "release" }, rig.deps());
+  assert.equal(existsSync(join(rig.tool, "versions", "v0.1.0")), true, "and through the link");
+  rig.state.inUse = [];
+  update({ version: undefined, channel: "release" }, rig.deps());
+  assert.equal(existsSync(join(rig.tool, "versions", "v0.1.0")), false, "and it goes once no run names it");
+});
+
 test("a failed build leaves current and the services untouched, and no drain record", () => {
   const rig = installedAtFirst({ states: { instance: "running", ui: "running" } });
   rig.state.failBuild = true;
@@ -109,7 +128,6 @@ test("the first update from a checkout builds the first folder and rewrites the 
   assert.deepEqual(rig.restarted, ["instance", "ui"]);
   assert.equal(existsSync(join(rig.checkout)), true, "the old checkout is left where it is");
 
-  // The old checkout's own timer firing again, before the timer was re-armed: nothing is rewritten and nothing restarts.
   rig.calls.length = 0;
   rig.restarted.length = 0;
   assert.equal(update({ version: undefined, channel: "release" }, rig.deps()), false);
@@ -119,7 +137,6 @@ test("the first update from a checkout builds the first folder and rewrites the 
 test("node started through current has TOOL_ROOT = the version folder, and a unit and the hook path name the folder, not the link", () => {
   const rig = installedAtFirst();
   update({ version: undefined, channel: "release" }, rig.deps());
-  // The real expression, pinned: the probe below is its replica, because the real module's imports are the whole tool.
   const real = readFileSync(fileURLToPath(new URL("./paths.ts", import.meta.url)), "utf8");
   const expression = "export const TOOL_ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));";
   assert.ok(real.includes(expression), "paths.ts still derives TOOL_ROOT from its own real path");

@@ -1,22 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: the clock is a function of facts handed in, and the one process test puts a stub `gh` on PATH under a scratch HOME; nothing here reaches the real one
 /**
- * THE OUTCOME CLOCK (#3486, the chairman's "how do we make sure nothing happens again?", 2026-10-04): `overdueReading` in `org-health.ts` and its facts in
- * `work-gate/org-health.ts`. EVERY OPEN PR AND EVERY CLAIMED ROW HAS AN AGE SINCE IT OPENED; ONLY A MERGE OR A CLOSE STOPS IT; NO STATE EXEMPTS IT.
- *
- * THE BOUNDS ARE WRITTEN OUT AS 100 AND 135 MINUTES HERE, NEVER AS THE EXPORTED CONSTANTS, for the reason `org-health.test.ts` gives for its own: a test
- * built from the constant moves with it. `the bounds are the measurement's` pins the literals to the exports in ONE place, with the measurement beside them.
- *
- * SLICE 2b (the two CLAIMED-ROW shapes of `ceo`'s 19:47Z fixture): (5) #3131, a claimed row whose holder sits idle on a `Not-before` that is in the past, and (6) #3495,
- * a claim that never started. They are named by the REAL idle reading (`idleClaimantReading`) over the REAL claim moves, a herdr listing that is idle, and the row's own
- * fields. THE ROW BOUND IS STILL 135 MINUTES: the shapes' own, shorter bound (`OVERDUE_IDLE_CLAIM_MINUTES`, 80) is not read by `boundOf`, which lives in a file
- * this slice does not declare, so a shape is NAMED on the row the 135-minute clock raises and `#3495 AT 100 MINUTES` IS NOT RAISED (a test below says so).
- *
- * EVERY NEW SHAPE BECOMES A FIXTURE HERE (done-when 2c of #3486): the five shapes the chairman found by hand on 2026-10-04 are in `SHAPES` (the fifth, Dependabot #3472, is the one with no gate order at all), each built through
- * the REAL classifier (`stallReasonOf`) and the REAL fact readers, so a fixture is the state the gate sees and not a hand-written `reason`. A fifth shape is one
- * more entry in `SHAPES`; the two tests over it (`raised at the bound`, `not raised one millisecond under`) then cover it with no further code.
- *
- * THE POSITIVE CONTROL OF EVERY "is not overdue" BELOW IS THE SAME FIXTURE ONE MILLISECOND OLDER: the shape is only worth being called clear because the same
- * state, aged by that millisecond, trips, through the same entry (`orgHealthTick`).
+ * The outcome clock: every open pull request and every claimed row has an age since it opened, and only a merge or a close stops it; no state exempts it.
+ * The host file and the project are set before `org-health.ts` is imported, since the tool resolves the fixture project at import.
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -27,7 +13,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 
-// The project this file runs against is the recorded one `org-health.test.ts` explains (#3233): the host file is set FIRST and the tool imported AFTER it.
 const PROJECT_SCRATCH = mkdtempSync(join(tmpdir(), "outcome-clock-project-"));
 after(() => rmSync(PROJECT_SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(PROJECT_SCRATCH, "project");
@@ -45,7 +30,7 @@ const { OVERDUE_PR_MINUTES, OVERDUE_ROW_MINUTES, SIGNALS } = await import("../or
 const { overdueReading } = await import("../org-health/overdue-readings.ts");
 const { orgHealthTick } = await import("../org-health/fleet-build-readings.ts");
 const { stallReasonOf, STALL_REASON } = await import("../work-gate/pr-orders/pr-gate-readings.ts");
-const { WAIT_FIELDS } = await import("../idle-claimant.ts");
+const { WAIT_FIELDS } = await import("../claims/idle-claimant.ts");
 const { overdueFacts, claimedRowFacts, orgHealthNow, needsHolderAgents, OVERDUE_IDLE_CLAIM_MINUTES, IDLE_CLAIM_REASON } = await import("../work-gate/org-health.ts");
 const { claimRecordComment } = await import("../row-claim.ts");
 
@@ -53,8 +38,11 @@ const GATE_ENTRY = fileURLToPath(new URL("../work-gate.ts", import.meta.url));
 const STUB_MODE = 0o755;
 const MINUTE_MS = 60_000;
 const NOW = Date.parse("2026-10-04T16:00:00Z");
+/** The PR bound as a literal, not the exported constant: a test built from the constant would move with it. */
 const PR_BOUND_MS = 100 * MINUTE_MS;
+/** The row bound as a literal, not the exported constant: a test built from the constant would move with it. */
 const ROW_BOUND_MS = 135 * MINUTE_MS;
+/** The idle-claim bound as a literal, not the exported constant: a test built from the constant would move with it. */
 const IDLE_BOUND_MS = 80 * MINUTE_MS;
 
 const REQUIRED = ["gate"];
@@ -70,25 +58,39 @@ type HoldersIn = { moves: Map<number, Moves> | null; agents: { label: string; st
 type Order = { session: string; cause: string; subject: string; discriminator: string; prompt: string };
 type Items = ReturnType<typeof overdueFacts>["items"];
 
-/** The facts every other signal reads, every one CLEAR, so a test names only the clock. */
+/**
+ * The facts every other signal reads, every one CLEAR, so a test names only the clock.
+ * @param over the facts a test sets, laid over the clear ones
+ */
 const quiet = (over: Record<string, unknown> = {}) => ({ now: NOW, lastMergedAt: NOW - 60 * MINUTE_MS, work: { greenPrs: 1, claimableRows: 0 }, redPrs: [],
   refusals: {}, drift: { behind: 0, ahead: 0, dirty: [] as string[] }, primarySince: null, ...over });
 
-/** A claim record as the REAL writer words it (`row-claim.ts`'s `claimRecordComment`), so the reader is tested against the writer and not a copy of it. */
+/**
+ * A claim record as the REAL writer words it (`row-claim.ts`'s `claimRecordComment`), so the reader is tested against the writer and not a copy of it.
+ * @param session the worker session the claim names
+ * @param at when the claim was made, in epoch milliseconds
+ */
 const claimComment = (session: string, at: number) => ({ body: claimRecordComment({ session, branch: `agent/x-${session}`, worktree: `../wt-${session}`, nothing: null }),
   createdAt: iso(at), author: BOT });
-
-// --- THE FOUR SHAPES OF 2026-10-04, each a state the classifier gives a name and the old net could not see
 
 const base = { isDraft: false, statusCheckRollup: GREEN, headRefOid: HEAD, labels: label("session:worker-9"), reviews: [] as unknown[] };
 type Shape = { name: string; boundMs: number; reason: string; kind: "pr" | "row";
   at: (ageMs: number) => { prs?: Record<string, unknown>[]; rows?: Record<string, unknown>[]; comments?: Record<string, unknown>[]; holders?: HoldersIn } };
 
-// --- who holds a claimed row: the claim-stall tick's moves and herdr's own listing, as the gate hands them to the clock
 const STANDING = [{ label: "ceo", status: "done" }, { label: "orchestrator", status: "done" }];
 const listing = (worker: string, status: string) => [...STANDING, { label: worker, status }];
 const NOTHING_DONE = (claimedAt: number): Moves => ({ claimedAt, comment: null, commit: null, push: null, openPrs: [], mergedAt: null });
-/** A claimed row of `number`, held by `worker-<number>`, claimed `age` ago, its `status` in herdr and its `moves` over the untouched ones. */
+/**
+ * A claimed row of `number`, held by `worker-<number>`, claimed `age` ago, its `status` in herdr and its `moves` over the untouched ones.
+ * @param number the row's issue number
+ * @param age how long ago the row was claimed, in milliseconds
+ * @param options the row's body, holder, herdr status, moves and other herdr instances
+ * @param options.status the holder's status in herdr
+ * @param options.body the row's body text
+ * @param options.moves the claim-stall tick's moves to set over the untouched ones
+ * @param options.holder the session that holds the row
+ * @param options.others herdr instances that are not the holder
+ */
 function heldRow(number: number, age: number, { status = "idle", body = "", moves = {}, holder = `worker-${number}`, others = [] }: { status?: string; body?: string; moves?: Partial<Moves>;
   holder?: string; others?: { label: string; status: string }[] } = {}) {
   const claimedAt = NOW - age;
@@ -98,6 +100,10 @@ function heldRow(number: number, age: number, { status = "idle", body = "", move
 const PAST_NOT_BEFORE = "## When\nNot-before: 2026-10-04T10:00:00Z\n";
 const FUTURE_NOT_BEFORE = "## When\nNot-before: 2026-10-04T20:00:00Z\n";
 
+/**
+ * Each shape is built through the real classifier and fact readers, so a fixture is the state the gate sees and not a hand-written reason.
+ * A row shape's comment is the claim's own minute, since the idle reading counts 80 minutes from the last move and a later comment would move the shape past its bound.
+ */
 const SHAPES: Shape[] = [
   { name: "#3406: an APPROVED DRAFT with no stamp, which nobody was told to mark ready (about 2 h 15 min)", boundMs: PR_BOUND_MS, kind: "pr", reason: STALL_REASON.AWAITING_AUTHOR_DRAFT,
     at: (age) => ({ prs: [{ ...base, number: 3406, isDraft: true, reviewDecision: "APPROVED", createdAt: iso(NOW - age), comments: [] }] }) },
@@ -117,7 +123,6 @@ const SHAPES: Shape[] = [
     boundMs: PR_BOUND_MS, kind: "pr", reason: STALL_REASON.UNARMED,
     at: (age) => ({ prs: [{ ...base, number: 3472, labels: [], author: { login: "app/dependabot", is_bot: true }, headRefName: "dependabot/npm_and_yarn/x-1.2.3",
       reviewDecision: "APPROVED", mergeStateStatus: "CLEAN", armed: false, createdAt: iso(NOW - age), comments: [] }] }) },
-  // THE COMMENT IS THE CLAIM'S OWN MINUTE: the idle reading asks for 80 minutes since the LAST move, so a later comment would put the shape past the bound it is raised at.
   { name: "#3131: a claimed row, no pull request, its worker IDLE on a `Not-before` that is in the PAST (it waited for a rebuild that never ran, 17 h)", boundMs: IDLE_BOUND_MS,
     kind: "row", reason: IDLE_CLAIM_REASON.WAIT_PREMISE_GONE,
     at: (age) => heldRow(3131, age, { body: PAST_NOT_BEFORE, moves: { comment: NOW - age } }) },
@@ -158,15 +163,23 @@ test("THE SEVEN SHAPES ARE THE SET: a PR shape and a row shape are both here, an
     "#3569: the two shapes of #193 are the ones raised at their OWN bound, and the other five keep their kind's");
 });
 
-// --- the two claimed-row shapes of slice 2b, and the controls that make them mean something
-
-/** The reason the clock gives the one row in these facts, and whether the tick offers an order for it. */
+/**
+ * The reason the clock gives the one row in these facts, and whether the tick offers an order for it.
+ * @param args the PRs, rows, claimed-row comments and holders that `clock` reads
+ */
 function rowReading(args: Parameters<typeof clock>[0]) {
   const { facts, orders } = clock(args);
   return { reason: (facts.items as NonNullable<Items>).find((i) => i.kind === "row")?.reason, raised: orders.length, unread: facts.unread };
 }
 
-/** What the gate hands the tick for these PRs and rows, through the real classifier and fact readers, and what the tick OFFERS for the clock. */
+/**
+ * What the gate hands the tick for these PRs and rows, through the real classifier and fact readers, and what the tick OFFERS for the clock.
+ * @param args the PRs, rows, claimed-row comments and holders the gate hands the tick
+ * @param args.prs the open pull requests as the gate read them
+ * @param args.rows the open rows as the gate read them
+ * @param args.comments the claimed rows' comments, one entry per row
+ * @param args.holders the claim-stall tick's moves and herdr's listing, or none when the caller passes none
+ */
 function clock({ prs = [], rows = [], comments = [], holders }: { prs?: Record<string, unknown>[]; rows?: Record<string, unknown>[]; comments?: Record<string, unknown>[];
   holders?: HoldersIn }) {
   const facts = overdueFacts({ prsRead: prs, openRowsRead: rows, claimedComments: comments, required: REQUIRED, now: NOW,
@@ -226,8 +239,6 @@ test("NOT NAMED `never-started`: a row that has MOVED (a commit, or a comment) o
   assert.equal(rowReading(heldRow(5, (OVERDUE_IDLE_CLAIM_MINUTES - 1) * MINUTE_MS)).reason, "claimed", "under the idle bound a holder between two turns is not named");
   assert.equal(rowReading(heldRow(6, OVERDUE_IDLE_CLAIM_MINUTES * MINUTE_MS)).reason, IDLE_CLAIM_REASON.NEVER_STARTED, "POSITIVE CONTROL: at the idle bound it is");
 });
-
-// --- #3569: an idle instance is read by what it WAITS on, whatever it owns
 
 /** A pull request the holder owns, as the tick's moves carry it: ready, checks done, a review required, nothing on it. */
 const QUIET_PR = { number: 77, createdAt: iso(NOW - 30 * MINUTE_MS), labels: [] as { name?: string }[], reviewDecision: "REVIEW_REQUIRED", checksPending: false };
@@ -290,8 +301,6 @@ test("#3569 (e) #3495'S 100 MINUTES IS NAMED AND RAISED: `boundOf` reads the ite
   assert.deepEqual(clock(SHAPES[3].at(100 * MINUTE_MS)).orders, [], "an ordinary claimed row at 100 minutes still keeps the row's 135");
 });
 
-// --- the tick hands the clock whom the rows are held by, and pays for herdr only when a row needs it
-
 function wired({ rows, comments, claimFacts, agents }: { rows: Record<string, unknown>[]; comments: Record<string, unknown>[]; claimFacts: unknown; agents: HoldersIn["agents"] }) {
   const asked: string[] = [];
   const decideArgs = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [], claimFacts };
@@ -324,8 +333,6 @@ test("`needsHolderAgents` is false for no claimed row, a moving one and a merged
   assert.equal(needsHolderAgents(held.rows, heldRow(3495, 100 * MINUTE_MS, { moves: { openPrs: [QUIET_PR] } }).holders.moves, NOW), true, "an owned pull request needs the listing now");
 });
 
-// --- nothing restarts the clock, and nothing excuses an item
-
 test("a comment, a review, a label and a hold do NOT restart the clock: the same overdue PR with all four in the last minute is still overdue", () => {
   const stuck = { ...base, number: 1, createdAt: iso(NOW - PR_BOUND_MS), comments: [], reviews: [] as unknown[] };
   assert.equal(clock({ prs: [stuck] }).orders.length, 1, "POSITIVE CONTROL: the bare PR is overdue");
@@ -355,8 +362,6 @@ test("NO STATE EXEMPTS: every reason the classifier can give has a PR that is ov
   }
 });
 
-// --- the row clock runs from the NEWEST claim record
-
 test("a row's clock runs from its NEWEST claim record, a release is no claim, and a claimed row with no record has no age", () => {
   const rows = [{ number: 1, labels: label("in-progress", "session:worker-1") }, { number: 2, labels: label("in-progress", "session:worker-2", "hold:ceo") },
     { number: 3, labels: label("in-progress", "session:worker-3") }, { number: 4, labels: label("ready") }];
@@ -372,8 +377,6 @@ test("a row's clock runs from its NEWEST claim record, a release is no claim, an
     [3, "claimed", "worker-3", null],
   ], "row 4 is not claimed, so it is not clocked; row 3 is claimed and undated, which is an unknown and not an age");
 });
-
-// --- a refused read is an UNKNOWN, never a clear and never a trip
 
 test("a refused read is an UNKNOWN, never a clear and never a trip: the PR read, a PR nothing dates, the rows and the claimed rows' comments", () => {
   assert.equal(overdueReading({ now: NOW, items: null }).status, "unknown");
@@ -394,8 +397,6 @@ test("a refused read is an UNKNOWN, never a clear and never a trip: the PR read,
   assert.equal(tripped.status, "tripped", "a trip is a trip even when something else could not be read");
 });
 
-// --- what the order says
-
 test("the order names every overdue item with its kind, label, age and owner (NO OWNER when nobody can be named), oldest crossing first, and is keyed on the SET", () => {
   const owned = { ...base, number: 1, createdAt: iso(NOW - 4 * 60 * MINUTE_MS), comments: [] };
   const orphan = { ...base, number: 2, labels: [], headRefName: "main-ish", createdAt: iso(NOW - 3 * 60 * MINUTE_MS), comments: [] };
@@ -414,8 +415,6 @@ test("a row and a PR are judged against THEIR OWN bound: a row at 100 minutes is
   assert.deepEqual(clock(row).orders, [], "100 min is under the row bound of 135");
   assert.equal(clock(SHAPES[0].at(ROW_BOUND_MS)).orders.length, 1, "135 min is far over the PR bound");
 });
-
-// --- the gate as a process
 
 test("THE GATE AS A PROCESS raises #149's shape -- a HELD PR with a fresh comment -- to ceo from a stub `gh`, and makes NO call to read a head commit", () => {
   const dir = mkdtempSync(join(tmpdir(), "outcome-clock-gate-"));

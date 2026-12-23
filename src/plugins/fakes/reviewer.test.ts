@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake reviewer starts nothing: a reviewer is a record of a head
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -14,6 +15,7 @@ test("the fake reviewer passes the reviewer contract suite, and the checks that 
     "shape", "load resolves and refusal says why it cannot start, or null", "the calls that spawn a program answer a promise", "live is false before a reviewer is started", "settled is gone when there is no reviewer for the head",
     "start answers a label, or a refusal naming why", "verdictFileOf is a path or null", "repostVerdict and reprompt answer, and never throw for a refusal",
     "progress and nudge, where there are any, answer and never throw for a refusal (contract 2.4)",
+    "blockedOf, where there is one, is a block, why it is unusable, or null (contract 2.5)",
     "close answers closed, gone or busy, or a refusal", "retire answers retired, or a refusal, and lists the pull request no more",
   ]);
   assert.deepEqual(skipped, []);

@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: ticket:review-local -- the reviewer reviews a ticket worker's committed diff before its pull request opens, and the verdict is recorded for pr:open (A11-440)
-//
-// `atomaut ticket:review-local [--base <branch>]`, run by a ticket worker in its worktree after its last commit, on a machine with `tickets.localReview: true`. The reviewer is the M2
-// eval's (`codex exec`, read-only, no network, the `row-review` skill), the ticket is the run's brief, and the diff is `origin/<base>...HEAD` (the default branch when `--base` is not
-// given). It prints the review, ends with the verdict, and exits 0 convinced, 1 not convinced, 2 no verdict. The logic is `local-review.ts`; this file wires its real reads.
+/**
+ * The reviewer runs read-only with no network. A ticket worker runs it after its last commit, on a machine with `tickets.localReview: true`. It exits 0 when convinced, 1 when not, and 2 with no verdict.
+ */
 import { execFile } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { parseArgs, promisify } from "node:util";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
-import { REVIEWER_EFFORT, REVIEWER_MODEL, SKILL_SOURCE, verdictOf } from "../review-eval.ts";
+import { REVIEWER_EFFORT, REVIEWER_MODEL, SKILL_SOURCE, verdictOf } from "../review/review-eval.ts";
 import { codexReview } from "../run-eval/codex-reviewer.ts";
 import { runLocalReview } from "./local-review.ts";
 import { ticketDir } from "./ticket-paths.ts";

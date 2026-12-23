@@ -1,13 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `dora.ts` reaches `gh` and the npm registry only through `githubReaders`; every test here injects its readers, so nothing imported reaches the real ones
 /**
- * `src/dora.ts`, a11ign/a11ign#3135: THE FOUR DORA METRICS, PER REPOSITORY, FROM THE REGISTRY AND GITHUB, and their place in the daily retrospective.
- *
- * EVERY NUMBER IS CHECKED BY HAND AGAINST A FIXTURE WORLD, written out as literals: a test built from the module's own constants moves with them.
- * The world is two repositories (one npm, one tag-only) with a LINEAR git history, so `contains` is "comes no later in the list" and a release cut from
- * an older commit (the backport) is a release that was published AFTER a change and does not contain it.
- *
- * POSITIVE CONTROLS: the world's release and merge counts are non-zero (the first test), and a reader that THROWS is `unknown` while the same repository
- * answering `[]` is `no release yet` (a 404 on a declared npm package, an empty repository), so a refusal is not "no release yet" and an empty answer is not a refusal.
+ * Every number here is written out as a literal, because a test built from the module's own constants moves with them.
+ * A refused read is `unknown`, never `no release yet`, and an empty answer is never a refusal.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -23,12 +18,16 @@ import { parseProjectDeclaration, ProjectDeclarationRefusal } from "../project-c
 type Any = any;
 
 const NOW = Date.parse("2026-10-03T12:00:00Z");
-const at = (iso: string) => `2026-${iso}:00Z`; // "09-25T18:00" -> "2026-09-25T18:00:00Z"
+const at = (iso: string) => `2026-${iso}:00Z`;
 const EMPTY_WORLD = { releases: [], prs: [], regressions: [], history: [] };
 
 interface World { releases: Any[] | null; prs: Any[] | null; regressions: Any[] | null; history: string[] }
 
-/** Readers over one repository's world. `since` is honoured as the real reader does, so a pull request older than the window is not returned. */
+/**
+ * Readers over one repository's world. `since` is honoured as the real reader does, so a pull request older than the window is not returned.
+ * The history is linear, so `ahead` means base comes earlier in it than head.
+ * @param worlds each fixture repository's world, by its name
+ */
 function readersOf(worlds: Record<string, World>) {
   const world = (repository: Any) => worlds[repository.repo];
   return {
@@ -36,7 +35,6 @@ function readersOf(worlds: Record<string, World>) {
     mergedPrs: (repository: Any, { since }: { since: string | null }) =>
       world(repository).prs?.filter((pr) => since === null || Date.parse(pr.mergedAt) >= Date.parse(since)) ?? null,
     regressions: (repository: Any) => world(repository).regressions,
-    // GitHub's compare of `base...head` over a LINEAR history: `ahead` when base is in head's history, and the commits head has that base lacks.
     range: (repository: Any, { base, head }: { base: string; head: string }) => {
       const history = world(repository).history;
       const [baseIndex, headIndex] = [history.indexOf(base), history.indexOf(head)];
@@ -57,32 +55,32 @@ const FRESH = { repo: "acme/fresh", release: { kind: "tag" }, releasablePaths: [
  * npm: six releases, one of them a BACKPORT cut from an old commit after a newer change merged. History (oldest first): m1 m2 m8 m3 m5 m6 m7 m4.
 
  * Regression #20 was fixed by the release 1.0.2 (m5); #21 is still open; #22 was closed by hand with no pull request behind it; #23 is from before the window.
+ * Regression #23 was fixed by a commit this history does not have, so asking about it would make every reading unknown.
  */
 const WIDGETS_WORLD: World = {
   history: ["m1", "m2", "m8", "m3", "m5", "m6", "m7", "m4"],
   releases: [
-    release("1.0.0", "09-25T18:00", "m2", { deprecated: true }), // DEPRECATED
-    release("1.0.1", "09-28T12:00", "m3"), // followed 21h later by 1.0.2, which closes #20
+    release("1.0.0", "09-25T18:00", "m2", { deprecated: true }),
+    release("1.0.1", "09-28T12:00", "m3"),
     release("1.0.2", "09-29T09:00", "m5"),
-    release("0.9.9", "09-30T12:00", "m3"), // the backport: published after m6 merged, and does NOT contain it
+    release("0.9.9", "09-30T12:00", "m3"),
     release("1.0.3", "10-01T10:00", "m6"),
     release("1.0.4", "10-02T09:00", "m7"),
   ],
   prs: [
     pr(10, "09-25T10:00", "m1", "src/a.ts"),
-    pr(11, "09-25T15:00", "m2", "docs/readme.md"), // not a releasable path
+    pr(11, "09-25T15:00", "m2", "docs/readme.md"),
     pr(17, "09-27T10:00", "m8", "src/b.ts"),
     pr(12, "09-28T09:00", "m3", "src/c.ts"),
     pr(14, "09-28T20:00", "m5", "src/d.ts"),
     pr(15, "09-30T08:00", "m6", "src/e.ts"),
     pr(16, "10-02T07:00", "m7", "src/f.ts"),
-    pr(13, "10-03T08:00", "m4", "src/g.ts"), // merged four hours ago, not released
+    pr(13, "10-03T08:00", "m4", "src/g.ts"),
   ],
   regressions: [
     { number: 20, openedAt: at("09-28T13:00"), closedAt: at("09-28T21:00"), fixCommit: "m5", fixMergedAt: at("09-28T20:00") },
     { number: 21, openedAt: at("10-02T10:00"), closedAt: null, fixCommit: null, fixMergedAt: null },
     { number: 22, openedAt: at("10-01T10:00"), closedAt: at("10-01T11:00"), fixCommit: null, fixMergedAt: null },
-    // fixed before the window began, by a commit this history has never heard of: out of scope, and asking about it would make everything unknown
     { number: 23, openedAt: at("09-01T10:00"), closedAt: at("09-02T10:00"), fixCommit: "mOld", fixMergedAt: at("09-02T09:00") },
   ],
 };
@@ -125,7 +123,6 @@ test("deployment frequency counts releases per UTC day, and names the days a rel
 
 test("lead time is by ANCESTRY: a release published after a change that does not contain it does not count, and an unreleased merge appears with its age", () => {
   const lead = reading("acme/widgets").leadTime;
-  // minutes: #10 480 (1.0.0), #17 1560 (1.0.1), #12 180 (1.0.1), #14 780 (1.0.2), #15 1560 (1.0.3 -- NOT the backport, which was 240), #16 120 (1.0.4), #13 240 unreleased
   assert.equal(lead.changes, 7);
   assert.equal(lead.medianMinutes, 480);
   assert.equal(lead.maxMinutes, 1560);
@@ -186,7 +183,6 @@ test("change failure rate: deprecated, or followed within 24 hours by a release 
 
 test("time to restore: opening of the row to the release that closes it; an open row at its current age; a hand-closed row is named and not measured", () => {
   const restore = reading("acme/widgets").restore;
-  // #20: 09-28T13:00 -> 09-29T09:00 = 1200 minutes; #21 still open: 10-02T10:00 -> now = 1560 minutes
   assert.deepEqual([restore.value, restore.maxMinutes, restore.rows, restore.unrestored, restore.unattributed], [1380, 1560, 2, 1, 1]);
 });
 

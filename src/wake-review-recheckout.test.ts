@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` and `herdr` here is a stub or an injected seam, and `git` is a fake: nothing imported reaches a real one
 /**
  * `packages/agent-org/src/wake.ts` and `prompt-session.ts`, #2771: A REVIEWER INSTANCE ALREADY AWAITING ITS VERDICT
@@ -23,7 +24,7 @@ import { handoffId } from "./wake/seat-reset.ts";
 import { repointedForReviewer } from "./wake/reviewer-tokens-and-checkouts.ts";
 import { promptOrQueue, STANCE, EXIT } from "./prompt-session.ts";
 import { startedPanes } from "./packaging/started-pane.ts";
-import { INSIDE } from "./review-trust.ts";
+import { INSIDE } from "./review/review-trust.ts";
 
 const REVIEW_ROOT = "/reviews-root";
 const PRIMARY = "/primary";
@@ -31,10 +32,18 @@ const PRIMARY = "/primary";
 const headOf = (pr: number, gen = 1) => `${String(gen).padStart(8, "d")}${String(pr).padStart(32, "0")}`;
 const agents = (spec: Record<string, string>) => Object.entries(spec).map(([label, status]) => ({ label, status }));
 
-/** The tree `reviewer-<n>` holds, as the head it is detached at. */
+/**
+ * The tree `reviewer-<n>` holds, as the head it is detached at.
+ * @param co the fake checkout that holds the trees
+ * @param pr the pull request whose reviewer's tree it is
+ */
 const treeOf = (co: ReturnType<typeof fakeCheckout>, pr: number) => co.trees.get(`${REVIEW_ROOT}/reviewer-${pr}`);
 
-/** A `git` that keeps the head each tree is at, and the head each pull request is at (`push` moves it). */
+/**
+ * A `git` that keeps the head each tree is at, and the head each pull request is at (`push` moves it).
+ * @param given the options
+ * @param given.failFetch whether every `git fetch` is refused
+ */
 function fakeCheckout({ failFetch = false } = {}) {
   const trees = new Map<string, string>();
   const gen = new Map<number, number>();
@@ -146,17 +155,13 @@ test("#2771 (2): NEGATIVE CONTROL -- an order for another pull request's reviewe
   + "no tree", () => {
   const co = checkoutAtFirstHead(2754);
   const before = co.events.length;
-  // reviewer-2754 is asked about PR 2755: refused, and the refusal is BEFORE any git.
   const out = deliver([{ session: "reviewer-2754", cause: "draft-awaiting-verdict", causeKey: "reviewer-2754/draft-awaiting-verdict/pr-2755/abc12345",
     prompt: "wrong PR" }], agents({ "reviewer-2754": "idle" }), [], { run: () => "{}", checkout: co.seams });
   assert.equal(out.refused.length, 1);
-  // a non-reviewer session and a reviewer of a repository the project does NOT declare never reach `prepareReviewCheckout` (#2991: a
-  // DECLARED key now does, and `keyed-repo-review.test.ts` pins that; the undeclared key is the positive control that this still holds).
   assert.deepEqual(repointedForReviewer({ session: "ceo", prompt: "p" }, co.seams), { prompt: "p" });
   assert.deepEqual(repointedForReviewer({ session: "reviewer-undeclared-9", prompt: "p" }, co.seams), { prompt: "p" });
   assert.deepEqual(co.events.slice(before), []);
   assert.equal(treeOf(co, 2754), headOf(2754, 1), "PR 2754's tree did not move for another pull request's order");
-  // and prompting reviewer-2755 re-points 2755 only.
   repointedForReviewer({ session: "reviewer-2755", prompt: "p" }, co.seams);
   assert.equal(treeOf(co, 2755), headOf(2755, 1));
   assert.equal(treeOf(co, 2754), headOf(2754, 1));

@@ -22,7 +22,10 @@ import assert from "node:assert/strict";
 import { extractAcceptanceSection } from "../acceptance-commands/suite-and-checkout-commands.ts";
 import { extractRefutationSection } from "../acceptance-commands/acceptance-report-and-closure.ts";
 
-/** Runs one fixture against both `Acceptance:` and `Refutation:`, since #438's rule is one shared parser. */
+/**
+ * Runs one fixture against both `Acceptance:` and `Refutation:`, since #438's rule is one shared parser.
+ * Stripping punctuation or refusing dashes in a title would run ordinary prose headings as commands, so a title with no dash stays a title.
+ */
 const bothFields = [
   { name: "Acceptance", extract: extractAcceptanceSection },
   { name: "Refutation", extract: extractRefutationSection },
@@ -42,8 +45,6 @@ for (const { name, extract } of bothFields) {
   });
 
   test(`extractSection(${name}): THE MEASUREMENT -- a title-only heading with NOTHING below is MISSING, never the title`, () => {
-    // Documents the exact pre-#506 shape: without this fix, this body's "command" would have been the
-    // dash-led prose itself.
     const body = `## ${name} — old read vs new, on the live queue`;
     assert.deepEqual(extract(body), { kind: "missing" });
   });
@@ -58,8 +59,6 @@ for (const { name, extract } of bothFields) {
   });
 
   test(`extractSection(${name}): a title with NO dash at all is still a title, not "and how I checked it"`, () => {
-    // The issue's own explicit non-fix: stripping punctuation or refusing dashes leaves ordinary prose
-    // headings (no dash, still not a command) executing their own trailing words.
     const body = [`## ${name} and how I checked it`, "", "npm test", ""].join("\n");
     assert.deepEqual(extract(body), { kind: "commands", commands: ["npm test"] });
   });
@@ -69,21 +68,12 @@ for (const { name, extract } of bothFields) {
   });
 
   test(`extractSection(${name}): "none" on a LINE BELOW a title heading is a command line, never the opt-out`, () => {
-    // A title heading has no inline slot at all -- "none" only ever means the opt-out when it is itself
-    // the inline text after a COLON. On its own line below a title it is just another command line (#419's
-    // own shape), and this parser does not classify command TEXT here -- only `classifyCommand` (#446)
-    // would later refuse "none — nothing to run" as prose, which is a separate check.
     const body = [`## ${name} — a title`, "", "none — nothing to run", ""].join("\n");
     assert.deepEqual(extract(body), { kind: "commands", commands: ["none — nothing to run"] });
   });
 }
 
-// --- MUTATION TARGET: the exact #500 shape, standalone ---
-
 test("MUTATION TARGET: the #500 heading, without the fix, would read its own title as the command", () => {
-  // Pre-#506 shape: one shared capture group could not distinguish a heading's title from a colon's
-  // inline command, so this body's Section would have been { kind: "commands", commands: ["— old read
-  // vs new, on the live queue"] } -- the exact live failure on PR #500.
   const preFixSingleGroupCapture = /^\s*(?:#{1,6}\s+Acceptance:?|(?:\*\*|__)?Acceptance:(?:\*\*|__)?)\s*(.*)$/;
   const line = "## Acceptance — old read vs new, on the live queue";
   const match = preFixSingleGroupCapture.exec(line);

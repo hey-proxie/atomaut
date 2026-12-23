@@ -46,6 +46,7 @@ jobs:
   # `contents: read` alone: the check reads two public trees and writes nothing, and the tag is `release`'s to cut.
   consumer-check:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
     steps:
@@ -109,6 +110,7 @@ jobs:
     needs: release
     if: needs.release.result == 'success'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
     env:
@@ -164,6 +166,7 @@ jobs:
     needs: ui-build
     if: needs.ui-build.outputs.tag != ''
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       # The Release's assets are the only write. This job runs no repository code: it checks nothing out.
       contents: write

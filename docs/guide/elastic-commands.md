@@ -1,0 +1,73 @@
+# Elastic commands
+
+`atomaut budget run` fixes a command's jobs when it grants the lease. A command that starts on a busy host then stays small after the host is calm. A command that works through many independent items can instead ask, between items, how many it may have under way now.
+
+```
+atomaut budget run --elastic --name=replay --jobs=14 --memory=10G -- <command>
+# inside the command, each time an item ends:
+atomaut budget share --running=2 --jobs=40      # stdout: 9
+```
+
+Use `--elastic` when the work is many items that can start at any time. A command that does not use it keeps the lease it was given.
+
+## The rules
+
+- `--jobs` on `run` is the most the command can ever use, and `--memory` is the memory for that many jobs. Both are optional. The command starts with what is free now (`$ATOMAUT_BUDGET_JOBS`) and does not wait for all of `--jobs`.
+- `--running=<n>` is the number of items still under way, not counting the one that just ended. 0 is allowed.
+- `--jobs=<n>` on `share`, optional, is the most the command can use from now on, such as the items left. Name it: the memory one job takes is learnt as the peak over the most jobs the lease held, so a command told more than it has items for looks lighter than it is.
+- Stdout is one whole number of at least 1, and the reason goes to stderr. Start items while fewer than that number are under way, and never stop an item to get down to it.
+- The number grows only after the host has been calm for 60 seconds, never on a busy host, and only as far as the free memory holds. It shrinks at once. Under pressure it is 1. Elastic commands share evenly.
+- What a lease holds above what it started with is lent: a new run may start on those cores, and an ask that waits for CPU, or for the memory those jobs hold, is owed them. You give them back at your next ask. A run that has not started is not counted on the memory: that is never lent.
+- When the board does not answer, the number is the one the command started with.
+- A command that grows well past its lease is stopped with exit code 137, and stderr says why. The headroom is half the lease, at least 2 GB and at most 4 GB.
+- The memory cap rises with the number `budget share` prints, before it prints it. It never falls. When it cannot rise, the number is the one the command started with.
+- While cores are kept for an ask that has waited long ([who waits](services.md)), no lease grows: `cores are kept for an ask that waits: no growth`. What a lease holds above its start is still given back to those who wait.
+- Ask at most once every 5 seconds: the board looks at the host that often.
+
+`atomaut budget` and the `budget` tool name a lease that is at least 10 minutes old and could hold at least twice its jobs, and at least 2 more.
+
+## A thread pool in Python
+
+```python
+import os, subprocess, time
+from concurrent.futures import ThreadPoolExecutor, FIRST_COMPLETED, wait
+
+def run_all(tasks, work):
+    share = int(os.environ.get("ATOMAUT_BUDGET_JOBS", "1"))
+    asked = 0.0
+    waiting, under_way = list(tasks), set()
+    with ThreadPoolExecutor(max_workers=os.cpu_count()) as pool:
+        while waiting or under_way:
+            while waiting and len(under_way) < share:
+                under_way.add(pool.submit(work, waiting.pop(0)))
+            done, under_way = wait(under_way, return_when=FIRST_COMPLETED)
+            for each in done:
+                each.result()
+            if time.monotonic() - asked >= 5:
+                asked = time.monotonic()
+                share = present_share(len(under_way), len(under_way) + len(waiting), share)
+
+def present_share(running, most, last):
+    command = ["atomaut", "budget", "share", f"--running={running}", f"--jobs={max(1, most)}"]
+    try:
+        return int(subprocess.run(command, capture_output=True, text=True, check=True, timeout=30).stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return last
+```
+
+## A shell loop
+
+This needs nothing but `sleep`. Run it as `atomaut budget run --elastic --name=sleeps --jobs=8 -- bash loop.sh` to watch the number follow the host.
+
+```bash
+share=$ATOMAUT_BUDGET_JOBS
+for item in $(seq 1 120); do
+  while [ "$(jobs -r | wc -l)" -ge "$share" ]; do
+    wait -n
+    share=$(atomaut budget share --running="$(jobs -r | wc -l)")
+    echo "$(date +%T) share=$share"
+  done
+  sleep 30 &
+done
+wait
+```

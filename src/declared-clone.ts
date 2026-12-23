@@ -1,8 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure; it imports nothing, so `doctor` and every reader of `clones` can use it without resolving a project (A11-292)
 /**
- * A11-292: WHERE THE CLONE OF A DECLARED CODE REPOSITORY LIVES, FROM `clones`. A clone is listed under the repository's NAME (`.github`, `a11ign.github.io`: what `git clone` makes, and what
+ * Where the clone of a declared code repository lives, from `clones`. A clone is listed under the repository's NAME (`.github`, `a11ign.github.io`: what `git clone` makes, and what
  * a reviewer of a repository the project does not declare is found by) or under its declared KEY (`github`), and the two differ for any repository whose name holds a character the key cannot
- * (a key is `[a-z0-9-]`, ADR 0040), so `clones[".github"]` was never found by the key `github` and no pull request there was ever reviewed. The KEY is asked first, as it always was, then the repository's
+ * (a key is `[a-z0-9-]`, ADR 0040). The KEY is asked first, then the repository's
  * NAME. The name is no answer when ANY OTHER declared repository has it for its key or its own name (the primary's `a11ign` included): that clone is that repository's checkout, not this one's, as
  * `clonedSeatOf` refuses the same clash. The primary (`""`) has no declared clone: its checkout is the tick's own.
  *
@@ -29,9 +30,14 @@ export function cloneOfDeclared(clones: Readonly<Record<string, string>> | undef
 }
 
 /**
- * A11-360: THE REPOSITORY (`owner/name`) A CLONE IN `clones` IS THE CHECKOUT OF. A key is a repository's NAME, or an alias for it (`github` for `.github`): the declared repository whose key (or name) it is wins, then the
+ * THE REPOSITORY (`owner/name`) A CLONE IN `clones` IS THE CHECKOUT OF. A key is a repository's NAME, or an alias for it (`github` for `.github`): the declared repository whose key (or name) it is wins, then the
  * repository the clone's own git remote names (`remote` reads it from the clone's path). Undefined when neither says: the caller may take the key for a name then (a clone whose remote cannot be read), but never before
- * either was asked, since a name made from the alias is how `a11ign/github`, which is no repository, was swept.
+ * either was asked, since a name made from the alias would name a repository that does not exist.
+ * @param key the clone's key or repository name, as `clones` lists it
+ * @param path the clone's checkout directory, which its git remote is read from
+ * @param options the declared code repositories and the remote reader
+ * @param options.code the project's declared code repositories
+ * @param options.remote reads the URL of the git remote at a path, undefined when it cannot
  */
 export function repositoryOfClone(key: string, path: string, { code, remote }: Readonly<{ code: readonly DeclaredRepository[]; remote: (path: string) => string | undefined }>): string | undefined {
   const declared = code.find((repository) => repository.key === key) ?? code.find((repository) => nameOf(repository.repo) === key);
@@ -40,7 +46,10 @@ export function repositoryOfClone(key: string, path: string, { code, remote }: R
   return url === undefined ? undefined : repositoryOfRemoteUrl(url);
 }
 
-/** `owner/name` of the GitHub repository a git remote URL (`https://github.com/o/n.git`, `git@github.com:o/n`) names, or undefined for another host's. */
+/**
+ * `owner/name` of the GitHub repository a git remote URL (`https://github.com/o/n.git`, `git@github.com:o/n`) names, or undefined for another host's.
+ * @param url the git remote URL to read
+ */
 export function repositoryOfRemoteUrl(url: string): string | undefined {
   return /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\/?\s*$/i.exec(url.trim())?.[1];
 }

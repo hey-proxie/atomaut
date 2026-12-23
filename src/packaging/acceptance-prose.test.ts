@@ -1,20 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `GH_TOKEN` appears only as the string example of a leading assignment; this file spawns no `gh` and reads no token
 /**
- * #446: THE ACCEPTANCE RUNNER EXECUTES PROSE.
- *
- * `classifyCommand` used to refuse only fleet/lab/corpus patterns and hand everything else to
- * `/bin/bash` -- a DENYLIST, so a prose summary line under `Acceptance:` ran as a shell command.
- * `worker-config` hit the LUCKY outcome on #435: a prose line whose first word was not a real command
- * exited 127. The unlucky outcome is worse and silent: `echo full suite green, 3306 pass 0 fail` is a
- * REAL command, exits 0, and the job reports a green acceptance that ran no tests at all -- this
- * repository's signature failure, arriving through the one job whose entire purpose is proving a PR's
- * claims.
- *
- * The fix adds a THIRD `Classification` verdict, `"prose"`, for a line that is not a command at all --
- * either its first real token resolves to no executable anywhere, or it resolves to one of a small set
- * of builtins (`echo`, `true`, `:`, `test`, `time`, `[`) whose exit code can never verify anything.
- * `commandExists` is injectable so these tests never depend on what happens to be installed on whichever
- * machine runs the suite.
+ * `commandExists` is injectable so these tests never depend on what happens to be installed on whichever machine runs the suite.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -26,23 +13,24 @@ import { RESOURCES } from "../project-vocabulary.ts";
 const SKIP_NO_RESOURCES = RESOURCES.length > 0 ? false
   : "the project declares no vocabulary.resources (the acceptance fixture has none by design), so there is no fleet/lab/corpus refusal to assert";
 
-/** A fake `commandExists` that only ever finds the named tokens -- deterministic, independent of $PATH. */
+/**
+ * A fake `commandExists` that only ever finds the named tokens -- deterministic, independent of $PATH.
+ * @param names the tokens the fake finds
+ */
 function onlyResolves(...names: string[]) {
   return (token: string) => names.includes(token);
 }
 
-// --- classifyCommand: the "prose" verdict, THE MEASUREMENT ITSELF ---
-
 test("classifyCommand: THE MEASUREMENT -- a prose summary line is prose, not runnable", () => {
   const result = classifyCommand("full suite green, 3306 pass 0 fail", { commandExists: onlyResolves() });
   assert.equal(result.verdict, "prose");
-  assert.match((/** @type {{reason: string}} */ (result)).reason, /no executable "full"/);
+  assert.match(((result)).reason, /no executable "full"/);
 });
 
 test('classifyCommand: THE MEASUREMENT -- "the guard bites" is prose, no executable "the"', () => {
   const result = classifyCommand("the guard bites", { commandExists: onlyResolves() });
   assert.equal(result.verdict, "prose");
-  assert.match((/** @type {{reason: string}} */ (result)).reason, /no executable "the"/);
+  assert.match(((result)).reason, /no executable "the"/);
 });
 
 test("classifyCommand: a real, resolvable command is still runnable", () => {
@@ -51,19 +39,17 @@ test("classifyCommand: a real, resolvable command is still runnable", () => {
   assert.deepEqual(result, { verdict: "runnable" });
 });
 
-// --- the second half: a real executable that cannot verify anything ---
-
 test("classifyCommand: THE ECHO CASE -- a real executable command, flagged because it cannot verify anything", () => {
   const result = classifyCommand("echo full suite green, 3306 pass 0 fail", { commandExists: onlyResolves("echo") });
   assert.equal(result.verdict, "prose", "echo IS a real executable -- command -v alone would call this runnable");
-  assert.match((/** @type {{reason: string}} */ (result)).reason, /cannot verify anything/);
+  assert.match(((result)).reason, /cannot verify anything/);
 });
 
 test("classifyCommand: every named unverifiable builtin is caught, not just echo", () => {
   for (const builtin of ["echo", "true", ":", "test", "time", "["]) {
     const result = classifyCommand(`${builtin} something`, { commandExists: onlyResolves(builtin) });
     assert.equal(result.verdict, "prose", `${builtin} must be flagged`);
-    assert.match((/** @type {{reason: string}} */ (result)).reason, /cannot verify anything/, builtin);
+    assert.match(((result)).reason, /cannot verify anything/, builtin);
   }
 });
 
@@ -71,8 +57,6 @@ test("classifyCommand: `:` alone (no arguments) is still caught -- the exit-0-si
   const result = classifyCommand(":", { commandExists: onlyResolves(":") });
   assert.equal(result.verdict, "prose");
 });
-
-// --- a leading VAR=value assignment is not the command, and must not be misread as prose ---
 
 test("classifyCommand: a leading VAR=value assignment is skipped when finding the real command", () => {
   const result = classifyCommand('A11Y_ALLOW_ARMED_PUSH="deliberate" git push',
@@ -92,15 +76,10 @@ test("classifyCommand: a bare assignment with NOTHING after it is prose (no real
   assert.equal(result.verdict, "prose");
 });
 
-// --- fleet/lab/corpus refusals still take priority -- a real executable that this job must not run ---
-
 test("classifyCommand: fleet/lab/corpus patterns are still REFUSED, never reclassified as prose", { skip: SKIP_NO_RESOURCES }, () => {
-  // `npm` genuinely resolves -- the existing refusal must fire before the executable check ever runs.
   const result = classifyCommand("npm run fleet:deploy", { commandExists: onlyResolves("npm") });
   assert.equal(result.verdict, "refused");
 });
-
-// --- acceptanceReport: THE COMPOSED VERDICT, never running a prose line ---
 
 test("acceptanceReport: THE MEASUREMENT, composed -- a prose Acceptance: line is ok:false and never run", () => {
   let called = false;
@@ -150,12 +129,7 @@ test("acceptanceReport: prose and a real failing command together -- both are re
   assert.match(report.lines[1], /^ACCEPTANCE: RAN .* -> fail/);
 });
 
-// --- MUTATION TARGET: documents the exact regression this row exists to prevent ---
-
 test("MUTATION TARGET: without the prose check, a real command-shaped denylist alone cannot see this defect", () => {
-  // The pre-#446 shape: only FLEET_LAB_PATTERNS/CORPUS_PATTERNS refuse anything, and neither one's regex
-  // has any reason to match ordinary English -- so a denylist-only classifier reads "full suite green,
-  // 3306 pass 0 fail" as runnable, precisely the defect this row exists to end.
   const FLEET_LAB_LIKE = [/\bfleet:/, /\blab:/];
   const denylistOnly = (command: string) =>
     FLEET_LAB_LIKE.some((p) => p.test(command)) ? "refused" : "runnable";

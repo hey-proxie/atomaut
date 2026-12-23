@@ -66,6 +66,7 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       # The WHOLE history: `lib/pin-ratchet.mjs` reads the base with git from this checkout (a11ign/a11ign#3245). A `merge_group` run needs `HEAD^1`, which a depth-1
       # checkout cuts, and a pull request needs `origin/main` to take the merge-base with.
@@ -194,6 +195,7 @@ jobs:
   # because a merge queue waits for a check reporting on `merge_group`. It is REQUIRED through `gate`, the last job, which needs it (a11ign/a11ign#3986); no repository setting is involved.
   typecheck:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -225,10 +227,13 @@ jobs:
   # this job: a warning is counted by its rule's follow-up row, and `--max-warnings` is not set, because the count moves with every merge.
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     env:
       PNPM_VERSION: 10.34.5
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v7
         with:
           node-version: 24.21.0
@@ -237,8 +242,17 @@ jobs:
           version: ${{ env.PNPM_VERSION }}
       - name: Install from the lockfile, so the ESLint tree installed is the one that was reviewed
         run: pnpm install --frozen-lockfile --ignore-scripts
+      # TWO PULL REQUESTS THAT EACH REMOVE A REPORT FROM ONE FILE AGREE IN GIT AND LEAVE ITS COUNT IN `eslint-suppressions.json` ONE TOO HIGH, which neither could see. ESLint fails a run on such a
+      # count, so #2670, approved and green, fell out of the merge queue (2026-12-23). The whole-tree run lets a count that is too high pass; a count that is too LOW is a new report, and fails.
       - name: npm run lint -- eslint over src/ and scripts/, with the Clean Code plugin's rules
-        run: npm run lint
+        run: npm run lint -- --pass-on-unpruned-suppressions
+      # The pull request that changes a file still takes the counts it lowered off the list. The checkout is the merge of the pull request into its base, so the first parent is the base.
+      - name: the ignore list holds no count that is too high for a file this pull request changes
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          git diff --name-only --diff-filter=d -z HEAD^1 HEAD -- '*.ts' '*.tsx' '*.mjs' '*.astro' > "$RUNNER_TEMP/changed"
+          xargs -0 -r npx eslint --no-warn-ignored < "$RUNNER_TEMP/changed"
 
   # THE UI (A11-188): `ui/` is a private package of its own, Astro with React islands, built to static files and not a workspace member (the layout check above refuses a `pnpm-workspace.yaml` that lists packages; `ui/pnpm-workspace.yaml` is settings only),
   # so it installs from its own lockfile. It runs on the same three events as `lint` and `typecheck`, because `gate` waits for a check reporting on `merge_group`. The steps are the UI's typecheck
@@ -251,6 +265,8 @@ jobs:
     # `ready_for_review` above starts the run that includes this job. `gate` accepts this one skip on a draft pull request only.
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
+    # Over three times the usual: Chromium's install has taken 8 minutes, and `ui:test` then needs its own 10 (`ui/test/run-limit/`) to say what it waited for (HEY-278).
+    timeout-minutes: 20
     env:
       PNPM_VERSION: 10.34.5
       ASTRO_TELEMETRY_DISABLED: 1
@@ -334,6 +350,7 @@ jobs:
   # THE CHECKOUT AND THE VERSION STEP'S CLONE ARE FULL-DEPTH (ceo review of agent-org#967: the first run hung 29 minutes in the version step). `changeset version` reads git history and DEEPENS a shallow clone, and on a `--depth=1` one it spins; screenreader-fleet#33, screenreader-worker#47 and toolchain#40 fixed the same hang with `fetch-depth: 0` and a clone without `--depth=1`. The consumer's install runs no `changeset`, so its clone keeps `--depth=1`, as a11ign's own does of a tag.
   release-dry-run:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     env:
@@ -406,6 +423,7 @@ jobs:
   # EXIT 2 IS THE REGISTRY NOT ANSWERING and its lines carry the network code (`ETIMEDOUT`, `ECONNRESET`), so `dependabot-auto.yml`'s `red` job reads an outage as infrastructure and reruns the job once.
   release-age:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
     steps:
@@ -454,6 +472,7 @@ jobs:
     needs: [suite, typecheck, lint, ui, changeset, release-dry-run, release-age]
     if: always() && !cancelled()
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: The suite, the typecheck, the lint, the UI, the changeset check, the release dry run and the release-age hold all succeeded
         env:

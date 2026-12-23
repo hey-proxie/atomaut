@@ -1,10 +1,7 @@
 // @ts-check
-// module: the GitHub Issues plugin -- the tracker, behind the tracker contract, for the issues of one GitHub repository (A11-447)
-//
-// A BUNDLED AGENT-ORG PLUGIN (`plugins/README.md`), the second tracker beside `linear`. `package.json`'s `agentOrg` field is the manifest's data half; this is the code half: `create`
-// builds the source from the block's `repo`, `prefix` and `key` settings, and the deps core gives it. How Linear's states, labels and sub-issues map onto GitHub Issues is in README.md.
-//
-// IT IMPORTS CORE'S TYPES ONLY (ADR 0001). GitHub is asked, and the token read, through `deps` (`exec`, `readFile`, `fetch`), so the contract suite runs it without the network.
+/**
+ * Imports core's types only (ADR 0001): GitHub is asked, and the token read, through `deps` (`exec`, `readFile`, `fetch`), so the contract suite runs it without the network.
+ */
 import type { PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
 import type { TicketSource } from "../../src/plugins/contracts/tracker.ts";
 import { callOnce } from "./client.ts";
@@ -12,7 +9,12 @@ import { tokenCheck } from "./checks.ts";
 import { issuesSettings, readToken } from "./settings.ts";
 import { issuesSource } from "./source.ts";
 
-/** The GitHub Issues source for a tracker block. REFUSES, by name, a block whose settings are of the wrong shape, and a token that cannot be read. */
+/**
+ * The GitHub Issues source for a tracker block. REFUSES, by name, a block whose settings are of the wrong shape, and a token that cannot be read.
+ *
+ * @param settings the tracker block's settings, as the host file holds them
+ * @param deps the seams core gives the plugin: the file reader, fetch and the outside client
+ */
 export function create(settings: PluginSettings, deps: PluginDeps): TicketSource {
   const read = issuesSettings(settings);
   const client = { token: readToken(read.token, deps), request: deps.freshFetch ?? deps.fetch, outside: deps.outside ?? callOnce };
@@ -23,7 +25,12 @@ export function create(settings: PluginSettings, deps: PluginDeps): TicketSource
 const UNCHECKED_SETUP: PluginCheck = Object.freeze({ name: "tracker states", ok: true, warning: true, detail: "this tracker cannot be checked: it has no setup operations",
   fix: "check by hand that the states and labels its settings name are there" });
 
-/** The rows doctor shows for the plugin: the settings and the token, and that the rest cannot be checked. */
+/**
+ * The rows doctor shows for the plugin: the settings and the token, and that the rest cannot be checked.
+ *
+ * @param settings the tracker block's settings, as the host file holds them
+ * @param deps the seams core gives the plugin: the file reader, fetch and the outside client
+ */
 export const doctorChecks = (settings: PluginSettings, deps: PluginDeps): readonly PluginCheck[] => [tokenCheck(settings, deps), UNCHECKED_SETUP];
 
 /** Onboard asks nothing for it yet: a person sets `repo` and the token as README.md says. */

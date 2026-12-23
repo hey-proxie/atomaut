@@ -1,17 +1,21 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the hook decides on the text of an outcome file in a temporary folder; nothing is spawned
-//
-// A11-267: the Stop hook judges a new-ticket run by the writer's contract, the one the board reads its outcome with (`parseWriterOutcome`), so a writer that filed its ticket can end on `created`. A ticket worker's contract
-// (`OUTCOME_KINDS`) has no `created`, and a run without the writer's mark is still held to it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { MAX_STOP_REFUSALS, stopVerdict } from "./hook.ts";
 import { OUTCOME_KINDS } from "./outcome.ts";
 import { WRITER_FILE } from "./worker-files.ts";
 
-/** A run's folder holding `outcome`, and the writer's mark when the run is a new-ticket run. */
+/**
+ * A run's folder holding `outcome`, and the writer's mark when the run is a new-ticket run.
+ * @param outcome the outcome the run ends with, written as its outcome file
+ * @param given the run's writer flag and mode
+ * @param given.writer whether the run is a new-ticket run that carries the writer's mark
+ * @param given.mode the mode the writer's mark names, "quick" when none is given
+ */
 function runWith(outcome: object, { writer, mode = "quick" }: Readonly<{ writer: boolean; mode?: string }>): string {
   const dir = tmpDir("ticket-hook-writer-");
   writeFileSync(join(dir, "outcome.json"), JSON.stringify(outcome));
@@ -85,4 +89,16 @@ test("A11-302: a migration pass ends on migrated with entries the plan check acc
   assert.equal(onSession.code, 2);
   assert.match(onSession.say.join("\n"), /"A11-1#1" has the runner "session", which is no runner: the person's session runs no check/);
   assert.match(stopVerdict(runWith({ kind: "passed", evidence: "x" }, { writer: true, mode: "migrate" })).say.join("\n"), /a migration pass ends on "migrated", not "passed"/);
+});
+
+test("HEY-285: a new-ticket run may end on the tickets the board files, once each file they attach is there", () => {
+  const outcome = { kind: "tickets", tickets: [{ ref: "a", title: "T", description: "D", priority: "low", attach: ["plan.md"] }] };
+  const dir = runWith(outcome, { writer: true });
+  const refused = stopVerdict(dir);
+  assert.equal(refused.code, 2);
+  assert.match(refused.say.join(" "), /its tickets attach files, and .*attach is not a folder/);
+  mkdirSync(join(dir, "attach"));
+  writeFileSync(join(dir, "attach", "plan.md"), "# Plan\n");
+  assert.equal(stopVerdict(dir).code, 0);
+  assert.equal(stopVerdict(runWith({ kind: "tickets", tickets: [] }, { writer: true })).code, 2);
 });

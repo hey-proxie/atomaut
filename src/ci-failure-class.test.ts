@@ -1,5 +1,9 @@
-// #4632: a red check's failure class and route. A fake `fetch`, a fake `readKey`, a fake diagnostic and a state fixture only: no network, no real key, no corpus.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here calls `gh`; every dependency is injected, and what GitHub says (a red check and its log, the jobs, the incident rows, the pull requests a merged fix refreshes) is the fake code host's world (A11-160, step 9)
+/**
+ * A fake `fetch`, `readKey`, diagnostic and state fixture only: nothing here reaches the network, a real key or the corpus.
+ * A coloured log arrives with its colour codes, because the command that reads it passes `--allow-escape-sequences`, which `gh api` needs to print one at all.
+ */
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import {
@@ -55,16 +59,13 @@ test("the rule with no provider: red on main is another repository, a rate limit
   assert.equal(fallbackClass(failure()), "own-defect");
   assert.equal(fallbackClass(failure({ redOnMain: true })), "another-repository-changed");
   assert.equal(fallbackClass(failure({ rateLimitOrRunnerLost: true })), "infrastructure");
-  // negative controls: a fact that is NOT the rule's trigger changes nothing
   assert.equal(fallbackClass(failure({ redOnOtherPrs: true, readsOutsideRepository: true, rerunAlready: true })), "own-defect");
-  // a runner lost on main too is still not a repository that changed
   assert.equal(fallbackClass(failure({ redOnMain: true, rateLimitOrRunnerLost: true })), "infrastructure");
 });
 
 test("each class has its own route, and a flaky failure is rerun once and never a second time", () => {
   assert.deepEqual(CI_FAILURE_CLASSES.map((c) => routeFor(c, { rerunAlready: false })), ["owner", "rerun-once", "cross-repo-incident", "rerun-after-reset", "push-or-update-branch"]);
   assert.equal(routeFor("flaky", { rerunAlready: true }), "owner");
-  // the already-rerun fact moves only the flaky class
   for (const c of CI_FAILURE_CLASSES.filter((k) => k !== "flaky")) assert.equal(routeFor(c, { rerunAlready: true }), routeFor(c, { rerunAlready: false }));
 });
 
@@ -134,7 +135,6 @@ test("every way the provider can fail takes the rule: a refusal, a timeout, a th
     const out = await classifyCiFailure(failure({ redOnMain: true }), deps);
     assert.deepEqual([out.failureClass, out.fellBack], ["another-repository-changed", true], name);
   }
-  // the floor is the boundary: 0.9 is taken, 0.89 above is not
   const atFloor = await classifyCiFailure(failure({ redOnMain: true }), rig({ reply: { body: answer("flaky", 0.9) } }).deps);
   assert.deepEqual([atFloor.failureClass, atFloor.fellBack], ["flaky", false]);
 });
@@ -146,9 +146,7 @@ test("trimming: at most 40 non-blank lines, colour codes stripped, each line cut
   assert.ok(kept.every((line) => line.length <= 160 && !line.includes("\u001b")));
   assert.ok(kept[0].startsWith("line 0"));
   assert.ok(Buffer.byteLength(JSON.stringify({ errorLines: kept })) < MAX_STATE_BYTES);
-  // the line cap binds on its own when the lines are short enough for the byte budget not to
   assert.equal(trimErrorLines(Array.from({ length: 100 }, (_, i) => `e${i}`)).length, MAX_ERROR_LINES);
-  // negative control: a short, clean input is kept whole and in order
   assert.deepEqual(trimErrorLines(["a", "b"]), ["a", "b"]);
 });
 
@@ -171,8 +169,6 @@ test("the classes are the four the first row named and the one #1524 added", () 
   assert.deepEqual([...CI_FAILURE_CLASSES], names);
 });
 
-// ---- the job log (#767)
-
 const SHA = "abcdef12".padEnd(40, "0");
 const NOW = Date.parse("2026-10-10T12:00:00Z");
 const ESC = "\u001b";
@@ -194,9 +190,6 @@ function codeHost(): FakeRowsWorld {
   return host.rowsWorld;
 }
 
-// The command a log is read with (`--allow-escape-sequences`, which `gh api` needs to print a coloured log at all) and how the red check is picked out of the checks are the plugin's
-// (`plugins/github/rows/class-ci-reads.test.ts`); here the log arrives as the code host read it, colour codes in it, and what this file does with it is asserted.
-
 test("a coloured job log is read, and its coloured `##[error]` line matches as the plain line it is", () => {
   const log = [
     `${ESC}[36;1m##[group]Run pnpm test${ESC}[0m`,
@@ -215,7 +208,6 @@ test("escape bytes inside a phrase do not hide it from the fact that reads the w
   const out = readCiFailure(PR, redLog(`API rate ${ESC}[1mlimit${ESC}[0m exceeded for user\n`), NOW);
   assert.ok(out !== null);
   assert.equal(out.rateLimitOrRunnerLost, true);
-  // negative control: the same log with nothing in it that is a rate limit says so
   assert.equal(readCiFailure(PR, redLog(`${ESC}[1mAssertionError${ESC}[0m: nope\n`), NOW)!.rateLimitOrRunnerLost, false);
 });
 
@@ -237,7 +229,6 @@ test("a red check is read to its facts: the rerun count, and the same failure re
   world.tail.classes.recentRuns.failingForPullRequests = [{ name: "CI", conclusion: "failure", headBranch: "agent/y-78", updatedAt: iso(HOUR) }];
   const red = readCiFailure(PR, NO_GH, NOW)!;
   assert.deepEqual([red.redOnMain, red.redOnOtherPrs], [true, true]);
-  // the newest run of the workflow on main decides, and a run older than six hours is a different failure
   world.tail.classes.recentRuns.onMain = [{ name: "CI", conclusion: "success", headBranch: "main", updatedAt: iso(HOUR) }, { name: "CI", conclusion: "failure", headBranch: "main", updatedAt: iso(2 * HOUR) }];
   world.tail.classes.recentRuns.failingForPullRequests = [{ name: "CI", conclusion: "failure", headBranch: "agent/y-78", updatedAt: iso(7 * HOUR) }, { name: "CI", conclusion: "failure", headBranch: "agent/x-77", updatedAt: iso(HOUR) }];
   const repaired = readCiFailure(PR, NO_GH, NOW)!;
@@ -254,8 +245,6 @@ test("a head that moved, or a red check that is not a workflow job, is no failur
   assert.throws(() => readCiFailure(PR, NO_GH, NOW), /HTTP 502/);
 });
 
-// a11ign#5008: a failure SHARED by open pull requests is one incident, and its merged fix refreshes them.
-
 const INSTALL_ERROR = "2026-10-11T09:42:11.123Z ##[error]npm ERR! 404 Not Found - GET https://registry/agent-org-0.155.4.tgz";
 type Job = { steps: { name: string; conclusion: string }[]; log: string };
 const jobUrl = (job: number) => `https://github.com/a11ign/a11ign/actions/runs/${job + 1000}/job/${job}`;
@@ -263,17 +252,35 @@ const redPr = (number: number, job: number, check = "checks"): RedPr =>
   ({ ref: `pr-${number}`, repo: "a11ign/a11ign", number, checks: [{ name: check, detailsUrl: jobUrl(job), completedAt: "2026-10-11T09:50:00Z" }] });
 const redOrder = (number: number) => ({ cause: "pr-checks-failing", subject: `pr-${number}`, session: `worker-${number}`, discriminator: "red" });
 
-/** The step a job failed at, which is what the code host reads of a job's steps. */
+/**
+ * The step a job failed at, which is what the code host reads of a job's steps.
+ * @param job the job, with its steps and its log
+ */
 const failedStepOf = (job: Job): string | null => job.steps.find((step) => step.conclusion === "failure")?.name ?? null;
 const seedJobs = (world: FakeRowsWorld, jobs: Record<number, Job>): void => {
   for (const [id, job] of Object.entries(jobs)) world.tail.classes.jobs.set(id, { failedStep: failedStepOf(job), log: job.log });
 };
 const incidentsOf = (world: FakeRowsWorld) => [...world.rows.values()].filter((row) => row.labels.includes(SHARED_FAILURE_LABEL));
-/** An open pull request of the project that is `behind` commits behind its base. */
+/**
+ * An open pull request of the project that is `behind` commits behind its base.
+ * @param world the fake code host's world
+ * @param refs the pull requests, as `repo#number`
+ * @param options the commits behind, and the refusals
+ * @param options.behind how many commits behind their base the pull requests are
+ * @param options.refuse the refusal message of each pull request that refuses an update, by ref
+ */
 function openBehind(world: FakeRowsWorld, refs: string[], { behind = 3, refuse = {} }: { behind?: number; refuse?: Record<string, string> } = {}): void {
   for (const ref of refs) world.tail.classes.refreshPulls.set(ref, { open: true, mergedAt: null, behindBy: behind, updateRefusal: refuse[ref] ?? null });
 }
-/** A CLOSED incident row whose closing pull request `fix` (in `a11ign/agent-org`) merged at `mergedAt` (null: it did not). */
+/**
+ * A CLOSED incident row whose closing pull request `fix` (in `a11ign/agent-org`) merged at `mergedAt` (null: it did not).
+ * @param world the fake code host's world
+ * @param incident the closed row and the pull request that closed it
+ * @param incident.number the row's number
+ * @param incident.body the row's body
+ * @param incident.fix the number of the closing pull request, in `a11ign/agent-org`
+ * @param incident.mergedAt when that pull request merged, or null if it did not
+ */
 function closedIncident(world: FakeRowsWorld, { number, body, fix, mergedAt }: { number: number; body: string; fix: number; mergedAt: string | null }): void {
   world.rows.set(number, fakeRow(world, number, { state: "CLOSED", body, labels: [SHARED_FAILURE_LABEL], closedAt: new Date(world.now()).toISOString() }));
   world.tail.classes.closedBy.set(number, [{ number: fix, repo: "a11ign/agent-org" }]);
@@ -291,7 +298,6 @@ test("shared failure -- POSITIVE CONTROL: two open PRs fail the same setup step,
   const [row] = incidentsOf(world);
   assert.match(row.body, /Shared-failure-prs: a11ign\/a11ign#4969, a11ign\/a11ign#4977/);
   assert.equal(row.onBoard, true, "and it is on the board (#5405)");
-  // the next tick JOINS it: the same failure on a third PR edits the one row and files no second
   seedJobs(world, { 13: installJob() });
   const again = sharedFailureTick([redOrder(4969), redOrder(4977), redOrder(5001)], { prs: [redPr(4969, 11), redPr(4977, 12), redPr(5001, 13)], run: NO_GH, log });
   assert.deepEqual(again.orders, []);
@@ -302,21 +308,18 @@ test("shared failure -- POSITIVE CONTROL: two open PRs fail the same setup step,
 test("shared failure -- NEGATIVE CONTROL: a PR whose own diff fails is still woken as today, and writes nothing", () => {
   const own: Job = { steps: [{ name: "Run tests", conclusion: "failure" }], log: "AssertionError [ERR_ASSERTION]: expected 3, got 4\n" };
   ciWorld({ 11: installJob(), 12: installJob(), 21: own });
-  // the two shared PRs are held; the third fails `gate` at a different step with a different line, and is NOT in their group
   const out = sharedFailureTick([redOrder(4969), redOrder(4977), redOrder(5100)], { prs: [redPr(4969, 11), redPr(4977, 12), redPr(5100, 21)], run: NO_GH, log });
   assert.deepEqual(out.orders.map((o) => o.subject), ["pr-5100"]);
-  // alone, the same own failure is nobody's incident: no read of a log, no row, the order unchanged
   const alone = ciWorld({ 21: own });
   const lone = sharedFailureTick([redOrder(5100)], { prs: [redPr(5100, 21)], run: NO_GH, log });
   assert.deepEqual(lone.orders, [redOrder(5100)]);
   assert.deepEqual([alone.rows.size, alone.labelsCreated], [0, []]);
-  // two PRs red on the same check for DIFFERENT own reasons are not one incident either
   ciWorld({ 21: own, 22: { ...own, log: "AssertionError: a different test failed\n" } });
   assert.equal(holdSharedFailures([redOrder(1), redOrder(2)], { prs: [redPr(1, 21), redPr(2, 22)], run: NO_GH }).held.length, 0);
 });
 
 test("shared failure: a log that cannot be read, a hung check and a PR with a second red check are never held", () => {
-  ciWorld({ 11: installJob() }); // job 12's read is refused
+  ciWorld({ 11: installJob() });
   assert.equal(holdSharedFailures([redOrder(1), redOrder(2)], { prs: [redPr(1, 11), redPr(2, 12)], run: NO_GH }).held.length, 0);
   ciWorld({ 11: installJob(), 12: installJob() });
   const hung = { ...redOrder(1), discriminator: "hung-check" };
@@ -343,7 +346,7 @@ function ciWorld(jobs: Record<number, Job> = {}): FakeRowsWorld {
 
 test("#1557 POSITIVE: an open, UNCLAIMED incident row 16 minutes old (the shape of #5228) holds its four red PRs, wakes none, and is named in the log", () => {
   const { world, prs, orders } = fourRedHolds();
-  sharedFailureTick(orders, { prs, run: NO_GH, log }); // files the row now
+  sharedFailureTick(orders, { prs, run: NO_GH, log });
   const logs: string[] = [];
   const later = sharedFailureTick(orders, { prs, run: NO_GH, log: (line) => logs.push(line), nowMs: Date.now() + 16 * 60_000 });
   assert.equal(incidentsOf(world).length, 1, "one row, not joined to a second");
@@ -373,7 +376,6 @@ test("the fix refreshes its victims: merging the incident's PR updates both bran
   const out = refreshFixed({ run: NO_GH, log, nowMs: Date.parse("2026-10-11T10:33:00Z") });
   assert.deepEqual(out.refreshed, ["a11ign/a11ign#4969", "a11ign/a11ign#4977"]);
   assert.deepEqual(world.tail.classes.branchUpdates, ["a11ign/a11ign#4969", "a11ign/a11ign#4977"]);
-  // stamped, so the next tick does it no more -- even with both branches behind again, which is all that else could stop it
   assert.match(String(world.rows.get(4988)!.body), /^Refreshed-at: /m);
   openBehind(world, ["a11ign/a11ign#4969", "a11ign/a11ign#4977"]);
   assert.deepEqual(refreshFixed({ run: NO_GH, log, nowMs: Date.parse("2026-10-11T10:50:00Z") }).refreshed, []);
@@ -396,7 +398,6 @@ test("the fix is not merged, or a PR is not behind, or the refresh is refused: n
   openBehind(conflict, ["a11ign/a11ign#1", "a11ign/a11ign#2"], { refuse: { "a11ign/a11ign#2": "422 merge conflict" } });
   const out = refreshFixed({ run: NO_GH, log });
   assert.deepEqual([out.refreshed, out.refused], [["a11ign/a11ign#1"], ["a11ign/a11ign#2"]]);
-  // the refused PR is released: its red order is delivered again instead of held
   seedJobs(conflict, { 11: installJob(), 12: installJob() });
   const tick = sharedFailureTick([redOrder(1), redOrder(2)], { prs: [redPr(1, 11), redPr(2, 12)], run: NO_GH, log });
   assert.deepEqual(tick.orders.map((o) => o.subject), ["pr-2"]);
@@ -418,8 +419,6 @@ test("the detector: a PR red before the fix merged, unnoted, is refreshed only 1
   assert.deepEqual(late.refreshed, ["a11ign/a11ign#4969", notedAs(redPr(4977, 12))]);
 });
 
-// #5098: WHICH LINE IS THE FAILURE, and what is never a cause. The packaging test reaches these from the gate with the real control logs; these pin each rule ALONE, because
-// the diff rule would also keep the same pair from being grouped and so hides a broken one beside it.
 
 /** The fake code host in place with job 77: it failed at `failedStep` and its log is `log`. */
 const jobRun = (failedStep: string, ...log: string[]): Run => {
@@ -443,10 +442,8 @@ test("#5098 a package manager's WARN line, a command echoed by the runner and th
 test("#5098 the roll-up is no cause: by its name, by the step it fails, and by the line its script prints", () => {
   const install: FailureSignature = { check: "gate", step: "Install agent-org", line: "npm ERR!", file: null };
   const pr = (n: number, name: string): RedPr => ({ ref: `pr-${n}`, repo: "a11ign/a11ign", number: n, checks: [{ name, detailsUrl: jobUrl(n) }] });
-  // by NAME: were `gate` a cause, two PRs failing it on a setup-looking step would be one incident
   assert.deepEqual(sharedFailureGroups([pr(1, "gate"), pr(2, "gate")], () => install), []);
   assert.equal(sharedFailureGroups([pr(1, "checks"), pr(2, "checks")], () => ({ ...install, check: "checks" })).length, 1, "positive control: the same pair on a real job IS grouped");
-  // by STEP and by LINE, for a roll-up that is named something else
   assert.equal(readSignature(checkOf("ci-ok"), jobRun("Every job ran, and ran clean", "##[error]boom")), null);
   assert.equal(readSignature(checkOf("ci-ok"), jobRun("Every job that ran, ran clean", "##[error]boom")), null, "the other spelling of the roll-up step, as the row names it");
   assert.equal(readSignature(checkOf("ci-ok"), jobRun("Check results", "##[error]a job reported 'failure', not success")), null);
@@ -462,8 +459,6 @@ test("a check whose address names no workflow job, or whose job has no failed st
   assert.equal(readSignature(checkOf("checks"), NO_GH), null, "a refused read is unclassified, never 'shared'");
 });
 
-// agent-org#1524: a run that checked out a SUPERSEDED merge commit is not this pull request's defect. The commit has no parents, so the acceptance gate cannot read the diff; a rerun
-// checks out that same commit again, so the route is to push or update the branch so GitHub builds a new one.
 
 const STALE_LOG = [
   "ACCEPTANCE-SOURCE: none (the diff could not be read, so no file added under .acceptance/ was found and its author a11ign-workers[bot] is not exempt)",

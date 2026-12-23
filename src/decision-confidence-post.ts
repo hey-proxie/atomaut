@@ -1,22 +1,3 @@
-// #4755 (use 1 and 2 of a11ign/a11ign#4627, row 5 of 5): THE DAILY CONFIDENCE READING, POSTED. `provider-confidence.ts` (#4748) counts what the provider was unsure of and prints it for whoever runs it;
-// the chairman asked for the reading to be WATCHED ("if it keeps having low confidence, we need to figure out how we give it better confidence"), so this is the module that puts it where he is told things.
-//
-// IT IS TOLD, NEVER ASKED. The post is an ANNOUNCEMENT (a11ign/a11ign#4742): it asks the chairman nothing and needs no reply. The kind it rides on declares that audience in {@link CONFIDENCE_CONFIG}, in this
-// file where a reader meets it, and the test's control is that same declaration set to `ask`. The text never carries a question mark: a reading that ends in "?" is an ask wearing an announcement's clothes.
-//
-// THREE DESTINATIONS, ONE DECISION EACH, AND THE FIRST TWO ARE THE PROVIDER'S (#4742): with `messaging.announcementsFile` the provider sends an announcement to the channel; with only the chairman chat it
-// sends it there, "exactly as every message did before the channel existed"; and with no messaging configured at all it is a comment on the epic, a11ign/a11ign#4627. The route is read off the provider and
-// the ledger line, never decided here a second time.
-//
-// ONE POST PER DAY, AND THE STATE IS WHERE THE POST IS. Through the messenger the key is `summary:provider-confidence:<UTC day>` and the ledger dedupes it (an announcement is never reminded). On the epic the
-// day's marker comment is asked for FIRST and a day already there posts nothing, as `board-truth-audit.ts`'s `postDaysTable` does: nothing is kept locally to disagree with the row. So a restart, a second
-// host or a tick a minute later is harmless, and the CLI may be run as often as a tick.
-//
-// NOTHING AT ALL WITHOUT A PROVIDER (chairman, #4627: "the provider stays optional"). No provider declared is not a post saying so: no message, no comment, no ledger line, no output. A host declaration that
-// cannot be READ is a different fact and is not reported as that one (`CANNOT POST`, exit 2).
-//
-// #4750's LINE IS COPIED HERE, AND SAYS SO. `provider-low-confidence.ts` is that row's module and is not merged; its two numbers (more than 30% under the floor on at least 20 decisions) are
-// {@link LOW_CONFIDENCE_LINE} below, and when that module lands this file should import its constants rather than carry a second copy.
 import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { pathToFileURL } from "node:url";
@@ -31,14 +12,16 @@ import { rows } from "./plugins/rows.ts";
 
 /** The epic the reading is posted on while no messaging is configured. */
 export const TRACKER_EPIC = 4627;
-/** #4750's line: a question is over it when MORE than `share` of at least `minDecisions` decisions were held back by the floor. */
+/**
+ * A question is over the line when MORE than `share` of at least `minDecisions` decisions were held back by the floor. This copies the line of `provider-low-confidence.ts`, which is not merged: import its constants from there once it lands, rather than keep a second copy.
+ */
 export const LOW_CONFIDENCE_LINE = Object.freeze({ minDecisions: 20, share: 0.3 });
 /**
- * The existing kind this rides on, keyed `summary:provider-confidence:<day>`. `summary` is the one silent kind (a reading is not news that should buzz), is never reminded and has no hold-down. A kind of its
- * own is a change to `event.ts`, `core.ts` and `audience.test.ts`, which this row's Region does not hold.
+ * The existing kind this rides on, keyed `summary:provider-confidence:<day>`. `summary` is the one silent kind: a reading is not news that should buzz, so it is never reminded and has no hold-down.
+ * A kind of its own would change `event.ts`, `core.ts` and `audience.test.ts`.
  */
 export const POST_KIND = "summary";
-/** THE DECLARATION: this kind is for the chairman to be told. Overridden to `ask` in the test, which is what shows the destination assertions bite. */
+/** This kind is for the chairman to be told, never asked: an announcement needs no reply. */
 export const CONFIDENCE_CONFIG = Object.freeze({ kinds: Object.freeze({ [POST_KIND]: Object.freeze({ audience: AUDIENCE.announcement }) }) });
 
 const PERCENT = 100;
@@ -65,13 +48,14 @@ const figure = (value: number | undefined): string => (value === undefined ? "-"
 
 const markerFor = (day: string): string => `<!-- decision-confidence-post: ${day} -->`;
 
-// THE CLI. Everything the host knows is imported when it is needed, as `provider-confidence.ts` does: the reading and its test refuse on no machine for want of `ATOMAUT_HOST`.
 const EXIT = { POSTED_OR_NOTHING_TO_DO: 0, NOT_SENT: 1, CANNOT_POST: 2 };
 
+/**
+ * Host modules are imported only when they are needed: imported up front, the reading and its test would refuse on a machine with no `ATOMAUT_HOST`.
+ */
 async function main(): Promise<void> {
   refuseUnknownFlags(["--log="], { entry: import.meta.url, command: "node src/decision-confidence-post.ts" });
   const now = Date.now();
-  // No provider: nothing is read, built or printed. The delivery is not even resolved, so a host with no messaging and no `gh` account is not asked for either.
   if (!await providerIsDeclared()) process.exit(EXIT.POSTED_OR_NOTHING_TO_DO);
   const reading = confidenceReading(readLog(await logPath()), { now, windowMs: DEFAULT_WINDOW_MS });
   const result = await postConfidenceReading({ reading, providerDeclared: true, delivery: await deliveryFromHost(now), now });
@@ -90,6 +74,11 @@ export async function deliveryFromHost(now: number, checkout?: string): Promise<
   return hostCheckout === TICKET_ONLY_CHECKOUT ? cannotPost(TICKET_HOST_NO_TRACKER_TO_POST) : projectDelivery(now, hostCheckout);
 }
 
+/**
+ * A declaration that cannot be read is not "no messaging configured": posting to the epic would hide the first.
+ * @param now the time of the post
+ * @param checkout the host's project checkout
+ */
 async function projectDelivery(now: number, checkout: string): Promise<Delivery> {
   const { MessagingConfigRefusal, readMessagingConfig } = await import("./messaging/config.ts");
   const { trackerRepo } = await import("./messaging/state.ts");
@@ -97,7 +86,6 @@ async function projectDelivery(now: number, checkout: string): Promise<Delivery>
   try {
     config = readMessagingConfig(checkout);
   } catch (error) {
-    // A declaration that cannot be read is not "no messaging configured": the epic is for the second, and posting there would hide the first.
     if (error instanceof MessagingConfigRefusal) return cannotPost(error.message);
     throw error;
   }
@@ -112,7 +100,13 @@ function cannotPost(message: string): never {
   process.exit(EXIT.CANNOT_POST);
 }
 
-/** Messaging configured: the same provider `messaging:watch` builds, plus the channel when `announcementsFile` is declared. */
+/**
+ * Messaging configured: the same provider `messaging:watch` builds, plus the channel when `announcementsFile` is declared.
+ * A refused secret file is a post that cannot be made, so it exits 2 rather than throw.
+ * @param options the messaging config and the time of the post
+ * @param options.config the messaging declaration, already read and enabled
+ * @param options.now the time of the post
+ */
 async function messengerDelivery({ config, now }: { config: MessagingOn; now: number }): Promise<Delivery> {
   const { SecretFileRefusal } = await import("./messaging/secret.ts");
   const { defaultLedgerPath } = await import("./messaging/state.ts");
@@ -121,7 +115,6 @@ async function messengerDelivery({ config, now }: { config: MessagingOn; now: nu
   try {
     provider = await messagingProvider(config, { log: (line: string) => process.stderr.write(`${line}\n`) });
   } catch (error) {
-    // A secret file that is refused is a post that cannot be made (exit 2), as a non-integer channel file was before the read moved to `messaging/state.ts`.
     if (error instanceof SecretFileRefusal) return cannotPost(error.message);
     throw error;
   }
@@ -136,6 +129,9 @@ async function logPath(): Promise<string> {
   return decisionLogPathFrom(stateEntryPath("wake-ledger"));
 }
 
+/**
+ * No provider declared means no message, comment, ledger line or output. A declaration that cannot be read is refused, not taken for no provider.
+ */
 async function providerIsDeclared(): Promise<boolean> {
   try {
     return (await import("./host-config.ts")).homeHostConfig().triage?.provider === "jev";
@@ -144,7 +140,10 @@ async function providerIsDeclared(): Promise<boolean> {
   }
 }
 
-/** An absent log is the provider never having been asked; any other failure to read it is not that. */
+/**
+ * An absent log is the provider never having been asked; any other failure to read it is not that.
+ * @param path the decision log file
+ */
 function readLog(path: string): string[] {
   try {
     return readFileSync(path, "utf8").split("\n");
@@ -154,7 +153,15 @@ function readLog(path: string): string[] {
   }
 }
 
-/** THE POST: nothing without a provider; otherwise one announcement for the UTC day of `now`, wherever the delivery sends it. */
+/**
+ * THE POST: nothing without a provider; otherwise one announcement for the UTC day of `now`, wherever the delivery sends it.
+ * The route is read off the provider and the ledger line, never decided here a second time. A restart, a second host or a tick a minute later posts nothing twice, because the state is where the post is.
+ * @param input the reading, whether a provider is declared, the delivery and the time of the post
+ * @param input.reading the confidence reading of the window
+ * @param input.providerDeclared whether a provider is declared
+ * @param input.delivery where the post goes
+ * @param input.now the time of the post
+ */
 export async function postConfidenceReading({ reading, providerDeclared, delivery, now }: PostInput): Promise<PostResult> {
   if (!providerDeclared) return { posted: false, why: "no-provider" };
   const day = utcDay(now);
@@ -166,6 +173,8 @@ export async function postConfidenceReading({ reading, providerDeclared, deliver
 /**
  * THE MESSAGE: one short text per day, the same shape on a quiet day, so a day that changed nothing still says so. Every `?` in it is removed at the end, because a question name or a log-derived string is
  * data and the one property this text must have is that it asks nothing.
+ * @param reading the confidence reading of the window
+ * @param line the line a question must be over to be named
  */
 export function renderConfidencePost(reading: ConfidenceReading, line = LOW_CONFIDENCE_LINE): string {
   const lines = [`Provider confidence, ${minute(reading.since)} to ${minute(reading.until)}`];
@@ -188,18 +197,29 @@ function rowText(row: ConfidenceReading["rows"][number]): string {
   return `${row.use}/${row.question}: ${row.asked} asked, ${percent(row.underFloorShare)} under ${floor}, mean ${figure(row.meanConfidence)}, median ${figure(row.medianConfidence)}${other}`;
 }
 
-/** The rows over #4750's line, as `use/question`: the names the chairman is shown. */
+/**
+ * The rows over the line, as `use/question`: the names the chairman is shown.
+ * @param reading the confidence reading of the window
+ * @param line the line a row must be over
+ */
 export function questionsOverTheLine(reading: ConfidenceReading, line = LOW_CONFIDENCE_LINE): string[] {
   return reading.rows
     .filter((row) => row.asked >= line.minDecisions && row.underFloorShare > line.share)
     .map((row) => `${row.use}/${row.question}`);
 }
 
+/**
+ * The messenger may flush a held digest in the same tick, so the decision is looked up by this post's key.
+ * @param options the delivery, the key, the text and the time of the post
+ * @param options.delivery the messenger the post goes through
+ * @param options.key the key of the day's post
+ * @param options.text the message
+ * @param options.now the time of the post
+ */
 async function postThroughMessenger({ delivery, key, text, now }: { delivery: Extract<Delivery, { via: "messenger" }>; key: string; text: string; now: number }): Promise<PostResult> {
   const { provider, ledger, config = CONFIDENCE_CONFIG } = delivery;
   const messenger = createMessenger({ provider, ledger, now: () => now, config });
   const decisions = await messenger.tick([{ key, kind: POST_KIND, severity: "info", firstSeenAt: now, text }]);
-  // `tick` may also flush a held digest first; the answer this post needs is the decision for ITS key.
   const action = decisions.find((decision) => decision.key === key)?.action ?? "none";
   if (action === "duplicate") return { posted: false, why: "already-posted" };
   const line = sentLine(ledger, key);
@@ -208,12 +228,22 @@ async function postThroughMessenger({ delivery, key, text, now }: { delivery: Ex
   return { posted: true, destination: toChannel ? "channel" : "chairman-chat", ref: String(line.providerMessageId), key, text };
 }
 
-/** The message id the provider returned for this key, from the line the ledger wrote when it was SENT. */
+/**
+ * The message id the provider returned for this key, from the line the ledger wrote when it was SENT.
+ * @param ledger the ledger the post went through
+ * @param key the key of the day's post
+ */
 function sentLine(ledger: ReturnType<typeof createLedger>, key: string): Record<string, any> | undefined {
   return ledger.read().filter((line) => line.key === key && line.status === "sent").at(-1);
 }
 
-/** A failed ask or a failed post THROWS and the caller says so: a post that could not tell whether the day's comment is there must not guess. */
+/**
+ * A failed ask or a failed post THROWS and the caller says so: a post that could not tell whether the day's comment is there must not guess.
+ * @param options the tracker delivery, the text and the UTC day of the post
+ * @param options.delivery the tracker repository and its runner
+ * @param options.text the message
+ * @param options.day the UTC day of the post
+ */
 function postToTracker({ delivery, text, day }: { delivery: Extract<Delivery, { via: "tracker" }>; text: string; day: string }): PostResult {
   const { repo, run } = delivery;
   const marker = markerFor(day);

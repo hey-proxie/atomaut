@@ -1,0 +1,159 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: declaredGhAccount -- Grafana and the metrics store are a local server, and the sweep reads nothing of GitHub
+/** HEY-289: a firing alert is one item of needs_attention, raised once while it fires and gone when it ends; the replay's seven alerts are seven items */
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, writeFileSync } from "node:fs";
+import { createServer, type IncomingMessage } from "node:http";
+import { join } from "node:path";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
+import { createCallLedger } from "../call-outcomes.ts";
+import type { MonitoringSettings } from "../monitoring-settings.ts";
+import type { Alert } from "./grafana.ts";
+import { syncFailureAlerts, UNREAD_AFTER_MS } from "./sweep.ts";
+
+type Request = Readonly<{ url: string; authorization: string | undefined; body: Buffer }>;
+
+const servers: { close: () => void }[] = [];
+after(() => servers.forEach((server) => server.close()));
+
+/** A stand-in Grafana and metrics store on one port, answering the alerts `alerts` holds. */
+async function standIn() {
+  const state: { alerts: Alert[]; status: number; requests: Request[]; removed: object[] } = { alerts: [], status: 200, requests: [], removed: [] };
+  const server = createServer(async (request: IncomingMessage, response) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk as Buffer);
+    state.requests.push({ url: request.url ?? "", authorization: request.headers.authorization, body: Buffer.concat(chunks) });
+    const lines = String(Buffer.concat(chunks)).startsWith("query=unit") ? state.removed.map((row) => JSON.stringify(row)).join("\n") : "";
+    response.writeHead(state.status).end(request.url?.startsWith("/select/") ? lines : JSON.stringify({ data: { alerts: state.alerts } }));
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  servers.push(server);
+  return { state, url: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
+}
+
+function board(monitoring: MonitoringSettings | null) {
+  const stateDir = tmpDir("failure-alerts-");
+  const clock = { at: Date.parse("2026-12-23T03:00:00Z") };
+  const calls = createCallLedger(() => clock.at);
+  return { stateDir, clock, ctx: { settings: { stateDir, monitoring }, now: () => clock.at, calls, deps: {} } as never, calls };
+}
+
+function reading(url: string): MonitoringSettings {
+  const tokenFile = join(tmpDir("failure-alerts-token-"), "viewer_token");
+  writeFileSync(tokenFile, "made-up-token\n");
+  return { grafana: url, tokenFile, logs: null, metrics: null };
+}
+
+function alert(unit: string, host = "agents", over: Partial<Alert["labels"]> = {}): Alert {
+  const labels = { alertname: "A unit keeps failing", rule: "keeps-failing", host, unit, kind: "unit-failed", ...over };
+  return { state: "Alerting", labels, annotations: { summary: `${unit} on ${host} keeps failing: 40 in 3 h` }, activeAt: "2026-12-23T02:00:00Z" };
+}
+
+/** The rows the replay of the ticket's 24 hours fires (`src/monitoring/replay.host.test.ts`). */
+const REPLAYED = [
+  alert("atomaut-instance.service", "agents", { kind: "ticket:serve: the comment on HEY-<N> (<UUID>) failed: Entity not found" }),
+  alert("atomaut-terminal.service"),
+  alert("a11ign-event-tunnel.service"),
+  alert("atomaut-chairman-listen.service", "ai-server"),
+  alert("atomaut-chairman-watch.service", "ai-server"),
+  alert("atomaut-trace-ingest.service", "ai-server"),
+  alert("atomaut-trace-publish.service", "ai-server"),
+];
+
+test("the seven alerts of the replay are seven signals, each one item of the board", async () => {
+  const grafana = await standIn();
+  grafana.state.alerts = REPLAYED;
+  const { ctx, stateDir } = board(reading(grafana.url));
+  await syncFailureAlerts(ctx);
+  const items = loadSignals(stateDir);
+  assert.equal(items.length, 7);
+  assert.ok(items.every((item) => item.kind === "failure-repeats"));
+  assert.match(items.map((item) => item.reason).join("\n"), /atomaut-terminal\.service on agents keeps failing: 40 in 3 h/);
+  assert.match(items[0]?.act ?? "", new RegExp(`${grafana.url}/d/hosts-and-failures.*file_ticket`));
+  assert.equal(grafana.state.requests[0]?.authorization, "Bearer made-up-token");
+});
+
+/** A rule Grafana 13.4.1 could not run, as `/api/prometheus/grafana/api/v1/alerts` answers it: named by the rule's `title`, with no `rulename`, host or unit. */
+const unrun = (title: string): Alert => ({ state: "Error", labels: { alertname: title }, annotations: { summary: "[no value] on [no value] has not succeeded in 2h" }, activeAt: "2026-12-23T02:00:00Z" });
+
+test("each rule that could not be run is one item that names it", async () => {
+  const grafana = await standIn();
+  grafana.state.alerts = [unrun("A unit keeps failing"), unrun("A unit stays failed")];
+  const { ctx, stateDir } = board(reading(grafana.url));
+  await syncFailureAlerts(ctx);
+  assert.deepEqual(loadSignals(stateDir).map((signal) => signal.reason), ["A unit keeps failing", "A unit stays failed"].map((title) => `the monitoring rule "${title}" could not be run, so what it watches for is not seen`));
+});
+
+test("an alert is raised once, not again while it fires, and its item is gone when a success ends it", async () => {
+  const grafana = await standIn();
+  grafana.state.alerts = [alert("atomaut-terminal.service"), { ...alert("atomaut-terminal.service", "agents", { rule: "new-and-repeats" }), annotations: { summary: "a new way" } }];
+  const { ctx, stateDir } = board(reading(grafana.url));
+  await syncFailureAlerts(ctx);
+  await syncFailureAlerts(ctx);
+  assert.deepEqual(loadSignals(stateDir).map((signal) => signal.reason), ["a new way; atomaut-terminal.service on agents keeps failing: 40 in 3 h"], "one item for both rules");
+  grafana.state.alerts = [{ ...alert("atomaut-terminal.service"), state: "Normal" }];
+  await syncFailureAlerts(ctx);
+  assert.deepEqual(loadSignals(stateDir), []);
+});
+
+test("a Grafana that cannot be read keeps the last items for an hour, then is one item that says so", async () => {
+  const grafana = await standIn();
+  grafana.state.alerts = [alert("atomaut-terminal.service")];
+  const { ctx, stateDir, clock } = board(reading(grafana.url));
+  await syncFailureAlerts(ctx);
+  grafana.state.status = 500;
+  await syncFailureAlerts(ctx);
+  clock.at += UNREAD_AFTER_MS - 1;
+  await syncFailureAlerts(ctx);
+  assert.match(loadSignals(stateDir)[0]?.reason ?? "", /atomaut-terminal/);
+  clock.at += 1;
+  await syncFailureAlerts(ctx);
+  assert.equal(loadSignals(stateDir).length, 1);
+  assert.match(loadSignals(stateDir)[0]?.reason ?? "", /have not been read .* since 03:00Z .*answered 500/);
+});
+
+test("with no tickets.monitoring the source makes no request and writes no signal", async () => {
+  const grafana = await standIn();
+  const { ctx, stateDir } = board(null);
+  await syncFailureAlerts(ctx);
+  assert.equal(grafana.state.requests.length, 0);
+  assert.equal(existsSync(boardSignalsPath(stateDir)), false);
+});
+
+test("the board's calls and failed calls are sent to the metrics address by remote write", async () => {
+  const store = await standIn();
+  const { ctx, calls } = board({ grafana: null, tokenFile: null, logs: null, metrics: store.url });
+  calls.record("linear", true);
+  await syncFailureAlerts(ctx);
+  assert.equal(store.state.requests[0]?.url, "/api/v1/write");
+  const body = store.state.requests[0]?.body.toString("latin1") ?? "";
+  assert.match(body, /atomaut_call_failures_last_hour/);
+  assert.match(body, /linear/);
+});
+
+test("HEY-330: a `unit-failed` alert for a unit that is listed as failed adds no second item", async () => {
+  const grafana = await standIn();
+  const unit = "atomaut-terminal.service";
+  grafana.state.alerts = [alert(unit), alert("a11ign-event-tunnel.service")];
+  const { ctx, stateDir } = board(reading(grafana.url));
+  const shown = `Id=${unit}\nActiveState=failed\nUnitFileState=enabled\nFragmentPath=/u/${unit}\nInactiveEnterTimestamp=@1`;
+  const systemctl = async (args: readonly string[]) => ({ status: 0, stdout: args[1] === "show" ? shown : `${unit} loaded failed failed`, stderr: "" });
+  Object.assign((ctx as { deps: object }).deps, {
+    unitsDown: { host: "agents", platform: "linux", uid: 1, installedDir: "/u", prefix: "", systemctl, journal: async () => "", read: () => null, portHost: { listeners: () => [], process: () => null }, say: () => undefined },
+  });
+  await syncFailureAlerts(ctx);
+  assert.deepEqual(loadSignals(stateDir).map(({ target }) => target), ["agents a11ign-event-tunnel.service unit-failed", `unit-down agents ${unit}`]);
+});
+
+test("HEY-340: the alert of a unit an update removed is no item, and the others are", async () => {
+  const stack = await standIn();
+  stack.state.alerts = [alert("a11ign-event-tunnel.service"), alert("atomaut-terminal.service")];
+  stack.state.removed = [{ host: "agents", _time: "2026-12-23T02:30:00Z", _msg: "atomaut update: REMOVED a11ign-event-tunnel.service: this host's exposure is `local`" }];
+  const { ctx, stateDir } = board({ ...reading(stack.url), logs: stack.url });
+
+  await syncFailureAlerts(ctx);
+
+  assert.deepEqual(loadSignals(stateDir).map((item) => item.target), ["agents atomaut-terminal.service unit-failed"]);
+});

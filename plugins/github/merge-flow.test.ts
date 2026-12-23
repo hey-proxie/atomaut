@@ -1,20 +1,31 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `readMergeFlow` is handed a stub `run`; nothing here spawns `gh` or needs a token.
-//
-// A11-291: whether a repository can merge a pull request by itself -- it allows auto-merge and its default branch holds the arm workflow, or it is private and holds the merge bot. a11ign/plugin#10 sat approved and
-// green for a day in a repository with neither.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { GhFailure } from "./gh.ts";
 import { ARM_WORKFLOW_PATH, MERGE_BOT_WORKFLOW_PATH, readHeadHoldsMergeBot, readMergeFlow, readMergeFlows, readOrganisationFlows, readRepositoryFlows, runsMergeBot } from "./merge-flow.ts";
 
-/** What GitHub answers for one repository: the setting, whether it is private, the default branch, and `arm` and `bot`, which are null where the head holds no such workflow. */
+/**
+ * What GitHub answers for one repository: the setting, whether it is private, the default branch, and `arm` and `bot`, which are null where the head holds no such workflow.
+ * @param options the repository's answer, every field defaulted
+ * @param options.autoMerge whether auto-merge is allowed
+ * @param options.isPrivate whether the repository is private
+ * @param options.arm whether the head holds the arm workflow
+ * @param options.bot whether the head holds the merge bot workflow
+ * @param options.branch the name of the default branch
+ */
 const repository = ({ autoMerge = true, isPrivate = false, arm = true, bot = false, branch = "main" } = {}) => ({
   autoMergeAllowed: autoMerge, isPrivate, defaultBranchRef: { name: branch }, object: arm ? { __typename: "Blob" } : null, bot: bot ? { __typename: "Blob" } : null,
 });
 
 const flowOf = (answer: Record<string, unknown>) => readMergeFlow("a11ign/plugin", answering({ r0: answer }).run);
 
-/** A `run` that answers the one query with `data` (its aliases `r0`, `r1`, ...), and records each call. `failing` makes `gh` exit non-zero WITH the answer, as it does when GitHub could not read one repository. */
+/**
+ * A `run` that answers the one query with `data` (its aliases `r0`, `r1`, ...), and records each call. `failing` makes `gh` exit non-zero WITH the answer, as it does when GitHub could not read one repository.
+ * @param data the answer to the query, keyed by alias
+ * @param options the run's options
+ * @param options.failing whether `gh` exits non-zero with the answer
+ */
 function answering(data: Record<string, unknown>, { failing = false }: { failing?: boolean } = {}) {
   const calls: string[][] = [];
   const run = (args: string[]): string => {
@@ -86,13 +97,26 @@ test("A11-344: the merge bot is the flow when the repository is private and eith
   assert.equal(runsMergeBot({ private: false, mergeBot: false, headBot: true }), false, "a public repository is not the merge bot's");
 });
 
-/** A repository as an organisation's listing answers it, with its rulesets: `rules` are the rule types of one ruleset enforced as `enforcement`, `gate` adding the required `gate` check. */
+/**
+ * A repository as an organisation's listing answers it, with its rulesets: `rules` are the rule types of one ruleset enforced as `enforcement`, `gate` adding the required `gate` check.
+ * @param name the repository's name
+ * @param options the listing's options, every field defaulted
+ * @param options.archived whether the repository is archived
+ * @param options.rules the rule types of the ruleset
+ * @param options.gate whether the ruleset requires the `gate` check
+ * @param options.enforcement the ruleset's enforcement
+ * @param options.autoMerge whether auto-merge is allowed, passed on to `repository`
+ * @param options.arm whether the head holds the arm workflow, passed on to `repository`
+ */
 const listed = (name: string, { archived = false, rules = ["MERGE_QUEUE"], gate = true, enforcement = "ACTIVE", ...rest }: { archived?: boolean; rules?: string[]; gate?: boolean; enforcement?: string; autoMerge?: boolean; arm?: boolean } = {}) => ({
   ...repository(rest), name, isArchived: archived,
   rulesets: { nodes: [{ enforcement, rules: { nodes: [...rules.map((type) => ({ type, parameters: null })), ...(gate ? [{ type: "REQUIRED_STATUS_CHECKS", parameters: { requiredStatusChecks: [{ context: "ci" }, { context: "gate" }] } }] : [])] } }] },
 });
 
-/** A `run` that answers an organisation's pages in turn, and records each call. */
+/**
+ * A `run` that answers an organisation's pages in turn, and records each call.
+ * @param pages the pages of repositories, in the order they are answered
+ */
 function paging(pages: readonly unknown[][]) {
   const calls: string[][] = [];
   const run = (args: string[]): string => {

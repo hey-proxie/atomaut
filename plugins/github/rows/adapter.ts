@@ -1,10 +1,4 @@
 // @ts-check
-// THE GITHUB ADAPTER OF THE TICKET PORT (ADR 0046; agent-org#484; moved into the GitHub plugin by A11-160). The one place a label string is written or compared on the port's behalf: ADR 0046
-// decision 5's table is `stateTables`, `STATUS_OF` and `labelOfFlag` below.
-//
-// IT NEVER SPAWNS ANYTHING ITSELF. `run` is handed in -- the gate's `defaultRun`, with its timeout, its identity and its call census -- so a read made here is counted and bounded exactly as the read
-// it replaced was, and a test hands a stub. WHAT CORE OWNS reaches it as `helpers` (the project's vocabulary and board, how a row's waits are read, how GitHub's pool is read), since a plugin imports
-// core's types only (ADR 0001): they are asked when an adapter is built, never when the module loads.
 import type { ApiBudget, ChangeRef, Decision, EventFilter, ItemEvent, ItemRef, ItemRelations, OpenItemSummary, PortEvent,
   StateChange, TicketFlag, TicketItem, TicketState } from "../../../src/ticket-port/port.ts";
 import type { GithubAdapterOptions, GithubTicketAdapter, RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.ts";
@@ -12,8 +6,6 @@ import type { GithubAdapterOptions, GithubTicketAdapter, RowsHelpers } from "../
 export type { GithubAdapterOptions, GithubTicketAdapter };
 
 export const TRACKER = "github";
-
-// --- ADR 0046 decision 5: the labels-as-state conventions, as ONE table
 
 const PARKED = "parked";
 
@@ -30,8 +22,6 @@ const STATE_OF_STATUS = new Map<string, TicketState>([["Backlog", "backlog"], ["
 const CHAIRMAN_PRIORITY_LABEL = "priority:chairman";
 /** The port's own spelling of `lane:<owner>` (ADR 0046 decision 1). The label's prefix is the project's (`LANE_PREFIX`), so the two may differ. */
 const LANE_FLAG_PREFIX = "lane:";
-
-// --- the reads
 
 /**
  * Every open row's board membership, in an answer this tick already pays for (#2075, #3448): one connection query carries each row's OWN
@@ -84,7 +74,8 @@ export const ITEM_QUERY = `
 
 /** The `<!-- decided-by: ... -->` line `plugins/github/wrapper/gh` appends to a comment (agent-org#486), in the same grammar, so a posted decision is never stamped twice. */
 const DECIDED_BY = /<!--\s*decided-by:/;
-const HEADER_WORD = /^[A-Za-z0-9._-]{1,64}$/;
+/** The words a decision header may carry: a header is a statement of who decided, so one that cannot be written truthfully is not written. */
+const HEADER_WORD =/^[A-Za-z0-9._-]{1,64}$/;
 
 /** What core owns of row mode that the adapter reads: the project's labels and the tables built from them, its board, how waits are read and how GitHub's pool is read. */
 type Vocab = Readonly<{ labels: RowsHelpers["labels"]; tables: StateTables; board: RowsHelpers["board"]; waits: RowsHelpers["waits"]; pool: RowsHelpers["pool"] }>;
@@ -100,6 +91,9 @@ type Repo = Readonly<{
   vocab: Vocab;
 }>;
 
+/**
+ * A subscriber and the events it wants. Events are not pulled here: whoever reads the tracker publishes what it saw, and a subscriber is told as a hint to read again, so nothing polls on its behalf.
+ */
 type Subscriber = { filter: EventFilter; handler: (event: PortEvent) => void };
 
 const refOf = (repo: Repo, node: any): ItemRef => ({ tracker: TRACKER, scope: String(node?.repository?.nameWithOwner ?? repo.scope), id: Number(node?.number) });
@@ -109,71 +103,83 @@ const statusOf = (node: any, boardNumber: number): string | null => {
   return typeof item?.fieldValueByName?.name === "string" ? item.fieldValueByName.name : null;
 };
 
-/** The newest event adding `label`, whose actor decides `chairman-priority`; `null` when no timeline event shows who added it. */
+/**
+ * The newest event adding `label`, whose actor decides `chairman-priority`; `null` when no timeline event shows who added it.
+ * @param events the timeline events of the issue
+ * @param label the label whose adder is sought
+ */
 const newestAdder = (events: any[], label: string): string | null =>
   events.filter((e) => e.__typename === "LabeledEvent" && e.label?.name === label).at(-1)?.actor?.login ?? null;
 
 /**
  * The adapter. `TicketPort` is the four operations ADR 0046 rules; `OpenItemsReader` is the bulk read `port.ts` explains and keeps apart.
+ * It never spawns anything itself: `run` is handed in, with its timeout and call census, so a read made here is counted and bounded like the read it replaced.
+ * Core's vocabulary arrives as `helpers`, which are asked when an adapter is built and never when the module loads, because a plugin imports core's types only.
+ * @param options the `gh` seam (`run`), the scope (`owner/name`), and optionally the chairman logins and the Status write
+ * @param helpers what core owns of row mode: the project's labels, board, waits and pool
  */
 export function githubTicketAdapter(options: GithubAdapterOptions, helpers: RowsHelpers): GithubTicketAdapter {
+  const repo = repoOf(options, helpers);
+  return {
+    readItem: (target) => readItemOf(repo, target),
+    postDecision: (target, decision: Decision) => postDecisionOf(repo.run, target, decision),
+    changeState: (target, change: StateChange) => changeStateOf(repo, target, change),
+    addBlocker: (target, blocker) => addBlockerOf(repo.run, target, blocker),
+    readOpenItems: ({ onBudget } = {}) => readOpenItemsOf(repo, onBudget),
+    ...subscriptions(),
+  };
+}
+
+function repoOf(options: GithubAdapterOptions, helpers: RowsHelpers): Repo {
   const { run, scope, chairmanLogins = [] } = options;
   const [owner, name] = scope.split("/");
   const vocab: Vocab = { labels: helpers.labels, tables: stateTables(helpers.labels), board: helpers.board, waits: helpers.waits, pool: helpers.pool };
-  const moveStatus = options.moveStatus ?? ((id: number, statusName: string) => {
+  const moveStatus = options.moveStatus ?? statusMoverOf(run, scope, helpers);
+  return { run, scope, owner, name, chairmanLogins, moveStatus, vocab };
+}
+
+function statusMoverOf(run: Repo["run"], scope: string, helpers: RowsHelpers): Repo["moveStatus"] {
+  return (id: number, statusName: string) => {
     run(["project", "item-edit", String(helpers.board.number), "--owner", helpers.board.owner,
       "--url", `https://github.com/${scope}/issues/${id}`, "--field", "Status", "--value", statusName]);
-  });
-  const subscribers = new Set<Subscriber>();
-  const repo: Repo = { run, scope, owner, name, chairmanLogins, moveStatus, vocab };
+  };
+}
 
+function readItemOf(repo: Repo, target: ItemRef): TicketItem | null {
+  if (target.tracker !== TRACKER || target.scope !== repo.scope) return null;
+  const node = readNode(repo, target.id);
+  if (node === null) return null;
+  const timeline: any[] = node.timelineItems?.nodes ?? [];
   return {
-    readItem(target) {
-      if (target.tracker !== TRACKER || target.scope !== scope) return null;
-      const node = readNode(repo, target.id);
-      if (node === null) return null;
-      const timeline: any[] = node.timelineItems?.nodes ?? [];
-      return {
-        ref: target, title: String(node.title ?? ""), body: String(node.body ?? ""), state: stateOf(node, vocab), flags: flagsOf(repo, node, timeline),
-        relations: relationsOf(repo, node), events: eventsOf(node, timeline, vocab),
-      } satisfies TicketItem;
-    },
+    ref: target, title: String(node.title ?? ""), body: String(node.body ?? ""), state: stateOf(node, repo.vocab), flags: flagsOf(repo, node, timeline),
+    relations: relationsOf(repo, node), events: eventsOf(node, timeline, repo.vocab),
+  } satisfies TicketItem;
+}
 
-    postDecision(target, decision: Decision) {
-      for (const [field, value] of [["role", decision.role], ["runId", decision.runId], ["kind", decision.kind]] as const) {
-        // NEVER A GUESS: a header is a statement of who decided, and one that cannot be written truthfully is not written (`plugins/github/wrapper/gh`'s own rule).
-        if (!HEADER_WORD.test(value)) throw new Error(`postDecision: \`${field}\` must be 1-64 characters of [A-Za-z0-9._-], got ${JSON.stringify(value)}`);
-      }
-      const body = `${decision.text.trimEnd()}\n\n<!-- decision-kind: ${decision.kind} -->\n<!-- decided-by: ${decision.role} run: ${decision.runId} -->`;
-      const out = run(["issue", "comment", String(target.id), "--repo", target.scope, "--body", body]).trim();
-      return /#issuecomment-(\d+)/.exec(out)?.[1] ?? out;
-    },
+function postDecisionOf(run: Repo["run"], target: ItemRef, decision: Decision): string {
+  for (const [field, value] of [["role", decision.role], ["runId", decision.runId], ["kind", decision.kind]] as const) {
+    if (!HEADER_WORD.test(value)) throw new Error(`postDecision: \`${field}\` must be 1-64 characters of [A-Za-z0-9._-], got ${JSON.stringify(value)}`);
+  }
+  const body = `${decision.text.trimEnd()}\n\n<!-- decision-kind: ${decision.kind} -->\n<!-- decided-by: ${decision.role} run: ${decision.runId} -->`;
+  const out = run(["issue", "comment", String(target.id), "--repo", target.scope, "--body", body]).trim();
+  return /#issuecomment-(\d+)/.exec(out)?.[1] ?? out;
+}
 
-    changeState(target, change: StateChange) {
-      return changeStateOf(repo, target, change);
-    },
+function addBlockerOf(run: Repo["run"], target: ItemRef, blocker: ItemRef): void {
+  if (target.tracker !== TRACKER || blocker.tracker !== TRACKER) throw new Error(`addBlocker: only ${TRACKER} items can be linked, got ${target.tracker} and ${blocker.tracker}`);
+  const databaseId = run(["api", `repos/${blocker.scope}/issues/${blocker.id}`, "--jq", ".id"]).trim();
+  if (!/^\d+$/.test(databaseId)) throw new Error(`addBlocker: could not read the database id of ${blocker.scope}#${blocker.id}, so no edge was written`);
+  run(["api", "--method", "POST", `repos/${target.scope}/issues/${target.id}/dependencies/blocked_by`, "-F", `issue_id=${databaseId}`]);
+}
 
-    addBlocker(target, blocker) {
-      // THE EDGE NAMES THE BLOCKER BY ITS DATABASE ID, not its number, so the blocker is read first. Each side is addressed by its own scope,
-      // because a native edge may cross repositories (agent-org#921).
-      if (target.tracker !== TRACKER || blocker.tracker !== TRACKER) throw new Error(`addBlocker: only ${TRACKER} items can be linked, got ${target.tracker} and ${blocker.tracker}`);
-      const databaseId = run(["api", `repos/${blocker.scope}/issues/${blocker.id}`, "--jq", ".id"]).trim();
-      if (!/^\d+$/.test(databaseId)) throw new Error(`addBlocker: could not read the database id of ${blocker.scope}#${blocker.id}, so no edge was written`);
-      run(["api", "--method", "POST", `repos/${target.scope}/issues/${target.id}/dependencies/blocked_by`, "-F", `issue_id=${databaseId}`]);
-    },
-
+function subscriptions(): Pick<GithubTicketAdapter, "subscribe" | "publish"> {
+  const subscribers = new Set<Subscriber>();
+  return {
     subscribe(filter, handler) {
-      // THE TICK IS THE ONE THAT READS GITHUB (#4148), so events are not pulled here: whoever read the tracker publishes what it saw through
-      // `publish`, and a subscriber is told as a hint to read again. Nothing polls on a subscriber's behalf.
       const subscription = { filter, handler };
       subscribers.add(subscription);
       return () => { subscribers.delete(subscription); };
     },
-
-    readOpenItems({ onBudget } = {}) {
-      return readOpenItemsOf(repo, onBudget);
-    },
-    // `publish` is the adapter's, not the port's: it is how what a tick read becomes a hint to subscribers.
     publish: (event) => emit(subscribers, event),
   };
 }
@@ -209,7 +215,11 @@ function readOpenPage(repo: Repo, cursor: { after: string | null; page: number }
   return issues;
 }
 
-/** One open issue's board facts, from its `repository.issues` node. `onBoard` is `null` for a row with more items than the page returned and none of them on the board. */
+/**
+ * One open issue's board facts, from its `repository.issues` node. `onBoard` is `null` for a row with more items than the page returned and none of them on the board.
+ * @param repo the repository the issue is read in
+ * @param node the issue's node in the `issues` connection
+ */
 function openItemOf(repo: Repo, node: any): OpenItemSummary {
   const items = node?.projectItems;
   const found = Array.isArray(items?.nodes) && items.nodes.some((n: any) => n?.project?.number === repo.vocab.board.number);
@@ -217,7 +227,11 @@ function openItemOf(repo: Repo, node: any): OpenItemSummary {
   return { ref: { tracker: TRACKER, scope: repo.scope, id: node.number }, title: String(node.title ?? ""), openedAtMs: Date.parse(node.createdAt), onBoard: found ? true : complete ? false : null };
 }
 
-/** The raw issue node, or `null` when the read was refused, carried errors or named no such issue. */
+/**
+ * The raw issue node, or `null` when the read was refused, carried errors or named no such issue.
+ * @param repo the repository the issue is in
+ * @param id the issue's number
+ */
 function readNode(repo: Repo, id: number): any | null {
   try {
     return issueNodeIn(JSON.parse(repo.run(["api", "graphql", "-f", `query=${ITEM_QUERY}`, "-F", `owner=${repo.owner}`, "-F", `name=${repo.name}`, "-F", `number=${id}`])), id);
@@ -267,9 +281,13 @@ function statusToWrite(node: any, boardNumber: number, state: TicketState): stri
   return named !== null && statusOf(node, boardNumber) !== named ? named : null;
 }
 
-/** Writes `edit` for `target` in `repo`: the labels in one edit, then the board Status. */
+/**
+ * Writes `edit` for `target` in `repo`: the labels in one edit, then the board Status. The labels are what the gate claims on, so they land first.
+ * @param repo the repository the item is in
+ * @param target the item to write
+ * @param edit the labels to add and remove, and the Status to move to
+ */
 function writeEdit(repo: Repo, target: ItemRef, edit: StateEdit): void {
-  // ONE EDIT FOR THE LABELS, THEN THE BOARD STATUS (decision 1): the labels are what the gate claims on, so they land first.
   if (edit.add.size > 0 || edit.remove.size > 0) editLabels(repo, target, edit);
   if (edit.status !== null) repo.moveStatus(target.id, edit.status);
 }
@@ -282,14 +300,25 @@ function editLabels(repo: Repo, target: ItemRef, edit: StateEdit): void {
   repo.run(args);
 }
 
-/** A flag as the label that carries it. */
+/**
+ * A flag as the label that carries it. `priority`, `hold` and `out-of-release` are spelled the same in both vocabularies, so they are their own label.
+ * @param flag the flag to spell as a label
+ * @param labels the project's label prefixes
+ * @param labels.answerPrefix the prefix of an answer label
+ * @param labels.lanePrefix the prefix of a lane label
+ */
 export function labelOfFlag(flag: TicketFlag, { answerPrefix, lanePrefix }: RowsHelpers["labels"]): string {
   if (flag === "chairman-priority") return CHAIRMAN_PRIORITY_LABEL;
   if (flag.startsWith("answer-owed:")) return `${answerPrefix}${flag.slice("answer-owed:".length)}`;
   if (flag.startsWith(LANE_FLAG_PREFIX)) return `${lanePrefix}${flag.slice(LANE_FLAG_PREFIX.length)}`;
-  return flag; // `priority`, `hold` and `out-of-release` are spelled the same in both vocabularies
+  return flag;
 }
 
+/**
+ * Hands `event` to each subscriber whose filter wants it. This is how what a tick read becomes a hint to subscribers.
+ * @param subscribers the subscribers of the adapter
+ * @param event the event that was published
+ */
 function emit(subscribers: Set<Subscriber>, event: PortEvent): void {
   for (const { filter, handler } of subscribers) if (wantsEvent(filter, event)) handler(event);
 }
@@ -302,16 +331,19 @@ function wantsEvent(filter: EventFilter, event: PortEvent): boolean {
 
 function relationsOf(repo: Repo, node: any): ItemRelations {
   const body = String(node.body ?? "");
-  const linked: ChangeRef[] = (node.closedByPullRequestsReferences?.nodes ?? [])
-    .map((pr: any) => ({ host: TRACKER, id: `${String(pr?.repository?.nameWithOwner ?? repo.scope)}#${pr?.number}` }));
   return {
     blockedBy: (node.blockedBy?.nodes ?? []).filter((b: any) => b?.state !== "CLOSED").map((b: any) => refOf(repo, b)),
     parent: node.parent ? refOf(repo, node.parent) : null,
     children: (node.subIssues?.nodes ?? []).map((child: any) => refOf(repo, child)),
-    linkedChanges: linked,
+    linkedChanges: linkedChangesOf(repo, node),
     notBefore: repo.vocab.waits.notBeforeDate(body),
     waitingFor: repo.vocab.waits.parse(body).map((wait) => wait.text),
   };
+}
+
+function linkedChangesOf(repo: Repo, node: Parameters<typeof relationsOf>[1]): ChangeRef[] {
+  return (node.closedByPullRequestsReferences?.nodes ?? [])
+    .map((pr: any) => ({ host: TRACKER, id: `${String(pr?.repository?.nameWithOwner ?? repo.scope)}#${pr?.number}` }));
 }
 
 function eventsOf(node: any, items: any[], vocab: Vocab): ItemEvent[] {
@@ -335,7 +367,14 @@ function flagEventsOf({ item, at, label, labels }: { item: any; at: string; labe
   return [{ at, actor: item.actor?.login ?? null, kind: item.__typename === "LabeledEvent" ? "flag-added" : "flag-removed", detail: String(flag) }];
 }
 
-/** A label as the flag it carries, or `null` for a label that is not one. `chairman-priority` is decided by the caller from WHO added it. */
+/**
+ * A label as the flag it carries, or `null` for a label that is not one. `chairman-priority` is decided by the caller from WHO added it.
+ * @param label the label to read as a flag
+ * @param labels the project's label prefixes and its out-of-release label
+ * @param labels.answerPrefix the prefix of an answer label
+ * @param labels.lanePrefix the prefix of a lane label
+ * @param labels.outOfRelease the out-of-release label
+ */
 function flagOfLabel(label: string, { answerPrefix, lanePrefix, outOfRelease }: RowsHelpers["labels"]): TicketFlag | null {
   if (label.startsWith(answerPrefix) && label.length > answerPrefix.length) return `answer-owed:${label.slice(answerPrefix.length)}`;
   if (label.startsWith(lanePrefix) && label.length > lanePrefix.length) return `${LANE_FLAG_PREFIX}${label.slice(lanePrefix.length)}`;
@@ -358,7 +397,13 @@ function carriedFlagOf(repo: Repo, label: string, events: any[]): TicketFlag | n
   return adder !== null && repo.chairmanLogins.includes(adder) ? "chairman-priority" : null;
 }
 
-/** LABELS DECIDE, the board Status fills in: the labels are what the gate has always claimed on, so a disagreement reads as they say. */
+/**
+ * The state of an issue. Labels decide it and the board Status fills in: the labels are what the gate has always claimed on, so a disagreement reads as they say.
+ * @param node the issue's node
+ * @param vocab the project's vocabulary
+ * @param vocab.tables the state labels, both ways
+ * @param vocab.board the project's board
+ */
 function stateOf(node: any, { tables, board }: Vocab): TicketState | null {
   if (node.state === "CLOSED") return "done";
   for (const label of labelsOf(node)) {
@@ -367,7 +412,13 @@ function stateOf(node: any, { tables, board }: Vocab): TicketState | null {
   }
   return STATE_OF_STATUS.get(statusOf(node, board.number) ?? "") ?? null;
 }
-/** The state labels. `in-review` and `done` have none: a pull request and a merge are what they are, and the board Status says it. */
+/**
+ * The state labels. `in-review` and `done` have none: a pull request and a merge are what they are, and the board Status says it.
+ * @param labels the project's labels
+ * @param labels.backlog the backlog label
+ * @param labels.ready the ready label
+ * @param labels.claim the label of the in-progress state
+ */
 function stateTables({ backlog, ready, claim }: RowsHelpers["labels"]): StateTables {
   const stateLabel: Readonly<Partial<Record<TicketState, string>>> = Object.freeze({ backlog, ready, "in-progress": claim, parked: PARKED });
   return { stateLabel, stateOfLabel: new Map<string, TicketState>(Object.entries(stateLabel).map(([state, label]) => [label as string, state as TicketState])) };

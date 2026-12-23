@@ -1,17 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a source test: it reads this repository's own files, and no fixture reaches a network
-//
-// A11-159, Decision 2 of A11-157: CORE DEPENDS ONLY ON THE CONTRACTS. No plugin's code is imported by core, and nothing in core names Linear's API or MCP. This is the check that
-// refuses a Linear import outside the plugin (no ESLint import rule exists in this repository, and Linear has no package to import, so what "a Linear import" can mean is a plugin's
-// code and Linear's endpoints and tool names). It reads the TypeScript syntax tree, so a comment or prose that names Linear is not a finding. A plugin's name used as a value
-// (`"linear"`) is not a Linear call and is not one either. There is NO allow-list for core: a new finding is fixed by moving the code into the plugin.
-//
-// A11-162 ADDS TWO MORE VOCABULARIES TO IT: Tailscale's (the `tailscale` command run by a program-running call, and tailnet host names ending `.ts.net`) and Telegram's (`api.telegram.org`).
-// They are the plugins' own: `plugins/tailscale` runs the command and `plugins/telegram` calls the API, and a name used as a value (`"tailscale"` in the exposure block's `provider`) is not a call.
-//
-// A11-161 ADDS SLACK'S: the skill its publish run uses (`post-pr-to-slack`), its MCP tool names (`mcp__<server>__slack…`) and its hosts (`slack.com`). They are `plugins/slack`'s manifest's (`tooling.skills`), which the
-// hook reads as data; a name used as a value (`"slack"` in the publish block's `provider`) is not one.
-//
-// THE OTHER HALF OF THE BOUNDARY (ADR 0001): a plugin imports core's types only. A runtime import of a file outside the plugin's folder is a finding.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -41,7 +29,13 @@ const VOCABULARIES: readonly Readonly<{ pattern: RegExp; names: string }>[] = [
 
 type Found = Readonly<{ specifier: string; typeOnly: boolean; at: string }>;
 
-/** What is wrong with a CORE file (under `src/` or `scripts/`): it imports a file of `plugins/`, names a plugin's vocabulary (Linear's API or MCP, a tailnet host, Telegram's API) or runs `tailscale`. `path` is absolute. */
+/**
+ * What is wrong with a CORE file (under `src/` or `scripts/`): it imports a file of `plugins/`, names a plugin's vocabulary (Linear's API or MCP, a tailnet host, Telegram's API) or runs `tailscale`. `path` is absolute.
+ * There is no ESLint import rule and Linear has no package to import, so the check looks for Linear's endpoints and tool names instead. There is NO allow-list for core: a finding is fixed by moving the code into the plugin.
+ *
+ * @param path the core file's absolute path
+ * @param source the file's text
+ */
 export function coreFindings(path: string, source: string): string[] {
   const reachesPlugins = (specifier: string) => specifier.startsWith(".") && `${resolve(dirname(path), specifier)}${sep}`.startsWith(`${PLUGINS}${sep}`);
   const imports = importsOf(source).filter(({ specifier }) => reachesPlugins(specifier)).map(({ specifier, at }) => `${at}: imports ${specifier}, a plugin's code`);
@@ -49,7 +43,10 @@ export function coreFindings(path: string, source: string): string[] {
   return [...imports, ...vocabulary, ...tailscaleSpawns(source).map((call) => `runs the tailscale command at ${call}`)];
 }
 
-/** The calls that run a program whose first argument is the `tailscale` command: `spawnSync("tailscale", ...)`, `execFileSync(...)`, `run(...)`, `which(...)`. A name used as a value is not one. */
+/** The calls that run a program whose first argument is the `tailscale` command: `spawnSync("tailscale", ...)`, `execFileSync(...)`, `run(...)`, `which(...)`. A name used as a value is not one.
+ *
+ * @param source the file's text
+ */
 function tailscaleSpawns(source: string): string[] {
   const out: string[] = [];
   const file = ts.createSourceFile("x.ts", source, ts.ScriptTarget.Latest, true);
@@ -64,20 +61,32 @@ function tailscaleSpawns(source: string): string[] {
   return out;
 }
 
-/** The name of the function or method a call is made to (`spawnSync`, `deps.run` -> `run`), or null for a call of anything else. */
+/** The name of the function or method a call is made to (`spawnSync`, `deps.run` -> `run`), or null for a call of anything else.
+ *
+ * @param call the call whose callee is named
+ */
 function calleeName(call: ts.CallExpression): string | null {
   if (ts.isIdentifier(call.expression)) return call.expression.text;
   return ts.isPropertyAccessExpression(call.expression) ? call.expression.name.text : null;
 }
 
-/** Whether a node is a call whose first argument is the string `text`. */
+/**
+ * Whether a node is a call whose first argument is the string `text`.
+ *
+ * @param node the node to test
+ * @param text the string the first argument must be
+ */
 function callsWithFirstArgument(node: ts.Node, text: string): node is ts.CallExpression {
   if (!ts.isCallExpression(node) || node.arguments.length === 0) return false;
   const [first] = node.arguments;
   return ts.isStringLiteralLike(first) && first.text === text;
 }
 
-/** Every string, template and regular-expression literal of `source` that matches `pattern`. Comments are not read. */
+/** Every string, template and regular-expression literal of `source` that matches `pattern`. Comments are not read.
+ *
+ * @param source the file's text
+ * @param pattern the pattern a literal's text must match
+ */
 function literalsMatching(source: string, pattern: RegExp): string[] {
   const out: string[] = [];
   const file = ts.createSourceFile("x.ts", source, ts.ScriptTarget.Latest, true);
@@ -90,13 +99,19 @@ function literalsMatching(source: string, pattern: RegExp): string[] {
   return out;
 }
 
-/** The text of a string, template or regular-expression literal, or null for any other node. */
+/** The text of a string, template or regular-expression literal, or null for any other node.
+ *
+ * @param node the node to read
+ */
 function literalText(node: ts.Node): string | null {
   if (ts.isStringLiteralLike(node) || ts.isRegularExpressionLiteral(node)) return node.text;
   return ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node) ? node.text : null;
 }
 
-/** Every module `source` imports, re-exports or imports dynamically: its specifier, and whether it is a type-only import. */
+/** Every module `source` imports, re-exports or imports dynamically: its specifier, and whether it is a type-only import.
+ *
+ * @param source the file's text
+ */
 function importsOf(source: string): Found[] {
   const out: Found[] = [];
   const file = ts.createSourceFile("x.ts", source, ts.ScriptTarget.Latest, true);
@@ -114,7 +129,11 @@ function importsOf(source: string): Found[] {
   return out;
 }
 
-/** What is wrong with a PLUGIN file: it imports, at run time, a file outside its own folder. `path` is absolute. */
+/** What is wrong with a PLUGIN file: it imports, at run time, a file outside its own folder. `path` is absolute.
+ *
+ * @param path the plugin file's absolute path
+ * @param source the file's text
+ */
 export function pluginFindings(path: string, source: string): string[] {
   const folder = join(PLUGINS, relative(PLUGINS, path).split(sep)[0]);
   return importsOf(source)

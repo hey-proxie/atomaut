@@ -6,6 +6,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
+import { saveUpkeep } from "../tracker-upkeep/state.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../source.ts";
@@ -238,10 +239,10 @@ test("A11-554: the cap is the setting's, and 0 files nothing", async () => {
   assert.match(board.held()[0].reason, /^held by the daily cap of 0 agent-filed tickets/);
 });
 
-test("A11-554: a tracker-full signal files nothing and holds each candidate, and a refusal for the plan's limit holds the rest of the pass", async () => {
+test("A11-554: a tracker with no filing room files nothing and holds each candidate, and a refusal for the plan's limit holds the rest of the pass", async () => {
   const full = boardOf();
   full.signal(workflowSignal());
-  setSignals(full.stateDir, "tracker-upkeep", [{ kind: "tracker-full", key: null, reason: "the tracker holds 249 of its 250 issues", since: null, act: "archive closed tickets" }]);
+  saveUpkeep(full.stateDir, { countedAt: null, active: 249, limit: 250, archivedAt: null });
   await seenThenAfter(full, 7);
   assert.deepEqual(full.filed(), []);
   assert.match(full.held()[0].reason, /^held because the tracker is near or at its issue limit: would file workflow-not-starting/);
@@ -260,7 +261,7 @@ test("A11-554: a worker's finding is filed with its worker named in the Decision
   assert.deepEqual(board.tracker.relations, [{ key: "FAKE-1", other: "A11-9", kind: "related" }]);
   const ticket = board.tracker.ticketOf("FAKE-1");
   assert.deepEqual(ticket?.labels, [{ name: "Ticket mode", group: null }]);
-  assert.match(ticket?.description ?? "", /Found by A11-9's worker outside its ticket's Region\.\n\n## Decisions \(A11-9's worker, 2026-12-06\)\n\n\* \*\*Decision:\*\* filed by A11-9's worker: found outside its Region\n$/);
+  assert.match(ticket?.description ?? "", /Found by A11-9's worker outside its ticket's Region\.\n\nLine of descent: A11-9\n\n## Decisions \(A11-9's worker, 2026-12-06\)\n\n\* \*\*Decision:\*\* filed by A11-9's worker: found outside its Region\n$/);
   await board.pass();
   board.advance(30 * DAY);
   await board.pass();

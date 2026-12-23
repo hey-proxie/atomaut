@@ -1,5 +1,3 @@
-// module: the zsh-only shell syntax a worker's Bash command may not use (A11-509) -- Claude Code checks each command with a bash parser, cannot read these forms, and stops on a parse-safety prompt nobody answers on an unattended run
-
 /**
  * WHY (A11-509). On 2026-12-05 the A11-502 worker sent `FILES=(${(f)"$(cat $SP/otherfails.txt)"})`. The Bash tool runs zsh on the agents host, so the worker reached for zsh's own
  * syntax, but Claude Code reads every command as bash: it could not parse `${(f)…}`, raised "can't be sure it read this command the way the shell will", and the run waited for a
@@ -19,12 +17,12 @@ const EXPANDED_FORMS: readonly Form[] = [
   { name: "zsh's `${=…}`, `${~…}` or `${^…}`", pattern: /\$\{[=~^]/, instead: `${READ_LINES}, or hand the words to \`xargs\`` },
 ];
 
-/** Forms that are syntax only outside quotes: looked for in the unquoted command alone, so a `grep` pattern or a message in double quotes passes. */
+/**
+ * Forms that are syntax only outside quotes: looked for in the unquoted command alone, so a `grep` pattern or a message in double quotes passes. A glob word (`*`, `?` or a `]`) that ends in a parenthesised qualifier list (`*(.)`, `*(N)`, `*.ts(.om[1])`) is a qualifier, but a command substitution's `$(` and bash's extglob groups `@(…)`, `!(…)` and `+(…)` are not, and an alternative's `|` ends the match too.
+ */
 const UNQUOTED_FORMS: readonly Form[] = [
   {
     name: "a zsh glob qualifier such as `*(.)`",
-    // A glob word (`*`, `?` or a `]`) that ends in a parenthesised qualifier list: `*(.)`, `*(N)`, `**/*.ts(.om[1])`. Not a command substitution's `$(`, and not bash's extglob groups
-    // `@(…)`, `!(…)` and `+(…)`; an alternative's `|` ends the match too.
     pattern: /[*?\]][^\s;&|()<>]*(?<![$@!+])\([^()\s;&|]*\)(?=$|[\s;&|)])/m,
     instead: "list files with `find <dir> -maxdepth 1 -type f -name '<glob>'`, or take the newest with `ls -t <glob> | head -1`",
   },
@@ -48,16 +46,24 @@ type ReadAt = () => void;
 /** How much a character changes the depth of open parentheses. */
 const PAREN_DEPTH: Readonly<Record<string, number>> = { "(": 1, ")": -1 };
 
-/** Whether the character at `at` starts a word. PURE. */
+/**
+ * Whether the character at `at` starts a word. PURE.
+ * @param text the command being read
+ * @param at the index of the character
+ */
 const atWordStart = (text: string, at: number): boolean => at === 0 || WORD_START.test(text[at - 1]);
 
-/** The body of an unquoted heredoc as the shell expands it: escaped characters are plain. PURE. */
+/**
+ * The body of an unquoted heredoc as the shell expands it: escaped characters are plain. PURE.
+ * @param body the heredoc's body, as written
+ */
 const expandedBody = (body: string): string => body.replace(/\\[\s\S]/g, ESCAPED);
 
 /**
  * Why a Bash command is refused for zsh-only syntax, or null when it uses none (A11-509): parameter flags (`${(f)…}`), `${=…}`, `${~…}` and `${^…}`, glob qualifiers (`*(.)`), and
  * `=(…)` process substitution. Text the shell does not expand is not judged ({@link CommandReader}), so a commit message, a `grep` pattern or a file written through a quoted heredoc
  * passes, also inside `"$(cat <<'EOF' … EOF)"`. The reason names a form bash and zsh both run instead. PURE.
+ * @param command the Bash command the worker sent
  */
 export function zshSyntaxRefusal(command: string): string | null {
   const { code, expanded } = new CommandReader(command).read();

@@ -1,13 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `addressed` only builds a string and the fixture roles directories are temp dirs; nothing here reaches `gh` or `herdr`
-/**
- * a11ign/agent-org#828 (Phase 1b of a11ign/a11ign#4505, CAPABILITY ONLY): A SPAWNED SEAT CAN BE BRIEFED WITH A NAMED ROLE BRIEF,
- * THE ENGINEER'S BY DEFAULT.
- *
- * WHAT IS PINNED: the default is the sentence `origin/main` carried, byte for byte (as a literal, so a refactor of the
- * module cannot move it unseen); `orchestrator` names its own brief and not the engineer's; a name outside the list, a path
- * and the empty string are refused by name; a listed role whose file is absent is refused naming the path; the standing-seat
- * branch ignores the option; and no routing moved (`SPAWN_CAUSES`, `spawnableRole`'s addressee), read from the source text.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -24,8 +16,9 @@ const SPAWNED = { row: 828, branch: "agent/a-spawned-seat-828", worktree: "/tmp/
 const spawn = (extra: { briefRole?: string; } = {}) => addressed(ORDER, "worker-9", { spawned: SPAWNED, ...extra });
 
 /**
- * The sentence at `origin/main` 5b68f561 (`wake.ts`'s `ENGINEER_BRIEF_SENTENCE`), as a literal, with the one change #850 made: the
- * brief is named by its ABSOLUTE path under `root` (the home project's by default), never relative to the worktree.
+ * The sentence the engineer's brief has, as a literal. The brief is named by its ABSOLUTE path under `root` (the home project's by default),
+ * never relative to the worktree.
+ * @param root the project root the brief's path is under
  */
 const mainSentenceAt = (root: string) => `Before you start, read \`${root}/.agent-org/roles/engineer.md\`: the resource ban, the acceptance standard and `
   + "the habits every engineer is held to. Nothing else tells you them.";
@@ -88,7 +81,10 @@ test("the standing-seat branch is byte-identical with and without the option", (
   }
 });
 
-/** What the routing must still be, read from a copy of `wake.ts`'s text; the problems found, none when it holds. */
+/**
+ * What the routing must still be, read from a copy of `wake.ts`'s text; the problems found, none when it holds.
+ * @param source the text of `wake.ts`
+ */
 function routingProblems(source: string): string[] {
   const problems: string[] = [];
   if (!source.includes('export const SPAWN_CAUSES = Object.freeze(["ready-row-unclaimed"]);')) problems.push("SPAWN_CAUSES is not exactly [\"ready-row-unclaimed\"]");

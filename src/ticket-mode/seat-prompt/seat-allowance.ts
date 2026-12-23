@@ -13,8 +13,8 @@ import { lastSaidIn, spentIn } from "../../account-limit-message.ts";
 import { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, type AccountLimit, pauseRecorded, UNREADABLE_RECORD } from "../../account-limit-record.ts";
 import { tickAccountLimit } from "../../account-limit.ts";
 import { firstLine, herdrAgentName, ORG_SESSION, type SessionOption } from "../../herdr-agents.ts";
-import { reviewerInstance } from "../../review-attribution.ts";
-import { defaultRun } from "../../reviewer-gate-sync.ts";
+import { reviewerInstance } from "../../review/review-attribution.ts";
+import { defaultRun } from "../../reviewer/reviewer-gate-sync.ts";
 import { type CanaryState, machineryFlagOn } from "./canary-state.ts";
 import { readReenqueueState, REVIEWER_STATE_DIR } from "./reenqueue-state.ts";
 
@@ -35,6 +35,15 @@ export type LimitTickDeps = { now?: number; run?: (args: string[]) => string; ho
  * Claude seat draws on the one allowance. Flag read OFF: `null`, and nothing is read beyond the flag. Flag UNKNOWN (its state cannot be read) is not off:
  * the record decides, and an unreadable record holds (see {@link tickAccountLimit}). A change is said once (stdout) and logged (ndjson); nothing is said
  * on a tick that changes nothing. `session` is the herdr session the seats are asked in, `org` by default (HEY-103).
+ * @param labels the labels of the seats that are asked
+ * @param options the reads and writes, each defaulted to production, and the herdr session
+ * @param options.now the time of the tick, in milliseconds
+ * @param options.run runs herdr with the given arguments and returns its output
+ * @param options.home the home directory whose transcripts are read
+ * @param options.dir the state directory the canary and the record are in
+ * @param options.state the canary state, given in place of reading it from `dir`
+ * @param options.session the herdr session the seats are asked in
+ * @param options.say writes a line when the account's pause changes
  */
 export function accountPauseTick(labels: readonly string[], { now = Date.now(), run, home, dir = REVIEWER_STATE_DIR, state, session,
   say = (line: string) => process.stdout.write(`${line}\n`) }: LimitTickDeps & SessionOption = {}): AccountLimit | null {
@@ -61,6 +70,8 @@ export function allowanceRefusal(pause: AccountLimit | null, unavailable: (label
  * `unknown` COLLAPSES TO `null` DELIBERATELY: not being able to ask leaves the delivery exactly as it was before this
  * existed, which is the safe direction here -- a wrong "limited" would strand work behind a session that is well, a
  * wrong "clear" costs one prompt. It is the tri-state above that keeps the two apart for a reader who needs to.
+ * @param label the session's label
+ * @param deps what {@link sessionAllowance} reads, given by a test
  */
 export function unavailableReason(label: string, deps?: Parameters<typeof sessionAllowance>[1]): string | null {
   const allowance = sessionAllowance(label, deps);
@@ -79,6 +90,12 @@ export function unavailableReason(label: string, deps?: Parameters<typeof sessio
  * a session whose allowance has since come back still shows the old message on screen until something is typed to
  * it -- which is exactly what a refusal would be withholding. A session that answered anything after the message has
  * that answer last, so it reads `clear` with no clock at all. `session` is the herdr session the seat is asked in, `org` by default (HEY-103).
+ * @param label the session's label
+ * @param options the reads and the clock, each defaulted to production, and the herdr session
+ * @param options.run runs herdr with the given arguments and returns its output
+ * @param options.home the home directory whose transcripts are read
+ * @param options.now the time the reset is compared with, in milliseconds
+ * @param options.session the herdr session the seat is asked in
  */
 export function sessionAllowance(label: string, { run = defaultRun, home = homedir(), now = Date.now(), session = ORG_SESSION }: { run?: (args: string[]) => string; home?: string; now?: number; session?: string; } = {}): { state: "limited"; until: number; text: string; } | { state: "clear"; } | { state: "unknown"; why: string; } {
   try {
@@ -89,10 +106,13 @@ export function sessionAllowance(label: string, { run = defaultRun, home = homed
 }
 
 /**
+ * A `codex` reviewer has another allowance and another message, so it is never limited here.
  * @param agent what `herdr agent get` says of the session
+ * @param home the home directory whose transcripts are read
+ * @param now the time the reset is compared with, in milliseconds
  */
 export function allowanceOf(agent: any, home: string, now: number): ReturnType<typeof sessionAllowance> {
-  if (agent?.agent !== "claude") return { state: "clear" }; // a `codex` reviewer has another allowance and another message
+  if (agent?.agent !== "claude") return { state: "clear" };
   const id = String(agent?.agent_session?.value ?? "");
   if (!SESSION_ID.test(id)) return { state: "unknown", why: "herdr names no session id" };
   const spent = limitSaidBy(id, home);
@@ -102,6 +122,8 @@ export function allowanceOf(agent: any, home: string, now: number): ReturnType<t
 /**
  * The allowance message a session LAST SAID, with the time its reset comes, or `null` when its last word is not that message. A message whose reset
  * cannot be read is held an hour from when it was said ({@link LIMIT_UNREADABLE_HOLD_MS}).
+ * @param sessionId the session's id, which is its transcript's file name
+ * @param home the home directory whose transcripts are read
  */
 export function limitSaidBy(sessionId: string, home: string): { text: string; until: number; } | null {
   const said = lastSaidBy(sessionId, home);
@@ -111,6 +133,8 @@ export function limitSaidBy(sessionId: string, home: string): { text: string; un
 /**
  * What a session last said, as an ASSISTANT: `null` when it has no transcript yet (it has said nothing, so it has not
  * been told no) or when the last thing in it is not the session's own reply (a prompt in flight, or an answer to one).
+ * @param sessionId the session's id, which is its transcript's file name
+ * @param home the home directory whose transcripts are read
  */
 export function lastSaidBy(sessionId: string, home: string): { text: string; at: number; } | null {
   const path = transcriptOf(sessionId, home);
@@ -118,7 +142,11 @@ export function lastSaidBy(sessionId: string, home: string): { text: string; at:
   return said?.role === "assistant" ? { text: said.text.trim(), at: said.at } : null;
 }
 
-/** @returns the transcript, wherever its project directory is */
+/**
+ * @param sessionId the session's id, which is its transcript's file name
+ * @param home the home directory that holds the projects
+ * @returns the transcript, wherever its project directory is
+ */
 export function transcriptOf(sessionId: string, home: string): string | null {
   const root = join(home, ".claude", "projects");
   for (const dir of readdirSync(root)) {
@@ -132,6 +160,10 @@ export function transcriptOf(sessionId: string, home: string): string | null {
  * The gate's pause for the tick that asks, or `null`. A flag that reads OFF holds nothing whatever the record says, so switching it off is the revert.
  * Otherwise (on, or unknown) the record for `account` decides, and a record that cannot be read holds {@link UNREADABLE_PAUSE}.
  * `dir` is the state directory the canary is read from, so a test points it at a fixture; `state` is given by a test to skip that read.
+ * @param now the time of the tick, in milliseconds
+ * @param dir the state directory the canary is read from
+ * @param state the canary state a test gives, in place of reading it
+ * @param account the account whose record is read, the home directory by default
  */
 export function pausedNow(now: number, dir: string = REVIEWER_STATE_DIR, state?: CanaryState, account: string = homedir()): AccountLimit | null {
   if (accountLimitFlag(dir, state) === "off") return null;
@@ -153,7 +185,10 @@ export function accountLimitFlag(dir: string = REVIEWER_STATE_DIR, state?: Canar
   }
 }
 
-/** The line a refused order is given, naming the session that spent the allowance and when the pause ends. */
+/**
+ * The line a refused order is given, naming the session that spent the allowance and when the pause ends.
+ * @param limit the pause in force, as the record gives it
+ */
 export function pauseRefusal(limit: AccountLimit): string {
   if (limit.seenOn === UNREADABLE_RECORD) {
     return `${ACCOUNT_LIMIT_FILE} cannot be read, so the account's Claude allowance is not known to be back (${ACCOUNT_LIMIT_FLAG}): `

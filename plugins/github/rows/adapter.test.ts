@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- agent-org#484. The adapter is handed a stub for `gh`; nothing here spends a point or needs a token.
 /**
  * agent-org#484 (Phase 0 of a11ign/a11ign#4505, ADR 0046): THE TICKET PORT'S GITHUB ADAPTER, moved into the GitHub plugin by A11-160. The adapter makes the `gh` calls the gate made before (a read, a comment,
@@ -17,8 +18,6 @@ const ROW: ItemRef = { tracker: "github", scope: SCOPE, id: 484 };
 /** The board a node says it is an item of, by number: the project's own, never a copy of it. */
 const BOARD = HELPERS.board.number;
 
-// --- stubs
-
 type Calls = string[][];
 
 /** A `gh` stub that answers each call from `answers` by the first matching predicate, and records every argv. */
@@ -36,7 +35,16 @@ function stub(answers: { when: (args: string[]) => boolean; reply: string | Erro
 
 const isItemRead = (args: string[]) => args[0] === "api" && args[1] === "graphql" && args.some((a) => a.startsWith("number="));
 
-/** One issue as the item query returns it. `status` is the Status on the board named by `board`. */
+/**
+ * One issue as the item query returns it. `status` is the Status on the board named by `board`.
+ * @param options the issue's fields, each with a default
+ * @param options.labels the names of its labels
+ * @param options.status its Status on the board, or null when it has none
+ * @param options.board the number of the board the Status is on
+ * @param options.state whether it is open or closed
+ * @param options.timeline its timeline events
+ * @param options.body its body text
+ */
 function issue({ labels = ["ready"], status = "Ready", board = BOARD, state = "OPEN", timeline = [] as unknown[], body = "A row." } = {}) {
   return { data: { repository: { issue: {
     number: 484, title: "A ticket port exists", body, state, createdAt: "2026-10-09T10:00:00Z", author: { login: "a11ign-ai-leads" },
@@ -49,8 +57,6 @@ function issue({ labels = ["ready"], status = "Ready", board = BOARD, state = "O
     timelineItems: { nodes: timeline },
   } } } };
 }
-
-// --- 1. the adapter: the calls the gate made before
 
 test("#484 adapter: readItem asks ONE graphql call for the issue and returns the port's own vocabulary", () => {
   const { run, calls } = stub([{ when: isItemRead, reply: JSON.stringify(issue({ labels: ["in-progress", "lane:any", "answer:ceo", "out-of-release", "needs-triage"], status: "In progress",
@@ -77,7 +83,6 @@ test("#484 adapter: a refused, errored or other-scope read is `null`, never an e
   const wrongScope = stub([]);
   assert.equal(githubTicketAdapter({ run: wrongScope.run, scope: SCOPE }).readItem({ ...ROW, scope: "other/repo" }), null);
   assert.equal(wrongScope.calls.length, 0, "an item of another scope is not read through this adapter, and no call is made");
-  // The control: the same adapter shape reads a healthy answer.
   const healthy = githubTicketAdapter({ scope: SCOPE, run: () => JSON.stringify(issue()) });
   assert.equal(healthy.readItem(ROW)?.state, "ready");
 });
@@ -126,7 +131,6 @@ test("#484 adapter: changeState to the state the item is already in writes nothi
   assert.equal(adapter.changeState(ROW, { state: "ready" }), false);
   assert.equal(adapter.changeState(ROW, {}), false, "an empty change is not a change");
   assert.equal(calls.filter((c) => c[0] !== "api").length, 0, "no write was made");
-  // The positive control for the emptiness above: the same stub, asked for a different state, DOES write (and fails here because it has no answer for it).
   assert.throws(() => adapter.changeState(ROW, { state: "parked" }), /no answer for/);
 });
 
@@ -159,8 +163,6 @@ test("#484 adapter: subscribe delivers a published hint to a matching handler on
   adapter.publish(event("state-changed"));
   assert.deepEqual(seen, ["state-changed"], "a cancelled handler hears nothing");
 });
-
-// --- the native blockedBy edge (#921): a write the four operations do not hold, so it is `BlockerWriter`, not `TicketPort`
 
 /** A blocker in ANOTHER repository from the row: a native edge may cross repositories. */
 const BLOCKER: ItemRef = { tracker: "github", scope: "a11ign/a11ign", id: 7 };

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- imports `work-gate.ts` and `row-claim/file-overlap-rule.ts`, whose default readers spawn `gh`; the claim and the gate's rows read the fake code host's world, the gate's executor is handed a `run` that records its argument lists, and every per-tick read is a stub, so nothing is spawned (#3095)
 /**
  * #3095: THE GATE'S B4 PRE-FILTER COMPARES A ROW WITH THE OPEN PULL REQUESTS OF EVERY DECLARED CODE REPOSITORY, AS THE CLAIM DOES.
@@ -31,9 +32,17 @@ const DECLARED_CODE: readonly Code[] = homeProjectDeclaration().code;
 const PRIMARY = DECLARED_CODE[0];
 const PRIMARY_SCOPE = scopesOf([homeProjectDeclaration()]).find((scope) => scope.key === "")!;
 
-/** The path a row and a pull request of repository `n` collide on: a slash in it, so no root-file read is needed to parse the Region. */
+/**
+ * The path a row and a pull request of repository `n` collide on: a slash in it, so no root-file read is needed to parse the Region.
+ * @param index the position of the repository in the declaration, which numbers its file
+ */
 const fileOf = (index: number) => `src/collides-${index}.mjs`;
-/** A Region entry for that file in the repository `code` -- bare for the first repository, `<key>:` otherwise (#2617). */
+/**
+ * A Region entry for that file in the repository `code`: bare for the first repository, `<key>:` otherwise.
+ * @param code the declared repository the entry is for
+ * @param code.key its key, empty for the primary repository
+ * @param index the position of the repository in the declaration, which numbers its file
+ */
 const entryOf = ({ key }: Code, index: number) => (key === "" ? fileOf(index) : `${key}:${fileOf(index)}`);
 const rowBody = (...entries: string[]) => `## Region\n\n\`\`\`\n${entries.join("\n")}\n\`\`\`\n\n## Acceptance\n\n\`\`\`bash\ntrue\n\`\`\`\n\n## Open-check\n\n\`\`\`\ntrue\n\`\`\`\n`;
 const READY_ROW_BASE = 9000;
@@ -54,7 +63,10 @@ const NO_READINGS = { code: (prs: unknown[]) => ({ prs, required: null, baseTip:
 
 type Order = { cause: string, discriminator: string };
 
-/** THE PRIMARY'S TICK, composed as `main` composes it: its own lanes, the OTHER scopes' lanes read once, and their pull requests as siblings. */
+/**
+ * THE PRIMARY'S TICK, composed as `main` composes it: its own lanes, the OTHER scopes' lanes read once, and their pull requests as siblings.
+ * @param run the fake world's `run`, which answers the gate's reads
+ */
 function primaryTick(run: ReturnType<typeof fakeWorld>) {
   const others = readOtherScopes(run);
   const lanes = { ...readLanes(PRIMARY_SCOPE, run), siblingPrs: pullRequestsOfOthers(others) };
@@ -65,6 +77,8 @@ function primaryTick(run: ReturnType<typeof fakeWorld>) {
  * The world the claim AND the gate read: one table of pull requests per declared repository, laid in the fake code host (the first repository's are the world's own pull requests, another's are `rules.otherRepos`),
  * and the Ready rows in the tracker's. The CLAIM's reader asks the code host (`openPullsWithFilesOf`); the gate's own executor still reads the open list through the `run` it is handed, which answers the list of the
  * repository it was aimed at from the same table (the code host's stand-in for the list's arguments, which the call records) and cannot be shown a different world.
+ * @param rows the Ready rows, each with its number and body, laid in the tracker
+ * @param prs each declared repository's open pull requests, or an Error where its list cannot be read
  */
 function fakeWorld(rows: { number: number; body: string }[], prs: PrsByRepo) {
   const host = createFakeCodeHost();
@@ -83,7 +97,6 @@ function fakeWorld(rows: { number: number; body: string }[], prs: PrsByRepo) {
   const run = (args: string[], aimed?: string) => {
     calls.push({ args, repo: aimed });
     const repo = aimed ?? PRIMARY.repo;
-    // the gate's open list, asked with the arguments the code host builds (the fake's are a stand-in line)
     if (args[0] === "fake-open-pull-list") {
       const answer = prs[repo] ?? [];
       if (answer instanceof Error) throw answer;
@@ -96,7 +109,10 @@ function fakeWorld(rows: { number: number; body: string }[], prs: PrsByRepo) {
 
 const offered = (orders: unknown[], row: number) => (orders as Order[]).some((o) => o.cause === "ready-row-unclaimed" && o.discriminator === String(row));
 
-/** What the CLAIM says of the row: `fileOverlapReason` over every declared repository's pull requests, as `row-claim` reads them. */
+/**
+ * What the CLAIM says of the row: `fileOverlapReason` over every declared repository's pull requests, as `row-claim` reads them.
+ * @param row the Ready row, whose Region names the files it changes
+ */
 function claimReason(row: ReturnType<typeof readyRow>) {
   const others = lookupOpenPrFiles({ run: noGh, log: () => {} });
   const mine = declaredRegionFiles(row.body, { rootFiles: new Set() });
@@ -178,14 +194,11 @@ test("DONE-WHEN 4: a declared repository whose pull-request list cannot be read 
 });
 
 test("the PRIMARY's own tick (`main`, which `scopeTick` does not run) reads the same siblings, and reads each other scope ONCE", () => {
-  // `main` calls `process.exit` and appends to the host's ledgers, so it cannot be run here; what a test CAN hold is that its one B4 line
-  // is the composition `primaryTick` above makes, and that the lanes it read are the ones it ticks (no second `pr list` per repository: DONE-WHEN 3).
   const source = workGateSource();
   const main = gateTickSource(source);
   assert.ok(main.length > 0, "POSITIVE CONTROL: `main` was found, so the two matches below are searches of it");
   assert.match(main, /comparablePrFiles\(\[\.\.\.openPrs, \.\.\.pullRequestsOfOthers\(otherScopes\)\]\)/, "main's B4 list holds the other repositories' pull requests");
   assert.match(main, /otherScopeTicks\(\{ drain \}, otherScopes, openPrs, homeRowsOf\(allOpen\)\)/, "and the other scopes are ticked from the lanes it already read");
-  // #3566 slice 6: they are read through the one wave that also reads the tracker lanes, so "once" is that call, and `readOtherScopes` is not asked beside it.
   assert.equal((main.match(/readLanesAfterOutageCheck\(/g) ?? []).length, 1, "which are read exactly once");
   assert.doesNotMatch(main, /readOtherScopes\(/, "and not a second time on their own");
 });

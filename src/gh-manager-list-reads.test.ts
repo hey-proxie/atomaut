@@ -1,15 +1,5 @@
-// no-token: gh -- the wrapper is RUN here against a stub `gh-real` the test writes (`A11Y_GH_REAL`); no real `gh` starts and nothing reaches the
-// network or any account's config.
-//
-// (#1517) A MANAGER'S LIST IS READ FROM THE GATE'S SNAPSHOT, AND ITS ALLOWED FORM IS PRICED. Five claims, each with its positive control beside it:
-//   a. `pr list --json` naming a heavy field (`statusCheckRollup`, `body`, ...) from a manager's workspace is refused by the wrapper: exit 1, the
-//      message names `atomaut gate-snapshot-read`, the stub is never reached and no ledger line is written;
-//   b. `pr list --json number,title --limit 30` from a manager reaches the stub, and its ledger line is priced off the pool's counter: resource
-//      `graphql` (not `graphql?`, not 0) with the counter after the call, so `settle` reads the points one call cost,
-//   c. `pr list` and `issue list` with no `--limit`, or with `--limit 51`, are refused the same way, and so is a heavy `issue list`;
-//   d. the same heavy `pr list` from a worker's workspace and from the gate's own process (no workspace) reaches the stub: the guard is for managers,
-//   e. the alarm: a session whose priced calls sum to over 500 points in ten minutes is named by `recordPoolAlarms`; a session at 500 or under, or
-//      spread over more than ten minutes, is named by nothing.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- the wrapper is RUN here against a stub `gh-real` the test writes (`A11Y_GH_REAL`); no real `gh` starts and nothing reaches the network or any account's config.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,7 +8,9 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDir, tmpDirForFile } from "./lib/tmp-fixture.ts";
-import { parseLedger, recordPoolAlarms, settle, sessionAlarms } from "./gh-ledger.ts";
+import { parseLedger } from "./gh-ledger/parse-ledger.ts";
+import { recordPoolAlarms, sessionAlarms } from "./gh-ledger/pool-alarms.ts";
+import { settle } from "./gh-ledger/settle-points.ts";
 
 const WRAPPER_TEXT = readFileSync(fileURLToPath(new URL("../plugins/github/wrapper/gh", import.meta.url)), "utf8");
 const WRAPPER = (() => {
@@ -61,6 +53,9 @@ const debugHead = (used: number) => [
  * A host with a stub `gh-real`, run as one of three callers: a `manager` (a leads workspace in the leads config directory, which `app_role` names
  * `managers`), a `worker` (a worker workspace in the workers' directory), or the `gate` (no workspace: the scheduler's process). The stub logs each
  * call and the `GH_DEBUG` it ran with; under `GH_DEBUG=api` it prints the debug head `used` names to stderr.
+ * @param options the caller and the counter the stub's debug head reports
+ * @param options.who which caller runs the wrapper
+ * @param options.used the pool's counter the debug head reports
  */
 const host = ({ who = "manager", used = 54 }: { who?: "manager" | "worker" | "gate"; used?: number; } = {}) => {
   const root = tmpDir("gh-manager-list-reads-1517-");
@@ -116,7 +111,6 @@ test("(a) a manager's pr list naming a heavy --json field is refused: the snapsh
 
 test("(b) a manager's pr list --json number,title --limit 30 reaches the stub, and its line is priced off the pool's counter", () => {
   const rig = host({ used: 103 });
-  // a reading of the same pool 3 points before the list (an `api graphql` line, which the wrapper records with its counter)
   writeFileSync(rig.ledger, `${["2026-10-15T20:00:00Z", "a11ign-ai-leads", "graphql", "", "0", "api graphql", "w6", "-", "-", "-", "100", String(RESET)].join("\t")}\n`);
   const result = rig.run(...listArgs("pr", "--json", "number,title", "--limit", "30"));
   assert.equal(result.status, 0, result.stderr);
@@ -196,14 +190,23 @@ test("(d) a manager's own issue list with a limit of 30 and the default fields i
   assert.equal(rig.calls().split("ARGS").length - 1, 1, "one call reached gh-real");
 });
 
-// ---- (e) the alarm: one session's points in ten minutes
-
 const NOW = Date.parse("2026-10-15T20:10:00Z");
 const at = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z");
-/** A priced line of one session: the cost the response carried, and the session's id in the session column (nine columns). */
+/**
+ * A priced line of one session: the cost the response carried, and the session's id in the session column (nine columns).
+ * @param minutesAgo how many minutes before NOW the call was made
+ * @param points the cost the response carried
+ * @param session the session's id, or `-` for a line with none
+ * @param caller the command that made the call
+ */
 const spent = (minutesAgo: number, points: number, session = "s-manager", caller = "node /x/src/work-gate.ts") =>
   [at(minutesAgo), "a11ign-ai-leads", "graphql", points, 0, "pr list", "w6", caller, session].join("\t");
-/** A priced line by the counter alone: no cost, the pool's counter after the call (twelve columns). */
+/**
+ * A priced line by the counter alone: no cost, the pool's counter after the call (twelve columns).
+ * @param minutesAgo how many minutes before NOW the call was made
+ * @param used the pool's counter after the call
+ * @param session the session's id
+ */
 const counted = (minutesAgo: number, used: number, session = "s-manager") =>
   [at(minutesAgo), "a11ign-ai-leads", "graphql", "", 0, "pr list", "w6", "node /x/src/work-gate.ts", session, "-", String(used), String(RESET)].join("\t");
 
@@ -239,7 +242,6 @@ test("(e) a session at 500 points or under in any ten minutes is named by nothin
 });
 
 test("(e) a session priced by the counter alone is counted at its movement, and another session's points are its own", () => {
-  // baseline 1000, then 1200 and 1600 from the same pool: the calls moved 200 and 400, the baseline is its floor of one
   const entries = parseLedger([counted(20, 1000), counted(9, 1200), counted(2, 1600), spent(2, 300, "s-other")].join("\n"));
   const alarms = sessionAlarms(entries, { nowMs: NOW });
   assert.deepEqual(alarms.map((a) => [a.session, a.used]), [["s-manager", 600]], "600 for the session that moved the counter; the other session's 300 is under 500 and names nothing");

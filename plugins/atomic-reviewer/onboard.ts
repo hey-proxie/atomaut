@@ -1,13 +1,16 @@
 // @ts-check
-// module: the atomic reviewer's onboard steps (A11-161) -- the lines of Codex it needs, each with whether it is done already, and Codex's trust of the host file's repositories (A11-221)
-//
-// MOVED OUT OF `install/onboard.ts` (`codexChecklist`) with its words. NO STEP PROMPTS: onboard installs and logs in to neither Codex nor its account, so the `codex` step says what is left, and
-// answers `ok: false` while Codex is missing or logged out. The `codex trust` step adds the trust entries the host file's repositories lack. A step that is not ok is said and does not stop onboard (`StepResult`).
+/**
+ * No step prompts: onboard installs and logs in to neither Codex nor its account.
+ */
 import type { OnboardStep, StepResult } from "../../src/plugins/manifest.ts";
 import { codexPath, codexStatus } from "./checks.ts";
 import { ensureTrusted, hostRepositories, type Ensured } from "./codex-trust.ts";
 
-/** What onboard says of one repository it asked Codex to trust. */
+/**
+ * What onboard says of one repository it asked Codex to trust.
+ * @param root the repository's folder, as the host file names it
+ * @param answer what Codex did when it was asked to trust the folder
+ */
 function trustLine(root: string, answer: Ensured): string {
   switch (answer.kind) {
     case "added": return `Codex trusts ${root}: trusted now`;
@@ -17,6 +20,9 @@ function trustLine(root: string, answer: Ensured): string {
   }
 }
 
+/**
+ * The codex step says what is left and answers ok: false while Codex is missing or logged out. A step that is not ok is said and does not stop onboard.
+ */
 export const ONBOARD_STEPS: readonly OnboardStep[] = [
   {
     name: "codex",

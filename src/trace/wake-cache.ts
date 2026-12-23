@@ -1,18 +1,3 @@
-// a11ign/a11ign#3563 (order token cost, 2): `trace --wake-cache` -- WHY A RE-WAKE OPENS WITH A CACHE WRITE, measured from the store and not guessed.
-//
-// A PURE FUNCTION over the store's events: it opens no file and calls no `gh`. For each standing seat (and the reviewers, pooled) it takes the FIRST turn after each wake and
-// reports that turn's cache write, grouped by what the wake did to the window (kept, compacted, cleared) and by the gap since the seat's previous turn, which are the two
-// candidate causes: the window was emptied, or the cache's lifetime lapsed between wakes.
-//
-// WHAT THE WAKE DID TO THE WINDOW IS DERIVED HERE, NOT READ: `last-order/<seat>` (#3440) holds the time of the LAST order only, so no record keeps the decision once the next order
-// overwrites it. A /clear starts a new transcript file (measured on the live host: every transcript that carries a `/clear` record carries it as its first command), and a
-// compaction is its own event in the store, so both are visible to a reader that compares a wake's first turn with the turn before it.
-//
-// NEVER ZERO FOR UNKNOWN (`aggregate.ts`'s rule, the same word): a class no wake could be placed in prints `not derivable`, a seat's share with nothing written prints
-// `not derivable`, a first turn with no price makes its dollars a FLOOR and a group of only unpriced turns prints `not derivable`.
-//
-// a11ign/a11ign#4062 (token efficiency v2, #4055 move 3): the same report also prints the 5-minute and 1-hour cache-write totals of each seat and the COLD-WAKE RATE, whole and by window
-// action and by gap. Whether a wake starts cold because the cache lapsed or because the gate emptied the window is the question the rate is split to answer.
 import { nearestRank, NOT_DERIVABLE } from "./aggregate.ts";
 
 import type { TraceEvent } from "./store.ts";
@@ -62,24 +47,35 @@ export const DEFINITIONS = [
 
 export const writeOf = (turn: TraceEvent) => (turn.tokens?.cacheWrite5m ?? 0) + (turn.tokens?.cacheWrite1h ?? 0);
 
-/** The one order every pick in this file uses, so a tie breaks the same way twice. */
+/**
+ * The one order every pick in this file uses, so a tie breaks the same way twice.
+ * @param a the first event
+ * @param b the second event
+ */
 const inTimeOrder = (a: TraceEvent, b: TraceEvent) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 type WakeTurns = { first: TraceEvent; previous: TraceEvent | null; turns: TraceEvent[] };
 
-/** Returns whether the write is MORE than half of input + read + write */
+/**
+ * Returns whether the write is MORE than half of input + read + write
+ * @param request the request's tokens: uncached input, cache read and cache write
+ * @param request.input the uncached input tokens
+ * @param request.read the cache read tokens
+ * @param request.write the cache write tokens
+ */
 export const isCold = ({ input, read, write }: { input: number; read: number; write: number; }): boolean => HALF * write > input + read + write;
 
 type FirstTurn = { session: string; wakeId: string; at: number; action: string; gap: string; gapMs: number | null; input: number; write: number; read: number; cold: boolean; costUsd: number | null; wakeDollars: number | null };
-
-// Rendering
 
 const count = (value: number | string | null) => (typeof value === "number" ? Math.round(value).toLocaleString("en-US") : (value ?? "-"));
 const money = (dollars: number | typeof NOT_DERIVABLE, { floor }: { floor: boolean; }) => (dollars === NOT_DERIVABLE ? NOT_DERIVABLE : `${floor ? ">= " : ""}$${dollars.toFixed(COST_DECIMALS)}`);
 
 const coldText = (cold: ReturnType<typeof coldFigures>) => (typeof cold.rate === "number" ? `${cold.cold} of ${cold.wakes} cold (${(cold.rate * PERCENT).toFixed(SHARE_DECIMALS)}%)` : `cold ${NOT_DERIVABLE}`);
 
-/** Returns the cold first requests, and their share: `not derivable` with no first request, never 0 */
+/**
+ * Returns the cold first requests, and their share: `not derivable` with no first request, never 0
+ * @param firstTurns the first turns of one group of wakes, one per wake
+ */
 function coldFigures(firstTurns: FirstTurn[]): { wakes: number; cold: number; rate: number | typeof NOT_DERIVABLE; } {
   const cold = firstTurns.filter((turn) => turn.cold).length;
   return { wakes: firstTurns.length, cold, rate: firstTurns.length === 0 ? NOT_DERIVABLE : cold / firstTurns.length };
@@ -87,7 +83,15 @@ function coldFigures(firstTurns: FirstTurn[]): { wakes: number; cold: number; ra
 
 const reviewerLine = (codex: ReturnType<typeof wakeCache>["codexReviewers"]) => `${REVIEWERS}: ${NOT_DERIVABLE}: no wake of a Claude-run reviewer is in the store; ${codex.requests} Codex requests of ${codex.sessions} reviewer sessions are, and a Codex request has no cache-write field`;
 
-/** THE REPORT. `events` is the whole store (a previous turn before the window is still the previous turn); `window` is the wakes it counts. */
+/**
+ * THE REPORT. `events` is the whole store (a previous turn before the window is still the previous turn); `window` is the wakes it counts.
+ * Grouping by window action and by gap tells apart the two candidate causes of a cold re-wake: the window was emptied, or the cache's lifetime lapsed between wakes.
+ * @param input the store's events and the time window whose wakes are counted
+ * @param input.events the whole store's events
+ * @param input.window the time window whose wakes are counted
+ * @param input.window.from the start of the window
+ * @param input.window.to the end of the window
+ */
 export function wakeCache({ events, window }: { events: TraceEvent[]; window: { from: number; to: number; }; }) {
   const turns = bySession(events, "turn");
   const compactions = bySession(events, "compaction");
@@ -100,13 +104,20 @@ export function wakeCache({ events, window }: { events: TraceEvent[]; window: { 
   return { window, wakes: seats.reduce((sum, seat) => sum + seat.wakes, 0), seats, codexReviewers: { requests: codex.length, sessions: new Set(codex.map((event) => event.session)).size } };
 }
 
-/** Returns the seat a session is read as, or null for one this report does not cover */
+/**
+ * Returns the seat a session is read as, or null for one this report does not cover
+ * @param session the session's name as the store records it
+ */
 export function seatOf(session: string): string | null {
   if (STANDING_SEATS.includes(session)) return session;
   return REVIEWER_SESSION.test(session) ? REVIEWERS : null;
 }
 
-/** Returns the events of one kind by session, each list in time order */
+/**
+ * Returns the events of one kind by session, each list in time order
+ * @param events the store's events, in any order
+ * @param kind the kind of event to keep
+ */
 function bySession(events: TraceEvent[], kind: TraceEvent["kind"]): Map<string, TraceEvent[]> {
   const sessions: Map<string, TraceEvent[]> = new Map();
   for (const event of events.filter((candidate) => candidate.kind === kind && candidate.sidechain !== true && candidate.harness !== "codex").toSorted(inTimeOrder)) {
@@ -137,7 +148,13 @@ function seatReport({ seat, sessions, wakes, turns, compactions, window }: { sea
   };
 }
 
-/** One window action's wakes: its figures, and the same figures by gap. `placed` is whether ANY wake of the seat could be classed, which decides between `0 wakes` and `not derivable`. */
+/**
+ * One window action's wakes: its figures, and the same figures by gap. `placed` is whether ANY wake of the seat could be classed, which decides between `0 wakes` and `not derivable`.
+ * @param options the window action, the seat's first turns and whether any wake was placed
+ * @param options.action the window action these figures are for
+ * @param options.firstTurns the seat's first turns, one per wake
+ * @param options.placed whether ANY wake of the seat could be classed
+ */
 function actionFigures({ action, firstTurns, placed }: { action: string; firstTurns: FirstTurn[]; placed: boolean; }) {
   const own = firstTurns.filter((turn) => turn.action === action);
   const gapsPlaced = firstTurns.length === 0 || firstTurns.some((turn) => turn.gap !== GAP.UNKNOWN);
@@ -161,7 +178,10 @@ function figures(firstTurns: FirstTurn[]): { write: { p50: number | null; p90: n
   };
 }
 
-/** `turns`: the seat's own turns in the window */
+/**
+ * Writes of the seat's own turns in the window, by TTL.
+ * @param turns the seat's own turns in the window
+ */
 function writesByTtl(turns: TraceEvent[]): { fiveMinute: number | typeof NOT_DERIVABLE; oneHour: number | typeof NOT_DERIVABLE; } {
   if (turns.length === 0) return { fiveMinute: NOT_DERIVABLE, oneHour: NOT_DERIVABLE };
   const total = (field: "cacheWrite5m" | "cacheWrite1h") => turns.reduce((sum, turn) => sum + (turn.tokens?.[field] ?? 0), 0);
@@ -170,7 +190,7 @@ function writesByTtl(turns: TraceEvent[]): { fiveMinute: number | typeof NOT_DER
 
 /**
  * Each wake id's turns in order, the first of them with the turn before it.
- * `turns`: one session's own, sorted
+ * @param turns one session's own turns, sorted
  */
 function firstTurnsOf(turns: TraceEvent[]): Map<string, WakeTurns> {
   const firsts: Map<string, WakeTurns> = new Map();
@@ -183,7 +203,13 @@ function firstTurnsOf(turns: TraceEvent[]): Map<string, WakeTurns> {
   return firsts;
 }
 
-/** Returns null for a wake with no turn */
+/**
+ * Returns null for a wake with no turn
+ * @param args the wake, its session's turns by wake id, and the session's compactions
+ * @param args.wake the wake event
+ * @param args.firsts the session's turns grouped by wake id
+ * @param args.compactions the session's compaction events
+ */
 function readWake({ wake, firsts, compactions }: { wake: TraceEvent; firsts: ReturnType<typeof firstTurnsOf>; compactions: TraceEvent[]; }): FirstTurn | null {
   const found = firsts.get(wake.id);
   if (!found) return null;
@@ -203,6 +229,13 @@ export function gapClass(gapMs: number | null) {
   return gapMs <= LONG_CACHE_MS ? GAP.LONG : GAP.LAPSED;
 }
 
+/**
+ * The decision is not kept (`last-order/` holds only the last order's time), so the window action is derived: a `/clear` starts a new transcript file, and a compaction is its own event in the store.
+ * @param args the turn before the wake's first turn, the first turn and the session's compactions
+ * @param args.previous the session's turn before the first turn, or null
+ * @param args.first the wake's first turn
+ * @param args.compactions the session's compaction events
+ */
 export function windowAction({ previous, first, compactions }: { previous: TraceEvent | null; first: TraceEvent; compactions: TraceEvent[]; }) {
   if (previous === null) return ACTION.UNKNOWN;
   if (compactions.some((event) => event.at > previous.at && event.at <= first.at)) return ACTION.COMPACTED;

@@ -1,27 +1,7 @@
-// agent-org#1649: A WRITTEN REVIEWER VERDICT THAT NEVER REACHES ITS PULL REQUEST, AND A CONFLICTING PULL REQUEST WHOSE WORKER IS IDLE.
-//
-// THE DROP (a11ign#1615, the evidence): the outside reviewer wrote two complete verdict blocks in its pane (`1bc5c7e1`, then `716b6ce3`). The gate read the
-// pane and found no verdict: the strict reader (`outsideVerdictBlock`) rejected the `• BEGIN ...` line, because Codex puts a bullet in front of the first
-// line of a final message. So the verdict was not posted from the pane, and a comment on #1615 (2026-10-16 19:10Z) says it never appeared there as a review. `reviews.verdictDelivery` (review-trust.ts)
-// is the switch that reads the bulleted block and posts it.
-//
-// THE TWO SIGNALS, read by the machinery canary (org-health.ts) once a tick like every other standard signal:
-//   `verdict-written-undelivered`: a verdict block an outside reviewer WROTE and that is not on its pull request, at the head it names, 15 minutes after
-//     it was first seen. Wake records every block it sees, read BULLETED, so the detector sees the block the strict reader misses (the signal must
-//     trip while the flag is OFF; that is the gap). The gate reconciles the record against GitHub: a verdict of the same word at the written head is
-//     delivered; a pull request that is no longer open, or whose head has moved on, is done with, and both leave the record.
-//   `conflicting-pr-worker-idle`: an open pull request that conflicts with `main` whose owner's pane is idle (`IDLE_STATUSES`). The clock is the
-//     canary's own memo, as `approved-unqueued`'s is.
-//
-// Both signals read NOTHING while `reviews.verdictDelivery` is OFF: the gate passes `null` (unread) for each, and wake neither records nor reads the bulleted
-// blocks. So with the flag off the gate and the wake behave as they do today, and the canary has no clock running for either signal.
-//
-// THE RECORD is `verdict-written.json` in the state directory: `{ "<session>@<head>": { session, pr, head, verdict, seenAt } }`, and it holds only what is
-// still undelivered. A file that does not parse THROWS (a record read wrong would forget a verdict that is owed), and the caller reads that as unread.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { IDLE_STATUSES, type Agent } from "./idle-claimant.ts";
-import { headMatches, verdictAtHead, verdictBearers } from "./review-verdict.ts";
+import { IDLE_STATUSES, type Agent } from "./claims/idle-claimant.ts";
+import { headMatches, verdictAtHead, verdictBearers } from "./review/review-verdict.ts";
 import { conflictStateOf, CONFLICT_STATE } from "./work-gate/pr-state.ts";
 import { pullRequestFieldsOf } from "./ticket-port/pull-request-fields.ts";
 
@@ -32,15 +12,24 @@ export type Verdict = "convinced" | "not-convinced";
 export type WrittenVerdict = { session: string; pr: number; head: string; verdict: Verdict; seenAt: number };
 export type VerdictLedger = Record<string, WrittenVerdict>;
 
-/** The key of a written verdict: one per reviewer and head, as `postedOutside` keys them. */
+/**
+ * The key of a written verdict: one per reviewer and head, as `postedOutside` keys them.
+ * @param written the reviewer's session and the head its verdict is at
+ * @param written.session the reviewer's session
+ * @param written.head the head the verdict is at
+ */
 export const ledgerKey = ({ session, head }: { session: string; head: string }): string => `${session}@${head}`;
 
 /** What GitHub says of one pull request, or `null` when the read was refused. */
 export type PullRead = { open: boolean; head: string; comments: any[]; reviews: any[] } | null;
 
 /**
- * WAKE'S SIDE: record the verdict blocks the outside panes show this tick. A tick that wrote nothing and has no record does not create one.
+ * Wake's side: record the verdict blocks the outside panes show this tick, read bulleted, so the signal sees the block the strict reader misses. A tick that wrote nothing and has no record does not create one.
  * Never throws to the caller's tick: a record that cannot be written is one line for the log, and the verdict is still posted.
+ * @param options the directory of the record, the verdicts written this tick, and the time
+ * @param options.dir the state directory the record is kept in
+ * @param options.written the verdict blocks the panes show this tick
+ * @param options.now the time of the tick
  */
 export function recordWrittenVerdicts({ dir, written, now }: { dir: string; written: Omit<WrittenVerdict, "seenAt">[]; now: number; }): string | null {
   if (written.length === 0) return null;
@@ -54,7 +43,11 @@ export function recordWrittenVerdicts({ dir, written, now }: { dir: string; writ
   }
 }
 
-/** Write the record through a rename, so a killed tick leaves the old record whole (`realCanaryIo`'s rule). */
+/**
+ * Write the record through a rename, so a killed tick leaves the old record whole (`realCanaryIo`'s rule).
+ * @param dir the state directory the record is kept in
+ * @param ledger the record to write
+ */
 function writeLedgerFile(dir: string, ledger: VerdictLedger): void {
   const path = join(dir, VERDICT_LEDGER_FILE);
   mkdirSync(dirname(path), { recursive: true });
@@ -62,13 +55,20 @@ function writeLedgerFile(dir: string, ledger: VerdictLedger): void {
   renameSync(`${path}.tmp`, path);
 }
 
-/** The record as the file holds it, or an empty one when the file is not there yet. */
+/**
+ * The record as the file holds it, or an empty one when the file is not there yet.
+ * @param dir the state directory the record is kept in
+ */
 function readLedgerFile(dir: string): VerdictLedger {
   const path = join(dir, VERDICT_LEDGER_FILE);
   return parseVerdictLedger(existsSync(path) ? readFileSync(path, "utf8") : null);
 }
 
-/** @returns the record of a file's text; an absent file is empty, and one that is not an object THROWS. */
+/**
+ * A record read wrong would forget a verdict that is owed, so a file that does not parse throws, and the caller reads that as unread.
+ * @param text the file's text, or `null` when there is no file
+ * @returns the record of a file's text; an absent file is empty, and one that is not an object THROWS.
+ */
 export function parseVerdictLedger(text: string | null): VerdictLedger {
   if (text === null || text.trim() === "") return {};
   const raw = JSON.parse(text) as unknown;
@@ -76,7 +76,12 @@ export function parseVerdictLedger(text: string | null): VerdictLedger {
   return raw as VerdictLedger;
 }
 
-/** The record with every verdict seen now added. A verdict already in the record keeps its first time: the clock starts when it was first written. PURE. */
+/**
+ * The record with every verdict seen now added. A verdict already in the record keeps its first time: the clock starts when it was first written. PURE.
+ * @param ledger the record as it is
+ * @param written the verdict blocks seen now
+ * @param now the time of the tick
+ */
 export function withWrittenVerdicts(ledger: VerdictLedger, written: Omit<WrittenVerdict, "seenAt">[], now: number): VerdictLedger {
   const next = { ...ledger };
   for (const verdict of written) {
@@ -87,8 +92,12 @@ export function withWrittenVerdicts(ledger: VerdictLedger, written: Omit<Written
 }
 
 /**
- * THE GATE'S SIDE, FLAG-GATED: with `reviews.verdictDelivery` OFF nothing is read and the answer is `null` (unread), so the canary keeps its clocks and
- * trips nothing. The row's rule: with the flag off, neither signal reads anything. A write that fails is unread too, and never throws to the tick.
+ * The gate's side, flag-gated: with `reviews.verdictDelivery` OFF nothing is read and the answer is `null` (unread), so the canary keeps its clocks and
+ * trips nothing. A write that fails is unread too, and never throws to the tick.
+ * @param options whether the flag is on, the record's directory, and the pull request reader
+ * @param options.on whether `reviews.verdictDelivery` is on
+ * @param options.dir the state directory the record is kept in
+ * @param options.pull reads a pull request from GitHub, or `null` when refused
  */
 export function verdictUndeliveredNow({ on, dir, pull }: { on: boolean; dir: string; pull: (pr: number) => PullRead; }): number[] | null {
   if (!on) return null;
@@ -102,6 +111,10 @@ export function verdictUndeliveredNow({ on, dir, pull }: { on: boolean; dir: str
 /**
  * THE GATE'S SIDE, once a tick: read the record, reconcile it against GitHub through `pull` (one read per pull request the record names), and write back
  * what is still undelivered. Returns the times the undelivered verdicts were written, or `null` when the record or any pull request could not be read.
+ * The canary raises an undelivered verdict 15 minutes after its `seenAt`.
+ * @param options the state directory and the pull request reader
+ * @param options.dir the state directory the record is kept in
+ * @param options.pull reads a pull request from GitHub, or `null` when refused
  */
 export function reconcileLedgerNow({ dir, pull }: { dir: string; pull: (pr: number) => PullRead; }): number[] | null {
   let ledger: VerdictLedger;
@@ -124,6 +137,8 @@ export function reconcileLedgerNow({ dir, pull }: { dir: string; pull: (pr: numb
  * reviewer's own comment, or another reviewer's); it is DONE WITH when its pull request is no longer open or its head has moved on. What remains is
  * UNDELIVERED, and `undelivered` is the time each was first written. A refused read of any pull request the record names is `null`: nothing is said of it.
  * PURE.
+ * @param ledger the record as it is
+ * @param pulls the pull request read for each pull request the record names
  */
 export function reconcileVerdictLedger(ledger: VerdictLedger, pulls: ReadonlyMap<number, PullRead | undefined>): { ledger: VerdictLedger; undelivered: number[] | null } {
   const kept: VerdictLedger = {};
@@ -140,7 +155,15 @@ export function reconcileVerdictLedger(ledger: VerdictLedger, pulls: ReadonlyMap
   return { ledger: kept, undelivered };
 }
 
-/** The conflicting pull requests whose owner is idle, read only while `reviews.verdictDelivery` is ON; `null` when it is OFF or the pull requests are unread. */
+/**
+ * The conflicting pull requests whose owner is idle, read only while `reviews.verdictDelivery` is ON; `null` when it is OFF or the pull requests are unread.
+ * Its clock is the canary's own memo, as `approved-unqueued`'s is.
+ * @param options whether the flag is on, and what is read
+ * @param options.on whether `reviews.verdictDelivery` is on
+ * @param options.prs the open pull requests, or `null` when unread
+ * @param options.agents the seat listing, or `null` when herdr was not asked
+ * @param options.ownerOf the pane that owns a pull request
+ */
 export function conflictingIdleNow({ on, prs, agents, ownerOf }: { on: boolean; prs: any[] | null; agents: Agent[] | null; ownerOf: (pr: any) => { session: string | null }; }): number[] | null {
   return on && prs !== null ? conflictingIdlePrs({ prs, agents, ownerOf }) : null;
 }
@@ -148,6 +171,10 @@ export function conflictingIdleNow({ on, prs, agents, ownerOf }: { on: boolean; 
 /**
  * THE CONFLICTING PULL REQUESTS WHOSE OWNER'S PANE IS IDLE, by number. An owner that is not in the listing is not counted (that is `owner-gone`'s
  * question, not this one's). `agents` is `null` when herdr was not asked, and the answer is `null`: unread, not none. PURE.
+ * @param options the pull requests, the seat listing and the owner lookup
+ * @param options.prs the open pull requests
+ * @param options.agents the seat listing, or `null` when herdr was not asked
+ * @param options.ownerOf the pane that owns a pull request
  */
 export function conflictingIdlePrs({ prs, agents, ownerOf }: { prs: any[]; agents: Agent[] | null; ownerOf: (pr: any) => { session: string | null }; }): number[] | null {
   if (agents === null) return null;
@@ -161,7 +188,11 @@ export function conflictingIdlePrs({ prs, agents, ownerOf }: { prs: any[]; agent
     .map((pr) => Number(pr.number));
 }
 
-/** The state, the head and the verdict-bearing fields of a pull request through the ticket port, or `null` when the read was refused. */
+/**
+ * The state, the head and the verdict-bearing fields of a pull request through the ticket port, or `null` when the read was refused.
+ * @param run the command runner the ticket port reads through
+ * @param repo the repository the pull requests are of
+ */
 export function pullReadOf(run: (args: string[]) => string, repo: string): (pr: number) => PullRead {
   return (pr) => {
     const raw = pullRequestFieldsOf({ repo, number: pr, fields: "state,headRefOid,comments,reviews", run });

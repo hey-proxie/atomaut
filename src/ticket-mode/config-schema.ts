@@ -1,52 +1,39 @@
 // @ts-check
-// module: the description of every key the machine's `host.json` (and its `tickets` block) and each project's `.agent-org/project.json` accept
-//
-// DATA ONLY, AND IT IMPORTS NOTHING. The readers keep their own validation (`host-config.ts`, `project-config.ts`, `settings.ts`, and the modules that
-// read a key of their own): this file says what each key is, what it is for and what breaks when it is wrong, so the Settings page can show it. It
-// is NOT the validator, and a key is not accepted because it is here. `config-schema.test.ts` ties the two together: a key a reader reads with no
-// entry here fails it, and so does an entry for a key no reader reads.
-//
-// A key whose name starts with an underscore is prose in the file, read by nothing, and has no entry.
-//
-// THE NOTATION. A dotted path. `[]` is one element of a list (`tickets.deny[].pattern`). `<name>` is any key of a map (`clones.<name>`), and `<role>`
-// is one of `github.identity`'s roles, shown once for each key the file names.
-//
-// WHICH READERS. The keys of the three validators (`host-config.ts` for the host file's top level and `units` and `beforeTick` of a project,
-// `settings.ts` for the `tickets` block, `project-config.ts` for a project's declaration) and the keys of the four readers the org's plan names
-// beside them (`workers.haikuBrief`, `workers.ceoOneShot`, `workers.orchestratorOneShot` and `emergencyPriority`). Other modules read further keys of
-// these files (`machineryCanary`, `crashRecover`, `messaging`, `causes`, `roles`, `vocabulary`, `units.reports` and the other `units` names). They are
-// not described here, and the page does not show them: that is the follow-up the Settings epic names.
-//
-// THE FIELDS. `absent` says what a key with no value in its file means: `off` (a switch that is off), `default` (the built-in `default` applies) or
-// `unset` (nothing applies, and the feature it names is not on). `switch` marks a key whose value of `false` turns it off. `secret` marks a key that
-// names a file of secret content: the page shows its path and whether the file exists, never its contents. `also` names further paths a key covers
-// when it takes one of several shapes (`tickets.pick` is "assigned", `{ team }` or `{ project }`), so the drift test accepts each shape's keys.
-//
-// THE `edit` FIELD. Each entry says whether a save may change it. An editable entry names how the page reads its value (`input`), when a saved change is
-// in force (`applies`, the vocabulary below) and, for a key whose wrong value can break the machine, a sentence saying what (`dangerous`). A key that
-// cannot be edited says why: a container is changed through its keys, a list as a whole, and a key whose only reader does not refuse a bad value is
-// shown, not changed. `config-schema.test.ts` pins the set of dangerous keys and that every editable entry has `applies`.
-//
-// `applies` is what the readers do with the key, as far as this file records it: `now` (read each time it is used), `board` (read when `ticket:serve`
-// and `ticket:ui` start, so a restart), `unit` (read when the named units are rendered, so a reinstall and a restart), `none` (a running queue does not
-// read it, as `tickets.max` once the queue file holds its own `max`).
+/**
+ * It is data only and imports no reader: the readers keep their own validation, and a key is not accepted because it is here.
+ * config-schema.test.ts fails when a key a reader reads has no entry here, and when an entry names a key no reader reads.
+ * A key whose name starts with an underscore is prose, read by nothing, and has no entry.
+ */
+import { EVENT_SOURCES_ROWS } from "./config-schema-event-sources.ts";
 import { FLEET_COMMAND_ROWS } from "./config-schema-fleet.ts";
 import { IDLE_FILL_ROWS } from "./config-schema-idle-fill.ts";
+import { INSTALLED_UNIT_ROWS } from "./config-schema-installed-units.ts";
 import { MESSAGING_ROWS } from "./config-schema-messaging.ts";
+import { MONITORING_ROWS } from "./config-schema-monitoring.ts";
 import { OPERATOR_ROWS } from "./config-schema-operator.ts";
+import { OVERLAP_ROWS } from "./config-schema-overlap.ts";
 import { TRACKER_ROWS } from "./config-schema-tracker.ts";
 
 export type File = "host.json" | "project.json" | "choice.json";
 
 /** How the page reads a value to send: text, a number, true or false, or a JSON value (a list or an object). */
 export type Input = "text" | "number" | "boolean" | "json";
+/**
+ * When a saved value is read: `now` each time it is used, `board` when ticket:serve and ticket:ui start, `unit` when the named units are rendered (so a reinstall and a restart), and `none` when a running queue does not read it (tickets.max, once the queue file holds its own max).
+ */
 export type Applies = "now" | "board" | "unit" | "none";
-/** Whether a save may change the entry, and how. `unit` names the units a change is in force after; `note` says what else applies. */
+/**
+ * Whether a save may change the entry, and how. `unit` names the units a change is in force after; `note` says what else applies. A key whose only reader does not refuse a bad value is shown, not changed. Each editable entry needs `applies`, and config-schema.test.ts pins the set of dangerous keys.
+ */
 export type Edit =
   | Readonly<{ editable: true; input: Input; applies: Applies; unit?: string; note?: string; dangerous?: string }>
   | Readonly<{ editable: false; why: string }>;
 
-/** The in-force sentence of an editable entry, from its `applies`: what must restart before the value is read. The review of a change and the row of a key say it alike. */
+/**
+ * The in-force sentence of an editable entry, from its `applies`: what must restart before the value is read. The review of a change and the row of a key say it alike.
+ * @param edit the entry's editable edit, whose unit and note the sentence names
+ * @param applies when the key's value is read, which chooses the sentence
+ */
 export function inForceOf(edit: Extract<Edit, { editable: true }>, applies: Applies): string {
   const note = edit.note === undefined ? "" : ` ${edit.note}.`;
   if (applies === "now") return `in force now.${note}`;
@@ -59,6 +46,7 @@ export function inForceOf(edit: Extract<Edit, { editable: true }>, applies: Appl
 export const GROUPS = ["Tracker", "Code host", "Publisher", "Reviewer", "Exposure", "Conventions plugin", "Workers", "Events", "Project", "Machine"] as const;
 export type Group = (typeof GROUPS)[number];
 
+/** What a key with no value in its file means: `off` for a switch that is off, `default` when the built-in default applies, `unset` when nothing applies and the feature it names is not on. */
 export type Absent = "off" | "default" | "unset";
 
 export type SchemaEntry = Readonly<{
@@ -72,6 +60,7 @@ export type SchemaEntry = Readonly<{
   default: string | null;
   /** A key that turns something on or off: its value of `false` is off. */
   switch?: true;
+  /** A key that names a file of secret content: the page shows its path and whether the file exists, never its contents. */
   secret?: "path" | "keychain";
   /** The exact command that sets a `secret` entry's value (A11-163), shown with a copy button: `{value}` is the setting's value, `{value|fallback}` takes `fallback` when the file holds none. Each secret entry needs one. */
   setCommand?: string;
@@ -80,9 +69,10 @@ export type SchemaEntry = Readonly<{
    * file, or the macOS Keychain) and never shows again. An entry without it is set only by its command.
    */
   enter?: "token";
-  /** A setting the Plugins page asks for in the install's dialog (HEY-239), with the value it suggests: a file's path, never a secret. */
+  /** At install. `atInstall`: the value the Plugins page's dialog suggests (HEY-239), a file's path, never a secret. `placeholder`: the `<…>` words the printed command holds for a value only the person can write (HEY-268). */
   atInstall?: string;
-  /** Further paths this key covers, for a key that takes one of several shapes. */
+  placeholder?: string;
+  /** Further paths this key covers, for a key that takes one of several shapes: the drift test accepts each shape's keys. */
   also?: readonly string[];
   explanation: string;
   /** What goes wrong when the value is wrong. */
@@ -105,7 +95,6 @@ const ROUTES_WORDS = "haiku/high, sonnet/medium, sonnet/high";
 
 /** Every key the readers named in the header accept, in the order the page shows them. Children follow their parent. */
 export const SCHEMA: readonly SchemaEntry[] = [
-  // ---- host.json, its top level
   { key: "schema", file: HOST, group: "Machine", type: "the number 1", absent: "unset", default: null,
     explanation: "The version of the host file's format. The only one this tool reads is 1.", breaks: "The host file is refused by name, and nothing on the machine starts.", edit: { editable: false, why: "the format version: a change refuses the whole file" } },
   { key: "home", file: HOST, group: "Machine", type: "absolute path", absent: "unset", default: null,
@@ -121,10 +110,7 @@ export const SCHEMA: readonly SchemaEntry[] = [
   { key: "projects[].checkout", file: HOST, group: "Machine", type: "absolute path", absent: "unset", default: null,
     explanation: "The checkout the project is kept in on this machine.", breaks: "A relative path is refused, and the project's commands run in the wrong folder.", edit: { editable: false, why: "a list is changed as a whole: edit projects" } },
   { key: "projects[].settings", file: HOST, group: "Machine", type: "absolute path", absent: "default", default: "the project's checkout", explanation: "The folder the project's settings are kept in on this machine, apart from the repository its checkout holds: its `.agent-org/` (project.json, roles, memories, switches). By convention ~/.agent-org/projects/<id>. Paths in the settings that start with `.agent-org/` are read here, and every other relative path, which names a file of the repository, in the checkout.", breaks: "A relative path is refused by name. A folder with no `.agent-org/project.json` stops every command of the project, naming the file.", edit: { editable: false, why: "a list is changed as a whole: edit projects" } },
-  { key: "tool", file: HOST, group: "Machine", type: "absolute path", absent: "unset", default: null,
-    explanation: "The checkout of the tool, when the tool is installed beside the projects it serves.", breaks: "A path with a space or a systemd specifier is refused, and one inside a project's checkout is refused, since update-tool would detach that checkout.", edit: { editable: true, input: "text", applies: "unit", unit: "the units this machine installs for its host file" } },
-  { key: "toolVersion", file: HOST, group: "Machine", type: "\"latest\" or a release tag such as \"v0.7.8\"", absent: "default", default: "latest",
-    explanation: "Which release the tool's checkout follows: the newest, or one release pinned as a rollback.", breaks: "Refused without `tool`. A branch or a bare version is refused by name.", edit: { editable: true, input: "text", applies: "unit", unit: "the units this machine installs for its host file" } },
+  ...INSTALLED_UNIT_ROWS,
   { key: "stateDir", file: HOST, group: "Machine", type: "absolute path", absent: "default", default: "~/.local/state/atomaut for ticket mode; ~/.cache/atomaut for the older readers",
     explanation: "Where the tool keeps its state files: the queue, each ticket's brief, attachments and outcome, the choice, and the machine's own records.", breaks: "A relative path is refused. Moving it moves where every reader looks, so the queue and its records are not found where they were.", edit: { editable: true, input: "text", applies: "unit", unit: "the units this machine installs for its host file", dangerous: "Where the queue and the machine's records are kept: moving it leaves them where no reader looks." } },
   { key: "clones", file: HOST, group: "Machine", type: "map of repository name to absolute path", absent: "unset", default: null,
@@ -205,7 +191,6 @@ export const SCHEMA: readonly SchemaEntry[] = [
     explanation: "The logins whose incident labels count.", breaks: "Not a non-empty list of text is said, and the built-in list stands.", edit: { editable: false, why: "read by a module that logs a bad value and carries on, so no reader refuses an edit" } },
   { key: "emergencyPriority.incidentKeys", file: HOST, group: "Workers", type: "non-empty list of keys", absent: "default", default: "the built-in list of blocking incident keys",
     explanation: "The incident keys that count as blocking the organisation.", breaks: "Not a non-empty list of text is said, and the built-in list stands.", edit: { editable: false, why: "read by a module that logs a bad value and carries on, so no reader refuses an edit" } },
-  // ---- tickets.providers: the named provider blocks, one per concern, each naming its provider (A11-144). The old key an alias stands for is `aliasOf`.
   { key: "tickets.providers", file: HOST, group: "Machine", type: "object of provider blocks", absent: "default", default: "each block's provider as below",
     explanation: "The named blocks, one per concern of ticket mode: tracker, codeHost, publish, reviewer and exposure. Each names its provider and takes that provider's settings beside it. A block left out takes its provider's default, and doctor says which.", breaks: "A block that is not one of the five is refused by name, and so is a setting its provider does not take.", edit: { editable: false, why: "an object of blocks: edit one of its keys" } },
   { key: "tickets.providers.tracker", file: HOST, group: "Tracker", type: "object with a provider", absent: "default", default: "{ \"provider\": \"linear\" }",
@@ -242,7 +227,6 @@ export const SCHEMA: readonly SchemaEntry[] = [
     explanation: "local serves the board and the terminal on loopback only. tailscale serves them on the tailnet, over HTTPS and never Funnel, on tailnetPorts.", breaks: "Any other name is refused by name.", edit: { editable: false, why: "choosing or switching a provider goes through the Plugins section's controls, or `atomaut plugin`: it may need secrets or installs" } },
   { key: "tickets.providers.exposure.enabled", file: HOST, group: "Exposure", type: "true or false", absent: "default", default: "true", switch: true,
     explanation: "The exposure plugin's switch. Absent is true. `false` keeps the block's settings and serves the board on loopback only.", breaks: "Any value but true or false is refused by name.", edit: { editable: false, why: "changed with atomaut plugin enable or disable, which keeps the block's settings" } },
-  // ---- the tickets block of host.json
   { key: "tickets.max", file: HOST, group: "Workers", type: "whole number of 1 or more", absent: "default", default: "3",
     explanation: "How many workers run at once. A new one also waits while the 1-minute load average is above the core count. The queue keeps its own number once the page changes it.", breaks: "Not a whole number of 1 or more is refused by name when the board starts.", edit: { editable: true, input: "number", applies: "board" } },
   { key: "tickets.port", file: HOST, group: "Exposure", type: "whole number of 1 or more", absent: "default", default: "4747",
@@ -282,8 +266,7 @@ export const SCHEMA: readonly SchemaEntry[] = [
   ...TRACKER_ROWS,
   { key: "tickets.stallMinutes", file: HOST, group: "Workers", type: "whole number of minutes", absent: "default", default: "30",
     explanation: "How long a run whose worker wrote working may sit with no newer outcome before the board marks it stalled, with the worker's note. A run waiting on background work (a running shell or Monitor on its pane, or a `waitingOn` in its note) is not marked by this clock: it reads \"Waiting on background work\" until its note's `until`, or three hours after the note. A run that declared the events it waits on (`waitingOn` as a list) is never marked by it inside that time, whatever its pane shows. When the time passes the board prompts the worker once, and this is also the grace after that prompt: a run still idle with no newer outcome that long after it is marked stalled, naming what it waited on. Marking ends nothing, and the agent working again clears it.", breaks: "Not a whole number of 1 or more refuses the board's start, naming the setting. Too low marks slow runs stalled.", edit: { editable: true, input: "number", applies: "board" } },
-  { key: "tickets.overlapReserveMinutes", file: HOST, group: "Workers", type: "whole number of minutes", absent: "default", default: "30",
-    explanation: "How long a queued run may wait on the files another run holds before it holds a reservation on its own files (A11-556). While it holds one, no newer queued run whose files overlap them starts ahead of it, so a run that waits cannot be overtaken again and again by newer runs. Runs already at work are not stopped, and a run that touches none of its files is not held. The card of the held run says \"Reserved by <key> since <time> UTC\", and Start anyway passes it.", breaks: "Not a whole number of 1 or more refuses the board's start, naming the setting. Too low reserves for runs that have barely waited and holds newer runs back; too high lets newer runs overtake a waiting one for longer.", edit: { editable: true, input: "number", applies: "board" } },
+  ...OVERLAP_ROWS,
   { key: "tickets.stallTimeoutHours", file: HOST, group: "Workers", type: "{ run, pull }, each a number of hours above 0", absent: "default", default: "{ \"run\": 3, \"pull\": 3 }",
     explanation: "How long a run on the board that is not finished, or an open pull request of a repository the reviewer watches, may go with no new event before needs_attention lists it as stalled, whatever the cause. A run's last event is its newest run-log entry, or its pane while the pane is busy; a pull request's is its newest push, review, comment, label or check. It is the time since the last event, and not the idle limit of a worker that wrote working, which is tickets.stallMinutes. A queued run that waits its turn, held by an open blocker ticket or by the files another run holds (its card reads Blocked), and a run whose declared wait has not reached its until, are left out, and so is anything another item already explains; what holds a queued run is listed in its own right when it stalls.", breaks: "A value that is not a number above 0, or a key other than run and pull, refuses the board's start, naming the setting. Too low lists runs that are only slow.", also: ["tickets.stallTimeoutHours.run", "tickets.stallTimeoutHours.pull"], edit: { editable: true, input: "json", applies: "board" } },
   { key: "tickets.stallTimeoutHours.run", file: HOST, group: "Workers", type: "number of hours above 0", absent: "default", default: "3",
@@ -291,12 +274,12 @@ export const SCHEMA: readonly SchemaEntry[] = [
   { key: "tickets.stallTimeoutHours.pull", file: HOST, group: "Workers", type: "number of hours above 0", absent: "default", default: "3",
     explanation: "The hours an open pull request may go with no new event before it is listed as stalled.", breaks: "Not a number above 0 is refused by name.", edit: { editable: false, why: "an object is changed as a whole: edit tickets.stallTimeoutHours" } },
   { key: "tickets.filing", file: HOST, group: "Workers", type: "{ afterHours, dailyCap }", absent: "default", default: "{ \"afterHours\": 6, \"dailyCap\": 10 }",
-    explanation: "When the board files a ticket of its own, and how many tickets agents file in a day (A11-554). A workflow-not-starting, ticketless-pull or stalled item of needs_attention that has been listed for afterHours with no open ticket, and no ticket closed in the last 7 days, naming its target is filed by the board as a ticket in the tracker's default state, with the ticket label and a Decisions line that names the board and the detector. A worker that finds a defect outside its ticket's Region writes it to found-on-path.json, and the board files it for the worker and relates it to the worker's own ticket. At most dailyCap tickets are filed per UTC day, the board's and the workers' together: any more is listed by needs_attention as filing-held, and so is a finding in the escalation list's areas and every candidate while the tracker is near its issue limit. Agents' requests to the ticket writer count against the same dailyCap, one for each request when it is queued, and are held while the tracker is near its issue limit: the write_tickets tool of atomaut mcp (HEY-161), and a run's writer-request.json, which the board queues for the run (an array of at most 3 { \"request\": \"...\" }); a held one is listed as filing-held. The person's New ticket is never capped. The board never queues what it files: the operator run or a person does. One exception (HEY-157): a ticketless pull request with changes requested at its head, or approved and conflicting, is handed off after 20 minutes at an unchanged head. The board files a ticket for it and queues it, within the same dailyCap, and raises its card only when it cannot file or queue it.", breaks: "An afterHours that is not a number above 0, a dailyCap that is not a whole number of 0 or more, and any other key are refused by name. 0 for dailyCap files nothing. Too low an afterHours files a ticket for an item that would have cleared itself.", edit: { editable: false, why: "an object is changed as a whole: edit tickets.filing in the host file" } },
+    explanation: "When the board files a ticket of its own, and how many tickets agents file in a day (A11-554). A workflow-not-starting, ticketless-pull or stalled item of needs_attention that has been listed for afterHours with no open ticket, and no ticket closed in the last 7 days, naming its target is filed by the board as a ticket in the tracker's default state, with the ticket label and a Decisions line that names the board and the detector. A worker that finds a defect outside its ticket's Region writes it to found-on-path.json, and the board files it for the worker and relates it to the worker's own ticket. At most dailyCap tickets are filed per UTC day, the board's and the workers' together: any more is listed by needs_attention as filing-held, and so is a finding in the escalation list's areas and every candidate while the tracker is near its issue limit. Held ones are filed by themselves when the day's cap has room (HEY-265): those a person released first, then the ones marked defect or silent-failure, then the unmarked, follow-up and docs ones, the oldest first in each. A finding that an open ticket already says is joined to that ticket instead, one that only asks for a step that has happened is dropped with the reason, and needs_attention says so once when more than 15 groups are held or the oldest has waited over 24 hours. Agents' requests to the ticket writer count against the same dailyCap, one for each request when it is queued, and are held while the tracker is near its issue limit: the write_tickets tool of atomaut mcp (HEY-161), and a run's writer-request.json, which the board queues for the run (an array of at most 3 { \"request\": \"...\" }); a held one is listed as filing-held. The person's New ticket is never capped. The board never queues what it files: the operator run or a person does. One exception (HEY-157): a ticketless pull request with changes requested at its head, or approved and conflicting, is handed off after 20 minutes at an unchanged head. The board files a ticket for it and queues it, within the same dailyCap, and raises its card only when it cannot file or queue it.", breaks: "An afterHours that is not a number above 0, a dailyCap that is not a whole number of 0 or more, and any other key are refused by name. 0 for dailyCap files nothing. Too low an afterHours files a ticket for an item that would have cleared itself.", edit: { editable: false, why: "an object is changed as a whole: edit tickets.filing in the host file" } },
   { key: "tickets.filing.afterHours", file: HOST, group: "Workers", type: "number of hours above 0", absent: "default", default: "6",
     explanation: "The hours a detector item must have been listed with no ticket naming its target before the board files one for it.", breaks: "Not a number above 0 is refused by name.", edit: { editable: false, why: "an object is changed as a whole: edit tickets.filing" } },
   { key: "tickets.filing.dailyCap", file: HOST, group: "Workers", type: "whole number of tickets, 0 or more", absent: "default", default: "10",
-    explanation: "The most tickets the board and the workers file together per UTC day. A candidate past it is listed by needs_attention as filing-held, and is filed on a later day if it still holds.", breaks: "Not a whole number of 0 or more is refused by name. 0 files nothing.", edit: { editable: false, why: "an object is changed as a whole: edit tickets.filing" } },
-  ...FLEET_COMMAND_ROWS, ...IDLE_FILL_ROWS, ...OPERATOR_ROWS, ...MESSAGING_ROWS,
+    explanation: "The most tickets the board and the workers file together per UTC day. A candidate past it is listed by needs_attention as filing-held, and is filed on a later day if it still holds, the most serious and then the oldest first.", breaks: "Not a whole number of 0 or more is refused by name. 0 files nothing.", edit: { editable: false, why: "an object is changed as a whole: edit tickets.filing" } },
+  ...FLEET_COMMAND_ROWS, ...IDLE_FILL_ROWS, ...OPERATOR_ROWS, ...MESSAGING_ROWS, ...MONITORING_ROWS, ...EVENT_SOURCES_ROWS,
   { key: "tickets.suggestMinSample", file: HOST, group: "Workers", type: "whole number of runs, 1 or more", absent: "default", default: "20",
     explanation: "How many past runs of one model and effort, on tickets with the same label in the same repository, the queue footer needs before it suggests that model and effort for the selected tickets. The suggestion says its first-pass rate and its sample size, and only advises: the run starts on the model and effort the person queues. A run is read from the outcome log, and counts once the reviewer has reviewed it: it passed first time when each of its pull requests was approved at its first review, as the Outcomes view counts it.", breaks: "Not a whole number of 1 or more refuses the board's start, naming the setting. Too low suggests from a handful of runs.", edit: { editable: true, input: "number", applies: "board" } },
   { key: "tickets.evalTokenCap", file: HOST, group: "Workers", type: "whole number of tokens, 1 or more", absent: "default", default: "300000000",
@@ -404,7 +387,6 @@ export const SCHEMA: readonly SchemaEntry[] = [
     explanation: "The login of the account that posts the review comment, such as ci-bot. A bot's login matches with or without its [bot] ending.", breaks: "A blank login is refused by name.", edit: { editable: false, why: "a list is changed as a whole: edit tickets.reviewComments" } },
   { key: "tickets.reviewComments[].startsWith", file: HOST, group: "Code host", type: "text", absent: "unset", default: null,
     explanation: "The text the review comment's body starts with, once blank space at its start is left out, such as Review finished.", breaks: "A blank text is refused by name.", edit: { editable: false, why: "a list is changed as a whole: edit tickets.reviewComments" } },
-  // ---- project.json
   { key: "schema", file: PROJECT, group: "Project", type: "the number 1", absent: "unset", default: null,
     explanation: "The version of the project's declaration. The only one this tool reads is 1.", breaks: "The declaration is refused by name, and the project's commands do not run.", edit: { editable: false, why: "the format version: a change refuses the whole declaration" } },
   { key: "tracker", file: PROJECT, group: "Project", type: "non-empty list of { key, repo, board }", absent: "unset", default: null,
@@ -483,7 +465,6 @@ export const SCHEMA: readonly SchemaEntry[] = [
     explanation: "The unit files the project keeps in its own folder.", breaks: "A name that is not a .service or .timer is refused by name.", edit: { editable: true, input: "json", applies: "board" } },
   { key: "beforeTick", file: PROJECT, group: "Project", type: "one command, no shell syntax", absent: "default", default: "none",
     explanation: "The command the host runs before each tick, so the primary keeps moving.", breaks: "A shell line, or a systemd specifier, is refused by name, and the command fails at the tick.", edit: { editable: true, input: "text", applies: "board", dangerous: "A command run on this machine before each tick: a failing one stops the primary's ticks, and it runs with the host's rights." } },
-  // ---- choices the page's controls change; saved in choice.json, not in a file a person edits
   { key: "model", file: CHOICE, group: "Workers", type: "opus, sonnet or haiku", absent: "default", default: "opus",
     explanation: "The model a ticket queued from now on runs on, unless its batch chooses another.", breaks: "A model the board does not offer is not saved; the saved one stands.", edit: { editable: false, why: "the page's own controls change it, through POST /api/choice" } },
   { key: "effort", file: CHOICE, group: "Workers", type: "low, medium, high, xhigh or max", absent: "default", default: "high",

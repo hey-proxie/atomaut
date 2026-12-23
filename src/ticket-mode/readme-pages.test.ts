@@ -4,9 +4,6 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// A11-441: the README is a short front page, and each task (install, onboard, services, ticket mode, plugins,
-// troubleshooting) has a page of its own under docs/guide/. These read the real files.
-
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const GUIDE = "docs/guide";
 const README_MAX_LINES = 150;
@@ -14,29 +11,45 @@ const TASK_PAGES = ["install", "onboard", "services", "ticket-mode", "plugins", 
 /** Every guide page, spelled out: check:changed selects a test that names a changed file's path, and selects none for a docs/ file a test only lists (scripts/rstest/select-tests.ts). */
 const GUIDE_PAGES = [
   "docs/guide/install.md", "docs/guide/onboard.md", "docs/guide/services.md", "docs/guide/ticket-mode.md", "docs/guide/configuration.md",
-  "docs/guide/plugins.md", "docs/guide/other-machines.md", "docs/guide/troubleshooting.md", "docs/guide/development.md", "docs/guide/voice-cut-over.md",
+  "docs/guide/plugins.md", "docs/guide/other-machines.md", "docs/guide/troubleshooting.md", "docs/guide/development.md", "docs/guide/voice-cut-over.md", "docs/guide/monitoring.md",
+  "docs/guide/elastic-commands.md",
 ];
 
 const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");
 
-/** Each relative link of a file that names no file or folder, as `<file>: <target>`. */
+/**
+ * Each relative link of a file that names no file or folder, as `<file>: <target>`.
+ * @param file the page's path, from the repository root
+ * @param markdown the page's text
+ * @param exists whether a path names a file or folder
+ */
 function brokenLinks(file: string, markdown: string, exists: (path: string) => boolean): string[] {
   return relativeLinkTargets(markdown)
     .filter((target) => !exists(join(dirname(file), target)))
     .map((target) => `${file}: ${target}`);
 }
 
-/** The targets of a page's relative markdown links, without their `#anchor`: web, mail and in-page links are not files. */
+/**
+ * The targets of a page's relative markdown links, without their `#anchor`: web, mail and in-page links are not files.
+ * @param markdown the text of the page
+ */
 function relativeLinkTargets(markdown: string): string[] {
   const targets = [...markdown.matchAll(/\]\(([^)\s]+)\)/g)].map(([, target]) => target ?? "");
   return targets.filter((target) => !/^(?:[a-z]+:|#)/.test(target)).map((target) => target.split("#")[0] ?? "");
 }
 
-/** The paths `package.json`'s `files` ships, as prefixes: an entry ships itself and everything under it. Its `!` entries only drop test files, which no README links to. */
+/**
+ * The paths `package.json`'s `files` ships, as prefixes: an entry ships itself and everything under it. Its `!` entries only drop test files, which no README links to.
+ * @param packageJson the text of `package.json`
+ */
 const shippedPrefixes = (packageJson: string): string[] =>
   (JSON.parse(packageJson) as { files: string[] }).files.filter((entry) => !entry.startsWith("!"));
 
-/** Each link target the package does not ship: a README installed into a project's `node_modules` would link to nothing there. */
+/**
+ * Each link target the package does not ship: a README installed into a project's `node_modules` would link to nothing there.
+ * @param targets the link targets to check
+ * @param shipped the prefixes the package ships, from `shippedPrefixes`
+ */
 function unshippedTargets(targets: readonly string[], shipped: readonly string[]): string[] {
   return targets.filter((target) => !shipped.some((entry) => target === entry || target.startsWith(`${entry}/`)));
 }

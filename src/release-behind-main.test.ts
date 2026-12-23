@@ -1,15 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: pure -- the verdicts are a function of values handed in, and the fact reader is given the fake code host (A11-160, step 9) and a fake registry; nothing here calls `gh`, curl, ssh or the fleet.
 /**
- * `src/release-behind-main.ts` and `src/org-health.ts`, #4128: A REPOSITORY WHOSE `main` HOLDS A SHIPPED-PATH COMMIT NO RELEASE CARRIES, FOR OVER 24 HOURS, IS RAISED within a tick
- * (class fix for a11ign/a11ign#4084: screenreader-worker#25 and #26 merged `src/` commits with no changeset).
- *
- * THE FIXTURE IS `ceo`'s REPLAY, with the release corrected: screenreader-worker at `@a11ign/screenreader-worker@0.3.0` (npm time 2026-10-06T05:28:37Z) against `main` with the three
- * `src/` commits of 2026-10-08 (`6a943efd3` 09:45:15Z, `057ac7742` 09:55:38Z, `b613115e3` 10:37:43Z). The world is served through the REAL reader by the fake code host, so the classification
- * (test files, `.changeset/`, a rename out of `src/`, a merge commit, the `no-release:` line) is the reader's own and not restated here.
- *
- * POSITIVE CONTROLS: the replay trips; the same state under 24 h clears and a later release clears it, so "clear" is not what an empty reading says by default. MUTATIONS, each run by hand
- * and recorded on the row: never trip (the replay and its siblings go red), always trip (the clear cases go red, and only they), count a test file or a `.changeset/` file (their cases go red),
- * ignore `no-release:` (the declared case goes red), read a refused repository as clear (the unknown case goes red), read the cache with no age (the hour case goes red).
+ * The project this file runs against is a recorded one: the host file is set first and the tool imported after it, dynamically.
+ * The predicate test's table restates the gate's four rules (TEST_FILE, the releasable prefix, NO_RELEASE_LINE, PLACEHOLDER), so it moves with toolchain when one of them moves.
  */
 import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -21,7 +14,6 @@ import { workGateSource } from "./lib/work-gate-source.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 
-// THE PROJECT THIS FILE RUNS AGAINST IS A RECORDED ONE (`org-health-release-failed.test.ts`'s rule): the host file is set FIRST and the tool imported AFTER it, dynamically.
 const SCRATCH = mkdtempSync(join(tmpdir(), "release-behind-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
@@ -65,6 +57,9 @@ const factOf = (world: World, repository: any = WORKER_REPOSITORY) => readRepoFa
 /**
  * The fake code host holding `worlds` (one history per repository: its releases and the commits of `main` with their files and pull requests), installed as the active one, and a fake registry. `refuse` repositories
  * answer every read with a 403. The `gh` handed to the reader is one that must never run: the code host answers from its world, and `calls` are the reads it was asked, by operation and subject.
+ * @param worlds the history of each repository, by `owner/name`
+ * @param options the reads to refuse, every part optional
+ * @param options.refuse the repositories whose every read answers a 403
  */
 function fakes(worlds: Record<string, World>, { refuse = [] as string[] } = {}) {
   const host = createFakeCodeHost();
@@ -87,8 +82,6 @@ function fakes(worlds: Record<string, World>, { refuse = [] as string[] } = {}) 
   return { gh, registry, calls: host.rowsWorld.calls, registryCalls, world: host.rowsWorld };
 }
 const readingsAt = (now: string, world: World) => releaseBehindReadings({ now: at(now), behind: [factOf(world)] });
-
-// --- the reading
 
 test("the worker replay: a release older than the oldest unreleased commit by over 24 hours trips, naming 0.3.0 and 6a943efd3", () => {
   const [reading, ...rest] = readingsAt("2026-10-09T10:00:00Z", replayWorld());
@@ -149,8 +142,6 @@ test("a merge commit is not counted: its own commits carry the pull request", ()
   assert.equal(readingsAt("2026-10-10T00:00:00Z", replayWorld({ commits: [merge] }))[0].status, "clear");
 });
 
-// --- the declared line
-
 test("a commit whose pull request body has `no-release: a refactor` is clear and named declared; `no-release:` with no reason trips", () => {
   const declared = replayWorld({ commits: [{ sha: sha("eee555555"), at: "2026-10-08T09:00:00Z", files: [{ filename: "src/x.ts" }], pr: 5, body: "Tidy.\n\nno-release: a refactor\n" }] });
   const [clear] = readingsAt("2026-10-10T00:00:00Z", declared);
@@ -174,20 +165,16 @@ test("a declared commit does not hide an undeclared newer one, and is named besi
 });
 
 test("the predicate agrees with the gate's: a11ign/toolchain scripts/changeset-required.mjs (row 1, a11ign/a11ign#4127) decides these the same way", () => {
-  // THE GATE'S CASES, restated. If toolchain moves one of the four rules (TEST_FILE, the releasable prefix, NO_RELEASE_LINE, PLACEHOLDER), this table moves with it.
   const paths = ["src/", "packages/nvda-speech/"];
   const shipped: [string, boolean][] = [["src/a.ts", true], ["src/a/b.mjs", true], ["packages/nvda-speech/x.ts", true], ["src/a.test.ts", false], ["src/a.spec.js", false],
     ["src/a.test", true], ["src/atest.ts", true], ["lib/a.ts", false], ["srcs/a.ts", false], [".changeset/a.md", false], ["docs/src/a.ts", false]];
   for (const [path, expected] of shipped) assert.equal(isShipped(path, paths), expected, path);
-  // A changeset sits under no real releasable path, so the exclusion is reached only by a prefix that matches everything; the control is the same prefix on a source file.
   assert.equal(isShipped(".changeset/a.md", [""]), false, "a changeset is not shipped even under a catch-all prefix");
   assert.equal(isShipped("src/a.ts", [""]), true, "CONTROL: the same prefix counts a source file");
   const reasons: [string, string | null][] = [["no-release: a refactor", "a refactor"], ["  no-release:   x  ", "x"], ["a\r\nno-release: crlf\r\nb", "crlf"], ["no-release:", null],
     ["no-release: <reason>", null], ["NO-RELEASE: x", null], ["see no-release: x", null], ["no-release:\nno-release: second", "second"], ["", null]];
   for (const [body, expected] of reasons) assert.equal(noReleaseReason(body), expected, JSON.stringify(body));
 });
-
-// --- never released, the budget on the commits
 
 test("a repository that never released says `never released` and trips on the same 24 h clock; one under 24 h is clear", () => {
   const never = (kind: "npm" | "tag"): [World, any] => kind === "npm"
@@ -213,8 +200,6 @@ test("a long unreleased tail is bounded to the oldest 20: found in them it trips
   assert.equal(unread.status, "unknown", "20 test-only commits examined, 5 not: nothing was found, and 'clear' would claim the 5 were read");
   assert.match(unread.detail, /5 newer commit\(s\) not examined/);
 });
-
-// --- the reader: tag against npm, a refusal
 
 test("a `tag` repository reads the latest GitHub Release and never the registry", () => {
   const repository = { repo: "a11ign/agent-org", release: { kind: "tag" as const }, releasablePaths: ["src/"] };
@@ -255,15 +240,12 @@ test("a refused read of one repository is unknown and the OTHER repositories are
 test("an answer that is not a list is a stated gap, and so is a listing that cannot be parsed", () => {
   const world = replayWorld();
   const io = fakes({ [WORKER]: world });
-  // WHAT A LISTING THAT IS NOT A LIST, OR NOT JSON, THROWS is the plugin's (`readouts-rows.test.ts`); here any such throw is a stated gap.
   io.world.failures.set("pathCommitsPageOf", new SyntaxError(`Unexpected token '<', "<html>rate "... is not valid JSON`));
   const broken = readRepoFact({ gh: io.gh, registry: io.registry }, WORKER_REPOSITORY) as any;
   assert.match(broken.unreadable, /could not be read/);
   assert.equal(releaseBehindReadings({ now: at("2026-10-10T00:00:00Z"), behind: [broken] })[0].status, "unknown");
   assert.equal(releaseBehindReadings({ now: at("2026-10-10T00:00:00Z"), behind: null })[0].status, "unknown");
 });
-
-// --- the price: one read an hour
 
 test("two calls inside one hour make ONE read (the cache), a call an hour later makes another", () => {
   const dir = mkdtempSync(join(SCRATCH, "state-"));
@@ -316,8 +298,6 @@ test("the calls one read spends: a release, one listing per releasable path, and
   assert.equal(named("commitPullsOf"), 3, "and one pull request read per commit that counts");
   assert.equal(io.calls.length, 2 + 3 + 3);
 });
-
-// --- the signal through the org-health path
 
 const QUIET = { now: at("2026-10-09T10:00:00Z"), lastMergedAt: at("2026-10-09T09:00:00Z"), work: { greenPrs: 0, claimableRows: 0 }, redPrs: [], refusals: {}, claimRefusals: [],
   drift: { behind: 0, ahead: 0, dirty: [] }, primarySince: null };

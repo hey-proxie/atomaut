@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker and the clock are injected; the pool is driven over fakes
-// A11-363: what the pool gives `/api/health` -- the latest run start, the startable entries and free slots, when a fill() pass last completed and why the last one returned early
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
@@ -13,7 +13,11 @@ import type { Blocker, TicketSource } from "./source.ts";
 
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 });
 
-/** A tracker whose blockers read throws while `down.on` is set. */
+/**
+ * A tracker whose blockers read throws while `down.on` is set.
+ * @param down the switch that makes the blockers read throw
+ * @param down.on whether the blockers read throws now
+ */
 function trackerWithBlockers(down: { on: boolean }): TicketSource {
   const fake = createFakeTracker([ticket("NBF-1"), ticket("NBF-2")] as never);
   return { ...fake, blockers: async () => { if (down.on) throw new Error("fetch failed\n    at somewhere"); return new Map(); } };
@@ -108,14 +112,17 @@ test("a stopping instance starts nothing, completes its passes, and says why", a
   assert.deepEqual([figures.runs.holding, figures.runs.startable, figures.fill.sinceLastCompletedMs], ["the instance is stopping, so no run starts", 0, 0]);
 });
 
-/** A pool with NBF-1 queued and a new-ticket run queued, whose instance is told to stop at `stopAt`: while the pass samples the load (after its waits, before it chooses), or while NBF-1 opens (its tracker read). */
+/**
+ * A pool with NBF-1 queued and a new-ticket run queued, whose instance is told to stop at `stopAt`: while the pass samples the load (after its waits, before it chooses), or while NBF-1 opens (its tracker read).
+ * NBF-1 starts in the first pass, before the new-ticket run, because its blockers and paths are read already.
+ * @param stopAt the point of the pass the stop lands on
+ */
 function stoppedDuringPass(stopAt: "choosing" | "opening") {
   let stop = (): void => {};
   const source: TicketSource = { ...createFakeTracker([ticket("NBF-1")] as never), read: async (key) => { if (stopAt === "opening") stop(); return { ...ticket(key), description: "" } as never; } };
   const made = poolFixture({ keys: ["NBF-1"], source, now: () => 100, tickets: { writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." } } });
-  // NBF-1's blockers and paths are read already, so it starts in the first pass, before the new-ticket run.
   made.store.set(recordPaths(recordBlockers(made.store.get(), new Map([["NBF-1", []]]), 100), new Map([["NBF-1", []]])));
-  made.store.set(queueWriter(made.store.get(), { id: "w1", request: "Show the requests a person made", mode: "quick", placement: "manual", form: { repo: "nbl-ui-netbox" } }, 0));
+  made.store.set(queueWriter(made.store.get(), { id: "w1", request: "Show the requests a person made", mode: "quick", placement: "manual", form: { repo: "nbl-ui-netbox" }, agent: "mcp" }, 0));
   const pool = made.restart({ load: () => { if (stopAt === "choosing") stop(); return { load: 1, cores: 14 }; } });
   stop = () => pool.endStarts();
   return { ...made, pool, writer: () => writerOf(made.store.get(), "w1")?.phase };
@@ -220,6 +227,13 @@ test("HEY-49: startableForMs is null with nothing startable, counts from the fir
   assert.deepEqual([made.pool.figures().runs.startable, forMs()], [1, 30_000]);
   made.store.set(read([blocker]));
   assert.equal(forMs(), null, "held again");
+  const inAllMs = () => made.pool.figures().runs.startableInAllMs;
+  assert.equal(inAllMs(), 30_000, "HEY-271: the ended stretch is kept");
+  clock += 60_000;
+  made.store.set(read([]));
+  assert.equal(inAllMs(), 30_000, "HEY-271: the time it was held does not count");
+  clock += 10_000;
+  assert.equal(inAllMs(), 40_000, "HEY-271: and grows once it is startable again");
 });
 
 test("HEY-49: the figures count the queued entries, startable or not", () => {

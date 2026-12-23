@@ -1,15 +1,10 @@
-// module: the head a pull request's row began WAITING at -- the memory behind `isWaitingRed` (#4606)
-//
-// A wait carried as DATA (an open native `blockedBy` edge on the row a PR closes) excuses a red PR only at the head it was in force at, and
-// "the head it was in force at" is a fact about the past that no read of GitHub gives back: the edge has no time on it in `blockedBy.nodes`.
-// So the first tick that finds the edge open beside a head writes that head down, and `isWaitingRed` (`red-pr.ts`) compares against it.
-//
-// A LEAF OF THE GATE'S BOUNDARY: it reads and writes ONE small JSON file in the state directory it is handed and nothing else, no `gh`. With no
-// directory it stamps nothing, so a caller that names none (every test but this module's own) is exactly what it was before.
+/**
+ * This file reads and writes one small JSON file in the state directory it is handed, and nothing else: no `gh` call.
+ */
 import { openBlockersOf } from "../arm-pr.ts";
 import { readJsonObject } from "../claim-stall/stall-causes-and-claim-readings.ts";
-import { writeJsonObject } from "../claim-stall.ts";
-import { subjectRef } from "../review-attribution.ts";
+import { writeJsonObject } from "../claims/claim-stall.ts";
+import { subjectRef } from "../review/review-attribution.ts";
 import { rowsNamedBy } from "./pr-owners.ts";
 
 /** The file, beside the wake ledger: `{ "<subjectRef>": "<head sha the wait was first seen at>" }`. */
@@ -21,7 +16,7 @@ export const PR_WAITS_KEPT = 200;
 /**
  * Stamp `waitingOn: { edges, head }` on each pull request whose owning row has an open native `blockedBy` edge, `head` being the head sha the wait was
  * FIRST SEEN at: remembered across ticks, kept while the edge stays open (a push does not move it, which is what makes the push end the exemption), and
- * forgotten the tick the edge is gone, so a later wait starts afresh at the head it meets. A pull request with no open edge is returned untouched.
+ * forgotten the tick the edge is gone, so a later wait starts afresh at the head it meets. A pull request with no open edge is returned untouched. No read of GitHub gives back the head a wait was in force at, because an edge carries no time, so the first tick that finds it open writes the head down.
  *
  * NEVER THROWS, for `recordEngineerStarts`'s reason: an unwritable memory costs the exemption (the stamp is still made from this tick's reading, and
  * the head is then the current one), never the orders behind it.
@@ -55,6 +50,9 @@ export function withWaitingEdges(prs: any[], openRows: any[], { dir, rowsRepo }:
 /**
  * THE OPEN EDGES OF THE ROWS A PULL REQUEST NAMES, once each. A row not among `openRows` contributes nothing: absent is not "no edge", but it
  * is not an open one either, and the failure it can have is one more order, never a hidden red. An unreadable edge list (`null`) is the same.
+ * @param pr the pull request whose rows are read
+ * @param openRows the open rows the edges are read from
+ * @param rowsRepo the repository `openRows` are rows of, as `withWaitingEdges` takes it
  */
 function openEdgesOf(pr: any, openRows: any[], rowsRepo?: string): number[] {
   const byNumber = new Map(openRows.map((row) => [Number(row?.number), row]));

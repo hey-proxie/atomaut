@@ -1,9 +1,4 @@
 // @ts-check
-// module: an in-memory GitHub repository that answers the REST calls the GitHub Issues plugin makes (A11-447) -- for its tests; nothing reaches GitHub
-//
-// It answers each path the plugin calls with the fields the plugin reads, applies the writes, and REFUSES any other call by name (a 501), so a test that drifts from what the plugin
-// asks fails loudly. Every request is recorded, so a test can say what was asked.
-
 export type FakeComment = { id: number; body: string; created_at: string; user: { login: string; type: string } };
 export type FakeIssue = {
   id: number; number: number; title: string; body: string; state: "open" | "closed"; state_reason: string | null; labels: string[]; assignee: string | null; milestone: number | null;
@@ -40,6 +35,13 @@ const repoOf = (issue: FakeIssue): string => issue.repo ?? FAKE_REPO;
 /** Whether `issue` is one of the fake repository's own, not another repository's. */
 const isOwn = (issue: FakeIssue): boolean => repoOf(issue) === FAKE_REPO;
 
+/** The fake repository's own issues whose title holds the words of the search `query`, only those open when it says `is:open`; `held` is every issue the fake has. */
+const searched = ({ held }: World, query: string): FakeIssue[] => {
+  const words = query.split(" ").filter((word) => !word.includes(":")).join(" ").toLowerCase();
+  const openOnly = query.includes("is:open");
+  return [...held.values()].filter((issue) => isOwn(issue) && (!openOnly || issue.state === "open") && issue.title.toLowerCase().includes(words));
+};
+
 const listIssues = ({ held }: World, query: URLSearchParams) => [...held.values()].filter((issue) => isOwn(issue) && (query.get("state") !== "open" || issue.state === "open")
   && (query.get("assignee") === null || issue.assignee === query.get("assignee")) && (query.get("milestone") === null || String(issue.milestone) === query.get("milestone")));
 
@@ -47,23 +49,32 @@ const listIssues = ({ held }: World, query: URLSearchParams) => [...held.values(
 export function fakeGitHub(issues: readonly FakeIssue[], milestones: readonly Milestone[] = []) {
   const held = new Map(issues.map((issue) => [issue.number, issue]));
   const requests: { method: string; path: string; body: unknown }[] = [];
+  const world = worldOf({ held, milestones });
+  return { fetch: fetchOf(world, requests), requests, held, linkPull: linkPullOf(world) };
+}
+
+function worldOf({ held, milestones }: { held: Map<number, FakeIssue>; milestones: readonly Milestone[] }): World {
   let clock = 0;
   let commentIds = 0;
-  const tick = () => new Date(Date.UTC(2026, 10, 13, 12, 0, (clock += 1))).toISOString();
-  const json = (issue: FakeIssue) => {
-    const children = [...held.values()].filter((child) => child.parent === issue.number);
-    const milestone = milestones.find(({ number }) => number === issue.milestone) ?? null;
-    return {
-      id: issue.id, number: issue.number, title: issue.title, body: issue.body, updated_at: tick(), html_url: `https://github.com/${repoOf(issue)}/issues/${issue.number}`,
-      repository_url: `https://api.github.com/repos/${repoOf(issue)}`, state: issue.state, state_reason: issue.state_reason, labels: issue.labels.map((name) => ({ name })),
-      assignee: issue.assignee === null ? null : { id: 7, login: issue.assignee }, milestone,
-      parent_issue_url: issue.parent === null ? null : `https://api.github.com${BASE}/issues/${issue.parent}`,
-      sub_issues_summary: { total: children.length, completed: children.filter((child) => child.state === "closed").length },
-      ...(issue.pullRequest === true ? { pull_request: {} } : {}),
-    };
+  const tick = (): string => new Date(Date.UTC(2026, 10, 13, 12, 0, (clock += 1))).toISOString();
+  const world: World = { held, milestones, json: (issue) => issueJsonOf(world, issue), tick, nextCommentId: () => (commentIds += 1) };
+  return world;
+}
+
+function issueJsonOf(world: Pick<World, "held" | "milestones" | "tick">, issue: FakeIssue): Record<string, unknown> {
+  const children = [...world.held.values()].filter((child) => child.parent === issue.number);
+  return {
+    id: issue.id, number: issue.number, title: issue.title, body: issue.body, updated_at: world.tick(), html_url: `https://github.com/${repoOf(issue)}/issues/${issue.number}`,
+    repository_url: `https://api.github.com/repos/${repoOf(issue)}`, state: issue.state, state_reason: issue.state_reason, labels: issue.labels.map((name) => ({ name })),
+    assignee: issue.assignee === null ? null : { id: 7, login: issue.assignee }, milestone: world.milestones.find(({ number }) => number === issue.milestone) ?? null,
+    parent_issue_url: issue.parent === null ? null : `https://api.github.com${BASE}/issues/${issue.parent}`,
+    sub_issues_summary: { total: children.length, completed: children.filter((child) => child.state === "closed").length },
+    ...(issue.pullRequest === true ? { pull_request: {} } : {}),
   };
-  const world: World = { held, milestones, json, tick, nextCommentId: () => (commentIds += 1) };
-  const fetch = (async (input: string | URL | Request, init: RequestInit = {}) => {
+}
+
+function fetchOf(world: World, requests: { method: string; path: string; body: unknown }[]): typeof globalThis.fetch {
+  return (async (input: string | URL | Request, init: RequestInit = {}) => {
     const url = new URL(String(input));
     const method = init.method ?? "GET";
     const body = init.body === undefined || init.body === null ? {} : JSON.parse(String(init.body)) as Record<string, unknown>;
@@ -72,15 +83,23 @@ export function fakeGitHub(issues: readonly FakeIssue[], milestones: readonly Mi
     const answered = answer(world, url, { method, body, query: url.searchParams });
     return new Response(answered.body === undefined ? null : JSON.stringify(answered.body), { status: answered.status });
   }) as typeof globalThis.fetch;
-  /** GitHub records that pull request `url` names issue `number`, now in `state`: a cross-reference on the issue's timeline, replacing any earlier one of the same address. */
-  const linkPull = (number: number, url: string, state: "open" | "merged" | "closed"): void => {
+}
+
+function linkPullOf({ held, tick }: Pick<World, "held" | "tick">): (number: number, url: string, state: "open" | "merged" | "closed") => void {
+  return (number, url, state) => {
     const issue = held.get(number)!;
     const pull = { html_url: url, title: `Pull request for #${number}`, state: state === "open" ? "open" : "closed", merged_at: state === "merged" ? tick() : null };
     issue.crossReferences = [...issue.crossReferences.filter(({ html_url }) => html_url !== url), pull];
   };
-  return { fetch, requests, held, linkPull };
 }
 
+/**
+ * Answers a call no route lists with a 501, so a test that drifts from what the plugin asks fails loudly.
+ *
+ * @param world the fake repository's state
+ * @param url the request's URL, whose pathname names the route
+ * @param request the request's method, body and query
+ */
 function answer(world: World, url: URL, request: FakeRequest): Answer {
   const listed = listedAnswer(world, url, request);
   if (listed !== null) return listed;
@@ -103,13 +122,12 @@ function answer(world: World, url: URL, request: FakeRequest): Answer {
  * @returns the answer, or `null` for a path this function does not list
  */
 function listedAnswer(world: World, url: URL, request: FakeRequest): Answer | null {
-  const { held, milestones, json } = world;
+  const { milestones, json } = world;
   const { method } = request;
   const path = url.pathname;
   if (path === "/user" && method === "GET") return { status: 200, body: { login: VIEWER } };
   if (path === "/search/issues" && method === "GET") {
-    const words = (url.searchParams.get("q") ?? "").split(" ").filter((word) => !word.includes(":")).join(" ").toLowerCase();
-    return { status: 200, body: { items: [...held.values()].filter((issue) => isOwn(issue) && issue.state === "open" && issue.title.toLowerCase().includes(words)).map(json) } };
+    return { status: 200, body: { items: searched(world, url.searchParams.get("q") ?? "").map(json) } };
   }
   if (path === `${BASE}/milestones` && method === "GET") return { status: 200, body: paged([...milestones], url.searchParams) };
   if (path === `${BASE}/issues` && method === "GET") return { status: 200, body: paged(listIssues(world, url.searchParams).map(json), url.searchParams) };
@@ -133,7 +151,7 @@ function issueRouteAnswer(world: World, url: URL, request: FakeRequest): Answer 
   const found = held.get(Number(issuePath[2]));
   const issue = found !== undefined && repoOf(found) === issuePath[1] ? found : undefined;
   if (issue === undefined) return { status: 404, body: { message: "Not Found" } };
-  return answerIssue(world, issue, issuePath[3] ?? "", request);
+  return answerIssue({ world, issue, rest: issuePath[3] ?? "", request });
 }
 
 /** Takes the comment numbered `id` off whichever issue of those `held` has it. */
@@ -144,15 +162,21 @@ function deleteComment({ held }: World, id: number): Answer {
   return { status: 204 };
 }
 
-/** One page of `items`, as `per_page` and `page` ask. */
+/**
+ * One page of `items`, as `per_page` and `page` ask.
+ *
+ * @param items the whole list the page is taken from
+ * @param query the request's query, for the page size and number
+ */
 function paged<T>(items: T[], query: URLSearchParams): T[] {
   const size = Number(query.get("per_page") ?? 30);
   const page = Number(query.get("page") ?? 1);
   return items.slice((page - 1) * size, page * size);
 }
 
-function answerIssue(world: World, issue: FakeIssue, rest: string, { method, body, query }: FakeRequest): Answer {
+function answerIssue({ world, issue, rest, request }: { world: World; issue: FakeIssue; rest: string; request: FakeRequest }): Answer {
   const { json } = world;
+  const { method, body, query } = request;
   if (rest === "" && method === "GET") return { status: 200, body: json(issue) };
   if (rest === "" && method === "PATCH") return patchIssue(world, issue, body);
   const commentLabel = commentLabelAnswer({ world, issue, rest, method, body, query });

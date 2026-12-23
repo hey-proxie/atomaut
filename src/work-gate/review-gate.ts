@@ -1,10 +1,8 @@
-// A CHECK THAT SAYS WHAT CLEARS IT (a11ign#5528, agent-org#1538). A check whose remedy is a review was routed as a code failure: the gate
-// filed `pr-checks-failing` at the author and ordered no reviewer, so the pull request sat red for ten hours. A check now says so in the
-// last line of its `output.summary`: `Cleared-by: review` (a reviewer's verdict clears it) or `Cleared-by: human` (a person's act does).
-// THE MARKER IS THE CONTRACT. A check with no marker, or a marker naming some other act, is the code failure it always was.
-//
-// This file is the reading of the marker and nothing else: the decision lives in `reviewGateOf` (pr-orders.ts), the read in
-// `withCheckMarkers` (causes/pr-reviews.ts), so the parser has no `gh` and no state directory.
+/**
+ * This file is the reading of the marker and nothing else: the decision lives in `reviewGateOf` (pr-orders.ts), the read in
+ * `withCheckMarkers` (causes/pr-reviews.ts), so the parser has no `gh` and no state directory.
+ * The marker is the contract with the checks that write it: a check with no marker, or one naming another act, is a code failure.
+ */
 
 /** The acts a check may name as its remedy. Anything else on the line (`edit`, a typo) names no act the gate knows, so it is no marker. */
 export const CLEARED_BY = Object.freeze({ REVIEW: "review", HUMAN: "human" });

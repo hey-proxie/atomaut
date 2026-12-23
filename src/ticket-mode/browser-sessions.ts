@@ -1,9 +1,4 @@
 // @ts-check
-// The browsers paired with the board. Each holds a random session of its own, which the board keeps only as a SHA-256 hash, in a mode-600 file,
-// so a paired browser stays paired across restarts.
-//
-// A SESSION IS NOT THE BOARD'S KEY. A browser sends its 127.0.0.1 cookies to every port there, so one may reach another local server. A leaked
-// session is one browser's, ends when it expires, and is revoked by deleting the file, which unpairs every browser. The key stays in its file.
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -18,14 +13,21 @@ export type BrowserSessions = Readonly<{
   holds: (value: string) => boolean;
 }>;
 
-/** Where the paired browsers' sessions live under the host's state directory. */
+/**
+ * Where the paired browsers' sessions live under the host's state directory.
+ * @param stateDir the directory the board keeps its state in
+ */
 export function browserSessionsPath(stateDir: string): string {
   return join(stateDir, "tickets", "browsers.json");
 }
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
-/** The sessions in `path`: each session's hash, with when it expires. A missing file holds none. REFUSES a file that does not hold sessions. */
+/**
+ * The sessions in `path`: each session's hash, with when it expires. A missing file holds none. REFUSES a file that does not hold sessions. A session is kept only as a SHA-256 hash, in a mode-600 file, so a paired browser stays paired across restarts. A browser sends its 127.0.0.1 cookies to every port there, so one may reach another local server: a leaked session is one browser's, ends when it expires, and is revoked by deleting the file, which unpairs every browser. A session is not the board's key, which stays in its file.
+ * @param path the file the sessions are kept in
+ * @param now the clock the expiries are read against, in milliseconds
+ */
 export function browserSessions(path: string, now: () => number = Date.now): BrowserSessions {
   const expiries = existsSync(path) ? readExpiries(path) : new Map<string, number>();
   const save = () => {

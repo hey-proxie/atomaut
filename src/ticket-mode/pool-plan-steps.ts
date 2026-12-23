@@ -1,5 +1,4 @@
 // @ts-check
-// module: reading the numbered steps of a ticket's plan -- how many, for a merged partial run that gave no total (A11-173), and which, for a run that starts (A11-219)
 
 import { readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
@@ -13,8 +12,9 @@ import { type PoolContext } from "./pool-context.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 
 /**
- * Count the numbered steps of the plan of each run whose partial pull request merged without saying `of <M>` (A11-173), once: the plan files are downloaded as the paths are read, and the
+ * Count the numbered steps of the plan of each run whose partial pull request merged without saying `of <M>`, once: the plan files are downloaded as the paths are read, and the
  * highest step number any plan file numbers is recorded, 0 included. A plan the tracker will not give is logged and asked again on the next sweep.
+ * @param ctx the pool's settings, its store and the plan readers
  */
 export async function readPlanSteps(ctx: PoolContext): Promise<void> {
   const { settings, store } = ctx;
@@ -31,8 +31,10 @@ export async function readPlanSteps(ctx: PoolContext): Promise<void> {
 }
 
 /**
- * The numbered steps, with their titles, of the plan files `planFiles` downloaded for ticket `key` (A11-219), or none when this machine names no plan, no plan file is there, or none numbers a step. Reads the
+ * The numbered steps, with their titles, of the plan files `planFiles` downloaded for ticket `key`, or none when this machine names no plan, no plan file is there, or none numbers a step. Reads the
  * folder and downloads nothing, as `planStepSection` does: a plan the run was queued with is there. The first plan file, by name, that numbers any step gives them. Throws, naming the file, when a plan file cannot be read: that is not a ticket with no plan (see `planTexts`).
+ * @param ctx the pool's context, whose settings name the plan files
+ * @param key the ticket's key
  */
 export function plannedStepsOf(ctx: PoolContext, key: string): readonly PlannedStep[] {
   for (const text of planTexts(ctx, key)) {

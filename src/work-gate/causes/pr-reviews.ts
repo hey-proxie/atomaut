@@ -1,6 +1,6 @@
-import { patchIdOfDiff, evidenceHeads, refusalHeads, refusalLiftedAt } from "../../review-verdict.ts";
+import { patchIdOfDiff, evidenceHeads, refusalHeads, refusalLiftedAt } from "../../review/review-verdict.ts";
 import { newestPerName } from "../../newest-check-run.ts";
-import { subjectIdentity, subjectMention, subjectRef } from "../../review-attribution.ts";
+import { subjectIdentity, subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { loadLanes, inLane, MANAGERS_APP_LOGINS } from "../../lane-ownership.ts";
 import { holdersOf } from "../../pr-hold-state.ts";
 import { decidedBy } from "../../decided-by.ts";
@@ -38,6 +38,12 @@ import { rows } from "../../plugins/rows.ts";
  * `refusalLifted` (a11ign#3199) is whether the refusal was posted for a check that failed at that commit and fails at none now, at an equal
  * patch (`refusalLiftedAt`, the decider the door asks): a refusal that only a fresh review can lift and that no rework could.
  *
+ * A refusal recorded at an older head is nobody's order, once `withStaleRefusals` has stamped it.
+ *
+ * A pull request still awaiting its first review is left out: `draftOrder` asks its reviewer for one, and an order to `product-manager` in the same tick would be deferred behind that start. A pull request holding an unrecognised or unattributed verdict is left out too, since `settledVerdictOrder` handles it.
+ *
+ * @param prs the open pull requests, each with the review and check fields the reads gave
+ * @param required the check names that must be green, or null when the caller names none
  * @returns ascending by PR number
  */
 export function reviewBlocked(prs: any[], required: string[] | null = null): {
@@ -46,21 +52,12 @@ export function reviewBlocked(prs: any[], required: string[] | null = null): {
 }[] {
   return [
     ...mergeCandidates(prs, required),
-    // #958: A DRAFT IS IN THIS POPULATION ONLY WHEN A REVIEWER REFUSED IT AT THE HEAD IT HAS. A draft with no verdict is `draft-awaiting-verdict`'s
-    // (asking its reviewer for one), and a draft refused at an OLDER head is outside it as it always was: `withStaleRefusals` reads only `mergeCandidates`.
     ...draftCandidates(prs, required).filter((pr) => reviewStateOf(pr).code === REVIEW_STATE.REFUSED && refusalCommitOf(pr) === String(pr.headRefOid ?? "")),
   ]
-    // agent-org#489: A REFUSAL THE GATE HAS RECORDED AS POSTED AT AN OLDER HEAD IS NOBODY'S ORDER (`withStaleRefusals` stamps it, and only after the record landed).
-    // The stamp names the commit it was made for, so a newer refusal on the same pull request is not hidden by it.
     .filter((pr) => pr.staleRefusal === undefined || pr.staleRefusal !== refusalCommitOf(pr))
     .map((pr) => ({ number: Number(pr.number), ...subjectIdentity(pr), ...reviewStateOf(pr), session: sessionOf(pr),
       head: String(pr.headRefOid ?? ""), refusedAt: refusalCommitOf(pr), patchUnchanged: patchUnchangedSince(pr, refusalCommitOf(pr)),
       refusalLifted: refusalLiftedAt(pr, refusalCommitOf(pr)) }))
-    // #3592: AWAITING_REVIEW IS NOT HERE. `draftOrder` asks `reviewer-<n>` for every one of this population that has no verdict yet (#2176), and
-    // `wake.ts` starts the instance, so an order to `product-manager` for the same pull request was sent in the SAME TICK as a start and
-    // deferred behind a busy seat (63 of 67 `DEFERRED` lines in 2026-10-04's journal). What stays is what only READING can settle: a refusal,
-    // and a decision this gate cannot name. A PULL REQUEST HOLDING AN UNRECOGNISED OR UNATTRIBUTED VERDICT, still REVIEW_REQUIRED, is no
-    // longer reported here either (`settledVerdictOrder` leaves it alone on purpose); it is recorded on #3592.
     .filter((r) => BLOCKING_REVIEW_STATES.includes(r.code) && r.code !== REVIEW_STATE.AWAITING_REVIEW)
     .sort((a, b) => a.number - b.number);
 }
@@ -68,6 +65,9 @@ export function reviewBlocked(prs: any[], required: string[] | null = null): {
 /**
  * PURE. #3045: whether a pull request's patch at its current head equals its patch at `oid` -- the head a review was posted at. `null`
  * when `oid` is absent or either patch was not read (`withPatchIds`), because absence of a reading is not a reading of change.
+ *
+ * @param pr the pull request, with its `patchIds` and current head
+ * @param oid the head a review was posted at, or null when none is known
  */
 export function patchUnchangedSince(pr: any, oid: string | null): boolean | null {
   const ids = pr?.patchIds ?? {};
@@ -83,6 +83,8 @@ export function patchUnchangedSince(pr: any, oid: string | null): boolean | null
  * back empty. `null` is "the payload cannot say", never "at no commit" -- the order then tells the reader to
  * look rather than asserting a comparison nobody made. The LAST refusal is taken on the assumption that `gh` lists
  * reviews oldest first, as GitHub's API does; that order was NOT confirmed here (the one PR read had a single review).
+ *
+ * @param pr the pull request, with the reviews `readPrs` recorded for it
  */
 export function refusalCommitOf(pr: any): string | null {
   if (!Array.isArray(pr?.reviews)) return null;
@@ -90,8 +92,6 @@ export function refusalCommitOf(pr: any): string | null {
   const oid = refusals.at(-1)?.commit?.oid;
   return oid ? String(oid) : null;
 }
-
-// --- #1959: A PIPELINE PULL REQUEST WITH NO CODE-OWNER REVIEW
 
 /**
  * A lane's role-name owner, spelled as the GitHub login CODEOWNERS names -- `codeowners-lane-sync.test.ts`'s
@@ -127,14 +127,16 @@ const ROLE_LOGIN: Readonly<Record<string, string>> = Object.freeze({});
  * it can never fire on a partial list and miss the path that mattered.
  *
  *
+ * Files are keyed by repository and number, since two repositories' open pull requests share numbers.
+ *
+ * @param prs the open pull requests, each with its author and repository
+ * @param prFiles the changed file paths of each open pull request, keyed by number and repository
  * @returns ascending by PR number
  */
 export function pipelineCodeownerReviewMissing(prs: any[], prFiles: { number: number; files: string[]; repoKey?: string; }[]): { number: number; repoKey?: string; session: string | null; }[] {
   const lane = pipelineLane();
   const login = lane && (ROLE_LOGIN as Record<string, string>)[lane.owner];
   if (!login) return [];
-  // #3720: KEYED BY REPOSITORY AND NUMBER. Two repositories' open PRs share a number (`lab#3`, `toolchain#3`), and a number-only map let the
-  // later one's files stand for both: a PR touching no owned path was named, and one touching an owned path could go unnamed.
   const filesByRef = new Map(prFiles.map((p) => [subjectRef(p.repoKey, p.number), p.files]));
   return prs
     .filter((pr) => pr.author?.login !== login)
@@ -148,6 +150,11 @@ export function pipelineCodeownerReviewMissing(prs: any[], prFiles: { number: nu
  * Does this PR touch a path CODEOWNERS actually assigns to the lane's owner -- inside `paths` and outside
  * every `except` entry, the same last-matching-pattern rule GitHub applies to the file itself. A PR
  * touching ONLY an excepted path (`.github/workflows/consumer-gate.yml`) answers `false`.
+ *
+ * @param files the changed file paths of the pull request
+ * @param lane the lane's path patterns and its exceptions
+ * @param lane.paths the path patterns the lane owns
+ * @param lane.except the path patterns the lane gives up, which win over `paths`
  */
 function touchesOwnedLanePath(files: string[], lane: { paths: string[]; except?: string[]; }) {
   return files.some((f) => inLane(f, lane.paths) && !inLane(f, lane.except ?? []));
@@ -181,6 +188,10 @@ export const CODEOWNER_REVIEW_APPROVED_ONLY_ENV = "ATOMAUT_CODEOWNER_REVIEW_APPR
  * `headRefOid`, cannot be shown to be on an older head (absence is not proof): an `APPROVED` there settles the cause exactly as it did
  * before this row (`#1959 (c)` pins it), and a `CHANGES_REQUESTED` there does not, because it is the NEW settling state and is counted
  * only on evidence that it is on the head the pull request has.
+ *
+ * @param pr the pull request, with its reviews and current head
+ * @param login the code owner's GitHub login
+ * @param seat the lane's role name, such as "ceo"
  */
 function ownerHasReviewed(pr: any, login: string, seat: string): boolean {
   const approvedOnly = process.env[CODEOWNER_REVIEW_APPROVED_ONLY_ENV] === "1";
@@ -204,6 +215,10 @@ function ownerHasReviewed(pr: any, login: string, seat: string): boolean {
  *
  * AUTHORSHIP IS NOT EXTENDED, and `pipelineCodeownerReviewMissing`'s own-PR exemption still compares with `login` alone: the App authors for
  * every manager, so a PR it authored is not "the owner's own".
+ *
+ * @param review the review as the reads gave it
+ * @param login the code owner's GitHub login
+ * @param seat the lane's role name, such as "ceo"
  */
 function isOwnersReview(review: any, login: string, seat: string): boolean {
   const author = review?.author?.login;
@@ -219,6 +234,8 @@ function isOwnersReview(review: any, login: string, seat: string): boolean {
  * `ceo` ALWAYS, WHOEVER OPENED THE PULL REQUEST -- unlike `pr-review-blocked`'s owned/unowned split, the
  * act this order asks for (`ceo` posting a formal review) is never a labelled session's to do; the label,
  * when there is one, is named in the prompt only so `ceo` knows whose branch it is.
+ *
+ * @param missing the pull requests still waiting for the code owner's review
  */
 export function pipelineCodeownerReviewOrders(missing: { number: number; repoKey?: string; session: string | null; }[]): {
     session: string; cause: string; subject: string; discriminator: string; prompt: string;
@@ -261,6 +278,10 @@ const refusalsTold = new Set();
  *
  * `required` is the list `draftOrder` reads the question against (a11ign#3597): the patch is read for the pull request the question is
  * open for, so the two must not disagree about whether a non-required red check closes it.
+ *
+ * @param prs the pull requests, as the reads gave them
+ * @param run runs a `gh` call and returns its output
+ * @param required the required check names, or null when the list could not be read
  */
 export function withPatchIds(prs: any[], run: (args: string[]) => string = defaultRun, required: string[] | null = null) {
   return prs.map((pr) => {
@@ -284,6 +305,9 @@ export function withPatchIds(prs: any[], run: (args: string[]) => string = defau
  * A REQUIRED check still running is `"running"`; a check outside the required set is not read at all (a11ign#3597), so one still running
  * beside a settled-green required set asks the review now, as it does for a red one -- `required` is `null` for an unread list, which
  * counts every check as before.
+ *
+ * @param pr the pull request, with its head and checks
+ * @param required the required check names, or null when the list could not be read
  */
 export function reviewWait(pr: any, required: string[] | null = null): "settled" | "running" | null {
   if (!pr?.headRefOid) return null;
@@ -301,10 +325,13 @@ export function reviewWait(pr: any, required: string[] | null = null): "settled"
  * `failingChecksOrder` and no review's question to this: it earned no order at all, and waited for a reviewer nobody was sent for.
  * `required` is `null` when the list could not be read, and `blockingChecks` then counts every check -- the answer before #3597.
  * `redOnlyFromAnyHold` still reads the whole head: a hold's manufactured jobs are named, not required, and it asks about its own red.
+ * A red head that a review gate is holding is asked too, so the reviewer it names is ordered there.
+ *
+ * @param pr the pull request, with its head and checks
+ * @param required the required check names, or null when the list could not be read
  */
 export function reviewableHead(pr: any, required: string[] | null = null): string | null {
   const onHead = newestPerName(pr?.statusCheckRollup);
-  // a11ign#5528: a review-gated red is asked at its head too, so the reviewer it names is ordered there
   if (checksSettledGreen(blockingChecks(onHead, required)) !== true && reviewGateOf(pr, required) === null && !redOnlyFromAnyHold(pr, onHead)) return null;
   return String(pr.headRefOid ?? "") || null;
 }
@@ -338,6 +365,10 @@ function redOnlyFromAnyHold(pr: any, onHead: any[]) {
  * which every caller reads as "the patch is not known", never as "the patch is empty".
  *
  * `head` MAY BE AN ABBREVIATION (a verdict's `at <head8>`): the compare API resolves it.
+ *
+ * @param head the commit to read, which may be an abbreviation
+ * @param base the base branch the pull request merges into
+ * @param run runs a `gh` call and returns its output
  */
 export function readPatchId(head: string, base: string, run: (args: string[]) => string = defaultRun): string | null {
   try {
@@ -358,6 +389,12 @@ export function readPatchId(head: string, base: string, run: (args: string[]) =>
  * ANYTHING ELSE IS A FAULT AND STAYS VISIBLE (403, 5xx, a timeout, a 404 of a pull request), ONCE PER TICK per repository, path and status
  * -- the path elides the sha, so a fault met on every head is one line. Before this, `gh`'s own stderr was inherited and a bare
  * `gh: Not Found (HTTP 404)` repeated for 30 ticks naming no repository, pull request or sha.
+ *
+ * @param error the error the failed read threw
+ * @param options what was read: the path, and whether it names a commit
+ * @param options.path the `gh api` path that was read, with any sha elided
+ * @param options.ofASha whether the path names a commit, where a 404 means a stale head
+ * @param log writes the line the journal hears
  */
 export function noteRefusedRead(error: any, { path, ofASha }: { path: string; ofASha: boolean; }, log: (line: string) => void = (line) => process.stderr.write(line)) {
   const status = refusalStatus(error);
@@ -370,7 +407,10 @@ export function noteRefusedRead(error: any, { path, ofASha }: { path: string; of
     + "this is a fault of the read, not a stale head, and is told once per tick.\n");
 }
 
-/** @returns the HTTP status `gh` printed (`gh: Not Found (HTTP 404)`), or null when it printed none */
+/**
+ * @param error the error the failed `gh` call threw
+ * @returns the HTTP status `gh` printed (`gh: Not Found (HTTP 404)`), or null when it printed none
+ */
 function refusalStatus(error: any): number | null {
   const found = /\(HTTP (\d{3})\)/.exec(`${error?.stderr ?? ""}\n${error?.message ?? ""}`);
   return found ? Number(found[1]) : null;
@@ -380,6 +420,10 @@ function refusalStatus(error: any): number | null {
  * a11ign#5528, agent-org#1538: THE MARKERS OF A RED PULL REQUEST'S CHECKS, read at its head: `checkMarkers` (name -> `review` | `human`, from the
  * `Cleared-by:` line of each newest run's summary) and `checkMarkersHead` (the head they were read at, which `reviewGateOf` compares). Only a
  * pull request whose blocking set is settled red pays the read; a refused read leaves it unmarked, which is red, as it was before the marker.
+ *
+ * @param prs the pull requests, as the reads gave them
+ * @param run runs a `gh` call and returns its output
+ * @param required the required check names, or null when the list could not be read
  */
 export function withCheckMarkers(prs: any[], run: (args: string[]) => string = defaultRun, required: string[] | null = null) {
   return prs.map((pr) => {
@@ -393,6 +437,9 @@ export function withCheckMarkers(prs: any[], run: (args: string[]) => string = d
 /**
  * a11ign#5528: the check runs at one commit as the REST API gives them, each with its `output.summary` (where a check says what clears it), or `null`
  * when the read was refused. The list is read per red pull request only (`withCheckMarkers`), so a green one pays nothing.
+ *
+ * @param commit the commit whose check runs are read
+ * @param run runs a `gh` call and returns its output
  */
 function readCheckRunSummaries(commit: string, run: (args: string[]) => string = defaultRun): { id: number; name: string; summary: unknown }[] | null {
   try {
@@ -409,6 +456,9 @@ function readCheckRunSummaries(commit: string, run: (args: string[]) => string =
  * with such a refusal pays anything, and then one read per commit compared: each refusal head, and the current head only when one of those
  * had a failure, since a refusal at an all-green commit is the #3033 shape and stays standing whatever the head looks like. A refused read
  * leaves the commit out, and absent is not green.
+ *
+ * @param pr the pull request, with its refusals and current head
+ * @param run runs a `gh` call and returns its output
  */
 function withFailingChecks(pr: any, run: (args: string[]) => string) {
   const refused = refusalHeads(pr);
@@ -430,6 +480,9 @@ function withFailingChecks(pr: any, run: (args: string[]) => string) {
  * hand a refused pull request back to a reviewer on a guess.
  *
  * `commit` MAY BE AN ABBREVIATION (a verdict's `at <head8>`): the commits endpoint resolves it, as the compare API does.
+ *
+ * @param commit the commit to read, which may be an abbreviation
+ * @param run runs a `gh` call and returns its output
  */
 export function readFailingChecks(commit: string, run: (args: string[]) => string = defaultRun): string[] | null {
   try {
@@ -443,6 +496,9 @@ export function readFailingChecks(commit: string, run: (args: string[]) => strin
 /**
  * The commit before a pull request's head, as a one-element list, or none when the commits could not be read or do not end at the
  * head (a push landed between the list and the commits).
+ *
+ * @param pr the pull request, with its head
+ * @param run runs a `gh` call and returns its output
  */
 function predecessorOf(pr: any, run: (args: string[]) => string): string[] {
   const shas = readCommitShas(Number(pr.number), run);
@@ -453,14 +509,17 @@ function predecessorOf(pr: any, run: (args: string[]) => string): string[] {
  * #3045: The shas of one pull request's commits, oldest first, or `null` when the read was refused. REST, not the list call: `commits`
  * on `gh pr list --limit 100` is refused outright by GraphQL ("requesting up to 1,000,000 possible nodes which exceeds the maximum
  * limit of 500,000", 2026-09-24), and REST returns every commit rather than the first hundred.
+ * A refused read returns null, never an empty list, since an empty list would claim the pull request has no commits.
+ * Its path names a pull request and not a sha, so even a 404 is reported as a fault.
+ *
+ * @param number the pull request's number
+ * @param run runs a `gh` call and returns its output
  */
 export function readCommitShas(number: number, run: (args: string[]) => string = defaultRun): string[] | null {
   try {
     const shas = rows().commitShasOf({ repo: repoNow(), number, run: capturingStderr(run) });
     return shas.length > 0 ? shas : null;
   } catch (error) {
-    // A REFUSED READ LEAVES THE PULL REQUEST UNENRICHED: the gate then reads the current head alone. Never an empty list, which would claim "no commits".
-    // The path is of a pull request and not of a sha, so even a 404 is a fault here and is told.
     noteRefusedRead(error, { path: `repos/${repoNow()}/pulls/${number}/commits`, ofASha: false });
     return null;
   }
@@ -482,6 +541,9 @@ export function awaitingEvidence(pr: any) {
  * The pull requests, each one carrying the label with `awaitingSince` attached. A queue where nothing carries the
  * label pays NO call, and a labelled one pays one per labelled pull request -- the condition is answered from
  * the list already in hand, which is what makes the read affordable on every tick.
+ *
+ * @param prs the pull requests, as the reads gave them
+ * @param run runs a `gh` call and returns its output
  */
 export function withEvidenceLabelAges(prs: any[], run: (args: string[]) => string = defaultRun) {
   return prs.map((pr) => {
@@ -499,6 +561,9 @@ export function withEvidenceLabelAges(prs: any[], run: (args: string[]) => strin
  * reads that can answer it. THE LAST `labeled` EVENT, because a label removed (the evidence posted) and
  * applied again is a new wait. `null` is refused-or-never-applied, and neither becomes an order: an order
  * naming a PR whose label age is unknown would be a claim the gate never measured.
+ *
+ * @param number the pull request's number
+ * @param run runs a `gh` call and returns its output
  */
 export function readEvidenceLabelledAt(number: number, run: (args: string[]) => string = defaultRun): string | null {
   try {
@@ -511,6 +576,8 @@ export function readEvidenceLabelledAt(number: number, run: (args: string[]) => 
 
 /**
  * The lazy, once-per-tick stamp lookup `withNamedOwners` takes: the first call reads the host, every later one reuses it.
+ *
+ * @param read reads every worktree's stamp, or returns null when git refused
  */
 export function stampLookup(read: () => Map<string, string> | null = readWorktreeStamps): (branch: string) => string | null {
   let stamps: Map<string, string> | null | undefined;
@@ -523,6 +590,9 @@ export function stampLookup(read: () => Map<string, string> | null = readWorktre
 /**
  * `{ branch -> stamped session }` for every worktree on this host, from ONE local `git worktree list --porcelain` and a file read
  * per stamped tree. `null` when git refused: a refused read names nobody, which is a fall to `ceo`, never a guess. Spends no pool.
+ *
+ * @param run runs a command and returns its output
+ * @param owner reads the session a worktree is stamped with
  */
 export function readWorktreeStamps(run: (cmd: string, args: string[]) => string = defaultSpawn, owner: typeof worktreeOwner = worktreeOwner): Map<string, string> | null {
   try {

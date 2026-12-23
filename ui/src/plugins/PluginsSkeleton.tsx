@@ -6,16 +6,20 @@ const CARDS = [1, 2, 3, 4, 5, 6] as const;
 export function PluginsSkeleton() {
   return (
     <Skeleton label="Loading plugins" className="skeleton-plugins">
-      {CARDS.map((card) => (
-        <div key={card} className="skeleton-plugin-card">
-          <div className="sk sk-plugin-mark" />
-          <div className="skeleton-plugin-lines">
-            <div className="sk sk-plugin-title" />
-            <div className="sk sk-plugin-text" />
-          </div>
-          <div className="sk sk-plugin-pill" />
-        </div>
-      ))}
+      {CARDS.map((card) => <SkeletonCard key={card} />)}
     </Skeleton>
+  );
+}
+
+function SkeletonCard() {
+  return (
+    <div className="skeleton-plugin-card">
+      <div className="sk sk-plugin-mark" />
+      <div className="skeleton-plugin-lines">
+        <div className="sk sk-plugin-title" />
+        <div className="sk sk-plugin-text" />
+      </div>
+      <div className="sk sk-plugin-pill" />
+    </div>
   );
 }

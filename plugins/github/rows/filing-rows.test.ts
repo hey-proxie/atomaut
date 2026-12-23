@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every operation is handed a stub `run`; nothing here spawns `gh` or needs a token
-/**
- * A11-160 (step 7): THE ARGUMENTS AND READINGS OF THE OPERATIONS `row-file` ASKS OF GITHUB, which core's tests of the filing used to assert over a stubbed `run` and are the plugin's now (core's tests of the filing run on
- * the fake code host's rows). Each literal list below is the one `src/row-file/` built before the call moved.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addLabelsToRowIn, argumentsRunOf, blockerRowOf, bodyTextOfRowIn, fileRowFromArguments, milestoneTitleOfRow, milestoneTitlesOf, milestonesOf, newestOpenRowsText, roadmapFieldOf, roadmapItemsOf, setBoardItemOption } from "./filing-rows.ts";

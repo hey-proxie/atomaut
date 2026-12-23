@@ -29,7 +29,7 @@ const ready = (key: string, over: Partial<Ticket> = {}, region = `src/${key.toLo
 const running = (queue: Queue, key: string, paths: string[]): Queue => markRunning(markStarting(recordPaths(queue, new Map([[key, paths]])), key, T0), key, "w1", "w1:p1");
 
 /** What a test sets of its board: the queue, the tracker's tickets, the setting, the ticket label and the host's load. */
-type WorldOptions = { queue?: Queue; tickets?: readonly Ticket[]; enabled?: boolean; perDay?: number; label?: string | null; load?: number };
+type WorldOptions = { queue?: Queue; tickets?: readonly Ticket[]; enabled?: boolean; perDay?: number; label?: string | null; load?: number; parked?: readonly string[] };
 
 /**
  * A board whose queue starts as `options.queue`, with a fake tracker holding `options.tickets`, a clock the test moves, and an in-memory ledger and signals file.
@@ -41,7 +41,7 @@ function world(options: WorldOptions = {}) {
   const logs: string[] = [];
   const queued: string[][] = [];
   const deps: IdleFillDeps = {
-    source: tracker, store: { get: () => state.queue },
+    source: tracker, parked: () => new Set(options.parked ?? []), store: { get: () => state.queue },
     queueTickets: (tickets, choice, { plan, origin }) => {
       queued.push(tickets.map(({ key }) => key));
       assert.equal(plan, true, "the page's Queue plans first, and so does the fill");
@@ -179,8 +179,9 @@ test("A11-559: of two ready tickets of priority 3 and one of priority 1, a singl
 test("A11-559: a slot with a queued run held only by a reservation is idle, and a ready ticket that overlaps the reserving run's files is placed after a disjoint one", async () => {
   const FILE_A = "agent-org:src/a.ts";
   const FILE_B = "agent-org:src/b.ts";
-  const base = running(resumeQueue([["R", [FILE_A]], ["T1", [FILE_A, FILE_B]], ["T2", [FILE_B]]].reduce((queue, [key, paths]) => recordPaths(enqueue(queue, [ready(key as string)], SAVED, 10), new Map([[key as string, paths as string[]]])), emptyQueue(5))), "R", [FILE_A]);
-  const reserved = [0, 40].reduce((queue, minutes) => recordReservations(queue, T0 + minutes * MINUTE, 30 * MINUTE), base);
+  const base = running(resumeQueue([["R", [FILE_A, FILE_B]], ["T1", [FILE_A, FILE_B]], ["T2", [FILE_B]]].reduce((queue, [key, paths]) => recordPaths(enqueue(queue, [ready(key as string)], SAVED, 10), new Map([[key as string, paths as string[]]])), emptyQueue(5))), "R", [FILE_A, FILE_B]);
+  const waited = [0, 40].reduce((queue, minutes) => recordReservations(queue, T0 + minutes * MINUTE, 30 * MINUTE), base);
+  const reserved = { ...waited, entries: waited.entries.map((entry) => (entry.ticket.key === "R" ? { ...entry, paths: [FILE_A] } : entry)) };
   assert.ok(reserved.entries.find((entry) => entry.ticket.key === "T1")?.reservedSince !== undefined, "T1 holds a reservation");
   const scene = world({ queue: reserved, tickets: [ready("A11-1", { createdAt: "2026-12-01T00:00:00.000Z" }, "src/b.ts"), ready("A11-2", { createdAt: "2026-12-02T00:00:00.000Z" }, "src/c.ts")] });
   await scene.at(0);
@@ -311,4 +312,11 @@ test("A11-559: while the pool holds every run back on purpose, no slot is idle, 
   assert.deepEqual(scene.queued, []);
   await scene.at(47);
   assert.deepEqual(scene.queued, [["A11-1"]]);
+});
+
+test("HEY-324: a parked finding is left in the backlog", async () => {
+  const scene = world({ tickets: [ready("A11-1"), ready("A11-2")], parked: ["A11-1"] });
+  await scene.at(0);
+  await scene.at(16);
+  assert.deepEqual(scene.queued, [["A11-2"]]);
 });

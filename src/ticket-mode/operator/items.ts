@@ -56,6 +56,7 @@ const PERSONS: Readonly<Record<string, string>> = {
   "needs-you": "a person decides",
   "claude-login": "access: the host's Claude login",
   "repo-held": "access: a held repository is released by a person (release_repo), or clears by itself",
+  "request-failed": "a person decides whether to ask for the tickets again",
   "long-wait": "a person or the owner decides whether to cut a declared wait",
   "tracker-full": "access: the tracker's plan limit",
   "filing-held": "a finding held for the escalation list or the daily cap",
@@ -64,7 +65,7 @@ const PERSONS: Readonly<Record<string, string>> = {
 
 /** How long the operator waits on an item it acted on, and the window and count after which an item that is still listed is routed to the chairman. */
 export const WAIT_MS = 2 * 60 * 60 * 1000;
-const LOOP_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const LOOP_WINDOW_MS = 24 * 60 * 60 * 1000;
 const LOOP_ACTINGS = 2;
 
 /** Kinds whose `act` names the verb the operator may use, when it is `respond(` or `retry(`. */

@@ -14,9 +14,9 @@
  *
  * Pure: nothing here reads the host's state directory or reaches `gh`. The flag is read by the caller (`outsideSessionPrFlagOn`, in `tick.ts`).
  */
-import { OUTSIDE, reviewTrustOf, type DeclaredIdentities } from "../review-trust.ts";
-import { verdictAmong, verdictBearers } from "../review-verdict.ts";
-import { subjectRef } from "../review-attribution.ts";
+import { OUTSIDE, reviewTrustOf, type DeclaredIdentities } from "../review/review-trust.ts";
+import { verdictAmong, verdictBearers } from "../review/review-verdict.ts";
+import { subjectRef } from "../review/review-attribution.ts";
 import { sessionOf } from "./vocabulary.ts";
 
 /** agent-org#1667: the machinery flag behind both readers. Its switch is `machinery:flag`; OFF (absent, unreadable or malformed) is every order and signal as it was. */
@@ -46,7 +46,11 @@ export function sessionPrVerdictWakes(prs: any[], declared: DeclaredIdentities):
   return wakes;
 }
 
-/** The pull request's verdict body, found by the id the verdict was read from. `""` when the id is not one of its bearers (a verdict with no id reads as bodiless). */
+/**
+ * The pull request's verdict body, found by the id the verdict was read from. `""` when the id is not one of its bearers (a verdict with no id reads as bodiless).
+ * @param pr the pull request the verdict was read from
+ * @param id the id of the verdict's comment or review, `null` when it has none
+ */
 function verdictBodyOf(pr: any, id: number | string | null): string {
   if (id === null) return "";
   return verdictBearers(pr).find((bearer) => bearer.id !== undefined && String(bearer.id) === String(id))?.body ?? "";

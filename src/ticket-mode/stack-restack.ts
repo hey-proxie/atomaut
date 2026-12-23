@@ -1,12 +1,4 @@
 // @ts-check
-// module: whether the board brings the open member of a stack up to date with the default branch after the member below it merged, whether it then closes a member that holds nothing of its own, and what the card and a conflict round say about it (A11-248) -- PURE
-//
-// WHEN THE MEMBER BELOW A STACKED PULL REQUEST MERGES, THE BOARD MERGES THE DEFAULT BRANCH INTO IT, NEVER BY A REBASE AND NEVER BY A FORCE-PUSH. The house rules forbid both (as A11-150 settled for a moved blocker branch, `stack-rebase.ts`), so the
-// merge is the code host's `updateBranch`: GitHub's own merge of a pull request's base into its branch, as the workers' account, refused when the head moved since it was read. A11-106 has moved the pull request's base to the default branch by then,
-// so only the bottom open member is merged into here. The members above it follow when its branch moves: `rebaseStacked` merges a moved blocker branch into the run stacked on it, and `pool-follow-below.ts` does it for a stack the board found (HEY-89).
-//
-// A MEMBER LEFT WITH NOTHING OF ITS OWN IS CLOSED. When everything a member held merged with the member below it, merging the default branch in leaves its pull request with no changes: the files it changes are none, or only the scaffolding every worker's pull request
-// carries (`SCAFFOLD_DIRS`). The board closes it with a comment, once the read of its files is one it can trust (`emptyMember`).
 import type { StackMergeFacts } from "../plugins/contracts/code-host.ts";
 import { SCAFFOLD_DIRS } from "../scaffold-dirs.ts";
 import { conflictLine } from "./worker-files.ts";
@@ -44,12 +36,17 @@ const AFTER_MERGED = /^#(\d+)( restacked on | conflicts with | could not be rest
 const CLOSED = /^#(\d+) closed: everything it held merged with #(\d+)/;
 const EMPTY = /^#(\d+) has no changes of its own after #(\d+) merged(, and closing it failed: |: close it, because this code host cannot)/;
 
-/** The number a pull request's address ends in. PURE. */
+/**
+ * The number a pull request's address ends in. PURE.
+ * @param url the pull request's address
+ */
 export const numberOf = (url: string): string => url.replace(/\/+$/, "").split("/").pop() ?? url;
 
 /**
  * What the board does for one pull request above a member that merged. It asks for a restack once for each merged member below. Otherwise it asks for nothing and keeps the restack note it wrote before: a "restacked" note stays true, and a note about
  * a conflict or a refusal stays until the head moves from the one it was said at (a round pushed, or a person did), when it is gone. A note about closing a member stays whatever the head: the restack moved it. PURE.
+ * The default branch is merged in, never rebased in and never force-pushed, since the house rules forbid both: the code host's own update of the branch is used, which it refuses when the head moved since it was read.
+ * @param input the pull request's facts, the member below it, and what the board already did for that member
  */
 export function restackStep(input: RestackStepInput): RestackStep {
   const { facts, done, previousNote } = input;
@@ -62,12 +59,24 @@ export function restackStep(input: RestackStepInput): RestackStep {
 /**
  * Whether the default branch is to be merged into a pull request: the member below it has merged, the pull request is neither queued to merge nor merged, its base is the default branch now (a base that is still the merged member's branch has not been retargeted, and a
  * note about it comes first), and the board has not already done it for that member. PURE.
+ * By then the pull request's base is the default branch, so only the bottom open member is merged into; the members above follow when their branch moves.
+ * @param input the pull request's facts, the member below it, and what the board already did for that member
+ * @param input.facts the pull request's facts as the code host reads them
+ * @param input.below the member below it, as the board reads it
+ * @param input.done the restack the board already made for the pull request, if any
  */
 function isDue({ facts, below, done }: Pick<RestackStepInput, "facts" | "below" | "done">): boolean {
   return below.state === "MERGED" && facts.settled === null && facts.base === facts.defaultBranch && done?.merged !== below.url;
 }
 
-/** The note for a pull request after the default branch was merged into it (or found already in it), the conflict round that was started or not, or the host's refusal. PURE. */
+/**
+ * The note for a pull request after the default branch was merged into it (or found already in it), the conflict round that was started or not, or the host's refusal. PURE.
+ * @param input the pull request, the default branch, the member below it and what the code host answered
+ * @param input.url the pull request's address
+ * @param input.defaultBranch the repository's default branch
+ * @param input.below the member below it, as the board reads it
+ * @param input.outcome what the code host answered when the default branch was merged in
+ */
 export function restackNote({ url, defaultBranch, below, outcome }: { url: string; defaultBranch: string; below: RestackBelow; outcome: RestackOutcome }): string {
   const lead = `#${numberOf(url)}`;
   const after = `after #${numberOf(below.url)} merged`;
@@ -84,33 +93,57 @@ export function restackNote({ url, defaultBranch, below, outcome }: { url: strin
   }
 }
 
-/** Whether a per-pull-request note is one the restack wrote, or the close of a member left empty, so the sweep of the bases neither keeps nor clears it. PURE. */
+/**
+ * Whether a per-pull-request note is one the restack wrote, or the close of a member left empty, so the sweep of the bases neither keeps nor clears it. PURE.
+ * @param note the pull request's note
+ */
 export const isRestackNote = (note: string): boolean => AFTER_MERGED.test(note) || isCloseNote(note);
 
-/** Whether a note is about closing a member that holds nothing of its own: that it was closed, that closing it failed, or that this code host cannot close it. PURE. */
+/**
+ * Whether a note is about closing a member that holds nothing of its own: that it was closed, that closing it failed, or that this code host cannot close it. PURE.
+ * @param note the pull request's note
+ */
 export const isCloseNote = (note: string): boolean => CLOSED.test(note) || EMPTY.test(note);
 
-/** Whether a restack note says the pull request is up to date, which stays true, rather than something the board still has to do or a person to do. PURE. */
+/**
+ * Whether a restack note says the pull request is up to date, which stays true, rather than something the board still has to do or a person to do. PURE.
+ * @param note the pull request's note
+ */
 export const isRestackedNote = (note: string): boolean => AFTER_MERGED.exec(note)?.[2] === RESTACKED;
 
-/** Whether a restack note is a conflict, a refusal, a cap, or an empty member that is not closed: what a pull request needs said before anything else on the card. PURE. */
+/**
+ * Whether a restack note is a conflict, a refusal, a cap, or an empty member that is not closed: what a pull request needs said before anything else on the card. PURE.
+ * @param note the pull request's note
+ */
 export const isRestackProblemNote = (note: string): boolean => isRestackNote(note) && !isRestackedNote(note) && !isClosedMemberNote(note);
 
-/** Whether a note says a member was closed because it held nothing of its own. PURE. */
+/**
+ * Whether a note says a member was closed because it held nothing of its own. PURE.
+ * @param note the pull request's note
+ */
 export const isClosedMemberNote = (note: string): boolean => CLOSED.test(note);
 
-/** Whether a note says a member holds nothing of its own and is not closed yet, which the board tries again or leaves to whoever closes it. PURE. */
+/**
+ * Whether a note says a member holds nothing of its own and is not closed yet, which the board tries again or leaves to whoever closes it. PURE.
+ * @param note the pull request's note
+ */
 export const isEmptyMemberNote = (note: string): boolean => EMPTY.test(note);
 
 /**
  * The merged member a "restacked" or "conflicts" note names, or an empty member's (a member that is empty was restacked first), as the address of that pull request, beside `url` in the same repository, or null for a note about another pull request or for any other note,
  * including a refusal, which the board tries again. PURE.
+ * @param note the pull request's note
+ * @param url the pull request's address
  */
 export function restackedAfter(note: string, url: string): string | null {
   return AFTER_MERGED.exec(note)?.[2] === COULD_NOT ? null : memberNamedBy(note, url);
 }
 
-/** The merged member that `note`, any restack note about `url`, names, a refusal's included (HEY-44), or null as for {@link restackedAfter}. PURE. */
+/**
+ * The merged member that `note`, any restack note about `url`, names, a refusal's included (HEY-44), or null as for {@link restackedAfter}. PURE.
+ * @param note the pull request's note
+ * @param url the pull request's address
+ */
 export function memberNamedBy(note: string, url: string): string | null {
   const found = AFTER_MERGED.exec(note);
   const [number, merged] = found === null ? emptyOf(note) : [found[1], found[4]];
@@ -118,7 +151,10 @@ export function memberNamedBy(note: string, url: string): string | null {
   return url.replace(/\/pull\/\d+\/?$/, `/pull/${merged}`);
 }
 
-/** The pull request and the merged member an empty member's note names, or nothing for any other note. PURE. */
+/**
+ * The pull request and the merged member an empty member's note names, or nothing for any other note. PURE.
+ * @param note the pull request's note
+ */
 function emptyOf(note: string): [string | undefined, string | undefined] {
   const found = EMPTY.exec(note);
   return [found?.[1], found?.[2]];
@@ -126,6 +162,11 @@ function emptyOf(note: string): [string | undefined, string | undefined] {
 
 /**
  * The feedback a conflict round starts with when merging the default branch into a stacked pull request conflicted: the conflict line the round's brief reads as a conflict to merge first, then the stack and the member that merged. PURE.
+ * @param input the pull request, the default branch, the member below it and the ticket
+ * @param input.url the pull request's address
+ * @param input.defaultBranch the repository's default branch
+ * @param input.below the member below it, as the board reads it
+ * @param input.key the ticket's key
  */
 export function restackFeedback({ url, defaultBranch, below, key }: { url: string; defaultBranch: string; below: RestackBelow; key: string }): string {
   return [
@@ -137,7 +178,13 @@ export function restackFeedback({ url, defaultBranch, below, key }: { url: strin
 /** What was done about a member that holds nothing of its own: it was closed, closing it was refused (`reason` is the host's first line), or the code host cannot close. */
 export type CloseOutcome = Readonly<{ kind: "closed" }> | Readonly<{ kind: "refused"; reason: string }> | Readonly<{ kind: "unsupported" }>;
 
-/** The note for a member that holds nothing of its own, after it was closed, after closing it failed, or for a code host that cannot close. None of it says a person resolves anything: the member holds nothing to resolve. PURE. */
+/**
+ * The note for a member that holds nothing of its own, after it was closed, after closing it failed, or for a code host that cannot close. None of it says a person resolves anything: the member holds nothing to resolve. PURE.
+ * @param input the pull request, the member below it and what was done about the member
+ * @param input.url the pull request's address
+ * @param input.below the member below it, as the board reads it
+ * @param input.outcome what was done about the member
+ */
 export function closeNote({ url, below, outcome }: { url: string; below: RestackBelow; outcome: CloseOutcome }): string {
   const lead = `#${numberOf(url)}`;
   const merged = `#${numberOf(below.url)}`;
@@ -151,14 +198,24 @@ export function closeNote({ url, below, outcome }: { url: string; below: Restack
   }
 }
 
-/** The comment the board closes an empty member with: the pull request, and the member whose merge left it with nothing. PURE. */
+/**
+ * The comment the board closes an empty member with: the pull request, and the member whose merge left it with nothing. PURE.
+ * @param url the pull request's address
+ * @param below the member below it, as the board reads it
+ */
 export const closeComment = (url: string, below: RestackBelow): string =>
   `Closed by atomaut: everything #${numberOf(url)} held merged with #${numberOf(below.url)}, so it has no changes of its own left.`;
 
-/** Whether a changed file is scaffolding every worker's pull request carries (`.acceptance/`, `.changeset/`), which is not a change of the member's own. PURE. */
+/**
+ * Whether a changed file is scaffolding every worker's pull request carries (`.acceptance/`, `.changeset/`), which is not a change of the member's own. PURE.
+ * @param file the changed file's path
+ */
 const isScaffold = (file: string): boolean => SCAFFOLD_DIRS.some((dir) => file.startsWith(dir));
 
-/** Whether any listed file is one of the member's own, which settles that it is not empty even for a list cut short. PURE. */
+/**
+ * Whether any listed file is one of the member's own, which settles that it is not empty even for a list cut short. PURE.
+ * @param files the changed files' paths
+ */
 export const holdsOwnFile = (files: readonly string[]): boolean => files.some((file) => !isScaffold(file));
 
 export type EmptyMemberInput = Readonly<{
@@ -171,12 +228,18 @@ export type EmptyMemberInput = Readonly<{
 /**
  * Whether the board closes a member: it {@link looksEmpty} at a head where an earlier read found it empty too. The file list of a pull request can lag a push (a first file of its own may not be listed yet), and a close is not undone by the next read, so one read
  * is not enough; the second is made on a later sweep. PURE.
+ * @param input the member's files as read, and the restack already made for it
  */
 export const emptyMember = (input: EmptyMemberInput): boolean => looksEmpty(input) && input.done.emptyAt === input.head;
 
 /**
  * Whether a member left open looks to hold nothing of its own: the list of its files is complete and every file in it is scaffolding (or there is none), at a head the board can trust. A head is trusted when it is known, is not the head at which a read already found a
  * file of the member's own, and, if the restack moved the branch, is not the head the restack was made at (a read right after a merge may still be of the old one). A restack that found the branch already current moved nothing, so its head is fine. A restack whose head is not known (a restart lost it) cannot be told from a stale read, so no head is trusted. PURE.
+ * @param input the member's files as read, the head they were read at, and the restack already made for it
+ * @param input.files the changed files' paths
+ * @param input.filesComplete whether the list of files is complete
+ * @param input.head the head the code host read the files at, or null when it does not say
+ * @param input.done the restack already made for the member
  */
 export function looksEmpty({ files, filesComplete, head, done }: EmptyMemberInput): boolean {
   if (!filesComplete || head === null || holdsOwnFile(files)) return false;

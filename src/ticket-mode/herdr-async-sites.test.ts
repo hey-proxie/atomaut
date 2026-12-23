@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, the code host and the clock are injected; nothing is spawned
-//
-// THE BOARD THREAD'S herdr CALLS HOLD NO LOOP (A11-282). The board's figure is the number of synchronous calls of 100 ms or more the board thread made in the last hour, so each pass, sweep and event that still asked herdr
-// with `ctx.herdr` counted. Every site here is run over a context whose synchronous `herdr` THROWS and whose asynchronous seam answers (the fixture's fake herdr): a site that still calls `ctx.herdr` fails with
-// "synchronous herdr called", so each test fails on the base it was written against and passes once its site goes through `ctx.herdrCall`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
@@ -22,10 +19,15 @@ import { SWEEP_GRACE_MS } from "./run-isolation.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 
 const SYNCHRONOUS = "synchronous herdr called";
+/** A synchronous herdr call holds the board's loop, which the board counts for calls of 100 ms or more, so this throws to catch any site still making one. */
 const synchronous = (): never => { throw new Error(SYNCHRONOUS); };
 const KEY = "NBF-1";
 
-/** A pool over `made` whose synchronous herdr throws and whose asynchronous seam answers as the fixture's fake does. */
+/**
+ * A pool over `made` whose synchronous herdr throws and whose asynchronous seam answers as the fixture's fake does.
+ * @param made the fixture pool whose fake herdr answers the asynchronous seam
+ * @param over the pool options that replace the ones given here
+ */
 function asyncOnly(made: ReturnType<typeof poolFixture>, over: Parameters<ReturnType<typeof poolFixture>["restart"]>[0] = {}) {
   return made.restart({ herdr: synchronous, herdrAsync: async (args) => made.herdr.run(args), ...over });
 }
@@ -33,7 +35,6 @@ function asyncOnly(made: ReturnType<typeof poolFixture>, over: Parameters<Return
 test("A11-282: a pass over a running, then idle run, and the sweep of the run directories ask herdr only through the asynchronous seam", async () => {
   const base = tmpDir("herdr-async-base-");
   const made = poolFixture({ keys: [KEY], max: 1, privateTmpBase: base, now: () => Date.now() });
-  // A directory no queue entry owns and nothing has touched for longer than the grace: whether it goes depends on herdr's listing being read.
   const stray = join(base, runTmpName("reviewer-gone"));
   mkdirSync(stray);
   utimesSync(stray, new Date(Date.now() - SWEEP_GRACE_MS - 1000), new Date(Date.now() - SWEEP_GRACE_MS - 1000));
@@ -42,7 +43,6 @@ test("A11-282: a pass over a running, then idle run, and the sweep of the run di
   made.status.set(herdrName(KEY), "working");
   await pool.tick();
   assert.equal(made.entry(KEY).phase, "running");
-  // The worker declares a wait and goes idle at its prompt: each pass reads the pane for background work (`paneBackground`).
   writeFileSync(join(ticketDir(made.settings, KEY), "outcome.json"), JSON.stringify({ kind: "working", reason: "waits for CI", waitingOn: "a build" }));
   made.status.set(herdrName(KEY), "idle");
   made.herdr.calls.length = 0;
@@ -106,7 +106,6 @@ test("A11-282: a start dialog both the settling after a start and the watch have
 test("A11-282: two closes of one parked run asked together close it once, and the second, refused because the workspace is gone, is no error", async () => {
   const made = poolFixture({ keys: [KEY], max: 1 });
   made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, phase: "finished" as const, workspace: "w9", outcome: { kind: "needs-human" as const, reason: "r" } })) });
-  // herdr takes the first close and finds no workspace for the second, as it does when the first has closed it.
   let closes = 0;
   const pool = made.restart({ herdr: synchronous, herdrAsync: async (args) => {
     if (!args.includes("close")) return made.herdr.run(args);

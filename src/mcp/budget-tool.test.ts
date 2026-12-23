@@ -42,3 +42,26 @@ test("HEY-143: no leases is said, and a host that cannot be read is unread", asy
 test("HEY-143: detail: true answers the record as JSON", async () => {
   assert.deepEqual(JSON.parse((await call({ detail: true })).text), VIEW);
 });
+
+test("HEY-291: a lease that holds far less than it could says how long it was held and what it could hold", async () => {
+  const lease = { id: "c", unit: "agent-org-run-A11_869", name: "replay", jobs: 3, memoryBytes: 2.1 * GB, at: 0, heldMinutes: 46, couldHold: 9 };
+  const { text } = await call({}, { ...VIEW, leases: [lease] });
+  assert.equal(text.split("\n")[2], "replay (agent-org-run-A11_869): 3 jobs, 2.1 GB; held 46 min, could hold 9");
+});
+
+test("HEY-306: the asks that wait are listed after the leases, or after `no leases`, and detail: true has their record", async () => {
+  const waiting = [
+    { name: "replay", unit: "agent-org-run-A11_865", jobs: 6, least: 3, since: 0, waitedMs: 30 * 60_000, reason: "waits for CPU: asks for 6 jobs, 2 free", freeJobs: 2, reserved: true as const },
+    { name: "ingest", unit: null, memoryBytes: 6 * GB, since: 0, waitedMs: 59_000, reason: "waits for memory: needs about 6.0 GB, 1.0 GB free" },
+    { name: "build", unit: null, service: "x.service", since: 0, waitedMs: 0, reason: "waits while the host is under pressure (io)" },
+  ];
+  const lines = [
+    "waiting: replay (agent-org-run-A11_865) asked for 6 jobs 30 min ago: 2 free, 3 would do; cores are kept for it",
+    "waiting: ingest (a person's shell) asked for 6.0 GB 0 min ago: waits for memory: needs about 6.0 GB, 1.0 GB free",
+    "waiting: build (x.service) asked for what is free 0 min ago: waits while the host is under pressure (io)",
+  ];
+  const view = { ...VIEW, leases: [], waiting };
+  assert.deepEqual((await call({}, view)).text.split("\n").slice(2), ["no leases", ...lines]);
+  assert.deepEqual((await call({}, { ...VIEW, waiting })).text.split("\n").slice(4), lines);
+  assert.deepEqual(JSON.parse((await call({ detail: true }, view)).text).waiting, waiting);
+});

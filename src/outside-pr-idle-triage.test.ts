@@ -1,16 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: `fileOutsideIdleTriage` over in-memory pull requests and the fake code host's world (the rows already filed, the rows it files); nothing here reaches `gh`, `git` or the network (A11-160, step 9)
-/**
- * agent-org#1369: WITH `prs.ownerRouting` ON, AN OUTSIDE PULL REQUEST IDLE FOR 7 DAYS FILES EXACTLY ONE TRIAGE ROW, AND WAKES NO SESSION. #1325 orders such
- * a pull request for its review only, so nothing else moves it; the row is the orchestrator's to triage. A second tick, with the row already on the board,
- * files none. With the flag OFF nothing is filed and `gh` is not called at all.
- *
- * MUTATION (the row's Done-when): filing at most ONE row per tick (a `break` after the first filing) turns the two-pull-request test red, because the
- * second idle pull request then waits a tick it does not owe.
- */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { fileOutsideIdleTriage, OUTSIDE_IDLE_LABEL, OUTSIDE_IDLE_MS, outsideIdlePrs } from "./work-gate/pr-orders.ts";
-import { OUTSIDE, INSIDE, reviewTrustOf, type DeclaredIdentities } from "./review-trust.ts";
+import { OUTSIDE, INSIDE, reviewTrustOf, type DeclaredIdentities } from "./review/review-trust.ts";
 import { CHAIRMAN_LOGINS } from "./work-gate/vocabulary.ts";
 import { forgetActivation, messagingHost } from "./plugins/fakes/messaging-world.test.support.ts";
 
@@ -21,7 +14,12 @@ const DAY = 24 * 60 * 60 * 1000;
 /** The identities the org declares, passed in so the test does not read the host: the chairman and the shared worker account are inside. */
 const IDENTITIES: DeclaredIdentities = { exact: [...CHAIRMAN_LOGINS, "a11ign-ai-workers"], pattern: [] };
 
-/** An outside pull request: a fork, opened by a stranger, last updated at `updatedAt`. */
+/**
+ * An outside pull request: a fork, opened by a stranger, last updated at `updatedAt`.
+ * @param number the pull request number
+ * @param updatedAt when it was last updated, as an ISO time
+ * @param over the fields that replace the defaults
+ */
 const outsidePr = (number: number, updatedAt: string, over: Pr = {}): Pr => ({
   number, repo: "a11ign/agent-org", repoKey: "agent-org", isCrossRepository: true, author: { login: "some-stranger" }, updatedAt, ...over,
 });
@@ -29,7 +27,10 @@ const IDLE = new Date(NOW - 14 * DAY).toISOString();
 
 afterEach(() => forgetActivation());
 
-/** The `gh` the caller is handed: the fake code host acts on its own state and never runs it, so anything that does fails the case. */
+/**
+ * The `gh` the caller is handed: the fake code host acts on its own state and never runs it, so anything that does fails the case.
+ * @param args the gh words the code asks to run, which always throws
+ */
 const noGh = (args: string[]): string => { throw new Error(`no gh expected, got ${args.join(" ")}`); };
 
 /** The fake code host's world, in place: no row filed yet. `rows()` are the triage rows it holds, `calls` every operation the caller asked of the code host, with its request. */
@@ -39,6 +40,12 @@ function fakeWorld() {
   return { world, calls, rows };
 }
 
+/**
+ * Runs one filing tick over the pull requests. An outside pull request idle a week gets a triage row because #1325 orders it for review only, so nothing else moves it, and the orchestrator triages the row.
+ * @param prs the pull requests the tick reads
+ * @param given the tick's options
+ * @param given.enabled whether the filing flag is on
+ */
 const tick = (prs: Pr[], { enabled = true }: { enabled?: boolean } = {}) => {
   const lines: string[] = [];
   const filed = fileOutsideIdleTriage(prs, { declared: IDENTITIES, nowMs: NOW, run: noGh, log: (line) => lines.push(line), enabled });

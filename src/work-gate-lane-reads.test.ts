@@ -1,21 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `gh` is never reached: every read is handed a fake `run` and a fake `batch`.
-/**
- * a11ign/a11ign#3566, slice 5: THE GATE'S LANE READS WAIT TOGETHER, NOT ONE AFTER THE OTHER.
- *
- * `main` read the tracker's backlog, `needs:chairman` and open lists, then the claimed rows' comments, the closed rows that owe an answer and the
- * recently closed ones, each through the synchronous `gh`: 10 reads, 9.7 s summed in one gate run (all 10 distinct argv, none repeated, so nothing to
- * read once). The fix moves WHEN they wait (`readWithFirstWaveTogether`, slices 2 and 3's seam) and nothing else, so what is pinned is:
- *   - the control: a `run` handed in (a test's stand-in for `gh`) is NOT batched, and reads one call at a time in today's order;
- *   - wave 2 (`readTrackerLanes`): the open list goes in ONE batch and backlog and `needs:chairman` are MADE FROM IT (#4899) when it came back complete, the lanes
- *     being what the one-at-a-time read returned; a FULL page (or a refused one) is not folded, and the two label lists then arrive TOGETHER in a second batch;
- *   - wave 3 (`readOpenRowFollowUps`): the claimed rows' comments, the closed-answer `label list` and the closings arrive in one batch, and a quiet
- *     tracker asks for NO MORE than it did (the conditional reads stay conditional: the rehearsal asks only what the rows in hand ask for);
- *   - a refusal in one lane is that lane's `null` and nobody else's (#1286: "could not ask" is never "nothing there");
- *   - what a batch cannot foresee (a chairman row's events, the closed-answer reads that follow its label list) still runs one at a time, through `run`;
- *   - #5050: the label lists are by-label CONNECTION reads over `gh api graphql` (no search), and the fakes below answer that shape; a `gh issue list --label` is
- *     no longer asked, so the fake refuses one;
- *   - the wiring: `main` calls both waves, because a helper nothing calls is the most recorded shape here.
- */
+/** The tracker lanes ride the one wave with the other repositories' lists, as `readLanesAfterOutageCheck` wires them. */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readOpenRowFollowUps } from "./work-gate.ts";
@@ -38,18 +23,32 @@ const CLAIMED = { number: 42, title: "claimed", labels: [{ name: "in-progress" }
 const QUIET = OPEN_ROWS;
 const CLAIMED_ROWS = [...OPEN_ROWS, CLAIMED];
 
-/** Does the call carry each word, as an argument or as the by-label read's `label=<word>`? (#5050: a label travels as `-F label=X`, not as `--label X`.) */
+/**
+ * Does the call carry each word, as an argument or as the by-label read's `label=<word>`? A label travels as `-F label=X`, not as `--label X`.
+ * @param args the argv of one call
+ * @param words the words the call must carry
+ */
 const has = (args: string[], ...words: string[]) => words.every((word) => args.includes(word) || args.includes(`label=${word}`));
 const refused = (): never => { throw Object.assign(new Error("Command failed: gh"), { status: 1, stderr: "HTTP 502", stdout: "" }); };
 
-/** The `run` a test hands the gate: one call at a time, noted, answering by argv. */
+/**
+ * The `run` a test hands the gate: one call at a time, noted, answering by argv.
+ * @param seen the list each call is noted in, in order
+ * @param options what `ghAnswer` answers from
+ */
 function sequentialRun(seen: Call[], options = {}) {
   return (args: string[], repo?: string) => { seen.push({ args, repo }); return ghAnswer(args, options); };
 }
 
 /**
  * What `gh` answers, by argv. An `api` call it does not know (a chairman row's events) is refused, so the row says so by `chairmanReadRefused`. A call that would be a SEARCH
- * (`--label`, `--search`) or a list nobody asks any more (`pr list`, `issue list --state closed`) THROWS rather than answering: the gate sends none of them (#5050).
+ * (`--label`, `--search`) or a list nobody asks any more (`pr list`, `issue list --state closed`) THROWS rather than answering: the gate sends none of them. The fold into the label lists
+ * is made of GitHub's own argument lists, so it is pinned over these stubbed answers, and an open list that carries a chairman row makes that lane.
+ * @param args the argv of the call
+ * @param options what the call answers from
+ * @param options.chairmanRows the chairman rows the needs:chairman read answers with
+ * @param options.refuse the words whose calls are refused
+ * @param options.open the open rows the open list answers with
  */
 function ghAnswer(args: string[], { chairmanRows = [] as unknown[], refuse = [] as string[], open = OPEN_ROWS as unknown[] } = {}): string {
   if (refuse.some((word) => has(args, word))) return refused();
@@ -76,7 +75,14 @@ function isOpenIssueList(args: string[]): boolean {
   return args[0] === "issue" && args.includes("--state") && args.includes("open") && !args.includes("--label") && !args.includes("--search");
 }
 
-/** A batch that answers as `ghAnswer` does and notes every call it was handed, one entry per BATCH. */
+/**
+ * A batch that answers as `ghAnswer` does and notes every call it was handed, one entry per BATCH.
+ * @param batches the list each batch is noted in
+ * @param options what `ghAnswer` answers from
+ * @param options.chairmanRows the chairman rows the needs:chairman read answers with
+ * @param options.refuse the words whose calls are refused
+ * @param options.open the open rows the open list answers with
+ */
 function fakeBatch(batches: Call[][], options: { chairmanRows?: unknown[], refuse?: string[], open?: unknown[] } = {}) {
   return (calls: Call[]): Answer[] => {
     batches.push(calls);
@@ -86,10 +92,16 @@ function fakeBatch(batches: Call[][], options: { chairmanRows?: unknown[], refus
   };
 }
 
-/** 500 open rows: the page that may have been cut, which nothing is made from (#4899). */
+/**
+ * 500 open rows: the page that may have been cut, which nothing is made from. A full page is not folded, so each lane is asked on its own and can be refused on its own.
+ */
 const FULL_PAGE = Array.from({ length: 500 }, (_, at) => ({ ...OPEN_ROWS[0], number: 1000 + at }));
 
-/** A call by what it ASKS, not by the `api graphql` every connection read travels as (#5050). */
+/**
+ * A call by what it ASKS, not by the `api graphql` every connection read travels as.
+ * @param call the call the gate made
+ * @param call.args the argv it was made with
+ */
 function shape({ args }: Call): string {
   const byLabel = readsRowsByLabel(args);
   if (byLabel !== null) return `rows labelled ${byLabel.label}`;
@@ -98,11 +110,6 @@ function shape({ args }: Call): string {
   if (readsRecentlyClosed(args)) return "recently closed";
   return args.slice(0, 2).join(" ");
 }
-
-// --- THE WAVES ON THE FAKE CODE HOST (A11-160, step 9)
-// The lanes below are the fake code host's rows; each operation the gate reads a lane with makes ONE stand-in call to the `run` it is handed (`waves.test.support.ts`), so what is pinned is the executor's: which calls
-// the gate's readers make, in what order, which go out together in a batch and which do not, and what a refusal does to a lane. How a GitHub answer is read, and how the open list is folded into the label lists
-// (which is made of GitHub's own argument lists), is pinned by the cases further down, over stubbed answers.
 
 /** The stand-in call each operation of a lane makes: its name and what it is about. */
 const LANE_CALLS = {
@@ -113,7 +120,11 @@ const LANE_CALLS = {
   recentlyClosedRowsOf: () => standIn("recentlyClosedRowsOf"),
 };
 
-/** The fake code host in place with the open rows `numbers` (`ready`; `claimed` ones are `in-progress` and blocked by the closed row #9). */
+/**
+ * The fake code host in place with the open rows `numbers` (`ready`; `claimed` ones are `in-progress` and blocked by the closed row #9). The repository has an answer label, so the closed rows that carry it are read.
+ * @param options the world's setup
+ * @param options.claimed whether the claimed row 42 is added, blocked by the closed row 9
+ */
 function lanesWorld({ claimed = false }: { claimed?: boolean } = {}): FakeRowsWorld {
   const host = askingRunFirst(createFakeCodeHost(), LANE_CALLS);
   const world = host.rowsWorld;
@@ -121,13 +132,17 @@ function lanesWorld({ claimed = false }: { claimed?: boolean } = {}): FakeRowsWo
   if (claimed) {
     world.rows.set(42, fakeRow(world, 42, { title: "claimed", labels: ["in-progress", "session:worker-42"], blockedBy: [9], createdAt: "2026-10-06T05:00:00Z" }));
     world.rows.set(9, fakeRow(world, 9, { state: "CLOSED", closedAt: "2026-10-06T04:00:00Z", labels: [] }));
-    world.labelsCreated.push("answer:product-manager"); // the repository has an answer label, so the closed rows that carry it are read
+    world.labelsCreated.push("answer:product-manager");
   }
   substituteCodeHost(host);
   return world;
 }
 
-/** The `run` a test hands the gate: one call at a time, noted, refusing the calls `refuse` names the way `execFileSync` throws, answering `[]` (a stand-in call has nothing to answer). */
+/**
+ * The `run` a test hands the gate: one call at a time, noted, refusing the calls `refuse` names the way `execFileSync` throws, answering `[]` (a stand-in call has nothing to answer).
+ * @param seen the list each call is noted in, in order
+ * @param refuse the words whose calls are refused
+ */
 function standInRun(seen: Call[], refuse: string[] = []) {
   return (args: string[], repo?: string) => {
     seen.push({ args, repo });
@@ -136,7 +151,11 @@ function standInRun(seen: Call[], refuse: string[] = []) {
   };
 }
 
-/** A batch that notes every call it was handed, one entry per BATCH, and fails the calls `refuse` names. */
+/**
+ * A batch that notes every call it was handed, one entry per BATCH, and fails the calls `refuse` names.
+ * @param batches the list each batch is noted in
+ * @param refuse the words whose calls fail
+ */
 function standInBatch(batches: Call[][], refuse: string[] = []) {
   return (calls: Call[]): Answer[] => {
     batches.push(calls);
@@ -183,7 +202,6 @@ test("wave 3 on the fake: a claimed row with a cleared blocker asks comments, th
   const seen: Call[] = [];
   const together = readOpenRowFollowUps(CLAIMED_ROWS, standInRun(seen) as never, standInBatch(batches));
   assert.equal(batches.length, 1);
-  // the fake's label list is the world's, so the rehearsal foresees the closed-answer reads and they ride the batch; that they FOLLOW the label list when its answer is only known after the batch is the stubbed case below
   assert.deepEqual(batches[0].map(named).sort(), ["fake:closedRowsCarryingLabels issues", "fake:closedRowsCarryingLabels pullRequests", "fake:labelNamesWithPrefix answer:", "fake:readRowsByLabel in-progress OPEN", "fake:recentlyClosedRowsOf"].sort());
   assert.deepEqual(together.claimedComments?.map((row: { number: number }) => row.number), [42]);
   assert.ok(together.closings instanceof Map && together.closings.get(9) !== undefined, "the closings are the closings read, keyed by row");
@@ -213,8 +231,6 @@ test("a refusal in wave 3 is that read's null, beside the others' answers, on th
   assert.ok(together.closings instanceof Map, "the closings were still read");
   assert.deepEqual(together, readOpenRowFollowUps(CLAIMED_ROWS, standInRun([], ["in-progress"]) as never));
 });
-
-// --- WHAT NEEDS GITHUB'S OWN ANSWERS: the open list folded into the label lists (#4899). The fold is made of the argument lists of `gh issue list` and of the by-label connection read, so these cases stay over stubbed answers ---
 
 test("wave 2: open arrives alone in the batch and backlog and needs:chairman are made from it; the lanes are what the one-at-a-time read returned (#4899)", () => {
   const BACKLOG_ROW = { ...OPEN_ROWS[0], number: 43, title: "backlog row", labels: [{ name: "backlog" }] };
@@ -257,7 +273,6 @@ testEach("a FULL open page is not folded: the two label lists are asked, togethe
 
 test("a refusal in ANY one lane is that lane's null, beside the other lanes' answers", () => {
   const lanes = [["promotableRows", "backlog"], ["chairmanBlocked", "needs:chairman"], ["openRowsRead", "500"]] as const;
-  // a FULL page is not folded (#4899), so each lane is asked on its own and each can be refused on its own
   for (const [lane, word] of lanes) {
     const options = { open: FULL_PAGE, refuse: [word] };
     const together = readTrackerLanes(sequentialRun([], options) as never, fakeBatch([], options)) as Record<string, unknown>;
@@ -292,7 +307,6 @@ test("a chairman row's events are NOT foreseen by the batch: they run one at a t
   const batches: Call[][] = [];
   const seen: Call[] = [];
   const chairmanRows = [{ number: 7, title: "asks", updatedAt: "2026-10-06T05:00:00Z", labels: [{ name: "needs:chairman" }] }];
-  // the open list carries the chairman row, so the lane is made from it (#4899) and its events are what is left for `run`
   const open = [...OPEN_ROWS, ...chairmanRows];
   const together = readTrackerLanes(sequentialRun(seen, { chairmanRows, open }) as never, fakeBatch(batches, { chairmanRows, open }));
   assert.equal(batches[0].length, 1, "the open list went alone; the chairman lane was made from it");
@@ -314,7 +328,7 @@ test("wave 3: the closed-answer reads FOLLOW the label list when its answer is o
 test("THE WIRING: main reads the tracker lanes and the follow-ups through the two waves, and no longer one by one", () => {
   const source = workGateSource();
   const main = gateTickSource(source);
-  assert.match(main, /readLanesAfterOutageCheck\(\)/); // slice 6: the tracker lanes ride the one wave with the other repositories' lists
+  assert.match(main, /readLanesAfterOutageCheck\(\)/);
   assert.match(main, /readOpenRowFollowUps\(allOpen\)/);
   assert.doesNotMatch(main, /\breadPromotableRows\(\)|\breadChairmanBlocked\(\)|\breadOpenRows\(\)|\bclaimedRowCommentsWhenHeld\(|\bclosingsWhenRowsCleared\(|\bclosedAnswerRows\(\)/);
 });

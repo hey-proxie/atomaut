@@ -1,37 +1,11 @@
-// THE REAL READS FOR THE INCIDENT SOURCES (a11ign/a11ign#3008, row 5b of 13; design #2899). `incidents.ts` takes every read
-// INJECTED and say so; this file is what the host injects. The readers below, each returning what its source's own typedef names, and each a
-// read that THROWS on failure: the source turns the throw into `cannot-ask`, never into "all clear" and never into an event.
-//
-//   readTrunkRuns   the runs of `trunk.yml` on `main`                                    -> incident:trunk-red
-//   readCiRuns      recent completed runs of every workflow, with their annotations      -> incident:ci-permission
-//   readGateUnit    the work-tick unit's failed state, and when its last run ended       -> incident:gate-crash
-//   readFleetState  the state file `fleet-watch` writes, and when it was written         -> incident:fleet-down
-//   readFleetDrift  control's hourly drift record, as `fleet-watch` mirrors it            -> incident:fleet-drift
-//
-// AND THREE MORE FOR THE LIAISON'S CHECKED FACTS (a11ign/a11ign#3420), which `placeholders.ts` calls rather than a source:
-//   readFleetRoster who `fleet-watch` last saw answer, and who it did not                 -> {{fleet.workers-up}}, {{fleet.workers-down}}
-//   readLastTick    when the gate last COMPLETED a tick, from the same record as above     -> {{gate.last-tick.age}}
-//   readLastMerge   the newest merge into `main`, from GitHub                           -> the `lastMerge` placeholder
-//   readFixRow      the open row that holds the fix for an event, and the org's newest word on it -> the `Being done` line of every incident
-//   readEpisodeStart when the chairman was told of the open episode, from the ledger     -> the `Lasted` line of every cleared incident
-//
-// A LEAF: node's own modules only (and `lib/tick-completion.ts` and `../ledger.ts`, which are the same; `hand-fix-ledger.ts` imports `ORG_LOGINS` from here). Everything that reaches outside the process is a dependency a test replaces (`github.api`,
-// `systemctl`), and the files it keeps are under a directory the caller names, so a test gives it a temporary one.
-//
-// **THE GATE'S LAST COMPLETED TICK IS A RECORD THE TICK WRITES (#3040), NOT THE UNIT'S TIMESTAMP.** `InactiveEnterTimestamp` answers "did the unit run" and a tick
-// that died at import moves it as surely as a good one (2026-10-02: 63 crashed ticks). `work-tick.ts` writes `lib/tick-completion.ts`'s record only when
-// it reaches the end of `main()`; `readGateUnit` takes `lastRecordAt` from it and keeps the unit's timestamp as `lastRunAt`, so the incident can say the ticks
-// are still starting and not finishing. `failed` is the unit's `ActiveState`.
-//
-// WAITING ROWS ARE `ready` ROWS WITH NO HOLD ON THEM: the label the gate itself reads, less the labels that mean "do not start this" (`blocked`,
-// `hold*`, `answer:*`). It is an approximation of the gate's own order list, which this file may not call: a row held by a `Not-before` date
-// still counts, and a pull request awaiting a reviewer does not. `placeholders.ts` counts them.
-
+/** This file imports only node's own modules and two files beside it, on purpose: `hand-fix-ledger.ts` imports it, and must load nothing else. */
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { readCompletion } from "../../lib/tick-completion.ts";
 import { readLedgerLines } from "../ledger.ts";
+import { ifTheProjectHasIt, ifTheRepositoryHasIt } from "./absent.ts";
+import { stillReading } from "./stall.ts";
 
 const MERGED_PULLS_WINDOW = 30;
 const TRUNK_RUNS_WINDOW = 20;
@@ -65,20 +39,34 @@ const isStringList = (value: unknown): boolean => Array.isArray(value) && value.
  * A record the hourly check wrote, with EVERY field the reading depends on present and of its type: the time it was taken, the start of the run (a string or null),
  * why the manifest could not be read (a string or null), how many boxes answered of how many, the differences and the boxes whose state was lost. `{}` (a check that
  * never ran) is not one, and neither is a record with a field missing or mistyped: a default there (a count of 0, a list of none) would read as a clean fleet.
+ * @param record the mirrored record, as read from the file
  */
 const isDriftRecord = (record: any): boolean => hasDriftStructure(record) && hasDriftFacts(record);
 
-/** The record's time and the lists it carries. */
+/**
+ * The record's time and the lists it carries.
+ * @param record the mirrored record, as read from the file
+ */
 const hasDriftStructure = (record: any): boolean => typeof record?.checkedAt === "string" && Array.isArray(record.differences) && isStringList(record.carryLost);
 
-/** The record's run start, why the manifest could not be read, and how many boxes answered of how many. */
+/**
+ * The record's run start, why the manifest could not be read, and how many boxes answered of how many.
+ * @param record the mirrored record, as read from the file
+ */
 const hasDriftFacts = (record: any): boolean => isStringOrNull(record.firstSeenAt) && isStringOrNull(record.unreadable) && isCount(record.reachable) && isCount(record.total);
 
-/** What a difference says besides its box: the field, what it has (or null) and what the manifest wants, and whether the box did not answer this hour. */
+/**
+ * What a difference says besides its box: the field, what it has (or null) and what the manifest wants, and whether the box did not answer this hour.
+ * @param entry one difference, as the record lists it
+ */
 const hasDifferenceFacts = (entry: Record<string, unknown>): boolean =>
   typeof entry.field === "string" && typeof entry.wants === "string" && isStringOrNull(entry.has) && typeof entry.carried === "boolean";
 
-/** `worker-2` before `worker-10`: the order a person reads a list of numbered machines in. */
+/**
+ * `worker-2` before `worker-10`: the order a person reads a list of numbered machines in.
+ * @param a the first name to compare
+ * @param b the second name to compare
+ */
 const byNumberedName = (a: string, b: string): number => a.localeCompare(b, "en", { numeric: true });
 
 /**
@@ -91,6 +79,11 @@ const byNumberedName = (a: string, b: string): number => a.localeCompare(b, "en"
  * **Both files must be fresh and the roster must be non-empty, else it THROWS**: "no worker is down" over a watcher that stopped, or over a roster nobody
  * is on, is the false all-clear this layer exists to refuse. A worker that has never answered since the roster began is not on it, and is not known.
  * Returns: `polledAt` is the OLDER of the two files' write times
+ * @param options where the two files are, the clock, and how old a reading may be
+ * @param options.statePath the state file `fleet-watch` writes
+ * @param options.capturesPath the roster file that stamps every answering worker
+ * @param options.now the clock, in epoch milliseconds
+ * @param options.maxAgeMs how old the watcher's last write may be before it is refused
  */
 export function readFleetRoster({ statePath, capturesPath, now, maxAgeMs = FLEET_READING_MAX_AGE_MS }: { statePath: string; capturesPath: string; now: number; maxAgeMs?: number; }): { up: string[]; down: string[]; polledAt: number; } {
   const notReady = Object.keys(readFleetState({ path: statePath }).state);
@@ -114,8 +107,8 @@ export function readFleetRoster({ statePath, capturesPath, now, maxAgeMs = FLEET
 }
 
 /**
- * `key`: `<name>  <host>:<port>` or a bare name
- * Returns the worker's name: an address has no business in a message to a chat provider
+ * Returns the worker's name: an address has no business in a message to a chat provider.
+ * @param key `<name>  <host>:<port>` or a bare name
  */
 function workerName(key: string): string {
   return key.trim().split(/\s+/)[0];
@@ -126,6 +119,8 @@ function workerName(key: string): string {
  * lets the source refuse a watcher that stopped. A MISSING file throws: `fleet-watch`'s own reader calls that "empty", which is right for it and
  * would be a false all-clear here. **Only the worker's NAME is kept.** The key is `<name>  <host>:<port>`, and a LAN address has no business in a
  * message to a chat provider or in a ledger.
+ * @param options where the state file is
+ * @param options.path the state file `fleet-watch` writes
  */
 export function readFleetState({ path }: { path: string; }): { state: Record<string, number>; writtenAt: number; } {
   const stored = JSON.parse(readFileSync(path, "utf8"));
@@ -139,14 +134,22 @@ export function readFleetState({ path }: { path: string; }): { state: Record<str
 }
 
 /**
- * When the gate last COMPLETED a tick (#3040's record, not the unit's timestamp: a tick that died at import moves that as surely as a good one). Absent or
+ * When the gate last COMPLETED a tick (the tick's own record, not the unit's timestamp: a tick that died at import moves that as surely as a good one). Absent or
  * unreadable THROWS, as `readCompletion` does.
+ * @param options where the record is
+ * @param options.recordPath the completion record `work-tick.ts` writes
  */
 export function readLastTick({ recordPath }: { recordPath: string; }): { at: number; } {
   return { at: readCompletion(recordPath).at };
 }
 
-/** The rows waiting for a session to take them: `ready` and open, no hold on them, and not a pull request (the issues listing returns both). */
+/**
+ * The rows waiting for a session to take them: `ready` and open, no hold on them, and not a pull request (the issues listing returns both). It approximates
+ * the gate's own order list, which this file may not call, so a row held by a `Not-before` date still counts.
+ * @param options the GitHub reads and the repository
+ * @param options.github the GitHub reads
+ * @param options.repo the repository the rows are in
+ */
 export async function readWaitingRows({ github, repo }: Repo): Promise<{ number: number; }[]> {
   const issues = asArray(await github.api(`repos/${repo}/issues?labels=ready&state=open&per_page=100`), "issues");
   const held = (issue: { labels?: unknown }) => asArray(issue.labels, "labels").some((label) => NOT_WAITING.test(String(label?.name ?? label)));
@@ -158,28 +161,42 @@ function asArray(value: unknown, field: string): any[] {
   return value;
 }
 
+export const ORG_ACCOUNT_LOGINS = Object.freeze(["a11ign-ai-workers", "a11ign-ai-leads", "a11ign-bot"]);
+export const ORG_APP_SLUGS = Object.freeze(["a11ign-scheduler", "a11ign-workers", "a11ign-managers"]);
 /**
  * THE ORG'S OWN GITHUB LOGINS, whose comments on a fix row say what is being done and whose commits and pull requests are not a hand fix. **The one list**:
  * `hand-fix-ledger.ts` imports it from here (this file is the leaf and that one imports the tool, so it cannot go the other way), so a login added here is
- * read by both and a second copy cannot drift from it (agent-org#797).
+ * read by both and a second copy cannot drift from it.
  *
- * Two kinds. The ACCOUNTS are people-shaped logins the org's sessions act as. The APPS are the three GitHub Apps (`a11ign-scheduler`, a11ign#4906;
- * `a11ign-workers`, agent-org#788; `a11ign-managers`, a11ign#4911), and an App is spelled three ways by three readers of the same author: `<slug>[bot]` in
+ * Two kinds. The ACCOUNTS are people-shaped logins the org's sessions act as. The APPS are the GitHub Apps the org runs, and an App is spelled three ways by three readers of the same author: `<slug>[bot]` in
  * REST (a comment's `user.login`, a commit's author), `<slug>` for a GraphQL `Bot` node and `app/<slug>` in `gh pr list --json author`. Left out, an App's
  * write reads as a person: a hand fix in the ledger, and "not the org's word" on a fix row.
  */
-export const ORG_ACCOUNT_LOGINS = Object.freeze(["a11ign-ai-workers", "a11ign-ai-leads", "a11ign-bot"]);
-export const ORG_APP_SLUGS = Object.freeze(["a11ign-scheduler", "a11ign-workers", "a11ign-managers"]);
 export const ORG_LOGINS = Object.freeze([...ORG_ACCOUNT_LOGINS, ...ORG_APP_SLUGS.flatMap((slug) => [`${slug}[bot]`, slug, `app/${slug}`])]);
 const INCIDENT_LABEL = "incident";
 const COMMENTS_PER_PAGE = 100;
 
-/** Returns the `Incident: <key>` line a fix row's body carries, on a line of its own */
+/**
+ * Returns the `Incident: <key>` line a fix row's body carries, on a line of its own.
+ * @param key the incident key, such as `incident:trunk-red`
+ */
 const incidentLine = (key: string): RegExp => new RegExp(`^Incident:[ \\t]*${key}[ \\t]*$`, "m");
 
 /**
- * The readers, bound to one repository, one state directory and one set of outside reads.
- * `completionPath` is where `work-tick.ts` records a completed tick
+ * The readers, bound to one repository, one state directory and one set of outside reads. Everything that reaches outside the process comes in as a dependency, so a test
+ * replaces it, and the files this layer keeps live under `stateDir`. Each reader throws on failure, and the source turns that throw into `cannot-ask`, never into an all-clear.
+ * The failure ledger is read only when `failureLedgerPath` is given, so a caller that names none is never read for it.
+ * @param options what the readers are bound to
+ * @param options.github the GitHub reads
+ * @param options.repo the repository the reads are for
+ * @param options.stateDir the directory the files this layer keeps live in
+ * @param options.fleetStatePath the state file `fleet-watch` writes
+ * @param options.unit the work-tick unit's name, or undefined when the project declares none
+ * @param options.systemctl the systemctl call that reads the unit
+ * @param options.completionPath where `work-tick.ts` records a completed tick
+ * @param options.ledgerPath the delivery ledger, which defaults to its file in `stateDir`
+ * @param options.failureLedgerPath the gate's failure ledger, when there is one
+ * @param options.fleetDriftPath the mirrored drift record
  */
 export function createReaders({ github, repo, stateDir, fleetStatePath, unit, systemctl, completionPath, ledgerPath = join(stateDir, LEDGER_FILE), failureLedgerPath, fleetDriftPath }: {
         github: Github; repo: string; stateDir: string; fleetStatePath: string; fleetDriftPath: string; unit: string | undefined;
@@ -191,16 +208,18 @@ export function createReaders({ github, repo, stateDir, fleetStatePath, unit, sy
     readTrunkRuns: () => readTrunkRuns({ github, repo }),
     readCiRuns: () => readCiRuns({ github, repo, stateDir }),
     readGateUnit: () => readGateUnit({ unit, systemctl, recordPath: completionPath }),
-    readFleetState: () => readFleetState({ path: fleetStatePath }),
-    readFleetDrift: () => readFleetDrift({ path: fleetDriftPath }),
+    readFleetState: () => ifTheProjectHasIt(fleetStatePath, () => readFleetState({ path: fleetStatePath })),
+    readFleetDrift: () => ifTheProjectHasIt(fleetDriftPath, () => readFleetDrift({ path: fleetDriftPath })),
     readFixRow: (key: string) => readFixRow({ github, repo, key }),
     readEpisodeStart: (key: string) => readEpisodeStart({ ledgerPath, key }),
-    // #5032: the gate's failure ledger, for the emergency-priority source. Absent when no path is given, so a caller that names none is never read for it.
     ...(failureLedgerPath === undefined ? {} : { readFailureLedger: () => readFailureLedgerText(failureLedgerPath) }),
   };
 }
 
-/** The failure ledger's text, or `null` when the file does not exist (nothing has been recorded). Any other failure to read it throws: that is not "nothing recorded". */
+/**
+ * The failure ledger's text, or `null` when the file does not exist (nothing has been recorded). Any other failure to read it throws: that is not "nothing recorded".
+ * @param path the failure ledger's file
+ */
 function readFailureLedgerText(path: string): string | null {
   try {
     return readFileSync(path, "utf8");
@@ -214,6 +233,9 @@ function readFailureLedgerText(path: string): string | null {
  * When the chairman was TOLD of the episode of `key` that is open now: the ledger's first delivered line since the last clear. The ledger is the only memory
  * of an episode (the sources keep none), and what it holds is the send, not the start, so this is a floor on how long the thing stood. `null` when the ledger
  * holds no open episode for the key; an unreadable ledger throws.
+ * @param options the ledger and the incident key
+ * @param options.ledgerPath the delivery ledger
+ * @param options.key the incident key
  */
 export function readEpisodeStart({ ledgerPath, key }: { ledgerPath: string; key: string; }): number | null {
   let told: number | null = null;
@@ -228,16 +250,20 @@ export function readEpisodeStart({ ledgerPath, key }: { ledgerPath: string; key:
 
 /**
  * The open row that holds the fix for one incident, and what the org last said on it: **a row labelled `incident` whose body carries an
- * `Incident: <key>` line** (`Incident: incident:trunk-red`), the shape the chairman's row 3419 names. The listing filters on the label and returns bodies, so
+ * `Incident: <key>` line** (`Incident: incident:trunk-red`). The listing filters on the label and returns bodies, so
  * the key is matched here and no search call is made. What is being done is the newest comment from an ORG account (`ORG_LOGINS`) on that row: a comment from
  * anyone else is not the org's word.
  *
- * **An open pull request carrying the same label and line counts (#3449).** The trunk-red order tells the fixer to open a PULL REQUEST, and the issues listing
+ * **An open pull request carrying the same label and line counts.** The trunk-red order tells the fixer to open a PULL REQUEST, and the issues listing
  * returns both kinds, so skipping pull requests made the fix invisible exactly while it was open. `holder` is the `session:` label's name when one is on it.
  *
  * Returns `null` ONLY when GitHub answered and no open item names the key; a failed call, or a key that is not an incident key, THROWS, because "could
  * not ask" and "nobody has picked it up" are different readings and the message tells the chairman which. Several: the oldest, the one first opened for it. An item
  * with no org comment is `{ number }`.
+ * @param options the GitHub reads, the repository and the incident key
+ * @param options.github the GitHub reads
+ * @param options.repo the repository the row is in
+ * @param options.key the incident key
  */
 export async function readFixRow({ github, repo, key }: Repo & { key: string; }): Promise<(import("./stall.ts").FixRow & { holder?: string; }) | null> {
   if (!FIX_ROW_KEY.test(key)) throw new TypeError(`readFixRow: ${JSON.stringify(key)} is not an incident key`);
@@ -255,6 +281,8 @@ export async function readFixRow({ github, repo, key }: Repo & { key: string; })
 /**
  * The session named by the item's `session:` label, if it carries one. The prefix is the
  * vocabulary's, imported when asked (as `correct.mjs` does) so this file still loads outside a configured host, and `project-vocabulary.test.ts` refuses a copy in code.
+ * @param issue the item, with its labels
+ * @param issue.labels the labels the item carries
  */
 async function holderOf(issue: { labels?: unknown; }): Promise<string | undefined> {
   const { SESSION_PREFIX } = await import("../../project-vocabulary.ts");
@@ -266,6 +294,11 @@ async function holderOf(issue: { labels?: unknown; }): Promise<string | undefine
 /**
  * The newest comment an org account left on one row. Comments list oldest first, so the newest are on the LAST page, which the listing's own `comments` count
  * names; a page with no org comment sends the walk one page back. `null` when the row has none.
+ * @param options the GitHub reads, the repository, the row and its comment count
+ * @param options.github the GitHub reads
+ * @param options.repo the repository the row is in
+ * @param options.number the row's number
+ * @param options.count how many comments the row has
  */
 async function newestOrgComment({ github, repo, number, count }: Repo & { number: number; count: number; }): Promise<NonNullable<import("./stall.ts").FixRow["comment"]> | null> {
   for (let page = Math.ceil(count / COMMENTS_PER_PAGE); page >= 1; page -= 1) {
@@ -284,10 +317,12 @@ async function newestOrgCommentOnPage({ github, repo, number }: Repo & { number:
 }
 
 /**
- * Control's hourly drift record, as `fleet-watch` mirrors it onto this host (`runs/fleet-drift-mirror.json`, A11-205): `{ readAt, record }`, `readAt` the epoch ms of the look
+ * Control's hourly drift record, as `fleet-watch` mirrors it onto this host (`runs/fleet-drift-mirror.json`): `{ readAt, record }`, `readAt` the epoch ms of the look
  * that wrote it. **Only names are kept: the box, the field, what it has and what the manifest wants. Nothing else of the record crosses**, so an address could not reach a
  * message even if the record held one. A MISSING mirror throws, and so does a record that is `{}` (the hourly check has not written one yet) or lacks the shape: each is
  * "could not ask", never an all-clear. A manifest the check could not read (`unreadable` is a string) fails the check as a difference does.
+ * @param options where the mirror is
+ * @param options.path the mirrored drift file
  */
 export function readFleetDrift({ path }: { path: string; }): import("./incidents.ts").FleetDriftReading {
   const stored = JSON.parse(readFileSync(path, "utf8"));
@@ -301,7 +336,10 @@ export function readFleetDrift({ path }: { path: string; }): import("./incidents
     reachable: record.reachable, total: record.total, differences, carryLost: record.carryLost.map(workerName) };
 }
 
-/** One difference cut to names, or `null`: an entry that is not a box, a field and what the manifest wants is a record this reader does not understand. */
+/**
+ * One difference cut to names, or `null`: an entry that is not a box, a field and what the manifest wants is a record this reader does not understand.
+ * @param entry one difference, as the record lists it
+ */
 function driftDifference(entry: Record<string, unknown>): import("./incidents.ts").FleetDriftDifference | null {
   const box = typeof entry?.box === "string" ? workerName(entry.box) : "";
   if (box === "" || !hasDifferenceFacts(entry)) return null;
@@ -310,10 +348,14 @@ function driftDifference(entry: Record<string, unknown>): import("./incidents.ts
 
 /**
  * The work-tick unit: `failed` is systemd's own state and `failedAt` when it entered it; `lastRunAt` is when the unit last RAN (systemd's
- * `InactiveEnterTimestamp`, which a tick that died moves exactly as a good one -- the 2026-10-02 outage); `lastRecordAt` is when a tick last COMPLETED,
- * from the record `work-tick.ts` writes only at the end of `main()` (#3040). A record that is absent or unreadable THROWS: no tick known to have
- * completed is not a clean reading. `work-tick.service` declares `SuccessExitStatus=0 1 2`, so a quiet or partial tick is not a failure and `failed`
- * means the gate really crashed (exit 70, #3038).
+ * `InactiveEnterTimestamp`, which a tick that died moves exactly as a good one); `lastRecordAt` is when a tick last COMPLETED,
+ * from the record `work-tick.ts` writes only at the end of `main()`. `lastRunAt` is kept apart so the incident can say the ticks are still starting and not finishing.
+ * A record that is absent or unreadable THROWS: no tick known to have completed is not a clean reading. `work-tick.service` declares `SuccessExitStatus=0 1 2`, so a quiet or partial tick is not a failure and `failed`
+ * means the gate really crashed (exit 70).
+ * @param options the unit and how it is read
+ * @param options.unit the work-tick unit's name, or undefined when the project declares none
+ * @param options.systemctl the systemctl call that reads the unit
+ * @param options.recordPath the completion record `work-tick.ts` writes
  */
 export async function readGateUnit({ unit, systemctl, recordPath }: { unit: string | undefined; systemctl: (argv: string[]) => Promise<string>; recordPath: string; }): Promise<import("./incidents.ts").GateUnitReading> {
   if (unit === undefined) throw new TypeError("the work-tick unit's name is not known (no `units.prefix` in the project declaration)");
@@ -326,12 +368,19 @@ export async function readGateUnit({ unit, systemctl, recordPath }: { unit: stri
   return failed ? { failed, failedAt: unixMilliseconds(properties.StateChangeTimestamp, "StateChangeTimestamp"), lastRunAt, lastRecordAt } : { failed, lastRunAt, lastRecordAt };
 }
 
-/** `text`: `systemctl show` output, `Key=value` per line */
+/**
+ * Reads `systemctl show` output, `Key=value` per line.
+ * @param text the `systemctl show` output
+ */
 function parseProperties(text: string): Record<string, string> {
   return Object.fromEntries(text.split("\n").filter((line) => line.includes("=")).map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
 }
 
-/** `text`: `--timestamp=unix` prints `@<seconds>`; empty or `@0` is a time the unit never had */
+/**
+ * Reads a systemd time printed with `--timestamp=unix`, as `@<seconds>`; empty or `@0` is a time the unit never had.
+ * @param text the time as systemd printed it
+ * @param field the property's name, for the error
+ */
 function unixMilliseconds(text: string | undefined, field: string): number {
   const seconds = /^@(\d+)$/.exec(text ?? "")?.[1];
   if (seconds === undefined || Number(seconds) === 0) throw new RangeError(`${field}: systemd has no such time (${JSON.stringify(text)})`);
@@ -342,13 +391,17 @@ function unixMilliseconds(text: string | undefined, field: string): number {
  * Recent completed runs of every workflow, each with its annotations, for the `Resource not accessible` check. Only a FAILED run is asked for its
  * annotations, and a completed run's never change, so they are kept by run id and read once. A failed run whose annotations could not be read this
  * time THROWS rather than reading as "no annotation": a run unread is not a run clear, and a clear would send "cleared" for a thing nobody checked.
+ * @param options the GitHub reads, the repository and the state directory
+ * @param options.github the GitHub reads
+ * @param options.repo the repository the runs are in
+ * @param options.stateDir the directory the annotations cache is kept in
  */
 export async function readCiRuns({ github, repo, stateDir }: Repo & { stateDir: string; }): Promise<Record<string, any>[]> {
   const body = await github.api(`repos/${repo}/actions/runs?status=completed&per_page=${CI_RUNS_WINDOW}`);
   const runs = asArray(body?.workflow_runs, "workflow_runs");
   const { known, unreadCount } = await readRunAnnotations({ github, repo, runs, stateDir });
   if (unreadCount > ANNOTATION_READS_PER_RUN) {
-    throw new RangeError(`${unreadCount - ANNOTATION_READS_PER_RUN} failed run(s) have no annotations read yet (${ANNOTATION_READS_PER_RUN} are read per run)`);
+    throw stillReading(`${unreadCount - ANNOTATION_READS_PER_RUN} failed run(s) have no annotations read yet (${ANNOTATION_READS_PER_RUN} are read per run)`);
   }
   return runs.map((run) => ({ ...run, annotations: (known[run.id] ?? []).map((message: string) => ({ message })) }));
 }
@@ -365,7 +418,13 @@ async function readRunAnnotations({ github, repo, runs, stateDir }: Repo & { run
   }
 }
 
-/** The messages of one failed run's annotations: its failed jobs, then each job's annotations. A permission refusal is written on the job. */
+/**
+ * The messages of one failed run's annotations: its failed jobs, then each job's annotations. A permission refusal is written on the job.
+ * @param options the GitHub reads, the repository and the run
+ * @param options.github the GitHub reads
+ * @param options.repo the repository the run is in
+ * @param options.run the failed run
+ */
 async function annotationsOf({ github, repo, run }: Repo & { run: Record<string, any>; }): Promise<string[]> {
   const jobs = asArray((await github.api(`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`))?.jobs, "jobs");
   const messages = [];
@@ -377,8 +436,8 @@ async function annotationsOf({ github, repo, run }: Repo & { run: Record<string,
 }
 
 /**
- * A small JSON file of `{ key: value }`. A missing file is empty (the first run); one that is not JSON is empty too and the caller is told, because
- * what it holds is a cache and the cost of losing it is a re-read.
+ * A small JSON file of `{ key: value }`. A missing file is empty (the first run). What it holds is a cache, so the cost of losing it is a re-read.
+ * @param path the cache file
  */
 function jsonStore(path: string) {
   return {
@@ -403,7 +462,11 @@ function textIfPresent(path: string): string | undefined {
   }
 }
 
-/** Atomic: a reader never sees half a file, and a crash leaves the old one. */
+/**
+ * Atomic: a reader never sees half a file, and a crash leaves the old one.
+ * @param path the file to replace
+ * @param text the new contents
+ */
 function replaceFile(path: string, text: string) {
   mkdirSync(dirname(path), { recursive: true });
   const temporary = `${path}.${process.pid}.tmp`;
@@ -412,7 +475,7 @@ function replaceFile(path: string, text: string) {
 }
 
 export async function readTrunkRuns({ github, repo, workflow = "trunk.yml" }: Repo & { workflow?: string; }): Promise<Record<string, any>[]> {
-  const body = await github.api(`repos/${repo}/actions/workflows/${workflow}/runs?branch=main&per_page=${TRUNK_RUNS_WINDOW}`);
+  const body = await ifTheRepositoryHasIt({ github, repo, workflow }, () => github.api(`repos/${repo}/actions/workflows/${workflow}/runs?branch=main&per_page=${TRUNK_RUNS_WINDOW}`));
   return asArray(body?.workflow_runs, "workflow_runs");
 }
 
@@ -420,6 +483,9 @@ export async function readTrunkRuns({ github, repo, workflow = "trunk.yml" }: Re
  * The newest merge into `main`, by the pull request's own `merged_at`. NOT the newest commit: `main` carries "Merge origin/main into <branch>"
  * commits that came in with a branch, and a clock built on them would read a merge that never happened. Closed pulls come back by last
  * update, which a merge sets, so the newest merge is among the first of them.
+ * @param options the GitHub reads and the repository
+ * @param options.github the GitHub reads
+ * @param options.repo the repository the pulls are in
  */
 export async function readLastMerge({ github, repo }: Repo): Promise<number> {
   const pulls = asArray(await github.api(`repos/${repo}/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=${MERGED_PULLS_WINDOW}`), "pulls");

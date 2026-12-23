@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a scratch host file and an injected seam: no plugin is imported, no program runs, and Claude Code's install record is a string
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -94,12 +95,14 @@ test("A11-201: claudePluginsOf keeps a plugin without a readable contract, named
   assert.deepEqual(claudePluginsOf({ states, unreachable: ["x"], rows: [], contracts: [] }), { readable: true, plugins: [{ entry: "nbl-ui@applied-ai", name: "nbl-ui", loads: false, why: "x", installs: [], contract: null, rows: [] }] });
 });
 
-// ---- A11-270: the checks are answered from memory, and run again behind the page
-
 const LINEAR = defaultCatalog().plugins.find(({ name }) => name === "linear")!;
 type Gate = { runs: number; release: () => void };
 
-/** A seam whose linear plugin's checks wait until the test releases them, counting each run, on a clock the test moves. */
+/**
+ * A seam whose linear plugin's checks wait until the test releases them, counting each run, on a clock the test moves.
+ * @param clock the clock the seam reads the time from, which the test moves
+ * @param clock.at the time the seam reports, in milliseconds
+ */
 function gatedSeam(clock: { at: number }): { seam: PluginsSeam; gate: Gate } {
   const gate: Gate = { runs: 0, release: () => undefined };
   const doctorChecks = () => {
@@ -112,14 +115,22 @@ function gatedSeam(clock: { at: number }): { seam: PluginsSeam; gate: Gate } {
 const linearChecks = (answer: Awaited<ReturnType<ReturnType<typeof pluginsApi>["read"]>>) => answer.concerns.flatMap(({ plugins }) => plugins).find(({ name }) => name === "linear")!.checks;
 /** Lets the checks started reach the plugin, or the checks released be kept. */
 const settle = () => new Promise((done) => { setTimeout(done, 10); });
-/** Checks that one run of the checks started, for `why`, lets it finish, and answers the read after it. */
+/**
+ * Checks that one run of the checks started, for `why`, lets it finish, and answers the read after it.
+ * @param api the API to read after the run
+ * @param gate the gate the run's checks wait on
+ * @param why what the test expects of the run, said when it is wrong
+ */
 async function readAfterTheFirstRun(api: ReturnType<typeof pluginsApi>, gate: Gate, why: string) {
   await settle();
   assert.equal(gate.runs, 1, why);
   await finish(gate);
   return api.read();
 }
-/** Lets the running checks finish and be kept. */
+/**
+ * Lets the running checks finish and be kept.
+ * @param gate the gate the running checks wait on
+ */
 async function finish(gate: Gate): Promise<void> {
   await settle();
   gate.release();
@@ -228,8 +239,6 @@ test("A11-270: checks that never finish are one failing row after the time limit
   assert.notEqual(answer.checkedAt, null);
 });
 
-// ---- A11-445: a secret typed on the page is stored, checked, and never given back
-
 const SECRET_TOKEN = "lin_api_0a1b2c3d4e5fWRITEONLY";
 
 /**
@@ -257,7 +266,11 @@ function secretApi() {
 }
 /**
  * The page's API over a scratch host file that lists `plugins`, with Claude Code's install record holding `record` and the plugin's manifest `manifest`. An action that releases a plugin's
- * serve (disabling the exposure) is released by a stand-in, which notes it in `released`: no test reaches the machine's own `tailscale` (A11-270).
+ * serve (disabling the exposure) is released by a stand-in, which notes it in `released`: no test reaches the machine's own `tailscale`.
+ * @param host the tickets settings written to the scratch host file, over the default ones
+ * @param claude the Claude Code install record, the plugin's manifest, and whether its command is on the path
+ * @param seam the injected parts of the API, over the stand-ins
+ * @param options whether the API starts warm, and the dependency epic it is given
  */
 function apiOver(host: Record<string, unknown>, claude: Readonly<{ record?: unknown; manifest?: string; onPath?: boolean }> = {}, seam: PluginsSeam = {}, options: Readonly<{ warm?: boolean; dependencyEpic?: string }> = {}) {
   const dir = tmpDir("plugins-api-");

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every herdr call is the injected `run`; nothing here reaches gh or a real herdr
 /**
  * #3568: AN ORDER IS NEVER SENT TO AN INSTANCE THE SAME TICK RELEASED (chairman, via `ceo`, 2026-10-04).
@@ -33,21 +34,27 @@ function herdr(dead: string[] = []) {
     if (dead.some((label) => args.includes(label))) throw new Error(`herdr: agent_not_found: agent target ${args.find((a) => dead.includes(a))} not found`);
     return "{}";
   };
-  /** Every call that names `label`, whatever it was. */
   const about = (label: string) => calls.filter((c) => c.includes(label));
   const prompted = (label: string) => calls.filter((c) => c[2] === "agent" && c[3] === "prompt" && c[4] === label && c[5] !== "/clear");
   return { run, calls, about, prompted };
 }
 
+/**
+ * The deliver call a test makes, with the herdr runner and the roster fixed. A seat can die between the roster read and the prompt, so the tick learns of it only from the first refused order.
+ * @param herdrRun the herdr runner the deliveries call
+ */
 const send = (herdrRun: (args: string[]) => string) => (orders: object[], agents: object[], deps: object = {}) =>
   deliver(orders as never, agents as never, ROSTER, { run: herdrRun, sleep: noSettle, contextRoot: NO_TRANSCRIPTS, checkout: FAKE_CHECKOUT, ...deps } as never);
 
+/**
+ * A pool order is for one row and is typed to the spare of that row (#459: one instance, one row).
+ * @param row the row the order is for
+ */
 const poolOrder = (row: number) => ({ session: "engineers", cause: "ready-row-unclaimed", causeKey: `engineers/ready-row-unclaimed/${row}`, prompt: `Row #${row} is ready; claim it.` });
 const namedOrder = (session: string) => ({ session, cause: "answer-label-unexplained", causeKey: `${session}/answer-label-unexplained/row-2702`, prompt: "A label is unexplained." });
 
 test("#3568 CONTROL: with no seat released, a pool order goes to the first free instance, which is typed its order unchanged", () => {
   const fakeHerdr = herdr();
-  // The order is for the row `worker-2702` is the spare of: a spare is typed only its own row (#459, "one instance, one row").
   const got = send(fakeHerdr.run)([poolOrder(2702)], idle(RELEASED, LIVE));
   assert.deepEqual(got.refused, []);
   assert.equal(fakeHerdr.prompted(RELEASED).length, 1, "the live instance is sent its order (an empty run would pass every assertion below, so this one has to fail it)");
@@ -111,8 +118,6 @@ test("#3568 relaneTarget CONTROL: a live-but-busy seat inside the bound is still
 
 test("#3568 NO SECOND CALL: after ONE agent_not_found for a seat, later orders for it -- pool and named -- are handled without calling herdr again", () => {
   const fakeHerdr = herdr([RELEASED]);
-  // The seat died BETWEEN the roster read and the prompt, so the tick has not been told: the first order pays the one refusal.
-  // Each pool order is for the row its spare is the spare of (#459): 2702's goes to the seat that dies, 3536's to the one that is there.
   const got = send(fakeHerdr.run)([poolOrder(2702), namedOrder(RELEASED), poolOrder(3536)], idle(RELEASED, LIVE));
   const calls = fakeHerdr.about(RELEASED);
   assert.ok(calls.length >= 1, "the first order DID reach herdr -- done-when 4: a death between the read and the prompt stays one refusal");

@@ -10,6 +10,7 @@ export { conclusionOf, checksSettledGreen, stillRunning, blockingChecks } from "
  * The cheap question that decides whether the expensive one is worth asking. It deliberately looks at
  * EVERY check rather than the required ones -- it cannot know which those are yet, and asking is the
  * thing it is gating.
+ * @param prs the open pull requests, with their checks
  */
 export function anyChecksRed(prs: any[]) {
   return prs.some((pr) => checksSettledGreen(newestPerName(pr?.statusCheckRollup ?? [])) === false);
@@ -25,6 +26,8 @@ export function anyChecksRed(prs: any[]) {
  * twice, one copy correct -- and here it would be worse than a wrong answer: the two causes would report
  * OVERLAPPING but different populations, so a pull request could be called stranded by one and healthy by
  * the other on the same tick.
+ * @param prs the open pull requests
+ * @param required the required check names, or `null` when the caller names none
  */
 export function mergeCandidates(prs: any[], required: string[] | null = null): any[] {
   return greenUnheldPrs(prs, required)
@@ -35,6 +38,8 @@ export function mergeCandidates(prs: any[], required: string[] | null = null): a
  * PURE. #958: the DRAFTS that are green, not held and not conflicting -- `mergeCandidates`' population with the draft exclusion lifted and
  * nothing else changed. It exists for the one reader that must see a draft: `reviewBlocked`, for a refusal the author owes rework on. Every
  * other cause keeps `mergeCandidates`, whose drafts belong to `draft-awaiting-verdict`.
+ * @param prs the open pull requests
+ * @param required the required check names, or `null` when the caller names none
  */
 export function draftCandidates(prs: any[], required: string[] | null = null): any[] {
   return greenUnheldPrs(prs, required, { drafts: true })
@@ -48,12 +53,15 @@ export function draftCandidates(prs: any[], required: string[] | null = null): a
  * `mergeCandidates` keeps the ones that can, `conflictedPrs` the ones that cannot, so the two partition it
  * and no pull request is called stranded by one cause and healthy by another on the same tick (#2084's
  * argument for extracting `mergeCandidates`, applied once more).
+ * A draft is excluded here, not by the hold rule, because `gh pr merge --auto` refuses a draft outright, so an unarmed draft is correct rather than stranded.
+ * @param prs the open pull requests
+ * @param required the required check names, or `null` when the caller names none
+ * @param options what to keep
+ * @param options.drafts whether the drafts are kept, as `draftCandidates` keeps them
  */
 function greenUnheldPrs(prs: any[], required: string[] | null = null, { drafts = false }: { drafts?: boolean } = {}): any[] {
   return (prs ?? [])
     .filter((pr) => pr && (drafts || pr.isDraft !== true) && Number.isFinite(Number(pr.number)))
-    // A DRAFT IS EXCLUDED AT THE SOURCE, NOT BY THE HOLD RULE: `gh pr merge --auto` refuses a draft
-    // outright, so an unarmed draft is correct rather than stranded. (`draftCandidates` lifts the draft exclusion for `reviewBlocked`; the hold rule stays.)
     .filter((pr) => armabilityOf({ labels: labelsOf(pr) }).arm)
     .filter((pr) => checksSettledGreen(
       blockingChecks(newestPerName(pr.statusCheckRollup ?? []), required)) === true);
@@ -85,6 +93,7 @@ export const CONFLICT_STATE = Object.freeze({
  * `pr-green-unarmed`, which is the reassuring direction a blind spot fails in.
  *
  *
+ * @param pr the pull request as the tick read it
  * @returns a `CONFLICT_STATE` value
  */
 export function conflictStateOf(pr: any): string {
@@ -101,6 +110,8 @@ export function conflictStateOf(pr: any): string {
  * PURE. #2209: the green, unheld, non-draft pull requests that CANNOT MERGE because they conflict with
  * `main` -- the complement of `mergeCandidates` inside `greenUnheldPrs`.
  *
+ * @param prs the open pull requests
+ * @param required the required check names, or `null` when the caller names none
  *
  * @returns ascending by PR number
  */
@@ -138,6 +149,7 @@ export function conflictedPrs(prs: any[], required: string[] | null = null): any
  * file over and for its reason: an allowlist of the blocking values would be written from today's
  * vocabulary, and the one value nobody here has seen is exactly the one that would slip through. A state
  * this code cannot name must never be the state that lets a pull request read as healthy.
+ * @param pr the pull request as the tick read it
  */
 export function reviewStateOf(pr: any): { code: string; why: string; } {
   if (!Object.hasOwn(pr ?? {}, "reviewDecision")) {

@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the classifier is pure, and reads a title and a branch
-// A11-255: what a Dependabot pull request is to the board
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { classifyDependencyPull, majorKey, redGroupKey } from "./classify.ts";

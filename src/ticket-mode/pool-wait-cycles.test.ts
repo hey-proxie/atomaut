@@ -1,6 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, the code host and the clock are injected; nothing is spawned
-// A11-272: a wait cycle is found on the tick and broken by the rules of a ticket wait; the chairman's session hears of it once, as one tracker comment on the cycle's smallest key. The 2026-10-25 shape: A11-231 waited on
-// A11-229 while A11-229 was held behind A11-231's files (here NBF-1 and NBF-2, whose herdr names the fake numbers).
+/**
+ * A tracker's reading takes a turn of the event loop, as its answer does, so the pass that starts it is over before the reading ends. A Retry is offered once the parked round's workspace is closed.
+ */
+import { refusingWrite } from "./missing-tickets/refusing-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
@@ -19,12 +22,18 @@ import { withoutKeys } from "../lib/without-keys.ts";
 
 const WAITER = "NBF-1";
 const BLOCKER = "NBF-2";
-const FILES = ["lab:middleware/runtime/main.py", "lab:middleware/README.md", "lab:middleware/src/", "lab:middleware-spike.yml"];
+const FILES = ["lab:middleware/runtime/main.py", "lab:middleware/pyproject.toml", "lab:middleware/src/", "lab:middleware-spike.yml"];
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 const T0 = Date.UTC(2026, 9, 25, 12, 3, 0);
 const WAITS_ON_BLOCKER = { kind: "working", reason: "step 2 needs NBF-2's step 3", waitingOn: [{ ticket: BLOCKER, until: "done" }] };
 
-/** The pool over a tracker that holds both tickets, with NBF-1 running on `paths` and NBF-2 held behind them (or behind the slots `max` leaves, when they share none), as on 2026-10-25. */
+/**
+ * The pool over a tracker that holds both tickets, with NBF-1 running on `paths` and NBF-2 held behind them (or behind the slots `max` leaves, when they share none). A run the pass starts is listed working, as its agent is: the passes a start wakes would otherwise read it as gone from herdr.
+ * @param options what the pool is built over
+ * @param options.paths the files NBF-1 runs on
+ * @param options.max the most runs the pool starts at once
+ * @param options.source the tracker the pool reads
+ */
 async function incident({ paths = FILES, max = 3, source = createFakeTracker([fakeTicket(WAITER), fakeTicket(BLOCKER)]) }: Readonly<{ paths?: readonly string[]; max?: number; source?: ReturnType<typeof createFakeTracker> }> = {}) {
   let clock = T0;
   const made = poolFixture({ keys: [WAITER, BLOCKER], now: () => clock, source, max });
@@ -34,12 +43,10 @@ async function incident({ paths = FILES, max = 3, source = createFakeTracker([fa
   await made.pool.tick();
   const pass = async () => {
     clock += 60_000;
-    // A run the pass starts is listed working, as its agent is: the passes a start wakes would otherwise read it as gone from herdr.
     for (const entry of made.store.get().entries) if (!made.status.has(herdrName(entry.ticket.key))) made.status.set(herdrName(entry.ticket.key), "working");
     await made.pool.tick();
     await flush();
   };
-  /** NBF-1's worker writes `outcome` and goes idle; the pool ticks once. */
   const write = async (key: string, outcome: Record<string, unknown>) => {
     const file = join(ticketDir(made.settings, key), "outcome.json");
     writeFileSync(file, JSON.stringify(outcome));
@@ -97,7 +104,6 @@ test("A11-272: when the ticket it waited on is done, the released run starts aga
 });
 
 test("A11-272: a wait on a ticket that is in no cycle is still let go only once its first reading finds the ticket not done", async () => {
-  // The reading takes a turn of the event loop, as a tracker's answer does: the pass that starts it is over before it ends, however many microtasks the pass takes (A11-282 made its herdr calls asynchronous).
   const source = createFakeTracker([fakeTicket(WAITER), fakeTicket(BLOCKER)]);
   const stateTypes = source.stateTypes!;
   source.stateTypes = async (keys) => { await flush(); return stateTypes(keys); };
@@ -168,7 +174,10 @@ test("A11-272: on a machine with no planner, a cycle of blockers alone stays que
   assert.equal(run.source.comments.length, 2, "told again");
 });
 
-/** The pool finds the cycle and starts the planner's round on NBF-1, whose agent herdr then lists as working. */
+/**
+ * The pool finds the cycle and starts the planner's round on NBF-1, whose agent herdr then lists as working.
+ * @param run the pool over blockers alone, as blockersOnly makes it
+ */
 async function roundStarted(run: ReturnType<typeof blockersOnly>): Promise<void> {
   run.blockEachOther();
   await run.pool.tick();
@@ -178,7 +187,10 @@ async function roundStarted(run: ReturnType<typeof blockersOnly>): Promise<void>
 
 /**
  * Two queued tickets that each block the other in the tracker: a cycle of blockers alone, which the board has nothing live to release in. `max: 0` keeps the pool from starting anything; with no `tickets` the machine has no
- * planner, so a person must break the cycle (F7, A11-495, is that case).
+ * planner, so a person must break the cycle.
+ * @param options what the pool is built with
+ * @param options.max the most runs the pool starts at once
+ * @param options.tickets the planner's tickets, if the machine has a planner
  */
 function blockersOnly({ max = 0, tickets = {} }: Readonly<{ max?: number; tickets?: Record<string, unknown> }> = {}) {
   const source = createFakeTracker([fakeTicket(WAITER), fakeTicket(BLOCKER)]);
@@ -191,7 +203,11 @@ function blockersOnly({ max = 0, tickets = {} }: Readonly<{ max?: number; ticket
   return { ...made, source, blockEachOther, clearBlockers, told };
 }
 
-/** The planner's round on NBF-1 ends `planned`, having written `decision` beside its outcome. */
+/**
+ * The planner's round on NBF-1 ends `planned`, having written `decision` beside its outcome.
+ * @param run the pool over blockers alone, as blockersOnly makes it
+ * @param decision the decision the planner wrote
+ */
 async function plannerDecides(run: ReturnType<typeof blockersOnly>, decision: object): Promise<void> {
   const dir = ticketDir(run.settings, WAITER);
   writeFileSync(join(dir, CYCLE_DECISION_FILE), JSON.stringify(decision));
@@ -222,7 +238,6 @@ test("A11-497: a named cycle is broken: a cycle of blockers alone goes to a plan
   assert.deepEqual(waitCycles(run.store.get().entries), [], "no cycle survives the break");
   assert.equal(run.entry(WAITER).cycleRound, undefined, "the seat is the run it was again");
   assert.match(run.source.comments[1]?.text ?? "", /The planner broke this wait cycle: the board no longer waits on NBF-1 for NBF-2 \(NBF-2's step 1 needs nothing of NBF-1\)/);
-  // The run the pass starts is listed working, as its agent is.
   run.status.set(herdrName(BLOCKER), "working");
   await run.pool.tick();
   await flush();
@@ -238,7 +253,6 @@ test("A11-497: a planner round that names no relation of the cycle ends as a fai
   assert.equal(ended.outcome?.kind, "needs-human");
   assert.match(ended.outcome?.kind === "needs-human" ? ended.outcome.reason : "", /the planner's round for a wait cycle: .* names NBF-9 blocking NBF-2, which is not a blocker relation of the cycle/);
   assert.equal(run.entry(BLOCKER).brokenBlockers, undefined, "nothing is broken");
-  // A Retry is offered once the parked round's workspace is closed.
   const closed = unpark(run.store.get(), WAITER);
   const retried = retry(closed, WAITER, 200);
   const back = retried.entries.find(({ ticket }) => ticket.key === WAITER);
@@ -267,7 +281,7 @@ function roundCycle() {
   made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => {
     if (entry.ticket.key === "NBF-1") return { ...entry, paths: FILES, blockersReadAt: 100, blockers: [] };
     if (entry.ticket.key === "NBF-2") return { ...entry, paths: [], blockersReadAt: 100, blockers: blocker("NBF-1") };
-    return { ...entry, paths: [], review: [{ repo: "lab", url }], pullFiles: { [url]: ["middleware/README.md"] }, stoppedForBlocker: { at: T0, keys: ["NBF-2"], others: [] }, blockersReadAt: 100, blockers: [] };
+    return { ...entry, paths: [], review: [{ repo: "lab", url }], pullFiles: { [url]: ["middleware/pyproject.toml"] }, stoppedForBlocker: { at: T0, keys: ["NBF-2"], others: [] }, blockersReadAt: 100, blockers: [] };
   }) });
   return { ...made, source };
 }
@@ -286,4 +300,14 @@ test("A11-298: the cycle 229 → (overlap) 232 → (blocker) 231 → (blocker) 2
   await run.pool.tick();
   await run.pool.tick();
   assert.equal(run.source.comments.length, 1, "not again on later ticks");
+});
+
+test("HEY-272: the comment on a wait cycle of a ticket the tracker does not have is tried three times, and then no more", async () => {
+  const gone = refusingWrite();
+  const source = createFakeTracker([fakeTicket(WAITER), fakeTicket(BLOCKER)]);
+  source.comment = gone.write;
+  const run = await incident({ source });
+  await run.write(WAITER, WAITS_ON_BLOCKER);
+  for (let at = 0; at < 20; at += 1) await run.pass();
+  assert.equal(gone.calls.length, 3);
 });

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every operation is handed a stub `run`; nothing here spawns `gh` or needs a token
 /**
  * A11-160 (step 9): WHAT `close-rows-sweep.ts`'s `mergedPrsInWindow` ASKS OF GITHUB, AS THE PLUGIN READS IT. Moved from `src/packaging/close-rows-sweep.test.ts`, where the cases drove `mergedPrsInWindow` with an injected `gh`
@@ -13,10 +14,20 @@ class CutShort extends Error {}
 const POOL = { probe: [], fromResponse: () => null, rawResponse: () => null, fromRateLimitField: () => null };
 const DEPS = { pool: POOL, WindowCutShort: CutShort };
 
-/** A merged pull request as the connection returns it. `updatedAt` is never before `mergedAt`. */
+/**
+ * A merged pull request as the connection returns it.
+ * @param number the pull request's number
+ * @param mergedAt when it merged, as an ISO time
+ * @param base the branch it merged into
+ * @param updatedAt when it last changed, never before `mergedAt`
+ */
 const merged = (number: number, mergedAt: string, base = "main", updatedAt = mergedAt) => ({ number, mergedAt, updatedAt, baseRefName: base });
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
-/** The request `mergedPrsInWindow` makes for a window of `minutes`. */
+/**
+ * The request `mergedPrsInWindow` makes for a window of `minutes`.
+ * @param minutes how far back the window reaches
+ * @param run answers the request's argument list
+ */
 const sweepRead = (minutes: number, run: (args: string[]) => string) =>
   readMergedPullRequests({ repo: "owner/repo", select: "number", run, base: "main", window: { since: new Date(Date.now() - minutes * 60_000).toISOString() } }, DEPS);
 

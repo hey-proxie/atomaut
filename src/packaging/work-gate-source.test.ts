@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads source files and a temporary fixture tree; nothing here reaches `gh`, `herdr` or `git`
 /**
  * (agent-org#1066) THE GATE'S TESTS READ ITS SOURCE THROUGH ONE HELPER, AND THE HELPER READS THE MODULE SET AND NOTHING ELSE.
@@ -17,7 +18,12 @@ import { workGateSource } from "../lib/work-gate-source.ts";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 
-/** A source tree holding `files` (paths relative to it), written in the order given. */
+/**
+ * A source tree holding `files` (paths relative to it), written in the order given.
+ * Files are written out of order so the sort is seen: a recursive listing puts a subdirectory's file last unless `workGateSource` sorts it.
+ *
+ * @param files the file text, keyed by its path relative to the tree
+ */
 function tree(files: Record<string, string>): string {
   const root = tmpDir("work-gate-source-");
   for (const [path, text] of Object.entries(files)) {
@@ -28,8 +34,6 @@ function tree(files: Record<string, string>): string {
 }
 
 test("POSITIVE CONTROL: the entry comes first, then every file under `work-gate/` in sorted order, however they were written (mutation: drop `.sort`, or read the directory before the entry)", () => {
-  // Written out of order, and `c/d.ts` sorts BETWEEN two top-level files: a recursive listing yields a directory's own entries before the ones inside
-  // its subdirectories, so without `.sort` the nested file comes last whatever order the filesystem lists the rest in (measured: here it listed them sorted).
   const root = tree({
     "work-gate/m.ts": "M", "work-gate/z.ts": "Z", "work-gate/b.ts": "B", "work-gate/y.ts": "Y", "work-gate/c/d.ts": "D", "work-gate/a.ts": "A", "work-gate/k.ts": "K",
     "work-gate.ts": "ENTRY",
@@ -68,15 +72,18 @@ test("the real tree: the text is `src/work-gate.ts` and then each non-test file 
   for (const file of tests) assert.ok(!text.includes(readFileSync(join(SRC, "work-gate", file), "utf8")), `work-gate/${file} is a test, not source`);
 });
 
-// --- no test reads the gate's entry directly
-
 /** The guard's own file, excluded in code: it reads `src/work-gate.ts` on purpose (above), to prove the helper returns it, and a guard that listed itself would be writing its own exemption. */
 const SELF = fileURLToPath(import.meta.url);
 
 /** A `readFileSync` whose first argument names `work-gate.ts` or a file under `work-gate/`, on one line or across several (`[^)]*` crosses a newline). */
 const DIRECT_READ = /readFileSync\([^)]*work-gate(?:\/[^"'`)]*)?\.ts["'`]/;
 
-/** The test files under `dir` (recursive) whose text reads the gate's source directly, as paths relative to `dir`. */
+/**
+ * The test files under `dir` (recursive) whose text reads the gate's source directly, as paths relative to `dir`.
+ *
+ * @param dir the directory to walk for test files
+ * @param text the text of a file, given its full path; by default it is read from disk
+ */
 function directReaders(dir: string, text: (path: string) => string = (path) => readFileSync(path, "utf8")): string[] {
   return readdirSync(dir, { recursive: true, encoding: "utf8" })
     .filter((entry) => entry.endsWith(".test.ts") && join(dir, entry) !== SELF)
@@ -104,7 +111,6 @@ test("no test reads `src/work-gate.ts` or a file under `src/work-gate/` directly
   const files = readdirSync(SRC, { recursive: true, encoding: "utf8" }).filter((entry) => entry.endsWith(".test.ts"));
   assert.ok(files.includes("packaging/work-gate.test.ts") && files.length > 100, "the walk sees the suite: an empty walk would pass for the wrong reason");
   assert.deepEqual(directReaders(SRC), []);
-  // Break the thing it looks for: one converted reader put back is named.
   const text = (path: string) => (path === join(SRC, "packaging", "work-gate.test.ts") ? `const gate = readFileSync(new URL("../work-gate.ts", import.meta.url), "utf8");` : "");
   assert.deepEqual(directReaders(SRC, text), ["packaging/work-gate.test.ts"]);
 });

@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure functions over plain data; nothing is spawned
-//
-// A11-481: an approved pull request armed and BLOCKED, or not armed, is listed by `needs_attention` once its stamp is older than the limit, in the board's words. The stamps themselves are `not-merging.test.ts`'s.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { APPROVED, MINUTE, NOW, PR, PRS, runWith } from "./not-merging.test.support.ts";

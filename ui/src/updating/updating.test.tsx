@@ -7,8 +7,6 @@ import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";
 import type { UpdateInfo } from "./update-model.ts";
 
-// The page left open across an update: the queue poll of a stand-in instance fails, and the shell shows the Updating card in place of the page, then Back. The clock is the test's, so the
-// minute that makes it Slow and the five seconds before Back reloads pass at once.
 const NOTE = { target: "v0.280.0", deadline: new Date(2026, 9, 24, 14, 30).getTime(), finishing: 3, forced: false, stopped: 0 };
 const NORMAL: UpdateInfo = { version: "v0.273.0", note: null, next: "v0.280.0" };
 const BREAKING: UpdateInfo = { version: "v0.273.0", note: NOTE, next: null };
@@ -23,6 +21,10 @@ afterEach(() => {
   rstest.useRealTimers();
 });
 
+/**
+ * Moves the test's fake clock on, so the minute that makes it Slow and the five seconds before Back reloads pass at once.
+ * @param ms how many milliseconds the clock moves on
+ */
 const advance = (ms: number) => act(async () => { await rstest.advanceTimersByTimeAsync(ms); });
 
 const sidebar = () => screen.getByRole("complementary", { name: "Atomaut" });
@@ -35,11 +37,18 @@ const pill = (): HTMLElement => {
 const pageHidden = (): boolean => screen.getByText("The page").closest("[hidden]") !== null;
 const titleOf = (): string | null => screen.getByRole("heading", { level: 1 }).textContent;
 const cardText = (): string => document.querySelector(".updating-card")?.textContent ?? "";
-/** The card says each of `lines`. */
+/**
+ * The card says each of `lines`.
+ * @param lines the texts the card must contain
+ */
 const shows = (...lines: readonly string[]) => lines.forEach((line) => expect(cardText()).toContain(line));
 const stepStates = (): string[] => [...document.querySelectorAll(".updating-step")].map((step) => `${step.className.replace("updating-step updating-step-", "")}: ${step.textContent}`);
 
-/** The service answers again, on the version `update` says, and the next poll finds it. */
+/**
+ * The service answers again, on the version `update` says, and the next poll finds it.
+ * @param link the stand-in instance's link, whose service comes back
+ * @param update the version the service answers on
+ */
 async function comeBackOn(link: Link, update: UpdateInfo) {
   link.startOn(update);
   await advance(5_000);
@@ -77,13 +86,20 @@ function linkOf(update: UpdateInfo | null) {
 
 type Link = ReturnType<typeof linkOf>;
 
-/** The page's reads fail from now, and the next poll finds it. */
+/**
+ * The page's reads fail from now, and the next poll finds it.
+ * @param link the stand-in instance's link, whose service goes down
+ */
 async function goDown(link: Link) {
   link.stop();
   await advance(5_000);
 }
 
-/** The shell on Tickets over `stand`, a stand-in page in its main column, resolved once the first queue read is in. */
+/**
+ * The shell on Tickets over `stand`, a stand-in page in its main column, resolved once the first queue read is in.
+ * A page loaded in an outage starts no Updating card from the queue its tab kept: it shows the Reconnecting line, as it did before the tab kept anything.
+ * @param stand the stand-in instance the shell reads from
+ */
 async function pageLeftOpen(stand: Stand) {
   const reload = rstest.fn();
   const fetchWith = standFetch(stand);
@@ -99,7 +115,6 @@ async function pageLeftOpen(stand: Stand) {
   return { reload, fetchWith };
 }
 
-// A PAGE LOADED IN THE MIDDLE OF AN OUTAGE (A11-270): the queue the tab kept from an earlier page is not this page's read, so it starts no Updating card; that page shows the Reconnecting line, as it did before the tab kept anything.
 describe("a page loaded while the instance is down, in a tab that kept its queue", () => {
   it("shows no Updating card from the kept queue's update", async () => {
     const { link, stand } = instance(NORMAL);
@@ -311,7 +326,6 @@ describe("the page keeps trying by itself", () => {
     const reads = () => fetchWith.paths.filter((path) => path.endsWith("/api/queue")).length;
     const before = reads();
     await advance(60_000);
-    // 2 s and 4 s after the first failure, then every 5 s: not the 8 s, 16 s, 32 s and 60 s of the backoff.
     expect(reads() - before).toBeGreaterThanOrEqual(11);
     const afterBack = reads();
     await comeBackOn(link, BACK);
@@ -321,7 +335,6 @@ describe("the page keeps trying by itself", () => {
 });
 
 describe("on the Runs page, which has its own Reconnecting line (A11-211)", () => {
-  /** The Runs page over the board's runs, whose queue says `update` and fails while the link is down. */
   async function runsLeftOpen(update: UpdateInfo) {
     history.replaceState(null, "", "/runs");
     const link = { down: false };

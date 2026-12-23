@@ -1,12 +1,4 @@
 // @ts-check
-// module: the Tailscale plugin's onboard steps, and what happens to the machine when the plugin stops being the exposure (A11-162)
-//
-// Three steps, in order. The first says Tailscale is not installed (it was onboard's line when the exposure was tailscale, moved with its words); the second says what the operator must
-// run when Tailscale refuses this user's serve calls (it was said only when a service failed to start); the third names the ports the board and the terminal will be served on, says
-// when one is taken, and writes the default ports into the block when it names none (the profile did, in core). None stops onboard: the services are started afterwards and serve
-// their own entries (`atomaut start`), and `atomaut doctor` says what is still missing.
-//
-// `release` is the other half: before this plugin is switched off, its entries leave the tailnet (see `PluginModule.release`).
 import type { OnboardStep, PluginDeps, PluginSettings, StepResult } from "../../src/plugins/manifest.ts";
 import { DEFAULT_TERMINAL_PORT, loopbackPort } from "./checks.ts";
 import { createExposure, tailnetPortsOf } from "./exposure.ts";
@@ -19,9 +11,17 @@ const DEFAULT_UI_PORT = 4748;
 
 const user = (deps: Pick<PluginDeps, "env">): string => deps.env.USER ?? deps.env.LOGNAME ?? "<user>";
 
-/** Whether Tailscale's CLI starts. */
+/**
+ * Whether Tailscale's CLI starts.
+ *
+ * @param deps the exec that runs the Tailscale CLI
+ */
 const isInstalled = (deps: Pick<PluginDeps, "exec">): boolean => deps.exec("tailscale", statusArgv(), { timeoutMs: TAILSCALE_MS }).status !== null;
 
+/**
+ * The steps report without stopping onboard, since the services are started afterwards and serve their own entries (`atomaut start`), and `atomaut doctor` says what is still missing.
+ * An interactive onboard leaves a block that names no ports alone, so a re-onboard changes no host file's meaning; a profile gets the defaults written out.
+ */
 export const ONBOARD_STEPS: readonly OnboardStep[] = [
   {
     name: "tailscale installed",
@@ -45,7 +45,6 @@ export const ONBOARD_STEPS: readonly OnboardStep[] = [
     explain: "Names the tailnet ports the board and the terminal are served on (9443 and 9444 unless the block says), says when one is taken, and, for a profile, writes the defaults into the block when it names none.",
     async run(settings, deps): Promise<StepResult> {
       const ports = tailnetPortsOf(settings.tailnetPorts);
-      // The defaults are written out for a profile, as the profile always did; an interactive onboard leaves a block that names none alone, so a re-onboard changes no host file's meaning.
       const written: PluginSettings = settings.tailnetPorts === undefined && deps.answered ? { tailnetPorts: { ...TAILNET_PORT_DEFAULTS } } : {};
       if (!isInstalled(deps)) return { ok: true, detail: "", settings: written };
       const exposure = createExposure(settings, deps);
@@ -60,22 +59,38 @@ export const ONBOARD_STEPS: readonly OnboardStep[] = [
  * Takes this board's entries off the tailnet, before the plugin stops being the enabled exposure: each port the plugin serves whose entry is this board's (`ours`) is removed, and no other.
  * A port that is free, or another's, is left as it is. Tailscale that cannot say what it serves (not installed, not Running, not the operator) refuses, by name, so the host file and the
  * machine never disagree: nothing is released that cannot be proven this board's.
+ * Everything is read before anything is removed, so a Tailscale that cannot say what it serves removes nothing at all.
+ *
+ * @param settings the plugin's settings, as the host file holds them
+ * @param deps the seams core gives the plugin, for the exec that runs Tailscale
  */
 export function release(settings: PluginSettings, deps: PluginDeps): StepResult {
   const exposure = createExposure(settings, deps);
   const ports = exposure.ports();
   if (ports === null) return { ok: true, detail: "" };
-  const local = localPortsOf(settings);
-  // Everything is READ first, so a Tailscale that cannot say what it serves removes nothing at all.
+  const held = heldEntries(exposure, ports, localPortsOf(settings));
+  return Array.isArray(held) ? removeEntries(exposure, held) : held;
+}
+
+function heldEntries(exposure: ReturnType<typeof createExposure>, ports: Readonly<Record<Held["service"], number>>, local: Readonly<Record<Held["service"], number>>): Held[] | StepResult {
   const held: Held[] = [];
   for (const service of ["ui", "terminal"] as const) {
-    const port = ports[service];
-    try {
-      held.push(...(exposure.portState(port, local[service]).kind === "ours" ? [{ service, port, local: local[service] }] : []));
-    } catch (error) {
-      return { ok: false, detail: `cannot take the ${service} entry on tailnet port ${port} off: ${error instanceof Error ? error.message : String(error)}` };
-    }
+    const refusal = noteIfOurs(exposure, { service, port: ports[service], local: local[service] }, held);
+    if (refusal !== null) return refusal;
   }
+  return held;
+}
+
+function noteIfOurs(exposure: ReturnType<typeof createExposure>, entry: Held, held: Held[]): StepResult | null {
+  try {
+    held.push(...(exposure.portState(entry.port, entry.local).kind === "ours" ? [entry] : []));
+    return null;
+  } catch (error) {
+    return { ok: false, detail: `cannot take the ${entry.service} entry on tailnet port ${entry.port} off: ${error instanceof Error ? error.message : String(error)}` };
+  }
+}
+
+function removeEntries(exposure: ReturnType<typeof createExposure>, held: readonly Held[]): StepResult {
   for (const [index, entry] of held.entries()) {
     const result = exposure.unserve(entry.port, { local: entry.local });
     if (result.status !== 0) return refusedRemoval(exposure, { entry, why: result.refusal ?? result.stderr }, held.slice(0, index));
@@ -87,6 +102,10 @@ export function release(settings: PluginSettings, deps: PluginDeps): StepResult 
 /**
  * The answer when the `refusal`'s entry will not come off. An entry that will not go must not leave the ones `removed` before it off while the file still names this plugin, so they are
  * put back through `exposure`.
+ *
+ * @param exposure the Tailscale exposure the entries are served through
+ * @param refusal the entry that will not come off, and why
+ * @param removed the entries already taken off before it
  */
 function refusedRemoval(exposure: ReturnType<typeof createExposure>, refusal: Readonly<{ entry: Held; why: string }>, removed: readonly Held[]): StepResult {
   const { entry, why } = refusal;
@@ -94,7 +113,11 @@ function refusedRemoval(exposure: ReturnType<typeof createExposure>, refusal: Re
   return { ok: false, detail: `cannot take the ${entry.service} entry on tailnet port ${entry.port} off: ${why}${removed.length === 0 ? "" : back.ok ? "; the entries already removed were put back" : `; ${back.detail}`}` };
 }
 
-/** The loopback ports the board's page and the terminal listen on, which `tailscale serve` proxies to. */
+/**
+ * The loopback ports the board's page and the terminal listen on, which `tailscale serve` proxies to.
+ *
+ * @param settings the plugin's settings, as the host file holds them
+ */
 export function localPortsOf(settings: PluginSettings): Readonly<{ ui: number; terminal: number }> {
   return { ui: typeof settings.uiPort === "number" ? settings.uiPort : DEFAULT_UI_PORT, terminal: loopbackPort(settings.terminal) ?? DEFAULT_TERMINAL_PORT };
 }
@@ -102,7 +125,12 @@ export function localPortsOf(settings: PluginSettings): Readonly<{ ui: number; t
 /** An entry this board held on the tailnet: the service, the tailnet port it was served on and the loopback port it proxied to. */
 type Held = Readonly<{ service: "ui" | "terminal"; port: number; local: number }>;
 
-/** Serves each entry again, as `atomaut start` served it. */
+/**
+ * Serves each entry again, as `atomaut start` served it.
+ *
+ * @param exposure the Tailscale exposure the entries are served through
+ * @param entries the entries to serve again
+ */
 function restoreEntries(exposure: ReturnType<typeof createExposure>, entries: readonly Held[]): StepResult {
   const failed = entries.map((entry) => ({ entry, result: exposure.serve(entry.port, entry.local) })).filter(({ result }) => result.status !== 0);
   return failed.length === 0 ? { ok: true, detail: entries.length === 0 ? "" : `put this board's tailscale serve entries back on the tailnet: ${entries.map(({ service, port }) => `${service} (port ${port})`).join(", ")}` }
@@ -112,6 +140,10 @@ function restoreEntries(exposure: ReturnType<typeof createExposure>, entries: re
 /**
  * The inverse of {@link release}, for a change that was refused AFTER the release (the file changed between the readers' look and the save): the entries `released` says it removed are served
  * again, so the host file, which still names this plugin, and the machine agree.
+ *
+ * @param settings the plugin's settings, as the host file holds them
+ * @param deps the seams core gives the plugin, for the exec that runs Tailscale
+ * @param released the result of the release, whose settings name the entries it removed
  */
 export function restore(settings: PluginSettings, deps: PluginDeps, released: StepResult): StepResult {
   const entries = Array.isArray(released.settings?.released) ? (released.settings.released as Held[]) : [];

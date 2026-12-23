@@ -1,6 +1,7 @@
 // @ts-check
-// module: what the unrouted-wait sweep does for one kind of wait that is firing (A11-461) -- ask for its ticket, comment its new cases on the open one, or move to the next generation when a case the closed one was never told of fires
-// once the closed one's fix is running on the board (A11-516)
+import { dirname } from "node:path";
+import { GONE, postOnTicket } from "../missing-tickets/post.ts";
+import { missingTicketsPath } from "../missing-tickets/record.ts";
 import { loadState as loadDependencyState } from "../dependency-updates/filed.ts";
 import type { TicketRequest } from "../dependency-updates/request.ts";
 import type { Ticket } from "../source.ts";
@@ -9,16 +10,29 @@ import { caseComment, waitTicketRequest } from "./request.ts";
 import { loadWaitsState, saveWaitsState, type KindRecord } from "./state.ts";
 import type { WaitSweepDeps } from "./sweep.ts";
 
-/** The key a kind's ticket is recorded under in the dependency sweep's file, for its generation. */
+/**
+ * The key a kind's ticket is recorded under in the dependency sweep's file, for its generation.
+ *
+ * @param kind the kind of wait
+ * @param generation the generation of the kind's ticket
+ */
 export const waitKey = (kind: WaitKind, generation: number): string => `unrouted-wait:${kind}:${generation}`;
 
 /** The state types a tracker names for a ticket that is over. */
 const OVER = new Set(["completed", "canceled"]);
 
-/** Whether a read ticket is over: gone from the tracker, or in a completed or canceled state. */
+/**
+ * Whether a read ticket is over: gone from the tracker, or in a completed or canceled state.
+ *
+ * @param ticket the ticket as the tracker read it, or null when it is gone
+ */
 const isOver = (ticket: Ticket | null): boolean => ticket === null || OVER.has(ticket.statusType ?? "");
 
-/** The first line of an error's message, for a log line. */
+/**
+ * The first line of an error's message, for a log line.
+ *
+ * @param err the error thrown, of any kind
+ */
 export const firstLine = (err: unknown): string => String((err as Error)?.message ?? err).split("\n")[0] ?? "";
 
 /** The `cases` no closed ticket of their kind was told of, by the kind's `record`: the only ones the generation it owes may name. PURE. */
@@ -27,18 +41,22 @@ const untoldOf = (record: KindRecord, cases: readonly FiringWait[]): readonly Fi
 /** What settling a kind needs: the sweep's dependencies, where it puts the requests due, and how it says a line once. */
 export type Settling = Readonly<{ deps: WaitSweepDeps; ask: (request: TicketRequest) => void; sayOnce: (line: string) => void }>;
 
-/** The settler of a kind: `settleKind(kind, cases)`. */
+/**
+ * The settler of a kind: `settleKind(kind, cases)`. The record is written over the file as it is now, so a request built after the tick that made it has ended changes nothing else. A request records the cases its text names when it is built, and a new generation is not told of the cases the closed one was told of. A case that fires after a ticket closes by a merge the board does not run yet is not a recurrence (see `heldBy`). A comment that fails is not recorded, so the next tick posts it.
+ *
+ * @param settling what settling a kind needs
+ * @param settling.deps the sweep's dependencies
+ * @param settling.ask where the requests due are put
+ * @param settling.sayOnce how a line is said once
+ */
 export function kindSettler({ deps, ask, sayOnce }: Settling): (kind: WaitKind, cases: readonly FiringWait[]) => Promise<void> {
-  /** The record of `kind`, as the file holds it now. */
   const recordOf = (kind: WaitKind): KindRecord => loadWaitsState(deps.statePath).kinds[kind] ?? { generation: 1, reported: [] };
 
-  /** Writes `record` as `kind`'s, over the file as it is now: a request built after the tick that made it has ended changes nothing else. */
   const setRecord = (kind: WaitKind, record: KindRecord): void => {
     const current = loadWaitsState(deps.statePath);
     saveWaitsState(deps.statePath, { ...current, kinds: { ...current.kinds, [kind]: record } });
   };
 
-  /** The request for `kind` at `generation`, which records the cases its text names when the text is built, after `told`: the cases a closed ticket of the kind was told of, which the new one is not told of again (A11-487). */
   const requestFor = (kind: WaitKind, generation: number, cases: readonly FiringWait[], told: readonly string[] = []): TicketRequest =>
     waitTicketRequest(waitKey(kind, generation), kind, cases, deps.now, (ids) => { if (recordOf(kind).generation === generation) setRecord(kind, { generation, reported: [...told, ...ids], told }); });
 
@@ -64,11 +82,6 @@ export function kindSettler({ deps, ask, sayOnce }: Settling): (kind: WaitKind, 
     }
   }
 
-  /**
-   * After `kind`'s ticket is over, only a case that ticket was never told of is a recurrence (A11-487), and only once the board runs the closed ticket's fix (A11-516): the next generation's key is asked for, naming only
-   * those cases, and the generation carries the cases already told, so the new ticket is not told of them again. A case the closed ticket named, or one that fires while its fix is not running yet, stays on the
-   * signal's reading and is logged once, but files nothing.
-   */
   async function recurAfter(kind: WaitKind, record: KindRecord, closed: string, cases: readonly FiringWait[]): Promise<void> {
     const fresh = cases.filter(({ id }) => !record.reported.includes(id));
     if (fresh.length === 0) {
@@ -85,7 +98,6 @@ export function kindSettler({ deps, ask, sayOnce }: Settling): (kind: WaitKind, 
     ask(requestFor(kind, next, fresh, record.reported));
   }
 
-  /** The cases the open ticket has not been told of, as one comment. A comment that fails is not recorded, so the next tick posts it. */
   async function commentNew(kind: WaitKind, record: KindRecord, ticket: string, cases: readonly FiringWait[]): Promise<void> {
     const fresh = cases.filter(({ id }) => !record.reported.includes(id));
     if (fresh.length === 0) return;
@@ -93,14 +105,16 @@ export function kindSettler({ deps, ask, sayOnce }: Settling): (kind: WaitKind, 
       sayOnce(`${UNROUTED_WAIT_SIGNAL}: this tracker cannot post a comment, so ${ticket} is not told of ${fresh.length} new case(s) of ${KIND_WORDS[kind]}`);
       return;
     }
+    let posted: Awaited<ReturnType<typeof postOnTicket>>;
     try {
-      await deps.source.comment(ticket, caseComment(kind, fresh, deps.now()));
+      const guard = { path: missingTicketsPath(dirname(deps.statePath)), now: deps.now, log: deps.log };
+      posted = await postOnTicket(guard, ticket, () => deps.source.comment!(ticket, caseComment(kind, fresh, deps.now())));
     } catch (err) {
       deps.log(`${UNROUTED_WAIT_SIGNAL}: the comment on ${ticket} was not posted (${firstLine(err)}), so the next tick posts it again`);
       return;
     }
     setRecord(kind, { ...record, reported: [...record.reported, ...fresh.map(({ id }) => id)] });
-    deps.log(`${UNROUTED_WAIT_SIGNAL}: told ${ticket} of ${fresh.length} new case(s) of ${KIND_WORDS[kind]}`);
+    if (posted !== GONE) deps.log(`${UNROUTED_WAIT_SIGNAL}: told ${ticket} of ${fresh.length} new case(s) of ${KIND_WORDS[kind]}`);
   }
 
 
@@ -111,10 +125,12 @@ export function kindSettler({ deps, ask, sayOnce }: Settling): (kind: WaitKind, 
  * Why a recurrence after `closed` is held, or null when it is not (A11-516). A ticket closes when its pull request merges, before the board runs the fix: a case in that gap is the cause the fix ended, not a
  * recurrence. Held while a merged pull request of the board's own repository is not in the version the board runs, and while that cannot be told, which is a stated unknown and files nothing this tick. A
  * ticket with no merged pull request of the board's (closed by hand, canceled, a duplicate), or on a tracker that cannot list its pull requests, holds nothing.
+ *
+ * @param deps the sweep's dependencies, with the tracker that lists the ticket's pull requests
+ * @param closed the key of the ticket that is over
  */
 async function heldBy(deps: WaitSweepDeps, closed: string): Promise<string | null> {
   const cannotTell = (why: string): string => `whether the board runs ${closed}'s fix cannot be told (${why}), and until it can`;
-  // A tracker that cannot list a ticket's pull requests leaves the kind to its ticket's state, as the contract says of every reader of it: the next generation is filed, as before.
   if (deps.source.pullStates === undefined) return null;
   let pulls: Readonly<Record<string, string>>;
   try {

@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `exec` is a recorder: no GitHub CLI runs
-/**
- * A11-160 (step 7): THE RUNNER A CLAIM'S `gh` IS MADE OF. Before the claim's calls moved into the code host they ran through `execFileSync` with no bound and with every `GIT_*` variable taken off; the code host's own
- * runner cuts a call at 30 s, which would report a partial claim for a write GitHub then applied. So the claim asks for a runner with its own bound, and asks for the variables a hook sets to be taken off.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";

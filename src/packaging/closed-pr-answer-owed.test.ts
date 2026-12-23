@@ -1,23 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every read is the fake code host's rows (a world of issues and pull requests held in memory); the `run` the reader takes is one that throws, and nothing reaches `gh`
-/**
- * #2641: AN `answer:<session>` LABEL ON A PULL REQUEST THAT IS NO LONGER OPEN WAS READ BY NOTHING.
- *
- * `trunkRedOrders` names the MERGED pull request that turned `main` red as its subject, and `escalateStuck` labels
- * it `answer:ceo` when six offers did not clear the red (#2636). The `answer-owed` reader covered open issues, open
- * pull requests (#2492) and closed ISSUES (#2202) -- and no pull request that is not open, so the escalation ended in
- * a label on a merged PR and no session was woken. #2202's defect one subject over.
- *
- * Its own file for #2280's reason: `work-gate.test.ts` reaches `gh`, which the token-less acceptance job refuses.
- *
- * THE FAKE IS THE CODE HOST (A11-160, step 6; it was a stub `gh` that filtered as GitHub does). `fakeGitHub` seeds the fake code host's world with issues and pull requests with states and labels, and its rows
- * answer the label list and the two closed reads (#5050: the connections `issues(labels:, states:)` and `pullRequests(...)`) by filtering the world the way GitHub does: the kind asked of, the states (closed
- * issues; closed and merged pull requests, never open ones) and the labels. A reader that never asks about pull requests therefore gets no merged PR back, and that is what makes the negative test fail for the
- * defect and not for a mismatched argv. `ignoreLabelSearch` (`world.gate.closedRowsUnfiltered`) is the same fake with the label filter switched off, so the LOCAL half of the reader (`withAnswerLabel`) is
- * tested apart from the server-side half and neither hides the other's deletion.
- *
- * What the reads SEND (a connection by label name, one alias per label, the states, `isDraft`, no search) and how the plugin reads the answer is the plugin's: `plugins/github/rows/gate-pull-reads.test.ts`
- * (#5050 and #472 cases). Here the order of the three reads and their count are asserted on the fake's rows.
- */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readClosedAnswerRows, withoutEndedAnswerSessions, rowsOwingAnswers, answerOrders } from "../work-gate/causes/rows-answers.ts";
@@ -38,7 +20,11 @@ const pr = (number: number, state: Subject["state"], ...labels: string[]): Subje
 
 /**
  * The fake code host holding `subjects`, and a `run` that throws (nothing reaches `gh`). `calls` names every read made of the rows, in order: `label list`, `issues`, `pullRequests`. `refuse` makes one of
- * the three reads throw, as GitHub refuses one.
+ * the three reads throw, as GitHub refuses one. A reader that never asks about pull requests gets no merged PR back, so the negative test fails for the defect and not for a mismatched argv.
+ * @param subjects the issues and pull requests the fake holds, each with its number, state and labels
+ * @param options the switches for the reads the fake refuses or answers unfiltered
+ * @param options.refuse the one of the three reads to make throw, or none when empty
+ * @param options.ignoreLabelSearch switches off the label filter, so the reader's local label check is tested apart from the server's
  */
 function fakeGitHub(subjects: Subject[], { refuse = "", ignoreLabelSearch = false }:
   { refuse?: "issue" | "pr" | "label" | "", ignoreLabelSearch?: boolean } = {}) {
@@ -57,7 +43,11 @@ function fakeGitHub(subjects: Subject[], { refuse = "", ignoreLabelSearch = fals
   return withRecordedReads(host, world);
 }
 
-/** Records the reads the closed answer read makes of `host`'s rows, and installs it as the process's code host. */
+/**
+ * Records the reads the closed answer read makes of `host`'s rows, and installs it as the process's code host. The token-less acceptance job refuses `gh`, so the run throws instead of reaching it.
+ * @param host the fake code host whose reads are recorded
+ * @param world the host's rows world, returned for the test to seed
+ */
 function withRecordedReads(host: ReturnType<typeof createFakeCodeHost>, world: ReturnType<typeof createFakeCodeHost>["rowsWorld"]) {
   const rows = host.rows!;
   const calls: string[] = [];
@@ -76,8 +66,6 @@ function withRecordedReads(host: ReturnType<typeof createFakeCodeHost>, world: R
 const ordered = (rows: unknown[] | null) =>
   (answerOrders(rows as Row[]) as { session: string, discriminator: string, prompt: string }[])
     .map((o) => [o.session, o.discriminator]);
-
-// --- done-when 2: THE NEGATIVE TEST. Deleting the PR half of the read turns it red. ---
 
 test("#2641 DONE-WHEN 1+2: a MERGED pull request carrying answer:ceo yields an answer-owed order for ceo, saying it is a merged PR", () => {
   const { run } = fakeGitHub([pr(2640, "MERGED", "answer:ceo", "session:worker-2636")]);
@@ -102,8 +90,6 @@ test("#2641 DONE-WHEN 1: the whole path -- a merged PR reaches `answerOwed` thro
     { agents: () => ["ceo"], ended: () => new Map(), say: () => undefined });
   assert.deepEqual(ordered(rowsOwingAnswers({ openRows: [], openPrs: [], closedRows })), [["ceo", "2640"]]);
 });
-
-// --- done-when 3: the positive controls ---
 
 test("#2641 DONE-WHEN 3a: an OPEN issue and a CLOSED issue are ordered exactly as before, beside a merged PR", () => {
   const subjects = [issue(10, "OPEN", "answer:ceo"), issue(11, "CLOSED", "answer:product-manager"),
@@ -152,8 +138,6 @@ test("#2641: an OPEN pull request carrying the label is not this read's -- `read
   assert.deepEqual((readClosedAnswerRows(run) as Row[]).map((r) => r.number), [2640]);
 });
 
-// --- done-when 4: #2609's ended-session rule applies through the SAME function, not a second copy ---
-
 test("#2641 DONE-WHEN 4: a merged PR labelled for an ENDED session is not ordered, by the one function the closed issues go through", () => {
   const { run } = fakeGitHub([pr(2640, "MERGED", "answer:worker-8", "answer:ceo"), issue(2116, "CLOSED", "answer:worker-8")]);
   const said: string[] = [];
@@ -166,8 +150,6 @@ test("#2641 DONE-WHEN 4: a merged PR labelled for an ENDED session is not ordere
     ended: () => new Map([["worker-8", Date.parse("2026-09-26T05:00:00Z")]]), say: () => undefined });
   assert.deepEqual(ordered(live).map(([s]) => s).sort(), ["ceo", "worker-8", "worker-8"], "a LIVE session's question on a merged PR still wakes it");
 });
-
-// --- the null contract: a refused read is null, never [] ---
 
 test("#2641 DONE-WHEN 1: a refused read of EITHER half is `null`, never `[]` -- 'could not ask' is not 'nobody owes anything'", () => {
   const subjects = [issue(11, "CLOSED", "answer:ceo"), pr(12, "MERGED", "answer:ceo")];
@@ -182,8 +164,6 @@ test("#2641 DONE-WHEN 1: a refused read of EITHER half is `null`, never `[]` -- 
   assert.equal(readClosedAnswerRows(garbled.run), null);
   assert.deepEqual((readClosedAnswerRows(fakeGitHub(subjects).run) as Row[]).map((r) => r.number).sort(), [11, 12], "POSITIVE CONTROL: the same world unbroken answers both");
 });
-
-// --- done-when 5: THE COST, counted ---
 
 test("#2641 DONE-WHEN 5: the reader makes ONE more read than before (three, not two), and GH_READS names it", () => {
   const { run, calls } = fakeGitHub([pr(12, "MERGED", "answer:ceo")]);

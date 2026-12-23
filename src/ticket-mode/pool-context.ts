@@ -1,6 +1,6 @@
 // @ts-check
-// module: the pool's context -- its deps and seams, and the state its parts share, built once for each pool
 
+import type { UnitsDownSeams } from "./units-down/sync.ts";
 import { createGate, shellPreflight, type PreflightExec } from "./preflight.ts";
 import type { Answerer } from "./auto-answer.ts";
 import { homedir } from "node:os";
@@ -17,6 +17,8 @@ import type { Publisher } from "../plugins/contracts/publisher.ts";
 import type { Reviewer } from "../plugins/contracts/reviewer.ts";
 import { defaultHerdr, defaultHerdrAsync, defaultHerdrCall, defaultHerdrProbe, defaultWait, type Herdr, type HerdrAsync, type HerdrService } from "./pool-herdr.ts";
 import { log } from "./pool-state.ts";
+import type { AutoUpdateSeams } from "./auto-update-watch/reads.ts";
+import type { BoardLoadView } from "./board-load/board-load.ts";
 import type { HostView } from "./host-pressure/admission.ts";
 import { type FitState, newFitState } from "./host-pressure/pool-fit.ts";
 import { newHostAlertState, type HostAlertReads, type HostAlertState } from "./host-alerts.ts";
@@ -170,13 +172,21 @@ export type PoolDeps = Readonly<{
   strayProcesses?: ProcessSeams;
   /** The host as the jobserver last looked at it (HEY-143), which each start is admitted on. Without it, as in every test that names none, nothing waits to fit; the instance gives the jobserver's. */
   hostView?: () => HostView;
+  /** The board's own load (HEY-274), which the `board-load` item is judged from; the instance gives its own. Absent, as in every test that names none: nothing is judged. */
+  boardLoad?: () => BoardLoadView;
+  /** Reads how the auto-update stands, and starts it where a rename was cut short (HEY-280, `auto-update-watch/`); the instance passes the machine's. Absent, as in every test that names none: it is not watched. */
+  autoUpdate?: AutoUpdateSeams;
+  /** Reads the host's failed units for their items (HEY-330, `units-down/`); the instance passes the machine's. Absent, as in every test that names none: none is listed. */
+  unitsDown?: UnitsDownSeams;
 }>;
 
 /** A run the board will start again where it is, because its pane lacks the environment the board set at start (A11-279): by ticket key, with the resume note its card will carry. */
 export type Reseat = Readonly<{ key: string; note: ResumeNote }>;
 
 /** The pool holds the queue through these two, so the server stays its one writer. */
-export type QueueStore = Readonly<{ get: () => Queue; set: (queue: Queue) => void }>;
+export type QueueStore = Readonly<{ get: () => Queue; set: (queue: Queue) => void;
+  /** Saves again a change whose save failed, and throws when it fails again (HEY-274). Absent on a store that saves nothing. */
+  retry?: () => void }>;
 
 export { startsReviewers };
 
@@ -339,7 +349,15 @@ export type PoolContext = Readonly<{
   trustDirs: (dirs: readonly string[]) => void;
 }>;
 
-/** Build a pool's context from its store and deps: the seams it is given, the state it keeps, and what it remembers of its reviewers. */
+/**
+ * Build a pool's context from its store and deps: the seams it is given, the state it keeps, and what it remembers of its reviewers.
+ * A pool that starts up holds no run it started, so a worker it adopts is never sent a key, whatever its pane shows.
+ * Drafts are worked on before anyone reviews them, so a machine with `drafts` on starts no reviewer.
+ * The feedback a worker answers is read without the reviewer's own reviews, so the reviewer's verdict never moves `feedbackAt`.
+ * Herdr's session id for a run changes when herdr restarts its session, so it is read as herdr last reported it.
+ * @param store the queue the pool holds
+ * @param deps the pool's injected dependencies
+ */
 export function newPoolContext(store: QueueStore, deps: PoolDeps): PoolContext {
   const { settings, source, codeHost, hook } = deps;
   const { hostFile, transcripts, codexSessions, git, trustDirs } = poolPathsOf(deps, settings);
@@ -347,44 +365,28 @@ export function newPoolContext(store: QueueStore, deps: PoolDeps): PoolContext {
   const wait = deps.wait ?? defaultWait;
   const now = deps.now ?? Date.now;
   const gate = createGate(settings.preflight, deps.preflight ?? shellPreflight, now);
-  /** How long a run with a working note may sit idle with no newer outcome before the board marks it stalled. */
   const stallMs = settings.stallMinutes * 60_000;
   const session = { session: settings.herdrSession };
   const misses = new Map<string, number>();
   const answered = new Map<string, number>();
-  /**
-   * The runs, by herdr name, this pool started and has not yet seen up (`working`, `idle` or `done`): the only panes it may answer a start dialog
-   * on. A pool that starts up holds none, so a worker it adopts is never sent a key, whatever its pane shows (A11-78).
-   */
   const startedHere = new Set<string>();
-  /** The planning runs whose plans are being attached, by herdr name, so a tick that sees the same outcome file meanwhile does not attach them again. */
   const attaching = new Set<string>();
   const attachRetries = new Map<string, AttachRetry>();
   const writeRetries = new Map<string, WriteRetry>();
-  /** The moves to the working state still on their way to the tracker, by ticket key: a restore of the ticket waits for its move. */
   const pendingMoves = new Map<string, Promise<void>>();
-  /** The queued runs Remove is putting the ticket back for, by ticket key: no tick starts one of them while it is taken off the queue. */
   const removing = new Set<string>();
-  /** Whether this machine plans the tickets queued together in one run. */
   const batches = plansInBatches(settings.planner);
-  /** Drafts are worked on before anyone reviews them, so a machine with `drafts` on starts no reviewer. */
   const reviewerOn = startsReviewers(settings);
   const { reviewerFile, reviewerMemory } = reviewerMemoryOf(deps, store);
   const { reviewer, reviewerState } = reviewerGateOf(deps);
-  /** The `url@head` keys a reviewer was started for, and whose not-convinced verdict already asked the worker for a round. */
   const { started: reviewerStarted, resumed: reviewerResumed, reposts: reviewerReposts, rereviewed: reviewerRereviewed } = reviewerMemory;
-  /** The reviewers whose verdict is posted but whose workspace would not close yet (a reviewer still working), by `url@head`, which `releaseReviewers` asks again. */
   const closing = new Map<string, ReviewerRef>();
-  /** The last read of each open pull request's review, and the refusals said, for the board and the sweep (A11-119). */
   const pullReads = new Map<string, PullRead>();
   const refusedHeads = new Set<string>();
   const greenSeen = new Map<string, number>();
   const reviewerDropped = new Set<string>();
-  /** The feedback a worker answers is read without the reviewer's own reviews, so its verdict never moves `feedbackAt`. */
   const feedbackIgnores = settings.reviewer === null ? [] : [reviewerLogin()];
-  /** Each live run's Claude session id by its workspace, as herdr last reported it (it changes when herdr restarts a session). */
   const claudeSessions = new Map<string, string>();
-  /** The new-ticket runs whose drafts are being read, by id, so a tick that sees the same outcome meanwhile reads them once. */
   const finishing = new Set<string>();
   return {
     store, settings, source, codeHost, hook, deps, herdr, herdrAsync, herdrCall, herdrProbe, wait, now, calls: deps.calls ?? callOutcomes, gate, transcripts, codexSessions, git, feedbackIgnores, hostFile, stallMs, session, misses, answered, rebasing: new Set<string>(),
@@ -434,6 +436,8 @@ function herdrSeamsOf(deps: PoolDeps) {
  * The reviewer's memory: read once at activation, moved under the repository names the queue records (HEY-152), and
  * filled from the plugin's own heads and instances when it hands them over (A11-172). An unreadable file is said, and
  * a moved one rewritten, so the reviewers a restart reads are the live ones.
+ * The reviewer keeps the heads it was given at activation, and the pool fills them from its memory file, so a restart reads a reviewer as live.
+ * The pool writes the instances the reviewer saw, so a restart within the lease still knows a second instance is there.
  * @param deps the pool's injected dependencies
  * @param store the queue, whose repository moves rewrite the memory under
  * @returns the memory file's path and the reviewer's memory
@@ -446,9 +450,7 @@ function reviewerMemoryOf(deps: PoolDeps, store: QueueStore) {
   if (remembered?.unreadable) log(`${reviewerFile} cannot be read, so the reviewers started before this restart are not remembered`);
   const reviewerMemory = moveReviewerMemory(remembered?.memory ?? noReviewerMemory(), store.get().repoMoves);
   if (remembered !== undefined && !remembered.unreadable && reviewerMemory !== remembered.memory) moveFileAtStart(reviewerFile, store.get().repoMoves);
-  // The heads the reviewer plugin keeps are the ones it was given at activation: the pool fills them from its memory file, so a restart reads a reviewer as live.
   if (deps.reviewerHeads !== undefined) { for (const [label, head] of reviewerMemory.heads) deps.reviewerHeads.set(label, head); reviewerMemory.heads = deps.reviewerHeads; }
-  // Likewise the instances seen: the reviewer records them as it reads a head's claim, and the pool writes them, so a restart within the lease still knows a second instance is there (A11-172).
   if (deps.reviewerSeen !== undefined) { for (const [instance, at] of reviewerMemory.seen) deps.reviewerSeen.set(instance, at); reviewerMemory.seen = deps.reviewerSeen; }
   return { reviewerFile, reviewerMemory };
 }

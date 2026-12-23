@@ -1,14 +1,11 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure functions over text, and a tracker object built in the test; nothing is read or spawned
-//
-// A ticket's comments reach its planner and its worker (tracker contract 1.8): every person's comment, oldest first, with its author and date, the rule that a later comment can correct or supersede the
-// description, and what the plan or the pull request body must say of them. The board's own bookkeeping comments are left out, a long thread is cut from its oldest end with the cut said, and a tracker
-// that cannot give the comments is said too.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { commentsText, isBoardComment, MAX_COMMENT_CHARS, MAX_COMMENTS, readTicketComments, type CommentsRead } from "./ticket-comments.ts";
 import type { TicketComment, TicketSource } from "./source.ts";
 import { doneComment } from "./pool-outcome.ts";
-import { afterMergeComment } from "./pool-tracker.ts";
+import { afterMergeComment } from "./after-merge/list-comment.ts";
 import { closeCheck, emptyChecks, seedChecks } from "./after-merge/checks.ts";
 import { commentOf } from "./closed-work.ts";
 import { earlyCompletionComment } from "./queue/queue-next-step.ts";

@@ -5,6 +5,9 @@ import { useShell } from "../shell/ShellProvider.tsx";
 /**
  * The banner of a failure: the server's sentence for an action it refused (`refusal`), else for a read that failed, with Retry reading again and Dismiss hiding it until the next
  * failure. An instance that cannot be reached is the shell's frame instead, above the last good list.
+ * @param props the banner's props
+ * @param props.refusal the server's sentence for a refused action, or null
+ * @param props.clearRefusal clears the refusal
  */
 export function FailureBanner({ refusal, clearRefusal }: Readonly<{ refusal: string | null; clearRefusal: () => void }>) {
   const { tickets } = useShell();

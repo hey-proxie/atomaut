@@ -1,9 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake acts on a world held in memory; nothing here reaches GitHub
-/**
- * A11-160 (step 9): THE FAKE CODE HOST'S OPERATIONS FOR THE CLOSING SECTION. Core's tests of the close paths, the settle pass, the closes check, the sweep freeze, the worktree removers and `worker:state` seed the world and
- * call their callers with no `run`; these cases hold what they rely on: a close writes the row, a declared row is read with its reopening and its build fields, a merged pull request's closing references are the rows its
- * `closes` names, the closed-row pages are the seeded ones in order, and a read the world does not hold is a refused read (or `null` where GitHub says there is no such issue).
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "./code-host.ts";

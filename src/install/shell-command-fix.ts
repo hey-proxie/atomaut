@@ -1,10 +1,4 @@
 // @ts-check
-// module: put the installed shim where the person's shell finds `atomaut`, keeping a backup of what it replaces (A11-285)
-//
-// A start-up file is the person's own, so the fix is careful with it. It writes a copy of the WHOLE file beside it (`<file>.before-atomaut-<stamp>`, the file's own bytes) and then comments the
-// definition out under a marker that says what replaced it; it never deletes a line. It edits only a definition that is a statement of its own (an alias alone on its line, a function whose body it
-// can close), and asks the shell to accept the edited file (`<shell> -n`): a file the shell refuses is put back as it was. A file on PATH is renamed to its backup and the shim written in its place.
-// Nothing outside the home folder is touched (a start-up file that is a link is followed to where it lives), and the launcher an org host's `host:install` owns is left to it.
 import { existsSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { shimTextFor, writeLauncher } from "./launcher.ts";
@@ -32,7 +26,10 @@ export type FixResult = Readonly<{ done: string[]; refused: string | null }>;
 const refuse = (why: string): FixResult => ({ done: [], refused: why });
 const stampOf = (now: Date): string => now.toISOString().replace(/[:.]/g, "-");
 const insideHome = (path: string, home: string): boolean => resolve(path).startsWith(`${resolve(home)}/`);
-/** Text as the bytes of a start-up file carry it: each byte one character, so a file is edited and written back exactly. */
+/**
+ * Text as the bytes of a start-up file carry it: each byte one character, so a file is edited and written back exactly.
+ * @param text the text to convert
+ */
 const asBytes = (text: string): string => Buffer.from(text, "utf8").toString("latin1");
 const BRACES = /[{}]/g;
 
@@ -42,7 +39,11 @@ const closesOnItsLine = (line: string): boolean => {
   return braces.includes("{") && braces.filter((brace) => brace === "{").length === braces.filter((brace) => brace === "}").length;
 };
 
-/** Fixes one reading that is not the installed tool: the alias, function or PATH file it names is replaced, with a backup, and the shim is in `binDir`. */
+/**
+ * Fixes one reading that is not the installed tool: the alias, function or PATH file it names is replaced, with a backup, and the shim is in `binDir`.
+ * @param reading what the shell said `atomaut` is
+ * @param deps the fix's settings
+ */
 export function fixShellCommand(reading: ShellReading, deps: FixDeps): FixResult {
   if (reading.kind === "unreadable" || reading.kind === "absent") return { done: ensureShim(deps), refused: null };
   if (reading.kind === "file" && reading.launcher === null) return refuse("the file on PATH could not be named, so it is left as it is");
@@ -50,7 +51,10 @@ export function fixShellCommand(reading: ShellReading, deps: FixDeps): FixResult
   return replaced.refused === null ? { done: [...replaced.done, ...ensureShim(deps)], refused: null } : replaced;
 }
 
-/** The shim in `binDir`, written when there is none (and the host's `host:install` does not own it). Never replaces one that is there: a stale one is a file on PATH, and the next pass replaces it. */
+/**
+ * The shim in `binDir`, written when there is none (and the host's `host:install` does not own it). Never replaces one that is there: a stale one is a file on PATH, and the next pass replaces it.
+ * @param deps the fix's settings
+ */
 function ensureShim(deps: FixDeps): string[] {
   const shim = join(deps.binDir, "atomaut");
   if (deps.orgHost || existsSync(shim)) return [];
@@ -58,7 +62,11 @@ function ensureShim(deps: FixDeps): string[] {
   return [`wrote the installed shim ${tilde(shim, deps.home)}`];
 }
 
-/** Replaces the file on PATH that is not the shim with the shim, keeping the file as its backup. */
+/**
+ * Replaces the file on PATH that is not the shim with the shim, keeping the file as its backup. The launcher an org host's `host:install` owns is left to that command.
+ * @param path the file on PATH
+ * @param deps the fix's settings
+ */
 function replaceFile(path: string, deps: FixDeps): FixResult {
   const shim = join(deps.binDir, "atomaut");
   if (deps.orgHost && resolve(path) === resolve(shim)) {
@@ -73,7 +81,11 @@ function replaceFile(path: string, deps: FixDeps): FixResult {
   return { done: [`replaced ${tilde(path, deps.home)} with the installed shim (the file it replaced is kept as ${tilde(backup, deps.home)})`], refused: null };
 }
 
-/** The path a start-up file really lives at, when that is inside the home folder (a link into a dotfiles folder is). Null when it is not, or does not resolve. */
+/**
+ * The path a start-up file really lives at, when that is inside the home folder (a link into a dotfiles folder is). Null when it is not, or does not resolve.
+ * @param file the start-up file, which may be a link
+ * @param home the user's home folder
+ */
 function realInsideHome(file: string, home: string): string | null {
   try {
     const real = realpathSync(file);
@@ -83,7 +95,11 @@ function realInsideHome(file: string, home: string): string | null {
   }
 }
 
-/** Comments out the alias or function at `defined`, under a marker, after keeping the file; puts the file back when the shell refuses the result. */
+/**
+ * Comments out the alias or function at `defined`. A start-up file is the person's own, so the whole file is kept beside it and no line is deleted: the definition is commented out under a marker. The shell is asked to accept the result, and a file it refuses is put back as it was.
+ * @param reading the reading that names the definition
+ * @param deps the fix's settings: the home folder, the clock and the shell check
+ */
 function commentOut(reading: Extract<ShellReading, { defined: unknown }>, deps: FixDeps): FixResult {
   const { defined } = reading;
   if (defined === null || defined.line === null || reading.kind === "file") {
@@ -114,7 +130,10 @@ function applyEdit(edit: Edit, deps: FixDeps): FixResult {
   return { done: [`commented out ${edit.where} (the whole file is kept as ${tilde(edit.backup, deps.home)})`], refused: null };
 }
 
-/** Writes the `edit`; when that fails, removes the backup and answers why, else null. */
+/**
+ * Writes the `edit`; when that fails, removes the backup and answers why, else null.
+ * @param edit the edit to write
+ */
 function writeFailure(edit: Edit): string | null {
   try {
     writeWithBackup(edit);
@@ -136,7 +155,13 @@ function putBack({ real, original, backup, where }: Edit): FixResult {
   return refuse(`commenting out ${where} would leave a file your shell refuses (it is part of a larger construct), so it is left as it is; remove it yourself`);
 }
 
-/** The lines `start`..`end` commented out under the marker, or null when the definition cannot be edited safely. */
+/**
+ * The lines `start`..`end` commented out under the marker, or null when the definition cannot be edited safely. It edits only a definition that is a statement of its own: an alias alone on its line, or a function whose body it can close.
+ * @param definition the definition to comment out
+ * @param definition.lines the lines of the start-up file
+ * @param definition.start the index of the definition's first line
+ * @param definition.kind whether it is an alias or a function
+ */
 function commentedLines({ lines, start, kind }: Readonly<{ lines: readonly string[]; start: number; kind: "alias" | "function" }>): { end: number } | string {
   if (kind === "alias") {
     return STANDALONE_ALIAS.test(lines[start]) ? { end: start } : "the alias shares its line with other commands, or runs past it, so commenting the line out could change more than the alias";
@@ -145,7 +170,11 @@ function commentedLines({ lines, start, kind }: Readonly<{ lines: readonly strin
   return end < 0 ? "the function has no closing `}` line of its own" : { end };
 }
 
-/** The last line of a function that starts at `lines[start]`: that line when it closes there, else the first line that is `}` alone. -1 when the body never closes. */
+/**
+ * The last line of a function that starts at `lines[start]`: that line when it closes there, else the first line that is `}` alone. -1 when the body never closes.
+ * @param lines the lines of the start-up file
+ * @param start the index of the function's first line
+ */
 function functionEnd(lines: readonly string[], start: number): number {
   if (closesOnItsLine(lines[start])) return start;
   const close = lines.slice(start + 1).findIndex((line) => line.trim() === "}");

@@ -11,8 +11,11 @@
  *
  * @module
  */
+import { posix } from "node:path";
 import ts from "typescript";
 import { isJsxFile } from "../../src/lib/blank-comments.ts";
+import { givenTo, returnedBy } from "./given-values.ts";
+import { type Importing, type Module, PathPlaces, type Place } from "./path-places.ts";
 import type { SourceText } from "./import-graph.ts";
 
 const LISTERS: ReadonlySet<string> = new Set(["readdirSync", "readdir", "opendirSync", "globSync"]);
@@ -27,7 +30,7 @@ const KEEPS_START: ReadonlySet<string> = new Set(["join", "resolve", "dirname", 
 const EITHER_SIDE: ReadonlySet<ts.SyntaxKind> = new Set([ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.AmpersandAmpersandToken]);
 /** The tree's makers of a temporary directory (`tmpDir`, `tmpDirForFile`): the one imported call whose answer is known not to be the repository. */
 const TEMPORARY_MAKER = /^tmp/;
-const MAX_BINDINGS = 3;
+const MAX_BINDINGS = 12;
 
 type ImportedName = ts.ImportSpecifier | ts.ImportClause | ts.NamespaceImport;
 type Finding = "repository" | "unknown";
@@ -43,13 +46,61 @@ interface Trail {
   calls: readonly ts.Node[];
 }
 
-/** Whether the test file `source` lists a directory that is, or may be, the repository's. */
-export function listsRepositoryPath(source: SourceText): boolean {
-  if (![...LISTERS].some((lister) => source.text.includes(lister))) return false;
-  const { file, checker } = parse(source);
-  const tracer = new PathTracer(checker);
-  for (const path of listedPaths(file)) tracer.follow(path, { startsPath: true, bindings: 0, properties: [], calls: [] });
-  return tracer.found.has("repository") || (tracer.found.has("unknown") && namesRepository(file, source.text));
+/** The repository directories the test file `source` lists: none, some, or the whole tree when a listed path cannot be read. `sourceAt` reads the files it imports from. */
+export function listedPlaces(source: SourceText, sourceAt: SourceAt): Place[] | "tree" {
+  if (![...LISTERS].some((lister) => source.text.includes(lister))) return [];
+  const module = moduleOf(source);
+  const importing = importingFrom(sourceAt);
+  const listings = listingCalls(module.file).map((call) => placesListed(call, module, importing));
+  return listings.every((listed) => listed !== null) ? listings.flat() : "tree";
+}
+
+/** How a file imports another, when `sourceAt` holds it. */
+function importingFrom(sourceAt: SourceAt): Importing {
+  return (from, specifier) => {
+    const imported = specifier.startsWith(".") ? sourceAt(posix.join(posix.dirname(from), specifier)) : undefined;
+    return imported === undefined ? undefined : moduleOf(imported);
+  };
+}
+
+/** What the listing `call` of `module` reads of the repository, following `importing`; null when that cannot be said. */
+function placesListed(call: ts.CallExpression, module: Module, importing: Importing): Place[] | null {
+  const reading = (path: ts.Expression, of: Module): boolean => mayBeRepository(path, of, importing);
+  const [path] = call.arguments;
+  if (!reading(path, module)) return [];
+  const listed = calleeName(call) === "globSync" ? null : new PathPlaces(importing, reading).placesOf(path, module);
+  return listed !== null && descends(call) ? listed.map((place) => ({ ...place, open: true })) : listed;
+}
+
+/** The source of a repo-relative path, when the selection holds it. */
+export type SourceAt = (path: string) => SourceText | undefined;
+
+/** Whether the listed `path` of `module` is, or may be, the repository's, following `importing`. */
+function mayBeRepository(path: ts.Expression, module: Module, importing: Importing): boolean {
+  const tracer = new PathTracer(module, importing);
+  tracer.follow(path, { startsPath: true, bindings: 0, properties: [], calls: [] });
+  return tracer.found.has("repository") || (tracer.found.has("unknown") && namesRepository(module.file, module.file.text));
+}
+
+/** Whether the options of a listing `call` ask for more than the direct children: anything but a literal that does not say `recursive`. */
+function descends(call: ts.CallExpression): boolean {
+  const options = call.arguments[1];
+  if (options === undefined || ts.isStringLiteralLike(options)) return false;
+  return !ts.isObjectLiteralExpression(options) || options.properties.some(asksRecursive);
+}
+
+/** A `property` that asks to descend, or that may: a spread. */
+function asksRecursive(property: ts.ObjectLiteralElementLike): boolean {
+  if (ts.isSpreadAssignment(property)) return true;
+  if (property.name.getText() !== "recursive") return false;
+  return !ts.isPropertyAssignment(property) || property.initializer.kind !== ts.SyntaxKind.FalseKeyword;
+}
+
+const modules = new WeakMap<SourceText, Module>();
+function moduleOf(source: SourceText): Module {
+  const known = modules.get(source) ?? { path: source.path, ...parse(source) };
+  modules.set(source, known);
+  return known;
 }
 
 /**
@@ -77,10 +128,10 @@ function hostOf({ name, text, file }: { name: string; text: string; file: ts.Sou
   };
 }
 
-/** The first argument of every call to a directory lister at or under `node`, `readdirSync(x)` and `fs.readdirSync(x)` alike. */
-function listedPaths(node: ts.Node): ts.Expression[] {
-  const own = ts.isCallExpression(node) && LISTERS.has(calleeName(node) ?? "") ? node.arguments.slice(0, 1) : [];
-  return [...own, ...childrenOf(node).flatMap(listedPaths)];
+/** Every call to a directory lister with a path at or under `node`, `readdirSync(x)` and `fs.readdirSync(x)` alike. */
+function listingCalls(node: ts.Node): ts.CallExpression[] {
+  const own = ts.isCallExpression(node) && LISTERS.has(calleeName(node) ?? "") && node.arguments.length > 0 ? [node] : [];
+  return [...own, ...childrenOf(node).flatMap(listingCalls)];
 }
 
 /** The name `call` calls, bare or as a method. */
@@ -109,11 +160,16 @@ const segment = (trail: Trail): Trail => ({ ...trail, startsPath: false, propert
 
 /** Follows path expressions to where they start, and keeps what it found on the way. */
 class PathTracer {
-  readonly found = new Set<Finding>();
+  readonly found: Set<Finding>;
   private readonly checker: ts.TypeChecker;
+  private readonly module: Module;
+  private readonly importing: Importing;
 
-  constructor(checker: ts.TypeChecker) {
-    this.checker = checker;
+  constructor(module: Module, importing: Importing, found = new Set<Finding>()) {
+    this.module = module;
+    this.checker = module.checker;
+    this.importing = importing;
+    this.found = found;
   }
 
   /** Record where the path expression `node` starts, `trail` saying how the trace came to it. */
@@ -152,11 +208,13 @@ class PathTracer {
     for (const node of nodes) this.follow(node, trail);
   }
 
-  /** Only the property the `trail` asks for, when the object `node` spells it; all of them when it does not (a spread, or nothing was asked). */
+  /** Only the property the `trail` asks for, when the object `node` spells it; else what it spreads, and all of them when it spreads nothing or nothing was asked. */
   private followObject(node: ts.ObjectLiteralExpression, trail: Trail): void {
     const [wanted, ...rest] = trail.properties;
     const asked = wanted === undefined ? undefined : node.properties.find((property) => property.name?.getText() === wanted);
+    const spread = wanted === undefined ? [] : node.properties.filter(ts.isSpreadAssignment);
     if (asked !== undefined) this.follow(asked, { ...trail, properties: rest });
+    else if (spread.length > 0) this.followAll(spread.map((each) => each.expression), trail);
     else this.followAll(node.properties, { ...trail, properties: [] });
   }
 
@@ -177,6 +235,8 @@ class PathTracer {
 
   private followCall(call: ts.CallExpression, trail: Trail): void {
     if (trail.startsPath && isLocalImportCall(call)) this.found.add("repository");
+    const mapping = mappedBy(call);
+    if (mapping !== undefined) return this.followAll(returnedBy(mapping), trail);
     const keeps = KEEPS_START.has(calleeName(call) ?? "");
     call.arguments.forEach((argument, at) => this.follow(argument, keeps && at === 0 ? { ...trail, properties: [] } : segment(trail)));
     if (ts.isPropertyAccessExpression(call.expression)) this.follow(call.expression.expression, { ...trail, properties: [] });
@@ -187,10 +247,25 @@ class PathTracer {
   private followNamedCall(callee: ts.Identifier, trail: Trail): void {
     const symbol = this.checker.getSymbolAtLocation(callee);
     const importedCall = isLocalImportedName(symbol?.declarations?.[0]) && !TEMPORARY_MAKER.test(callee.text);
-    if (trail.startsPath && importedCall) this.found.add("unknown");
+    if (trail.startsPath && importedCall && !this.followImportedCall(symbol?.declarations?.[0], trail)) this.found.add("unknown");
     const local = localFunctionOf(symbol?.valueDeclaration);
     if (local === undefined || trail.calls.includes(local)) return;
     this.followAll(returnedBy(local), { ...trail, bindings: trail.bindings + 1, calls: [...trail.calls, local] });
+  }
+
+  /** Into what an imported function of this repository returns, when its `declaration` can be read: a fixture that answers a temporary directory answers none of the repository's (`trail`). */
+  private followImportedCall(declaration: ts.Declaration | undefined, trail: Trail): boolean {
+    if (declaration === undefined || !ts.isImportSpecifier(declaration)) return false;
+    const from = this.moduleImporting(declaration);
+    const fn = from === undefined ? undefined : functionNamed(from.file, (declaration.propertyName ?? declaration.name).text);
+    if (from === undefined || fn === undefined) return false;
+    if (!trail.calls.includes(fn)) new PathTracer(from, this.importing, this.found).followAll(returnedBy(fn), { ...trail, bindings: trail.bindings + 1, calls: [...trail.calls, fn] });
+    return true;
+  }
+
+  private moduleImporting(declaration: ts.ImportSpecifier): Module | undefined {
+    const specifier = ts.findAncestor(declaration, ts.isImportDeclaration)?.moduleSpecifier;
+    return specifier !== undefined && ts.isStringLiteralLike(specifier) ? this.importing(this.module.path, specifier.text) : undefined;
   }
 
   /** Follow a name to the `declaration` that bound it, with the `trail` so far. A global has none here and is no path of the repository's. */
@@ -208,34 +283,15 @@ class PathTracer {
   }
 
   /**
-   * A parameter `declaration` of a function the `trail` follows is one of the call's arguments. Any other is a value the file does not bind, and what the file does hand it
-   * (`walk("src")`, `["src"].map((dir) => ...)`, a default) is followed too, which can only add the repository.
+   * A parameter `declaration` of a function the `trail` follows is one of the call's arguments. Any other is what the file hands it (`walk("src")`, `withHome((home) => ...)`, a default), which is
+   * followed too. When the file does not show every hand the parameter can be filled from, the path that starts at it is unknown as well.
    */
   private followParameter(declaration: ts.ParameterDeclaration, trail: Trail): void {
     const fn = declaration.parent;
     if (trail.calls.includes(fn)) return;
-    this.found.add("unknown");
-    this.followAll(this.givenTo(declaration), { ...trail, calls: [...trail.calls, fn] });
-  }
-
-  /** What the file hands the parameter `declaration`: its default, the argument at its place in each call of its function by name, or the array a callback runs over. */
-  private givenTo(declaration: ts.ParameterDeclaration): ts.Expression[] {
-    const fn = declaration.parent;
-    const fallback = declaration.initializer === undefined ? [] : [declaration.initializer];
-    const named = ts.isFunctionDeclaration(fn) ? fn.name : boundName(fn);
-    const passed = named === undefined ? ranOver(fn) : this.argumentsOf(named, fn.parameters.indexOf(declaration));
-    return [...fallback, ...passed];
-  }
-
-  /** The argument at `place` of every call of the function `named` in its file. */
-  private argumentsOf(named: ts.Node, place: number): ts.Expression[] {
-    const symbol = this.checker.getSymbolAtLocation(named);
-    const callsIn = (node: ts.Node): ts.Expression[] => {
-      const calls = ts.isCallExpression(node) && this.checker.getSymbolAtLocation(node.expression) === symbol;
-      const own = calls ? node.arguments.slice(place, place + 1) : [];
-      return [...own, ...childrenOf(node).flatMap(callsIn)];
-    };
-    return callsIn(named.getSourceFile());
+    const { values, complete } = givenTo(this.checker, declaration);
+    if (!complete && trail.startsPath) this.found.add("unknown");
+    this.followAll(values, { ...trail, calls: [...trail.calls, fn] });
   }
 
   /** `const { root } = scratch()`: the `element` asks `root` of what `scratch()` answers, along its `trail`. */
@@ -260,21 +316,32 @@ class PathTracer {
   }
 }
 
+/** The function `name` that `file` declares. */
+function functionNamed(file: ts.SourceFile, name: string): ts.FunctionLikeDeclaration | undefined {
+  const declarations = file.statements.flatMap(declaredBy);
+  return localFunctionOf(declarations.find((each) => each.name !== undefined && ts.isIdentifier(each.name) && each.name.text === name));
+}
+
+/** The functions and variables the top-level `statement` declares. */
+function declaredBy(statement: ts.Statement): Array<ts.FunctionDeclaration | ts.VariableDeclaration> {
+  if (ts.isFunctionDeclaration(statement)) return [statement];
+  return ts.isVariableStatement(statement) ? [...statement.declarationList.declarations] : [];
+}
+
+/** The callback of a `call` like `xs.map(fn)` and `xs.flatMap(fn)`: what they answer starts where what it returns does, not where `xs` does. */
+function mappedBy(call: ts.CallExpression): ts.FunctionLikeDeclaration | undefined {
+  const [callback] = call.arguments;
+  const maps = ts.isPropertyAccessExpression(call.expression) && MAPS.has(call.expression.name.text);
+  return maps && callback !== undefined && isFunctionExpressed(callback) ? callback : undefined;
+}
+
+const MAPS: ReadonlySet<string> = new Set(["map", "flatMap"]);
+const isFunctionExpressed = (node: ts.Node): node is ts.ArrowFunction | ts.FunctionExpression => ts.isArrowFunction(node) || ts.isFunctionExpression(node);
+
 /** A `let` may be reassigned, and an array declared empty (`value`) is filled later: neither is settled by its `declaration`. */
 function mayHaveChanged(declaration: ts.VariableDeclaration, value: ts.Expression): boolean {
   const isConstant = (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const) !== 0;
   return !isConstant || (ts.isArrayLiteralExpression(value) && value.elements.length === 0);
-}
-
-/** The name a function expression `fn` is bound to (`const walk = (dir) => ...`), when it is. */
-function boundName(fn: ts.Node): ts.Node | undefined {
-  return ts.isVariableDeclaration(fn.parent) ? fn.parent.name : undefined;
-}
-
-/** The array a callback `fn` runs over: `xs` in `xs.map(fn)`. */
-function ranOver(fn: ts.Node): ts.Expression[] {
-  const call = fn.parent;
-  return ts.isCallExpression(call) && ts.isPropertyAccessExpression(call.expression) ? [call.expression.expression] : [];
 }
 
 /** Whether `node` is the repository by itself, whatever it is given. */
@@ -288,18 +355,6 @@ function localFunctionOf(declaration: ts.Declaration | undefined): ts.FunctionLi
   const value = ts.isVariableDeclaration(declaration) ? declaration.initializer : undefined;
   if (value === undefined) return undefined;
   return ts.isArrowFunction(value) || ts.isFunctionExpression(value) ? value : undefined;
-}
-
-/** The expressions the function `fn` answers: an arrow's body, or each `return` in its block (not a nested function's). */
-function returnedBy(fn: ts.FunctionLikeDeclaration): ts.Expression[] {
-  if (fn.body === undefined) return [];
-  return ts.isBlock(fn.body) ? returnedIn(fn.body) : [fn.body];
-}
-
-function returnedIn(node: ts.Node): ts.Expression[] {
-  if (ts.isFunctionLike(node)) return [];
-  if (ts.isReturnStatement(node)) return node.expression === undefined ? [] : [node.expression];
-  return childrenOf(node).flatMap(returnedIn);
 }
 
 const isImportedName = (declaration: ts.Declaration): declaration is ImportedName => ts.isImportSpecifier(declaration) || ts.isImportClause(declaration) || ts.isNamespaceImport(declaration);

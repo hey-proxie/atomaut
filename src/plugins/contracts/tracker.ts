@@ -42,6 +42,12 @@
 // is told apart from "this instance ran it" (ADR A11-168-0001). Both are optional, so a 1.1 tracker still passes: a source without them has no claim to read, and no ticket is taken on its word.
 
 /**
+ * An error a tracker throws because the ticket does not exist (HEY-272): the board tries such a write a few times and then writes on the ticket no more. It is a structural type, because a plugin reaches no file of core,
+ * and optional: a tracker that never marks an error is tried again as before. Core reads the marker and never the message.
+ */
+export type TicketMissing = Error & Readonly<{ ticketMissing: true }>;
+
+/**
  * A label on a ticket, and the GROUP it belongs to: the label above it, where the tracker nests labels, or `null` for a label that stands alone.
  * Linear calls a group a parent label, and keeps its child labels exclusive, so a ticket has at most one label of each group; the board relies
  * on nothing of that, and filters a ticket with two as having both.
@@ -111,8 +117,11 @@ export type Ticket = Readonly<{
 /** A person in the tracker, as a ticket names them: the id that tells two people with one name apart, and the name shown. */
 export type Assignee = Readonly<{ id: string; name: string }>;
 
-/** A ticket's description and when the tracker last changed the ticket, as `texts` gives them (A11-167). */
-export type TicketText = Readonly<{ description: string; updatedAt: string }>;
+/**
+ * A ticket's description and when the tracker last changed the ticket, as `texts` gives them (A11-167). `priority` (HEY-312) is the ticket's, numbered as `Ticket.priority` is (0 is none, 1 the most urgent): the board moves a run that is not
+ * finished to it, so a queued run keeps its place by what the ticket says now. A tracker that leaves it out changes nothing: the run keeps the priority it was queued with.
+ */
+export type TicketText = Readonly<{ description: string; updatedAt: string; priority?: number }>;
 
 /** One comment on a ticket (contract 1.8): the name of whoever wrote it, when, as an ISO time, and its markdown as the tracker stores it. */
 export type TicketComment = Readonly<{ author: string; createdAt: string; body: string }>;
@@ -170,6 +179,31 @@ export type TrackerWriting = Readonly<{
 }>;
 
 /**
+ * One ticket a new-ticket run wrote for the board to file (contract 1.15, HEY-285): its text, its priority, the team its request or its parent sets (null leaves it to the tracker: `tickets.pick`, else the workspace's only team),
+ * the project and labels by name, and the key of an EXISTING parent. A parent filed by the same run is given to {@link RunFiling.create} instead.
+ */
+export type RunTicket = Readonly<{ title: string; description: string; priority: Priority; team: string | null; parent: string | null; project: string | null; labels: readonly string[] }>;
+
+/** A {@link RunTicket} whose every name the tracker found: its team's key, and what `create` needs, which only the tracker reads. */
+export type ResolvedRunTicket = Readonly<{ team: string; input: Readonly<Record<string, unknown>> }>;
+
+/**
+ * The filing of a new-ticket run's tickets by the board (contract 1.15, HEY-285), so that a run needs no write tool of the tracker. Apart from {@link TicketSource.createTicket}, which adds the instance's ticket label: the idle
+ * fill starts work on a ticket with that label, and a writer's ticket must not start by itself, so `create` gives only the labels the ticket names.
+ */
+export type RunFiling = Readonly<{
+  /** Find every name `ticket` uses, creating nothing. THROWS a sentence naming the team, project, label or parent the tracker has none of. */
+  resolve(ticket: RunTicket): Promise<ResolvedRunTicket>;
+  /**
+   * File `ticket` under the UUID `at.id`, as a child of the ticket whose UUID is `at.parentId` when the run filed its parent. A ticket already filed under that id is answered and not filed again, so a board that restarted
+   * part way repeats the call. THROWS when the tracker refuses.
+   * @param ticket the ticket with its names found
+   * @param at the id to file it under, and its parent's
+   */
+  create(ticket: ResolvedRunTicket, at: Readonly<{ id: string; parentId: string | null }>): Promise<Readonly<{ key: string; url: string }>>;
+}>;
+
+/**
  * A ticket that blocks another, as the tracker last saw it: its state's type and name, the branch it links pull requests by, and the state of each
  * pull request it links, by URL. `branch` is absent from a blocker read before it was recorded. `head` is the commit that branch is at on the remote
  * of the repository the blocked run works in, which the pool reads (`git ls-remote`): absent when the branch is not pushed there, and it is what
@@ -217,9 +251,10 @@ export type ActiveCount = Readonly<{ active: number; limit: number | null }>;
 
 /**
  * A closed ticket the tracker has not archived (contract 1.11): its key, when it closed (ms), and how many of its sub-issues are still open. `canceled` (HEY-189, optional) is true for a ticket canceled rather than
- * completed; a tracker that leaves it out has every closed ticket read as completed.
+ * completed; a tracker that leaves it out has every closed ticket read as completed. `openRelated` (HEY-293, optional) is how many open tickets that are not archived are related to it by any relation, in either
+ * direction; a tracker that leaves it out cannot say, and the board then waits its full time before archiving. A tracker may stop counting either kind early, but answers 0 only when there is none.
  */
-export type ClosedTicket = Readonly<{ key: string; closedAt: number; openChildren: number; canceled?: boolean }>;
+export type ClosedTicket = Readonly<{ key: string; closedAt: number; openChildren: number; canceled?: boolean; openRelated?: number }>;
 
 /** The type of a state {@link TrackerSetup.createState} makes: one for work not started, such as a planned state, or one for work under way. */
 export type NewStateType = "unstarted" | "started";
@@ -245,6 +280,11 @@ export interface TicketSource {
    * The team's states and labels, and their creation (contract 1.14, HEY-8): what `atomaut doctor` checks a new project's tracker with. A source without it cannot be checked, which doctor says.
    */
   setup?: TrackerSetup;
+  /**
+   * The board's filing of a new-ticket run's tickets (contract 1.15, HEY-285). With it a run is granted no filing tool: it writes its tickets to its outcome and the board files them. A source without it leaves each run
+   * to file its own with the tools of `TrackerWriting`.
+   */
+  runFiling?: RunFiling;
   /**
    * Every unfinished ticket the Pick view lists, each with its assignee: the key's own, or, where the host file's `tickets.pick` names a team or a
    * project, every one of that team or project. Whom to show is the Pick view's choice: a source that also reads `people()` and `scoped()` is asked for
@@ -354,7 +394,7 @@ export interface TicketSource {
    */
   attachPlan?(key: string, files: readonly string[], state: string | null): Promise<string | null>;
   /**
-   * The description and `updatedAt` of each key's ticket as the tracker holds them now, for the keys it has a ticket for, in one request however many keys: the board checks every queued and
+   * The description, `updatedAt` and priority of each key's ticket as the tracker holds them now, for the keys it has a ticket for, in one request however many keys: the board checks every queued and
    * running ticket on each refresh. A key the tracker has no ticket for is left out. A source without it never marks a plan stale and never tells a running worker of a change (A11-167).
    * Throws when the tracker cannot be asked.
    */

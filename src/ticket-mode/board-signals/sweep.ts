@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * The board-signals sweep (A11-533): each tracker refresh asks every source of the board's signals to write its list. Each source is its own file and fills its own stub: the tracker's issue limit (A11-535) workflows
- * that never start (A11-534), open pull requests no ticket holds that a review or a red check has blocked (A11-542), any run or pull request with no new event for longer than its stall timeout (A11-552), a target a project's reading misses two periods running (A11-548), a queued run held because its repository moved (HEY-138), a fleet box off the network or off the build too long (`fleet-boxes`, HEY-209), and a pull request whose head could not be checked out for its reviewer too long (`review-checkouts`, HEY-262). Two passes that write no signal of their own kind run here too, since this runs once for each tracker refresh, after its reads: a merged pull request recorded in its run's log and `outcome.json` (`pull-merges`, HEY-171), and a ticket queued by itself once its last blocker is done, with `unblocked-idle` for one that is not (`unblocked`, HEY-171). The sources run one after the other, so no two write `board-signals.json` at once. A source that fails is logged, and never stops the next.
+ * that never start (A11-534), open pull requests no ticket holds that a review or a red check has blocked (A11-542), any run or pull request with no new event for longer than its stall timeout (A11-552), a target a project's reading misses two periods running (A11-548), a queued run held because its repository moved (HEY-138), a fleet box off the network or off the build too long (`fleet-boxes`, HEY-209), a pull request whose head could not be checked out for its reviewer too long (`review-checkouts`, HEY-262), and one whose reviewer could give no verdict and that no worker is mending (`review-blocks`, HEY-275), the board's own load past a limit (`board-load`, HEY-274), an auto-update that no longer runs or checks (`auto-update-watch`, HEY-280), the alerts firing in the optional monitoring stack (`failure-alerts`, HEY-289), a release workflow that failed on a default branch (`release-runs`, HEY-303), a scheduled workflow that failed on one (`scheduled-runs`, HEY-342), a decision or feedback round dropped because its pull request merged (`dropped-rounds`, HEY-305), and a finished run's pull request that is green, or whose check list cannot be read whole, and still has no reviewer (`unreviewed-greens`, HEY-329). Two passes that write no signal of their own kind run here too, since this runs once for each tracker refresh, after its reads: a merged pull request recorded in its run's log and `outcome.json` (`pull-merges`, HEY-171), and a ticket queued by itself once its last blocker is done, with `unblocked-idle` for one that is not (`unblocked`, HEY-171). The sources run one after the other, so no two write `board-signals.json` at once. A source that fails is logged, and never stops the next.
  */
 import type { PoolContext } from "../pool-context.ts";
 import { log, messageOf } from "../pool-state.ts";
@@ -18,6 +18,15 @@ import { syncUnblocked } from "../unblocked/sweep.ts";
 import { syncFleetBoxes } from "../fleet-boxes/sweep.ts";
 import { syncSuiteSlotWaits } from "../suite-slot-waits/sweep.ts";
 import { syncReviewCheckouts } from "../review-checkouts/sweep.ts";
+import { syncReviewBlocks } from "../review-blocks/sweep.ts";
+import { syncBoardLoad } from "../board-load/sweep.ts";
+import { syncAutoUpdate } from "../auto-update-watch/sweep.ts";
+import { syncFailureAlerts } from "../failure-alerts/sweep.ts";
+import { syncDroppedRounds } from "../dropped-rounds/sweep.ts";
+import { syncReleaseRuns } from "../release-runs/sweep.ts";
+import { syncScheduledRuns } from "../scheduled-runs/sweep.ts";
+import { syncUnreviewedGreens } from "../unreviewed-greens/sweep.ts";
+import { errorLine } from "../error-line.ts";
 
 /** A source of the board's signals: the name a failure is logged under, and what writes its list. */
 export type BoardSignalSourceRun = Readonly<{ name: string; sync: (ctx: PoolContext) => Promise<void> }>;
@@ -36,6 +45,14 @@ export const SOURCES: readonly BoardSignalSourceRun[] = [
   { name: "fleet boxes", sync: (ctx) => syncFleetBoxes(ctx) },
   { name: "suite slots", sync: async (ctx) => syncSuiteSlotWaits(ctx) },
   { name: "review checkouts", sync: async (ctx) => syncReviewCheckouts(ctx) },
+  { name: "review blocks", sync: async (ctx) => syncReviewBlocks(ctx) },
+  { name: "board load", sync: async (ctx) => syncBoardLoad(ctx) },
+  { name: "auto-update", sync: syncAutoUpdate },
+  { name: "failure alerts", sync: syncFailureAlerts },
+  { name: "dropped rounds", sync: async (ctx) => syncDroppedRounds(ctx) },
+  { name: "unreviewed greens", sync: syncUnreviewedGreens },
+  { name: "scheduled runs", sync: (ctx) => syncScheduledRuns(ctx) },
+  { name: "release runs", sync: (ctx) => syncReleaseRuns(ctx) },
   { name: "stalls", sync: syncStalls },
 ];
 
@@ -45,6 +62,6 @@ export const SOURCES: readonly BoardSignalSourceRun[] = [
 export async function syncBoardSignals(ctx: PoolContext, sources: readonly BoardSignalSourceRun[] = SOURCES): Promise<void> {
   for (const { name, sync } of sources) {
     const [result] = await Promise.allSettled([sync(ctx)]);
-    if (result.status === "rejected") log(`board signals: ${name} failed: ${messageOf(result.reason)}`);
+    if (result.status === "rejected") log(errorLine(`board signals: ${name} failed: ${messageOf(result.reason)}`, { code: "signal-source-failed" }));
   }
 }

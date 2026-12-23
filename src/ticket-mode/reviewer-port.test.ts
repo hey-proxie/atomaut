@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr, git and the clock are all injected; the one process spawned is a node that loads the gate over a host file of the test's own
 import { createSettledPool } from "./pool-settled-fixture.ts";
 import { test } from "node:test";
@@ -49,7 +50,12 @@ function fakePort() {
   return { port, starts };
 }
 
-/** NBF-1 run to a ready pull request: its worker wrote a `ready-pr` outcome and ended, with its transcript where a round would resume it. */
+/**
+ * NBF-1 run to a ready pull request: its worker wrote a `ready-pr` outcome and ended, with its transcript where a round would resume it.
+ * @param github the fake code host the run's pull request is on
+ * @param port the reviewer port the run is given
+ * @param tickets the tickets the run's queue holds, by key, when not the default
+ */
 async function readyPrRun(github: ReturnType<typeof ghFor>, port: ReviewerPort, tickets?: Record<string, unknown>) {
   await loadReviewerGate();
   const made = setup(github, port, tickets);
@@ -322,6 +328,21 @@ test("A11-360: cloneKeyForRepository names the key a repository's clone is liste
   assert.equal(origin(gone), undefined, "a path that is no clone has no origin");
 });
 
+test("HEY-303: a git that is cut off reading a clone's origin leaves the origin read before, so the repository is still served", async () => {
+  const clone = tmpDir("origin-cut-off-");
+  execFileSync("git", ["-C", clone, "init", "-q"], { env: sandboxGitEnv() });
+  execFileSync("git", ["-C", clone, "remote", "add", "origin", "git@github.com:a11ign/lab.git"], { env: sandboxGitEnv() });
+  let clock = 1_000;
+  await warmOrigins({ lab: clone }, () => clock);
+  const shim = tmpDir("git-cut-off-");
+  writeFileSync(join(shim, "git"), "#!/bin/sh\nkill -9 $$\n", { mode: 0o755 });
+  const path = process.env.PATH;
+  process.env.PATH = `${shim}:${path}`;
+  clock += 400_000;
+  const origin = await warmOrigins({ lab: clone }, () => clock).finally(() => { process.env.PATH = path; });
+  assert.equal(origin(clone), "git@github.com:a11ign/lab.git");
+});
+
 test("A11-482: an approval carried to a head is kept on disk with when the arm bot was asked, and a carried entry of the wrong shape is left out", () => {
   const path = join(tmpDir("reviewer-memory-carried-"), "reviewers.json");
   const memory = noReviewerMemory();
@@ -430,4 +451,16 @@ test("HEY-250: a look keeps the commit its verdict was refused over, and one whe
   memory.looks.set("u@h2", { at: 1, body: "", refusedOver: 1 as unknown as string });
   writeReviewerMemory(path, memory);
   assert.equal(readReviewerMemory(path).memory.looks.get("u@h2"), undefined);
+});
+
+test("HEY-275: a blocked review is kept on disk with what it says, and a malformed one is unreadable", () => {
+  const path = join(tmpDir("reviewer-memory-"), "reviewers.json");
+  const blocked = { fault: "acceptance", command: "pnpm test", reason: "It needs a server.", at: 5, asked: 6 } as const;
+  const memory = { ...noReviewerMemory(), reposts: new Map([[`${PR_URL}@h1`, { attempts: 0, blocked }]]) };
+  writeReviewerMemory(path, memory);
+  assert.deepEqual(readReviewerMemory(path), { memory, unreadable: false });
+  for (const broken of [{ fault: "worker" }, { reason: 7 }, { at: "5" }, { asked: "6" }]) {
+    writeFileSync(path, JSON.stringify({ heads: {}, started: [], resumed: [], reposts: { k: { attempts: 0, blocked: { ...blocked, ...broken } } } }));
+    assert.equal(readReviewerMemory(path).unreadable, true, JSON.stringify(broken));
+  }
 });

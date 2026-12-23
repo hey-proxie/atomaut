@@ -1,20 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: ticket:watchdog -- restarts the instance when it is stalled, from outside its event loop (A11-363)
-//
-// ON 2026-10-27 THE BOARD WAS RESTARTED BY HAND THREE TIMES. Each time its queued runs had stopped starting while slots were free, and its API took minutes to answer. This is the detector that was a person: a systemd timer (a
-// launchd interval job on macOS) runs it every minute as a process of its own, so a board whose loop is held cannot hold it. It asks the instance's `GET /api/health` and restarts the instance when
-//   - queued runs could start (startable entries, free slots), and for 10 minutes (`NO_START_MS`) none has been startable and unstarted (`noStartForMs`), unless the board says it starts nothing on purpose (`runs.holding`: an update draining, the
-//     instance stopping, a preflight failing, the queue paused, the host's load past its cores, the Claude allowance spent, A11-472), which a restart does not mend: it only drops the hold;
-//   - no `fill()` pass has completed for 5 minutes (`NO_FILL_MS`);
-//   - `/api/health` has not answered for 30 s (`NO_ANSWER_MS`).
-// A restart is logged with its reason, counted in `watchdog.json` (`watchdog-record.ts`), and more than DEFECT_RESTARTS in an hour makes the board ask for one defect ticket for that hour (`watchdog-defect.ts`).
-//
-// THE FIGURES IT READS ARE AS OLD AS THE BOARD'S LAST SNAPSHOT. A held board thread stops posting snapshots, so the figures freeze at the moment it was held; their age (`boardSnapshotAgeMs`) is added to every
-// time-since figure, and a board that stalls therefore reads as one whose time-since figures keep growing. An instance younger than a trigger's limit is never restarted for it: a figure with no pass yet is as old as the instance (`uptimeMs`).
-//
-// A STOPPED INSTANCE IS NOT A STALLED ONE. A service `atomaut stop` stopped, or one a person never started, is left alone. A restart keeps the runs running: the workers live in herdr's own service, and the instance takes
-// back every pane herdr lists when it starts (`pool-readopt.ts`); a restart waits while a run is still starting (its agent is not open yet), up to STARTING_GRACE_MS.
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
 import { uptime } from "node:os";
@@ -55,7 +42,12 @@ const seconds = (ms: number): string => `${Math.round(ms / 1000)} s`;
 const minutes = (ms: number): string => `${(ms / 60_000).toFixed(1)} min`;
 const leave = (note: string, unansweredSince: number | null = null): Verdict => ({ act: "none", unansweredSince, note });
 
-/** The restarts that make a defect: a count in the hour `at` is in. PURE. */
+/**
+ * The restarts that make a defect: a count in the hour `at` is in. PURE.
+ *
+ * @param record the watchdog's record of its restarts
+ * @param at the time, in ms, whose hour is counted
+ */
 export const restartsThisHour = (record: WatchdogRecord, at: number): number => restartsInHour(record, hourOf(at)).length;
 
 export type WatchdogDeps = Readonly<{
@@ -79,7 +71,12 @@ const isObject = <T extends object>(value: T | null | undefined): value is T => 
 /** The answers of an instance that is up and will not let the asker in: unauthorised and forbidden. */
 const REFUSALS: ReadonlySet<number> = new Set([401, 403]);
 
-/** The command: `atomaut ticket:watchdog`. @returns the exit code */
+/**
+ * The command: `atomaut ticket:watchdog`. A timer (systemd, or launchd on macOS) runs it every minute as a process of its own, so a board whose loop is held cannot hold it.
+ *
+ * @param argv the arguments after the command, which must be none
+ * @returns the exit code
+ */
 export async function main(argv: string[]): Promise<number> {
   if (argv.length > 0) {
     process.stderr.write("usage: atomaut ticket:watchdog\n");
@@ -99,7 +96,12 @@ export async function main(argv: string[]): Promise<number> {
   }
 }
 
-/** The board's key, or null when it cannot be read (said as an error): the watchdog still asks, and a refusal is not a restart. */
+/**
+ * The board's key, or null when it cannot be read (said as an error): the watchdog still asks, and a refusal is not a restart.
+ *
+ * @param read reads the board's key from its file, and throws when it cannot
+ * @param log writes one line to the watchdog's log
+ */
 function keyOf(read: () => string, log: (line: string) => void): string | null {
   try {
     return read();
@@ -109,7 +111,15 @@ function keyOf(read: () => string, log: (line: string) => void): string | null {
   }
 }
 
-/** `/api/health` of the instance on `port`, waiting at most `timeoutMs`, asked with the board's `key` (the route answers only to it). Never throws. */
+/**
+ * `/api/health` of the instance on `port`, waiting at most `timeoutMs`, asked with the board's `key` (the route answers only to it). Never throws.
+ *
+ * @param port the port the instance listens on
+ * @param timeoutMs how long to wait for the answer, in ms
+ * @param options the fetch to ask with, and the board's key
+ * @param options.fetchImpl the fetch that asks; the global one by default
+ * @param options.key the board's key, sent as the route's token; null sends none
+ */
 export async function probeHealth(port: number, timeoutMs: number = PROBE_MS, { fetchImpl = fetch, key = null }: Readonly<{ fetchImpl?: typeof fetch; key?: string | null }> = {}): Promise<Probe> {
   try {
     const response = await fetchImpl(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(timeoutMs), ...(key === null ? {} : { headers: { "x-ticket-token": key } }) });
@@ -162,7 +172,12 @@ function hasReadableOptionalRuns(runs: Record<string, unknown>): boolean {
   return (runs.startableForMs === undefined || isNumberOrNull(runs.startableForMs)) && (runs.queued === undefined || isNumber(runs.queued));
 }
 
-/** One run of the watchdog: look, decide, and restart when it should. Returns what it decided. THROWS when the restart is refused (after saying so). */
+/**
+ * One run of the watchdog: look, decide, and restart when it should. Returns what it decided. THROWS when the restart is refused (after saying so).
+ * A restart keeps the runs running: the workers live in herdr's own service, and the instance takes back their panes when it starts.
+ *
+ * @param deps the clock, the probe, the unit's age, the restart, the record's path and the log
+ */
 export async function runWatchdog(deps: WatchdogDeps): Promise<Verdict> {
   const { now, recordPath, log } = deps;
   await reportPressure(deps);
@@ -190,10 +205,18 @@ export async function runWatchdog(deps: WatchdogDeps): Promise<Verdict> {
   return verdict;
 }
 
-/** What to do about what was seen. PURE. */
+/**
+ * What to do about what was seen. PURE. A stopped instance is not a stalled one, so one that is not running is left alone. A refusal is an answer: a live instance that refuses the watchdog is never restarted for it.
+ *
+ * @param given what the watchdog saw this minute
+ * @param given.probe the answer of `/api/health`, or why it gave none
+ * @param given.probedAt when the probe was asked, in ms
+ * @param given.now the time of this look, in ms
+ * @param given.unansweredSince when `/api/health` first went unanswered, or null
+ * @param given.activeForMs how long the instance's unit has been active, in ms, or null when it is not running
+ */
 export function decide({ probe, probedAt, now, unansweredSince, activeForMs }: Observation): Verdict {
   if (activeForMs === null) return leave("the instance is not running, so there is nothing to restart");
-  // A refusal is an answer: restarting a live instance for it restarted the board every four minutes from 14:22 on 2026-10-28, when the watchdog sent no key (A11-377).
   if (probe.kind === "refused") return leave(`the instance answered but refused the watchdog (${probe.why}), so it is alive and is not restarted; its figures cannot be read until the watchdog is let in`);
   if (probe.kind === "unanswered") {
     if (activeForMs < ACTIVE_GRACE_MS) return leave(`the instance became active ${seconds(activeForMs)} ago and is still starting (${probe.why})`);
@@ -205,7 +228,11 @@ export function decide({ probe, probedAt, now, unansweredSince, activeForMs }: O
   return judgeFigures({ ...probe.health, figures: probe.health.figures });
 }
 
-/** The restart the figures call for, or none. PURE. */
+/**
+ * The restart the figures call for, or none. PURE. The figures freeze while the board's thread is held, so the snapshot's age is added to every time-since figure. A figure with no pass yet is as old as the instance, so a young instance is not restarted for it. A restart does not mend a hold the board sets on purpose: it only drops the hold.
+ *
+ * @param health what `/api/health` answered: the snapshot's age and the figures
+ */
 function judgeFigures(health: HealthAnswer & { figures: HealthFigures }): Verdict {
   const { figures, boardSnapshotAgeMs: age } = health;
   const fillAge = (figures.fill.sinceLastCompletedMs ?? figures.uptimeMs) + age;
@@ -251,13 +278,24 @@ function onlyWaitingRuns(figures: HealthFigures): boolean {
   return (queued ?? 0) > 0 && startable === 0 && freeSlots > 0 && boardHold(figures) === null;
 }
 
-/** What a stall of the figures costs the restart: the runs still starting, which it waits for. PURE. */
+/**
+ * What a stall of the figures costs the restart: the runs still starting, which it waits for. PURE.
+ *
+ * @param figures the health figures
+ * @param figures.runs the run figures, which say how many runs are starting
+ * @param age how old the snapshot is, in ms
+ */
 function startingHold({ runs }: HealthFigures, age: number): string | null {
   if (runs.starting === 0 || runs.oldestStartingMs === null || runs.oldestStartingMs + age >= STARTING_GRACE_MS) return null;
   return `${runs.starting} run${runs.starting === 1 ? " is" : "s are"} still starting`;
 }
 
-/** Why the board starts nothing on purpose, as its figures say, or null: a figure that is missing (an instance from before it), empty or not a string reads as no hold. PURE. */
+/**
+ * Why the board starts nothing on purpose, as its figures say, or null: a figure that is missing (an instance from before it), empty or not a string reads as no hold. PURE.
+ *
+ * @param figures the health figures
+ * @param figures.runs the run figures, which carry the board's hold
+ */
 function boardHold({ runs }: HealthFigures): string | null {
   const holding: unknown = runs.holding;
   return typeof holding === "string" && holding !== "" ? holding : null;
@@ -266,6 +304,11 @@ function boardHold({ runs }: HealthFigures): string | null {
 /**
  * The record on disk. One that cannot be read is NOT written over: it is set aside beside itself and said as an error, and the watchdog starts a record of its own, since its job is the restart. What it held is kept for
  * a person, and the board's header and `doctor` say a record could not be read until a new one has a restart in it.
+ *
+ * @param deps the record's path, the clock and the log
+ * @param deps.recordPath where the record is kept
+ * @param deps.now the clock, in ms
+ * @param deps.log writes one line to the log
  */
 function recordOf({ recordPath, now, log }: Pick<WatchdogDeps, "recordPath" | "now" | "log">): WatchdogRecord {
   try {

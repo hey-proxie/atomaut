@@ -1,8 +1,4 @@
 // @ts-check
-// module: closing a member of a stack that holds nothing of its own once the member below it merged and the default branch was merged into it (A11-248) -- the sweep's side of `stack-restack.ts`'s `emptyMember`
-//
-// IT RUNS FROM `restackMember` (`pool-tracker.ts`), on a sweep after the one that restacked the member, so the read of its files is never the one made in the same pass as the merge. `retargetStacked` stays the one writer of a finished run's per-URL
-// notes: this returns the note and the caller records it. The close is the code host's optional `closePull` (contract 1.23), as the workers' account; a host without it gets a note that says the member is to be closed.
 import { stackBlockersOf } from "./board-view/waits-on.ts";
 import type { StackMergeFacts, UpdateBranchResult } from "../plugins/contracts/code-host.ts";
 import type { PoolContext } from "./pool-context.ts";
@@ -46,13 +42,22 @@ export async function settleWithoutRestack(ctx: PoolContext, entry: Entry, need:
  * What the board says of an open member it brought up to date on an earlier sweep, once it has read the member's files: that it was closed, that closing it failed (and is tried again), or that this code host cannot close it. A member with a file of its own is
  * remembered by head, so it is not read again at that head, and a member the board had said was empty that now holds a file of its own is back to "restacked". Null: nothing is decided, so its note stands. A member whose restack conflicted or was refused is never
  * looked at, nor one that is queued to merge, merged, or not based on the default branch, nor one another run is stacked on, by record or by the branch its open pull request merges into (HEY-44: closing it would leave that run's base dead). It is closed when a second read, on a later sweep, finds it empty at the same head. Its branch is updated, or it is closed, only where `mayWrite` still says so once the reads are over. NEVER THROWS: a close the code host refuses is a note.
+ * It runs on a sweep after the one that restacked the member, so its read of the files is never the one made in the same pass as the merge. It returns the note and the caller records it, so `retargetStacked` stays the one writer of a finished run's notes.
+ * Its two reads must be two reads: the code host shares one among a sweep's readers, and a sweep can follow the last one by less than that.
+ * @param ctx the pool's context
+ * @param entry the run's entry
+ * @param input what the member's close needs
+ * @param input.url the member's pull request
+ * @param input.below the member below it, merged
+ * @param input.done the restack's record
+ * @param input.previousNote the member's last note
+ * @param input.read the member's merge facts
+ * @param input.mayWrite whether the run may still be written to
  */
 export async function closeEmptyMember(ctx: PoolContext, entry: Entry, { url, below, done, previousNote, read, mayWrite }: CloseInput): Promise<string | null> {
   const { codeHost } = ctx;
   if (!closeCandidate(previousNote, read, done)) return null;
-  // The two reads this needs must be two reads: the code host shares one among a sweep's readers, and a sweep can follow the last one by less than that (A11-365).
   codeHost.refreshPull?.(url);
-  // Read with no review comments: this asks only whether the pull request is still open, and nothing of it reaches the card.
   const feedback = await codeHost.readPullFeedback(url, NO_ACCOUNT);
   if (feedback === null || feedback.state !== "open") return null;
   if (holdsOwnFile(feedback.files)) {
@@ -86,13 +91,22 @@ function closeCandidate(previousNote: string | undefined, read: CloseInput["read
   return done.ownChangesAt !== read.head;
 }
 
-/** Whether the head the restack was made at is not known (a restart lost it, and the note that says the member was restacked does not keep it), so no head read can be told from one that came before the restack. */
+/**
+ * Whether the head the restack was made at is not known (a restart lost it, and the note that says the member was restacked does not keep it), so no head read can be told from one that came before the restack.
+ * @param done the restack's record
+ */
 const restackHeadUnknown = (done: RestackDone): boolean => done.head === undefined && done.upToDate !== true;
 
 /**
  * Asks the code host once whether the member's branch already has the default branch, which settles what a read of the head cannot: the answer is the host's own merge state, not a file list that may lag. Branch current (`up-to-date`): the head is
  * past the restack, and a later sweep reads the member's files. Merged in just now (`updated`): that is the restack, made at this head, and a later head is the one to read. Anything else (a conflict, a refusal) leaves the member as it was, for the watch and the next
  * sweep. Null: the note stands.
+ * @param ctx the pool's context
+ * @param entry the run's entry
+ * @param input what the check needs
+ * @param input.url the member's pull request
+ * @param input.done the restack's record
+ * @param input.head the head the member was read at
  */
 async function confirmRestack(ctx: PoolContext, entry: Entry, { url, done, head }: { url: string; done: RestackDone; head: string }): Promise<null> {
   const result = await askUpdate(ctx, url, head);
@@ -107,6 +121,10 @@ async function confirmRestack(ctx: PoolContext, entry: Entry, { url, done, head 
 /**
  * A merge pushed to a finished run's pull request moves its head: the head the run ended at moves with it, so the push is not read as a person's (A11-153). The host answers before it has merged, so the head read here can still be `from`: the merge is
  * recorded as the board's own (A11-286), and the watch moves the head once it has moved.
+ * @param ctx the pool's context
+ * @param key the run's key
+ * @param url the member's pull request
+ * @param from the head the run ended at
  */
 export async function followHead(ctx: PoolContext, key: string, url: string, from: string): Promise<void> {
   ctx.baseMerges.set(url, { head: from, step: "behind", at: ctx.now() });
@@ -114,26 +132,55 @@ export async function followHead(ctx: PoolContext, key: string, url: string, fro
   if (to !== undefined && to !== from) update(ctx, (queue) => moveOutcomeHeads(queue, key, from, to));
 }
 
-/** Whether another run that is not settled is stacked on this run's branch: closing its pull request at `url` would strand that run on a base that never merges. */
+/**
+ * Whether another run that is not settled is stacked on this run's branch: closing its pull request at `url` would strand that run on a base that never merges.
+ * @param ctx the pool's context
+ * @param entry the run's entry
+ * @param url the member's pull request
+ */
 const hasMembersAbove = async (ctx: PoolContext, entry: Entry, url: string): Promise<boolean> =>
   ctx.store.get().entries.some((other) => other.ticket.key !== entry.ticket.key && stackBlockersOf(other).some((blocker) => blocker.key === entry.ticket.key && blocker.branch) && settledByPulls(other) === null)
     || isBaseOfAnother(ctx, entry, url);
 
-/** Whether the member is neither queued to merge nor merged, and is based on the default branch, which is where a restacked member is. */
+/**
+ * Whether the member is neither queued to merge nor merged, and is based on the default branch, which is where a restacked member is.
+ * @param read the member's stack merge facts
+ * @param read.settled the member's settled state, null while it is open
+ * @param read.base the branch the member's pull request merges into
+ * @param read.defaultBranch the repository's default branch
+ */
 const isOpenOnDefaultBranch = ({ settled, base, defaultBranch }: Pick<StackMergeFacts, "base" | "defaultBranch" | "settled">): boolean => settled === null && base === defaultBranch;
 
-/** Remembers the head at which a read found a file of the member's own (`ownChangesAt`, so it is not read again at it) or none (`emptyAt`, which a second read must find again before the member is closed). A head the code host does not say is not remembered. */
+/**
+ * Remembers the head at which a read found a file of the member's own (`ownChangesAt`, so it is not read again at it) or none (`emptyAt`, which a second read must find again before the member is closed). A head the code host does not say is not remembered.
+ * @param ctx the pool's context
+ * @param url the member's pull request
+ * @param done the restack's record
+ * @param head the head the read was made at, or null when the code host did not say
+ * @param what which of the two is remembered
+ */
 function remember(ctx: PoolContext, url: string, done: RestackDone, head: string | null, what: "ownChangesAt" | "emptyAt"): void {
   if (head !== null) ctx.restacked.set(url, { ...done, [what]: head });
 }
 
-/** Whether the member's note says it holds nothing of its own and is not closed yet. */
+/**
+ * Whether the member's note says it holds nothing of its own and is not closed yet.
+ * @param note the member's last note
+ */
 const wasSaidEmpty = (note: string | undefined): boolean => note !== undefined && isEmptyMemberNote(note);
 
-/** Whether the note a member has is one the board has reason to look at its files for: it was restacked, or it is empty and not closed yet. */
+/**
+ * Whether the note a member has is one the board has reason to look at its files for: it was restacked, or it is empty and not closed yet.
+ * @param note the member's last note
+ */
 const isCandidate = (note: string | undefined): boolean => note !== undefined && (isRestackedNote(note) || isEmptyMemberNote(note));
 
-/** Closes the member with the board's comment, if the code host can, and says what came of it. */
+/**
+ * Closes the member with the board's comment, if the code host can, and says what came of it. It uses the code host's optional `closePull`, as the workers' account (contract 1.23), and a host without it gets a note that the member is to be closed.
+ * @param ctx the pool's context
+ * @param url the member's pull request
+ * @param below the member below it, merged
+ */
 async function closeOutcome(ctx: PoolContext, url: string, below: RestackBelow): Promise<CloseOutcome> {
   const { closePull } = ctx.codeHost;
   if (closePull === undefined) return { kind: "unsupported" };

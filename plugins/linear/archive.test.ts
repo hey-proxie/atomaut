@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- Linear is a recorded `fetch` that answers GraphQL from pages in order; nothing reaches Linear
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -33,8 +34,12 @@ test("A11-535: a count past the most pages it reads answers that many pages' wor
   assert.equal(sent.length, MOST_PAGES);
 });
 
+const relationsOf = (nodes: unknown[]) => ({ nodes, pageInfo: { hasNextPage: false } });
+const moreRelationsOf = (nodes: unknown[]) => ({ nodes, pageInfo: { hasNextPage: true } });
+const other = (identifier: string, type: string, archivedAt: string | null = null) => ({ identifier, archivedAt, state: { type } });
 const closedNode = (identifier: string, closed: Readonly<{ completedAt?: string; canceledAt?: string }>, openChildren = 0) =>
-  ({ identifier, completedAt: closed.completedAt ?? null, canceledAt: closed.canceledAt ?? null, state: { type: closed.canceledAt === undefined ? "completed" : "canceled" }, children: { nodes: ids(openChildren) } });
+  ({ identifier, completedAt: closed.completedAt ?? null, canceledAt: closed.canceledAt ?? null, state: { type: closed.canceledAt === undefined ? "completed" : "canceled" }, children: { nodes: ids(openChildren) },
+    relations: relationsOf([]), inverseRelations: relationsOf([]) });
 
 test("A11-535: closedTickets reads completed and canceled issues not archived, keeps those closed before the time, and counts each one's open sub-issues", async () => {
   const { fetch, sent } = linear([
@@ -43,14 +48,36 @@ test("A11-535: closedTickets reads completed and canceled issues not archived, k
   ]);
   const closed = await linearSource({ key: "k", fetch }).closedTickets!(Date.parse("2026-11-28T00:00:00.000Z"));
   assert.deepEqual(closed, [
-    { key: "A11-1", closedAt: Date.parse("2026-11-20T10:00:00.000Z"), openChildren: 1, canceled: false },
-    { key: "A11-2", closedAt: Date.parse("2026-11-21T10:00:00.000Z"), openChildren: 0, canceled: true },
+    { key: "A11-1", closedAt: Date.parse("2026-11-20T10:00:00.000Z"), openChildren: 1, canceled: false, openRelated: 0 },
+    { key: "A11-2", closedAt: Date.parse("2026-11-21T10:00:00.000Z"), openChildren: 0, canceled: true, openRelated: 0 },
   ], "one closed since, and one with no time it closed, are left out");
   assert.match(sent[0].query, /state \{ type \}/, "the state's type is asked for, to tell canceled from completed");
-  assert.match(sent[0].query, /filter: \{ state: \{ type: \{ in: \["completed", "canceled"\] \} \} \}/);
-  assert.match(sent[0].query, /children\(first: 50, filter: \{ state: \{ type: \{ nin: \["completed", "canceled", "duplicate"\] \} \} \}\)/, "only open sub-issues are counted");
+  assert.match(sent[0].query, /filter: \{ state: \{ type: \{ in: \["completed", "canceled", "duplicate"\] \} \} \}/);
+  assert.match(sent[0].query, /children\(first: 10, filter: \{ state: \{ type: \{ nin: \["completed", "canceled", "duplicate"\] \} \} \}\)/, "only open sub-issues are counted");
   assert.ok(!sent[0].query.includes("includeArchived"), "an issue already archived is not listed again");
   assert.deepEqual(sent[1].variables, { after: "c1" });
+});
+
+test("HEY-293: closedTickets counts the open, unarchived tickets related either way, each once, and a full page of relations counts as an open one", async () => {
+  const at = { completedAt: "2026-11-20T10:00:00.000Z" };
+  const related = { ...closedNode("A11-1", at),
+    relations: relationsOf([{ relatedIssue: other("A11-10", "started") }, { relatedIssue: other("A11-11", "completed") }, { relatedIssue: other("A11-12", "duplicate") }]),
+    inverseRelations: relationsOf([{ issue: other("A11-10", "started") }, { issue: other("A11-13", "backlog") }, { issue: other("A11-14", "unstarted", "2026-11-01T00:00:00.000Z") }]) };
+  const full = { ...closedNode("A11-2", at), relations: moreRelationsOf([]) };
+  const fullInverse = { ...closedNode("A11-3", at), inverseRelations: moreRelationsOf([{ issue: other("A11-10", "canceled") }]) };
+  const { fetch, sent } = linear([page([related, full, fullInverse], null)]);
+  const closed = await linearSource({ key: "k", fetch }).closedTickets!(Date.parse("2026-11-28T00:00:00.000Z"));
+  assert.deepEqual(closed.map(({ openRelated }) => openRelated), [2, 1, 1]);
+  assert.match(sent[0].query, /issues\(first: 50,/);
+  assert.match(sent[0].query, / relations\(first: 20\) \{ nodes \{ relatedIssue \{ identifier archivedAt state \{ type \} \} \} pageInfo \{ hasNextPage \} \}/);
+  assert.match(sent[0].query, / inverseRelations\(first: 20\) \{ nodes \{ issue \{ identifier archivedAt state \{ type \} \} \} pageInfo \{ hasNextPage \} \}/);
+});
+
+test("HEY-293: closedTickets reads a duplicate as a canceled ticket", async () => {
+  const duplicate = { ...closedNode("A11-1", { canceledAt: "2026-11-20T10:00:00.000Z" }), state: { type: "duplicate" } };
+  const { fetch } = linear([page([duplicate], null)]);
+  const [ticket] = await linearSource({ key: "k", fetch }).closedTickets!(Date.parse("2026-11-28T00:00:00.000Z"));
+  assert.equal(ticket.canceled, true);
 });
 
 const found = (archivedAt: string | null) => ({ data: { issues: { nodes: [{ id: "uuid-7", archivedAt }] } } });

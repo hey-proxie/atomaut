@@ -1,26 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// Nothing here spawns `gh`, and nothing here reaches the network. `shippedUnits`, `unitState`,
-// `unitDrift` and `driftReport` all take their filesystem and their `systemctl` injected;
-// `hostUnitsInstall` takes its copier; `orphanedUnits` takes its `git` (#1993), so a stub directory
-// never reaches a real `git` and is never answered about a path outside the repository. The real reads
-// are of `host/`, the tool's own directory, of a fixture PROJECT (`host-units-project.ts`, #3233: the project's units,
-// its `package.json` and its declaration) and of a two-commit git repository this file BUILDS in a temp directory
-// and deletes -- never of a11ign's checkout, which changes under it, and never of any checkout's own history,
-// which is as deep as whoever cloned chose to make it.
-
 /**
- * #1858: A UNIT FILE IN THE REPOSITORY IS NOT A RUNNING TIMER.
- *
- * Measured 2026-09-21. #1844 shipped the nightly fleet scheduler -- built so the fleet batch would stop
- * depending on a session remembering it -- and merged at 19:22Z. At 19:38Z the chairman asked why nothing
- * was happening: `systemctl --user is-enabled a11ign-fleet-gated-nightly.timer` said `not-found`. The unit
- * had never been copied out of `packages/agent-org/host/`. Installing the scheduler depended on a session
- * remembering, which is the defect the scheduler existed to remove.
- *
- * `a11ign-corpus-snapshot.timer` failed the same hour in the quieter way: installed, `enabled`, and
- * `inactive` on a host up for nine days -- `enable` without `--now`, and nothing ever said so.
+ * Nothing here spawns `gh` or reaches the network: every reader is injected, and the real reads are of the tool's own `host/` directory, a fixture project and a two-commit repository built in a temp directory. A checkout that changes under the test, or whose history depth someone else chose, is never read.
  */
+
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
 import assert from "node:assert/strict";
@@ -43,15 +26,14 @@ import { HostConfigRefusal, homeHostConfig, parseBeforeTick, parseHostConfig, re
 import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
 
 /**
- * The keys of a project that has NOT turned the chairman-messaging units on (#2901). The tests that pin "the units the tool ships" hand it as `declaredKeys`
- * instead of reading the fixture project's `project.json`, so the day the fixture declares `messaging` none of them goes red for it:
- * the optional trio has its own tests below, and a pin that reads the real declaration is a pin on somebody else's file.
+ * The keys of a project that has not turned the chairman-messaging units on. The tests that pin the units the tool ships pass this as `declaredKeys`, so a fixture that later declares `messaging` does not turn them red.
  */
 const WITHOUT_MESSAGING = new Set(["causes", "units"]);
 
 /**
- * #2620: ONE SHIPPED UNIT AS IT INSTALLS -- the tool's three are rendered from `host/*.in` templates and the project's own are read
- * verbatim from `.agent-org/units/`, so a test that wants a unit's text asks for it by its installed name and not by a directory.
+ * One shipped unit as it installs. The tool's units are rendered from `host/*.in` templates and the project's are read verbatim, so a unit is asked for by its installed name and not by a directory.
+ *
+ * @param unit the installed name of the unit, such as `a11ign-work-tick.timer`
  */
 const shippedText = (unit: string): string => {
   const text = shippedUnitText(unit);
@@ -59,27 +41,41 @@ const shippedText = (unit: string): string => {
   return text;
 };
 
-/** A shipped unit with the install's placeholders filled in for a checkout at `/p`, as `host:install` would render it. */
+/**
+ * A shipped unit with the install's placeholders filled in for a checkout at `/p`, as `host:install` would render it.
+ *
+ * @param name the file name of the unit in the shipped directory
+ */
 const renderedUnit = (name: string): string => readFileSync(join(SHIPPED_DIR, name), "utf8")
   .replaceAll("@@checkout@@", "/p").replaceAll("@@binDir@@", "/b").replaceAll("@@home@@", "/h").replaceAll("@@workersDir@@", "/w");
 
-/** A shipped unit as the tool installs it: rendered, then run from `/tool` with its project at `/project`. */
+/**
+ * A shipped unit as the tool installs it: rendered, then run from `/tool` with its project at `/project`.
+ *
+ * @param name the file name of the unit in the shipped directory
+ */
 const installedAsTool = (name: string): string => toolForm(name, renderedUnit(name), { tool: "/tool", checkout: "/project", beforeTicks: [] });
 
-/** Whether a unit holds this exact line: the fixture project's checkout is a temp path, so a line naming it is matched whole and not as a pattern. */
+/**
+ * Whether a unit holds this exact line. The fixture project's checkout is a temp path, so a line naming it is matched whole and not as a pattern.
+ *
+ * @param unit the text of the unit
+ * @param line the exact line to look for
+ */
 const hasLine = (unit: string, line: string): boolean => unit.split("\n").includes(line);
 
 const SYSTEMD_OK = () => "LANG=C\n";
 const NO_SYSTEMD = () => { throw new Error("systemctl: command not found"); };
 
-/** `systemctl` as a lookup table: {verb: {unit: answer}}, throwing like the real one on a non-zero word. */
+/**
+ * `systemctl` as a lookup table: {verb: {unit: answer}}. The real one writes the word to stdout and exits non-zero for inactive or disabled, so this throws with the word in `stdout`; a stub that only returned it would let a `catch`-less implementation pass and crash on a real host.
+ *
+ * @param answers the word systemctl gives for each verb and unit
+ */
 const systemctlStub = (answers: Record<string, Record<string, string>>) => (args: string[]) => {
   if (args[0] === "show-environment") return "LANG=C\n";
   const word = answers[args[0]]?.[args[1]] ?? "unknown";
   if (word === "active" || word === "enabled") return `${word}\n`;
-  // THE REAL SHAPE: systemctl writes the word to stdout AND exits non-zero for inactive/disabled, so
-  // execFileSync throws with `.stdout` carrying the answer. A stub that merely returned the string would
-  // let a `catch`-less implementation pass and then crash on a real host.
   const error: Error & { stdout?: string } = new Error(`Command failed: systemctl ${args.join(" ")}`);
   error.stdout = `${word}\n`;
   throw error;
@@ -99,9 +95,6 @@ test("#1858: a shipped unit that was never installed is the finding", () => {
 });
 
 test("#1858: ENABLED BUT NOT RUNNING is its own finding -- the one that actually happened", () => {
-  // `enabled` and `active` are separate fields precisely so this state has somewhere to live. A single
-  // "is it on?" boolean would have had to pick one of systemd's two answers, and either choice reports
-  // a11ign-corpus-snapshot.timer's nine dead days as healthy.
   const state = unitState("a11ign-corpus-snapshot.timer", {
     exists: (() => true) as never,
     read: ((p: string) => (String(p).includes("host/") ? "X" : "X")) as never,
@@ -131,8 +124,6 @@ test("#1858: a timer that is enabled AND active is NOT a finding -- the positive
 });
 
 test("#1858: an installed copy that DIFFERS from the repository is STALE", () => {
-  // They are copies, not symlinks -- the convention already on the host -- so a merged edit does not
-  // reach the host until somebody reinstalls. That gap is invisible without this.
   const state = unitState("a11ign-work-tick.service", {
     exists: (() => true) as never,
     read: ((p: string) => (String(p).startsWith(SHIPPED_DIR) ? "NEW" : "OLD")) as never,
@@ -144,8 +135,6 @@ test("#1858: an installed copy that DIFFERS from the repository is STALE", () =>
 });
 
 test("#1858: a .service is judged on PRESENT and CURRENT only -- a service has no timer's liveness", () => {
-  // `systemctl is-active` on a `oneshot` service is `inactive` almost always, and correctly so: it ran
-  // and exited. Judging one by liveness would report every healthy oneshot as broken.
   const state = unitState("a11ign-work-tick.service", {
     exists: (() => true) as never, read: (() => "X") as never,
     systemctl: (() => { throw new Error("must not be asked about a .service"); }) as never,
@@ -155,9 +144,6 @@ test("#1858: a .service is judged on PRESENT and CURRENT only -- a service has n
 });
 
 test("#1858: NO SYSTEMD REPORTS NOTHING, and says so rather than saying everything is fine", () => {
-  // The first version of this file lacked this gate while its own comment claimed the property, and on
-  // the Mac it was written on it reported all six shipped units "NOT INSTALLED" -- true, useless, and
-  // the fastest possible route to somebody silencing the check that matters.
   assert.equal(systemdUserAvailable(NO_SYSTEMD as never), false);
   assert.equal(systemdUserAvailable(SYSTEMD_OK as never), true);
   assert.deepEqual(hostUnitDrift({ systemctl: NO_SYSTEMD as never }), [],
@@ -170,13 +156,8 @@ test("#1858: NO SYSTEMD REPORTS NOTHING, and says so rather than saying everythi
 });
 
 test("#1858: the installer uses `enable --now`, never a bare `enable`", () => {
-  // MUTATION TARGET. An installer that can reproduce the bug it exists to fix is not an installer:
-  // a bare `enable` is exactly what left a11ign-corpus-snapshot.timer enabled and dead for nine days.
   const calls: string[][] = [];
   const copied: string[] = [];
-  // The REAL shipped directory, with only the WRITES stubbed: `hostUnitsInstall` discovers units through
-  // `shippedUnits`, so a made-up source path finds nothing and the assertions below pass vacuously --
-  // which is exactly what the first version of this test did.
   hostUnitsInstall({
     installedDir: "/installed",
     declaredKeys: WITHOUT_MESSAGING,
@@ -192,7 +173,6 @@ test("#1858: the installer uses `enable --now`, never a bare `enable`", () => {
   assert.ok(enables.length > 0, "and it enabled the timers");
   for (const call of enables) {
     assert.deepEqual(call.slice(0, 2), ["enable", "--now"], `bare enable in ${JSON.stringify(call)}`);
-    // A oneshot service is pulled by its timer; a LONG-RUNNING one (`LONG_RUNNING_TEMPLATES`, #3025, #4071) has none, so `enable --now` on the service is what starts it.
     assert.ok(/\.timer$/.test(call[2]) || longRunning.includes(call[2]), `only timers and the long-running services are enabled, not ${call[2]}`);
   }
   assert.ok(enables.some((call) => call[2] === "a11ign-otel-receiver.service"), "POSITIVE CONTROL: the OTel receiver (#4071) is started by the install, not left installed and stopped");
@@ -201,14 +181,8 @@ test("#1858: the installer uses `enable --now`, never a bare `enable`", () => {
 test("#1858: every unit this repository ships is discovered -- against the real directory", () => {
   const units = shippedUnits();
   assert.ok(units.includes("a11ign-work-tick.timer"), "the tick timer is the one known-good unit");
-  // (#3233) The project's own unit is the fixture's: a project clock was listed beside the tool's, which is what this check caught on its first day.
   assert.ok(units.includes("a11ign-corpus-release-nightly.timer"),
     "and the project's own nightly, read from `.agent-org/units/` beside the tool's templates");
-  // #1941 RETIRED `a11ign-fleet-gated-nightly.*`, which this test originally named as its second example
-  // (it was #1858's own case: shipped by #1844 and never installed). Its question -- are there
-  // fleet-gated rows to dispatch? -- moved into `work-gate.ts` as `fleet-batch-due`, because it is a
-  // STATE question and `agent-practices.md` forbids putting those on a clock. The units are gone so
-  // `host:install` cannot put the timer back beside the gate cause and fire the same batch twice.
   assert.ok(!units.some((u) => u.startsWith("a11ign-fleet-gated-nightly")),
     "the retired nightly must not ship");
   assert.deepEqual(units, [...units].sort(), "sorted, so a report reads the same way twice");
@@ -216,18 +190,7 @@ test("#1858: every unit this repository ships is discovered -- against the real 
     "nothing but units -- a README dropped in that directory must not become a finding");
 });
 
-// --- #1863: the org silently reverts to auto mode every time herdr restarts
-//
-// Measured 2026-09-21. `orchestrator` did every step of the corpus backup, reached the upload, and
-// stopped: its permission classifier refused the publish as "Modify Shared Resources". It could not ask
-// either -- `agentArgs` removes `AskUserQuestion` (#1744) because a session that stops to ask is one
-// herdr reports as `blocked`. Unable to act AND unable to ask, on the operations that matter.
-//
-// `agentArgs` DOES pass --dangerously-skip-permissions, but only on `herdr agent start`. herdr resumes an
-// existing session as a bare `claude --resume <uuid>`, and re-resumes all of them when it restarts: six
-// came back at 18:47:27 in one instant, in auto mode. A launch flag cannot hold a posture across a resume.
-
-/** A host `settings.json` that satisfies EVERY settings check: the permission posture and the declared effort entries (#2783). */
+/** A host `settings.json` that satisfies every settings check: the permission posture and the declared effort entries. */
 const SATISFIED_SETTINGS = JSON.stringify({ permissions: { defaultMode: "bypassPermissions" },
   modelSettings: Object.fromEntries(Object.values(DECLARED_CLAUDE_MODELS).map((m) => [m.id, { effortLevel: m.effortLevel }])) });
 
@@ -260,12 +223,6 @@ test("#1863: an ABSENT key and an absent FILE are both findings, neither silentl
   assert.equal(absent.problem, "NO SETTINGS FILE");
 });
 
-// #2783: A MODEL CHANGE REACHES ONLY FRESH SESSIONS, AND THE EFFORT THAT GOES WITH IT IS HOST STATE.
-//
-// 2026-09-29: the chairman moved the org to Sonnet 5.5. `ceo`, `product-manager` and `orchestrator`, restarted with
-// `--resume`, came back on Sonnet 5 (a resume keeps the SAVED model; herdr resumes as a bare `claude --resume <uuid>`, so
-// no flag holds it), and `modelSettings.claude-sonnet-5-5.effortLevel: high` existed only because it was added by hand.
-
 const withEffort = (entries: Record<string, { effortLevel: string }>) =>
   settings(JSON.stringify({ permissions: { defaultMode: "bypassPermissions" }, modelSettings: entries }));
 
@@ -280,7 +237,6 @@ test("#2783: a host with the declared entry is clean, and MORE effort than decla
 });
 
 test("#2783: a MISSING entry is the finding, and it names the model, the value to add and that it cannot fix", () => {
-  // The 2026-09-29 state before the chairman's hand edit: entries for the OLD models only.
   const [finding] = modelEffortDrift(withEffort({ "claude-sonnet-5": { effortLevel: "high" } }));
   assert.equal(finding.problem, "EFFORT NOT SET FOR claude-sonnet-5-5");
   assert.match(finding.detail, /has no entry/);
@@ -330,7 +286,9 @@ test("#2783: hostUnitDrift carries it -- a host with the permission posture but 
     ["EFFORT NOT SET FOR claude-sonnet-5-5"]);
 });
 
-/** One transcript line as Claude Code writes it: an assistant message carries the model that produced it. */
+/**
+ * @param model the model the answer claims to come from
+ */
 const answered = (model: string) => JSON.stringify({ type: "assistant", message: { model, role: "assistant" } });
 
 test("#2783: lastModelIn reads the LAST assistant answer, ignores <synthetic>, and survives a record cut in half", () => {
@@ -340,10 +298,14 @@ test("#2783: lastModelIn reads the LAST assistant answer, ignores <synthetic>, a
   assert.equal(lastModelIn('{"type":"user"}\n'), null, "no answer is null, never a guess");
 });
 
-/** The roster `sessionModelDrift` reads, handed in: left to default it would read whatever project this runs from, and a seat that project declares would change a test's answer. */
+/**
+ * The roster `sessionModelDrift` reads, handed in. Left to default, it would read whatever project this runs from, and a seat that project declares would change a test's answer.
+ *
+ * @param declared the seat-to-model map, or null when the roster cannot be read
+ */
 const rosterSeats = (declared: Record<string, string> | null) => () => declared;
 
-/** The trackers beyond the first that `trackerKeys` reads, handed in for the same reason: the one other tracker the org declares, `agent-org`. */
+/** The trackers beyond the first that `trackerKeys` reads, handed in so that no project's own declaration changes the answer: the one other tracker the org declares is `agent-org`. */
 const keys = { trackerKeys: () => ["agent-org"] };
 
 const sessionsDir = (files: Record<string, string>) => {
@@ -397,7 +359,12 @@ test("#4457: a worker on a tier:haiku row is expected on Haiku -- Haiku is clean
   } finally { rmSync(projectsDir, { recursive: true, force: true }); }
 });
 
-/** The three shapes of agent-org#795 and the control, run through one helper so a reader sees what differs: the session's NAME. */
+/**
+ * Runs one session on Haiku under the given name, so the cases differ only by that name.
+ *
+ * @param name the session's name, which decides whether it is a worker
+ * @param extra overrides for the other inputs of `sessionModelDrift`, such as `trackerKeys` or `rowLabels`
+ */
 const onHaiku = (name: string, extra: Partial<Parameters<typeof sessionModelDrift>[0]> = {}) => {
   const projectsDir = sessionsDir({ "-x/s.jsonl": `${answered(HAIKU_MODEL_ID)}\n` });
   try {
@@ -525,7 +492,7 @@ test("#4762: a declared ALIAS resolves to the id the org names for it, a context
     const sessions = [{ name: "a", cwd: "/x", sessionId: "a" }, { name: "b", cwd: "/x", sessionId: "b" }, { name: "c", cwd: "/x", sessionId: "c" }];
     const clean = sessionModelDrift({ sessions, projectsDir, seatModels: rosterSeats({ a: "sonnet[1m]", b: "haiku", c: "opus[1m]" }) });
     assert.deepEqual(clean, [], "sonnet[1m] -> claude-sonnet-5-5 and haiku -> HAIKU_MODEL_ID match; opus has no id here, so it is not judged");
-    const withSuffixed = [...sessions, { name: "d", cwd: "/x", sessionId: "b" }];  // on Haiku, declared `sonnet[1m]`: a finding only if the suffix is dropped
+    const withSuffixed = [...sessions, { name: "d", cwd: "/x", sessionId: "b" }];
     const drifted = sessionModelDrift({ sessions: withSuffixed, projectsDir, seatModels: rosterSeats({ a: "haiku", b: "sonnet", c: "opus", d: "sonnet[1m]" }) });
     assert.deepEqual(drifted.map((d) => d.unit), ["session a", "session b", "session d"], "an alias is checked against ITS id, in both directions, suffixed or not");
     assert.match(drifted[0].detail, /declares `haiku` \(`claude-haiku-5-5`\)[\s\S]*\/model haiku/, "the alias is shown with the id it stands for, and is the remedy");
@@ -545,7 +512,7 @@ test("#2783: a session with no answer yet is a NOTE, never a finding and never s
 });
 
 test("#2783: only the TAIL of a transcript is read, so a multi-megabyte one costs a bounded read", () => {
-  const filler = `${JSON.stringify({ type: "user", pad: "x".repeat(1000) })}\n`.repeat(600);  // ~600 KB, past the tail
+  const filler = `${JSON.stringify({ type: "user", pad: "x".repeat(1000) })}\n`.repeat(600);
   const projectsDir = sessionsDir({
     "-home-agent-repos-a11y-witness/big.jsonl": `${answered("claude-sonnet-5")}\n${filler}${answered("claude-sonnet-5-5")}\n`,
   });
@@ -571,14 +538,9 @@ test("#2783: liveClaudeSessions takes herdr's listing, drops codex, and answers 
 
 
 test("#1863: UNREADABLE is its own verdict -- unknown is not the same as wrong", () => {
-  // Reporting broken JSON as "auto mode" would send a reader to change a key in a file that will not
-  // load whatever they put in it.
   const [finding] = permissionModeDrift(settings("{ this is not json"));
   assert.equal(finding.problem, "UNREADABLE");
   assert.match(finding.detail, /UNKNOWN rather than wrong/);
-  // AND THE PARSER'S OWN MESSAGE SURVIVES. Without this a mutant that drops the cause passed: "the file
-  // is unparseable" sends a reader to look at 40 lines of JSON, where the position the parser names
-  // sends them to the character. Losing a cause is this repository's most-repaid mistake.
   assert.match(finding.detail, /at position \d+/,
     "the JSON parser's own complaint reaches the reader, not just the verdict that it failed. Matched on "
     + "`at position <n>`, which ONLY the parser produces -- my first attempt matched /JSON/ and passed "
@@ -586,19 +548,14 @@ test("#1863: UNREADABLE is its own verdict -- unknown is not the same as wrong",
 });
 
 test("#1863: a machine with no user systemd is not told its permissions are wrong", () => {
-  // Same gate as the timers, and for the same reason: a laptop told "ORG IS IN AUTO MODE" teaches its
-  // owner to ignore this command, which loses the timer finding along with it.
   assert.deepEqual(hostUnitDrift({ systemctl: NO_SYSTEMD as never }), []);
 });
 
-// --- #2458: the compile cache is written under the system temp directory unless a unit says otherwise
-//
-// MEASURED 2026-09-25 (worker-15), each under a private TMPDIR so only that command's writes were counted:
-// `npm run lint` left 895 files in `<TMPDIR>/node-compile-cache`, `eslint --version` 194, `rstest --version` 28,
-// `changeset --version` 14, `tsc --version` 4, `node -e 1` none. The keying is source text AND path: one file
-// copied to two directories made two entries, which is how one checkout per row reaches 141,353 inodes.
-
-/** A shipped-directory stub: `read` answers from the table, so no real unit file is involved. */
+/**
+ * A shipped-directory stub whose `read` answers from the table, so no real unit file is involved.
+ *
+ * @param units the text of each unit, keyed by its file name
+ */
 const stubUnits = (units: Record<string, string>) => ({
   shippedDir: "/stub",
   readDir: (() => Object.keys(units)) as never,
@@ -606,10 +563,6 @@ const stubUnits = (units: Record<string, string>) => ({
 });
 
 test("#2458: every shipped service puts the compile cache under a home's .cache", () => {
-  // THE POPULATION, NAMED: emptiness below is worth what this says about its input. The directory is read
-  // two ways (a plain listing, and `shippedUnits`, which is what `compileCacheDrift` walks) and they must
-  // agree on a non-empty list; the positive control for "a unit lacking the line is a finding" is the next test.
-  // An OPTIONAL template (#2901) is not shipped unless the project asks, and a HOST-optional one (agent-org#980) not unless the host does, so neither is this population; their own tests are below.
   const listed = [...readdirSync(SHIPPED_DIR).filter((f) => f.endsWith(".service.in") && !Object.hasOwn(OPTIONAL_UNITS, f) && !Object.hasOwn(HOST_OPTIONAL_UNITS, f)).map((f) => `a11ign-${f.slice(0, -".in".length)}`),
     ...readdirSync(PROJECT_UNITS_DIR).filter((f) => f.endsWith(".service"))].sort();
   const services = listed;
@@ -647,39 +600,12 @@ test("#2458: the last declaration wins, as in systemd, and a cache in a differen
   assert.equal(declaredCompileCache("Environment=GH_CONFIG_DIR=/x\n"), null);
 });
 
-// --- #1951: a unit the repo stopped shipping keeps firing, and nothing said so
-//
-// MEASURED 2026-09-22. #1941 retired `a11ign-fleet-gated-nightly.{service,timer}` -- the 01:00 batch
-// became work-gate's `fleet-batch-due` cause, and the unit files were DELETED precisely so `host:install`
-// could not put the clock back beside the gate cause. The PR merged. And the timer was still installed,
-// still enabled, still active, still scheduled:
-//
-//     Wed 2026-09-23 01:00:00 UTC   a11ign-fleet-gated-nightly.timer
-//
-// One night from dispatching the same batch twice, from two mechanisms at two cadences. `host:check`
-// printed "every shipped unit is installed, current and running" over it, because every check it had
-// asked "is what we ship installed?" and none asked "is what is installed still ours?".
-
 /**
- * A REAL THREE-COMMIT REPOSITORY, built here: one commit ships two units, the next deletes one of them,
- * and a third -- on a branch `main` has NOT merged -- adds one more.
- *
- * A FIXTURE AND NOT THIS CHECKOUT, which is the whole lesson of the first CI run. `retiredHere` was
- * asserted against this repository's own history ("#1941 deleted the fleet-gated nightly's units") --
- * true on the agent host, FALSE in the acceptance job, which checks out at the default depth on purpose.
- * A history bounded by whoever cloned cannot be a fixture; commits made here can.
- *
- * THE UNMERGED BRANCH IS ON THE SAME HISTORY AS THE RETIREMENT ON PURPOSE (#2013). The two questions --
- * "did a commit delete this" and "does any ref add this" -- are both TRUE of `a11ign-gone.timer`, so the
- * precedence between them can only be tested where both answers exist at once. A second fixture holding
- * one shape each could not have caught the ordering.
- * @returns
+ * A real repository built in a temp directory: one commit ships two units and the next deletes one, plus a branch `main` has not merged that adds a third. It is built here because a history's depth is whoever cloned it, so only commits made here are a fixture. The unmerged branch sits on the same history as the retirement on purpose, so the precedence between "deleted" and "added on a ref" is exercised, and the unmerged unit must be absent from `main`'s tree or it is not an orphan.
  */
 const repoWithARetirement = () => {
   const dir = tmpDir("host-units-retirement-");
   const git = (args: string[]) =>
-    // `sandboxGitEnv()` for the same reason the production spawn uses it: an inherited `GIT_DIR` from a
-    // hook or a merge worktree would aim every one of these at somebody else's repository.
     String(execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", env: sandboxGitEnv() }));
   const host = join(dir, "packages/agent-org/host");
   mkdirSync(host, { recursive: true });
@@ -693,9 +619,6 @@ const repoWithARetirement = () => {
   rmSync(join(host, "a11ign-gone.timer"));
   git(["add", "-A"]);
   git(["commit", "-qm", "retire one of them"]);
-  // AND A BRANCH THIS `main` HAS NOT MERGED, which is the state every host-unit row passes through
-  // between installing a unit and merging the PR that ships it. `switch` back at the end, so the
-  // working tree a test reads is `main`'s -- the unit must be ABSENT from it, or it is not an orphan.
   git(["switch", "-qc", "pending"]);
   writeFileSync(join(host, "a11ign-pending.timer"), "[Timer]\nOnCalendar=daily\n");
   git(["add", "-A"]);
@@ -706,16 +629,18 @@ const repoWithARetirement = () => {
 };
 
 /**
- * `git log --diff-filter=D` as a stub, in the two answers that mean different things (#1993). INJECTED
- * IN EVERY CASE below, so this file still spawns nothing and a stub directory never reaches a real
- * `git` that would answer about a path outside the repository.
+ * A stub for `git log --diff-filter=D` that answers with a deleting commit: the answer for a unit the repository retired.
  */
 const RETIRED_HERE = () => "cafe1234cafe1234cafe1234cafe1234cafe1234\n";
 const NEVER_SHIPPED_HERE = () => "";
 
-// `git` IS TYPED BY THE REAL SIGNATURE, not inferred from whichever stub happened to be the default: the
-// two #1993 stubs ignore their argument, so the inferred type was `() => string` and a stub that READS
-// its argv -- which #2013's must, since the whole defect is a missing flag -- would not typecheck.
+/**
+ * The directory listings and the `git` stub that `orphanedUnits` reads. The `git` parameter is typed by the real signature, so a stub that reads its argument still typechecks.
+ *
+ * @param shipped the unit names the repository ships
+ * @param installed the unit names installed on the host
+ * @param git the stub for the history question, given the git arguments
+ */
 const dirs = (shipped: string[], installed: string[],
   git: (args: string[]) => string = NEVER_SHIPPED_HERE) => ({
   shippedDir: "/shipped",
@@ -740,15 +665,6 @@ testEach("#1951: a unit the repository RETIRED is ORPHANED, and the message says
   testCase.check(finding);
 });
 
-// --- #1993: "not shipped" has two causes and the check used to know only one
-//
-// MEASURED 2026-09-22. `a11ign-board-report.{service,timer}` -- the LIVE daily board dispatch, firing at
-// 07:10 every morning since at least 2026-09-19 -- were hand-installed on 2026-09-18 and never
-// committed. `orphanedUnits` had ONE BIT, "installed and not in the tree", and spelled it *NO LONGER
-// SHIPPED*: an inference about the past that the bit cannot carry. So `host:check` printed the one
-// remedy it has, `pnpm run host:install`, which DELETES an orphan -- and nothing would have reported the
-// loss except a board edition that never arrived.
-
 testEach("#1993: a unit NO COMMIT HERE EVER SHIPPED is not a retirement, and must not be offered for deletion", [
   { name: "the problem", check: (f: Finding) => assert.equal(f.problem, "ORPHANED -- NEVER SHIPPED HERE") },
   { name: "the deletion is on the remedy line", check: (f: Finding) => assert.equal(f.removesUnit, true, "which is what puts the DELETION on the remedy line") },
@@ -762,9 +678,6 @@ testEach("#1993: a unit NO COMMIT HERE EVER SHIPPED is not a retirement, and mus
 });
 
 test("#1993: a history it CANNOT read is UNKNOWN, and falls to the careful branch rather than the tidy one", () => {
-  // A `git` that cannot answer -- no pack, a stub path, a checkout without the history -- would
-  // otherwise land in whichever branch the `catch` picked. If it picked RETIRED, the check would
-  // recommend deleting a live unit for a second, quieter reason.
   const [finding] = orphanedUnits(dirs([], ["a11ign-board-report.timer"],
     (() => { throw new Error("fatal: not a git repository"); }) as never));
   assert.equal(finding.problem, "ORPHANED -- HISTORY UNREADABLE");
@@ -774,12 +687,6 @@ test("#1993: a history it CANNOT read is UNKNOWN, and falls to the careful branc
 });
 
 test("#1993: `retiredHere` reads a real deletion out of a real history, through the real argv", () => {
-  // AGAINST REAL `git`, and against a repository built here rather than against this checkout.
-  //
-  // The first version asserted on THIS tree ("#1941 deleted the fleet-gated nightly's units"), which is
-  // true on the agent host and FALSE IN CI: `reusable-acceptance.yml` checks out at the default depth on
-  // purpose, so `--diff-filter=D` saw no commits and the assertion failed on the first CI run. A history
-  // bounded by whoever cloned is not a fixture. This one is: two commits, one of which deletes a file.
   const { dir, git } = repoWithARetirement();
   try {
     const deps = { shippedDir: join(dir, "packages/agent-org/host"), git };
@@ -798,9 +705,6 @@ test("#1993: `retiredHere` reads a real deletion out of a real history, through 
 });
 
 test("#1993: a SHALLOW clone cannot say `never`, and must not answer as though it could", () => {
-  // THE DEFECT CI FOUND, pinned. An empty `git log` means "no deletion IN WHAT I CAN SEE", and how much
-  // that is was chosen by whoever cloned. Answering `false` there reports a RETIRED unit as one this
-  // repository never shipped -- the careful branch, so the direction is safe, but wrong and silent.
   const shallow = (args: string[]) => (args[0] === "rev-parse" ? "true\n" : "");
   assert.equal(retiredHere("a11ign-gone.timer", { git: shallow }), null,
     "UNKNOWN, not `false` -- NOT ASKED and ANSWERED NO are the substitution this repository keeps "
@@ -811,17 +715,11 @@ test("#1993: a SHALLOW clone cannot say `never`, and must not answer as though i
     + "the answer `null` for everything and the RETIRED finding unreachable");
 });
 
-// --- #2013: "no commit deleted it" was being read as "no commit ever shipped it"
-//
-// MEASURED 2026-09-22 21:05Z from the primary checkout, with `agent/worktree-prune-unit-2000` pushed and
-// unmerged. `host:check` said `a11ign-worktree-prune.service` was ORPHANED -- NEVER SHIPPED HERE, "so it
-// was installed by hand and this tree has never been able to see what it does". `git log --all --oneline
-// -- packages/agent-org/host/a11ign-worktree-prune.service`, in the same checkout seconds later, named
-// d77e47a29 shipping it. `retiredHere`'s `false` is true of THREE worlds -- never here, shipped on an
-// unmerged ref, shipped and present -- and the middle one had no case, so it was reported as the first.
-// The overstatement landed in the one message whose job is to STOP somebody acting.
-
-/** `git log --diff-filter=D` empty, a whole history, and an ADD on some ref: the third world, as a stub. */
+/**
+ * A stub for a whole history with no deletion but an addition on some ref.
+ *
+ * @param sha the commit that adds the unit on the unmerged ref
+ */
 const SHIPPED_ON_A_REF = (sha = "d77e47a29d77e47a29d77e47a29d77e47a29d77e") => (args: string[]) => {
   if (args[0] === "rev-parse") return "false\n";
   return args.includes("--all") ? `${sha}\n` : "";
@@ -848,9 +746,6 @@ test("#2013: a unit added by a commit on an unmerged ref is SHIPPED, not a hand-
 });
 
 test("#2013: it still says DO NOT RUN THE REMEDY -- `host:install` would delete a unit mid-flight", () => {
-  // The finding is not a downgrade to harmless. The unit is absent from THIS tree, so the one remedy
-  // this report names would still delete it -- and the PR that ships it is open, so the deletion undoes
-  // work already done. What changes is WHY, and therefore what the reader should do next.
   const report = driftReport(orphanedUnits(dirs([], ["a11ign-worktree-prune.service"], SHIPPED_ON_A_REF())));
   assert.match(report, /DO NOT RUN THE REMEDY YET/);
   assert.match(report, /a11ign-worktree-prune\.service would be DELETED, and commit d77e47a29d77 ships it/);
@@ -863,8 +758,6 @@ test("#2013: it still says DO NOT RUN THE REMEDY -- `host:install` would delete 
 });
 
 test("#2013: `addedOnSomeRef` reads a real unmerged branch out of a real history, through the real argv", () => {
-  // AGAINST REAL `git` and a repository built here, for the reason the `retiredHere` twin gives: a stub
-  // cannot catch a wrong flag, and `--all` is precisely the flag whose absence caused this row.
   const { dir, git, pendingSha } = repoWithARetirement();
   try {
     const deps = { shippedDir: join(dir, "packages/agent-org/host"), git };
@@ -883,12 +776,6 @@ test("#2013: `addedOnSomeRef` reads a real unmerged branch out of a real history
 });
 
 test("#2013: DELETION DECIDES -- a retired unit was also ADDED once, and must not read as pending", () => {
-  // THE ORDERING CONTROL, and the one assertion that fails if the two questions are asked the other way
-  // round. Every retired unit has an adding commit still reachable from `--all`; verified against this
-  // repository's own history, where `a11ign-fleet-gated-nightly.timer` answers both (added by 8dacbc254,
-  // deleted by b65b874a8). Asking the addition question first would relabel EVERY retirement as
-  // shipped-on-an-unmerged-ref -- and that finding's remedy is "merge it", which would send a reader off
-  // to merge a deletion that already happened.
   const { dir, git, pendingSha } = repoWithARetirement();
   try {
     const deps = { shippedDir: join(dir, "packages/agent-org/host"), git };
@@ -904,9 +791,6 @@ test("#2013: DELETION DECIDES -- a retired unit was also ADDED once, and must no
 });
 
 test("#2013: a SHALLOW clone cannot say `no ref adds it` either, and `orphanOrigin` keeps the UNKNOWN", () => {
-  // `retiredHere` refuses to answer `never` on a bounded history (#1993). The addition question is bounded
-  // the same way and by the same clone, so answering it confidently there would put the honest UNKNOWN
-  // back into a confident NEVER through the new door.
   const shallow = (args: string[]) => (args[0] === "rev-parse" ? "true\n" : "");
   assert.equal(addedOnSomeRef("a11ign-pending.timer", { git: shallow }), null);
   assert.deepEqual(orphanOrigin("a11ign-pending.timer", { git: shallow }), { state: "unreadable" },
@@ -919,8 +803,6 @@ test("#2013: a SHALLOW clone cannot say `no ref adds it` either, and `orphanOrig
 });
 
 test("#2013 POSITIVE CONTROL: the two #1993 states are unchanged, and were not weakened to fit", () => {
-  // The done-when names these as the controls to keep passing. The new state must come from a question
-  // that was not being asked, never from softening the two answers that were already right.
   const [never] = orphanedUnits(dirs([], ["a11ign-board-report.timer"], NEVER_SHIPPED_HERE));
   assert.equal(never.problem, "ORPHANED -- NEVER SHIPPED HERE");
   assert.equal(never.removesUnit, true);
@@ -932,9 +814,6 @@ test("#2013 POSITIVE CONTROL: the two #1993 states are unchanged, and were not w
 });
 
 test("#1951: ONLY this org's units -- the host runs others and they are not ours to judge", () => {
-  // The agent host runs `launchpadlib-cache-clean.timer` and whatever else the distribution ships.
-  // Reporting those would be wrong and would train an operator to ignore this command, taking the real
-  // finding with it.
   assert.deepEqual(orphanedUnits(dirs([], ["launchpadlib-cache-clean.timer", "systemd-tmpfiles.service"])), []);
   assert.deepEqual(orphanedUnits(dirs([], ["a11ign-gone.timer"])).map((o) => o.unit), ["a11ign-gone.timer"],
     "POSITIVE CONTROL: an a11ign unit in the same position IS reported, so the filter is not just silent");
@@ -959,13 +838,6 @@ test("#1951: a missing install directory is not a pile of orphans", () => {
 });
 
 test("#1951: the installer REMOVES an orphan, disabling the timer before deleting the file", () => {
-  // MUTATION TARGET, and the first version of this test could not reach the code it claimed to check:
-  // `hostUnitsInstall` hard-wired the real `readdirSync` into its orphan lookup, so with stub directories
-  // it found nothing and deleting the ENTIRE removal loop killed zero tests. `read` is injected now.
-  //
-  // `disable --now` BEFORE the delete is the load-bearing order: removing the file while its
-  // `timers.target.wants` symlink stands leaves a dangling want, and systemd warns on every later
-  // daemon-reload -- noise that trains an operator to ignore this command's output.
   const calls: string[][] = [];
   const removed: string[] = [];
   hostUnitsInstall({
@@ -999,32 +871,10 @@ test("#1951: the installer REMOVES an orphan, disabling the timer before deletin
     "and the shipped timer is still enabled afterwards -- removal must not skip the install");
 });
 
-// --- #1974: a unit that spawns `gh` and never says as whom gets a person's account
-//
-// MEASURED 2026-09-22. `a11ign-work-tick.service` ran with no `GH_CONFIG_DIR`, so the work gate
-// authenticated as `DanBeckDev` -- a PERSON -- and spent that human account's 5,000 GraphQL requests.
-// The gate then refused correctly and SILENTLY ("CANNOT ASK: neither the pull-request list nor the Ready
-// rows could be read"), which from inside the org is indistinguishable from a quiet queue.
-//
-// The routing lives in `~/.local/bin/gh` and keys on `HERDR_WORKSPACE_ID` -- which every org session has
-// and no systemd unit does. A unit that does not DECLARE its account cannot get the right one, and the
-// repository could not see the choice being made at all: `GH_CONFIG_DIR` appeared nowhere in this tree.
-
 test("#1974: every shipped unit that spawns `gh` declares which account -- over the units on disk", () => {
-  // (#3233) THE UNITS ON DISK are the tool's three templates and the FIXTURE project's one: the walk's own behaviour is the tool's, and whether
-  // a11ign's units declare an account is a question about a11ign's tree and is asked there.
-  // THE POSITIVE CONTROL COMES FIRST, and it is load-bearing rather than decorative. `identityDrift()`
-  // derives its population from a real directory walk and a real import closure: a wrong `shippedDir`, a
-  // package.json whose scripts do not resolve, or a glob that matches nothing all yield an EMPTY
-  // population, and an empty population has no undeclared members. The assertion below would pass over a
-  // check that had stopped working, which is the failure this repository keeps re-learning.
   const spending = unitsSpendingGh({ declaredKeys: WITHOUT_MESSAGING });
   assert.ok(spending.length >= 3,
     `the population must not be empty or this check passes vacuously; found ${JSON.stringify(spending)}`);
-  // THE FLOOR IS RAISED RATHER THAN LEFT WHERE IT WAS (#1993). `>= 2` held at 2 and would have held at
-  // 3, so the day the board dispatch joined the population nothing would have said whether it did. The
-  // units it names are the assertion that it did: a floor is a bound on the count, and these are the
-  // members.
   assert.deepEqual(spending.map((u) => u.unit).sort(),
     ["a11ign-board-report.service", "a11ign-confidence-post.service", "a11ign-corpus-release-nightly.service", "a11ign-kernel-reboot.service", "a11ign-manager-spend-post.service", "a11ign-tmp-prune.service", "a11ign-trace-ingest.service", "a11ign-trace-publish-serve.service", "a11ign-trace-publish.service", "a11ign-trace-weekly.service", "a11ign-work-tick.service",
       "a11ign-worktree-prune.service"],
@@ -1042,8 +892,6 @@ testEach("#1974 NEGATIVE CONTROL: an undeclared gh-spawning unit IS a finding, a
   { name: "the line to add", check: (f: Finding) => assert.match(f.detail, /Environment=GH_CONFIG_DIR=/,
     "and the line to add -- a refusal nobody can follow is a refusal nobody acts on") },
 ], (testCase) => {
-  // The assertion above is an emptiness assertion, so this is where it is shown capable of failing.
-  // Stub directories, so the finding is produced by the rule rather than by the repository's own state.
   const unit = "[Service]\nExecStart=/usr/bin/node packages/agent-org/src/work-tick.ts\n";
   const [finding] = identityDrift({
     shippedDir: "/shipped",
@@ -1073,9 +921,6 @@ test("#1974: a `.timer` is not asked for an identity -- it starts a service, it 
 });
 
 test("#1974: systemd's Exec prefixes are stripped, or `-npm` resolves to nothing and the unit reads clean", () => {
-  // `ExecStartPre=-/usr/bin/npm run primary:update` -- the `-` means "ignore failure", not a program
-  // called `-/usr/bin/npm`. A parser that kept it finds no entry point, and a unit whose only gh-spawning
-  // command carried a prefix would pass while spending a person's pool.
   assert.deepEqual(execCommands("[Service]\nExecStartPre=-/usr/bin/npm run primary:update\n"
     + "ExecStart=/usr/bin/node a.mjs\nEnvironment=HOME=/home/agent\n"),
   ["/usr/bin/npm run primary:update", "/usr/bin/node a.mjs"]);
@@ -1084,8 +929,6 @@ test("#1974: systemd's Exec prefixes are stripped, or `-npm` resolves to nothing
 });
 
 test("#1974: `npm run <script>` is followed through package.json to the file it actually starts", () => {
-  // `ExecStart=/usr/bin/npm run corpus:snapshot` is a path to a .mjs with one hop in between. A check
-  // that stopped at the word `npm` would find no entry point in two of this repo's three units.
   const entries = entriesFromCommand("/usr/bin/npm run work:tick", {
     repoRoot: "/repo",
     scripts: { "work:tick": "node packages/agent-org/src/work-gate.ts | node packages/agent-org/src/wake.ts" },
@@ -1100,9 +943,6 @@ test("#1974: `npm run <script>` is followed through package.json to the file it 
 });
 
 test("#2892: `pnpm run <script>` is followed exactly as `npm run` is, so a unit that moved is not scored opaque", () => {
-  // The host's units moved from `/usr/bin/npm run` to `%h/.local/bin/pnpm run`. A parser that knew only the
-  // first would return no entry point for all four, and `unitsSpendingGh` reads no entry point as "spends
-  // nothing" -- the unit leaves the population and every suite stays green.
   const deps = { repoRoot: "/repo", scripts: { "lab:watch": "node packages/lab/scripts/lab-watch.ts" },
     exists: (() => true) as never };
   assert.deepEqual(entriesFromCommand("%h/.local/bin/pnpm run lab:watch -- --post", deps),
@@ -1115,10 +955,6 @@ test("#2892: `pnpm run <script>` is followed exactly as `npm run` is, so a unit 
 });
 
 test("#1974: the `npm run` edge inside CODE is followed -- an import walk alone reports this unit clean", () => {
-  // A nightly reaches `gh` ONLY through `spawnSync("npm", ["run", "corpus:release"])`. There is no import
-  // edge to follow, so a closure walk that knew only about imports returned NO gh for it -- measured,
-  // before this edge existed -- and the nightly would have shipped undeclared while the check said it was
-  // fine. (#3233) The fixture project's nightly has that shape, so the walk is read on a file this file owns.
   const nightly = join(PROJECT_ROOT, "scripts/release-nightly.ts");
   const hit = ghSpawnReachedFrom(nightly);
   assert.ok(hit, "the nightly reaches a `gh` spawn");
@@ -1127,13 +963,6 @@ test("#1974: the `npm run` edge inside CODE is followed -- an import walk alone 
   assert.equal(ghSpawnReachedFrom(join(TOOL_ROOT, "src/worktree-owner.ts")), null,
     "POSITIVE CONTROL: a unit entry point that does NOT touch `gh` is not charged for one");
 });
-
-// --- #1974, the trap: the remedy every finding names is the thing that re-breaks it
-//
-// The units are COPIES, so `host:install` writes the repository over the host. On 2026-09-22 the host
-// carried the identity fix and the repository did not, while two unrelated ORPHANED units sat in the
-// same report under the same one-line remedy. The next session to clear the orphans would have run the
-// recommended command and silently reverted the work gate's account in the same breath.
 
 const staleWithIdentity = () => unitState("a11ign-work-tick.service", {
   exists: (() => true) as never,
@@ -1168,9 +997,6 @@ test("#1974: the DIRECTION matters -- repo-has/host-lacks is the drift the remed
 });
 
 test("#1974: the REMEDY LINE carries the warning, because the reader is there for the orphans", () => {
-  // The trap is not that `host:install` is wrong for the orphans -- it is right for them. It is that a
-  // session clearing two harmless ORPHANED units runs the same command, having scrolled past a finding
-  // that was not theirs. So the stop has to be where every reader ends up.
   const report = driftReport([
     ...unitDrift([staleWithIdentity()]),
     { unit: "a11ign-board-report.timer", problem: "ORPHANED", detail: "no longer shipped." },
@@ -1188,23 +1014,6 @@ test("#1974 POSITIVE CONTROL: ordinary findings still get the plain one-line rem
   assert.doesNotMatch(report, /DO NOT RUN/,
     "a warning on every report is a warning on no report");
 });
-
-// --- #1993: an ExecStart this repository cannot read, and the two units it was about to delete
-//
-// MEASURED 2026-09-22 on the agent host. `a11ign-board-report.{service,timer}` fired at 07:10 that
-// morning and every morning back to at least 2026-09-19, dispatching the board edition `ceo` reads --
-// and `git log --all -- 'packages/agent-org/host/a11ign-board-report*'` was EMPTY. Hand-installed on
-// 2026-09-18, never committed. Two consequences, and this row is both of them:
-//
-//   `host:check` read "installed and not shipped" as RETIRED and offered `pnpm run host:install`, which
-//   DELETES an orphan -- so the one remedy the report has would have stopped the daily edition, and the
-//   only thing that would ever have reported it is an edition that did not arrive.
-//
-//   The unit declared no PATH, so the script's bare `gh` resolved to /usr/bin/gh -- the routing wrapper
-//   at ~/.local/bin/gh was not merely unconfigured, it was never executed -- and its ~/.config/gh is the
-//   HUMAN account. `unitsSpendingGh` could not see it either: `unitEntryPoints` follows `node <file>`
-//   and `npm run <script>`, and an out-of-tree shell script yields NEITHER, which scored identically to
-//   a unit that genuinely spawns nothing.
 
 test("#1993: an Exec command this repository cannot follow is OPAQUE, not clean", () => {
   assert.deepEqual(opaqueCommands("[Service]\nExecStart=/home/agent/.local/bin/board-report-dispatch.sh\n"),
@@ -1235,9 +1044,6 @@ test("#1993: a unit whose ExecStart is an unshipped script must still DECLARE it
 });
 
 test("#1993: a unit that starts nothing at all is still not charged", () => {
-  // The conservative reading must stay attached to something the unit actually runs. A `.service` with
-  // no Exec at all reaches nothing and cannot spend anything, and charging it would be the noise that
-  // gets this whole check ignored.
   assert.deepEqual(unitsSpendingGh({
     shippedDir: "/shipped",
     readDir: (() => ["a11ign-quiet.service"]) as never,
@@ -1246,9 +1052,6 @@ test("#1993: a unit that starts nothing at all is still not charged", () => {
 });
 
 test("#1993: the REMEDY LINE names the DELETION, because that is what silently stops something", () => {
-  // The same seam #1974 used for the identity revert, and for the same reason: the reader who gets hurt
-  // is the one who scrolled past the finding that was not theirs. `host:install` is the only command
-  // this report names, so the stop has to be where every reader ends up.
   const report = driftReport(orphanedUnits(dirs([], ["a11ign-board-report.timer"], NEVER_SHIPPED_HERE)));
   assert.match(report, /DO NOT RUN THE REMEDY YET/);
   assert.match(report, /a11ign-board-report\.timer would be DELETED/,
@@ -1258,18 +1061,12 @@ test("#1993: the REMEDY LINE names the DELETION, because that is what silently s
 });
 
 test("#1993 POSITIVE CONTROL: a RETIRED orphan still gets the plain one-line remedy", () => {
-  // The warning has to be capable of not firing, or it is a warning on every report and therefore on
-  // none. A unit a commit here deliberately deleted is exactly what `host:install` is for.
   const report = driftReport(orphanedUnits(dirs([], ["a11ign-fleet-gated-nightly.timer"], RETIRED_HERE)));
   assert.match(report, /Remedy for all of them: pnpm run host:install/);
   assert.doesNotMatch(report, /DO NOT RUN/);
 });
 
 test("#1993: the board dispatch is SHIPPED, and faithful to the pair that actually runs", () => {
-  // The whole row in one assertion: a unit that fires daily and appears nowhere in the tree cannot be
-  // checked, reviewed or reasoned about by anything here. These values are read from the installed pair
-  // on the agent host, 2026-09-22 -- the schedule and the program must not drift in the act of
-  // committing them.
   const service = shippedText("a11ign-board-report.service");
   const timer = shippedText("a11ign-board-report.timer");
   assert.match(service, /^ExecStart=\/usr\/bin\/bash packages\/agent-org\/plugins\/github\/host\/board-report-dispatch\.sh$/m,
@@ -1287,10 +1084,6 @@ test("#1993: the board dispatch is SHIPPED, and faithful to the pair that actual
 });
 
 test("#1993: the board dispatch declares the PATH that reaches this host's `gh`, and whose account", () => {
-  // Measured on the agent host 2026-09-22: the user manager's PATH does not contain
-  // /home/agent/.local/bin, so the script's bare `gh` was /usr/bin/gh and the routing wrapper never ran.
-  // Declaring the account as well as the path is what makes the choice visible to this repository --
-  // the wrapper keys on HERDR_WORKSPACE_ID, which no systemd unit has.
   const service = shippedText("a11ign-board-report.service");
   assert.match(service, /^Environment=PATH=\/home\/agent\/\.local\/bin:/m,
     "the wrapper's directory FIRST, or the declaration changes nothing");
@@ -1299,19 +1092,6 @@ test("#1993: the board dispatch declares the PATH that reaches this host's `gh`,
     + "workflow_dispatch runs there, and `board-report.yml` runs on `github.token` under its own "
     + "permissions block, so the edition does not depend on who dispatched it");
 });
-
-// --- #2000: the prune existed for 13 days and no clock ever called it
-//
-// MEASURED ON THE AGENT HOST 2026-09-22. `prune-worktrees.ts` shipped 2026-09-09 with 45k of measured
-// refusals, and `crontab -l`, `systemctl --user list-timers` and a grep of `.github/` and `work-gate.ts`
-// all came back with nothing that runs it. What that cost: 143 worktrees, 133 carrying a trailing row
-// number, 124 of those belonging to CLOSED rows, `~/repos` at 16G, and the oldest leaked tree 9 days old
-// rather than ancient debris. `row-claim claim` makes a worktree per claim (#1432) and about 7% were ever
-// removed.
-//
-// The third instance of one shape in a day, after the fleet scheduler (#1858) and the corpus release
-// nightly: built, tested, shipped, never wired. These tests are the wiring's own check -- `shippedUnits`
-// reads the directory rather than a list, so a file in `packages/agent-org/host/` IS the installable unit.
 
 test("#2000: the worktree prune ships as a pair, so `host:install` has something to install", () => {
   const units = shippedUnits();
@@ -1323,16 +1103,8 @@ test("#2000: the worktree prune ships as a pair, so `host:install` has something
 });
 
 test("#2000: the unit passes `--apply`, or the clock runs a REPORT and the backlog stands", () => {
-  // THE HIGHEST-VALUE ASSERTION IN THIS FILE'S #2000 SET, because its failure is invisible everywhere
-  // else: a unit running the bare script is installed, enabled, active, current, exits 0, writes a full
-  // breakdown to the journal every hour and removes nothing. Every other check here would be green.
-  //
-  // The dry run is the DEFAULT deliberately (2026-09-09: a session ran `pnpm run worktrees:prune` to read
-  // the breakdown before writing a row about worktree accounting, and removed three other sessions'
-  // trees), so the flag has to be in the unit, and something has to say that it is.
   const service = shippedText("a11ign-worktree-prune.service");
   assert.match(service, /^ExecStart=%h\/\.local\/bin\/pnpm run worktrees:prune -- --apply$/m);
-  // THE LAST COMMAND, not the first: the tool's own pass (#1067) comes before it, wrapped in `timeout`, and the project's pass is the one this test has always meant.
   assert.deepEqual(entriesFromCommand(execCommands(service).at(-1) ?? ""),
     [join(TOOL_ROOT, "src/prune-worktrees.ts")],
     "and the command resolves through package.json to the script itself -- a renamed npm script leaves "
@@ -1347,17 +1119,19 @@ test("#2000: the unit passes `--apply`, or the clock runs a REPORT and the backl
     + "ACTIVITY_WINDOW_MS. Install and the calendar are the two entry points; boot is not one of them");
 });
 
-// #1067: the prune covered the project's checkout and never the tool's, so the tool's worktrees (the cap of 100 refusing claims) were never pruned.
-// The installed unit runs one pass per checkout, each named by the host's declaration: `tool` is the cwd of the first, `projects` the argument of the last.
+/**
+ * The `ExecStart=` lines of a unit text. The prune unit runs one pass over each checkout, each named by the host declaration: `tool` is the working directory of the first, and the argument of the last names the project.
+ *
+ * @param text the text of the unit
+ */
 const execLines = (text: string) => text.split("\n").filter((line) => /^ExecStart=/.test(line));
-// The host declaration refuses a `tool` with a trailing slash, and TOOL_ROOT carries one.
+
+/** The tool's checkout without its trailing slash, since the host declaration refuses one and `TOOL_ROOT` carries one. */
 const TOOL_DIR = TOOL_ROOT.replace(/\/+$/, "");
 
 test("#1067: installed with a `tool`, the prune makes one pass over the tool's checkout AND one over the project's, both named by the host declaration", () => {
   const installed = shippedUnitText("a11ign-worktree-prune.service", { host: hostWith({ tool: TOOL_DIR }) }) ?? "";
   assert.ok(hasLine(installed, `WorkingDirectory=${TOOL_DIR}`), "POSITIVE CONTROL: the tool form is what this test renders");
-  // THE TOOL'S PASS names no path: its cwd is the declared `tool`, so a path written here would be a second copy of that declaration.
-  // THE PROJECT'S PASS takes the declared checkout as its argument. Deleting either line fails this assertion, which is the case it exists for.
   assert.deepEqual(execLines(installed), [
     "ExecStart=-/usr/bin/timeout --kill-after=30 600 %h/.local/bin/node src/prune-worktrees.ts --apply",
     `ExecStart=%h/.local/bin/node src/prune-worktrees.ts --apply ${PROJECT_ROOT}`,
@@ -1385,24 +1159,14 @@ test("#1067: `--force` is in neither pass, in either form", () => {
 });
 
 test("#2782: the prune's API spend is ONE claim read per removable tree, declared under the workers' account, and READ rather than assumed", () => {
-  // `ceo`'s 2026-09-22 ruling on #1950 refused a `work-gate.ts` cause for this chore because it cost no API budget and needed
-  // no judgment. THE FIRST HALF STOPPED BEING TRUE ON #2782: `wt-2623` was deleted under its live claim twice, and the only
-  // fact that could have stopped it is the `session:` label on the row, which is on GitHub. The second half stands -- no model
-  // turn, no judgment -- and that is the half that puts it on a clock. This test is the collision the previous version of
-  // itself predicted ("THIS ASSERTION IS MEANT TO COLLIDE"), resolved by reading what the spend IS instead of deleting the check.
   const entry = join(TOOL_ROOT, "src/prune-worktrees.ts");
-  // THE POSITIVE CONTROL, and it is the whole reason a non-null below means anything: the same function, on a file known not
-  // to reach `gh`, answers null -- so the walk can tell the two apart.
   assert.equal(ghSpawnReachedFrom(join(TOOL_ROOT, "src/worktree-owner.ts")), null,
     "control: the import walk answers null for a closure that is clean, so the answer below is a reading");
-  // Since A11-160's step 9 no file spawns `gh`: the walk stops at the first file that asks the code host for its rows. The prune asks it in two places only, the claim read every remover asks (`worktree-removal.ts`) and the
-  // open-pull hold (`ticket-port/open-pull-heads.ts`), so the spend is still a nameable read and not a scatter of calls.
   assert.match(String(ghSpawnReachedFrom(entry)), /(?:worktree-removal|ticket-port\/open-pull-heads)\.ts$/,
     "the spend is in the files the prune asks the code host in, so it is a single, nameable read rather than a scatter of `gh` calls");
   const spending = unitsSpendingGh().find((u) => u.unit === "a11ign-worktree-prune.service");
   assert.ok(spending, "the unit is charged for an identity, so it cannot quietly spend the person's pool");
   assert.equal(spending.declared, true, "and it declares which account");
-  // AND THE ACCOUNT IS THE WORKERS', never the person's: the same line `work-tick.service` carries.
   const service = shippedText("a11ign-worktree-prune.service");
   const accountOf = (text: string) => /^Environment=GH_CONFIG_DIR=(\S+)$/m.exec(text)?.[1];
   assert.ok(accountOf(service), "control: the line is found in the prune unit at all, so the comparison below is not undefined === undefined");
@@ -1421,29 +1185,12 @@ test("#2000: the prune timer is a CALENDAR timer, so `Persistent=` is not inert"
     + "box would settle first; measured on this host (up 9 days), a monotonic boot delay is long expired, "
     + "so the timer fired the instant `enable --now` ran. A settling claim that cannot hold is worse than "
     + "no claim");
-  // PINNED SEPARATELY from the no-inert-`Persistent=` check below, because that one is satisfied by
-  // DELETING the line and this one is not: an hour missed while the box was down should prune at the next
-  // opportunity rather than wait for the following :07. A skipped prune is invisible -- the backlog it
-  // leaves looks exactly like the backlog a working prune refused.
   assert.match(timer, /^Persistent=true$/m,
     "and the catch-up the comment claims, which only a calendar timer can actually perform");
 });
 
-// --- #2011's review, generalised: THE DIRECTIVE WAS INERT AND THE TEST ASSERTED ITS TEXT
-//
-// `reviewer` on #2011: "`Persistent=true` has effect for `OnCalendar` timers, not these monotonic
-// triggers ... The new test only checks the directive's text and therefore passes while the behavior is
-// absent." Correct, and `systemd.timer(5)` says it outright: Persistent= "only has an effect on timers
-// configured with OnCalendar=".
-//
-// THE CHECK READS THE DIRECTORY RATHER THAN THE ONE UNIT THE REVIEW NAMED, and that is how it earns its
-// place: asked of every shipped timer it immediately found `a11ign-work-tick.timer` carrying the identical
-// pairing, with a comment claiming a catch-up systemd was never going to perform. A test written only
-// against the prune timer would have fixed the instance and left the class.
 test("#2000: no shipped timer pairs `Persistent=` with monotonic-only triggers", () => {
   const timers = shippedUnits().filter((u) => u.endsWith(".timer"));
-  // THE POSITIVE CONTROL. `shippedUnits` reads a real directory, so a wrong path yields an empty list and
-  // an empty list has no offenders -- the assertion below would pass over a check that had stopped working.
   assert.ok(timers.length >= 5,
     `the population must not be empty or this passes vacuously; found ${JSON.stringify(timers)}`);
   const offenders = timers
@@ -1455,9 +1202,6 @@ test("#2000: no shipped timer pairs `Persistent=` with monotonic-only triggers",
     + "monotonic-only timer the line is inert, and it is worse than absent: it states a catch-up the unit "
     + "does not perform, which is exactly what a reader checking whether a missed window is covered will "
     + "believe. Either give the timer an OnCalendar= expression or drop the line");
-  // AND THE CONTROL IN THE OTHER DIRECTION: the rule must be capable of firing. A monotonic timer that
-  // carries the line IS an offender -- asserted against a fixture, so the repository's own compliance is
-  // not what makes this pass.
   const monotonicWithPersistent = "[Timer]\nOnBootSec=2min\nOnUnitActiveSec=2min\nPersistent=true\n";
   assert.equal(/^Persistent=/m.test(monotonicWithPersistent)
     && !/^OnCalendar=/m.test(monotonicWithPersistent), true,
@@ -1468,43 +1212,15 @@ test("#2000: no shipped timer pairs `Persistent=` with monotonic-only triggers",
     "and does NOT flag a calendar timer, or every nightly in this directory would be a finding");
 });
 
-// --- #2011's review, round two: THE UNIT NAMED A CAUSE IT HAD NOT DISTINGUISHED
-//
-// The first answer to this blocker said the prune that ran the instant `enable --now` was issued was
-// `OnBootSec=` counting from a boot 9 days earlier. Forty minutes later the same unit -- now a calendar
-// timer with no `OnBootSec` anywhere in it -- ran a prune the instant it was installed again, so the
-// sentence the PR shipped was known-false in the file it shipped. `product-manager`, 2026-09-22: "a
-// why-comment carrying a superseded mechanism is a defect in the artefact, not prose around it."
-//
-// WHAT DISTINGUISHES IT, measured 22:23Z: two fresh throwaway units, identical calendar expression and
-// `Persistent=true`, neither carrying a stamp file, differing ONLY in `Requires=`. The one with it ran its
-// service in the same second as `enable --now`; the one without never ran its service. The two earlier
-// probes could not perform that experiment, because both of them carried an expired `OnBootSec=`, which
-// fires on activation by itself and masks whatever else would have.
-//
-// AND IT IS A CLASS RATHER THAN THIS UNIT'S QUIRK. `hostUnitsInstall` runs `enable --now` over EVERY
-// shipped `.timer`, so `Requires=` in a timer silently appends "and runs once at every `host:install`" to
-// its service's contract -- true of a project's own nightly (the fixture's, #3233) as much as of
-// the prune. This test is what makes adding it to a fifth timer a decision somebody makes rather than a
-// consequence nobody reads.
 test("#2000: which shipped timers run their service at `host:install`, and which do not", () => {
   const timers = shippedUnits(SHIPPED_DIR, { declaredKeys: WITHOUT_MESSAGING }).filter((u) => u.endsWith(".timer"));
   const requiring = timers
     .filter((unit) => /^Requires=/m.test(shippedText(unit))).sort();
-  // NEITHER SIDE OF THIS PARTITION IS AN EMPTINESS ASSERTION, which is why it needs no fixture control:
-  // both lists are non-empty populations read from the real directory, so a `shippedUnits` that stopped
-  // working fails both halves rather than passing vacuously.
   assert.deepEqual(requiring, [
     "a11ign-corpus-release-nightly.timer",
-    // #2867: the shadow window's timer. Its service runs once at `host:install` and is a DORMANT NO-OP until `shadow-window.ts --arm` creates the
-    // marker (no marker, nothing read, exit 0), which the unit's own comments say; that is why a fifth entry here is a decision made and not one missed.
     "a11ign-shadow-window.timer",
-    // a11ign/a11ign#3849: the /tmp janitor's timer. Its service runs once at `host:install`, and that run IS wanted: it is the first batch of the clear, bounded to one run's budget.
     "a11ign-tmp-prune.timer",
-    // a11ign/agent-org#498: the trace store's five-minute clock. Its service runs once at `host:install`, and that run is wanted: it ingests whatever the store is behind by and checks it. The ingest
-    // is idempotent (a second run adds nothing) and an incident is raised once per episode, so a re-install on a fresh store does nothing.
     "a11ign-trace-ingest.timer",
-    // a11ign/a11ign#3515: the trace pages' timer. Its service runs once at `host:install` and DECIDES whether anything moved: a first install publishes, a re-install on an unmoved head does nothing.
     "a11ign-trace-publish.timer",
     "a11ign-work-tick.timer",
     "a11ign-worktree-prune.timer",
@@ -1514,23 +1230,16 @@ test("#2000: which shipped timers run their service at `host:install`, and which
     + "and check it is a run you want unattended at an operator's keystroke");
   assert.deepEqual(timers.filter((u) => !requiring.includes(u)), [
     "a11ign-board-report.timer",
-    // a11ign/a11ign#4879: the daily confidence reading's timer, on the board edition's side for its reason: the service POSTS, to the chairman's channel or the epic. It dedupes on the UTC day, so
-    // a start at `host:install` would be harmless the second time; but the first reading of a day is the clock's to make, and an install is not where it should arrive.
+    "a11ign-compile-cache-prune.timer",
     "a11ign-confidence-post.timer",
-    // a11ign/a11ign#4053: the kernel reboot's timer. Its service REBOOTS THE HOST, so a start at `host:install` would reboot it at an operator's keystroke; the hour is the clock's alone.
     "a11ign-kernel-reboot.timer",
-    // agent-org#912: the daily manager-spend reading's timer, on the weekly report's side for its reason: the service POSTS a reading, so a start at install posts one at an operator's keystroke.
     "a11ign-manager-spend-post.timer",
-    // a11ign/a11ign#3627: the weekly token-efficiency post, on the board edition's side for the board edition's reason: it POSTS A REPORT.
     "a11ign-trace-weekly.timer",
   ], "THE CONTROL, and a measured one rather than a fixture: at the 2026-09-22 21:03Z `host:install` the "
     + "four above each started their service in that second and board-report did not, though the same run "
     + "reinstalled it. It activates its service by name alone, ON PURPOSE: it dispatches a board edition, "
     + "and a firing at every `host:install` would publish one at an operator's keystroke rather than on the clock. "
     + "The weekly report's timer is the second member: its service comments on the record issue. The kernel reboot's is the third: its service reboots the host. The confidence reading's is the fourth: its service posts the day's reading");
-  // AND THE INSTALL-TIME START IS NOT HYPOTHETICAL. The partition above only matters because the installer
-  // really does issue that start job for every shipped timer; asserted through the same injected
-  // `systemctl` the #1858 test uses, against the REAL shipped directory.
   const calls: string[][] = [];
   hostUnitsInstall({
     installedDir: "/installed",
@@ -1546,33 +1255,8 @@ test("#2000: which shipped timers run their service at `host:install`, and which
   }
 });
 
-// (#3233) The #2230 tests -- a11ign's two watcher units ship as pairs, run with `--post`, fire hourly off the org-watch minute, and every script
-// exporting `ORG_READING_ISSUE` has a caller in a unit or a workflow -- asserted a11ign's own units, scripts and workflows, and left this file.
-
-// --- #1998: the unit shipped here and the program it starts did not
-//
-// MEASURED ON THE AGENT HOST 2026-09-22, at `874948280`. #1993 put the two board-dispatch units under
-// `packages/agent-org/host/` so the daily edition stopped being invisible to this repository, and scoped
-// itself to the units. Its `ExecStart` was `/home/agent/.local/bin/board-report-dispatch.sh`:
-//
-//     git log --oneline --all -- '**/board-report-dispatch*'   ->  (empty)
-//     wc -l /home/agent/.local/bin/board-report-dispatch.sh    ->  31
-//     grep -cE '\bgh (workflow run|run list)\b' <that file>    ->  2
-//
-// So the unit was reviewable and the thing it ran was not. Every property #1993 declared on the unit --
-// which `gh` is on the PATH, which account it spends -- was a property of a `gh` call inside a file
-// nobody here could read, and the next edit to it reached production with no diff, no review and no test.
-//
-// THE PROGRAM IS NOT COPIED ANYWHERE, and that is the answer to the CURRENT question rather than a gap
-// in it. The units live in `~/.config/systemd/user` because systemd will not read them out of the tree;
-// nothing makes that demand of a script, so the tree copy IS the program and a merged edit is live at
-// the next firing. A second copy would re-create #1858's own defect one level down. What that leaves is
-// the leftover at `~/.local/bin`, which `supersededHostScripts` reports until somebody removes it.
-
 /**
- * WHERE THE UNIT'S RELATIVE `ExecStart` PATH LANDS in the project the file runs against (#3233): the project holds the tool at `packages/agent-org`,
- * so the dispatcher is read through that link. The first assertion below is the link's own control -- that this path IS the shipped file -- so
- * every comparison against it is a comparison against the tool under test.
+ * The dispatch script that the board unit's relative `ExecStart` path lands on. The project's `packages/agent-org` is this tool, so the path is read through that link to the file this tool ships.
  */
 const DISPATCH = join(PROJECT_ROOT, "packages/agent-org/plugins/github/host/board-report-dispatch.sh");
 
@@ -1608,10 +1292,6 @@ test("A11-160: the scripts that run `gh` are the GitHub plugin's, listed by name
 });
 
 test("#1998: the board dispatch's `gh` is READ, not merely not-ruled-out", () => {
-  // THE DONE-WHEN, AND IT HAS TO FAIL FOR THE RIGHT REASON. `opaque: false` is also what a unit that
-  // left the population reports -- by having no `Exec`, by not ending in `.service`, by a `shippedDir`
-  // typo. So membership is asserted FIRST and the entry point that produced the answer is asserted by
-  // name: this is green only when the script resolved and was read.
   const spending = unitsSpendingGh();
   const board = spending.find((u) => u.unit === "a11ign-board-report.service");
   assert.ok(board, "still IN the population -- `opaque` going quiet by the unit leaving is the one way "
@@ -1664,9 +1344,6 @@ test("#581: `node -e \"<code>\"` is inline code, not a script path, so a load ch
 });
 
 test("#1998 NEGATIVE CONTROL: a shell script OUT of the tree is still OPAQUE", () => {
-  // The branch #1993 added must still be reachable, or this row replaced a conservative reading with a
-  // silent pass. `bash` is deliberately NOT in `ANALYSABLE_TOOLS`: an interpreter is followable only
-  // when the PATH it is handed lands inside this repository.
   assert.deepEqual(opaqueCommands("[Service]\nExecStart=/usr/bin/bash /opt/vendor/dispatch.sh\n"),
     ["/usr/bin/bash /opt/vendor/dispatch.sh"]);
   assert.deepEqual(opaqueCommands("[Service]\nExecStart=/home/agent/.local/bin/board-report-dispatch.sh\n"),
@@ -1726,10 +1403,6 @@ test("#1998: a leftover copy at ~/.local/bin is a finding, and says which way it
 });
 
 test("#1998: `host:check` ACTUALLY ASKS -- the check is wired, not merely written", () => {
-  // THE SURVIVING MUTANT THIS TEST EXISTS FOR: deleting `...supersededHostScripts(deps)` from
-  // `hostUnitDrift` killed nothing, because every other assertion here calls the function directly.
-  // That is the shape this file's own #2000 block is about -- built, tested, shipped, never wired --
-  // and it is the third time in this repository, so it gets an assertion rather than a habit.
   const drift = hostUnitDrift({
     shippedDir: "/shipped", scriptDir: "/home/agent/.local/bin", systemctl: SYSTEMD_OK,
     readDir: (() => ["board-report-dispatch.sh"]) as never,
@@ -1748,8 +1421,6 @@ test("#1998: `host:check` ACTUALLY ASKS -- the check is wired, not merely writte
 });
 
 test("#1998: the REMEDY LINE says the shared remedy does NOT fix it", () => {
-  // The same seam #1974 and #1993 used, for the same reason: every other finding here ends at
-  // `pnpm run host:install`, and a reader told that four times reads it the fifth time too.
   const report = driftReport(supersededHostScripts({
     shippedDir: "/shipped", scriptDir: "/home/agent/.local/bin",
     readDir: (() => ["board-report-dispatch.sh"]) as never,
@@ -1767,17 +1438,9 @@ test("#1998: the REMEDY LINE says the shared remedy does NOT fix it", () => {
 });
 
 /**
- * #2174 CONSTRAINT 3: "INSTALLED AND CURRENT" IS NOT THE CLAIM "THE PROGRAM IT NAMES EXISTS".
+ * An installed-directory stub whose `read` answers from the table by file name, and throws for a name it does not hold.
  *
- * `ExecStart` is repository-RELATIVE and resolves against the unit's own `WorkingDirectory=` -- a
- * DIFFERENT TREE from the one anybody installed from. So every other check in this file is structurally
- * blind to it: `unitDrift` compares shipped text against installed text, and a unit copied perfectly
- * from the tree agrees on both sides while the file it starts is absent.
- *
- * MEASURED, and it is why this exists. Closing #2173 the primary checkout happened to sit at `518de0e32`
- * and carried `board-report-dispatch.sh`, so the 06:10Z board edition would run. Had it been left at the
- * `72c8fbcd5` it held earlier that day, every reading taken that afternoon would have been IDENTICAL and
- * the firing would still have failed on a missing file.
+ * @param units the text of each installed unit, keyed by its file name
  */
 const installedStub = (units: Record<string, string>) => ({
   installedDir: "/installed",
@@ -1806,8 +1469,6 @@ test("#2174 POSITIVE CONTROL: a unit naming a program that is not there is REPOR
 });
 
 test("#2174: a unit whose program IS there is not reported -- the matched pair", () => {
-  // THE SAME UNIT TEXT, differing in exactly one thing: whether the file exists. Without this the test
-  // above passes against a function that reports every unit it can see.
   assert.deepEqual(missingUnitPrograms({
     ...installedStub({ "a11ign-board-report.service": UNIT_WITH("host/there.sh") }),
     exists: () => true,
@@ -1820,9 +1481,6 @@ test("#2174: it is a SEPARATE finding from STALE, and the shared remedy says it 
     exists: () => false,
   });
   const report = driftReport([finding]);
-  // THE REMEDY LOOKS LIKE IT SHOULD WORK, which is what makes this worse than the superseded-script case:
-  // `host:install` copies the unit, this unit is ALREADY correct, so re-running it changes nothing and
-  // the reader is left believing it did.
   assert.match(report, /NOT fixed by the remedy below either/,
     "a reader who runs host:install on this and sees no change must have been told why beforehand");
   assert.match(report, /re-installing an already-correct unit will not create it/);
@@ -1830,34 +1488,22 @@ test("#2174: it is a SEPARATE finding from STALE, and the shared remedy says it 
 });
 
 /**
- * #2184, FOUND IN REVIEW: "THE PROGRAM IS MISSING" AND "THE UNIT MATCHES THE REPOSITORY" ARE TWO CLAIMS,
- * AND ONLY THE FIRST ONE WAS MEASURED.
+ * A host whose identity files are in sync, built by the real installer over temp directories, so the fixture is what `host:install` produces. Nothing is written to the fixture's shipped directory, since the leads list is rendered from `host.json`. The reviewer's door and skill are installed into the fixture too, so `hostUnitDrift` never reads the real host's.
  *
- * `missingUnitPrograms` runs independently of `unitDrift`, so on a unit that is BOTH stale and naming a
- * program that is not there the host gets two findings -- and the second one asserted *"the unit is
- * installed and matches the repository"* off a comparison it never made. Its remedy was wrong in the
- * same breath: *"re-installing copies the same correct unit again"* is false of a stale unit, whose text
- * `host:install` overwrites with a repository copy that may name a program that IS there. The reader is
- * then talked out of the one command that might fix it.
- *
- * INTEGRATED, THROUGH `hostUnitDrift`, because the falsehood only exists when the two checks meet: each
- * one alone is right about its own question. `permissionModeDrift` is pinned to a satisfied settings
- * file so the drift here is exactly the pair under test.
- */
-/**
- * A HOST WHOSE IDENTITY FILES ARE IN SYNC, built by the REAL installer over temp directories -- so the
- * fixture is what `host:install` produces, not a hand-typed copy of what it should produce.
+ * @param where the temp directories and files the identity files are installed into
+ * @param where.shippedDir the directory of the shipped units
+ * @param where.scriptDir the directory the `gh` wrapper is installed into
+ * @param where.workersDir the directory of the workers' identity files
+ * @param where.leadsDir the directory the leads list is written into
+ * @param where.gitConfigPath the git config file the credential helper is written into
  * @returns the deps `hostIdentityDrift` takes
  */
 const identityHost = (where: { shippedDir: string, scriptDir: string, workersDir: string,
   leadsDir: string, gitConfigPath: string }) => {
-  // The leads list is rendered from `host.json`, and the wrapper is the code host plugin's (A11-160: the fake's, in these tests), so nothing is put in the fixture's shipped directory.
   mkdirSync(where.scriptDir, { recursive: true });
   hostIdentityInstall({ ...where, out: () => {} });
-  // PINNED SATISFIED TOO (#3316): `hostUnitDrift` now compares the reviewers' door, and an unpinned one reads the real host's.
   const reviewerBin = join(dirname(where.scriptDir), "reviewer-bin");
   reviewerDoorInstall({ reviewerBin, out: () => {} });
-  // AND THE REVIEWER'S SKILL (agent-org#1268): `hostUnitDrift` compares `~/.codex/skills/row-review` too, and an unpinned one reads the real host's.
   const skillDir = join(dirname(where.scriptDir), "row-review-skill");
   rowReviewSkillInstall({ skillDir, out: () => {} });
   writeFileSync(where.gitConfigPath, `[credential "https://github.com"]\n\thelper = \n`
@@ -1867,16 +1513,13 @@ const identityHost = (where: { shippedDir: string, scriptDir: string, workersDir
 
 const UNIT_BODY = (workingDir: string) => "[Unit]\nDescription=board report\n[Service]\n"
   + `WorkingDirectory=${workingDir}\nExecStart=/usr/bin/bash host/dispatch.sh\n`
-  // DECLARED, because `hostUnitDrift` now asks `identityDrift` too and this unit's opaque `ExecStart` is
-  // charged on UNKNOWN (#1993): an undeclared one would add a third finding to every pair asserted below.
   + "Environment=GH_CONFIG_DIR=/home/agent/workers/gh\n";
 const trustingEvery = (paths: string[]) => paths.map((path) => `[projects."${path}"]\ntrust_level = "trusted"\n`).join("\n");
 
 /**
- * A REAL SHIPPED DIRECTORY AND A REAL INSTALLED ONE, because `hostUnitDrift` discovers the shipped set
- * with `shippedUnits(dir, {})` -- the real `readdirSync`, not the injected `readDir`. A stub `shippedDir`
- * reads as an EMPTY shipped set, `unitDrift` then has nothing to compare, and the integrated pair this
- * test exists for never forms. The first version of this test asserted two findings and got one.
+ * A host with a real shipped directory and a real installed one, because `hostUnitDrift` discovers the shipped set with the real `readdirSync`: a stub reads as an empty set and the pair under test never forms. The settings, identity files, `pnpm`, `gh` and `codex` are all pinned to a satisfied host, so the drift under test is exactly the one a caller writes.
+ *
+ * @param installedSuffix the text appended to the installed copy of the unit
  * @returns the deps bag, and the installed unit's path so a test can rewrite it
  */
 const hostWithOneUnit = (installedSuffix: string) => {
@@ -1885,34 +1528,28 @@ const hostWithOneUnit = (installedSuffix: string) => {
     .map((name) => [name, join(root, name)]));
   for (const dir of Object.values(dirs)) mkdirSync(dir, { recursive: true });
   const settingsPath = join(root, "settings.json");
-  // PINNED SATISFIED, so the drift under test is exactly the pair and not three findings deep.
   writeFileSync(settingsPath, SATISFIED_SETTINGS);
   const unit = "a11ign-board-report.service";
   writeFileSync(join(dirs.shipped, unit), UNIT_BODY(dirs.repo));
-  // THE SAME `ExecStart`, so the missing program is not an artefact of the staleness -- the only
-  // difference is a line that changes nothing about what runs, which is exactly the comment drift
-  // #2174 measured twice on this host. `repo/host/dispatch.sh` is never written, so the program the
-  // unit names is genuinely absent on both readings.
   writeFileSync(join(dirs.installed, unit), UNIT_BODY(dirs.repo) + installedSuffix);
-  // PINNED SATISFIED TOO (#2332): the identity files are installed and the helper is the wrapper.
   const identity = identityHost({ shippedDir: dirs.shipped, scriptDir: dirs.bin, workersDir: dirs.workers,
     leadsDir: dirs.leads, gitConfigPath: join(root, "gitconfig") });
-  // PINNED SATISFIED TOO (#2896): a `pnpm` on the fixture PATH at the version the fixture project declares, so the real host's PATH is not read.
   writeFileSync(join(dirs.bin, "pnpm"), "");
   writeFileSync(join(dirs.repo, "package.json"), JSON.stringify({ packageManager: "pnpm@10.0.0" }));
-  // PINNED SATISFIED TOO (#3643): `hostUnitDrift` now reads `~/.config/gh`, and an unpinned one reads whoever is logged in on the machine running the suite.
   const readGhHosts = (() => { throw Object.assign(new Error("no hosts.yml"), { code: "ENOENT" }); }) as never;
-  // PINNED SATISFIED TOO (#3702): `hostUnitDrift` now reads `~/.codex/config.toml` against the real `host.json`'s clones, so an unpinned one reads the machine's.
   const readCodexConfig = () => trustingEvery(Object.values(homeHostConfig().clones ?? {}));
-  // PINNED SATISFIED TOO (#4437): `hostUnitDrift` now asks `codex` for the CLI's and the daemon's versions and defaults, and an unpinned one runs
-  // whatever `codex` the machine has (none, in CI, which is a finding of its own).
   const codexDrift = { run: matchedCodex };
   return { ...identity, installedDir: dirs.installed, readGhHosts, readCodexConfig, codexDrift,
     settingsPath, systemctl: SYSTEMD_OK, program: join(dirs.repo, "host/dispatch.sh"),
     pnpm: { path: dirs.bin, repoRoot: dirs.repo, version: () => "10.0.0\n" } };
 };
 
-/** `codex` as a host whose CLI and daemon are one build answers it: the same version, the same feature defaults. */
+/**
+ * `codex` as a host whose CLI and daemon are one build answers it: the same version, the same feature defaults.
+ *
+ * @param _program the program being run, which this stub ignores
+ * @param args the arguments; `features` asks for the feature defaults
+ */
 const matchedCodex = (_program: string, args: string[]) => args[0] === "features"
   ? "shell_tool                               stable             true\n"
   : JSON.stringify({ status: "running", cliVersion: "0.162.0", appServerVersion: "0.162.0", managedCodexPath: "/daemon/codex" });
@@ -1950,9 +1587,6 @@ test("#2896: a host with no `pnpm` on its PATH gets the finding through `hostUni
 });
 
 test("#2184 THE MATCHED PAIR: the same unit CURRENT keeps both the claim and the remedy warning", () => {
-  // THE POSITIVE CONTROL FOR THE TWO `doesNotMatch` ASSERTIONS ABOVE. Change one thing -- the installed
-  // text now equals the shipped text -- and every sentence they assert is absent must come back, or the
-  // test above passes against a function that simply stopped saying anything.
   const drift = hostUnitDrift(hostWithOneUnit(""));
   assert.deepEqual(drift.map((d) => d.problem), ["PROGRAM MISSING"],
     "no STALE now: the unit is byte-identical to the one this repository ships");
@@ -1965,13 +1599,9 @@ test("#2184 THE MATCHED PAIR: the same unit CURRENT keeps both the claim and the
 });
 
 test("#2184: an installed unit this repository does not ship gets NEITHER sentence", () => {
-  // The third state, and it is not "stale": an orphan has no repository copy to match OR differ from,
-  // so a boolean would have had to print one of the two sentences at a unit both are false of.
   const [finding] = missingUnitPrograms({
     shippedDir: "/shipped",
     ...installedStub({ "a11ign-hand-placed.service": UNIT_WITH("host/gone.sh") }),
-    // `installedStub`'s `read` answers on BASENAME, so it would hand the same text back for the shipped
-    // path and read as CURRENT. This is the read that makes the shipped copy genuinely absent.
     read: ((path: string) => {
       if (String(path).startsWith("/shipped")) throw new Error(`ENOENT: ${path}`);
       return UNIT_WITH("host/gone.sh");
@@ -1988,8 +1618,6 @@ test("#2184: an installed unit this repository does not ship gets NEITHER senten
 });
 
 test("#2174: a unit with NO WorkingDirectory is SKIPPED, never guessed at", () => {
-  // A relative path would then resolve against systemd's own default, and inventing a base directory to
-  // check against is how a checker starts reporting faults that are really its own.
   assert.deepEqual(missingUnitPrograms({
     ...installedStub({ "a11ign-x.service": "[Service]\nExecStart=/usr/bin/bash host/gone.sh\n" }),
     exists: () => false,
@@ -2024,11 +1652,6 @@ test("#2174: workingDirectoryOf follows systemd's own last-wins rule, and an emp
   assert.equal(workingDirectoryOf(null as unknown as string), null);
 });
 
-/**
- * #2174: `programCandidates` IS `entriesFromCommand` WITHOUT THE `exists` FILTER, and that filter is
- * exactly why the older function structurally cannot answer this row -- a unit naming a program that is
- * not there returns `[]` from it, indistinguishable from a unit naming no repository file at all.
- */
 test("#2174: the split preserves entriesFromCommand's behaviour and exposes what it filtered away", () => {
   const deps = { repoRoot: "/repo", scripts: {} };
   assert.deepEqual(programCandidates("/usr/bin/bash host/gone.sh", deps), ["/repo/host/gone.sh"],
@@ -2037,8 +1660,6 @@ test("#2174: the split preserves entriesFromCommand's behaviour and exposes what
     "while entriesFromCommand still answers its own question -- files that are really there");
   assert.deepEqual(entriesFromCommand("/usr/bin/bash host/gone.sh", { ...deps, exists: () => true }),
     ["/repo/host/gone.sh"], "and is unchanged when they are");
-  // `npm run <script>` is followed through the WorkingDirectory's OWN package.json, which is what makes
-  // `ExecStart=/usr/bin/npm run corpus:snapshot` a path rather than the opaque word `npm`.
   assert.deepEqual(programCandidates("/usr/bin/npm run snap",
     { repoRoot: "/repo", scripts: { snap: "node packages/lab/scripts/snap.mjs" } }),
   ["/repo/packages/lab/scripts/snap.mjs"]);
@@ -2051,11 +1672,6 @@ test("#2174: hostUnitDrift asks the new question too, and stays silent where it 
     "no user systemd manager is still NOT CHECKED -- the gate that keeps this whole file honest");
 });
 
-/**
- * #2174, OVER THE REAL SHIPPED UNITS rather than a fixture -- the regression test for the latent false
- * positive above. Two of the five shipped services run `/usr/bin/bash` or `/usr/bin/npm`, and one of the
- * ways a unit can be written is `bash -c`. A fixture would have let the `-c` bug survive here.
- */
 test("#2174: no shipped unit is falsely charged, and every one of them is charged when it should be", () => {
   const units = Object.fromEntries(shippedUnits().map((u) =>
     [u, shippedText(u)]));
@@ -2067,9 +1683,6 @@ test("#2174: no shipped unit is falsely charged, and every one of them is charge
   assert.deepEqual(missingUnitPrograms({ ...stub, exists: () => true }), [],
     "with every program present, the real shipped set is clean -- if this fails, something resolves an "
     + "option or a flag as a path");
-  // THE CONTROL, and it is what makes the line above mean anything: the same real units, with nothing
-  // on disk, must produce findings. An emptiness assertion over a population that resolves to nothing
-  // passes for the wrong reason.
   const charged = missingUnitPrograms({ ...stub, exists: () => false });
   assert.ok(charged.length > 0,
     "the real shipped units DO name programs, so a reader that finds none is broken rather than lucky");
@@ -2079,14 +1692,6 @@ test("#2174: no shipped unit is falsely charged, and every one of them is charge
   }
 });
 
-/**
- * #2174, FOUND BY MUTATION: the `text === null` skip in `missingForUnit` survived deletion, because no
- * test had a unit that `readDir` LISTS and `read` cannot open. That is a real state -- a unit removed
- * between the listing and the read, or one this process may not read -- and it is `unitDrift`'s finding
- * rather than this one's. Without the skip, `workingDirectoryOf(null)` returns null and the unit is
- * silently dropped anyway, so the mutant is invisible until `workingDirectoryOf` changes; this pins the
- * behaviour at the boundary that owns it instead.
- */
 test("#2174: a unit that is listed but cannot be READ yields no finding and does not throw", () => {
   const found = missingUnitPrograms({
     installedDir: "/installed",
@@ -2099,33 +1704,34 @@ test("#2174: a unit that is listed but cannot be READ yields no finding and does
     + "fault for one cause");
 });
 
-// --- #2332: THE `gh` IDENTITY WRAPPER, ITS LEADS LIST AND THE CREDENTIAL HELPER
-//
-// THE WRAPPER IS RUN, NOT READ. A regex over `packages/agent-org/plugins/github/wrapper/gh` would pass on a file whose
-// branches were in the wrong order; these tests put a stub `gh-real` behind it and ask which account the
-// stub was started as. The three paths it can be pointed elsewhere by (`A11Y_GH_REAL`, `A11Y_WORKERS_DIR`,
-// `A11Y_LEADS_DIR`) are environment variables with the production values as defaults, so nothing here
-// touches the real host.
-
-/** The wrapper AS IT INSTALLS (#2620: it is a template; A11-160: the GitHub plugin's, rendered by the plugin), rendered once into a temp directory so it can be RUN. */
+/** The wrapper as it installs, rendered once into a temp directory so that it can be run. */
 const WRAPPER = (() => {
   const rendered = join(tmpDirForFile("gh-wrapper-render-"), "gh");
   writeFileSync(rendered, renderWrapper(wrapperInputsOf(homeHostConfig())) as string, { mode: 0o755 });
   return rendered;
 })();
-const STUB_EXIT = 7; // a status nothing else here returns, so it can only have come from the stub
+/** The exit status the stub `gh-real` returns, which nothing else here returns, so it can only have come from the stub. */
+const STUB_EXIT = 7;
 const EXECUTABLE = 0o111;
 const PERMISSION_BITS = 0o777;
 const RWX_R_X_R_X = 0o755;
-/** The leads list as it installs (#2620: host data now, rendered from `host.json`'s `gh.leadsWorkspaces`). */
+/** The leads list as it installs, rendered from the host declaration's `gh.leadsWorkspaces`. */
 const LEADS_LIST_TEXT = leadsListText();
 
-/** The ids on a list file's own lines: not comments, not blanks. */
+/**
+ * The ids on a list file's own lines: not comments, not blanks.
+ *
+ * @param text the text of the list file
+ */
 const listedIds = (text: string) => text.split("\n").map((line) => line.trim()).filter((line) => line && !line.startsWith("#"));
 
 /**
- * A stub `gh-real` that says which config it was started with and leaves a marker: THE POSITIVE CONTROL for
- * every "reached gh-real" assertion below, since a wrapper that exits before the stub also prints nothing.
+ * A stub `gh-real` that prints the config it was started with and leaves a marker, so a reached stub proves the wrapper ran it. A wrapper that exits before the stub prints nothing, which is why a reached stub is the positive control. The list is the rendered one, so the file under review decides the answer.
+ *
+ * @param options which parts of the fixture to create
+ * @param options.workers whether the workers' config is written
+ * @param options.leads whether the leads config is written
+ * @param options.list whether the leads list file is written
  */
 const wrapperHost = ({ workers = true, leads = true, list = true } = {}) => {
   const root = tmpDir("gh-wrapper-2332-");
@@ -2141,8 +1747,6 @@ const wrapperHost = ({ workers = true, leads = true, list = true } = {}) => {
     mkdirSync(join(dir, "gh"));
     writeFileSync(join(dir, "gh", "hosts.yml"), "github.com: {}\n");
   }
-  // THE RENDERED LIST, not a fixture of one: the file under review is the file that decides. (#3233) It is rendered from the fixture host's
-  // `gh.leadsWorkspaces`, the same renderer `host:install` writes `~/leads/workspaces.txt` with.
   if (list) writeFileSync(join(leadsDir, "workspaces.txt"), LEADS_LIST_TEXT);
   const run = (env: Record<string, string>, ...args: string[]) => {
     const result = spawnSync("sh", [WRAPPER, ...args], { encoding: "utf8", env: {
@@ -2161,7 +1765,6 @@ test("#2332: an agent workspace that is NOT on the leads list gets the workers a
     for (const id of ["w3", "w9", "wD", "w-unknown"]) {
       const result = run({ HERDR_WORKSPACE_ID: id }, "api", "user");
       assert.match(result.stdout, new RegExp(`CONFIG=<${workersDir}/gh>`), `${id} must be routed to the workers account`);
-      // #4899: a plain `api <path>` GET is asked with `-i` (the wrapper reads the ETag off the header block and cuts the block off again), so the caller's arguments arrive with it.
       assert.equal(result.reachedWith, "reached api -i user", "the stub PROVES it ran, with the caller's arguments");
       assert.equal(result.status, STUB_EXIT, "and gh-real's own exit status is the wrapper's");
     }
@@ -2218,13 +1821,10 @@ test("#2332: a lead whose account is MISSING refuses by name, and each missing a
   const noWorkers = wrapperHost({ workers: false });
   const noLeads = wrapperHost({ leads: false });
   try {
-    // THE SAME FOR A LEAD: a missing leads config is a refusal and not a quiet fall-back to the workers
-    // account (which would spend the pool the chairman gave the leads their own to avoid) or the person.
     const lead = noLeads.run({ HERDR_WORKSPACE_ID: "w6" }, "api", "user");
     assert.notEqual(lead.status, 0);
     assert.match(lead.stderr, new RegExp(`${noLeads.leadsDir}/gh/hosts\\.yml`), "and names the file that is missing");
     assert.equal(lead.reached, false);
-    // THE CONTROLS: each missing account stops only the workspaces that route to it.
     assert.ok(noWorkers.run({ HERDR_WORKSPACE_ID: "w6" }).reached, "a lead does not need the workers config");
     assert.ok(noLeads.run({ HERDR_WORKSPACE_ID: "w9" }).reached, "a worker does not need the leads config");
   } finally {
@@ -2236,7 +1836,6 @@ test("#2332: a lead whose account is MISSING refuses by name, and each missing a
 test("#2332: the list is matched by WHOLE LINE, and a missing list fails toward the workers account", () => {
   const { root, run } = wrapperHost();
   try {
-    // `w66` contains `w6` and `w` contains nothing: a substring match would hand either the leads account.
     for (const id of ["w66", "w", "6"]) {
       assert.match(run({ HERDR_WORKSPACE_ID: id }).stdout, /CONFIG=<.*\/workers\/gh>/, `${id} is NOT w6`);
     }
@@ -2249,8 +1848,6 @@ test("#2332: the list is matched by WHOLE LINE, and a missing list fails toward 
 });
 
 test("#2332: the leads list renders EXACTLY the declared decision-holders, each with its role, and no exception", () => {
-  // (#3233) The fixture host declares three, so this is the renderer's behaviour; that a11ign's own `host.json` declares exactly its three is
-  // an assertion about a11ign's tree, and a fourth id there needs a ruling, not an edit.
   const text = LEADS_LIST_TEXT;
   assert.deepEqual(listedIds(text), ["w6", "w2", "w5"], "every declared workspace, in the order declared, and no other");
   for (const [id, role] of [["w6", "ceo"], ["w2", "product-manager"], ["w5", "orchestrator"]]) {
@@ -2316,7 +1913,6 @@ test("#2332: the leads list and the README each report DIVERGED too, and host:in
 test("#2332: an unreadable shipped copy is a finding and an install REFUSES, never writing an empty gh", () => {
   const { root, where } = identityDeps();
   try {
-    // A wrapper whose shipped copy cannot be read says so with no text (the plugin's does when its template is missing): `expected` is null, never the empty string.
     const fake = createFakeCodeHost().wrapper as NonNullable<ReturnType<typeof createFakeCodeHost>["wrapper"]>;
     const unreadable = { ...fake, file: (inputs: Parameters<typeof fake.file>[0]) => ({ ...fake.file(inputs), expected: null }) };
     const unreadableWhere = { ...where, wrapper: unreadable };
@@ -2374,8 +1970,6 @@ test("#2332: the report says a diverged global gitconfig is NOT fixed by the rem
 });
 
 test("#2332: `host:check` is WIRED to the identity check, and a machine with no user systemd is told nothing", () => {
-  // THE MUTANT: deleting `...hostIdentityDrift(deps)` from `hostUnitDrift` kills every direct call above
-  // and none of the command a reader runs.
   const host = hostWithOneUnit("");
   writeFileSync(join(host.scriptDir, "gh"), "stale\n");
   assert.ok(hostUnitDrift(host).some((d) => d.unit === join(host.scriptDir, "gh") && d.problem === "DIVERGED"));
@@ -2402,8 +1996,6 @@ test("#2332: a person's global user.name/user.email is a NOTE -- reported, never
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-// --- #2552: THE INTERACTIVE HALF OF THE COMPILE CACHE, which `compileCacheDrift` cannot see
-
 const ZSHENV_HOME = "/home/agent";
 const zshenvNotes = (zshenv: string | null) => compileCacheNotes({ home: ZSHENV_HOME, zshenvPath: `${ZSHENV_HOME}/.zshenv`,
   read: ((path: string) => {
@@ -2416,11 +2008,20 @@ testEach("#2552: a .zshenv that does not export NODE_COMPILE_CACHE under $HOME/.
   { name: "pointing at /tmp", zshenv: "export NODE_COMPILE_CACHE=/tmp/node-compile-cache\n", count: 1 },
   { name: "a comment is not an export", zshenv: "# export NODE_COMPILE_CACHE=\"$HOME/.cache/x\"\n", count: 1 },
   { name: "a missing file is the regression itself", zshenv: null, count: 1 },
-  { name: "CONTROL: the shipped spelling reads clean", zshenv: 'export NODE_COMPILE_CACHE="$HOME/.cache/node-compile-cache"\n\nexport X=1\n', count: 0 },
-  { name: "braced HOME", zshenv: "export NODE_COMPILE_CACHE=${HOME}/.cache/nc\n", count: 0 },
-  { name: "the literal home", zshenv: "export NODE_COMPILE_CACHE=/home/agent/.cache/nc\n", count: 0 },
+  { name: "CONTROL: the recommended spelling reads clean", zshenv: 'export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-$HOME/.cache/node-compile-cache}"\n\nexport X=1\n', count: 0 },
+  { name: "braced HOME", zshenv: "export NODE_COMPILE_CACHE=${NODE_COMPILE_CACHE:-${HOME}/.cache/nc}\n", count: 0 },
+  { name: "the literal home", zshenv: "export NODE_COMPILE_CACHE=${NODE_COMPILE_CACHE:-/home/agent/.cache/nc}\n", count: 0 },
+  { name: "HEY-320: the recommended line with a comment after it", zshenv: 'export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-$HOME/.cache/node-compile-cache}" # HEY-320\n', count: 0 },
+  { name: "HEY-320: a plain export replaces a run's own cache", zshenv: 'export NODE_COMPILE_CACHE="$HOME/.cache/node-compile-cache"\n', count: 1 },
+  { name: "HEY-320: a default outside the home's .cache", zshenv: "export NODE_COMPILE_CACHE=${NODE_COMPILE_CACHE:-/tmp/nc}\n", count: 1 },
   { name: "the LAST export is the one in force", zshenv: 'export NODE_COMPILE_CACHE="$HOME/.cache/nc"\nexport NODE_COMPILE_CACHE=/tmp/x\n', count: 1 },
 ], (c) => assert.equal(zshenvNotes(c.zshenv).length, c.count, c.name));
+
+test("HEY-320: a plain export under $HOME/.cache has a note of its own, which gives the line that keeps a run's cache", () => {
+  const [note] = zshenvNotes('export NODE_COMPILE_CACHE="$HOME/.cache/node-compile-cache"\n');
+  assert.equal(note.problem, "INTERACTIVE SHELLS REPLACE A RUN'S OWN COMPILE CACHE");
+  assert.ok(note.detail.includes('export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-$HOME/.cache/node-compile-cache}"'), note.detail);
+});
 
 test("#2552: the one note for a missing export names its file and problem, and never turns a clean host into problems", () => {
   const [note] = zshenvNotes(null);
@@ -2434,8 +2035,6 @@ test("#2552: the one note for a missing export names its file and problem, and n
 });
 
 test("#2332: END TO END -- `host:install` then `host:check --json` on a temp HOME: files match, notes are NOT findings", () => {
-  // The real entry point, so `main`'s wiring (install writes the files; --json carries `notes` apart from
-  // `findings`, which is what the gate wakes a session on) is exercised rather than assumed.
   const home = tmpDir("host-e2e-2332-");
   try {
     const bin = join(home, "stub-bin");
@@ -2444,24 +2043,16 @@ test("#2332: END TO END -- `host:install` then `host:check --json` on a temp HOM
       { mode: 0o755 });
     writeFileSync(join(home, ".gitconfig"), helperFile(["", `!${home}/.local/bin/gh auth git-credential`])
       + "[user]\n\tname = Dan Beck\n");
-    writeFileSync(join(home, ".zshenv"), 'export NODE_COMPILE_CACHE="$HOME/.cache/node-compile-cache"\n');
-    // #2620: THE MACHINE'S PATHS COME FROM `host.json`, so a temp HOME needs a temp host declaration -- `ATOMAUT_HOST` says which. Without
-    // it this test would install the host's real `~/leads/workspaces.txt` and `~/workers/README.md` from a "temp" run.
+    writeFileSync(join(home, ".zshenv"), 'export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-$HOME/.cache/node-compile-cache}"\n');
     const declared = JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8"));
     const hostFile = join(home, "host.json");
     writeFileSync(hostFile, JSON.stringify({ ...declared, home, binDir: join(home, ".local/bin"),
       projects: [{ id: declared.primary, checkout: PROJECT_ROOT }],
       gh: { ...declared.gh, workers: join(home, "workers"), leads: join(home, "leads") } }));
-    // a11ign#4823: the seat wrapper installs into `<home>/.opencode/bin`, and `host:check` NOTES a pane whose PATH does not lead with it, so this
-    // PATH does, as the real `~/.zshenv` does; before the install that directory holds no `claude`, so the control below reads the note.
-    // THE RESOLUTION IS STUBBED, NOT ASKED OF THE MACHINE: `host:check` runs `zsh -c 'command -v claude'`, and a runner without zsh (or without
-    // a `claude`) reads `null` BEFORE and AFTER the install, which made the after-reading fail where the control passed for the wrong reason.
-    // So `zsh` here is `sh` on the PATH this test set, and a `claude` after the wrapper's directory gives the control a real "elsewhere".
     writeFileSync(join(bin, "zsh"), '#!/bin/sh\n[ "$1" = -c ] && exec /bin/sh -c "$2"\nexit 2\n', { mode: 0o755 });
     writeFileSync(join(bin, "claude"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
     const herdrCalls = join(bin, "herdr-calls");
     writeFileSync(join(bin, "herdr"), `#!/bin/sh\necho "$*" >> "${herdrCalls}"\nexit 1\n`, { mode: 0o755 });
-    // A11-84: the child is a test's, so it runs under the test rules (the real-bin tripwire, and no temporary-minter refusal for a fixture checkout).
     const env = { PATH: `${home}/.opencode/bin:${bin}:${process.env.PATH}`, HOME: home, ATOMAUT_HOST: hostFile, ATOMAUT_UNDER_TEST: "1" };
     const entry = join(TOOL_ROOT, "src/host-units.ts");
     const run = (...args: string[]) => {
@@ -2475,8 +2066,6 @@ test("#2332: END TO END -- `host:install` then `host:check --json` on a temp HOM
     assert.ok(identityFindings(before).length >= 3, "before the install: gh, the leads list and the README are all absent");
     const shadowNote = (out: string) => JSON.parse(out).notes.some((n: { problem: string }) => /SEAT WRAPPER/.test(n.problem));
     assert.ok(shadowNote(before), "the control: with no wrapper installed, a pane's shell is told it resolves `claude` elsewhere");
-    // agent-org#1268: THE ROW-REVIEW SKILL IS PLACED BY THE ENTRY POINT, not by a source search for the call. Neither `--json` nor a plain
-    // `host:check` may place it (a check that installs hides the drift it exists to report), and `--install` must, byte for byte.
     const skillDir = join(home, ".codex", "skills", "row-review");
     const skillFindings = (out: string) => JSON.parse(out).findings.filter((f: { problem: string }) => /^row-review skill/.test(f.problem)).map((f: { problem: string }) => f.problem);
     assert.deepEqual(skillFindings(before), ["row-review skill NOT INSTALLED"], "before the install: `host:check --json` reports the skill missing");
@@ -2491,15 +2080,12 @@ test("#2332: END TO END -- `host:install` then `host:check --json` on a temp HOM
     assert.deepEqual(identityFindings(JSON.stringify(after)), [], "after the install every identity file matches");
     assert.deepEqual(skillFindings(JSON.stringify(after)), [], "and `host:check --json` reads the skill as current");
     assert.equal(shadowNote(JSON.stringify(after)), false, "after the install the pane's shell resolves `claude` to the wrapper, so there is no note");
-    // "COULD NOT BE ASKED" IS ITS OWN READING (and never a clean one): a shell that cannot answer leaves the note up, saying so, even with the wrapper installed.
     const detailOf = (out: string) => JSON.parse(out).notes.find((n: { problem: string }) => /SEAT WRAPPER/.test(n.problem))?.detail ?? "";
     const goodZsh = readFileSync(join(bin, "zsh"), "utf8");
     writeFileSync(join(bin, "zsh"), "#!/bin/sh\nexit 127\n", { mode: 0o755 });
     assert.match(detailOf(run("--json").stdout), /could not be asked what `claude` resolves to/);
     writeFileSync(join(bin, "zsh"), goodZsh, { mode: 0o755 });
     assert.match(detailOf(before), /resolves `claude` to .*\/stub-bin\/claude/, "and the control read a real `claude` elsewhere, not a failure to ask");
-    // #3539: THE TEMP PROJECT HOLDS NO ROSTER, so `host:check` adds its own `persistent seats: UNKNOWN` note, and where `/boot` holds a kernel newer than the running one it
-    // notes a pending reboot (HEY-77). Neither is about the identity files or the compile cache, so both are set aside here and read by their own tests.
     const ofTheInstall = <N extends { unit: string }>(notes: N[]) => notes.filter((n) => n.unit !== "persistent seats" && n.unit !== "kernel");
     assert.match(readFileSync(herdrCalls, "utf8"), /workspace list/, "`host:check` asked the stand-in `herdr`, not the machine's");
     assert.equal(ofTheInstall(after.notes).length, 1, "the person's user.name is carried as a note, and the correct .zshenv adds none");
@@ -2515,15 +2101,12 @@ test("#2332: END TO END -- `host:install` then `host:check --json` on a temp HOM
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
 
-// --- #2332 / #2333: NO UNIT ACTS AS THE HUMAN ACCOUNT, AND `host:check` SAYS SO
-//
-// The corpus release was the last thing that did, by a comment that called it "the right answer": the
-// workers account could not push to `a11ign/corpus-backups`. `a11ign-ai-leads` can (`push: true, admin:
-// false` on it and on `a11ign/a11ign`, read back 2026-09-24), so the unit moved and the exception with it.
-// The refusal below is what keeps the next unit from reintroducing one by an `Environment=` line nobody
-// reads: it is asserted over the units ON DISK and it runs inside `host:check`, not only in this suite.
-
-/** A one-unit shipped directory and the deps `identityDrift` takes for it. */
+/**
+ * A one-unit shipped directory and the deps `identityDrift` takes for it.
+ *
+ * @param body the text of the one shipped unit
+ * @param extra fields merged over the deps, such as `humanAllowed`
+ */
 const oneUnit = (body: string, extra: Record<string, unknown> = {}) => ({
   shippedDir: "/shipped",
   readDir: (() => ["a11ign-x.service"]) as never,
@@ -2532,7 +2115,6 @@ const oneUnit = (body: string, extra: Record<string, unknown> = {}) => ({
 });
 
 test("#2332: nothing shipped declares the person's account", () => {
-  // THE POPULATION, NAMED: the emptiness assertion below is only worth what this says about its input.
   const declared = shippedUnits().filter((f) => f.endsWith(".service"))
     .map((f) => [f, /^Environment=GH_CONFIG_DIR=(.*)$/m.exec(shippedText(f))?.[1] ?? null]);
   assert.ok(declared.filter(([, dir]) => dir !== null).length >= 5, `too few units declare an account: ${JSON.stringify(declared)}`);
@@ -2550,12 +2132,10 @@ test("#2332 NEGATIVE CONTROL: a unit that declares the person's config IS a find
     assert.equal(finding?.unit, "a11ign-x.service");
     assert.match(finding.detail, /HUMAN_ACCOUNT_ALLOWED/, "and says how a ruled exception is recorded");
   }
-  // ...EVEN IF IT SPAWNS NOTHING: the unit above runs `/usr/bin/true`, so the check reads the declaration.
   for (const dir of ["/home/agent/workers/gh", "/home/agent/leads/gh"]) {
     assert.deepEqual(identityDrift(oneUnit(`[Service]\nExecStart=/usr/bin/true\nEnvironment=GH_CONFIG_DIR=${dir}\n`)), [],
       `CONTROL: ${dir} is an org account`);
   }
-  // A path that merely CONTAINS the person's config is not it: `/x/.config/gh-workers` is somebody's own dir.
   assert.deepEqual(identityDrift(oneUnit("[Service]\nExecStart=/usr/bin/true\nEnvironment=GH_CONFIG_DIR=/home/agent/.config/gh-bot\n")), []);
 });
 
@@ -2573,9 +2153,6 @@ test("#2332: the LAST declaration wins, as in systemd, and a named allow-entry i
 });
 
 test("#2332 (review): systemd's OTHER `Environment=` spellings declare the person's account too, and are refused", () => {
-  // The reviewer's two, and the rest of what systemd's word splitting accepts: quotes may open anywhere in
-  // a word, several assignments share a line, a backslash continues a line, and an EMPTY `Environment=`
-  // resets everything before it. A matcher anchored on `Environment=GH_CONFIG_DIR=` read none of these.
   const human = "/home/agent/.config/gh";
   for (const line of [`Environment="GH_CONFIG_DIR=${human}"`, `Environment=PATH=/usr/bin GH_CONFIG_DIR=${human}`,
     `Environment=GH_CONFIG_DIR="${human}"`, `Environment='GH_CONFIG_DIR=${human}'`,
@@ -2589,15 +2166,12 @@ test("#2332 (review): systemd's OTHER `Environment=` spellings declare the perso
 });
 
 test("#2332 (review): those spellings are also DECLARATIONS -- a gh-reaching unit using one is not 'undeclared'", () => {
-  // The other half of the same blind spot: `unitsSpendingGh` said `declared: false` for a unit that named
-  // an org account in a quoted or shared line, so a CORRECT unit would have been refused as undeclared.
   for (const line of ['Environment="GH_CONFIG_DIR=/home/agent/leads/gh"', "Environment=PATH=/usr/bin GH_CONFIG_DIR=/home/agent/workers/gh"]) {
     assert.deepEqual(identityDrift(oneUnit(`[Service]\nExecStart=/home/agent/.local/bin/opaque.sh\n${line}\n`)), [],
       `${line}: an org account, declared`);
     const [unit] = unitsSpendingGh(oneUnit(`[Service]\nExecStart=/home/agent/.local/bin/opaque.sh\n${line}\n`));
     assert.equal(unit?.declared, true, `${line} counts as a declaration`);
   }
-  // CONTROL: the parser does not invent one from a lookalike, a comment, or a value of another variable.
   for (const line of ["Environment=NOT_GH_CONFIG_DIR=/home/agent/.config/gh", "# Environment=GH_CONFIG_DIR=/home/agent/.config/gh",
     "Environment=PATH=/home/agent/.config/gh", 'Environment="X=GH_CONFIG_DIR=/home/agent/.config/gh"',
     "Environment=GH_CONFIG_DIR=/home/agent/.config/gh\nEnvironment="]) {
@@ -2609,8 +2183,6 @@ test("#2332 (review): those spellings are also DECLARATIONS -- a gh-reaching uni
 });
 
 test("#2332: `host:check` REFUSES an undeclared gh unit and a human-declaring one -- the check is wired in", () => {
-  // THE MUTANT: dropping `...identityDrift(deps)` from `hostUnitDrift` leaves every direct call above green
-  // and the command a reader runs silent about both.
   const clean = hostWithOneUnit("");
   assert.deepEqual(hostUnitDrift(clean).filter((d) => /IDENTITY|HUMAN/.test(d.problem)), [],
     "CONTROL: the declaring fixture unit reads clean, so what follows is the unit's doing");
@@ -2626,14 +2198,8 @@ test("#2332: `host:check` REFUSES an undeclared gh unit and a human-declaring on
   }
 });
 
-// --- #3643: A UNIT THAT SPAWNS NOTHING STILL HAS TO SAY WHOSE ACCOUNT IT IS, AND THE HOST MUST NOT HOLD A PERSON'S LOGIN
-//
-// Reach analysis answers "does this unit spend a rate limit TODAY". `a11ign-corpus-snapshot.service` reached no `gh` spawn and declared
-// nothing, so it passed both checks while the wrapper's rule 5 sent it to `~/.config/gh`, logged in as the org owner with admin.
-
 test("#3643: a shipped unit that declares no GH_CONFIG_DIR is a finding EVEN WHERE NO `gh` SPAWN IS REACHABLE", () => {
   const silent = oneUnit("[Service]\nType=oneshot\n");
-  // THE CASE IS WHAT IT SAYS IT IS: reach analysis finds nothing, so the finding below is the new rule's doing and not the old one's.
   assert.deepEqual(unitsSpendingGh(silent), [], "the unit reaches no gh spawn and starts no command at all");
   const [finding, ...rest] = identityDrift(silent);
   assert.deepEqual(rest, [], "one finding");
@@ -2643,15 +2209,20 @@ test("#3643: a shipped unit that declares no GH_CONFIG_DIR is a finding EVEN WHE
   assert.match(finding.detail, /\/home\/agent\/workers\/gh/, "the remedy names the workers dir");
   assert.match(finding.detail, /\/home\/agent\/leads\/gh/, "and the leads dir");
   assert.match(finding.detail, /pnpm run host:install/, "and the command that lands the unit");
-  // CONTROL: the same unit WITH the declaration reads clean, so the finding above is the missing line and nothing else.
   assert.deepEqual(identityDrift(oneUnit("[Service]\nType=oneshot\nEnvironment=GH_CONFIG_DIR=/home/agent/workers/gh\n")), []);
-  // A unit that DOES reach a spawn is still ONE finding and keeps its own reason, not a second one for the same missing line.
   const spawning = identityDrift(oneUnit("[Service]\nExecStart=/home/agent/.local/bin/opaque.sh\n"));
   assert.equal(spawning.length, 1);
   assert.match(spawning[0].detail, /UNKNOWN rather than no/);
 });
 
-/** A host whose `~/.config/gh` and two bot configs hold exactly the `hosts.yml` texts given (`null` writes nothing). */
+/**
+ * A host whose `~/.config/gh` and two bot configs hold exactly the `hosts.yml` texts given.
+ *
+ * @param files the `hosts.yml` text for each config, where `null` writes nothing
+ * @param files.person the text of the person's own config
+ * @param files.workers the text of the workers' bot config
+ * @param files.leads the text of the leads' bot config
+ */
 const ghHost = (files: { person: string | null, workers?: string | null, leads?: string | null }) => {
   const root = tmpDir("host-units-3643-");
   const dirs = { person: join(root, "home", ".config", "gh"), workers: join(root, "workers", "gh"), leads: join(root, "leads", "gh") };
@@ -2678,9 +2249,7 @@ test("#3643: a human login in ~/.config/gh is a finding, however the person is n
     assert.match(finding.detail, /\/workers\/gh/);
     assert.match(finding.detail, /\/leads\/gh/);
   }
-  // THE OLD, SINGLE-ACCOUNT LAYOUT (no `users:` block) is read too.
   assert.equal(humanLoginOnHost(ghHost({ person: "github.com:\n    user: DanBeckDev\n    oauth_token: x\n" })).length, 1);
-  // A multi-account file names only the person, and the token under a login is not a login.
   const mixed = ghHost({ person: "github.com:\n    users:\n        workers-bot:\n            oauth_token: x\n        DanBeckDev:\n            oauth_token: y\n    user: workers-bot\n" });
   const [mixedFinding] = humanLoginOnHost(mixed);
   assert.match(mixedFinding.detail, /`DanBeckDev`/);
@@ -2697,7 +2266,7 @@ test("#3643 CONTROLS: a bot login passes, a missing ~/.config/gh passes, an empt
 
 test("#3643: an UNREADABLE ~/.config/gh is a finding that says it does not know, and an unreadable bot config says the bot logins are incomplete", () => {
   const { host, dirs } = ghHost({ person: null });
-  mkdirSync(join(dirs.person, "hosts.yml"), { recursive: true }); // a directory where the file should be: EISDIR, not ENOENT
+  mkdirSync(join(dirs.person, "hosts.yml"), { recursive: true });
   const [finding, ...rest] = humanLoginOnHost({ host });
   assert.deepEqual(rest, []);
   assert.equal(finding?.problem, "HOST GH LOGIN UNREADABLE");
@@ -2709,7 +2278,6 @@ test("#3643: an UNREADABLE ~/.config/gh is a finding that says it does not know,
 });
 
 test("#3643: `host:check` REFUSES a human login on the host -- the check is wired in", () => {
-  // THE MUTANT: dropping `...humanLoginOnHost(deps)` from `hostUnitDrift` leaves every direct call above green.
   const clean = hostWithOneUnit("");
   assert.deepEqual(hostUnitDrift(clean).filter((d) => d.problem === HUMAN_LOGIN_ON_HOST), [], "CONTROL: the pinned fixture reads clean");
   const { host } = ghHost({ person: hostsYml("DanBeckDev") });
@@ -2718,9 +2286,6 @@ test("#3643: `host:check` REFUSES a human login on the host -- the check is wire
 });
 
 test("#2332: a shipped unit that changes the account is a reviewed change, NOT 'installed identity the repo lacks'", () => {
-  // The corpus release moving from the person's config to leads is exactly this: installed has one line,
-  // shipped has a different one. `host:install` carries the decision out; "DO NOT RUN THE REMEDY" printed
-  // above the one command that lands it would be the false alarm that trains a reader to ignore the true one.
   const state = unitState("a11ign-corpus-release-nightly.service", {
     exists: (() => true) as never,
     read: ((p: string) => (String(p).startsWith(SHIPPED_DIR)
@@ -2729,18 +2294,15 @@ test("#2332: a shipped unit that changes the account is a reviewed change, NOT '
   });
   assert.deepEqual(state.identityRevert, []);
   assert.equal(unitDrift([state])[0].problem, "STALE");
-  // CONTROL: the original direction still fires -- shipped declares NOTHING, so the install would delete it.
   assert.deepEqual(staleWithIdentity().identityRevert, ["Environment=GH_CONFIG_DIR=/home/agent/workers/gh"]);
 });
 
-// --- #2901: THE CHAIRMAN-MESSAGING WATCHER IS OPTIONAL, AND OFF BY DEFAULT
-//
-// A template that ships only when `.agent-org/project.json` carries the key that asks for it. Absent, `host:check` is silent about it and
-// `host:install` writes nothing; present, it is installed like any other. EVERY TEST BELOW HANDS `declaredKeys` RATHER THAN READING THE PROJECT,
-// so the day a project configures `messaging` none of them goes red: the one assertion about the project's own declaration is a biconditional.
-
 const isChairmanWatch = (unit: string) => unit.startsWith("a11ign-chairman-watch.");
-// #2907: the listener is the pair's third unit (a service with no timer), on the same key, so "the messaging units" is both.
+/**
+ * The chairman listener: a service with no timer, on the same key as the watcher pair.
+ *
+ * @param unit the installed name of the unit
+ */
 const isChairmanListen = (unit: string) => unit === "a11ign-chairman-listen.service";
 const isChairmanMessaging = (unit: string) => isChairmanWatch(unit) || isChairmanListen(unit);
 const WITH_MESSAGING = new Set(["causes", "units", "messaging"]);
@@ -2809,12 +2371,6 @@ test("#2901: an installed pair is an ORPHAN once the key is removed, so deleting
   assert.deepEqual(orphans(WITH_MESSAGING), [], "CONTROL: declared, the same installed pair is the shipped one and not an orphan");
 });
 
-// --- #3025: THE LISTENER IS A SERVICE NO CLOCK STARTS, SO `host:install` ENABLES THE SERVICE AND `host:check` ASKS IT BOTH QUESTIONS
-//
-// Every case runs on a TEMP HOME (a shipped directory, an installed directory) and a `systemctl` that REMEMBERS what it was told, so "started" is
-// something the fake answers for afterwards and not a call count. The template here is a stand-in: the real one ships from `a11ign/agent-org`
-// (#2907), and these tests must pass the day it is, and the day before.
-
 const LISTENER = "a11ign-chairman-listen.service";
 const LISTENER_TEMPLATE = "[Unit]\nDescription=stand-in listener\n[Service]\nType=simple\nExecStart=/bin/true\nRestart=on-failure\n[Install]\nWantedBy=default.target\n";
 const PRUNE_TIMER = "a11ign-worktree-prune.timer";
@@ -2838,7 +2394,9 @@ function withListenerHome(body: (home: { shippedDir: string, installedDir: strin
   }
 }
 
-/** A `systemctl` that keeps what `enable`/`disable` did, and answers `is-enabled` and `is-active` from it the way the real one does (non-zero, word on stdout). */
+/**
+ * A `systemctl` that keeps what `enable` and `disable` did and answers `is-enabled` and `is-active` from it, so "started" is answered afterwards and is not a call count.
+ */
 function rememberingSystemctl() {
   const calls: string[][] = [];
   const enabled = new Set<string>();
@@ -2925,7 +2483,6 @@ test("#3025: an installed listener is an ORPHAN once the key is removed, and the
 });
 
 test("#2901: the rendered pair holds the properties every other shipped unit is held to, and no secret", () => {
-  // The universal guards above read `shippedUnits()`, which does not include the pair while `messaging` is absent, so they are restated for it here.
   const service = shippedUnitText("a11ign-chairman-watch.service") ?? "";
   const timer = shippedUnitText("a11ign-chairman-watch.timer") ?? "";
   assert.notEqual(service, "", "the service renders");
@@ -2940,8 +2497,6 @@ test("#2901: the rendered pair holds the properties every other shipped unit is 
   assert.doesNotMatch(service + timer, /@@/, "every placeholder was rendered");
 });
 
-// --- #2971: a timer that ENDED ITSELF is expected-disabled, read from the window's own record
-
 const WINDOW_TIMER = "a11ign-shadow-window.timer";
 const STOP_ROW = '{"kind":"stop","cause":"cancelled-by-chairman-ruling","ticks":355,"at":"2026-10-02T06:52:12.000Z"}';
 const TICK_ROW = '{"tickMs":1,"tick":"t","differences":[]}';
@@ -2949,7 +2504,14 @@ const MARKER_PATH = "/nowhere/shadow-window-open";
 /** An installed directory that exists on no machine: the fixture serves the SHIPPED text for it, so the copy is current on a CI runner as on a host. */
 const FAKE_INSTALLED_DIR = "/nowhere/installed";
 
-/** The REAL shipped pair, with only the record and the marker faked: where the record lives is read off the rendered service, not typed here. */
+/**
+ * The real shipped pair, with only the record and the marker faked: where the record lives is read off the rendered service, not typed here.
+ *
+ * @param options the window's record, its marker and the timer's state
+ * @param options.record the diff record's text, or null when the file is missing
+ * @param options.marker the marker's text, or null when the marker is absent
+ * @param options.enabled whether the window timer is enabled
+ */
 const windowHost = ({ record, marker, enabled }: { record: string | null; marker: string | null; enabled: "enabled" | "disabled" }) => {
   const read = ((path: string) => {
     if (String(path).endsWith("diff-record.jsonl")) { if (record === null) throw new Error("ENOENT"); return record; }
@@ -2991,9 +2553,14 @@ test("#2971: it is NAMED, not silent -- the ended window is a note with its caus
     "a timer that is enabled has nothing to explain");
 });
 
-// --- #3484: the installer declines the one timer whose window ended on purpose, exactly as the checker above excuses it
-
-/** `hostUnitsInstall` over the REAL shipped directory, the window timer's state and record faked, every systemctl call kept and every line it printed. */
+/**
+ * `hostUnitsInstall` over the real shipped directory, with the window timer's state and record faked, keeping every systemctl call and every line it printed.
+ *
+ * @param host the window timer's record, marker and enabled state, as `windowHost` takes them
+ * @param host.record the diff record's text, or null when the file is missing
+ * @param host.marker the marker's text, or null when the marker is absent
+ * @param host.enabled whether the window timer is enabled
+ */
 const installOver = (host: { record: string | null; marker: string | null; enabled: "enabled" | "disabled" }) => {
   const base = windowHost(host);
   const calls: string[][] = [];
@@ -3056,10 +2623,6 @@ test("#2971: no other timer is excused -- one that names no record reads NOT ENA
   assert.match(shippedText("a11ign-shadow-window.service"), /--record=\S+diff-record\.jsonl/, "and the service is where the record is named");
 });
 
-// --- #3443: THE HOST RUNS ONE AGENT-ORG VERSION -- `toolVersion` pins it, and every unit that runs atomaut code runs the one tool checkout
-// The tool checkout follows release TAGS (`update-tool.test.ts` is that half). This half is the host's declaration of which one, and the units: the chairman
-// listener and watcher ran `pnpm run messaging:*` from the PROJECT's checkout, which is the version its lockfile pins, so the host ran two versions at once.
-
 const TOOL_3443 = "/srv/tools/agent-org";
 const fixtureHostJson = () => JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")) as Record<string, unknown>;
 const hostWith = (extra: Record<string, unknown>) => parseHostConfig(JSON.stringify({ ...fixtureHostJson(), ...extra }), "toolVersion test host.json");
@@ -3088,8 +2651,7 @@ test("#3443 (5): `toolVersion` is `latest` or one release tag, every other value
 /** The fixture host moved into tool form: the same machine, with the tool installed beside the project. */
 const toolHost3443 = () => hostWith({ tool: TOOL_3443 });
 const plainHost3443 = () => hostWith({});
-// agent-org#980: the property below walks EVERY template in the directory, and the event receiver's renders only for a host that declares `webhook`, so its host does.
-// a11ign/a11ign#5197: and the funnel's only for a host that opens one, so its host does that too (the receiver's own `tunnel` then reads `tailscale`).
+/** A tool-form host that declares `webhook` and a funnel, so the event receiver's template and funnel render for the property below to walk them. */
 const webhookToolHost3443 = () => hostWith({ tool: TOOL_3443, events: { source: "webhook", tunnel: "tailscale-funnel", publicUrl: "https://agents.example.ts.net/webhook", receiver: { port: 8787, secretPath: "/etc/a11ign/webhook-secret", tunnel: "tailscale" } } });
 
 test("#3443 (6): the chairman listener and watcher render `node <tool>/src/...` with ATOMAUT_HOST in tool form, and today's bytes without a tool", () => {
@@ -3114,10 +2676,18 @@ test("#3443 (6): the chairman listener and watcher render `node <tool>/src/...` 
   }
 });
 
-/** The wrapper a project's declared `beforeTick` is run in: its own checkout, since a unit cannot set a directory per line. The command after it is checked like any other. */
+/**
+ * The wrapper a project's declared `beforeTick` is run in: its own checkout, since a unit cannot set a directory per line. The command after it is checked like any other.
+ *
+ * @param command the command as the unit runs it
+ */
 const IN_PROJECT_CHECKOUT = (command: string) => command.replace(/^\/usr\/bin\/env -C \S+ /, "");
 
-/** The bound the prune's tool pass runs under (#1067): `timeout` runs the program after it and nothing of its own, so the walk checks that program. */
+/**
+ * The `timeout` wrapper the prune's tool pass runs under. `timeout` runs the program after it and nothing of its own, so the walk checks that program.
+ *
+ * @param command the command as the unit runs it
+ */
 const UNDER_TIMEOUT = (command: string) => command.replace(/^\/usr\/bin\/timeout --kill-after=\d+ \d+ /, "");
 
 test("#3443 + #3464: THE PROPERTY -- every shipped service in tool form runs atomaut code from the one tool checkout, and NOTHING is exempt", () => {
@@ -3189,14 +2759,12 @@ testEach("HEY-249: a trace unit is the kernel's first choice and weighs less tha
   assert.match(unit, /^CPUWeight=25$/m);
 });
 
-// a11ign/a11ign#3627: here and not in trace-weekly-post.test.ts, which must not import this module (that would charge it `History: full`, work-gate.test.ts #2174).
 testEach("#3627: installed as the tool, the weekly report's service runs the script from the tool and is told where the project's declaration is", [
   { name: "runs from the tool", check: (installed: string) => assert.match(installed, /^WorkingDirectory=\/tool$/m) },
   { name: "the project's declaration", check: (installed: string) => assert.match(installed, /^Environment=ATOMAUT_PROJECT=\/project\/\.agent-org\/project\.json$/m) },
   { name: "the script", check: (installed: string) => assert.match(installed, /^ExecStart=\/usr\/bin\/bash plugins\/github\/host\/trace-weekly-post\.sh$/m) },
 ], (c) => c.check(installedAsTool("trace-weekly.service.in")));
 
-// agent-org#912: the daily reading, installed the same way as the weekly report above, so the two cannot drift apart unnoticed.
 testEach("#912: installed as the tool, the daily manager-spend service runs the script from the tool and is told where the project's declaration is", [
   { name: "runs from the tool", check: (installed: string) => assert.match(installed, /^WorkingDirectory=\/tool$/m) },
   { name: "the project's declaration", check: (installed: string) => assert.match(installed, /^Environment=ATOMAUT_PROJECT=\/project\/\.agent-org\/project\.json$/m) },
@@ -3213,7 +2781,6 @@ testEach("#3515: installed as the tool, the trace pages' service runs publish.ts
   testCase.check(installedAsTool("trace-publish.service.in"));
 });
 
-// a11ign/agent-org#498: the trace store's own clock. What the row asks pinned: the account it declares, the compile cache, and a five-minute `OnUnitActiveSec`.
 test("agent-org#498: the trace store's ingest unit declares its account and compile cache, its timer fires every five minutes, and the tool form runs freshness.ts from the tool", () => {
   const read = (name: string) => readFileSync(join(SHIPPED_DIR, name), "utf8");
   const service = read("trace-ingest.service.in");
@@ -3228,7 +2795,6 @@ test("agent-org#498: the trace store's ingest unit declares its account and comp
   assert.match(timer, FIVE_MINUTES);
   assert.match(timer, /^Requires=@@prefix@@trace-ingest\.service$/m, "the timer names the service it runs");
   assert.match(timer, /^WantedBy=timers\.target$/m);
-  // NEGATIVE CONTROLS: each pattern refuses the unit with that one line altered, so a pin that stopped matching anything would fail here and not pass over a drifted unit.
   assert.doesNotMatch(service.replace("GH_CONFIG_DIR=@@workersDir@@/gh", "GH_CONFIG_DIR=@@home@@/.config/gh"), ACCOUNT);
   assert.doesNotMatch(service.replace(/^Environment=NODE_COMPILE_CACHE=.*$/m, ""), CACHE);
   assert.doesNotMatch(timer.replace("OnUnitActiveSec=5min", "OnUnitActiveSec=10min"), FIVE_MINUTES);
@@ -3242,29 +2808,23 @@ test("agent-org#498: the trace store's ingest unit declares its account and comp
   assert.match(installed, /^Environment=GH_CONFIG_DIR=\/w\/gh$/m);
 });
 
-// a11ign/a11ign#4879: the daily confidence reading was merged (#4755) and nothing ran it. What is pinned is what makes it arrive WITHOUT a person: that the pair
-// ships, that the service names the host declaration (without it the program prints `CANNOT POST` and exits 0, a green unit that posts nothing), and a daily,
-// persistent clock.
 test("a11ign#4879: the daily confidence reading's pair ships, its service names ATOMAUT_HOST and the lines every service needs, and its timer is daily and persistent", () => {
   const read = (name: string) => readFileSync(join(SHIPPED_DIR, name), "utf8");
   const service = read("confidence-post.service.in");
   const timer = read("confidence-post.timer.in");
   const render = (text: string) => text.replaceAll("@@checkout@@", "/p").replaceAll("@@binDir@@", "/b").replaceAll("@@home@@", "/h").replaceAll("@@workersDir@@", "/w");
 
-  // POSITIVE CONTROL: the pair is in the shipped list `host:check` and `host:install` walk, and is classified as the tool's.
   assert.ok(TOOL_ENTRIES.includes("confidence-post.service.in") && TOOL_ENTRIES.includes("confidence-post.timer.in"));
   const listed = shippedUnits(SHIPPED_DIR, { projectUnitsDir: null, prefix: "a11ign-", declaredKeys: new Set() });
   assert.ok(listed.includes("a11ign-confidence-post.service") && listed.includes("a11ign-confidence-post.timer"), `the pair is shipped (${listed.join(", ")})`);
   assert.deepEqual(unclassifiedEntries({ shippedDir: SHIPPED_DIR, projectUnitsDir: null }), [], "and nothing in the host directory is classified nowhere");
 
-  // THE HOST DECLARATION: asked as the service manager would read it (`hostVariableAsRun`), the same function the install's refusal uses.
   const rendered = render(service);
   assert.equal(hostVariableAsRun([rendered]), "/p/.agent-org/host.json", "POSITIVE CONTROL: the service names the host's declaration");
   const withoutIt = rendered.replace(/^Environment=ATOMAUT_HOST=.*\n/m, "");
   assert.notEqual(withoutIt, rendered, "the line was there to remove");
   assert.equal(hostVariableAsRun([withoutIt]), null, "NEGATIVE CONTROL: the same service with that line removed starts with no declaration");
 
-  // THE LINES EVERY SERVICE CARRIES, each with its own negative control so a pattern that matched nothing would fail here.
   const LINES: Record<string, RegExp> = {
     "the compile cache under the home": /^Environment=NODE_COMPILE_CACHE=%h\/\.cache\/node-compile-cache$/m,
     "HOME, stated": /^Environment=HOME=@@home@@$/m,
@@ -3280,7 +2840,6 @@ test("a11ign#4879: the daily confidence reading's pair ships, its service names 
   assert.match(service, /^ExecStart=%h\/\.local\/bin\/node packages\/agent-org\/src\/decision-confidence-post\.ts$/m);
   assert.ok(existsSync(join(TOOL_ROOT, "src/decision-confidence-post.ts")), "and the program it runs exists");
 
-  // THE CLOCK: once a day, and a host that was asleep still posts.
   const DAILY = /^OnCalendar=\*-\*-\* \d\d:\d\d:00 Europe\/London$/m;
   const PERSISTENT = /^Persistent=true$/m;
   assert.match(timer, DAILY);
@@ -3290,7 +2849,6 @@ test("a11ign#4879: the daily confidence reading's pair ships, its service names 
   assert.doesNotMatch(timer.replace(PERSISTENT, "Persistent=false"), PERSISTENT, "NEGATIVE CONTROL: a timer that forgot the missed morning is seen");
 });
 
-// INSTALLED AS THE TOOL: the program runs from the tool's checkout, and the declaration the template names is kept (added once, never twice).
 testEach("a11ign#4879: installed as the tool, the daily confidence reading runs its program from the tool and names the host's declaration once", [
   { name: "runs from the tool", check: (installed: string) => assert.match(installed, /^WorkingDirectory=\/tool$/m) },
   { name: "the program", check: (installed: string) => assert.match(installed, /^ExecStart=%h\/\.local\/bin\/node src\/decision-confidence-post\.ts$/m) },
@@ -3309,9 +2867,9 @@ test("#4071: the OTel receiver's unit is listed where this guard looks -- classi
   assert.ok(listed.includes("a11ign-otel-receiver.service"), "and `host:check` / `host:install` see it");
   assert.deepEqual(unclassifiedEntries({ shippedDir: SHIPPED_DIR, projectUnitsDir: null }), [], "and nothing in the host directory is classified nowhere");
 
-  // POSITIVE CONTROL for that empty list: the same directory plus a stray copy of the unit under a name nobody classified IS refused.
   const stray = tmpDir("otel-shipped-");
   for (const name of TOOL_ENTRIES) if (existsSync(join(SHIPPED_DIR, name))) copyFileSync(join(SHIPPED_DIR, name), join(stray, name));
+  mkdirSync(join(stray, "monitoring"));
   assert.deepEqual(unclassifiedEntries({ shippedDir: stray, projectUnitsDir: null }), []);
   copyFileSync(join(SHIPPED_DIR, "otel-receiver.service.in"), join(stray, "stray-otel.service.in"));
   assert.deepEqual(unclassifiedEntries({ shippedDir: stray, projectUnitsDir: null }).map((finding) => finding.unit), ["stray-otel.service.in"]);
@@ -3326,11 +2884,6 @@ testEach("#4071: installed as the tool, the OTel receiver's unit runs its progra
   testCase.check(installedAsTool("otel-receiver.service.in"));
 });
 
-// --- #3702: A CLONE `host.json` DECLARES MUST BE ONE THE REVIEWER'S CODEX TRUSTS
-//
-// `toolchain`'s clone was declared by #3578 and `~/.codex/config.toml` had no entry for it, so `reviewer-toolchain-1` was refused at startup
-// on 30 consecutive ticks and a pull request had no reviewer. Nothing said a new clone needs the entry; `host:check` now does, and writes nothing.
-
 const cloneHost = (clones: Record<string, string> | undefined) => ({ ...homeHostConfig(), home: "/h", ...(clones === undefined ? {} : { clones }) } as never);
 const CLONES = { "agent-org": "/r/agent-org", toolchain: "/r/toolchain" };
 
@@ -3344,7 +2897,6 @@ test("#3702: a declared clone with no trusted table is a finding naming the clon
   assert.equal(finding.manualFix, true, "the grant is a ruling, so `host:install` is not offered as the fix");
   assert.match(finding.detail, /\[projects\."\/r\/toolchain"\]/, "it names the exact table to add");
   assert.match(finding.detail, /edits nothing/);
-  // CONTROL (the other direction): once the table is there, the finding stops.
   assert.deepEqual(codexTrustDrift({ host, readCodexConfig: () => trustingEvery(["/r/agent-org", "/r/toolchain"]) }), []);
 });
 
@@ -3370,8 +2922,6 @@ test("#3702: an absent or unreadable config says which, and no `clones` means no
 });
 
 test("#3702: `host:check` REPORTS an untrusted clone -- the check is wired in", () => {
-  // THE MUTANT: dropping `...codexTrustDrift(deps)` from `hostUnitDrift` leaves every direct call above green. The fixture host declares
-  // no clones, so this one DECLARES them: a population of zero would make both assertions pass whether or not the check is wired.
   const clean = hostWithOneUnit("");
   const host = { ...homeHostConfig(), clones: CLONES } as never;
   const flagged = (readCodexConfig: () => string) => hostUnitDrift({ ...clean, host, readCodexConfig }).filter((d) => d.problem === "CLONE NOT TRUSTED BY CODEX");
@@ -3380,7 +2930,6 @@ test("#3702: `host:check` REPORTS an untrusted clone -- the check is wired in", 
 });
 
 test("#4437: `host:check` REPORTS a CLI and a daemon that disagree -- the check is wired in", () => {
-  // THE MUTANT: dropping `...codexClientDaemonDrift(...)` from `hostUnitDrift` leaves every direct call in `codex-drift.test.ts` green.
   const clean = hostWithOneUnit("");
   const skewed = (cliVersion: string) => (program: string, args: string[]) => args[0] === "features" ? matchedCodex(program, args)
     : JSON.stringify({ status: "running", cliVersion, appServerVersion: "0.162.0", managedCodexPath: "/daemon/codex" });
@@ -3390,11 +2939,6 @@ test("#4437: `host:check` REPORTS a CLI and a daemon that disagree -- the check 
   assert.equal(flagged("0.157.0").length, 1, "a CLI five releases behind its daemon is one finding");
   assert.match(flagged("0.157.0")[0].detail, /the CLI is 0\.157\.0 and the daemon it talks to is 0\.162\.0/);
 });
-
-// --- a11ign#4823: THE `claude` SEAT WRAPPER'S ROSTER, INSTALL AND SHADOWING
-//
-// The wrapper RUNNING is `host-install-claude-wrapper.test.ts`; what is here is what needs `host-units.ts`. THE SEAT LIST IS THE ROSTER'S, the file is
-// installed into the first PATH directory and compared by `host:check`, and a wrapper that is installed and shadowed is a note.
 
 test("#4823: the seats are the roster's standing entries minus ceo: not spare, not a family, and a name herdr could label", () => {
   const projectRoot = roster([
@@ -3427,17 +2971,25 @@ test("#4823: an unreadable roster renders no wrapper, and the install refuses ra
     out: () => {} } as never), /shipped copy could not be read/);
 });
 
+/**
+ * A host whose directories are temp directories, with the credential helper already right, since `hostIdentityDrift` reads that person's dotfile and a fixture that is wrong there would carry a finding into every test.
+ *
+ * @param projectRoot the project whose roster the wrapper is rendered from
+ */
 function where(projectRoot = roster([{ name: "ceo" }, { name: "product-manager" }, { name: "liaison" }])) {
   const root = tmpDir("claude-wrapper-");
   const binDir = join(root, "bin");
-  // The credential helper is a person's dotfile and `hostIdentityDrift` reads it: a fixture that is already right keeps its finding out of these.
   const gitConfigPath = join(root, "gitconfig");
   writeFileSync(gitConfigPath, `[credential "https://github.com"]\n\thelper = \n\thelper = !${binDir}/gh auth git-credential\n`);
   return { host: { ...homeHostConfig(), binDir }, projectRoot, scriptDir: binDir, seatDir: join(root, "seat"), workersDir: join(root, "workers"),
     leadsDir: join(root, "leads"), gitConfigPath, out: () => {} };
 }
 
-/** A project root whose declaration names `.agent-org/roles` and whose roster holds `live`: what `roleBriefPath` resolves, not a path handed in. */
+/**
+ * A project root whose declaration names `.agent-org/roles` and whose roster holds the given entries: what `roleBriefPath` resolves, not a path handed in.
+ *
+ * @param live the entries the roster lists as live
+ */
 function roster(live: object[]): string {
   const root = tmpDir("claude-wrapper-");
   mkdirSync(join(root, ".agent-org/roles"), { recursive: true });
@@ -3500,19 +3052,17 @@ test("#4823: a pane that resolves claude to the symlink is reported; one that re
   assert.doesNotMatch(unknown[0].detail, /resolves `claude` to/);
 });
 
-// --- agent-org#1268: THE REVIEWER'S row-review SKILL IS SHIPPED, INSTALLED BY `host:install` AND NAMED BY `host:check`
-// The order that names it, behind `review.rowReviewSkill`, is held in `row-review-skill-order.test.ts`. These tests live HERE, not in a file of their own, because a
-// new file that imports `host-units.ts` joins the gate's history-requirement population (#2174) and is taxed with `History: full`; this file is already in it.
-
 function inSkillHome(body: (home: string) => void): void {
   body(tmpDir("row-review-skill-1268-"));
 }
 const skillHostOf = (home: string) => ({ host: { home } }) as unknown as Parameters<typeof rowReviewSkillPath>[0];
-/** Only the skill's own directory is placed; the rest of the host is the fixture's, which `hostUnitDrift` needs whole. */
+/**
+ * Only the skill's own directory is placed; the rest of the host is the fixture's, which `hostUnitDrift` needs whole.
+ *
+ * @param home the home directory the skill is placed under
+ */
 const skillPlacedAt = (home: string) => ({ skillDir: join(home, ".codex", "skills", "row-review") });
 const skillQuiet = { out: () => {} };
-
-// --- the file the repository ships
 
 test("the shipped skill is the one the order names: its frontmatter says `row-review`, it has the three axes, and the licence is upstream's MIT", () => {
   const skill = readFileSync(join(ROW_REVIEW_SKILL_SOURCE, "SKILL.md"), "utf8");
@@ -3521,8 +3071,6 @@ test("the shipped skill is the one the order names: its frontmatter says `row-re
   assert.match(readFileSync(join(ROW_REVIEW_SKILL_SOURCE, "LICENSE"), "utf8"), /^MIT License\n\nCopyright \(c\) 2026 Matt Pocock/);
   assert.deepEqual([...ROW_REVIEW_SKILL_FILES], ["SKILL.md", "LICENSE"]);
 });
-
-// --- `host:check`
 
 test("the skill is read from where Codex reads it: under the host's home, `.codex/skills/row-review`", () => {
   assert.equal(rowReviewSkillPath({ host: { home: "/home/somebody" } } as never), "/home/somebody/.codex/skills/row-review");
@@ -3561,7 +3109,6 @@ test("`host:check`: a shipped copy that cannot be read is SOURCE UNREADABLE, nev
 });
 
 test("`host:check` is WIRED to it: hostUnitDrift carries the finding and drops it once installed", () => {
-  // THE MUTANT: deleting `...rowReviewSkillDrift(deps)` from `hostUnitDrift` kills none of the direct calls above.
   inSkillHome((home) => {
     const asked = { ...skillPlacedAt(home), systemctl: () => "LANG=C\n", shippedDir: home, installedDir: home };
     const mine = () => (hostUnitDrift(asked as never) as { unit: string; problem: string; }[]).filter((d) => d.unit === rowReviewSkillPath(asked as never));

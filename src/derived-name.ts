@@ -1,9 +1,6 @@
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure functions; nothing is spawned
-//
-// A11-259: THE ONE FUNCTION THAT TURNS A REAL NAME INTO A NAME SOME RULE ACCEPTS. A name built from a repository name (`a11ign.github.io`) used to be cleaned in one place (herdr's agent name, A11-241) and only
-// REFUSED in another (the reviewer key), so a dotted repository could never be reviewed. Both now go through {@link derivedName}, each with its own {@link NameRule}; the real name stays the human label
-// everywhere a person reads one, and only the machine name is derived. {@link cloneKeys} keeps the keys of the host's clones distinct from each other and from the project's declared keys.
 import { createHash } from "node:crypto";
 
 /** What one consumer accepts as a name. */
@@ -67,7 +64,7 @@ export function cloneKeys(clones: Readonly<Record<string, unknown>>, declared: r
 }
 
 /**
- * The name `rule` accepts for `real` (PURE, deterministic). A name the rule already accepts, after lowercasing, comes back unchanged, so nothing that works today is renamed. Any other has its disallowed characters
+ * The name `rule` accepts for `real` (PURE, deterministic). A name the rule already accepts, after lowercasing, comes back unchanged, so nothing that works today is renamed, and the real name stays the human label wherever a person reads one. Any other has its disallowed characters
  * made `-`, is tidied, prefixed `x-` and suffixed `-repo` where the rule asks, and, if still over the rule's length, becomes `<head><tail>-<hash>`: the head of the name (so a prefix a reader sorts by
  * survives), a trailing `-<number>` when it is short enough to keep, and 8 hex characters (32 bits) of SHA-256 of the REAL name, so two long names that share a prefix and a number stay two names.
  */

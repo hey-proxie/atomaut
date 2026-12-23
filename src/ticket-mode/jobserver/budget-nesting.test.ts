@@ -18,7 +18,8 @@ type Ended = Readonly<{ code: number | null; stderr: string; pid: number }>;
 /** Run `script` in its own process group, bounded, with no budget variable and `dir` for a home; answers how it ended. */
 function runGroup(script: string, dir: string): Promise<Ended> {
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: dir, XDG_STATE_HOME: dir, XDG_CACHE_HOME: dir };
-  for (const name of [RUN_ENV, JOBS_ENV, MEMORY_ENV, RUN_UNIT_ENV]) delete env[name];
+  for (const name of [RUN_ENV, JOBS_ENV, MEMORY_ENV]) delete env[name];
+  env[RUN_UNIT_ENV] = "";
   const child = spawn("sh", [script], { detached: true, env, stdio: ["ignore", "ignore", "pipe"] });
   const pid = child.pid!;
   let stderr = "";

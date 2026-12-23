@@ -5,3 +5,7 @@ packages:
   - '.'
 minimumReleaseAgeExclude:
   - '@hey-proxie/*'
+# A dependency's build script that is not declared here stops `pnpm install` under pnpm 11 and later (ERR_PNPM_IGNORED_BUILDS); pnpm 10 only warns.
+# onnxruntime-node's script fetches the CUDA libraries. The package carries its CPU ones, which are all this repository uses, so the script stays off.
+allowBuilds:
+  onnxruntime-node: false

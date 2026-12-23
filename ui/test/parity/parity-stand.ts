@@ -1,6 +1,3 @@
-// module: a stand-in instance for the parity page checks (A11-220) -- what `ui.html` shows that the boards do not draw: the Runs notices and lists, a run's disclosures, a row's label tags, and Machine's restore buttons
-//
-// BUILT AS `../runs/runs-stand.ts` IS: runs with the fields the board's functions read, so the page's words are the backend's own. Used by the page checks (answered through Playwright's route).
 import type { ViewEntry } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import type { QueueView, SettingsView } from "../../src/api/types.ts";
 import { boardSizedStand, HERE, PERSONAL, queueingConfig, ticket, type Stand } from "../fixtures.ts";
@@ -46,7 +43,10 @@ export const proposing: RunFields = {
   outcome: { kind: "needs-human", reason: "The ticket names a file that moved.", edit: { why: "the ticket names a file that moved", base: { title: "Fix the fleet split", description: "Edit control/fleet.ts." }, title: "Fix the fleet split on Edge", description: `Edit control/ansible/fleet.ts. ${LONG_LINE}` } },
 };
 
-/** The stand for Run detail on `run`: the instance holds it alone on the queue. */
+/**
+ * The stand for Run detail on `run`: the instance holds it alone on the queue.
+ * @param run the run the stand holds
+ */
 export function detailOn(run: RunFields): Stand {
   const queue = { ...queueWith([run]), pulls: {} } as unknown as QueueView;
   return { connections: [PERSONAL], instances: { personal: { config: queueingConfig(), queue } } };
@@ -82,8 +82,6 @@ export function machineView(): SettingsView {
 export const machineStand = (): Stand => ({ ...boardSizedStand(HERE) });
 
 export type { ViewEntry };
-
-// The run notes A11-446 designs: one run for each group of PARITY.md's "A run's card" rows that were still `pattern: disclosure`, each drawn whole in Run detail's "Everything this run noted".
 
 const pullOf = (number: number): string => `https://github.com/a11ign/agent-org/pull/${number}`;
 

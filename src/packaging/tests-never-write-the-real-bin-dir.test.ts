@@ -1,14 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads test source text, and runs nothing but the check itself on strings this file holds
-//
-// A11-84: A TEST NEVER WRITES THE REAL HOME'S BIN DIRECTORY. The incident of 2026-10-17 was a test run with the real `binDir` (a host file copied into a scratch
-// project kept it), so the wrapper `~/.local/bin/gh` was rendered from a declaration that named no App. Two things hold it: `writeGhWrapper` refuses a `gh` in the
-// real bin directory while `ATOMAUT_UNDER_TEST` is set (the tripwire, which the rstest config sets), and this file, which reads the test source and fails on a
-// call to an identity writer that takes its directories from the machine and not from a fixture.
-//
-// THE RULE: a test file that calls one of the writers below, or spawns `host-units.ts`, must (a) pass it arguments, not nothing, so it takes the host's
-// directories from the host it was given, and (b) make a temporary directory for that host, which is where a fixture's directories live. A spawn of
-// `host-units.ts` must also name `ATOMAUT_HOST`, the host file the child reads, since a child inherits the environment and the environment is the machine's.
-// The guard reads source text, so a call it cannot see (through the gate, which spawns `host-units.ts` with the environment it was given) is the tripwire's.
+/**
+ * A test never writes the real home's bin directory.
+ * `writeGhWrapper` refuses a `gh` in the real bin directory while `ATOMAUT_UNDER_TEST` is set, the tripwire the rstest config sets.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -27,6 +22,8 @@ const MAKES_A_FIXTURE = /\btmpDir\s*\(|\bmkdtemp(?:Sync)?\s*\(|\bscratch\s*\(/;
 /**
  * The calls in one test file's code that take no fixture: an identity writer called with no arguments, or with arguments in a file that makes no temporary
  * directory, and a spawn of `host-units.ts` in a file that never names `ATOMAUT_HOST`. Returns the offending calls, named, so a failure says where.
+ * A child inherits the environment, which is the machine's, so a spawn must name its host file. It reads source text, so a call it cannot see, such as one through the gate, which spawns `host-units.ts` with the environment it was given, is left to the tripwire.
+ * @param source the text of one test file
  */
 export function unfixturedWriters(source: string): string[] {
   const code = stripComments(source);
@@ -39,8 +36,6 @@ export function unfixturedWriters(source: string): string[] {
       if (args.trim() === "" || !fixtures) found.push(`${name}(${args.trim().slice(0, 40)}${args.trim().length > 40 ? "…" : ""})`);
     });
   }
-  // A spawn is a call whose arguments name the program: `host-units.ts`, or the constant a test holds it in. The file must point the child at a fixture host,
-  // by naming ATOMAUT_HOST or by importing the fixture project, which sets it.
   const pointed = /ATOMAUT_HOST|host-units-project\.ts/.test(code);
   for (const match of code.matchAll(/(?<![\w.])(?:spawnSync|execFileSync|spawn|execFile|fork)\(/g)) {
     const args = argumentsOf(code, (match.index ?? 0) + match[0].length - 1) ?? "";
@@ -49,7 +44,11 @@ export function unfixturedWriters(source: string): string[] {
   return found;
 }
 
-/** The text of the call whose opening parenthesis is at `open`, or `null` when it is not closed. Strings are read past, roughly, which is enough for call arguments. */
+/**
+ * The text of the call whose opening parenthesis is at `open`, or `null` when it is not closed. Strings are read past, roughly, which is enough for call arguments.
+ * @param code the source text, with comments removed
+ * @param open the index of the call's opening parenthesis
+ */
 function argumentsOf(code: string, open: number): string | null {
   let depth = 0;
   for (let index = open; index < code.length; index++) {
@@ -59,7 +58,10 @@ function argumentsOf(code: string, open: number): string | null {
   return null;
 }
 
-/** Every test file under `src`, as a path relative to the tool's root. */
+/**
+ * Every test file under `src`, as a path relative to the tool's root.
+ * @param dir the directory to walk, `src` by default
+ */
 function testFiles(dir: string = SRC): string[] {
   return readdirSync(dir).flatMap((entry) => {
     const path = join(dir, entry);

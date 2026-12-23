@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- install.sh runs against a bare repository this file builds, in a temporary HOME; nothing reaches the network, `gh`, the real home or a real terminal
 /**
  * AN INSTALL ENDS BY CHECKING THE `atomaut` THE PERSON'S SHELL RUNS (A11-285).
@@ -80,7 +81,6 @@ function world() {
   const zshDir = join(root, "shell");
   mkdirSync(zshDir);
   writeFileSync(join(zshDir, "zsh"), STAND_IN_ZSH, { mode: 0o755 });
-  /** Runs install.sh with `args`, no terminal to ask on, the stand-in zsh as the login shell, and `extra` added to its environment. */
   const install = (extra: Record<string, string> = {}, args: string[] = []) => spawnSync("/bin/bash", [INSTALL_SH, ...args], {
     encoding: "utf8", ...NO_CONTROLLING_TERMINAL,
     env: { ...GIT_ENV, NVM_DIR: "", FNM_DIR: "", FNM_MULTISHELL_PATH: "", HOME: home, PATH: bin, SHELL: join(zshDir, "zsh"), ATOMAUT_REPO: join(root, "agent-org.git"), ATOMAUT_HOME: "", ATOMAUT_HOST: "", ...extra },

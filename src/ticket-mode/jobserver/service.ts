@@ -9,6 +9,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { HERDR_UNIT } from "../../install/herdr-place.ts";
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
+import type { OwnResource } from "../board-load/share.ts";
 import type { BudgetView } from "../budget-route.ts";
 import type { HostView } from "../host-pressure/admission.ts";
 import { RUN_SCOPE } from "../host-memory/reading.ts";
@@ -19,7 +20,10 @@ import { serviceWatch } from "../host-pressure/services.ts";
 import { type PressureState, pressureState } from "../host-pressure/state.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
 import { Desk } from "./desk.ts";
+import type { SmallLease } from "./elastic.ts";
+import type { Lease } from "./ledger.ts";
 import { type JobserverSocket, jobserverSocket, serveJobserver } from "./socket.ts";
+import type { WaitingAsk } from "./waiting.ts";
 
 /** What the jobserver is made of: where its socket and peaks live, the board's queue and repositories, where it logs, and its reads of the machine (the real ones when absent). */
 export type JobserverOptions = Readonly<{
@@ -30,9 +34,16 @@ export type JobserverOptions = Readonly<{
   unitOf?: (pid: number) => string | null;
   serviceOf?: (pid: number) => string | null;
   isAlive?: (pid: number) => boolean;
+  /** What the board is the main cause of, asked at each look (HEY-274). Never rejects. Absent, nothing is set aside as the board's own. */
+  own?: () => Promise<readonly OwnResource[]>;
+  /** How long after its socket starts to listen no lease is given, so the live commands are back first (HEY-339): {@link SETTLE_MS} when absent. */
+  settleMs?: number;
   /** Told of each look, after it is judged. */
   onSample?: (sample: Sample, state: PressureState | null) => Promise<void>;
 }>;
+
+/** A holder tries again every 2 s, so each has at least two chances in this long. */
+export const SETTLE_MS = 5_000;
 
 export class Jobserver {
   readonly #options: JobserverOptions;
@@ -62,11 +73,15 @@ export class Jobserver {
   /** Look at the host, serve the socket, and go on looking every {@link SAMPLE_MS}. */
   async start(): Promise<void> {
     await this.tick();
-    const served = await attemptAsync(() => serveJobserver(jobserverSocket(this.#options.stateDir), this.#desk, (err) => this.#options.log(`jobserver: its socket failed: ${firstLine(err)}`)));
+    const served = await attemptAsync(() => serveJobserver(jobserverSocket(this.#options.stateDir), this.#desk, this.#serving()));
     if (served.ok) this.#socket = served.value;
     else this.#options.log(`jobserver: its socket cannot be served, so each worker estimates its own budget: ${firstLine(served.error)}`);
     this.#timer = setInterval(() => void this.tick(), SAMPLE_MS);
     this.#timer.unref();
+  }
+
+  #serving(): Readonly<{ onError: (err: Error) => void; settleMs: number }> {
+    return { onError: (err) => this.#options.log(`jobserver: its socket failed: ${firstLine(err)}`), settleMs: this.#options.settleMs ?? SETTLE_MS };
   }
 
   /** One look, never two at once: the state, the learning and the leases brought up to date. Never rejects, so the timer that runs it cannot end the instance. */
@@ -80,8 +95,15 @@ export class Jobserver {
 
   /** What `GET /api/budget` answers. */
   view(): BudgetView {
-    const leases = this.#desk.leases().map(({ id, unit, service, name, jobs, memoryBytes, at }) => ({ id, unit, name, jobs, memoryBytes, at, ...(service === undefined ? {} : { service }) }));
-    return { budget: this.#desk.budget(null), runs: this.#runs(), leases };
+    const small = new Map(this.#desk.small().map((each) => [each.id, each]));
+    const leases = this.#desk.leases().map(({ id, unit, service, name, jobs, memoryBytes, at }) => ({ id, unit, name, jobs, memoryBytes, at, ...(service === undefined ? {} : { service }), ...tooSmall(small.get(id)) }));
+    const waiting = this.waiting();
+    return { budget: this.#desk.budget(null), runs: this.#runs(), leases, ...(waiting.length === 0 ? {} : { waiting }) };
+  }
+
+  /** The asks that wait for a lease, in the order they asked. */
+  waiting(): WaitingAsk[] {
+    return this.#desk.waiting();
   }
 
   /** The host as last looked at, with the leases, the learnt peaks and the live runs. */
@@ -96,18 +118,18 @@ export class Jobserver {
 
   async #look(): Promise<void> {
     const sample = await takeSample(this.#seams);
-    this.#judge("unavailable" in sample ? sample : this.#services(sample));
+    this.#judge("unavailable" in sample ? sample : this.#services(sample), await this.#options.own?.());
     if (!("unavailable" in this.#sample)) this.#learn(this.#sample);
     this.#desk.sweep();
     await this.#options.onSample?.(this.#sample, this.#pressure);
   }
 
-  /** Take `sample` as how the host is now. */
-  #judge(sample: Sample): void {
+  /** Take `sample` as how the host is now, with what the board causes itself in `own`. */
+  #judge(sample: Sample, own?: readonly OwnResource[]): void {
     this.#sample = sample;
     if ("unavailable" in sample) return this.#unread(sample.unavailable);
     this.#unreadSaid = false;
-    this.#pressure = pressureState(sample, this.#pressure);
+    this.#pressure = pressureState(sample, this.#pressure, own);
   }
 
   /** The host cannot be read, for `why`: that is said once while it lasts. */
@@ -130,12 +152,15 @@ export class Jobserver {
       isAlive: this.#options.isAlive ?? processLives,
       now: this.#seams.now,
       newId: () => randomBytes(4).toString("hex"),
+      log: this.#options.log,
     });
   }
 
   #newLearner(): (sample: HostSample) => void {
     const command = (scope: string): string[] => this.#desk.leases().filter((lease) => lease.scope === scope).map((lease) => commandKey(lease.name));
-    const jobs = (scope: string): number | null => this.#desk.leases().find((lease) => lease.scope === scope)?.jobs ?? null;
+    const leaseOf = (scope: string): Lease | undefined => this.#desk.leases().find((lease) => lease.scope === scope);
+    const mostHeld = (lease: Lease | undefined): number | null => lease?.mostJobs ?? lease?.jobs ?? null;
+    const jobs = (scope: string): number | null => mostHeld(leaseOf(scope));
     return peakLearner({ run: (unit) => runKeysOf(this.#options.keys(), unit), command, jobs }, (keys, peak) => this.#keep(keys, peak));
   }
 
@@ -147,6 +172,9 @@ export class Jobserver {
     this.#unsavedSaid = !saved.ok;
   }
 }
+
+/** What the view adds to a lease that is `small`. PURE. */
+const tooSmall = (small: SmallLease | undefined): Readonly<{ heldMinutes?: number; couldHold?: number }> => (small === undefined ? {} : { heldMinutes: small.heldMinutes, couldHold: small.couldHold });
 
 /** The first line of what `err` says. PURE. */
 const firstLine = (err: unknown): string => messageOf(err).split("\n")[0]!;

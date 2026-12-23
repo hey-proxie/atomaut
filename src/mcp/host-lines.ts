@@ -1,11 +1,10 @@
 // @ts-check
-// module: `board_status`'s host lines (A11-478) -- the host's load against its cores, each atomaut service's state, the deployed version against the newest release, and when auto-update last ran -- PURE
-//
-// They come from the board's `GET /api/host` (`host-route.ts`). A load past the cores is said with what it does (`fill` starts nothing while it lasts, `pool-start.ts`), and a service that is not running is listed
-// first, in capitals, so it is seen. The version and the last check are the update status file's, as `doctor`'s `update lag` reads it. A route that fails is one line that says so; the rest of `board_status` stands.
 import type { ServiceRow, HostRead, PressureRead } from "../ticket-mode/host-route.ts";
-import type { StatusFile } from "../install/update-safety.ts";
+import { gigabytes } from "../compile-cache/report.ts";
+import type { CompileCacheRead, CompileCacheStatus } from "../compile-cache/status.ts";
+import { checkedWords, isOldCheck, lastCheckOf, type StatusFile, type UpdateStatus } from "../install/update-safety.ts";
 import { compareReleaseTags, isReleaseTag } from "../lib/release-tag.ts";
+import { shareWords } from "../ticket-mode/board-load/words.ts";
 import { amountWords, gbWords } from "../ticket-mode/host-memory/words.ts";
 import { agoWords } from "./cap.ts";
 
@@ -15,15 +14,47 @@ type Said = Readonly<{ now: number }>;
 /** `board_status`'s host lines from `host`, or the one line that says `/api/host` could not be read and why (`failure`), as at `now`. PURE. */
 export function hostLines(host: HostRead | null, failure: string | null, { now }: Said): string[] {
   if (host === null) return [`Host: unknown (/api/host: ${failure ?? "not served"})`];
-  return [loadLine(host), ...pressureLines(host, now), servicesLine(host.services), versionLine(host.update), autoUpdateLine(host.update, now)];
+  return [loadLine(host), ...pressureLines(host, now), ...compileCacheLines(host, now), servicesLine(host.services), versionLine(host.update, now), autoUpdateLine(host.update, now)];
 }
 
 /** The pressure line of a host read: its `pressure` as the state with what stalls, the memory and swap free and the load, with what waits to fit and what is frozen, as at `now`. None from a board that serves none. PURE. */
 function pressureLines({ pressure }: HostRead, now: number): string[] {
   if (pressure === undefined) return [];
-  const figures = "unavailable" in pressure ? [`not read on this host (${pressure.unavailable})`] : [figureWords(pressure), ...heavyServiceWords(pressure), ...tokenWords(pressure)];
+  const figures = "unavailable" in pressure ? [`not read on this host (${pressure.unavailable})`] : [figureWords(pressure), ...boardWords(pressure), ...heavyServiceWords(pressure), ...tokenWords(pressure)];
   return [`Pressure: ${[...figures, ...heldWords(pressure), ...frozenWords(pressure, now)].join("; ")}`];
 }
+
+/** The compile cache line of a host read's `compileCache` (HEY-320), as at `now`. None from a board that serves no figure. PURE. */
+function compileCacheLines({ compileCache }: HostRead, now: number): string[] {
+  return compileCache === undefined ? [] : [`Compile cache: ${compileCacheWords(compileCache, now)}`];
+}
+
+/** What `read` says of the cache at `now`: not read before a run has finished. PURE. */
+function compileCacheWords(read: CompileCacheRead, now: number): string {
+  if (read.kind === "unreadable") return `unknown (${read.why.split("\n")[0].slice(0, 80)})`;
+  if (read.kind === "absent") return "not read yet";
+  const run = finishedRun(read.status);
+  if (run === null) return "not read yet";
+  const { endedAt, removed, left, waiting } = run;
+  const atLeast = run.complete === false ? "at least " : "";
+  const taken = `removed ${grouped(removed.entries)} (${gigabytes(removed)}) ${agoWords(Date.parse(endedAt), now)} ago`;
+  const pile = waiting.entries === 0 ? "" : `; ${atLeast}${grouped(waiting.entries)} entries (${gigabytes(waiting)}) ${read.clearingAllowed ? PILE_ALLOWED : PILE_WAITS}`;
+  return `${atLeast}${grouped(left.entries)} entries, ${gigabytes(left)} left; ${taken}${pile}`;
+}
+
+const PILE_WAITS = "wait for: atomaut prune-compile-cache --allow-clearing";
+const PILE_ALLOWED = "are to be cleared by the coming runs";
+
+type FinishedRun = CompileCacheStatus & Required<Pick<CompileCacheStatus, "endedAt" | "removed" | "left" | "waiting">>;
+
+/** `status` when a run has written its figures into it, else null: the first run dates the file before it has any. PURE. */
+function finishedRun(status: CompileCacheStatus): FinishedRun | null {
+  const { endedAt, removed, left, waiting } = status;
+  const figured = [endedAt, removed, left, waiting].every((figure) => figure !== undefined);
+  return figured ? (status as FinishedRun) : null;
+}
+
+const grouped = (count: number): string => count.toLocaleString("en-US");
 
 /** The figures in `pressure`, of a host that was read. PURE. */
 function figureWords(pressure: Extract<PressureRead, Readonly<{ state: string }>>): string {
@@ -31,6 +62,13 @@ function figureWords(pressure: Extract<PressureRead, Readonly<{ state: string }>
   const stalled = (["memory", "cpu", "io"] as const).map((name) => `${name} ${Number(psi[name].some.avg10.toFixed(1))}%`).join(", ");
   const memory = amountWords({ availableBytes, totalBytes, swapTotalBytes, swapFreeBytes: swapTotalBytes - swapUsedBytes });
   return `${state} (${stalled}); ${memory}; load ${load.toFixed(1)} of ${cores} cores`;
+}
+
+/** The `board`'s part in a host's pressure (HEY-274): its share of the disk's writes and the CPU used, and that what it causes itself holds no start. None from an older board. PURE. */
+function boardWords({ board }: Extract<PressureRead, Readonly<{ state: string }>>): string[] {
+  if (board === undefined) return [];
+  const own = board.setAside.filter((each) => each !== "load");
+  return [...shareWords(board.share), ...(own.length === 0 ? [] : [`the board is the main cause of the ${own.join(" and ")} stall, which holds no start`])];
 }
 
 /** The `services` outside the runs that hold a token, when any does, of a host's pressure: what each uses, and the most it lately used when that is more. PURE. */
@@ -62,7 +100,11 @@ const heldWords = ({ held }: PressureRead): string[] => (held.length === 0 ? [] 
 /** What is `frozen` and for how long at `now`, when anything is. PURE. */
 const frozenWords = ({ frozen }: PressureRead, now: number): string[] => (frozen.length === 0 ? [] : [`frozen: ${frozen.map(({ run, since }) => `${run} for ${agoWords(since, now)}`).join(", ")}`]);
 
-/** The auto-update line: when it last checked, from the status file's `checkedAt`. PURE. */
+/**
+ * The auto-update line: when it last checked, from the status file's `checkedAt`. PURE.
+ * @param update the update status file as read
+ * @param now the moment it is said (ms)
+ */
 function autoUpdateLine(update: StatusFile, now: number): string {
   if (update.kind === "absent") return "Auto-update: has not run yet";
   if (update.kind === "unreadable") return `Auto-update: status unreadable: ${update.why}`;
@@ -71,20 +113,42 @@ function autoUpdateLine(update: StatusFile, now: number): string {
   return `Auto-update: last checked ${agoWords(at, now)} ago (${new Date(at).toISOString().slice(0, 16)}Z)`;
 }
 
-/** The version line: what is deployed against the newest release, from the update status file. PURE. */
-function versionLine(update: StatusFile): string {
+/**
+ * The version line: what is deployed against the newest release, from the update status file, read as doctor's update lag reads it. PURE.
+ * @param update the update status file as read
+ * @param now the moment it is said (ms)
+ */
+function versionLine(update: StatusFile, now: number): string {
   if (update.kind === "absent") return "Version: unknown until auto-update has run";
   if (update.kind === "unreadable") return "Version: unknown (the update status is unreadable)";
+  if (isOldCheck(lastCheckOf(update), now)) return `Version: ${oldVersionWords(update.status, now)}`;
   const { channel, installed, latest, latestSince } = update.status;
   if (channel === "main") return `Version: follows main at ${installed}`;
   const newest = installed === latest || (isReleaseTag(installed) && isReleaseTag(latest) && compareReleaseTags(latest, installed) <= 0);
   return newest ? `Version: ${installed} deployed, which is the newest release` : `Version: ${installed} deployed, newest release ${latest} (behind since ${latestSince})`;
 }
 
+/**
+ * What an old check says of the version (HEY-280): what it saw and when, and never what is newest now. PURE.
+ * @param status what the check saw
+ * @param now the moment it is said (ms)
+ */
+function oldVersionWords(status: UpdateStatus, now: number): string {
+  const { checkedAt, channel, installed, latest } = status;
+  const checked = `at the last check, ${checkedWords(checkedAt, now)}`;
+  if (channel === "main") return `follows main, at ${installed} ${checked}; whether main has moved since is not known`;
+  const isBehind = isReleaseTag(installed) && isReleaseTag(latest) && compareReleaseTags(latest, installed) > 0;
+  return `${installed} ${checked}${isBehind ? `, when ${latest} was already out` : ""}; whether a newer release is out is not known`;
+}
+
 /** The services nobody is told to have: the voice listener is switched on on purpose (`atomaut start listener`), so a machine that never did is not missing it. */
 const OPTIONAL_SERVICES: readonly string[] = ["listener"];
 
-/** The services line: those not running first, then the rest, each in `SERVICE_NAMES`' order. An optional service that is not registered is left out. PURE. */
+/**
+ * The services line: those not running first, then the rest, each in `SERVICE_NAMES`' order. An optional service that is not registered is left out. PURE.
+ * Services not running come first, in capitals, so that they are seen.
+ * @param all the services as the host read them
+ */
 function servicesLine(all: readonly ServiceRow[]): string {
   const services = all.filter(({ name, state }) => !(OPTIONAL_SERVICES.includes(name) && state === "not-registered"));
   const down = services.filter(({ state }) => state !== "running");
@@ -92,14 +156,24 @@ function servicesLine(all: readonly ServiceRow[]): string {
   return `Services: ${[...down, ...up].map(serviceWords).join(", ")}`;
 }
 
-/** A service in words: `instance running`, or one that is not running in capitals, with why when its state is unknown. PURE. */
+/**
+ * A service in words: `instance running`, or one that is not running in capitals, with why when its state is unknown. PURE.
+ * @param service the service's row
+ * @param service.name the service's name, such as instance
+ * @param service.state the service's state, such as running or not-registered
+ * @param service.why the reason its state is unknown, when it is
+ */
 function serviceWords({ name, state, why }: ServiceRow): string {
   if (state === "running") return `${name} running`;
   return `${name.toUpperCase()} ${state.replace("-", " ")}${why === undefined ? "" : ` (${why.split("\n")[0].slice(0, 80)})`}`;
 }
 
-/** The load line: the 1-minute load of the cores, and that the board starts nothing while the load is past them. PURE. */
-function loadLine({ load, cores }: HostRead): string {
+/** Whether the load past the cores was set aside as the board's own (HEY-274), as `pressure` says. PURE. */
+const loadIsOwn = (pressure: PressureRead | undefined): boolean => pressure !== undefined && "state" in pressure && pressure.board?.setAside.includes("load") === true;
+
+/** The load line of `host`: the 1-minute load of the cores, and that the board starts nothing while the load is past them, unless it causes that load itself. PURE. */
+function loadLine(host: HostRead): string {
+  const { load, cores, pressure } = host;
   const minute = load[0] ?? 0;
-  return `Host: load ${minute.toFixed(1)} (1 min) of ${cores} cores${minute > cores ? ", past them: the board starts nothing" : ""}`;
+  return `Host: load ${minute.toFixed(1)} (1 min) of ${cores} cores${minute > cores ? `, past them${loadIsOwn(pressure) ? ", which the board causes itself, so that holds no start" : ": the board starts nothing"}` : ""}`;
 }

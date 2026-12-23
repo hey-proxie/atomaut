@@ -1,25 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure functions of the order and the item the port reads; nothing here spawns a process or writes anything.
-// agent-org#908 (Move 3 of a11ign/a11ign#4505): THE `row-call-count-signal` CLASS -- SPLIT-OR-NOT OF ONE LONG-RUNNING CLAIM, DECIDED BY A ONE-SHOT RUN.
-//
-// A claim past the call threshold is one signal and one question: split the row, or say it is one unit. The default is `one-unit`, because the
-// transcript sample #4505 cites found both sampled cases were "don't split": a run that cannot decide returns it and the seat is not woken twice.
-//
-// WHAT EACH ANSWER DOES. `one-unit` posts the reason, in the shape `formatRowCallCountAssessment` writes and `rowCallCountAssessedCalls` reads back, so
-// the row stays exempt until its calls double, and changes nothing else. `split` and `escalate` post the reason and hand the order back to the standing
-// seat with `answer-owed:<seat>`: a split is a Region and Acceptance rewrite, and a run never files rows.
-//
-// NOTHING IS SWITCHED ON. This file is a class; `seatModeOf("row-call-count-signal")` is `seat` until a project's `seats.json` says `run`, and that
-// one-line entry is also its revert.
-//
-// THREE LIMITS OF THE CLASS SHAPE, each met rather than worked round:
-//   * `actionsFor(answer, order)` is handed no item, so "the claim is still there" is checked where an item can be read, in `buildQuestion`, which
-//     runs before any run is started. A gap that has gone THROWS {@link GapGoneError}; `serveByRun` turns a throw into a fallback to the seat, which
-//     reads the row, finds nothing owed and posts nothing. After the brief, `applyDecision`'s own re-read refuses a row that changed (`stale`).
-//   * the shape hands a class no repository either, so the row's tracker and scope are {@link ROW_TRACKER} and {@link ROW_SCOPE}, the first tracker's.
-//     A project whose rows live elsewhere gets `no-action` from `applicable` (the ref does not match the order's own) and its seat.
-//   * an order names a SET of rows (`rowCallCountOrders`'s key is `1,2,3`), and `itemOfKey` reads a set as no item: only an order naming ONE row is
-//     served by a run, and the others go to the seat as today.
-import { CLAIM_LABEL } from "../../claim-labels.ts";
+import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { homeProjectDeclaration, toolRepoIn } from "../../project-config.ts";
 import { formatRowCallCountAssessment } from "../../work-gate/row-call-count-assessment.ts";
 import type { ItemRef, TicketFlag, TicketItem, TicketPort } from "../../ticket-port/port.ts";
@@ -36,6 +17,7 @@ export const ONE_UNIT = "one-unit";
 export const SPLIT = "split";
 export const ESCALATE = "escalate";
 export const ALLOWED = [ONE_UNIT, SPLIT, ESCALATE] as const;
+/** `one-unit` is the default, because the sampled cases were all "don't split": a run that cannot decide returns the order, and the seat is not woken twice. */
 export const DEFAULT_ANSWER = ONE_UNIT;
 
 /** The state a claimed row is in (the port names it as the claim label does): the order's gap is a claim, and a row that left it has nothing to decide. */
@@ -67,6 +49,11 @@ export class GapGoneError extends Error {
   }
 }
 
+/**
+ * The row an order names by the number at the end of its key. The class shape hands over no repository, so the row's tracker and scope are ROW_TRACKER and ROW_SCOPE, the first tracker's: a project whose rows live elsewhere gets `no-action` from `applicable` and its seat. An order naming a set of rows reads as no row, so only an order naming one row is served by a run.
+ *
+ * @param order the order whose key names the row
+ */
 const rowOf = (order: Pick<DecisionOrder, "causeKey">): ItemRef | null => {
   const found = /\/(\d+)$/.exec(order.causeKey);
   return found === null || ROW_SCOPE === null ? null : { tracker: ROW_TRACKER, scope: ROW_SCOPE, id: Number(found[1]) };
@@ -83,6 +70,12 @@ function buildQuestion(order: DecisionOrder, port: Pick<TicketPort, "readItem">)
   };
 }
 
+/**
+ * The claimed row the order names, read through the port. The claim is checked here, before any run starts, because `actionsFor` is handed no item: a gone claim throws `GapGoneError`, and `serveByRun` falls back to the seat. `applyDecision`'s own re-read refuses a row that changed since.
+ *
+ * @param order the order whose key names the row
+ * @param port the ticket port the row is read through
+ */
 function claimedRow(order: DecisionOrder, port: Pick<TicketPort, "readItem">): TicketItem {
   const ref = rowOf(order);
   if (ref === null) throw new GapGoneError({ tracker: ROW_TRACKER, scope: ROW_SCOPE ?? "", id: 0 }, "is not named by the order's key, or the project declares no repository for it");
@@ -92,13 +85,21 @@ function claimedRow(order: DecisionOrder, port: Pick<TicketPort, "readItem">): T
   return item;
 }
 
-/** The count the order's prompt names for its one row (`#908 (worker-x, 143 calls)`), or `null`: a count that cannot be read is never guessed. */
+/**
+ * The count the order's prompt names for its one row (`#908 (worker-x, 143 calls)`), or `null`: a count that cannot be read is never guessed.
+ *
+ * @param order the order whose prompt names the count
+ */
 export function callsNamedIn(order: Pick<DecisionOrder, "prompt">): number | null {
   const found = /\((?:[^,()]+), (\d+) calls\)/.exec(order.prompt ?? "");
   return found === null ? null : Number(found[1]);
 }
 
-/** The tier question: Haiku unless the provider picks Sonnet or answers under its floor (`serve-by-run`'s `tierFor`). */
+/**
+ * The tier question: Haiku unless the provider picks Sonnet or answers under its floor (`serve-by-run`'s `tierFor`).
+ *
+ * @param order the order whose prompt names the call count
+ */
 function tierQuestion(order: DecisionOrder): BriefQuestion {
   const calls = callsNamedIn(order);
   const long = calls !== null && calls >= CALLS_FOR_LARGER_TIER;
@@ -115,6 +116,12 @@ const reasonOf = (answer: Record<string, unknown>): string => {
   return raw.trim().slice(0, REASON_CAP_CHARS);
 };
 
+/**
+ * Turns the provider's answer into the board's actions. `split` and `escalate` post the reason and hand the order back to the standing seat with an `answer-owed` flag, and add no marker, because a split is a Region and Acceptance rewrite the seat makes: a run never files rows.
+ *
+ * @param answer the provider's answer, of any shape
+ * @param order the order the answer is for
+ */
 function actionsFor(answer: unknown, order: DecisionOrder): readonly DecisionAction[] {
   if (typeof answer !== "object" || answer === null || Array.isArray(answer)) return [];
   const record = answer as Record<string, unknown>;
@@ -124,7 +131,6 @@ function actionsFor(answer: unknown, order: DecisionOrder): readonly DecisionAct
   const reason = reasonOf(record);
   if (item === null || reason === "") return [];
   if (chosen === ONE_UNIT) return oneUnitPost(item, order, reason);
-  // `split` and `escalate`: the reason is posted and the seat is owed the order. No marker: a split is not yet made.
   const owed: TicketFlag = `answer-owed:${typeof order.session === "string" && order.session !== "" ? order.session : "product-manager"}`;
   return [
     { type: "post", item, kind: "decision", text: `${chosen}: ${reason}` },
@@ -132,13 +138,20 @@ function actionsFor(answer: unknown, order: DecisionOrder): readonly DecisionAct
   ];
 }
 
+/**
+ * Posts the reason in the shape the doubling guard reads back, so the row stays exempt until its calls double. The marker and `calls=N` are what that guard compares; a prompt that names no count posts the reason alone, and the row signals again.
+ *
+ * @param item the row the reason is posted on
+ * @param order the order whose prompt names the call count
+ * @param reason the reason the run gave
+ */
 function oneUnitPost(item: NonNullable<ReturnType<typeof rowOf>>, order: DecisionOrder, reason: string): readonly DecisionAction[] {
-  // The marker and `calls=N` are what the doubling guard compares; a prompt that names no count posts the reason alone, and the row signals again.
   const calls = callsNamedIn(order);
   const text = calls === null ? reason : formatRowCallCountAssessment({ calls, split: false, note: reason });
   return [{ type: "post", item, kind: "decision", text }];
 }
 
+/** Nothing is switched on by this file: the class runs only where a project's `seats.json` says `run` for it, and removing that one-line entry reverts it. */
 const rowCallCountSignal: DecisionClass = {
   cause: CAUSE,
   schema: {

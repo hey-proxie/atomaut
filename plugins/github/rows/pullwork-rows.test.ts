@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `run` answers from a recorded table or a stub: no GitHub CLI runs
 /**
  * A11-160, step 9: WHAT `pr-open`, `pr-hold`, `carry-branch`, `stranded-branches` AND THE WORKER'S `Stop` HOOK ASK OF GITHUB, in GitHub's own words. Each caller DECIDES (which body to refuse, who holds a
@@ -21,10 +22,11 @@ function recording(answer: string | ((args: string[]) => string) = "") {
   const run: RowsRun = (args) => { calls.push([...args]); return typeof answer === "function" ? answer(args) : answer; };
   return { run, calls };
 }
-/** What `gh` throws for a call it refused: the status, and what it printed on stderr. */
+/**
+ * What `gh` throws for a call it refused: the status, and what it printed on stderr.
+ * @param stderr what gh printed on stderr
+ */
 const refusal = (stderr: string) => Object.assign(new Error(`Command failed: gh\n${stderr}`), { status: 1, stderr });
-
-// --- pr-open: the arguments of the writes
 
 test("a pull request write is `gh pr <mode>` with the arguments the author gave, in their order", () => {
   assert.deepEqual(rows().pullWriteArgs("create", ["--head", "agent/x", "--title", "t", "--body", "b"]), ["pr", "create", "--head", "agent/x", "--title", "t", "--body", "b"]);
@@ -59,8 +61,6 @@ test("#3639: the label a repository lacks is made with its description, in the r
     ["label", "create", "session:ceo", "--description", "The session that owns the pull request (pr:open)"]);
   assert.deepEqual(rows().labelCreateArgs({ name: "session:ceo", description: "d", repo: OTHER }), ["label", "create", "session:ceo", "--description", "d", "--repo", OTHER]);
 });
-
-// --- pr-open: what its refusals read
 
 test("#3639: whether a repository has a label is one REST read of the label (its name encoded), silent; a 404 is no, and any other failure is thrown, never 'absent'", () => {
   const ok = recording();
@@ -117,8 +117,6 @@ test("#811: when neither read says, every failure is answered, named by the read
   assert.deepEqual(rows().authoringLoginOf({ run: () => "  \n" }), { failures: ["`gh api user` answered no login", "the GraphQL `viewer` read answered no login"] });
 });
 
-// --- pr-hold
-
 test("a held pull request's labels are `pr view --json labels`, as names; an answer that is not that, and a refusal, are null and never an empty list", () => {
   const { run, calls } = recording('{"labels":[{"name":"hold:a"},{"name":"ready"}]}');
   assert.deepEqual(rows().heldPullLabelsOf({ repo: OTHER, number: 7, run }), ["hold:a", "ready"]);
@@ -154,7 +152,6 @@ test("#3862: a first hold's label the repository lacks is made (forced, with the
   const twice = recording((args) => { if (args[0] === "pr") throw refusal("'hold:worker-x' not found"); return ""; });
   assert.throws(() => rows().editHeldPullLabel({ repo: OTHER, number: 7, label: "hold:worker-x", how: "add", createdWith: "d", run: twice.run }), /not found/);
   assert.equal(twice.calls.length, 3, "one retry, not a loop");
-  /** An edit of `label` by `how` (with a description to make it with) that GitHub refuses with `stderr`: how many calls it cost, and what it threw. */
   const refusedWith = (stderr: string, how: "add" | "remove" = "add", label = "hold:worker-x") => {
     const { run, calls } = recording(() => { throw refusal(stderr); });
     assert.throws(() => rows().editHeldPullLabel({ repo: OTHER, number: 7, label, how, createdWith: "d", run }), new RegExp(stderr.includes("not found") ? "not found" : "403"));
@@ -211,8 +208,6 @@ test("#4661: the row a hold waits on is one `issue view` of its state, labels, c
   assert.equal(rows().holdTargetRowOf({ repo: REPO, number: 1, run: () => { throw refusal("Could not resolve to an Issue (a pull request number)"); } }), null);
   assert.equal(rows().holdTargetRowOf({ repo: REPO, number: 1, run: () => "not json" }), null);
 });
-
-// --- carry-branch, stranded-branches and the worker's Stop hook
 
 test("the open pull request of a branch is `pr list --head <branch> --state open --json number` in the repository; none is null, and an answer that is not JSON throws", () => {
   const { run, calls } = recording('[{"number":42},{"number":43}]');

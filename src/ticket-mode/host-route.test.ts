@@ -1,9 +1,13 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the load, cores, service states and update status are stand-ins; no systemctl or launchctl runs
-// A11-478: `GET /api/host` answers the host's load against its cores, every atomaut service's state, and the update status file; a service whose state throws is `unknown`, and the others are still read
 import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { allowClearing, readCompileCache, statusPath } from "../compile-cache/status.ts";
 import { SERVICE_NAMES, type ServiceName } from "../install/service.ts";
 import { readUpdateStatus } from "../install/update-safety.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
 import { type HostDeps, hostRoute, pressureRead, readHost } from "./host-route.ts";
 import { GB, hostSample } from "./host-pressure/samples.test.support.ts";
 import { mcpRoutes } from "./mcp-routes.ts";
@@ -11,6 +15,8 @@ import { mcpRoutes } from "./mcp-routes.ts";
 const PRESSURE = { unavailable: "no PSI", held: [], frozen: [] };
 
 const STATUS = { checkedAt: "2026-12-04T20:53:00.000Z", channel: "release", installed: "v0.364.3", latest: "v0.365.0", latestSince: "2026-12-04T19:00:00Z" };
+
+const CACHE = { kind: "absent", clearingAllowed: false } as const;
 
 /** A host whose terminal is stopped, whose watchdog's state cannot be read, and whose update status file is `STATUS`. */
 const DEPS: HostDeps = {
@@ -20,6 +26,7 @@ const DEPS: HostDeps = {
     return name === "terminal" ? "stopped" : "running";
   },
   update: () => readUpdateStatus("/home/user/.agent-org/update-status.json", () => JSON.stringify(STATUS)),
+  compileCache: async () => CACHE,
   pressure: () => PRESSURE,
 };
 
@@ -33,6 +40,7 @@ test("the host's load, cores, each service's state and the update status are rea
       { name: "listener", state: "running" },
     ],
     update: { kind: "status", status: STATUS },
+    compileCache: CACHE,
     pressure: PRESSURE,
   });
   assert.deepEqual(host.services.map(({ name }) => name), [...SERVICE_NAMES], "every service, in SERVICE_NAMES' order");
@@ -52,7 +60,9 @@ test("HEY-143: the pressure read gives the state, the figures, what waits to fit
   const sample = hostSample({ availableBytes: 18 * GB, swapFreeBytes: 5 * GB, load: 9.1, services: [{ service: "dbus.service", bytes: 5, recentBytes: 5 }, heavy] });
   const held = [{ run: "HEY-12", wait: "waits for memory: needs about 6.0 GB (assumed), 4.1 GB free", brief: "needs 6.0 GB" }];
   const frozen = [{ unit: "agent-org-run-HEY_7", since: 5, bytes: 6 * GB }];
-  assert.deepEqual(pressureRead({ sample, state: { state: "busy", why: "cpu", quiet: 0 }, ledger: [], held, frozen }), {
+  const share = { disk: null, cpu: 0.5 };
+  assert.deepEqual(pressureRead({ sample, state: { state: "busy", why: "cpu", quiet: 0, setAside: ["cpu"] }, ledger: [], share, held, frozen }), {
+    board: { share, setAside: ["cpu"] },
     state: "busy", psi: sample.psi, availableBytes: 18 * GB, totalBytes: 32 * GB, swapUsedBytes: 3 * GB, swapTotalBytes: 8 * GB, load: 9.1, cores: 16, services: [heavy],
     tokens: { cores: 16, free: 15, reserve: { tokens: 2, memoryBytes: 2 * GB }, runs: 0, services: 1, leases: [] },
     held: [{ run: "HEY-12", reason: held[0]!.wait, brief: "needs 6.0 GB" }], frozen: [{ run: "HEY-7", since: 5, bytes: 6 * GB }],
@@ -78,4 +88,34 @@ test("HEY-156: the pressure read names what holds the tokens: each lease and its
     cores: 16, free: 0, reserve: { tokens: 2, memoryBytes: 2 * GB }, runs: 2, services: 1,
     leases: [{ name: "dev-loop", holder: "HEY-140", jobs: 11, memoryBytes: 6 * GB }, { name: "build", holder: "a shell", jobs: 2, memoryBytes: GB }],
   });
+});
+
+test("HEY-320: the compile cache's status file is served as read: none, unreadable with why, or its figures, with whether the pile may go", async () => {
+  const home = tmpDir("compile-cache-route-");
+  const served = async () => (await readHost({ ...DEPS, compileCache: () => readCompileCache({}, home) })).compileCache;
+  assert.deepEqual(await served(), { kind: "absent", clearingAllowed: false });
+  const path = statusPath({}, home);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, "{half");
+  const unreadable = await served();
+  assert.equal(unreadable?.kind, "unreadable");
+  assert.match(unreadable?.kind === "unreadable" ? unreadable.why : "", /JSON/);
+  writeFileSync(path, JSON.stringify({ endedAt: "2026-12-23T00:00:00.000Z" }));
+  assert.deepEqual(await served(), { kind: "unreadable", why: "it has no firstRunAt date", clearingAllowed: false });
+  const status = { firstRunAt: "2026-12-23T00:00:00.000Z", endedAt: "2026-12-23T00:10:00.000Z", complete: true, left: { entries: 3, bytes: 4096 } };
+  writeFileSync(path, JSON.stringify(status));
+  assert.deepEqual(await served(), { kind: "status", status, clearingAllowed: false });
+  const whyUnreadable = async (over: object) => {
+    writeFileSync(path, JSON.stringify({ ...status, ...over }));
+    const read = await served();
+    return read?.kind === "unreadable" ? read.why : read?.kind;
+  };
+  assert.equal(await whyUnreadable({ removed: null, left: null, waiting: null }), "its removed figure is not a count of entries and bytes");
+  assert.equal(await whyUnreadable({ left: { entries: "3", bytes: 4096 } }), "its left figure is not a count of entries and bytes");
+  assert.equal(await whyUnreadable({ waiting: { entries: 3 } }), "its waiting figure is not a count of entries and bytes");
+  assert.equal(await whyUnreadable({ endedAt: "soon" }), "its endedAt is not a date");
+  writeFileSync(path, JSON.stringify(status));
+  allowClearing({}, home);
+  assert.equal((await served())?.clearingAllowed, true);
+  assert.equal(join(home, ".atomaut", "compile-cache-status.json"), path, "CONTROL: the file is under the home the test made");
 });

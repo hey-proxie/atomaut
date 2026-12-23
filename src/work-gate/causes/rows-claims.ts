@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { READY_LABEL, CLAIM_LABEL } from "../../claim-labels.ts";
+import { READY_LABEL, CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { waitingOn, todayIso, describeWaiting, ANSWER_PREFIX } from "../../waiting-condition.ts";
 import { conditionHolds, declaredWaitsOf, waitItemOf, type WaitFacts } from "../../wait-condition.ts";
-import { subjectIdentity, subjectMention, subjectRef } from "../../review-attribution.ts";
+import { subjectIdentity, subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { declaredRegionFiles } from "../../region-paths.ts";
 import { claimedRegionOverlapReason, claimedRegionsOf, fileOverlapReason } from "../../row-claim/file-overlap-rule.ts";
 import { missingTemplateFields } from "../../row-claim/template-fields-rule.ts";
@@ -11,7 +11,7 @@ import { isRepoWideResolutionFault, recentClosesSiblings } from "../../closes-mi
 import { extractClosesDeclaration } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { BLOCKED_LABEL, SESSION_PREFIX } from "../../project-vocabulary.ts";
 import { KEPT_CLAIMS_FILE, readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
-import { writeJsonObject } from "../../claim-stall.ts";
+import { writeJsonObject } from "../../claims/claim-stall.ts";
 import { worktreeOwner } from "../../worktree-owner.ts";
 import { REPO_CHECKOUT, branchesToReplace } from "../reads.ts";
 import { MAX_ROW_ORDERS_PER_TICK, REVIEWER_STATE_DIR, type Yielding, digestOf, isChairmanRow, labelsOf, laneOwnerOf, sessionOf, standingText } from "../vocabulary.ts";
@@ -23,8 +23,11 @@ const templateGapText = (missing: string[]): string => `its body has no ${missin
  * to wait"): an overlap with a holder that is not itself a chairman row does not shelve the row; the holder rebases onto it, and the merge queue already serialises the
  * merges. TWO CHAIRMAN ROWS STILL EXCLUDE EACH OTHER -- the same file edited by two sessions at once is a conflict whichever of them is the chairman's. A holder is a
  * chairman row's own when it is a claimed chairman row, or a pull request declaring `Closes` on one.
- * @param row @param {{ prFiles: Parameters<typeof partitionUnclaimed>[1], claimed: { number: number, files: string[] }[], options: Parameters<typeof blockedOnClaimedRow>[2] }} ask
- * @returns
+ * @param row the row being offered
+ * @param ask the open pull requests, the claimed rows and the seams to ask them with
+ * @param ask.prFiles the open pull requests with their files
+ * @param ask.claimed the claimed rows with their files
+ * @param ask.options the Region read's seams, and the chairman rows
  */
 function overlapVerdict(row: any, { prFiles, claimed, options }: { prFiles: Parameters<typeof partitionUnclaimed>[1]; claimed: { number: number; files: string[]; }[]; options: Parameters<typeof blockedOnClaimedRow>[2] & { chairmanRows?: ReadonlySet<number>; }; }): { reason: string | null; yielded: Yielding["holders"]; } {
   const refusal = (prs: typeof prFiles, rows: typeof claimed) => blockedOnOpenPr(row, prs, options) ?? blockedOnClaimedRow(row, rows, { ...options, openPrs: prs });
@@ -47,6 +50,12 @@ function overlapVerdict(row: any, { prFiles, claimed, options }: { prFiles: Para
  *
  * FAILS THE WAY THE PULL-REQUEST HALF DOES: no `openRows` read, or a row with no Region section, is "cannot ask" and shelves nothing,
  * and the claim still asks (and refuses on a failed read). `claimed` is {@link claimedRegionsOf}'s output, computed once per call.
+ * @param row the row being offered
+ * @param claimed the claimed rows with their files
+ * @param options the Region read's seams, and the blockers and open pull requests to ask
+ * @param options.rootFiles the files of the tree the Region paths are read against
+ * @param options.blockersOf how the gate answers "what blocks that row", from the `blockedBy` it holds
+ * @param options.openPrs the open pull requests and the rows each closes
  */
 export function blockedOnClaimedRow(row: any, claimed: { number: number; files: string[]; }[], options: { rootFiles?: Set<string>; blockersOf?: (row: number) => number[] | null; openPrs?: { closes?: number[]; }[]; }): string | null {
   if (claimed.length === 0) return null;
@@ -75,8 +84,7 @@ export function blockedOnClaimedRow(row: any, claimed: { number: number; files: 
  * `blockedBy` this row is waiting on it and cannot merge first, so it is no reason to withhold the row -- #2399 was
  * shelved behind #2376, which was waiting on #2399. `blockersOf` is how the gate answers "what blocks that row" from
  * the `blockedBy` it already holds for every open row (`blockersFromRows`), so it makes no call of its own.
- *
- *
+ * With no comparable open PR no refusal is possible, and reading the row's Region to find that out would spawn `git ls-tree` for an answer already known.
  * @param row the row whose Region files are overlapped with the open PRs'
  * @param prFiles the open PRs with their files
  * @param [options] the Region read's seams
@@ -85,28 +93,15 @@ export function blockedOnClaimedRow(row: any, claimed: { number: number; files: 
  * @param options.blockersOf how the gate answers "what blocks that row", from the `blockedBy` it holds
  */
 export function blockedOnOpenPr(row: any, prFiles: { number: number; files: string[]; changedFiles: number; closes?: number[]; held?: boolean; }[], options?: { rootFiles?: Set<string>; blockersOf?: (row: number) => number[] | null; }): string | null {
-  // NOTHING TO OVERLAP. With no comparable open PR no refusal is possible, and reading the row's Region
-  // to discover that would spawn `git ls-tree` for an answer already known.
   if (prFiles.length === 0) return null;
   const mine = declaredRegionFiles(String(row?.body ?? ""), options);
   if (mine === null) return null;
   return fileOverlapReason(mine, prFiles, { rowNumber: Number(row?.number), blockersOf: options?.blockersOf }).reason;
 }
 
-// --- #2845: A READY ROW THE CLAIM REFUSES, TICK AFTER TICK
-//
-// MEASURED 2026-10-01 from `a11ign-work-tick.service`'s journal: #2824 was offered every tick for 7.5 hours and refused at the
-// claim every time (`--worktree=../wt-2824 ALREADY EXISTS`) -- 211 `UNDELIVERED` lines, and `product-manager` was never
-// woken, because `ready-queue-empty` fires only on an EMPTY pool and the pool held that one row. A refusal that only logs
-// is read by nobody. THE GATE CANNOT SEE THE SPAWNER'S REFUSAL (a derived cause is not in the ledger and `wake.ts` prints
-// it to stderr), so it asks the claim's own question itself and keeps its own streak: not a new "everyone is idle" probe, which
-// would have fired on a legitimately empty org too.
-
 /**
- * N, THE TICKS A REFUSAL MUST REPEAT BEFORE IT IS REPORTED: 15, which is about 30 minutes at the tick's 2-minute cadence (the
- * 211 lines over 7.5 hours above are ~28 a tick-hour). Long enough that the ordinary transient -- a claim that has just
- * been declined and whose tree is on its way out, a release whose kept tree is about to be adopted -- clears first; short
- * enough that a stuck row costs half an hour rather than the 7.5 it did.
+ * How many ticks in a row a refusal repeats before it is reported: about 30 minutes at the tick's 2-minute cadence.
+ * It is long enough that a passing one clears first (a declined claim whose tree is on its way out, a release whose kept tree is about to be adopted), and short enough that a stuck row costs half an hour and not a working day.
  */
 export const UNCLAIMABLE_AFTER_TICKS = 15;
 
@@ -116,6 +111,9 @@ export const CLAIM_REFUSALS_FILE = "claim-refusals.json";
 /**
  * `claimRefusalStreaksNow` over the rows `decide` will OFFER -- the same `partitionUnclaimed` reading, so the streaks advance on
  * those rows and on no others (a row shelved for B4 or a branch on `origin` is not being refused by the claim, it is not offered).
+ * @param rows the rows the gate read
+ * @param prFiles the open pull requests with their files
+ * @param options the seams `partitionUnclaimed` reads with
  */
 export function offeredRefusalStreaks(rows: Parameters<typeof partitionUnclaimed>[0], prFiles: Parameters<typeof partitionUnclaimed>[1], options: Parameters<typeof partitionUnclaimed>[2]) {
   return claimRefusalStreaksNow(partitionUnclaimed(rows, prFiles, options).offerable);
@@ -124,7 +122,7 @@ export function offeredRefusalStreaks(rows: Parameters<typeof partitionUnclaimed
 /**
  * THE WHOLE OF THIS CAUSE'S MEMORY FOR ONE TICK: read each offered row's refusal, advance the streaks on disk, and return them.
  * NEVER THROWS, and says so on stderr: a broken detector must not stop the orders behind it, and it returns NO streaks rather
- * than stale ones, so nothing is reported on a tick that could not be read.
+ * than stale ones, so nothing is reported on a tick that could not be read. A refusal that only logs is read by nobody, so a stuck row is reported as an order.
  * @param offerable the rows `partitionUnclaimed` judged offerable this tick
  * @param [host] every one a seam: the state and worktrees directories, the log, the existence check and the worktree's owner
  * @param host.stateDir the state directory the streaks file lives in
@@ -161,6 +159,16 @@ export function claimRefusalStreaksNow(offerable: any[], { stateDir = REVIEWER_S
  * here, and says so by being offered without ever being reported.
  *
  * A TREE A RELEASE KEPT FOR THIS ROW IS NOT A REFUSAL: the spawner adopts it (`--adopt`, #2470), so the claim lands.
+ * The gate cannot see the spawner's refusal (a derived cause is not in the ledger, and `wake.ts` prints it to stderr), so it asks the claim's own question itself. A probe for "everyone is idle" would have fired on a legitimately empty org too.
+ * A keyed row's tree is named `wt-<key>-<n>` (`claimNames` in `row-claim.ts`), which this file cannot import.
+ * @param row the row being offered
+ * @param row.number the row's number
+ * @param row.repoKey the key of the repository the row is in, when it is keyed
+ * @param options what the refusal is read against
+ * @param options.worktreesDir the directory the claim's trees are under
+ * @param options.kept the trees a release kept, by row number
+ * @param options.exists the existence check for a path, `existsSync` by default
+ * @param options.owner reads the session that stamped a tree
  */
 export function claimRefusalOf(row: { number: number; repoKey?: string; }, { worktreesDir, kept = {}, exists = existsSync, owner = worktreeOwner }: {
         worktreesDir: string; kept?: Record<string, { worktree?: string; }>; exists?: (path: string) => boolean;
@@ -168,7 +176,6 @@ export function claimRefusalOf(row: { number: number; repoKey?: string; }, { wor
     }): string | null {
   const keptTree = kept[String(row.number)]?.worktree;
   if (keptTree !== undefined && exists(keptTree)) return null;
-  // agent-org#819: a KEYED row is claimed into `wt-<key>-<n>` (`claimNames`, `row-claim.ts`), which this file cannot import; a test pins the two.
   const tree = `wt-${row.repoKey ? `${row.repoKey}-` : ""}${row.number}`;
   const path = join(worktreesDir, tree);
   if (!exists(path)) return null;
@@ -231,6 +238,21 @@ export function nextRefusalStreaks(before: Record<string, { reason: string; tick
  *        `clock` is injected the way `partitionFleetBatch` already injects one, and #2113 is why this
  *        path needs one at all: a `Not-before:` may now name an HOUR, so whether a row is offerable can
  *        change within a single day and a test cannot pin that against the host clock.
+ *
+ * The shelving checks run in this order, and each shelved row says why. A row whose template lacks a section is shelved, not offered: the claim would refuse it, and `incompleteRowOrders` asks somebody to add the section. A row whose branch already sits on `origin` is shelved ahead of every other reason, since offering it as a fresh start costs a whole session's turn. A branch whose pull request was closed unmerged does not shelve the row, because nobody able to act on that shelving would read it. A declared wait shelves the row rather than hiding it, and that includes `answer:<session>`, because `waitingOn` reads it. A `Waiting-for:` line in the body shelves the row only when its condition is false, read against the facts the stale-wait order reads, since a failed read never shelves a row.
+ * A claimed row is skipped before anything asks what it waits on, so a session's own unanswered question never holds its row, and a held row is offered to nobody.
+ * @param readyRows the Ready rows the gate read
+ * @param prFiles the open pull requests with their files
+ * @param options what the offer is read against, each field optional
+ * @param options.rootFiles the files of the tree the Region paths are read against
+ * @param options.openRows every open row the gate read, or absent when not read
+ * @param options.rowBranches the branches on `origin` by row, from `readRowBranches`, or absent when not asked
+ * @param options.branchPrs the pull requests of those branches, or absent when not asked
+ * @param options.clock the day and the time the waits are judged against
+ * @param options.clock.today the day as `YYYY-MM-DD`, or today when absent
+ * @param options.clock.nowMs the instant in milliseconds, or now when absent
+ * @param options.chairmanRows the chairman's verified rows, or absent when there are none
+ * @param options.waitFacts the facts the declared waits are read against, or absent
  */
 export function partitionUnclaimed(readyRows: any[], prFiles: { number: number; files: string[]; changedFiles: number; closes?: number[]; held?: boolean; }[], options?: {
         rootFiles?: Set<string>;
@@ -252,33 +274,9 @@ export function partitionUnclaimed(readyRows: any[], prFiles: { number: number; 
   const claimed = claimedRegionsOf(options?.openRows, options) ?? [];
   const shelve = (row: any, reason: string): void => { blocked.push({ number: Number(row.number), ...subjectIdentity(row), owner: laneOwnerOf(row), reason }); };
   const rowPass = (row: any): void => {
-    // #2791: A ROW THE CLAIM WILL REFUSE FOR A TEMPLATE DEFECT IS NOT STOCK. #2729 and #2730 read `ready` for ~38h
-    // with no `## Open-check`, so every offer ended in `NOT CLAIMED: ... is missing Open-check` while the pool
-    // counted them and `ready-queue-empty` stayed silent. SHELVED, like every reason here, and the reason
-    // names the section: `incompleteRowOrders` is what asks somebody to add it.
     const missing = missingFieldsOf(row); if (missing.length > 0) { shelve(row, `${templateGapText(missing)} -- \`row-claim\` refuses it, and it clears when the section is added`); return; }
-    // #2031, AND AHEAD OF EVERY OTHER SHELVING REASON. The others say this row cannot be STARTED yet;
-    // this one says it may already be FINISHED, and offering it as a fresh start is the one outcome
-    // measured to cost a whole session's turn -- #2000 was offered throughout the 20 minutes its branch
-    // sat unshipped on `origin`, and a second session was routed into its three Region paths.
-    // SHELVED RATHER THAN DROPPED, like every other reason here: the `SHELVED row #N:` line names the
-    // branch and its sha, and `rowBranchOrders` sends somebody to read it. A row that vanishes silently
-    // is the failure `blocked` already is.
-    // #3892: EXCEPT A BRANCH WHOSE PULL REQUEST WAS CLOSED UNMERGED. That is not unshipped work nobody has read (#2000) and the shelving's order cannot
-    // reach anyone able to act on it (`product-manager`'s login may be the refused one): the row goes on offer to the pool, whose order names the branch.
     const pushed = onOrigin.get(Number(row.number)) ?? []; if (pushed.length > 0 && !replaceable.has(Number(row.number))) { shelve(row, branchesText(pushed)); return; }
-    // A DECLARED WAIT SHELVES THE ROW RATHER THAN HIDING IT. It goes to `blocked` with its reason, so
-    // the tick log says why -- a row that vanishes silently is the failure `blocked` already is.
-    //
-    // SINCE #2005 THAT INCLUDES `answer:<session>`, and nothing here changed to make it so: `waitingOn`
-    // gained the kind and this call site inherited it. That is the seam working -- the alternative, a
-    // third prefix check written out here beside the one `readPromotableRows` already had, is exactly
-    // how the offer path and the promotion path came to disagree in the first place.
     const waiting = waitingOn(row, today, nowMs); if (waiting) { shelve(row, `${describeWaiting(waiting)} -- declared on the row, and it clears itself`); return; }
-    // #1075: A BODY `Waiting-for:` IS A WAIT TOO. `waitingOn` reads only the fields above, so a Ready row whose body names an open
-    // `merged <ref>` was offered on every tick until the wait cleared. A wait whose condition is FALSE is shelved here, read against the
-    // same facts the stale-wait order reads. A wait that is UNKNOWN (`null`: an unread reference, `manual`, an unreadable line) and a
-    // tick with no facts (`waitFacts` absent or `null`) are offered as before: a failed read never shelves a row.
     const unmet = waitFacts ? declaredWaitsOf(waitItemOf(row, "row")).waits.find((wait) => conditionHolds(wait, waitFacts) === false) : undefined; if (unmet) { shelve(row, `Waiting-for: ${unmet.text} is not true yet -- declared on the row, and it clears itself`); return; }
     const { reason, yielded } = overlapVerdict(row, { prFiles, claimed, options: { ...options, blockersOf } });
     if (reason) { shelve(row, reason); return; }
@@ -286,13 +284,6 @@ export function partitionUnclaimed(readyRows: any[], prFiles: { number: number; 
     if (yielded.length > 0) yielding.push({ row: Number(row.number), holders: yielded });
   };
   for (const row of readyRows) {
-    // #2005's OPEN-CHECK, ANSWERED BY THIS LINE AND NOT BY A NEW RULE. The filer asked whether
-    // `answer:<session>` should hold a row against its OWN HOLDER -- #1948 was `in-progress` +
-    // `session:worker-tooling` + `answer:worker-tooling`, and a session is not blocked by its own
-    // unanswered question the way a stranger is. It never arises here: a claimed row carries
-    // `CLAIM_LABEL` and leaves on this line, before anything asks what it is waiting on. So "not offered
-    // to a session other than the one already holding it" needed no expression -- a held row is not
-    // offered to anybody, which is strictly stronger and was already true.
     if (labelsOf(row).includes(CLAIM_LABEL)) continue;
     rowPass(row);
   }
@@ -303,6 +294,7 @@ export function partitionUnclaimed(readyRows: any[], prFiles: { number: number; 
  * #2493: what blocks a row, answered from the open rows the gate has ALREADY READ -- `blockedBy` rides
  * `readOpenRows`'s call -- so the exclusion costs the gate nothing. `null` for a row not among them (closed, or
  * beyond the read's limit), which the rule reads as "not excluded".
+ * @param openRows the open rows the gate read, or null when none were
  */
 export function blockersFromRows(openRows: any[] | null | undefined): (row: number) => number[] | null {
   const byNumber = new Map((openRows ?? []).map((r) => [Number(r?.number), r]));
@@ -318,6 +310,7 @@ export function blockersFromRows(openRows: any[] | null | undefined): (row: numb
  * An ABSENT or `null` listing yields an EMPTY index, and every caller then behaves exactly as it did
  * before #2031 -- that is the degradation `readRowBranches`'s `null` is for, expressed once here rather
  * than as a branch at each of the two call sites.
+ * @param rowBranches the branch listing, one entry per branch, or null when it was not read
  */
 function branchIndex(rowBranches: { branch: string; head: string; row: number; }[] | null | undefined): Map<number, { branch: string; head: string; }[]> {
   const byRow: Map<number, { branch: string; head: string; }[]> = new Map();
@@ -336,6 +329,7 @@ function branchIndex(rowBranches: { branch: string; head: string; row: number; }
  * a branch on `origin` for a `ready` row means only that a branch exists. Whether it is finished work
  * awaiting a pull request, or abandoned work, is a reading of the branch -- so this must not assert the
  * row is done, and the wording is the guard against a reader inferring it from a cause that fired.
+ * @param pushed the branches on `origin` that carry the row's number, with their heads
  */
 function branchesText(pushed: { branch: string; head: string; }[]): string {
   const named = pushed.map(({ branch, head }) => `\`${branch}\` at ${head.slice(0, 12)}`).join("; ");
@@ -348,6 +342,7 @@ function branchesText(pushed: { branch: string; head: string; }[]): string {
  * The template sections this row's body does not state, `[]` when it is complete OR WHEN THE BODY WAS NOT READ.
  * A row with no string `body` is "not asked", never "asked and empty": `readReadyRows` always requests it, so a
  * caller that lacks it (a fixture, a future read) must not shelve the whole queue on an absence.
+ * @param row the ready row whose body is read
  */
 function missingFieldsOf(row: any): string[] {
   return typeof row?.body === "string" ? missingTemplateFields(row.body) : [];
@@ -421,6 +416,8 @@ export function unclaimableRowOrders(offerable: any[], streaks: Record<string, {
  *        advising "open its pull request". Absent is none, and the order is exactly what #2031 wrote.
  * @param [branchPrs] `readBranchPrs`'s answer (#3892). A row whose branches
  *        are all closed-unmerged is OFFERED by `rowOrders` and gets no order here: asking `product-manager` to read a branch that was closed on purpose is the dead end this fixes.
+ * Rows are walked oldest first, since a queue that hands out its newest rows first starves its oldest, and the number is a row number, so ascending is oldest.
+ * Only unclaimed rows are the population: a claimed row already has a session that knows about its own branch, and `claimed-row-amended` is the cause that speaks to a holder. `CLAIM_LABEL` goes with `session:` because `row-claim.ts` writes the two together.
  */
 export function rowBranchOrders(readyRows: any[], rowBranches: { branch: string; head: string; row: number; }[] | null = null, openPrs: { number: number; headRefName?: string; labels?: any[]; }[] = [], branchPrs: { branch: string; number: number; state: string; }[] | null = null): {
     session: string; cause: string; subject: string; discriminator: string;
@@ -430,14 +427,8 @@ export function rowBranchOrders(readyRows: any[], rowBranches: { branch: string;
   const byRow = branchIndex(rowBranches);
   const replaceable = branchesToReplace(rowBranches, branchPrs);
   const orders = [];
-  // OLDEST FIRST AND CAPPED, `rowOrders`'s shape: a queue that hands out its newest rows first starves
-  // its oldest, and the number is a row number, so ascending IS oldest.
   const oldestFirst = [...readyRows].sort((a, b) => Number(a.number) - Number(b.number));
   for (const row of oldestFirst) {
-    // UNCLAIMED IS THE POPULATION, and `session:` is the label the done-when names. A claimed row
-    // already has a session that knows about its own branch, and `claimed-row-amended` is the cause
-    // that speaks to a holder. `CLAIM_LABEL` goes with it because the two are written together by
-    // `row-claim.ts` and a row carrying either is not a fresh start.
     if (sessionOf(row) || labelsOf(row).includes(CLAIM_LABEL)) continue;
     const pushed = byRow.get(Number(row.number)) ?? [];
     if (pushed.length === 0 || replaceable.has(Number(row.number))) continue;
@@ -450,6 +441,8 @@ export function rowBranchOrders(readyRows: any[], rowBranches: { branch: string;
 /**
  * #3010: THE OPEN PULL REQUEST, IF ANY, THAT ONE OF THESE BRANCHES IS ON. Read off the `pr list` the tick already made,
  * so it spends no pool -- `readRowBranches` is API-free on purpose and a per-row `gh pr list --head` would undo that.
+ * @param pushed the branches on `origin` that carry the row's number
+ * @param openPrs the open pull requests the tick already read, or null when none were
  */
 function openPrOnBranch(pushed: { branch: string; head: string; }[], openPrs: { number: number; headRefName?: string; labels?: any[]; }[] | null | undefined): { number: number; branch: string; holder: string | null; } | null {
   for (const pr of Array.isArray(openPrs) ? openPrs : []) {
@@ -462,6 +455,11 @@ function openPrOnBranch(pushed: { branch: string; head: string; }[], openPrs: { 
 /**
  * The order itself, split out so `rowBranchOrders` stays a walk over rows (the Stepdown Rule, and the
  * same seam `claimedRowAmendedOrders`/`amendedOrder` already use).
+ * The PR is part of the key, so an order already spent for the bare branch does not suppress the one that says a PR exists.
+ * @param args what the order is about
+ * @param args.row the ready row
+ * @param args.pushed the branches on `origin` that carry its number
+ * @param args.openPr the open pull request on one of those branches, or null
  *
  * INCIDENT BEHIND THE ORDER'S TEXT (moved out of it, #3444: the agent reading the order cannot use it):
  * measured 2026-09-22 on #2000: its branch sat pushed for 20 minutes while the row read `ready`, and a second session was routed into the
@@ -469,7 +467,6 @@ function openPrOnBranch(pushed: { branch: string; head: string; }[], openPrs: { 
  */
 function unshippedOrder({ row, pushed, openPr }: { row: any; pushed: { branch: string; head: string; }[]; openPr: { number: number; branch: string; holder: string | null; } | null; }) {
   const owner = laneOwnerOf(row) ?? "product-manager";
-  // THE PR IS PART OF THE KEY: an order already spent for the bare branch must not suppress the one that says a PR exists.
   const key = pushed.map(({ branch, head }) => `${branch}@${head}`).sort().join("+") + (openPr ? `#pr${openPr.number}` : "");
   const first = pushed[0].branch;
   return {
@@ -488,7 +485,10 @@ function unshippedOrder({ row, pushed, openPr }: { row: any; pushed: { branch: s
   };
 }
 
-/** The #2031 body of the order, for a branch with NO pull request: read it, then one of three exits. */
+/**
+ * The #2031 body of the order, for a branch with NO pull request: read it, then one of three exits.
+ * @param first the name of the first branch on `origin` that carries the row's number
+ */
 function unpushedSentence(first: string) {
   return "READ THE BRANCH FIRST. Both of these spend NO API pool: "
     + `\`git fetch origin && git log --oneline origin/main..origin/${first}\` and `
@@ -505,6 +505,12 @@ function unpushedSentence(first: string) {
  * there and "delete the branch" is worse -- it closes the PR. Measured on #2981: PR #2987 was open for 4h while the row
  * was re-offered the three exits above, and the only way to finish it, `claim --adopt`, was named nowhere.
  * `claim`'s own refusal (#2014) is unchanged: it still refuses a row whose branch is on `origin`, and `--adopt` is the exit it leaves.
+ * @param args what the sentence is about
+ * @param args.row the ready row
+ * @param args.openPr the open pull request on its branch
+ * @param args.openPr.number the pull request's number
+ * @param args.openPr.branch the branch it is open from
+ * @param args.openPr.holder the session that holds it, or null
  */
 function openPrSentence({ row, openPr }: { row: any; openPr: { number: number; branch: string; holder: string | null; }; }) {
   const holder = openPr.holder ?? `<the session on the PR's \`${SESSION_PREFIX}\` label>`;
@@ -573,6 +579,8 @@ export function incompleteRowOrders(readyRows: any[]): {
  *
  * KEYED ON THE SET OF PULL REQUESTS, so it is asked once per condition and stops the moment a PR resolves (the rule then
  * no longer holds). JUDGMENT: the answer is durable, and an action cause's expiry would re-ask an unchanged set.
+ * @param prs the open pull requests, or null when they were not read
+ * @param now the current time in milliseconds, for how long the oldest has stood
  */
 export function closesUnresolvedOrders(prs: any[] | null, now: number = Date.now()): {
     session: string; cause: string; subject: string; discriminator: string;
@@ -606,6 +614,7 @@ export function closesUnresolvedOrders(prs: any[] | null, now: number = Date.now
  * REPO-WIDE, by `isRepoWideResolutionFault`'s own three-sibling rule (#2823). `[]` when the condition does not hold,
  * and a PR whose `closingIssuesReferences` was not read (a fixture, a refused field) is neither declared-and-unresolved
  * nor a sibling: an absent field is "not asked", never "resolved nothing".
+ * @param prs the open pull requests, or null when they were not read
  */
 export function closesUnresolvedPrs(prs: any[] | null): any[] {
   const candidates = (prs ?? [])

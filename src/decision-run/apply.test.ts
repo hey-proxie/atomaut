@@ -1,12 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the port is a recording stub and the lease lives in a temporary directory; nothing here spawns a process or reaches a tracker.
-/**
- * agent-org#901 (Move 2/3 of a11ign/a11ign#4505): A DECISION IS APPLIED ONLY TO AN ITEM THAT HAS NOT CHANGED SINCE ITS BRIEF.
- *
- *   1. POSITIVE CONTROL: an unchanged item gets one `postDecision` carrying the role and run id and one `changeState` with the declared actions;
- *   2. NEGATIVE CONTROL, each its own case, each with NO write recorded: a newer event (`stale`), an unreadable item, a refused answer, a held lease;
- *   3. a stale lease is taken, and a release by a run that does not hold it removes nothing;
- *   4. `apply.ts` imports no adapter and spawns nothing, and the source check SEES a fixture that does.
- */
+/** A second taker of the same stale lease file sees the first taker's fresh lease, as `leaseItem` decides. */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -148,7 +142,6 @@ test("NEGATIVE CONTROL: a stale lease being taken by another run (its lock is he
   rmSync(lock);
   assert.deepEqual(leaseItem(dir, REF, "run-2", now + LEASE_MS), { held: false, leaseId: "run-2" });
   assert.equal(existsSync(lock), false);
-  // the second taker of the same stale file sees the first's fresh lease
   assert.deepEqual(leaseItem(dir, REF, "run-3", now + LEASE_MS), { held: true, by: "run-2" });
 });
 
@@ -174,9 +167,10 @@ test("releaseItem by a run that does not hold the lease removes nothing; by the 
   assert.equal(releaseItem(dir, REF, "run-1"), false);
 });
 
-// --- source check
-
-/** What makes a module reach a tracker by itself: an import of the adapter, or of a process-spawning module. */
+/**
+ * What makes a module reach a tracker by itself: an import of the adapter, or of a process-spawning module.
+ * @param source the text of a module to check
+ */
 function reachesOutside(source: string): string[] {
   const found: string[] = [];
   if (/from\s+["'][^"']*github-adapter(\.ts)?["']/.test(source)) found.push("github-adapter import");

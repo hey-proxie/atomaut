@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the comparison with the installed tool is injected: no git runs, and no program is started
 /**
  * `update`, `host:install` AND `start` REFUSE TO RUN FROM A COPY THAT IS NOT THE INSTALLED TOOL AND IS OLDER THAN IT (A11-285).

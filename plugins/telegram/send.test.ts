@@ -1,12 +1,4 @@
 // @ts-check
-// THE TELEGRAM PROVIDER'S SEND (a11ign/a11ign#2902 done-whens 1-4 and 6), against an INJECTED `fetch` and an INJECTED sleep: no network,
-// and nothing here waits. Every request the provider makes is recorded, so each test asserts what Telegram would have RECEIVED, which
-// is the one thing `runProviderConformance` cannot see.
-//
-// POSITIVE CONTROLS: the first test sends and conformance passes with its checks RUN, not skipped; the retry test sits beside the
-// 400 test (a provider that never retries and one that always retries are each caught by one of them); the token tests send the same
-// failure shapes with the token present, and assert the scrubbed marker is there, so "the token is absent" is not "nothing was logged".
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -14,7 +6,10 @@ import { runProviderConformance } from "../../src/messaging/provider-contract.ts
 import { createSecret, redactingFetch } from "../../src/messaging/secret.ts";
 import { MAX_PARTS, REQUEST_TIMEOUT_MS, TELEGRAM_MAX_MESSAGE, TelegramSendError, createTelegramProvider as create, splitText } from "./send.ts";
 
-/** The provider, with the core's `redactingFetch` that a plugin is given in `deps.messaging` (A11-162). */
+/**
+ * The provider, with the core's `redactingFetch` that a plugin is given in `deps.messaging`.
+ * @param options the provider's settings, without `redactingFetch`
+ */
 const createTelegramProvider = (options: Omit<Parameters<typeof create>[0], "redactingFetch">) => create({ ...options, redactingFetch });
 
 const TOKEN = "123456789:AAFk3x9Q-test_token_value_ZZ";
@@ -35,7 +30,6 @@ test("done-when 1: the provider passes runProviderConformance, and the checks it
   for (const check of ["send-returns-message-ref", "message-refs-are-distinct", "silent-is-honoured", "max-text-is-enforced", "max-text-is-accepted-at-the-limit", "reply-to-is-accepted", "actions-are-accepted", "edit-changes-a-sent-message", "edit-refuses-empty-and-overlong-text", "pin-is-accepted"]) {
     assert.ok(passed.includes(check), `${check} did not run: ${JSON.stringify({ passed, skipped })}`);
   }
-  // `poll` is the polling provider's (poll.ts), so it is skipped here WITH its reason, never silently passed. Buttons are drawn here (#3423): that check RUNS.
   assert.deepEqual(skipped.map((entry) => entry.check).sort(), ["duplex-declares-interrupt", "identity-shape", "interrupt-stops-a-send", "poll-returns-updates-and-honours-abort", "spoken-form-is-enforced"]);
   assert.equal(provider.capabilities.buttons, true, "and the provider says so");
   assert.deepEqual([provider.capabilities.edit, provider.capabilities.pin], [true, true], "and it says it edits and pins, which is what asked those four checks");
@@ -79,10 +73,8 @@ test("done-when 3: a 9,000-character message is sent as three, each at most 4,09
   assert.equal(requests.length, 3);
   const texts = requests.map((request) => request.body.text);
   for (const text of texts) assert.ok(text.length <= TELEGRAM_MAX_MESSAGE, `a part is ${text.length} characters`);
-  // On a newline: no line is cut, and putting the newlines back reproduces the original exactly.
-  for (const text of texts) assert.ok(text.split("\n").every((/** @type {string} */ line: string) => line.length === 99), "a line was cut in the middle");
+  for (const text of texts) assert.ok(text.split("\n").every((line: string) => line.length === 99), "a line was cut in the middle");
   assert.equal(texts.join("\n"), NINE_THOUSAND);
-  // The parts keep to Telegram's one-a-second pace, and the message's ref is its first part's.
   assert.deepEqual(sleeps, [MS, MS]);
   assert.equal(result.messageRef, "101");
   assert.deepEqual(result.messageRefs, ["101", "102", "103"]);
@@ -172,7 +164,7 @@ test("done-when 4: a 429 with retry_after 7 waits 7 seconds on the injected cloc
 });
 
 test("a 429 that is still a 429 after the one retry fails and does not loop; a retry_after beyond a tick is not waited for", async () => {
-  const tooMany = (/** @type {number} */ seconds: number) => ({ status: 429, body: { ok: false, error_code: 429, description: "Too Many Requests", parameters: { retry_after: seconds } } });
+  const tooMany = (seconds: number) => ({ status: 429, body: { ok: false, error_code: 429, description: "Too Many Requests", parameters: { retry_after: seconds } } });
   const twice = harness({ script: [tooMany(1), tooMany(1)] });
   const error = await rejection(() => twice.provider.send({ text: "hello" }));
   assert.equal(error.status, 429);
@@ -195,7 +187,10 @@ test("done-when 4: a 400 is logged and NOT retried (nor is a 403, or a 500)", as
   for (const status of [400, 403, 500]) await assertNotRetried(status);
 });
 
-/** Checks that a send answered with `status` is tried once, rejected with it and logged as not retried. */
+/**
+ * Checks that a send answered with `status` is tried once, rejected with it and logged as not retried.
+ * @param status the HTTP status Telegram answers with
+ */
 async function assertNotRetried(status: number): Promise<void> {
   const { provider, requests, sleeps, logged } = harness({ script: [{ status, body: { ok: false, error_code: status, description: `Telegram says ${status}` } }] });
   const error = await rejection(() => provider.send({ text: "hello" }));
@@ -208,13 +203,16 @@ async function assertNotRetried(status: number): Promise<void> {
 }
 
 test("a reply that is not Telegram's JSON is a failure with its status, not a crash", async () => {
-  const fetchImpl = /** @type {typeof fetch} */ (/** @type {unknown} */ (async () => ({ ok: false, status: 502, json: async () => { throw new SyntaxError("<html>"); }, headers: { get: () => null } })));
+  const fetchImpl = ((async () => ({ ok: false, status: 502, json: async () => { throw new SyntaxError("<html>"); }, headers: { get: () => null } })));
   const provider = createTelegramProvider({ token: createSecret(TOKEN), chatId: CHAT_ID, fetch: fetchImpl, sleep: async () => {}, log: () => {} });
   const error = await rejection(() => provider.send({ text: "hello" }));
   assert.match(error.message, /502/);
 });
 
-/** @param strings @returns {string[]} the ones that hold the token or a recognisable piece of it */
+/**
+ * @param strings the strings to check
+ * @returns the ones that hold the token or a recognisable piece of it
+ */
 const leaking = (strings: string[]): string[] => strings.filter((text) => text.includes(TOKEN) || text.includes("AAFk3x9Q") || text.includes("123456789:"));
 
 test("done-when 6: the token is in no logged or thrown string when fetch itself fails, cause chain included", async () => {
@@ -251,11 +249,9 @@ test("the token is scrubbed by its own value even when it has no shape a pattern
 });
 
 test("a provider is built from a Secret and a chat, and refuses a bare string token", () => {
-  assert.throws(() => createTelegramProvider({ token: /** @type {any} */ (TOKEN), chatId: CHAT_ID }), /Secret/);
-  assert.throws(() => createTelegramProvider({ token: createSecret(TOKEN), chatId: /** @type {any} */ (undefined) }), /chatId/);
+  assert.throws(() => createTelegramProvider({ token: (TOKEN), chatId: CHAT_ID }), /Secret/);
+  assert.throws(() => createTelegramProvider({ token: createSecret(TOKEN), chatId: (undefined) }), /chatId/);
 });
-
-// BUTTONS ARE DRAWN (a11ign/a11ign#3423 done-whens 1, 2 and 7): the WIRE is asserted, which the conformance suite does not look at.
 
 const ACTIONS = [{ label: "A: publish now", data: "ans:A" }, { label: "Later", data: "act:later" }];
 
@@ -294,7 +290,7 @@ test("a malformed action is refused whole, before any request is made: no partia
     "ans:A",
   ];
   for (const actions of bad) {
-    const error = await rejection(() => provider.send({ text: "a request", actions: /** @type {any} */ (actions) }));
+    const error = await rejection(() => provider.send({ text: "a request", actions: (actions) }));
     assert.ok(error instanceof RangeError, JSON.stringify(actions));
   }
   assert.equal(requests.length, 0);
@@ -348,7 +344,6 @@ test("edit: 'message is not modified' is a success that reports unchanged, and i
   assert.deepEqual(await unchanged.provider.edit({ messageRef: "501", text: "the same" }), { messageRef: "501", unchanged: true });
   assert.equal(unchanged.requests.length, 1, "and it is not retried");
   assert.deepEqual(unchanged.logged, []);
-  // The control: any OTHER 400 is still a failure, named by its method, and is logged as one.
   const gone = harness({ script: [{ status: 400, body: { ok: false, error_code: 400, description: "Bad Request: message to edit not found" } }] });
   const error = await rejection(() => gone.provider.edit({ messageRef: "501", text: "x" }));
   assert.ok(error instanceof TelegramSendError);
@@ -396,17 +391,15 @@ test("edit and pin go to the chat the message is in: the ask chat unless the ann
 /** @typedef {{ url: string, body: Record<string, any> }} Request */
 /** @typedef {{ status?: number, body?: Record<string, any>, headers?: Record<string, string> } | Error | "hang"} Reply `"hang"` never answers, and rejects only when the request's own signal aborts, as a real fetch does */
 /**
- * @param [options]
- * @param options.script the list of Reply
- * @param options.token the string
+ * The fake Telegram's replies and the provider's token, both optional. Each request's clock is one controller, which the test aborts when it wants that request's time to be up.
+ * @param options the test's replies and token
+ * @param options.script the replies the fake Telegram gives, in order, before it answers with success
+ * @param options.token the bot token the provider is built with
  */
 function harness({ script, token = TOKEN }: { script?: Reply[]; token?: string; } = {}) {
   const telegram = fakeTelegram(script);
-  /** @type {number[]} */
   const sleeps: number[] = [];
-  /** @type {string[]} */
   const logged: string[] = [];
-  /** The injected request clock: one controller per request, each aborted by the test when it wants that request's time to be up. @type {{ ms: number, controller: AbortController }[]} */
   const deadlines: { ms: number; controller: AbortController; }[] = [];
   const provider = createTelegramProvider({
     token: createSecret(token), chatId: CHAT_ID, fetch: telegram.fetch,
@@ -416,13 +409,19 @@ function harness({ script, token = TOKEN }: { script?: Reply[]; token?: string; 
   return { provider, requests: telegram.requests, sleeps, logged, deadlines };
 }
 
-/** @param action @returns {Promise<any>} what it rejected with, failing if it did not */
+/**
+ * @param action the action expected to reject
+ * @returns what it rejected with, failing if it did not
+ */
 async function rejection(action: () => Promise<unknown>): Promise<any> {
   const thrown = await thrownBy(action);
   return thrown === null ? assert.fail("expected a rejection and there was none") : thrown.error;
 }
 
-/** What `action` threw, wrapped so that a thrown null is still a throw, or null when it threw nothing. */
+/**
+ * What `action` threw, wrapped so that a thrown null is still a throw, or null when it threw nothing.
+ * @param action the action run
+ */
 async function thrownBy(action: () => Promise<unknown>): Promise<{ error: unknown } | null> {
   try {
     await action();
@@ -434,13 +433,12 @@ async function thrownBy(action: () => Promise<unknown>): Promise<{ error: unknow
 
 /**
  * A fetch that answers from a script, then with success. `requests` is what was sent; each success carries a fresh message id.
- * @param [script]
+ * @param script the replies to give, in order, before success
  */
 function fakeTelegram(script: Reply[] = []) {
-  /** @type {Request[]} */
   const requests: Request[] = [];
   let nextMessageId = 100;
-  const fetchImpl = /** @type {typeof fetch} */ (/** @type {unknown} */ (async (/** @type {string} */ url: string, /** @type {{ body: string, signal: AbortSignal }} */ init: { body: string; signal: AbortSignal; }) => {
+  const fetchImpl = ((async (url: string, init: { body: string; signal: AbortSignal; }) => {
     requests.push({ url, body: JSON.parse(init.body) });
     const reply = script.shift();
     if (reply instanceof Error) throw reply;
@@ -448,7 +446,7 @@ function fakeTelegram(script: Reply[] = []) {
     const status = reply?.status ?? 200;
     const body = reply?.body ?? { ok: true, result: { message_id: nextMessageId += 1 } };
     const headers = reply?.headers ?? {};
-    return { ok: status >= 200 && status < 300, status, json: async () => body, headers: { get: (/** @type {string} */ name: string) => headers[name.toLowerCase()] ?? null } };
+    return { ok: status >= 200 && status < 300, status, json: async () => body, headers: { get: (name: string) => headers[name.toLowerCase()] ?? null } };
   }));
   return { fetch: fetchImpl, requests };
 }

@@ -1,17 +1,7 @@
-// module: the org-health facts and orders -- what the tick reads and says about whether the org is landing work (#2898)
-//
-// MOVED OUT OF `work-gate.ts`, NOT REWRITTEN (#2898, the second split of #928's lever 2a, after #2542): the readings
-// `orgHealthNow` hands to `org-health.ts` (red pull requests, the fleet's captures, the wait facts and the rulings
-// the tick re-reads) and the orders built from them. Measured on #2898 over the pairs of pull requests that waited
-// on B4: six rows waited behind fixes to exactly these definitions and nothing else in the file.
-//
-// THE BOUNDARY, as `work-gate/pr-orders.ts` states it: what only this family uses lives here, and what a family
-// that stayed behind also uses (`readPrs`, `shouldBeMerging`, `partitionUnclaimed`, `holdExcused`'s callers) stays in
-// `work-gate.ts` and is IMPORTED from it. That import is a cycle with the entry point, safe only while nothing
-// here reads an imported binding at load time; the one top-level `const` here (`MAX_WAIT_READS`) is a literal.
-// `redPrFacts` STAYED in `work-gate.ts`: it is the one place the gate asks `red-pr.ts`'s `isBrokenRed`, and
-// `org-health.test.ts`'s #2956 guard accepts a file that reads the rollup only if it imports that decider, so the
-// import and its one caller stay together. `work-gate.ts` re-exports every name this file exports that it exported before.
+/**
+ * The imports of the work-gate family close a cycle with its entry point, so nothing here may read an imported binding at load time (`MAX_WAIT_READS` is a literal).
+ * The import of `redPrFacts` stays with its one caller, which the guard in `org-health.test.ts` checks, and `work-gate.ts` re-exports every name this file exports.
+ */
 import { REPO_CHECKOUT, webhookMode } from "./reads.ts";
 import { HOUR_MS, MAX_ROW_ORDERS_PER_TICK, scopesOf, labelsOf, sessionOf, REVIEWER_STATE_DIR } from "./vocabulary.ts";
 import { fleetBatchRows } from "./causes/rows-fleet-batch.ts";
@@ -24,9 +14,9 @@ import { openBlockers } from "./causes/rows-amended.ts";
 import { rowKind, productRegionsOf } from "./causes/rows-offer.ts";
 import { redSinceOf } from "../org-health/overdue-readings.ts";
 import { declaredRegionFiles, regionCovers, splitRegionEntry } from "../region-paths.ts";
-import { READY_LABEL, CLAIM_LABEL } from "../claim-labels.ts";
-import { claimRecordOf } from "../claim-record.ts";
-import { idleClaimantReading } from "../idle-claimant.ts";
+import { READY_LABEL, CLAIM_LABEL } from "../claims/claim-labels.ts";
+import { claimRecordOf } from "../claims/claim-record.ts";
+import { idleClaimantReading } from "../claims/idle-claimant.ts";
 import { familyNumber } from "../arm-pr.ts";
 import { readAgents } from "../herdr-agents.ts";
 import { answerLabelRefusal } from "../answer-label-guard.ts";
@@ -43,17 +33,17 @@ import { shelvedCircles } from "../org-health/board-truth-and-access-readings.ts
 import { declaredClosedRows } from "../row-claim/file-overlap-rule.ts";
 import { holdersOf, holdExcused } from "../pr-hold-state.ts";
 import { withoutHold } from "../red-pr.ts";
-import { subjectRef, subjectMention } from "../review-attribution.ts";
+import { subjectRef, subjectMention } from "../review/review-attribution.ts";
 import { readRulings, unreadableLine, rulingTick } from "../ruling-record.ts";
 import { homeProjectDeclaration, toolRepoIn } from "../project-config.ts";
 import { readReleaseFacts, registryDistTags, remoteTagExists, splitHeldOnSatisfied, heldOnSatisfiedOrders, umbrellaEdges, umbrellaEdgeOrders } from "./held-on-satisfied-orders.ts";
 import { referencesOf, waitItemOf, staleWaits, bareWaits, manualWaits, parseWaits, liftableHolds, isItemWait } from "../wait-condition.ts";
 import { stallReasonOf, ownerOfPr, reviewGateOf } from "./pr-orders/pr-gate-readings.ts";
 import { reviewHeadsOf } from "./pr-orders.ts";
-import { claimedScopesOf, scopeAddedReadings, scopeAddedOrders } from "./scope-added-orders.ts"; // #4759
-import { idleHoldIncidents, idleHoldOrders } from "./idle-hold-incidents.ts"; // #571
-import { GRAPHQL_SWEEP_MINUTES, OTHER_SCOPES_MEMORY, readOtherScopesMemory } from "./pacing.ts"; // agent-org#1418: the sweep's promise and the memory of whole reads
-import { stateEntryPath } from "../host-config.ts"; // agent-org#1145: the child's write makes the memo's answers stale
+import { claimedScopesOf, scopeAddedReadings, scopeAddedOrders } from "./scope-added-orders.ts";
+import { idleHoldIncidents, idleHoldOrders } from "./idle-hold-incidents.ts";
+import { GRAPHQL_SWEEP_MINUTES, OTHER_SCOPES_MEMORY, readOtherScopesMemory } from "./pacing.ts";
+import { stateEntryPath } from "../host-config.ts";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -112,6 +102,9 @@ export function claimedRowFacts(openRows: any[], claimedComments: any[], holders
  * one with no claim record, is `since: null` -- an unknown, never young. The reason is `held` for a row carrying a `hold:` label and `claimed` otherwise,
  * and, when `holders` is given (slice 2b), the idle shape the row is in (`idleShapeOf`), which also gives the row ITS OWN bound, `OVERDUE_IDLE_CLAIM_MINUTES`
  * (#3569). `unknown` is why a shape could not be told, for `unread`.
+ * @param openRows the open rows the tick read
+ * @param claimedComments the comments of the claimed rows, one entry per row
+ * @param holders whom the claimed rows are held by, when the caller asks
  */
 function claimedRowReadings(openRows: any[], claimedComments: any[], holders?: Holders): { items: import("../org-health/overdue-readings.ts").OverdueCandidate[]; unknown: string[]; } {
   const commentsOf = new Map(claimedComments.map((row) => [Number(row.number), row.comments ?? []]));
@@ -134,6 +127,8 @@ function claimedRowReadings(openRows: any[], claimedComments: any[], holders?: H
  * NOW and nothing has moved for the bound": herdr keeps no history, so the real idle run is at least as short, and a holder that is BUSY now is never named.
  * THE HOLDER'S PULL REQUESTS ARE PASSED (#3569), so a review requested, checks pending, an approval the queue owns, `awaiting-evidence` and a `hold:` read as
  * the wait they are rather than as `pr-owned` silence; the two clocks stay separate (the pull request is its own item at its own bound).
+ * @param row one claimed row of the tick's open rows
+ * @param holders the claim moves, the herdr listing and the clock the tick holds
  */
 function idleShapeOf(row: any, holders: Holders): { reason: string; } | { unknown: string; } | null {
   const touched = untouchedMoves(row.number, holders);
@@ -149,6 +144,12 @@ function idleShapeOf(row: any, holders: Holders): { reason: string; } | { unknow
  * WHY AN IDLE HOLDER WITH NO READABLE WAIT IS NAMED: `wait-premise-gone` when the row still carries a `Not-before:` that `waitingOn` no longer holds (the
  * field is in the past, and it names the CAUSE, so it is asked first), `never-started` for a claim with no commit, push, comment or pull request of the
  * holder's, and `idle-no-wait` for every other holder that has moved before and then stopped with nothing declared.
+ * @param row the claimed row, whose body may carry a `Not-before:` date
+ * @param moves the holder's moves on the row
+ * @param moves.commit the holder's last commit, `null` when it made none
+ * @param moves.push the holder's last push, `null` when it made none
+ * @param moves.comment the holder's last comment, `null` when it made none
+ * @param moves.openPrs the holder's open pull requests
  */
 function idleReasonOf(row: any, { commit, push, comment, openPrs }: ClaimMoves): string {
   if (notBeforeDate(row.body) !== null) return IDLE_CLAIM_REASON.WAIT_PREMISE_GONE;
@@ -160,6 +161,8 @@ function idleReasonOf(row: any, { commit, push, comment, openPrs }: ClaimMoves):
  * The moves of a claimed row that is IN QUESTION for the idle shapes: read, not merged and untouched for `OVERDUE_IDLE_CLAIM_MINUTES`. A row owning a pull
  * request IS in question since #3569 (it used to be `pr-owned` and so never read): the holder's wait on that pull request is a fact `idleClaimantReading`
  * can read, and a holder idle on one with none is the stall. `null` for any row outside that, so neither the herdr listing nor a reading is spent on it.
+ * @param number the row's number
+ * @param holders the claim moves, the clock and the herdr listing the tick holds
  */
 function untouchedMoves(number: number, holders: Holders): { moves: ClaimMoves; lastMove: number; } | null {
   const moves = holders.moves?.get(Number(number));
@@ -172,6 +175,9 @@ function untouchedMoves(number: number, holders: Holders): { moves: ClaimMoves; 
  * The wait kinds a claimed row DECLARES as fields, which `idleClaimantReading` counts: `claim-stall-tick.ts`'s `declaredWaitOf` plus its open `blockedBy`
  * edges, restated because that function is not exported and the file is not this row's Region. `answer:<the holder>` is not the holder's wait.
  * THE TICK'S `now` DECIDES WHETHER A `Not-before:` HOLDS, never the wall clock (`waitingOn` defaults to it), or a clock handed a time reads another day's wait.
+ * @param row the claimed row
+ * @param holder the holder's session, `null` when the row names none
+ * @param now the tick's clock, in epoch milliseconds
  */
 function waitKindsOf(row: any, holder: string | null, now: number): string[] {
   const today = todayIso(new Date(now));
@@ -201,10 +207,19 @@ const declaredRepoKeys = (): Set<string> => new Set(homeProjectDeclaration().cod
  * #2997: THE RULINGS THE TICK RE-READS. Cheap first: no unresolved ruling means NO read at all, so a quiet record costs the tick nothing. A ruling's single-reference
  * checks are read through `readRefFacts` (the open lists, then `gh api`), its population checks from the two lists the tick already holds; a refused list is `null`, which
  * a check reads as unknown and never as a pass. The line posted on the ruling's issue is the tick's one write besides the record.
+ * An unreadable record is never read as no rulings: it abandons every ruling in it.
+ * @param input the tick's reads and clock
+ * @param input.prsRead the open pull requests, `null` when refused
+ * @param input.openRowsRead the open rows, `null` when refused
+ * @param input.now the tick's clock, in epoch milliseconds
+ * @param opts the record folder, the command runner and the log, each defaulted
+ * @param opts.stateDir the folder that keeps the rulings record
+ * @param opts.run runs a `gh` command
+ * @param opts.log writes a line for the caller
  */
 export function rulingOrdersNow({ prsRead, openRowsRead, now }: { prsRead: any[] | null; openRowsRead: any[] | null; now: number; }, { stateDir = REVIEWER_STATE_DIR, run = defaultRun, log = (line) => process.stderr.write(`${line}\n`) }: { stateDir?: string; run?: (args: string[]) => string; log?: (line: string) => void; } = {}) {
   const record = readRulings(stateDir);
-  if (record.status === "unreadable") { log(unreadableLine(stateDir)); return []; } // never "no rulings": a record that cannot be read abandons every ruling in it
+  if (record.status === "unreadable") { log(unreadableLine(stateDir)); return []; }
   const pending = record.rulings.filter((r) => !r.resolved);
   if (pending.length === 0) return [];
   const refs = pending.flatMap((r) => r.checks.flatMap((text) => parseWaits(`Waiting-for: ${text}`)))
@@ -217,10 +232,15 @@ export function rulingOrdersNow({ prsRead, openRowsRead, now }: { prsRead: any[]
 /**
  * #2997: THE FACTS FOR A LIST OF REFERENCES, whoever named them -- a wait (#2996) or a ruling's check. The lookup is `readWaitFacts`'s own: the open lists first,
  * then one `gh api` call each up to `limit`; a reference neither held nor read is left OUT, which `conditionHolds` calls unknown.
+ * An item of another repository is keyed `owner/repo#n`, so `#148` of one repository cannot answer for `#148` of another.
+ * @param input the references to read and the lists the tick holds
+ * @param input.refs the references, each with its key, repository and number
+ * @param input.open the open pull requests and rows the tick holds
+ * @param input.run runs a `gh` command
+ * @param input.limit the most references read with one `gh api` call each
  */
 export function readRefFacts({ refs, open, run, limit = MAX_WAIT_READS }: { refs: { key: string; repo: string | null; number: number; }[]; open: any[]; run: (args: string[]) => string; limit?: number; }): import("../wait-condition.ts").WaitFacts {
   const known: Record<string, import("../wait-condition.ts").RefFact> = {};
-  // An item of another repository is held under `owner/repo#n`, so `#148` of `agent-org` cannot answer for `#148` of the first repository (#3479).
   for (const raw of open) known[raw.repoKey && raw.repo ? `${raw.repo}#${Number(raw.number)}` : `#${Number(raw.number)}`] = { state: "open", labels: (raw.labels ?? []).map((label: any) => String(label?.name ?? label)),
     resolvedAt: null, changedAt: epochOrNull(raw.updatedAt) };
   const items_: Record<string, import("../wait-condition.ts").RefFact> = {};
@@ -233,7 +253,13 @@ export function readRefFacts({ refs, open, run, limit = MAX_WAIT_READS }: { refs
   return { items: items_ };
 }
 
-/** ONE REFERENCED ITEM'S STATE, or `null` when it could not be read: NEVER "closed" -- a refused read says nothing about the item. */
+/**
+ * ONE REFERENCED ITEM'S STATE, or `null` when it could not be read: NEVER "closed" -- a refused read says nothing about the item.
+ * @param ref the referenced item: its repository, `null` for the home one, and its number
+ * @param ref.repo the repository, `null` for the home one
+ * @param ref.number the item's number
+ * @param run runs a `gh` command
+ */
 export function readWaitRef(ref: { repo: string | null; number: number; }, run: (args: string[]) => string = defaultRun) {
   try {
     return refFactOf(rows().waitRefOf({ repo: ref.repo ?? repoNow(), number: ref.number, run }));
@@ -245,6 +271,7 @@ export function readWaitRef(ref: { repo: string | null; number: number; }, run: 
 /**
  * One item as `gh api repos/<r>/issues/<n>` states it, as a `RefFact`, or `null` for a state it does not know. `merged_at` is on a PULL
  * REQUEST's issue record only, and it is what tells a merge from a close.
+ * @param raw the item's record as `gh api` returns it
  */
 export function refFactOf(raw: any): import("../wait-condition.ts").RefFact | null {
   const labels = (raw?.labels ?? []).map((label: any) => String(label?.name ?? label));
@@ -260,7 +287,10 @@ export function refFactOf(raw: any): import("../wait-condition.ts").RefFact | nu
  */
 const mergeRepositories = (): string[] => [repoNow(), ...scopesOf([homeProjectDeclaration()]).flatMap((scope) => (scope.key !== "" && scope.code !== null ? [scope.code.repo] : []))];
 
-/** The facts a last-merge read becomes: a bare time (what a caller that names no repository hands back) or `{ at, repo }`. */
+/**
+ * The facts a last-merge read becomes: a bare time (what a caller that names no repository hands back) or `{ at, repo }`.
+ * @param read the last-merge read: a bare time, `{ at, repo }`, or `null`
+ */
 const lastMerge = (read: number | { at: number; repo: string; } | null): { lastMergedAt: number | null; lastMergedIn: string | null; } => (read !== null && typeof read === "object" ? { lastMergedAt: read.at, lastMergedIn: read.repo } : { lastMergedAt: read, lastMergedIn: null });
 
 /** `orgHealthNow`'s seams for a test or the gate: each read or write this tick makes, which a caller that does not ask leaves OMITTED or `undefined`. */
@@ -304,7 +334,13 @@ const withAlsoTripped = (prompt: string, signals: string[]) =>
 
 export type BoardTruthInput = { openRowsRead: any[], claimedComments?: any[] | null, waitFacts: import("../wait-condition.ts").WaitFacts | null, now: number };
 
-/** The times `answer:<session>` was added to the row, from the `labeled` events `readProseFacts` already read for every row holding a handoff. */
+/**
+ * The times `answer:<session>` was added to the row, from the `labeled` events `readProseFacts` already read for every row holding a handoff.
+ * @param prose the prose read, whose label events are kept
+ * @param prose.proseEvidence the read's label events, `null` when it was not read
+ * @param number the row's number
+ * @param session the session the label names
+ */
 const labelledAtOf = (prose: { proseEvidence?: { labelEvents: { number: number; label: string; createdAt: string; }[]; } | null; }, number: number, session: string): string[] =>
   (prose.proseEvidence?.labelEvents ?? []).filter((e) => e.number === number && e.label === `${ANSWER_PREFIX}${session}`).map((e) => e.createdAt);
 
@@ -312,6 +348,17 @@ const labelledAtOf = (prose: { proseEvidence?: { labelEvents: { number: number; 
  * #4045: READ THE BOARD AGAINST REALITY AND POST THE DAY'S TABLE: the gate's `readBoardTruth`. The closed rows, the merged PRs and the herdr listing are read here (each a
  * refused read is `null`, unread); everything else is the tick's. THE POST IS BEST EFFORT AND NEVER STOPS THE TICK: a failure is said on stderr (the next tick asks again,
  * since the record is the state) and the audit is returned all the same, because the signal does not depend on the post.
+ * @param input the board inputs the tick holds
+ * @param input.openRowsRead the open rows the tick read
+ * @param input.claimedComments the comments of the claimed rows
+ * @param input.waitFacts the wait facts, `null` when unread
+ * @param input.now the tick's clock, in epoch milliseconds
+ * @param opts the repository, runner, listing, post and log, each defaulted
+ * @param opts.repo the repository the board is in
+ * @param opts.run runs a `gh` command
+ * @param opts.agents reads the herdr listing
+ * @param opts.post posts the day's table
+ * @param opts.log writes a line for the caller
  */
 export function boardTruthNow({ openRowsRead, claimedComments, waitFacts, now }: BoardTruthInput, { repo = repoNow(), run = defaultRun, agents = readAgents, post = postDaysTable, log = (line) => process.stderr.write(`${line}\n`) }: { repo?: string; run?: (args: string[]) => string; agents?: typeof readAgents; post?: typeof postDaysTable; log?: (line: string) => void; } = {}) {
   const audit = readBoardTruthAudit({ openRowsRead, claimedComments, waitFacts, now }, { repo, run, agents });
@@ -322,6 +369,15 @@ export function boardTruthNow({ openRowsRead, claimedComments, waitFacts, now }:
 /**
  * agent-org#1209 (read step): THE AUDIT OF THE BOARD AGAINST REALITY, with NO POST. The closed rows, the merged PRs and the herdr listing are read here, each a refused
  * read is `null`, unread. `postBoardTruth` is the step that posts what this returns; `boardTruthNow` is the two in order, as the gate has always called it.
+ * @param input the board inputs the tick holds
+ * @param input.openRowsRead the open rows the tick read
+ * @param input.claimedComments the comments of the claimed rows
+ * @param input.waitFacts the wait facts, `null` when unread
+ * @param input.now the tick's clock, in epoch milliseconds
+ * @param opts the repository, runner and listing, each defaulted
+ * @param opts.repo the repository the board is in
+ * @param opts.run runs a `gh` command
+ * @param opts.agents reads the herdr listing
  */
 export function readBoardTruthAudit({ openRowsRead, claimedComments, waitFacts, now }: BoardTruthInput, { repo = repoNow(), run = defaultRun, agents = readAgents }: { repo?: string; run?: (args: string[]) => string; agents?: typeof readAgents; } = {}) {
   const { openRows, commentsComplete } = boardRowsOf(openRowsRead, claimedComments);
@@ -333,6 +389,8 @@ export function readBoardTruthAudit({ openRowsRead, claimedComments, waitFacts, 
  * #4045: THE OPEN ROWS AS THE AUDIT READS THEM: the tick's list has no `state` and no `comments`, and `claimedComments` (`readClaimedRowComments`) holds the comments of the
  * claimed rows only. `liveSessions` is read only when every claimed row has its comments: a claimed row without them would read as "no claim record", so a refused or
  * capped page would call a live claim dead.
+ * @param openRowsRead the open rows the tick read
+ * @param claimedComments the comments of the claimed rows, `null` or omitted when refused or not read
  */
 export function boardRowsOf(openRowsRead: any[], claimedComments: any[] | null | undefined): { openRows: any[]; commentsComplete: boolean; } {
   const byNumber = new Map((claimedComments ?? []).map((r) => [r.number, r.comments]));
@@ -344,6 +402,13 @@ export function boardRowsOf(openRowsRead: any[], claimedComments: any[] | null |
 /**
  * agent-org#1209 (effect step): POST THE DAY'S TABLE for `audit`, and label the prose findings' rows (`readProseAndOrder`, inside `postDaysTable`). BEST EFFORT: a failure
  * is said on `log` and never reaches the tick, since the next tick asks again.
+ * @param audit the audit to post
+ * @param opts the clock and the seams for the post
+ * @param opts.now the tick's clock, in epoch milliseconds
+ * @param opts.repo the repository the board is in
+ * @param opts.run runs a `gh` command
+ * @param opts.post posts the day's table
+ * @param opts.log writes a line when the post fails
  */
 export function postBoardTruth(audit: ReturnType<typeof boardTruthAudit>, { now, repo = repoNow(), run = defaultRun, post = postDaysTable, log = (line) => process.stderr.write(`${line}\n`) }: { now: number; repo?: string; run?: (args: string[]) => string; post?: typeof postDaysTable; log?: (line: string) => void; }): void {
   const posted = attempt(() => post({ audit, day: editionDay(new Date(now)), repo, run, now, readProse: readProseAndOrder({ repo, log }) }));
@@ -359,6 +424,9 @@ export function postBoardTruth(audit: ReturnType<typeof boardTruthAudit>, { now,
  * #4679: EVERY LABEL ASKS `answerLabelRefusal` FIRST. The comment read covers ALL rows of the last day, closed ones included, and `followedUp` counts only the same author's label within 15
  * minutes, so each edition day re-raised handoffs already answered and cleared: 56 `answer:` labels on closed and answered rows at 2026-10-09T23:00Z, each waking its owner with nothing to answer.
  * A closed row, a row whose newest comment asks that session nothing, a row already labelled since its newest comment, and a row that could not be read are each said on `log` and not labelled.
+ * @param opts the repository and the log
+ * @param opts.repo the repository the labels go in
+ * @param opts.log writes a line for each refused label
  */
 function readProseAndOrder({ repo, log }: { repo: string; log: (line: string) => void; }): typeof readProseFacts {
   return (input) => {
@@ -381,12 +449,16 @@ function readProseAndOrder({ repo, log }: { repo: string; log: (line: string) =>
  * #4679: WHAT THE GUARD NEEDS OF A ROW, read where the label is written. `readProseFacts` rows carry no state and only the org accounts' comments of the last day, so the row's own state and its
  * NEWEST comment (by anyone) are read here: two REST calls (the issue, then the comments page holding the last one), spending the core pool, for each row that is about to be labelled.
  * `null` is a row that could not be read, which is unknown and never "open with a question".
+ * @param input the row to read and the runner
+ * @param input.run runs a `gh` command
+ * @param input.repo the row's repository
+ * @param input.number the row's number
  */
 function readLabelFacts({ run, repo, number }: { run: (args: string[]) => string; repo: string; number: number; }): { state: string; lastComment: { body: string; createdAt: string; } | null; } | null {
   try {
     return rows().rowStateAndNewestComment({ repo, number, run });
   } catch {
-    return null; // no code host to ask is a row that could not be read
+    return null;
   }
 }
 
@@ -395,10 +467,20 @@ function readLabelFacts({ run, repo, number }: { run: (args: string[]) => string
  * inside `orgHealthNow`, AFTER these reads and on the data they read, each once: the release incidents (`raiseReleaseIncidents`), the hold releases the lifts make, and the board
  * post. Class repeat is an effect (it files rows), so it stays out of the wave. `releaseFailures` takes the project's runs the wave just read (`known`), as it always did.
  * `onReleaseRuns` hands the project's runs to the canary, which costs no second call.
+ * The herdr listing is read once, outside the rehearsal, because `readBoardFacts` would list the herdr agents again inside it.
+ * @param args what `orgHealthNow` takes first
+ * @param io the seams `orgHealthNow` takes second
+ * @param gh the repository, the open rows, the claimed rows' comments, the clock and the hooks the release and board reads report to
+ * @param gh.repo the repository the reads are for
+ * @param gh.openRowsRead the open rows, `null` when refused
+ * @param gh.claimedComments the comments of the claimed rows
+ * @param gh.now the tick's clock, in epoch milliseconds
+ * @param gh.onReleaseRuns hears the project's release runs
+ * @param gh.onBoardTruthOffers hears the board offers the tick made
  */
 export function orgHealthTogether(args: Parameters<typeof orgHealthNow>[0], io: Parameters<typeof orgHealthNow>[1], gh: { repo: string; openRowsRead: any[] | null | undefined; claimedComments?: any[] | null; now: number; onReleaseRuns?: (runs: import("../org-health/sweep-readings.ts").ReleaseRuns | null) => void; onBoardTruthOffers?: (count: number | null) => void; }) {
   const openRowsRead = gh.openRowsRead ?? null;
-  const herdr = openRowsRead === null ? null : readAgents(); // ONCE, outside the rehearsal: `readBoardFacts` would list the herdr agents again inside it
+  const herdr = openRowsRead === null ? null : readAgents();
   const reads = readWithFirstWaveTogether((run) => {
     const releaseRuns = readReleaseRuns(run, gh.repo);
     const releaseFailures = readReleaseFailures(run, releaseRepositories(), { known: { [gh.repo]: releaseRuns } });
@@ -417,20 +499,41 @@ export function orgHealthTogether(args: Parameters<typeof orgHealthNow>[0], io: 
 /**
  * agent-org#1225: THE BOARD'S GH READS, ASKED AHEAD OF THE LIFTS. `readBoardFacts` makes the closed rows, the merged pull requests and the herdr listing; it only CARRIES
  * `waitFacts`, so that input (which waits on the lifts, an effect) is left out here and given to `boardTruthOf`. `agents` is the listing the caller already read, so the wave's rehearsal does not read herdr twice.
+ * @param input the board's read inputs
+ * @param input.openRowsRead the open rows the tick read
+ * @param input.claimedComments the comments of the claimed rows
+ * @param input.now the tick's clock, in epoch milliseconds
+ * @param input.repo the repository the board is in
+ * @param input.run runs a `gh` command
+ * @param input.agents returns the herdr listing
  */
 export function readBoardGh({ openRowsRead, claimedComments, now, repo, run, agents }: { openRowsRead: any[]; claimedComments?: any[] | null; now: number; repo: string; run: (args: string[]) => string; agents: () => ReturnType<typeof readAgents>; }) {
   const { openRows, commentsComplete } = boardRowsOf(openRowsRead, claimedComments);
   return { commentsComplete, facts: readBoardFacts(repo, { run, agents, now, openRows, waitFacts: null }) };
 }
 
-/** agent-org#1225: the board truth step `boardTruthNow` always was, from the reads: the audit, then the post. */
+/**
+ * agent-org#1225: the board truth step `boardTruthNow` always was, from the reads: the audit, then the post.
+ * @param gh the board reads `readBoardGh` made
+ * @param input the tick's board inputs
+ * @param input.now the tick's clock, in epoch milliseconds
+ * @param input.waitFacts the wait facts the lifts left, `null` when unread
+ * @param opts the repository the board is in
+ * @param opts.repo the repository, `repoNow()` by default
+ */
 export function boardTruthEffect(gh: ReturnType<typeof readBoardGh>, { now, waitFacts }: BoardTruthInput, { repo = repoNow() }: { repo?: string; } = {}) {
   const audit = boardTruthOf(gh, waitFacts);
   postBoardTruth(audit, { now, repo });
   return audit;
 }
 
-/** agent-org#1225: THE AUDIT `readBoardTruthAudit` returns, from the reads `readBoardGh` made and the `waitFacts` the lifts left (the same two choices: no comments complete, no live sessions). */
+/**
+ * agent-org#1225: THE AUDIT `readBoardTruthAudit` returns, from the reads `readBoardGh` made and the `waitFacts` the lifts left (the same two choices: no comments complete, no live sessions).
+ * @param reads the board reads `readBoardGh` made
+ * @param reads.commentsComplete whether every claimed row's comments were read
+ * @param reads.facts the board facts `readBoardFacts` returned
+ * @param waitFacts the wait facts the lifts left, `null` when unread
+ */
 export function boardTruthOf({ commentsComplete, facts }: ReturnType<typeof readBoardGh>, waitFacts: BoardTruthInput["waitFacts"]) {
   const read = { ...facts, waitFacts };
   return boardTruthAudit(commentsComplete ? read : { ...read, liveSessions: null });
@@ -489,6 +592,8 @@ function newestSince(readPage: (page: number) => unknown, { since }: { since: nu
 }
 
 /**
+ * The waits are read before the readings, because a hold's excuse is a question about its condition; a refused list (`null`) keeps the hold's label-only excuse, and the two wait readings say unknown.
+ * The release runs are read first, because the per-repository read reuses them, and the release failures are read once, because the facts and the incident share them.
  * #2936: THE ORG-HEALTH TICK over what `main` already holds. Reads ONE new thing, the last merge (`GH_READS`); every other fact is a
  * value the tick computed for `decide`: the PRs with their owners, `required`, the offered rows, the #2845 streaks and the primary's
  * drift. `prsRead`/`readyRead` are the RAW reads, `null` for a refusal, because `decideArgs` carries them coalesced to `[]` and
@@ -515,14 +620,12 @@ export function orgHealthNow({ prsRead, keyedPrsRead = [], readyRead, openRowsRe
   io: OrgHealthIo = {}) {
   const { now, lastMergedAt, readCaptures, log, readCopies, readRefusals, onBoardTruthOffers, readLabJobs, readWaits, release, readHolderAgents, readToolAgreement, readNodeStrips, readReleaseRuns, readReleaseFailures, raiseReleaseIncidents, readFleetBuildIncident, readReleaseBehind, readClassRepeat, teamAccess, readBoardTruth, readFlagSwitches, readTickRecord, readTickHealth, readSweeps, readSessionPrOutside, readMoves } = ioSeamsOf(io);
   const { prs, required, primaryDrift, claimRefusals, claimFacts } = decideArgs;
-  // #2996: THE WAITS ARE READ BEFORE THE READINGS, because a hold's excuse is now a question about its condition. `null` is a refused
-  // list: the hold then keeps its label-only excuse (the old behaviour) and the two wait readings say unknown.
   const waits = liftedWaits(readWaits({ prsRead: prsRead === null ? null : [...prsRead, ...keyedPrsRead], openRowsRead, now }), { now, release });
   const { holdStands, stale } = waitStanding(waits, now);
-  const shelved = prsRead === null || readyRead === null ? null : shelvingListOf(decideArgs); // ONCE: `partitionUnclaimed` reads each ready row's Region from the tree
+  const shelved = prsRead === null || readyRead === null ? null : shelvingListOf(decideArgs);
   const milestoneClock = openRowsRead === undefined ? undefined : milestoneClockFact({ openRowsRead, prsRead, keyedPrsRead, now, declaration: homeProjectDeclaration() });
-  const releaseRuns = readReleaseRuns(); // #4001: FIRST, because the gate's per-repository read reuses the project's runs this one kept
-  const releaseFailures = readReleaseFailures(); // agent-org#887: read ONCE, because the facts and the incident are the same reads
+  const releaseRuns = readReleaseRuns();
+  const releaseFailures = readReleaseFailures();
   if (Array.isArray(releaseFailures)) raiseReleaseIncidents(releaseFailures);
   const facts = {
     now,
@@ -532,7 +635,6 @@ export function orgHealthNow({ prsRead, keyedPrsRead = [], readyRead, openRowsRe
     ...accessFactsOf({ readToolAgreement, readNodeStrips, releaseRuns, releaseFailures, readFleetBuildIncident, readReleaseBehind, readClassRepeat }),
     ...gateFactsOf({ teamAccess, readFlagSwitches, readTickRecord, readSweeps, readTickHealth, readSessionPrOutside, readBoardTruth, openRowsRead, claimedComments, waits, now }),
   };
-  // #5157: the ledger is the HOST'S unless a caller hands over its own; the lab-jobs test passes `() => []`, so a busy host cannot trip it
   const proxyReadings = orgHealthTick(facts, tickIoOf({ log, readCopies, readRefusals, onBoardTruthOffers }));
   const readings = exactMilestoneClock({ orders: proxyReadings, fact: milestoneClock, now, merge: facts, readMoves, log });
   return ordersOf({ readings, stale, waits, openRowsRead, claimedComments, prsRead, keyedPrsRead, now });
@@ -559,7 +661,7 @@ const teamAccessRead = () => readTeamAccess(defaultRun);
 function ioSeamsOf(io: OrgHealthIo) {
   const { now = Date.now(), lastMergedAt = () => readLatestMerge(defaultRun, mergeRepositories()), readCaptures = capturesReadAt, log, readCopies, readRefusals, onBoardTruthOffers,
     readLabJobs = dispatchedLabJobsOrSay, readWaits = waitTickFacts, release, readHolderAgents = readAgents, readSessionPrOutside,
-    readMilestoneMoves: readMoves = io.lastMergedAt === undefined ? readMilestoneMoves : undefined } = io; // #4295: the real exact-start read exactly when the merge read is real
+    readMilestoneMoves: readMoves = io.lastMergedAt === undefined ? readMilestoneMoves : undefined } = io;
   return { now, lastMergedAt, readCaptures, log, readCopies, readRefusals, onBoardTruthOffers, readLabJobs, readWaits, release, readHolderAgents, readSessionPrOutside, readMoves, ...accessSeamsOf(io), ...gateSeamsOf(io) };
 }
 
@@ -630,10 +732,10 @@ function rowsFactsOf(seams: RowsFactsSeams) {
   return {
     fleet: readCaptures(now), waiting: fleetWaitingFacts(openRowsRead, readLabJobs()),
     waits,
-    ...(openRowsRead !== undefined && { stateRows: openRowsRead }), // #3942: the rows this tick already read, so the signal costs no call
-    ...(openRowsRead !== undefined && { idle: idleFact({ openRowsRead, prsRead, readyRead, shelved, now }) }), // #3943: the same rows, and the gate's own shelving list
-    ...(openRowsRead !== undefined && { shelvedCircle: shelvedCircleFact({ openRowsRead, prsRead, keyedPrsRead, shelved }) }), // #4401: the same rows, PRs and shelving list, and no call of its own
-    ...(milestoneClock !== undefined && { milestoneClock }), // #4231: the same rows and PRs, and no call of its own
+    ...(openRowsRead !== undefined && { stateRows: openRowsRead }),
+    ...(openRowsRead !== undefined && { idle: idleFact({ openRowsRead, prsRead, readyRead, shelved, now }) }),
+    ...(openRowsRead !== undefined && { shelvedCircle: shelvedCircleFact({ openRowsRead, prsRead, keyedPrsRead, shelved }) }),
+    ...(milestoneClock !== undefined && { milestoneClock }),
     ...(pools !== undefined && { pools: pools.length > 0 ? pools : null }),
   };
 }
@@ -652,12 +754,12 @@ type AccessFactsSeams = Readonly<Pick<HealthSeams, "readToolAgreement" | "readNo
 function accessFactsOf(seams: AccessFactsSeams) {
   return {
     ...toolAgreementFact(seams.readToolAgreement()),
-    ...factOrNothing("nodeStrips", seams.readNodeStrips()), // #4390
-    ...factOrNothing("releaseRuns", seams.releaseRuns), // #4001
-    ...(seams.releaseFailures !== undefined && { releaseFailures: seams.releaseFailures }), // agent-org#887: one reading per released repository, which replaces the one above
-    ...factOrNothing("fleetBuildIncident", seams.readFleetBuildIncident()), // #4405
-    ...factOrNothing("releaseBehind", seams.readReleaseBehind()), // #4128
-    ...factOrNothing("classRepeat", seams.readClassRepeat()), // #4126
+    ...factOrNothing("nodeStrips", seams.readNodeStrips()),
+    ...factOrNothing("releaseRuns", seams.releaseRuns),
+    ...(seams.releaseFailures !== undefined && { releaseFailures: seams.releaseFailures }),
+    ...factOrNothing("fleetBuildIncident", seams.readFleetBuildIncident()),
+    ...factOrNothing("releaseBehind", seams.readReleaseBehind()),
+    ...factOrNothing("classRepeat", seams.readClassRepeat()),
   };
 }
 
@@ -674,13 +776,13 @@ type GateFactsSeams = Readonly<Pick<HealthSeams, "teamAccess" | "readFlagSwitche
  */
 function gateFactsOf(seams: GateFactsSeams) {
   return {
-    ...factOrNothing("teamAccess", seams.teamAccess()), // #3634
-    ...factOrNothing("flagSwitches", seams.readFlagSwitches()), // agent-org#1135
-    ...factOrNothing("tickRecord", seams.readTickRecord()), // agent-org#1208
-    ...factOrNothing("sweeps", seams.readSweeps()), // agent-org#1418
-    ...factOrNothing("tickHealth", seams.readTickHealth()), // agent-org#1135
-    ...(seams.readSessionPrOutside && { sessionPrOutside: seams.readSessionPrOutside() }), // agent-org#1667
-    ...boardTruthFact({ openRowsRead: seams.openRowsRead, claimedComments: seams.claimedComments, waitFacts: seams.waits?.facts ?? null, now: seams.now }, seams.readBoardTruth), // #4045
+    ...factOrNothing("teamAccess", seams.teamAccess()),
+    ...factOrNothing("flagSwitches", seams.readFlagSwitches()),
+    ...factOrNothing("tickRecord", seams.readTickRecord()),
+    ...factOrNothing("sweeps", seams.readSweeps()),
+    ...factOrNothing("tickHealth", seams.readTickHealth()),
+    ...(seams.readSessionPrOutside && { sessionPrOutside: seams.readSessionPrOutside() }),
+    ...boardTruthFact({ openRowsRead: seams.openRowsRead, claimedComments: seams.claimedComments, waitFacts: seams.waits?.facts ?? null, now: seams.now }, seams.readBoardTruth),
   };
 }
 
@@ -689,6 +791,7 @@ type TickIoSeams = Readonly<Pick<HealthSeams, "log" | "readCopies" | "readRefusa
 
 /**
  * The ledger's seams, each handed over only when the caller named it (#5157: the host's ledger stays the host's otherwise).
+ * The ledger is the host's unless a caller hands over its own, so a busy host cannot trip a test that passes one.
  *
  * @param seams the ledger's seams, as the caller gave them
  */
@@ -715,12 +818,16 @@ function ordersOf(seams: OrdersSeams) {
   const cap = { limit: MAX_ROW_ORDERS_PER_TICK };
   return [...readings, ...staleWaitOrders(rest), ...heldOnSatisfiedOrders(heldOnSatisfied, cap), ...umbrellaEdgeOrders(waits?.umbrella ?? [], cap),
     ...scopeAddedOrders(scopeAddedReadings({ claimed: claimedScopesOf({ openRows: openRowsRead, claimedComments, holderOf: sessionOf }) }), cap),
-    ...idleHoldOrders(idleHoldIncidents({ prs: prsRead === null ? null : [...prsRead, ...keyedPrsRead], facts: waits?.facts ?? null, now, repo: repoNow() }), cap)]; // #571: no call of its own
+    ...idleHoldOrders(idleHoldIncidents({ prs: prsRead === null ? null : [...prsRead, ...keyedPrsRead], facts: waits?.facts ?? null, now, repo: repoNow() }), cap)];
 }
 
 /**
  * #4045: THE `boardTruth` FACT, from the rows the tick already read. OMITTED when the caller passes no open rows (it does not ask), `null` when the open-row read was
  * refused (unknown, never "nothing disagrees"), else the audit `read` makes.
+ * @param input the tick's board inputs
+ * @param input.openRowsRead the open rows the tick read, `undefined` when it does not ask
+ * @param input.rest the rest of the board inputs
+ * @param read makes the audit from the inputs
  */
 export function boardTruthFact({ openRowsRead, ...rest }: Omit<BoardTruthInput, "openRowsRead"> & { openRowsRead: any[] | null | undefined; }, read: (input: BoardTruthInput) => ReturnType<typeof boardTruthAudit> | null | undefined): { boardTruth?: ReturnType<typeof boardTruthAudit> | null; } {
   if (openRowsRead === undefined) return {};
@@ -733,6 +840,14 @@ export function boardTruthFact({ openRowsRead, ...rest }: Omit<BoardTruthInput, 
  * anything else merged, and EARLIER than it when a claim was released or a pull request closed with no merge: it then trips an idle milestone that moved 30 minutes ago. So when the proxy has
  * ALREADY tripped (the only path that would alarm) ONE conditional read (`readMilestoneMoves`) takes the later of the proxy and the milestone's latest move and the reading is made again.
  * A HEALTHY TICK MAKES NO EXTRA CALL: a clear or unknown proxy reading returns the orders untouched. A refused or too-short read is UNKNOWN (said on `log`, no order), never clear.
+ * @param input the tick's orders and the clock's facts
+ * @param input.orders the proxy's readings
+ * @param input.fact the milestone clock fact, `undefined` when the tick does not ask
+ * @param input.now the tick's clock, in epoch milliseconds
+ * @param input.merge the last merge the tick read
+ * @param input.merge.lastMergedAt the last merge's time, `null` when none
+ * @param input.readMoves the exact-start read, `undefined` when the caller does not ask
+ * @param input.log writes a line when the reading is unknown
  */
 function exactMilestoneClock({ orders, fact, now, merge, readMoves, log = (line) => process.stderr.write(line) }: {
         orders: ReturnType<typeof orgHealthOrders>; fact: ReturnType<typeof milestoneClockFact> | undefined; now: number; merge: { lastMergedAt: number | null; };
@@ -745,7 +860,10 @@ function exactMilestoneClock({ orders, fact, now, merge, readMoves, log = (line)
   let moves = null;
   try {
     moves = readMoves({ primary: fact.primaries[0].number, openRows: fact.rows.map((r) => r.number), since: now - MILESTONE_CLOCK_MINUTES * MS_PER_MINUTE });
-  } catch { /* an unreadable result is UNKNOWN, said below */ }
+  } catch {
+    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // an unreadable result is UNKNOWN, said below
+  }
   const reading = moves === null ? null : milestoneClockReading({ now, fact: { ...fact, endedAt: Math.max(merge.lastMergedAt, moves.at ?? 0) } });
   if (reading === null) log(`org-health: ${signal} UNKNOWN -- the milestone's own last claim, row and pull request moves could not be read, so the proxy's start (the last merge) is not trusted; it is not read as clear.\n`);
   else if (reading.status === "unknown") log(`org-health: ${signal} UNKNOWN -- ${reading.detail}; it is not read as clear.\n`);
@@ -771,6 +889,10 @@ function exactMilestoneClock({ orders, fact, now, merge, readMoves, log = (line)
  * minute ago is not a day of idleness -- but it is not a fault either, and `orgHealthReadings` reads an omitted fleet as silent, so
  * the first day does not log an UNKNOWN every tick for `repeating-lines.ts` to offer at 30 ticks (`copiesToCompare`'s reason). A capture
  * inside a young ledger is still a capture.
+ * @param input the clock, the ledger's path and its reader
+ * @param input.now the tick's clock, in epoch milliseconds
+ * @param input.path the capture ledger's file
+ * @param input.read reads the file's text
  */
 export function readFleetCaptures({ now, path = join(REPO_CHECKOUT, FLEET_CAPTURES_LEDGER), read = readFileSync }: { now: number; path?: string; read?: (path: string, encoding: "utf8") => string; }): { captures24h: number; lastCaptureAt: number | null; } | null | undefined {
   try {
@@ -811,6 +933,13 @@ export function fleetWaitingFacts(openRows: any[] | null, labJobs: string[] | nu
  * that does not ask (silent: the rows are not clocked), and `null` for a refused read (a stated unknown). An open list that was refused clocks
  * nothing and says so; a refused PR list is `items: null`. `holders` (slice 2b) is whom the rows are held by: omitted, the rows are named `claimed`/`held`
  * only; `moves: null` is a claim-stall tick that read no claim, and a listing herdr could not give is `unread` -- said when some row needed it.
+ * @param input the rows, pull requests and claim facts the tick holds
+ * @param input.prsRead the open pull requests, `null` when refused
+ * @param input.openRowsRead the open rows, `null` when refused
+ * @param input.claimedComments the claimed rows' comments, `undefined` when the caller does not ask
+ * @param input.required the checks the gate requires
+ * @param input.now the tick's clock, in epoch milliseconds
+ * @param input.holders whom the claimed rows are held by, when the caller asks
  */
 export function overdueFacts({ prsRead, openRowsRead, claimedComments, required, now, holders }: { prsRead: any[] | null; openRowsRead: any[] | null; claimedComments?: any[] | null; required: string[] | null; now: number; holders?: Holders; }): { items: import("../org-health/overdue-readings.ts").OverdueCandidate[] | null; unread: string[]; } {
   if (prsRead === null) return { items: null, unread: [] };
@@ -829,6 +958,10 @@ export function overdueFacts({ prsRead, openRowsRead, claimedComments, required,
  * the same function that decides who is ordered, and it is only a LABEL on the alarm. The clock starts at the PR's `createdAt` and costs NO read:
  * `pr list` already carries it, where the quiet-time version it replaced asked one `gh api` call per quiet PR for the head commit's date. A PR with
  * no `createdAt` is `since: null`, an unknown and not an age.
+ * @param prs the open pull requests
+ * @param required the checks the gate requires, `null` when unknown
+ * @param opts the clock
+ * @param opts.now the tick's clock, in epoch milliseconds
  */
 export function stalledPrFacts(prs: any[], required: string[] | null, { now }: { now: number; }): import("../org-health/overdue-readings.ts").OverdueCandidate[] {
   return prs.map((pr) => {
@@ -841,6 +974,11 @@ export function stalledPrFacts(prs: any[], required: string[] | null, { now }: {
 /**
  * #3486: WHOM THE CLAIMED ROWS ARE HELD BY, for `overdueFacts`: the claim-stall tick's moves (`decideArgs.claimFacts`; `undefined` is a caller that did not
  * ask, so the rows are named `claimed`/`held` only) and, only when some row is in question for the idle shapes, herdr's listing.
+ * @param input the open rows and the claim facts
+ * @param input.openRowsRead the open rows, `null` when refused
+ * @param input.claimFacts the claim-stall tick's facts, `undefined` when the caller does not ask
+ * @param input.now the tick's clock, in epoch milliseconds
+ * @param input.readHolderAgents reads the herdr listing
  */
 function holdersForClock({ openRowsRead, claimFacts, now, readHolderAgents }: {
         openRowsRead: any[] | null; claimFacts: import("./claim-stall-tick.ts").ClaimFactsOfTick | null | undefined; now: number;
@@ -854,6 +992,9 @@ function holdersForClock({ openRowsRead, claimFacts, now, readHolderAgents }: {
 /**
  * Whether the herdr listing is NEEDED: some claimed row is in question for the idle shapes. A quiet org, and a tick whose claims are all moving or own a
  * pull request, makes no herdr call (`work-gate.ts` pays for a read only when a condition derived from rows in hand asks for it).
+ * @param openRows the open rows, whose claimed rows may need the herdr listing
+ * @param moves the claim-stall tick's moves, `null` when it evaluated none
+ * @param now the tick's clock, in epoch milliseconds
  */
 export function needsHolderAgents(openRows: any[], moves: Map<number, ClaimMoves> | null, now: number) {
   return openRows.some((row) => labelsOf(row).includes(CLAIM_LABEL) && untouchedMoves(row.number, { moves, agents: null, now }) !== null);
@@ -864,6 +1005,12 @@ export function needsHolderAgents(openRows: any[], moves: Map<number, ClaimMoves
  * their condition is true, the ones that name no reason, and the count that say `manual`. `null` when either list was refused.
  * #4005: THE RELEASE FACTS a wait names (a dist-tag, a tag) ARE READ HERE TOO, once each, and `umbrella` is the `ready` rows held by an edge onto a multi-done-when row that
  * names no condition. `readers` is the test's seam for the registry and the remote.
+ * @param input the reads and the clock
+ * @param input.prsRead the open pull requests, `null` when refused
+ * @param input.openRowsRead the open rows, `null` when refused
+ * @param input.now the tick's clock, in epoch milliseconds
+ * @param input.run runs a `gh` command
+ * @param input.readers the registry and remote seams for release facts
  */
 export function waitTickFacts({ prsRead, openRowsRead, now, run = defaultRun, readers = { distTags: registryDistTags, tagExists: (tag) => remoteTagExists(tag, { run, repo: repoNow }) } }: {
         prsRead: any[] | null; openRowsRead: any[] | null; now: number; run?: (args: string[]) => string;
@@ -878,6 +1025,11 @@ export function waitTickFacts({ prsRead, openRowsRead, now, run = defaultRun, re
 /**
  * WHAT THE WAITS' CONDITIONS REFER TO. An item in the open lists the tick already holds is read from them (open, with its labels); any other is
  * one `gh api` call, up to `MAX_WAIT_READS`. A reference neither held nor read is left OUT of the facts, which `conditionHolds` calls unknown.
+ * @param input the wait items, the open lists and the runner
+ * @param input.items the wait items to read the conditions of
+ * @param input.open the open pull requests and rows the tick holds
+ * @param input.run runs a `gh` command
+ * @param input.limit the most references read with one `gh api` call each
  */
 export function readWaitFacts({ items, open, run, limit = MAX_WAIT_READS }: { items: import("../wait-condition.ts").WaitItem[]; open: any[]; run: (args: string[]) => string; limit?: number; }): import("../wait-condition.ts").WaitFacts {
   return readRefFacts({ refs: referencesOf(items), open, run, limit });
@@ -890,6 +1042,7 @@ export function readWaitFacts({ items, open, run, limit = MAX_WAIT_READS }: { it
  *
  * INCIDENT BEHIND THE ORDER'S TEXT (moved out of it, #3444: the agent reading the order cannot use it):
  * chairman, 2026-10-02: a freeze ended at 06:50Z and the waits it caused stood four hours.
+ * @param stale the stale waits to order, one each
  */
 export function staleWaitOrders(stale: import("../wait-condition.ts").StaleWait[]) {
   return stale.slice(0, MAX_ROW_ORDERS_PER_TICK).map(({ item, wait, setter, remove }) => {
@@ -909,6 +1062,9 @@ export function staleWaitOrders(stale: import("../wait-condition.ts").StaleWait[
  * keyed on an older head does not count, so a pull request that moved since its reviewer was ordered is listed until a reviewer is ordered again.
  * `review-gated-unasked` reads this: a review-gated red with no reviewer order is the gate failing to ask the one seat that clears it.
  * `reviewGateOf` is the gate's own reading, so a PR the gate would route as a code failure is never listed here.
+ * @param prs the open pull requests
+ * @param decided the orders decided this tick, before any hold
+ * @param required the checks the gate requires, `null` when unknown
  */
 export function reviewGatedFacts(prs: any[], decided: { cause: string; subject: string; causeKey?: string; }[], required: string[] | null) {
   return prs.filter((pr) => reviewGateOf(pr, required) === "review").map((pr) => {
@@ -937,6 +1093,12 @@ export function releaseRepositories(): string[] {
 
 /**
  * The gate's own B4 / branch shelving list, `number -> reason`: what `partitionUnclaimed` withholds from the ready rows this tick. Read once per tick and shared by the idle reading (#3943) and the circle reading (#4401).
+ * The list is read once per tick, because `partitionUnclaimed` reads each ready row's Region from the tree.
+ * @param input the ready rows, pull requests, row branches and open rows
+ * @param input.readyRows the Ready rows
+ * @param input.prFiles the files each pull request changes
+ * @param input.rowBranches the branch of each row
+ * @param input.openRows the open rows
  */
 function shelvingListOf({ readyRows, prFiles, rowBranches, openRows }: { readyRows: any[]; prFiles: any[]; rowBranches: any; openRows: any; }): Map<number, string> {
   return new Map(partitionUnclaimed(readyRows, prFiles, { rowBranches, openRows }).blocked.map((b) => [b.number, b.reason]));
@@ -945,6 +1107,12 @@ function shelvingListOf({ readyRows, prFiles, rowBranches, openRows }: { readyRo
 /**
  * #3943: THE IDLE READING over the rows and the gate's own offer, both already in hand. A tick whose pull-request or Ready read was refused cannot say which
  * rows the gate shelves, so it says UNREAD (`shelved` is `null`): every ready row would otherwise read as `READY_UNOFFERED`, a false defect.
+ * @param input the open rows, pull requests, ready rows, shelving list and clock
+ * @param input.openRowsRead the open rows, `null` when refused
+ * @param input.prsRead the open pull requests, `null` when refused
+ * @param input.readyRead the Ready rows, `null` when refused
+ * @param input.shelved the gate's shelving list, `null` when it could not be read
+ * @param input.now the tick's clock, in epoch milliseconds
  */
 function idleFact({ openRowsRead, prsRead, readyRead, shelved, now }: { openRowsRead: any[] | null; prsRead: any[] | null; readyRead: any[] | null; shelved: Map<number, string> | null; now: number; }) {
   if (openRowsRead === null) return idleWithOpenRowsReading({ now, engineers: null, openRows: null });
@@ -955,6 +1123,8 @@ function idleFact({ openRowsRead, prsRead, readyRead, shelved, now }: { openRows
 /**
  * #3943: THE ENGINEER SEATS: the standing roles `sessions.json` marks `engineer` and every spawned `worker-<n>` a row names (a spawned seat exists only while it
  * holds one, so the rows are where it is read from). `null` is a roster that could not be read, which is unknown and never "no engineer".
+ * @param openRows the open rows, whose spawned seats are named
+ * @param path the roster file, by default the `sessions.json` of the role briefs
  */
 export function engineerSeats(openRows: any[], path: string = roleBriefPath("sessions.json").absolute): string[] | null {
   try {
@@ -971,6 +1141,11 @@ export function engineerSeats(openRows: any[], path: string = roleBriefPath("ses
 /**
  * #4401: THE CIRCLE READING over the same shelving list, the open pull requests of every declared repository (`keyedPrsRead` is the others', tagged `repo`) and the open rows. `null` is a refused read of any of them: unknown, never clear.
  * A keyed pull request carries no check rollup here, so it is read as red only if it is held or parked too.
+ * @param input the open rows, pull requests and shelving list
+ * @param input.openRowsRead the open rows, `null` when refused
+ * @param input.prsRead the open pull requests, `null` when refused
+ * @param input.keyedPrsRead the open pull requests of the other declared repositories
+ * @param input.shelved the gate's shelving list, `null` when unknown
  */
 function shelvedCircleFact({ openRowsRead, prsRead, keyedPrsRead, shelved }: { openRowsRead: any[] | null; prsRead: any[] | null; keyedPrsRead: any[]; shelved: Map<number, string> | null; }) {
   if (openRowsRead === null || prsRead === null || shelved === null) return null;
@@ -991,6 +1166,8 @@ const CLOCK_OWES: Readonly<Record<string, (suffix: string) => string>> = Object.
 /**
  * #4378: WHETHER THE PROJECT HAS SAID WHICH OF ITS REPOSITORIES REACH AN ADOPTER. The primary-milestone rule below is dormant until a `dora` entry names `adopterFacing` (either value): a project that has
  * declared nothing is read exactly as before, because without the key #3820's `rowKind` is the only fact and it calls a docs-only Region org, which would take a real row out of the count.
+ * @param declaration the project's declaration, with its `dora` entries
+ * @param declaration.dora the repositories the project releases, with their paths
  */
 export const adopterFacingDeclared = (declaration: { dora: { repo: string; releasablePaths: string[]; adopterFacing?: boolean; }[]; }): boolean => declaration.dora.some((entry) => entry.adopterFacing !== undefined);
 
@@ -1002,6 +1179,12 @@ export const adopterFacingDeclared = (declaration: { dora: { repo: string; relea
  * It carries no `endedAt`: `orgHealthReadings` fills it from the last merge the tick read (`lastMergedAt`), which is ONE PROXY FOR TWO EVENTS and not the milestone's own: it is later than the
  * milestone's last claim or pull request ending whenever anything else merged since, so it errs SILENT, never loud. It stays out of this call so the tick's merge read keeps ONE caller (#4047).
  * #4378: ONLY ADOPTER-FACING ROWS ARE COUNTED when `declaration` says which repositories are (`countedClockRows`); omitted, or declaring none, every open row of the milestone is counted as before.
+ * @param input the open rows and pull requests the tick read, and the clock
+ * @param input.openRowsRead the open rows, `null` when refused
+ * @param input.prsRead the open pull requests, `null` when refused
+ * @param input.keyedPrsRead the open pull requests of the other declared repositories
+ * @param input.now the tick's clock, in epoch milliseconds
+ * @param input.declaration the project's declaration, `undefined` when the clock does not ask
  */
 export function milestoneClockFact({ openRowsRead, prsRead, keyedPrsRead = [], now, declaration }: { openRowsRead: any[] | null; prsRead: any[] | null; keyedPrsRead?: any[]; now: number; declaration?: Parameters<typeof adopterRowKind>[1]; }): Omit<import("../org-health/fleet-build-readings.ts").MilestoneClockFact, "endedAt"> | null {
   if (openRowsRead === null) return null;
@@ -1020,6 +1203,9 @@ export function milestoneClockFact({ openRowsRead, prsRead, keyedPrsRead = [], n
  * paths), so a repository the share leaves out (the tool's, one declared `adopterFacing: false`) contributes none here either. THIS IS THE ONLY READER OF `adopterDocs`: the releasable-change
  * decision and the share (`productRegionsOf` over `releasablePaths`) never see it, by `ceo`'s ruling.
  * @param entries what `declaredRegionFiles` read
+ * @param declaration the project's declaration: its code and `dora` entries
+ * @param declaration.code the code repositories the project declares, each with its key
+ * @param declaration.dora the repositories the project releases, with their paths
  */
 export function adopterRowKind(entries: string[] | null, declaration: { code: { key: string; repo: string; }[]; dora: { repo: string; releasablePaths: string[]; adopterFacing?: boolean; adopterDocs?: string[]; }[]; }): { kind: "adopter" | "org"; unreadable: boolean; because: string | null; } {
   const { kind, unreadable } = rowKind(entries, productRegionsOf(declaration));
@@ -1034,6 +1220,10 @@ export function adopterRowKind(entries: string[] | null, declaration: { code: { 
 /**
  * #4378: WHY A REGION ENTRY IS NOT ADOPTER-FACING, in the words a filer can act on: the entry, and either the `adopterFacing: false` repository it lies under, the tool itself, or the plain absence of
  * a releasable path. The `adopterFacing: false` reading wins over the others because it is the one #3820's `rowKind` alone would have called product.
+ * @param entry the Region entry
+ * @param declaration the project's declaration: its code and `dora` entries
+ * @param declaration.code the code repositories the project declares, each with its key
+ * @param declaration.dora the repositories the project releases, with their paths
  */
 function orgEntryReason(entry: string, declaration: { code: { key: string; repo: string; }[]; dora: { repo: string; releasablePaths: string[]; adopterFacing?: boolean; }[]; }): string {
   const { key, path } = splitRegionEntry(entry);
@@ -1050,6 +1240,9 @@ function orgEntryReason(entry: string, declaration: { code: { key: string; repo:
  * #4378: ONE OPEN ROW OF THE PRIMARY MILESTONE AS THE CLOCK COUNTS IT -- `[]` for a row that reads as org (it neither holds the alarm quiet nor makes it fire), the row for an adopter-facing one, and for a row
  * whose Region cannot be read a row with NO creation time, which is how `milestoneClockReading` already says unknown: it is never counted as product. An `epic` is the milestone's own container and carries no Region, so
  * it is not classified. Dormant (`declaration` omitted, or no `adopterFacing` declared) it is the row as before.
+ * @param row the open row
+ * @param now the tick's clock, in epoch milliseconds
+ * @param declaration the project's declaration, `undefined` when the clock does not ask
  */
 function countedClockRows(row: any, now: number, declaration: Parameters<typeof adopterRowKind>[1] | undefined): import("../org-health/fleet-build-readings.ts").ClockRow[] {
   const counted = clockRowOf(row, now);
@@ -1062,9 +1255,12 @@ function countedClockRows(row: any, now: number, declaration: Parameters<typeof 
 /**
  * #4231: ONE OPEN ROW OF THE PRIMARY MILESTONE AS THE CLOCK READS IT. Claimed is `session:*` OR a bare `in-progress`: an unnamed holder is not proof of an idle milestone (`idle-with-open-rows` reads
  * it the same way). The state is `idleWithOpenRowsReading`'s own, asked of this one row with no engineer roster: a row's reason for not being built is decided once, there.
+ * The epic flag is for the naming (`milestoneClockReading` skips epics), not for the state.
+ * @param row the open row
+ * @param now the tick's clock, in epoch milliseconds
  */
 function clockRowOf(row: any, now: number): import("../org-health/fleet-build-readings.ts").ClockRow {
-  return { ...clockRowState(row, now), epic: labelsOf(row).includes("epic") }; // the epic flag is for the NAMING (`milestoneClockReading` skips epics), not for the state
+  return { ...clockRowState(row, now), epic: labelsOf(row).includes("epic") };
 }
 
 function clockRowState(row: any, now: number): Omit<import("../org-health/fleet-build-readings.ts").ClockRow, "epic"> {
@@ -1084,17 +1280,28 @@ function clockRowState(row: any, now: number): Omit<import("../org-health/fleet-
   return { number: row.number, createdAt, claimed, state, owes: lane ?? CLOCK_OWES[finding.kind]?.(suffix.trim()) ?? "product-manager" };
 }
 
-/** #3731: THE PULL REQUESTS THE GATE IS NOT WAKING ANYONE FOR. A held order names its pull request by the subject `redPrFacts` also keys on, so the one spelling excludes it. */
+/**
+ * #3731: THE PULL REQUESTS THE GATE IS NOT WAKING ANYONE FOR. A held order names its pull request by the subject `redPrFacts` also keys on, so the one spelling excludes it.
+ * @param prs the open pull requests
+ * @param held the orders the gate withheld this tick, `undefined` when it held none
+ */
 function withoutHeld(prs: any[], held: { subject: string; }[] | undefined) {
   if (held === undefined || held.length === 0) return prs;
   const subjects = new Set(held.map((h) => h.subject));
   return prs.filter((pr) => !subjects.has(`pr-${subjectRef(pr.repoKey, pr.number)}`));
 }
 
-/** #3533: THE FACT, OR NOTHING. `undefined` is a caller that does not ask (and a host that declares no tool): the key is then left out, and `orgHealthReadings` reads an omitted one as silent. */
+/**
+ * #3533: THE FACT, OR NOTHING. `undefined` is a caller that does not ask (and a host that declares no tool): the key is then left out, and `orgHealthReadings` reads an omitted one as silent.
+ * @param read the tool agreement read, `undefined` when the caller does not ask
+ */
 const toolAgreementFact = (read: ReturnType<typeof import("../org-health/board-truth-and-access-readings.ts").readToolAgreement>): { toolAgreement?: { now: number; result: any; } | null; } => (read === undefined ? {} : { toolAgreement: read });
 
-/** THE FACT, OR NOTHING: `undefined` is a caller that does not ask (silent, the key left out), and `null` a refused read, which the signal says is unknown. */
+/**
+ * THE FACT, OR NOTHING: `undefined` is a caller that does not ask (silent, the key left out), and `null` a refused read, which the signal says is unknown.
+ * @param key the fact's key
+ * @param read the read's value, `undefined` when the caller does not ask
+ */
 const factOrNothing = <K extends string, T>(key: K, read: T | undefined): Partial<Record<K, T>> =>
   (read === undefined ? {} : ({ [key]: read } as Record<K, T>));
 
@@ -1109,7 +1316,13 @@ export function readSweepFact(): SweepFact | undefined {
   return { sweepMinutes: GRAPHQL_SWEEP_MINUTES, repos };
 }
 
-/** #3364: THE WAIT READ AFTER THE GATE HAS LIFTED WHAT IT CAN, so the readings and the orders see only the stale waits a session still owes. `null` stays `null`. */
+/**
+ * #3364: THE WAIT READ AFTER THE GATE HAS LIFTED WHAT IT CAN, so the readings and the orders see only the stale waits a session still owes. `null` stays `null`.
+ * @param waits the wait read, `null` when refused
+ * @param opts the clock and the release seam
+ * @param opts.now the tick's clock, in epoch milliseconds
+ * @param opts.release releases a hold, `releaseHoldViaModule` by default
+ */
 function liftedWaits(waits: ReturnType<typeof waitTickFacts>, { now, release }: { now: number; release?: typeof releaseHoldViaModule; }) {
   return waits === null ? null : { ...waits, stale: liftResolvedHolds(waits.stale, { now, release }) };
 }
@@ -1121,6 +1334,9 @@ function liftedWaits(waits: ReturnType<typeof waitTickFacts>, { now, release }: 
  * #3479: `repoKey` AIMS IT at the pull request's repository, and the first repository's call is exactly what it was (no flag).
  * agent-org#1145: the child's `gh` writes are not seen by the read memo (`defaultRun` forgets only the writes it makes itself), so a read of this pull request
  * after the release is asked again. The memo is forgotten whether the release exited `0` or not: a `2` or a crash may still have written the label.
+ * @param number the pull request's number
+ * @param session the session whose hold is released
+ * @param repoKey the pull request's repository key, when it is not the primary's
  * @returns whether the release reported done
  */
 export function releaseHoldViaModule(number: number, session: string, repoKey?: string): boolean {
@@ -1136,6 +1352,12 @@ export function releaseHoldViaModule(number: number, session: string, repoKey?: 
  * need a session: those `liftableHolds` leaves, and those whose release failed (so a failure falls back to today's order, as `performActions` does for a
  * refused `gh pr ready`, and says so on stderr). A lifted hold carries no label, so the next tick finds no stale wait for it.
  * #3479: a pull request of a repository the project declares is lifted too, released WITH its key; `declared` is the test's seam for which keys those are.
+ * @param stale the stale waits
+ * @param opts the clock and the seams
+ * @param opts.now the tick's clock, in epoch milliseconds
+ * @param opts.release releases one session's hold
+ * @param opts.log writes a line for each lift
+ * @param opts.declared the repository keys the project declares
  */
 export function liftResolvedHolds(stale: import("../wait-condition.ts").StaleWait[], { now, release = releaseHoldViaModule, log = (line) => process.stderr.write(line), declared = declaredRepoKeys() }: { now: number; release?: typeof releaseHoldViaModule; log?: (line: string) => void; declared?: ReadonlySet<string>; }): import("../wait-condition.ts").StaleWait[] {
   return applyHoldLifts(liftableWaits(stale, now, declared), { release, log });
@@ -1144,6 +1366,12 @@ export function liftResolvedHolds(stale: import("../wait-condition.ts").StaleWai
 /**
  * agent-org#1209 (effect step): RELEASE THE HOLDS `liftableWaits` NAMED, each through `release`, and log the lifts that held. Returns the stale waits that STILL
  * need a session, which is what `liftResolvedHolds` always returned: the ones `liftableWaits` left, and the lifts whose release failed.
+ * @param input the lifts to make and the waits that remain
+ * @param input.lifts the holds `liftableWaits` named
+ * @param input.remaining the stale waits that still need a session
+ * @param opts the release and log seams
+ * @param opts.release releases one session's hold
+ * @param opts.log writes a line for each lift that held
  */
 export function applyHoldLifts({ lifts, remaining }: { lifts: import("../wait-condition.ts").HoldLift[]; remaining: import("../wait-condition.ts").StaleWait[]; }, { release = releaseHoldViaModule, log = (line) => process.stderr.write(line) }: { release?: typeof releaseHoldViaModule; log?: (line: string) => void; } = {}): import("../wait-condition.ts").StaleWait[] {
   const failed = lifts.filter(({ item, holders }) => !holders.map((session) => release(item.number, session, item.repoKey)).every(Boolean));
@@ -1154,6 +1382,9 @@ export function applyHoldLifts({ lifts, remaining }: { lifts: import("../wait-co
 /**
  * agent-org#1209 (read step): WHICH STALE WAITS THE GATE MAY LIFT, from the wait read alone. Nothing is released here, so a rehearsal that reads tells nothing
  * to the pull requests; `applyHoldLifts` is the step that releases what this names.
+ * @param stale the stale waits
+ * @param now the tick's clock, in epoch milliseconds
+ * @param declared the repository keys the project declares
  */
 export function liftableWaits(stale: import("../wait-condition.ts").StaleWait[], now: number, declared: ReadonlySet<string> = declaredRepoKeys()): { lifts: import("../wait-condition.ts").HoldLift[]; remaining: import("../wait-condition.ts").StaleWait[]; } {
   return liftableHolds(stale, now, declared);
@@ -1162,6 +1393,8 @@ export function liftableWaits(stale: import("../wait-condition.ts").StaleWait[],
 /**
  * WHAT THE TICK'S WAIT READ SAYS TO THE REST OF IT: whether a hold still excuses (`undefined` when the read was refused, which leaves the label's own excuse
  * as it was) and the waits that stand although their condition is true.
+ * @param waits the wait read, `null` when refused
+ * @param now the tick's clock, in epoch milliseconds
  */
 function waitStanding(waits: ReturnType<typeof waitTickFacts>, now: number) {
   if (waits === null) return { holdStands: undefined, stale: [] };
@@ -1171,6 +1404,16 @@ function waitStanding(waits: ReturnType<typeof waitTickFacts>, now: number) {
 /**
  * WHAT COULD LAND, for `no-merge-while-work-exists`: the green PRs (a PR whose hold has stopped excusing counts as the mergeable one it would be with the hold
  * lifted, #2996) and the claimable Ready rows (a Ready row whose wait is stale counts as one the wait is hiding).
+ * @param input the rows, pull requests and decision args
+ * @param input.prs the open pull requests
+ * @param input.required the checks the gate requires
+ * @param input.readyRows the Ready rows
+ * @param input.prFiles the files each pull request changes
+ * @param input.rowBranches the branch of each row
+ * @param input.openRows the open rows
+ * @param opts the hold check and the stale waits
+ * @param opts.holdStands whether a hold still excuses a pull request
+ * @param opts.stale the waits that stand although their condition is true
  */
 function workThatCouldLand({ prs, required, readyRows, prFiles, rowBranches, openRows }: any, { holdStands, stale }: { holdStands?: (pr: any) => boolean; stale: import("../wait-condition.ts").StaleWait[]; }): { greenPrs: number; claimableRows: number; } {
   const staleReadyRows = stale.filter((s) => s.item.kind === "row" && s.item.labels.includes(READY_LABEL)).length;
@@ -1180,7 +1423,12 @@ function workThatCouldLand({ prs, required, readyRows, prFiles, rowBranches, ope
   };
 }
 
-/** #2996: THE GREEN PULL REQUESTS, counting a PR whose hold has stopped excusing as the mergeable PR it would be with the hold lifted. */
+/**
+ * #2996: THE GREEN PULL REQUESTS, counting a PR whose hold has stopped excusing as the mergeable PR it would be with the hold lifted.
+ * @param prs the open pull requests
+ * @param required the checks the gate requires, `null` when unknown
+ * @param holdStands whether a hold still excuses a pull request
+ */
 function greenCountWithLapsedHoldsLifted(prs: any[], required: string[] | null, holdStands: (pr: any) => boolean) {
   return shouldBeMerging(prs.map((pr) => (holdersOf(labelsOf(pr)).length > 0 && !holdStands(pr) ? withoutHold(pr) : pr)), required).length;
 }

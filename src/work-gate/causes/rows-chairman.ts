@@ -1,4 +1,4 @@
-import { subjectMention, subjectRef } from "../../review-attribution.ts";
+import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { PROVENANCE as CHAIRMAN_ANSWER_PROVENANCE } from "../../messaging/answer-provenance.ts";
 import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project-vocabulary.ts";
 import { defaultRun } from "../reads/read-memo-and-exit.ts";
@@ -25,6 +25,7 @@ import { CHAIRMAN_LOGINS, MAX_ROW_ORDERS_PER_TICK, labelledRows } from "../vocab
  * list call honestly supports, and it answers the question that matters here: has ANYTHING happened.
  *
  *
+ * @param run runs a `gh` call and returns its output
  * @returns `null` when refused -- never [], which would read as "nobody is waiting"
  */
 export function readChairmanBlocked(run: (args: string[]) => string = defaultRun): any[] | null {
@@ -42,6 +43,9 @@ export function readChairmanBlocked(run: (args: string[]) => string = defaultRun
  *
  * A ROW WHOSE READ WAS REFUSED, OR WHOSE LABEL TIME COULD NOT BE FOUND, CARRIES `chairmanReadRefused` AND NEITHER TIME: "could not
  * determine" shares a value with neither "answered" nor "not answered" (`chairmanReadsRefused` reports them, the tick says so).
+ *
+ * @param rows the labelled rows, each with its number
+ * @param run runs a `gh` call and returns its output
  */
 export function withChairmanEventTimes(rows: any[], run: (args: string[]) => string) {
   return rows.map((row) => {
@@ -59,6 +63,9 @@ export function withChairmanEventTimes(rows: any[], run: (args: string[]) => str
  * When the chairman last acted on the row: a comment by the chairman's own login, or the answer comment `answers.ts` writes (a bot's
  * account carrying `PROVENANCE` as its FIRST words -- a line quoted further down is somebody repeating it, not the chairman answering).
  * `null` when there is none. The body is cut in the projection: the provenance line is the first line and nothing else is read.
+ *
+ * @param number the row's number
+ * @param run runs a `gh` call and returns its output
  */
 function readChairmanEventAt(number: number, run: (args: string[]) => string) {
   const events = rows().commentActivityOf({ number, run }).filter((c) => CHAIRMAN_LOGINS.includes(c.author) || String(c.body).startsWith(CHAIRMAN_ANSWER_PROVENANCE));
@@ -74,6 +81,9 @@ function newestTime(times: string[]): string | null {
 /**
  * When `needs:chairman` was LAST applied to the row, or `null` when no `labeled` event could be read for it. The last one, because a
  * label taken off and applied again is a new ask -- that is how a row is re-asked, as data rather than prose.
+ *
+ * @param number the row's number
+ * @param run runs a `gh` call and returns its output
  */
 function readChairmanLabelledAt(number: number, run: (args: string[]) => string) {
   return newestTime(rows().labeledEventTimesOf({ number, label: CHAIRMAN_LABEL, run }));
@@ -93,6 +103,8 @@ export function chairmanReadsRefused(rows: any[]): number[] {
  *
  * KEYED ON THE ROW AND THE CHAIRMAN EVENT'S TIME: a new event is a new question, the same one is not asked as new. A row without both
  * times (never read, or refused) is skipped here and reported by {@link chairmanReadsRefused}; `NaN > NaN` is false, so absence is not "answered".
+ *
+ * @param rows the labelled rows, each with its two times
  */
 export function chairmanAnsweredOrders(rows: any[]): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[] {
   const answered = rows.filter((row) => Date.parse(row.chairmanEventAt) > Date.parse(row.labelledAt));
@@ -117,6 +129,9 @@ export function chairmanAnsweredOrders(rows: any[]): { session: string; cause: s
 
 /**
  * Whole days between an ISO timestamp and `now`. Floor, so "today" reads 0 rather than a fraction.
+ *
+ * @param iso the timestamp to measure from
+ * @param now the time to measure to, in milliseconds
  */
 export function daysSince(iso: string, now: number = Date.now()) {
   const at = Date.parse(String(iso));

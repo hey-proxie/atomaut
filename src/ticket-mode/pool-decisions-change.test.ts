@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host, herdr, the tracker and the clock are all injected fakes; nothing is spawned
-// module: a Decisions entry added to a ticket reaches its worker (A11-305) -- the board starts a round for it, the round's brief and Stop mark lead with it, the card waits, and Respond names it
-//
-// THE SHAPE OF 2026-10-26 (A11-291, a11ign/plugin#11): the chairman added a decision to a ticket whose pull request was approved, pressed Respond, and the round's brief said only "answer the feedback". Built on `pool-fixture.ts` as the stand-off
-// tests are: a finished run NBF-1 holding pull request 1, briefed with `BEFORE`, whose ticket the tracker now says is `AFTER`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -31,7 +28,14 @@ const AFTER = `${BEFORE}\n## Decisions (the chairman, 2026-10-26)\n\n${NEW_LINE}
 
 const clock = { ms: 0 };
 
-/** A person presses Respond on the run, its round starts, and the brief the worker is given is read. */
+/**
+ * A person presses Respond on the run, its round starts, and the brief the worker is given is read.
+ *
+ * @param run the finished run to respond on
+ * @param run.fixture the pool's fixture, whose store the Respond changes
+ * @param run.pool the pool that starts the round
+ * @param run.dir the ticket's folder, where the brief is written
+ */
 async function respondAndRead({ fixture, pool, dir }: Pick<ReturnType<typeof finishedRun>, "fixture" | "pool" | "dir">): Promise<string> {
   fixture.store.set(respond(fixture.store.get(), "NBF-1", clock.ms));
   clock.ms += MIN;
@@ -40,7 +44,13 @@ async function respondAndRead({ fixture, pool, dir }: Pick<ReturnType<typeof fin
   return readFileSync(join(dir, "brief.md"), "utf8");
 }
 
-/** A finished run NBF-1 holding pull request 1 and briefed with `BEFORE`, over a tracker whose ticket reads `text.description`. `over` changes the run. */
+/**
+ * A finished run NBF-1 holding pull request 1 and briefed with `BEFORE`, over a tracker whose ticket reads the description given. `over` changes the run.
+ *
+ * @param options the run's changes and the ticket's text
+ * @param options.over the fields of the run's entry to change
+ * @param options.description the ticket's description, as the tracker reads it
+ */
 function finishedRun({ over = {}, description = AFTER }: { over?: Partial<Entry>; description?: string } = {}) {
   clock.ms = 30 * MIN;
   const text = { description };
@@ -54,7 +64,12 @@ function finishedRun({ over = {}, description = AFTER }: { over?: Partial<Entry>
   return { fixture, host, pool, entry, url, text, asked, dir: ticketDir(fixture.settings, "NBF-1") };
 }
 
-/** A tracker that holds NBF-1 as `text.description`, the way Linear gives its text, for one call and for many keys. */
+/**
+ * A tracker that holds NBF-1 as `text.description`, the way Linear gives its text, for one call and for many keys.
+ *
+ * @param text the ticket's text
+ * @param text.description the ticket's description, as the tracker gives it
+ */
 function trackerOf(text: { description: string }): { tracker: TicketSource; asked: string[][] } {
   const fake = createFakeTracker([fakeTicket("NBF-1", { description: BEFORE })]);
   const asked: string[][] = [];
@@ -66,13 +81,23 @@ function trackerOf(text: { description: string }): { tracker: TicketSource; aske
   return { tracker, asked };
 }
 
-/** The pool's run NBF-1 made a finished one that ended on `outcome` and was briefed with `BEFORE`; `over` changes it. */
+/**
+ * The pool's run NBF-1 made a finished one that ended on `outcome` and was briefed with `BEFORE`; `over` changes it.
+ *
+ * @param fixture the pool fixture whose store holds the run
+ * @param outcome how the run ended
+ * @param over the entry fields to change
+ */
 function endRun(fixture: ReturnType<typeof poolFixture>, outcome: Outcome, over: Partial<Entry> = {}): void {
   const queue = fixture.store.get();
   fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: 15 * MIN, outcome, briefedAgainst: ticketReadOf({ description: BEFORE }, 0), ...over }] });
 }
 
-/** The first `## ` heading of a brief. */
+/**
+ * The first `## ` heading of a brief.
+ *
+ * @param text the brief's text
+ */
 const firstSection = (text: string): string => text.split("\n").find((line) => line.startsWith("## ")) ?? "";
 
 test("A11-305: a Decisions entry added to a ticket with an open pull request starts a round, with no one pressing Respond, and the round's brief opens with it", async () => {
@@ -153,7 +178,6 @@ test("A11-305: a run the board cannot start a round for is marked instead, and t
 });
 
 test("A11-305: Respond on a run whose Decisions changed leads its brief with the change, whatever else the round answers", async () => {
-  // The board's own read of the tracker has not noticed: a person pressed Respond first, as the chairman did on A11-291.
   const run = finishedRun();
   const brief = await respondAndRead(run);
   assert.equal(run.entry().asked, true);
@@ -188,7 +212,6 @@ function firstFlowRun() {
 
 test("A11-305: the first-merge-flow card is not raised for a pull request whose ticket has a round pending on a Decisions change", async () => {
   const run = firstFlowRun();
-  // The board has read the change and queued the round before its watch reads the pull request: the watch finds a run in a round and writes no note.
   await run.pool.refreshTracker();
   assert.equal(run.entry().phase, "queued");
   await run.pool.watchFeedback();

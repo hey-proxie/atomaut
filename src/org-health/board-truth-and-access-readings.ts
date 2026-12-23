@@ -1,7 +1,7 @@
 import { canStrip, describeBad, type NodeStripFact } from "../node-strips-types.ts";
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
-import { STATE_LABELS, stateLabelFindings } from "../claim-labels.ts";
+import { STATE_LABELS, stateLabelFindings } from "../claims/claim-labels.ts";
 import { boardTruthTable } from "../board-truth-audit.ts";
 import { PARKED_LABEL, isItemWait, namedDoneWhens, parseWaits } from "../wait-condition.ts";
 import { holdersOf } from "../pr-hold-state.ts";
@@ -19,6 +19,10 @@ import { redSinceOf } from "./overdue-readings.ts";
  * row in two is read two ways by two readers. KEYED ON THE NUMBERS AND THEIR KIND, not an hour: the set changes only when a row enters, leaves
  * or changes kind, so one standing set is one order however many ticks it lasts. `null` is a refused read, which is unknown and never clear.
  * #4048: GIVEN `now`, a row with no state label younger than `FILING_GRACE_MS` is a row `row-file` is still filing (it adds the label last), not a finding.
+ *
+ * @param given the open rows and the time the grace is measured from
+ * @param given.rows the open rows, or null when they could not be read
+ * @param given.now the time the grace is measured from, in epoch ms, when given
  */
 export function stateLabelReading({ rows, now }: { rows: { number: number; state?: string; createdAt?: string; labels?: (string | { name?: string; })[]; }[] | null; now?: number; }): Reading {
   if (rows === null) return unknown(SIGNALS.STATE_LABEL, "the open rows could not be read, so no row is known to be in exactly one state");
@@ -39,6 +43,11 @@ export function stateLabelReading({ rows, now }: { rows: { number: number; state
  * agent-org#1670: THE READINGS OF THE BOARD TRUTH SIGNAL. `offers` OMITTED (or `null`, a pair state that could not be read) is `boardTruthReading`, byte for byte: the
  * flag `BOARD_TRUTH_PAIR_FLAG` is OFF. With `offers` given, one tripped reading per pair OFFERED this tick (`boardTruthPairStep`), each keyed on its own pair, so
  * `orgHealthOrders` makes one order per pair; a tick whose disagreeing pairs were all offered already reads CLEAR, because they were said and are not new.
+ *
+ * @param given the board audit, the day and the offers this tick
+ * @param given.audit the board audit, or null when it could not be read
+ * @param given.day the day the table is for, today by default
+ * @param given.offers the pairs offered this tick, absent when the pair flag is off
  */
 export function boardTruthReadings({ audit, day = "today", offers }: { audit: Parameters<typeof boardTruthTable>[0] | null; day?: string; offers?: BoardTruthOffer[] | null; }): Reading[] {
   const isWithoutFindings = offers === undefined || offers === null || audit === null || audit.findings.length === 0;
@@ -54,6 +63,10 @@ export function boardTruthReadings({ audit, day = "today", offers }: { audit: Pa
  * which is unknown and never clear. The detail IS the day's table, count first (`boardTruthTable`), so the order carries each row and the field to fix. It trips the tick a
  * row disagrees and is KEYED ON THE ROW AND QUESTION PAIRS, so one standing set is one order however many ticks it lasts. An UNREAD question alone does not trip: it is named
  * in the table's count line and reported UNKNOWN here so it is said, not assumed clear.
+ *
+ * @param given the board audit and the day its table is for
+ * @param given.audit the board audit, or null when the board could not be read
+ * @param given.day the day the table is for, today by default
  */
 export function boardTruthReading({ audit, day = "today" }: { audit: { findings: { question: string; number: number; }[]; unread: string[]; } | null; day?: string; }): Reading {
   if (audit === null) return unknown(SIGNALS.BOARD_TRUTH, "the board could not be read, so no row is known to agree with reality");
@@ -140,6 +153,12 @@ const labelNames = (pr: CirclePr) => (pr.labels ?? []).map((label) => (typeof la
  * THE FINDING IS THE STRUCTURE, NOT A CLOCK: the row's reason names the PR (`overlaps ${name},` -- the words B4 writes), the PR is held, parked or red (an UNHELD, green PR on the same file is a
  * real collision and is not named), and a route leads from the PR back to the row. That cannot clear itself, so no bound is waited for before it is said; the order is the tick's and holds two hours.
  * It decides on what the gate already read (the shelved map, the PRs, the open rows) and makes no call.
+ *
+ * @param given the shelved rows, the pull requests, the open rows and the tracker's repository
+ * @param given.shelved the rows the gate shelved, each with its reason
+ * @param given.prs the pull requests as read
+ * @param given.rows the open rows as read
+ * @param given.trackerRepo the tracker's repository, the project's own by default
  */
 export function shelvedCircles({ shelved, prs, rows, trackerRepo = homeProjectDeclaration().tracker[0].repo }: { shelved: ReadonlyMap<number, string>; prs: CirclePr[]; rows: CircleRow[]; trackerRepo?: string; }): ShelvedCircle[] {
   return prs.filter(isStalled).flatMap((pr) => circlesAgainst({ pr, shelved, rows, trackerRepo }));
@@ -160,7 +179,14 @@ function circlesAgainst({ pr, shelved, rows, trackerRepo }: { pr: CirclePr; shel
   });
 }
 
-/** The route from the PR back to the row -- a `Waiting-for`, a closed row's `blockedBy` edge, or its `Waits-on-done-when` -- or `null` when none leads there. */
+/** The route from the PR back to the row -- a `Waiting-for`, a closed row's `blockedBy` edge, or its `Waits-on-done-when` -- or `null` when none leads there. *
+ * @param given the pull request, the rows it closes, the open rows, the row being routed to and the tracker's repository
+ * @param given.pr the pull request as read
+ * @param given.closed the rows the pull request declares it closes
+ * @param given.rows the open rows as read
+ * @param given.row the shelved row the route must lead to
+ * @param given.trackerRepo the tracker's repository
+ */
 function routeBack({ pr, closed, rows, row, trackerRepo }: { pr: CirclePr; closed: number[]; rows: CircleRow[]; row: number; trackerRepo: string; }): string | null {
   const wait = parseWaits(pr.body).find((w) => isItemWait(w) && w.number === row && (w.repo ?? trackerRepo) === trackerRepo);
   if (wait) return `\`Waiting-for: ${wait.text}\``;
@@ -178,7 +204,12 @@ function routeThroughClosedRow({ number, rows, row }: { number: number; rows: Ci
   return null;
 }
 
-/** How a PR's `Closes` line reads for the row: why B4's own-PR exemption (`isOwnPrOf`) stayed off. */
+/** How a PR's `Closes` line reads for the row: why B4's own-PR exemption (`isOwnPrOf`) stayed off. *
+ * @param given the pull request, the shelved row and the tracker's repository
+ * @param given.pr the pull request as read
+ * @param given.row the shelved row
+ * @param given.trackerRepo the tracker's repository
+ */
 function whyNotOwnPr({ pr, row, trackerRepo }: { pr: CirclePr; row: number; trackerRepo: string; }): string {
   const declaration = extractClosesDeclaration(pr.body);
   if (declaration.kind === "none") return "it declares `Closes: none`, which closes nothing";
@@ -210,6 +241,8 @@ export type CopyPair = { original: string, copy: string, allowedLines: number | 
  * An original that moved into an installed package is named by its specifier (`@hey-proxie/toolchain/lib/<stem>`), never by a path of the
  * checkout. The package ships COMPILED output, so no line of it is a line of the copy: it is compared by a test that reads names and
  * behaviour, which the copy's header names (`COMPARED IN`).
+ *
+ * @param original the original's path in the checkout, or its installed specifier
  */
 export const isInstalledOriginal = (original: string): boolean => original.startsWith("@");
 export const COPY_COMPARED_IN = /^\/\/ COMPARED IN `([^`]+)`/;
@@ -242,6 +275,8 @@ function noRunnerBehindReading(result: ToolAgreement): Reading {
  * THE READ, in a CHILD: `lib/tool-version-agreement.ts --json` asks the tool's remote for its tags, each worktree for its resolved copy and GitHub for the last CI run, and a gate that imported
  * those readers would carry the history readers into every test that reaches the tick (`host-units.ts`'s `jsonReport` is the precedent for the fence). `undefined` is "not asked" (a host that
  * declares no tool); `null` is a read that failed, which the reading says. NEVER THROWS.
+ *
+ * @param run runs a command with its arguments and returns its output; by default it runs node under a timeout
  */
 export function readToolAgreement(run: (args: string[]) => string = (args) => execFileSync(process.execPath, [...args], { encoding: "utf8", timeout: AGREEMENT_READ_MS, stdio: ["ignore", "pipe", "pipe"], env: process.env })): { now: number; result: ToolAgreement; } | null | undefined {
   try {
@@ -272,8 +307,10 @@ export function nodeCannotStripReading({ fact }: { fact: NodeStripFact | null; }
 
 /** GitHub's `permissions` booleans on a team's repository, highest first: the team's level there is the first one that is true. */
 export const TEAM_LEVELS = Object.freeze(["admin", "maintain", "push", "triage", "pull"]);
-// The code host's listing of what a team reaches (`teamRepositoriesTextOf`) is one `full_name<TAB>admin<TAB>maintain<TAB>push<TAB>triage<TAB>pull` line per repository.
 
+/**
+ * The code host's listing of what a team reaches (`teamRepositoriesTextOf`) is one `full_name<TAB>admin<TAB>maintain<TAB>push<TAB>triage<TAB>pull` line per repository.
+ */
 export type TeamRepository = { repo: string, level: string };
 /** `reached` is `null` for a read that could not run, and `why` then says what GitHub answered */
 export type TeamAccess = { team: string, layer: string, exceptions?: Record<string, string>, declared: string[], reached: TeamRepository[] | null, why: string };
@@ -312,7 +349,17 @@ export function teamAccessReading({ access }: { access: TeamAccessFact; }): Read
 /** One declared repository's last WHOLE read, as the webhook gate stamps it in `other-scopes-memory.json`. `readAtMs` is OMITTED when nothing is stamped for it. */
 export type SweepRead = { name: string, readAtMs?: number };
 
-/** @returns one entry per repository, `team:repo` keyed so a second repository is a new trip */
+/**
+ * One entry per repository, `team:repo` keyed so a second repository is a new trip.
+ *
+ * @param given the team's access as read
+ * @param given.team the team's slug
+ * @param given.layer the level the team is declared to hold on each repository
+ * @param given.exceptions the levels that differ from the layer, by repository
+ * @param given.declared the repositories the declaration names
+ * @param given.reached the repositories the team reaches, or null when the read could not run
+ * @returns the differences found, one entry per repository
+ */
 function teamDifferences({ team, layer, exceptions = {}, declared, reached }: TeamAccess): { key: string; text: string; }[] {
   if (reached === null || reached.length === 0) return [];
   const held = new Map(reached.map(({ repo, level }) => [repo, level]));

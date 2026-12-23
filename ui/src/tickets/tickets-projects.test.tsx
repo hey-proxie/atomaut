@@ -3,15 +3,17 @@ import { OTHER, queueingConfig, ticket, type InstanceAnswers } from "../../test/
 import { MY_TICKETS_LABEL } from "../shell/shell-model.ts";
 import { answers, keysShown, openPage, posts, standOf, textOf, tick, bar } from "./tickets-harness.tsx";
 
-// A11-378: an instance whose tracker lists its projects reads one project at a time, and searches the whole workspace. No choice on the page asks for every open ticket of the workspace.
-
 const MINE = [ticket({ key: "A11-1", project: "web" }), ticket({ key: "A11-2", project: "api" })];
 const WEB = [ticket({ key: "A11-1", project: "web" }), ticket({ key: "A11-5", project: "web", assignee: OTHER }), ticket({ key: "A11-6", project: "web", assignee: null })];
 const projectsGroup = () => document.querySelector<HTMLElement>(".filter-group-projects")!;
 const projectButton = (name: string) => within(projectsGroup()).getByRole("button", { name: new RegExp(`^${name}`) });
 const assignee = () => screen.getByRole("group", { name: "Assignee" });
 
-/** An instance that reads a project at a time: the person's own tickets first, the tracker's projects, and the pages of `web`. */
+/**
+ * An instance that reads a project at a time: the person's own tickets first, the tracker's projects, and the pages of `web`.
+ * It searches the whole workspace, and no choice on the page asks for every open ticket of the workspace.
+ * @param more the answers that replace or add to the instance's defaults
+ */
 const byProject = (more: InstanceAnswers = {}): InstanceAnswers => answers(MINE, {
   config: queueingConfig({ projects: true, search: true, scopes: false } as never),
   projects: [{ id: "p-api", name: "api" }, { id: "p-web", name: "web" }, { id: "p-docs", name: "docs" }],

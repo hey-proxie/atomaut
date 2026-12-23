@@ -11,7 +11,10 @@ const SCHEMA_LINK = /^\[`([^`]+)`\]\(\.\.\/\.\.\/src\/ticket-mode\/config-schema
 
 type Row = Readonly<{ line: number; cells: readonly string[] }>;
 
-/** Every way the key table breaks its rule: a link to the schema per row, a key the schema describes, and no key in two rows. */
+/**
+ * Every way the key table breaks its rule: a link to the schema per row, a key the schema describes, and no key in two rows.
+ * @param markdown the text of the Configuration page
+ */
 function keyTableProblems(markdown: string): string[] {
   const keys = new Set(SCHEMA.map((entry) => entry.key));
   const rows = keyTableRows(markdown);
@@ -22,7 +25,13 @@ function keyTableProblems(markdown: string): string[] {
   });
 }
 
-/** What is wrong with one row on its own. Each problem names the row's line, so a drift shows where it is. */
+/**
+ * What is wrong with one row on its own. Each problem names the row's line, so a drift shows where it is.
+ * @param row the table row
+ * @param row.line the row's line number in the page
+ * @param row.cells the row's cells, the key cell first
+ * @param keys the keys the schema describes
+ */
 function rowProblems({ line, cells }: Row, keys: ReadonlySet<string>): string[] {
   const where = `docs/guide/configuration.md:${line}`;
   const [keyCell = "", ...rest] = cells;
@@ -35,13 +44,16 @@ function rowProblems({ line, cells }: Row, keys: ReadonlySet<string>): string[] 
   return problems;
 }
 
-/** The rows under the key table's `| key |` header, each with its line number in the page. */
+/**
+ * The rows under the key table's `| key |` header, each with its line number in the page.
+ * @param markdown the text of the Configuration page
+ */
 function keyTableRows(markdown: string): Row[] {
   const lines = markdown.split("\n");
   const header = lines.findIndex((line) => line.startsWith("| key |"));
   assert.notEqual(header, -1, "docs/guide/configuration.md has a key table");
   const rows: Row[] = [];
-  const firstRow = header + 2; // past the header and the `| --- |` separator
+  const firstRow = header + 2;
   for (let at = firstRow; at < lines.length && lines[at].startsWith("|"); at += 1) {
     rows.push({ line: at + 1, cells: lines[at].split("|").slice(1, -1).map((cell) => cell.trim()) });
   }
@@ -56,7 +68,7 @@ const TABLE_KEYS = [
   "tickets.max", "tickets.port", "tickets.uiPort", "tickets.serve", "tickets.servePorts", "tickets.herdrSession", "tickets.worktreeRoot",
   "tickets.linearKey", "tickets.brief", "tickets.review", "tickets.plugins", "tickets.deny", "tickets.connectors", "tickets.terminal",
   "tickets.plan", "tickets.planner", "tickets.publish", "tickets.writer", "tickets.preflight", "tickets.drafts", "tickets.prReview",
-  "tickets.reviewer", "tickets.pick", "tickets.stallMinutes", "tickets.overlapReserveMinutes", "tickets.idleFill", "tickets.ciBudgetMinutes", "tickets.ciHoldPublic", "tickets.updateMaxDeferHours", "tickets.workingState", "tickets.dependencyEpic", "tickets.toolRepository", "stateDir",
+  "tickets.reviewer", "tickets.pick", "tickets.stallMinutes", "tickets.overlapReserveMinutes", "tickets.neverHold", "tickets.idleFill", "tickets.ciBudgetMinutes", "tickets.ciHoldPublic", "tickets.updateMaxDeferHours", "tickets.workingState", "tickets.dependencyEpic", "tickets.toolRepository", "stateDir",
   "tickets.providers", "tickets.providers.tracker", "tickets.providers.tracker.provider", "tickets.providers.tracker.key", "tickets.providers.tracker.key.path",
   "tickets.providers.tracker.key.keychain", "tickets.providers.tracker.connectors", "tickets.providers.tracker.workingState",
   "tickets.providers.tracker.plannedState", "tickets.providers.tracker.takenStates", "tickets.providers.codeHost", "tickets.providers.codeHost.provider", "tickets.providers.codeHost.identity",
@@ -71,7 +83,10 @@ const TABLE_KEYS = [
   "tickets.providers.exposure.tailnetPorts.terminal",
 ];
 
-/** A key of TABLE_KEYS with no row in the table: a row deleted without a change to the list. */
+/**
+ * A key of TABLE_KEYS with no row in the table: a row deleted without a change to the list.
+ * @param markdown the text of the Configuration page
+ */
 function missingRowProblems(markdown: string): string[] {
   const keysInTable = keyTableRows(markdown).map((row) => SCHEMA_LINK.exec(row.cells[0] ?? "")?.[1]);
   return TABLE_KEYS.filter((key) => !keysInTable.includes(key)).map((key) => `docs/guide/configuration.md: ${key} has no row in the key table`);

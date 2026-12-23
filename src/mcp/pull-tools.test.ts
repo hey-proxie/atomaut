@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the board is a fake, in memory or on 127.0.0.1, and the code host and tracker are the fakes in memory; no real instance, GitHub, tracker or network is reached
-// A11-477: pr reads a pull request in full, and close_pr closes one only after salvaging it, both through the board's code host
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -34,7 +34,12 @@ const ROUTES: Routes = {
   "POST /api/pulls/close": (body) => [200, { url: URL, key: body.key, heading: "## Decisions (the chairman, 2026-12-04)", branch: "scratch/x", commits: 1, files: 1, filesComplete: true }],
 };
 
-/** The tool `name` over a fake board, called with `args`: its answer and the calls it sent. */
+/**
+ * The tool `name` over a fake board, called with `args`: its answer and the calls it sent.
+ * @param name the tool's name
+ * @param args the arguments the tool is called with
+ * @param routes what the fake board answers
+ */
 async function call(name: string, args: Record<string, unknown>, routes: Routes = ROUTES): Promise<Readonly<{ text: string; isError?: boolean; calls: Call[] }>> {
   const board = fakeBoard(routes);
   const tool = pullTools({ board }).find((each) => each.name === name);
@@ -135,7 +140,7 @@ test("A11-477: the only way to GitHub is the board's code host: the MCP server a
 async function assertReadThenClosed(port: number, { tracker, host }: Readonly<{ tracker: ReturnType<typeof createFakeTracker>; host: ReturnType<typeof createFakeCodeHost> }>): Promise<void> {
   const tools = boardTools(boardClientOf(port, KEY));
   const read = await tools.find(({ name }) => name === "pr")!.call({ pull: "lab#7" });
-  assert.match(read.text, /^a11ign\/lab#7 "Pull request 7" by fake-author, open: main ← scratch\/a11-477-close-check at 2222222\n.*\n.*\n.*\n.*\n1 files changed/);
+  assert.match(read.text, /^a11ign\/lab#7 "Pull request 7" by fake-author, open: main ← scratch\/a11-477-close-check at 2222222\n.*\n.*\nreview gate: required checks settled green\n.*\n.*\n1 files changed/);
   const closed = await tools.find(({ name }) => name === "close_pr")!.call({ pull: "lab#7", key: "A11-9", confirm: true });
   assert.deepEqual(closed, { text: `closed ${URL}; carry-over (1 commits, 1 files) recorded in A11-9's Decisions under "## Decisions (Fake Person, 2026-12-04)"; branch scratch/a11-477-close-check left in place` });
   assert.match((await tracker.read("A11-9"))?.description ?? "", /\* \*\*Decision:\*\* Closing https:\/\/github\.com\/a11ign\/lab\/pull\/7 unmerged\. Carry-over, the work only its branch `scratch\/a11-477-close-check` has over `main` at 2222222: 1 commits \(2222222 chore: scratch\) changing 1 files \(scratch\/a11-477\.md\)\./);

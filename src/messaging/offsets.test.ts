@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the offset is a small file in a scratch folder
-//
-// THE LISTENER'S OFFSET (A11-162: moved out of the Telegram provider, since where the offset is kept is the core's whichever provider listens).
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,6 +7,9 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { createOffsetStore } from "./offsets.ts";
 
+/**
+ * The listener's offset is kept by the core whichever provider listens, so where it is kept does not depend on the provider.
+ */
 const scratch = mkdtempSync(join(tmpdir(), "offsets-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 

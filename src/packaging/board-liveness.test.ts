@@ -1,37 +1,14 @@
-/**
- * A CHECK ABOUT AN ABSENCE MUST BE SHOWN TO FIRE, because the state it watches for is indistinguishable
- * from the state where everything is fine: nothing happening.
- *
- * `board-schedule-liveness.ts` answers "have the board editions stopped arriving" — the gap
- * `docs/backlog.md` records as *"every refusal is reported by the job itself, so a job that does not exist
- * reports nothing"*. Its whole value is in the one case nobody can arrange on demand, so the verdict is a
- * PURE function over `(last edition day, now, does a summary exist for day X)` and these drive it with
- * synthetic inputs. No network, no clock, no issue.
- *
- * THE THREE STATES THIS PINS, and the middle one is why the check is not a one-line date comparison:
- *
- *   - editions arriving        -> ALIVE
- *   - no editions, no summaries written -> ALIVE, and it says why: the 08:00 gate refuses without a
- *     summary, deliberately, so this is the pipeline working. Reporting it as a dead schedule would
- *     accuse the schedule of doing its job.
- *   - no editions, summaries WERE written -> STOPPED. The gate had no reason to refuse and nothing
- *     published anyway.
- *
- * Collapsing the middle into the third is the version of this check that gets switched off inside a week,
- * which is the same reason `packedButUntracked` had to learn ignored-versus-forgotten and the reason
- * `real-page-corpus-freshness.test.ts` keeps an EXEMPT table instead of a bare list.
- */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// #827. Every test here is driven with FIXTURES or the fake code host -- `livenessVerdict`,
-// `missedTodaysWindow`, `daysSince`, `scheduleNeverFired`, `watchdogSilenceLine` all take their inputs as
-// arguments, and `hoursSincePreviousRun` asks the code host's rows for the workflow's runs, which these tests
-// seed in the fake code host's world (A11-160, step 8: they handed it a runner answering `gh` argument lists).
-// The closure walk reaches `board-data.ts`'s `gh` through `EXIT -> REPO`, a constant, rather than through
-// anything these tests execute.
-//
-// The declaration is verified against the entry's own code, so if one of these functions ever starts
-// doing its own lookups this refuses rather than trusting the comment.
+/**
+ * The closure walk reaches `board-data.ts`'s `gh` through `EXIT -> REPO`, a constant, rather than through anything these tests execute.
+ * A check about an absence must be shown to fire, because the state it watches for looks exactly like nothing happening.
+ * The middle state, no editions with no summaries written, must read ALIVE: collapsing it into STOPPED is the version of this check that gets switched off inside a week.
+ * No test here reaches the real code host, a network or a clock: they run on fixtures and the fake code host, and the verdict is a pure function of its inputs.
+ * The watchdog runs only on `push`, so a day nobody pushes to main is not checked; a `schedule:` would contradict the header and the pinned test, and a second trigger would fire on every label change.
+ * A heading match anywhere in a comment body would let a reply quoting the report read as a fresh edition, reporting a dead schedule as healthy.
+ * A check by hours would miss a nineteen-hour silence, since the largest legitimate gap is about 22 hours, so the check counts whole days.
+ */
 import { declareWalkScope } from "../lib/walk-scope.ts";
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -47,7 +24,10 @@ const NOW = new Date("2026-09-20T09:00:00Z");
 
 afterEach(() => forgetActivation());
 
-/** The fake code host holding the runs of each workflow of the project's repository (`runs`: `workflow` to its runs, newest first; a workflow it does not hold is a refused read); `calls` is what its rows were asked. */
+/**
+ * The fake code host holding the runs of each workflow of the project's repository; `calls` is what its rows were asked.
+ * @param runs `workflow` to its runs, newest first; a workflow it does not hold is a refused read
+ */
 function runsHeld(runs: Record<string, { createdAt: string }[]>) {
   const host = createFakeCodeHost();
   host.rowsWorld.repo = REPO;
@@ -69,8 +49,6 @@ test("an edition from today reads ALIVE", () => {
 });
 
 test("a single missed day is not a finding — the gate refusing once is the pipeline working", () => {
-  // The anti-noise half. Without it, "it fires" would mean "it fires on any gap", and a check that fires
-  // on correct behaviour is one somebody disables rather than reads.
   const verdict = livenessVerdict({ lastDay: "2026-09-19", now: NOW, hasSummary: ALL_SUMMARIES });
   assert.equal(verdict.code, EXIT.ALIVE, "one day without an edition must not accuse the schedule");
 });
@@ -87,8 +65,6 @@ test("STOPPED: a week of missed editions WITH summaries written accuses the sche
 });
 
 test("NOT stopped: the same week of missed editions with NO summaries is the gate working, not a fault", () => {
-  // THE DISTINCTION THE WHOLE CHECK TURNS ON. Identical absence, opposite verdicts, because the cause is
-  // different and the two need opposite responses -- 'write the summary' against 'the schedule is dead'.
   const verdict = livenessVerdict({ lastDay: "2026-09-13", now: NOW, hasSummary: NO_SUMMARIES });
   assert.equal(verdict.code, EXIT.ALIVE,
     "no summary means the 08:00 job refused by design; accusing the schedule here would report a working "
@@ -115,8 +91,6 @@ test("the newest edition is read from the HEADING, and the newest wins regardles
 });
 
 test("a comment that merely MENTIONS an edition is not mistaken for one", () => {
-  // The vacuity direction: a heading match anywhere in a body would let a reply quoting the report read as
-  // a fresh edition, which would report a dead schedule as healthy -- the failure that matters most here.
   assert.equal(newestEditionDay(["I was reading the # Board report — 2026-09-18 and had a question"]), null,
     "the heading must be at the start of a line; an inline mention is somebody talking ABOUT an edition");
   assert.equal(newestEditionDay([]), null, "no comments is no edition, never a date");
@@ -127,64 +101,36 @@ test("daysSince counts whole days, so 'today' is 0 and does not read as stale", 
   assert.equal(daysSince("2026-09-17", NOW), 3);
 });
 
-// #590: THE HEADER CLAIMED TWO WORKFLOWS AND THE CODE GUARDED ONE.
-//
-// `board-liveness.yml`'s header has always said it watches both `board-report.yml` and
-// `board-summary-check.yml`. `board-schedule-liveness.ts` guarded only the first, through a single
-// constant -- in the one place whose entire job is noticing silence. On 2026-09-08 the summary check
-// stopped running for nineteen hours, nothing said so, and the first anyone knew was the next morning,
-// when the missing summary turned main's own tip red and blocked every PR in the repository.
 import { missedTodaysWindow } from "../board-schedule-liveness.ts";
 import { hostWorkflowFile, hoursSincePreviousRun, watchdogSilenceLine }
   from "../board-schedule-liveness.ts";
 
-// #929: THIS GUARD READS ONLY `.agent-org`, so a diff that cannot reach it need not run this file.
-// (#3233: it read `docs` and `.github/workflows` too, to pin trunk.yml's triggers; those pins are the project's now.)
-// Undeclared means unbounded, which is why the selector runs 173 always-run guards on every pull
-// request. The declaration is ENFORCED rather than trusted: `declareWalkScope` observes what this
-// file actually reads and fails it here if anything lands outside the scope -- so a scope that is
-// too narrow is loud, never a guard that silently stopped running.
-// #2616: `.agent-org` IS IN THE SCOPE because importing `repo-identity.mjs` now reads the project's declaration, `.agent-org/project.json`;
-// the read is real, so a change to it correctly reaches this file.
+/**
+ * This guard reads only `.agent-org`, so a diff that cannot reach it need not run this file.
+ * An undeclared scope means unbounded, which is why the selector runs 173 always-run guards on every pull request.
+ * The declaration is enforced: `declareWalkScope` observes what this file reads and fails it if anything lands outside the scope, so a scope that is too narrow is loud.
+ * `.agent-org` is in the scope because importing `repo-identity.mjs` reads the project's declaration, `.agent-org/project.json`, so a change to it reaches this file.
+ */
 export const WALK_SCOPE = [".agent-org"];
 await declareWalkScope(import.meta.url);
 
 test("#590 NOT A STALENESS THRESHOLD: 'not yet' and 'did not' stay different answers", () => {
   const today = "2026-09-09";
-  // Before the deadline hour, a missing run is NOT YET -- null, never false and never true.
   assert.equal(missedTodaysWindow({ runDays: [], today, londonHour: 6, afterHour: 8 }), null);
-  // After it, a missing run is the finding.
   assert.equal(missedTodaysWindow({ runDays: ["2026-09-08"], today, londonHour: 9, afterHour: 8 }), true);
-  // And a run today is fine however old the rest of the history is.
   assert.equal(missedTodaysWindow({ runDays: [today, "2026-09-01"], today, londonHour: 9, afterHour: 8 }), false);
-  // A failed lookup is never an answer.
   assert.equal(missedTodaysWindow({ runDays: null, today, londonHour: 9, afterHour: 8 }), null);
 });
 
 test("#590 MUTATION TARGET: the nineteen-hour silence a staleness threshold could not have caught", () => {
-  // The obvious check -- "the newest scheduled run is more than N hours old" -- would have missed this.
-  // board-summary-check.yml fires four daily crons whose largest legitimate gap is about 22 hours, so a
-  // nineteen-hour silence sits inside any honest threshold. The measured incident: last run 2026-09-08
-  // 12:17Z, nothing overnight, and the summary was missing by 07:09Z the next morning.
   assert.equal(
     missedTodaysWindow({ runDays: ["2026-09-08"], today: "2026-09-09", londonHour: 8, afterHour: 8 }),
     true, "a run yesterday and none today, asked after the deadline hour, is the finding");
 });
 
-// #272: THE WATCHDOG REPORTS ITS OWN SILENCE.
-//
-// This check runs on `push` and only on `push`, and the test above pins that. The cost of the choice is
-// a gap: on a day nobody pushes to main it does not run, and a missing edition goes unreported until the
-// next push. **Not noticed and nothing wrong look identical from the outside** — which is the failure
-// this whole file exists to end, turned on the file itself.
-//
-// Two alternatives were refused, and the reasons are the row's: a `schedule:` contradicts the header and
-// the pinned test; a second event trigger buys a workflow firing on every label change — measured on
-// `ready-label-audit` the same day at 200 runs, 175 cancelled, 0 succeeded — to cover a gap that has not
-// occurred once (a push to main on every one of the last 15 days).
-
-// #1154: every call below passes its own `env`. The third argument exists because the workflow file is
-// read from the RUN rather than written down, and `process.env` outside Actions has no `GITHUB_WORKFLOW_REF`.
+/**
+ * The env a call passes: the workflow file is read from the run rather than written down, and `process.env` outside Actions has no `GITHUB_WORKFLOW_REF`.
+ */
 const IN_TRUNK = { GITHUB_WORKFLOW_REF: "a11ign/a11ign/.github/workflows/trunk.yml@refs/heads/main" };
 
 test("#272 the previous run is read at INDEX 1, because index 0 is this run reporting on itself", () => {
@@ -207,19 +153,7 @@ test("#272 UNREADABLE SAYS SO -- a failed lookup is not `it ran recently`", () =
   assert.match(String(watchdogSilenceLine(null)), /Unknown is not recent/);
 });
 
-// ---- #1154: the workflow is read from the run, never written down
-//
-// The defect this replaces: this function asked for `board-liveness.yml` for eleven days after #901
-// deleted it. GitHub answered 200 with the deleted entity's frozen history, so the check reported
-// "it last ran 42h ago ... a quiet spell here means nobody pushed" across 538 pushes to main.
-//
-// **ASSERTED ON THE REQUEST, NOT ON THE PARSED ANSWER.** A test that feeds a run list and checks the hours
-// passes whatever workflow was asked for -- which is exactly how the old literal survived its own
-// deletion. The request is the thing that was wrong, so the request is the thing pinned (the operation's
-// `workflow`; the `--workflow` argument it becomes is the plugin's, held in `plugins/github/rows/board-rows.test.ts`).
-
 test("#1154: the workflow asked for is the one this run is executing, not a name in the source", () => {
-  // The world holds the runs of BOTH: the deleted one with frozen runs (GitHub still answers for it) and the one the run executes with a different history, so the hours say which was asked.
   const held = runsHeld({
     "trunk.yml": [{ createdAt: "2026-09-09T17:59:00Z" }, { createdAt: "2026-09-09T12:00:00Z" }],
     "board-liveness.yml": [{ createdAt: "2026-09-09T17:59:00Z" }, { createdAt: "2026-09-08T18:00:00Z" }],
@@ -243,14 +177,8 @@ test("#1154: the ref is split at the `@` first, because the git ref half contain
     "trunk.yml", "taking the basename before cutting the `@` would yield `main`");
   assert.equal(hostWorkflowFile({ GITHUB_WORKFLOW_REF: "o/r/.github/workflows/nightly.yaml@refs/tags/v1" }),
     "nightly.yaml");
-  // worker-capture drove these two by hand in review. They are here so the claim is held rather than
-  // demonstrated once: a BRANCH NAME may contain `@`, and cutting at the LAST one takes `2` as the ref and
-  // leaves `ci.yml@refs/heads/feature` as the path -- which the pattern rejects, turning a valid run into
-  // UNKNOWN. That is the same 3-red mutation, reached from a realistic ref instead of a constructed one.
   assert.equal(hostWorkflowFile({ GITHUB_WORKFLOW_REF: "o/r/.github/workflows/ci.yml@refs/heads/feature@2" }),
     "ci.yml", "cut at the FIRST `@` -- a branch name may contain one");
-  // A REUSABLE WORKFLOW RESOLVES TO THE CALLED FILE. Correct for this guard, and pinned because the
-  // correct answer reads like a bug to anyone expecting the caller.
   assert.equal(
     hostWorkflowFile({ GITHUB_WORKFLOW_REF: "o/r/.github/workflows/reusable-build-test.yml@refs/heads/main" }),
     "reusable-build-test.yml", "the run being reported on is the reusable one, not `ci.yml` that called it");

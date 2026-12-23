@@ -1,30 +1,20 @@
-// a11ign/a11ign#5043, agent-org#978: GITHUB'S DELIVERIES, RECEIVED ON THIS HOST AND APPENDED TO A LOCAL QUEUE.
-//
-//   node src/event-receiver.ts --port <n> --secret-file <abs path> --queue <abs path>
-//
-// WHAT IT DOES: verifies `X-Hub-Signature-256` over the RAW body, drops a delivery id it has seen, and appends one JSON line per accepted event to the queue. Nothing reads the queue yet and
-// merging this starts nothing: `poll` stays the default and today's behaviour.
-//
-// LOOPBACK (127.0.0.1) ONLY, with no flag to change it: the tunnel is what reaches this process, and an unknown flag (`--host`) is refused, never ignored (the shape of `trace/otel-receiver.ts`).
-//
-// A DELIVERY THAT CANNOT BE READ IS REFUSED WITH A 4xx AND THE REASON, never accepted and dropped. 401 for a signature that is missing, malformed or wrong (nothing stored and the id NOT marked seen,
-// so an attacker cannot burn a real delivery's id), 400 for a missing header or a body that is not JSON, 413 for a body over 1 MiB, refused before it is read in full.
-//
-// THE SECRET is read from a file at start and appears in no output, log line or error message of this file; an empty or missing file is a refusal to start that names the PATH only.
-//
-// THE LEDGER (`<queue>.seen`) is appended only AFTER the queue line is written: a crash between the two re-delivers, and the ledger then dedupes the retry. It is bounded to the newest
-// 10,000 ids and is read again at each start. THE HEARTBEAT (`<queue>.alive`, an ISO time written by atomic rename at start and every 30 s) is how a reader tells a QUIET queue from a DEAD receiver.
+/**
+ * The secret is read from a file at start and appears in no output, log line or error message of this file; an empty or missing file refuses to start and names only its path.
+ */
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { IncomingMessage, Server } from "node:http";
 import { dirname, isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
 
+/** The receiver listens on loopback only, with no flag to change it: the tunnel is what reaches it. */
 export const LOOPBACK = "127.0.0.1";
 export const MAX_BODY_BYTES = 1024 * 1024;
 export const SEEN_LIMIT = 10_000;
 export const HEARTBEAT_MS = 30_000;
+/** A queue over this is renamed to `<queue>.1`, replacing the one before, so the two files together stay near twice this. */
+export const MAX_QUEUE_BYTES = 16 * 1024 * 1024;
 /** The event types the gate reads (design item 3). */
 export const STORED_EVENTS = Object.freeze(["pull_request", "pull_request_review", "check_suite", "check_run", "workflow_run", "issues", "issue_comment", "merge_group"]);
 const HTTP = { ok: 200, accepted: 202, badRequest: 400, unauthorized: 401, methodNotAllowed: 405, tooLarge: 413, failed: 500 };
@@ -40,7 +30,10 @@ export type Ports = { secret: string; seen: Seen; append: (line: QueueLine) => v
 const textOrNull = (value: unknown) => (typeof value === "string" && value !== "" ? value : null);
 const numberOrNull = (value: unknown) => (typeof value === "number" && Number.isInteger(value) ? value : null);
 
-/** The pull request a check or workflow event names first, else `null`. */
+/**
+ * The pull request a check or workflow event names first, else `null`.
+ * @param object the check or workflow payload
+ */
 const firstPullRequest = (object: any) => numberOrNull(Array.isArray(object?.pull_requests) ? object.pull_requests[0]?.number : null);
 
 export type ServeOptions = {
@@ -61,7 +54,10 @@ async function main() {
   }
 }
 
-/** `--flag value` or `--flag=value` for exactly `--port`, `--secret-file` and `--queue`; there is deliberately no `--host`. */
+/**
+ * `--flag value` or `--flag=value` for exactly `--port`, `--secret-file` and `--queue`; there is deliberately no `--host`.
+ * @param argv the command-line arguments after the script's path
+ */
 export function parseArgs(argv: string[]): { port: number; secretFile: string; queue: string; } {
   const values = new Map<string, string>();
   for (let index = 0; index < argv.length; index += 1) {
@@ -81,6 +77,8 @@ export function parseArgs(argv: string[]): { port: number; secretFile: string; q
 
 /**
  * Starts the receiver on 127.0.0.1. The secret is read FIRST: a start that refuses has written no heartbeat and bound no port.
+ * It writes a heartbeat file at start and every 30 seconds, so a reader can tell a quiet queue from a dead receiver.
+ * @param options the port, secret file and queue, with the optional log, clock and heartbeat timer
  * @throws {Error} naming the secret file's path when it is missing or empty
  */
 export async function serve(options: ServeOptions): Promise<{ server: Server; port: number; stop: () => Promise<void>; }> {
@@ -95,6 +93,7 @@ export async function serve(options: ServeOptions): Promise<{ server: Server; po
   const seen = openLedger(`${queue}.seen`);
   const append = (line: QueueLine) => {
     mkdirSync(dirname(queue), { recursive: true });
+    rotate(queue);
     appendFileSync(queue, `${JSON.stringify(line)}\n`);
   };
   const beat = () => writeAtomically(`${queue}.alive`, `${now().toISOString()}\n`);
@@ -109,7 +108,6 @@ export async function serve(options: ServeOptions): Promise<{ server: Server; po
       if (rawBody === null) return reply({ status: HTTP.tooLarge, body: { error: `body over ${MAX_BODY_BYTES} bytes` }, log: `event-receiver: 413 body over ${MAX_BODY_BYTES} bytes` });
       reply(receiveDelivery({ headers: request.headers, rawBody }, { secret, seen, append, now }));
     } catch (error) {
-      // the message of a failed write names a path, never the secret, which is in no value this block touches
       reply({ status: HTTP.failed, body: { error: "receiver failed" }, log: `event-receiver: 500 ${error instanceof Error ? error.message : String(error)}` });
     }
   });
@@ -128,7 +126,16 @@ export async function serve(options: ServeOptions): Promise<{ server: Server; po
 
 /**
  * One delivery, decided: no socket, no clock of its own, no file of its own. Order matters: the signature is checked before anything else is read from the delivery, and a refusal
- * stores nothing and marks nothing seen.
+ * stores nothing and marks nothing seen, so an attacker cannot burn a real delivery's id. A delivery that cannot be read is refused with a 4xx and its reason, never accepted and dropped.
+ * The ledger is marked seen after the queue line is written, so a crash between the two re-delivers and the ledger dedupes the retry.
+ * @param delivery the request's headers and raw body
+ * @param delivery.headers the request headers
+ * @param delivery.rawBody the body as received, before any parsing
+ * @param ports what the decision reads and writes
+ * @param ports.secret the webhook secret the signature is checked against
+ * @param ports.seen the ledger of delivery ids already stored
+ * @param ports.append writes one line to the queue
+ * @param ports.now the clock
  */
 export function receiveDelivery({ headers, rawBody }: Delivery, { secret, seen, append, now }: Ports): Reply {
   const refuse = (status: number, error: string): Reply => ({ status, body: { error }, log: `event-receiver: ${status} ${error}` });
@@ -154,11 +161,15 @@ export function receiveDelivery({ headers, rawBody }: Delivery, { secret, seen, 
     deliveryId, event, action: textOrNull(payload.action), repo: textOrNull(payload.repository?.full_name), ...subjectOf(event, payload), receivedAt: now().toISOString(),
   };
   append(line);
-  seen.add(deliveryId); // AFTER the queue line: a crash between the two re-delivers, and the ledger dedupes the retry
+  seen.add(deliveryId);
   return { status: HTTP.ok, body: { queued: deliveryId }, log: `event-receiver: queued ${event} ${deliveryId}` };
 }
 
-/** `number` and `sha` of a payload, by event type: what the event names, `null` where it names nothing. */
+/**
+ * `number` and `sha` of a payload, by event type: what the event names, `null` where it names nothing.
+ * @param event the event type, from the X-GitHub-Event header
+ * @param payload the decoded JSON body
+ */
 function subjectOf(event: string, payload: any): { number: number | null; sha: string | null; } {
   switch (event) {
     case "pull_request":
@@ -173,12 +184,17 @@ function subjectOf(event: string, payload: any): { number: number | null; sha: s
       const object = payload[event];
       return { number: firstPullRequest(object), sha: textOrNull(object?.head_sha) };
     }
-    default: // merge_group
+    default:
       return { number: null, sha: textOrNull(payload.merge_group?.head_sha) };
   }
 }
 
-/** `sha256=<hex>` of the raw body against the header, in constant time; a header that is not exactly that shape is wrong, not an error. */
+/**
+ * `sha256=<hex>` of the raw body against the header, in constant time; a header that is not exactly that shape is wrong, not an error.
+ * @param secret the webhook secret
+ * @param rawBody the body exactly as received
+ * @param header the X-Hub-Signature-256 header, or null when it is missing
+ */
 export function signatureMatches(secret: string, rawBody: Buffer | string, header: string | null): boolean {
   const match = header === null ? null : SIGNATURE.exec(header);
   if (match === null) return false;
@@ -191,6 +207,11 @@ function headerOf(headers: Delivery["headers"], name: string): string | null {
     if (key.toLowerCase() === name) return textOrNull(Array.isArray(value) ? value[0] : value);
   }
   return null;
+}
+
+/** Sets the `queue` file aside once it has outgrown {@link MAX_QUEUE_BYTES}. Its readers finish the renamed file, which they know by its inode, before they start the new one. */
+function rotate(queue: string) {
+  if ((statSync(queue, { throwIfNoEntry: false })?.size ?? 0) > MAX_QUEUE_BYTES) renameSync(queue, `${queue}.1`);
 }
 
 function writeAtomically(path: string, text: string) {
@@ -223,7 +244,10 @@ export function openLedger(path: string, limit = SEEN_LIMIT): Seen {
   };
 }
 
-/** Reads the body up to the bound; the declared length is refused before a byte is read, and a body that lies about it is cut off when it passes the bound. */
+/**
+ * Reads the body up to the bound; the declared length is refused before a byte is read, and a body that lies about it is cut off when it passes the bound.
+ * @param request the incoming request
+ */
 async function bodyOf(request: IncomingMessage): Promise<Buffer | null> {
   if (Number(request.headers["content-length"] ?? 0) > MAX_BODY_BYTES) return null;
   const chunks: Buffer[] = [];

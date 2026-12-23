@@ -1,10 +1,4 @@
 // @ts-check
-// module: the exposure contract's suite (A11-158) -- `runExposureConformance(exposure, options)` is the only definition of "an exposure"
-//
-// TWO KINDS ARE ONE CONTRACT. An exposure with a machine name serves the board on it: it answers hosts, origins and a terminal address for that name. One with none
-// serves on loopback only: it answers none of them, and refuses to serve a port. The suite reads the name first and holds the implementation to the kind it chose.
-// Serving a port changes the machine, so those checks run only when `options.sandboxed` says the implementation serves into a sandbox. The 1.1 members that read the machine
-// (`readiness`, `claim`, `served`) run there too: a real implementation asks its program, which a test answers with a stub.
 import type { Address, Exposure } from "../contracts/exposure.ts";
 import { type Conditional, type ConformanceResult, expect, hasFunctions, isString, runChecks } from "./suite.ts";
 
@@ -17,7 +11,10 @@ const LOCAL = 4748;
 const HOOK = "/hook";
 const isPort = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 65535;
 
-/** The address of the board under the name the exposure gave, or null for a loopback-only exposure. */
+/**
+ * The address of the board under the name the exposure gave, or null for a loopback-only exposure.
+ * @param exposure the exposure whose machine name gives the address
+ */
 async function addressOf(exposure: Exposure): Promise<Address | null> {
   const name = await exposure.machineName();
   expect(name === null || (isString(name) && name !== ""), "machineName() must be a name, or null for a loopback-only exposure");
@@ -56,6 +53,12 @@ const ALWAYS: Readonly<Record<string, (subject: Subject) => unknown>> = {
   },
 };
 
+/**
+ * Serving a port changes the machine, so the checks that serve run only when the implementation says it serves into a sandbox.
+ * The checks that read the machine (readiness, claim, served) run there too, since a real implementation asks its program, which a test answers with a stub.
+ * @param subject the exposure and the options the check runs with
+ * @param subject.options what the implementation allows, such as serving into a sandbox
+ */
 const sandboxed: Conditional<Subject>["applies"] = ({ options }) => options.sandboxed === true;
 
 const CONDITIONAL: Readonly<Record<string, Conditional<Subject>>> = {
@@ -93,12 +96,7 @@ const CONDITIONAL: Readonly<Record<string, Conditional<Subject>>> = {
         expect(exposure.serve(PORT, LOCAL, { path: HOOK, funnel: true }).status !== 0, "a loopback-only exposure must refuse to serve a path to the internet");
         return;
       }
-      expect(exposure.portState(PORT, LOCAL, { path: HOOK }).kind === "free", "portState() of a path must be free before anything is served");
-      expect(exposure.serve(PORT, LOCAL, { path: HOOK, funnel: true }).status === 0, "serve() must serve the path");
-      const state = exposure.portState(PORT, LOCAL, { path: HOOK });
-      expect(state.kind === "ours" && state.funnel, "portState() of the path must say the board's proxy holds it, open to the internet");
-      expect(exposure.unserve(PORT, { path: HOOK, funnel: true, local: LOCAL }).status === 0, "unserve() must remove the path");
-      expect(exposure.portState(PORT, LOCAL, { path: HOOK }).kind === "free", "portState() of the path must be free once it is removed");
+      expectFunnelPathRoundTrip(exposure);
     },
   },
   "readiness, claim and served answer for the machine the exposure serves in": {
@@ -121,6 +119,8 @@ const CONDITIONAL: Readonly<Record<string, Conditional<Subject>>> = {
 
 /**
  * Runs every check against `exposure`, so one run reports EVERY way an exposure is wrong.
+ * @param exposure the exposure under test
+ * @param options what the implementation allows the checks to do, such as serving into a sandbox
  * @throws ContractError listing each failed check
  */
 export function runExposureConformance(exposure: Exposure, options: ExposureOptions = {}): Promise<ConformanceResult> {
@@ -146,6 +146,15 @@ function expectOthersKept(exposure: Exposure): void {
   expect(exposure.portState(PORT, LOCAL).kind === "ours", "unserve() must leave an entry that proxies to another loopback port than the caller's");
   exposure.unserve(PORT);
   expect(exposure.portState(PORT, LOCAL).kind === "ours", "unserve() must leave an entry when the caller names no loopback port: it cannot be proven the caller's");
+}
+
+function expectFunnelPathRoundTrip(exposure: Exposure): void {
+  expect(exposure.portState(PORT, LOCAL, { path: HOOK }).kind === "free", "portState() of a path must be free before anything is served");
+  expect(exposure.serve(PORT, LOCAL, { path: HOOK, funnel: true }).status === 0, "serve() must serve the path");
+  const state = exposure.portState(PORT, LOCAL, { path: HOOK });
+  expect(state.kind === "ours" && state.funnel, "portState() of the path must say the board's proxy holds it, open to the internet");
+  expect(exposure.unserve(PORT, { path: HOOK, funnel: true, local: LOCAL }).status === 0, "unserve() must remove the path");
+  expect(exposure.portState(PORT, LOCAL, { path: HOOK }).kind === "free", "portState() of the path must be free once it is removed");
 }
 
 /** A port `exposure` serves for the board is the board's to claim, and is listed under the machine's `name`. */

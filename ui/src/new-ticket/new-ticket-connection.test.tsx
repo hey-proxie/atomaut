@@ -3,11 +3,12 @@ import { HERE, PERSONAL } from "../../test/fixtures.ts";
 import { STAGES, writerBoard, writerRun } from "./new-ticket-fixtures.ts";
 import { dialog, inDialog, openDialog, pageWith, sent, strips, typeRequest, writeButton } from "./new-ticket-harness.tsx";
 
-// An SSH connection that drops while the dialog is open: what was typed stays, nothing is sent until it answers, and the strip waits.
-
 const REFUSAL = "cannot reach personal over SSH: agents: Permission denied (publickey).";
 
-/** The page on an SSH connection that can be taken down: while `link.down` is set the queue read finds it unreachable. */
+/**
+ * The page on an SSH connection that can be taken down: while `link.down` is set the queue read finds it unreachable.
+ * @param runs the runs the board starts with
+ */
 async function pageOnSsh(runs = [STAGES.writing]) {
   const board = writerBoard(runs);
   const link = { down: false };

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the wrapper is RUN against a stub `gh-real` the test writes (`A11Y_GH_REAL`); no real `gh` starts and nothing reaches the network.
 /**
  * (#1518) AN INSTALLATION REFUSED WHILE ITS HOURLY POOL HAS CALLS LEFT IS A SECONDARY (per-minute) LIMIT, and the installation's calls are PACED.
@@ -25,7 +26,8 @@ import { fileURLToPath } from "node:url";
 import { tmpDir, tmpDirForFile } from "./lib/tmp-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import { ghQueueTick, poolLeftOfQueued, QUEUE_DIR, readQueue, refusalKind, retryDue, spawnQueued } from "./gh-ledger.ts";
+import { ghQueueTick } from "./gh-ledger/queue-tick.ts";
+import { poolLeftOfQueued, QUEUE_DIR, readQueue, refusalKind, retryDue, spawnQueued } from "./gh-ledger/retry-queue.ts";
 import { corePoolProbe } from "./ticket-port/core-pool-probe.ts";
 import { poolProbeAnswer as probeOf } from "./packaging/rows-by-label-fixtures.ts";
 
@@ -42,6 +44,7 @@ const SECONDARY_REFUSAL = "gh: You have exceeded a secondary rate limit. Please 
 /**
  * A response head that names the pool's own counter, as GitHub answers a call that is `-i`. The counter's line is the fixture's, not written here:
  * the #2003 rule in `packaging/work-gate.test.ts` keeps the header's name in one module, and this file is one of the files it scans.
+ * @param remaining the calls the pool has left
  */
 const head = (remaining: number) => probeOf(remaining)
   .replace("HTTP/2 200", "HTTP/2.0 403 Forbidden")
@@ -61,12 +64,20 @@ function refusingHost({ reply, headers }: { reply: string; headers: string; }) {
   return { run, queue: join(cfg, QUEUE_DIR) };
 }
 
-/** The environment every run of the wrapper here has: the account's own config, no read cache, and its ledger and pacing directory under `root`. */
+/**
+ * The environment every run of the wrapper here has: the account's own config, no read cache, and its ledger and pacing directory under `root`.
+ * @param root the scratch directory the ledger and the pacing directory are under
+ * @param cfg the account's config directory
+ * @param stub the stub `gh-real` the wrapper calls
+ */
 function wrapperEnv(root: string, cfg: string, stub: string): Record<string, string> {
   return { PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, GH_CONFIG_DIR: cfg, HERDR_WORKSPACE_ID: "w9", A11Y_GH_READ_CACHE: "off", A11Y_GH_LEDGER: join(cfg, "gh-calls.tsv"), A11Y_GH_PACE_DIR: join(root, "pace") };
 }
 
-/** A scratch root holding a config directory whose hosts file names the account, as an account's own config does. */
+/**
+ * A scratch root holding a config directory whose hosts file names the account, as an account's own config does.
+ * @param prefix the start of the scratch directory's name
+ */
 function accountConfig(prefix: string) {
   const root = tmpDir(prefix);
   const cfg = join(root, "cfg");
@@ -75,8 +86,6 @@ function accountConfig(prefix: string) {
   return { root, cfg };
 }
 
-// ---- (a) the refusal's kind is read off the pool that refused
-
 test("(a) an installation refused while its pool has calls left is SECONDARY, in the wrapper's queue and in refusalKind", () => {
   const host = refusingHost({ reply: INSTALLATION_REFUSAL, headers: head(4560) });
   const result = host.run();
@@ -84,7 +93,6 @@ test("(a) an installation refused while its pool has calls left is SECONDARY, in
   const [call] = readQueue(host.queue);
   assert.equal(call.kind, "secondary", "the wrapper's queue files it as secondary");
   assert.equal(refusalKind(INSTALLATION_REFUSAL, 4560), "secondary", "refusalKind reads the same reading as secondary");
-  // a secondary limit waits the two minutes, not the hour a primary one waits when its head has no reset
   const wait = call.resetAtS - Math.floor(Date.now() / 1000);
   assert.ok(wait >= 115 && wait <= 125, `a secondary limit waits two minutes, read ${wait} s`);
 });
@@ -97,8 +105,6 @@ test("(a) POSITIVE CONTROL: the same text with the pool at zero stays PRIMARY, i
   assert.equal(refusalKind(INSTALLATION_REFUSAL, 0), "primary");
   assert.equal(refusalKind(INSTALLATION_REFUSAL), "primary", "with no reading the phrase is still primary, as before");
 });
-
-// ---- (b) the installation's calls are paced across processes
 
 const CALLS = 40;
 const WINDOW_MS = 1000;
@@ -123,21 +129,19 @@ function currentPaceClockMs(): number {
 /**
  * One pacing run: three chains of calls, each chain one producer's calls in turn, all started at once. Returns the stub's log in order (S when a
  * call starts, E when it ends) and the admissions the wrapper recorded, in its own clock.
+ * The wrapper rewrites its `starts` file at every admission, pruned to the window it bounds, so a read every 5 ms sees every admission, and the most copies of one millisecond in a snapshot is how many were admitted then.
+ * @param env the variables the wrapper runs with, beyond the account's own
  */
 async function pacedRun(env: Record<string, string>) {
   const { root, cfg } = accountConfig("gh-pace-1518-");
   const log = join(root, "log");
   const stub = join(root, "gh-real");
-  // S when a call starts, E when it ends: the file's order is the order the calls ran in
   writeFileSync(stub, ["#!/bin/sh", `printf 'S\\n' >> "${log}"`, "sleep 0.2", `printf 'E\\n' >> "${log}"`, ""].join("\n"), { mode: 0o755 });
   const base = { ...wrapperEnv(root, cfg, stub), ...env };
   const one = () => new Promise<number | null>((resolve) => {
     const child = spawn("sh", [WRAPPER, "issue", "view", "1"], { env: base, cwd: root, stdio: ["ignore", "ignore", "ignore"] });
     child.on("close", (code) => resolve(code));
   });
-  // The wrapper rewrites its `starts` file at every admission, pruned to the window it bounds, so it is read every 5 ms. An admission
-  // stays in the file until the window passes it, so every admission shows in some snapshot, and the most copies of one millisecond
-  // that a snapshot held is how many were admitted at that millisecond.
   const starts = join(root, "pace", "account", "starts");
   const admitted = new Map<number, number>();
   const poll = setInterval(() => {
@@ -145,13 +149,12 @@ async function pacedRun(env: Record<string, string>) {
     try {
       lines = readFileSync(starts, "utf8").split("\n").filter((line) => line !== "");
     } catch {
-      return; // nothing admitted yet
+      return;
     }
     const here = new Map<number, number>();
     for (const line of lines) here.set(Number(line), (here.get(Number(line)) ?? 0) + 1);
     for (const [ms, copies] of here) admitted.set(ms, Math.max(admitted.get(ms) ?? 0, copies));
   }, 5);
-  // 40 calls as 14 + 13 + 13, so the three chains together make exactly CALLS
   const shares = [14, 13, 13];
   const chains = shares.map(async (share) => {
     const codes: (number | null)[] = [];
@@ -164,7 +167,10 @@ async function pacedRun(env: Record<string, string>) {
   return { codes, events, admitted: times };
 }
 
-/** The most calls in flight at once, read off the stub's log in the order it was written. */
+/**
+ * The most calls in flight at once, read off the stub's log in the order it was written.
+ * @param events the stub's log lines, S for a start and E for an end
+ */
 function peakInFlight(events: string[]): number {
   let running = 0;
   let peak = 0;
@@ -175,7 +181,11 @@ function peakInFlight(events: string[]): number {
   return peak;
 }
 
-/** The most admissions in any one window, read off the wrapper's own record (sorted): a window opens at each admission and lasts `WINDOW_MS`. */
+/**
+ * The most admissions in any one window, read off the wrapper's own record (sorted): a window opens at each admission and lasts `WINDOW_MS`.
+ * The bound is only a bound if the record is in milliseconds, which the test checks against this host's clock.
+ * @param starts the admission times, in milliseconds, sorted
+ */
 function mostStartsInWindow(starts: number[]): number {
   let most = 0;
   for (let startIndex = 0; startIndex < starts.length; startIndex++) {
@@ -194,19 +204,17 @@ test("(b) 40 calls from three producers at once never exceed the in-flight bound
   assert.ok(peak <= IN_FLIGHT, `in flight never exceeded ${IN_FLIGHT}, read a peak of ${peak}`);
   assert.equal(peak, IN_FLIGHT, "the bound is reached, so the calls were paced and not merely sequential");
   assert.equal(admitted.length, CALLS, `the wrapper recorded every admission, read ${admitted.length}`);
-  // The bound below is only a bound if the record is in milliseconds, so first check that every admission uses this host's active clock.
   const stray = admitted.filter((ms) => Math.abs(currentPaceClockMs() - ms) > CLOCK_SLACK_MS);
   assert.deepEqual(stray, [], "every admission the wrapper recorded is in this host's clock, in milliseconds");
   const most = mostStartsInWindow(admitted);
   assert.ok(most <= PER_WINDOW, `admissions in one ${WINDOW_MS} ms window never exceeded ${PER_WINDOW}, read ${most}`);
 });
 
-// ---- (b) the wrapper's clock fallback is milliseconds on every `date` it may meet (A11-424)
-
 /**
  * A `date` that answers a fixed moment, 2026-11-09T10:00:00.005Z (the 5 ms is the point: a leading zero), the way each kind of `date` prints it. `uutils` is
  * Ubuntu 26.04's own, as CI's `ubuntu-latest` has had since 2026-11-08: its `%3N` ignores the `3` and drops the nanoseconds' leading zeros. `bsd` has no `%N`
  * and prints the letter. Any other format is the real `date`.
+ * @param kind which `date` to imitate: `gnu`, `uutils` or `bsd`
  */
 function fixedDate(kind: "gnu" | "uutils" | "bsd"): string {
   const bin = tmpDir("gh-pace-date-");
@@ -226,6 +234,10 @@ const realDateBin = () => tmpDir("gh-pace-nodate-");
 /**
  * The `starts` file after one call run under `date`, with the file as it was before the call (`seed`, lines of starts) and the pacing bound in `extra`. The call
  * is cut at 20 s: a wrapper that sleeps for the wrong reason is a failed call, not a hung test.
+ * A record from another clock, or one written in nanoseconds, must not count against the bound: a 19-digit one never leaves the window and would hold the call.
+ * @param dateBin the directory holding the `date` the wrapper finds first on PATH
+ * @param seed the starts the file holds before the call
+ * @param extra the pacing variables the wrapper runs with, beyond the account's own
  */
 function startsAfterOneCall(dateBin: string, seed = "", extra: Record<string, string> = {}): string {
   const { root, cfg } = accountConfig("gh-pace-clock-");
@@ -250,8 +262,6 @@ for (const [name, kind, recorded] of [
 }
 
 test("(b) starts from another clock or written in nanoseconds neither count against the bound nor hold the call", () => {
-  // two old records, as the host's files hold them: 19 digits, and 18 where the nanoseconds' leading zero was dropped. With one start allowed in the window, a record that
-  // counted would make the call wait for it to leave the window, and a 19-digit one never does.
   const after = startsAfterOneCall(realDateBin(), "1794206379498096823\n179420637949809682\n", { A11Y_GH_PACE_PER_MINUTE: "1", A11Y_GH_PACE_WINDOW_MS: String(WINDOW_MS) });
   assert.match(after, /^\d+$/, `only this call's start is left in the file, read ${JSON.stringify(after)}`);
   assert.ok(Math.abs(currentPaceClockMs() - Number(after)) <= CLOCK_SLACK_MS, `the remaining start uses this host's clock, read ${after}`);
@@ -262,11 +272,10 @@ test("(b) POSITIVE CONTROL: the same calls with the bound lifted overlap beyond 
   assert.ok(peakInFlight(events) > IN_FLIGHT, `unpaced, the producers overlap beyond ${IN_FLIGHT}, read a peak of ${peakInFlight(events)}`);
 });
 
-// ---- (c) a read refused for a secondary limit is not asked again that tick: the plugin's own rule, tested there (`plugins/github/rows/rows-by-label-refusal.test.ts` (d) and (e))
-
-// ---- (d) the gate's RETRY files a refusal as the pool reads NOW
-
-/** A queued call as `plugins/github/wrapper/gh` writes it, filed `primary`: the kind its first refusal had when the pool was at zero. */
+/**
+ * A queued call as `plugins/github/wrapper/gh` writes it, filed `primary`: the kind its first refusal had when the pool was at zero.
+ * @param dir the queue directory the call is written into
+ */
 function queuedCall(dir: string) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "1000000-1.argv"), ["issue", "comment", "7", "--body", "x"].map((a) => `${a}\0`).join(""));
@@ -294,8 +303,6 @@ for (const [name, stderr, left, kind, reads] of [
   });
 }
 
-// ---- (f) the gate's own tick reads the pool for its retries, through the same runner
-
 for (const [name, left, kind] of [
   ["(f) ghQueueTick's default reader: a queued call refused again on the tick is SECONDARY when the pool has calls left", 4560, "secondary"],
   ["(f) POSITIVE CONTROL: the same tick with the pool at zero stays PRIMARY", 0, "primary"],
@@ -315,8 +322,6 @@ for (const [name, left, kind] of [
     assert.equal(probes.length, 1, "the pool is read once, as the account whose queue it is");
   });
 }
-
-// ---- (e) the gate's reader asks the refused pool AS the entry's account
 
 test("(e) the gate's pool reader sends the wrapper's probe as the entry's account, and reads the pool it answers, or nothing", () => {
   const root = tmpDir("gh-secondary-reader-");
@@ -342,8 +347,6 @@ test("(e) the gate's pool reader sends the wrapper's probe as the entry's accoun
     process.env.PATH = savedPath;
   }
 });
-
-// ---- (g) a code host that cannot be loaded is no reading of the pool, and never stops the retry
 
 test("(g) A11-160: both pools' probes are the code host's, so a code host that cannot be loaded gives no reading for either, and nothing is sent", () => {
   const call = queuedCall(join(tmpDir("gh-secondary-no-host-"), QUEUE_DIR));

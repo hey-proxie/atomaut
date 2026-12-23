@@ -9,7 +9,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, 
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { herdrRows } from "./doctor.ts";
+import { herdrRows } from "./doctor/herdr-rows.ts";
 import { handInstallCommand, HERDR_MANIFEST_URL, herdrAsset, TOOL_HERDR_VERSION } from "./herdr-install.ts";
 import { main, type ScratchResult } from "./herdr-scratch.ts";
 import { runProgram } from "./plugin-install.ts";

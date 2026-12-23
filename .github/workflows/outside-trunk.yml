@@ -25,6 +25,7 @@ jobs:
   outside-trunk:
     if: ${{ vars.OUTSIDE_TRUNK_PROJECT != '' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with: { path: tool }

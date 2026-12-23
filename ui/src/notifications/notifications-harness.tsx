@@ -7,13 +7,14 @@ import type { Page } from "../shell/routes.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";
 
-// What the notification checks share: a page inside the shell over a stand-in instance that writes tickets, and the panel's parts.
-
 export { REQUEST, FILED };
 
 const MINUTE_MS = 60_000;
 
-/** A request that finished `minutes` ago. */
+/**
+ * A request that finished `minutes` ago.
+ * @param fields the run's fields; `minutes` is how long ago it finished, 2 by default
+ */
 export const finished = (fields: Partial<Run> & Readonly<{ minutes?: number }> = {}): Run => {
   const { minutes = 2, ...rest } = fields;
   return writerRun({ phase: "finished", status: "done", finishedAt: Date.now() - minutes * MINUTE_MS, tickets: [FILED], ...rest });
@@ -21,7 +22,10 @@ export const finished = (fields: Partial<Run> & Readonly<{ minutes?: number }> =
 
 export const failedRun = (fields: Partial<Run> & Readonly<{ minutes?: number }> = {}): Run => finished({ status: "failed", failure: "The brief names no team", tickets: [], ...fields });
 
-/** `post` for a board that keeps its runs: a dismiss removes that run, Clear all removes every finished one, and the answer is the runs left. */
+/**
+ * `post` for a board that keeps its runs: a dismiss removes that run, Clear all removes every finished one, and the answer is the runs left.
+ * @param view the board whose runs the answers list
+ */
 export const keeping = (view: WriterBoard["view"]): InstanceAnswers["post"] => (path, body) => {
   const one = /\/api\/writer\/([^/]+)\/dismiss$/.exec(path);
   if (one !== null) view.show(view.runs.filter((run) => run.id !== one[1]));
@@ -32,7 +36,14 @@ export const keeping = (view: WriterBoard["view"]): InstanceAnswers["post"] => (
 /** Stands between the page and its `fetch`, to hold or watch a call. */
 type Wrap = (base: ReturnType<typeof standFetch>) => Fetch;
 
-/** The page with its panel open, once the bell counts the finished requests the board lists. */
+/**
+ * The page with its panel open, once the bell counts the finished requests the board lists.
+ * @param runs the runs the board lists
+ * @param more the board's other answers, as `writerBoard` takes them
+ * @param page the shell page to open
+ * @param wrap stands between the page and its `fetch`, to hold or watch a call
+ * @param config the instance's config
+ */
 export async function panelOver(runs: readonly Run[], more?: Parameters<typeof writerBoard>[1], page: Page = "tickets", wrap?: Wrap, config?: Parameters<typeof writerBoard>[2]) {
   const opened = await pageIn(page, runs, more, wrap, config);
   const count = runs.filter((run) => run.phase === "finished").length;
@@ -41,20 +52,31 @@ export async function panelOver(runs: readonly Run[], more?: Parameters<typeof w
   return opened;
 }
 
-/** A page of the shell, with a ticket search to hold the focus, over a board whose writer lists `runs`. `view` is what the board answers next. */
+/**
+ * A page of the shell, with a ticket search to hold the focus, over a board whose writer lists `runs`.
+ * @param page the shell page to open
+ * @param runs the runs the board lists
+ * @param more the board's other answers; by default a dismiss removes the run it names
+ * @param wrap stands between the page and its `fetch`, to hold or watch a call
+ * @param config the instance's config
+ */
 export async function pageIn(page: Page, runs: readonly Run[] = [], more: Parameters<typeof writerBoard>[1] = (view) => ({ post: keeping(view) }), wrap: Wrap = (fetchWith) => fetchWith, config?: Parameters<typeof writerBoard>[2]) {
   const board = writerBoard(runs, more, config);
   const base = standFetch(standOn(board));
-  const view = render(
-    <ShellProvider fetchWith={wrap(base)}>
+  const view = renderShellPage(page, wrap(base));
+  await waitFor(() => expect(base.paths.some((path) => path.endsWith("/api/writer"))).toBe(true));
+  await waitFor(() => expect(screen.getByRole("button", { name: /^Notifications, \d+$/ })).toBeTruthy());
+  return { ...view, base, board };
+}
+
+function renderShellPage(page: Page, fetchWith: Fetch) {
+  return render(
+    <ShellProvider fetchWith={fetchWith}>
       <ShellFrame page={page}>
         <input aria-label="Search tickets" />
       </ShellFrame>
     </ShellProvider>,
   );
-  await waitFor(() => expect(base.paths.some((path) => path.endsWith("/api/writer"))).toBe(true));
-  await waitFor(() => expect(screen.getByRole("button", { name: /^Notifications, \d+$/ })).toBeTruthy());
-  return { ...view, base, board };
 }
 
 export const bell = () => screen.getByRole("button", { name: /^Notifications, \d+$/ });
@@ -64,7 +86,10 @@ export const openPanel = () => fireEvent.click(bell());
 export const items = () => within(panel()).queryAllByRole("listitem").filter((item) => item.classList.contains("notification"));
 export const textOf = (element: Element | null | undefined): string => element?.textContent ?? "";
 
-/** Reads the requests again, as the poll does every 5 s, once the board's runs have changed. */
+/**
+ * Reads the requests again, as the poll does every 5 s, once the board's runs have changed.
+ * @param until the check that holds once the page shows the change
+ */
 export async function readAgain(until: () => void): Promise<void> {
   await act(async () => { window.dispatchEvent(new Event("focus")); });
   await waitFor(until);

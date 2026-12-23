@@ -1,19 +1,10 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: `npm run check:changed` -- one check of the change a worker is making: lint on the changed files, typecheck of the whole program, and the tests that cover it (A11-307)
-//
-// WHAT RAN IS PRINTED, WITH THE REASON. The change is everything since the merge base with the default branch: committed, staged, unstaged and untracked files together.
-// Lint is ESLint with `--cache` on the changed files (`lint-cache.ts` keys the cache by the config and the data it reads, the lockfile and the plugin versions, so none of them can leave a stale pass).
-// Typecheck is `tsc --noEmit` over the WHOLE program, incrementally (`node_modules/.cache/tsc`), because a type error is in the file that uses the changed one.
-// Tests are every test file that imports a changed file at any depth, names its path, or is itself changed, and on a source change the tests that read the source tree (`scripts/rstest/select-tests.ts`), never tests matched by name.
-// A change the import graph cannot judge (the runner's files, a shared fixture, a config, the manifest, the lockfile) FALLS BACK: the whole suite and the whole lint run, and the output says which path did it.
-//
-// CI IS UNCHANGED AND IS THE GATE: it runs every suite on every push. This command is what a worker runs while it works, so that it does not re-run everything after each edit.
-//
-// THE SUITE NEEDS A PROJECT TO RUN AGAINST, and the runner lays it (`src/test-host.ts`, HEY-74). This hands the runner the caller's `ATOMAUT_HOST` as it is, which on a worker names the live project:
-// the runner never reads a project from it, and watches its files for a write. A fixture named here instead would be the only thing watched.
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { changesetPackageProblems } from "../src/lib/changeset-packages.ts";
 import { type CheckedRun, settleStamp, treeOfWorkingCopy } from "../src/lib/check-stamp.ts";
 import { sandboxGitEnv } from "../src/lib/git-env.ts";
 import { insideSlot, runUnderSlot, slotDirectory, SuiteSlotRefusal } from "../src/suite-slots.ts";
@@ -22,6 +13,7 @@ import { describeRun, failedStages, recordRun, runStages, type Stage, type Stage
 import { eslintArguments, eslintEntryOf, isEntryScript, LINT_TARGETS, lintCacheDirectory, lintCacheKey, removeStaleLintCaches } from "./lint-cache.ts";
 import { buildImporterMap, type ImporterMap, loadSources, type SourceText } from "./rstest/import-graph.ts";
 import { type Fallback, type LintScope, type SelectedTest, selectLintScope, selectTests, suiteTestFiles, type TestSelection } from "./rstest/select-tests.ts";
+import { publishCaches, seedCaches } from "./warm-caches.ts";
 import { describeReuse, hashFiles, planReuse, readRecord, type ReusePlan, runWithReuse, SUMMARY_REPORT_ENV } from "./test-reuse.ts";
 
 const SOURCE_FILE = /\.(ts|tsx|mjs|js)$/;
@@ -63,12 +55,16 @@ export function needsSlot(argv: readonly string[], env: NodeJS.ProcessEnv, platf
   return platform === "linux" && !insideSlot(env) && parseArguments(argv)?.plan !== true;
 }
 
-/** The arguments the CLI takes: `--plan`, `--fresh` (run every selected test, reuse none) and `--base <ref>`. Returns null for anything else, including a `--base` with no ref. `fresh` is there only when it was given. */
+/**
+ * The arguments of `argv` the CLI takes: `--plan`, `--fresh` (run every selected test, reuse none) and `--base <ref>`. Returns null for anything else, including a `--base` with no ref. `fresh` is there only when it was given.
+ * pnpm hands the script a literal `--`, which is skipped.
+ * @param argv the arguments after the script's name
+ */
 export function parseArguments(argv: readonly string[]): { plan: boolean; base?: string; fresh?: true } | null {
   let base: string | undefined;
   const flags = new Set<string>();
   for (let at = 0; at < argv.length; at += 1) {
-    if (argv[at] === "--") continue; // pnpm hands the script a literal `--`
+    if (argv[at] === "--") continue;
     if (argv[at] === "--plan" || argv[at] === "--fresh") flags.add(argv[at]);
     else if (argv[at] === "--base" && argv[at + 1] !== undefined) base = argv[++at];
     else return null;
@@ -95,10 +91,11 @@ function slotRefused(cause: unknown): number {
 /** Where a run leaves the line that says how long each stage took (`check-changed.log`): the directory, and the label that names the run's ticket. A caller that gives none leaves no line. */
 export interface RunOptions { record?: { dir: string; label: string } }
 
-/** The CLI: `check-changed.ts [--base <ref>] [--plan] [--fresh]`. `--plan` prints what would run and runs nothing. Lint, typecheck and the tests run side by side (`check-stages.ts`).
+/** The CLI: `check-changed.ts [--base <ref>] [--plan] [--fresh]`. `--plan` prints what would run and runs nothing. Lint and typecheck run beside the changeset check and the tests (`check-stages.ts`).
  *
  * A run that passed stamps the tree it started on (a file edited while it ran was not checked), unless the caller named a `--base`, which may hold nothing to check. A failed one removes the stamp
  * (`src/lib/check-stamp.ts`): the ticket-mode hook refuses a worker's push of any other tree (HEY-137).
+ * CI runs every suite on every push and remains the gate; this run is for a worker, so that it does not re-run everything after each edit.
  * @param argv the arguments after the script's name
  * @param root the checkout to check
  * @param runOptions where to record the run, when it is to be recorded
@@ -117,9 +114,11 @@ export async function main(argv: readonly string[], root: string, runOptions: Ru
   const tree = treeToStamp(root);
   const at = Date.now();
   const stamp = { tree, base: options.base };
+  seedCaches(root);
   const run = await executeOrUnstamp(root, plan, stamp);
   const failed = failedStages(run);
   settleStamp(root, failed, stamp);
+  publishCaches(root, { typecheck: !failed.includes("typecheck"), wholeTreeLint: plan.lint.kind === "fallback" && !failed.includes("lint") });
   console.log(`\n${describeRun(run)}`);
   if (runOptions.record !== undefined) recordRun(runOptions.record.dir, { at, label: runOptions.record.label, run, testFiles: testFilesRun(plan), mode: plan.tests.kind });
   return failed.length === 0 ? 0 : 1;
@@ -153,7 +152,8 @@ function treeToStamp(root: string): string | null {
 }
 
 /**
- * Run lint, typecheck and the tests side by side, every one whatever another does, so a single run reports every failure.
+ * Run lint, typecheck, the changeset check and the tests, the child processes beside the others, every one whatever another does, so a single run reports every failure.
+ * The typecheck covers the whole program, because a type error is in the file that uses the changed one.
  * @param root the checkout to check
  * @param plan what to run
  * @returns how each stage ended
@@ -162,13 +162,22 @@ export function executePlan(root: string, plan: CheckPlan): Promise<StagedRun> {
   const stages: Stage[] = [
     lintStage(root, plan.lint),
     { kind: "child", name: "typecheck", command: "npm", args: ["run", "--silent", "typecheck"], cwd: root },
+    { kind: "inline", name: "changesets", run: (out) => checkChangesets(root, out) },
     { kind: "inline", name: "tests", run: (out) => runTests(root, plan, out) },
   ];
   return runStages(stages);
 }
 
+/** The `changesets` stage of the checkout at `root`: each problem goes to the file `out`, and any makes it fail. A change of only a changeset selects no test, so the suite's own test would not run here (HEY-303). */
+function checkChangesets(root: string, out: number): number {
+  const problems = changesetPackageProblems(root);
+  for (const problem of problems) writeSync(out, `${problem}\n`);
+  return problems.length === 0 ? 0 : 1;
+}
+
 /**
  * The lint stage: nothing to run when no file is in scope, else ESLint over the changed files, or the whole tree on a fallback, with the cache keyed by its inputs.
+ * The cache is keyed by the config and the data it reads, the lockfile and the plugin versions, so none of them can leave a stale pass.
  * @param root the checkout to lint
  * @param scope what to lint
  * @returns the stage
@@ -208,13 +217,18 @@ function spawnRstest(root: string, files: readonly string[], env: NodeJS.Process
   return spawnSync(join(root, "node_modules", ".bin", "rstest"), ["run", "--config", RSTEST_CONFIG, ...files], { cwd: root, env, stdio: ["inherit", out, out] }).status;
 }
 
-/** The environment the suite runs in: the caller's without what `npm run` adds, and with the path rstest is asked to write its report to when `summaryPath` is given. */
+/**
+ * The environment the suite runs in: the caller's `env` without what `npm run` adds, and with the path rstest is asked to write its report to when `summaryPath` is given.
+ * `ATOMAUT_HOST` is passed as it is: the runner lays its own project and watches its files for a write, so a fixture named here would be the only thing watched.
+ * @param env the caller's environment
+ * @param summaryPath the file rstest writes its report to, or null for none
+ */
 export function suiteEnvironment(env: NodeJS.ProcessEnv, summaryPath: string | null = null): NodeJS.ProcessEnv {
   const kept = Object.fromEntries(Object.entries(env).filter(([name]) => !NPM_RUN_ENV_NAME.test(name)));
   return summaryPath === null ? kept : { ...kept, [SUMMARY_REPORT_ENV]: summaryPath };
 }
 
-/** The lines that say what will run and why. */
+/** The lines that say what the `plan` for the checkout at `root` runs and why. */
 export function describePlan(plan: CheckPlan, root: string): string[] {
   const out = [`check:changed against ${plan.base.slice(0, 10)}: ${plural(plan.changed.length, "changed file")}`];
   if (plan.lint.kind === "fallback") {
@@ -223,6 +237,7 @@ export function describePlan(plan: CheckPlan, root: string): string[] {
     out.push(`lint: ${plural(plan.lint.files.length, "changed file")}, cache ${lintCacheDirectory(".", lintCacheKey(root))}`);
   }
   out.push("typecheck: the whole program (tsc --noEmit, incremental in node_modules/.cache/tsc)");
+  out.push("changesets: every file in .changeset/ names this package");
   out.push(describeSelection(plan.tests, plan.suite), ...(plan.reuse === undefined ? [] : [describeReuse(plan.reuse)]));
   if (plan.tests.kind === "fallback") {
     out.push(...plan.tests.fallbacks.map((fallback) => `  ${fallback.path}: ${fallback.why}`));
@@ -255,15 +270,22 @@ function describeFallback(fallbacks: readonly Fallback[], suite: number): string
   return `tests: ${suite} of ${suite}: FALLBACK, ${first.path}: ${first.why}${more}`;
 }
 
-/** Decide what to run for `changed` (repo-relative) in the repository at `root`. */
+/** Decide what to run for `changed` (repo-relative) since `base` in the repository at `root`. */
 export function planChecks(root: string, base: string, changed: string[]): CheckPlan {
   return planChecksIn(readTree(root), base, changed);
 }
 
-/** Decide what to run for `changed` over a `tree` that has been read, against `base`. */
+/**
+ * Decide what to run over a `tree` that has been read for the `changed` paths since `base`. The tree's `newTexts`, when given, stands for what they held afterwards.
+ * The tests are every test file that reaches a changed declaration, names a changed file's path, or is itself changed, and the tests that read the changed part of the tree, never tests matched by name.
+ * A change the import graph cannot judge falls back to the whole suite and the whole lint, and the output says which path did it.
+ * @param tree what the selection reads of the checkout
+ * @param base the commit the change is measured from
+ * @param changed the changed paths, relative to the repository
+ */
 export function planChecksIn(tree: Tree, base: string, changed: string[]): CheckPlan {
   const { present, testFiles, sources, importers } = tree;
-  const tests = selectTests({ changed, testFiles, importers, sources });
+  const tests = selectTests({ changed, testFiles, importers, sources, declarations: { root: tree.root, oldTexts: textsAt(tree.root, base, changed), newTexts: tree.newTexts } });
   return { base, changed, lint: lintScopeFor(changed, new Set(present), tests), tests, suite: testFiles.length };
 }
 
@@ -279,22 +301,30 @@ export function planWithReuse(root: string, base: string, options: { fresh: bool
 }
 
 /** What a selection reads of the checkout: the files on disk, the suite among them, and the import graph. */
-export interface Tree { present: string[]; testFiles: string[]; sources: SourceText[]; importers: ImporterMap }
+export interface Tree { root: string; newTexts?: ReadonlyMap<string, string | null>; present: string[]; testFiles: string[]; sources: SourceText[]; importers: ImporterMap }
 
 /** Read the checkout at `root`. `git ls-files` still lists a tracked file deleted in the working tree, and that one is left out: there is nothing to run or lint. */
 export function readTree(root: string): Tree {
   const present = lines(git(root, ["ls-files", "--cached", "--others", "--exclude-standard"])).filter((path) => existsSync(join(root, path)));
   const sources = loadSources(root, present.filter((path) => SOURCE_FILE.test(path) && GRAPH_ROOTS.some((dir) => path.startsWith(dir))));
-  return { present, testFiles: suiteTestFiles(present), sources, importers: buildImporterMap(root, sources) };
+  return { root, present, testFiles: suiteTestFiles(present), sources, importers: buildImporterMap(root, sources) };
 }
 
-/** The lint scope: the changed files, or the whole tree when a lint input changed or the suite fell back (a whole-tree lint with a warm cache re-lints only what changed). */
+/** What each of the `changed` modules of the checkout at `root` held at `base`: null for one that was not there. */
+export function textsAt(root: string, base: string, changed: readonly string[]): Map<string, string | null> {
+  const modules = changed.filter((path) => SOURCE_FILE.test(path));
+  if (modules.length === 0) return new Map();
+  const there = new Set(lines(git(root, ["ls-tree", "-r", "--name-only", base, "--", ...modules])));
+  return new Map(modules.map((path) => [path, there.has(path) ? git(root, ["show", `${base}:${path}`]) : null]));
+}
+
+/** The lint scope: those of the `changed` files that are `present`, or the whole tree when a lint input changed or the selected `tests` fell back (a whole-tree lint with a warm cache re-lints only what changed). */
 function lintScopeFor(changed: string[], present: ReadonlySet<string>, tests: TestSelection): LintScope {
   const scope = selectLintScope(changed, present);
   return scope.kind === "files" && tests.kind === "fallback" ? { kind: "fallback", fallbacks: tests.fallbacks } : scope;
 }
 
-/** Every path changed since `base`: committed, staged and unstaged (a rename counts both sides), plus untracked files. Sorted, once each. */
+/** Every path of the checkout at `root` changed since `base`: committed, staged and unstaged (a rename counts both sides), plus untracked files. Sorted, once each. */
 export function changedSince(root: string, base: string): string[] {
   const tracked = lines(git(root, ["diff", "--name-only", "--no-renames", base]));
   const untracked = lines(git(root, ["ls-files", "--others", "--exclude-standard"]));

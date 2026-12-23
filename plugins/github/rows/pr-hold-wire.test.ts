@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `run` answers from a stub: no GitHub CLI runs
 /**
  * A11-160, step 9: WHAT `pr:hold` ASKS OF GITHUB WHEN THE LABEL IT ADDS ALREADY EXISTS, in GitHub's own words. `src/packaging/pr-hold.test.ts` held these two cases over a stateful stub `gh` first on PATH

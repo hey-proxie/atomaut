@@ -3,9 +3,6 @@ import type { RunAction } from "../api/types.ts";
 import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { labelOf } from "./runs-model.ts";
 
-// The Runs page's icons, as inline SVG (the page's policy allows no image file). The Runs board draws In progress, Planning, Ready to merge and Completed, and the icons of Talk to it, Stop and Dismiss;
-// every other status and action takes the icon `ui.html` gives it. The Publish boards add Publishing's ring (already the spinner) and Published's indigo check.
-
 const STATUS_SIZE = 18;
 const ACTION_SIZE = 14;
 
@@ -71,43 +68,67 @@ const OWN_SHAPES: Partial<Record<RunStatus, ReactNode>> = {
 /** The statuses in which a worker is at work, whose icon turns. */
 const SPINNING: ReadonlySet<RunStatus> = new Set(["working", "planning", "reviewing", "publishing"]);
 
-/** The icon of a status, with its words for a screen reader: a spinner for the statuses in which a worker is at work, the board's branch for Ready to merge and its filled check for Completed and Published (in the Published indigo). */
+/**
+ * The icon of a status, with its words for a screen reader: a spinner for the statuses in which a worker is at work, the board's branch for Ready to merge and its filled check for Completed and Published (in the Published indigo).
+ * The icons are inline SVG, since the page's policy allows no image file.
+ * @param props what the icon is drawn for
+ * @param props.status the status it draws
+ */
 export function StatusIcon({ status }: Readonly<{ status: RunStatus }>) {
-  const tone = STATUS_TONE[status];
-  const common = { className: `status-icon ${tone}`, width: STATUS_SIZE, height: STATUS_SIZE, role: "img", "aria-label": labelOf(status) } as const;
-  if (SPINNING.has(status)) {
-    return (
-      <svg {...common} className={`status-icon spin ${tone}`} viewBox="0 0 18 18" fill="none">
-        <Spinner track={status === "planning" ? "spinner-track-planning" : "spinner-track-warn"} />
-      </svg>
-    );
-  }
-  if (status === "ready-to-merge") {
-    return (
-      <svg {...common} viewBox="0 0 18 18" fill="none">
-        <circle cx="5" cy="4" r="1.8" stroke="currentColor" strokeWidth="1.5" />
-        <circle cx="5" cy="14" r="1.8" stroke="currentColor" strokeWidth="1.5" />
-        <circle cx="13" cy="14" r="1.8" stroke="currentColor" strokeWidth="1.5" />
-        <path d="M5 5.8v6.4M13 12.2V9.5a2.5 2.5 0 0 0-2.5-2.5H8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  if (status === "completed" || status === "published") {
-    return (
-      <svg {...common} viewBox="0 0 18 18" fill="none">
-        <circle cx="9" cy="9" r="8" fill="currentColor" />
-        <path d="M5.6 9.2l2.4 2.4 4.4-4.8" stroke="var(--color-page)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    );
-  }
+  if (SPINNING.has(status)) return <SpinningIcon status={status} />;
+  if (status === "ready-to-merge" || status === "completed" || status === "published") return <EighteenIcon status={status} />;
   return (
-    <svg {...common} viewBox="0 0 16 16" fill="none">
+    <svg {...statusProps(status)} viewBox="0 0 16 16" fill="none">
       {OWN_SHAPES[status]}
     </svg>
   );
 }
 
-/** The board's spinner: a ring in the status colour with its track, turning (`.spin` stops for reduced motion). */
+function statusProps(status: RunStatus) {
+  return { className: `status-icon ${STATUS_TONE[status]}`, width: STATUS_SIZE, height: STATUS_SIZE, role: "img", "aria-label": labelOf(status) } as const;
+}
+
+function SpinningIcon({ status }: Readonly<{ status: RunStatus }>) {
+  return (
+    <svg {...statusProps(status)} className={`status-icon spin ${STATUS_TONE[status]}`} viewBox="0 0 18 18" fill="none">
+      <Spinner track={status === "planning" ? "spinner-track-planning" : "spinner-track-warn"} />
+    </svg>
+  );
+}
+
+function EighteenIcon({ status }: Readonly<{ status: RunStatus }>) {
+  return (
+    <svg {...statusProps(status)} viewBox="0 0 18 18" fill="none">
+      {status === "ready-to-merge" ? <BranchShape /> : <CheckedShape />}
+    </svg>
+  );
+}
+
+function BranchShape() {
+  return (
+    <>
+      <circle cx="5" cy="4" r="1.8" stroke="currentColor" strokeWidth="1.5" />
+      <circle cx="5" cy="14" r="1.8" stroke="currentColor" strokeWidth="1.5" />
+      <circle cx="13" cy="14" r="1.8" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M5 5.8v6.4M13 12.2V9.5a2.5 2.5 0 0 0-2.5-2.5H8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </>
+  );
+}
+
+function CheckedShape() {
+  return (
+    <>
+      <circle cx="9" cy="9" r="8" fill="currentColor" />
+      <path d="M5.6 9.2l2.4 2.4 4.4-4.8" stroke="var(--color-page)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  );
+}
+
+/**
+ * The board's spinner: a ring in the status colour with its track, turning (`.spin` stops for reduced motion).
+ * @param props what the spinner is drawn with
+ * @param props.track the class of the ring's track
+ */
 function Spinner({ track }: Readonly<{ track: string }>) {
   return (
     <>
@@ -166,7 +187,11 @@ const ACTION_SHAPES: Readonly<Record<RunAction, ReactNode>> = {
   "discard-edit": <path d="M3 3h10v10H3zM5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />,
 };
 
-/** The icon of a run's action. */
+/**
+ * The icon of a run's action.
+ * @param props what the icon is drawn for
+ * @param props.verb the action it draws
+ */
 export function ActionIcon({ verb }: Readonly<{ verb: RunAction }>) {
   return (
     <svg width={ACTION_SIZE} height={ACTION_SIZE} viewBox="0 0 16 16" fill="none" aria-hidden="true">

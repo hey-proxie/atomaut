@@ -1,12 +1,4 @@
 // @ts-check
-// module: put the herdr this release pins in `~/.local/bin` when this machine has none (A11-223); herdr runs every worker's terminal
-//
-// THE PIN IS `TOOL_HERDR_VERSION`, and it is the version the agents host runs. Moving herdr is a change to it in an atomaut release, so every machine on that release gets the same herdr.
-// `install.sh` holds the same value as `HERDR_VERSION`, and a test holds the two to one.
-//
-// NOT `curl https://herdr.dev/install.sh | sh`. That script installs the NEWEST herdr and has no version flag, which would make the version depend on the day a machine is set up. So onboard does the steps
-// the script does, against the pinned entry: `https://herdr.dev/latest.json` carries a `releases` object keyed by version, with the same `assets` and `sha256` for each as the script reads for
-// the newest. The download is checked against that SHA-256, and a binary that does not print the pinned version is never put in place. It never falls back to the newest version.
 import { createHash } from "node:crypto";
 import { renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -27,7 +19,11 @@ export const HERDR_MANIFEST_URL = "https://herdr.dev/latest.json";
 export const HERDR_INSTALL_PAGE = "https://herdr.dev/docs/install/";
 const RELEASE_BASE = "https://github.com/herdrdev/herdr/releases/download";
 
-/** Where herdr's own installer puts it: `$HERDR_INSTALL_DIR`, else `~/.local/bin`. */
+/**
+ * Where herdr's own installer puts it: `$HERDR_INSTALL_DIR`, else `~/.local/bin`.
+ * @param env the environment, where `HERDR_INSTALL_DIR` may name the folder
+ * @param home the person's home folder
+ */
 export const herdrInstallDir = (env: Env, home: string): string => (env.HERDR_INSTALL_DIR || join(home, ".local", "bin"));
 
 const SAFE_WORD = /^[A-Za-z0-9_./~-]+$/;
@@ -36,6 +32,9 @@ const shellWord = (word: string): string => (SAFE_WORD.test(word) ? word : `'${w
 /**
  * The command a person runs by hand to put the pinned herdr in place: the pinned GitHub asset, downloaded to a side file and then moved, so it also replaces a herdr that is running
  * without "text file busy". On a platform with no asset it is herdr's install page.
+ * @param platform the platform the command is for
+ * @param arch the CPU architecture, as Node names it
+ * @param env the environment, where `HERDR_INSTALL_DIR` may name the folder
  */
 export function handInstallCommand(platform: NodeJS.Platform, arch: string, env: Env): string {
   const asset = assetOrNull(platform, arch);
@@ -53,7 +52,11 @@ function assetOrNull(platform: NodeJS.Platform, arch: string): string | null {
   }
 }
 
-/** The asset for this machine, named as herdr names them: `macos-aarch64`, `linux-x86_64`. REFUSES any other platform. */
+/**
+ * The asset for this machine, named as herdr names them: `macos-aarch64`, `linux-x86_64`. REFUSES any other platform.
+ * @param platform the platform Node reports, such as `darwin` or `linux`
+ * @param arch the CPU architecture, as Node names it, such as `arm64` or `x64`
+ */
 export function herdrAsset(platform: NodeJS.Platform, arch: string): string {
   const os = platform === "darwin" ? "macos" : platform === "linux" ? "linux" : null;
   const cpu = arch === "arm64" ? "aarch64" : arch === "x64" ? "x86_64" : null;
@@ -80,7 +83,14 @@ export type HerdrInstallDeps = Readonly<{
 /** How long the download of herdr may take. */
 const DOWNLOAD_TIMEOUT_MS = 120_000;
 
-/** The install's seams on this machine: the download over the network, the files written for real, and the version read by running the binary. What onboard and `doctor --fix` install herdr with (A11-500). */
+/**
+ * The install's seams on this machine: the download over the network, the files written for real, and the version read by running the binary. What onboard and `doctor --fix` install herdr with.
+ * @param machine the machine's home folder, environment, platform and CPU architecture
+ * @param machine.home the person's home folder
+ * @param machine.env the environment
+ * @param machine.platform the platform Node reports
+ * @param machine.arch the CPU architecture, as Node names it
+ */
 export function realHerdrInstallDeps({ home, env, platform, arch }: Pick<HerdrInstallDeps, "home" | "env" | "platform" | "arch">): HerdrInstallDeps {
   return {
     home, env, platform, arch,
@@ -101,6 +111,8 @@ const stringAt = (from: unknown, key: string): string | null => (isObject(from) 
 
 /**
  * Put the pinned herdr in herdr's install dir. @returns where it is, and the version it prints
+ * Herdr's own script installs the newest herdr and has no version flag, so the version would depend on the day a machine is set up; this reads the pinned entry of herdr's manifest instead.
+ * @param deps the machine's seams: the download, the files written, and the version read by running a binary
  * @throws HerdrInstallRefusal with the reason: an unsupported platform, no entry for the pin, an unreachable manifest or download, a checksum that does not match, or a binary that prints another version
  */
 export async function installHerdr(deps: HerdrInstallDeps): Promise<{ path: string; version: string }> {
@@ -120,7 +132,11 @@ export async function installHerdr(deps: HerdrInstallDeps): Promise<{ path: stri
   return { path, version: TOOL_HERDR_VERSION };
 }
 
-/** The pinned release's asset URL and SHA-256 for `asset`, from herdr's manifest. REFUSES a manifest with no entry for the pin: the top-level entry is the newest version, never used. */
+/**
+ * The pinned release's asset URL and SHA-256 for `asset`, from herdr's manifest. REFUSES a manifest with no entry for the pin: the top-level entry is the newest version, never used.
+ * @param manifestText the manifest's text, as herdr serves it
+ * @param asset the asset name for this machine, such as `macos-aarch64`
+ */
 function pinnedEntry(manifestText: string, asset: string): { url: string; sha256: string } {
   const manifest = parsedManifest(manifestText);
   const release = isObject(manifest) && isObject(manifest.releases) ? manifest.releases[TOOL_HERDR_VERSION] : undefined;
@@ -142,6 +158,9 @@ function parsedManifest(manifestText: string): unknown {
 /**
  * Write `binary` beside `path`, check that it prints the pinned version, and only then move it to `path`: a binary that is not the pin is removed and never becomes `herdr`.
  * A directory that cannot be written is a refusal too, so onboard names the hand command instead of ending on a bare errno.
+ * @param binary the downloaded herdr, checked before it is moved
+ * @param path where herdr is put
+ * @param deps the machine's seams: the files written, moved and removed, and the version read by running a binary
  */
 function placeVerified(binary: Buffer, path: string, deps: HerdrInstallDeps): void {
   const side = `${path}.download`;

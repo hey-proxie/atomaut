@@ -7,7 +7,9 @@
  * A RESERVE OF CORES AND MEMORY IS KEPT FOR SHORT WORK (HEY-156): no lease takes it, however greedy, so a review or a planning run is never held for the whole run of a reading that was given every free core. It is kept from leases and
  * long starts, not from the pool (`host-pressure/admission.ts` lets short work use it).
  *
- * A CALLER THAT HOLDS NOTHING MAY ALWAYS TAKE ONE JOB, as each `make` has one token of its own: a full host slows it, and only memory or pressure holds it.
+ * A CALLER THAT HOLDS NOTHING MAY TAKE ONE JOB WHEN NO CORE IS FREE, as each `make` has one token of its own: a full host slows it. But only while the leases' jobs together are under the cores less the reserve, or under
+ * all the cores for a `single` process, which is the short work the reserve is kept for (HEY-339). And cores kept for an ask that has waited long come first, past the few leases of one job that may pass it (HEY-306,
+ * `reservation.ts`).
  *
  * A HOST SHORT OF ITS MEMORY FLOOR GIVES NOTHING (HEY-249, `floor.ts`), to the first caller as to any other.
  */
@@ -22,8 +24,8 @@ export type Budget = Readonly<{ jobs: number; memoryBytes: number; state: Pressu
 /** What a budget is worked out from: the host, its state, the leases and how many runs are live. */
 export type Look = Readonly<{ sample: Sample; state: PressureState | null; ledger: Ledger; runs: number }>;
 
-/** Who asks: its run, null for a person's shell, and its process. */
-export type Asker = Readonly<{ unit: string | null; pid: number }>;
+/** Who asks: its run, null for a person's shell, and its process. `single` is one process that asks for a total of memory. */
+export type Asker = Readonly<{ unit: string | null; pid: number; single?: true }>;
 
 export const LOCAL_ESTIMATE = "no pressure figures on this host: local estimate";
 
@@ -100,8 +102,8 @@ export const memoryRoom = (look: ReadLook): number => Math.max(0, free(look).mem
 /** The tokens and memory free for the `runs` live runs and the leases of `ledger` on the host of `sample`. PURE. */
 const free = ({ ledger, sample, runs }: ReadLook): Readonly<{ tokens: number; memory: number }> => ({ tokens: freeTokens(ledger, sample, runs), memory: freeMemory(ledger, sample) });
 
-/** What is asked for. */
-export type Wanted = Readonly<{ jobs: number; memoryBytes: number }>;
+/** What is asked for. `coreCut` says its jobs were cut to the free cores (HEY-306). */
+export type Wanted = Readonly<{ jobs: number; memoryBytes: number; coreCut?: true }>;
 
 /** Why the `jobs` and `memoryBytes` wanted could never be given to `asker` on the host of `sample`, or null. PURE. */
 export function neverFits(asker: Asker, { jobs, memoryBytes }: Wanted, sample: Sample): string | null {
@@ -156,13 +158,24 @@ export function waitReason(asker: Asker, wanted: Wanted, look: Look): string | n
 
 /** Why `asker` must wait for the `jobs` wanted, on `look`, or null. PURE. */
 function shortOfTokens(asker: Asker, { jobs }: Wanted, look: ReadLook): string | null {
-  const holdsNothing = !look.ledger.some((lease) => holderOf(lease) === holderOf(asker));
-  const tokens = Math.max(leasable(look).tokens, holdsNothing ? 1 : 0);
+  const tokens = tokensFor(asker, look);
   return jobs > tokens ? `waits for CPU: asks for ${jobs} jobs, ${tokens} free` : null;
 }
 
+/** The cores `asker` may take now, on `look`: what a lease may, and {@link ownToken}. PURE. */
+export function tokensFor(asker: Asker, look: ReadLook): number {
+  return Math.max(leasable(look).tokens, ownToken(asker, look.ledger, look));
+}
+
+/** The one job `asker` may take with no core free: 1 when it holds no lease of `ledger`, and the jobs of those leases are under what the host of `sample` may lease to it. PURE. */
+export function ownToken(asker: Asker, ledger: Ledger, { sample }: Pick<ReadLook, "sample">): number {
+  if (ledger.some((lease) => holderOf(lease) === holderOf(asker))) return 0;
+  const ceiling = sample.cores - (asker.single === true ? 0 : reserveOf(sample).tokens);
+  return ledger.reduce((sum, lease) => sum + lease.jobs, 0) < ceiling ? 1 : 0;
+}
+
 /** Why the `memoryBytes` wanted do not fit on `look`, or null. PURE. */
-function shortOfMemory({ memoryBytes }: Wanted, look: ReadLook): string | null {
+export function shortOfMemory({ memoryBytes }: Wanted, look: ReadLook): string | null {
   const { memory } = leasable(look);
   return memoryBytes > memory ? `waits for memory: needs about ${gigabytes(memoryBytes)}, ${gigabytes(memory)} free` : null;
 }

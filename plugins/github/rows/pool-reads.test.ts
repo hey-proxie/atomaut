@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
 /**
  * #1969 (A11-160, step 5): THE POOL A REFUSED READ NAMES, read by the code host. `arm-pr` says whether a refused read is about one pull request or about the arming credential's whole API pool, and the minute the pool

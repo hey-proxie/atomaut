@@ -1,11 +1,4 @@
 // @ts-check
-// module: the board's Lessons routes (A11-432, step 2) -- a person reads each repository's lessons, and edits or deletes one the retro got wrong
-//
-// `GET /api/lessons` lists every repository's lessons, whether or not `tickets.lessons` is on (`on` says which), so a person can check what the retro wrote before the key is turned on.
-// `POST /api/lessons/edit` `{ repo, id, text }` and `POST /api/lessons/delete` `{ repo, id }` change one lesson and answer the list after it. The next brief reads the file again, so it carries
-// the edit, or no lesson. A request that names no such lesson, or a text a lesson may not hold, is a 400 with its sentence, and nothing is written.
-//
-// A FILE THAT CANNOT BE READ IS SAID, NEVER SHOWN AS EMPTY (A11-302): the list names it in `unreadable`, and an edit of it is refused rather than written over it.
 import type { Json } from "../local-http.ts";
 import { deleteLesson, editLesson, type Lesson, LessonRefusal, readLessons, reposWithLessons } from "./lessons-store.ts";
 
@@ -22,7 +15,13 @@ export const LESSONS_PATH = "/api/lessons";
 export const LESSON_EDIT_PATH = "/api/lessons/edit";
 export const LESSON_DELETE_PATH = "/api/lessons/delete";
 
-/** The Lessons routes, or undefined when the request names none of them. */
+/**
+ * The Lessons routes, or undefined when the request names none of them. Each change answers the list after it, and the next brief reads the file again, so it carries the edit, or no lesson.
+ * @param board the state folder, and whether `tickets.lessons` is on
+ * @param method the request's HTTP method
+ * @param path the request's path
+ * @param body the request's JSON body
+ */
 export function lessonsRoute(board: LessonsBoard, method: string, path: string, body: Json): [number, unknown] | undefined {
   if (method === "GET" && path === LESSONS_PATH) return [200, lessonsView(board)];
   const notALessonRoute = method !== "POST" || (path !== LESSON_EDIT_PATH && path !== LESSON_DELETE_PATH);
@@ -44,14 +43,23 @@ function lessonTextOf({ text }: { text: unknown }): string {
   return text;
 }
 
-/** The `field` of a request's body, a string that is not empty, or a refusal naming it. */
+/**
+ * The `field` of a request's body, a string that is not empty, or a refusal naming it.
+ * @param body the request's JSON body
+ * @param field the name of the body field that must hold the string
+ */
 function named(body: Json, field: string): string {
   const value = body[field];
   if (typeof value !== "string" || value === "") throw new LessonRefusal(`${field} must name the lesson's ${field === "repo" ? "repository" : field}`);
   return value;
 }
 
-/** Every repository's lessons, read now. */
+/**
+ * Every repository's lessons, read now. It lists them whether or not `tickets.lessons` is on, so a person can check what the retro wrote before the key is turned on. A file that cannot be read is named in `unreadable`, never shown as empty, and an edit of it is refused rather than written over it.
+ * @param board the state folder, and whether `tickets.lessons` is on
+ * @param board.stateDir the state folder the lesson files sit in
+ * @param board.on whether briefs carry lessons now
+ */
 export function lessonsView({ stateDir, on }: LessonsBoard): LessonsView {
   const repos: RepoLessonsView[] = [];
   const unreadable: { repo: string; error: string }[] = [];

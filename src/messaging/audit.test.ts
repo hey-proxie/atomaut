@@ -1,9 +1,4 @@
 // @ts-check
-// THE AUDIENCE AUDIT (a11ign/a11ign#4746, row 4 of 5 of #928): an announcement that asks the chairman something, and an ask with no row or record, are ledger incidents.
-//
-// POSITIVE CONTROLS: every "flagged" has a twin over the same line with the one offending part changed, so a check that never fires turns the first red and one that always
-// fires turns the twin red. The last describe drives the REAL core, so the lines the audit reads are the ones the messenger writes and not ones this file imagined; its
-// row-less ask's tick is the case that would be a false positive if the audit read an `edited` line. The mutations, both directions, are pasted in the pull request.
 
 import assert from "node:assert/strict";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
@@ -28,12 +23,17 @@ let nextDir = 0;
 
 type Line = Record<string, any>;
 
-/** An announcement line as the core writes it; `over` is what a case changes. */
+/**
+ * An announcement line as the core writes it; `over` is what a case changes.
+ */
 const announcement = (over: Line = {}): Line => ({
   key: "incident:power", status: "sent", kind: "first", audience: "announcement", providerMessageId: "m-1",
   text: "Power is back", ts: TS, ...over,
 });
-/** An ask line as the core writes it for a row. */
+/**
+ * An ask line as the core writes it for a row. A tick of an ask in place is marked `edited`, and the audit skips it: read as an ask, its missing row would be a false positive.
+ * @param over the fields a case changes
+ */
 const ask = (over: Line = {}): Line => ({
   key: "request:a11ign/a11ign#7", status: "sent", kind: "first", audience: "ask", providerMessageId: "m-2",
   text: "Ask: switch worker 4 on", askId: "request:a11ign/a11ign#7:1", row: "a11ign/a11ign#7", rowLess: null, ts: TS, ...over,
@@ -211,14 +211,12 @@ describe("the cursor: a pass writes only what it has not seen, and says how many
 });
 
 describe("the count line is printed only when something was flagged (agent-org#699)", () => {
-  /** A scratch host whose cursor is already at the end of one earlier line, so the next pass audits only what is appended after. */
   function baselined() {
     const files = paths();
     appendTo(files.ledgerPath, [announcement({ key: "release:earlier", providerMessageId: "m-0" })]);
     pass(files, START);
     return files;
   }
-  /** One pass over `files`, with what it printed and what it reported. */
   function pass(files: ReturnType<typeof paths>, now: number) {
     const said: string[] = [];
     const reported: string[] = [];
@@ -292,7 +290,6 @@ describe("against the real core: the lines the messenger writes are the lines th
     let at = START;
     const provider = createFakeProvider();
     const ledger = createLedger({ path: files.ledgerPath, now: () => at });
-    // No shipped kind is a row-less ask since A11-503 removed the stall, so this run declares one: the audit still reads such lines on old ledgers.
     const config = { kinds: { incident: { audience: "ask", holdDownMs: 0, rowLess: "an incident is the whole org's, so it belongs to no one row" } } };
     const messenger = createMessenger({ provider, ledger, now: () => at, config });
     auditMessaging({ ...files, now: at, report: () => {}, print: () => {} });
@@ -303,7 +300,6 @@ describe("against the real core: the lines the messenger writes are the lines th
       event({ key: "release:a11ign/agent-org@v0.7.8", kind: "release", text: "v0.7.8 is out. Shall I tell the fleet?" }),
     ]);
     at += MINUTE;
-    // A separate tick: the first one has spent the rate limit's burst, and a milestone past it is deferred, not sent.
     await messenger.tick([event({ key: "milestone:a11ign/agent-org#9", kind: "milestone", text: "Milestone 9 is done. Shall I tell the fleet?" })]);
     at += MINUTE;
     await messenger.tick([event({ key: "incident:trunk-red", kind: "incident", text: "main is green again", resolved: true })]);

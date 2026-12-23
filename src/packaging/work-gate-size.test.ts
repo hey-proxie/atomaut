@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads source files and a temporary fixture tree; nothing here reaches `gh`, `herdr` or `git`
 /**
  * (a11ign#5152) THE GATE STAYS SPLIT: `src/work-gate.ts` IS THE ENTRY AND IS KEPT SMALL, AND NO CAUSE MODULE IMPORTS ANOTHER.
@@ -28,16 +29,29 @@ const ENTRY_LINE_BUDGET = 1000;
 /** Fewer cause modules than this means the walk found a different directory, not that the split was undone (22 at the split). */
 const FEWEST_CAUSE_MODULES = 10;
 
-/** Lines in `text` as `wc -l` counts them: a trailing newline does not make another one. */
+/**
+ * Lines in `text` as `wc -l` counts them: a trailing newline does not make another one.
+ * The entry check feeds it the file as read, so a file of N newline-ended lines is N.
+ */
 const lineCount = (text: string): number => (text.endsWith("\n") ? text.slice(0, -1) : text).split("\n").length;
 
-/** `null` when the entry fits, otherwise the sentence a failure names. */
+/**
+ * `null` when the entry fits, otherwise the sentence a failure names.
+ * @param lines the entry's line count, as `lineCount` gives it
+ * @param budget the most lines the entry may have
+ */
 function entryOverBudget(lines: number, budget: number = ENTRY_LINE_BUDGET): string | null {
   if (lines <= budget) return null;
   return `src/work-gate.ts is ${lines} lines, over its budget of ${budget}: put the declaration in the cause module of its family under src/work-gate/causes/ (or a base module beside it), not in the entry`;
 }
 
-/** One sentence per import of `file` that lands in a sibling cause module or the entry; empty when it imports neither. `file` and the result are absolute / sentences. */
+/**
+ * One sentence per import of `file` that lands in a sibling cause module or the entry; empty when it imports neither. The result is a list of sentences.
+ * @param file the absolute path of the cause module being checked
+ * @param source the module's text
+ * @param entry the absolute path of the gate's entry module
+ * @param causesDir the absolute path of the folder of cause modules
+ */
 function causeCouplings(file: string, source: string, entry: string = ENTRY, causesDir: string = CAUSES): string[] {
   const found: string[] = [];
   for (const spec of specifiersOf(source)) {
@@ -71,7 +85,6 @@ test("the entry `src/work-gate.ts` is under its line budget", () => {
 test("CONTROL (both directions): the budget fails an entry one line over and passes one exactly at it", () => {
   assert.match(entryOverBudget(ENTRY_LINE_BUDGET + 1) ?? "", /is 1001 lines, over its budget of 1000/);
   assert.equal(entryOverBudget(ENTRY_LINE_BUDGET), null);
-  // `lineCount` is what the real check feeds it: a trailing newline is not a line, and a file of N newline-ended lines is N.
   assert.equal(lineCount("a\nb\n"), 2);
   assert.equal(lineCount("a\nb"), 2);
   assert.equal(entryOverBudget(lineCount("x\n".repeat(ENTRY_LINE_BUDGET + 1))) === null, false, "a file one line over the budget is refused through the same path the real file takes");

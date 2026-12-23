@@ -1,12 +1,7 @@
 // @ts-check
-// module: the commands a host asks to pass before a worker starts -- `tickets.preflight`, run by the pool, shown by the board, checked by doctor
-//
-// A MACHINE'S OWN CONDITION FOR STARTING WORK, WITH NOTHING OF IT IN THIS REPOSITORY. A host may name commands that must exit 0 before a ticket run starts: a login that
-// has to be fresh, a disk that must have room, a service that must answer. A command that fails holds every run in the queue, which stays Queued, and the board says
-// which command and what it printed, so a worker is never started into a failure it cannot fix. A command that passes costs nothing for a minute afterwards.
-// This module knows no tool: the command is the host's, run by `sh -c`, and the first line it prints is the reason shown. A command must never print a secret.
-//
-// ABSENT, IT CHANGES NOTHING: a host with no `tickets.preflight` runs no command and holds no run.
+/**
+ * This module knows no tool: the command is the host's, run by `sh -c`, and the first line it prints is the reason shown.
+ */
 import { execFile } from "node:child_process";
 
 /** One command a host asks to pass before a run starts: the name the board shows, the shell command, and how long it may take. */
@@ -39,6 +34,10 @@ export type PreflightResult = Readonly<{ ok: true }> | Readonly<{ ok: false; nam
 /**
  * The gate the pool asks before it starts a run. A pass stands for {@link PASS_FRESH_MS}, and a failure is tried again only after {@link FAIL_RETRY_MS}, so
  * a slow command is not run at every tick. Two asks at once share one run. With no commands it always passes and runs nothing.
+ * A command that fails holds every run in the queue, so a worker is never started into a failure it cannot fix.
+ * @param list the commands the host asks to pass, in order
+ * @param exec the executor that runs one command
+ * @param now the clock
  */
 export function createGate(list: readonly Preflight[], exec: PreflightExec, now: () => number = Date.now) {
   let settled: { at: number; result: PreflightResult } | null = null;
@@ -56,7 +55,6 @@ export function createGate(list: readonly Preflight[], exec: PreflightExec, now:
     return asking;
   }
 
-  /** Why runs are held now, or null while nothing is. */
   function held(): Held | null {
     return settled !== null && !settled.result.ok && since !== null ? { name: settled.result.name, reason: settled.result.reason, since } : null;
   }
@@ -64,7 +62,11 @@ export function createGate(list: readonly Preflight[], exec: PreflightExec, now:
   return { check, held };
 }
 
-/** Run each command in order and stop at the first that does not exit 0. A command that cannot be started counts as failed, with its error as the reason. */
+/**
+ * Run each command in order and stop at the first that does not exit 0. A command that cannot be started counts as failed, with its error as the reason.
+ * @param list the commands, in order
+ * @param exec the executor that runs one command
+ */
 export async function runPreflights(list: readonly Preflight[], exec: PreflightExec): Promise<PreflightResult> {
   for (const { name, run, timeoutSeconds } of list) {
     let result: PreflightRun;
@@ -78,19 +80,30 @@ export async function runPreflights(list: readonly Preflight[], exec: PreflightE
   return { ok: true };
 }
 
-/** The words that say why a run did not pass: what the command printed, or how it ended. PURE. */
+/**
+ * The words that say why a run did not pass: what the command printed, or how it ended. PURE.
+ * @param run what the command did
+ * @param timeoutSeconds the time it was given
+ */
 export function reasonOf(run: PreflightRun, timeoutSeconds: number): string {
   if (run.timedOut) return firstLine(run.output) ?? `did not finish within ${timeoutSeconds} s`;
   return firstLine(run.output) ?? (run.status === null ? "was stopped before it finished" : `exited ${run.status} and printed nothing`);
 }
 
-/** The first line a command printed, with no colour and at most {@link REASON_CHARS} characters, or null when it printed nothing. */
+/**
+ * The first line a command printed, with no colour and at most {@link REASON_CHARS} characters, or null when it printed nothing. A command must never print a secret, since this line is shown on the board.
+ * @param output what the command printed
+ */
 export function firstLine(output: string): string | null {
   const line = output.replace(ANSI, "").split("\n").map((row) => row.trim()).find((trimmed) => trimmed !== "");
   return line === undefined ? null : line.slice(0, REASON_CHARS);
 }
 
-/** The real executor: `sh -c` in the instance's own environment, with its output captured and no input. Resolves, whatever the exit status. */
+/**
+ * The real executor: `sh -c` in the instance's own environment, with its output captured and no input. Resolves, whatever the exit status.
+ * @param command the shell command to run
+ * @param timeoutMs how long it may run, in milliseconds
+ */
 export const shellPreflight: PreflightExec = (command, timeoutMs) => new Promise((done, fail) => {
   const child = execFile("sh", ["-c", command], { timeout: timeoutMs, encoding: "utf8", maxBuffer: 1_000_000 }, (error, stdout, stderr) => {
     const output = `${stdout}${stderr}`;

@@ -1,20 +1,6 @@
-// a11ign/a11ign#3519 (slice 2b of #3494): THE CODEX REVIEWERS' TURNS, read from `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` into the same turn events the Claude
-// transcripts give, so a pull request's trace holds the review that was run on it. A PURE READER: it is handed the text of a session file (or the part of one from a resume
-// point) and returns events; it opens no file and reads no home directory. The Codex session files are READ, never written.
-//
-// THE RECORD SHAPES (measured 2026-10-04 on the 1,134 session files of this host, 44,180 `token_usage_record`s):
-//   session_meta        `payload.cwd`: the reviewer's working directory, `/home/agent/reviews/reviewer-<n>` (or `reviewer-<repo>-<n>`), whose last part is the session's NAME,
-//                       the same name `reviewerTarget` reads for a Claude reviewer. A session in any other directory is kept under `codex:<directory>` with no row.
-//   turn_context        `payload.model`: the model of the turns after it.
-//   token_usage_record  one per model REQUEST, unique by `payload.response_id` (no duplicate in 44,180), with `payload.usage` of that request alone. This is the turn.
-//                       (`event_msg/token_count` repeats the same figures as a running total and is NOT read: summing both would double count.)
-//
-// TOKENS: Codex's `input_tokens` INCLUDES `cached_input_tokens` (`total_tokens` = input + output in every record; cached never exceeds input), so `input` here is the
-// uncached part, `cacheRead` the cached part, and `output` is `output_tokens` as given, which already includes `reasoning_output_tokens`. `cache_write_input_tokens` was 0
-// in every record, and Codex has no write TTL, so both write fields are 0.
-// COST: `costOf`, which prices only a model `PRICES` has an exact, sourced row for (`gpt-5.6-luna`, #4076); any other Codex model is `null`, since a neighbour's rate would wear the clothes of a measured one.
-// WALL-CLOCK (inferred): from the last record that sent something TO the model (an order, a tool's output, the task's start) to the usage record, which is when the request
-// completed. It includes the time the harness spent on the tool call that preceded it, as a Claude turn's does.
+/**
+ * This module opens no file and reads no home directory; the Codex session files are read, never written.
+ */
 import { basename } from "node:path";
 import { readRecords } from "./jsonl-records.ts";
 import { costOf } from "./prices.ts";
@@ -24,12 +10,22 @@ import type { TraceEvent } from "../../trace/store.ts";
 /** what a read leaves for the one that resumes after it */
 export type CodexCarry = { session: string | null; model: string | null; inputAt: number | null };
 
-/** A rollout's id: the uuid ending its file name (`rollout-<time>-<uuid>.jsonl`), which is what `CODEX_THREAD_ID` holds in a shell that session started (measured 2026-10-05 in `~/.codex/sessions`), so `plugins/github/wrapper/gh`'s id on a call names it (#3589). */
+/**
+ * A rollout's id: the uuid ending its file name (`rollout-<time>-<uuid>.jsonl`), which is what `CODEX_THREAD_ID` holds in a shell that session started, so `plugins/github/wrapper/gh`'s id on a call names it.
+ * @param file the rollout's file path
+ */
 export const rolloutId = (file: string) => basename(file).match(/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl$/)?.[1];
 
 /**
  * Every turn one Codex session file holds, or the part of it from a resume point. `consumed` is how many bytes of `text` are turned into events: a final line that is
  * not JSON yet (half written) is left for the next read. `carry` is `null` for a read from byte 0.
+ * Codex's `input_tokens` includes `cached_input_tokens`, so `input` here is the uncached part and `cacheRead` the cached part; `output` already includes the reasoning tokens.
+ * Codex has no cache write, so both write fields are 0. A rate is priced only for a model with an exact, sourced row (`gpt-5.6-luna`); any other model's cost is `null`, since a neighbour's rate would pass for a measured one.
+ * @param given the text of the session file, from the resume point, and where it came from
+ * @param given.text the text of the session file, or the part of it from a resume point
+ * @param given.file the session file's path
+ * @param given.rowRepo the repository the session's rows belong to
+ * @param given.carry what the read before this one left for this one, or `null` for a read from byte 0
  */
 export function eventsOfCodexSession({ text, file, rowRepo, carry = null }: { text: string; file: string; rowRepo: string; carry?: CodexCarry | null; }): { session: string; events: TraceEvent[]; unreadable: number; consumed: number; carry: CodexCarry; } {
   const { records, unreadable, end } = readRecords(text);
@@ -61,18 +57,31 @@ function carriedPast({ session, model, inputAt }: CodexCarry, { record, at }: { 
   };
 }
 
+/**
+ * Whether a record is a turn's usage. Codex writes one token_usage_record per model request, unique by its response id, with that request's usage alone. The `event_msg` token_count repeats these as a running total, so it is not read, since summing both would double count.
+ * @param record a record of the session file
+ * @param at the record's time
+ */
 function isTokenUsage(record: any, at: number) {
   return record.type === "token_usage_record" && record.payload?.usage && record.payload.response_id && !Number.isNaN(at);
 }
 
-/** The session's name from the directory it ran in. */
+/**
+ * The session's name from the directory it ran in. A reviewer's session runs in `/home/agent/reviews/reviewer-<n>` (or `reviewer-<repo>-<n>`), and the last part of that directory is its name, the same name `reviewerTarget` reads for a Claude reviewer. A session in any other directory is kept as `codex:<directory>` with no row.
+ * @param cwd the directory the session ran in
+ * @param file the session file's path
+ * @param rowRepo the repository the session's rows belong to
+ */
 function sessionNamed(cwd: string | undefined, file: string, rowRepo: string) {
   const name = cwd ? basename(cwd) : "";
   if (/^reviewer-/.test(name) && subjectOfSession(name, rowRepo).pr !== null) return name;
   return name ? `codex:${name}` : `unnamed:${basename(file)}`;
 }
 
-/** `response_item` payloads that are sent TO the model as input: an order or developer message, or the output of a tool the model called. */
+/**
+ * `response_item` payloads that are sent TO the model as input: an order or developer message, or the output of a tool the model called. A turn's wall clock is inferred from the last of these to its usage record, so it includes the harness's time on the tool call before it.
+ * @param record a record of the session file
+ */
 function isModelInput(record: any) {
   const payload = record?.payload;
   if (record?.type === "event_msg") return payload?.type === "task_started";

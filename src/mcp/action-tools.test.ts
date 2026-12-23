@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the board is a fake in memory; nothing is run and no network is reached
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -20,7 +21,7 @@ const ROUTES: Routes = {
   "GET /api/config": CONFIG,
   "GET /api/session-asks": { at: NOW, asks: [A11_256_ASK, { ...A11_256_ASK, key: "A11-300", ask: "first" }, { ...A11_256_ASK, key: "A11-300", ask: "second" }] },
   "POST /api/session-asks/A11-256/answer": (body) => (body.ask === A11_256_ASK.ask ? [200, { key: "A11-256", ask: body.ask, result: body.result }]
-    : [409, { error: "A11-256 is not waiting on that ask: send it exactly as GET /api/session-asks listed it" }]),
+    : [409, { error: "A11-256 is not waiting on that ask: send the ask field of its item in needs_attention (detail: true), as GET /api/session-asks lists it" }]),
   "POST /api/queue": { ...queueOf([{ ...A11_232, ticket: { ...A11_232.ticket, key: "A11-800" } }]), choices: [{ key: "A11-800", outcome: "queued", model: "sonnet", effort: "high" }] },
   "POST /api/queue/A11-231/retry": QUEUED_AGAIN,
   "POST /api/queue/A11-390/respond": queueOf([{ ...PR_2017_RUN, phase: "queued" }]),
@@ -42,7 +43,12 @@ const ROUTES: Routes = {
     : [400, { error: "the decision is over 4000 characters" }]),
 };
 
-/** The tool `name` over a fake board, called with `args`: its answer and the calls it sent. */
+/**
+ * The tool `name` over a fake board, called with `args`: its answer and the calls it sent.
+ * @param name the tool's name
+ * @param args the arguments the tool is called with
+ * @param routes the board's routes, the default set unless a test names its own
+ */
 async function act(name: string, args: Record<string, unknown>, routes: Routes = ROUTES): Promise<Readonly<{ text: string; isError?: boolean; calls: Call[] }>> {
   const board = fakeBoard(routes);
   const tool = actionTools({ board }).find((each) => each.name === name);
@@ -61,7 +67,7 @@ test("answer_session_ask posts the one ask the board lists for the key, with the
 
 testEach("answer_session_ask refuses what does not match an ask, in the board's words or its own", [
   { name: "an ask the run is not waiting on: the board's 409, passed through", args: { key: "A11-256", result: "ok", ask: "something else" },
-    text: "A11-256 is not waiting on that ask: send it exactly as GET /api/session-asks listed it", posted: 1 },
+    text: "A11-256 is not waiting on that ask: send the ask field of its item in needs_attention (detail: true), as GET /api/session-asks lists it", posted: 1 },
   { name: "a key with no listed ask", args: { key: "A11-999", result: "ok" }, text: "refused: the board lists no session ask for A11-999: needs_attention lists the open ones", posted: 0 },
   { name: "a key with several asks and none named", args: { key: "A11-300", result: "ok" }, text: "refused: A11-300 has 2 session asks, so name the one you answer as ask: \"first\" or \"second\"", posted: 0 },
   { name: "no result", args: { key: "A11-256" }, text: "result must be a non-empty string", posted: 0 },
@@ -303,4 +309,21 @@ test("HEY-225: queue words a run queued for what remains, with no step, by what 
   const choice = { key: "A11-589", outcome: "next-step", model: "sonnet", effort: "high", remains: "the settings page", merged: [MERGED_PR] };
   const { text } = await act("queue", { keys: ["A11-589"] }, queueAnsweringFor(queued, [choice]));
   assert.match(text, /^A11-589: what remains queued on sonnet at high effort \(after #172\): the settings page; A11-589 is now queued/);
+});
+
+test("HEY-285: dismiss takes a new-ticket request's id, or a list of them, and says which the board would not take off", async () => {
+  const routes: Routes = { "GET /api/queue": { entries: [] }, "POST /api/writer/wmxyz2cjs-2/dismiss": {}, "POST /api/writer/wmxyz2cjs-retry/dismiss": {} };
+  const one = await act("dismiss", { key: "wmxyz2cjs-2", confirm: true }, routes);
+  assert.deepEqual([one.text, posts(one.calls).map(({ path }) => path)], ["dismissed wmxyz2cjs-2", ["/api/writer/wmxyz2cjs-2/dismiss"]]);
+  const many = await act("dismiss", { requests: ["wmxyz2cjs-retry", "wgone1", "wmxyz2cjs-2"], confirm: true }, routes);
+  assert.equal(many.isError, true);
+  assert.equal(many.text, "dismissed wmxyz2cjs-retry, wmxyz2cjs-2. not dismissed: wgone1: no route POST /api/writer/wgone1/dismiss");
+  const unconfirmed = await act("dismiss", { requests: ["wmxyz2cjs-retry"] }, routes);
+  assert.deepEqual([unconfirmed.isError, unconfirmed.calls], [true, []]);
+});
+
+test("HEY-285: dismiss reads a ticket key that looks like a request id as the ticket's, when the queue holds it", async () => {
+  const routes: Routes = { "GET /api/queue": { entries: [{ ticket: { key: "website-12" } }] } };
+  const answer = await act("dismiss", { key: "website-12", confirm: true }, routes);
+  assert.deepEqual(posts(answer.calls).filter(({ path }) => path.startsWith("/api/writer/")), []);
 });

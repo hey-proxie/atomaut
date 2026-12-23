@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the files and the keys are in-memory; nothing is read from or written to disk
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -48,6 +49,11 @@ test("A11-257: the shipped notes end a run on checked, or on needs-human only fo
   assert.ok(ending.includes(escalationList()), "the list is quoted from its module");
   assert.ok(ending.includes("Everything else you decide yourself, in line with the plan and the ticket's Decisions, and list under \"Decisions made without a person\" in the pull request body."));
   assert.ok(WORKER_NOTES.includes("{ \"kind\": \"needs-human\", \"reason\": \"the one thing only they can do\", \"escalation\": \"<id>\" }"));
+});
+
+test("HEY-273: the shipped checked lines say whether the ticket is finished, and what is left and who acts when it is not", () => {
+  assert.ok(WORKER_NOTES.includes("{ \"kind\": \"checked\", \"reason\": \"what you read\", \"finished\": true }"));
+  assert.ok(WORKER_NOTES.includes("{ \"kind\": \"checked\", \"reason\": \"what you read\", \"finished\": false, \"left\": \"what is left to do\", \"who\": \"who acts on it\" }"));
 });
 
 test("A11-173: the opening-a-pull-request line says a partial is a plan step and never an After-merge line, and pull requests that finish a ticket together each say Refs", () => {

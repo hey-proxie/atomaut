@@ -1,0 +1,112 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- the code host, the reviewer, herdr and the clock are fakes; nothing is spawned
+/**
+ * HEY-329: a finished run's green pull request, or one whose check list cannot be read whole, with no reviewer for 30 minutes is one `needs_attention` item with the reason.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { testEach } from "../../lib/test-each.ts";
+import { createFakeCodeHost, type FakePull } from "../../plugins/fakes/code-host.ts";
+import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
+import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
+import { attentionItems } from "../../mcp/needs-attention.ts";
+import { healthOf, queueOf } from "../../mcp/board-cases.test.support.ts";
+import { loadSignals } from "../board-signals/store.ts";
+import { SOURCES } from "../board-signals/sweep.ts";
+import { newPoolContext, type PoolContext } from "../pool-context.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port.ts";
+import { reviewLabel } from "../pool-reviewers.ts";
+import { syncUnreviewedGreens, UNREVIEWED_MS } from "./sweep.ts";
+
+const REPO = "a11ign/nbl-ui-netbox";
+const HEAD = "a".repeat(40);
+const MINUTE = 60_000;
+const GREEN_AT = 1_000_000;
+const CUT = "the check list could not be read whole: HTTP 502";
+
+type Over = Readonly<{ pull?: Partial<FakePull>; view?: Record<string, unknown>; completed?: number | null }>;
+
+/** A board whose finished run NBF-1 holds pull request 1: open, green and unreviewed, its newest check completed at {@link GREEN_AT}, with `pull` laid on the pull request, `view` on its view and `completed` as that time (null for a check that says none). */
+async function board({ pull = {}, view = {}, completed = GREEN_AT }: Over = {}) {
+  await loadReviewerGate();
+  const clock = { ms: GREEN_AT };
+  const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => clock.ms });
+  const host = createFakeCodeHost("worker-bot");
+  const checkEvents = completed === null ? [] : [{ name: "gate", event: "completed", at: completed }];
+  const { url } = host.seedPull(REPO, 1, { head: HEAD, settled: true, trust: "inside", view: { state: "OPEN", isDraft: false, checkEvents, ...view }, ...pull });
+  const reviewer = createFakeReviewer();
+  await reviewer.load();
+  const queue = fixture.store.get();
+  const outcome = { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as const;
+  fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: 0, outcome, pullStates: { [url]: "open" } }] });
+  const ctx = newPoolContext(fixture.store, { settings: fixture.settings, source: createFakeTracker(), hook: { node: "/node", bin: "/bin.ts" }, herdr: fixture.herdr.run, hostFile: "/work/.agent-org/host.json", now: () => clock.ms,
+    codeHost: host, restartReads: { bootId: () => "boot-1", herdrStart: () => "1" }, reviewer });
+  const sweptAt = async (ms: number, on: PoolContext = ctx) => {
+    clock.ms = ms;
+    await syncUnreviewedGreens(on, async () => [REPO]);
+    return loadSignals(on.settings.stateDir);
+  };
+  return { ctx, clock, url, host, sweptAt };
+}
+
+testEach("HEY-329: a green head and a cut list are each listed after 30 minutes and not at 29", [
+  { name: "green", over: {}, why: "no reviewer started, and the board recorded no reason", act: "" },
+  { name: "cut", over: { pull: { settled: false }, view: { checksCut: CUT } } satisfies Over, why: CUT, act: "; nothing starts by itself until the list can be read whole" },
+], async ({ over, why, act }) => {
+  const { url, sweptAt } = await board(over);
+  assert.deepEqual(await sweptAt(GREEN_AT + UNREVIEWED_MS - MINUTE), []);
+  const signals = await sweptAt(GREEN_AT + UNREVIEWED_MS);
+  assert.deepEqual(signals, [{ kind: "unread-pull", key: "NBF-1", target: url, since: GREEN_AT, reason: `a11ign/nbl-ui-netbox #1 has had no reviewer at aaaaaaaa for 30 min: ${why}`, act: `call review(pull: "${url}", confirm: true), which reads the checks afresh${act}` }]);
+  const listed = attentionItems({ asks: [], queue: queueOf([]), health: healthOf(), signals }, GREEN_AT + UNREVIEWED_MS);
+  assert.deepEqual(listed.map(({ kind, lane }) => [kind, lane]), [["unread-pull", "watching"]]);
+});
+
+testEach("HEY-329: the reason says what the board recorded", [
+  { name: "a refused start", record: (ctx: PoolContext, url: string) => ctx.reviewerMemory.refusals.set(`${url}@${HEAD}`, { reason: "herdr refused", count: 1 }), why: "the reviewer's start was refused: herdr refused" },
+  { name: "a refused head with no words", record: (ctx: PoolContext, url: string) => ctx.refusedHeads.add(`${url}@${HEAD}`), why: "the reviewer's start was refused" },
+  { name: "no room", record: (ctx: PoolContext, url: string) => ctx.fit.waits.set(reviewLabel(url), {} as never), why: "the reviewer waits for room on the host" },
+], async ({ record, why }) => {
+  const { ctx, url, sweptAt } = await board();
+  record(ctx, url);
+  const [item] = await sweptAt(GREEN_AT + UNREVIEWED_MS);
+  assert.ok(item.reason.endsWith(`for 30 min: ${why}`), item.reason);
+});
+
+testEach("HEY-329: nothing is listed for a head that owes no reviewer", [
+  { name: "a red head", over: { pull: { settled: false } } satisfies Over },
+  { name: "a posted review", over: { pull: { reviews: [{ author: REVIEWER_LOGIN, state: "APPROVED", commit: HEAD, at: 1 }] } } satisfies Over },
+  { name: "a draft", over: { view: { isDraft: true } } satisfies Over },
+  { name: "an outside author", over: { pull: { trust: "outside" } } satisfies Over },
+  { name: "a merged pull request", over: { view: { state: "MERGED" } } satisfies Over },
+], async ({ over }) => {
+  const { sweptAt } = await board(over);
+  assert.deepEqual(await sweptAt(GREEN_AT + UNREVIEWED_MS), []);
+});
+
+test("HEY-329: a started reviewer and a board with no reviewer clear the item, and a state that cannot be read keeps it", async () => {
+  const { ctx, url, host, sweptAt } = await board();
+  const later = GREEN_AT + UNREVIEWED_MS;
+  const listed = await sweptAt(later);
+  assert.equal(listed.length, 1);
+  const read = host.readReviewState;
+  host.readReviewState = async () => null;
+  assert.deepEqual(await sweptAt(later + MINUTE), listed);
+  host.readReviewState = read;
+  assert.deepEqual(await sweptAt(later, { ...ctx, reviewer: undefined }), []);
+  assert.equal((await sweptAt(later)).length, 1);
+  ctx.reviewerStarted.add(`${url}@${HEAD}`);
+  assert.deepEqual(await sweptAt(later), []);
+});
+
+test("HEY-329: with no completion time, the 30 minutes count from the first sweep that saw the head", async () => {
+  const { sweptAt } = await board({ completed: null });
+  const first = GREEN_AT + 5 * UNREVIEWED_MS;
+  assert.deepEqual(await sweptAt(first), []);
+  assert.equal((await sweptAt(first + UNREVIEWED_MS))[0].since, first);
+});
+
+test("HEY-329: the board's sweep runs the source before the stalls", () => {
+  const names = SOURCES.map(({ name }) => name);
+  assert.ok(names.includes("unreviewed greens") && names.indexOf("unreviewed greens") < names.indexOf("stalls"));
+});

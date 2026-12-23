@@ -1,20 +1,17 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: herdr, git, pnpm -- every program here is a recording runner, a stub script, or a fake `git` over a temporary directory; nothing reaches the real herdr, a registry or GitHub
 /**
- * A11-379: THE ASYNC FORMS OF A REVIEWER'S START AND END ANSWER AS THE SYNCHRONOUS ONES DO.
- *
- * `reviewer-start-async.ts` has each step of the gate that spawns a program over an async runner, so the board's loop goes on while a reviewer starts. The synchronous forms stay for row mode, and only the sequencing of
- * the awaited calls is written twice, so each pair is held here to the same program calls, in the same order, and the same answer, for a success and for each refusal. Each form runs in a world of its own (a fresh
- * recording runner, a fresh directory), since a step changes the world it runs in.
+ * Each form runs in a world of its own (a fresh recording runner, a fresh directory), since a step changes the world it runs in.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { INSIDE, OUTSIDE } from "../../review-trust.ts";
-import { uncommittedPathsOf } from "../../reviewer-gate-sync.ts";
+import { INSIDE, OUTSIDE } from "../../review/review-trust.ts";
+import { uncommittedPathsOf } from "../../reviewer/reviewer-gate-sync.ts";
 import { closeReviewer } from "./reviewer-workspaces.ts";
-import { ensureReviewerToken, linkKeyedDependencies, prepareReviewCheckout, removeReviewCheckout, spawnReviewer } from "../../reviewer-gate-sync.ts";
+import { ensureReviewerToken, linkKeyedDependencies, prepareReviewCheckout, removeReviewCheckout, spawnReviewer } from "../../reviewer/reviewer-gate-sync.ts";
 import { closeReviewerAsync } from "./reviewer-workspaces.ts";
 import { ensureReviewerTokenAsync, linkKeyedDependenciesAsync, prepareReviewCheckoutAsync, removeReviewCheckoutAsync, runDoorAsync, spawnReviewerAsync, uncommittedPathsOfAsync } from "./reviewer-start-async.ts";
 import { APP_TOKEN_SCRIPT } from "./reviewer-environment.ts";
@@ -24,19 +21,34 @@ afterEach(() => { while (cleanups.length > 0) cleanups.pop()?.(); });
 
 const tempDir = (prefix: string): string => tmpDir(prefix);
 
-/** The same recording runner under `herdr`'s one-argument shape. */
+/**
+ * The same recording runner under `herdr`'s one-argument shape.
+ * @param answer what herdr answers to the arguments of one call
+ */
 function herdrRecording(answer: (args: string[]) => string) {
   const calls: string[][] = [];
   const step = (args: string[]): string => { calls.push(args); return answer(args); };
   return { calls, sync: step, later: async (args: string[]) => step(args) };
 }
 
-/** What a form answered, or the error it threw, so a refusal by throwing is compared too. */
+/**
+ * What a form answered, or the error it threw, so a refusal by throwing is compared too.
+ * @param run the form to run
+ */
 async function outcome<T>(run: () => T | Promise<T>): Promise<{ answer: T } | { threw: string }> {
   try { return { answer: await run() }; } catch (err) { return { threw: String((err as Error).message) }; }
 }
 
-/** A git world over a set of paths that exist: `worktree add` and `checkout` make the tree, `worktree remove` removes it (or does not, with `keeps`), and `fail` names a call that throws. */
+/**
+ * A git world over a set of paths that exist: `worktree add` and `checkout` make the tree, `worktree remove` removes it (or does not, with `keeps`), and `fail` names a call that throws.
+ * @param given the world's settings
+ * @param given.present whether the tree is there at the start
+ * @param given.head the head that `rev-parse --verify` answers
+ * @param given.at the head the tree is at, which is the head unless it says otherwise
+ * @param given.keeps whether a `worktree remove` leaves the tree in place
+ * @param given.status what `git status` prints for the tree
+ * @param given.fail a git call that throws, named by a fragment of its arguments
+ */
 function gitWorld({ present = false, head = "abc12345abc12345", at = head, keeps = false, status = "", fail }: { present?: boolean; head?: string; at?: string; keeps?: boolean; status?: string; fail?: string } = {}) {
   let exists = present;
   const records: object[] = [];
@@ -140,7 +152,10 @@ const ORDER = { session: "reviewer-12", cause: "draft-awaiting-verdict", causeKe
 
 const WORKSPACE = JSON.stringify({ result: { workspace: { workspace_id: "w9" }, root_pane: { pane_id: "w9:p1" } } });
 
-/** A herdr that opens a pane, and starts or refuses the agent. */
+/**
+ * A herdr that opens a pane, and starts or refuses the agent.
+ * @param starts what the start answers, or the error it throws
+ */
 const herdrFor = (starts: string | Error) => (args: string[]): string => {
   if (args.includes("create")) return WORKSPACE;
   if (args.includes("start")) { if (starts instanceof Error) throw starts; return starts; }
@@ -171,7 +186,10 @@ for (const [name, extra, answer, { token = null, order = {} }] of SPAWN_CASES) {
   });
 }
 
-/** A mint: a node script that writes the token into the directory it is told (`A11Y_APP_TOKEN_DIR`), and the environment it ran in to `env.json` beside it. */
+/**
+ * A mint: a node script that writes the token into the directory it is told (`A11Y_APP_TOKEN_DIR`), and the environment it ran in to `env.json` beside it.
+ * @param body the code the script runs after it writes the environment
+ */
 function mintScript(body: string): string {
   const dir = tempDir("mint-script-");
   const script = join(dir, "mint.mjs");
@@ -234,7 +252,12 @@ test("ensureReviewerTokenAsync mints nothing for a reviewer with no app, and not
   assert.equal(readFileSync(join(dir, "reviewer.token"), "utf8"), "9999999999 ghs_kept\n");
 });
 
-/** A tree and a clone on disk: the tree declares `declared`, the clone holds `held`. */
+/**
+ * A tree and a clone on disk: the tree declares `declared`, the clone holds `held`.
+ * @param declared the packages the tree's manifest declares
+ * @param held the packages the clone holds
+ * @param manifest the tree's package.json text, when it is not written from `declared`
+ */
 function keyedWorld(declared: string[], held: string[], manifest?: string) {
   const root = tempDir("keyed-");
   const tree = join(root, "tree");

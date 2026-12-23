@@ -1,22 +1,23 @@
-// A leaf of ticket mode, run by no command: what a worker's `working` outcome may declare it waits on, and what the board reads of each item (A11-245). Types, and the two words every other file of this folder
-// spells an item with. It imports a type or two and nothing else, so the outcome file's check, the board's watcher and the card all share one vocabulary.
+/**
+ * It imports a type or two and nothing else, so the outcome file's check, the board's watcher and the card all share one vocabulary.
+ */
 import type { CiJob, CiRun } from "../../plugins/contracts/code-host.ts";
 
 /** A fleet job, by the ID the job service gave it. */
 export type FleetJobWait = Readonly<{ kind: "fleetJob"; id: string }>;
-/** A workflow run, by its repository (`owner/name`) and run ID; with `job` or `artifact` (never both), one job or one artifact of it, by its exact name (HEY-264). */
+/** A workflow run, by its repository (`owner/name`) and run ID; with `job` or `artifact` (never both), one job or one artifact of it, by its exact name. */
 export type CiRunWait = Readonly<{ kind: "ciRun"; repository: string; runId: number; job?: string; artifact?: string }>;
 /** A pull request, by its address, until it has merged or until a review has landed on its current head. */
 export type PullRequestWait = Readonly<{ kind: "pullRequest"; url: string; until: "merged" | "reviewed" }>;
 /** A ticket, by its key, until the tracker has it done. */
 export type TicketWait = Readonly<{ kind: "ticket"; key: string; until: "done" }>;
 
-/** A fleet lease, by its exact holder (`fleet-jobs:<job id>`) or its exact label (a job's label is its ticket key), until no lease in the list has it (HEY-248). */
+/** A fleet lease, by its exact holder (`fleet-jobs:<job id>`) or its exact label (a job's label is its ticket key), until no lease in the list has it. */
 export type FleetLeaseWait = Readonly<{ kind: "fleetLease"; name: string }>;
-/** The fleet as a whole, until no `capture` or `maintain` lease is held: `read` leases are shared with captures and do not count (HEY-248). */
+/** The fleet as a whole, until no `capture` or `maintain` lease is held: `read` leases are shared with captures and do not count. */
 export type FleetFreeWait = Readonly<{ kind: "fleetFree" }>;
 
-/** Something only the person's own session can do (run a command on their machine, read the board): the exact ask, and the session answers it through the board's API (A11-275). */
+/** Something only the person's own session can do (run a command on their machine, read the board): the exact ask, and the session answers it through the board's API. */
 export type SessionWait = Readonly<{ kind: "session"; ask: string; escalation?: string }>;
 
 /** One event a worker declared it waits on. */
@@ -70,7 +71,10 @@ const narrowedTo = (wait: CiRunWait): string | null => {
   return wait.artifact === undefined ? null : `artifact ${oneLine(wait.artifact)}`;
 };
 
-/** An item's identity, the same for the same event however it was spelt: what a reading is remembered by, and what a repeated declaration is compared on. PURE. */
+/**
+ * An item's identity, the same for the same event however it was spelt: what a reading is remembered by, and what a repeated declaration is compared on. PURE.
+ * @param wait the item
+ */
 export function waitKey(wait: Wait): string {
   switch (wait.kind) {
     case "fleetJob": return `fleetJob:${wait.id}`;
@@ -86,19 +90,31 @@ export function waitKey(wait: Wait): string {
 /** The longest ask a card or a prompt quotes. */
 const ASK_CHARS = 80;
 
-/** How a failed ticket wait names what the tracker did to the ticket: "marked a duplicate" for a duplicate (A11-497), else "canceled". PURE. */
+/**
+ * How a failed ticket wait names what the tracker did to the ticket: "marked a duplicate" for a duplicate, else "canceled". PURE.
+ * @param stateType the tracker's state for the ticket
+ */
 export const failedWord = (stateType: string): string => (stateType === "duplicate" ? "marked a duplicate" : "canceled");
 
-/** Text on one line: every run of white space, a new line among it, becomes one space. The wake prompt is typed into a pane, where a new line submits it early. PURE. */
+/**
+ * Text on one line: every run of white space, a new line among it, becomes one space. The wake prompt is typed into a pane, where a new line submits it early. PURE.
+ * @param text the text to put on one line
+ */
 export const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
 
-/** An ask as the card and the wake prompt quote it: on one line, cut to {@link ASK_CHARS} characters. PURE. */
+/**
+ * An ask as the card and the wake prompt quote it: on one line, cut to {@link ASK_CHARS} characters. PURE.
+ * @param ask the ask as it was written
+ */
 export const askCut = (ask: string): string => {
   const line = oneLine(ask);
   return line.length > ASK_CHARS ? `${line.slice(0, ASK_CHARS)}...` : line;
 };
 
-/** What an item is, in the words the card and the wake prompt use for it: `fleet job fj-1`, `CI run owner/repo#9`, `pull request <address>`, `ticket A11-1`, `the person's session: <ask>`. PURE. */
+/**
+ * What an item is, in the words the card and the wake prompt use for it: `fleet job fj-1`, `CI run owner/repo#9`, `pull request <address>`, `ticket A11-1`, `the person's session: <ask>`. PURE.
+ * @param wait the item
+ */
 export function subjectOf(wait: Wait): string {
   switch (wait.kind) {
     case "fleetJob": return `fleet job ${wait.id}`;
@@ -124,7 +140,10 @@ function ciSubject(wait: CiRunWait): string {
 /** What separates the items of a `wake` event's `wait`: its writer joins on it, and its readers split on it. */
 export const WAIT_ITEM_SEPARATOR = "; ";
 
-/** The item `wait` as the run's log names it (HEY-43), which a reader of the log matches on: `fleetJob fj-1`, `ciRun owner/repo#9`, `pullRequest <address>`, `ticket A11-1`, `session <ask>`, `fleetLease A11-794`, `fleetFree`. PURE. */
+/**
+ * The item `wait` as the run's log names it, which a reader of the log matches on: `fleetJob fj-1`, `ciRun owner/repo#9`, `pullRequest <address>`, `ticket A11-1`, `session <ask>`, `fleetLease A11-794`, `fleetFree`. PURE.
+ * @param wait the item
+ */
 export function waitLabel(wait: Wait): string {
   switch (wait.kind) {
     case "fleetJob": return `${wait.kind} ${wait.id}`;
@@ -148,13 +167,16 @@ function ciLabel(wait: CiRunWait): string {
 }
 
 /**
- * What the board told an idle worker of one pull request it waits on or opened (A11-358), by URL: `sig` is the head and the kinds of trouble it was told of (a changes-requested review, red required checks, a conflict), `since` when the board first
+ * What the board told an idle worker of one pull request it waits on or opened, by URL: `sig` is the head and the kinds of trouble it was told of (a changes-requested review, red required checks, a conflict), `since` when the board first
  * saw that trouble at that head, and `told` when it delivered the prompt (absent while herdr refuses it). Kept through the worker's newer `working` notes, so a worker that declares its wait again is not told of the same trouble again, and cleared
  * when the pull request is clear of it. A changes-requested review that stands for an hour with the worker idle reads Needs you (`pool-wait-pulls.ts`).
  */
 export type FedTrouble = Readonly<{ sig: string; since: number; told?: number; refusal?: string }>;
 
-/** The leases a lease reading holds, in words: `2 boxes held by A11-794`, `held by A11-794` when the listing gives no box count, or `held` when it names no label. PURE. */
+/**
+ * The leases a lease reading holds, in words: `2 boxes held by A11-794`, `held by A11-794` when the listing gives no box count, or `held` when it names no label. PURE.
+ * @param held the leases held
+ */
 export function heldWords(held: readonly HeldLease[]): string {
   const boxes = held.every((lease) => lease.boxes !== null) ? held.reduce((sum, lease) => sum + (lease.boxes ?? 0), 0) : null;
   const who = [...new Set(held.map((lease) => (lease.label === "" ? lease.holder : lease.label)))].join(", ");

@@ -1,10 +1,3 @@
-// THE HAND-ACT REFUSAL (a11ign/a11ign#4405; agent-org#1566). A brief whose `Ask:` or a `Steps:` item sends the chairman to a worker's console is refused,
-// unless it shows the Ansible route was run and how it failed. The ceo brief of 2026-10-15T21:15Z asked him to press "Restart now" on worker 15 and was
-// sent like any other, because `requestEvent` read nothing about WHAT the ask was.
-//
-// POSITIVE CONTROLS: every refusal below sits beside the same brief with the Ansible line, or with the worker taken out, which IS sent. So "nothing sent"
-// cannot be a check that never reads its brief. Control (a) and (e) fail on `main`, where the brief is sent.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
@@ -28,17 +21,26 @@ function assertRefused(named: string, ...lines: string[]) {
   assert.match(String(problem), /^alert not sent:/, named);
 }
 
-/** The event for one brief, through `requestEvent` (what the watcher and `correct.ts` both call). */
+/**
+ * The event for one brief, through `requestEvent` (what the watcher and `correct.ts` both call).
+ * @param lines the brief's lines after its heading, in the order given
+ */
 function decide(...lines: string[]) {
   return requestEvent({ repo: REPO, row: row([brief(...lines)]), now: NOW });
 }
 
-/** The row a brief sits on, numbered 1566 so the test reads like the row it proves. */
+/**
+ * The row a brief sits on, numbered 1566 so the test reads like the row it proves.
+ * @param comments the comments on the row, the brief among them
+ */
 function row(comments: { body: string; createdAt: string; authorAssociation: string; }[]) {
   return { number: 1566, title: "a brief", url: `https://github.com/${REPO}/issues/1566`, comments };
 }
 
-/** A brief from an org account whose lines are `lines`, in the order given. */
+/**
+ * A brief from an org account whose lines are `lines`, in the order given.
+ * @param lines the brief's lines after its heading, in the order given
+ */
 function brief(...lines: string[]) {
   return { body: ["**ceo — BRIEF for the chairman: bring worker 15 back.**", ...lines].join("\n"), createdAt: "2026-10-16T08:30:00Z", authorAssociation: "MEMBER" };
 }

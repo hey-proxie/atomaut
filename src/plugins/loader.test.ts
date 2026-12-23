@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- no module is imported: the loader is handed an import that records the address it was asked for
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,7 +19,11 @@ const DEPS: PluginDeps = fakePluginDeps();
 /** The contract major this atomaut reads of a concern, for a plugin whose test names no version of its own: the code host and the reviewer moved to 3.0 and 2.0 (A11-379). */
 const READ_VERSION: Readonly<Record<string, string>> = { codeHost: "3.0", reviewer: "2.0" };
 
-/** The catalog of a checkout with no pins, so a bundled plugin may be enabled; and the imports a loader makes, recorded. */
+/**
+ * The catalog of a checkout with no pins, so a bundled plugin may be enabled.
+ * @param concerns the concern each bundled plugin directory implements, by directory name
+ * @param contract the contract major every plugin's manifest declares, when the test sets one
+ */
 const catalogOf = (concerns: Record<string, string>, contract?: string) => buildCatalog({ root: ROOT, files: checkout(concerns, contract) });
 
 function checkout(concerns: Readonly<Record<string, string>>, contract?: string): PackageFiles {
@@ -32,6 +37,10 @@ function moduleOf(create: PluginModule["create"] = () => ({})): PluginModule {
   return { create, doctorChecks: () => [], onboardSteps: [] };
 }
 
+/**
+ * The imports a loader makes, recorded: the addresses it asked for, and the module each address gives.
+ * @param modules the module each file URL gives, by URL
+ */
 function recorder(modules: Readonly<Record<string, unknown>>) {
   const urls: string[] = [];
   return { urls, importModule: async (url: string) => { urls.push(url); return modules[url]; } };

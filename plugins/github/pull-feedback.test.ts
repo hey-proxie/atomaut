@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `readPullFeedback` and `readOwnLogin` are handed a stub `run`; nothing here spawns `gh` or needs a token.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -6,14 +7,23 @@ import { MAX_FILE_PAGES, pullOf, readOwnLogin, readPullFeedback as read } from "
 import type { PullSnapshots } from "./pull-snapshot.ts";
 import { snapshotsHolding, snapshotsOf } from "./pull-snapshot-fixture.ts";
 
-/** The read, with core's own policy for which checks are red: what the plugin is given in a host. */
+/**
+ * The read, with core's own policy for which checks are red: what the plugin is given in a host.
+ * @param url the address of the pull request
+ * @param self the workers' own login, whose comments and reviews are not feedback
+ * @param snapshots the snapshots the read is answered from, which hold the pull request
+ * @param alsoIgnore the other logins whose reviews approve nothing at the head
+ */
 const readPullFeedback = (url: string, self: string, snapshots: PullSnapshots, alsoIgnore: readonly string[] = []) => read(url, self, snapshots, corePolicy(), alsoIgnore);
 
 const URL = "https://github.com/netboxlabs/nbl-ui-netbox/pull/806";
 const at = (minute: number) => `2026-10-16T12:${String(minute).padStart(2, "0")}:00Z`;
 const ms = (minute: number) => Date.parse(at(minute));
 
-/** Snapshots that hold `pull` as the pull request (`null`: the repository has none), as `run`, which the read is handed. */
+/**
+ * Snapshots that hold `pull` as the pull request (`null`: the repository has none), as `run`, which the read is handed.
+ * @param pull the pull request's fields, or null when the repository has none
+ */
 function answering(pull: Record<string, unknown> | null) {
   return { run: pull === null ? snapshotsOf({ "netboxlabs/nbl-ui-netbox": [] }) : snapshotsHolding(pull) };
 }
@@ -37,7 +47,7 @@ test("the newest review, conversation comment or inline comment by anyone but th
   }));
   const read = await readPullFeedback(URL, "worker-bot", run);
   assert.deepEqual(read, { state: "open", feedbackAt: ms(20), authors: ["carol", "bob", "a11ign-reviewer"], failing: [], failures: [], failedAt: null, conflicting: false, behind: false, mergeable: true, head: null, approvedAtHead: false, base: "main", files: [], filesComplete: true,
-    verdictAtHead: null, pendingRequired: [], body: "", blocked: false, cancelledRequired: [] },
+    verdictAtHead: null, pendingRequired: [], body: "", blocked: false, cancelledRequired: [], running: [], cancelled: [] },
     "an approval and the workers' own comments are not feedback");
   assert.deepEqual(run.reads.pulls, [["netboxlabs/nbl-ui-netbox", 806]], "the pull request is read once, from the snapshot of its repository");
 });
@@ -255,7 +265,16 @@ test("A11-342: a rollup cut at 100 entries says nothing is only cancelled, since
   assert.deepEqual((await readPullFeedback(URL, "me", answering(cut({ hasNextPage: true })).run))?.cancelledRequired, []);
 });
 
-/** The feedback read of a pull request in a repository that is `private` and holds the merge bot on its default branch (`bot`) or on the pull request's head (`headBot`) or not; the snapshots it is read from are returned beside it. */
+/**
+ * The feedback read of a pull request in a repository that is `private` and holds the merge bot on its default branch (`bot`) or on the pull request's head (`headBot`) or not; the snapshots it is read from are returned beside it.
+ * @param repository the repository's flags, and where its merge bot is
+ * @param repository.isPrivate whether the repository is private
+ * @param repository.bot the merge bot's file on the default branch, or none
+ * @param repository.headBot the merge bot's file on the pull request's head, or none
+ * @param checks the check runs and statuses the head's rollup holds
+ * @param options the read's options
+ * @param options.hasNextPage whether the rollup has more pages than the one read
+ */
 const readInRepository = async (repository: { isPrivate?: boolean; bot?: unknown; headBot?: unknown }, checks: unknown[], { hasNextPage = false }: { hasNextPage?: boolean } = {}) => {
   const pull = pullWith({ checks, head: "b".repeat(40) });
   pull.commits.nodes[0].commit.statusCheckRollup.contexts = { pageInfo: { hasNextPage }, nodes: checks } as never;
@@ -317,4 +336,35 @@ test("A11-344: the head's file is asked only for a private repository without th
   assert.deepEqual((await readInRepository({ isPrivate: false, bot: null }, checks)).snapshots.reads.heads, [], "a public repository has no merge bot flow");
   assert.deepEqual((await readInRepository({ isPrivate: true, bot: null }, [check("gate", "SUCCESS", 10, { isRequired: true })])).snapshots.reads.heads, [], "a required check decides: the head is not asked");
   assert.deepEqual((await readInRepository({ isPrivate: true, bot: null }, checks, { hasNextPage: true })).snapshots.reads.heads, [], "a rollup cut at a page counts the checks seen: the head is not asked");
+});
+
+/** The address of job `job` of run `run`, and a check run in progress there. */
+const jobUrl = (run: number, job: number) => `https://github.com/netboxlabs/nbl-ui-netbox/actions/runs/${run}/job/${job}`;
+const inProgress = (name: string, run: number, job: number) => ({ __typename: "CheckRun", name, status: "IN_PROGRESS", conclusion: null, startedAt: at(1), detailsUrl: jobUrl(run, job) });
+const REQUIRES_GATE = { branchProtectionRule: { requiredStatusChecks: [{ context: "gate" }] } };
+/** The pull request with `checks` on its head, whose base has the rules `baseRef`. */
+const requiring = (checks: unknown[], baseRef: unknown = REQUIRES_GATE) => ({ ...pullWith({ checks }), baseRef });
+
+test("HEY-278: on a first attempt the required gate has no check run yet, so every check in progress is listed, with its start and its job, and a queued one is not", async () => {
+  const queued = { ...inProgress("suite", 5, 3), status: "QUEUED" };
+  assert.deepEqual((await readPullFeedback(URL, "me", answering(requiring([inProgress("ui", 5, 2), queued, { __typename: "CheckRun", name: "lint", status: "COMPLETED", conclusion: "SUCCESS", detailsUrl: jobUrl(5, 4) }])).run))?.running,
+    [{ name: "ui", startedAt: ms(1), detailsUrl: jobUrl(5, 2) }]);
+});
+
+test("HEY-278: on a rerun the cancelled gate of the attempt before brings in the jobs of its run, and no other workflow's", async () => {
+  const gate = { __typename: "CheckRun", name: "gate", status: "COMPLETED", conclusion: "CANCELLED", isRequired: true, detailsUrl: jobUrl(5, 9) };
+  assert.deepEqual((await readPullFeedback(URL, "me", answering(requiring([gate, inProgress("ui", 5, 12), inProgress("preview", 6, 1)])).run))?.running?.map(({ name }) => name), ["ui"]);
+});
+
+test("HEY-278: a required check that has not come to the head makes every check in progress count, though another required one is there", async () => {
+  const baseRef = { branchProtectionRule: { requiredStatusChecks: [{ context: "gate" }, { context: "title" }] } };
+  const title = { __typename: "CheckRun", name: "title", status: "COMPLETED", conclusion: "SUCCESS", isRequired: true, detailsUrl: jobUrl(6, 1) };
+  assert.deepEqual((await readPullFeedback(URL, "me", answering(requiring([title, inProgress("ui", 5, 2)], baseRef)).run))?.running?.map(({ name }) => name), ["ui"]);
+});
+
+test("HEY-278: a cancelled check is listed for each run whose newest attempt of it was cancelled, required or not, whatever another run came to", async () => {
+  const check = (name: string, conclusion: string, [run, job]: number[]) => ({ __typename: "CheckRun", name, conclusion, completedAt: at(job), isRequired: false, detailsUrl: jobUrl(run, job) });
+  const checks = [check("bench", "CANCELLED", [5, 1]), check("ui", "CANCELLED", [5, 2]), check("ui", "SUCCESS", [5, 3]), check("ui", "CANCELLED", [6, 4]), check("lint", "FAILURE", [5, 5])];
+  const read = await readPullFeedback(URL, "me", answering(pullWith({ checks })).run);
+  assert.deepEqual(read?.cancelled, [{ name: "bench", detailsUrl: jobUrl(5, 1) }, { name: "ui", detailsUrl: jobUrl(6, 4) }]);
 });

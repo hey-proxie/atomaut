@@ -7,7 +7,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { FAKE_TRACKER_WRITING } from "./tracker-writing.ts";
-import { DEFAULT_KEYWORDS, type ActiveCount, type Assignee, type AutomaticCompletionUndo, type Blocker, type FiledTicket, type LinkKind, type NewStateType, type NewTicket, type People, type PullState, type ScopePage, type StateMove, type Ticket, type TicketComment, type TicketSource, type TrackerSetup } from "../contracts/tracker.ts";
+import { DEFAULT_KEYWORDS, type ActiveCount, type Assignee, type AutomaticCompletionUndo, type Blocker, type FiledTicket, type LinkKind, type NewStateType, type NewTicket, type People, type PullState, type ScopePage, type StateMove, type Ticket, type TicketComment, type TicketSource, type TicketText, type TrackerSetup } from "../contracts/tracker.ts";
 
 export { FAKE_TRACKER_WRITING };
 
@@ -73,8 +73,8 @@ export function createFakeTracker(seed: readonly Ticket[] = []) {
   const created: FakeCreated[] = [];
   const hold = (ticket: Ticket) => held.set(ticket.key, { ticket, statusType: ticket.statusType ?? "unstarted", blockedBy: [], pulls: {}, titles: {}, files: [], discussion: [] });
   seed.forEach(hold);
-  const source: TicketSource = { ...readsOf(held, calls, comments), ...projectReadsOf(held), ...labelledReadOf(held, calls), ...writesOf(held, comments, claimed), ...filingOf(held, filing, relations, hold, created), ...upkeepOf(held, plan), setup: setupOf({ held, filing, created, hold }), keywords: DEFAULT_KEYWORDS };
-  return Object.assign(source, upkeepControlsOf(held, plan), {
+  const source: TicketSource = { ...readsOf(held, calls, comments), ...projectReadsOf(held), ...labelledReadOf(held, calls), ...writesOf(held, comments, claimed), ...filingOf(held, filing, relations, hold, created), ...upkeepOf(held, plan, relations), setup: setupOf({ held, filing, created, hold }), keywords: DEFAULT_KEYWORDS };
+  return Object.assign(source, upkeepControlsOf(held, plan), priorityControlOf(held), {
     /** Add a ticket, or replace the one with its key. */
     seed: hold,
     /** The ticket as the fake holds it now, or undefined. */
@@ -264,6 +264,14 @@ export function fakeTicket(key: string, over: Partial<Ticket> = {}): Ticket {
     status: "Todo", statusOrder: 1, team: "FAKE", project: null, priority: 0, parent: null, ...over };
 }
 
+/** The control over the priority of the tickets of `held`: `setPriority` sets one as a person would in the tracker (HEY-312), numbered as `Ticket.priority` is. */
+const priorityControlOf = (held: Tickets) => ({
+  setPriority: (key: string, priority: number): void => {
+    const entry = heldOf(held, key);
+    entry.ticket = { ...entry.ticket, priority };
+  },
+});
+
 /** The fields of `entry` once in `status`, of `statusType`. PURE. */
 const withStatus = (entry: Held, status: string, statusType: string): Partial<Held> => ({ ticket: { ...entry.ticket, status, statusType }, statusType });
 
@@ -292,17 +300,27 @@ const closedAs = (entry: Held, statusType: "completed" | "canceled", at: number)
 });
 
 /**
- * Contract 1.11's upkeep over `held`: the count of the tickets not archived against `plan`'s limit, the closed tickets not archived that closed before a time, each with its open sub-issues read from the tickets' `parent`,
- * and the archive of one. A ticket closed other than by `closeAt` closed at the fake's epoch.
+ * Contract 1.11's upkeep over `held`: the count of the tickets not archived against `plan`'s limit, the closed tickets not archived that closed before a time, each with its open sub-issues read from the tickets' `parent`
+ * and its open related tickets from `relations` and the blockers, and the archive of one. A ticket closed other than by `closeAt` closed at the fake's epoch.
  */
-function upkeepOf(held: Tickets, plan: Readonly<{ limit: number | null }>): Pick<TicketSource, "activeTicketCount" | "closedTickets" | "archive"> {
+function upkeepOf(held: Tickets, plan: Readonly<{ limit: number | null }>, relations: readonly FakeRelation[]): Pick<TicketSource, "activeTicketCount" | "closedTickets" | "archive"> {
   const kept = (): Held[] => [...held.values()].filter(({ archived }) => archived !== true);
-  const closedOf = (entry: Held) => ({ key: entry.ticket.key, closedAt: entry.closedAt ?? Date.parse(EPOCH), openChildren: kept().filter((child) => child.ticket.parent === entry.ticket.key && isOpen(child)).length, canceled: entry.statusType === "canceled" });
   return {
     activeTicketCount: async (): Promise<ActiveCount> => ({ active: kept().length, limit: plan.limit }),
-    closedTickets: async (closedBefore) => kept().filter((entry) => !isOpen(entry)).map(closedOf).filter(({ closedAt }) => closedAt < closedBefore),
+    closedTickets: async (closedBefore) => kept().filter((entry) => !isOpen(entry)).map((entry) => closedOf(entry, kept(), relations)).filter(({ closedAt }) => closedAt < closedBefore),
     archive: async (key) => { Object.assign(heldOf(held, key), { archived: true }); },
   };
+}
+
+/** The contract's closed ticket of `entry`, with its sub-issues and related tickets counted among `kept`, by `relations`. */
+const closedOf = (entry: Held, kept: readonly Held[], relations: readonly FakeRelation[]) => ({ key: entry.ticket.key, closedAt: entry.closedAt ?? Date.parse(EPOCH), openChildren: kept.filter((child) => child.ticket.parent === entry.ticket.key && isOpen(child)).length, canceled: entry.statusType === "canceled", openRelated: openRelatedTo(entry, kept, relations) });
+
+/** How many of the open tickets of `kept` are related to `entry`, by a relation of `relations` or as a blocker, in either direction. */
+function openRelatedTo(entry: Held, kept: readonly Held[], relations: readonly FakeRelation[]): number {
+  const { ticket: { key }, blockedBy } = entry;
+  const linked = relations.flatMap((relation) => (relation.key === key ? [relation.other] : relation.other === key ? [relation.key] : []));
+  const others = new Set([...linked, ...blockedBy]);
+  return kept.filter((other) => isOpen(other) && (others.has(other.ticket.key) || other.blockedBy.includes(key))).length;
 }
 
 /** The team a new ticket is filed in: the parent's, else `tickets.pick`'s, else the workspace's only team. THROWS the sentence Linear's does when none is left. */
@@ -391,6 +409,9 @@ function writesOf(held: Tickets, comments: { key: string; text: string }[], clai
   };
 }
 
+/** What `texts` gives of `ticket`. PURE. */
+const textOf = (ticket: Ticket): TicketText => ({ description: ticket.description, updatedAt: ticket.updatedAt ?? EPOCH, priority: ticket.priority });
+
 /** The reads: what the board lists, looks up and asks of the tracker. */
 function readsOf(held: Tickets, calls: string[], comments: readonly { key: string; text: string }[]): Pick<TicketSource, "assigned" | "viewer" | "me" | "people" | "scoped" | "read" | "download" | "stateTypes" | "texts" | "readComments" | "pullStates" | "blockers" | "projectSummaries" | "claims"> {
   return {
@@ -419,7 +440,7 @@ function readsOf(held: Tickets, calls: string[], comments: readonly { key: strin
       });
     },
     stateTypes: async (keys) => new Map(keys.flatMap((key) => (held.has(key) ? [[key, heldOf(held, key).statusType] as const] : []))),
-    texts: async (keys) => new Map(keys.flatMap((key) => (held.has(key) ? [[key, { description: heldOf(held, key).ticket.description, updatedAt: heldOf(held, key).ticket.updatedAt ?? EPOCH }] as const] : []))),
+    texts: async (keys) => new Map(keys.flatMap((key) => (held.has(key) ? [[key, textOf(heldOf(held, key).ticket)] as const] : []))),
     // The people's comments, then the ones the board posted, written as the key's person at the fake's epoch, as a tracker lists every comment on the ticket.
     async readComments(key) {
       calls.push(`readComments ${key}`);

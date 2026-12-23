@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- a pure function over fixtures; nothing reaches `gh`, `git` or the network
 /**
  * a11ign/a11ign#4679: `answer:<session>` WITH NO QUESTION. The 2026-10-09T23:00Z replay put `answer:orchestrator` and `answer:product-manager` on closed rows whose newest
@@ -7,9 +8,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { answerLabelRefusal } from "./answer-label-guard.ts";
-import { CLAIM_RECORD_MARKER } from "./claim-labels.ts";
+import { CLAIM_RECORD_MARKER } from "./claims/claim-labels.ts";
 
-// The two shapes `claimRecordComment` writes (row-claim.ts), spelled here so the test does not load the project declaration.
+/**
+ * The two shapes `claimRecordComment` writes in `row-claim.ts`, spelled here so the test does not load the project declaration.
+ * @param given what the claim note says
+ * @param given.session the session the claim names
+ * @param given.released whether the note is the release, not the claim
+ */
 const claimRecordComment = ({ session, released = false }: { session: string; released?: boolean }) =>
   `${CLAIM_RECORD_MARKER}\n**Claim record** -- ${released ? "released" : "claimed"} by \`${session}\`.\n\nClaimed-branch: b`;
 
@@ -47,8 +53,14 @@ test("CONTROL: a claim-release note naming the session is allowed, and a claim n
   assert.match(String(answerLabelRefusal({ state: "OPEN", lastComment: { body: claimRecordComment({ session: "worker-1" }) }, session: "worker-1" })), /asks nothing/);
 });
 
-// THE REPLAY: a question raised once is not raised again on the next edition day, even when its owner cleared the label without commenting.
 const asked = { body: "`orchestrator`: does the lab corpus carry protocol 21 captures?", createdAt: "2026-10-09T10:00:00Z" };
+/**
+ * A question raised once is not raised again on the next edition day, even when its owner cleared the label without commenting.
+ * @param labelledAt the times the `answer:` label was given
+ * @param lastComment the row's newest comment, as the gate reads it
+ * @param lastComment.body the comment's text
+ * @param lastComment.createdAt when the comment was written, when known
+ */
 const raisedAs = (labelledAt: string[], lastComment: { body: string; createdAt?: string } = asked) => answerLabelRefusal({ state: "OPEN", lastComment, session: "orchestrator", labelledAt });
 
 test("a label already given AFTER the newest comment is not given again", () => {

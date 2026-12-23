@@ -1,30 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads source text, and runs test files under `node --test` against a temp directory of its own; nothing here reaches `gh`, `herdr` or `git`
-/**
- * (#3848, incident #3846 1a) A TEST THAT MAKES A TEMPORARY DIRECTORY REMOVES IT, AND THIS GUARD FAILS THE SUITE FOR ONE THAT DOES NOT.
- *
- * Measured 2026-10-06 on the agents host: `/tmp` held 121,411 entries and 14 GB, 6,448 of them `verify-stamp-test-*` from one test file that called
- * `mkdtempSync` and never removed. The kernel's soft lockup that day was a `node` in `rmdir` over that directory, so the cheapest `rmdir` is the one
- * never needed, and the next test that forgets is caught here and not by a host.
- *
- * THE RULE, as the row words it: a file that calls `mkdtemp`/`mkdtempSync` or runs `mktemp -d` holds a removal REACHABLE FROM a teardown -- an
- * `after`, `afterEach`, `afterAll`, a `.after(` (`t.after`, `test.after`) or a `finally`. Three things do not count, and each is a control below:
- *   - a removal named only in a COMMENT (the text is stripped first);
- *   - a removal at the end of a test body, which a failed assertion skips -- the directory then outlives exactly the run that needs diagnosing;
- *   - `process.on("exit")`, which is the process's and not the runner's, and a killed worker never reaches it.
- * REACHABLE means the teardown holds a removal call or calls a function of the same file that does, to a fixed point. The file is the unit, so one
- * file that removes one of its two directories counts as cleaning: a floor, as the row says.
- *
- * WHO IS READ: every `*.test.ts`/`*.test.mjs` under `src`, plus `SUPPORT_FILES`, the non-test modules a test builds its fixture with. The tool's own
- * modules are not read: `carry-branch.ts` removes through `git worktree remove` and `reconstitution-drill.ts --clone` leaves its clone for the
- * operator on purpose.
- *
- * THE REMEDY IS `lib/tmp-fixture.ts`: `tmpDir(prefix)` is `mkdtempSync` plus the removal in `afterEach`. A file that uses it no longer calls
- * `mkdtemp` and is out of this rule's population, which is why the helper is itself in `SUPPORT_FILES`.
- *
- * THE LIVE READING is the last test: the files this row fixed are run under `node --test` with `TMPDIR` pointing at a directory of this test's own,
- * and that directory must be EMPTY afterwards. The row asks for `/tmp` listed before and after; a directory of its own is the same reading without
- * another session's suite writing into the count. Its positive control runs a script that leaks one and expects the reading to say so.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -52,7 +27,12 @@ const REMOVAL_CALL = /\b(?:rmSync|rmdirSync|rmdir|removeSync|rimraf|rm)\s*\(/;
 const TEARDOWN_OPEN = /\b(?:afterEach|afterAll|after)\s*\(|\.after\s*\(|\bfinally\s*\{/g;
 const NAMED_FUNCTION = /\bfunction\s+(\w+)\s*\(|\b(?:const|let)\s+(\w+)\s*=\s*(?:async\s*)?(?:function\b|\([^)]*\)\s*=>|\w+\s*=>)|\b(\w+)\s*:\s*(?:async\s*)?\([^)]*\)\s*=>/g;
 
-/** Why this file's temporary directories are not reliably removed, or undefined when it makes none or does remove them. */
+/**
+ * Why this file's temporary directories are not reliably removed, or undefined when it makes none or does remove them.
+ * A removal named only in a comment does not count, since the text is stripped first. A removal at the end of a test body does not count either, because a failed assertion skips it and the directory outlives the run that needs diagnosing. process.on("exit") does not count, since it is the process's and a killed worker never reaches it.
+ * The file is the unit, so one file that removes one of its two directories counts as cleaning: a floor.
+ * @param source the file's source text
+ */
 function unremovedReason(source: string): string | undefined {
   const code = stripComments(source);
   if (!MAKES_A_DIRECTORY.test(code)) return undefined;
@@ -71,7 +51,11 @@ function teardownRegions(code: string): string[] {
   return regions;
 }
 
-/** The index just past the bracket that closes the one at `open`, reading past string and template literals. Undefined when unbalanced. */
+/**
+ * The index just past the bracket that closes the one at `open`, reading past string and template literals. Undefined when unbalanced.
+ * @param code the file's source, with its comments stripped
+ * @param open the index of the opening bracket
+ */
 function closeOf(code: string, open: number): number | undefined {
   const closer: Record<string, string> = { "(": ")", "{": "}" };
   const opener = code[open];
@@ -103,7 +87,10 @@ function removes(text: string, removingNames: Set<string>): boolean {
   return [...removingNames].some((name) => new RegExp(`\\b${name}\\s*\\(`).test(text));
 }
 
-/** The functions of this file that remove something, directly or by calling one that does. */
+/**
+ * The functions of this file that remove something, directly or by calling one that does, to a fixed point.
+ * @param code the file's source, with its comments stripped
+ */
 function removingFunctions(code: string): Set<string> {
   const bodies = new Map<string, string>();
   for (const match of code.matchAll(NAMED_FUNCTION)) bodies.set(match[1] ?? match[2] ?? match[3], bodyOf(code, match.index + match[0].length, match[0]));
@@ -118,7 +105,12 @@ function removingFunctions(code: string): Set<string> {
   return removing;
 }
 
-/** The text a named function stands for, read from just after its match: braces after any parameter list, or for an arrow the rest of its line. */
+/**
+ * The text a named function stands for, read from just after its match: braces after any parameter list, or for an arrow the rest of its line.
+ * @param code the file's source, with its comments stripped
+ * @param from the index just after the match
+ * @param matched the matched declaration text
+ */
 function bodyOf(code: string, from: number, matched: string): string {
   const rest = code.slice(from);
   const arrow = matched.endsWith("=>");
@@ -129,6 +121,10 @@ function bodyOf(code: string, from: number, matched: string): string {
   return end === undefined ? "" : code.slice(from + start, end);
 }
 
+/**
+ * Every test file under src, plus the support files. The tool's own modules are not read: carry-branch.ts removes
+ * through git worktree remove, and reconstitution-drill.ts leaves its clone for the operator on purpose.
+ */
 function sourceFiles(): string[] {
   const isTest = (path: string) => /\.test\.(?:ts|mjs)$/.test(path);
   const tests = readdirSync(SRC, { recursive: true, encoding: "utf8" })
@@ -138,8 +134,6 @@ function sourceFiles(): string[] {
 }
 
 const read = (path: string) => readFileSync(join(TOOL_ROOT, path), "utf8");
-
-// ---- the controls: the marker, then the remedy it must stop complaining about ----
 
 const LEAKS = `import { mkdtempSync } from "node:fs";\nconst dir = () => mkdtempSync(join(tmpdir(), "x-"));\ntest("a", () => { dir(); });\n`;
 
@@ -177,8 +171,6 @@ test("a file that takes its directory from the shared helper no longer calls mkd
   assert.equal(unremovedReason(`import { tmpDir } from "./lib/tmp-fixture.ts";\ntest("a", () => { tmpDir("x-"); });\n`), undefined);
 });
 
-// ---- the population, and the verdict on it ----
-
 test("POPULATION CONTROL: the walk reads many test files, the support files, and the ones that make a directory", () => {
   const files = sourceFiles();
   const makers = files.filter((path) => MAKES_A_DIRECTORY.test(stripComments(read(path))));
@@ -195,14 +187,21 @@ test("every test and support file that makes a temporary directory removes it fr
   assert.deepEqual(offenders, [], `use lib/tmp-fixture.ts's tmpDir, or register the removal with the runner's own teardown:\n${offenders.join("\n")}`);
 });
 
-// ---- the live reading ----
-
 /** tsx's own transform cache (`--import tsx` makes `tsx-<uid>` under `TMPDIR`): one directory per user, reused by every run, and not a test's. */
 const TSX_CACHE = /^tsx-\d+$/;
 
-/** What a run left in `dir`: the names, sorted, so a failure says which prefix leaked. */
+/**
+ * What a run left in `dir`: the names, sorted, so a failure says which prefix leaked.
+ * @param dir the directory the run was given
+ */
 const leftIn = (dir: string) => readdirSync(dir).filter((name) => !TSX_CACHE.test(name)).sort();
 
+/**
+ * Runs node with the given arguments under a temporary directory of its own, and reports what the run left in it.
+ * A directory of its own gives the same reading as listing /tmp before and after, without another session's suite writing into the count.
+ * @param args the node arguments
+ * @returns what was left, the exit status and the output
+ */
 function runUnderOwnTmp(args: string[]): { left: string[], status: number | null, output: string } {
   const own = mkdtempSync(join(tmpdir(), "tmp-fixtures-live-"));
   const scratch = mkdtempSync(join(tmpdir(), "tmp-fixtures-host-"));
@@ -216,9 +215,9 @@ function runUnderOwnTmp(args: string[]): { left: string[], status: number | null
 }
 
 /**
- * The environment the fixed files run in. They import tool modules that REFUSE at import when `ATOMAUT_HOST` names no project (#3233), so a checkout
- * whose caller exports none -- a reviewer's, or the bare Acceptance command -- failed the live reading on `ingest-state.test.ts` and not on a leak.
- * The caller's own declaration wins; otherwise the recorded org-health project (the one `clock-feed.test.mjs` runs against) is declared in `scratch`.
+ * The environment the fixed files run in. They refuse at import when ATOMAUT_HOST names no project, so a checkout that exports none would fail the live reading without a leak.
+ * @param scratch the directory a fixture project may be written into
+ * @param own the directory that TMPDIR is pointed at
  */
 function envWithHost(scratch: string, own: string): NodeJS.ProcessEnv {
   const env = { ...process.env, TMPDIR: own };
@@ -231,7 +230,7 @@ function envWithHost(scratch: string, own: string): NodeJS.ProcessEnv {
   return { ...env, ATOMAUT_HOST: hostFile };
 }
 
-/** The families that leaked on 2026-10-06 and are fixed by this row: each is run for real, so a regression to a bare `mkdtempSync` shows as a name. */
+/** The files this row fixed. Each is run for real, so a regression to a bare `mkdtempSync` shows as a name. */
 const FIXED_FILES = [
   "src/packaging/pr-open-requires-verify-stamp.test.ts",
   "src/packaging/closes-mismatch-check.test.ts",

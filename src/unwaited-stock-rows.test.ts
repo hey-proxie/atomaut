@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every read here goes through a fake tracker reader, or through the fake code host's rows (A11-160, step 9: `ghTrackerReader` reads the world a test seeds); no `gh` call is made.
-// #4175: the retrospective's NUMBER of backlog or parked rows with no wait that moves them. Each wait takes the fixture out, each of its lapsed forms
-// does not, the age is the stock label's and a comment does not move it, and a refused read is `unknown` and names itself.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { unwaitedStockRows, unwaitedLines, ghTrackerReader, UNWAITED_AFTER_MS, ROW_LIST_LIMIT } from "./unwaited-stock-rows.ts";
@@ -17,7 +16,7 @@ const HOUR = 60 * 60 * 1000;
 const NOW = Date.parse("2026-10-08T18:00:00Z");
 const ago = (hours: any) => new Date(NOW - hours * HOUR).toISOString();
 
-/** #4122 as read at 17:00Z on 2026-10-08: `backlog`, `out-of-release`, `lane:ceo`, `found-by-chairman`, no `answer:*`, no open edge, no wait line. */
+/** A backlog row that nothing waits on: `backlog`, `out-of-release`, `lane:ceo`, `found-by-chairman`, no `answer:*`, no open edge, no wait line. */
 const BACKLOG_ROW = Object.freeze({
   number: 4122, title: "A row the chairman found", body: "## What it is\n\nNothing waits on this.\n",
   labels: ["backlog", "out-of-release", "lane:ceo", "found-by-chairman"].map((name) => ({ name })), blockedBy: { nodes: [] },
@@ -28,7 +27,11 @@ const labeled = (label: any, at: any) => ({ event: "labeled", created_at: at, la
 const BACKLOG_TIMELINE = [{ event: "created", created_at: ago(30) }, labeled("backlog", ago(26)), labeled("lane:ceo", ago(26))];
 const reading = (rows: any, timelines: Record<number, any> = { 4122: BACKLOG_TIMELINE }) => unwaitedStockRows({ reader: readerOf(rows, timelines), now: NOW });
 
-/** A reader over `rows`, with `timelines` keyed by row number; a row with no entry throws, so a timeline read nobody expected is loud. */
+/**
+ * A reader over `rows`, with `timelines` keyed by row number; a row with no entry throws, so a timeline read nobody expected is loud.
+ * @param rows the open rows the reader lists
+ * @param timelines each row's timeline, keyed by row number
+ */
 function readerOf(rows: any, timelines: any) {
   const timelineReads: any[] = [];
   return {
@@ -74,7 +77,7 @@ test("each of the four waits, added to the same fixture, takes it out of the num
 });
 
 const SENTENCE = "Waiting-for: ceo's dispatched run ... ends";
-/** #4090 as the order read it: `parked`, labelled 34 hours before the reading, parked on a sentence outside the grammar and nothing else. */
+/** A `parked` row labelled 34 hours before the reading, parked on a sentence outside the grammar and nothing else. */
 const PARKED_ROW = Object.freeze({ ...BACKLOG_ROW, number: 4090, labels: [{ name: "parked" }], body: `## What it is\n\n${SENTENCE}\n` });
 const PARKED_TIMELINE = { 4090: [labeled("parked", ago(34))] };
 const withSentence = (extra: any) => ({ ...PARKED_ROW, body: `${PARKED_ROW.body}\n${extra}\n` });

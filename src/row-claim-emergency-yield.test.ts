@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake code host's rows hold the world in memory; nothing here reaches `gh` or the network (agent-org#989)
 /**
  * agent-org#989: THE CLAIM HONOURS THE GATE'S `priority:emergency`, AS IT HONOURS THE CHAIRMAN'S ROW (a11ign#4793).
@@ -7,6 +8,7 @@
  * `readEmergencyPriority` which rows it honours, and yields to exactly those -- a label the gate ignores gives no yield.
  *
  * POSITIVE CONTROLS: each refusal differs from the claim in ONE fact (the setter, the incident, the option, the link), so none passes by B4 doing nothing.
+ * The tool is imported only after the host file is written, as `row-claim-chairman-yield.test.ts` does it: the host file first, the tool imported after it.
  */
 import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -21,7 +23,6 @@ import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { watchedRows, type WatchedCall } from "./plugins/fakes/watched-rows.test.support.ts";
 
-// THE PROJECT THIS RUNS AGAINST IS A RECORDED ONE, as `row-claim-chairman-yield.test.ts` does it: the host file first, the tool imported after it.
 const SCRATCH = mkdtempSync(join(tmpdir(), "row-claim-emergency-yield-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
@@ -52,7 +53,10 @@ const INCIDENT = 889;
 const SHARED = "atomaut:src/row-claim.ts";
 const TEMPLATE = "\n## Acceptance\n\n```bash\ntrue\n```\n\n## Open-check\n\n```\n$ true\n```\n";
 const bodyOf = (...files: string[]) => `## Region\n\n\`\`\`\n${files.join("\n")}\n\`\`\`\n${TEMPLATE}`;
-/** A row's body, with the `Incident:` line that names the incident it fixes (or none). */
+/**
+ * A row's body, with the `Incident:` line that names the incident it fixes (or none).
+ * @param incident the incident the row fixes, as `#n`, or null for a row that names none
+ */
 const emergencyBody = (incident: string | null = `#${INCIDENT}`) => `${bodyOf(SHARED)}${incident === null ? "" : `\nIncident: ${incident}\n`}`;
 const OPEN_BLOCKING = { state: "open", labels: ["incident"], body: "Incident: incident:claim-refusal-storm\n" };
 
@@ -68,7 +72,10 @@ type World = {
   blockedBy?: number[];
 };
 
-/** The claim's `run`: for `git` and the board snapshot, so a `gh` through it is a loud mistake. */
+/**
+ * The claim's `run`: for `git` and the board snapshot, so a `gh` through it is a loud mistake.
+ * @param cmd the command the claim asked to run
+ */
 const noGh = (cmd: string): string => { throw new Error(`a claim reached \`${cmd}\` through its run: GitHub is the code host's`); };
 
 afterEach(() => forgetActivation());
@@ -114,7 +121,10 @@ function fakeGh(world: World): WatchedCall[] {
   substituteCodeHost(watched.host);
   return watched.calls;
 }
-/** The host declaration with the emergency option ON, OFF, or absent. Read at each call (`hostConfigPath` reads `$ATOMAUT_HOST` then), so a test sets it. */
+/**
+ * The host declaration with the emergency option ON, OFF, or absent. Read at each call (`hostConfigPath` reads `$ATOMAUT_HOST` then), so a test sets it.
+ * @param option whether the emergency option is on, off, or left out of the declaration
+ */
 function declare(option: "on" | "off" | "absent") {
   const emergencyPriority = option === "absent" ? {} : { emergencyPriority: { enabled: option === "on" } };
   writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture",
@@ -123,8 +133,6 @@ function declare(option: "on" | "off" | "absent") {
 }
 const readsEmergencyLabel = (calls: WatchedCall[]) => calls.filter((call) => call.op === "readRowsByLabel" && call.request.label === EMERGENCY_PRIORITY_LABEL);
 const honoured = (): World => ({ emergency: { [ASKER]: { actor: CEO, body: emergencyBody() } }, incidents: { [INCIDENT]: OPEN_BLOCKING } });
-
-// --- (a) an honoured emergency row yields over a plain claimed row
 
 test("(a) an emergency row the gate honours, overlapping a plain CLAIMED row, is not refused, and the holder and the incident are named", () => {
   const { reason, walked, emergency } = verdict({ ...honoured(), claimed: [{ number: HOLDER, files: [SHARED] }] });
@@ -176,8 +184,6 @@ test("(a) the control: with `enabled` set to false the honoured row is refused, 
   assert.deepEqual(readsEmergencyLabel(calls[0]), []);
 });
 
-// --- (b) two priority rows still exclude each other
-
 test("(b) an honoured emergency row overlapping an emergency row that is ALSO honoured is refused, naming it", () => {
   const world: World = { emergency: { [ASKER]: { actor: CEO, body: emergencyBody() }, [HOLDER]: { actor: CEO, body: emergencyBody() } },
     incidents: { [INCIDENT]: OPEN_BLOCKING }, claimed: [{ number: HOLDER, files: [SHARED] }] };
@@ -191,8 +197,6 @@ test("(b) an honoured emergency row overlapping a claimed CHAIRMAN row is refuse
   assert.match(verdict(world).reason ?? "", new RegExp(`overlaps the Region of #${HOLDER}`));
 });
 
-// --- (c) the chairman's row beside it is unchanged
-
 test("(c) a chairman row overlapping a plain claimed row is still not refused with the option ON, and its yield is named as the chairman's", () => {
   const { reason, walked, emergency } = verdict({ labelled: { [ASKER]: CHAIRMAN }, claimed: [{ number: HOLDER, files: [SHARED] }] });
   assert.equal(reason, null);
@@ -204,8 +208,6 @@ test("(c) a chairman row with the emergency option ON and no emergency row gives
   const world: World = { labelled: { [ASKER]: CHAIRMAN }, claimed: [{ number: HOLDER, files: [SHARED] }] };
   assert.deepEqual(verdict(world, undefined, "on"), verdict(world, undefined, "absent"));
 });
-
-// --- (d) the claim itself: the note on the row names the incident
 
 const claimWith = (world: World, calls: WatchedCall[][], option: "on" | "off" | "absent" = "on") => {
   declare(option);

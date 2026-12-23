@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agentFilingHold, isTrackerFull } from "./agent-hold.ts";
+import { agentFilingHold } from "./agent-hold.ts";
 import { EMPTY_LEDGER, type FilingLedger, withFiled } from "./ledger.ts";
 
 const NOW = Date.UTC(2026, 11, 17, 12);
@@ -23,10 +23,8 @@ test("HEY-161: the agent requests logged today count with the tickets filed", ()
   assert.equal(ask({ requestedToday: 3 })?.why, "cap");
 });
 
-test("HEY-161: a tracker-full signal holds every request, even under the cap", () => {
+test("HEY-161: a tracker with no room holds every request, even under the cap", () => {
   assert.deepEqual(ask({ trackerFull: true }), { why: "tracker-full", text: "held because the tracker is near or at its issue limit" });
-  assert.equal(isTrackerFull([{ kind: "tracker-full", key: null, reason: "r", since: null, act: "a" }]), true);
-  assert.equal(isTrackerFull([{ kind: "stalled", key: null, reason: "r", since: null, act: "a" }]), false);
 });
 
 test("HEY-161: a daily cap of 0 holds everything", () => {

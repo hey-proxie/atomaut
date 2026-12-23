@@ -11,7 +11,8 @@ import { defaultCatalog } from "../plugins/registry.ts";
 import { loadEnabled } from "../plugins/loader.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
 import { COMMANDS } from "../commands.ts";
-import { diagnose, type DoctorDeps } from "./doctor.ts";
+import { diagnose } from "./doctor/diagnose.ts";
+import type { DoctorDeps } from "./doctor/doctor-deps.ts";
 import { planHostFix } from "./migrate-host.ts";
 import { onboard, type OnboardDeps, type OnboardOptions } from "./onboard.ts";
 import { realShellDeps, shellContext } from "./shell-command.ts";
@@ -54,7 +55,7 @@ function doctorOf(host: object) {
     mode: () => 0o600, serviceState: () => "running", answers: async () => true, pnpmVersion: () => ({ version: "10.34.5", via: "npm exec" as const }),
     healthy: async () => true, unitProblem: () => null, probe: async () => 200, fetch: linear,
     hostPlace: async () => { asked.push("host place"); throw new Error("the host file declares projects and no `primary`\nsecond line"); },
-    platform: "linux", arch: "x64", herdrPlace: () => ({ kind: "unit", where: "/user.slice/atomaut-herdr.service" }), updateStatus: () => ({ kind: "absent" }), drain: () => ({ kind: "none" }),
+    platform: "linux", arch: "x64", herdrPlace: () => ({ kind: "unit", where: "/user.slice/atomaut-herdr.service" }), updateStatus: () => ({ kind: "absent" }), updatesOff: () => false, drain: () => ({ kind: "none" }),
     herdrIntegrations: () => ({ status: 0, stdout: "claude: current (v10)\ncodex: current (v8)\n", stderr: "" }), herdrVersion: () => "herdr 0.9.3", herdrPlugins: () => null, exists: () => true, herdrStatus: () => ({ kind: "absent" }),
     uiBuild: () => ({ found: "/t/ui-build", declared: true, looked: "/t/ui-build", version: "v0.280.0" }),
     runs: () => [], longWaits: () => [], boardFigures: async () => null, reliabilityWatches: () => null, watchdog: () => null, instanceVersion: () => "v0.280.0", pluginCopies: () => [], releaseTags: () => [],

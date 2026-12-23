@@ -1,56 +1,34 @@
 // @ts-check
-/**
- * A HOLD MEANS "CANNOT MERGE", AND ONE PLACE DECIDES WHETHER A PR IS HELD.
- *
- * #645. On 2026-09-09 a ruling changed an open PR's required shape at 09:05Z and `auto-arm` merged the
- * pre-correction commit at 09:16Z. The proposed remedy was `pr:hold`, on the stated ground that the queue
- * already refuses a held PR. **Demonstrating that instead of citing it is what found the hole**, and
- * there were three:
- *
- *   1. `auto-arm-sweep.ts` refuses to ARM a held PR. True — and it is the only place that does.
- *   2. `auto-arm.yml`'s per-PR `arm` job gates on `draft == false && base.ref == 'main'` and NOTHING
- *      else, then runs `gh pr merge --auto` unconditionally. It re-arms a held PR on its next event.
- *   3. **Nothing disarms.** `git grep "disable-auto"` over the whole tree was EMPTY. Once auto-merge is
- *      enabled GitHub completes it the moment the required checks go green, and no label is consulted at
- *      that point — by GitHub or by us.
- *
- * So a hold taken at 09:05 on a PR armed at 09:00 changes a label and nothing else. **The hold stopped
- * ARMING; the actor to stop was MERGING-ONCE-ARMED.** The mechanism would have been ruled, built,
- * believed, and silent on the exact incident it was written for.
- *
- * ## Why this module exists rather than a second `if`
- *
- * The hole opened because *"is this PR held"* was written twice and only one copy was correct. Adding the
- * missing check to the `arm` job would make it two correct copies, which is the same shape with a longer
- * fuse — this repository's own most-recorded defect, and `sweepDecision`'s own header already says why a
- * predicate must not live in `run:` bash. So both callers read this.
- */
-
 import { conditionHolds, declaredWaitsOf, hoursSince, waitItemOf, MANUAL_WAIT_HOURS } from "./wait-condition.ts";
-import { CLAIM_LABEL } from "./claim-labels.ts";
+import { CLAIM_LABEL } from "./claims/claim-labels.ts";
 import { SESSION_PREFIX } from "./project-vocabulary.ts";
-import { IDLE_STATUSES } from "./idle-claimant.ts";
+import { IDLE_STATUSES } from "./claims/idle-claimant.ts";
 import { listingIsComplete } from "./herdr-agents.ts";
-import { subjectMention, subjectRef } from "./review-attribution.ts";
+import { subjectMention, subjectRef } from "./review/review-attribution.ts";
 import { MANAGER_SEATS, decidedBy } from "./decided-by.ts";
-import { HOLD_PREFIX, holdersOf } from "./hold-label.ts";
+import { BOARD_HOLDER, HOLD_PREFIX, holdersOf } from "./hold-label.ts";
 
 export type Wait = import("./wait-condition.ts").Wait;
 export type WaitFacts = import("./wait-condition.ts").WaitFacts;
 export type RefFact = import("./wait-condition.ts").RefFact;
 
-// The hold label and who holds a PR live in the leaf `hold-label.ts`, so `red-pr.ts` can ask them without importing this file's graph.
 export { HOLD_PREFIX, holdersOf } from "./hold-label.ts";
 
 /**
- * IS THIS HELD PR STILL EXCUSED? THE LABEL ALONE NO LONGER SAYS SO (#2996): `red-pr.ts`, `org-health.ts` and the claim treated
- * `hold:*` as proof of health and a freeze that ended stood for four hours. A hold is excused while a condition it names is
+ * IS THIS HELD PR STILL EXCUSED? The hold label alone does not say so: a hold is excused while a condition it names is
  * UNRESOLVED OR UNKNOWN, while a `manual` hold is younger than `MANUAL_WAIT_HOURS`, and while a hold with NO reason has been quiet
- * for less than that. A PR that is not held is not excused: there is nothing to excuse.
+ * for less than that.
  *
- * A condition that cannot be read is excused, not released: a refused read must not end a freeze (#1286). The age of a hold with no
+ * A condition that cannot be read is excused, not released: a refused read must not end a freeze. The age of a hold with no
  * date is likewise unknown and excused.
- * @returns
+ * @param pr the pull request as the listing read it, with its labels, body, comments and last change
+ * @param pr.body the pull request's body, where a hold's condition is written
+ * @param pr.comments the pull request's comments, as the listing gives them
+ * @param pr.labels the pull request's labels
+ * @param pr.updatedAt when the pull request last changed
+ * @param given what the reading checks the hold against
+ * @param given.facts the wait facts the conditions are read from
+ * @param given.now the current time, in milliseconds
  */
 export function holdExcused(pr: { body?: string; comments?: any[]; labels?: any[]; updatedAt?: string; }, { facts, now }: { facts: WaitFacts; now: number; }): boolean {
   if (holdersOf((pr.labels ?? []).map((label) => String(label?.name ?? label))).length === 0) return false;
@@ -62,10 +40,13 @@ export function holdExcused(pr: { body?: string; comments?: any[]; labels?: any[
 
 /**
  * WHY IS THIS PR HELD, AS THE HOLD SAID AT THE TIME? `{ reason: "until", waits }` when it names a condition (`pr:hold --until
- * "closed #2867"`, or a `Waiting-for:` line in the body), `"manual"` when it said so out loud, `"none"` when it said nothing --
- * every hold taken before #2996 is `none`. `since` is when the marker comment was posted, the only date a hold carries.
- * `holdersOf` is unchanged: WHETHER a PR is held is the label's, WHY it is held is this.
- * @returns
+ * "closed #N"`, or a `Waiting-for:` line in the body), `"manual"` when it said so out loud, `"none"` when it said nothing.
+ * `since` is when the marker comment was posted, the only date a hold carries.
+ * WHETHER a PR is held is the label's; WHY it is held is this.
+ * @param pr the pull request as the listing read it, with its body, comments and labels
+ * @param pr.body the pull request's body, where a hold's condition is written
+ * @param pr.comments the pull request's comments, as the listing gives them
+ * @param pr.labels the pull request's labels
  */
 export function holdReasonOf(pr: { body?: string; comments?: any[]; labels?: any[]; }): { reason: "until" | "manual" | "none"; waits: Wait[]; since: number | null; } {
   const { waits, markedAt } = declaredWaitsOf(waitItemOf(pr, "pr"));
@@ -74,10 +55,10 @@ export function holdReasonOf(pr: { body?: string; comments?: any[]; labels?: any
   return { reason: "none", waits, since: markedAt };
 }
 
-/** The class a hold on a row nobody is working is recorded under (chairman, 2026-10-09, #4661). */
+/** The class a hold on a row nobody is working is recorded under. */
 export const IDLE_HOLD_CLASS = "hold-on-idle-row";
 
-/** How long a held PR's target may sit with no claim before the hold is an incident. The chairman's number, so it is named here rather than quoted in a comment. */
+/** How long a held PR's target may sit with no claim before the hold is an incident. */
 export const IDLE_HOLD_MINUTES = 15;
 
 const MS_PER_MINUTE = 60_000;
@@ -95,19 +76,22 @@ export type HoldTarget = { wait: Wait, fact: RefFact };
 export type IdleHoldIncident = { class: typeof IDLE_HOLD_CLASS, key: string, pr: PullRequestRef, target: string, minutes: number, reason: string };
 
 /**
- * IS THIS HOLD, ALREADY IN FORCE, AN INCIDENT? The detector the chairman asked for (#4661): a held PR whose target has had no claim for more than
+ * IS THIS HOLD, ALREADY IN FORCE, AN INCIDENT? A held PR whose target has had no claim for more than
  * `IDLE_HOLD_MINUTES` (strictly: at the bound it is not one). `null` below the bound, for a PR that is not held, for a target the rule does not apply to, and
  * when the hold has no date, because an age nobody can read is an unknown and never "long enough" (the same rule `holdExcused` keeps).
  *
  * THE CLOCK STARTS AT THE LATER OF THE HOLD AND THE TARGET'S LAST CHANGE, so a claim that was just released, or a row somebody just commented on, restarts it.
  * That can only make an incident late, never wrong: GitHub carries no "unclaimed since", and a detector that calls an incident early files noise nobody reads.
  *
- * The call site (the gate's hold-lift, which also lifts the label) is NOT here: this reads facts passed in and calls nothing.
- * @param hold `since` is the hold marker's date, `holdReasonOf`'s
- * @param hold.pr the PullRequestRef
- * @param hold.labels the list of string
- * @param hold.since `since` is the hold marker's date, `holdReasonOf`'s
- * @returns
+ * The call site is the gate's hold-lift, which also lifts the label; this reads the facts passed in and calls nothing.
+ * @param hold the held pull request: its number, repository and labels, and `since`, the date its hold marker was posted (`null` when undated)
+ * @param hold.pr the pull request that is held
+ * @param hold.labels its labels
+ * @param hold.since when the hold was taken, `null` when undated
+ * @param target the row the hold waits for, with its state, labels and last change
+ * @param given what the caller read, and the current time
+ * @param given.now the current time, in milliseconds
+ * @param given.openPullRequests the open pull requests that close the target
  */
 export function idleHoldIncident(hold: { pr: PullRequestRef; labels: string[]; since: number | null; }, target: HoldTarget,
   { now, openPullRequests }: { now: number; openPullRequests: PullRequestRef[]; }): IdleHoldIncident | null {
@@ -126,19 +110,17 @@ export function idleHoldIncident(hold: { pr: PullRequestRef; labels: string[]; s
 }
 
 /**
- * IS THE ROW THIS HOLD WAITS FOR ONE NOBODY IS WORKING? A REASON when it is, `null` when it is not or when the question does not apply (#4661).
+ * IS THE ROW THIS HOLD WAITS FOR ONE NOBODY IS WORKING? A REASON when it is, `null` when it is not or when the question does not apply.
  *
- * agent-org#550 was green and approved and held `--until closed #4524` under "the chairman row lands first". #4524 was `ready` and unclaimed with no pull request,
- * so the condition could not come true: no session was on it and nothing would ever close it. **A hold that waits for a row nobody is working never ends.**
+ * **A hold that waits for a row nobody is working never ends.**
  *
  * The question applies only to a `closed` wait on an OPEN row. A `merged`, `labelled` or `unlabelled` condition, `manual`, or a target already closed is not
  * "waiting for a claimant", and a refusal there would be a rule about something else. CLAIMED is the claim vocabulary's own: `in-progress`, or any `session:` label
  * (a claim recorded before its owner is named has the first and not the second, and is still a claim). `openPullRequests` are the pull requests that close the
  * target: a row with one is in flight whoever claimed it.
- * @param target the HoldTarget
- * @param facts what the caller read; this calls nothing
- * @param facts.openPullRequests `openPullRequests` are the pull requests that close the target: a row with one is in flight whoever claimed it.
- * @returns
+ * @param target the row the hold waits for, with its wait, its state and its labels
+ * @param given what the caller read; this calls nothing
+ * @param given.openPullRequests the pull requests that close the target: a row with one is in flight whoever claimed it
  */
 export function holdTargetIdleReason(target: HoldTarget, { openPullRequests }: { openPullRequests: PullRequestRef[]; }): string | null {
   const { wait, fact } = target;
@@ -149,14 +131,12 @@ export function holdTargetIdleReason(target: HoldTarget, { openPullRequests }: {
     + "while it stays so: the held pull request would sit green until somebody happens to claim the row";
 }
 
-// --- A HOLD OUTLIVES ITS HOLDER (#4970, chairman, 2026-10-11)
-
 /** The cause of both orders below: the wake to the holder and the decision asked of the escalation seat. Declared in `cause-declaration.ts`. */
 export const HOLD_HOLDER_CAUSE = "hold-holder-idle";
 
 /**
  * How long a holder may sit idle, or be gone, with no declared state before it is woken, and how long after the wake before the seat that decides is asked. The
- * chairman's two numbers (#4970), so they are named here and not quoted in a comment. The idle clock is the gate's own (`herdr` reports a status and never since
+ * idle clock is the gate's own (`herdr` reports a status and never since
  * when), so the first tick that reads the holder idle starts it.
  */
 export const HOLDER_IDLE_MINUTES = 30;
@@ -186,8 +166,6 @@ const MS_PER_HOLDER_MINUTE = 60_000;
 export type HolderOrder = { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string;
   fallback?: string; fallbackOnlyIfAbsent?: boolean; fallbackPrompt?: string };
 
-// --- A HOLD-REMINDER ORDER QUOTES THE MANAGER'S DIRECTION ON THE PULL REQUEST (agent-org#1397)
-
 /**
  * The managers App's logins and the leads' account: `ROLE_LOGIN.ceo` in `lane-ownership.ts`. Copied, not imported: that module loads the project's declaration
  * when it is imported, and this module is loaded by every project's wake, so the import broke a project whose declaration names no roles. Keep the two in step by hand.
@@ -212,10 +190,16 @@ const releaseCommand = ({ pr, holder }: { pr: HeldPr; holder: string }): string 
 type OpenPr = { number: number; repoKey?: string; labels?: unknown[]; body?: string; comments?: unknown[]; reviewDecision?: string | null };
 
 /**
- * EVERY HOLD'S STEP FOR ONE TICK, AS ORDERS AND AS THE MEMORY THE NEXT TICK STARTS FROM (#4970). `prs` is every open pull request the tick read (a refused list is the
+ * EVERY HOLD'S STEP FOR ONE TICK, AS ORDERS AND AS THE MEMORY THE NEXT TICK STARTS FROM. `prs` is every open pull request the tick read (a refused list is the
  * CALLER's silence and never reaches here); `memory` is keyed by {@link holdHolderKey} and comes back holding only the holds that exist now, so a released hold forgets itself.
  * Two holders of one pull request are two holds. A hold whose holder is idle and declared nothing is woken at {@link HOLDER_IDLE_MINUTES}; the decision is asked
  * {@link HOLDER_ESCALATE_MINUTES} later; and a gone holder's wake IS the decision, so it asks once (`holderStep`).
+ * @param given what the tick read
+ * @param given.prs every open pull request the tick read
+ * @param given.agents the agents the listing read, `null` when the listing was refused
+ * @param given.declarations each holder's latest declaration, by holder
+ * @param given.memory the memory of each hold, keyed by {@link holdHolderKey}
+ * @param given.now the current time, in milliseconds
  */
 export function holderOrdersOf({ prs, agents, declarations, memory, now }: { prs: OpenPr[]; agents: { label: string; status: string }[] | null;
   declarations: Map<string, HolderDeclaration>; memory: Record<string, HolderMemory>; now: number }): { orders: HolderOrder[]; memory: Record<string, HolderMemory> } {
@@ -223,7 +207,7 @@ export function holderOrdersOf({ prs, agents, declarations, memory, now }: { prs
   const next: Record<string, HolderMemory> = {};
   for (const open of prs) {
     const labels = (open.labels ?? []).map((label) => String((label as { name?: unknown } | null)?.name ?? label));
-    const holders = holdersOf(labels).map((label) => label.slice(HOLD_PREFIX.length));
+    const holders = holdersOf(labels).map((label) => label.slice(HOLD_PREFIX.length)).filter((holder) => holder !== BOARD_HOLDER);
     if (holders.length === 0) continue;
     const marker = holdReasonOf(open);
     const pr: HeldPr = { number: Number(open.number), repoKey: open.repoKey, since: marker.since, approved: open.reviewDecision === "APPROVED" };
@@ -239,13 +223,21 @@ export function holderOrdersOf({ prs, agents, declarations, memory, now }: { prs
   return { orders, memory: next };
 }
 
-/** The hold's own reason, in the words it recorded: the condition it waits for, `manual`, or nothing said. */
+/**
+ * The hold's own reason, in the words it recorded: the condition it waits for, `manual`, or nothing said.
+ * @param hold the hold as `holdReasonOf` read it
+ */
 function holdReasonText(hold: ReturnType<typeof holdReasonOf>): string {
   if (hold.reason === "until") return `it waits for ${hold.waits.map((wait) => wait.text).join(" and ")}`;
   return hold.reason === "manual" ? "it was taken `--until=manual`, a wait nobody can read" : "it recorded no reason";
 }
 
-/** THE DECISION ORDER (#4970), to {@link HOLD_ESCALATION_SEAT}, or to `ceo` when that seat is the holder. Once per hold: the key is the hold's own. */
+/**
+ * THE DECISION ORDER, to {@link HOLD_ESCALATION_SEAT}, or to `ceo` when that seat is the holder. Once per hold: the key is the hold's own.
+ * @param hold the held pull request, its holder, its reason and the directions posted on it
+ * @param given what the order says about how long the holder has been idle
+ * @param given.idleMinutes the minutes the holder has been idle
+ */
 export function holderDecisionOrder(hold: HoldFacts, { idleMinutes }: { idleMinutes: number }): HolderOrder {
   const { pr, holder } = hold;
   const ref = subjectRef(pr.repoKey, pr.number);
@@ -255,7 +247,13 @@ export function holderDecisionOrder(hold: HoldFacts, { idleMinutes }: { idleMinu
     causeKey: `${seat}/${HOLD_HOLDER_CAUSE}/pr-${ref}/${stage}` };
 }
 
-/** THE DECISION ASKED OF THE ESCALATION SEAT: the pull request, the hold, what was done so far and the two ways out. */
+/**
+ * THE DECISION ASKED OF THE ESCALATION SEAT: the pull request, the hold, what was done so far and the two ways out.
+ * @param hold the held pull request, its holder, its reason and the directions posted on it
+ * @param given what the order says about the holder
+ * @param given.idleMinutes the minutes the holder has been idle
+ * @param given.gone whether the holder no longer exists
+ */
 function decisionPrompt(hold: HoldFacts, { idleMinutes, gone }: { idleMinutes: number; gone: boolean }): string {
   const { pr, holder } = hold;
   const mention = subjectMention(pr);
@@ -272,7 +270,7 @@ function decisionPrompt(hold: HoldFacts, { idleMinutes, gone }: { idleMinutes: n
 /**
  * THE DIRECTIONS AS THE ORDER QUOTES THEM: the newest {@link DIRECTIONS_QUOTED}, oldest first, each verbatim up to {@link DIRECTION_CHARS} and named by its seat and author.
  * The rest are counted, not quoted. `""` for none, so a hold with no direction after it reads exactly as it did.
- * @param directions @returns {string}
+ * @param directions the manager directions posted on the hold, oldest first
  */
 function directionsText(directions: ManagerDirection[]): string {
   if (directions.length === 0) return "";
@@ -288,8 +286,13 @@ function directionsText(directions: ManagerDirection[]): string {
 }
 
 /**
- * THE WAKE (#4970): the holder is told what it holds, why the org thinks it has stopped, and the three things it can do, each a command or a field the gate reads. For a GONE holder
+ * THE WAKE: the holder is told what it holds, why the org thinks it has stopped, and the three things it can do, each a command or a field the gate reads. For a GONE holder
  * the same order carries `fallback`, so no workspace carrying the label sends it to the seat that decides, with the text of {@link decisionPrompt} and not this one.
+ * The cause is written as a literal: `worker-profile.test.ts` reads it out of this file, and `pr-hold.test.ts` pins it equal to {@link HOLD_HOLDER_CAUSE}.
+ * @param hold the held pull request, its holder, its reason and the directions posted on it
+ * @param given what the order says about the holder
+ * @param given.idleMinutes the minutes the holder has been idle
+ * @param given.gone whether the holder no longer exists
  */
 export function holderWakeOrder(hold: HoldFacts, { idleMinutes, gone }: { idleMinutes: number; gone: boolean }): HolderOrder {
   const { pr, holder } = hold;
@@ -298,7 +301,7 @@ export function holderWakeOrder(hold: HoldFacts, { idleMinutes, gone }: { idleMi
   const mention = subjectMention(pr);
   const stage = `wake-${pr.since ?? "undated"}`;
   return {
-    session: holder, cause: "hold-holder-idle", // A LITERAL, which `worker-profile.test.ts` reads out of this file; `pr-hold.test.ts` pins it equal to HOLD_HOLDER_CAUSE
+    session: holder, cause: "hold-holder-idle",
     subject: `pr-${ref}`, discriminator: stage,
     prompt: `YOU HOLD ${mention} (\`${HOLD_PREFIX}${holder}\`)${pr.approved ? ", WHICH IS APPROVED," : ""} AND YOU HAVE BEEN IDLE FOR ${idleMinutes} MINUTES with no declared state: ${hold.reason}. `
       + "A hold stops the pull request being armed; the gate lifts one only when the condition it names is true, and nothing else lifts it but you.\n"
@@ -314,7 +317,7 @@ export function holderWakeOrder(hold: HoldFacts, { idleMinutes, gone }: { idleMi
 }
 
 /**
- * THE MANAGER DIRECTIONS POSTED ON A HELD PULL REQUEST AFTER ITS HOLD (agent-org#1397). A holder woken with only the hold's own facts is told the old thing: a manager
+ * THE MANAGER DIRECTIONS POSTED ON A HELD PULL REQUEST AFTER ITS HOLD. A holder woken with only the hold's own facts is told the old thing: a manager
  * posts "drop your hold" after the hold, and the order does not carry it.
  *
  * A comment is a direction when a manager login posted it (one of {@link MANAGER_LOGINS}) AND its LAST `decided-by` marker names a manager seat.
@@ -340,7 +343,7 @@ export function managerDirectionsAfter(comments: unknown[], since: number | null
 }
 
 /**
- * WHAT THE GATE DOES THIS TICK FOR ONE HELD PULL REQUEST'S ONE HOLDER (#4970): nothing, wake it, or ask for the decision. PURE; the listing, the declaration and the memory are
+ * WHAT THE GATE DOES THIS TICK FOR ONE HELD PULL REQUEST'S ONE HOLDER: nothing, wake it, or ask for the decision. PURE; the listing, the declaration and the memory are
  * inputs, and `memory: null` is the instruction to forget.
  *
  * THE ORDER IS THE DESIGN. A listing that is not the whole org PROVES NOTHING (`listingIsComplete`): it is silence, and the memory is kept as it was. Then a declaration that
@@ -349,7 +352,15 @@ export function managerDirectionsAfter(comments: unknown[], since: number | null
  * turn". Only then the clocks: first idle tick, then {@link HOLDER_IDLE_MINUTES} to the wake, then {@link HOLDER_ESCALATE_MINUTES} to the decision, each at most once per hold.
  *
  * A GONE HOLDER (a complete listing that does not carry its label) cannot hear a wake, so the order that would have gone to it is also the one that asks for the decision: it is
- * recorded as both, and the later step does not repeat it. NOTHING HERE LIFTS A HOLD: no code removes a label by itself (#4970), only the order's text says how.
+ * recorded as both, and the later step does not repeat it. NOTHING HERE LIFTS A HOLD: no code removes a label by itself, only the order's text says how.
+ * @param given what the tick read about one holder of one hold
+ * @param given.holder the holder's label
+ * @param given.pr the held pull request
+ * @param given.agents the agents the listing read, `null` when it was refused
+ * @param given.declaration the holder's latest declaration, if it has one
+ * @param tick the memory this hold kept from the last tick, and the time
+ * @param tick.memory the memory the previous tick kept for this hold, `undefined` for none
+ * @param tick.now the current time, in milliseconds
  */
 export function holderStep({ holder, pr, agents, declaration }: { holder: string; pr: HeldPr; agents: { label: string; status: string }[] | null; declaration: HolderDeclaration | undefined },
   { memory, now }: { memory: HolderMemory | undefined; now: number }): HolderStep {
@@ -375,13 +386,15 @@ function holderIdle({ memory, now, gone }: { memory: HolderMemory | undefined; n
 }
 
 /**
- * DOES THIS DECLARATION EXCUSE AN IDLE HOLDER OF THIS HOLD? (#4970) A declaration is the one place a worker says what its turn ended on, and the gate reads it instead of the pane
+ * DOES THIS DECLARATION EXCUSE AN IDLE HOLDER OF THIS HOLD? A declaration is the one place a worker says what its turn ended on, and the gate reads it instead of the pane
  * (`worker-state.ts`). What it excuses is narrower than "something was declared", because a worker that declared `done` and still holds a pull request is the case this exists for:
  *   - made BEFORE the hold was taken, it describes an earlier thing and does not speak to this hold; a hold with no date cannot be compared, and is excused (an unknown is not "stale");
  *   - `blocked <row>` is the worker asking for an answer, which the org reads as a label and routes: excused;
  *   - `done` is not: the work it names is finished and the hold stands;
  *   - `waiting-ci <pr>` and `waiting-review <pr>` excuse only when they name THIS pull request, and `waiting-review` not when it is already approved (what it waits for has happened,
  *     and a held approved pull request is waiting on the hold, which is the holder's to lift).
+ * @param declaration the holder's latest declaration, `undefined` when it has none
+ * @param pr the held pull request
  */
 export function declarationExcusesHold(declaration: HolderDeclaration | undefined, pr: HeldPr): boolean {
   if (declaration === undefined) return false;
@@ -395,20 +408,24 @@ export function declarationExcusesHold(declaration: HolderDeclaration | undefine
 /**
  * THE KEY OF ONE HOLD, STABLE FOR ITS LIFE: the pull request, who holds it and the date it was taken. A hold re-taken is a new hold and starts its clocks again;
  * a hold seen on every tick is one key, which is what makes the wake once and the decision once. A hold with no date is `undated`, one key per (pull request, holder).
+ * @param given the hold's pull request and holder
+ * @param given.pr the held pull request
+ * @param given.holder who holds it
  */
 export function holdHolderKey({ pr, holder }: { pr: HeldPr; holder: string }): string {
   return `${subjectRef(pr.repoKey, pr.number)}:${holder}:${pr.since ?? "undated"}`;
 }
 
 /**
- * May anything ARM this PR? One answer for the sweep and for the per-PR job.
+ * May anything ARM this PR? One answer for the sweep and for the per-PR job: a second copy of this check would be the same shape with a longer fuse.
  *
  * `reason` NAMES THE RULING, NOT THE STATE, when one was recorded. "Held" sends a reader to the label;
  * "held by ceo's ruling of 09:05Z — the guard keys on the field name, not the path" sends them to the
  * thing they must do. Two different faults must not print the same word, and two different REASONS for
  * one state must not either.
- *
- * @returns
+ * @param given what the check reads
+ * @param given.labels the pull request's labels
+ * @param given.holdReason the reason the hold recorded, `null` when none
  */
 export function armabilityOf({ labels, holdReason = null }: { labels: string[]; holdReason?: string | null; }): { arm: boolean; reason: string; } {
   const holders = holdersOf(labels);
@@ -437,21 +454,13 @@ export function armabilityOf({ labels, holdReason = null }: { labels: string[]; 
 export const REARM_LABEL = "rearm-on-release";
 
 /**
- * ARM IS VERIFIED FROM THE STATE, NEVER THE EXIT CODE -- the mirror of `disarmVerdict` below, and it
- * exists because arming has the SAME asymmetry pointed the other way.
+ * ARM IS VERIFIED FROM THE STATE, NEVER THE EXIT CODE: an arm can fail with nothing in the log, and an unarmed PR is indistinguishable
+ * from an armed one until the queue fails to take it. Reading `autoMergeRequest` back is what checks it.
+ * A PR that merged between the arm and the read-back also reads null, and is not unarmed: reporting it so would send the operator to re-arm what already landed.
  *
- * `gh pr merge --auto --squash` returned `Merge method squash merging is not allowed on this repository`
- * on 2026-09-09 and the caller saw only a non-zero exit, because stderr was redirected; the PR sat
- * UNARMED with nothing in the log, and an unarmed PR is indistinguishable from an armed one until the
- * queue fails to take it. Reading `autoMergeRequest` back is what caught it.
- *
- * @returns
+ * @param prAfterArm the pull request as read back from the API after the arm
  */
 export function armVerdict(prAfterArm: { autoMergeRequest?: unknown; state?: unknown; merged?: unknown; } | null): { armed: boolean; reason: string; } {
-  // MERGED IS NOT UNARMED, the mirror of the rule in `disarmVerdict` below. A PR that merged between the
-  // arm and the read-back has a null `autoMergeRequest`, and reporting that as "still unarmed" sends the
-  // operator to re-arm something that has already landed. Wrong in the alarming direction rather than the
-  // dangerous one, but wrong, and the fix is the same field.
   if (isMerged(prAfterArm)) {
     return { armed: true, reason: "it MERGED -- auto-merge did its job between the arm and this read, "
       + "which is why `autoMergeRequest` reads null" };
@@ -469,13 +478,12 @@ export function armVerdict(prAfterArm: { autoMergeRequest?: unknown; state?: unk
 }
 
 /**
- * HAS THIS PR ALREADY MERGED? Both verdicts need it, and neither could see it before 2026-09-09.
+ * HAS THIS PR ALREADY MERGED? Both verdicts need it.
  *
  * `state` comes back `MERGED` from `gh pr view --json state` and `closed` from REST's `pulls/N`, which is
  * why both spellings are checked and why REST's `merged` boolean is preferred when present: `closed`
  * alone does not distinguish a merged PR from one somebody shut.
- *
- * @returns
+ * @param pr the pull request as read from the API
  */
 function isMerged(pr: { state?: unknown; merged?: unknown; } | null | undefined): boolean {
   if (pr?.merged === true) return true;
@@ -485,27 +493,15 @@ function isMerged(pr: { state?: unknown; merged?: unknown; } | null | undefined)
 /**
  * Did the disarm actually take? **READ THE STATE, NEVER THE EXIT CODE.**
  *
- * `gh pr merge --disable-auto` returns success on a PR that is already merging, having changed nothing —
- * a verification sharing a failure mode with the action, which this repository has paid for before:
- * reading a guest's hash through the same `exec` channel that was broken returned EMPTY rather than
- * MISMATCHED, and empty read as a flaky tool rather than a failed deploy.
- *
+ * A hold must disarm as well as stop arming: an armed PR merges once its checks go green, whatever its label says.
+ * `gh pr merge --disable-auto` can succeed on a PR that is already merging, having changed nothing, so the state is read back.
+ * A merged PR also reads null, so it is not disarmed: reading it as disarmed would report a hold over a PR that has already merged.
  * A hold that labelled and failed to disarm is the most dangerous of the three states, because it LOOKS
  * held.
  *
- * @param prAfterDisarm
- *   as read back from the API
- * @returns
+ * @param prAfterDisarm the pull request as read back from the API
  */
 export function disarmVerdict(prAfterDisarm: { autoMergeRequest?: unknown; state?: unknown; merged?: unknown; } | null): { disarmed: boolean; reason: string; } {
-  // MERGED IS NOT DISARMED, AND THIS IS THE ONE THAT WOULD HAVE HURT. `autoMergeRequest` reads null on a
-  // MERGED PR as surely as on a disarmed one -- measured on #845 at 17:25:53Z, where `arm-pr` said
-  // "armed", the PR merged four seconds later, and three separate reads then reported NOT-ARMED. Both
-  // fields are null and neither says why.
-  //
-  // Read as "disarmed", that makes `takeHold` print `#N is now held by X` about a PR that has already
-  // merged: a hold reported as successful over something nobody can hold any more. Wrong in the
-  // reassuring direction, which is the only direction that matters in a state somebody acts on.
   if (isMerged(prAfterDisarm)) {
     return { disarmed: false, reason: "THIS PR HAS ALREADY MERGED, so there is nothing to hold. "
       + "`autoMergeRequest` reads null on a merged PR exactly as it does on a disarmed one, and treating "

@@ -1,11 +1,12 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, the code host and the clock are injected; nothing is spawned
-// A11-298: the watch reads the state of every pull request a queued review round names. On 2026-10-25 A11-232's round for announcement-emulator#18 outlived #18's merge and held its files for 30 hours.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost, fakePullUrl } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
+import { logOf } from "./queue/run-log.ts";
 
 const REPOSITORY = "a11ign/announcement-emulator";
 const URL_18 = fakePullUrl(REPOSITORY, 18);
@@ -98,4 +99,41 @@ test("A11-298: a pull request already read merged is not asked about again", asy
   run.host.calls.length = 0;
   await run.pool.watchFeedback();
   assert.ok(!run.host.calls.some((call) => call.startsWith("readPullState")));
+});
+
+test("HEY-305: a start that finds the merge completed the ticket drops the round as a round, not by removing it", async () => {
+  const run = stale("merged");
+  run.store.set({ ...run.store.get(), entries: run.entries().map(({ pathsFailure: _held, ...entry }) => entry) });
+  await run.source.setState?.(ROUND, "Done");
+  await run.pool.tick();
+  assert.equal(run.entry(ROUND).phase, "finished");
+  assert.ok(logOf(run.store.get(), ROUND).some((event) => event.kind === "round-dropped"));
+});
+
+test("HEY-305: a round of a completed ticket whose pull request cannot be read is removed, and its drop is logged as unread", async () => {
+  const run = stale(null);
+  run.store.set({ ...run.store.get(), entries: run.entries().map(({ pathsFailure: _held, ...entry }) => entry) });
+  await run.source.setState?.(ROUND, "Done");
+  await run.pool.tick();
+  assert.equal(run.entries().some((entry) => entry.ticket.key === ROUND), false);
+  assert.deepEqual(logOf(run.store.get(), ROUND).flatMap((event) => (event.kind === "round-dropped" ? [event.unread] : [])), [[URL_18]]);
+});
+
+test("HEY-305: a round of a completed ticket with one pull request merged and one open is removed with its drop logged", async () => {
+  const run = stale("merged");
+  const open = fakePullUrl(REPOSITORY, 19);
+  run.host.seedPull(REPOSITORY, 19, { state: "open" });
+  run.store.set({ ...run.store.get(), entries: run.entries().map(({ pathsFailure: _held, ...entry }) => (entry.ticket.key === ROUND ? { ...entry, review: [...(entry.review ?? []), { repo: "announcement-emulator", url: open }] } : entry)) });
+  await run.source.setState?.(ROUND, "Done");
+  await run.pool.tick();
+  assert.deepEqual(logOf(run.store.get(), ROUND).flatMap((event) => (event.kind === "round-dropped" ? [event.merged] : [])), [[URL_18]]);
+});
+
+test("HEY-305: a round of a completed ticket whose pull request is still open is removed, as before", async () => {
+  const run = stale("open");
+  run.store.set({ ...run.store.get(), entries: run.entries().map(({ pathsFailure: _held, ...entry }) => entry) });
+  await run.source.setState?.(ROUND, "Done");
+  await run.pool.tick();
+  assert.equal(run.entries().some((entry) => entry.ticket.key === ROUND), false);
+  assert.equal(logOf(run.store.get(), ROUND).some((event) => event.kind === "round-dropped"), false);
 });

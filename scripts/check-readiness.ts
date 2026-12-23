@@ -1,24 +1,15 @@
 #!/usr/bin/env node
-// A11-443, step 2: `node scripts/check-readiness.ts` scores past tickets with the live readiness scorer and sets the scores against how their runs went, then stores the result. The logic is
-// `src/ticket-mode/readiness-check.ts`; the real model calls live here.
-//
-// THE SET IS THE HOST'S, NOT THE REPOSITORY'S. atomaut is public and the tickets' text is the organisation's own, so the tickets are read from `<stateDir>/evals/readiness/tickets.json` (or `--set`):
-// a list of `{ key, title, project, description }`, as the Tickets page holds them. The full result (with the model's reasons) is always written to `<stateDir>/evals/readiness/result.json`, and only the public result (`publicResultOf`:
-// keys, scores and the board's counts) is written to `evals/readiness/result.json` in this checkout.
-//
-// THE SCORE IS THE BOARD'S. Each ticket is asked with the board's own prompt, model, bounds and folder (`readinessPrompt`, `READINESS_BOUNDS`, `askHeadless` in the state directory) and its
-// reply read the board's way (`answerOf`).
-// How its runs went is read from the host's outcome log (`<stateDir>/tickets/outcomes.jsonl`) and the queue's run log (`<stateDir>/tickets/queue.json`). The set is the first MAX_SET tickets of
-// the outcome log by first run (`pickSet`); a picked ticket missing from the set file stops the check, naming it. The check stops before a ticket once the tokens spent reach
-// `tickets.evalTokenCap` (A11-429: evals have a token cap in config), and the result says it was capped. The cap is read before each call, so the last call may pass it by one
-// call's spend (at most READINESS_BOUNDS.maxBudgetUsd), and a call whose output reports no tokens adds none, as in the answerer's replay.
+/**
+ * The full result, with the model's reasons, stays in the state directory; only `publicResultOf` of it is written into this checkout.
+ */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { queueFileOf } from "../src/install/instance-queue.ts";
 import { askHeadless } from "../src/ticket-mode/headless-claude.ts";
 import { readOutcomes, outcomesPath } from "../src/ticket-mode/outcomes/outcome-record.ts";
-import type { RunEvent } from "../src/ticket-mode/queue/run-log.ts";
+import { readQueueAt } from "../src/ticket-mode/queue-store/read.ts";
 import { answerOf, READINESS_BOUNDS, readinessPrompt } from "../src/ticket-mode/readiness.ts";
 import { checkPaths, historiesOf, linkOf, pickSet, publicResultOf, verdictOf, type CheckedResult, type CheckResult } from "../src/ticket-mode/readiness-check.ts";
 import { readTicketSettings } from "../src/ticket-mode/settings.ts";
@@ -27,12 +18,17 @@ import { tokensOfResult } from "../src/run-eval/worker.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
-/** The value after `--name` on the command line, or `fallback`. */
+/**
+ * The value after `--name` on the command line, or `fallback`.
+ * @param name the flag's name, without its dashes
+ * @param fallback the value when the flag is not given
+ */
 const option = (name: string, fallback: string): string => {
   const at = process.argv.indexOf(`--${name}`);
   return at === -1 ? fallback : process.argv[at + 1] ?? fallback;
 };
 
+/** The set is read from the state directory, never the repository, because atomaut is public and the tickets are the organisation's own text. */
 type SetTicket = Readonly<{ key: string; title: string; project?: string; description: string }>;
 
 const settings = readTicketSettings();
@@ -40,16 +36,19 @@ const paths = checkPaths(settings.stateDir, root);
 const setFile = option("set", paths.set);
 const known = new Map((JSON.parse(readFileSync(setFile, "utf8")) as SetTicket[]).map((ticket) => [ticket.key, ticket]));
 const records = readOutcomes(outcomesPath(settings.stateDir));
-const queue = JSON.parse(readFileSync(join(settings.stateDir, "tickets", "queue.json"), "utf8")) as { runLog?: Record<string, RunEvent[]> };
-const histories = historiesOf(records, queue.runLog ?? {});
+const histories = historiesOf(records, readQueueAt(queueFileOf(settings), settings.max).runLog ?? {});
 const picked = pickSet(records);
 const missing = picked.filter((key) => !known.has(key));
 if (missing.length > 0) throw new Error(`${setFile} has no text for ${missing.join(", ")}: add each picked ticket's key, title, project and description`);
 
 const ask = askHeadless(realExecAsync, paths.askIn, READINESS_BOUNDS);
+/** The cap is read before each call, so the last call may pass it by one call's spend, and a call whose output reports no tokens adds none. */
 let spentTokens = 0;
 
-/** One picked ticket scored by the board's scorer, with its history. A reply that holds no score is kept as failed, and left out of the comparison. */
+/**
+ * One picked ticket scored by the board's scorer, with its history. A reply that holds no score is kept as failed, and left out of the comparison.
+ * @param key the ticket's key in the set
+ */
 async function checked(key: string): Promise<CheckedResult> {
   const answer = await ask(readinessPrompt(known.get(key)!));
   spentTokens += tokensOfResult(answer.stdout) ?? 0;

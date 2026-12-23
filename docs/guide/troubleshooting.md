@@ -14,6 +14,12 @@ The watchdog is `atomaut ticket:watchdog`, run every minute by the `watchdog` se
 
 The board also keeps each stall in starting of a minute or more as a span in `tickets/stall-spans.json` in the state directory, counted by the same `noStartForMs` the watchdog uses (HEY-50), and `atomaut doctor` decides A11-364's check from it in the `A11-364 check` and `A11-364 record` rows: no board key or port is needed. The check passes when 7 days are covered and no span is over 10 minutes, fails on a span over 10 minutes (an open one is counted to now), and is not decided while the record covers fewer than 7 days or the board was down for longer than 10 minutes at a stretch.
 
+**The board's own load (HEY-274)** is under `load` in `/api/health`: `minutes`, the bytes the board itself wrote and the longest its loop was held in each of the last five whole minutes, and `share`, its part of the host's disk writes and CPU over the last half minute, with the programs it runs counted. The sidebar and `board_status` show the last minute (`Board writes 1.2 MB/min; longest loop block 140 ms`). On a host with no `/proc`, such as macOS, only the loop's figure is known. `needs_attention` lists `board-load` when:
+
+- the board writes over 60 MB a minute, as the mean of five minutes: look for a file in the state directory that is large and changes often;
+- its loop was held 2 seconds or more in at least two of the last five minutes: `blocking` in `/api/health` names the calls that held it;
+- it is the main cause of the host's disk or CPU pressure, for five minutes after that was last seen. No start is held for that pressure (`docs/guide/services.md`).
+
 `atomaut doctor` and the board's sidebar show the figures, and flag a loop p99 over 100 ms (in either window), call failures over 1 in 100, and any watchdog restart in the last day.
 
 ## Every run waits on the Claude login
@@ -27,3 +33,70 @@ When the host's Claude login has ended, every worker opens at `Please run /login
 **What to do:** run `claude auth login` on that host. Within about a minute the board reads the login again. When it works, the banner and the item go by themselves, and each held run is queued again as `login-restored` with its Claude session, so a session that had started carries on with its context. A resume spends none of the run's fallbacks. A hold that a worker's pane raised also needs one small test call to the model to pass (at most every five minutes), because `claude auth status` can say logged in while the server refuses the login.
 
 To stop this happening on an unattended host, use a token that does not end with an interactive login: [The Claude login on an unattended host](install.md#the-claude-login-on-an-unattended-host). `atomaut doctor` shows the `claude login` row (the login and when it ends) and the `claude token` row (whether the token is in place).
+
+## A service stays failed
+
+A unit of atomaut's that cannot work stops trying (HEY-296). It is then listed by `systemctl --user --failed`, and stays so.
+
+- **It reached its limit.** `atomaut-chairman-listen`, `atomaut-otel-receiver`, the project's `event-receiver`, `atomaut-trace-publish-serve`, `atomaut-ui` and `atomaut-terminal` may start 20 times in an hour. `systemctl --user status <unit>` then says `start-limit-hit`.
+- **It refused a setting.** The project's `event-tunnel` exits with status 2 for a setting no retry can mend, such as an exposure that serves on loopback only, and is not started again. On such a host the install leaves the tunnel out and removes one that is there, and `atomaut doctor` has an `event tunnel` row that names the setting that turns it on. The instance stops on a refusal the same way.
+- **It does not stop otherwise.** `atomaut-herdr`, `atomaut-instance`, the event tunnel, and the monitoring tunnel and Vector units retry for ever, and each unit file says why.
+
+To start one again, read why it failed, mend that, and clear the count:
+
+```bash
+journalctl --user -u <unit> -n 50
+systemctl --user reset-failed <unit>
+systemctl --user start <unit>
+```
+
+`atomaut start`, `atomaut reload`, `atomaut update` and the host's unit install clear the count themselves.
+
+**The board lists it for as long as it is failed (HEY-330).** At each tracker refresh, an enabled unit in the user's systemd folder whose name starts with `atomaut-`, `monitoring-` or the project's unit prefix, and that is `failed`, is an item of `needs_attention`: the unit, the host, since when, and the last line its own process wrote (a line that may hold a secret is not quoted). It goes when the unit runs, or is disabled: a disabled, masked, static or transient unit is not listed. For `atomaut-terminal` it also names who holds its port and, where this user can end that holder, gives the one command that hands the port over. Ask the person who uses the holder before you run it. The board itself runs none of it. Units of the system manager and launchd jobs on macOS are not listed.
+
+Where the monitoring store is installed (`docs/guide/monitoring.md`), Grafana's **Stays failed** alert, which the board configured to read it also lists in `needs_attention`, names the host and the unit: it failed twice or more, or refused to run, and nothing has started it for 15 minutes. It ends when the unit starts or succeeds, and after 3 days for a unit that was removed. The board drops the item of a unit the auto-update service removed at its next refresh, where `tickets.monitoring.logs` is set. Run the store's install again after an update, so that the rule is loaded.
+
+## A review is blocked
+
+A run's card says ``review blocked: the reviewer could not run `<command>`: <reason>`` when its reviewer could give no verdict. The reviewer wrote why to `review-blocked.json`
+in its checkout. The board starts no other reviewer for that commit by itself, since the next one would meet the same thing. The card also says who acts next:
+
+- **The acceptance is at fault:** the board asks the worker, once, to change the acceptance and push. If the commit is the same an hour later, or no run holds the
+  pull request, `needs_attention` lists it (`unread-pull`).
+- **The host is at fault** (the checkout, the sandbox or the machine): `needs_attention` lists it at the board's next signal sweep, and no worker is asked.
+
+**What to do for a listed one:** mend what the reason names, then have your own Claude session call `review(pull: "<address>", restart: true, confirm: true)`. A new commit
+on the pull request starts a review by itself.
+
+If the reviewer's file cannot be used, the board's log says why once, and the board prompts and replaces the reviewer as it does for one that wrote nothing.
+
+## A green pull request has no reviewer
+
+`needs_attention` lists (`unread-pull`) an open pull request of a finished run that the reviewer should be on and is not: its required checks are green, or the board could not read its whole check list, no review is posted at its head, and 30 minutes have passed since its newest check completed. The reason says which it is: the check list could not be read whole (and why), the reviewer's start was refused, the reviewer waits for room on the host, or nothing was recorded.
+
+**What to do:** have your own Claude session call `review(pull: "<address>", confirm: true)`, which reads the checks afresh. For a list that cannot be read whole, nothing starts by itself until it can be. `pr` shows the same judgement in its `review gate:` line.
+
+## The board's state and its files
+
+The board keeps its state in `board.db`, a SQLite database in `<stateDir>/tickets/`. `queue.json` beside it is a short summary for other programs. Do not edit either by hand. To copy the state, stop the instance and copy `board.db` with `board.db-wal` and `board.db-shm` if they are there.
+
+**The first start of a release with the database** moves the old `queue.json` in, compares what it reads back, and keeps the old file as `queue.v1.json`. You can delete that copy when you no longer want it.
+
+**The operator's runs** are in `board.db` too, for 14 days. To print them, one JSON record a line, oldest first (before the first operator turn has moved them in, it says `no such table`):
+
+```bash
+node -e 'const{DatabaseSync}=require("node:sqlite");for(const{value}of new DatabaseSync(process.argv[1],{readOnly:true}).prepare("SELECT value FROM operator_runs ORDER BY at").all())console.log(value)' <stateDir>/tickets/board.db
+```
+
+The first operator turn of a release that keeps them there moves in the runs of `operator-runs.json`, in the state directory, and says how many in the board log. The file is left as it is, for an older release, which reads it again after a step back and does not see the runs recorded in the database. The runs that release records are not taken over when you update again, unless you ran `atomaut ticket:queue-export`: after that, whether or not you went back, the board makes a new database and moves the file in again, and the runs recorded only in the database it set aside are not taken over. Either way the operator may start a session early, or act once more on an item.
+
+**To go back to a release from before the database:**
+
+1. Run `atomaut stop instance`.
+2. Run `atomaut ticket:queue-export`. It writes the whole queue into `queue.json`, where the older release reads it. The CI totals of finished tickets are left out, and that release reads those runs again.
+3. Set `toolVersion` in the host file to the older release, or the next automatic update moves on again.
+4. Run `atomaut update --version <the older release>`, then `atomaut start instance`.
+
+If you skip step 2, the older release starts on the summary and shows runs without their details. Update again, and the board reads its database, as it was before you went back. What the older release saved meanwhile is not taken over: it is kept as `queue.json.older-release-<time>`.
+
+**The instance does not start and names `board.db`:** the file is missing, or a newer release wrote it. Put the file back, or update to that release.

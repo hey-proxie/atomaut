@@ -1,14 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr is an injected `run` (or a stub on PATH for the one process-level case) and the roster is a fixture file, so nothing here reaches gh
-/**
- * #3539: A SEAT THE ROUTING NAMES MUST BE RUNNING. `host:check` fails on an absent persistent seat, and a tick step starts it.
- *
- * On 2026-10-04 the routing sent the chairman's messages to `liaison` the moment its roster entry existed, and nothing had started a process
- * for it: his message was refused. `ceo` started it by hand. These are the two halves that make that impossible to repeat -- the check that
- * names an absent seat, and the step that starts one -- and the tie between the routing's recipient and the roster.
- *
- * THE POSITIVE CONTROL FOR EVERY "NOTHING NAMED / NO WRITE" ASSERTION IS THE ABSENT CASE, which names the seat and writes. The control against
- * over-reading is the non-persistent role absent from the same listing, which is named by nothing and started by nothing.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -29,7 +20,11 @@ const scratch = tmpDirForFile("seat-3539-");
 const BRIEF = ".agent-org/roles/liaison.md";
 const CHECKOUT = "/srv/project-checkout";
 
-/** A roster with one persistent seat and the non-persistent roles that must NOT be read as seats. */
+/**
+ * A roster with one persistent seat and the non-persistent roles that must NOT be read as seats.
+ * @param name the file's name inside the scratch directory
+ * @param live the sessions the roster lists, one object each
+ */
 function rosterFile(name: string, live: object[]): string {
   const path = join(scratch, name);
   writeFileSync(path, JSON.stringify({ live }));
@@ -45,7 +40,12 @@ const ROSTER = rosterFile("sessions.json", [
 
 const STANDING: [string, string][] = [["ceo", "idle"], ["orchestrator", "idle"]];
 
-/** A herdr that remembers: `workspace list` answers what was created, so the read-back is a real one. */
+/**
+ * A herdr that remembers: `workspace list` answers what was created, so the read-back is a real one.
+ * @param labels the workspaces and their statuses that herdr lists at the start
+ * @param options how the fake herdr answers an agent start
+ * @param options.refuseStart whether starting an agent throws
+ */
 function fakeHerdr(labels: [string, string][], { refuseStart = false } = {}) {
   const calls: string[][] = [];
   const live = new Map(labels);
@@ -82,16 +82,13 @@ function fakeHerdr(labels: [string, string][], { refuseStart = false } = {}) {
 const start = (run: (args: string[]) => string, sessionsPath: string | URL = ROSTER) =>
   startAbsentSeats({ run, env: {}, checkout: CHECKOUT, sessionsPath });
 
-// --- done-when 1: absent is named
-
-/** #1650: this subtest reads the messaging recipient's seat from the project's own roster. The fixture's recorded sessions.json does not mark the liaison persistent, so the tie is false there by design; a11ign's roster carries the mark. */
+/** The fixture's roster does not mark the liaison persistent, so the routing tie is checked only in the project's own roster. */
 const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
   : "the fixture roster (.agent-org/roles/sessions.json) does not mark the liaison persistent, so the routing tie is absent there by design";
 
 test("1: an absent persistent seat is named, and a non-persistent absent role is not", () => {
   const seats = persistentRoles(ROSTER);
   assert.deepEqual(seats, ["liaison"], "the fixture roster marks exactly one seat persistent");
-  // the listing lacks `liaison` AND `worker-capture` / `reviewer-3539`; only the persistent one may be named
   assert.deepEqual(absentSeats(seats, STANDING.map(([label]) => ({ label }))), ["liaison"]);
 });
 
@@ -107,8 +104,6 @@ test("1: the non-persistent roles are never named, however absent", () => {
   assert.deepEqual(named, ["liaison"], "the control: with an empty listing the one persistent seat IS named");
   assert.ok(everyRole.filter((r) => r !== "liaison").every((r) => !named.includes(r)));
 });
-
-// --- done-when 2: host:check
 
 test("2: the finding names the seat, the report carries the line, and a present seat produces neither", () => {
   const absent = persistentSeatDrift({ seats: ["liaison"], agents: [] });
@@ -142,6 +137,9 @@ function hostCheck(env: ReturnType<typeof seatHost>, ...flags: string[]) {
  * file and would point the routing test at a project with no roster. The machine is a temp HOME, a `host.json` (the declared one names this host's own paths, which a
  * runner does not have), a `systemctl` that answers (so the check does not depend on a user manager), and a `herdr` whose `workspace list` answers `labels` -- or
  * fails every call when `broken`.
+ * @param labels the workspace labels the fake herdr lists
+ * @param options how the fake machine behaves
+ * @param options.broken whether every herdr call fails
  */
 function seatHost(labels: string[], { broken = false }: { broken?: boolean } = {}) {
   const root = tmpDir("project-", scratch);
@@ -179,8 +177,6 @@ test("2: `host:check` ITSELF fails with a line naming the absent seat, and shows
   assert.match(unknown.stdout, /persistent seats: UNKNOWN/);
   assert.doesNotMatch(unknown.stdout, /seat liaison: PERSISTENT SEAT NOT RUNNING/, "an unreadable herdr is not an absent seat");
 });
-
-// --- done-when 3: the tick starts it, once
 
 test("3: an absent seat gets exactly one workspace create and one agent start, with the label, the checkout and the brief", () => {
   const herdr = fakeHerdr(STANDING);
@@ -251,16 +247,16 @@ test("3: a seat that appears between the two readings is present, and nothing is
   assert.deepEqual(unconfirmed.writes(), [], "the control: with no second reading there is no write");
 });
 
-// --- done-when 4: one named constant, ceo's values
-
 test("4: the start flags are ceo's hand-start values, in one constant", () => {
   assert.deepEqual([...SEAT_START_FLAGS], ["--model", "sonnet", "--effort", "medium", "--dangerously-skip-permissions",
     "--disallowedTools", "AskUserQuestion"]);
 });
 
-// --- done-when 5: the routing names only seats that are checked
-
-/** Does the roster mark `recipient` persistent: the tie between the messaging code and the seats the check covers. */
+/**
+ * Does the roster mark `recipient` persistent: the tie between the messaging code and the seats the check covers.
+ * @param recipient the messaging recipient's name
+ * @param roster the path of the roster file
+ */
 const routesToACheckedSeat = (recipient: string, roster: string): boolean => persistentRoles(roster).includes(recipient);
 
 test("5: the messaging recipient names a roster entry marked persistent", { skip: SKIP_FIXTURE }, () => {

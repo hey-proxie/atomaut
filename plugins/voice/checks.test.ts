@@ -63,6 +63,11 @@ test("Whisper down is named, and Kokoro down is named, each alone", async () => 
   assert.deepEqual(await failing({ down: [":8880"] }), ["Kokoro is not answering at http://127.0.0.1:8880/v1"]);
 });
 
+test("HEY-296: the fix for a server that is down says to restart the listener, which read its address when it started", async () => {
+  const checks = await doctorChecks({}, deps({ down: [":2022"] }).deps);
+  assert.match(checks[0].fix ?? "", /voice sttUrl=<url>`, then restart the listener/);
+});
+
 test("a missing ffmpeg, a microphone that cannot be opened and a missing player are each named", async () => {
   assert.deepEqual(await failing({ ffmpeg: false }), ["ffmpeg not found on PATH"]);
   assert.deepEqual(await failing({ microphone: false }, { inputDevice: 3 }), ["the microphone input :3 could not be opened"]);

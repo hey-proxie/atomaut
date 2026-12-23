@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every pull request list, claim comment and clock here is an injected value; nothing imported reaches `gh`, `git` or the wall clock
 /**
  * #3445: A PULL REQUEST IS A CLAIM'S OWN BY ONE TEST, AND THE OPEN AND MERGED LOOKUPS SHARE IT.
@@ -25,7 +26,7 @@ const NUDGE_TICK = Date.parse("2026-10-04T12:06:42Z");
 const MIN = 60_000;
 
 const CLAIMANT = { row: ROW, branch: BRANCH, session: SESSION, trackerRepo: TRACKER, soleHolder: true };
-// #3453: a merge in ANOTHER repository also reads that clone's worktrees (`worktree list`), and this clone lists none of the holder's.
+/** A merge in another repository also reads that clone's worktrees (`worktree list`), and this clone lists none of the holder's. */
 const IO = { git: (_dir: string, args: string[]) => (args[0] === "worktree" ? { status: 0, out: "" } : { status: 1, out: "" }), exists: () => false, mtime: () => null,
   cloneOf: () => ({ clone: "/clone" }) };
 
@@ -35,7 +36,10 @@ type Pr = { number: number; headRefName?: string; title?: string; labels?: { nam
 const claimComment = { body: claimRecordComment({ session: SESSION, branch: BRANCH, worktree: undefined }),
   createdAt: new Date(CLAIMED_AT).toISOString(), author: { login: "a11ign-ai-workers" } };
 
-/** A pull request that matches NO rung: a head naming another row, another row's title, no label. Each cell changes exactly the field its rung reads. */
+/**
+ * A pull request that matches NO rung: a head naming another row, another row's title, no label. Each cell changes exactly the field its rung reads.
+ * @param over the fields to set on the stranger
+ */
 const stranger = (over: Partial<Pr> = {}): Pr => ({ number: 7, headRefName: "agent/something-else-9999", title: "Something else (a11ign/a11ign#9999)",
   labels: [], mergedAt: MERGED_AT, ...over });
 
@@ -48,7 +52,15 @@ const RUNG_FIELDS: Record<(typeof RUNGS)[number], Partial<Pr>> = {
 };
 
 type Lane = "open" | "merged";
-/** What `claimFactsFrom` makes of one pull request in one lane of one repository: the pull request the claim counts as its own, or `null`. */
+/**
+ * What `claimFactsFrom` makes of one pull request in one lane of one repository: the pull request the claim counts as its own, or `null`.
+ * @param lane the list the pull request sits in, `open` or `merged`
+ * @param pr the pull request being counted
+ * @param where the repository and session the count is made in
+ * @param where.elsewhere whether the pull request is in another repository
+ * @param where.sessionRows how many rows the session holds
+ * @param comments the claim comments the row carries
+ */
 function countedAs(lane: Lane, pr: Pr, { elsewhere, sessionRows = 1 }: { elsewhere: boolean; sessionRows?: number }, comments = [claimComment]): number | null {
   const tagged = elsewhere ? { ...pr, repoKey: "agent-org" } : pr;
   const lists = { open: lane === "open" ? [tagged] : [], merged: lane === "merged" ? [tagged] : [] };

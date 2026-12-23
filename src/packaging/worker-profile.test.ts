@@ -4,7 +4,10 @@
  * THE TESTS THAT MATTER HERE ARE THE REFUSALS AND THE POLICY TIE. A routing table is trivial code whose
  * defects are all in what it does with a case nobody listed: an unknown cause that silently becomes
  * opus/xhigh restores the spend the table exists to end, and one that silently becomes haiku/low gives
- * hard work to a tier that cannot do it. Both hide. So the refusal is pinned, in both directions.
+ * hard work to a tier that cannot do it. Both hide, so the refusal is pinned in both directions.
+ * A Claude model named for the reviewer would fail at start, since `codex -m sonnet` does not resolve.
+ * A rule in a prompt is only a sentence, and this org has repeatedly failed to keep one by habit, so the tests pin it in code.
+ * Taking a question away from a worker must never widen what it may do: the sandbox stays when the prompts go.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -20,23 +23,23 @@ import { PROFILES, EFFORTS, MODELS, profileFor, agentArgs, AUTOCOMPACT_WINDOW_TO
 /** A `why` shorter than this is a label, not an argument. */
 const MIN_WHY_CHARS = 40;
 
+/**
+ * The policy is `.claude/rules/agent-practices.md`'s, ruled for subagents and applied here to whole workers. The routing-policy test
+ * asserts the tie rather than the wording, so relaxing the rule to allow opus by default shows up there.
+ */
 const PRACTICES = readLoadedRules();
-// #2356: THE GATE'S ORDERS ARE BUILT IN MORE THAN ONE FILE NOW. `trunk-red.ts` builds the red-trunk order and
-// `work-gate.ts` imports it, so a scan of the gate alone would report `trunk-red` as a profile for a cause
-// nothing emits. Both are read, and the positive control below asserts the second one was actually found.
-// #2470: AND `claim-stall.ts` BUILDS THE `claim-stalled` ORDERS, for the same reason.
-// #2542: AND `work-gate/pr-orders.ts` BUILDS THE PULL-REQUEST ORDERS (draft, failing checks, verdicts, unarmed,
-// review-blocked, merge conflict, awaiting-evidence). Left off this list the scan reads nine causes fewer than the
-// gate emits and this test goes RED -- the loud direction; the quiet one is a guard that greps the old file for text
-// now in the new module and passes by absence, which is why the control below names a cause that lives ONLY there.
-// a11ign#5152: the gate is a MODULE SET (`work-gate.ts` + `work-gate/**`), read through the helper, so a cause moved between its modules stays in this population.
-const GATE = [workGateSource(), ...["work-gate/pr-orders.ts", "work-gate/lab-job-orders.ts", "trunk-red.ts", "claim-stall.ts",
-  "repeating-lines.ts", // #2848: the repeating-line order is built beside the journal reading, not in the gate
-  "org-health.ts", // #2936: the org-health order beside its four readings
-  "org-retro.ts", // #2938: and the daily retrospective's beside the numbers it carries
-  "work-gate/row-call-count-orders.ts", // #2898: and `row-call-count-signal`'s order, moved out of the gate with its readings
-  "pr-hold-state.ts", // #4970: and the hold-holder wake and decision, built beside the hold reading they are about
-  "work-tick-health.ts"] // #3567: and `tick-overran`'s, which the TICK builds about itself and no gate ever sees (agent-org#1208: only the KILLED tick's now; a slow one is recorded)
+
+/**
+ * The gate is a MODULE SET (`work-gate.ts` and the files under `work-gate/`), read through the helper, so a cause moved between its modules stays in this population.
+ * A file that builds gate orders and is left off this list hides its causes: the scan reads fewer causes than the gate emits, so the test goes red, or, once the text has moved, passes by absence.
+ */
+const GATE = [workGateSource(), ...["work-gate/pr-orders.ts", "work-gate/lab-job-orders.ts", "trunk-red.ts", "claims/claim-stall.ts",
+  "repeating-lines.ts",
+  "org-health.ts",
+  "org-retro.ts",
+  "work-gate/row-call-count-orders.ts",
+  "pr-hold-state.ts",
+  "work-tick-health.ts"]
   .map((f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8"))].join("\n");
 
 /** The two shapes `profileFor` and `spawnInvocation` return, and narrowing that ASSERTS rather than casts. */
@@ -82,11 +85,6 @@ test("an unknown cause is REFUSED, never defaulted -- both defaults hide", () =>
     "the refusal must name what IS known, or the person hitting it cannot act on it");
 });
 
-/**
- * The policy is `.claude/rules/agent-practices.md`'s, ruled for subagents and applied here to whole
- * workers. This asserts the tie rather than the wording: if the rule is ever relaxed to allow opus by
- * default, this test is where that shows up.
- */
 test("the routing policy this table implements is still the one in agent-practices.md", { skip: SKIP_FIXTURE }, () => {
   assert.match(PRACTICES, /`model="sonnet"` for analysis and judgment over gathered material/);
   assert.match(PRACTICES, /`model="opus"` only for multi-step reasoning that a cheaper tier has measurably got wrong/);
@@ -114,11 +112,6 @@ test("every profile names an effort ITS OWN product accepts -- the two vocabular
   }
 });
 
-/**
- * The defect this pins: the first version of this table named a Claude model for the reviewer, whose
- * session is `codex`. `codex -m sonnet` does not resolve, so every spawned reviewer would have failed at
- * start -- and the table would have looked entirely reasonable while doing it.
- */
 test("the reviewer cause is a CODEX worker, because the reviewer sessions are codex", () => {
   assert.equal(PROFILES["draft-awaiting-verdict"].kind, "codex");
   assert.equal(PROFILES["ready-row-unclaimed"].kind, "claude");
@@ -170,13 +163,6 @@ test("agentArgs spells each product's flags its own way", () => {
      "-c", 'approval_policy="never"', "-c", 'sandbox_mode="workspace-write"']);
 });
 
-/**
- * #2750 (chairman's 2026-09-28 token-cost reading): the tools a per-row Claude engineer never needs are
- * disallowed BY BARE NAME (which strips the tool's full definition from the system prompt, confirmed
- * already by `AskUserQuestion`'s own absence from a fresh worker's 12 sent tools -- never a scoped rule
- * like `Bash(rm *)`, which leaves the definition in place and only refuses matching calls). `Agent` is
- * deliberately NOT in this list -- see `PER_ROW_DISALLOWED_TOOLS`'s own comment.
- */
 test("the per-row disallowed-tools list strips cost, not judgment, and keeps Agent", () => {
   assert.ok(!PER_ROW_DISALLOWED_TOOLS.some((t) => t.includes("(")),
     "every entry must be a BARE tool name -- a scoped rule like `Bash(rm *)` leaves the definition loaded");
@@ -188,32 +174,17 @@ test("the per-row disallowed-tools list strips cost, not judgment, and keeps Age
   }
 });
 
-// #2717's regression thrashed on ~22k of headroom (120,000 minus the margin minus the base). This floor
-// is this TEST's own, independent of `worker-profile.ts`'s `MIN_WORKING_ROOM_TOKENS` -- asserting against
-// that constant would make the test tautological (it derives `AUTOCOMPACT_WINDOW_TOKENS`, so the computed
-// headroom always equals it exactly, whatever value it holds; a mutation check on this file, dropping
-// `MIN_WORKING_ROOM_TOKENS` to 20,000 to re-create #2717's own regression, confirmed this and still
-// passed 15/15 before this floor was made independent). Chosen well clear of the ~22k that actually
-// thrashed. #4180 moved it from 150,000 to 100,000 with production's `MIN_WORKING_ROOM_TOKENS` (200,000 to
-// 100,000, the window 300,000 to 200,000): 100,000 is 4.5 times the ~22k that thrashed, and no worker turn in the
-// week of 2026-10-01 to 2026-10-08 carried more than 300k of context. If a row thrashes at 200,000, put both
-// constants back (one line each).
+/**
+ * The floor is this test's own, not `worker-profile.ts`'s `MIN_WORKING_ROOM_TOKENS`, because asserting against that constant would make the headroom test tautological.
+ * 100,000 is about 4.5 times the ~22k of working room that thrashed.
+ */
 const MIN_ACCEPTABLE_HEADROOM_TOKENS = 100_000;
 
-/**
- * #2717's REGRESSION (2026-09-28, worker-2623): the window passed to `--autocompact` is not the trigger.
- * Claude Code's own compaction fires roughly `AUTO_COMPACT_TRIGGER_MARGIN_TOKENS` below whatever window is
- * given, and a fresh worker already carries `MEASURED_FRESH_WORKER_BASE_TOKENS` before doing any work --
- * #2717's first cut (120,000, reusing #2688's unrelated threshold) cleared both and left ~22k of real
- * working room, which one large file read closes. THIS PINS THE HEADROOM, NOT A CONSTANT: a change to the
- * window that does not also clear the margin and the base by `MIN_ACCEPTABLE_HEADROOM_TOKENS` should fail
- * here, not be caught only by a live thrash days later.
- */
 test("the autocompact window clears the measured base plus real working room, not just a bare number (#2717 regression)", () => {
   const claude = agentArgs({ kind: "claude", model: "sonnet", effort: "high" });
   const window = Number(claude[claude.indexOf("--autocompact") + 1]);
-  const trigger = window - AUTO_COMPACT_TRIGGER_MARGIN_TOKENS; // where Claude Code itself compacts
-  const headroom = trigger - MEASURED_FRESH_WORKER_BASE_TOKENS; // real working room above a fresh worker's base
+  const trigger = window - AUTO_COMPACT_TRIGGER_MARGIN_TOKENS;
+  const headroom = trigger - MEASURED_FRESH_WORKER_BASE_TOKENS;
   assert.ok(headroom >= MIN_ACCEPTABLE_HEADROOM_TOKENS,
     `--autocompact ${window} leaves only ${headroom} tokens of headroom once Claude Code's own `
     + `~${AUTO_COMPACT_TRIGGER_MARGIN_TOKENS}-token compaction margin and a fresh worker's own `
@@ -224,12 +195,10 @@ test("the autocompact window clears the measured base plus real working room, no
   assert.ok(!codex.includes("--autocompact"), "codex is a different product and carries no such flag");
 });
 
-// #4180: the headroom test above derives its window from the constant, so it cannot say what the window IS.
 test("the pane form launches a per-row Claude worker with --autocompact 200000 (#4180)", () => {
   const claude = agentArgs({ kind: "claude", model: "sonnet", effort: "high" });
   assert.equal(claude[claude.indexOf("--autocompact") + 1], "200000");
   assert.equal(AUTOCOMPACT_WINDOW_TOKENS, 200_000);
-  // negative control: the comparison can fail, because the window the row replaced is not this one.
   assert.notEqual(claude[claude.indexOf("--autocompact") + 1], "300000");
 });
 
@@ -240,26 +209,8 @@ test("an effort valid for one product is REFUSED for the other", () => {
     /not one of low, medium, high, xhigh, max for a claude worker/);
 });
 
-/**
- * NEITHER PRODUCT MAY STOP AND ASK A HUMAN, and until 2026-09-19 only one of them was configured that way.
- *
- * A codex worker carries `approval_policy="never"`. A Claude worker carried no equivalent, so it could
- * raise a menu and WAIT -- a state herdr reports as `blocked`: not wakeable, taking no further cause,
- * until a human clears it by hand.
- *
- * MEASURED TWICE. `worker-capture` behind a menu, found from a screenshot; and `orchestrator`, which
- * correctly worked out that deploying protocol 19 costs ~2,122 recaptures and ~4h of fleet time,
- * correctly listed "Hold and escalate to ceo first" among its options, AND THEN ASKED A HUMAN TO PICK
- * IT. The escalation was the autonomous path -- `ceo` owns fleet-time decisions -- so the session had
- * the right answer and used the wrong channel.
- *
- * #1744 made it visible; this makes it impossible. A rule in a prompt is a sentence, and this org has
- * repeatedly proved it cannot keep one by habit.
- */
 test("no spawned worker of EITHER product can stop and ask a human", () => {
   const claude = agentArgs({ kind: "claude", model: "sonnet", effort: "high" });
-  // #2750 joined the disallowed-tools list into one comma-separated value (the CLI's own accepted
-  // spelling), so `AskUserQuestion` is a substring of that value now, not a standalone array element.
   assert.ok(claude.includes("--disallowedTools")
     && claude[claude.indexOf("--disallowedTools") + 1].split(",").includes("AskUserQuestion"),
     "a Claude worker that can raise a menu can block the whole session on a human");
@@ -267,7 +218,5 @@ test("no spawned worker of EITHER product can stop and ask a human", () => {
   const codex = agentArgs({ kind: "codex", model: "gpt-5.6-luna", effort: "medium" }).join(" ");
   assert.match(codex, /approval_policy="never"/, "codex's half of the same rule, already in place");
 
-  // AND THE SANDBOX MUST SURVIVE IT. Codex's comment above records that the first spelling here dropped
-  // the sandbox along with the prompts; removing a question must never widen what a worker may do.
   assert.match(codex, /sandbox_mode="workspace-write"/);
 });

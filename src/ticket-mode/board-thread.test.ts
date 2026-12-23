@@ -1,4 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the board is a real `createBoard` over a fake tracker and code host with a stand-in pool; the request thread is a stand-in that records what it is told; nothing is spawned
+import { requestHealthView } from "./health-route.ts";
+import type { EventSourceRow } from "./change-hints/event-source.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
@@ -9,6 +12,8 @@ import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { answerCall, RESTART_WINDOW_MS, RESTARTS, restartBudget, SNAPSHOT_MS, snapshotOf, startBoardThread, type RequestThread } from "./board-thread.ts";
 import { measuredOver } from "./health-fixture.ts";
 import type { HealthView } from "./health-route.ts";
+import type { WaitingAsk } from "./jobserver/waiting.ts";
+import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { localRoute, readBoardOf } from "./request-thread.ts";
 import { createBoard } from "./server.ts";
 import { claimantOf, parseTicketSettings } from "./settings.ts";
@@ -16,6 +21,12 @@ import type { Ticket } from "./source.ts";
 import { copiesOf, type Known, LISTEN_FAILED, namedKeys, REQUEST_THREAD, type RequestThreadData, type ToBoard, type ToRequests } from "./thread-messages.ts";
 
 const KEY = "a".repeat(48);
+/**
+ * A ticket built here has no description, so readiness scores it 0 without a model call.
+ *
+ * @param key the ticket's key
+ * @param title the ticket's title, which is its key by default
+ */
 const ticket = (key: string, title = key) => ({ key, title, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 const inProgress = (key: string, title = key) => ({ ...ticket(key, title), status: "In Progress", statusType: "started" }) as Ticket;
 const BOARD_LOOP = { p50Ms: 1, p99Ms: 2_013, maxMs: 2_020, windowMs: 60_000, sinceStartMaxMs: 2_020, at: 7 };
@@ -61,7 +72,6 @@ test("A11-443: the request thread answers POST /api/readiness itself, from its o
   const settings = { ...data.settings, readiness: true };
   const reads = readBoardOf({ ...data, settings, snapshot }, { source: tracker, plugins: PLUGINS, latest: () => snapshot, health: () => null, terminalRead: () => undefined });
   await localRoute(reads, "GET", "/api/tickets", {}, new URLSearchParams());
-  // The fake tracker's tickets have no description, so each is scored 0 without a model call.
   assert.deepEqual(await localRoute(reads, "POST", "/api/readiness", { keys: ["NBF-1"] }, new URLSearchParams()),
     [200, { on: true, scores: { "NBF-1": { state: "scored", score: 0, reasons: ["The ticket has no description."], low: true } } }]);
   assert.equal(board.known.tickets.size, 0, "the board thread holds no copy of the listed tickets");
@@ -143,16 +153,35 @@ test(`the request thread is started again ${RESTARTS} times within ${RESTART_WIN
   assert.equal(mayRestart(), true, "the deaths of a minute ago no longer count");
 });
 
+test("HEY-287: the board thread's snapshot carries each repository's source of GitHub changes, and /api/health serves it", () => {
+  const rows: readonly EventSourceRow[] = [{ repository: "nbl-ui-netbox", source: "poll", reason: "this machine has no event receiver" }];
+  const { started } = startedThread(undefined, () => rows);
+  const [{ snapshot }] = started;
+  assert.deepEqual(requestHealthView(snapshot.loop, { snapshot, receivedAt: 7 }, 7, 0).eventSources, rows);
+});
+
 /** A stand-in request thread: what it was told, and a way to say something to the board thread or to end. */
 class StandIn extends EventEmitter {
   readonly #told: ToRequests[] = [];
-  postMessage(message: ToRequests): void { this.#told.push(message); }
+  #refusing = false;
+  /** Refuse the next message, as `postMessage` does with a value it cannot clone. */
+  refuseNext(): void { this.#refusing = true; }
+  postMessage(message: ToRequests): void {
+    if (this.#refusing) {
+      this.#refusing = false;
+      throw new Error("DataCloneError");
+    }
+    this.#told.push(message);
+  }
   told(): readonly ToRequests[] { return this.#told; }
   say(message: ToBoard): void { this.emit("message", message); }
 }
 
-/** The board thread over `boardOver()`'s board with stand-in threads, its interval driven by the test. */
-function startedThread() {
+/** The queues `thread` was told, oldest first: a snapshot whose queue did not change carries none. */
+const queuesTold = (thread: StandIn): readonly Queue[] => thread.told().flatMap((message) => (message.kind === "snapshot" && message.snapshot.queue !== undefined ? [message.snapshot.queue] : []));
+
+/** The board thread over `boardOver()`'s board with stand-in threads, its interval driven by the test, and with `budgetWaits` and `eventSources` when given. */
+function startedThread(budgetWaits?: () => readonly WaitingAsk[], eventSources?: () => readonly EventSourceRow[]) {
   const { board: made, data } = boardOver();
   const exposure = { asked: 0 };
   const board = { ...made, terminalAddress: async () => { exposure.asked += 1; return "https://agents.example/w/{name}"; } };
@@ -160,7 +189,7 @@ function startedThread() {
   const started: RequestThreadData[] = [];
   const ticks: (() => void)[] = [];
   const said = { listening: [] as number[], err: [] as string[], exits: [] as number[] };
-  const thread = startBoardThread({ board, health: () => HEALTH, data, terminal: null,
+  const thread = startBoardThread({ board, health: () => HEALTH, data, terminal: null, ...(budgetWaits === undefined ? {} : { budgetWaits }), ...(eventSources === undefined ? {} : { eventSources }),
     start: (workerData) => { started.push(workerData); const standIn = new StandIn(); threads.push(standIn); return standIn as unknown as RequestThread; },
     every: (run, ms) => { assert.equal(ms, SNAPSHOT_MS); ticks.push(run); }, now: () => 7,
     listening: (port) => said.listening.push(port), err: (line) => said.err.push(line), exit: (code) => said.exits.push(code) });
@@ -186,14 +215,44 @@ test("the request thread starts with the board's snapshot, and is posted another
   const { board, thread, threads, started, ticks } = startedThread();
   assert.equal(started[0].snapshot.terminal, null, "the stored address, until the board has worked it out");
   assert.deepEqual(started[0].snapshot.loop, HEALTH.loop.board);
-  await board.api("POST", "/api/paused", { paused: true });
+  await board.api("POST", "/api/paused", { paused: false });
   thread.queueChanged();
-  const last = threads[0].told().at(-1);
-  assert.equal(last?.kind === "snapshot" && last.snapshot.queue.paused, true, "the paused queue is posted");
+  assert.deepEqual(queuesTold(threads[0]).map(({ paused }) => paused), [false], "the started queue is posted");
   const before = threads[0].told().length;
   ticks[0]();
   await settle();
   assert.equal(threads[0].told().length, before + 1, "a snapshot every second, changed or not");
+});
+
+test("HEY-274: a queue that did not change is not posted again, a request thread that starts again gets it, and one it could not be told is posted with the next", async () => {
+  const { board, thread, threads, started, ticks } = startedThread();
+  await board.api("POST", "/api/paused", { paused: false });
+  thread.queueChanged();
+  ticks[0]();
+  thread.queueChanged();
+  assert.equal(queuesTold(threads[0]).length, 1, "posted once, though three snapshots followed");
+  threads[0].emit("exit", 1);
+  assert.equal(started[1].snapshot.queue, board.store.get(), "the new thread starts with it");
+  ticks[0]();
+  assert.equal(queuesTold(threads[1]).length, 0);
+  threads[1].refuseNext();
+  await board.api("POST", "/api/max", { max: 5 });
+  thread.queueChanged();
+  ticks[0]();
+  assert.deepEqual(queuesTold(threads[1]).map(({ max }) => max), [5]);
+});
+
+test("HEY-306: the snapshot's queue says what a run's command waits for, and is not posted again while that reads the same", async () => {
+  let waits: readonly WaitingAsk[] = [];
+  const { board, thread, threads, ticks } = startedThread(() => waits);
+  await board.api("POST", "/api/queue", { keys: ["NBF-1"], model: "sonnet", effort: "high" });
+  board.store.set({ ...board.store.get(), entries: board.store.get().entries.map((entry) => ({ ...entry, phase: "running" as const })) });
+  thread.queueChanged();
+  waits = [{ name: "replay", unit: "agent-org-run-NBF_1", jobs: 6, freeJobs: 4, since: 0, waitedMs: 60_000, reason: "waits for CPU" }];
+  ticks[0]!();
+  ticks[0]!();
+  assert.deepEqual(queuesTold(threads[0]!).map(({ entries }) => entries[0]!.working?.reason), [undefined, "Waiting for 6 jobs, 4 free, for 1 min: replay has not started"]);
+  assert.equal(board.store.get().entries[0]!.working, undefined, "nothing is stored");
 });
 
 test("the exposure is asked for the terminal address once at start and again only when a read used it, never on the snapshot's second", async () => {

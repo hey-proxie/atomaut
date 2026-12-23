@@ -1,10 +1,11 @@
 import { waitingOn, todayIso, describeWaiting } from "../waiting-condition.ts";
-import { subjectMention } from "../review-attribution.ts";
+import { subjectMention } from "../review/review-attribution.ts";
 import { START_CAUSES } from "../cause-declaration.ts";
 import { BLOCKED_LABEL, SESSION_PREFIX } from "../project-vocabulary.ts";
-import { DRAIN_MARKER, defaultRun } from "./reads/read-memo-and-exit.ts";
+import { DRAIN_MARKER, defaultRun, repoNow } from "./reads/read-memo-and-exit.ts";
 import { labelsOf } from "./vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
+import { personHoldVerdict } from "../pr-armed-state.ts";
 
 /**
  * How many open rows COULD move, and what is stopping the rest -- derived from the rows THE TICK ALREADY
@@ -25,6 +26,8 @@ import { rows } from "../plugins/rows.ts";
  * date or row, WHICH date, WHICH row -- was computed and discarded at the same expression, and `ceo` then
  * spent an hour hand-reading twenty rows to recover it.
  *
+ * A row that is correctly waiting is not a stall, so it is left out of the reachable count: this switch must fire on rows that could move and are not moving.
+ *
  * @param rows the un-coalesced `readOpenRows` result
  * @param [today] an ISO `YYYY-MM-DD`
  * @returns `null` when the
@@ -32,10 +35,6 @@ import { rows } from "../plugins/rows.ts";
  */
 export function openRowState(rows: any[] | null | undefined, today: string = todayIso()): { reachable: number; waiting: ReturnType<typeof waitingBreakdown>; } | null {
   if (!Array.isArray(rows)) return null;
-  // ROWS THAT ARE CORRECTLY WAITING ARE NOT A STALL, and counting them as one would be this switch
-  // crying wolf -- the exact failure its own comment says matters more than the missing-switch one.
-  // A queue where every row declares what it waits on is WORKING; the switch must fire on rows that
-  // COULD move and are not moving.
   return { reachable: rows.filter((r) => waitingOn(r, today) === null).length,
     waiting: waitingBreakdown(rows, today) };
 }
@@ -158,6 +157,9 @@ const WAITING_ROWS_NAMED = 12;
  * key already re-fires on exactly the event that matters, and folding the breakdown into it would page
  * again whenever any blocker anywhere changed shape without the org becoming any more reachable.
  *
+ * One order anywhere means some cause can still reach the org, so this cause stays quiet. A refused read is not an empty tracker, and an empty tracker
+ * means a finished org, which is the one silence that is healthy.
+ *
  * @param state the facts the stall check reads: the orders found, the open rows, the waiting breakdown and the left-out count
  * @param state.orders the orders the gate has already found -- any one of them means the org is not stalled
  * @param state.openRows the count of open rows, or `null` when the read was refused
@@ -168,10 +170,7 @@ export function stalledOrder({ orders, openRows, waiting = null, leftOut = 0 }: 
         orders: unknown[]; openRows: number | null;
         waiting?: ReturnType<typeof waitingBreakdown> | null; leftOut?: number;
     }) {
-  // ONLY WHEN NOTHING ELSE FIRED. One order anywhere means some cause can still reach the org.
   if (orders.length > 0) return null;
-  // A REFUSED READ IS NOT AN EMPTY TRACKER (#1286), and an empty one is not a stall: an org with no open
-  // rows has finished, which is the one silence that is genuinely healthy.
   if (openRows === null || openRows === 0) return null;
   return {
     session: "ceo",
@@ -209,6 +208,10 @@ export function stalledOrder({ orders, openRows, waiting = null, leftOut = 0 }: 
  * says so. This returns "" for that state rather than a paragraph saying "0 rows are waiting", so the
  * unexplained stall reads exactly as it did before #1935.
  *
+ * The answers group names the session rather than counting, because a question owed is the one group a reader can clear in the same turn: a date cannot be
+ * hurried and a blocking row is someone else's work. A date-parked row whose done-when needs a merge cannot close while nothing is claimable, so a stall can
+ * sustain itself across a date boundary.
+ *
  *
  * @param waiting the waiting breakdown the paragraph is made from, or nothing when no row carries one
  * @param reachable the rows that could move, which is what `openRows` counts
@@ -230,10 +233,6 @@ function waitingParagraph(waiting: ReturnType<typeof waitingBreakdown> | null | 
       .map((b) => `#${b.number} ${describeWaiting({ kind: "row", numbers: b.on })}`).join("; ")}`
       + `${waiting.blocked.length > WAITING_ROWS_NAMED ? ` +${waiting.blocked.length - WAITING_ROWS_NAMED} more` : ""}.\n`);
   }
-  // THIS GROUP IS THE ONE A READER CAN CLEAR IN THE SAME TURN, and that is why it names the session
-  // rather than counting. A date cannot be hurried and a blocking row is someone else's work; a question
-  // owed is a session that can be asked now -- so of the three groups this is the one whose line turns
-  // into an action, and burying it in "12 rows are waiting" is what made #2005 invisible for three days.
   if (waiting.answers.length > 0) {
     lines.push(`  ${waiting.answers.reduce((n, a) => n + a.numbers.length, 0)} on a session's answer: `
       + `${waiting.answers.map((a) => `${a.numbers.length} `
@@ -241,11 +240,6 @@ function waitingParagraph(waiting: ReturnType<typeof waitingBreakdown> | null | 
       + ". THAT SESSION REMOVING THE LABEL IS THE ACT OF ANSWERING, and it is the only thing that "
       + "releases these rows.\n");
   }
-  // THE SELF-CLEARING PROPERTY IS WEAKER THAN IT READS, and this is the line that stops the reader
-  // filing the whole paragraph under "fine, it clears tomorrow". A date-parked row can be waiting on
-  // something that cannot happen WHILE it is parked: #1931 was `Not-before: 2026-09-23` with a done-when
-  // of "the next merged PR carrying a `convinced` verdict", and no PR could merge because no row was
-  // claimable -- so #1756, blocked by #1931, could not move either side of the date.
   lines.push("\"The org is waiting until <date>\" is a SCHEDULE and a valid answer -- say it and stop, "
     + "rather than reading twenty rows to re-derive it. But check the earliest date actually clears "
     + "something: a date-parked row whose done-when needs a merge cannot close while nothing is "
@@ -253,7 +247,10 @@ function waitingParagraph(waiting: ReturnType<typeof waitingBreakdown> | null | 
   return lines.join("");
 }
 
-/** `#1 #2 #3 +4 more` -- exact count, capped enumeration. */
+/**
+ * `#1 #2 #3 +4 more` -- exact count, capped enumeration.
+ * @param numbers the row numbers to name
+ */
 function nameRows(numbers: number[]) {
   const shown = numbers.slice(0, WAITING_ROWS_NAMED).map((n) => `#${n}`).join(" ");
   const rest = numbers.length - WAITING_ROWS_NAMED;
@@ -262,6 +259,7 @@ function nameRows(numbers: number[]) {
 
 /**
  * Says how many claimed rows were left out of the reachable count (#4205), so a reader can tell "nothing moves" from "everything that moves is claimed".
+ * @param leftOut the number of claimed rows left out, whose sessions are working
  */
 function leftOutParagraph(leftOut: number) {
   return leftOut > 0 ? `NOT IN THAT COUNT: ${leftOut} claimed row(s) with a working session were left out, because a claim whose session is working is moving.\n` : "";
@@ -289,6 +287,12 @@ function leftOutParagraph(leftOut: number) {
  * A DRAIN DOES NOT WITHHOLD IT, and that is not an oversight: `draft-convinced-not-ready` is not in
  * `START_CAUSES` because marking a reviewed draft ready FINISHES work in flight rather than starting
  * any. A drain wants exactly this to happen.
+ *
+ * A pull request in another repository is marked ready in that repository, so its `repo` goes with the action.
+ *
+ * @param orders the orders the gate decided this tick, some carrying a ready-flip `action`
+ * @param run how `gh` is run, `defaultRun` by default
+ * @param log where each action's outcome is written, stderr by default
  */
 export function performActions(orders: any[], run: (args: string[]) => string = defaultRun, log: (line: string) => void = (line) => process.stderr.write(line)): { delivered: any[]; performed: number; } {
   const delivered = [];
@@ -296,8 +300,12 @@ export function performActions(orders: any[], run: (args: string[]) => string = 
   for (const order of orders) {
     const { action, ...rest } = order;
     if (!action) { delivered.push(order); continue; }
+    const held = draftHeldBy(action, run);
+    if (held !== null) {
+      log(`HELD pr-${action.pr} (${order.cause}), not marked ready and no session asked to: ${held}\n`);
+      continue;
+    }
     try {
-      // A pull request in another repository is ready-flipped THERE: `repo` rides on the action only when it is not the primary's.
       rows().markPullReady({ number: action.pr, repo: action.repo, run });
       performed += 1;
       log(`DID ${action.kind} pr-${action.pr} (${order.cause}) -- no session woken\n`);
@@ -311,6 +319,15 @@ export function performActions(orders: any[], run: (args: string[]) => string = 
 }
 
 /**
+ * HEY-305: why the draft the ready-flip `action` is for is a draft on purpose, or null when nothing holds it: a `hold:` label, or a person's draft or dequeue, read through `run`. A read that fails holds it too, and the next tick asks again.
+ */
+function draftHeldBy(action: { pr: number; repo?: string; holders?: readonly string[] }, run: (args: string[]) => string): string | null {
+  if (action.holders?.length) return `it carries ${action.holders.join(", ")}`;
+  const hold = personHoldVerdict({ number: action.pr, repo: action.repo ?? repoNow(), run });
+  return hold.kind === "clear" ? null : hold.why;
+}
+
+/**
  * Everything the gate decided NOT to say, said on stderr where the tick log already reads.
  *
  * TWO KINDS OF SILENCE, ONE PLACE TO READ THEM. A row shelved on B4 and a cause withheld by a drain
@@ -321,6 +338,10 @@ export function performActions(orders: any[], run: (args: string[]) => string = 
  * for as long as nobody thought to look for it, so every tick says where it is and how to remove it.
  *
  * (Split out of `main`, which reached `complexity` 16 when the drain branch landed.)
+ *
+ * @param options whether the drain marker is set, and the rows shelved
+ * @param options.drain whether the drain marker file exists
+ * @param options.blocked the rows shelved, each with the reason
  */
 export function reportWithheld({ drain, blocked }: { drain: boolean; blocked: { number: number; repoKey?: string; reason: string; }[]; }) {
   if (drain) {

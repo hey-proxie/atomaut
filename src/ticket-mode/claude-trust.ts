@@ -1,16 +1,4 @@
 // @ts-check
-// module: making sure Claude Code trusts a run's folders before the run starts, so its start shows no trust dialog nobody answers (A11-468, A11-511)
-//
-// Since Claude Code 2.1.326, `--add-dir <dir>` asks "Is this a directory you created or one you trust?" for a directory with no trust record, even under `--dangerously-skip-permissions`.
-// A record is `projects[<absolute path>].hasTrustDialogAccepted: true` in the global config (`$CLAUDE_CONFIG_DIR/.claude.json`, else `~/.claude.json`), and one on a parent covers every
-// folder under it (2.1.337, probed on the host for A11-511). So the board trusts its two roots ({@link trustRoots}), not each run: per-run records were lost, because Claude Code rewrites
-// the whole file from the copy it last read, and a process that read it before the board's write puts it back without the record (a lost update no lock here can stop). A root record is
-// written once and is in every copy read after it. Before every start {@link ensureTrusted} reads the file back, writes once more when a folder is not trusted, and throws when it still is
-// not, so Claude is never launched into the dialog (`pool-start.ts`); one that shows anyway is a defect the board names (`trust-defect.ts`).
-//
-// THE WRITE NEVER LOSES THE PERSON'S CONFIG. Every other key and field is kept. The file is written whole to a temp file and renamed over; one that cannot be read or parsed, or whose
-// `projects` is not an object, is never overwritten. The write is a compare-and-swap: just before the rename the file is read again, and if another writer changed it the change is made
-// again from what is there now, up to `SWAP_TRIES` times. That covers the board's own read-to-rename gap, not the lost update above, which the read-back is for.
 import { existsSync, lstatSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -44,8 +32,9 @@ const isLink = (path: string): boolean => {
 export type TrustWrite = Readonly<{ path: string; beforeSwap?: () => void }>;
 
 /**
- * The folders the board trusts once for every run (A11-511), from `settings`: the state directory's `tickets`, where each run's own directory is made, and the worktree root, where each
- * run's folder is. Every run folder the board makes lies under one of them (`pool-paths.ts`, `pool-state.ts`). PURE.
+ * The folders the board trusts once for every run, from `settings`: the state directory's `tickets`, where each run's own directory is made, and the worktree root, where each
+ * run's folder is. Every run folder the board makes lies under one of them (`pool-paths.ts`, `pool-state.ts`). Claude Code rewrites its whole config from the copy it last read, so a record
+ * written per run could be lost; a root's record, written once, is in every copy read after it. PURE.
  */
 export function trustRoots(settings: Pick<TicketSettings, "stateDir" | "worktreeRoot">): string[] {
   return [...new Set([join(settings.stateDir, "tickets"), settings.worktreeRoot].map((root) => resolve(root)))];
@@ -53,7 +42,8 @@ export function trustRoots(settings: Pick<TicketSettings, "stateDir" | "worktree
 
 /**
  * The pool's default pre-trust: {@link ensureTrusted} on the real config Claude Code reads, from `env`, with the board's `roots`. In a test run (`ATOMAUT_UNDER_TEST` set, to anything, by
- * the rstest config) it writes and checks nothing: a test that builds a pool without its own `trustDirs` must never write the person's `~/.claude.json`. PURE: the function it returns does the I/O.
+ * the rstest config) it writes and checks nothing: a test that builds a pool without its own `trustDirs` must never write the person's `~/.claude.json`. Claude Code asks about a folder given with
+ * `--add-dir` that has no trust record, even under `--dangerously-skip-permissions`. PURE: the function it returns does the I/O.
  */
 export function defaultTrustDirs(env: Readonly<Record<string, string | undefined>>, roots: readonly string[]): (dirs: readonly string[]) => void {
   if (env.ATOMAUT_UNDER_TEST !== undefined) return () => {};
@@ -67,9 +57,10 @@ export function defaultTrustDirs(env: Readonly<Record<string, string | undefined
 export type TrustCheck = Readonly<{ path: string; roots: readonly string[]; afterWrite?: () => void }>;
 
 /**
- * Make sure Claude Code's config at `path` trusts each of `runDirs` (A11-511): write the records for them and the `roots` ({@link recordsFor}), call `afterWrite`, read the file back, and
+ * Make sure Claude Code's config at `path` trusts each of `runDirs`: write the records for them and the `roots` ({@link recordsFor}), call `afterWrite`, read the file back, and
  * check each is trusted by its own record or a parent's. A read-back that finds one is not (another writer put back an older copy) writes once more. Throws, naming each folder not trusted
- * and the path, when the second read-back still finds one; and throws as {@link trustDirs} does when the file cannot be written. The caller then does not start Claude.
+ * and the path, when the second read-back still finds one; and throws as {@link trustDirs} does when the file cannot be written. The caller then does not start Claude. The read-back covers
+ * a lost update from Claude Code, which no lock here can stop. A dialog that shows anyway is a defect the board names (`trust-defect.ts`).
  */
 export function ensureTrusted(runDirs: readonly string[], { path, roots, afterWrite = () => {} }: TrustCheck): void {
   const check = { path, roots, afterWrite };

@@ -1,15 +1,10 @@
 // @ts-check
-// module: a row left open after its deliverable merged is a LEDGER INCIDENT, class `row-not-finishable` (a11ign/a11ign#4769, chairman via #4437)
-//
-// CHAIRMAN, 2026-10-10 (#4437): "tickets should be one deliverable. If follow-up changes are needed, it should be another ticket." He found 13 rows open after the pull request
-// that was their deliverable had merged (each kept for a live reading, a decision or a watch), and `worker-4669` held a claim with nothing left to build. `idle-claim-incident.ts`
-// sees a CLAIM with no pull request; it cannot see an UNCLAIMED row left open, and it does not read the merge. This leaf is that record.
-//
-// PURE: rows, pull requests and the clock in, incidents and ledger events out. Which pull request names which row is `acceptance-commands.ts`'s `extractClosesDeclaration` (the
-// parser CI and `pr:open` use), so a body is read once and one way; the live read, with its `null` for a population nobody could read, is `org-retro.ts`'s.
+/**
+ * Pure: rows, pull requests and the clock in, incidents and ledger events out. The live reads are `org-retro.ts`'s.
+ */
 import { closesReferences, extractClosesDeclaration } from "./acceptance-commands/acceptance-report-and-closure.ts";
 import type { FailureEvent } from "./failure-ledger.ts";
-import { ROW_NOT_FINISHABLE } from "./idle-claim-incident.ts";
+import { ROW_NOT_FINISHABLE } from "./claims/idle-claim-incident.ts";
 
 const MINUTE_MS = 60_000;
 const EPIC_LABEL = "epic";
@@ -52,6 +47,8 @@ const readPr = (pr: NamingPr): ReadPr => ({ pr, keys: deliverableKeys(pr) });
  * A bare number is the pull request's own repository's, as GitHub reads it.
  * #1550: a `Closes: none` reason that names a row a `Part of` or `Refs` line ALSO names is a step of that row, not its finish, so that row is freed. A `Closes` list is never
  * filtered (a pull request cannot both close a row and be part of it), and a row the step line does not name is still the deliverable.
+ * The body is read through `extractClosesDeclaration`, the parser CI and `pr:open` use, so a body is read one way.
+ * @param pr the pull request whose body is read
  */
 function deliverableKeys(pr: NamingPr): Set<string> {
   const declaration = extractClosesDeclaration(pr.body);
@@ -66,7 +63,10 @@ export function referencesInReason(reason: string): RowRef[] {
   return [...reason.matchAll(NAMED_IN_REASON)].map((match) => ({ repo: match[1] ?? null, number: Number(match[2]) }));
 }
 
-/** The rows a body names as a step of, not as its finish: the references on its `Part of` and `Refs` lines. */
+/**
+ * The rows a body names as a step of, not as its finish: the references on its `Part of` and `Refs` lines.
+ * @param body the pull request body
+ */
 function stepReferences(body: string): RowRef[] {
   return [...body.matchAll(STEP_LINE)].flatMap((match) => referencesInReason(match[1]));
 }
@@ -78,6 +78,12 @@ function stepReferences(body: string): RowRef[] {
  * NOT AN INCIDENT: an epic (it stays open on purpose, for its children); a row a still-open pull request also names (a second pull request is in flight); a row a merged pull
  * request only REFERS to; a merge at exactly M minutes or inside it.
  * `openPrs` defaults to none, which is a population nobody read as far as this function can tell, so the CALLER owns refusing to ask when it could not read them (`org-retro.ts`).
+ * It exists because `idle-claim-incident.ts` sees only a claim with no pull request, and does not read the merge.
+ * @param input the object of the reading
+ * @param input.rows the open rows read
+ * @param input.mergedPrs the merged pull requests read
+ * @param input.openPrs the open pull requests read, none by default
+ * @param input.now the clock, in milliseconds
  */
 export function mergedRowOpenIncidents({ rows, mergedPrs, openPrs = [], now }: { rows: OpenRow[], mergedPrs: NamingPr[], openPrs?: NamingPr[], now: number }): MergedRowOpenIncident[] {
   const merged = mergedPrs.map(readPr);
@@ -91,7 +97,13 @@ export function mergedRowOpenIncidents({ rows, mergedPrs, openPrs = [], now }: {
   });
 }
 
-/** The pull request is the row's deliverable: it declares the row, or it is the branch the row's claim record names. */
+/**
+ * The pull request is the row's deliverable: it declares the row, or it is the branch the row's claim record names.
+ * @param candidate the pull request read, with the rows its body names
+ * @param candidate.pr the pull request
+ * @param candidate.keys the rows its body names
+ * @param row the open row
+ */
 function namesRow({ pr, keys }: ReadPr, row: OpenRow): boolean {
   if (keys.has(keyOf(row))) return true;
   return typeof row.claimedBranch === "string" && row.claimedBranch !== "" && pr.headRefName === row.claimedBranch;
@@ -100,6 +112,9 @@ function namesRow({ pr, keys }: ReadPr, row: OpenRow): boolean {
 /**
  * The newest merge among the pull requests that name `row`, with when it merged. A `mergedAt` that is absent or does not parse is NOT a merge time: absence is not proof, so
  * such a pull request is never the one that decides (it neither makes an incident nor hides one).
+ * @param input the object of the search
+ * @param input.merged the merged pull requests read
+ * @param input.row the open row
  */
 function latestMerge({ merged, row }: { merged: ReadPr[], row: OpenRow }): { pr: NamingPr, at: number } | null {
   const named = merged.filter((candidate) => namesRow(candidate, row))
@@ -112,14 +127,20 @@ function latestMerge({ merged, row }: { merged: ReadPr[], row: OpenRow }): { pr:
   });
 }
 
-/** The ledger events: one per incident (`recordFailures` skips a (key, ref) already logged, and the ref names the row AND the merge, so one episode is one line). */
+/**
+ * The ledger events: one per incident (`recordFailures` skips a (key, ref) already logged, and the ref names the row AND the merge, so one episode is one line).
+ * @param incidents the incidents of one reading
+ */
 export function mergedRowOpenEvents(incidents: MergedRowOpenIncident[]): FailureEvent[] {
   return incidents.map(({ ref }) => ({ classKey: ROW_NOT_FINISHABLE, ref }));
 }
 
 const FIRST_REFS = 3;
 
-/** What the daily pass prints: the count and the first three refs (`null` is a read nobody could make, which says `unknown` and never 0). */
+/**
+ * What the daily pass prints: the count and the first three refs (`null` is a read nobody could make, which says `unknown` and never 0).
+ * @param incidents the incidents of one reading, or `null` when none could be read
+ */
 export function mergedRowOpenSummary(incidents: MergedRowOpenIncident[] | null | undefined): { count: number, first: string[] } | null {
   if (incidents === null || incidents === undefined) return null;
   return { count: incidents.length, first: incidents.slice(0, FIRST_REFS).map(({ ref }) => ref) };

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure functions over fixture runs; nothing is run and no network is reached
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,7 +19,7 @@ const quiet = healthOf();
 
 test("A11-256: a session ask the run has waited 14 hours on is listed first, with the tool that answers it", () => {
   const items = attentionItems({ asks: [A11_256_ASK], queue: queueOf([A11_256]), health: quiet }, NOW);
-  assert.deepEqual(items, [{ kind: "session-ask", key: "A11-256", reason: `waits on your session: ${A11_256_ASK.ask}`, since: NOW - 14 * HOUR,
+  assert.deepEqual(items, [{ kind: "session-ask", key: "A11-256", ask: A11_256_ASK.ask, reason: `waits on your session: ${A11_256_ASK.ask}`, since: NOW - 14 * HOUR,
     act: "answer_session_ask(key: \"A11-256\", result: \"<what you saw>\") once you have run it", lane: "needs-you" }]);
 });
 
@@ -201,7 +202,11 @@ test("A11-479: a Needs-you run that holds no workspace is not pointed at pane, w
 });
 
 const ARMED_URL = "https://github.com/a11ign/agent-org/pull/2140";
-/** A finished run whose one pull request is approved at its head and carries `head`'s readings (A11-481). */
+/**
+ * A finished run whose one pull request is approved at its head and carries `head`'s readings.
+ * @param head the pull request readings to carry, such as red or pending checks
+ * @param over the run fields to change from that default, such as its outcome or workspace
+ */
 const outOfQueueRun = (head: Partial<PullHead>, over: Partial<ViewEntry> = {}): ViewEntry => ({ ticket: { key: "A11-510", url: "u", branch: "b" }, phase: "finished", trackerState: "started", finishedAt: NOW - 2 * HOUR,
   outcome: { kind: "ready-pr", prs: [{ url: ARMED_URL }] }, pullStates: { [ARMED_URL]: "open" }, pullHeads: { [ARMED_URL]: { head: "c0ffee1234567890", approved: true, review: "approved", red: [], pending: [], ...head } }, ...over });
 const notMergingOf = (entry: ViewEntry) => attentionItems({ asks: [], queue: queueOf([entry]), health: quiet }, NOW).filter(({ kind }) => kind === "not-merging");
@@ -304,18 +309,18 @@ test("A11-552: a stall ranks below every specific detector of the same weight: a
   assert.deepEqual(kinds.filter((kind) => kind === "ticketless-pull" || kind === "stalled" || kind === "pull-red"), ["ticketless-pull", "stalled", "pull-red"]);
 });
 
-test("A11-554: a filing-held item is listed, with its target, in findings waiting: before a stalled one, which is watching (HEY-160)", () => {
+test("A11-554: a filing-held item is listed, with its target, in findings waiting: after a stalled one, which is watching (HEY-265)", () => {
   const held: BoardSignal = { kind: "filing-held", key: null, target: "stalled:A11-77", reason: "held by the daily cap of 10 agent-filed tickets: would file stalled: A11-77", since: NOW - HOUR, act: "no board action" };
   const items = attentionItems({ asks: [], queue: queueOf([]), health: quiet, signals: [held, stalledSignal(FREE_PULL)] }, NOW);
-  assert.deepEqual(items.map(({ kind }) => kind), ["filing-held", "stalled"]);
-  assert.equal(items[0].target, "stalled:A11-77");
+  assert.deepEqual(items.map(({ kind }) => kind), ["stalled", "filing-held"]);
+  assert.equal(items[1].target, "stalled:A11-77");
 });
 
-test("A11-559: an idle-fill-cap item is listed after a stalled one, in watching, and a filing-held one is in the lane before them (HEY-160)", () => {
+test("A11-559: an idle-fill-cap item is listed after a stalled one, in watching, and a filing-held one is in the lane after them (HEY-265)", () => {
   const cap: BoardSignal = { kind: "idle-fill-cap", key: null, reason: "Idle fill reached its cap of 10 runs today (UTC); 1 ready ticket waits: A11-11", since: NOW - HOUR, act: "queue(keys: [A11-11]) to queue them yourself, or raise tickets.idleFill.perDay" };
   const held: BoardSignal = { kind: "filing-held", key: null, target: "stalled:A11-77", reason: "held by the daily cap", since: NOW - HOUR, act: "no board action" };
   const items = attentionItems({ asks: [], queue: queueOf([]), health: quiet, signals: [held, cap, stalledSignal(FREE_PULL)] }, NOW);
-  assert.deepEqual(items.map(({ kind }) => kind), ["filing-held", "stalled", "idle-fill-cap"]);
+  assert.deepEqual(items.map(({ kind }) => kind), ["stalled", "idle-fill-cap", "filing-held"]);
 });
 
 /** HEY-2 as it sat on 2026-12-13: running, its agent idle at an empty prompt since `minutes` ago, with `over` it. */
@@ -393,14 +398,14 @@ test("HEY-160: of 51 held filings, 2 long waits and 1 workflow that does not sta
 test("HEY-160: with the held filings read, the same defect found by four workers is one item, so 48 are listed, and the 7 stay needs you", () => {
   const { reads, filings } = heldHost();
   const items = attentionItems({ ...reads, filings }, NOW);
-  assert.deepEqual(laneCounts(items), { "needs-you": 7, "findings-waiting": 41, watching: 2, health: 1 });
+  assert.deepEqual(laneCounts(items), { "needs-you": 7, "findings-waiting": 41, watching: 3, health: 1 }, "the third watching item says that 41 groups wait");
   assert.equal(items.filter(({ kind }) => kind === "filing-held").length, 48);
 });
 
-test("HEY-160: the items come in lane order, needs you, findings waiting, watching, health, and by kind and age within a lane", () => {
+test("HEY-160: the items come in lane order, needs you, watching, health, findings waiting (HEY-265), and by kind and age within a lane", () => {
   const { reads, filings } = heldHost();
   const lanes = attentionItems({ ...reads, filings }, NOW).map(({ lane }) => lane);
-  assert.deepEqual([...new Set(lanes)], ["needs-you", "findings-waiting", "watching", "health"]);
+  assert.deepEqual([...new Set(lanes)], ["needs-you", "watching", "health", "findings-waiting"]);
   assert.deepEqual(lanes, [...lanes].sort((a, b) => ATTENTION_LANES.indexOf(a) - ATTENTION_LANES.indexOf(b)));
 });
 

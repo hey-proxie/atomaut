@@ -1,9 +1,14 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the board is a fake on 127.0.0.1, and the cap is pure; no real instance is reached
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boardClientOf, BoardRefusal, BoardUnreachable, CALL_MS, PAGE_SERVICE } from "./board-client.ts";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { BoardPending } from "./board-pending.ts";
+import { ANSWER_WITHIN_MS, boardClientOf, BoardRefusal, BoardUnreachable, CALL_MS, PAGE_SERVICE } from "./board-client.ts";
 import { capText, fitLines } from "./cap.ts";
 import { serveFakeBoard } from "./fake-board.test.support.ts";
+import { answerOrRefusal } from "./protocol.ts";
 
 const KEY = "a".repeat(48);
 
@@ -68,3 +73,75 @@ async function assertKeyedCallsAnswered(board: Awaited<ReturnType<typeof serveFa
   assert.deepEqual(await client.send("/api/paused", { paused: true }), { paused: true });
   assert.deepEqual(board.calls.map(({ method, path, body }) => ({ method, path, body })), [{ method: "GET", path: "/api/queue", body: {} }, { method: "POST", path: "/api/paused", body: { paused: true } }]);
 }
+
+/** A port nothing listens on. */
+async function closedPort(): Promise<number> {
+  const { port, server } = await slowServer([]);
+  closeNow(server);
+  return port;
+}
+
+/** A server on a free port that answers the paths `answered` names, and nothing to any other. */
+async function slowServer(answered: readonly string[]): Promise<Readonly<{ port: number; server: Server }>> {
+  const server = createServer((request, response) => {
+    if (answered.includes(String(request.url))) response.end("{}");
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  return { port: (server.address() as AddressInfo).port, server };
+}
+
+/** The sentence `call` fails with. */
+const failureOf = (call: Promise<unknown>): Promise<string> => call.then(() => "answered", (error: Error) => error.message);
+
+/** What a `running` board and a `silent` port, each given 50 ms, are said to be. */
+async function assertSlowAndSilentTold(running: number, silent: number): Promise<void> {
+  assert.match(await failureOf(boardClientOf(silent, KEY).send("/api/queue", {}, { timeoutMs: 50 })), /is not answering \(.+\): is atomaut ticket:serve running\?$/);
+  assert.equal(await failureOf(boardClientOf(running, KEY).send("/api/queue", {}, { timeoutMs: 50 })),
+    "the board is running but did not finish this in 0.05 s. It may still finish it: read the ticket before you send it again.");
+  assert.equal(await failureOf(boardClientOf(running, KEY).read("/api/queue", { timeoutMs: 50 })), "the board is running but did not finish this in 0.05 s. Try again.");
+}
+
+/** Close `server` and the calls it never answered. */
+function closeNow(server: Server): void {
+  server.closeAllConnections();
+  server.close();
+}
+
+test("HEY-272: a refused connection, a silent port and a running board with a slow route give three different sentences", async () => {
+  const running = await slowServer(["/api/health"]);
+  const silent = await slowServer([]);
+  const closed = await closedPort();
+  try {
+    assert.match(await failureOf(boardClientOf(closed, KEY).send("/api/queue", {})), /is not answering \(ECONNREFUSED\): is atomaut ticket:serve running\?$/);
+    await assertSlowAndSilentTold(running.port, silent.port);
+  } finally {
+    closeNow(running.server);
+    closeNow(silent.server);
+  }
+});
+
+test("HEY-272: a write asks to be answered in time, and a 202 is the board's sentence and no error", async () => {
+  const urls: string[] = [];
+  const answering = (async (url: string) => {
+    urls.push(url);
+    return new Response(JSON.stringify({ notYet: "not yet: queue HEY-1 is accepted, not done." }), { status: 202 });
+  }) as unknown as typeof fetch;
+  const board = boardClientOf(1, KEY, { request: answering });
+  await assert.rejects(board.send("/api/queue", {}, { accepts: true }), BoardPending);
+  assert.deepEqual(urls, [`http://127.0.0.1:1/api/queue?answerWithin=${ANSWER_WITHIN_MS}`]);
+  assert.ok(ANSWER_WITHIN_MS < CALL_MS);
+  const answer = await answerOrRefusal(async () => ({ text: String(await board.send("/api/queue", {}, { accepts: true })) }));
+  assert.deepEqual(answer, { text: "not yet: queue HEY-1 is accepted, not done.", isError: false });
+});
+
+test("HEY-272: a finished repeat says when the write was accepted and finished, after the tool's sentence or the refusal", async () => {
+  const at = new Date(2026, 11, 22, 14, 10).getTime();
+  const accepted = { at, finishedAt: at + 120_000 };
+  const answered = (status: number, body: object) => boardClientOf(1, KEY, { request: (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch });
+  const tool = (status: number, body: object) => answerOrRefusal(async () => {
+    await answered(status, body).send("/api/queue", {});
+    return { text: "queued HEY-1" };
+  });
+  assert.equal((await tool(200, { accepted })).text, "queued HEY-1 (accepted at 14:10, finished at 14:12)");
+  assert.deepEqual(await tool(502, { error: "no such state", accepted }), { text: "no such state (accepted at 14:10, finished at 14:12)", isError: true });
+});

@@ -1,19 +1,11 @@
-// module: who owns a pull request -- the owner each of the gate's PR orders is addressed to (#2898)
-//
-// MOVED OUT OF `work-gate.ts`, NOT REWRITTEN (#2898, the third split of #928's lever 2a): the three rungs that name a
-// PR's owner (the row it closes, the session its branch names, the worktree stamp), the ended-label sweep that runs
-// before them, and the `git worktree` read the last one needs. Measured on #2898: five rows waited behind two pull
-// requests whose only edits were to exactly these definitions.
-//
-// THE BOUNDARY, as `work-gate/pr-orders.ts` states it: what only the owner rungs use lives here; the session
-// vocabulary shared with the answer and claim families (`liveWorkspaceLabels`, `endedSessionLabels`, `defaultSpawn`)
-// stays in `work-gate.ts` and is IMPORTED from it, the cycle that module documents, safe while nothing here reads an
-// imported binding at load time. THE `git worktree` READ STAYED (`readWorktreeStamps`, `stampLookup`): a function that
-// reads git or gh stays in the shim (`pr-orders.ts`'s boundary), and `git-spawn-classification.test.ts` refuses a file
-// that spawns git without the scrubbing helper `defaultSpawn` already carries. `work-gate.ts` re-exports every name this file exports that it exported before.
+/**
+ * Imports the session helpers from `work-gate.ts`, a cycle that is safe while nothing here reads an imported binding at load time.
+ * The `git worktree` read (`readWorktreeStamps`, `stampLookup`) stays in the shim, since a function that reads git or gh stays there, and `git-spawn-classification.test.ts` refuses a file that spawns git without the scrubbing helper `defaultSpawn` already carries.
+ * `work-gate.ts` re-exports every name this file exports that it exported before.
+ */
 import { labelsOf, sessionOf } from "./vocabulary.ts";
 import { liveWorkspaceLabels, endedSessionLabels } from "./causes/rows-answers.ts";
-import { CLAIM_LABEL } from "../claim-labels.ts";
+import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { SESSION_PREFIX } from "../project-vocabulary.ts";
 import { INTERACTIVE_SESSION } from "../worktree-owner.ts";
 import { ownerOfPr } from "./pr-orders/pr-gate-readings.ts";
@@ -41,6 +33,9 @@ export function withScopedPrOwners(prs: any[], openRows: any[], { rowsRepo, io =
  * (#2174: the gate loads without `.agent-org/roles`), so a live session holding no claim is not named, and the PR falls to
  * `ceo`. The stamp rung is paid for only when a PR reaches it: `stampOf` is a function precisely so the `git worktree list` it
  * costs is made lazily, at most once, and not at all on a tick where every PR already has an owner.
+ * @param prs the pull requests the rungs run over
+ * @param openRows the open rows the session rung reads
+ * @param stampOf reads the session that stamped the branch's worktree, or null
  */
 export function withNamedOwners(prs: any[], openRows: any[], stampOf: (branch: string) => string | null = () => null) {
   const live = new Set(openRows.filter((row) => labelsOf(row).includes(CLAIM_LABEL) && sessionOf(row)).map((row) => String(sessionOf(row))));
@@ -68,6 +63,7 @@ export function withNamedOwners(prs: any[], openRows: any[], stampOf: (branch: s
  * empty because the read was refused) matches nothing and is left exactly as it was. A PR with its OWN label is never
  * touched: the row never outranks it. #2928: when the closing rows name NOBODY, the row its branch `agent/<slug>-<n>` was
  * claimed for is asked (`branchRowOwner`); a closing-row split stays a split, because the suffix does not break that tie.
+ * An empty `openRows` means the rows read was refused, not that nothing is open, so the pull request is marked unread rather than unowned: `unresolvedOwnerEvents` must not record it as the ladder failing.
  * #4386: WIRED FOR EVERY SCOPE THE GATE WATCHES, and what makes that safe is `rowsRepo`, the repository the `openRows` live in. Without
  * it (the default scope, whose pull requests and rows share a repository) a PR's `Closes #n` is read as it always was. With it, a
  * pull request of ANOTHER repository (`pr.repo`, which the scope's reader stamps) is read only by what names `rowsRepo` out loud: a
@@ -87,8 +83,6 @@ export function withClosingRowOwners(prs: any[], openRows: any[], rowsRepo?: str
     if (closing === "split") return pr;
     const owner = closing ?? branchRowOwner(pr, held);
     if (owner) return { ...pr, rowOwner: owner };
-    // agent-org#1271: an empty list is a rows read that was refused or never ran, not a read of nothing open. The pull request still falls to `ceo`
-    // for its order, but `unresolvedOwnerEvents` must not record it as the ladder failing, so it is marked as unread rather than as nobody's.
     if (openRows.length === 0) return { ...pr, ownerRowsUnread: true };
     return { ...pr, ...rowsNobodyHolds(pr, openRows, rowsRepo) };
   });
@@ -110,6 +104,9 @@ export function withClosingRowOwners(prs: any[], openRows: any[], rowsRepo?: str
  * `closingRowsNone` is NOT set for it: a PR with no label that names no row (`fix-typo`, `Closes: none`) is still "nobody could be named", and a test pins that.
  * TWO READINGS MUST NOT PASS FOR ANY OF THEM: no rows read at all (`openRows` empty because the read was refused, the case `withClosingRowOwners` leaves as
  * it was, and not "unclaimed"), which is `{}`.
+ * @param pr the pull request no row rung answered
+ * @param openRows the open rows, empty when the read was refused
+ * @param rowsRepo the repository `openRows` are rows of, as `withClosingRowOwners`
  */
 function rowsNobodyHolds(pr: any, openRows: any[], rowsRepo?: string): { closingRowsClosed?: true; closingRowsUnheld?: true; closingRowsNone?: true; } {
   if (openRows.length === 0) return {};
@@ -135,6 +132,7 @@ export function withPrOwners(prs: any[], openRows: any[], stampOf?: (branch: str
 
 /**
  * Whether the PR's own `session:` label is one the ladder must honour: it carries one and `withEndedLabels` did not find it dead.
+ * @param pr the pull request whose label is read
  */
 function labelStands(pr: any) {
   return Boolean(sessionOf(pr)) && !pr.labelEnded;
@@ -149,6 +147,12 @@ function labelStands(pr: any) {
  * listing AND recorded by a teardown. Absent WITHOUT a record keeps the label (`reviewer-<n>` is started after its order can
  * exist), and a herdr that does not answer or a ledger that cannot be read classifies NOTHING. Neither source is asked unless a
  * pull request carries a `session:` label at all, so a quiet tick pays nothing. Only the label is read: a PR's other facts stay.
+ * The person's own interactive session is no workspace the gate can order, so its label reads as ended.
+ * @param prs the pull requests whose labels are read
+ * @param options where the live sessions and the ended ones come from
+ * @param options.agents the live workspace labels, or null when herdr does not answer
+ * @param options.ended the ended session labels, each with when it ended
+ * @param options.say writes a note to the operator
  */
 export function withEndedLabels(prs: any[], { agents = liveWorkspaceLabels, ended = endedSessionLabels,
   say = (line) => process.stderr.write(line) }: { agents?: () => string[] | null; ended?: () => Map<string, number>; say?: (line: string) => void; } = {}): any[] {
@@ -167,7 +171,6 @@ export function withEndedLabels(prs: any[], { agents = liveWorkspaceLabels, ende
   }
   return prs.map((pr) => {
     const label = sessionOf(pr);
-    // A11-464: the person's own interactive session is no workspace the gate can order, so its label reads as ended: the order goes up the ladder, not to a session that does not exist.
     const isEndedLabel = label && label !== "engineers" && !live.includes(label) && (gone.has(label) || label === INTERACTIVE_SESSION);
     return isEndedLabel ? { ...pr, labelEnded: true } : pr;
   });
@@ -176,6 +179,8 @@ export function withEndedLabels(prs: any[], { agents = liveWorkspaceLabels, ende
 /**
  * The live session a head ref NAMES: `agent/<session>` whole, or a `worker-<n>` token anywhere in it. `null` when it names no
  * live one. Two live ones in one ref name the first -- the ref is the author's, and a ref naming two sessions is a rename.
+ * @param headRef the head ref name of the pull request
+ * @param live the sessions that hold a claim
  */
 function sessionNamedByBranch(headRef: unknown, live: Set<string>) {
   const ref = String(headRef ?? "");
@@ -188,6 +193,9 @@ function sessionNamedByBranch(headRef: unknown, live: Set<string>) {
  * The live session the rows a PR CLOSES name: that session, `null` for none, `"split"` for two different ones. "Closes" is
  * every row it states (#4386): GitHub's own resolution and the body's `Row:` line are the same claim, so two different
  * claimants across them are a split, never a pick.
+ * @param pr the pull request whose rows are named
+ * @param held the rows that hold a claim, by number
+ * @param rowsRepo the repository the rows are of, as `withClosingRowOwners`
  */
 function closingRowOwner(pr: any, held: Map<number, { session: string; row: number; }>, rowsRepo?: string) {
   const owners = rowsNamedBy(pr, rowsRepo).filter(({ via }) => via !== "branch")
@@ -197,7 +205,10 @@ function closingRowOwner(pr: any, held: Map<number, { session: string; row: numb
   return sessions.size === 1 ? { ...owners[0], source: "closing" } : null;
 }
 
-/** The sessions that hold a claim, by the row they hold: `in-progress` beside a `session:` label. */
+/**
+ * The sessions that hold a claim, by the row they hold: `in-progress` beside a `session:` label.
+ * @param openRows the open rows to read the claims from
+ */
 const heldRows = (openRows: any[]) => new Map(openRows.filter((row) => labelsOf(row).includes(CLAIM_LABEL) && sessionOf(row))
   .map((row) => [Number(row.number), { session: String(sessionOf(row)), row: Number(row.number) }]));
 
@@ -211,6 +222,8 @@ const REFERENCE = /(?:([\w.-]+\/[\w.-]+))?#(\d+)/g;
  * and, last, the number its branch `agent/<slug>-<n>` ends in (`branch`) -- which names a row of the DEFAULT tracker by the
  * claim's own convention, whatever repository the pull request is in. With `rowsRepo`, a reference counts only when it names that
  * repository; a bare one counts only for a pull request of that repository itself (see `withClosingRowOwners`).
+ * @param pr the pull request whose rows are named
+ * @param rowsRepo the repository the rows are of, as `withClosingRowOwners`
  */
 export function rowsNamedBy(pr: any, rowsRepo?: string): { row: number; via: "closing" | "stated" | "branch"; }[] {
   const closing = (Array.isArray(pr?.closingIssuesReferences) ? pr.closingIssuesReferences : [])
@@ -223,7 +236,10 @@ export function rowsNamedBy(pr: any, rowsRepo?: string): { row: number; via: "cl
   return [...closing, ...stated, ...(suffix ? [{ row: Number(suffix[1]), via: ("branch" as const) }] : [])];
 }
 
-/** The repository a `closingIssuesReferences` entry belongs to, as `owner/name`, or `undefined` when the entry does not say. */
+/**
+ * The repository a `closingIssuesReferences` entry belongs to, as `owner/name`, or `undefined` when the entry does not say.
+ * @param ref the closing-issue reference to read
+ */
 function repoOfReference(ref: any) {
   const repository = ref?.repository;
   if (typeof repository?.nameWithOwner === "string") return repository.nameWithOwner;
@@ -234,6 +250,8 @@ function repoOfReference(ref: any) {
  * #2928: the live session holding the row a PR's BRANCH was claimed for, or `null`. `row-claim claim <n>
  * --branch=agent/<slug>-<n>` writes the trailing number, so it names the row even when the PR says `Closes: none`
  * because the done-when belongs to someone else. The last authority: a PR that closes rows is answered by them.
+ * @param pr the pull request whose branch is read
+ * @param held the rows that hold a claim, by number
  */
 function branchRowOwner(pr: any, held: Map<number, { session: string; row: number; }>) {
   const suffix = /^agent\/.+-(\d+)$/.exec(String(pr.headRefName ?? ""));
@@ -245,6 +263,9 @@ export type ResolverDefect = { repo: string, number: number, session: string, ro
 
 /**
  * The defects of a whole list, one per pull request.
+ * @param prs the pull requests after the ladder has run
+ * @param openRows the open rows the claims are read from
+ * @param rowsRepo the repository the rows are of, as `withClosingRowOwners`
  */
 export function resolverDefectsOf(prs: any[], openRows: any[], rowsRepo?: string): ResolverDefect[] {
   return prs.flatMap((pr) => resolverDefectOf(pr, openRows, rowsRepo) ?? []);
@@ -260,7 +281,9 @@ export function resolverDefectsOf(prs: any[], openRows: any[], rowsRepo?: string
  * `closingRowOwner`), so they are not flagged: the defect is a name the ladder could have used, not one it was right to refuse.
  * `null` for a PR the ladder answered, for one naming no live claim, and for one naming two.
  *
- * @param pr a pull request AFTER `withPrOwners`/`withScopedPrOwners`  @param [rowsRepo] as `withClosingRowOwners`
+ * @param pr a pull request AFTER `withPrOwners`/`withScopedPrOwners`
+ * @param openRows the open rows the claims are read from
+ * @param rowsRepo the repository the rows are of, as `withClosingRowOwners`
  */
 export function resolverDefectOf(pr: any, openRows: any[], rowsRepo?: string): ResolverDefect | null {
   if (ownerOfPr(pr).source !== "ceo") return null;
@@ -280,6 +303,7 @@ export const resolverDefectKey = ({ repo, number }: ResolverDefect) => `${repo =
 
 /**
  * What the gate writes on the class row for ONE defect: the title of a row it has to file, and the comment for every PR after the first.
+ * @param defect the defect to write the title and comment for
  */
 export function resolverDefectText(defect: ResolverDefect): { title: string; comment: string; } {
   const via = { closing: "a row it closes", stated: "a `Closes`/`Row:` line of its body", branch: "the row number its branch ends in" }[defect.via];

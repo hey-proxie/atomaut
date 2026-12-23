@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- a pool over the caller's fakes; nothing is spawned
-// module: a pool whose pass waits for the reads it began, for the tests of what a pass starts (A11-364)
-//
-// A PASS DECIDES FROM WHAT WAS LAST READ, and the reads of blockers, heads and plans are made beside it (`pool-start-reads.ts`). In production a read that ends wakes the pool, so the run it lets start starts at once. A test
-// that asks "what does a tick start" waits for that: this pool's `tick` is the pass, then the reads it began, then the pass each woke. A test of the pass that does NOT wait uses `createPool` itself.
 import { createPool, type PoolDeps, type QueueStore } from "./pool.ts";
 
 /** What the pool reads a restart from when a test names none: the one boot and the one herdr start of `poolFixture`. */
@@ -11,9 +8,14 @@ const STEADY_RESTART_READS: NonNullable<PoolDeps["restartReads"]> = { bootId: ()
 /** Every pool this module made, so a test that waits for background work waits for the reads of all of them. */
 const made: ReturnType<typeof createPool>[] = [];
 
-/** A pool as `createPool` makes it, whose `tick` settles only after the reads it began have ended and the pass they woke has run. */
+/**
+ * A pool as `createPool` makes it, whose `tick` settles only after the reads it began have ended and the pass they woke has run.
+ * In production a read that ends wakes the pool, so a test of what a pass starts waits for those reads before it asserts; a test of the pass that does not wait uses `createPool` itself.
+ * The pass reads herdr's start from the service manager, a real `systemctl` a test must not run and would wait for, so the restart reads default to steady values unless the test gives its own.
+ * @param store the queue store the pool keeps its entries in
+ * @param deps the pool's dependencies, as `createPool` takes them
+ */
 export function createSettledPool(store: QueueStore, deps: PoolDeps) {
-  // The pass reads herdr's start from the service manager beside the loop (A11-282), a real `systemctl` a test must not run and would wait for: one boot and one herdr start that never change, unless the test gives its own.
   const pool = createPool(store, { restartReads: STEADY_RESTART_READS, ...deps });
   made.push(pool);
   return { ...pool, tick: async (): Promise<void> => { await pool.tick(); await pool.startReadsSettled(); } };
@@ -22,4 +24,11 @@ export function createSettledPool(store: QueueStore, deps: PoolDeps) {
 /** Settles once the reads every pool made here began have ended, and the passes they woke have run. */
 export async function readsSettled(): Promise<void> {
   for (const pool of made) await pool.startReadsSettled();
+}
+
+const WOKEN_PASS_TURNS = 50;
+
+/** `watchFeedback` does not wait for the pass a queued round wakes, so this lets that pass finish before a test removes its state folder. */
+export async function wokenPassFinished(): Promise<void> {
+  for (let turn = 0; turn < WOKEN_PASS_TURNS; turn += 1) await new Promise((resolve) => setImmediate(resolve));
 }

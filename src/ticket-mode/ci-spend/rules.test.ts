@@ -1,10 +1,11 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure text
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { WORKER_NOTES } from "../../install/house-notes.ts";
 import type { Ticket } from "../source.ts";
 import { briefText, reviewBriefText } from "../worker-files.ts";
-import { CHECK_CHANGED_RULE, heldText, PUSH_ONCE_RULE } from "./rules.ts";
+import { ACCEPTANCE_INSTALL_RULE, CHECK_CHANGED_RULE, heldText, PUSH_ONCE_RULE } from "./rules.ts";
 
 const ticket = { key: "A11-1", title: "t", description: "d", url: "https://linear.app/x/issue/A11-1", branch: "a11-1-t", status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 3, parent: null } as Ticket;
 
@@ -70,4 +71,12 @@ test("A11-307: every worker's brief carries the rule in step 3, beside the push 
 
 test("A11-307: the shipped worker house notes carry the rule", () => {
   assert.ok(WORKER_NOTES.includes(CHECK_CHANGED_RULE));
+});
+
+test("HEY-275: a worker is told to leave install commands out of its acceptance, in its brief after the install sentence of step 3, and in the shipped house notes", () => {
+  assert.match(ACCEPTANCE_INSTALL_RULE, /Leave install commands out of the `Acceptance:` block/);
+  const brief = briefWith();
+  const order = ["3. Work, commit and push only inside those worktrees.", "use the install, test, typecheck and lint commands they give", ACCEPTANCE_INSTALL_RULE, "## What to do"].map((part) => brief.indexOf(part));
+  assert.ok(order.every((at, index) => at >= 0 && (index === 0 || at > order[index - 1]!)), `in order: ${order.join(", ")}`);
+  assert.ok(WORKER_NOTES.includes(ACCEPTANCE_INSTALL_RULE));
 });

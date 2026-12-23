@@ -1,0 +1,166 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- the tracker is the fake in memory and the owning board is a function; only `git` is spawned, on clones of the test's own, and no network is reached
+/**
+ * HEY-318: a worker's finding goes to the board that owns the repository it is about: this board's is filed here, another board's is filed there, and an unknown one is held.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { testEach } from "../../lib/test-each.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { loadSignals } from "../board-signals/store.ts";
+import type { Connection } from "../connections.ts";
+import type { PoolContext } from "../pool-context.ts";
+import type { Entry, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { OwningBoardDeps } from "../repo-holds/owning-board.ts";
+import type { ForwardRequest } from "../remote-proxy.ts";
+import { ticketDir } from "../ticket-paths.ts";
+import { FOUND_FILE, findingHash } from "./found.ts";
+import { loadHeld } from "./held.ts";
+import { loadLedger } from "./ledger.ts";
+import { syncBoardFiling } from "./sweep.ts";
+
+const NOW = Date.UTC(2026, 11, 23, 8);
+const THEIRS = "hey-proxie/atomaut";
+const OWNER: Connection = { name: "atomaut", kind: "https", origin: "https://atomaut.example", keyFile: "/k", repos: [THEIRS] };
+const TRANSFER: RepoHold = { kind: "transfer", reason: "moved", since: NOW, configured: "a11ign/agent-org", movedTo: "hey-proxie/agent-org" };
+const TITLE = "the board drops a note";
+const finding = (more: Readonly<Record<string, unknown>> = {}) => ({ title: TITLE, description: "In src/x.ts, a note is lost.", ...more });
+const idOf = (title: string) => `found:X-1:${findingHash(title)}`;
+
+/**
+ * A board whose run X-1 worked in `plugin` and in the transferred `agent-org`, with `found` in its folder. It keeps a clone of its own repository and, as its tool, one of another board's.
+ *
+ * @param found the run's `found-on-path.json`
+ * @param connections the connections it starts with
+ */
+function boardOf(found: unknown, connections: readonly Connection[] = [OWNER]) {
+  const stateDir = tmpDir("other-board-");
+  const tracker = createFakeTracker([fakeTicket("X-1", { team: "X", title: "The run's ticket" })]);
+  tracker.setFiling({ teams: ["X"], labels: { X: ["Ticket mode"] } });
+  const entry = { ticket: { key: "X-1" }, phase: "finished", repos: ["plugin", "agent-org"] } as unknown as Entry;
+  const queue = { entries: [entry], repoHolds: { "agent-org": TRANSFER } };
+  const settings = { stateDir, filing: { afterHours: 6, dailyCap: 10 }, clones: { plugin: cloneOf("a11ign/plugin"), atomaut: cloneOf(THEIRS) } };
+  const codeHost = { readPullMerge: async () => ({ state: "merged" }) };
+  const ctx = { source: tracker, codeHost, store: { get: () => queue }, settings, now: () => NOW } as unknown as PoolContext;
+  const sent: ForwardRequest[] = [];
+  let listed = connections;
+  const owning: OwningBoardDeps = {
+    read: () => ({ connections: listed, refusal: null, migrated: null }),
+    connect: () => ({ reach: async () => ({ key: "k", host: "h", address: { origin: "https://atomaut.example" }, terminal: (template) => template }), close: () => {} }),
+    forward: async (_target, request) => {
+      sent.push(request);
+      return { status: 200, body: JSON.stringify({ key: "B-9", url: "https://tracker.example.invalid/B-9" }) };
+    },
+  };
+  mkdirSync(ticketDir(settings as never, "X-1"), { recursive: true });
+  writeFileSync(join(ticketDir(settings as never, "X-1"), FOUND_FILE), JSON.stringify([found]));
+  const said: string[] = [];
+  return {
+    sent, said,
+    pass: () => syncBoardFiling(ctx, (line) => { said.push(line); }, owning),
+    leave: () => { queue.entries = []; },
+    list: (next: readonly Connection[]) => { listed = next; },
+    filedHere: () => tracker.ticketOf("FAKE-1")?.title,
+    ledger: () => loadLedger(stateDir),
+    held: () => loadSignals(stateDir).filter(({ kind }) => kind === "filing-held"),
+    heldWhy: () => loadHeld(stateDir).map(({ why }) => why),
+  };
+}
+
+/**
+ * A directory holding a git repository whose origin is `slug` on GitHub.
+ *
+ * @param slug the `owner/name`
+ */
+function cloneOf(slug: string): string {
+  const dir = tmpDir("other-board-clone-");
+  for (const args of [["init", "-q"], ["remote", "add", "origin", `https://github.com/${slug}.git`]]) execFileSync("git", ["-C", dir, ...args], { env: sandboxGitEnv() });
+  return dir;
+}
+
+testEach("HEY-318: a finding about this board's own repository is filed here, though its run also worked in a transferred one", [
+  { name: "named by owner/name", repository: "a11ign/plugin" },
+  { name: "named by clone key", repository: "plugin" },
+], async ({ repository }) => {
+  const board = boardOf(finding({ repository }));
+  await board.pass();
+  assert.equal(board.filedHere(), TITLE);
+  assert.deepEqual(board.sent, []);
+});
+
+testEach("HEY-318: a finding about another board's repository is filed there once, not here, though a clone of it is kept here", [
+  { name: "given as repository", found: finding({ repository: THEIRS }) },
+  { name: "given as the clone key of the checkout", found: finding({ repository: "atomaut" }) },
+  { name: "named by the title alone", found: finding({ title: `${THEIRS} drops a note` }) },
+], async ({ found }) => {
+  const board = boardOf(found);
+  await board.pass();
+  await board.pass();
+  assert.equal(board.sent.length, 1);
+  assert.equal(JSON.parse(board.sent[0].body ?? "").title, found.title);
+  assert.equal(board.filedHere(), undefined);
+  assert.deepEqual(board.held(), []);
+  assert.equal(board.ledger().filed[idOf(found.title)]?.key, "B-9");
+  assert.deepEqual(board.said, [`board filing: filed B-9 on atomaut for ${idOf(found.title)}: ${THEIRS} belongs to atomaut`]);
+});
+
+test("HEY-318: a finding about an unknown repository is neither filed nor sent, and is held with the repository in its reason", async () => {
+  const board = boardOf(finding({ repository: "acme/shop" }));
+  await board.pass();
+  assert.equal(board.filedHere(), undefined);
+  assert.deepEqual(board.sent, []);
+  assert.deepEqual(board.heldWhy(), ["moved"]);
+  assert.deepEqual(board.held().map(({ reason, act }) => ({ reason, act })), [{
+    reason: `X-1's worker found "${TITLE}" in acme/shop, which is neither one of this board's nor in any connection's repos: not filed on this board`,
+    act: `file it on the board that owns acme/shop, or add "acme/shop" to the repos of that board's connection in connections.json and the board files it there on its next pass, or drop it with filing_dismiss`,
+  }]);
+});
+
+test("HEY-318: with no connection listing it, a repository with a clone here is this board's", async () => {
+  const board = boardOf(finding({ repository: THEIRS }), []);
+  await board.pass();
+  assert.equal(board.filedHere(), TITLE);
+});
+
+test("HEY-318: a held finding of an unknown repository is sent once a connection lists it, even after its run left the queue", async () => {
+  const board = boardOf(finding({ repository: "acme/shop" }), []);
+  await board.pass();
+  board.leave();
+  await board.pass();
+  assert.deepEqual(board.sent, []);
+  board.list([{ ...OWNER, repos: ["acme/shop"] }]);
+  await board.pass();
+  assert.equal(board.sent.length, 1);
+  assert.equal(board.ledger().filed[idOf(TITLE)]?.key, "B-9");
+});
+
+test("HEY-318: a title that names two other boards' repositories says neither, so the run's moved repository decides", async () => {
+  const board = boardOf(finding({ title: `${THEIRS} and acme/shop differ` }), [{ ...OWNER, repos: [THEIRS, "acme/shop"] }]);
+  await board.pass();
+  assert.deepEqual(board.sent, []);
+  assert.match(board.held()[0].reason, /in agent-org, which moved to hey-proxie\/agent-org/);
+});
+
+testEach("HEY-318: a finding for another board, or an unknown repository, whose step has happened is dropped, neither sent nor held", [
+  { name: "another board's", repository: THEIRS },
+  { name: "unknown", repository: "acme/shop" },
+  { name: "of a run whose repository moved, naming none", repository: undefined },
+], async ({ repository }) => {
+  const board = boardOf(finding({ repository, step: { after: "https://github.com/hey-proxie/atomaut/pull/7", needs: "merged" } }));
+  await board.pass();
+  assert.deepEqual(board.sent, []);
+  assert.deepEqual(board.held(), []);
+  assert.equal(board.ledger().dropped?.[idOf(TITLE)]?.title, TITLE);
+});
+
+test("HEY-318: an escalation item is held for a person before the repository is looked at", async () => {
+  const board = boardOf(finding({ repository: THEIRS, escalation: "access" }));
+  await board.pass();
+  assert.deepEqual(board.sent, []);
+  assert.deepEqual(board.heldWhy(), ["escalation"]);
+});

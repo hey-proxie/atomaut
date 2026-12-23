@@ -1,9 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here calls `gh`; the project's script is a fixture that writes a file, and every other read is injected
-//
-// agent-org#1582: THE OUTSIDE HOME OF THE REPORTS, shipped OFF. Every claim has its negative control: the run that does something beside the run that does nothing (off, undeclared,
-// a host report on a runner), and the second actor beside the first IN BOTH ORDERS. THE FIXTURE SCRIPT STANDS FOR THE PROJECT'S: it keeps the contract each real report documents
-// (post once per period, say "already posted" the second time), so the pair test proves the home adds no write of its own and passes the script's answer through; it does not prove
-// the project's script keeps that contract, which is the project's own test. Mutations are in the PR's `.acceptance/` file.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -83,7 +79,10 @@ test("5. the exit is the script's: a verdict of 1 and a could-not-ask of 2 pass 
 const made: string[] = [];
 after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
 
-/** A project checkout whose report script keeps the real reports' contract: one post per period, the second finds it and says so. */
+/**
+ * A project checkout whose report script keeps the real reports' contract: one post per period, the second finds it and says so.
+ * The fixture stands for the project's script, and only the project's own test proves that script keeps the contract.
+ */
 function fixtureProject() {
   const dir = mkdtempSync(join(tmpdir(), "outside-reports-"));
   made.push(dir);
@@ -118,7 +117,7 @@ function rig(over: Partial<OutsideReportsDeps> = {}) {
 
 test("6. THE SECOND ACTOR DOES NOTHING, IN BOTH ORDERS: the home after the project's job posts nothing, and the project's job after the home posts nothing", () => {
   const homeSecond = fixtureProject();
-  homeSecond.run({ script: "scripts/report.mjs", args: [] }, []); // the project's own job
+  homeSecond.run({ script: "scripts/report.mjs", args: [] }, []);
   const second = outsideReport("ci-health", [], homeSecond.deps());
   assert.equal(second.ran && second.line.includes("already posted"), true, "the home reports the script's own answer");
   assert.deepEqual(homeSecond.posts(), ["2026-10-05"], "one post, not two");
@@ -144,7 +143,6 @@ test("7. the command is registered, its script exists, and declaredReport reads 
 });
 
 test("8. THE LIVE READ: the flag comes from the project's own .agent-org/decisions.json, and the declaration and script from the same checkout -- true runs, false and absent do nothing", () => {
-  // Nothing is injected but the checkout: the switch file, the declaration and the child are the real reads.
   const project = (decisions: string | null) => {
     const { dir } = fixtureProject();
     mkdirSync(join(dir, ".agent-org"));

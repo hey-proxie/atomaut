@@ -2,19 +2,28 @@
 /** The client of the jobserver's socket (HEY-143): one request at a time, on a connection whose closing gives back what it holds. */
 import { createConnection, type Socket } from "node:net";
 import type { Budget } from "./budget.ts";
-import type { Answer, Ask } from "./desk.ts";
+import type { Answer, Ask, HoldAsk, ShareAnswer, ShareAsk } from "./desk.ts";
+import type { SmallLease } from "./elastic.ts";
 import { type Message, readLines, sendLine } from "./lines.ts";
+import type { WaitingAsk } from "./waiting.ts";
 
 /** The jobserver did not answer. */
 export class JobserverUnreachable extends Error {}
 
 export type Released = Readonly<{ ok: boolean; reason?: string }>;
 
+/** A budget, with the leases that hold too little (HEY-291) and the asks that wait (HEY-306) when there are any. */
+export type BudgetAnswer = Budget & Readonly<{ small?: readonly SmallLease[]; waiting?: readonly WaitingAsk[] }>;
+
 /** A connection to the jobserver. Each call rejects with {@link JobserverUnreachable} when it gets no answer. */
 export type JobserverClient = Readonly<{
-  budget: (pid: number) => Promise<Budget>;
+  budget: (pid: number) => Promise<BudgetAnswer>;
+  share: (ask: ShareAsk) => Promise<ShareAnswer>;
   acquire: (ask: Ask, onWaiting: (reason: string) => void) => Promise<Answer>;
   release: (lease: string) => Promise<Released>;
+  hold: (ask: HoldAsk) => Promise<Released>;
+  /** Resolves when the connection has closed, from either end. */
+  closed: Promise<void>;
   close: () => void;
 }>;
 
@@ -27,14 +36,26 @@ type Send = (request: Message, onWaiting?: (reason: string) => void) => Promise<
 /** Connect to the jobserver on `path`, giving each first answer `answerMs`. */
 export async function connectJobserver(path: string, answerMs: number = ANSWER_MS): Promise<JobserverClient> {
   const socket = await connected(path);
-  const send = sender(socket, answerMs);
+  return clientOf(socket, sender(socket, answerMs));
+}
+
+/** The client that sends over `socket` with `send`. */
+function clientOf(socket: Socket, send: Send): JobserverClient {
+  const closed = new Promise<void>((done) => void socket.once("close", () => done()));
   return {
-    budget: async (pid) => (await send({ op: "budget", pid })).budget as Budget,
+    budget: async (pid) => budgetOf(await send({ op: "budget", pid })),
+    share: async (ask) => (await send({ op: "share", ...ask })) as ShareAnswer,
     acquire: async (ask, onWaiting) => (await send({ op: "acquire", ...ask }, onWaiting)) as Answer,
     release: async (lease) => (await send({ op: "release", lease })) as Released,
+    hold: async (ask) => (await send({ op: "hold", ...ask })) as Released,
+    closed,
     close: () => void socket.end(),
   };
 }
+
+/** The `budget` an answer to a `budget` holds, with its `small` leases and its `waiting` asks when it names any. PURE. */
+const budgetOf = ({ budget, small, waiting }: Message): BudgetAnswer =>
+  ({ ...(budget as Budget), ...(small === undefined ? {} : { small: small as SmallLease[] }), ...(waiting === undefined ? {} : { waiting: waiting as WaitingAsk[] }) });
 
 /** A socket connected to `path`. */
 const connected = (path: string): Promise<Socket> => new Promise((done, failed) => {

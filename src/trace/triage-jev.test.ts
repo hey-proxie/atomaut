@@ -1,7 +1,5 @@
-// agent-org#465 (a11ign/a11ign#4187 Change 4): the Jev sheet scorer. A fake `fetch`, a fake `readKey` and a fake diagnostic only: no network, no real key, no key file read.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here calls `gh`; every dependency is injected, and the CLI cases run a command that is refused before any request
-//
-// EACH CASE HAS ITS NEGATIVE CONTROL beside it: the same rig with the one thing changed that makes the case's claim false, so a test that could not fail shows itself.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -18,6 +16,9 @@ const FAKE_KEY = "tsk-FAKE-0123456789-do-not-print";
 const KEY_PATH = "/fake/typesafe/key";
 const THRESHOLD = 0.9;
 const HOST = { triage: { provider: "jev", keyPath: KEY_PATH, minConfidence: THRESHOLD } };
+/**
+ * Six rows of the frozen sheet are unreadable, and a row that cannot be read is wake whatever Jev says.
+ */
 const FROZEN = loadLabels();
 const SCRIPTS = dirname(fileURLToPath(import.meta.url));
 
@@ -34,7 +35,13 @@ type Reply = Say | { status: number } | { throws: true };
 /** The `state` a request carried, parsed from its body: the fake answers by the row's `causeKey`, so the answer does not depend on the order the pool sent them in. */
 type Call = { url: string; init: any; body: any };
 
-/** Everything one run can leak through is collected here, so the key's text is searched for in ALL of it. */
+/**
+ * Everything one run can leak through is collected here, so the key's text is searched for in ALL of it.
+ * @param answer answers a request by its row's causeKey, with the reply Jev gives or a failure
+ * @param options the run's settings: how long each reply takes, and how the key is read
+ * @param options.delayMs how long each reply waits, in milliseconds
+ * @param options.readKey reads the key from a path, standing in for the key file
+ */
 function rig(answer: (causeKey: string) => Reply, options: { delayMs?: number; readKey?: (path: string) => string } = {}) {
   const net = fakeFetch(answer, options);
   const lines: string[] = [];
@@ -83,7 +90,6 @@ test("a row below the threshold is written wake, and its label and confidence st
   assert.deepEqual(by(readings, 1), { position: 1, label: "wake", asked: "drop", confidence: 0.89, outcome: "under", reason: "drop at 0.89, under the threshold 0.9" });
   assert.deepEqual([by(readings, 2).label, by(readings, 2).outcome], ["drop", "kept"], "exactly at the threshold the label is kept: the seam's floor is `<`");
   assert.deepEqual([by(readings, 3).label, by(readings, 3).confidence], ["digest", 0.97]);
-  // negative control: the threshold is what holds row 1, not the row or the answer
   const lowered = await scoreSheet({ sheet, deps: rig(answer).deps, threshold: 0.5 });
   assert.equal(by(lowered.readings, 1).label, "drop");
 });
@@ -95,7 +101,6 @@ test("a row with no cause is wake whatever the model says, and is not asked at a
   assert.deepEqual([by(readings, 1).label, by(readings, 1).outcome, by(readings, 2).label, by(readings, 2).outcome], ["wake", "no-cause", "wake", "no-cause"]);
   assert.equal(net.calls.length, 1, "only the row with a cause went out");
   assert.equal(usage.requests, 1);
-  // negative control: the same answer, on a row WITH a cause, is kept: it is the missing cause that wakes the other two
   assert.equal(by(readings, 3).label, "drop");
 });
 
@@ -115,7 +120,6 @@ test("a provider failure writes wake for that row, the other rows are still read
   assert.equal(by(readings, 3).asked, null, "a label this sheet does not allow is not carried as what Jev said");
   assert.equal(usage.requests, 5);
   assert.deepEqual(lines, [], "no diagnostic: a failed row is a reason on the row, not a line");
-  // negative control: with every request answered, the same four rows keep their label
   const healthy = await scoreSheet({ sheet, deps: rig(() => say("drop", 1)).deps, threshold: THRESHOLD });
   assert.deepEqual(healthy.readings.map((r) => r.label), ["drop", "drop", "drop", "drop", "drop"]);
 });
@@ -175,7 +179,6 @@ test("the usage is the API's own, and a reply without one is counted as unreport
 });
 
 test("the predictions file is accepted by the unchanged --score, and one with a label outside wake | digest | drop is refused", async () => {
-  // the whole frozen sheet, every row answered `digest` at 0.95: a real 100-row file in the scorer's own shape
   const { deps } = rig(() => say("digest", 0.95));
   const { readings } = await scoreSheet({ sheet: FROZEN, deps, threshold: THRESHOLD });
   assert.equal(readings.length, FROZEN.rows.length);
@@ -187,7 +190,6 @@ test("the predictions file is accepted by the unchanged --score, and one with a 
   assert.equal(accepted.status, 0, accepted.stderr);
   assert.match(accepted.stdout, /WITHOUT them .*agreement \d+\/94/);
   assert.equal(scoreTriage(FROZEN.rows, readings).withExcluded.n, 100);
-  // the six unreadable rows are wake whatever Jev said, so every one of them is predicted wake in the file
   assert.ok(FROZEN.rows.filter((r) => r.excluded).every((r) => by(readings, r.position).label === "wake"));
   const bad = join(dir, "bad.json");
   writeFileSync(bad, JSON.stringify(readings.map((r, i) => (i === 0 ? { ...r, label: "maybe" } : r))));
@@ -221,7 +223,6 @@ test("a host with no jev provider is refused before any request and writes no fi
   assert.equal(ran.status, 1);
   assert.match(ran.stderr, /declares no `jev` triage provider/);
   assert.equal(existsSync(out), false);
-  // negative control: the refusal is the host's, not the command's: a host that does declare a provider is not refused for that reason
   const declared = join(dir, "declared.json");
   writeFileSync(declared, JSON.stringify({ ...JSON.parse(readFileSync(host, "utf8")), triage: { provider: "jev", keyPath: join(dir, "no-such-key") } }));
   const unread = spawnSync(process.execPath, [join(SCRIPTS, "triage-jev.ts"), "--out", out, "--host", declared], { encoding: "utf8" });

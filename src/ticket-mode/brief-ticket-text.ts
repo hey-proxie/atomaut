@@ -1,7 +1,7 @@
 // @ts-check
-// module: the parts of a brief that say which text of the ticket it carries, what changed in it, and what its blockers' merged pull requests found (A11-167)
-//
-// PURE TEXT, apart from `worker-files.ts` so that module keeps to the public API a module may have. `worker-files.ts` lays these sections into the briefs; the pool names the folders below.
+/**
+ * Pure text, apart from `worker-files.ts`, so that module keeps to the public API a module may have.
+ */
 import { diffLines } from "./board-view/ticket-change.ts";
 import { lineForm } from "./blocker-findings-check.ts";
 import { FINDINGS_HEADING } from "./plan-stamp.ts";
@@ -19,7 +19,10 @@ export type Finding = Readonly<{ key: string; number: number; url: string; title
 /** Why a planning run plans a ticket again (A11-167): the plan files the board copied, what changed in the description, and whether a blocker's findings reached it after the plan was written. */
 export type Replan = Readonly<{ files: readonly string[]; change?: Readonly<{ from: string; to: string }>; findings: boolean; refused?: string }>;
 
-/** The sentence that tells a reader which text of the ticket a brief carries: when the board read it, and when the tracker last changed it (A11-167). */
+/**
+ * The sentence that tells a reader which text of the ticket a brief carries: when the board read it, and when the tracker last changed it (A11-167).
+ * @param read the ticket as the board read it from the tracker, when it has read it
+ */
 export function readLine(read: TicketRead | undefined): string {
   if (read === undefined) return "";
   const updated = read.updatedAt === null ? "the tracker does not say when the ticket was last updated" : `the ticket was last updated ${read.updatedAt}`;
@@ -36,6 +39,8 @@ type Listed = Readonly<{ key: string; status: string; pulls: readonly Readonly<{
  * The section of a planning brief that lists a ticket's blockers (A11-207, A11-167): every blocker with its status and every pull request of each, with its state, title and address, and for each
  * whether the plan needs a line for it. The ones that need a line are the check's own list, the merged pull requests whose findings the board read (`findings`); the section ends with the exact form
  * the check accepts. Nothing when the ticket has no blockers and no findings. PURE.
+ * @param blockers the ticket's blockers, each with its pull requests
+ * @param findings the findings the board read of merged pull requests
  */
 export function findingsText(blockers: readonly Blocker[], findings: readonly Finding[]): string {
   const rows = listed(blockers, findings);
@@ -59,7 +64,14 @@ ${rule}
 `;
 }
 
-/** One pull request line of the planner's section: its state, title and address, and whether the plan needs a line for it. PURE. */
+/**
+ * One pull request line of the planner's section: its state, title and address, and whether the plan needs a line for it. PURE.
+ * @param pull the pull request as the section lists it
+ * @param pull.url its address
+ * @param pull.state whether it is open, merged or closed
+ * @param pull.title its title, or the note that the tracker gave none
+ * @param pull.finding what the board read of it, when the board read it
+ */
 function pullLine({ url, state, title, finding }: Listed["pulls"][number]): string {
   const verdict = finding !== undefined ? `needs a line. What it found is in \`${finding.file}\`.`
     : state === "merged" ? "needs no line: the board has not read what it found yet." : "needs no line.";
@@ -69,6 +81,8 @@ function pullLine({ url, state, title, finding }: Listed["pulls"][number]): stri
 /**
  * Every blocker in `blockers`, with every pull request of each. A merged pull request the board read the findings of carries them: only those are the check's list (`blocker-findings-check.ts`). A
  * pull request the board read that its blocker no longer links, such as a blocker taken off the ticket since, is listed under its ticket's key so the check's list is whole. PURE.
+ * @param blockers the ticket's blockers, each with its pull requests
+ * @param findings the findings the board read of merged pull requests
  */
 function listed(blockers: readonly Blocker[], findings: readonly Finding[]): Listed[] {
   const byUrl = new Map(findings.map((finding) => [finding.url, finding]));
@@ -82,6 +96,7 @@ function listed(blockers: readonly Blocker[], findings: readonly Finding[]): Lis
 /**
  * Why a re-plan is asked when the earlier planning run ended with no plan attached (A11-487, A11-492): the board refused its plan, the tracker refused the attach, or the planner wrote nothing. The board's or the tracker's
  * words, quoted as they were written, and that the new plan must not be refused for them. PURE.
+ * @param refusal the board's or the tracker's words for why no plan was attached
  */
 const refusedText = (refusal: string): string =>
   `An earlier planning run of this ticket ended with no plan attached. Why, in the board's or the tracker's words:\n\n> ${refusal.replace(/\s+/g, " ").trim()}\n\nWrite the plan again so that it is not refused for this.`;
@@ -89,6 +104,7 @@ const refusedText = (refusal: string): string =>
 /**
  * The section of a re-plan planning brief: the plan the board detached, copied into files the planner reads, what changed in the ticket's description, and that the new text above is the one to plan
  * from (A11-167). Nothing for a first plan.
+ * @param replan the plan files, the description change and the findings of a re-plan, when there is one
  */
 export function replanText(replan: Replan | undefined): string {
   if (replan === undefined) return "";
@@ -106,6 +122,8 @@ Plan from the ticket's text above, which is the latest. Keep what still holds fr
 /**
  * The lines that differ between two descriptions, as a fenced `diff` block: removed lines with `-`, added with `+`, and two lines of what stays around each change, with `...` where more stays. A
  * change in the ticket is read from it, without comparing two long texts by eye (A11-167). PURE.
+ * @param from the description before the change
+ * @param to the description after the change
  */
 export function diffText(from: string, to: string): string {
   const lines = diffLines(from, to);
@@ -137,6 +155,7 @@ const SHOWN_HEAD = 9;
 /**
  * The section a brief opens with when a restart lost the run's session and the board queued it again (A11-279): when, and that its worktree holds the earlier run's work to carry on from, not to start over. A run
  * no restart lost gets the empty string, so its brief is what it was. `at` is when the board found it lost. PURE.
+ * @param at when the board found the run's herdr workspace gone, when it did
  */
 export function lostText(at: number | undefined): string {
   if (at === undefined) return "";
@@ -150,6 +169,7 @@ The agents host, herdr or the board restarted, and at ${new Date(at).toISOString
 /**
  * The section of a work brief that lists the pull requests the ticket already has on the code host (A11-240), which a run started again is not told by the board's own record: the crash that ended the run before may have emptied it. Nothing when
  * there are none, or the host could not be asked. It says to continue from them: an open one is fixed on its own branch, and a step whose pull request merged is never done again. PURE.
+ * @param opened the pull requests the ticket has on the code host, as the board read them
  */
 export function openedText(opened: readonly OpenedPull[]): string {
   if (opened.length === 0) return "";
@@ -162,7 +182,16 @@ ${opened.map(openedLine).join("\n")}
 `;
 }
 
-/** One pull request line of the section: its state and address, and for an open one its head and failing checks, and what its body declares. PURE. */
+/**
+ * One pull request line of the section: its state and address, and for an open one its head and failing checks, and what its body declares. PURE.
+ * @param pull the pull request as the board read it
+ * @param pull.url its address
+ * @param pull.repo the repository it is in
+ * @param pull.state whether it is open, merged or closed
+ * @param pull.head the commit an open pull request is at, or null when it could not be read
+ * @param pull.failing the checks an open pull request fails
+ * @param pull.declared what its body says of the ticket, or nothing
+ */
 function openedLine({ url, repo, state, head, failing, declared }: OpenedPull): string {
   const parts = [state === "open" ? "open" : state];
   if (state === "open" && head !== null) parts.push(`head ${head.slice(0, SHOWN_HEAD)}`);

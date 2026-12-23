@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the sweep over the fake code host: a stack world is seeded in memory, and the arm bot is asked only through the fake's `requestStackMerge`
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -8,6 +9,8 @@ import type { PoolContext } from "./pool-context.ts";
 import { retargetStacked } from "./pool-tracker.ts";
 import { retargetNote } from "./board-view/pull-status-and-notes.ts";
 import { STACK_MERGE_ASK_AGAIN_MS } from "./stack-merge.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
+import { writeHolds } from "./merge-holds/store.ts";
 
 const REPOSITORY = "a11ign/agent-org";
 const BOTTOM = fakePullUrl(REPOSITORY, 1872);
@@ -21,7 +24,10 @@ const REASON = "a member below has changes requested";
 const ready = (head: string) => ({ head, approved: true, review: "approved" as const, red: [], pending: [] });
 
 /**
- * The fake stack of #1872 on `main` with #1873 above it (its base is #1872's branch), both in a stack, a finished run holding both open and ready, and a clock a test moves. `ctx` is the part of the pool's context the sweep reads.
+ * The fake stack of #1872 on `main` with #1873 above it (its base is #1872's branch), both in a stack, a finished run holding both open and ready, and a clock a test moves.
+ * @param over the run and the code host to use in place of the defaults
+ * @param over.run builds the run from the two pull requests' addresses
+ * @param over.codeHost builds the code host from the fake one
  */
 function world(over: { run?: (urls: readonly string[]) => Entry; codeHost?: (host: ReturnType<typeof createFakeCodeHost>) => CodeHost } = {}) {
   const host = createFakeCodeHost();
@@ -33,12 +39,18 @@ function world(over: { run?: (urls: readonly string[]) => Entry; codeHost?: (hos
   const run = over.run?.(urls) ?? finishedRun(urls, { [BOTTOM]: ready(BOTTOM_HEAD), [ABOVE]: ready(ABOVE_HEAD) });
   let queue: Queue = { entries: [run] } as unknown as Queue;
   const clock = { at: 1_000_000 };
-  const ctx = { codeHost: over.codeHost?.(host) ?? host, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, now: () => clock.at, stackMergeAsked: new Map(), mergeFlows: new Map() } as unknown as PoolContext;
+  const stateDir = tmpDir("stack-merge-");
+  const ctx = { settings: { stateDir }, codeHost: over.codeHost?.(host) ?? host, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, now: () => clock.at, stackMergeAsked: new Map(), mergeFlows: new Map() } as unknown as PoolContext;
   const entry = (): Entry => queue.entries[0];
-  return { host, ctx, clock, entry, queue: () => queue, sweep: () => retargetStacked(ctx) };
+  return { host, ctx, stateDir, clock, entry, queue: () => queue, sweep: () => retargetStacked(ctx) };
 }
 
-/** A finished run with `urls` open, each approved and green at the head the fake holds for it (`heads`), unless `pullHeads` says otherwise. */
+/**
+ * A finished run with `urls` open, each approved and green at the head the fake holds for it (`heads`), unless `pullHeads` says otherwise.
+ * @param urls the pull requests the run holds open
+ * @param pullHeads the watch's reading of each pull request, by its address
+ * @param over the run's fields to set in place of the defaults
+ */
 function finishedRun(urls: readonly string[], pullHeads: Record<string, ReturnType<typeof ready>>, over: Record<string, unknown> = {}): Entry {
   return ({
     ticket: { key: "A11-198" }, phase: "finished", outcome: { kind: "reviewed", prs: urls.map((url) => ({ repo: "agent-org", url })) },
@@ -82,7 +94,6 @@ test("A11-238: GitHub's refusal shows on the card with its reason, is not asked 
   const note = `GitHub refused the stack merge of ${BOTTOM}: ${REASON}`;
   assert.deepEqual(entry().retargets, { [BOTTOM]: note }, "the run's per-pull-request note is GitHub's reason");
   assert.equal(retargetNote(entry() as never), note, "and the card shows it");
-  // A member below changed and the worker pushed: the head moves, the watch reads the new head ready, and the refusal is stale.
   host.pullAt(BOTTOM)!.head = MOVED_HEAD;
   const run = entry();
   (ctx.store.set as (queue: Queue) => void)({ entries: [{ ...run, pullHeads: { ...run.pullHeads, [BOTTOM]: ready(MOVED_HEAD) } }] } as unknown as Queue);
@@ -187,7 +198,6 @@ test("A11-282: a run a person queued again while the sweep waited on GitHub is l
   const { host, sweep, entry, ctx } = world({
     run: (urls) => finishedRun(urls, { [BOTTOM]: ready(BOTTOM_HEAD), [ABOVE]: ready(ABOVE_HEAD) }, { blockers: [{ key: "NBF-0", state: "started", status: "In Review", branch: "nbf-1-fit", pulls: {} }] }),
     codeHost: (fake) => ({ ...fake, sweepRetargets: async () => {
-      // Retry landed while GitHub was being asked: the run is queued again.
       (ctx.store.set as (queue: Queue) => void)({ entries: [{ ...entry(), phase: "queued" }] } as unknown as Queue);
       return { [ABOVE]: note };
     } }),
@@ -223,4 +233,14 @@ test("A11-238: a run that is not finished, or that holds no open pull request, i
   const merged = world({ run: (urls) => finishedRun(urls, {}, { pullStates: Object.fromEntries(urls.map((url) => [url, "merged"])) }) });
   await merged.sweep();
   assert.deepEqual(merged.host.calls, []);
+});
+
+test("HEY-305: a pull request a person holds is not handed to the arm bot, and is once they let go", async () => {
+  const { host, sweep, stateDir } = world();
+  writeHolds(stateDir, { [BOTTOM]: { key: "A11-198", since: 1, person: { by: "DanBeckDev", how: "draft", at: "2026-12-22T23:27:56Z" } } });
+  await sweep();
+  assert.deepEqual(requested(host), []);
+  writeHolds(stateDir, {});
+  await sweep();
+  assert.deepEqual(requested(host), [`${REPOSITORY}#1872`]);
 });

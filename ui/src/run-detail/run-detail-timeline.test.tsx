@@ -40,6 +40,11 @@ describe("the Timeline's rows", () => {
     expect(rows.map(({ text, when }) => [text, when])).toEqual([["Queued", "40 min ago · opus/high"], ["Queued by the board to fill an idle slot", "50 min ago · sonnet/high"]]);
   });
 
+  it("say why the board queued a run (HEY-324)", () => {
+    const rows = rowsOf((["unblocked", "operator", "something-new"] as const).map((reason, at) => ({ at: NOW - (30 - at) * MINUTE, kind: "queued", model: "opus", effort: "high", planFirst: false, by: "board", reason }) as never), { phase: "queued" });
+    expect(rows.map(({ text }) => text)).toEqual(["Queued by the board", "Queued by the operator run", "Queued by the board: its blockers are done"]);
+  });
+
   it("word every other kind of event, and a failed run in red", () => {
     const rows = rowsOf([
       { at: NOW - 9 * MINUTE, kind: "round", cause: "checks", reason: "lint is red" },
@@ -142,6 +147,15 @@ describe("the Timeline's dropped-round row", () => {
       ["Queued round dropped before it started: its pull requests merged or closed", "1 min ago", "grey"],
       ["Queued round dropped before it started: its pull requests merged or closed", "Feedback round · 2 min ago", "grey"],
       ["Decisions round dropped before it started: the change to the ticket's Decisions went unanswered", "Meeting a change of the ticket's Decisions · use a queue · 3 min ago", "amber"],
+    ]);
+  });
+});
+
+describe("the Timeline's settled-round row", () => {
+  it("says a Decisions round ended without a worker, in grey, with the pull request and head the reviewer approved (HEY-325)", () => {
+    const rows = rowsOf([{ at: NOW - 3 * MINUTE, kind: "round-dropped", cause: "decisions", reason: "use a queue", approved: [{ url: PULL, head: "8b3d0ba9d1b24e3b5828da68e14db3d2540d87f3" }] }]);
+    expect(rows.map(({ text, when, tone }) => [text, when, tone])).toEqual([
+      ["Decisions round ended without a worker: the reviewer read the decision and approved the pull request as it stands", "a11ign/lab #150 at 8b3d0ba · use a queue · 3 min ago", "grey"],
     ]);
   });
 });

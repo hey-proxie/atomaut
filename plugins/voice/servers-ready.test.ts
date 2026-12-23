@@ -1,7 +1,7 @@
 // @ts-check
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PROBE_EVERY_MS, speechServers, WAIT_MS, waitForServers } from "./servers-ready.ts";
+import { PATIENCE_MS, PROBE_EVERY_MS, SLOW_PROBE_EVERY_MS, speechServers, waitForServers } from "./servers-ready.ts";
 import { voiceSettings } from "./settings.ts";
 
 const SERVERS = speechServers(voiceSettings({}));
@@ -35,11 +35,42 @@ test("it waits until both answer, every 2 s, and says once for each that it is w
   assert.deepEqual(logged, ["voice: waiting for Whisper at http://127.0.0.1:2022/v1", "voice: waiting for Kokoro at http://127.0.0.1:8880/v1"]);
 });
 
-test("a server still down after 60 s is an error that names it and is not a refusal, so a restart can mend it", async () => {
-  const { waiting, at } = world({ Whisper: 0, Kokoro: Infinity });
-  await assert.rejects(waitForServers(SERVERS, waiting), (error: Error & { refusal?: boolean }) => error.message === "voice: Kokoro is not answering at http://127.0.0.1:8880/v1 after 60 s" && error.refusal === undefined);
-  assert.equal(at(), WAIT_MS);
-  assert.equal(PROBE_EVERY_MS, 2000);
+const HOUR_MS = 3_600_000;
+const URLS = { Whisper: "http://127.0.0.1:2022/v1", Kokoro: "http://127.0.0.1:8880/v1" };
+const waitingFor = (name: keyof typeof URLS) => `voice: waiting for ${name} at ${URLS[name]}`;
+const closedFor = (name: keyof typeof URLS) => `voice: ${name} is not answering at ${URLS[name]}; the microphone stays closed until it does`;
+
+test("HEY-296: servers down for an hour are waited for, each said once to be down, and once that they answer again", async () => {
+  const { waiting, logged, at } = world({ Whisper: HOUR_MS, Kokoro: HOUR_MS });
+  assert.equal(await waitForServers(SERVERS, waiting), true);
+  assert.ok(at() >= HOUR_MS && at() < HOUR_MS + SLOW_PROBE_EVERY_MS);
+  assert.deepEqual(logged, [waitingFor("Whisper"), waitingFor("Kokoro"), closedFor("Whisper"), closedFor("Kokoro"), "voice: the speech servers answer; opening the microphone"]);
+});
+
+test("HEY-296: the servers are asked every 2 s for the first minute, then every 30 s", async () => {
+  const { waiting, at } = world({ Whisper: 0, Kokoro: PATIENCE_MS + 2 * SLOW_PROBE_EVERY_MS });
+  const askedAt: number[] = [];
+  await waitForServers(SERVERS, { ...waiting, fetch: (async (url: string) => { if (url.includes(":8880")) askedAt.push(at()); return waiting.fetch(url); }) as typeof fetch });
+  const gaps = askedAt.slice(1).map((time, index) => time - askedAt[index]);
+  assert.deepEqual(gaps, [...Array<number>(PATIENCE_MS / PROBE_EVERY_MS).fill(PROBE_EVERY_MS), SLOW_PROBE_EVERY_MS, SLOW_PROBE_EVERY_MS]);
+});
+
+test("HEY-296: a stop in the middle of a 30 s pause ends the wait within a second", async () => {
+  const { waiting, at } = world({ Whisper: Infinity, Kokoro: Infinity });
+  const controller = new AbortController();
+  const stopAt = PATIENCE_MS + SLOW_PROBE_EVERY_MS / 2;
+  const sleep = async (ms: number) => {
+    await waiting.sleep(ms);
+    if (at() >= stopAt) controller.abort();
+  };
+  assert.equal(await waitForServers(SERVERS, { ...waiting, sleep, signal: controller.signal }), false);
+  assert.equal(at(), stopAt);
+});
+
+test("HEY-296: a replaced release ends the wait, so the listener starts again on the new one", async () => {
+  const { waiting, at } = world({ Whisper: Infinity, Kokoro: Infinity });
+  assert.equal(await waitForServers(SERVERS, { ...waiting, endWhenQuiet: () => at() >= HOUR_MS }), false);
+  assert.ok(at() < HOUR_MS + SLOW_PROBE_EVERY_MS);
 });
 
 test("an abort ends the wait without an error", async () => {

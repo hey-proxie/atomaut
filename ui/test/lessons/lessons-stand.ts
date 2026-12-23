@@ -1,7 +1,6 @@
-// module: a stand-in for an instance's Lessons routes (A11-432) -- the answers the Lessons page reads and the edits it sends -- for this page's checks
-//
-// THE ANSWER IS THE INSTANCE'S OWN: the real route (`lessonsRoute`) over lessons files in a scratch state folder, so the list, an edit, a delete and every refusal are the backend's, and what the
-// page changed is in the files the next brief reads (`briefLessons`). Every other call is the shell's stand-in (`../fixtures.ts`).
+/**
+ * The answer is the instance's own: the real route (`lessonsRoute`) answers over lessons files in a scratch state folder, so the list, an edit, a delete and every refusal are the backend's.
+ */
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,7 +22,9 @@ export function lessonsState(byRepo: Readonly<Record<string, readonly Lesson[]>>
   return stateDir;
 }
 
-/** A `fetch` whose `/api/lessons` routes are the real route over `stateDir` with `tickets.lessons` `on`, or `fails`, and whose every other call is the shell's stand-in over `stand`. */
+/**
+ * A `fetch` whose `/api/lessons` routes are the real route over `stateDir` with `tickets.lessons` `on`, or `fails`, and whose every other call is the shell's stand-in over `stand`. What the page changed is in the files the next brief reads (`briefLessons`).
+ */
 export function lessonsFetch(stateDir: string, { on = true, stand = { connections: [HERE] }, fails }: Readonly<{ on?: boolean; stand?: Stand; fails?: Failure }> = {}): Fetch & Readonly<{ paths: string[] }> {
   const shell = standFetch(stand);
   const serve = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -31,10 +32,14 @@ export function lessonsFetch(stateDir: string, { on = true, stand = { connection
     const [, path] = /(\/api\/lessons(?:\/[a-z]+)?)$/.exec(url) ?? [];
     if (path === undefined) return shell(input, init);
     shell.paths.push(url);
-    const method = init?.method ?? "GET";
-    const body = typeof init?.body === "string" ? JSON.parse(init.body) as Record<string, unknown> : {};
-    const [status, answer] = fails === undefined ? lessonsRoute({ stateDir, on }, method, path, body) ?? [404, { error: `no route ${method} ${path}` }] : [fails.status, { error: fails.error }];
+    const [status, answer] = lessonsAnswer({ stateDir, on, fails }, path, init);
     return new Response(JSON.stringify(answer), { status, headers: { "Content-Type": "application/json" } });
   };
   return Object.assign(serve as Fetch, { paths: shell.paths });
+}
+
+function lessonsAnswer({ stateDir, on, fails }: Readonly<{ stateDir: string; on: boolean; fails?: Failure }>, path: string, init: RequestInit | undefined): [number, unknown] {
+  const method = init?.method ?? "GET";
+  const body = typeof init?.body === "string" ? JSON.parse(init.body) as Record<string, unknown> : {};
+  return fails === undefined ? lessonsRoute({ stateDir, on }, method, path, body) ?? [404, { error: `no route ${method} ${path}` }] : [fails.status, { error: fails.error }];
 }

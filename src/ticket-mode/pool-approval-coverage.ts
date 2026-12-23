@@ -50,9 +50,6 @@ const REFUSAL_HEADER = /^REFUSING to auto-arm #\S+:$/;
 /** The conclusions of a check that holds nothing: it passed, or had nothing to say. Any other, and a check with none yet (still running), holds the head. */
 const HOLDS_NOTHING: readonly string[] = ["success", "skipped", "neutral"];
 
-/** How many checks one page of the host's rollup holds (`contexts(first: 100)`): a rollup this long may be cut, and what it does not show may be red or running. */
-const ROLLUP_PAGE = 100;
-
 /** How long a log that could not be read waits before it is read again: the early pass looks every minute, and a log GitHub refuses (expired, forbidden) would be asked for at every look. */
 const UNREAD_ASK_AGAIN_MS = 5 * 60_000;
 
@@ -148,10 +145,10 @@ async function readLog(ctx: PoolContext, detailsUrl: string): Promise<string | n
 
 /**
  * The failing `deliberateRefusals` check of `state`'s head when nothing else holds it, or null. It is red by the org's decider, and every other check has concluded and passed, bar the `gate` that aggregates it and the checks that are not required
- * (`state.unrequiredRed`, which hold nothing, A11-175). A rollup as long as one page of the host's may be cut, and holds the head too. A check still running, cancelled or errored holds the head: this is stricter than `settled`, which sets a cancelled duplicate of a passed run aside. It reads no log. PURE.
+ * (`state.unrequiredRed`, which hold nothing, A11-175). A check list the host could not read whole (`state.view.checksCut`) holds the head too: what it does not show may be red or running. A check still running, cancelled or errored holds the head: this is stricter than `settled`, which sets a cancelled duplicate of a passed run aside. It reads no log. PURE.
  */
 export function refusalCheckOf(state: ReviewState): RefusalCheck | null {
-  if (rollupOf(state).length >= ROLLUP_PAGE) return null;
+  if (state.view.checksCut !== undefined) return null;
   const rollup = newestPerName(rollupOf(state));
   const refusal = rollup.find((check) => nameOf(check) === REFUSAL_JOB);
   if (refusal === undefined || !isRed(refusal)) return null;

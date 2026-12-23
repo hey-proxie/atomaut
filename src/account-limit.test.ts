@@ -1,13 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: the account's pause over in-memory records and fixture state directories, `claimStalledOrders` over a fixture reading, and `deliver` against a recording herdr; nothing reaches `gh`, `git` or a Claude process
-/**
- * agent-org#1307: WHEN THE CLAUDE ALLOWANCE IS SPENT, NO CLAUDE SEAT IS STARTED, PROMPTED OR CLAIMED FOR, AND CODEX REVIEWS GO ON.
- *
- * DRIVEN THROUGH `deliver`, the production entry, with the pause as an argument (`accountPause`) and a herdr that records every start. The first test
- * is the control in both directions: the same tick with the pause off starts the engineer, and with the pause on it starts only the Codex reviewer.
- * `claimStalledOrders` is driven with a release reading, so a claimed row is not released while the account is limited.
- *
- * FAIL CLOSED: a record that cannot be read holds with no end, and a flag that cannot be read is not off, so a recorded pause still holds under it.
- */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -15,11 +7,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ACCOUNT_LIMIT_FLAG, UNREADABLE_RECORD, accountLimitFlag, accountLimitLogPath, nextLimit, pauseRefusal, pausedNow, readAccountLimits, tickAccountLimit,
   writeAccountLimits, ACCOUNT_LIMIT_FILE, type AccountLimit } from "./account-limit.ts";
-import { claimStalledOrders } from "./claim-stall.ts";
+import { claimStalledOrders } from "./claims/claim-stall.ts";
 import { deliver as settlingDeliver } from "./wake/fyi-queue.ts";
 import { freeLimitMenuSeats, limitMenuTick } from "./wake/exit-and-limits.ts";
 import { isLimitMenu, tellBlocked } from "./worker-state.ts";
-import { INSIDE } from "./review-trust.ts";
+import { INSIDE } from "./review/review-trust.ts";
 import { startedPanes } from "./packaging/started-pane.ts";
 import { CANARY_STATE_FILE } from "./org-health/claim-and-tick-readings.ts";
 import { emptyCanaryState, type CanaryState } from "./org-health/fleet-build-readings.ts";
@@ -61,8 +53,6 @@ function recordingHerdr() {
   };
   return { run, started: () => calls.filter((c) => c.includes("agent start")), prompted: () => calls.filter((c) => c.includes("agent send") || c.includes("agent prompt")) };
 }
-
-// --- THE TRANSITION: said once on entering and once on leaving, and nothing per tick
 
 test("entering: a limit seen with no pause holding is said once, and the record holds until its reset", () => {
   const { next, events } = nextLimit(undefined, LIMIT, NOW, ACCOUNT);
@@ -108,8 +98,6 @@ test("a newer reset while holding extends the pause silently", () => {
   assert.deepEqual(next, later);
   assert.deepEqual(events, []);
 });
-
-// --- THE RECORD AND THE FLAG
 
 function stateDir(): string {
   return mkdtempSync(join(tmpdir(), "account-limit-"));
@@ -214,8 +202,6 @@ test("the tick says a limit once, writes its record under the account, and an un
   }
 });
 
-// --- DONE-WHEN 1: THROUGH `deliver`
-
 test("CONTROL: with no pause, the same tick starts the engineer and the Codex reviewer", () => {
   const herdr = recordingHerdr();
   const got = deliver([engineerOrder, decisionOrder, reviewOrder], agents({ ceo: "working" }), [], { run: herdr.run, checkout, hostLoad: () => ({ load: 4, cores: 16 }) } as never);
@@ -258,8 +244,6 @@ test("after `limitedUntil` the same tick claims and starts again, from the recor
   }
 });
 
-// --- DONE-WHEN 2: A CLAIMED ROW IS NOT RELEASED WHILE LIMITED
-
 test("a claimed row is not released by claim-stall while the account is limited, and is released when it is not", () => {
   const facts = { row: 2407, session: "worker-7", branch: "agent/x", worktree: "/wt/x", claimedAt: NOW - 3_600_000, openPrs: 0, ownPrs: [] };
   const reading = { kind: "release", why: "stalled", lastMoveAt: NOW - 3_600_000, idleMs: 3_600_000, nudgedAt: NOW - 1_800_000 };
@@ -268,17 +252,11 @@ test("a claimed row is not released by claim-stall while the account is limited,
   assert.equal(claimStalledOrders(readings, NOW, { accountPaused: false }).length, 1, "not limited: the stalled claim is released as it always was");
 });
 
-// --- DONE-WHEN 1, THE MUTATION: the spawn refusal is the thing that holds the first test
-// `deliver` refuses a non-reviewer order at `targetFor` while `accountPause` is set. Remove that check and the limited test above starts the
-// engineer and the Claude decision seat, and goes red; restored, it is green again.
-
-// --- agent-org#1412: A SEAT PARKED ON THE LIMIT MENU IS FREED ONCE ITS RESET HAS PASSED, AND IS NOT TOLD THE DECLARE-OR-DECIDE TEXT
-// The menu's wording is the row's quote; no capture of the real screen exists in the repo, so the fixture is that quote, not a recording.
-
-/** The menu as the row quotes it: the question, and the two options the detector needs on the screen. */
+/**
+ * The menu as the row quotes it: the question, and the two options the detector needs on the screen. No capture of the real screen exists in the repo, so this is the row's quote, not a recording.
+ */
 const MENU = "What do you want to do?\n  1. Stop and wait for limit to reset\n  2. Wait here\n  3. Switch to usage credits";
 const SESSION = "11111111-2222-3333-4444-555555555555";
-/** Said at 08:00Z, so its reset is 11:00Z (NOW is before it, PAST after it). */
 const SAID = "You've hit your session limit · resets 11am (UTC)";
 const WRITTEN = Date.parse("2026-10-13T08:00:00Z");
 const PAST = Date.parse("2026-10-13T12:00:00Z");
@@ -289,7 +267,11 @@ const quiet = () => {};
 const madeDirs: string[] = [];
 after(() => { for (const dir of madeDirs) rmSync(dir, { recursive: true, force: true }); });
 
-/** A home whose transcript for {@link SESSION} last says `text`, written at `writtenAt`. */
+/**
+ * A home whose transcript for {@link SESSION} last says `text`, written at `writtenAt`.
+ * @param text what the session last said
+ * @param writtenAt when it said it, in milliseconds
+ */
 function homeSaying(text: string, writtenAt: number): string {
   const home = madeDir("limit-menu-home-");
   mkdirSync(join(home, ".claude", "projects", "proj"), { recursive: true });
@@ -304,7 +286,12 @@ function madeDir(prefix: string): string {
   return dir;
 }
 
-/** A herdr for one seat: `agent get` names a claude session, `agent read` shows `pane` (throws for `null`), and every `send-keys` is recorded. */
+/**
+ * A herdr for one seat: `agent get` names a claude session, `agent read` shows `pane` (throws for `null`), and every `send-keys` is recorded.
+ * @param pane the text the seat's pane shows, or `null` when it cannot be read
+ * @param options the seat's options
+ * @param options.refuseKeys whether `send-keys` is refused
+ */
 function seatHerdr(pane: string | null, { refuseKeys = false }: { refuseKeys?: boolean } = {}) {
   const calls: string[] = [];
   const run = (args: string[]) => {
@@ -390,8 +377,6 @@ test("a seat whose `esc` is refused is not counted as freed, and nothing is said
   assert.deepEqual(said, []);
 });
 
-// --- THE SAME SEAT, TOLD BY THE TICK: a menu seat is not sent the declare-or-decide text, and is not reported untold
-
 test("CONTROL: a blocked worker on the limit menu is neither told nor reported untold, in one tick or the next", () => {
   const path = join(madeDir("blocked-told-"), "blocked-told.json");
   const sent: string[] = [];
@@ -414,14 +399,15 @@ test("a blocked worker NOT on the menu is still told, once: the menu skip does n
   assert.deepEqual(result, { sent: ["worker-2"], untold: [] });
 });
 
-// --- THE TICK'S OWN STEP, AND THE DEFAULT READERS: `limitMenuTick` is what `main` calls; a fake `herdr` on PATH answers the production reads
-
 /** The state directory a tick writes its record to: a fresh, empty one, so the record is the test's own. */
 const tickDir = () => madeDir("limit-menu-state-");
 
 /**
  * Runs `body` with a `herdr` first on PATH and HOME set to `home`, so the production readers (`defaultRun`, `paneOf`) run as they do in a tick. The fake
  * answers `agent get` with a claude session, `agent read` with `pane`, and logs every call; it returns the body's result with those calls.
+ * @param pane the text the fake's `agent read` shows
+ * @param home the directory used as HOME while `body` runs
+ * @param body the code to run with the fake on PATH
  */
 function withFakeHerdr<T>(pane: string, home: string, body: () => T): { result: T; calls: string[] } {
   const bin = madeDir("limit-menu-bin-");

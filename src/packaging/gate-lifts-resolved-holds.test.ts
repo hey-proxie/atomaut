@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- importing `work-gate.ts` reaches `defaultRun`, and this file never lets it run: the tick reads the wait's referent from the fake code host's world and is handed a fake `release`, and the one test that runs `pr-hold.ts` (a CLI, so a process) puts a fake `gh` first on its PATH.
 /**
  * `src/wait-condition.ts`'s `liftableHolds` and `src/work-gate/org-health.ts`'s `liftResolvedHolds`, #3364: THE GATE LIFTS A HOLD WHOSE `Waiting-for: merged|closed` IS TRUE, instead of
@@ -36,13 +37,25 @@ const OPEN: Fact = { state: "open", labels: [], resolvedAt: null, changedAt: NOW
 
 const marker = (lines: string) => ({ author: { login: "a11ign-ai-workers" }, createdAt: ISO(NOW - 3 * HOUR_MS), body: `${WAIT_MARKER}\nHeld by \`ceo\`.\n${lines}` });
 
-/** A pull request held by `labels`, declaring `waits` in its hold marker (or none). */
+/**
+ * A pull request held by `labels`, declaring `waits` in its hold marker (or none).
+ * @param labels the hold labels the pull request carries
+ * @param waits the `Waiting-for` lines its hold marker declares, empty for none
+ * @param extra fields merged over the pull request, such as its repo key
+ */
 function heldPr(labels: string[], waits: string[], extra: Record<string, unknown> = {}) {
   return { number: 3155, labels: labels.map((name) => ({ name })), body: "", comments: waits.length ? [marker(waits.map((w) => `Waiting-for: ${w}`).join("\n"))] : [],
     updatedAt: ISO(NOW - 2 * HOUR_MS), ...extra };
 }
 
-/** The gate's lift over `raw`, with a release that records who it was asked to release and answers `ok`. */
+/**
+ * The gate's lift over `raw`, with a release that records who it was asked to release and answers `ok`.
+ * @param raw the pull request or row as the code host reads it
+ * @param facts the referenced items, keyed by their `#number`
+ * @param options which kind of item `raw` is, and the answer the release gives
+ * @param options.kind `pr` for a pull request, `row` for a board row
+ * @param options.ok what the release answers; `false` makes it fail
+ */
 function lift(raw: Record<string, unknown>, facts: Record<string, Fact>, { kind = "pr", ok = true }: { kind?: "pr" | "row"; ok?: boolean } = {}) {
   const asked: [number, string][] = [];
   const said: string[] = [];
@@ -50,13 +63,16 @@ function lift(raw: Record<string, unknown>, facts: Record<string, Fact>, { kind 
   return { asked, said, remaining };
 }
 
-/** What the gate would find stale for `raw`, with `facts` as the referenced items. */
+/**
+ * What the gate would find stale for `raw`, with `facts` as the referenced items.
+ * @param raw the pull request or row to read its waits from
+ * @param facts the referenced items, keyed by their `#number`
+ * @param kind whether `raw` is a pull request or a row
+ */
 function staleOf(raw: Record<string, unknown>, facts: Record<string, Fact>, kind: "pr" | "row" = "pr") {
   const item = waitItemOf(raw, kind);
   return staleWaits({ items: [item], facts: { items: facts }, now: NOW });
 }
-
-// --- (1) the population: every wait field that does not clear itself has a verdict and a reason
 
 const VERDICT: Record<string, [verdict: "gate lifts" | "a session lifts", reason: string]> = {
   "hold:*": ["gate lifts", "removing the label IS the whole remedy once the declared merged/closed condition is true, and `pr-hold.ts --release` re-arms what the hold disarmed"],
@@ -85,8 +101,6 @@ for (const kind of Object.keys(VERDICT)) {
   });
 }
 
-// --- (2) the lift, and the positive control (4)
-
 test("POSITIVE CONTROL, THE INCIDENT: hold:ceo + `Waiting-for: closed #3220` with #3220 closed is released BY THE GATE, once, for the session whose label it is", () => {
   const { asked, said, remaining } = lift(heldPr(["hold:ceo"], ["closed #3220"]), { "#3220": resolved("closed") });
   assert.deepEqual(asked, [[3155, "ceo"]]);
@@ -107,8 +121,6 @@ test("a release that FAILS leaves the stale wait ordered to its setter, and says
   assert.equal(failed.remaining[0].setter, "ceo");
   assert.equal(failed.said.join(""), "", "no DID line for a lift that did not happen");
 });
-
-// --- (3) negative controls: each must NOT lift
 
 const NEGATIVES: { name: string; raw: Record<string, unknown>; facts: Record<string, Fact>; kind?: "pr" | "row" }[] = [
   { name: "no Waiting-for: line at all", raw: heldPr(["hold:ceo"], []), facts: {} },
@@ -135,8 +147,6 @@ for (const { name, raw, facts, kind } of NEGATIVES) {
     assert.equal(liftableHolds(stale, NOW).remaining.length, stale.length, "every stale wait there is still goes to a session, exactly as before");
   });
 }
-
-// --- the release is the hold module's, and it re-arms
 
 /** A `gh` that answers `pr-hold.ts`'s calls from a JSON file, and writes its changes back to it. */
 const FAKE_GH = `#!/usr/bin/env node
@@ -186,11 +196,12 @@ test("THROUGH THE HOLD MODULE'S RELEASE: a pull request that carried `rearm-on-r
   }
 });
 
-// --- (5) the next tick
-
 /**
  * The tick over a code host whose world holds the one item the hold waits for: row #3220, closed an hour ago (`state` of the wait's referent is the world's, not a GitHub answer). Every other
  * referent is one the world does not hold, so its read is refused, as the old `run` refused any path but #3220's.
+ * A project that declares `teamAccess` would otherwise make a live `gh api` read, and this file's `gh` is a fake.
+ * @param prRaw the pull request as the code host reads it, with its hold marker
+ * @param release the release that lifts a hold, answering whether it did
  */
 function tick(prRaw: Record<string, unknown>, release: (n: number, s: string) => boolean) {
   const host = createFakeCodeHost();
@@ -204,7 +215,6 @@ function tick(prRaw: Record<string, unknown>, release: (n: number, s: string) =>
   const orders = orgHealthNow({ prsRead: [prRaw], readyRead: [], openRowsRead: [], decideArgs, decided } as never,
     { now: NOW, lastMergedAt: () => NOW - HOUR_MS, log: () => {}, readCaptures: (() => undefined) as never,
       readWaits: waitTickFacts as never, release: release as never,
-      // #3672: no remote: a project that declares `teamAccess` would otherwise make the live `gh api` read here (this file's `gh` is the fake above)
       teamAccess: () => undefined });
   return orders as { session: string; subject: string; cause: string }[];
 }

@@ -40,8 +40,12 @@ export type TreeAndClone = { path: string; repoRoot: string; };
  * `node_modules/` does not stop it) is removed, over `fs`, before a step writes under it and so into whatever the link names.
  */
 export function unlinkModules(fs: LinkFs, path: string): void {
-  const packageDirs = [...workspacePackages(fs, path).values()].map((dir) => `packages/${dir}/`);
-  for (const dir of ["", "ui/", ...packageDirs]) unlinkIfLink(fs, `${path}/${dir}node_modules`);
+  for (const modules of moduleDirectories(fs, path)) unlinkIfLink(fs, modules);
+}
+
+/** Where the tree at `path`, read through `fs`, may have a `node_modules`: its root, its `ui/` and each package of its `packages/`. */
+export function moduleDirectories(fs: LinkFs, path: string): string[] {
+  return ["", "ui/", ...[...workspacePackages(fs, path).values()].map((dir) => `packages/${dir}/`)].map((dir) => `${path}/${dir}node_modules`);
 }
 
 /**
@@ -102,6 +106,11 @@ function linkOwnSources(fs: LinkFs, { path, repoRoot }: TreeAndClone): void {
   if (sources.size > 0) fs.mkdirSync(modules, { recursive: true });
   for (const [name, target] of sources) linkOwnSource(fs, { target, modules, name });
   if (packages.size > 0) linkVenv(fs, { path, repoRoot });
+}
+
+/** Gives the tree at `path` the Python environment of the clone at `repoRoot` when it is a workspace, over `fs`. */
+export function linkCloneVenv(fs: LinkFs, { path, repoRoot }: TreeAndClone): void {
+  if (workspacePackages(fs, path).size > 0) linkVenv(fs, { path, repoRoot });
 }
 
 /**

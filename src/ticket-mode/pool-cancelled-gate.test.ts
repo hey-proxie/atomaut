@@ -1,5 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the pool over the fake code host; nothing reaches a network remote
-// module: an approved, armed pull request that sits BLOCKED behind a cancelled run of its required check has the run rerun on a quiet head, up to a bound, on the board's own, and the card says when the board stops (A11-342, A11-403)
+/**
+ * A rerun waits while a run of the workflow is in progress at the head, since two reruns in one concurrency group cancel each other.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
@@ -30,7 +33,12 @@ const incident = (over: FakePull["feedback"] = {}): FakePull["feedback"] => ({
   verdictAtHead: "approved", reviewDecision: "approved", armed: true, blocked: true, cancelledRequired: [{ name: "gate", detailsUrl: CANCELLED_RUN }], ...over,
 });
 
-/** The pool over a world with pull request #32 (`feedback` is what the host says of it), the ticket finished on it. Its host file is there, since the CI sweep says in the log, which these tests read, when it cannot read one (HEY-122). */
+/**
+ * The pool over a world with pull request #32, the ticket finished on it. Its host file is there, since the CI sweep says in the log, which these tests read, when it cannot read one.
+ * @param given the world's settings
+ * @param given.feedback what the host says of pull request #32
+ * @param given.rerunnable whether the host can rerun a whole run
+ */
 function world({ feedback = incident(), rerunnable = true }: { feedback?: FakePull["feedback"]; rerunnable?: boolean } = {}) {
   const host = createFakeCodeHost("worker-bot");
   host.seedPull(REPOSITORY, 32, { head: HEAD, feedback });
@@ -42,7 +50,6 @@ function world({ feedback = incident(), rerunnable = true }: { feedback?: FakePu
   const pool = fixture.restart({ codeHost: host, hostFile });
   const reruns = () => host.checksAndClaims.runReruns;
   const events = () => logOf(fixture.store.get(), KEY).filter((event) => event.kind === "cancelled-rerun");
-  /** The line the run's card shows, read from the run as the queue holds it. */
   const cardLine = () => reasonOf(fixture.store.get().entries.find((entry) => entry.ticket.key === KEY) as unknown as ViewEntry).line;
   return { host, fixture, pool, reruns, events, cardLine };
 }
@@ -63,6 +70,14 @@ async function logged(run: () => Promise<void>): Promise<string> {
   return said.join("");
 }
 
+test("HEY-287: a hinted watch asks for no rerun, whose refusals are counted by watch; the timed watch does", async () => {
+  const { pool, reruns } = world();
+  await pool.hintedReads().readPulls([URL]);
+  assert.deepEqual(reruns(), []);
+  await pool.watchFeedback();
+  assert.deepEqual(reruns(), [[CANCELLED_RUN]]);
+});
+
 test("A11-342: an approved, armed pull request that reads BLOCKED, with its required check green in one run and cancelled in the other, has the cancelled run, and only it, rerun whole, and the run's log says so", async () => {
   const { pool, reruns, events } = world();
   const said = await logged(async () => { await pool.watchFeedback(); });
@@ -76,18 +91,15 @@ test("A11-403: the sequence of #2017: the rerun is cancelled while a sibling run
   const state = host.checksAndClaims;
   await pool.watchFeedback();
   assert.equal(reruns().length, 1, "the first cancelled run is rerun");
-  // The rerun was cancelled when the sibling's gate started; the sibling is still running, so the board does not rerun into its concurrency group.
   state.runsInProgress = true;
   await pool.watchFeedback();
   await pool.watchFeedback();
   assert.equal(reruns().length, 1, "no rerun while a run of the workflow is in progress at the head");
   assert.equal(events().length, 1, "and nothing is logged for the wait");
-  // The sibling finished green and the rerun's cancellation is all that is left.
   state.runsInProgress = false;
   await pool.watchFeedback();
   assert.deepEqual(reruns(), [[CANCELLED_RUN], [CANCELLED_RUN]], "once more after the sibling finished");
   assert.equal(cardLine(), null, "two reruns are no stop");
-  // The second rerun is cancelled as well: the third cancelled run of the head.
   const said = await logged(async () => { await pool.watchFeedback(); });
   const stop = { url: URL, head: HEAD, checks: ["gate"], stopped: true as const };
   assert.equal(reruns().length, 2, "the third cancelled run is not rerun");

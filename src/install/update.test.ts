@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- git runs in a remote this file builds; the dependency installs and the services are stand-ins (`update-fixture.ts`)
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -89,7 +90,6 @@ test("the status the update leaves says what is installed and what is newest, wi
   assert.match(status?.latestSince ?? "", /^\d{4}-\d{2}-\d{2}T/);
 });
 
-// A11-90: a status that cannot be written must not leave a moved install's services on the old modules.
 test("A11-90: a status that cannot be written after the move still restarts the services that ran the old version", () => {
   const rig = installed({ states: { instance: "running", ui: "running" } });
   assert.throws(() => update({ version: undefined, channel: "release" }, rig.deps({ status: { write: () => { throw new Error("EACCES: status"); } } })), /EACCES: status/);
@@ -103,7 +103,9 @@ test("update restarts the services that run the tool, not herdr, the web termina
   assert.deepEqual(rig.restarted, ["instance", "ui"]);
 });
 
-/** A host file naming a state directory with a `tickets` folder for the queue file, and a maker of queue entries: what the readers of the queue file are tested against. */
+/** A host file naming a state directory with a `tickets` folder for the queue file, and a maker of queue entries: what the readers of the queue file are tested against.
+ * @param prefix the prefix of the temporary folder's name
+ */
 function queueDirectory(prefix: string) {
   const root = tmpDir(prefix);
   const host = join(root, "host.json");
@@ -114,8 +116,7 @@ function queueDirectory(prefix: string) {
   return { root, host, stateDir, entry };
 }
 
-// A11-294: a restart that finds a run `starting` has nothing of it in herdr, so the update holds the restart back for a moment.
-/** An install with `starting` runs that the poll `startingAfter` says have cleared, and the pauses seen when each service was restarted. */
+/** An install with `starting` runs that the poll `startingAfter` says have cleared, and the pauses seen when each service was restarted. A restart that finds a run `starting` has nothing of it in herdr, so the update holds the restart back for a moment. */
 function restartedWhileStarting(starting: number | null, startingAfter?: (pauses: number) => number | null) {
   const rig = installed({ states: { instance: "running", ui: "running" } });
   rig.restarted.length = 0;
@@ -127,7 +128,9 @@ function restartedWhileStarting(starting: number | null, startingAfter?: (pauses
   return { rig, pausesAtRestart };
 }
 
-/** An install at v0.1.0 in version folders, running from it, with v0.2.0 and v0.10.0 cut since. */
+/** An install at v0.1.0 in version folders, running from it, with v0.2.0 and v0.10.0 cut since.
+ * @param states the states the fixture's services start in
+ */
 function installed(states: Parameters<typeof updateFixture>[0] = { states: { instance: "running" } }) {
   const rig = updateFixture(states);
   rig.release("0.1.0");
@@ -233,7 +236,6 @@ test("A11-106: what the plugins keep is kept even when the update refuses, and i
   assert.equal(refused.errors.length, 1);
 });
 
-// A11-160: what the plugins keep true is asked of each enabled plugin that says it keeps something, from the code loaded before the checkout moves.
 const settingsFor = (tickets: Record<string, unknown> = {}) => parseTicketSettings({ clones: { netbox: "/src/netbox" }, stateDir: "/state", tickets });
 
 test("A11-160: the upkeep asks the code host plugin to keep the stacking extension, as the workers' account, and reads no tracker key for it", async () => {
@@ -295,7 +297,7 @@ test("A11-160: a plugin that cannot be imported, and a keep that throws, are sai
   ], "and the exposure the host enables is imported to ask what it keeps too");
 });
 
-// A11-184: herdr's integrations and plugins are kept current at the end of every update, whatever the move did.
+/** herdr's integrations and plugins are kept current at the end of every update, whatever the move did. */
 const HERDR_LINES = { newFailures: 0, said: ["reinstalled herdr's claude integration (it was outdated (v8 < v10); now current (v10))"], failed: ["the herdr plugin devswha/herdr-web-ui is at @35bf28fa and `herdr plugin install devswha/herdr-web-ui --ref v0.4.13 -y` failed: no"] };
 
 test("A11-184: update logs what herdr's upkeep changed as it does the plugins' and the conventions', and a failure is an error that fails nothing", () => {
@@ -410,6 +412,8 @@ test("HEY-78: two updates in a row on a machine with a current release make no n
   assert.ok(seen.unitWrites[0].includes(`ExecStart="${staged}/bin/ovis-launcher" "${staged}/ovis-server" "launch-plan"`), seen.unitWrites[0]);
   assert.equal(existsSync(join(staged, "ovis-server")), true, "the release it names is there");
   assert.ok(seen.manager.includes("systemctl --user try-restart atomaut-terminal.service"), "and the running terminal is restarted onto it");
+  const restarted = seen.manager.indexOf("systemctl --user try-restart atomaut-terminal.service");
+  assert.equal(seen.manager[restarted - 1], "systemctl --user reset-failed atomaut-terminal.service", "its failures forgotten first, so that its restart limit does not refuse it (HEY-296)");
   seen.manager.length = 0;
   rig.runFromVersion("v0.1.0");
   run();
@@ -430,7 +434,7 @@ test("HEY-78: a release that cannot be copied is said, and leaves the terminal's
   assert.match(rig.errors.join("\n"), /^atomaut update: atomaut-terminal.service was not rewritten: /);
 });
 
-// A11-191: a release ships its UI build, and update fetches it, verifies it and unpacks it into the version folder before the version becomes current.
+/** A release that ships its UI build: update fetches it, verifies it and unpacks it into the version folder before the version becomes current. */
 const SHIPS = { shipsUiBuild: true };
 
 const versionDir = (f: { tool: string }, name: string) => join(f.tool, "versions", name);
@@ -478,13 +482,21 @@ async function installedWithLateRelease() {
   return made;
 }
 
-/** CI cutting `version` with a UI build: the release, and its build attached to it. */
+/**
+ * CI cutting `version` with a UI build: the release, and its build attached to it.
+ * @param parts the install and the attach function of a shipping fixture
+ * @param parts.rig the update fixture the release is cut in
+ * @param parts.attach attaches a release's UI build, by its tag
+ * @param version the release's version, without its "v"
+ */
 function shipRelease({ rig, attach }: Pick<Awaited<ReturnType<typeof shipping>>, "rig" | "attach">, version: string): void {
   rig.release(version, "a fix", SHIPS);
   attach(`v${version}`);
 }
 
-/** An update fixture whose UI builds come from a stand-in for GitHub's downloads: `attach(tag)` is CI attaching that release's build. */
+/** An update fixture whose UI builds come from a stand-in for GitHub's downloads: `attach(tag)` is CI attaching that release's build.
+ * @param states the states the fixture's services start in
+ */
 async function shipping(states: Parameters<typeof updateFixture>[0] = { states: { instance: "running" } }) {
   const rig = updateFixture(states);
   const server = await startReleaseServer(join(rig.root, "releases"));
@@ -493,7 +505,11 @@ async function shipping(states: Parameters<typeof updateFixture>[0] = { states: 
   return { rig, server, attach };
 }
 
-/** A UI build for `tag`, whose page says which release it is. */
+/**
+ * A UI build for `tag`, whose page says which release it is.
+ * @param root the folder the build goes into
+ * @param tag the release tag the page names
+ */
 function distFor(root: string, tag: string): string {
   const dist = join(root, `dist-${tag}`);
   mkdirSync(join(dist, "_astro"), { recursive: true });
@@ -656,7 +672,7 @@ test("A11-266: a build that cannot be fetched for the folder that is already cur
   assert.deepEqual(versionNames(rig), ["v0.1.0"], "no staging folder is left");
 });
 
-// A11-266: a declared build that cannot be fetched fails the update, naming the step and the error, and leaves current where it was.
+/** A declared build that cannot be fetched fails the update, naming the step and the error, and leaves current where it was. */
 const DOWNLOADS: readonly (readonly [string, (shipped: Awaited<ReturnType<typeof shipping>>) => void, RegExp])[] = [
   ["a 503", ({ rig, server }) => rig.fetchUiFrom(server.url, () => "503"), /because building it failed: UI build download failed: .*atomaut-ui-v0\.2\.0\.tar\.gz\.sha256 could not be downloaded \(HTTP 503\)/],
   ["no server", ({ rig }) => rig.fetchUiFrom("http://127.0.0.1:1/dl"), /because building it failed: UI build download failed: http:\/\/127\.0\.0\.1:1\/dl\/v0\.2\.0\/atomaut-ui-v0\.2\.0\.tar\.gz\.sha256 could not be downloaded \(.*[Cc]onnect/],
@@ -753,7 +769,6 @@ test("A11-191: the main channel has no Release, so it asks for nothing and says 
   assert.ok(rig.said.some((line) => /^atomaut update: main-[0-9a-f]{8} is not a release, so it has no UI build to fetch/.test(line)), rig.said.join("\n"));
 });
 
-// A11-363: every board with an instance service is watched without a person remembering to start the watchdog.
 test("the update registers the watchdog service on a machine that runs the instance and has none, and says so", () => {
   const rig = updateFixture();
   rig.release("0.1.0");
@@ -787,8 +802,14 @@ test("a watchdog that cannot be registered is said as an error with the command 
   assert.match(failed[0]!, /^the watchdog service could not be registered: .*Failed to connect to bus\. Run `atomaut start watchdog`$/);
 });
 
-// A11-500: the update runs the repair each failing doctor row carries, as `doctor --fix` does, with the update's own rules.
-/** A row that failed, and whose repair records `name` in `ran` and answers ok, or not ok when it `fails`. */
+/**
+ * A row that failed, and whose repair records `name` in `ran` and answers ok, or not ok when it `fails`. The update runs the repair each failing doctor row carries, as `doctor --fix` does, with the update's own rules.
+ * @param ran the list the repair's name is pushed to when it runs
+ * @param name the row's name, which the repair records
+ * @param options the switches of the fixture's repair
+ * @param options.fails whether the repair answers not ok
+ * @param options.runs the run mode the repair declares, when it has one
+ */
 const repairRow = (ran: string[], name: string, { fails = false, runs }: { fails?: boolean; runs?: RepairRuns } = {}): RepairableRow => ({
   name, ok: false,
   repair: { says: `fix ${name}`, ...(runs === undefined ? {} : { runs }), run: () => { ran.push(name); return Promise.resolve({ ok: !fails, line: fails ? `${name} broke` : `${name} done` }); } },

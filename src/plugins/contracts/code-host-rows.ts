@@ -1,27 +1,4 @@
 // @ts-check
-// module: the code host contract's optional `rows` group, version 1.12 -- row mode's GitHub operations (A11-160, steps 4 to 9)
-//
-// A TYPE FILE: it imports nothing at run time. ROW MODE USES GITHUB AS ITS TRACKER (rows are issues, `TicketPort` is implemented over them), its queue (project items and labels) and its code host, and a plugin
-// serves one concern, so row mode's operations are an OPTIONAL member group of the code host contract rather than a second plugin (`docs/adr/0002-row-mode-github-is-an-optional-part-of-the-code-host-contract.md`).
-// A code host without `rows` serves ticket mode only, and a row-mode entry refuses to start without it, by name (`src/plugins/rows.ts`).
-//
-// THE OPERATIONS ARE THE ONES `src/ticket-port/` HELD, MOVED UNCHANGED. Every one is made of GitHub's command language, and every one takes the `run` its caller hands it: the caller's own executor, which carries
-// the policy the gate and wake keep for their reads (a timeout, the tick's memo and metering, a repository aim, the call census). Those callers move into this plugin in later steps of A11-160, and `run` is then
-// dropped from the operations they were its last user of; until then the plugin owns what is asked of GitHub and how its answer is read, and core owns how a command is run. A read that failed THROWS, or answers
-// `null` where its name says so: none returns an empty list for "could not ask".
-//
-// 1.8 (step 5): the callers that arm, guard and queue a merge moved (`arm-pr`, `auto-arm-sweep`, `merge-guard`, `merge-queue`, `pr-armed-state`), and what they asked of GitHub is a named operation now. `run` is OPTIONAL on
-// them and on the arming operations of 1.7 they use: a caller that has not moved hands its own, and one that has hands none, so the code host runs `gh` itself (`ownRun` is the plugin's, for the callers still to move).
-//
-// 1.12 (step 9): the last callers moved, in seven sections of their own files (`code-host-rows-pullwork.ts`, `-audit`, `-closing`, `-classes`, `-queue`, `-readouts`, `-plumbing`), which `CodeHostRows` extends.
-//
-// 1.11 (step 8): the board's reads and posts, the health and retro readings, the DORA reader, the trace's reads and the chairman's watch and answers moved (see the sections at the end of the group). A caller that RUNS `gh` itself and keeps
-// its own policy (a bound, a buffer, a directory, a refusal of some argument lists) asks the code host for a runner with that policy (`runnerWith`, `asyncRunnerWith`): the process is the code host's.
-//
-// 1.10 (step 7): wake, the claim and the filing of rows moved (see the three sections at the end of the group), and what they asked of GitHub is a named operation now, on the `run` each caller hands it where it has one.
-//
-// 1.9 (step 6): the work gate moved (`src/work-gate/`), and what it asked of GitHub is a named operation now, on the `run` the gate hands each: the gate's EXECUTOR (the tick's memo, its budget, the bound on a call, the
-// repository a call is aimed at) stays core's, and the process it starts is the plugin's (`gateRun`, `runTogether`).
 import type { Pool as PoolReading } from "../../api-pool.ts";
 import type { AsyncRowsRun, BlockerRead, BranchedPullState, ClosingPullRead, CommandRun, CrossReferencingPull, LabelEvent, LabelEventRead, MarkedComment, MilestoneRead, OpenPullFiles, OpenPullReview, PullCommit, PullState, RestCommentsRead, RestRowRead, RoadmapFieldRead, RoadmapItemRead, RowFacts, RowShapeFacts, RunAnswer, RunnerRequest, TierFacts } from "./code-host-rows-facts.ts";
 import type { ApiBudget, BlockerWriter, OpenItemsReader, PortEvent, TicketPort } from "../../ticket-port/port.ts";
@@ -33,10 +10,10 @@ import type { RowsQueue } from "./code-host-rows-queue.ts";
 import type { RowsReadouts } from "./code-host-rows-readouts.ts";
 import type { RowsPlumbing } from "./code-host-rows-plumbing.ts";
 
-/** One `gh` command line in, its text out, throwing as the command fails. The caller's: see the head of this file. */
+/**
+ * One `gh` command line in, its text out, throwing as the command fails. It is the caller's own executor, which carries the policy the caller keeps (a timeout, the tick's memo, a repository aim, the call census).
+ */
 export type RowsRun = (args: string[]) => string;
-
-// --- the board, the labels and the helpers core hands the plugin
 
 /** The project's board, as the tracker block of its declaration names it. */
 export type RowsTracker = Readonly<{ repo: string; board: Readonly<{ number: number; owner: string }> }>;
@@ -68,8 +45,6 @@ export type RowsProjectHelpers = Readonly<{
   waits: Readonly<{ parse(body: string | null | undefined): readonly Readonly<{ text: string }>[]; notBeforeDate(body: string | null | undefined): string | null }>;
 }>;
 
-// --- the ticket port's adapter
-
 export type GithubAdapterOptions = {
   /** `gh`, as the gate runs it: one argument list in, stdout out, throwing on a refusal. */
   run: RowsRun;
@@ -82,8 +57,6 @@ export type GithubAdapterOptions = {
 };
 
 export type GithubTicketAdapter = TicketPort & OpenItemsReader & BlockerWriter & { publish(event: PortEvent): void };
-
-// --- the reads and writes, by what they are about
 
 /** What the merge guard's approval rule reads off a pull request. */
 export type ApprovalFacts = {
@@ -183,8 +156,6 @@ export type SinceRead = {
 
 export type Page = { nodes: any[]; hasNextPage: boolean; endCursor: string | null; };
 
-// --- merging and arming (A11-160, step 5)
-
 /** A request about one pull request or row of `repo`. `run` is the caller's own executor while the caller has not moved, or absent: the code host runs `gh` itself. */
 export type At<Request> = Request & { run?: RowsRun };
 
@@ -195,7 +166,13 @@ export type ArmedNode = { merged?: boolean; autoMergeRequest?: unknown; mergeQue
 export type OpenPullNode = { number: number | string; isDraft?: boolean } & NonNullable<ArmedNode>;
 
 /** Whether a pull request was ejected from the merge queue for a failed queue run with its head unmoved since, and when. */
-export type QueueEjection = { ejected: boolean; removedAt: string | null };
+export type QueueEjection = { ejected: boolean; removedAt: string | null; holdEvents?: HoldEvents };
+
+/** One event of a pull request's timeline that a person's hold is read from (HEY-305), as the code host names it. */
+export type HoldEvent = Readonly<{ __typename: string; createdAt?: string; reason?: string; actor?: { login?: string } | null; state?: string; commit?: { oid?: string } | null }>;
+
+/** The head of a pull request and the events its person's hold is read from, oldest first. Absent from a code host that reads none. */
+export type HoldEvents = Readonly<{ head: string; events: readonly HoldEvent[] }>;
 
 /** What `arm-pr` reads of a pull request before it arms it. */
 export type ArmingPullRead = { labels: string[]; body: string | null; state: string | null; author: string | null };
@@ -239,8 +216,6 @@ export type QueuePull = {
 /** The seams of the arm: the sleep between reads of a pull request that may have settled, how many reads, how far apart, and where a read that failed is said. */
 export type ArmMergeSeams = { sleep?: (ms: number) => unknown; attempts?: number; intervalMs?: number; error?: (line: string) => void };
 
-// --- the work gate (A11-160, step 6)
-
 /** The gate's executor: one `gh` command line in, stdout out, throwing as the command fails, and aimed at `repo` (`GH_REPO`) when it names one. */
 export type AimedRun = (args: string[], repo?: string) => string;
 
@@ -263,11 +238,11 @@ export type ActionsJob = { conclusion: string | null; runner_name: string; steps
 /** A closed row or pull request that carries an answer label, in the shape `gh` gave (`labels` an array). */
 export type ClosedLabelledRow = { number: number; title: string; state: string; isDraft?: boolean; labels: { name: string }[] };
 
-// --- the group
-
 /**
  * Row mode's GitHub operations (contract 1.7). Each is the function `src/ticket-port/<file>.ts` held, with its file named in its comment; `src/ticket-port/` keeps a delegating copy of each so a caller's import
  * does not change, and the delegates call the activated code host's `rows`.
+ * A plugin serves one concern, so row mode is an optional group of the code host contract rather than a second plugin: a code host without it serves ticket mode only.
+ * A read that failed throws, or answers `null` where its name says so, never an empty list, which would read as nothing being there.
  */
 export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, RowsClasses, RowsQueue, RowsReadouts, RowsPlumbing {
   /**
@@ -286,30 +261,92 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
   /** The core pool's probe, as arguments: `gh api user -i`. */
   readonly corePoolProbe: readonly string[];
 
-  /** The GitHub adapter of the ticket port (`github-adapter.ts`): the four operations ADR 0046 rules, the bulk open-items read and the blocker edge. */
+  /** The GitHub adapter of the ticket port (`github-adapter.ts`): the four operations ADR 0046 rules, the bulk open-items read and the blocker edge.
+   * @param options the adapter's `gh` runner, the repository it reads, and its optional settings
+   */
   ticketAdapter(options: GithubAdapterOptions): GithubTicketAdapter;
 
   latestApprovals(reviews: ApprovalReview[]): ApprovalReview[];
-  /** What `approvalHeadReasons` needs for pull request `number` of `repo`, or `null` for "could not ask": never "covered", never "no approvals". */
+  /**
+   * What `approvalHeadReasons` needs for pull request `number` of `repo`, or `null` for "could not ask": never "covered", never "no approvals".
+   * @param pull the pull request to read
+   * @param pull.repo the repository, as `owner/name`
+   * @param pull.number the pull request's number
+   * @param pull.head the commit the pull request's head is at
+   * @param run the runner the read is made with, when the caller keeps its own
+   */
   approvalFactsOf(pull: { repo: string; number: number; head: string }, run?: RowsRun): ApprovalFacts | null;
 
-  /** The comments of row `row` made since `since` whose body starts with `marker`: one paginated REST read. */
+  /**
+   * The comments of row `row` made since `since` whose body starts with `marker`: one paginated REST read.
+   * @param request the row whose comments are read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.row the row's number
+   * @param request.marker the text a comment's body starts with
+   * @param request.since the time the comments must be made at or after
+   * @param request.run the runner the call is made with
+   */
   keyedCommentsOf(request: { repo: string; row: number; marker: string; since: string; run: RowsRun }): KeyedComment[];
+  /**
+   * Posts a comment on row `row`, with `body`.
+   * @param request the comment to post
+   * @param request.repo the repository, as `owner/name`
+   * @param request.row the row's number
+   * @param request.body the comment's text
+   * @param request.run the runner the call is made with
+   */
   postRowComment(request: { repo: string; row: number; body: string; run: RowsRun }): void;
-  /** Files a new row in `repo` with `labels` and answers its number; a create that prints no row URL is thrown. */
+  /**
+   * Files a new row in `repo` with `labels` and answers its number; a create that prints no row URL is thrown.
+   * @param request the row to file
+   * @param request.repo the repository, as `owner/name`
+   * @param request.title the row's title
+   * @param request.labels the names of the labels to put on the row
+   * @param request.body the row's body
+   * @param request.run the runner the call is made with
+   */
   createRow(request: { repo: string; title: string; labels: string[]; body: string; run: RowsRun }): number;
-  /** Replaces the body of comment `id` of `repo` (any comment of a row) with `body`. THROWS when the write is refused. From `approved-unqueued.ts` (the day's reading), `work-tick.ts` (the tick's record and its standing heartbeat comment) and `tracker-comment.ts` (a tracker comment's replacement). */
+  /**
+   * Replaces the body of comment `id` of `repo` (any comment of a row) with `body`. THROWS when the write is refused. From `approved-unqueued.ts` (the day's reading), `work-tick.ts` (the tick's record and its standing heartbeat comment) and `tracker-comment.ts` (a tracker comment's replacement).
+   * @param request the comment to replace
+   * @param request.repo the repository, as `owner/name`
+   * @param request.id the comment's id
+   * @param request.body the comment's new text
+   * @param request.run the runner the call is made with
+   */
   editComment(request: { repo: string; id: number; body: string; run: RowsRun }): void;
   reviewsOf(request: { repo: string; number: number; run: RowsRun }): RestReview[];
-  /** The most recently updated `window` merged pull requests of `repo`, each with its approving reviews and merge-queue entries, in one GraphQL read. */
+  /**
+   * The most recently updated `window` merged pull requests of `repo`, each with its approving reviews and merge-queue entries, in one GraphQL read.
+   * @param request the window to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.window how many merged pull requests to read
+   * @param request.run the runner the call is made with
+   */
   mergedWindowOf(request: { repo: string; window: number; run: RowsRun }): unknown;
-  /** The open pull requests of `repo` with the JSON fields `fields` names (`approved-unqueued-reads.ts`'s `openPullsOf`). */
+  /**
+   * The open pull requests of `repo` with the JSON fields `fields` names (`approved-unqueued-reads.ts`'s `openPullsOf`).
+   * @param request the pull requests to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.fields the JSON fields to ask for
+   * @param request.run the runner the call is made with
+   */
   openPullFieldsOf(request: { repo: string; fields: string; run: RowsRun }): unknown;
 
   readDisarmSeat(request: At<{ number: string; repo: string }>): DisarmSeat;
   disableAutoMergeOf(request: At<{ number: string; repo: string }>): void;
 
-  /** Boards a filed row: the card (only when the issue is not on the board at all), its Status, then its labels last. */
+  /**
+   * Boards a filed row: the card (only when the issue is not on the board at all), its Status, then its labels last.
+   * @param request the row to board
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.owner the owner of the project board
+   * @param request.projectNumber the number of the project board
+   * @param request.status the Status option to set
+   * @param request.labels the names of the labels to put on the row
+   * @param request.run the runner the call is made with
+   */
   boardFiledRow(request: { repo: string; number: number; owner: string; projectNumber: number; status: string; labels: string[]; run: RowsRun }): void;
 
   briefChairmanOnPull(request: { repo: string; number: number; label: string; body: string; run: RowsRun }): void;
@@ -319,19 +356,38 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
   workflowRunsOf(repo: string, workflow: string, eventFilter: string, run: RowsRun): any[];
   jobsOfRun(repo: string, runId: string | number, run: RowsRun): CiJob[];
   failedLogOfRun(repo: string, runId: string | number, run: RowsRun): string;
-  /** `OPEN` or `CLOSED` (upper-cased), or `""` for an answer that carries no state. */
+  /**
+   * `OPEN` or `CLOSED` (upper-cased), or `""` for an answer that carries no state.
+   * @param repo the repository, as `owner/name`
+   * @param number the row's or pull request's number
+   * @param run the runner the read is made with
+   */
   stateOfRow(repo: string, number: string | number, run: RowsRun): string;
   redRunOfHead(repo: string, number: string | number, head8: string, run: RowsRun): RedRun | null;
   rerunFailedJobsOf(repo: string, runId: string | number, run: RowsRun): void;
 
   closeRowWithComment(request: { row: number; repo: string; comment: string; run: RowsRun }): void;
 
-  /** Every comment of `repo` made at or after `since`, or `null` for "could not ask". `run` returns what `gh api --paginate --slurp` printed, parsed. */
+  /**
+   * Every comment of `repo` made at or after `since`, or `null` for "could not ask". `run` returns what `gh api --paginate --slurp` printed, parsed.
+   * @param request the comments to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.since the time the comments must be made at or after
+   * @param request.run the runner that returns the parsed answer
+   */
   commentsSince(request: { repo: string; since: number; run: (args: string[]) => unknown[] | null }): CommentRead[] | null;
 
-  /** One GET of a REST `path`, with its headers and the status line, as the gate's conditional reads send it. */
+  /**
+   * One GET of a REST `path`, with its headers and the status line, as the gate's conditional reads send it.
+   * @param path the REST path to read
+   * @param etag the entity tag to be conditional on, or `null` for none
+   */
   conditionalGetArgs(path: string, etag: string | null): string[];
-  /** One pull request's detail, asking the fields `fields` names. */
+  /**
+   * One pull request's detail, asking the fields `fields` names.
+   * @param number the pull request's number
+   * @param fields the JSON fields to ask for
+   */
   pullViewArgs(number: number, fields: string): string[];
 
   pullTextOf(repo: string, number: number | string, run: RowsRun): string;
@@ -346,7 +402,11 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
 
   readOpenPullHeads(repo: string, run: RowsRun, limit: number): OpenPullHeads;
 
-  /** The open pull requests of `repo` with their bodies, or `null` for "could not ask" (`open-pulls.ts`'s `openPullsOf`). */
+  /**
+   * The open pull requests of `repo` with their bodies, or `null` for "could not ask" (`open-pulls.ts`'s `openPullsOf`).
+   * @param repo the repository, as `owner/name`
+   * @param run the runner the read is made with
+   */
   openPullBodiesOf(repo: string, run: RowsRun): OpenPullRead[] | null;
 
   outsideArmListArgs(repo: string, limit: number): string[];
@@ -371,35 +431,91 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
   /** For a test: a fresh process, which asks again what a limit refused. */
   forgetRefusedReads(): void;
   isRowsByLabelRead(args: readonly string[]): boolean;
-  /** Any GraphQL list read of the tick, under the one refusal memory: a refusal for a limit stops the rest of the tick's asking and names the resource. */
+  /**
+   * Any GraphQL list read of the tick, under the one refusal memory: a refusal for a limit stops the rest of the tick's asking and names the resource.
+   * @param request the read to make
+   * @param request.what the name of the resource read, for a refusal's message
+   * @param request.run the runner the read is made with
+   * @param request.log where the read's progress is written, when the caller wants it
+   * @param request.read the read itself
+   */
   readUnlessRefused<T>(request: { what: string; run: RowsRun; log?: (line: string) => void; read: () => T }): T;
-  /** The rows of one tracker in `state` that carry `label`, each as the `select` asked, or a THROW when they could not be read whole. */
+  /**
+   * The rows of one tracker in `state` that carry `label`, each as the `select` asked, or a THROW when they could not be read whole.
+   * @param ask the label, state, fields and repository to read
+   */
   readRowsByLabel(ask: LabelledRead): any[];
-  /** Every open row that is `in-progress`, with body, labels and `blockedBy` edges. Throws when the list could not be read whole. */
+  /**
+   * Every open row that is `in-progress`, with body, labels and `blockedBy` edges. Throws when the list could not be read whole.
+   * @param request the rows to read
+   * @param request.run the runner the read is made with
+   * @param request.repo the repository, as `owner/name`, when not the one the working directory belongs to
+   * @param request.log where the read's progress is written, when the caller wants it
+   */
   readClaimedRows(request: { run: RowsRun; repo?: string; log?: (line: string) => void }): ClaimedRow[];
 
-  /** The `gh` arguments of one page of a window read. */
+  /**
+   * The `gh` arguments of one page of a window read.
+   * @param ask the window read the page belongs to
+   * @param after the cursor the page begins after, or `null` for the first page
+   */
   sincePageArgs(ask: SinceRead, after: string | null): string[];
   isSinceRead(args: readonly string[]): boolean;
-  /** One page, parsed. A payload that is not a connection THROWS: "could not read" is never an empty page. */
+  /**
+   * One page, parsed. A payload that is not a connection THROWS: "could not read" is never an empty page.
+   * @param raw the answer of the page, as text
+   * @param ask the window read the page belongs to
+   */
   parsePage(raw: string, ask: SinceRead): Page;
-  /** Folds one page into the rows so far; `next` is the cursor of the page still to read, or `null` when the read is whole. Throws the helpers' `WindowCutShort` when the window is too long. */
+  /**
+   * Folds one page into the rows so far; `next` is the cursor of the page still to read, or `null` when the read is whole. Throws the helpers' `WindowCutShort` when the window is too long.
+   * @param request the page to fold in
+   * @param request.ask the window read the page belongs to
+   * @param request.rows the rows read so far
+   * @param request.page the page to fold in
+   * @param request.pagesRead how many pages have been read so far
+   */
   foldPage(request: { ask: SinceRead; rows: any[]; page: Page; pagesRead: number }): { rows: any[]; next: string | null };
   readRowsSince(request: { ask: SinceRead; run: RowsRun; log?: (line: string) => void }): any[];
-  /** {@link CodeHostRows.readRowsSince} for a caller that holds an ASYNC `run` (the chairman's watch, contract 1.11): every page through that run, the rows in the shape `gh <kind> list --json` gave. REJECTS as the run does, and as the window is cut short. */
+  /**
+   * {@link CodeHostRows.readRowsSince} for a caller that holds an ASYNC `run` (the chairman's watch, contract 1.11): every page through that run, the rows in the shape `gh <kind> list --json` gave. REJECTS as the run does, and as the window is cut short.
+   * @param request the window to read
+   * @param request.ask the window read to make
+   * @param request.run the asynchronous runner the pages are read through
+   */
   readRowsSinceAsync(request: { ask: SinceRead; run: AsyncRowsRun }): Promise<any[]>;
-  /** A node in the shape `gh <kind> list --json` gave: a connection property (`{ nodes: [...] }`) is its array. */
+  /**
+   * A node in the shape `gh <kind> list --json` gave: a connection property (`{ nodes: [...] }`) is its array.
+   * @param node the node to read
+   */
   asListJson(node: Record<string, unknown>): Record<string, unknown>;
-  /** The pull requests merged, with the fields asked, in `gh pr list --json` shape. */
+  /**
+   * The pull requests merged, with the fields asked, in `gh pr list --json` shape.
+   * @param request the pull requests to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.select the GraphQL fields to ask for
+   * @param request.run the runner the read is made with
+   * @param request.window the time the merges must be at or after, with how many pages to read, or the newest merges to read
+   * @param request.base the branch the pull requests merged into, when not the default
+   */
   readMergedPullRequests(request: { repo: string; select: string; run: RowsRun; window: { since: string; maxPages?: number } | { newest: number }; base?: string }): Record<string, unknown>[];
 
-  /** The facts for PR `number` of `repo` closing `rows`, or `undefined` when no row names a test file. Throws when a read is refused or an answer does not parse. */
+  /**
+   * The facts for PR `number` of `repo` closing `rows`, or `undefined` when no row names a test file. Throws when a read is refused or an answer does not parse.
+   * @param request the pull request and the rows it closes
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the pull request's number
+   * @param request.head the commit the pull request's head is at
+   * @param request.author the login of the pull request's author, or `null` when unknown
+   * @param request.rows the rows the pull request closes
+   * @param request.pathsOf reads the test-file paths out of a row's body
+   * @param request.isApproval says whether a review's body is an approval with the line
+   * @param run the runner the reads are made with, when the caller keeps its own
+   */
   testsFirstReadsOf(request: {
     repo: string; number: number; head: string; author: string | null; rows: { repo: string; number: number }[];
     pathsOf: (rowBody: string) => string[]; isApproval: (reviewBody: string) => boolean;
   }, run?: RowsRun): TestsFirstFacts | undefined;
-
-  // --- merging and arming (contract 1.8, A11-160 step 5). The operations of the files that arm a pull request, guard its merge and run the queue. ---
 
   /**
    * THE PLUGIN'S OWN `gh`, for the callers of the rows that have not moved yet and hold no `run` of their own (the merge guard's `lookups.gh`, which row claims and sweeps import, and the verdicts the arming
@@ -407,66 +523,190 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
    */
   readonly ownRun: RowsRun;
 
-  /** The `gh` arguments that ask whether one pull request is armed (`approved-unqueued.ts` runs them through its own `run`). */
+  /**
+   * The `gh` arguments that ask whether one pull request is armed (`approved-unqueued.ts` runs them through its own `run`).
+   * @param pr the pull request to ask about
+   * @param pr.number the pull request's number
+   * @param pr.repo the repository, as `owner/name`
+   */
   armedQueryArgs(pr: { number: string | number; repo: string }): string[];
-  /** PURE. Is the pull request armed, given the armed query's node: merged, auto-merging, or sitting in the merge queue? */
+  /** PURE. Is the pull request armed, given the armed query's node: merged, auto-merging, or sitting in the merge queue?
+   * @param node the armed query's node for the pull request
+   */
   armedFromApi(node: ArmedNode): boolean;
-  /** PURE. Which of the three armed states it is in, or `null` when nobody has armed it. */
+  /** PURE. Which of the three armed states it is in, or `null` when nobody has armed it.
+   * @param node the armed query's node for the pull request
+   */
   armedReason(node: ArmedNode): string | null;
-  /** The armed query's node for one pull request. Throws when the read is refused. */
+  /**
+   * The armed query's node for one pull request. Throws when the read is refused.
+   * @param request the pull request to read
+   * @param request.number the pull request's number
+   * @param request.repo the repository, as `owner/name`
+   * @param request.run the runner the call is made with, when the caller keeps its own
+   */
   armedNodeOf(request: At<{ number: string | number; repo: string }>): ArmedNode;
-  /** Why the pull request needs no arm, or `null` when nobody has armed it. Throws when the read is refused. */
+  /**
+   * Why the pull request needs no arm, or `null` when nobody has armed it. Throws when the read is refused.
+   * @param request the pull request to read
+   * @param request.number the pull request's number
+   * @param request.repo the repository, as `owner/name`
+   * @param request.run the runner the call is made with, when the caller keeps its own
+   */
   armedReasonOf(request: At<{ number: string; repo: string }>): string | null;
-  /** The `gh` arguments that ask for a pull request's merge-queue history. */
+  /**
+   * The `gh` arguments that ask for a pull request's merge-queue history.
+   * @param pr the pull request to ask about
+   * @param pr.number the pull request's number
+   * @param pr.repo the repository, as `owner/name`
+   */
   ejectionQueryArgs(pr: { number: string | number; repo: string }): string[];
-  /** PURE. Was the pull request ejected from the queue for failed checks with its head unmoved since? `null` is "the answer carried no history", never "not ejected". */
-  queueEjectionOf(pr: { mergeQueueEntry?: unknown; timelineItems?: { nodes?: unknown } } | null): QueueEjection | null;
-  /** The merge queue's history of one pull request: `null` when the answer carries none. Throws when the read is refused. */
+  /**
+   * PURE. Was the pull request ejected from the queue for failed checks with its head unmoved since? `null` is "the answer carried no history", never "not ejected".
+   * @param pr the pull request's merge-queue facts, as the query answered them
+   * @param pr.mergeQueueEntry the pull request's merge-queue entry, if it has one
+   * @param pr.timelineItems the pull request's timeline events
+   * @param pr.headRefOid the commit the pull request's head is at
+   * @param pr.holdEvents the events of a person's hold on the pull request
+   */
+  queueEjectionOf(pr: { mergeQueueEntry?: unknown; timelineItems?: { nodes?: unknown }; headRefOid?: unknown; holdEvents?: { nodes?: unknown } } | null): QueueEjection | null;
+  /**
+   * The merge queue's history of one pull request: `null` when the answer carries none. Throws when the read is refused.
+   * @param request the pull request to read
+   * @param request.number the pull request's number
+   * @param request.repo the repository, as `owner/name`
+   * @param request.run the runner the call is made with, when the caller keeps its own
+   */
   readQueueEjection(request: At<{ number: string | number; repo: string }>): QueueEjection | null;
 
-  /** PURE. The numbers of a row's open blockers from its blocked-by edges, or `null` for a list that cannot be trusted whole. */
+  /**
+   * PURE. The numbers of a row's open blockers from its blocked-by edges, or `null` for a list that cannot be trusted whole.
+   * @param row the row whose blocked-by edges are read
+   * @param row.blockedBy the row's blocked-by connection, as GitHub gives it
+   */
   openBlockersOf(row: { blockedBy?: { nodes?: unknown; totalCount?: unknown } } | null): number[] | null;
-  /** The open blockers of one row, or `null` for a list that cannot be trusted whole. Throws when the read is refused. */
+  /**
+   * The open blockers of one row, or `null` for a list that cannot be trusted whole. Throws when the read is refused.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.run the runner the call is made with, when the caller keeps its own
+   */
   openBlockersOfRow(request: At<{ repo: string; number: number }>): number[] | null;
-  /** The labels of one row. Throws when the read is refused. */
+  /**
+   * The labels of one row. Throws when the read is refused.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.run the runner the call is made with, when the caller keeps its own
+   */
   labelsOfRow(request: At<{ repo: string; number: number }>): string[];
-  /** The bodies of the comments already on a pull request. Throws when the read is refused or the answer carries no list. */
+  /**
+   * The bodies of the comments already on a pull request. Throws when the read is refused or the answer carries no list.
+   * @param request the pull request to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the pull request's number
+   * @param request.run the runner the call is made with, when the caller keeps its own
+   */
   readPullComments(request: At<{ repo: string; number: string | number }>): { body: string }[];
   commentOnPull(request: At<{ repo: string; number: string | number; body: string }>): void;
   addLabelsToPull(request: At<{ repo: string; number: string; labels: readonly string[] }>): void;
-  /** The labels, body, state and author `arm-pr` decides on. Throws when the read is refused. */
+  /**
+   * The labels, body, state and author `arm-pr` decides on. Throws when the read is refused.
+   * @param request the pull request to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the pull request's number
+   * @param request.run the runner the call is made with, when the caller keeps its own
+   */
   readPullForArming(request: At<{ repo: string; number: string }>): ArmingPullRead;
-  /** The state of a pull request (`OPEN`, `MERGED`, `CLOSED`), or `null` for an answer that carries none. Throws when the read is refused. */
+  /**
+   * The state of a pull request (`OPEN`, `MERGED`, `CLOSED`), or `null` for an answer that carries none. Throws when the read is refused.
+   * @param request the pull request to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the pull request's number
+   * @param request.run the runner the call is made with, when the caller keeps its own
+   */
   pullStateOf(request: At<{ repo: string; number: string }>): string | null;
-  /** The write: requests auto-merge (merge commit). Its success is not the evidence that it took. Throws when refused. */
+  /**
+   * The write: requests auto-merge (merge commit). Its success is not the evidence that it took. Throws when refused.
+   * @param request the pull request to arm
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the pull request's number
+   * @param request.run the runner the call is made with, when the caller keeps its own
+   */
   armPullAuto(request: At<{ repo: string; number: string | number }>): void;
   /** Why a pull request in `state` has nothing left to arm, or `null` when it is open or its state is unknown. */
   settledReason(state: string | null): string | null;
   /**
    * Arms the merge, and when GitHub refuses, asks whether the pull request settled or was armed meanwhile before believing the refusal. `armed: false` carries why nothing was left to arm. Throws a refusal
    * that nothing explains. This is the procedure `CodeHost.armMerge` is built on.
+   * @param request the pull request to arm
+   * @param request.number the pull request's number
+   * @param request.repo the repository, as `owner/name`
+   * @param request.run the runner the call is made with, when the caller keeps its own
+   * @param seams the sleep, the attempts, the interval and the error reporting of the arm, each optional
    */
   armMergeOf(request: At<{ number: string; repo: string }>, seams?: ArmMergeSeams): { armed: boolean; reason: string };
-  /** One page of the trunk workflow's runs on `main`, newest first. Throws when the read is refused. */
+  /**
+   * One page of the trunk workflow's runs on `main`, newest first. Throws when the read is refused.
+   * @param request the page to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.workflow the workflow's file name
+   * @param request.page the page's number
+   * @param request.perPage how many runs a page holds
+   * @param request.run the runner the call is made with, when the caller keeps its own
+   */
   trunkRunsPage(request: At<{ repo: string; workflow: string; page: number; perPage: number }>): any[];
   readQueueSeat(request: At<{ repo: string; number: string }>): QueueSeat;
-  /** The write: enqueues the pull request with node id `id` at the front of the merge queue, expecting its head to be `headOid`. */
+  /**
+   * The write: enqueues the pull request with node id `id` at the front of the merge queue, expecting its head to be `headOid`.
+   * @param request the pull request to move
+   * @param request.id the pull request's node id
+   * @param request.headOid the commit the pull request's head is expected to be at
+   * @param request.run the runner the call is made with, when the caller keeps its own
+   */
   jumpToFront(request: At<{ id: string; headOid: string }>): void;
-  /** The command a person runs to take a pull request out of the merge queue by hand. */
+  /**
+   * The command a person runs to take a pull request out of the merge queue by hand.
+   * @param id the pull request's node id
+   */
   dequeueByHandCommand(id: string): string;
-  /** The GraphQL pool as the arming credential reads it, or `null` when the answer carries no headers. Never throws. */
+  /**
+   * The GraphQL pool as the arming credential reads it, or `null` when the answer carries no headers. Never throws.
+   * @param run the runner the read is made with, when the caller keeps its own
+   */
   graphqlPoolOf(run?: RowsRun): PoolReading | null;
 
-  /** The `gh` arguments that list the open pull requests against `main` with the armed rule's fields. */
+  /**
+   * The `gh` arguments that list the open pull requests against `main` with the armed rule's fields.
+   * @param repo the repository, as `owner/name`
+   */
   openPullRequestsQueryArgs(repo: string): string[];
-  /** Those pull requests as nodes. Throws when the read is refused. */
+  /**
+   * Those pull requests as nodes. Throws when the read is refused.
+   * @param request the repository to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.run the runner the call is made with, when the caller keeps its own
+   */
   readOpenPullNodes(request: At<{ repo: string }>): OpenPullNode[];
   isMergedPull(request: At<{ repo: string; number: string }>): boolean;
   isArmedPull(request: At<{ repo: string; number: string }>): boolean;
   readSweepFacts(request: At<{ repo: string; number: string }>): SweepFacts;
-  /** Whether the head is in a fork, or `null` when that could not be read. */
+  /**
+   * Whether the head is in a fork, or `null` when that could not be read.
+   * @param request the pull request to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the pull request's number
+   * @param request.run the runner the call is made with, when the caller keeps its own
+   */
   isCrossRepositoryPull(request: At<{ repo: string; number: string }>): boolean | null;
-  /** The open pull requests with the fields the outside home of arming decides on. Throws when the read is refused. */
+  /**
+   * The open pull requests with the fields the outside home of arming decides on. Throws when the read is refused.
+   * @param request the pull requests to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.limit how many pull requests to read at most
+   * @param request.run the runner the call is made with, when the caller keeps its own
+   */
   readOutsideArmListed(request: At<{ repo: string; limit: number }>): unknown;
 
   requiredContextsOf(request: At<{ repo: string }>): string[] | null;
@@ -484,71 +724,213 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
   mergeQueuedPull(request: At<{ number: number }>): string;
   compareWithMain(request: At<{ repo: string; branch: string }>): { ahead_by?: number; commits?: { sha: string; commit?: { message?: string } }[] };
   deleteBranchOf(request: At<{ repo: string; branch: string }>): void;
-  // --- the work gate (contract 1.9, A11-160 step 6). Every one takes the `run` the gate hands it, builds the argument list the gate built, and THROWS when the read is refused unless it says `null`. ---
 
   /**
    * THE GATE'S EXECUTOR'S PROCESS: `gh`, run to completion or cut at the bound (a call that hits it throws with `code: "ETIMEDOUT"`), aimed at the repository the call names. The gate wraps it in its memo and its budget; the
    * plugin starts the process. A fake has no `gh`, and its `gateRun` throws.
+   * @param options the bound on a call, and whether its stderr is captured
    */
   gateRun(options: GateRunOptions): AimedRun;
-  /** Several calls started at once, so they wait together: one answer per call, in order. THROWS when the batch did not finish (the caller then runs its calls one by one). A fake has no `gh`, and its `runTogether` throws. */
+  /**
+   * Several calls started at once, so they wait together: one answer per call, in order. THROWS when the batch did not finish (the caller then runs its calls one by one). A fake has no `gh`, and its `runTogether` throws.
+   * @param request the batch to run
+   * @param request.calls the calls, each with its arguments and repository
+   * @param request.env the environment the calls run in
+   * @param request.callMs the bound on each call, in milliseconds
+   * @param request.graceMs how long the batch may run past the bound of its calls, in milliseconds
+   * @param request.maxBuffer the most output a call may print
+   */
   runTogether(request: { calls: BatchCall[]; env: NodeJS.ProcessEnv; callMs: number; graceMs: number; maxBuffer: number }): BatchAnswer[];
 
-  /** The `unlabeled` events of a row: which label, and when. */
+  /**
+   * The `unlabeled` events of a row: which label, and when.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.run the runner the read is made with
+   */
   unlabeledEventsOf(request: { repo: string; number: number; run: RowsRun }): { name: string; at: string }[];
-  /** When `label` was applied to a row (ISO times, oldest first); `repo` absent is the repository the call is aimed at. */
+  /**
+   * When `label` was applied to a row (ISO times, oldest first); `repo` absent is the repository the call is aimed at.
+   * @param request the label and the row to read
+   * @param request.repo the repository, as `owner/name`, when not the one the call is aimed at
+   * @param request.number the row's number
+   * @param request.label the label's name
+   * @param request.run the runner the read is made with
+   */
   labeledEventTimesOf(request: { repo?: string; number: number; label: string; run: RowsRun }): string[];
-  /** The login that applied `label` LAST, or `null` when no event shows one. */
+  /**
+   * The login that applied `label` LAST, or `null` when no event shows one.
+   * @param request the label and the row to read
+   * @param request.number the row's number
+   * @param request.label the label's name
+   * @param request.run the runner the read is made with
+   */
   newestLabellerOf(request: { number: number; label: string; run: RowsRun }): string | null;
-  /** A row's comments as the chairman's check reads them: author, time, and the first 200 characters. */
+  /**
+   * A row's comments as the chairman's check reads them: author, time, and the first 200 characters.
+   * @param request the row to read
+   * @param request.number the row's number
+   * @param request.run the runner the read is made with
+   */
   commentActivityOf(request: { number: number; run: RowsRun }): { author: string; at: string; body: string }[];
-  /** A row's `labeled`, `unlabeled` and `commented` events, projected to what the answer checks read. */
+  /**
+   * A row's `labeled`, `unlabeled` and `commented` events, projected to what the answer checks read.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.run the runner the read is made with
+   */
   rowTimelineOf(request: { repo: string; number: number; run: RowsRun }): { event: string; label?: { name: string }; actor?: string; id?: number; created_at: string }[];
-  /** An item a wait names, as GitHub states it for the fields a wait reads. */
+  /**
+   * An item a wait names, as GitHub states it for the fields a wait reads.
+   * @param request the item to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the item's number
+   * @param request.run the runner the read is made with
+   */
   waitRefOf(request: { repo: string; number: number; run: RowsRun }): { state?: string; closed_at?: string | null; updated_at?: string | null; merged_at?: string | null; labels?: string[] };
-  /** The incident item `ref` (`#889` or `owner/repo#889`) names. */
+  /**
+   * The incident item `ref` (`#889` or `owner/repo#889`) names.
+   * @param request the incident to read
+   * @param request.ref the incident's reference
+   * @param request.run the runner the read is made with
+   */
   incidentItemOf(request: { ref: string; run: RowsRun }): { open: boolean; labels: string[]; body: string };
   rowBodyOf(request: { number: number; run: RowsRun }): string;
-  /** A row's state and its NEWEST comment, or `null` when the row could not be read whole. Never throws. */
+  /**
+   * A row's state and its NEWEST comment, or `null` when the row could not be read whole. Never throws.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.run the runner the read is made with
+   */
   rowStateAndNewestComment(request: { repo: string; number: number; run: RowsRun }): { state: string; lastComment: { body: string; createdAt: string } | null } | null;
-  /** The facts a `Ready-when-unblocked` promotion decides on. */
+  /**
+   * The facts a `Ready-when-unblocked` promotion decides on.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.run the runner the read is made with
+   */
   rowForPromotion(request: { repo: string; number: number; run: RowsRun }): { labels: string[]; state: string; body: string; blockedBy: { nodes?: { number?: number; state?: string }[] } };
-  /** One page of the tracker's issue events, newest first, as the milestone clock reads them (GitHub's parse: the gate refuses what is not a list). */
+  /**
+   * One page of the tracker's issue events, newest first, as the milestone clock reads them (GitHub's parse: the gate refuses what is not a list).
+   * @param request the page to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.page the page's number
+   * @param request.pageSize how many events a page holds
+   * @param request.run the runner the read is made with
+   */
   issueEventsPage(request: { repo: string; page: number; pageSize: number; run: RowsRun }): unknown;
-  /** One page of `repo`'s closed pull requests, most recently updated first, as the milestone clock reads them. */
+  /**
+   * One page of `repo`'s closed pull requests, most recently updated first, as the milestone clock reads them.
+   * @param request the page to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.page the page's number
+   * @param request.pageSize how many pull requests a page holds
+   * @param request.run the runner the read is made with
+   */
   closedPullsPage(request: { repo: string; page: number; pageSize: number; run: RowsRun }): unknown;
-  /** Whether a tag exists on `repo`, or `null` when the read failed. Never throws. */
+  /**
+   * Whether a tag exists on `repo`, or `null` when the read failed. Never throws.
+   * @param request the tag to look for
+   * @param request.repo the repository, as `owner/name`
+   * @param request.tag the tag's name
+   * @param request.run the runner the read is made with
+   */
   tagExistsOn(request: { repo: string; tag: string; run: RowsRun }): boolean | null;
-  /** The last `last` comments of each named row in ONE call, or `null` when the call was refused or its answer is not whole. Never throws. */
+  /**
+   * The last `last` comments of each named row in ONE call, or `null` when the call was refused or its answer is not whole. Never throws.
+   * @param request the rows to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.numbers the numbers of the rows to read
+   * @param request.last how many of each row's newest comments to read
+   * @param request.run the runner the read is made with
+   */
   newestCommentsOf(request: { repo: string; numbers: number[]; last: number; run: RowsRun }): Map<number, any[]> | null;
-  /** The `limit` most recently updated closed rows, under the tick's refusal memory, or `null` when the answer carries none. */
+  /**
+   * The `limit` most recently updated closed rows, under the tick's refusal memory, or `null` when the answer carries none.
+   * @param request the rows to read
+   * @param request.limit how many rows to read at most
+   * @param request.run the runner the read is made with
+   */
   recentlyClosedRowsOf(request: { limit: number; run: AimedRun }): { number: number; closedAt: string | null; updatedAt: string | null }[] | null;
 
-  /** Comments on row `number`. */
+  /**
+   * Comments on row `number`.
+   * @param request the comment to post
+   * @param request.number the row's number
+   * @param request.body the comment's text
+   * @param request.aim the repository the comment is aimed at, when not the one the call is aimed at
+   * @param request.run the runner the call is made with
+   */
   commentOnRow(request: { number: number | string; body: string; aim?: string; run: AimedRun }): void;
-  /** The bodies of the comments already on row `number`. */
+  /**
+   * The bodies of the comments already on row `number`.
+   * @param request the row to read
+   * @param request.number the row's number
+   * @param request.run the runner the read is made with
+   */
   commentBodiesOfRow(request: { number: number | string; run: RowsRun }): string[];
   addLabelToRow(request: { number: number | string; label: string; run: RowsRun }): void;
   removeLabelFromRow(request: { number: number | string; label: string; run: RowsRun }): void;
   setRowBody(request: { number: number | string; body: string; run: RowsRun }): void;
   ensureLabel(request: { name: string; description: string; run: RowsRun }): void;
-  /** Files a row with one label and answers what `gh` printed (the new row's URL). */
+  /**
+   * Files a row with one label and answers what `gh` printed (the new row's URL).
+   * @param request the row to file
+   * @param request.title the row's title
+   * @param request.label the name of the label to put on the row
+   * @param request.body the row's body
+   * @param request.run the runner the call is made with
+   */
   fileLabelledRow(request: { title: string; label: string; body: string; run: RowsRun }): string;
-  /** Adds a label through the labels endpoint, which creates a label that does not exist yet. */
+  /**
+   * Adds a label through the labels endpoint, which creates a label that does not exist yet.
+   * @param request the label to add
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.label the label's name
+   * @param request.run the runner the call is made with
+   */
   addLabelToRowByApi(request: { repo: string; number: number; label: string; run: RowsRun }): void;
   markPullReady(request: { number: number | string; repo?: string; run: RowsRun }): void;
   addRowToProject(request: { owner: string; projectNumber: number; url: string; run: RowsRun }): void;
   setProjectStatus(request: { owner: string; projectNumber: number; url: string; status: string; run: RowsRun }): void;
 
-  /** Which checks can block a merge on `main`: the rulesets first, branch protection when they give nothing. Never throws. */
+  /**
+   * Which checks can block a merge on `main`: the rulesets first, branch protection when they give nothing. Never throws.
+   * @param request the repository to read
+   * @param request.run the runner the read is made with
+   * @param request.repo the repository, as `owner/name`, when not the one the working directory belongs to
+   */
   readRequiredContexts(request: { run: RowsRun; repo?: string }): RequiredContexts;
-  /** `main`'s tip commit and committer date as GitHub states them, or `null` for an answer that is not JSON. */
+  /**
+   * `main`'s tip commit and committer date as GitHub states them, or `null` for an answer that is not JSON.
+   * @param request the read to make
+   * @param request.run the runner the read is made with
+   */
   mainTipOf(request: { run: RowsRun }): { sha?: unknown; date?: unknown } | null;
-  /** Every pull request opened from `branch` in any state, or `null` when the answer is not a list. */
+  /**
+   * Every pull request opened from `branch` in any state, or `null` when the answer is not a list.
+   * @param request the pull requests to read
+   * @param request.branch the branch the pull requests were opened from
+   * @param request.limit how many pull requests to read at most
+   * @param request.run the runner the read is made with
+   */
   pullsOfBranch(request: { branch: string; limit: number; run: RowsRun }): { number: number; state: string }[] | null;
-  /** The newest 100 merged pull requests, or `null` when the answer is not a list. */
+  /**
+   * The newest 100 merged pull requests, or `null` when the answer is not a list.
+   * @param request the read to make
+   * @param request.run the runner the read is made with
+   */
   newestMergedPulls(request: { run: RowsRun }): { number: number; headRefName: string; mergedAt: string; title: string; labels: { name: string }[] }[] | null;
-  /** The arguments that list the open pull requests with the JSON fields named: the gate runs them through its own executor. */
+  /**
+   * The arguments that list the open pull requests with the JSON fields named: the gate runs them through its own executor.
+   * @param limit how many pull requests to list at most
+   * @param fields the JSON fields to list
+   */
   openPullListArgs(limit: number, fields: string): string[];
   pullFileNamesOf(request: { number: number; run: RowsRun }): string[];
   commitShasOf(request: { repo: string; number: number; run: RowsRun }): string[];
@@ -558,247 +940,904 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
   mergeGroupRunsOf(request: { repo: string; withConclusion: boolean; run: RowsRun }): { id: number; head_branch: string; conclusion?: string | null; created_at: string }[];
   jobsOfMergeGroupRun(request: { repo: string; runId: number; run: RowsRun }): ActionsJob[];
   actionsJobOf(request: { repo: string; jobId: string; run: RowsRun }): ActionsJob;
-  /** The open rows, newest `limit`, with the JSON fields named. THROWS when the answer parses but is not a list. */
+  /**
+   * The open rows, newest `limit`, with the JSON fields named. THROWS when the answer parses but is not a list.
+   * @param request the rows to read
+   * @param request.limit how many rows to read at most
+   * @param request.fields the JSON fields to list
+   * @param request.run the runner the read is made with
+   */
   openRowsOf(request: { limit: number; fields: string; run: RowsRun }): any[];
-  /** The repository's labels that start with `prefix`, or `null` when the answer is not a list. */
+  /**
+   * The repository's labels that start with `prefix`, or `null` when the answer is not a list.
+   * @param request the labels to read
+   * @param request.prefix the text the labels' names start with
+   * @param request.run the runner the read is made with
+   */
   labelNamesWithPrefix(request: { prefix: string; run: RowsRun }): string[] | null;
-  /** The rows among `numbers` that are closed and still carry the claim, with their comments and the pull requests that cross-reference them. */
+  /**
+   * The rows among `numbers` that are closed and still carry the claim, with their comments and the pull requests that cross-reference them.
+   * @param request the rows to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.aim the repository the call is aimed at, when not the one the call names
+   * @param request.numbers the numbers of the rows to read
+   * @param request.claimLabel the label that marks a claim
+   * @param request.run the runner the read is made with
+   */
   closedClaimedRowsOf(request: { repo: string; aim?: string; numbers: number[]; claimLabel: string; run: AimedRun }): { number: number; labels: { name: string }[]; comments: { body: string; createdAt: string; author: { login: string | undefined } }[]; closedByPullRequestsReferences: { number: number; headRefName: string; title: string }[] }[];
-  /** The closed rows or pull requests carrying any of the named labels, in ONE aliased read under the tick's refusal memory, or `null` when the answer is not whole. */
+  /**
+   * The closed rows or pull requests carrying any of the named labels, in ONE aliased read under the tick's refusal memory, or `null` when the answer is not whole.
+   * @param request the rows to read
+   * @param request.names the names of the labels to match
+   * @param request.kind whether issues or pull requests are read
+   * @param request.run the runner the read is made with
+   */
   closedRowsCarryingLabels(request: { names: string[]; kind: "issues" | "pullRequests"; run: RowsRun }): ClosedLabelledRow[] | null;
 
-  // --- wake (contract 1.10, A11-160 step 7) ---
-  /** The title and the comments of row `number` of `repo` (a missing list is an empty one). THROWS when the read is refused or is not JSON. */
+  /**
+   * The title and the comments of row `number` of `repo` (a missing list is an empty one). THROWS when the read is refused or is not JSON.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.run the runner the read is made with
+   */
   titleAndCommentsOf(request: { repo: string; number: number; run: RowsRun }): { title: string; comments: any[] };
-  /** The names of the labels on row `number` of `repo`, or `null` when the answer carries no list of labels. THROWS when the read is refused. */
+  /**
+   * The names of the labels on row `number` of `repo`, or `null` when the answer carries no list of labels. THROWS when the read is refused.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.run the runner the read is made with
+   */
   labelNamesOfRow(request: { repo: string; number: number; run: RowsRun }): string[] | null;
-  /** GitHub's word for the state of row `number` (`OPEN`, `CLOSED`) in `repo`, or in the repository the call is aimed at when `repo` is absent. THROWS when the read is refused. */
+  /**
+   * GitHub's word for the state of row `number` (`OPEN`, `CLOSED`) in `repo`, or in the repository the call is aimed at when `repo` is absent. THROWS when the read is refused.
+   * @param request the row to read
+   * @param request.number the row's number
+   * @param request.repo the repository, as `owner/name`, when not the one the call is aimed at
+   * @param request.run the runner the read is made with
+   */
   rowStateOf(request: { number: number; repo?: string; run: RowsRun }): string;
-  /** The labels, body and title of row `number` of `repo`. THROWS when the read is refused or the answer carries no list of labels. */
+  /**
+   * The labels, body and title of row `number` of `repo`. THROWS when the read is refused or the answer carries no list of labels.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.run the runner the read is made with
+   */
   labelsBodyTitleOf(request: { repo: string; number: number; run: RowsRun }): TierFacts;
-  /** Closes row `number` of the repository the call is aimed at, with `comment`. */
+  /**
+   * Closes row `number` of the repository the call is aimed at, with `comment`.
+   * @param request the row to close
+   * @param request.number the row's number
+   * @param request.comment the closing comment's text
+   * @param request.run the runner the call is made with
+   */
   closeHomeRowWithComment(request: { number: number; comment: string; run: RowsRun }): void;
-  /** Files a row with every one of `labels` and answers what `gh` printed (the new row's URL). */
+  /**
+   * Files a row with every one of `labels` and answers what `gh` printed (the new row's URL).
+   * @param request the row to file
+   * @param request.title the row's title
+   * @param request.body the row's body
+   * @param request.labels the names of the labels to put on the row
+   * @param request.run the runner the call is made with
+   */
   fileRowWithLabels(request: { title: string; body: string; labels: readonly string[]; run: RowsRun }): string;
-  /** The last event that put `label` on row `number` or took it off, or `null` when it never had one. THROWS when the read is refused. */
+  /**
+   * The last event that put `label` on row `number` or took it off, or `null` when it never had one. THROWS when the read is refused.
+   * @param request the row and label to read
+   * @param request.number the row's number
+   * @param request.label the label's name
+   * @param request.run the runner the read is made with
+   */
   lastLabelEventOf(request: { number: number; label: string; run: RowsRun }): LabelEvent | null;
-  /** Every comment on row `number`, each with whether its body carries `marker`. THROWS when the read is refused. */
+  /**
+   * Every comment on row `number`, each with whether its body carries `marker`. THROWS when the read is refused.
+   * @param request the row to read
+   * @param request.number the row's number
+   * @param request.marker the text a comment's body is checked for
+   * @param request.run the runner the read is made with
+   */
   markedCommentsOf(request: { number: number; marker: string; run: RowsRun }): MarkedComment[];
-  /** Whether pull request `number` of `repo` sits in the merge queue. THROWS when the read is refused. */
+  /**
+   * Whether pull request `number` of `repo` sits in the merge queue. THROWS when the read is refused.
+   * @param request the pull request to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the pull request's number
+   * @param request.run the runner the read is made with
+   */
   isPullQueued(request: { repo: string; number: number; run: RowsRun }): boolean;
-  /** `open` or `closed` (a merged pull request is closed) for pull request `number` of `repo`, or `null` for any other word. THROWS when the read is refused. */
+  /**
+   * `open` or `closed` (a merged pull request is closed) for pull request `number` of `repo`, or `null` for any other word. THROWS when the read is refused.
+   * @param request the pull request to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the pull request's number
+   * @param request.run the runner the read is made with
+   */
   pullStateWordOf(request: { repo: string; number: number; run: RowsRun }): "open" | "closed" | null;
-  /** Whether issue or pull request `number` of `repo` is open, and its labels; `null` for a reference that does not exist (GitHub's 404). THROWS when the read is refused otherwise. */
+  /**
+   * Whether issue or pull request `number` of `repo` is open, and its labels; `null` for a reference that does not exist (GitHub's 404). THROWS when the read is refused otherwise.
+   * @param request the issue or pull request to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the number of the issue or pull request
+   * @param request.run the runner the read is made with
+   */
   issueStateAndLabelsOf(request: { repo: string; number: number; run: RowsRun }): { open: boolean; labels: string[] } | null;
-  /** When the first comment of row `number` of `repo` whose body starts with `prefix` was made (the text GitHub gives), or `null` when none does. THROWS when the read is refused. */
+  /**
+   * When the first comment of row `number` of `repo` whose body starts with `prefix` was made (the text GitHub gives), or `null` when none does. THROWS when the read is refused.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.prefix the text the comment's body starts with
+   * @param request.pageSize how many comments a page holds
+   * @param request.run the runner the read is made with
+   */
   firstCommentTimeStartingWith(request: { repo: string; number: number; prefix: string; pageSize: number; run: RowsRun }): string | null;
   /**
    * `gh`, as the process's own account, cut at `timeoutMs`: for a caller that hands the runner on to a reader that has not moved (the trace's, step 8), and for the claim, whose writes must not be cut by the plugin's own
    * bound. `withoutGitEnv` takes the variables a hook sets (`GIT_DIR`, ...) off each call's environment, as the claim's spawn helper always did. A fake has no `gh`, and its runner throws.
+   * @param timeoutMs the bound on a call, in milliseconds
+   * @param options the runner's options, when it takes any
+   * @param options.withoutGitEnv whether the variables a hook sets are taken off each call's environment
    */
   ownRunWithin(timeoutMs: number, options?: { withoutGitEnv?: boolean }): RowsRun;
-  /** TRANSITIONAL, with the trace's reader (step 8): the answer of `gh api <args>`, parsed as JSON, on the `run` the caller hands over. THROWS when the read is refused or is not JSON. */
+  /** TRANSITIONAL, with the trace's reader (step 8): the answer of `gh api <args>`, parsed as JSON, on the `run` the caller hands over. THROWS when the read is refused or is not JSON.
+   * @param request the REST call to read
+   * @param request.args the arguments of `gh api`
+   * @param request.run the runner the call is made with
+   */
   readRestJson(request: { args: string[]; run: RowsRun }): any;
 
-  // --- the claim (contract 1.10, A11-160 step 7) ---
   /** The arguments that create the label `label` in `repo`, or update it (`--force`): the claim runs them one at a time or hands them to its executor to wait together. */
   ensureLabelArgs(label: string, repo: string): string[];
-  /** A row as REST states it. THROWS when `gh` fails; `{ unreadable }` for an answer that is not a row. */
+  /**
+   * A row as REST states it. THROWS when `gh` fails; `{ unreadable }` for an answer that is not a row.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.run the runner the read is made with
+   */
   readRestRow(request: { repo: string; number: number; run: RowsRun }): RestRowRead;
-  /** A row's last 100 comments (bodies, oldest first) as REST states them. THROWS when `gh` fails; `{ unreadable }` for an answer that is not a list of pages. */
+  /**
+   * A row's last 100 comments (bodies, oldest first) as REST states them. THROWS when `gh` fails; `{ unreadable }` for an answer that is not a list of pages.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.run the runner the read is made with
+   */
   readRestComments(request: { repo: string; number: number; run: RowsRun }): RestCommentsRead;
-  /** Sets a row's labels to exactly `labels`, in ONE request: a row never holds half of it. THROWS when refused. */
+  /**
+   * Sets a row's labels to exactly `labels`, in ONE request: a row never holds half of it. THROWS when refused.
+   * @param request the row and its labels
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.labels the labels the row is set to carry
+   * @param request.run the runner the call is made with
+   */
   setRowLabels(request: { repo: string; number: number; labels: readonly string[]; run: RowsRun }): void;
-  /** Takes `remove` off a row of `repo` and puts `add` on, in one edit. THROWS when refused. */
+  /**
+   * Takes `remove` off a row of `repo` and puts `add` on, in one edit. THROWS when refused.
+   * @param request the row and the labels to change
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.remove the labels to take off
+   * @param request.add the labels to put on
+   * @param request.run the runner the call is made with
+   */
   editRowLabels(request: { repo: string; number: number; remove: readonly string[]; add: readonly string[]; run: RowsRun }): void;
 
-  // --- the filing of rows and the top-level claim and row files (contract 1.10, A11-160 step 7) ---
-  /** The arguments-only runner of this code host's program, made of one that takes the program and its arguments. The operations take the runner of their caller; a caller that holds a {@link CommandRun} makes it here and names no program. */
+  /**
+   * The arguments-only runner of this code host's program, made of one that takes the program and its arguments. The operations take the runner of their caller; a caller that holds a {@link CommandRun} makes it here and names no program.
+   * @param run the runner that takes the program and its arguments
+   */
   argumentsRunOf(run: CommandRun): RowsRun;
-  /** A blocker's state and body, or `null` when it cannot be read: an unreadable blocker is an unknown, never an umbrella. Never throws. */
+  /**
+   * A blocker's state and body, or `null` when it cannot be read: an unreadable blocker is an unknown, never an umbrella. Never throws.
+   * @param request the blocker to read
+   * @param request.number the blocker's number
+   * @param request.repo the repository, as `owner/name`
+   * @param request.run the runner the read is made with
+   */
   blockerRowOf(request: { number: number; repo: string; run: RowsRun }): BlockerRead | null;
-  /** The newest `limit` open rows of `repo` as a JSON list of `{ number, title }`, as text. THROWS when the read is refused. */
+  /**
+   * The newest `limit` open rows of `repo` as a JSON list of `{ number, title }`, as text. THROWS when the read is refused.
+   * @param request the rows to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.limit how many rows to read at most
+   * @param request.run the runner the read is made with
+   */
   newestOpenRowsText(request: { repo: string; limit: number; run: RowsRun }): string;
-  /** Sets the single-select option `optionId` of the field `fieldId` of project `projectId` on the board item `itemId`. */
+  /**
+   * Sets the single-select option `optionId` of the field `fieldId` of project `projectId` on the board item `itemId`.
+   * @param request the option to set
+   * @param request.itemId the board item's id
+   * @param request.projectId the project's id
+   * @param request.fieldId the field's id
+   * @param request.optionId the option's id
+   * @param request.run the runner the call is made with
+   */
   setBoardItemOption(request: { itemId: string; projectId: string; fieldId: string; optionId: string; run: RowsRun }): void;
-  /** Files a row from the arguments of the code host's own create command, unchanged, and answers its address, trimmed. THROWS when the code host refuses. */
+  /**
+   * Files a row from the arguments of the code host's own create command, unchanged, and answers its address, trimmed. THROWS when the code host refuses.
+   * @param request the arguments of the create command
+   * @param request.argv the arguments, as the create command takes them
+   * @param request.run the runner the call is made with
+   */
   fileRowFromArguments(request: { argv: string[]; run: RowsRun }): string;
-  /** The milestones of `repo`. THROWS when the read is refused or the answer is not a list. */
+  /**
+   * The milestones of `repo`. THROWS when the read is refused or the answer is not a list.
+   * @param request the repository to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.run the runner the read is made with
+   */
   milestonesOf(request: { repo: string; run: RowsRun }): MilestoneRead[];
-  /** The titles of the milestones of `repo`, without the blank ones. THROWS when the read is refused. */
+  /**
+   * The titles of the milestones of `repo`, without the blank ones. THROWS when the read is refused.
+   * @param request the repository to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.run the runner the read is made with
+   */
   milestoneTitlesOf(request: { repo: string; run: RowsRun }): string[];
-  /** Puts every label of `labels` on row `number` of `repo`, in one edit. */
+  /**
+   * Puts every label of `labels` on row `number` of `repo`, in one edit.
+   * @param request the row and its labels
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.labels the labels to put on the row
+   * @param request.run the runner the call is made with
+   */
   addLabelsToRowIn(request: { repo: string; number: number; labels: string[]; run: RowsRun }): void;
-  /** The body of row `number` of `repo`, as the code host prints it. THROWS when the read is refused. */
+  /**
+   * The body of row `number` of `repo`, as the code host prints it. THROWS when the read is refused.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.run the runner the read is made with
+   */
   bodyTextOfRowIn(request: { repo: string; number: number; run: RowsRun }): string;
-  /** The title of the milestone of row `number` of `repo`, as the code host prints it (empty for a row with none). THROWS when the read is refused. */
+  /**
+   * The title of the milestone of row `number` of `repo`, as the code host prints it (empty for a row with none). THROWS when the read is refused.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.run the runner the read is made with
+   */
   milestoneTitleOfRow(request: { repo: string; number: number; run: RowsRun }): string;
-  /** Every project item of row `number` of `repo` with its value of the single-select field `field`. THROWS on a refused read or an answer of an unexpected shape. */
+  /**
+   * Every project item of row `number` of `repo` with its value of the single-select field `field`. THROWS on a refused read or an answer of an unexpected shape.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.field the name of the single-select field
+   * @param request.run the runner the read is made with
+   */
   roadmapItemsOf(request: { repo: string; number: number; field: string; run: RowsRun }): RoadmapItemRead[];
-  /** The single-select field `field` of board `boardNumber` of `owner`; `null` when the board has none. THROWS when the board cannot be read. */
+  /**
+   * The single-select field `field` of board `boardNumber` of `owner`; `null` when the board has none. THROWS when the board cannot be read.
+   * @param request the field to read
+   * @param request.owner the owner of the board
+   * @param request.boardNumber the number of the board
+   * @param request.field the name of the single-select field
+   * @param request.run the runner the read is made with
+   */
   roadmapFieldOf(request: { owner: string; boardNumber: number; field: string; run: RowsRun }): RoadmapFieldRead | null;
 
-  // --- the claim's rules (contract 1.10, A11-160 step 7) ---
-  /** The `blockedBy` edge of row `number` of `repo`, as GitHub answers it. THROWS when the read is refused or is not JSON. */
+  /**
+   * The `blockedBy` edge of row `number` of `repo`, as GitHub answers it. THROWS when the read is refused or is not JSON.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.run the runner the read is made with
+   */
   blockedByOf(request: { repo: string; number: number; run: RowsRun }): { blockedBy?: { nodes?: { number?: number; state?: string }[] } };
-  /** The body and labels of row `number` of `repo`: the argument list the claim's batched read sends. THROWS when the read is refused or is not JSON. */
+  /**
+   * The body and labels of row `number` of `repo`: the argument list the claim's batched read sends. THROWS when the read is refused or is not JSON.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.run the runner the read is made with
+   */
   bodyAndLabelsOf(request: { repo: string; number: number; run: RowsRun }): { body?: string; labels?: unknown[] };
-  /** A held row as B2 reads it: body, labels and `blockedBy` in one call, then the count of its sub-issues in a second. THROWS when either is refused. */
+  /**
+   * A held row as B2 reads it: body, labels and `blockedBy` in one call, then the count of its sub-issues in a second. THROWS when either is refused.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.run the runner the read is made with
+   */
   rowShapeFactsOf(request: { repo: string; number: number; run: RowsRun }): RowShapeFacts;
-  /** Whether row `number` of `repo` carries `label`. THROWS when the read is refused: never "not labelled". */
+  /**
+   * Whether row `number` of `repo` carries `label`. THROWS when the read is refused: never "not labelled".
+   * @param request the row and label to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.label the label's name
+   * @param request.run the runner the read is made with
+   */
   rowCarriesLabel(request: { repo: string; number: number; label: string; run: RowsRun }): boolean;
-  /** The newest `limit` open pull requests of `repo` with their reviews, in one call. THROWS when the read is refused. */
+  /**
+   * The newest `limit` open pull requests of `repo` with their reviews, in one call. THROWS when the read is refused.
+   * @param request the pull requests to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.limit how many pull requests to read at most
+   * @param request.run the runner the read is made with
+   */
   openPullReviewsOf(request: { repo: string; limit: number; run: RowsRun }): OpenPullReview[];
-  /** The commits of pull request `number` of `repo`; none where the answer carries no list. THROWS when the read is refused. */
+  /**
+   * The commits of pull request `number` of `repo`; none where the answer carries no list. THROWS when the read is refused.
+   * @param request the pull request to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the pull request's number
+   * @param request.run the runner the read is made with
+   */
   commitsOfPull(request: { repo: string; number: number; run: RowsRun }): PullCommit[];
-  /** The pull requests GitHub resolves as closing row `number` of `repo`, oldest first. THROWS when the read is refused or the answer is not that shape. */
+  /**
+   * The pull requests GitHub resolves as closing row `number` of `repo`, oldest first. THROWS when the read is refused or the answer is not that shape.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.run the runner the read is made with
+   */
   closingPullsOf(request: { repo: string; number: number; run: RowsRun }): ClosingPullRead[];
-  /** Every item that cross-references row `number` of `repo`, read to the end of the timeline. THROWS when a read is refused, a page has no end marker, or the timeline does not end. */
+  /**
+   * Every item that cross-references row `number` of `repo`, read to the end of the timeline. THROWS when a read is refused, a page has no end marker, or the timeline does not end.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.run the runner the read is made with
+   */
   crossReferencingPullsOf(request: { repo: string; number: number; run: RowsRun }): CrossReferencingPull[];
-  /** Every path pull request `number` of `repo` changes, read to the end of its file list. THROWS as {@link CodeHostRows.crossReferencingPullsOf} does. */
+  /**
+   * Every path pull request `number` of `repo` changes, read to the end of its file list. THROWS as {@link CodeHostRows.crossReferencingPullsOf} does.
+   * @param request the pull request to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the pull request's number
+   * @param request.run the runner the read is made with
+   */
   changedPathsOfPull(request: { repo: string; number: number; run: RowsRun }): string[];
-  /** Every open pull request of `repo` with the files it changes, its body, labels and branch, in one call. THROWS when the read is refused. */
+  /**
+   * Every open pull request of `repo` with the files it changes, its body, labels and branch, in one call. THROWS when the read is refused.
+   * @param request the repository to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.run the runner the read is made with
+   */
   openPullsWithFilesOf(request: { repo: string; run: RowsRun }): OpenPullFiles[];
-  /** Every file pull request `number` of `repo` changes, through REST's pages. THROWS when the read is refused. */
+  /**
+   * Every file pull request `number` of `repo` changes, through REST's pages. THROWS when the read is refused.
+   * @param request the pull request to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the pull request's number
+   * @param request.run the runner the read is made with
+   */
   pullFilePathsOf(request: { repo: string; number: number; run: RowsRun }): string[];
-  /** Creates the label `name` in `repo`; creating one that exists is harmless. A refused write THROWS. */
+  /**
+   * Creates the label `name` in `repo`; creating one that exists is harmless. A refused write THROWS.
+   * @param request the label to create
+   * @param request.repo the repository, as `owner/name`
+   * @param request.name the label's name
+   * @param request.run the runner the call is made with
+   */
   ensureLabelIn(request: { repo: string; name: string; run: RowsRun }): void;
-  /** Puts `label` on row `number` of `repo`. A refused write THROWS. */
+  /**
+   * Puts `label` on row `number` of `repo`. A refused write THROWS.
+   * @param request the row and label
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.label the label's name
+   * @param request.run the runner the call is made with
+   */
   addLabelToRowIn(request: { repo: string; number: number; label: string; run: RowsRun }): void;
-  /** What changed in `repo` between commit `sha` and its `main`, or `null` when GitHub cannot say (offline, no token, an unknown commit): never "nothing changed". */
+  /**
+   * What changed in `repo` between commit `sha` and its `main`, or `null` when GitHub cannot say (offline, no token, an unknown commit): never "nothing changed".
+   * @param request the commit to compare
+   * @param request.repo the repository, as `owner/name`
+   * @param request.sha the commit's sha
+   * @param request.run the runner the read is made with
+   */
   compareShaWithMain(request: { repo: string; sha: string; run: RowsRun }): { status: string; files: string[] } | null;
 
-  // --- the other claim and row files (contract 1.10, A11-160 step 7) ---
-  /** A row's `labeled` and `unlabeled` events, every page, oldest first. THROWS when the read is refused or a line is not JSON: a history that could not be read is never an empty one. `run` absent: the code host runs `gh` itself. */
+  /**
+   * A row's `labeled` and `unlabeled` events, every page, oldest first. THROWS when the read is refused or a line is not JSON: a history that could not be read is never an empty one. `run` absent: the code host runs `gh` itself.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.row the row's number
+   * @param request.run the runner the read is made with, when the caller keeps its own
+   */
   labelEventsOf(request: { repo: string; row: number; run?: RowsRun }): LabelEventRead[];
-  /** Takes every label in `labels` off row `number` of `repo` in ONE edit. THROWS when `gh` refuses. */
+  /**
+   * Takes every label in `labels` off row `number` of `repo` in ONE edit. THROWS when `gh` refuses.
+   * @param request the row and the labels to take off
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.labels the labels to take off
+   * @param request.run the runner the call is made with, when the caller keeps its own
+   */
   removeLabelsFromRow(request: { repo: string; number: number; labels: readonly string[]; run?: RowsRun }): void;
-  /** The GraphQL answer, as text, naming the pull request that closed row `number` of `repo` (the last of its closing events). THROWS when the read is refused. */
+  /**
+   * The GraphQL answer, as text, naming the pull request that closed row `number` of `repo` (the last of its closing events). THROWS when the read is refused.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.run the runner the read is made with, when the caller keeps its own
+   */
   closingTimelineTextOf(request: { repo: string; number: number; run?: RowsRun }): string;
-  /** The `limit` most recently closed rows of `repo`, as the text of a JSON list of `{ number, title, closedAt, stateReason }`. THROWS when the read is refused. */
+  /**
+   * The `limit` most recently closed rows of `repo`, as the text of a JSON list of `{ number, title, closedAt, stateReason }`. THROWS when the read is refused.
+   * @param request the rows to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.limit how many rows to read at most
+   * @param request.run the runner the read is made with, when the caller keeps its own
+   */
   closedRowListingTextOf(request: { repo: string; limit: number; run?: RowsRun }): string;
-  /** Every `labeled` and `unlabeled` event of the repository, every page, as one JSON object per line `{ number, event, label, at }`. THROWS when the read is refused. */
+  /**
+   * Every `labeled` and `unlabeled` event of the repository, every page, as one JSON object per line `{ number, event, label, at }`. THROWS when the read is refused.
+   * @param request the repository to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.run the runner the read is made with, when the caller keeps its own
+   */
   labelEventLogTextOf(request: { repo: string; run?: RowsRun }): string;
-  /** The `limit` newest pull requests of `repo` in any state, with the branch each was opened from. THROWS when the read is refused or is not JSON. */
+  /**
+   * The `limit` newest pull requests of `repo` in any state, with the branch each was opened from. THROWS when the read is refused or is not JSON.
+   * @param request the pull requests to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.limit how many pull requests to read at most
+   * @param request.run the runner the read is made with, when the caller keeps its own
+   */
   pullStatesOf(request: { repo: string; limit: number; run?: RowsRun }): BranchedPullState[];
-  /** Every pull request of `repo` opened from `branch`, in any state: an answer that is not a list is the empty list. THROWS when the read is refused or is not JSON. */
+  /**
+   * Every pull request of `repo` opened from `branch`, in any state: an answer that is not a list is the empty list. THROWS when the read is refused or is not JSON.
+   * @param request the pull requests to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.branch the branch the pull requests were opened from
+   * @param request.run the runner the read is made with, when the caller keeps its own
+   */
   pullStatesOfBranchIn(request: { repo: string; branch: string; run?: RowsRun }): PullState[];
-  /** A row's body, labels, state and close time as GitHub states them. THROWS when the read is refused or is not JSON. */
+  /**
+   * A row's body, labels, state and close time as GitHub states them. THROWS when the read is refused or is not JSON.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.run the runner the read is made with, when the caller keeps its own
+   */
   rowFactsIn(request: { repo: string; number: number; run?: RowsRun }): RowFacts;
-  /** The open rows (`issues`, pull requests dropped) or pull requests of `repo` over REST, every page. THROWS when a page is not a list or the listing runs past its pages. */
+  /**
+   * The open rows (`issues`, pull requests dropped) or pull requests of `repo` over REST, every page. THROWS when a page is not a list or the listing runs past its pages.
+   * @param request the listing to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.kind whether the open issues or the open pull requests are listed
+   * @param request.run the runner the read is made with, when the caller keeps its own
+   */
   openRestListingOf(request: { repo: string; kind: "issues" | "pulls"; run?: RowsRun }): object[];
-  /** A row's body in `repo`. THROWS when the read is refused or is not JSON. */
+  /**
+   * A row's body in `repo`. THROWS when the read is refused or is not JSON.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.run the runner the read is made with, when the caller keeps its own
+   */
   rowBodyIn(request: { repo: string; number: number; run?: RowsRun }): string;
 
-  // --- runners for a caller that keeps its own policy (contract 1.11, A11-160 step 8) ---
   /** The program the code host starts, as the name core's leak guard judges argument lists under (`assertNoLeakInArgv`). */
   readonly command: string;
-  /** `gh`, as the process's own account, with the policy `request` names; the text it printed, THROWING as the program fails. A fake has no program, and its runner throws. */
+  /**
+   * `gh`, as the process's own account, with the policy `request` names; the text it printed, THROWING as the program fails. A fake has no program, and its runner throws. A caller that keeps its own policy asks for a runner with it, so the process is the code host's.
+   * @param request the policy the runner keeps, when it keeps one
+   */
   runnerWith(request?: RunnerRequest): RowsRun;
-  /** {@link CodeHostRows.runnerWith}, answered as a promise. A fake's runner rejects. */
+  /**
+   * {@link CodeHostRows.runnerWith}, answered as a promise. A fake's runner rejects.
+   * @param request the policy the runner keeps, when it keeps one
+   */
   asyncRunnerWith(request?: RunnerRequest): AsyncRowsRun;
 
-  // --- the trace (contract 1.11, A11-160 step 8) ---
-  /** Comments on row `number` of `repo` with `body`, handed over on standard input and not in an argument list. The code host starts the program itself, cut at `timeoutMs`. THROWS when the program fails, with what it printed. */
+  /**
+   * Comments on row `number` of `repo` with `body`, handed over on standard input and not in an argument list. The code host starts the program itself, cut at `timeoutMs`. THROWS when the program fails, with what it printed.
+   * @param request the comment to post
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.body the comment's text
+   * @param request.timeoutMs the bound on the program, in milliseconds
+   */
   commentOnRowByInput(request: { repo: string; number: string | number; body: string; timeoutMs: number }): void;
-  /** A row's number, state, title, body and labels as a read-only script reads it. THROWS when the read is refused or is not JSON. */
+  /**
+   * A row's number, state, title, body and labels as a read-only script reads it. THROWS when the read is refused or is not JSON.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.run the runner the read is made with
+   */
   rowSnapshotOf(request: { repo: string; number: number; run: RowsRun }): { number: number; state: string; title: string; body: string; labels: { name: string }[] };
-  /** The text of `gh api <args>`: the arguments after the verb, built by the caller (a path and its parameters). THROWS as the run does. */
+  /**
+   * The text of `gh api <args>`: the arguments after the verb, built by the caller (a path and its parameters). THROWS as the run does.
+   * @param request the call to make
+   * @param request.args the arguments after `gh api`
+   * @param request.run the runner the call is made with
+   */
   apiTextOf(request: { args: readonly string[]; run: RowsRun }): string;
-  /** One GET of REST `path`, with its response headers, conditional on `etag` when one is given. Never throws: how the call ended, for a caller that reads the status line itself. */
+  /**
+   * One GET of REST `path`, with its response headers, conditional on `etag` when one is given. Never throws: how the call ended, for a caller that reads the status line itself.
+   * @param request the call to make
+   * @param request.path the REST path to read
+   * @param request.etag the entity tag to be conditional on, or `null` for none
+   * @param request.maxBuffer the most output the call may print
+   */
   conditionalGetOf(request: { path: string; etag: string | null; maxBuffer: number }): RunAnswer;
 
-  // --- the chairman's watch and answers (contract 1.11, A11-160 step 8). Each takes the ASYNC `run` the watcher holds. ---
-  /** A row as the chairman's answers read it: its state, its labels and every comment (body, time, the commenter's association). A row that is not `owner/name` and a positive number is a TypeError. REJECTS as the run does. */
+  /**
+   * A row as the chairman's answers read it: its state, its labels and every comment (body, time, the commenter's association). A row that is not `owner/name` and a positive number is a TypeError. REJECTS as the run does.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.run the asynchronous runner the read is made with
+   */
   readRowAsync(request: { repo: string; number: number; run: AsyncRowsRun }): Promise<{ state: string; labels: string[]; comments: { body: string; createdAt: string; authorAssociation: string }[] }>;
+  /**
+   * Comments on a row through the asynchronous runner.
+   * @param request the comment to post
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.body the comment's text
+   * @param request.run the asynchronous runner the call is made with
+   */
   commentOnRowAsync(request: { repo: string; number: number; body: string; run: AsyncRowsRun }): Promise<void>;
-  /** Takes `label` off a row; a label that is already absent is done (GitHub's `Label does not exist`), and any other refusal rejects. */
+  /**
+   * Takes `label` off a row; a label that is already absent is done (GitHub's `Label does not exist`), and any other refusal rejects.
+   * @param request the row and label
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.label the label's name
+   * @param request.run the asynchronous runner the call is made with
+   */
   removeLabelAsync(request: { repo: string; number: number; label: string; run: AsyncRowsRun }): Promise<void>;
+  /**
+   * Puts `label` on a row through the asynchronous runner.
+   * @param request the row and label
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.label the label's name
+   * @param request.run the asynchronous runner the call is made with
+   */
   addLabelAsync(request: { repo: string; number: number; label: string; run: AsyncRowsRun }): Promise<void>;
-  /** Every comment of row `number` of `repo` (the list returns the oldest hundred), as a list; none where the answer carries no list. */
+  /**
+   * Every comment of row `number` of `repo` (the list returns the oldest hundred), as a list; none where the answer carries no list.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.run the asynchronous runner the read is made with
+   */
   issueCommentsAsync(request: { repo: string; number: number; run: AsyncRowsRun }): Promise<any[]>;
-  /** The newest `limit` open pull requests of `repo` with their labels and check rollup. */
+  /**
+   * The newest `limit` open pull requests of `repo` with their labels and check rollup.
+   * @param request the pull requests to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.limit how many pull requests to read at most
+   * @param request.run the asynchronous runner the read is made with
+   */
   openPullChecksAsync(request: { repo: string; limit: number; run: AsyncRowsRun }): Promise<any[]>;
-  /** One GET of REST `path`, parsed. */
+  /**
+   * One GET of REST `path`, parsed.
+   * @param request the path to read
+   * @param request.path the REST path to read
+   * @param request.run the asynchronous runner the read is made with
+   */
   restGetAsync(request: { path: string; run: AsyncRowsRun }): Promise<any>;
-  /** A pull request's review decision (`""` where the base requires none), or `null` for an answer that carries none. */
+  /**
+   * A pull request's review decision (`""` where the base requires none), or `null` for an answer that carries none.
+   * @param request the pull request to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the pull request's number
+   * @param request.run the asynchronous runner the read is made with
+   */
   pullReviewDecisionAsync(request: { repo: string; number: number; run: AsyncRowsRun }): Promise<string | null>;
 
-  // --- the org-health sweep readings and the retro (contract 1.11, A11-160 step 8). Each takes the `run` its caller hands it and THROWS when the read is refused or is not JSON where JSON is read. ---
-  /** The repositories a team reaches, one per line: `<owner/name>` and the five permission flags (admin, maintain, push, triage, pull), tab-separated; every page. */
+  /**
+   * The repositories a team reaches, one per line: `<owner/name>` and the five permission flags (admin, maintain, push, triage, pull), tab-separated; every page.
+   * @param request the team to read
+   * @param request.org the organization the team belongs to
+   * @param request.team the team's slug
+   * @param request.run the runner the read is made with
+   */
   teamRepositoriesTextOf(request: { org: string; team: string; run: RowsRun }): string;
-  /** The latest `merged_at` among the newest-updated `window` closed pull requests of `repo`, printed raw (`null` for none). */
+  /**
+   * The latest `merged_at` among the newest-updated `window` closed pull requests of `repo`, printed raw (`null` for none).
+   * @param request the pull requests to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.window how many closed pull requests to read at most
+   * @param request.run the runner the read is made with
+   */
   lastMergeTextOf(request: { repo: string; window: number; run: RowsRun }): string;
-  /** The newest `window` runs of the release workflow on `main`: `{ id, event, status, conclusion, sha, createdAt, updatedAt, url }` of each. */
+  /**
+   * The newest `window` runs of the release workflow on `main`: `{ id, event, status, conclusion, sha, createdAt, updatedAt, url }` of each.
+   * @param request the runs to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.window how many runs to read at most
+   * @param request.run the runner the read is made with
+   */
   releaseRunsOf(request: { repo: string; window: number; run: RowsRun }): any;
-  /** The jobs of a run of the release workflow: `named` is `{ name, conclusion }` of each, `failed` the failed jobs with the names of their failed steps. */
+  /**
+   * The jobs of a run of the release workflow: `named` is `{ name, conclusion }` of each, `failed` the failed jobs with the names of their failed steps.
+   * @param request the run to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.runId the run's id
+   * @param request.window how many runs were read, for the bound on the reading
+   * @param request.shape which of the two shapes to return
+   * @param request.run the runner the read is made with
+   */
   releaseJobsOf(request: { repo: string; runId: number; window: number; shape: "named" | "failed"; run: RowsRun }): any;
-  /** The names of the files in `.changeset/` on `main`, read from its git tree. THROWS when the read is refused or the answer says it was cut short (A11-540). */
+  /**
+   * The names of the files in `.changeset/` on `main`, read from its git tree. THROWS when the read is refused or the answer says it was cut short (A11-540).
+   * @param request the repository to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.run the runner the read is made with
+   */
   changesetNamesOf(request: { repo: string; run: RowsRun }): string[];
-  /** The newest `limit` open rows of `repo` with their number and labels. */
+  /**
+   * The newest `limit` open rows of `repo` with their number and labels.
+   * @param request the rows to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.limit how many rows to read at most
+   * @param request.run the runner the read is made with
+   */
   openRowLabelsOf(request: { repo: string; limit: number; run: RowsRun }): any[];
-  /** The newest `limit` open pull requests of `repo` with number, body, branch and labels. */
+  /**
+   * The newest `limit` open pull requests of `repo` with number, body, branch and labels.
+   * @param request the pull requests to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.limit how many pull requests to read at most
+   * @param request.run the runner the read is made with
+   */
   openPullsNamingRowsOf(request: { repo: string; limit: number; run: RowsRun }): any[];
 
-  // --- the DORA reader (contract 1.11, A11-160 step 8). Each takes the `run` the reader hands it (which carries its read budget) and THROWS when the read is refused or is not JSON. ---
-  /** The commit a tag or sha names, as `<sha> <parent shas, comma-joined>`. */
+  /**
+   * The commit a tag or sha names, as `<sha> <parent shas, comma-joined>`.
+   * @param request the ref to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.ref the tag or sha to read
+   * @param request.run the runner the read is made with
+   */
   commitAndParentsTextOf(request: { repo: string; ref: string; run: RowsRun }): string;
-  /** Every release of `repo`, drafts included, out of the pages. */
+  /**
+   * Every release of `repo`, drafts included, out of the pages.
+   * @param request the repository to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.run the runner the read is made with
+   */
   releasesOf(request: { repo: string; run: RowsRun }): any[];
-  /** Whether `repo` has issues enabled. */
+  /**
+   * Whether `repo` has issues enabled.
+   * @param request the repository to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.run the runner the read is made with
+   */
   hasIssuesEnabled(request: { repo: string; run: RowsRun }): boolean;
-  /** The pages of the comparison `base...head`: the status once, and the commits of `head` that `base` lacks. */
+  /**
+   * The pages of the comparison `base...head`: the status once, and the commits of `head` that `base` lacks.
+   * @param request the comparison to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.base the base ref of the comparison
+   * @param request.head the head ref of the comparison
+   * @param request.run the runner the read is made with
+   */
   compareRangeOf(request: { repo: string; base: string; head: string; run: RowsRun }): any[];
-  /** The merge commit of pull request `number` of `repo`, and when it merged. */
+  /**
+   * The merge commit of pull request `number` of `repo`, and when it merged.
+   * @param request the pull request to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the pull request's number
+   * @param request.run the runner the read is made with
+   */
   pullMergeOf(request: { repo: string; number: number; run: RowsRun }): { mergeCommit?: { oid?: string } | null; mergedAt?: string | null };
 
-  // --- the board's reads and posts (contract 1.11, A11-160 step 8). Each takes the `run` the board hands it (behind the leak guard and the buffer it has always had) and THROWS when the read is refused or is not JSON. ---
-  /** One page of the repository's issues, from the cursor `after` or the first: GraphQL's response, whose shape is the caller's to check. */
+  /**
+   * One page of the repository's issues, from the cursor `after` or the first: GraphQL's response, whose shape is the caller's to check.
+   * @param request the page to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.after the cursor the page begins after, or `null` for the first page
+   * @param request.run the runner the read is made with
+   */
   issuePageOf(request: { repo: string; after: string | null; run: RowsRun }): any;
-  /** Every milestone of `repo`, open and closed. */
+  /**
+   * Every milestone of `repo`, open and closed.
+   * @param request the repository to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.run the runner the read is made with
+   */
   allMilestonesOf(request: { repo: string; run: RowsRun }): any[];
-  /** The repository's id and its Discussion categories (id and slug of each): the response's `data`. */
+  /**
+   * The repository's id and its Discussion categories (id and slug of each): the response's `data`.
+   * @param request the repository to read
+   * @param request.owner the repository's owner
+   * @param request.name the repository's name
+   * @param request.run the runner the read is made with
+   */
   discussionCategoriesOf(request: { owner: string; name: string; run: RowsRun }): any;
-  /** The newest hundred Discussions of a category (id, title, url of each): the response's `data`. */
+  /**
+   * The newest hundred Discussions of a category (id, title, url of each): the response's `data`.
+   * @param request the category to read
+   * @param request.owner the repository's owner
+   * @param request.name the repository's name
+   * @param request.categoryId the category's id
+   * @param request.run the runner the read is made with
+   */
   discussionEditionsOf(request: { owner: string; name: string; categoryId: string; run: RowsRun }): any;
-  /** Creates a Discussion: the response's `data` (`createDiscussion.discussion.url`). */
+  /**
+   * Creates a Discussion: the response's `data` (`createDiscussion.discussion.url`).
+   * @param request the Discussion to create
+   * @param request.repositoryId the repository's id
+   * @param request.categoryId the category's id
+   * @param request.title the Discussion's title
+   * @param request.body the Discussion's body
+   * @param request.run the runner the call is made with
+   */
   createDiscussion(request: { repositoryId: string; categoryId: string; title: string; body: string; run: RowsRun }): any;
-  /** Replaces the body of a Discussion: the response's `data`. */
+  /**
+   * Replaces the body of a Discussion: the response's `data`.
+   * @param request the Discussion to update
+   * @param request.discussionId the Discussion's id
+   * @param request.body the Discussion's new body
+   * @param request.run the runner the call is made with
+   */
   updateDiscussion(request: { discussionId: string; body: string; run: RowsRun }): any;
-  /** Whether `tag` has a release and whether it is a draft; `null` when there is none or it cannot be read. */
+  /**
+   * Whether `tag` has a release and whether it is a draft; `null` when there is none or it cannot be read.
+   * @param request the tag to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.tag the tag's name
+   * @param request.run the runner the read is made with
+   */
   draftReleaseOf(request: { repo: string; tag: string; run: RowsRun }): { isDraft: boolean } | null;
-  /** Creates a DRAFT release for `tag` with `file` attached. */
+  /**
+   * Creates a DRAFT release for `tag` with `file` attached.
+   * @param request the release to create
+   * @param request.repo the repository, as `owner/name`
+   * @param request.tag the tag's name
+   * @param request.file the file to attach
+   * @param request.title the release's title
+   * @param request.notes the release's notes
+   * @param request.run the runner the call is made with
+   */
   createDraftRelease(request: { repo: string; tag: string; file: string; title: string; notes: string; run: RowsRun }): void;
-  /** Uploads `file` to the release of `tag`, replacing an asset of the same name. */
+  /**
+   * Uploads `file` to the release of `tag`, replacing an asset of the same name.
+   * @param request the asset to upload
+   * @param request.repo the repository, as `owner/name`
+   * @param request.tag the tag's name
+   * @param request.file the file to upload
+   * @param request.run the runner the call is made with
+   */
   uploadReleaseAsset(request: { repo: string; tag: string; file: string; run: RowsRun }): void;
-  /** The newest `limit` rows of `repo` in `state` with the JSON fields `fields` names. */
+  /**
+   * The newest `limit` rows of `repo` in `state` with the JSON fields `fields` names.
+   * @param request the rows to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.state whether open or closed rows are read
+   * @param request.limit how many rows to read at most
+   * @param request.fields the JSON fields to list
+   * @param request.run the runner the read is made with
+   */
   rowsListedIn(request: { repo: string; state: "open" | "closed"; limit: number; fields: string; run: RowsRun }): any[];
-  /** The newest `limit` pull requests of `repo` in `state` with the JSON fields `fields` names. */
+  /**
+   * The newest `limit` pull requests of `repo` in `state` with the JSON fields `fields` names.
+   * @param request the pull requests to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.state whether open or merged pull requests are read
+   * @param request.limit how many pull requests to read at most
+   * @param request.fields the JSON fields to list
+   * @param request.run the runner the read is made with
+   */
   pullsListedIn(request: { repo: string; state: "open" | "merged"; limit: number; fields: string; run: RowsRun }): any[];
-  /** Every row of `repo` (pull requests left out) updated since `since`, one JSON object per line: `{ number, state, createdAt, closedAt, labels }`; paged, not capped. */
+  /**
+   * Every row of `repo` (pull requests left out) updated since `since`, one JSON object per line: `{ number, state, createdAt, closedAt, labels }`; paged, not capped.
+   * @param request the rows to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.since the time the rows must be updated at or after
+   * @param request.run the runner the read is made with
+   */
   windowRowsTextOf(request: { repo: string; since: string; run: RowsRun }): string;
-  /** How many comments of row `issue` since `since` open with `title`, summed over the pages. */
+  /**
+   * How many comments of row `issue` since `since` open with `title`, summed over the pages.
+   * @param request the comments to count
+   * @param request.repo the repository, as `owner/name`
+   * @param request.issue the row's number
+   * @param request.since the time the comments must be made at or after
+   * @param request.title the text the comments open with
+   * @param request.run the runner the read is made with
+   */
   editionCommentCountOf(request: { repo: string; issue: string; since: string; title: string; run: RowsRun }): number;
-  /** The bodies of the comments on row `number` of `repo`. */
+  /**
+   * The bodies of the comments on row `number` of `repo`.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.run the runner the read is made with
+   */
   commentBodiesOfIssue(request: { repo: string; number: string | number; run: RowsRun }): string[];
-  /** The newest `limit` runs of a workflow with the JSON fields `fields` names. */
+  /**
+   * The newest `limit` runs of a workflow with the JSON fields `fields` names.
+   * @param request the runs to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.workflow the workflow's file name
+   * @param request.fields the JSON fields to list
+   * @param request.limit how many runs to read at most
+   * @param request.run the runner the read is made with
+   */
   workflowRunListOf(request: { repo: string; workflow: string; fields: string; limit: number; run: RowsRun }): any[];
-  /** When a workflow was first registered, or `null` when GitHub gave none. */
+  /**
+   * When a workflow was first registered, or `null` when GitHub gave none.
+   * @param request the workflow to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.workflow the workflow's file name
+   * @param request.run the runner the read is made with
+   */
   workflowCreatedAtOf(request: { repo: string; workflow: string; run: RowsRun }): string | null;
-  /** One page of the project's items, from the cursor or the first, as the text GitHub answered. The failed process's stdout carries GraphQL's own error. */
+  /**
+   * One page of the project's items, from the cursor or the first, as the text GitHub answered. The failed process's stdout carries GraphQL's own error.
+   * @param request the page to read
+   * @param request.owner the owner of the project
+   * @param request.number the project's number
+   * @param request.cursor the cursor the page begins after, or `null` for the first page
+   * @param request.run the runner the read is made with
+   */
   boardItemsPageOf(request: { owner: string; number: number; cursor: string | null; run: RowsRun }): string;
-  /** One issue's item on the project, and the project itself, as the text GitHub answered. */
+  /**
+   * One issue's item on the project, and the project itself, as the text GitHub answered.
+   * @param request the issue to read
+   * @param request.owner the owner of the project
+   * @param request.repo the repository, as `owner/name`
+   * @param request.project the project's number
+   * @param request.issue the issue's number
+   * @param request.run the runner the read is made with
+   */
   touchedItemTextOf(request: { owner: string; repo: string; project: number; issue: number; run: RowsRun }): string;
-  /** The `Roadmap` facts of the rows `numbers`, ONE aliased request: the response's `data.repository`, an object keyed `r<number>`. THROWS also when it has no repository. */
+  /**
+   * The `Roadmap` facts of the rows `numbers`, ONE aliased request: the response's `data.repository`, an object keyed `r<number>`. THROWS also when it has no repository.
+   * @param request the rows to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.numbers the numbers of the rows to read
+   * @param request.run the runner the read is made with
+   */
   roadmapFactsOf(request: { repo: string; numbers: readonly number[]; run: RowsRun }): Record<string, any>;
-  /** The login that posted comment `id` of `repo`. */
+  /**
+   * The login that posted comment `id` of `repo`.
+   * @param request the comment to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.id the comment's id
+   * @param request.run the runner the read is made with
+   */
   commentAuthorOf(request: { repo: string; id: string; run: RowsRun }): string;
-  /** The ids of the comments of row `row` since `since` that open with `heading`, one per line. */
+  /**
+   * The ids of the comments of row `row` since `since` that open with `heading`, one per line.
+   * @param request the comments to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.row the row's number
+   * @param request.since the time the comments must be made at or after
+   * @param request.heading the text the comments open with
+   * @param request.run the runner the read is made with
+   */
   headedCommentIdsText(request: { repo: string; row: string; since: string; heading: string; run: RowsRun }): string;
-  /** Every comment of `repo` since `since` by a login that starts with `loginPrefix`: `{ number, author: { login }, body, createdAt, url }`. */
+  /**
+   * Every comment of `repo` since `since` by a login that starts with `loginPrefix`: `{ number, author: { login }, body, createdAt, url }`.
+   * @param request the comments to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.since the time the comments must be made at or after
+   * @param request.loginPrefix the text the commenter's login starts with
+   * @param request.run the runner the read is made with
+   */
   orgCommentsSinceOf(request: { repo: string; since: string; loginPrefix: string; run: RowsRun }): any[];
-  /** Every issue of `repo` (pull requests left out) updated since `since`: `{ number, state, author, createdAt, text }`, the text being the title and the body. */
+  /**
+   * Every issue of `repo` (pull requests left out) updated since `since`: `{ number, state, author, createdAt, text }`, the text being the title and the body.
+   * @param request the issues to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.since the time the issues must be updated at or after
+   * @param request.run the runner the read is made with
+   */
   issuesSinceOf(request: { repo: string; since: string; run: RowsRun }): any[];
-  /** The `labeled` events of row `number`: `{ number, label, actor, createdAt }`. */
+  /**
+   * The `labeled` events of row `number`: `{ number, label, actor, createdAt }`.
+   * @param request the row to read
+   * @param request.repo the repository, as `owner/name`
+   * @param request.number the row's number
+   * @param request.run the runner the read is made with
+   */
   labeledEventsOfRow(request: { repo: string; number: number; run: RowsRun }): any[];
 }

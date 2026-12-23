@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- an injected loader and stand-in plugin modules: no plugin is imported and no program runs
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -11,7 +12,11 @@ const HOST = JSON.stringify({ tickets: { providers: { tracker: { provider: "line
 const later = <T>(ms: number, value: T) => new Promise<T>((done) => { setTimeout(() => done(value), ms); });
 const NEVER = new Promise<readonly PluginCheck[]>(() => undefined);
 
-/** The health sources over the host above, with each named plugin loaded as a module whose checks are `checks`. */
+/**
+ * The health sources over the host above, with each named plugin loaded as a module whose checks are `checks`.
+ * @param checks the doctor checks of each plugin, by its name
+ * @param over the fields laid over the default sources
+ */
 function sourcesOf(checks: Record<string, () => Promise<readonly PluginCheck[]> | readonly PluginCheck[]>, over: Partial<HealthSources> = {}): HealthSources {
   const unbuilt = Object.entries(checks).map(([name, doctorChecks]) => ({ plugin: catalog.plugins.find((plugin) => plugin.name === name)!, module: { doctorChecks } as unknown as PluginModule }));
   return { catalog, providers: providersOfText(HOST, catalog), blocks: PROVIDER_BLOCKS, deps: {} as PluginDeps, load: async () => ({ loaded: [], unbuilt, refusals: [] }), version: "v1.2.3", ...over };
@@ -92,7 +97,10 @@ test("A11-270: out of this process, messaging checks that throw are the messagin
 test("A11-270: why the board runs the checks out of its process: a synchronous check here can neither run beside another nor be cut by the limit", async () => {
   const busy = (ms: number, name: string) => () => {
     const until = Date.now() + ms;
-    while (Date.now() < until) { /* what `spawnSync` does to this process while a program runs */ }
+    while (Date.now() < until) {
+      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty loop gives its reason (no-empty)
+      // what `spawnSync` does to this process while a program runs
+    }
     return [row(name)];
   };
   const sources = sourcesOf({ linear: busy(200, "token"), github: busy(200, "app"), tailscale: busy(200, "serve") }, { limitMs: 50 });

@@ -1,14 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// This file imports `fileRefusalReason` from `packages/agent-org/src/row-file.ts`, and that module's `openMilestones`
-// (`:303`) spawns `gh` for the milestone list -- a path none of these tests take: every one of them hands
-// the wrapper a body and an injected runner, and the runner this file injects THROWS if it is ever called
-// for a body the test expects refused.
-//
-// DECLARED AND THEN PROVED, because the mechanism's own check is shallow (this file must not call `gh(`).
-// Run with `GH_TOKEN`/`GITHUB_TOKEN` unset and a fake `gh` first on `PATH` that exits 97 and announces
-// itself: 14 pass / 0 fail / 0 skipped, and the fake was never called. A declaration that only says "it
-// does not need a token" is a claim; this one has a run behind it.
 
 /**
  * #891: nothing checked what got written to GitHub -- the tree-wide guard runs on tracked FILES at push
@@ -57,9 +48,19 @@ const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
 
 afterEach(() => forgetActivation());
 
+/**
+ * The injected runner throws if it is ever called for a body a test expects refused, so no test reaches a real `gh`.
+ * This file must not call `gh(` itself, because the mechanism's own check is shallow.
+ */
 const NEVER_RUN = () => { throw new Error("must never RUN a command for a body this test expects refused"); };
 
-/** See this file's own header: never write a matching four-octet literal directly. */
+/**
+ * See this file's own header: never write a matching four-octet literal directly.
+ * @param a the first octet
+ * @param b the second octet
+ * @param c the third octet
+ * @param d the fourth octet
+ */
 const ipv4 = (a: number, b: number, c: number, d: number): string => [a, b, c, d].join(".");
 
 const COMPLETE_ROW_BODY = "## Region\n\npackages/lab/src/packaging/foo.ts\n\n"
@@ -73,8 +74,6 @@ const SAMPLE_LINE: Record<string, string> = {
   "a named credential file on a fleet host": "write it to ~/.config/a11y-witness/fixture-token first",
   "a live pct exec container-hop command": "run pct exec 121 -- bash -lc 'echo hi'",
 };
-
-// --- leakRefusalReason: every pattern, named line and value, documentation ranges silent ---
 
 test("#891 MUTATION: each of leakPatterns() fires through leakRefusalReason on a synthetic leak of its "
   + "own shape -- not just the address anybody's hand-rolled sweep greps for", () => {
@@ -114,8 +113,6 @@ test("#891: the documentation ranges stay silent, exactly as `allLeaksIn` alread
   assert.deepEqual(allLeaksIn(docExample), []);
 });
 
-// --- the tracker's own value-class exemption, applied ONLY inside leakRefusalReason ---
-
 test("#891 ACCEPTANCE: ceo's ruling -- the local VM bridge (UTM's own, CLAUDE.md's documented command) "
   + "is silent through leakRefusalReason", () => {
   const bridge = ipv4(192, 168, 64, 4);
@@ -134,7 +131,7 @@ test("#891 ACCEPTANCE, MUTATION TARGET: the exemption is applied ONLY inside lea
 });
 
 test("#891: the exemption is the narrowest unit that buys it -- one /24, not the wider 192.168/16", () => {
-  const justOutside = ipv4(192, 168, 65, 4); // one /24 over from the exempt bridge
+  const justOutside = ipv4(192, 168, 65, 4);
   const reason = leakRefusalReason(`reach it at ${justOutside}`);
   assert.ok(reason, "the neighbouring /24 is NOT the exempt bridge and must still be flagged");
   assert.match(reason!, new RegExp(justOutside.replace(/\./g, "\\.")));
@@ -148,8 +145,6 @@ test("#891: the positive control from the row's own history -- the broadcast add
   assert.ok(reason, "a positive control must be shaped like the thing and cannot be exempted as if it "
     + "were the documented VM bridge -- proving the exemption is scoped to that one /24 alone");
 });
-
-// --- #891 ACCEPTANCE: the predicate is imported, never restated -- each wrapper agrees with allLeaksIn ---
 
 test("#891 ACCEPTANCE: row-file's fileRefusalReason names the SAME matched value allLeaksIn produces", () => {
   const body = `${COMPLETE_ROW_BODY}\nSeen at ${ipv4(10, 20, 30, 40)} in the run output.\n`;
@@ -187,7 +182,6 @@ test("#891 ACCEPTANCE: tracker-comment's editRefusal refuses a leaking `next`, i
 
 test("#891 ACCEPTANCE: no comment is ever replaced for a leaking replacement, even with a correct --expect "
   + "digest -- the write is never reached", { skip: SKIP_FIXTURE }, () => {
-  // A11-160, step 9: the comment is the code host's. The fake holds the comment the digest names; the write it would be handed is recorded.
   const host = createFakeCodeHost();
   const watched = watchedRows(host);
   substituteCodeHost(watched.host);
@@ -200,10 +194,11 @@ test("#891 ACCEPTANCE: no comment is ever replaced for a leaking replacement, ev
   assert.equal(row.comments[0]!.body, "old text");
 });
 
-// --- #891 MUTATION: the check is load-bearing -- with the shared predicate emptied, detection stops too ---
-
-// The tool splits what the product kept as ONE array: the two generic patterns (frozen list, mutable entries) and the project's own, read from its
-// declaration (`leakPatterns()` builds a fresh list from both on every call). So "emptied" is done to each source in place, and put back.
+/**
+ * The shared patterns come from two sources, the generic list and the project's own declaration, and `leakPatterns()` builds a fresh list from both on every call, so each source is emptied in place.
+ * The patterns are put back in a `finally`, so the tree-wide guards are never left narrowed.
+ * @param body the check to run while every pattern is emptied
+ */
 function withEveryPatternNeutered<T>(body: () => T): T {
   const never = /(?!)/;
   const generic = GENERIC_LEAK_PATTERNS.map((entry) => ({ entry, pattern: entry.pattern }));
@@ -224,8 +219,6 @@ test("#891 MUTATION TARGET: with every pattern emptied, leakRefusalReason goes s
   const silent = withEveryPatternNeutered(() => leakRefusalReason(
     `the page server is at ${address}, and ~/.ssh/a11y-fixture_ed25519 too`));
   assert.equal(silent, null, "with the shared predicate neutered, every leak must go undetected here as well");
-  // Restored -- the same real leak must be caught again, proving the neutering above did not leave the
-  // shared patterns (and therefore the tree-wide guards) permanently narrowed.
   assert.ok(leakRefusalReason(`the page server is at ${address}`));
   assert.ok(leakPatterns().length >= GENERIC_LEAK_PATTERNS.length);
 });

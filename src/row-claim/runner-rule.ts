@@ -2,30 +2,13 @@
 // @ts-check
 import { LIVE_SESSIONS, isLiveSession } from "../arm-pr.ts";
 import { ROUTED_TO } from "../work-gate/vocabulary.ts";
-// #2619 (child 3d of #69): the `lane:` prefix and the `lane:any` sentinel, moved to the project's
-// declared vocabulary.
 import { LANE_PREFIX } from "../project-vocabulary.ts";
-// #947: a one-shot seat standing in for a lane owner, for one row (a record of a spawn, never a name pattern).
 import { standsIn, type LaneStandIn } from "./lane-stand-in.ts";
 
-// RULE: IS THIS ROW RESERVED FOR A SPECIFIC SESSION? -- #444.
-//
-// "Ready, for a named runner" was a state the tracker could not express: a row like #324 (the V1
-// rehearsal) needs a genuinely fresh agent -- a session that has read this repository all night cannot
-// un-know it -- and the only mechanism available was a COMMENT, which nothing enforces. The row still
-// carried `ready`, still sat in the Ready lane, and still read pickable to every other session.
-//
-// A `runner:<session>` label, one per session name, honoured here: if a row carries one and it does not
-// name the asking session, refuse and say who it is reserved for -- the named runner proceeds exactly as
-// if the label were not there. Mirrors the rule already in `decideClaim` one clause below this: resuming
-// your OWN claimed row must not read as someone else holding it, and here, proceeding as your OWN
-// reservation must not read as a reservation at all.
-//
-// RUNS BEFORE THE `claimed` CHECK, DELIBERATELY -- a row can be `ready` (not yet `in-progress`) and still
-// reserved, which is exactly #324's shape before anyone claims it. A check gated on `claimed` first would
-// let anyone else take a reserved-but-unclaimed row.
-
 /**
+ * It must run before the `claimed` check: a row can be `ready` and still reserved, and a check after that one would let anyone else take a reserved row.
+ * @param labels the row's labels
+ * @param mySession the asking session's name
  * @returns a refusal reason, or null if nothing reserves this row against `mySession`
  */
 export function runnerReason(labels: string[], mySession: string): string | null {
@@ -161,8 +144,11 @@ export function drainReason(mySession: string, drained: readonly string[]): stri
  * the teardown's own pass, which rewrites the file it read. That window is what the failed-cycle ledger line exists to
  * catch (`cycleVerdict` writes `clean: false` for an instance that ends with two rows).
  *
- * @param mySession the string
+ * @param mySession the asking session's name
  * @param issueNumber the row being claimed
+ * @param instance the instance asking
+ * @param instance.spare whether the role is a spare that takes one row at a time
+ * @param instance.rows every row the instance holds or has held
  * @returns a refusal reason, or null if `mySession` may take this row
  */
 export function oneRowReason(mySession: string, issueNumber: number, instance: { spare: boolean; rows: readonly number[]; }): string | null {

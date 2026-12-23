@@ -1,17 +1,3 @@
-// a11ign/a11ign#4074 (token efficiency v2, #4055 move 8, FIRST STEP ONLY): a SEEDED, reproducible draw of manager wakes for a human to label `wake`, `digest` or `drop`.
-//
-// A PURE FUNCTION over the store's events (`drawTriageSample`): it opens no file, calls no `gh` and no model. The labelling belongs to `product-manager` and is posted on the row; nothing
-// here decides what a wake is worth, and nothing here checks a model's alias or changes an effort.
-//
-// STRATIFIED BY CAUSE, because a plain draw from ~2,300 wakes is mostly the two or three causes that fire all day, and a labeller who never meets a rare cause cannot say whether a model
-// triaged it. Every cause with at least one wake in the window gets one place; the remaining places are shared out in proportion to each cause's wakes; a cause with fewer wakes than its
-// share contributes ALL of them and the places it cannot use go to the others (water-filling). A window with more causes than places is REFUSED: a sample that silently dropped a cause would
-// read as a sample of every cause.
-//
-// WHAT THE LABELLER SEES is four facts and a number: cause, causeKey, session and the wake's cost. The store holds no order text, so there is none to show. Everything else on a wake is
-// left out on purpose: `bytes` and `deliveryLagMs` hint at how big or how late an order was, `at` and the wake id carry the time, and the draw's own stratum sizes would say how common a
-// cause is. The rows are shown in a seeded SHUFFLE, so their position says nothing about their cause. The wake id is kept on the row (`wakeId`) so a posted label can be joined back; the
-// printed sheet does not show it.
 import { createHash } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -19,7 +5,7 @@ import { defaultStore } from "./otel-receiver.ts";
 import { readStore } from "./store.ts";
 import type { TraceEvent } from "./store.ts";
 
-/** The three managers the row names: the seats whose wakes #4055 move 8 would route through a small model. */
+/** The seats whose wakes would be routed through a small model. */
 export const MANAGERS = ["ceo", "product-manager", "orchestrator"];
 export const DEFAULT_SIZE = 100;
 /** A wake whose ledger line named no cause is its own stratum and never dropped. */
@@ -36,19 +22,16 @@ export const COST = Object.freeze({ PRICED: "priced", FLOOR: "floor (a turn has 
 export const SHOWN = Object.freeze(["n", "cause", "causeKey", "session", "cost"]);
 export const LABELS = Object.freeze(["wake", "digest", "drop"]);
 
-/** Plain code-unit order, because `localeCompare` follows the machine's locale and a draw must not. */
+/**
+ * Plain code-unit order, because `localeCompare` follows the machine's locale and a draw must not.
+ * @param a the first text
+ * @param b the second text
+ */
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 const causeOf = (wake: TraceEvent): string => wake.cause ?? NO_CAUSE;
 
-// ---- a11ign/a11ign#4183: score a small model's triage against #4074's hand labels. Routes nothing, and never draws: it reads the FROZEN fixture, because the sample is deterministic only for an unchanged store.
-//
-// THE BAR IS DECLARED HERE, BEFORE ANY RUN, so a result cannot be argued into it: a cause class is a `candidate` for a small model when it has at least `BAR.minRows` labelled READABLE rows and the
-// model missed none of its `wake` rows. The error that matters is a MISSED wake (labelled `wake`, predicted `digest` or `drop`): that is an order nobody acts on, where an over-wake costs a turn.
-// With n this small a pass is a `candidate`, never proved, and a switch is a separate row and `ceo`'s. A class with NO wake row passes the second half vacuously; its verdict says so.
-//
-// THE SIX UNREADABLE ROWS (`excluded`: no ledger line, so no cause) were labelled `wake` so that an event nobody can read is not dropped. They are evidence of nothing, so every figure is given WITH and WITHOUT them,
-// and they belong to no cause class. THE SAMPLE IS STRATIFIED, not proportional: the label shares are not the population's, and nothing here scales them up or prices anything.
+/** What a cause class needs to be a candidate for a small model: enough labelled readable rows, and no `wake` row missed. A missed wake is an order nobody acts on, where an over-wake only costs a turn. */
 export const BAR = Object.freeze({ minRows: 5, minWakeRows: 0 });
 /**
  * The bar for the week-2 sheet (a11ign#4187), declared on that row BEFORE its sample was drawn: a class passes only with 20 labelled `wake` rows and no missed wake.
@@ -90,6 +73,7 @@ async function main() {
 }
 
 /**
+ * @param file the sheet to read, the frozen #4074 one by default
  * @returns a labelled sheet, the frozen #4074 one by default. REFUSED unless it is whole: a score over a duplicated position, or a row no cause can explain, reads as a score over the sample.
  */
 export function loadLabels(file: string | URL = LABELS_FILE): { definitions: Record<string, string>; rows: LabelRow[]; } {
@@ -110,6 +94,10 @@ function refuseBadRow(row: LabelRow, positions: Set<number>) {
 /**
  * @returns the score of a predictions file. With no `--labels` it reads the frozen #4074 sheet against `BAR`; with `--labels` it reads that
  * sheet against `WEEK2_BAR`. Either way it never reads the store and never draws.
+ * @param options the predictions file, the labels file when one is named, and whether to print JSON
+ * @param options.predictionsPath the file of predictions to score
+ * @param options.labelsPath the labels file, or null for the frozen sheet
+ * @param options.json whether the score is printed as JSON
  */
 function scored({ predictionsPath, labelsPath, json }: { predictionsPath: string; labelsPath: string | null; json: boolean; }): string {
   const bar = labelsPath === null ? BAR : WEEK2_BAR;
@@ -119,7 +107,10 @@ function scored({ predictionsPath, labelsPath, json }: { predictionsPath: string
 
 /**
  * Score predictions against the labels.
- * @param labels the rows @param predictions `[{ position, label }]`, one per row @param bar the bar the classes are read against
+ * The unreadable rows were labelled `wake` so none is dropped; they prove nothing, so every figure is given with and without them.
+ * @param labels the rows of the sheet
+ * @param predictions `[{ position, label }]`, one per row
+ * @param bar the bar the classes are read against
  */
 export function scoreTriage(labels: LabelRow[], predictions: unknown, bar: Bar = BAR) {
   const predicted = predictedBy(labels, predictions);
@@ -151,7 +142,14 @@ function classesOf(readable: LabelRow[], predicted: Map<number, string>, bar: Ba
   }).sort((a, b) => b.n - a.n || byText(a.cause, b.cause));
 }
 
-/** @returns the declared bar, applied: a missed wake fails whatever the count; a class too small to read is "not testable", not a failure */
+/**
+ * @param options the class's readable rows, its wake rows and its missed wakes
+ * @param options.n the class's readable rows
+ * @param options.wakeRows the labelled wake rows of the class
+ * @param options.missed the wakes the model missed
+ * @param bar the bar the class is read against
+ * @returns the declared bar, applied: a missed wake fails whatever the count; a class too small to read is "not testable", not a failure
+ */
 function barFor({ n: rowCount, wakeRows, missed }: { n: number; wakeRows: number; missed: number; }, bar: Bar): { passed: boolean; verdict: string; } {
   if (missed > 0) return { passed: false, verdict: "fail: missed a wake" };
   if (rowCount < bar.minRows) return { passed: false, verdict: `fail: fewer than ${bar.minRows} readable rows` };
@@ -161,6 +159,8 @@ function barFor({ n: rowCount, wakeRows, missed }: { n: number; wakeRows: number
 
 /**
  * Refuse what cannot be scored honestly: a score over a partial or duplicated file reads as a score over the sample.
+ * @param rows the sheet's rows, which the predictions must match one for one
+ * @param predictions the parsed predictions file, an array of { position, label }
  * @returns the predicted label by position
  */
 function predictedBy(rows: LabelRow[], predictions: unknown): Map<number, string> {
@@ -199,13 +199,19 @@ function figureLines(title: string, { n: rowCount, agree, confusion, missedWakes
   return [`${title}: n ${rowCount}, agreement ${agree}/${rowCount} (${percent(agree, rowCount)}), missed wakes ${missedWakes.length}${missedWakes.length > 0 ? ` (positions ${missedWakes.join(", ")})` : ""}`, ...rows];
 }
 
-/** @returns the bar in words, as the printed score states it */
+/**
+ * @param bar the bar to describe
+ * @returns the bar in words, as the printed score states it
+ */
 function describeBar(bar: Bar): string {
   const parts = [bar.minRows > 0 ? `${bar.minRows} readable rows` : null, bar.minWakeRows > 0 ? `${bar.minWakeRows} wake rows` : null].filter((part) => part !== null);
   return `>= ${parts.join(" and >= ")} and no missed wake`;
 }
 
-/** @returns the sampler's output: it is the only mode that reads the store */
+/**
+ * @param args the parsed command line
+ * @returns the sampler's output: it is the only mode that reads the store
+ */
 function sampled(args: Args): string {
   const sample = drawTriageSample({ events: readStore(args.store), seed: args.seed, size: args.size, from: args.from, to: args.to, causes: args.causes });
   return args.json ? `${JSON.stringify(sample, null, 2)}\n` : `${renderProvenance(sample, args)}\n\n${renderSheet(sample)}`;
@@ -248,6 +254,8 @@ function checked({ events, seed, size = DEFAULT_SIZE, from, to, sessions = MANAG
 }
 
 /**
+ * @param wakes the manager wakes of the window
+ * @param causes the cause names to keep, or none for all
  * @returns the wakes of the named causes, or all of them when none is named. A name no wake in the window carries is REFUSED: a typo would draw nothing, and an empty draw reads as a pass.
  */
 function restrictedTo(wakes: TraceEvent[], causes: string[]): TraceEvent[] {
@@ -256,7 +264,14 @@ function restrictedTo(wakes: TraceEvent[], causes: string[]): TraceEvent[] {
   return causes.length === 0 ? wakes : wakes.filter((wake) => causes.includes(causeOf(wake)));
 }
 
-/** @returns the manager wakes with `from <= at < to`, once per id */
+/**
+ * @param events the store's events
+ * @param options the window and the sessions to keep
+ * @param options.from the window's start, inclusive, epoch ms
+ * @param options.to the window's end, exclusive, epoch ms
+ * @param options.sessions the sessions whose wakes are kept
+ * @returns the manager wakes with `from <= at < to`, once per id
+ */
 function managerWakes(events: TraceEvent[], { from, to, sessions }: { from: number; to: number; sessions: string[]; }): TraceEvent[] {
   const wakes = events.filter((event) => event.kind === "wake" && sessions.includes(event.session) && event.at >= from && event.at < to);
   return [...new Map(wakes.map((wake) => [wake.id, wake])).values()];
@@ -268,7 +283,10 @@ function strataOf(wakes: TraceEvent[]): Map<string, TraceEvent[]> {
   return strata;
 }
 
-/** @returns turns by the wake id they carry */
+/**
+ * @param events the store's events
+ * @returns turns by the wake id they carry
+ */
 function turnsByWake(events: TraceEvent[]): Map<string, TraceEvent[]> {
   const byWake: Map<string, TraceEvent[]> = new Map();
   for (const event of events) {
@@ -295,7 +313,9 @@ function costOf(wake: TraceEvent, turnsOf: Map<string, TraceEvent[]>): { usd: nu
 /**
  * Places per stratum. One each first (so every cause appears), then the rest in proportion to the wakes, WATER-FILLED: a stratum whose proportional share exceeds what it has left is
  * given all it has, and the places it leaves over are re-shared among the others. The last places go by largest remainder, ties by cause name, so the result is a function of the counts.
+ * Every cause gets a place: a plain draw would be mostly the causes that fire all day, and a labeller who never meets a rare one cannot say whether a model triaged it. So the label shares are not the population's.
  * @param counts wakes per cause
+ * @param size the places to share out
  */
 export function allocate(counts: Map<string, number>, size: number): Map<string, number> {
   const wakesOf = (cause: string) => counts.get(cause) ?? 0;
@@ -318,7 +338,14 @@ function causesWithinShare(open: string[], spare: number, wakesOf: (cause: strin
   return open.filter((cause) => (wakesOf(cause) - 1) <= (spare * wakesOf(cause)) / weight);
 }
 
-/** The last step of `allocate`: floor each open stratum's proportional share, then hand the leftover places to the largest remainders. */
+/**
+ * The last step of `allocate`: floor each open stratum's proportional share, then hand the leftover places to the largest remainders.
+ * @param options the quota so far, the wakes per cause, the open causes and the places left to share
+ * @param options.quota the places each cause has so far
+ * @param options.counts the wakes per cause
+ * @param options.open the causes still open to more places
+ * @param options.spare the places left to share out
+ */
 function shareRemainder({ quota, counts, open, spare }: { quota: Map<string, number>; counts: Map<string, number>; open: string[]; spare: number; }) {
   const wakesOf = (cause: string) => counts.get(cause) ?? 0;
   const placed = (cause: string) => quota.get(cause) ?? 0;
@@ -333,6 +360,9 @@ function shareRemainder({ quota, counts, open, spare }: { quota: Map<string, num
 
 /**
  * A seeded shuffle that does not depend on the order the input arrived in: the items are sorted by `keyOf` first, so a store read in another order draws the same.
+ * @param items the items to shuffle
+ * @param seed the text the shuffle is seeded from
+ * @param keyOf the text each item is sorted by before the shuffle
  */
 function shuffled<T>(items: T[], seed: string, keyOf: (item: T) => string): T[] {
   const next = generatorFor(seed);
@@ -346,6 +376,7 @@ function shuffled<T>(items: T[], seed: string, keyOf: (item: T) => string): T[] 
 
 /**
  * A small deterministic generator (mulberry32), seeded from a hash so that any string is a seed and a seed of `4074` and one of `4075` are unrelated streams.
+ * @param seed the text the generator's state is hashed from
  * @returns uniform in [0, 1)
  */
 function generatorFor(seed: string): () => number {
@@ -361,6 +392,8 @@ function generatorFor(seed: string): () => number {
 /**
  * The sheet a human labels: one line per wake, a blank for the label, and nothing but the `SHOWN` facts. The strata sizes are NOT on it (they are in `renderProvenance`, for whoever
  * posts it), so the labeller is not told how common a cause is.
+ * It leaves out what would hint at the answer: an order's size, lateness and time, and how common its cause is.
+ * @param sample the drawn sample, as drawTriageSample returns it
  */
 export function renderSheet(sample: ReturnType<typeof drawTriageSample>): string {
   const header = `label each wake as one of: ${LABELS.join(" | ")}\n`;
@@ -375,6 +408,11 @@ function costText({ usd, state }: { usd: number | null; state: string; }): strin
 
 /**
  * How the draw was made, to go beside the sheet: the command's inputs and each cause's wakes and places. Kept apart from the sheet on purpose.
+ * @param sample the drawn sample, as drawTriageSample returns it
+ * @param options the command's inputs
+ * @param options.seed the draw's seed
+ * @param options.from the window's start, epoch ms
+ * @param options.to the window's end, epoch ms
  */
 export function renderProvenance(sample: ReturnType<typeof drawTriageSample>, { seed, from, to }: { seed: string; from: number; to: number; }): string {
   const lines = sample.strata.map((one) => `  ${one.cause}: ${one.drawn} of ${one.wakes}`);
@@ -437,6 +475,9 @@ function flagName(flag: string) {
 /**
  * What the model is shown: the three label definitions and the printed columns of every row, in the sheet's order. Exactly what the labeller had, so a disagreement is not explained by information
  * the labeller lacked: no order text, no state, no label, no `excluded` mark.
+ * @param options the model's definitions of the labels and the rows it is shown
+ * @param options.definitions the definition of each label
+ * @param options.rows the rows, in the sheet's order
  */
 export function renderPrompt({ definitions, rows }: { definitions: Record<string, string>; rows: LabelRow[]; }): string {
   const rules = LABELS.map((label) => `- ${label}: ${definitions[label]}`).join("\n");

@@ -2,7 +2,7 @@
 /** module: the reads of a feedback round's pull requests -- whether the round answered the reviewer's block as it ended, and the findings a round about to start answers (HEY-83) */
 import { attemptAsync } from "../lib/attempt.ts";
 import { isStandoffOf } from "./board-view/stale-block.ts";
-import { type BlockedPull, type Dispute, type RoundStop, stoppedRoundStop } from "./feedback-round-end.ts";
+import { type BlockedPull, stoppedRoundStop } from "./feedback-round-end.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { blockTextOf } from "./pool-deciding.ts";
 import { readEach } from "./pool-reads.ts";
@@ -13,18 +13,16 @@ import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 import type { Finding } from "./queue/queue-finding-rounds.ts";
 import { readFeedbackOf } from "./read-feedback.ts";
 import { replyAuthorsOf, type ReviewState, standingBlock } from "./reviewer-port.ts";
-import { disputeLine } from "./standoff-dispute.ts";
 import { isRereviewComment } from "./standoff-words.ts";
 
-/** A round that ended: its ticket, when it started, the account its worker writes as, the stand-off its run holds, and whether it started because the ticket's Decisions changed (`decided`). */
-type Round = Readonly<{ key: string; startedAt: number; self: string; standoff: Entry["standoff"]; decided: boolean }>;
+/** A round that ended: its ticket, when it started, the account its worker writes as, and the stand-off its run holds. */
+type Round = Readonly<{ key: string; startedAt: number; self: string; standoff: Entry["standoff"] }>;
 
 /**
- * Why the round of `entry`, which ended `reviewed`, is a person's: a pull request of it the reviewer blocked before the round started still stands blocked, with no reply to the block, or with a reply that disputes a decision (HEY-245, which a
- * person owes, under `contradicts`). Null when there is none. What cannot be read is said on the log
- * and judged answered: the worker is not to blame for it, and the stale-block flag still finds the block (A11-213). `ctx` is the pool.
+ * Why the round of `entry`, which ended `reviewed`, is a person's: a pull request of it the reviewer blocked before the round started still stands blocked, with no reply to the block. Null when there is none: a reply,
+ * one that disputes a decision included, goes to the reviewer, which looks at the head again with it (HEY-277). What cannot be read is said on the log and judged answered: the worker is not to blame for it, and the stale-block flag still finds the block (A11-213). `ctx` is the pool.
  */
-export async function stoppedRound(ctx: PoolContext, entry: Entry): Promise<RoundStop | null> {
+export async function stoppedRound(ctx: PoolContext, entry: Entry): Promise<string | null> {
   const round = await roundOf(ctx, entry);
   if (round === null) {
     log(`${entry.ticket.key}: its round's start or the account the board acts as is not known, so whether it answered its reviews is not checked`);
@@ -34,10 +32,10 @@ export async function stoppedRound(ctx: PoolContext, entry: Entry): Promise<Roun
   return stoppedRoundStop(read.filter((pull): pull is BlockedPull => pull !== null), round.startedAt);
 }
 
-/** The round that just ended on a run, from its `ticket`, when it `startedAt`, its `standoff` and whether it started on changed `decisions`, or null when its start or the worker's account is not known. `ctx` is the pool. */
-async function roundOf(ctx: PoolContext, { ticket, startedAt, standoff, decisions }: Entry): Promise<Round | null> {
+/** The round that just ended on a run, from its `ticket`, when it `startedAt` and its `standoff`, or null when its start or the worker's account is not known. `ctx` is the pool. */
+async function roundOf(ctx: PoolContext, { ticket, startedAt, standoff }: Entry): Promise<Round | null> {
   const self = await attemptAsync(async () => ctx.ownLogin.value ?? await ctx.ownLogin.readOnce(ctx.codeHost));
-  return startedAt === undefined || !self.ok || self.value === null ? null : { key: ticket.key, startedAt, self: self.value, standoff, decided: decisions === true };
+  return startedAt === undefined || !self.ok || self.value === null ? null : { key: ticket.key, startedAt, self: self.value, standoff };
 }
 
 /** {@link blockedPull}, with a read that failed said on the log and answered as no block. `ctx` is the pool, `url` the pull request and `round` the round that ended. */
@@ -61,21 +59,15 @@ async function blockedPull(ctx: PoolContext, url: string, round: Round): Promise
   if (state === null) throw new Error("its reviews could not be read");
   const block = standingBlock(state.reviews, state.head);
   if (block === null) return null;
-  return { url, head: state.head, blockedAt: block.at, review: blockTextOf(state), ...await repliesSince(ctx, url, { since: block.at, self: round.self, disputeSince: round.decided ? round.startedAt : 0 }), reviewerLooksAgain: reviewerLooksAgain(ctx, url, state),
+  return { url, head: state.head, blockedAt: block.at, review: blockTextOf(state), replies: await repliesSince(ctx, url, { since: block.at, self: round.self }), reviewerLooksAgain: reviewerLooksAgain(ctx, url, state),
     standingOff: isStandoffOf(round.standoff, url, state.head) && round.standoff.stage !== "done" };
 }
 
-/**
- * The replies that answer a block on the pull request `url` posted at `since`, by the worker's account `self`, the workers' App or a person the org declares: how many, and the newest one's dispute of a decision, absent when it disputes none. A worker
- * that disputes and then answers has withdrawn the dispute, and a person's answer in the Decisions withdraws a dispute posted before `disputeSince`, the start of the round that answers it. THROWS when they cannot be read: that is never "no reply". `ctx` is the pool.
- */
-async function repliesSince(ctx: PoolContext, url: string, { since, self, disputeSince }: Readonly<{ since: number; self: string; disputeSince: number }>): Promise<Readonly<{ replies: number; dispute?: Dispute }>> {
+/** How many replies answer a block on the pull request `url` posted at `since`, by the worker's account `self`, the workers' App or a person the org declares. THROWS when they cannot be read: that is never "no reply". `ctx` is the pool. */
+async function repliesSince(ctx: PoolContext, url: string, { since, self }: Readonly<{ since: number; self: string }>): Promise<number> {
   const replies = await ctx.codeHost.readReplies(url, { since, authors: replyAuthorsOf(self) });
   if (replies === null) throw new Error("its replies could not be read");
-  const answers = replies.filter(({ text }) => !isRereviewComment(text)).sort((a, b) => a.at - b.at);
-  const newest = answers.at(-1);
-  const line = newest === undefined || newest.at < disputeSince ? null : disputeLine(newest.text);
-  return { replies: answers.length, ...(newest === undefined || line === null ? {} : { dispute: { line, url: newest.url } }) };
+  return replies.filter(({ text }) => !isRereviewComment(text)).length;
 }
 
 /** The findings a round about to start on the blocks of the pull requests `urls` answers. `ctx` is the pool. */

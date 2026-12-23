@@ -1,5 +1,4 @@
-// a11ign/a11ign#3519 (slice 2b of #3494): the Codex reviewers' turns. FIXTURES ONLY, in the record shapes measured on 2026-10-04 in `~/.codex/sessions` (a session trimmed to
-// the records that matter: its ids are made up). Nothing here reads the home directory; the one directory tree a test reads is built under the temporary directory.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `ingestTranscripts` is the transcript half of a run: nothing here reaches GitHub, and the one directory tree read is built under the temporary directory
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -10,6 +9,7 @@ import { eventsForRow, readStore } from "./store.ts";
 import { ingestTranscripts } from "./trace.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 
+/** Fixtures only, in the record shapes Codex writes, with made-up ids: nothing here reads the home directory. */
 const ROW_REPO = "a11ign/a11ign";
 
 const record = (timestamp: string, ordinal: number, type: string, payload: { id?: string; cwd?: any; originator?: string; type?: string; turn_id?: string; model?: any; role?: string; content?: { type: string; text: string; }[]; call_id?: string; output?: string; summary?: never[]; thread_id?: string; response_id?: any; usage?: { input_tokens: any; cached_input_tokens: any; cache_write_input_tokens: number; output_tokens: any; reasoning_output_tokens: number; total_tokens: any; }; turn_token_usage?: { input_tokens: any; cached_input_tokens: any; cache_write_input_tokens: number; output_tokens: any; reasoning_output_tokens: number; total_tokens: any; }; info?: { total_token_usage: { input_tokens: any; output_tokens: any; }; }; }) => JSON.stringify({ timestamp, ordinal, type, payload });
@@ -19,12 +19,26 @@ const context = (timestamp: string, model: string) => record(timestamp, 2, "turn
 const order = (timestamp: string, role = "user") => record(timestamp, 3, "response_item", { type: "message", role, content: [{ type: "input_text", text: "review it" }] });
 const toolOutput = (timestamp: string) => record(timestamp, 4, "response_item", { type: "custom_tool_call_output", call_id: "c", output: "ok" });
 const reasoning = (timestamp: string) => record(timestamp, 5, "response_item", { type: "reasoning", summary: [] });
-/** One model request: Codex counts cached tokens INSIDE `input_tokens`, and `output_tokens` includes the reasoning. */
+/**
+ * One model request: Codex counts cached tokens INSIDE `input_tokens`, and `output_tokens` includes the reasoning.
+ * @param timestamp when the request's usage record was written
+ * @param response the response id of the request
+ * @param counts the token counts of the request
+ * @param counts.input the input tokens, cached ones included
+ * @param counts.cached the cached input tokens
+ * @param counts.output the output tokens, reasoning included
+ * @param counts.reasoningTokens the reasoning tokens, within the output
+ */
 const request = (timestamp: string, response: string, { input, cached, output, reasoningTokens = 0 }: { input: number; cached: number; output: number; reasoningTokens?: number; }) => {
   const usage = { input_tokens: input, cached_input_tokens: cached, cache_write_input_tokens: 0, output_tokens: output, reasoning_output_tokens: reasoningTokens, total_tokens: input + output };
   return record(timestamp, 6, "token_usage_record", { thread_id: "sess-1", turn_id: "turn-1", response_id: response, usage, turn_token_usage: usage });
 };
-/** The running total Codex ALSO writes after each request: reading it as well would count every request twice. */
+/**
+ * The running total Codex also writes after each request: reading it as well would count every request twice.
+ * @param timestamp when the total was written
+ * @param input the total input tokens so far
+ * @param output the total output tokens so far
+ */
 const running = (timestamp: string, input: number, output: number) => record(timestamp, 7, "event_msg", { type: "token_count", info: { total_token_usage: { input_tokens: input, output_tokens: output } } });
 
 /** A reviewer on pull request 9100: its order, a request, a tool call and its output, a second request, and the final message. */
@@ -78,7 +92,7 @@ test("KEY: a keyed repository's reviewer is that repository's pull request; a se
 test("RESUME: a read from the offset, with the carry, gives the events of one read of the whole, and a half-written last line waits", () => {
   const whole = read(REVIEWER);
   const cut = REVIEWER.slice(0, 8);
-  const half = `${cut.join("\n")}\n{"timestamp":"2026-10-04T20:09:16.0`; // the line a live session is in the middle of writing
+  const half = `${cut.join("\n")}\n{"timestamp":"2026-10-04T20:09:16.0`;
   const firstPart = eventsOfCodexSession({ text: half, file: "rollout-a.jsonl", rowRepo: ROW_REPO });
   assert.equal(firstPart.events.length, 1);
   assert.equal(firstPart.consumed, Buffer.byteLength(`${cut.join("\n")}\n`), "the half line is not consumed");
@@ -87,7 +101,10 @@ test("RESUME: a read from the offset, with the carry, gives the events of one re
   assert.deepEqual([...firstPart.events, ...secondPart.events], whole.events);
 });
 
-/** A tree in the shape Codex keeps: `<root>/<year>/<month>/<day>/rollout-*.jsonl`. */
+/**
+ * A tree in the shape Codex keeps: `<root>/<year>/<month>/<day>/rollout-*.jsonl`.
+ * @param lines the records of the session, one JSON object per line
+ */
 function sessionsTree(lines: any[]) {
   const dir = tmpDir("codex-turns-");
   const day = join(dir, "sessions", "2026", "10", "04");

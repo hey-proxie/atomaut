@@ -1,11 +1,10 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the calls go to a server on the loopback address of this process; nothing leaves the machine
-//
-// A11-359: the board's pooled keep-alive sockets to Linear went stale and were reset (`ECONNRESET`, `UND_ERR_SOCKET`). `freshFetch` opens a connection for each call and closes it after, so a socket is never used twice.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type IncomingMessage, type Server } from "node:http";
-import type { AddressInfo, Socket } from "node:net";
-import { freshFetch, freshFetchWith } from "./fresh-fetch.ts";
+import { createServer as createTcpServer, type AddressInfo, type LookupFunction, type Socket } from "node:net";
+import { FRESH_FETCH_TIMEOUT_MS, freshFetch, freshFetchWith } from "./fresh-fetch.ts";
 
 /** A server on a free port, which counts the connections it is given and the requests each one carried, and hands each request to `answer`. */
 async function serve(answer: (request: IncomingMessage, connection: { requests: number }, socket: Socket, respond: (status: number, body?: string, headers?: Record<string, string>) => void) => void) {
@@ -29,7 +28,6 @@ async function serve(answer: (request: IncomingMessage, connection: { requests: 
 }
 
 test("A11-359: every call is made on a connection of its own, which is closed after it: a server that resets the first reuse of a socket never sees one", async () => {
-  // Linear's side: a connection that has served one request is closed by the far end when it is used again.
   const world = await serve((_request, connection, socket, respond) => {
     if (connection.requests > 1) socket.destroy();
     else respond(200, "{}", { "content-type": "application/json" });
@@ -118,4 +116,48 @@ test("A11-359: more than five redirects fail the call as fetch fails it, and are
   } finally {
     await world.close();
   }
+});
+
+/** A TCP server that takes every connection and says nothing, on a free port. */
+async function silent(): Promise<{ port: number; close: () => void }> {
+  const held: Socket[] = [];
+  const server = createTcpServer((socket) => { held.push(socket); });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return { port: (server.address() as AddressInfo).port, close: () => { for (const socket of held) socket.destroy(); server.close(); } };
+}
+
+/** Run `body`, then `close` what it used, however it ended. */
+async function closing(close: () => unknown, body: () => Promise<void>): Promise<void> {
+  try {
+    await body();
+  } finally {
+    await close();
+  }
+}
+
+/** What the call to `url` through `request` says it waited in. */
+const waitedIn = async (request: typeof fetch, url: string): Promise<string> => {
+  const thrown = await request(url).then(() => null, (err: unknown) => err as Error & { cause: Error });
+  assert.ok(thrown !== null, "the call fails");
+  return thrown.cause.message;
+};
+
+/** A lookup that answers 127.0.0.1 through `callback`, as `options` ask, when `host` is `board.test`, and never answers for any other name. */
+const lookup: LookupFunction = (host, options, callback) => {
+  if (host !== "board.test") return;
+  setImmediate(() => (options.all === true ? callback(null, [{ address: "127.0.0.1", family: 4 }]) : callback(null, "127.0.0.1", 4)));
+};
+
+test("HEY-272: a call that ran out of time names every phase it reached and the ones it did not", async () => {
+  const world = await silent();
+  const request = freshFetchWith(100, lookup);
+  await closing(world.close, async () => {
+    assert.match(await waitedIn(request, `http://board.test:${world.port}/x`), /^no answer within 0\.1 s \(lookup \d+ ms, connected \d+ ms, sent \d+ ms, no first byte; timer \d+ ms late\)$/);
+    assert.match(await waitedIn(request, `https://board.test:${world.port}/x`), /^no answer within 0\.1 s \(lookup \d+ ms, connected \d+ ms, no TLS, not sent, no first byte; timer \d+ ms late\)$/);
+      assert.match(await waitedIn(request, `http://other.test:${world.port}/x`), /^no answer within 0\.1 s \(no lookup, no connection, not sent, no first byte; timer \d+ ms late\)$/);
+  });
+});
+
+test("HEY-272: a call is cut under the outside client's 10 s, so its own error is the one logged", () => {
+  assert.equal(FRESH_FETCH_TIMEOUT_MS, 9_500);
 });

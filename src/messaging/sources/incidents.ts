@@ -1,30 +1,14 @@
-// THE INCIDENT SOURCES (a11ign/a11ign#2904, row 5 of 13; design #2899): what has BROKEN, as opposed to what has stopped (`stall.ts`).
-//
-//   incident:trunk-red       the newest verdict on `main` (trunk.yml) is a failure
-//   incident:gate-crash      the work-tick unit failed, or no tick has COMPLETED for 3 intervals (the tick's own completion record, #3040)
-//   incident:fleet-down      a worker has been non-ready past fleet-watch's own threshold, from the state fleet-watch already writes
-//   incident:ci-permission   a workflow's newest run carries a `Resource not accessible` annotation
-//   incident:fleet-drift     a fleet box differs from the pins manifest (A11-205), from the hourly record control's `fleet:drift` writes
-//
-// **AN INCIDENT REACHES THE CHAIRMAN ONLY IF IT IS STILL THERE 30 MINUTES LATER**, and that is the CORE's rule (`holdDownMs` for kind
-// `incident`), not this file's. THIS FILE'S PART IS `firstSeenAt`: the moment the condition BEGAN, derived from what the read holds
-// (the failing run's own time, the failed unit's own timestamp), never "now". A source that stamped its events with the time it looked
-// would restart the 30 minutes on every tick, and nothing would ever be sent. Going green returns the same key with `resolved: true`,
-// which is what lets the core send its ONE "cleared" and no more.
-//
-// A LEAF AND INJECTED, as `stall.ts` is, and the same rule about a failed read: `cannot-ask`, no event, never a false clear.
-
 import { TICK_INTERVAL_MS, instant, observe, requireReader, span, withMeaning } from "./stall.ts";
 import type { FixRowReader, Observation } from "./stall.ts";
 
 const MINUTE_MS = 60_000;
 const SHA_LENGTH = 7;
 const MAX_NAMED = 5;
-/** The annotation GitHub writes when a workflow's token lacks a permission, as the row names it. */
+/** The annotation GitHub writes when a workflow's token lacks a permission. */
 export const PERMISSION_ANNOTATION = /Resource not accessible/i;
 
 export const DEFAULT_INCIDENT_CONFIG = Object.freeze({
-  /** A tick record older than this many ticks means the gate is not running (the row's 3). */
+  /** A tick record older than this many ticks means the gate is not running. */
   gateStaleTicks: 3,
   tickIntervalMs: TICK_INTERVAL_MS,
   /** Non-ready this long is fleet-watch's own definition of overdue (`DEFAULT_THRESHOLD_MS` there), so this is not a second opinion. */
@@ -65,7 +49,23 @@ const lostSentence = (boxes: string[]): string =>
 const hasPermissionAnnotation = (run: Record<string, any>): boolean =>
   Array.isArray(run.annotations) && run.annotations.some((note) => PERMISSION_ANNOTATION.test(String(note?.message ?? "")));
 
-/** The five incident kinds, each independently able to fail to ask. */
+/**
+ * The five incident kinds, each independently able to fail to ask. The 30-minute hold-down is the core's, so this file supplies only `firstSeenAt`: the
+ * moment the condition began, taken from what the read holds and never "now", because a source that stamped the time it looked would restart the hold-down on every tick.
+ * Going green returns the same key with `resolved: true`, which is how the core sends its one "cleared". A reader that fails yields cannot-ask and no event, never a false clear.
+ * @param options the clock, the config overrides, the log and the readers
+ * @param options.now the current time in ms
+ * @param options.config overrides for `DEFAULT_INCIDENT_CONFIG`
+ * @param options.log receives the lines of a failed read
+ * @param options.readers one reader per kind, each returning what it reads from GitHub, the fleet files or control's record
+ * @param options.readers.readTrunkRuns returns the runs of `trunk.yml` on `main`
+ * @param options.readers.readGateUnit returns the work-tick unit's reading
+ * @param options.readers.readFleetState returns the fleet-watch state
+ * @param options.readers.readCiRuns returns the completed runs of every workflow
+ * @param options.readers.readFleetDrift returns the mirror of control's drift record
+ * @param options.readers.readFixRow optional; returns the fix row for an event key, which the message's meaning is read from
+ * @param options.readers.readEpisodeStart optional; returns when the chairman was first told about the open episode for a key, or null
+ */
 export async function observeIncidents({ now, config: overrides = {}, log = console.error, readers }: {
         now: () => number; config?: Partial<typeof DEFAULT_INCIDENT_CONFIG>; log?: (line: string) => void;
         readers: {
@@ -82,14 +82,14 @@ export async function observeIncidents({ now, config: overrides = {}, log = cons
     observe("incident:ci-permission", async () => withMeaning(ciPermissionEvents(await requireReader(readers, "readCiRuns")(), now()), readers, log, now()), log),
     observe("incident:fleet-drift", async () => withMeaning(fleetDriftEvents(await requireReader(readers, "readFleetDrift")(), now(), config), readers, log, now()), log),
   ]);
-  return { events: parts.flatMap((part) => part.events), cannotAsk: parts.flatMap((part) => part.cannotAsk) };
+  return { events: parts.flatMap((part) => part.events), cannotAsk: parts.flatMap((part) => part.cannotAsk), notApplicable: parts.flatMap((part) => part.notApplicable ?? []) };
 }
 
 /**
  * CI that cannot do what it is for: a workflow whose NEWEST completed run carries a `Resource not accessible` annotation. Per
  * workflow, so a fixed workflow stops counting while a still-broken one keeps the incident open.
- *
- * `runs` is completed runs of any workflow, any order, each with its `annotations`.
+ * @param runs the completed runs of any workflow, in any order, each with its `annotations`
+ * @param now the current time in ms
  */
 export function ciPermissionEvents(runs: Record<string, any>[], now: number): Record<string, unknown>[] {
   const completed = newestFirst(runs).filter((run) => run.status === "completed");
@@ -108,7 +108,9 @@ export function ciPermissionEvents(runs: Record<string, any>[], now: number): Re
 }
 
 /**
- * The runs from the newest back, while each one is bad. `runs` is newest first.
+ * The runs from the newest back, while each one is bad.
+ * @param runs the runs, newest first
+ * @param isBad says whether a run is bad
  */
 function currentStreak(runs: Record<string, any>[], isBad: (run: Record<string, any>) => boolean) {
   const streak = [];
@@ -122,12 +124,16 @@ function currentStreak(runs: Record<string, any>[], isBad: (run: Record<string, 
 /**
  * The run's time as the condition's start: when it CONCLUDED if it says so (a red run is red from the moment it fails, not from the
  * moment the push started it).
+ * @param run a run as GitHub returns it
  */
 function concludedAt(run: Record<string, any>): number {
   return instant(run.updated_at ?? run.created_at, "run.updated_at");
 }
 
-/** Newest first, whatever order the reader returned. */
+/**
+ * Newest first, whatever order the reader returned.
+ * @param runs the runs in any order
+ */
 function newestFirst(runs: Record<string, any>[]): Record<string, any>[] {
   if (!Array.isArray(runs)) throw new TypeError("runs: an array is required");
   return [...runs].sort((a, b) => concludedAt(b) - concludedAt(a));
@@ -138,6 +144,9 @@ function newestFirst(runs: Record<string, any>[]): Record<string, any>[] {
  * read, or lost the state of a box that did not answer; resolved when it lists none. **`firstSeenAt` is the record's own start of the run** (it carries across hours while the run lasts), never the time of this
  * look. A mirror, or a record, older than two hours throws: a check that stopped leaves a clean-looking file, which is the false all-clear this module refuses.
  * Nothing answered and nothing differed is no event at all: it neither opens nor clears, because nothing was compared.
+ * @param reading the mirror of control's drift record, as read
+ * @param now the current time in ms
+ * @param config the incident config, for the age limits
  */
 export function fleetDriftEvents(reading: FleetDriftReading, now: number, config: typeof DEFAULT_INCIDENT_CONFIG): Record<string, unknown>[] {
   if (reading === null || typeof reading !== "object" || !Array.isArray(reading.differences)) throw new TypeError("the fleet drift reading needs a list of differences");
@@ -153,7 +162,10 @@ export function fleetDriftEvents(reading: FleetDriftReading, now: number, config
   return [{ ...base, firstSeenAt: instant(reading.firstSeenAt, "firstSeenAt"), resolved: false, text: driftSentence(byBox, [reading.unreadable ? MANIFEST_UNREADABLE : "", lost.length > 0 ? lostSentence(lost) : ""]) }];
 }
 
-/** Box to the fields it differs on, in the order the record lists them; a field of a box that did not answer says it is the last read. */
+/**
+ * Box to the fields it differs on, in the order the record lists them; a field of a box that did not answer says it is the last read.
+ * @param differences the differences the record lists
+ */
 function fieldsByBox(differences: FleetDriftDifference[]): Map<string, string[]> {
   const byBox = new Map<string, string[]>();
   for (const { box, field, carried } of differences) byBox.set(box, [...(byBox.get(box) ?? []), carried ? `${field}, last read` : field]);
@@ -166,7 +178,11 @@ function assertFresh(label: string, at: number | string, now: number, config: ty
   if (-age > CLOCK_SKEW_MS) throw new RangeError(`the fleet drift ${label} is dated ${span(-age)} in the future`);
 }
 
-/** What is wrong, in a sentence: the boxes off the manifest (the first five), then any other faults of the check itself. */
+/**
+ * What is wrong, in a sentence: the boxes off the manifest (the first five), then any other faults of the check itself.
+ * @param byBox each box off the manifest, to the fields it differs on
+ * @param otherFaults the faults of the check itself, empty strings for none
+ */
 function driftSentence(byBox: Map<string, string[]>, otherFaults: string[]): string {
   const boxes = [...byBox.entries()].slice(0, MAX_NAMED).map(([box, fields]) => `${box} (${fields.join(", ")})`).join(", ");
   const more = byBox.size > MAX_NAMED ? ` and ${byBox.size - MAX_NAMED} more` : "";
@@ -174,7 +190,12 @@ function driftSentence(byBox: Map<string, string[]>, otherFaults: string[]): str
   return `The fleet is not on its pins manifest: ${[named, ...otherFaults].filter(Boolean).join("; ")}.`;
 }
 
-/** What a clear claims is what was read: the boxes that answered, and how many did not. */
+/**
+ * What a clear claims is what was read: the boxes that answered, and how many did not.
+ * @param reading the drift reading being cleared
+ * @param reading.reachable how many boxes answered
+ * @param reading.total how many boxes the check covers
+ */
 function clearSentence({ reachable, total }: FleetDriftReading): string {
   const notRead = total - reachable;
   return `Every fleet box that answered (${reachable} of ${total}) reads as the pins manifest again${notRead > 0 ? `; ${notRead} not read (no answer)` : ""}.`;
@@ -182,6 +203,11 @@ function clearSentence({ reachable, total }: FleetDriftReading): string {
 
 /**
  * Host or fleet down, as `fleet-watch` already decided it: workers non-ready since a time, the file it writes.
+ * @param reading the fleet-watch state, as read
+ * @param reading.state each worker's name to the time it went non-ready
+ * @param reading.writtenAt when the file was written, when the reader knows it
+ * @param now the current time in ms
+ * @param config the incident config, for the threshold
  */
 export function fleetDownEvents(reading: { state: Record<string, number | string>; writtenAt?: number | string; }, now: number, config: typeof DEFAULT_INCIDENT_CONFIG): Record<string, unknown>[] {
   const since = readFleetSince(reading, now, config);
@@ -194,12 +220,16 @@ export function fleetDownEvents(reading: { state: Record<string, number | string
     text: `The fleet is down: ${overdue.length} worker${overdue.length === 1 ? "" : "s"} not ready for over ${span(config.fleetThresholdMs)} (${names}${more}).` }];
 }
 
-/** Worker name to the time it went non-ready, validated. */
+/**
+ * Worker name to the time it went non-ready, validated. The age is checked only when the reader knows when the file was written: a watcher that
+ * stopped leaves a clean-looking file, which is the false all-clear this module exists to refuse.
+ * @param reading the fleet-watch state, as read
+ * @param now the current time in ms
+ * @param config the incident config, for the maximum age of the file
+ */
 function readFleetSince(reading: unknown, now: number, config: typeof DEFAULT_INCIDENT_CONFIG): Record<string, number> {
   const { state, writtenAt } = (reading ?? {}) as { state?: unknown; writtenAt?: unknown };
   if (state === null || typeof state !== "object" || Array.isArray(state)) throw new TypeError("the fleet-watch state must be an object of name to time");
-  // Only when the reader knows when the file was written: a watcher that stopped leaves a clean-looking file, and a clean-looking file
-  // is the false all-clear this module exists to refuse.
   if (writtenAt !== undefined && now - instant(writtenAt, "writtenAt") > config.fleetStateMaxAgeMs) {
     throw new RangeError(`the fleet-watch state was written ${span(now - instant(writtenAt, "writtenAt"))} ago`);
   }
@@ -210,6 +240,9 @@ function readFleetSince(reading: unknown, now: number, config: typeof DEFAULT_IN
  * The gate crashing: the unit reads failed, or no tick has COMPLETED for N intervals. The second is the dead-man's switch, and it reads the completion
  * record and not the unit's own timestamp, which a crashed tick moves exactly as a good one (#3040). Either alone is enough, and the event's start is the
  * earlier of the two. The text says which kind of silence it is: ticks still starting and not finishing (a crash), or no tick starting at all.
+ * @param unit the work-tick unit's reading
+ * @param now the current time in ms
+ * @param config the incident config, for the tick interval and the stale limit
  */
 export function gateCrashEvents(unit: GateUnitReading, now: number, config: typeof DEFAULT_INCIDENT_CONFIG): Record<string, unknown>[] {
   if (unit === null || typeof unit !== "object" || typeof unit.failed !== "boolean") throw new TypeError("the unit reading needs a boolean `failed`");
@@ -237,8 +270,8 @@ function silentTicksReason({ lastRecordAt, lastRunAt, now, staleAfter }: { lastR
  * `main` is red when the newest run that said `success` or `failure` said `failure`. A cancelled, skipped or still-running run says
  * nothing about `main` and is looked through (`trunk-red.ts`'s rule, restated because a leaf cannot import it). No verdict at all is no
  * event: there is nothing to say and nothing to clear.
- *
- * `runs` is the runs of `trunk.yml` on `main`, any order.
+ * @param runs the runs of `trunk.yml` on `main`, in any order
+ * @param now the current time in ms
  */
 export function trunkRedEvents(runs: Record<string, any>[], now: number): Record<string, unknown>[] {
   const verdicts = newestFirst(runs).filter((run) => run.status === "completed" && ["success", "failure"].includes(run.conclusion));

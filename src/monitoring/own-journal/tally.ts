@@ -1,0 +1,82 @@
+/**
+ * The failed units and repeated errors of journal lines, added one at a time (HEY-321), in the store's order and limits. A line with a secret is dropped before anything else reads it.
+ * @module
+ */
+import { ERRORS_SHOWN, type ErrorsAsk, type ErrorsRead, FAILED_UNITS_SHOWN, type FailedUnit, type RepeatedError } from "../../ticket-mode/failure-alerts/errors.ts";
+import { secretPatterns, UNIT_FIELDS } from "../journal.ts";
+import { compiledPatterns, messageOf } from "../scan.ts";
+import { kindOf, shapeOf, type Shaped } from "./rules.ts";
+
+/** The journal fields a line is read from. */
+export const JOURNAL_FIELDS = ["MESSAGE", "MESSAGE_ID", "PRIORITY", "_HOSTNAME", ...UNIT_FIELDS] as const;
+
+/** The most of one line that is kept, so that the answer stays small whatever a unit writes. */
+const KEPT_CHARS = 2_000;
+
+type Counted<T> = { -readonly [K in keyof T]: T[K] };
+type Line = Readonly<{ host: string; message: string; atMs: number }> & Shaped;
+
+export class JournalTally {
+  private readonly ask: ErrorsAsk;
+  private readonly host: string;
+  private readonly secrets = compiledPatterns(secretPatterns());
+  private readonly units = new Map<string, Counted<FailedUnit>>();
+  private readonly errors = new Map<string, Counted<RepeatedError>>();
+
+  /** A tally of what `ask` names, on the host called `host`. */
+  constructor(ask: ErrorsAsk, host: string) {
+    this.ask = ask;
+    this.host = host;
+  }
+
+  /** Adds one `journalctl -o json` line, given as `json`. THROWS, without quoting it, for one that is not JSON. */
+  add(json: string): void {
+    const entry = entryOf(json);
+    const message = messageOf(entry.MESSAGE);
+    if (this.secrets.some(([, secret]) => secret.test(message))) return;
+    const shaped = shapeOf(entry, message);
+    const host = typeof entry._HOSTNAME === "string" ? entry._HOSTNAME : this.host;
+    if (!this.isAsked(shaped.unit, host)) return;
+    const line = { ...shaped, host, message, atMs: Number(entry.__REALTIME_TIMESTAMP) / 1000 };
+    if (line.event === "failed" || line.event === "restart") this.countUnit(line);
+    if (line.level === "error") this.countError(line);
+  }
+
+  read(): ErrorsRead {
+    const failedUnits = [...this.units.values()].sort((one, two) => two.failed - one.failed || two.restarts - one.restarts).slice(0, FAILED_UNITS_SHOWN);
+    const errors = [...this.errors.values()].sort((one, two) => two.total - one.total).slice(0, ERRORS_SHOWN);
+    return { since: this.ask.sinceMs, ownHost: this.host, failedUnits, errors };
+  }
+
+  /** Whether a line of `unit` on `host` is one the ask names, as the store's filter has it. */
+  private isAsked(unit: string, host: string): boolean {
+    return (this.ask.unit === undefined || unit === this.ask.unit) && (this.ask.host === undefined || host === this.ask.host);
+  }
+
+  private countUnit({ host, unit, event, atMs }: Line): void {
+    const key = JSON.stringify([host, unit]);
+    const row = this.units.get(key) ?? { host, unit, failed: 0, restarts: 0, last: "" };
+    if (event === "failed") row.failed += 1;
+    else row.restarts += 1;
+    const at = new Date(atMs).toISOString();
+    if (at > row.last) row.last = at;
+    this.units.set(key, row);
+  }
+
+  private countError({ host, unit, message }: Line): void {
+    const kind = kindOf(message).slice(0, KEPT_CHARS);
+    const key = JSON.stringify([host, unit, kind]);
+    const row = this.errors.get(key) ?? { host, unit, kind, total: 0, example: message.slice(0, KEPT_CHARS) };
+    row.total += 1;
+    this.errors.set(key, row);
+  }
+}
+
+/** The record `json` holds. The parser's own message would quote the line, which has not been checked for secrets. */
+function entryOf(json: string): Record<string, unknown> {
+  try {
+    return JSON.parse(json) as Record<string, unknown>;
+  } catch {
+    throw new Error("journalctl wrote a line that is not JSON");
+  }
+}

@@ -1,13 +1,4 @@
 // @ts-check
-// module: activation -- the plugins a host enables, loaded once, and the accessor core asks for the implementation of a concern (A11-159)
-//
-// THE LOADER IS ASYNC AND THE CONTRACTS ARE NOT. A plugin's entry module is imported with `import()`, but the tracker contract's `TicketSource` is used by code that already holds
-// one (`createBoard`'s `ctx.source`). So an entry that needs a plugin awaits `activatePlugins` once, at its start, and asks the result for the implementation: `ticket:serve`
-// for the board (its tracker and its code host), `pr:open` for the tracker it reads, `ticket:review` for the code host alone, and nothing else on a call path. A
-// plugin's refusal refuses the start by name, as a refused host file does. Each concern has its accessor here (A11-159, A11-162, A11-161); the publisher and the reviewer are optional, and
-// an accessor answers null for one that is "none": no enabled plugin.
-//
-// MEMOIZED PER PROCESS: the second call returns the first's result, whatever it is given. A test calls `forgetActivation`.
 import { PROVIDER_BLOCKS, type ProviderBlock } from "./concerns.ts";
 import { isActive, type Providers } from "../ticket-mode/providers.ts";
 import type { PickScope } from "../ticket-mode/settings.ts";
@@ -54,40 +45,70 @@ const refused = (message: string, options: Readonly<{ final?: boolean }> = {}): 
 
 let activation: Promise<Active> | null = null;
 
-/** {@link loadActive}, once per process. `blocks` narrows what is built to some blocks (`ticket:review` builds the code host alone). */
+/**
+ * {@link loadActive}, once per process. `blocks` narrows what is built to some blocks (`ticket:review` builds the code host alone). The second call returns the first's result, whatever it is given; a test calls `forgetActivation`.
+ * The loader is async and the contracts are not: `TicketSource` is used by code that already holds one (`createBoard`'s `ctx.source`), so an entry that needs a plugin awaits this once at its start. The board asks for `ticket:serve`, the tracker it reads for `pr:open`, and the code host alone for `ticket:review`.
+ * @param providers the providers the host file enables
+ * @param catalog the bundled plugins to choose from
+ * @param deps what core gives a plugin on this machine
+ * @param importModule how a plugin's entry module is imported, when a test gives one
+ * @param blocks the blocks to build; every block when none is named
+ */
 export function activatePlugins(providers: Providers, catalog: Catalog, deps: PluginDeps, importModule?: ImportModule, blocks?: readonly ProviderBlock[]): Promise<Active> {
   activation ??= loadActive(providers, catalog, deps, importModule, blocks).then((active) => { setActivated(active); return active; });
   return activation;
 }
 
-/** Loads the bundled plugins `providers` enables and answers their implementations. REFUSES, naming each plugin, any the loader refuses. Not memoized: see {@link activatePlugins}. */
+/**
+ * Loads the bundled plugins `providers` enables and answers their implementations. REFUSES, naming each plugin, any the loader refuses. Not memoized: see {@link activatePlugins}. An exposure always resolves: a block switched off runs the default, while a block on that names a plugin with no code is not defaulted, since the host file would then say one thing while core did another.
+ * @param providers the providers the host file enables
+ * @param catalog the bundled plugins to choose from
+ * @param deps what core gives a plugin on this machine
+ * @param importModule how a plugin's entry module is imported, when a test gives one
+ * @param blocks the blocks to build; every block when none is named
+ */
 export async function loadActive(providers: Providers, catalog: Catalog, deps: PluginDeps, importModule?: ImportModule, blocks: readonly ProviderBlock[] = PROVIDER_BLOCKS): Promise<Active> {
   const { loaded: enabled, refusals } = await loadEnabled(providers, catalog, deps, importModule, blocks);
   if (refusals.length > 0) return refused(refusals.map(({ plugin, concern, why }) => `the ${concern} plugin ${plugin} was refused: ${why}`).join("; "), { final: refusals.every(({ final }) => final === true) });
-  // An exposure always resolves: a block that is switched off runs the concern's default, so the readers never ask whether there is one. A block that is on and names a plugin with
-  // no code to run (a fake) is not defaulted: the host file would say one thing while core did another, and `exposure()` refuses it by name.
+  const loaded = await loadedWithExposureDefault({ providers, catalog, deps, importModule, blocks, enabled });
+  return activeOf({ providers, loaded, blocks });
+}
+
+async function loadedWithExposureDefault({ providers, catalog, deps, importModule, blocks, enabled }: { providers: Providers; catalog: Catalog; deps: PluginDeps; importModule: ImportModule | undefined; blocks: readonly ProviderBlock[]; enabled: readonly LoadedPlugin[] }): Promise<readonly LoadedPlugin[]> {
   const needsDefault = blocks.includes("exposure") && !providers.blocks.exposure.enabled;
   const fallback = needsDefault ? await loadDefault("exposure", providers, catalog, deps, importModule) : null;
   if (fallback?.refusal !== undefined) return refused(`the exposure plugin ${fallback.refusal.plugin} was refused: ${fallback.refusal.why}`, { final: fallback.refusal.final === true });
-  const loaded = fallback?.loaded === undefined ? enabled : [...enabled, fallback.loaded];
+  return fallback?.loaded === undefined ? enabled : [...enabled, fallback.loaded];
+}
+
+function activeOf({ providers, loaded, blocks }: { providers: Providers; loaded: readonly LoadedPlugin[]; blocks: readonly ProviderBlock[] }): Active {
   return {
     loaded,
-    tracker: () => implementationOf<TicketSource>(providers, loaded, "tracker", "tracker"),
-    codeHost: () => implementationOf<CodeHost>(providers, loaded, "codeHost", "code host"),
-    exposure: () => {
-      const { provider } = providers.blocks.exposure;
-      const plugin = loaded.find(({ plugin: candidate }) => candidate.concern === "exposure");
-      if (plugin !== undefined) return plugin.implementation as Exposure;
-      if (!blocks.includes("exposure")) return refused("the exposure was not built by this process: it asked for the other plugins only");
-      return refused(`the exposure is ${provider}, which has no code to run on a host: name a bundled exposure plugin in tickets.providers.exposure (\`atomaut plugin list\`)`, { final: true });
-    },
-    publisher: () => optionalImplementationOf<Publisher>(providers, loaded, "publish", blocks, "publisher"),
-    reviewer: () => optionalImplementationOf<Reviewer>(providers, loaded, "reviewer", blocks, "reviewer"),
+    tracker: () => implementationOf<TicketSource>({ providers, loaded, concern: "tracker", label: "tracker" }),
+    codeHost: () => implementationOf<CodeHost>({ providers, loaded, concern: "codeHost", label: "code host" }),
+    exposure: () => exposureOf({ providers, loaded, blocks }),
+    publisher: () => optionalImplementationOf<Publisher>({ providers, loaded, block: "publish", blocks, label: "publisher" }),
+    reviewer: () => optionalImplementationOf<Reviewer>({ providers, loaded, block: "reviewer", blocks, label: "reviewer" }),
   };
 }
 
-/** The implementation of the enabled plugin of `concern`, or the refusal that names the block and the plugin it holds. */
-function implementationOf<Implementation>(providers: Providers, loaded: readonly LoadedPlugin[], concern: "tracker" | "codeHost", label: string): Implementation {
+function exposureOf({ providers, loaded, blocks }: { providers: Providers; loaded: readonly LoadedPlugin[]; blocks: readonly ProviderBlock[] }): Exposure {
+  const { provider } = providers.blocks.exposure;
+  const plugin = loaded.find(({ plugin: candidate }) => candidate.concern === "exposure");
+  if (plugin !== undefined) return plugin.implementation as Exposure;
+  if (!blocks.includes("exposure")) return refused("the exposure was not built by this process: it asked for the other plugins only");
+  return refused(`the exposure is ${provider}, which has no code to run on a host: name a bundled exposure plugin in tickets.providers.exposure (\`atomaut plugin list\`)`, { final: true });
+}
+
+/**
+ * The implementation of the enabled plugin of `concern`, or the refusal that names the block and the plugin it holds.
+ * @param options what the implementation is asked for
+ * @param options.providers the providers the host file enables
+ * @param options.loaded the plugins that loaded
+ * @param options.concern the concern whose implementation is asked for
+ * @param options.label the concern's name as a refusal words it
+ */
+function implementationOf<Implementation>({ providers, loaded, concern, label }: { providers: Providers; loaded: readonly LoadedPlugin[]; concern: "tracker" | "codeHost"; label: string }): Implementation {
   const { provider } = providers.blocks[concern];
   const plugin = loaded.find(({ plugin: candidate }) => candidate.concern === concern);
   if (plugin === undefined) return refused(`the ${label} is ${provider}, which has no code to run on a host: name a bundled ${label} plugin in tickets.providers.${concern} (\`atomaut plugin list\`)`, { final: true });
@@ -97,8 +118,14 @@ function implementationOf<Implementation>(providers: Providers, loaded: readonly
 /**
  * The implementation of the enabled plugin of an OPTIONAL concern (the publisher, the reviewer), or null when the block is none or disabled: "none" is the absence of an enabled plugin. The
  * refusal names the block and the plugin it holds, as {@link implementationOf} does.
+ * @param options what the implementation is asked for
+ * @param options.providers the providers the host file enables
+ * @param options.loaded the plugins that loaded
+ * @param options.block the optional block asked for
+ * @param options.blocks the blocks this process builds
+ * @param options.label the concern's name as a refusal words it
  */
-function optionalImplementationOf<Implementation>(providers: Providers, loaded: readonly LoadedPlugin[], block: "publish" | "reviewer", blocks: readonly ProviderBlock[], label: string): Implementation | null {
+function optionalImplementationOf<Implementation>({ providers, loaded, block, blocks, label }: { providers: Providers; loaded: readonly LoadedPlugin[]; block: "publish" | "reviewer"; blocks: readonly ProviderBlock[]; label: string }): Implementation | null {
   const report = providers.blocks[block];
   if (!isActive(report)) return null;
   if (!blocks.includes(block)) return refused(`the ${label} was not built by this process: it asked for the other plugins only`);
@@ -134,7 +161,15 @@ export function substituteCodeHost(host: CodeHost | null): void {
 /**
  * The deps core gives a plugin on this machine: the real `fetch`, programs and files. `pick` is the board's `tickets.pick`, `clones` the host's checkouts, `review` how a reviewer
  * judges a pull request, which only a process that loaded the gate can give (`corePolicy` says what the others do), and `reviewing` the reviewer's helpers: every caller hands its own
- * (`gateHelpers()` of `reviewing-gate.ts` in a process that is not a board, the board's `reviewingHelpers` in one), so this module imports no gate and the tests of every plugin do not load it (HEY-154).
+ * (`gateHelpers()` of `reviewing-gate.ts` in a process that is not a board, the board's `reviewingHelpers` in one), so this module imports no gate and the tests of every plugin do not load it.
+ * @param options what the caller gives
+ * @param options.env the process environment
+ * @param options.stateDir the directory the plugins keep their state in
+ * @param options.pick the board's `tickets.pick`
+ * @param options.clones the host's checkouts, by repository
+ * @param options.review how a reviewer judges a pull request, when the policy gives one
+ * @param options.reviewing the reviewer's helpers
+ * @param options.recordCalls whether the deps record the calls they make
  */
 export function realPluginDeps({ env, stateDir, pick, clones = {}, review, reviewing, recordCalls }: Readonly<{ env: Readonly<Record<string, string | undefined>>; stateDir: string; pick: PickScope; clones?: Readonly<Record<string, string>>; review?: CodeHostPolicy["review"]; reviewing: ReviewerHelpers; recordCalls?: boolean }>): PluginDeps {
   return { ...lightPluginDeps({ env, stateDir, pick, clones, recordCalls, ...(review === undefined ? {} : { review }) }), messaging: messagingHelpers(), publishing: publishingHelpers(), reviewing };

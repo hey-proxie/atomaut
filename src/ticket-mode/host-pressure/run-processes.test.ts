@@ -6,6 +6,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { hostDiskBytes } from "./host-disk.ts";
 import { liveProcSeams, parseIo, parseStat, readRunProcesses, startTimeOf } from "./run-processes.ts";
 
 /**
@@ -68,8 +69,8 @@ test("HEY-159: the processes of each run's scopes are read, nested cgroups inclu
   const found = await readRunProcesses(seams, slice, ["agent-org-run-HEY_1-100.scope", "agent-org-run-HEY_1-cmd-1700.scope", "agent-org-run-HEY_2-200.scope"]);
   const byPid = new Map(found.map((each) => [each.pid, each]));
   assert.deepEqual([...byPid.keys()].sort((a, b) => a - b), [10, 12, 40, 50], "pid 11 ended before it was read, and 'not-a-pid' is no pid");
-  assert.deepEqual(byPid.get(12), { pid: 12, ppid: 10, started: 5200, command: "ugrep -rli foresay .", argv: ["ugrep", "-rli", "foresay", "."], diskBytes: 1_000_500, cpuTicks: 10, scope: "agent-org-run-HEY_1-100.scope", unit: "agent-org-run-HEY_1", budget: false });
-  assert.deepEqual(byPid.get(40), { pid: 40, ppid: 10, started: 6000, command: "dd", argv: [], diskBytes: 7, cpuTicks: 10, scope: "agent-org-run-HEY_1-cmd-1700.scope", unit: "agent-org-run-HEY_1", budget: true });
+  assert.deepEqual(byPid.get(12), { pid: 12, ppid: 10, started: 5200, command: "ugrep -rli foresay .", argv: ["ugrep", "-rli", "foresay", "."], diskBytes: 1_000_500, readBytes: 1_000_000, cpuTicks: 10, scope: "agent-org-run-HEY_1-100.scope", unit: "agent-org-run-HEY_1", budget: false });
+  assert.deepEqual(byPid.get(40), { pid: 40, ppid: 10, started: 6000, command: "dd", argv: [], diskBytes: 7, readBytes: 7, cpuTicks: 10, scope: "agent-org-run-HEY_1-cmd-1700.scope", unit: "agent-org-run-HEY_1", budget: true });
   assert.equal(byPid.get(50)!.command, "sleep", "with no cmdline the name stands in");
   assert.equal(byPid.get(50)!.unit, "agent-org-run-HEY_2");
 });
@@ -83,4 +84,11 @@ test("HEY-159: a process's start time is read again by pid, and is null once it 
   const { seams } = fixture();
   assert.equal(await startTimeOf(seams, 12), 5200);
   assert.equal(await startTimeOf(seams, 999), null);
+});
+
+test("HEY-326: the host's disk figure counts the physical disks of /proc/diskstats alone, and is null on a host that shows none", async () => {
+  const stats = " 259 0 nvme0n1 5 0 200 0 5 0 1000 0\n 253 0 dm-0 5 0 200 0 5 0 1000 0\n";
+  const seams = { list: async () => ["nvme0n1", "dm-0"], read: async () => stats, exists: async (path: string) => path === "/sys/block/nvme0n1/device" };
+  assert.deepEqual(await hostDiskBytes(seams), { read: 200 * 512, written: 1_000 * 512 });
+  assert.equal(await hostDiskBytes({ ...seams, exists: async () => false }), null);
 });

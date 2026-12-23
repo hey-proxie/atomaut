@@ -1,27 +1,12 @@
-// A HOLD ON A ROW NOBODY IS WORKING IS RAISED BY THE GATE, NOT ONLY REFUSED AT THE DOOR (agent-org#571, follows a11ign/a11ign#4661; chairman, DanBeckDev on #4437, 2026-10-09; class `hold-on-idle-row`).
-//
-// `pr-hold.ts` refuses `--until closed #N` when #N is open, unclaimed and has no open pull request. That cannot see a hold taken BEFORE the refusal, a hold written by hand as a
-// `Waiting-for:` line, or a target the take could not read (a pull request number, a repository its token cannot see, a failed call): those are taken as asked, with a note on stderr, and
-// until this file nothing read them again. `idleHoldIncident` (`pr-hold-state.ts`) is the chairman's rule as a pure function ("any held PR whose hold target has no claim for more than 15
-// minutes is an incident"); THIS is its call site, on the facts the tick's wait read already holds.
-//
-// WHAT IT READS, AND WHAT IT COSTS: the open pull requests (their labels, hold marker and `Closes` lines) and `waitTickFacts`' own facts for the target (state, labels, last change). NO CALL OF ITS
-// OWN: a target the open lists did not hold was read once by the wait read, for the hold-lift, and is looked up here and not asked again. A detector costs the tick an API call, not a turn.
-//
-// WHAT IT NEVER DOES: LIFT THE HOLD. Lifting is a write with its own row; `liftResolvedHolds` lifts a hold whose condition is TRUE, and this is the other case, a condition that cannot come true.
-// It orders `ceo`, as every `org-health` signal does, and says the three ways out.
-//
-// SILENT, NEVER LATE-PROVEN-WRONG: an unknown is not "long enough" (ABSENCE IS NOT PROOF). No incident for a target the facts do not hold, a target that is itself an open pull request (it has no claim
-// vocabulary), a hold with no date, or a hold that names more than one condition (which of them ends it is the declarer's, and one being worked may end it).
-//
-// A LEAF OF THE GATE: it imports no `work-gate.ts` (`org-health.ts` does, and is a cycle), so the first repository's name and the order cap arrive as arguments. It NEVER THROWS: a detector that can
-// crash the tick stops every order behind it.
+/**
+ * Imports no `work-gate.ts`, on purpose: `org-health.ts` does, and is a cycle, so the first repository's name and the order cap arrive as arguments.
+ */
 import { holdersOf, holdReasonOf, idleHoldIncident, IDLE_HOLD_CLASS } from "../pr-hold-state.ts";
 import type { IdleHoldIncident } from "../pr-hold-state.ts";
 import { isItemWait, MANUAL_WAIT_HOURS } from "../wait-condition.ts";
 import type { WaitFacts } from "../wait-condition.ts";
 import { declaredClosedRows } from "../row-claim/file-overlap-rule.ts";
-import { subjectMention, subjectRef } from "../review-attribution.ts";
+import { subjectMention, subjectRef } from "../review/review-attribution.ts";
 
 /** Who hears about it: `ceo`, who takes every `org-health` signal (`org-health.ts`'s `OFFERED_TO`, restated because that file's graph reaches this one's importer). */
 const REPORTED_TO = "ceo";
@@ -31,18 +16,32 @@ export type HeldIncident = IdleHoldIncident & { holders: string[]; repoKey: stri
 
 type Raw = { number: number; labels?: unknown[]; body?: unknown; comments?: unknown[]; repo?: string; repoKey?: string; updatedAt?: unknown };
 
-/** The `owner/repo` a pull request is in: only a keyed one carries its own, the rest are the first repository's (`readRefFacts` keys the open lists the same way). */
+/**
+ * The `owner/repo` a pull request is in: only a keyed one carries its own, the rest are the first repository's (`readRefFacts` keys the open lists the same way).
+ *
+ * @param pr the open pull request, as the open lists hold it
+ * @param repo the first repository's `owner/repo`
+ */
 const repoOf = (pr: Raw, repo: string): string => (pr.repoKey && pr.repo ? pr.repo : repo);
 
 const labelNames = (pr: Raw): string[] => (pr.labels ?? []).map((label) => String((label as { name?: unknown } | null)?.name ?? label));
 
 /**
- * THE INCIDENTS OF ONE TICK, from the pull requests it read and the facts its wait read gathered. `prs` is every open pull request the wait read saw (the first repository's and the keyed
- * ones'), `facts` is `waitTickFacts`'s `facts`, `repo` the first repository's `owner/repo` (a pull request without a `repo` is its own, and a bare `#n` names the held pull request's repository).
- * `null` for either read is a refused list, which is silence and not "no incident".
+ * THE INCIDENTS OF ONE TICK, from the pull requests it read and the facts its wait read gathered.
  *
  * THE PULL REQUESTS THAT CLOSE THE TARGET are the open ones whose body DECLARES `Closes #N` against the target's repository (`declaredClosedRows`, the reader the claim and the milestone
  * clock use): the tick holds their bodies already, where the take-time read asks GitHub for `closedByPullRequestsReferences`.
+ *
+ * `pr-hold.ts` refuses an impossible hold only when it is taken, so a hold taken before that, or one written by hand, is found only here. It makes no API call of its own: a target the open lists did not hold is looked up in the facts the wait read already gathered.
+ *
+ * A target the facts do not hold, and a hold naming more than one condition, are silence and not an incident: an unknown is not proof that a hold is long, and one of several conditions being worked may end it. It never throws: a detector that can crash the tick stops every order behind it.
+ *
+ * @param options the tick's reads, its clock and its log
+ * @param options.prs every open pull request the wait read saw, or `null` when that list was refused
+ * @param options.facts the wait read's facts, or `null` when it was refused
+ * @param options.now the tick's time in ms
+ * @param options.repo the first repository's `owner/repo` (a pull request without a `repo` is its own, and a bare `#n` names the held pull request's repository)
+ * @param options.log where a line goes, stderr by default
  */
 export function idleHoldIncidents({ prs, facts, now, repo, log = (line) => process.stderr.write(line) }:
   { prs: Raw[] | null; facts: WaitFacts | null; now: number; repo: string; log?: (line: string) => void; }): HeldIncident[] {
@@ -84,6 +83,13 @@ function incidentOf(pr: Raw, { prs, facts, now, repo, openItems }: { prs: Raw[];
  * ONE ORDER PER HOLD, to `ceo`, oldest first so a cap drops the youngest. `discriminator` is the incident's own `key`, STABLE FOR ONE HOLD (the pull request, the target and the date the hold was
  * taken, never the minutes), so the same hold seen on every tick is one key and the suppression table (`org-health-suppression.ts`) lets it through once a window. The prompt names the numbers and the
  * three ways out, and says the gate does not lift it.
+ *
+ * It never lifts the hold: lifting is a write with its own row, and `liftResolvedHolds` lifts only a hold whose condition is true, which this case cannot be.
+ * The `causeKey` spells the class out as a literal, because `org-health-suppression.test.ts` discovers classes by that literal.
+ *
+ * @param incidents the held incidents `idleHoldIncidents` found this tick
+ * @param options the order cap
+ * @param options.limit the most orders offered in one tick
  */
 export function idleHoldOrders(incidents: HeldIncident[], { limit }: { limit: number; }): any[] {
   const seen = new Set<string>();
@@ -96,6 +102,6 @@ export function idleHoldOrders(incidents: HeldIncident[], { limit }: { limit: nu
         + `minutes on \`${incident.target}\`: ${incident.reason}. WAYS OUT, in the order to try them: have the row claimed (an unclaimed \`ready\` row is \`product-manager\`'s to offer); merge ${mention} `
         + `first and let the row rebase when it lands (a row that lands after has nothing to wait for); or re-take the hold with \`--until=manual\`, which is counted and expires after ${MANUAL_WAIT_HOURS} hours. `
         + "THE GATE DOES NOT LIFT THIS HOLD: lifting is the holder's, and it stands until one of the three happens. This order stops when the target is claimed, a pull request closes it, or the hold ends.",
-      causeKey: `${REPORTED_TO}/org-health/hold-on-idle-row@${incident.key}` }]; // SPELLED OUT: `org-health-suppression.test.ts` discovers classes by this literal
+      causeKey: `${REPORTED_TO}/org-health/hold-on-idle-row@${incident.key}` }];
   }).slice(0, limit);
 }

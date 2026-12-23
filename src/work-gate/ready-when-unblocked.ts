@@ -1,19 +1,8 @@
-// A ROW WHOSE LAST BLOCKER CLOSED IS PROMOTED BY THE GATE, WITH NO MODEL, WHEN ITS FILER DECLARED IT SO (a11ign/a11ign#4064, #4055 move 1a).
-//
-// BEFORE THIS, every such row cost `product-manager` a wake (`unclaimed-blocker-cleared`: 118 wakes over 96 rows and $115.43 in the trace store, 2026-10-01..08) to answer a question the filer had
-// already answered: "is this complete except for its edges?". A wait is data, so the permission is data: a body line `Ready-when-unblocked: yes`, written by whoever filed the row after the
-// filing preflight. A closed edge is NOT proof the row is still true (#2905 was promoted on closed edges with a false premise), so the line is a declaration the gate then CHECKS, never a
-// substitute for the checks.
-//
-// WHAT RUNS, IN ORDER, per row the tick already found cleared (`unclaimedClearings`, which is the "no remaining edge, `Not-before` or `answer:`" half and excludes claimed, `ready`, `parked` and
-// `needs:chairman` rows): (1) the line; (2) the row's labels, READ FRESH, still say it is a plain `backlog` row and none of them means "not startable" or "not pickable"; (3) the LIVE body AND `blockedBy` edges, read
-// fresh (an edge that reopened since the tick's snapshot is a wait again, and `row-file --promote` does not look at edges), still declares the line, still has its waits clear, passes the claim rule's template check (`ineligibility`: Region, Acceptance, Open-check) and has no merged PR already naming it;
-// (4) `row-file --promote`, which re-runs the filing rule (`fileRefusalReason`) on the live body once more and owns the Status move, the label set and the read-back. A refusal at ANY step leaves
-// the row exactly as it was, so the caller's order to `product-manager` is today's, unchanged.
-//
-// A LEAF AT LOAD TIME, like `unpark-satisfied.ts`: no import of `work-gate.ts` (which imports this), so the clearings and the not-startable list are passed in.
+/**
+ * A leaf at load time: this file does not import `work-gate.ts`, which imports it, so the clearings and the not-startable list are passed in.
+ */
 import { ANSWER_PREFIX, BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL } from "../project-vocabulary.ts";
-import { CLAIM_LABEL, READY_LABEL } from "../claim-labels.ts";
+import { CLAIM_LABEL, READY_LABEL } from "../claims/claim-labels.ts";
 import { REPO } from "../project-identity.ts";
 import { githubIo, ineligibility, mergedClosersOf, PARKED } from "../unpark-satisfied.ts";
 import { waitingOn } from "../waiting-condition.ts";
@@ -29,7 +18,10 @@ export type ReadyIo = { read: (number: number) => LiveRow, mergedClosers: (numbe
            promote: (number: number) => { ok: true } | { ok: false, refusal: string } };
 export type ReadyResult = { promoted: number[], kept: { number: number, reason: string }[], errors: { number: number, message: string }[] };
 
-/** @returns does the row declare that it is complete except for its edges */
+/**
+ * @param body the row's body as text; a missing one declares nothing
+ * @returns does the row declare that it is complete except for its edges
+ */
 export const declaresReadyWhenUnblocked = (body: unknown): boolean => DECLARATION.test(String(body ?? ""));
 
 const labelsOf = (row: any): string[] => (row?.labels ?? []).map((label: any) => String(label?.name ?? label));
@@ -37,6 +29,11 @@ const labelsOf = (row: any): string[] => (row?.labels ?? []).map((label: any) =>
 /**
  * PROMOTE EVERY CLEARED ROW THAT DECLARED `Ready-when-unblocked: yes` AND STILL PASSES. A row without the line is not mentioned at all (today's order for it is unchanged). A failure on one row is an
  * error NAMING it and the pass goes on. The tick's own row object gets the labels it now has, so the order cause that runs next in the same tick does not offer the row it has just promoted.
+ * @param options the clearings the tick found, and the labels and time the checks use
+ * @param options.clearings the cleared rows the tick found, each with its `row`
+ * @param options.notStartable the labels that mean a row is not startable
+ * @param options.now the tick's time, in milliseconds
+ * @param io the reads and the promotion, against GitHub or a fake
  */
 export function promoteReadyWhenUnblocked({ clearings, notStartable, now }: { clearings: { row: any; }[]; notStartable: readonly string[]; now: number; }, io: ReadyIo): ReadyResult {
   const result: ReadyResult = { promoted: [], kept: [], errors: [] };
@@ -60,7 +57,12 @@ function stepClearing({ clearing, result, io, notStartable, now }: { clearing: {
 }
 
 /**
- * ONE ROW: the checks, then the promotion. THROWS on a failed read or an unexpected promote failure, which the caller records NAMING the row.
+ * ONE ROW: the checks, then the promotion. THROWS on a failed read or an unexpected promote failure, which the caller records NAMING the row. A closed edge is not proof the row is still true, so the declared line starts the checks and never replaces them. A refusal at any step leaves the row as it was, so product-manager is asked about it as before.
+ * @param clearing the cleared row the tick found
+ * @param clearing.row the row as the tick read it
+ * @param io the reads and the promotion, against GitHub or a fake
+ * @param notStartable the labels that mean a row is not startable
+ * @param now the tick's time, in milliseconds
  *     @returns why the row was left alone, or `null` when promoted
  */
 function tryPromote({ row }: { row: any; }, io: ReadyIo, notStartable: readonly string[], now: number): string | null {
@@ -73,7 +75,11 @@ function tryPromote({ row }: { row: any; }, io: ReadyIo, notStartable: readonly 
 }
 
 /**
- * WHY A FRESHLY READ ROW IS NOT THIS MODULE'S TO PROMOTE, or `null`. The tick's copy is seconds old; a label or an amendment made since is exactly the "since" the body check exists for.
+ * WHY A FRESHLY READ ROW IS NOT THIS MODULE'S TO PROMOTE, or `null`. The tick's copy is seconds old; a label or an amendment made since is exactly the "since" the body check exists for. `row-file --promote` does not look at edges, so an edge that reopened since the tick read it is a wait again.
+ * @param number the row's number
+ * @param live the row as a fresh read gives it
+ * @param notStartable the labels that mean a row is not startable
+ * @param now the tick's time, in milliseconds
  */
 function notPromotable(number: number, live: LiveRow, notStartable: readonly string[], now: number): string | null {
   if (live.state !== "OPEN") return `#${number} is ${live.state}`;
@@ -94,6 +100,7 @@ export function reportReadyWhenUnblocked(result: ReadyResult, log: (line: string
 
 /**
  * THE REAL WORLD, through the gate's own `gh` runner. The promotion is `unpark-satisfied`'s `promote` (a `row-file --promote` child), so there is one promotion act in the gate and not two.
+ * @param run the gate's own `gh` runner: an argument list in, its output out
  */
 export function githubReadyIo(run: (args: string[]) => string): ReadyIo {
   const github = githubIo(run);

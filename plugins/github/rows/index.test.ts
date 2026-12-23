@@ -1,12 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- a source test over this folder, and `createRows` handed a helpers function that is never reached or throws; nothing here spawns `gh` or needs a token
-/**
- * A11-160 (step 4): THE GITHUB PLUGIN'S `rows`, the operations `src/ticket-port/` held before row mode's GitHub calls moved here.
- *
- * Three claims, each with a case that can fail:
- *   1. no file of this folder spawns anything or imports `child_process`: every operation runs the `run` its caller hands it, and the source test that says so SEES a fixture that does (its positive control);
- *   2. the rows ask core for what it owns of row mode when an operation needs it, never when they are built, and an operation that needs none never asks;
- *   3. the rows are the operations the contract names, no more and no fewer.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -19,14 +12,15 @@ import { createRows } from "./index.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-// --- 1. the source test
-
 const SPAWNERS = new Set(["exec", "execSync", "execFile", "execFileSync", "spawn", "spawnSync", "fork"]);
 /** `exec` is also what a regular expression is run with (`/x/.exec(s)`), so it counts only as a bare call, which is how it is imported from `child_process`. */
 const BARE_ONLY = new Set(["exec"]);
 const CHILD_PROCESS = /^(node:)?child_process$/;
 
-/** What in `source` starts a process: the child-process module, or a call to a spawner. Comments are prose, and are not read. */
+/**
+ * What in `source` starts a process: the child-process module, or a call to a spawner. Comments are prose, and are not read.
+ * @param source the text of a TypeScript file
+ */
 function spawnFindings(source: string): string[] {
   const found: string[] = [];
   const visit = (node: ts.Node) => {
@@ -42,7 +36,10 @@ function spawnFindings(source: string): string[] {
   return found;
 }
 
-/** The name `call` calls, bare or as a member (`exec` only bare, see `BARE_ONLY`), or "" for any other callee. */
+/**
+ * The name `call` calls, bare or as a member (`exec` only bare, see `BARE_ONLY`), or "" for any other callee.
+ * @param call the call expression to name
+ */
 function calleeNameOf(call: ts.CallExpression): string {
   const bare = ts.isIdentifier(call.expression) ? call.expression.text : "";
   const member = ts.isPropertyAccessExpression(call.expression) && !BARE_ONLY.has(call.expression.name.text) ? call.expression.name.text : "";
@@ -60,8 +57,6 @@ test("NEGATIVE CONTROL: the source test reports a file that spawns, however it s
   assert.deepEqual(spawnFindings(`import cp from "child_process";\nexport const go = () => cp.spawnSync("sh", ["-c", "x"]);\n`), ["imports child_process", "calls spawnSync()"]);
   assert.deepEqual(spawnFindings("export const id = (s: string) => /#(\\d+)/.exec(s)?.[1];\n"), [], "a regular expression's `exec` is not a spawn");
 });
-
-// --- 2. what core owns is asked when it is needed
 
 test("the rows ask core's helpers when an operation needs them, and the operations that need none never ask", () => {
   let asked = 0;
@@ -81,8 +76,6 @@ test("the rows ask core's helpers when an operation needs them, and the operatio
   assert.ok(asked >= 2, "the operations that read the project asked for it, each when it was called");
 });
 
-// --- 3. the operations
-
 test("the rows hold the contract's operations and values, and the values are the ones a caller sizes its reads by", () => {
   const rows: CodeHostRows = createRows(() => { throw new Error("not asked"); });
   assert.equal(rows.tracker, "github");
@@ -93,9 +86,6 @@ test("the rows hold the contract's operations and values, and the values are the
   assert.match(rows.openItemsQuery, /rateLimit \{ limit remaining resetAt \}/);
   assert.deepEqual(Object.entries(rows).filter(([, value]) => typeof value !== "function").map(([name]) => name).sort(), ["acts", "command", "corePoolProbe", "openItemsQuery", "projectItemsPage", "sincePageSize", "tracker"]);
 });
-
-// --- 4. the runners the plugin gives an operation whose caller hands none (A11-160, step 5)
-
 
 test("an operation whose caller hands no `run` runs the plugin's own, and a caller's `run` is used instead when it hands one", () => {
   const seen: string[] = [];

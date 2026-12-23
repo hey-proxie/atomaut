@@ -1,16 +1,4 @@
 // @ts-check
-// module: the ticket-mode daily retro (A11-432) -- once a UTC day, each repository's recent runs are read for recurring causes, and its lessons file is written
-//
-// OFF WHEN `tickets.lessons` IS FALSE: on by default since the offline test (the M2 eval set, run with lessons off and on) showed no drop (the plan's step 3).
-//
-// ONCE A UTC DAY, AT THE FIRST SWEEP OF THE DAY. The board runs this with its feedback sweeps; the day it last ran is kept in `lessons-retro.json`, written BEFORE the model is asked, so a
-// retro that fails is tried again tomorrow, not every sweep of today (each try is a model run). A `lessons-retro.json` that exists and cannot be read stops the retro, failing closed: it is
-// not read as "never ran", which would ask the model again.
-//
-// NEVER HOLDS THE BOARD'S LOOP: the model runs under `execFile` (`realExecAsync`), the sweep is not started over itself while it runs, and its reads are a few local files.
-//
-// EVERY REPOSITORY WITH A LESSONS FILE IS RETRO'D, even with nothing to read: its stale lessons still expire. A repository with items asks the model once; one whose answer cannot be read keeps
-// its lessons as they were, but for those that expire.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { attemptAsync } from "../../lib/attempt.ts";
@@ -43,13 +31,23 @@ export type RetroDeps = Readonly<{
   log: (line: string) => void;
 }>;
 
-/** The file the day of the last retro is kept in. */
+/**
+ * The file the day of the last retro is kept in.
+ *
+ * @param stateDir the board's state directory
+ */
 export const retroStatePath = (stateDir: string): string => join(stateDir, "tickets", "lessons-retro.json");
 
 /** The UTC date of `at`, as `YYYY-MM-DD`. PURE. */
 const dateOf = (at: number): string => new Date(at).toISOString().slice(0, 10);
 
-/** The board's sweep: when `tickets.lessons` is on and no retro has run today, run one. */
+/**
+ * The board's sweep: when `tickets.lessons` is on and no retro has run today, run one.
+ * The day is written before the model is asked, so a retro that fails is tried again tomorrow, not every sweep of today (each try is a model run).
+ * The model runs under an async exec and its reads are a few local files, so the board's loop is not held; a sweep is not started over one still running.
+ *
+ * @param deps the switch, state directory, run logs, model, clock and log the retro uses
+ */
 export function retroSweep(deps: RetroDeps): () => Promise<void> {
   return async () => {
     if (!deps.on()) return;
@@ -69,6 +67,9 @@ function recordRan(stateDir: string, day: string): void {
 /**
  * The day the last retro ran, or null when none has: the file does not exist yet. A file that exists and cannot be read, or holds no day, THROWS naming it (A11-358: unreadable is an error, not
  * absent), so no retro runs and no model is asked until it is repaired or removed; the board's sweep says the failure.
+ * An unreadable file is not read as never run, which would ask the model again.
+ *
+ * @param stateDir the board's state directory
  */
 function lastRan(stateDir: string): string | null {
   const path = retroStatePath(stateDir);
@@ -87,7 +88,13 @@ function stateIn(path: string): { ranOn?: unknown } {
   }
 }
 
-/** One retro at `now`: every repository with items or a lessons file has its lessons merged and written. One that fails is said, and the others go on. */
+/**
+ * One retro at `now`: every repository with items or a lessons file has its lessons merged and written. One that fails is said, and the others go on.
+ * Every repository with a lessons file is retro'd, even with nothing to read, so its stale lessons still expire.
+ *
+ * @param deps the retro's dependencies, see {@link RetroDeps}
+ * @param now the time the retro runs at, in milliseconds
+ */
 export async function runRetro(deps: RetroDeps, now: number): Promise<void> {
   const evidence = retroEvidence({ records: latestOutcomes(readOutcomes(outcomesPath(deps.stateDir))), runLog: deps.runLog(), since: now - RETRO_DAYS * DAY_MS });
   const repos = [...new Set([...evidence.keys(), ...reposWithLessons(deps.stateDir)])].sort();
@@ -100,6 +107,11 @@ export async function runRetro(deps: RetroDeps, now: number): Promise<void> {
 /**
  * One repository's retro. The file is read again once the model has answered, which takes minutes, so a person's edit or delete on the board meanwhile is kept: an edited lesson keeps the
  * person's text, and a proposal that names a lesson deleted meanwhile is dropped, not written back as a new one.
+ *
+ * @param deps the retro's dependencies, see {@link RetroDeps}
+ * @param repo the repository whose lessons are retro'd
+ * @param items the repository's retro items from its recent runs
+ * @param now the time the retro runs at, in milliseconds
  */
 async function retroOne(deps: RetroDeps, repo: string, items: readonly RetroItem[], now: number): Promise<void> {
   const asked = readLessons(deps.stateDir, repo);
@@ -110,7 +122,15 @@ async function retroOne(deps: RetroDeps, repo: string, items: readonly RetroItem
   writeLessons(deps.stateDir, repo, mergeLessons(latest, kept, now, (n) => `L${now.toString(36)}-${n}`));
 }
 
-/** The model's checked proposals for `repo`, or none when its answer cannot be read, which is said. */
+/**
+ * The model's checked proposals for `repo`, or none when its answer cannot be read, which is said.
+ * An answer that cannot be read keeps the repository's lessons as they were, but for those that expire.
+ *
+ * @param deps the retro's dependencies, see {@link RetroDeps}
+ * @param repo the repository whose lessons are retro'd
+ * @param lessons the repository's lessons before the model answers
+ * @param items the repository's retro items from its recent runs
+ */
 async function askFor(deps: RetroDeps, repo: string, lessons: readonly Lesson[], items: readonly RetroItem[]): Promise<Proposal[]> {
   const answer = await deps.ask(retroPrompt(repo, lessons, items));
   const reply = answer.status === 0 ? replyOf(answer.stdout) : null;

@@ -1,0 +1,86 @@
+# The store: Grafana, VictoriaLogs and VictoriaMetrics on ai-server. `src/monitoring/install.ts --role=store` copies this folder and starts it.
+# EVERY PORT IS PUBLISHED ON 127.0.0.1 ONLY. The memory limits and Vector's 128 MB add up to 1.25 GB (HEY-289, HEY-322). If one is not enough, report the measured need.
+# VictoriaLogs does not count all the memory a query takes, so it also runs two queries at a time with four readers each: with more memory alone, ten `atomaut errors` at once got it killed.
+# Change its memory and these two flags together, and run `src/monitoring/log-store-memory.host.test.ts`.
+# Container logs use the `local` driver, so the stack's own lines never go back into the journal it reads.
+name: atomaut-monitoring
+
+x-store: &store
+  restart: unless-stopped
+  logging:
+    driver: local
+    options:
+      max-size: 5m
+      max-file: "2"
+
+services:
+  grafana:
+    <<: *store
+    image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+    mem_limit: 512m
+    memswap_limit: 512m
+    # The installing user's id, so that the mode-600 password file is readable; group 0 is what the image's folders are writable by.
+    user: "${MONITORING_UID:?set by the installer}:0"
+    ports:
+      - "127.0.0.1:${MONITORING_GRAFANA_PORT:-3300}:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/admin_password
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_SNAPSHOTS_EXTERNAL_ENABLED: "false"
+      # Grafana downloads these by itself unless each is disabled. Prometheus, its twenty-first, is the metrics data source.
+      GF_PLUGINS_DISABLE_PLUGINS: grafana-lokiexplore-app,grafana-pyroscope-app,grafana-exploretraces-app,grafana-metricsdrilldown-app,grafana-advisor-app,grafana-assistantonboarding-app,elasticsearch,tempo,zipkin,opentsdb,stackdriver,mssql,jaeger,loki,mysql,influxdb,cloudwatch,grafana-postgresql-datasource,grafana-pyroscope-datasource,grafana-azure-monitor-datasource
+      GF_PLUGINS_PREINSTALL_AUTO_UPDATE: "false"
+      GF_PLUGINS_PREINSTALL_SYNC: victoriametrics-logs-datasource@0.36.1
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/hosts-and-failures.json
+    secrets:
+      - admin_password
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+
+  victorialogs:
+    <<: *store
+    image: victoriametrics/victoria-logs:v1.56.0@sha256:66f069eca6c23ac2480e4344df62e70875834d90659d54897ab8ab46380ab673
+    mem_limit: 512m
+    memswap_limit: 512m
+    ports:
+      - "127.0.0.1:${MONITORING_LOGS_PORT:-9428}:9428"
+    command:
+      - -storageDataPath=/data
+      - -retentionPeriod=30d
+      - -retention.maxDiskSpaceUsageBytes=15GiB
+      - -memory.allowedBytes=256MiB
+      - -search.maxConcurrentRequests=2
+      - -defaultParallelReaders=4
+    volumes:
+      - logs-data:/data
+
+  victoriametrics:
+    <<: *store
+    image: victoriametrics/victoria-metrics:v1.159.0@sha256:96d3d5b7f49e031b9fab57f4972ac792486fa0efa562bcc3b3113dffb6e1ea14
+    mem_limit: 128m
+    memswap_limit: 128m
+    ports:
+      - "127.0.0.1:${MONITORING_METRICS_PORT:-8428}:8428"
+    command:
+      - -storageDataPath=/data
+      - -retentionPeriod=30d
+      - -memory.allowedBytes=48MiB
+    volumes:
+      - metrics-data:/data
+
+secrets:
+  admin_password:
+    file: ./admin_password
+
+volumes:
+  grafana-data:
+  logs-data:
+  metrics-data:

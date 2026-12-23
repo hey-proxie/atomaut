@@ -9,9 +9,6 @@ import { overflowProblem, SCREENS } from "../screenshots.ts";
 import { launchBrowser, startSite, UI_ROOT, type Site } from "../site.ts";
 import { CHANGESET, lessonsState } from "./lessons-stand.ts";
 
-// THE LESSONS PAGE IN CHROMIUM (A11-432, step 2 of 3): the built page, its `/api/lessons` routes answered by the instance's own route over scratch lessons files (`lessons-stand.ts`), every other
-// call by the shell's stand-in. It fits a desktop and a phone with no horizontal scroll, and an edit is saved. The PNGs are this pull request's screenshots.
-
 let site: Site;
 let browser: Browser;
 beforeAll(async () => {
@@ -43,7 +40,11 @@ async function assertSavesLessonThenCapture(context: BrowserContext, screen: (ty
   writeFileSync(join(CAPTURES, captureName("lessons", screen)), await page.screenshot({ fullPage: true }));
 }
 
-/** Answers `/api/lessons` and its edits with the real route over `stateDir`; every other instance call as the board-sized stand-in does. Routes added later are matched first. */
+/**
+ * Answers `/api/lessons` and its edits with the real route over `stateDir`; every other instance call as the board-sized stand-in does. Routes added later are matched first.
+ * @param context the browser context whose requests are answered
+ * @param stateDir the scratch state folder the routes read and write
+ */
 async function serveLessons(context: BrowserContext, stateDir: string): Promise<void> {
   await serveInstance(context, { stand: boardSizedStand() });
   await context.route(/\/api\/lessons(\/[a-z]+)?$/, (route) => {

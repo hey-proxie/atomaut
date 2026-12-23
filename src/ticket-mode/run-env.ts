@@ -1,36 +1,39 @@
 // @ts-check
-// module: a run's pane environment -- what the board sets when it starts a run, read back from the run's Claude process, and the keys a restored pane lost (A11-279)
-//
-// HERDR RESTORES A PANE'S DIRECTORY AND CLAUDE SESSION, NOT ITS ENVIRONMENT. After the 15:20Z crash herdr brought every session back without `ATOMAUT_TICKET` and the rest, and the gh wrapper refused A11-246's
-// `gh pr create` as if it came from a session that is not a ticket's (`plugins/github/wrapper/gh`). A running process cannot be given variables, so a run that lacks them is started again where it is, with the
-// environment {@link runEnvOf} builds: the same function `start()` passes to `workspace create --env`, so "as the board set it at start" is true by construction.
 import { readFileSync } from "node:fs";
 import { HERDR_CALL_MS, type HerdrAsync } from "./pool-herdr.ts";
 import { type Entry } from "./queue/queue-entries-and-outcomes.ts";
-import { runTmpDir, TMPDIR_ENV } from "../session-tmp.ts";
+import { COMPILE_CACHE_ENV, runTmpDir, sessionTmpEnv, TMPDIR_ENV } from "../session-tmp.ts";
 import { TICKET_ENV } from "./worktree-command.ts";
 
 export { TMPDIR_ENV };
 
 /**
- * The variables a run's shell carries: its ticket and branch (a batch's run has no one ticket, and none), the host file `ticket:worktree` reads, and its private `TMPDIR` under `runTmpBase` (`run-isolation.ts`), when the pool
+ * The variables a run's shell carries: its ticket and branch (a batch's run has no one ticket, and none), the host file `ticket:worktree` reads, and its private `TMPDIR` under `runTmpBase` with its compile cache inside it (`run-isolation.ts`), when the pool
  * gives runs one. The directory is named by the run's id alone, so the environment of a re-seated run names the directory it was started with. PURE.
+ * Herdr restores a pane's directory and session but not its environment, so a run that lacks these variables is started again with this one, the environment start() passes to `workspace create --env`.
+ * @param given the host file the run reads, or none, and the base of the private directory the pool gives runs
+ * @param given.hostFile the host file `ticket:worktree` reads, or none
+ * @param given.runTmpBase the base directory of each run's private TMPDIR, when the pool gives runs one
+ * @param entry the queue entry of the run: its ticket, and its batch when it is one
  */
 export function runEnvOf({ hostFile, runTmpBase }: Readonly<{ hostFile: string | undefined; runTmpBase?: string | undefined }>, entry: Pick<Entry, "batch" | "ticket">): Record<string, string> {
   const runId = entry.batch ?? entry.ticket.key;
   return {
     ...(entry.batch === undefined ? { [TICKET_ENV.key]: runId, [TICKET_ENV.branch]: entry.ticket.branch } : {}),
     ...(hostFile ? { [TICKET_ENV.host]: hostFile } : {}),
-    ...(runTmpBase === undefined ? {} : { [TMPDIR_ENV]: runTmpDir(runTmpBase, runId) }),
+    ...(runTmpBase === undefined ? {} : sessionTmpEnv(runTmpDir(runTmpBase, runId))),
   };
 }
 
-/** The environment of the Claude process in a pane, or null when it cannot be read: herdr names no Claude process there, or `/proc` refuses it. A read that fails says nothing about the run. The machine's own read asks herdr without holding the loop (A11-282). */
+/** The environment of the Claude process in a pane, or null when it cannot be read: herdr names no Claude process there, or `/proc` refuses it. A read that fails says nothing about the run. The machine's own read asks herdr without holding the loop. */
 export type PaneEnv = (pane: string) => Readonly<Record<string, string>> | null | Promise<Readonly<Record<string, string>> | null>;
 
 /**
  * The machine's own read of a pane's environment: herdr names the pane's foreground `claude` process (`pane process-info`), and `/proc/<pid>/environ` (the same user's) holds the variables it started with.
  * Only reads. `readEnviron` is the seam for `/proc`.
+ * @param herdr runs a herdr command with its arguments and timeout, and answers its output
+ * @param herdrSession the herdr session the pane is in
+ * @param readEnviron reads a process's `environ` text by its pid, from `/proc` unless a test gives its own
  */
 export function livePaneEnv(herdr: HerdrAsync, herdrSession: string, readEnviron: (pid: number) => string = (pid) => readFileSync(`/proc/${pid}/environ`, "utf8")): PaneEnv {
   return async (pane) => {
@@ -43,13 +46,19 @@ export function livePaneEnv(herdr: HerdrAsync, herdrSession: string, readEnviron
   };
 }
 
-/** The `KEY=value` pairs of a `/proc/<pid>/environ` text, which separates them by NUL. PURE. */
+/**
+ * The `KEY=value` pairs of a `/proc/<pid>/environ` text, which separates them by NUL. PURE.
+ * @param text the `environ` text of a process, its pairs separated by NUL
+ */
 export function parseEnviron(text: string): Record<string, string> {
   const pairs = text.split("\0").filter((pair) => pair.includes("="));
   return Object.fromEntries(pairs.map((pair) => [pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1)]));
 }
 
-/** The pid of the foreground `claude` process herdr reports for a pane, or null. PURE. */
+/**
+ * The pid of the foreground `claude` process herdr reports for a pane, or null. PURE.
+ * @param processInfo the JSON herdr prints for the pane's process info
+ */
 export function claudePidOf(processInfo: string): number | null {
   try {
     const processes = JSON.parse(processInfo)?.result?.process_info?.foreground_processes;
@@ -61,11 +70,14 @@ export function claudePidOf(processInfo: string): number | null {
   }
 }
 
+/** The variables a session's private directory brings: an older run has none of them and is healthy. */
+const SESSION_DIR_KEYS: ReadonlySet<string> = new Set([TMPDIR_ENV, COMPILE_CACHE_ENV]);
+
 /**
  * The keys of `wanted` that `held` lacks or holds with another value, which is how "as the board set it at start" is checked: a pane herdr restored holds none of them. The host file's path is the one key checked
  * for presence alone: it is the board's current `hostFile`, which may have moved since the run started (a re-onboard), and the worker's `ticket:worktree` is healthy with the path it has. The ticket and its branch come
- * from the run's own entry, so a different value there is a wrong run's environment. `TMPDIR` is never a lost key: a run started before the pool gave runs a private directory has none, and is healthy (its gh wrapper
+ * from the run's own entry, so a different value there is a wrong run's environment. `TMPDIR` is never a lost key, nor is `NODE_COMPILE_CACHE`, which lies in it: a run started before the pool gave runs a private directory has none, and is healthy (its gh wrapper
  * needs the ticket's keys, not a temp directory), so it must not be started again for that alone. A pane herdr restored has lost the ticket's keys too, and its new start carries the `TMPDIR`. PURE.
  */
 export const lostKeys = (wanted: Readonly<Record<string, string>>, held: Readonly<Record<string, string>>): string[] =>
-  Object.entries(wanted).filter(([key, value]) => key !== TMPDIR_ENV && (held[key] === undefined || (key !== TICKET_ENV.host && held[key] !== value))).map(([key]) => key);
+  Object.entries(wanted).filter(([key, value]) => !SESSION_DIR_KEYS.has(key) && (held[key] === undefined || (key !== TICKET_ENV.host && held[key] !== value))).map(([key]) => key);

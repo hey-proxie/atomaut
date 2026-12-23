@@ -1,15 +1,4 @@
 // @ts-check
-// module: reads the plugins' health for doctor and for the Settings page's `GET /api/plugins` (A11-163)
-//
-// THE CALLER NAMES WHAT IS READ. Loading imports only the bundled plugins the host enables, and asking each for its doctor checks runs programs (`security`, `claude mcp list`, `gh`), so
-// this is async and is its own call on the page: the rest of the page must not wait on it. ONE PLUGIN'S FAILURE NEVER STOPS THE OTHERS: a plugin whose checks throw is one failing
-// row of its own, and the rest are read as usual. What comes back is `pluginHealth`'s account, which doctor and the page both draw.
-//
-// THE PAGE'S CHECKS RUN TOGETHER, EACH WITHIN A TIME LIMIT (A11-270). On a loaded host one after another took 13 s. With `limitMs` (the board's page sets it), every plugin's checks start at
-// once, and a plugin whose checks do not finish in time is one failing row of its own, as one whose checks throw is, so one hung program never holds up the rest. A plugin's checks are
-// synchronous (`spawnSync`), so the board runs each out of its process (`checkEnabled`, with a child per plugin, `check-child.ts`), naming the plugins from the host file and importing none
-// here. Without a limit (doctor) they run here one after another, to the end, as they always have. Loading and checking are separate calls too, so the page can answer from loading alone
-// while the checks run.
 import { attemptAsync, messageOf } from "../lib/attempt.ts";
 import { liveToolVersion } from "../lib/tool-version.ts";
 import { TOOL_ROOT } from "../install/paths.ts";
@@ -73,7 +62,11 @@ export function toolVersionOf(): string {
 
 const LATE = Symbol("late");
 
-/** The one failing row of a plugin whose checks did not finish in time. */
+/**
+ * The one failing row of a plugin whose checks did not finish in time.
+ * @param name the plugin's name
+ * @param ms how long its checks were allowed, in milliseconds
+ */
 const lateRow = (name: string, ms: number): PluginCheck => ({ name: `plugin ${name}`, ok: false, detail: `its checks did not finish within ${ms / 1000} seconds`, fix: "run atomaut doctor to see them" });
 
 type MessagingChecked = Readonly<{ provider: string; checks: readonly PluginCheck[] }> | Readonly<{ failure: Failure }> | null;
@@ -85,7 +78,9 @@ const together = <T>(tasks: readonly (() => Promise<T>)[]): Promise<T[]> => Prom
 
 /**
  * Asks every bundled plugin the host file enables, then the messaging plugin, for its checks, each run out of this process. The plugins are named from the host file alone, as the
- * loader names them, and the messaging plugin is read out of it too, so no plugin's module and no project reader is loaded here: the board can run them at its start (A11-270).
+ * loader names them, and the messaging plugin is read out of it too, so no plugin's module and no project reader is loaded here: the board can run them at its start. A plugin's checks are synchronous (`spawnSync`), which is why each runs out of its process.
+ * @param sources the health read's catalog, the host file's providers and the time limit
+ * @param outOfProcess asks a plugin's checks, and the messaging plugin's, out of this process
  */
 export function checkEnabled(sources: HealthSources, outOfProcess: OutOfProcess): Promise<Checked> {
   const targets = sources.blocks.flatMap((block): Target[] => {
@@ -96,7 +91,12 @@ export function checkEnabled(sources: HealthSources, outOfProcess: OutOfProcess)
   return checkTargets(sources, targets, () => messagingFoundOf(outOfProcess.messagingOf, sources.limitMs));
 }
 
-/** Asks each target, then the messaging plugin, for its checks: all at once, each within the limit, when there is one. */
+/**
+ * Asks each target, then the messaging plugin, for its checks: all at once, each within the limit, when there is one. A check that does not finish in time is one failing row of its own, so one hung program never holds up the rest. Without a limit (doctor) they run one after another, to the end.
+ * @param sources the health read, whose limit sets whether the checks run together
+ * @param targets the plugins asked for their checks
+ * @param messagingOf asks for the messaging plugin's checks, or null when none is enabled
+ */
 async function checkTargets(sources: HealthSources, targets: readonly Target[], messagingOf: () => Promise<MessagingChecked>): Promise<Checked> {
   const { limitMs } = sources;
   const own = targets.map(({ name, run }) => () => checksOf(name, run, limitMs).then((checks) => [name, checks] as const));
@@ -113,7 +113,12 @@ async function inTurn<T>(tasks: readonly (() => Promise<T>)[]): Promise<T[]> {
   return done;
 }
 
-/** A plugin's doctor checks, or the one failing row a plugin whose checks threw, or did not finish within `ms`, is. */
+/**
+ * A plugin's doctor checks, or the one failing row a plugin whose checks threw, or did not finish within `ms`, is. One plugin's failure never stops the others.
+ * @param name the plugin asked for its checks
+ * @param run asks the plugin for its checks
+ * @param ms how long the checks may run, or undefined for no limit
+ */
 async function checksOf(name: string, run: () => PluginCheck[] | readonly PluginCheck[] | Promise<readonly PluginCheck[]>, ms: number | undefined): Promise<readonly PluginCheck[]> {
   try {
     const checks = await within(run, ms);
@@ -139,7 +144,11 @@ async function beforeDeadline<T>(run: () => T | Promise<T>, ms: number): Promise
   }
 }
 
-/** The messaging plugin's checks, run out of this process: the provider it names keys them, and checks that throw, or do not finish in time, are the messaging failure. */
+/**
+ * The messaging plugin's checks, run out of this process: the provider it names keys them, and checks that throw, or do not finish in time, are the messaging failure.
+ * @param run asks the messaging plugin for its checks, out of this process
+ * @param ms how long the checks may run, or undefined for no limit
+ */
 async function messagingFoundOf(run: OutOfProcess["messagingOf"], ms: number | undefined): Promise<MessagingChecked> {
   try {
     return messagingAnswered(await within(run, ms), ms);
@@ -154,17 +163,29 @@ function messagingAnswered(found: Awaited<ReturnType<OutOfProcess["messagingOf"]
   return found.provider === null ? null : { provider: found.provider, checks: found.checks };
 }
 
-/** The account of every concern and plugin from what loading read and what the checks found. */
+/**
+ * The account of every concern and plugin from what loading read and what the checks found.
+ * @param sources the health read's catalog, providers and version
+ * @param loaded what loading read
+ * @param checked what the checks found
+ */
 export const healthOf = (sources: HealthSources, loaded: Loaded, checked: Checked): PluginHealth =>
   pluginHealth({ catalog: sources.catalog, providers: sources.providers, messaging: loaded.messaging, load: loaded.load, checks: checked.checks, messagingFailure: checked.messagingFailure, version: sources.version });
 
-/** Loads the plugins the host enables, asks each for its checks, and answers the account of every concern and plugin. */
+/**
+ * Loads the plugins the host enables, asks each for its checks, and answers the account of every concern and plugin.
+ * @param sources the health read's catalog, providers, blocks, loader and limit
+ */
 export async function readPluginHealth(sources: HealthSources): Promise<PluginHealth> {
   const loaded = await loadPlugins(sources);
   return healthOf(sources, loaded, await checkPlugins(sources, loaded));
 }
 
-/** Asks every loaded plugin, then the messaging plugin, for its checks, run here. */
+/**
+ * Asks every loaded plugin, then the messaging plugin, for its checks, run here. Running them starts programs (`security`, `claude mcp list`, `gh`), so this is async and its own call: the rest of the page must not wait on it.
+ * @param sources the health read's providers, deps and time limit
+ * @param loaded what loading read: the plugins and the messaging key
+ */
 export function checkPlugins(sources: HealthSources, loaded: Loaded): Promise<Checked> {
   const { providers, deps } = sources;
   const targets = [...loaded.load.loaded, ...loaded.load.unbuilt].flatMap(({ plugin, module }): Target[] => {
@@ -174,7 +195,12 @@ export function checkPlugins(sources: HealthSources, loaded: Loaded): Promise<Ch
   return checkTargets(sources, targets, () => messagingChecksOf(sources, loaded.messaging, sources.limitMs));
 }
 
-/** The checks of the messaging plugin the project enables, or why they could not run; null when none is enabled. */
+/**
+ * The checks of the messaging plugin the project enables, or why they could not run; null when none is enabled.
+ * @param sources the health read, with the messaging plugin's state and checks
+ * @param state the messaging key the project declares
+ * @param ms how long the checks may run, or undefined for no limit
+ */
 async function messagingChecksOf(sources: HealthSources, state: MessagingState, ms: number | undefined): Promise<MessagingChecked> {
   if (sources.messaging === undefined || state.provider === null || !state.enabled) return null;
   const { checks: run } = sources.messaging;
@@ -183,7 +209,10 @@ async function messagingChecksOf(sources: HealthSources, state: MessagingState, 
   return { provider: state.provider, checks: found.value === LATE ? [lateRow(state.provider, ms ?? 0)] : found.value };
 }
 
-/** Loads the plugins the host enables and reads the project's messaging key, running no plugin's checks. */
+/**
+ * Loads the plugins the host enables and reads the project's messaging key, running no plugin's checks. Loading is its own call so the page can answer from it while the checks run.
+ * @param sources the health read's catalog, providers, blocks and loader
+ */
 export async function loadPlugins(sources: HealthSources): Promise<Loaded> {
   const load = await sources.load(sources.providers, sources.catalog, sources.deps, sources.blocks);
   return { load, messaging: await messagingStateOf(sources) };

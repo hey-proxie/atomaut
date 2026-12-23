@@ -19,6 +19,7 @@
 Description=a11ign: serve the event receiver's loopback port at its Tailscale Funnel path (a11ign/a11ign#5197)
 Wants=@@prefix@@event-receiver.service
 After=network-online.target tailscaled.service @@prefix@@event-receiver.service atomaut-instance.service
+# ENDLESS RESTARTS: at boot it waits for Tailscale, which comes back by itself; a setting no retry can mend exits 2, which `RestartPreventExitStatus` stops on.
 StartLimitIntervalSec=0
 
 [Service]
@@ -42,6 +43,8 @@ ExecStop=-%h/.local/bin/node packages/agent-org/src/event-tunnel.ts down
 TimeoutStartSec=60
 Restart=on-failure
 RestartSec=30
+# Exit 2 is a refusal: a loopback-only exposure, a wrong `events` field or a host file the readers refuse (HEY-296).
+RestartPreventExitStatus=2
 
 [Install]
 WantedBy=default.target

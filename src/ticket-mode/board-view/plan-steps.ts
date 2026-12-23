@@ -1,11 +1,5 @@
 // @ts-check
-// module: the plan step a partial pull request finished, and what the board does when it merges (A11-168) -- PURE
-//
-// A ticket whose plan has numbered steps ships one pull request for each. A worker that finishes step N of M says so in the `Partial:` line of its body and, in the same
-// words, in the `partial` of its outcome (A11-92). When that pull request merges, the board queues step N + 1 on the same plan. Only a numbered step that moves forward is
-// queued: a declaration that names the last step, or a step that is not past the last one merged goes to a person, with the reason, so a worker that writes `Partial`
-// without moving forward cannot loop the queue. A declaration that gives no `of <M>`, or no step at all, is counted by the board (A11-173): the step it finished is the one it names or else
-// the first the plan's record does not show as merged, and the plan's size is the record's or the plan file's (`plan-step-count.ts`). Only a plan with no step left stops. This file is in `board-view/` because the page words the reason from it, and the page runs only what that folder holds. A STEP MAY REPEAT (HEY-140), such as an open-ended loop with one pull request for each pass: its `Partial:` words are `pass <N> of step <S> (repeats)`, and a merged pass queues nothing, moves the plan nowhere and asks no person.
+/** This file stays in `board-view/`, since the page runs only what that folder holds and words its stall reasons from this file. */
 
 import { blockerClearedHead } from "./blocker-cleared.ts";
 import { isParked } from "./crashed-blockers.ts";
@@ -56,12 +50,17 @@ const REPEAT_WORDS = /\bpass\s+(\d+)\s+of\s+step\s+(\d+)\s+\(repeats\)/i;
 /** A pass of a repeating step: which pass, of which step of the plan. */
 export type RepeatingStep = Readonly<{ pass: number; step: number }>;
 
-/** A body's `Partial:` line, as `pr:open` reads it (`pr-open-ticket.ts`): optionally a list bullet and bold, and the words after it. */
-const PARTIAL_LINE = /^\s*(?:[-*]\s+)?(?:\*\*|__)?Partial:(?:\*\*|__)?[ \t]*(\S.*)$/m;
+/** A body's line that declares `label` with a colon, as `pr:open` reads `Partial:` (`pr-open-ticket.ts`): optionally a list bullet and bold, and the words after it. */
+const declarationLine = (label: string): RegExp => new RegExp(String.raw`^\s*(?:[-*]\s+)?(?:\*\*|__)?${label}:(?:\*\*|__)?[ \t]*(\S.*)$`, "m");
+
+const PARTIAL_LINE = declarationLine("Partial");
+
+const PART_OF_LINE = declarationLine("Part-of");
 
 /**
  * The step a pull request's body says it finishes: the first `step <N> of <M>` on its `Partial:` line, or null when the body has no such line or the line names no step (A11-175). A body with no
  * `Partial:` line is a pull request that finishes its ticket, and one with a `Partial:` line that names no step is one the reviewer holds to the whole ticket as before. PURE.
+ * @param body the body of the pull request
  */
 export function partialStepOf(body: string): PlanStep | null {
   const declared = partialLineOf(body);
@@ -70,6 +69,12 @@ export function partialStepOf(body: string): PlanStep | null {
 
 /** The words of the `Partial:` line in `body`, or null when it has none. PURE. */
 export const partialLineOf = (body: string): string | null => PARTIAL_LINE.exec(body)?.[1] ?? null;
+
+/** The step the `Part-of: step K of M` line of `body` says the pull request is part of (HEY-323), or null when it has no such line or the line names no possible step. PURE. */
+export function partOfStepOf(body: string): PlanStep | null {
+  const declared = PART_OF_LINE.exec(body)?.[1];
+  return declared === undefined ? null : stepNamed(declared);
+}
 
 /**
  * The step a `partial` declaration names: the first `step <N> of <M>` in it, any case, or null when it names none or names an impossible one (a step 0, or one past the
@@ -109,9 +114,12 @@ export function remainingRangeOf(partial: string): RemainingRange | null {
 }
 
 /** The fields of a run that say which step of its plan it is on (A11-175): what it declared, the steps merged before it, and the paths the plan's step sections list. */
-type StepFields = Readonly<{ partial?: string; steps?: readonly MergedStep[]; stepPaths?: Readonly<Record<string, readonly string[]>> }>;
+type StepFields = Readonly<{ partial?: string; continues?: Readonly<{ remains: string }>; steps?: readonly MergedStep[]; stepPaths?: Readonly<Record<string, readonly string[]>> }>;
 
-/** The paths the plan's section for the run's current step lists, or null when the run has no current step or that section lists none (A11-175). PURE. */
+/**
+ * The paths the plan's section for the run's current step lists, or null when the run has no current step or that section lists none. PURE.
+ * @param run the run whose current step's paths are read
+ */
 export function currentStepPaths(run: StepFields): readonly string[] | null {
   const step = currentStepOf(run);
   const own = step === null ? undefined : run.stepPaths?.[String(step)];
@@ -119,11 +127,16 @@ export function currentStepPaths(run: StepFields): readonly string[] | null {
 }
 
 /**
- * The plan step a run is on (A11-175), or null for a run that is no step of a plan: the step its `partial` names, a repeating one included (a finished run whose partial pull request is open); else the step after the last
+ * The plan step a run is on (A11-175), or null for a run that is no step of a plan: the step its `partial` names, a repeating one included (a finished run whose partial pull request is open); else the repeating step of a queued or running pass, whose `continues` names it (HEY-301); else the step after the last
  * merged one (a run queued or running for the next step); else step 1, when the plan's step sections list paths. A run with no current step is a single-step run. PURE.
+ * @param run the run whose current step is read
+ * @param run.partial the words its worker declared, when it has declared any
+ * @param run.continues the pass of a repeating step the board queued it for, when it is one
+ * @param run.steps the steps of the plan merged before it
+ * @param run.stepPaths the paths of each step section of the plan, by step number
  */
-export function currentStepOf({ partial, steps, stepPaths }: StepFields): number | null {
-  const named = partial === undefined ? null : (stepNamed(partial) ?? repeatingStepOf(partial));
+export function currentStepOf({ partial, continues, steps, stepPaths }: StepFields): number | null {
+  const named = partial === undefined ? repeatingStepOf(continues?.remains ?? "") : (stepNamed(partial) ?? repeatingStepOf(partial));
   if (named !== null) return named.step;
   if (steps !== undefined && steps.length > 0) return Math.max(...steps.map(({ step }) => step)) + 1;
   return Object.keys(stepPaths ?? {}).length > 0 ? 1 : null;
@@ -135,6 +148,23 @@ export function repeatingStepOf(partial: string): RepeatingStep | null {
   return found === null ? null : { pass: Number(found[1]), step: Number(found[2]) };
 }
 
+/** The words that follow the pass marker in `words`, or nothing when `words` holds no marker. PURE. */
+export function wordsAfterPass(words: string): string {
+  const found = REPEAT_WORDS.exec(words);
+  return found === null ? "" : words.slice(found.index + found[0].length);
+}
+
+/** The pull requests that are work of runs before `entry`, so none of its own: those of the plan steps already merged, and those of the earlier runs it continues (the earlier passes of a repeating step, HEY-301). PURE. */
+export function earlierPullsOf(entry: Pick<ViewEntry, "steps" | "continues">): Set<string> {
+  return new Set([...(entry.steps ?? []).flatMap(({ prs }) => prs), ...(entry.continues?.prs ?? [])]);
+}
+
+/** Every pull request the run `entry` has merged of its loop, each once (HEY-301): the ones earlier passes merged, when the board queued it as a pass, then its own. A run that is no pass has only its own. PURE. */
+export function loopPullsOf(entry: ViewEntry): string[] {
+  const earlier = repeatingStepOf(entry.continues?.remains ?? "") === null ? [] : (entry.continues?.prs ?? []);
+  return [...new Set([...earlier, ...mergedUrlsOf(entry)])];
+}
+
 /** What a merged partial pull request leads to: the next step to queue, `counted` when the board counted the step the declaration finished; why nothing is queued, worded for the card; or the pass of a repeating step it was, after which the plan stays where it is. */
 export type AfterMerge = Readonly<{ next: PlanStep & Readonly<{ counted?: true }> } | { stalled: string } | { repeats: RepeatingStep }>;
 
@@ -144,7 +174,7 @@ type RecordedStep = PlanStep & Partial<Pick<MergedStep, "prs" | "open">>;
 /**
  * The step of the plan that remains for `entry` (HEY-106), or null when none does: for a finished run whose partial pull requests merged ({@link afterMergeOf}), the step after the highest one the plan's record or the declaration shows as done. That is the
  * step the board queues itself, and also the step a stall leaves behind, when the declaration is not past the record (`Step 1 is not after step 4`) and the plan has steps after the record's last. It is none when the step finished is the plan's last or past
- * it, when the declaration names no step the board can count, for a plan with no numbered steps, and for a pass of a repeating step, which no merge finishes: nothing is left to queue. PURE.
+ * it, when the declaration names no step the board can count, for a plan with no numbered steps, and for a pass of a repeating step, which no merge finishes: no numbered step is left to queue. PURE.
  */
 export function remainingStepOf(entry: ViewEntry): PlanStep | null {
   const { partial, steps = [] } = entry;
@@ -181,7 +211,8 @@ export function repeatedAfterMerge(entry: ViewEntry): string | null {
   const after = afterMergeOf(entry);
   if (after === null || !("repeats" in after)) return null;
   const { pass, step } = after.repeats;
-  return `step ${step} repeats: pass ${pass} merged; nothing queued, and the plan stays on step ${step}`;
+  const next = awaitsNextPass(entry) ? "the board queues the next pass" : `nothing queued, and the plan stays on step ${step}`;
+  return `step ${step} repeats: pass ${pass} merged; ${next}`;
 }
 
 /**
@@ -235,6 +266,11 @@ export const isStepMerging = (recorded: RecordedStep, step: number, mergedPrs: r
  * A declaration `step N of M` finishes step N of M. Otherwise the board counts (A11-173): the step finished is the first `step <N> of` the declaration names, or else the first after the
  * last recorded; the plan's size is the record's `of`, or else `planSteps`. Anything else is `stalled`, with the sentence the card shows. A pass of a repeating step
  * ({@link repeatingStepOf}) is `repeats`, whatever the record holds. PURE.
+ * A declaration that moves no step forward stalls for a person, so a worker cannot loop the queue. A plan with no numbered steps queues nothing, since queuing again would run finished work again.
+ * A step past the plan's own size, such as `step 3 of 2`, is a mistake for a person, not a step to count past.
+ * @param partial the declaration the merged pull request made
+ * @param merged the steps already merged on the run, in order
+ * @param planSteps the number of numbered steps the plan file has, or undefined while it has not been counted
  */
 export function afterPartialMerge(partial: string, merged: readonly PlanStep[], planSteps?: number): AfterMerge {
   const repeats = repeatingStepOf(partial);
@@ -242,13 +278,11 @@ export function afterPartialMerge(partial: string, merged: readonly PlanStep[], 
   const said = `Partial merged: ${partial}.`;
   const last = Math.max(0, ...merged.map(({ step }) => step));
   const named = stepNamed(partial);
-  // `step 3 of 2` names a step that is not in its own plan: that is a mistake for a person, not a step to count past.
   if (named === null && STEP_WORDS.test(partial)) return { stalled: `${said} It names no step, so nothing was queued: queue it to start what remains` };
   const size = planSizeOf(partial, merged, planSteps);
   const step = finishedStepOf(partial) ?? last + 1;
   const counted = named === null && rangeCounting(partial) === null;
   if (counted && size === 0) {
-    // A plan with no numbered steps has nothing to queue, and a ticket queued again would run finished work again (A11-181): the remainder is its own ticket.
     if (planSteps === 0) return { stalled: `${said} It names no step, and the plan has no numbered steps, so nothing was queued: close the ticket, and file what remains as its own ticket, starting from: "${partial}"` };
     return { stalled: `${said} It names no step, so nothing was queued: queue it to start what remains` };
   }
@@ -271,13 +305,21 @@ const finishedStepOf = (partial: string): number | null => {
 
 /**
  * The first `step <N> of` a declaration names without a total, such as `step 2 of the plan`: the words the brief tells a worker to write, cut short. A bare `step 2` is not read, since
- * `step 2 remains` and `step 2 done` say opposite things. Null when it names none. */
+ * `step 2 remains` and `step 2 done` say opposite things. Null when it names none.
+ * @param partial the declaration whose step is read
+ */
 const stepNumberNamed = (partial: string): number | null => {
   const found = STEP_OF.exec(partial);
   return found === null ? null : Number(found[1]);
 };
 
-/** Why a step at or past the plan's last queues nothing, worded for the card: it is the last step, which closes the ticket, or it is past the plan's end. PURE. */
+/**
+ * Why a step at or past the plan's last queues nothing, worded for the card: it is the last step, which closes the ticket, or it is past the plan's end. PURE.
+ * @param position where the step stands in the plan
+ * @param position.step the step finished
+ * @param position.size the number of steps the plan has
+ * @param position.counted whether the board counted the step
+ */
 function beyondPlan({ step, size, counted }: Readonly<{ step: number; size: number; counted: boolean }>): string {
   if (step > size) return `It names step ${step}, past the plan's last step, ${size}: nothing was queued`;
   return `${counted ? `The board counted it as step ${size} of ${size}` : `It names step ${size} of ${size}`}, the last, with Partial: the last step closes the ticket`;
@@ -289,10 +331,14 @@ type StepOnCard = StepRecord & Partial<Pick<MergedStep, "prs" | "cleared" | "ope
 /**
  * The line a run queued for the next step carries, `step 1 of 9 merged; step 2 queued`, or null for a run that is no later step. After a step that cleared a `needs-human` blocker it names the merged pull
  * requests instead, `the blocker cleared: a11ign/agent-org #1885 merged; step 2 of 2 queued` (A11-258). PURE.
+ * @param merged the steps of the plan's record, in order
  */
 export const stepQueuedLine = (merged: readonly StepOnCard[]): string | null => stepLine(merged, "queued");
 
-/** The same line once the run has started, `step 1 of 9 merged; step 2 running`. PURE. */
+/**
+ * The same line once the run has started, `step 1 of 9 merged; step 2 running`. PURE.
+ * @param merged the steps of the plan's record, in order
+ */
 export const stepRunningLine = (merged: readonly StepOnCard[]): string | null => stepLine(merged, "running");
 
 /** What a step the board counted says of it: the declaration named no step (A11-173). */
@@ -309,6 +355,25 @@ function stepLine(merged: readonly StepOnCard[], state: "queued" | "running"): s
   if (last.open === true) return stackedStepLine(last, counted, state);
   if (last.cleared === true && last.prs !== undefined && last.prs.length > 0) return `${blockerClearedHead(last.prs.map(pullLabel).join(", "))}${counted}; step ${last.step + 1} of ${last.of} ${state}`;
   return `step ${last.step} of ${last.of} merged${counted}; step ${last.step + 1} ${state}`;
+}
+
+/** The line that `run`, a queued or running pass, carries in its `state`, `step 3 repeats: pass 3 queued` (HEY-301), or null for a run that is no pass. PURE. */
+export function passLine(run: Pick<StepFields, "partial" | "continues">, state: "queued" | "running"): string | null {
+  const pass = passOfRun(run);
+  return pass === null ? null : `step ${pass.step} repeats: pass ${pass.pass} ${state}`;
+}
+
+/** A run's pass of a repeating step, with the words that name it. */
+export type RunPass = RepeatingStep & Readonly<{ words: string }>;
+
+/**
+ * The pass of a repeating step a run is (HEY-301), or null when it is none: the one its `partial` names, or else, for a run that declared none, the one the board queued it for (the `remains` of `continues`). A run whose `partial` names something else has
+ * moved on from the loop. PURE.
+ */
+export function passOfRun({ partial, continues }: Pick<StepFields, "partial" | "continues">): RunPass | null {
+  const words = partial ?? continues?.remains;
+  const pass = words === undefined ? null : repeatingStepOf(words);
+  return words === undefined || pass === null ? null : { ...pass, words };
 }
 
 /** The number of a pull request, with its hash, as a card names it (`#811`), read off its web address `url`; the address itself when it is no pull request's. PURE. */

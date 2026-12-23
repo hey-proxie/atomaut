@@ -1,3 +1,8 @@
+/**
+ * A run's pull request is based on the default branch, since a stack is what GitHub will not auto-merge.
+ */
+
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the hook decides on text; the one real process is `node` running `bin.ts ticket:hook`, to prove the command a settings file names works
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -69,11 +74,15 @@ test("the hook reads the machine's allowed connectors beside the outcome file, a
     "no copy at all: every connector is refused");
 });
 
-/** A pre-tool-use call for `command` in a ticket dir holding `deny` as its copy of the machine's refusals. */
+/**
+ * A pre-tool-use call for `command` in a ticket dir holding `deny` as its copy of the machine's refusals.
+ * The pool writes the protected list beside every run's outcome file, so a run's directory always has one.
+ * @param deny the machine's refusals, as the copy in the ticket dir holds them
+ * @param command the shell command the call runs
+ */
 function withDeny(deny: string, command: string) {
   const dir = tmpDir("ticket-hook-deny-");
   writeFileSync(join(dir, "deny.json"), deny);
-  // The pool writes the protected list beside every run's outcome file, so a run's directory always has one.
   writeFileSync(join(dir, PROTECTED_FILE), JSON.stringify(protectedPaths(defaultBinDir(homedir()))));
   return main(JSON.stringify({ tool_name: "Bash", tool_input: { command } }), ["pre-tool-use", dir]);
 }
@@ -296,7 +305,13 @@ test("A11-118: a worker that cannot fix its wrong-shape file is let through afte
 test("A11-118: a near miss the worker never fixes is let through after the count, and the stop says the pool records the pull request it names", () => {
   const verdicts = stopsOn(JSON.stringify({ kind: "ready-pr", pr: "https://github.com/a11ign/control/pull/119" }));
   assert.deepEqual(verdicts.map((verdict) => verdict.code), [2, 2, 0]);
-  assert.match(verdicts[2].say[0], /2 stops in a row on the same outcome in .*outcome\.json, which names one pull request in pr, so this one is allowed and the board records that pull request/);
+  assert.match(verdicts[2].say[0], /2 stops in a row on the same outcome in .*outcome\.json, which the board can read though it is not in the contract's shape, so this one is allowed and the board records what it reads/);
+});
+
+test("HEY-273: the stop is refused for a checked that does not say whether its ticket is finished, and names the field", () => {
+  const verdicts = stopsOn(JSON.stringify({ kind: "checked", reason: "r" }));
+  assert.deepEqual(verdicts.map((verdict) => verdict.code), [2, 2, 0]);
+  assert.match(verdicts[0].say.join("\n"), /checked needs finished: true or false/);
 });
 
 test("`stop_hook_active` does not let a stop through: the nbl-ui gates set it, and the outcome would be skipped", () => {
@@ -304,7 +319,12 @@ test("`stop_hook_active` does not let a stop through: the nbl-ui gates set it, a
   assert.equal(main(JSON.stringify({ hook_event_name: "Stop", stop_hook_active: true }), ["stop", dir]).code, 2);
 });
 
-/** The pre-tool-use verdict for one tool call in `dir`. */
+/**
+ * The pre-tool-use verdict for one tool call in `dir`.
+ * @param dir the ticket directory the run's files are in
+ * @param toolName the tool the call uses, as the payload names it
+ * @param input the tool's input, as the payload gives it
+ */
 const gateCall = (dir: string, toolName: string, input: Record<string, unknown>) => main(JSON.stringify({ tool_name: toolName, tool_input: input }), ["pre-tool-use", dir]);
 const gateBash = (dir: string, command: string) => gateCall(dir, "Bash", { command });
 const review = (dir: string, skill = "a11ign:clean-code-review") => gateCall(dir, "Skill", { skill });
@@ -515,7 +535,6 @@ test("a drafts-off run may open a ready pull request and a drafts-on run may not
   assert.equal(bash("gh pr create --title t --body b"), 2, "POSITIVE CONTROL: drafts on refuses a pull request that is not a draft");
   assert.equal(ready("gh pr create --title t --body b"), 0, "a ready run may open one");
   assert.equal(ready("gh pr create --draft --title t --body b"), 0, "and a draft");
-  // A run's pull request is based on the default branch (HEY-184): a stack is what GitHub will not auto-merge.
   assert.equal(ready("gh pr create --base nbf-1-fit --title t --body b"), 2, "a ready pull request based on another run's branch is refused");
   assert.equal(bash("gh pr create --base nbf-1-fit --draft --title t --body b"), 2, "and a draft one on a drafts-on machine");
   assert.equal(bash("gh pr create --base main --draft --title t --body b"), 0, "POSITIVE CONTROL: a draft based on the default branch");
@@ -599,7 +618,11 @@ function transcriptIn(dir: string, text: string): string {
   return path;
 }
 
-/** Writes a `working` outcome in `dir`, dated before any stop, and returns its path. */
+/**
+ * Writes a `working` outcome in `dir`, dated before any stop, and returns its path.
+ * @param dir the ticket directory the outcome is written in
+ * @param reason why the run is still working
+ */
 function writeWorkingOutcome(dir: string, reason: string): string {
   const outcome = join(dir, "outcome.json");
   writeFileSync(outcome, JSON.stringify({ kind: "working", reason }));
@@ -742,9 +765,10 @@ test("A11-85: the stop payload's transcript_path is what the hook reads, through
   assert.equal(main(JSON.stringify({ hook_event_name: "Stop", transcript_path: join(nothing, "transcript.jsonl") }), ["stop", nothing]).code, 2, "an empty transcript: nothing will wake it");
 });
 
-// A11-84: THE HOST'S OWN PROGRAMS. A worker may not write the routing `gh` or the launcher `atomaut` in the host's bin directory, by a file tool or a command,
-// and may not run the commands that install them. The reading is the pool's copy, `protected-paths.json`, beside the outcome file.
 const HOME_BIN = join(homedir(), ".local", "bin");
+/**
+ * A worker may not write the routing `gh` or the launcher `atomaut` in the host's bin directory, by a file tool or a command, and may not run the commands that install them.
+ */
 const PROTECTED = [`${HOME_BIN}/gh`, `${HOME_BIN}/atomaut`];
 const toolWrites = (file_path: string, tool = "Write") => toolVerdict(tool, { file_path }, { hostPrograms: PROTECTED }).code;
 const commandWrites = (command: string) => toolVerdict("Bash", { command }, { hostPrograms: PROTECTED }).code;
@@ -923,7 +947,12 @@ const PULL_A = "https://github.com/a11ign/agent-org/pull/1841";
 const PULL_B = "https://github.com/a11ign/agent-org/pull/1843";
 const PLAN_WITH = (...urls: string[]): string => `# Plan\n\n${urls.length === 0 ? "" : `## What the blockers found\n\n${urls.map((url) => `- ${url}: it applies here.`).join("\n")}\n\n`}## Paths\n\n- \`atomaut:src/a.ts\`\n`;
 
-/** A planning run's ticket dir: its outcome, the list its brief gave, and each ticket's plan folder holding `plans[key]` (file name to text). */
+/**
+ * A planning run's ticket dir: its outcome, the list its brief gave, and each ticket's plan folder holding `plans[key]` (file name to text).
+ * @param outcome the outcome the planner wrote, as an object
+ * @param given the tickets the brief gave, each with the pull requests its blockers name
+ * @param plans each ticket's plan files, by ticket key and then by file name
+ */
 function planningRun(outcome: object, given: readonly { key: string; urls: readonly string[] }[], plans: Record<string, Record<string, string>>) {
   const dir = tmpDir("ticket-hook-findings-");
   writeFileSync(join(dir, "outcome.json"), JSON.stringify(outcome));
@@ -938,7 +967,10 @@ function planningRun(outcome: object, given: readonly { key: string; urls: reado
 
 const PLANNED = { kind: "planned" };
 
-/** The planner writing its outcome again after a retry, as the refusal tells it to: a file newer than the stale mark the retry left. */
+/**
+ * The planner writing its outcome again after a retry, as the refusal tells it to: a file newer than the stale mark the retry left.
+ * @param dir the ticket directory whose outcome is written again
+ */
 function writeOutcomeAgain(dir: string): void {
   const later = Date.now() / 1000 + 5;
   writeFileSync(join(dir, "outcome.json"), JSON.stringify(PLANNED));

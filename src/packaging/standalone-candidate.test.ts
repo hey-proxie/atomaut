@@ -1,19 +1,6 @@
 /**
- * #2873 (child 5d-2 of #69): THE TOOL TAKES ITS PROJECT FROM `host.json`, NOT FROM THREE DIRECTORIES ABOVE ITSELF.
- *
- * `HOME_CHECKOUT` was `packages/agent-org/src` up three, which holds only while the tool runs inside the product checkout. In the
- * standalone repository `src/` is at the root, up three is the home directory, and importing `project-vocabulary.ts` died with
- * `ProjectDeclarationRefusal: .../.agent-org/project.json ... ENOENT` (#2846's real run). With `$ATOMAUT_HOST` set it is now the
- * `checkout` of the host file's `primary` project (ADR 0040, decision 3).
- *
- * Every reading is a CHILD `node` process importing a COPY of `src` laid out as the standalone repository (`<scratch>/tool/src`),
- * because the module resolves `HOME_CHECKOUT` at import and a second import in this process would be the cache's answer:
- *   1. a host file whose primary holds a fixture `project.json` gives THE FIXTURE's labels and none of a11ign's;
- *   2. a host path that does not exist, a file that is not JSON, and a primary naming no project each REFUSE naming the path;
- *   3. `$ATOMAUT_HOST` unset, in the product tree, still gives a11ign's own labels (nothing moved for the live units).
- * Positive controls: the SAME scratch tree with the variable unset REFUSES naming `ATOMAUT_HOST` (#3039; it was an `ENOENT` on a file
- * nobody wrote -- the failure is reachable, not described), and a host file whose primary IS a11ign's checkout gives a11ign's labels from that tree (the green path is not a
- * fixture agreeing with itself).
+ * The project is read from `host.json`, never from three directories above the tool, because in the standalone repository that is the home directory.
+ * Each reading is a child process, because the module resolves `HOME_CHECKOUT` once at import and a second import in the same process would return the cached answer.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -26,9 +13,9 @@ import { HOME_CHECKOUT, HOST_ENV, resolveHomeCheckout } from "../project-config.
 import { HOST_CONFIG_ENV } from "../host-config.ts";
 import { linkToolchain } from "./copied-tool-fixture.ts";
 
-// The PROJECT's checkout (its declaration is what the labels are read from), and the TOOL's own `src`, which are two trees (the tool is not
-// inside the project here), so neither is found by counting directories up from this file.
+/** The project's checkout, whose declaration the labels are read from. */
 const REPO = HOME_CHECKOUT;
+/** The tool's own `src`. It is a separate tree from the project here, so neither can be found by counting directories up from this file. */
 const TOOL_SRC = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
 const CHILD_TIMEOUT_MS = 30_000;
 const UP_THREE = 3;
@@ -49,12 +36,16 @@ test.after(() => {
   for (const dir of scratchDirs) rmSync(dir, { recursive: true, force: true });
 });
 
-/** `src` copied as the standalone repository lays it out, tests left behind: `<scratch>/tool/src`. */
+/**
+ * `src` copied as the standalone repository lays it out, tests left behind: `<scratch>/tool/src`.
+ * The tool's one declared dependency is linked, so `tool/src` resolves its bare specifiers.
+ * The standalone repository's own `package.json` is written, since without it tsx loads the `.ts` files as CommonJS.
+ */
 function standaloneTree(): string {
   const src = join(scratch(), "tool", "src");
   cpSync(TOOL_SRC, src, { recursive: true, filter: (from) => !/\.test\.[mc]?[jt]s$/.test(from) });
-  linkToolchain(join(src, "..")); // the tool's one declared dependency (a11ign/agent-org#522): what `tool/src` resolves a bare specifier to
-  writeFileSync(join(src, "..", "package.json"), '{"type":"module"}'); // the standalone repository's own: without it tsx loads the `.ts` files as CommonJS
+  linkToolchain(join(src, ".."));
+  writeFileSync(join(src, "..", "package.json"), '{"type":"module"}');
   return src;
 }
 function scratch(): string {
@@ -63,7 +54,11 @@ function scratch(): string {
   return dir;
 }
 
-/** A host file naming one project `id` at `checkout`, as the real one's `primary` and `projects` do. */
+/**
+ * A host file naming one project `id` at `checkout`, as the real one's `primary` and `projects` do.
+ * @param dir the directory the host file is written into
+ * @param hostFields the fields written beside `schema`
+ */
 function writeHost(dir: string, hostFields: Record<string, unknown>): string {
   const path = join(dir, "host.json");
   writeFileSync(path, JSON.stringify({ schema: 1, ...hostFields }));
@@ -83,8 +78,12 @@ function fixtureProject(): string {
   return checkout;
 }
 
-/** Import `<src>/project-vocabulary.ts` in a child with `$ATOMAUT_HOST` as given (`undefined` removes it, whatever this process holds). */
-/** `cwd` is a scratch directory in no repository (#3532): a standalone tool answers the repository it is run in when that holds a declaration, and the suite runs from the project's root. */
+/**
+ * Imports `<src>/project-vocabulary.ts` in a child with `$ATOMAUT_HOST` as given (`undefined` removes it, whatever this process holds).
+ * The child runs in a scratch directory in no repository, because a standalone tool answers the repository it runs in when that holds a declaration.
+ * @param src the `src` tree the child imports from
+ * @param host the host file to set `$ATOMAUT_HOST` to, or `undefined` to unset it
+ */
 function readIn(src: string, host: string | undefined): Reading {
   const env = { ...process.env };
   delete env[HOST_ENV];
@@ -153,7 +152,10 @@ test("POSITIVE CONTROL: a host file whose primary is a11ign's checkout gives a11
   assert.deepEqual(labelsOf(readIn(standaloneTree(), host)), A11IGN_LABELS);
 });
 
-/** The product tree's layout: `src` at `packages/agent-org/src` with the project's declaration three directories above it. */
+/**
+ * The product tree's layout: `src` at `packages/agent-org/src` with the project's declaration three directories above it.
+ * The package's own `package.json` is written, since without it tsx loads the `.ts` files as CommonJS.
+ */
 function productTree(): string {
   const root = scratch();
   const src = join(root, "packages/agent-org/src");
@@ -161,7 +163,7 @@ function productTree(): string {
   linkToolchain(join(root, "packages/agent-org"));
   mkdirSync(join(root, ".agent-org"), { recursive: true });
   cpSync(join(REPO, ".agent-org/project.json"), join(root, ".agent-org/project.json"));
-  writeFileSync(join(root, "packages/agent-org/package.json"), '{"type":"module"}'); // the package's own: without it tsx loads the `.ts` files as CommonJS
+  writeFileSync(join(root, "packages/agent-org/package.json"), '{"type":"module"}');
   return src;
 }
 
@@ -206,7 +208,6 @@ for (const refusal of REFUSALS) {
     assert.match(reading.stderr, /ProjectDeclarationRefusal/);
     assert.ok(reading.stderr.includes(hostPath), `the refusal does not name ${hostPath}:\n${reading.stderr}`);
     assert.match(reading.stderr, refusal.reason);
-    // A fallback to up-three would have asked for the declaration three levels up, which is the unset form's refusal.
     assert.ok(!reading.stderr.includes(".agent-org/project.json"), `it fell back to up-three:\n${reading.stderr}`);
   });
 }
@@ -219,6 +220,5 @@ test("an EMPTY $ATOMAUT_HOST is unset, as `hostConfigPath` reads it", () => {
 
 test("the two modules that name the variable agree, and this process (variable unset) resolved the tree it is in", () => {
   assert.equal(HOST_ENV, HOST_CONFIG_ENV);
-  // Unset, the process can only be in the product layout, where the tool is `packages/agent-org` of the project it resolved.
   if (process.env[HOST_ENV] === undefined) assert.equal(join(HOME_CHECKOUT, "packages/agent-org/src"), TOOL_SRC);
 });

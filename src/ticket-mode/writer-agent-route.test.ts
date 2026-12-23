@@ -11,11 +11,11 @@ import { testEach } from "../lib/test-each.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { setSignals } from "./board-signals/store.ts";
 import { EMPTY_LEDGER, saveLedger, withFiled } from "./board-filing/ledger.ts";
 import { queueWriter } from "./queue.ts";
 import { createBoard } from "./server.ts";
 import { parseTicketSettings } from "./settings.ts";
+import { loadUpkeep, saveUpkeep } from "./tracker-upkeep/state.ts";
 
 const KEY = "a".repeat(48);
 const NOW = Date.UTC(2026, 11, 17, 12);
@@ -28,8 +28,9 @@ function writerBoard(dailyCap = 3) {
   const pool = { held: () => null, tick: async () => { ticks.push("tick"); }, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: () => {}, releaseReviewers: () => {}, retargetStacked: () => {}, rebaseStacked: async () => {}, reviewNewHeads: () => {} };
   const made = createBoard({ settings, source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: KEY, queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json"), pool: pool as never, now: () => NOW });
   const filedToday = (count: number): void => saveLedger(dir, Array.from({ length: count }).reduce((each: typeof EMPTY_LEDGER, _, index) => withFiled(each, `found:K-${index}:x`, { key: `K-${index}`, now: NOW, counted: true }), EMPTY_LEDGER));
-  const trackerFull = (): void => setSignals(dir, "tracker-upkeep", [{ kind: "tracker-full", key: null, reason: "the tracker is at its issue limit", since: NOW, act: "none" }]);
-  return { ...made, ticks, dir, filedToday, trackerFull, writers: () => made.store.get().writers ?? [] };
+  const trackerHolds = (active: number): void => saveUpkeep(dir, { countedAt: NOW, active, limit: 250, archivedAt: null });
+  const trackerFull = (): void => trackerHolds(240);
+  return { ...made, ticks, dir, filedToday, trackerHolds, trackerFull, writers: () => made.store.get().writers ?? [] };
 }
 
 type Served = ReturnType<typeof writerBoard>;
@@ -89,11 +90,20 @@ test("HEY-161: a damaged log of agent requests does not let the cap fail open", 
   assert.deepEqual(served.writers(), []);
 });
 
-test("HEY-161: with a tracker-full signal a request with agent is answered 429, and nothing is queued", async () => {
+test("HEY-161: with no filing room a request with agent is answered 429, and nothing is queued", async () => {
   const served = writerBoard();
   served.trackerFull();
   assert.deepEqual(await post(served, { request: "a", agent: "mcp" }), [429, { error: "held because the tracker is near or at its issue limit" }]);
   assert.deepEqual(served.writers(), []);
+});
+
+test("HEY-293: past the 90% mark a request with agent is queued while room is left, and takes one place of it", async () => {
+  const served = writerBoard();
+  served.trackerHolds(239);
+  assert.equal((await post(served, { request: "a", agent: "mcp" }))[0], 200, "239 of 250 has one place under the reserve");
+  assert.equal(loadUpkeep(served.dir).queued, 1);
+  assert.equal((await post(served, { request: "b", agent: "mcp" }))[0], 429);
+  assert.equal(served.writers().length, 1);
 });
 
 testEach("HEY-161: a request without agent is queued at the cap and while the tracker is full", [
@@ -133,4 +143,39 @@ test("HEY-161: three unfinished requests refuse a fourth, agent's or not, with t
   const served = writerBoard(10);
   for (const index of [1, 2, 3]) served.store.set(queueWriter(served.store.get(), { id: `w${index}`, request: "r", mode: "quick", placement: "auto", form: {}, model: "opus", effort: "high" }, NOW));
   await assert.rejects(post(served, { request: "a", agent: "mcp" }), /3 new-ticket requests are unfinished already/);
+});
+
+test("HEY-285: a request that failed for good is asked again with its own text, past the daily cap and not counted against it, once", async () => {
+  const served = writerBoard(1);
+  served.filedToday(1);
+  served.store.set(queueWriter(served.store.get(), { id: "w1", request: "Add a button", mode: "quick", placement: "manual", form: { priority: "high" }, model: "m", effort: "e" }, NOW));
+  const fail = (id: string) => served.store.set({ ...served.store.get(), writers: served.writers().map((run) => (run.id === id ? { ...run, phase: "finished" as const, failure: "refused" } : run)) });
+  fail("w1");
+  const retry = async (id: string) => (await served.api("POST", `/api/writer/${id}/retry`, { agent: "mcp" })) as [number, any];
+  const [status, answer] = await retry("w1");
+  const again = served.writers().find(({ id }) => id === answer.id)!;
+  assert.equal(status, 200);
+  assert.deepEqual([again.request, again.placement, again.form, again.agent, again.capFree, again.phase], ["Add a button", "manual", { priority: "high" }, "mcp", true, "queued"]);
+  assert.equal(served.writers()[0].retried, true, "the failed one leaves the list");
+  await assert.rejects(async () => retry("w1"), /not one that failed for good/);
+  fail(answer.id);
+  await assert.rejects(async () => retry(answer.id), /already asked again once outside the daily cap/);
+  assert.deepEqual(await post(served, { request: "new", agent: "mcp" }), [429, { error: "held by the daily cap of 1 agent-filed tickets" }], "the cap itself stands");
+});
+
+test("HEY-285: a request that filed a ticket is not asked again whole, and a full tracker holds the retry", async () => {
+  const served = writerBoard();
+  served.store.set({ ...served.store.get(), writers: [{ id: "w1", request: "r", mode: "quick", placement: "auto", form: {}, phase: "finished", queuedAt: NOW, tickets: [{ key: "A11-9", url: null, inPick: null }], failure: "f" }] });
+  await assert.rejects(async () => served.api("POST", "/api/writer/w1/retry", { agent: "mcp" }), /filed A11-9/);
+  served.trackerFull();
+  assert.equal(((await served.api("POST", "/api/writer/w1/retry", { agent: "mcp" })) as [number, unknown])[0], 429);
+});
+
+test("HEY-293: a retry past the 90% mark is queued while room is left, and takes one place of it", async () => {
+  const served = writerBoard();
+  served.trackerHolds(239);
+  served.store.set({ ...served.store.get(), writers: [{ id: "w1", request: "r", mode: "quick", placement: "auto", form: {}, phase: "finished", queuedAt: NOW, tickets: [], failure: "f" }] });
+  const [status] = (await served.api("POST", "/api/writer/w1/retry", { agent: "mcp" })) as [number, unknown];
+  assert.equal(status, 200);
+  assert.equal(loadUpkeep(served.dir).queued, 1);
 });

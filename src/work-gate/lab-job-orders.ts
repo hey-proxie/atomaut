@@ -1,24 +1,8 @@
-// module: the `lab-job-finished` order -- what the gate says to the holder of a row when the lab job it dispatched ends (#2729)
-//
-// THE GAP: no cause fired when a lab job finished, so sessions called `ScheduleWakeup` to re-poll `lab:status` and each
-// poll re-read a large context to learn nothing (three sessions in one day, 2026-09-27). "Has anything changed yet" is the
-// question `.claude/rules/agent-practices.md` says belongs in the gate, where it costs a disk read and not a turn.
-//
-// PUSH, NOT POLL. `ansible/tasks/run-job.yml` in `a11ign/control` is the one process that knows a job's outcome exactly, and
-// when it was dispatched with `-e row=<n>` it writes one record per InvocationID into the directory `atomaut state:path lab-jobs`
-// prints. This file reads that directory (`labJobRecordDir()`) and turns each record into an order for the row's holder, carrying
-// the result in the prompt. The holder is woken WITH the answer, not told to go and look (#2005/#2027's standard).
-//
-// THE CORRELATION IS THE DISPATCHER'S, NOT THE UNIT'S. A unit is named `a11y-job-<job>`, which says nothing about which row
-// is waiting; the row number arrives on the command line at dispatch and rides in the record.
-//
-// THE RECORD FORMAT IS A CONTRACT WITH `run-job.yml`, WHICH CANNOT BE IMPORTED (`packages/control` has no dependencies and
-// runs from a raw checkout). `lab-job.test.ts` pins the field names this file reads against that playbook's text.
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
-import { CLAIM_LABEL } from "../claim-labels.ts";
+import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { stateEntryPath } from "../host-config.ts";
-import { subjectMention, subjectRef } from "../review-attribution.ts";
+import { subjectMention, subjectRef } from "../review/review-attribution.ts";
 import { labelsOf, sessionOf } from "./vocabulary.ts";
 
 const MINUTE_MS = 60_000;
@@ -32,14 +16,23 @@ const MINUTE_MS = 60_000;
  */
 export const RECORD_WAKE_WINDOW_MS = 90 * MINUTE_MS;
 
+/**
+ * The record's shape is a contract with `run-job.yml`, which cannot be imported: `packages/control` has no dependencies and runs from a raw checkout. `lab-job.test.ts` pins the field names this file reads against that playbook's text.
+ */
 export type LabJobRecord = { schema: number, job: string, row: number, invocation: string, outcome: string, exit: number,
               commit?: string, host?: string, finishedAt: string };
 
 /**
- * Every well-formed record in `dirs` (by default the one directory, `labJobRecordDir()`), one per `invocation`: the first seen wins,
+ * Every well-formed record on disk, in `dirs` (by default the one directory, `labJobRecordDir()`), one per `invocation`: the first seen wins,
  * so a record in two of them is one record. An ABSENT directory is an empty answer (nothing was ever dispatched with a row, which is
  * a fact); a directory that exists and cannot be read THROWS, so a caller never reads "could not look" as "nothing ended". A
  * single unreadable or malformed file is skipped and NAMED through `skipped`, since one bad record must not hide the others.
+ * `run-job.yml` writes the records, because it is the one process that knows a job's outcome exactly.
+ * @param options what the records are read with
+ * @param options.dirs the directories to read, the first one winning
+ * @param options.list lists a directory's files
+ * @param options.read reads a file's text
+ * @param options.skipped told the name of each file that is skipped
  */
 export function readLabJobRecords({ dirs = [labJobRecordDir()], list = readdirSync, read = readFileSync, skipped = () => {} }: { dirs?: string[]; list?: typeof readdirSync; read?: typeof readFileSync; skipped?: (file: string) => void; } = {}): LabJobRecord[] {
   const byInvocation = new Map<string, LabJobRecord>();
@@ -67,14 +60,18 @@ function readRecordsIn({ dir, list, read, skipped }: { dir: string; list: typeof
 
 /**
  * The record directory, beside the gate's other host state (`REVIEWER_STATE_DIR`): `<stateDir>/lab-jobs`, or `~/.cache/atomaut/lab-jobs`
- * on a host that declares none. `run-job.yml` writes here because it asks `atomaut state:path lab-jobs`, which answers from the same
- * `stateEntryPath`, and spells no path of its own.
+ * on a host that declares none. `run-job.yml` in `a11ign/control` writes here because it asks `atomaut state:path lab-jobs`, which answers
+ * from the same `stateEntryPath`, and spells no path of its own.
  */
 export function labJobRecordDir(): string {
   return stateEntryPath("lab-jobs");
 }
 
-/** @returns a torn or unreadable file is `null`: it cannot establish an ending */
+/**
+ * @param path the record's file
+ * @param read reads the file's text
+ * @returns a torn or unreadable file is `null`: it cannot establish an ending
+ */
 function recordAt(path: string, read: typeof readFileSync): LabJobRecord | null {
   try {
     return recordOf(JSON.parse(String(read(path, "utf8"))));
@@ -86,6 +83,7 @@ function recordAt(path: string, read: typeof readFileSync): LabJobRecord | null 
 /**
  * PURE. A record's shape, or `null` when the parsed JSON is not one this file understands. A foreign `schema` is refused
  * rather than guessed at: a record read wrongly would wake a holder with a wrong result.
+ * @param raw the parsed JSON
  */
 export function recordOf(raw: any): LabJobRecord | null {
   if (raw?.schema !== 1 || typeof raw.job !== "string" || raw.job === "") return null;
@@ -102,8 +100,11 @@ export function recordOf(raw: any): LabJobRecord | null {
  * unclaimed row wakes nobody -- there is no one to tell, and the record ages out on its own.
  * ONE ORDER PER ROW, keyed on the set of InvocationIDs, so two jobs that end in one tick are said once and a later job
  * is a new key. `nowMs` is a parameter so the window is testable.
+ * Sessions used to re-poll `lab:status`, which re-read a large context to learn nothing, so the gate pushes each result to the holder, woken with the answer.
+ * The row is matched by the number the record carries, because a unit's name says nothing about which row is waiting.
  * @param rows every open row
  * @param records `readLabJobRecords`'s answer; `null` is "not asked or refused" and emits nothing
+ * @param nowMs the time the record window is measured from
  */
 export function labJobFinishedOrders(rows: any[], records: LabJobRecord[] | null | undefined, nowMs: number): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[] {
   const live = (records ?? []).filter((r) => nowMs - Date.parse(r.finishedAt) < RECORD_WAKE_WINDOW_MS);

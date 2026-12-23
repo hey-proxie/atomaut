@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure queue transitions; nothing is read or spawned
-// module: the planner's round for a wait cycle replaces a queued run and gives it back with the relation it broke (A11-497)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakeTicket } from "../../plugins/fakes/tracker.ts";

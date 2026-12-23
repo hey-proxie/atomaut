@@ -1,7 +1,3 @@
-// THE HELPERS THE WATCH'S SOURCES SHARE, AGAINST FIXTURES. The stall kinds these tests once drove are gone (A11-503); what stays in `stall.ts` is what
-// `incidents.ts`, `releases.ts`, `milestones.ts`, `watched.ts` and `emergency-priority.ts` import. `withMeaning` is held by `incidents.test.ts`, which sends
-// every line it adds; these are the cases only this file held: a failed read through `observe`, and the two value helpers.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 

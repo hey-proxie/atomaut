@@ -1,0 +1,138 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- the code host is the in-memory fake, and the state is a directory of the test's own
+/**
+ * HEY-305: #2603 AND THE `decisions` ROUND QUEUED FOR IT AT 23:27:39. The board holds the pull request out of the merge queue from the next pass until the round has answered. What the hold does on GitHub (label, auto-merge off, dequeue) is the plugin's
+ * `merge-queue.test.ts`.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import type { PoolContext } from "../pool-context.ts";
+import { answerQueue } from "../pool-merge-queue.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { isHeld, mergeHoldsPath, readHolds, writeHolds } from "./store.ts";
+import { sweepMergeHolds } from "./sweep.ts";
+
+const REPO = "hey-proxie/atomaut";
+const URL = `https://github.com/${REPO}/pull/2603`;
+const PR = { repo: "atomaut", url: URL };
+
+const round = (over: Partial<Entry> = {}): Entry => ({ ticket: { key: "HEY-299" }, phase: "queued", review: [PR], decisionsRound: true, ...over }) as unknown as Entry;
+const finished = (kind: string, over: Partial<Entry> = {}): Entry => round({ phase: "finished", outcome: { kind, prs: [PR], reason: "r" } as Entry["outcome"], ...over });
+
+function world(entry: Entry | null = round()) {
+  const host = createFakeCodeHost();
+  host.seedPull(REPO, 2603);
+  let queue = { entries: entry === null ? [] : [entry] } as unknown as Queue;
+  const stateDir = tmpDir("merge-holds-");
+  const ctx = { codeHost: host, store: { get: () => queue }, settings: { stateDir }, ownLogin: { value: null }, now: () => 5 } as unknown as PoolContext;
+  return { host, ctx, stateDir, set: (next: Entry | null) => { queue = { entries: next === null ? [] : [next] } as unknown as Queue; }, pass: async () => { await sweepMergeHolds(ctx); return host.queues.holds.splice(0); } };
+}
+
+test("HEY-305: a queued round holds its pull request, keeps it held while it runs, and releases it when it ends", async () => {
+  const board = world();
+  assert.deepEqual(await board.pass(), [{ url: URL, on: true }]);
+  assert.deepEqual(readHolds(board.stateDir), { [URL]: { key: "HEY-299", since: 5 } });
+  assert.equal(sweepMergeHolds(board.ctx), null, "a steady board makes no calls");
+  for (const phase of ["starting", "running"] as const) {
+    board.set(round({ phase }));
+    assert.deepEqual(await board.pass(), [], phase);
+  }
+  board.set(finished("reviewed"));
+  assert.deepEqual(await board.pass(), [{ url: URL, on: false }]);
+  assert.deepEqual(readHolds(board.stateDir), {});
+});
+
+test("HEY-305: a round that crashed, was stopped or came back to a person keeps the hold, until a later round ends", async () => {
+  const board = world();
+  await board.pass();
+  for (const kind of ["crashed", "stopped", "needs-human", "no-outcome"]) {
+    board.set(finished(kind));
+    assert.deepEqual(await board.pass(), [], kind);
+  }
+  board.set(round({ talk: true, phase: "running" }));
+  assert.deepEqual(await board.pass(), [], "a talk session over it changes nothing");
+  board.set(finished("ready-pr"));
+  assert.deepEqual(await board.pass(), [{ url: URL, on: false }]);
+});
+
+test("HEY-305: the hold lifts when the ticket leaves the queue, and a merged pull request's is forgotten with no call", async () => {
+  const gone = world();
+  await gone.pass();
+  gone.set(null);
+  assert.deepEqual(await gone.pass(), [{ url: URL, on: false }]);
+  const merged = world();
+  await merged.pass();
+  merged.set(round({ pullStates: { [URL]: "merged" } }));
+  assert.deepEqual(await merged.pass(), []);
+  assert.deepEqual(readHolds(merged.stateDir), {});
+});
+
+test("HEY-305: nothing is held for a talk session or a run with no round", async () => {
+  assert.deepEqual(await world(round({ talk: true })).pass(), []);
+  assert.deepEqual(await world(finished("ready-pr")).pass(), []);
+});
+
+test("HEY-305: a refused hold is asked again on the next pass", async () => {
+  const board = world();
+  board.host.queues.holdRefusal = "HTTP 403";
+  await board.pass();
+  assert.deepEqual(readHolds(board.stateDir), { [URL]: { key: "HEY-299", since: 5, refused: true, why: "HTTP 403" } });
+  board.host.queues.holdRefusal = null;
+  assert.deepEqual(await board.pass(), [{ url: URL, on: true }]);
+  assert.deepEqual(readHolds(board.stateDir), { [URL]: { key: "HEY-299", since: 5 } });
+});
+
+test("HEY-305: a hold GitHub did not fully take is still lifted when the round ends, as its label may be on", async () => {
+  const board = world();
+  board.host.queues.holdRefusal = "HTTP 403";
+  await board.pass();
+  board.host.queues.holdRefusal = null;
+  board.set(finished("reviewed"));
+  assert.deepEqual(await board.pass(), [{ url: URL, on: false }]);
+});
+
+test("HEY-305: the label of three queue removals is the queue record's: a round's end does not lift it, and a push during a round does not either", async () => {
+  const held = { head: "h", step: "held", removals: 3, held: true, note: "removed" } as const;
+  const board = world(round({ queueHeads: { [URL]: held } }));
+  await board.pass();
+  const pushed = { url: URL, read: { state: "open", head: "i", queue: { queued: false, removals: [] } } } as unknown as Parameters<typeof answerQueue>[2][number];
+  const answer = await answerQueue(board.ctx, finished("crashed", { queueHeads: { [URL]: held } }), [pushed]);
+  assert.deepEqual([board.host.queues.holds, answer.heads], [[], {}], "the queue record lets go, and the label stays for the round");
+  board.set(finished("reviewed", { queueHeads: { [URL]: held } }));
+  assert.deepEqual(await board.pass(), [], "the round's end leaves the label to the queue record");
+  assert.deepEqual(readHolds(board.stateDir), {});
+});
+
+test("HEY-305: a record that cannot be read places and lifts nothing, and holds what it may hold", async () => {
+  const board = world();
+  writeHolds(board.stateDir, {});
+  writeFileSync(mergeHoldsPath(board.stateDir), "not json");
+  assert.deepEqual(await board.pass(), []);
+  assert.equal(isHeld(board.stateDir, URL), null);
+});
+
+test("HEY-305: the pool's pass holds the pull request of a queued round", async () => {
+  const fixture = poolFixture({ keys: ["NBF-1"], max: 0 });
+  const host = createFakeCodeHost();
+  host.seedPull(REPO, 2603);
+  const queue = fixture.store.get();
+  fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], review: [PR] }] });
+  await fixture.restart({ codeHost: host }).tick();
+  assert.deepEqual(host.queues.holds, [{ url: URL, on: true }]);
+});
+
+test("HEY-305: a push lifts the label of a three-removals hold GitHub did not fully take, and an unreadable record makes the release ask again", async () => {
+  const notTaken = { head: "h", step: "held", removals: 3, held: false, note: "removed" } as const;
+  const pushed = { url: URL, read: { state: "open", head: "i", queue: { queued: false, removals: [] } } } as unknown as Parameters<typeof answerQueue>[2][number];
+  const board = world(null);
+  await answerQueue(board.ctx, finished("crashed", { queueHeads: { [URL]: notTaken } }), [pushed]);
+  assert.deepEqual(board.host.queues.holds.splice(0), [{ url: URL, on: false }]);
+  writeHolds(board.stateDir, {});
+  writeFileSync(mergeHoldsPath(board.stateDir), "not json");
+  const answer = await answerQueue(board.ctx, finished("crashed", { queueHeads: { [URL]: notTaken } }), [pushed]);
+  assert.deepEqual([board.host.queues.holds, answer.heads[URL]?.step], [[], "held"]);
+});

@@ -1,25 +1,18 @@
-// module: what the GitHub plugin knows of whether a pull request is ARMED, and of the merge queue's history of it (A11-160, step 5; moved from `src/pr-armed-state.ts`)
-//
-// ARMED MEANS "NOTHING LEFT TO ARM", AND ONE PLACE DECIDES WHETHER A PULL REQUEST IS ARMED (#2046). The rule was written once in a module beside the hold predicate, and each time a deciding read did not call
-// it the arming doors disagreed (#1729, #2004, #2046). It is still one definition: here. Core's `pr-armed-state.ts` delegates to it, and `auto-arm-sweep.ts` re-exports `armedFromApi` from there.
-//
-// THE THREE STATES OF A PULL REQUEST THAT IS ARMED. `autoMergeRequest != null` is a pending auto-merge and `merged` is a landed one, and between those two lies the state a BUSY queue spends most of its time in:
-// the pull request has left auto-merge and is SITTING IN THE MERGE QUEUE (`autoMergeRequest` cleared on entry, `merged` not yet true). Observed, #1762 at 2026-09-19T14:36Z:
-// `{"autoMergeRequest": null, "merged": false, "mergeQueueEntry": {"state": "AWAITING_CHECKS", "position": 1}}`. GRAPHQL RATHER THAN REST, because `mergeQueueEntry` exists on neither
-// `repos/:o/:r/pulls/:n` nor `gh pr view --json`: a REST read structurally cannot see the state this exists to recognise.
-//
-// This file names no `gh` and spawns nothing: the arguments are built here and run through the `run` the caller hands the operation.
 import type { QueueEjection, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
 
 /** A pull request node as the armed query returns it. */
 export type ArmedNode = { merged?: boolean; autoMergeRequest?: unknown; mergeQueueEntry?: unknown } | null;
 
-export const ARMED_QUERY = "query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r)"
+/**
+ * The armed query is GraphQL rather than REST, because `mergeQueueEntry` exists on neither the REST pull request nor `gh pr view --json`: a REST read cannot see the queued state.
+ */
+export const ARMED_QUERY ="query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r)"
   + "{pullRequest(number:$n){merged autoMergeRequest{enabledAt} mergeQueueEntry{state}}}}";
 
 /**
  * PURE. WHICH of the three states it is in, or `null` when nobody has armed it. The order is most-advanced-first, so a pull request that is both merged and carries a stale entry reads as merged.
  * Never a default: {@link armedFromApi} decides, and this only names what it decided.
+ * @param pr the pull request's node in the armed query, or null
  */
 export function armedReason(pr: ArmedNode): string | null {
   if (!armedFromApi(pr)) return null;
@@ -28,18 +21,33 @@ export function armedReason(pr: ArmedNode): string | null {
   return "auto-merge is already enabled on it";
 }
 
-/** PURE. Is this pull request armed, given what the API said about it? Split from the read so the three-state rule is testable without a network. */
+/**
+ * PURE. Is this pull request armed, given what the API said about it? Split from the read so the three-state rule is testable without a network.
+ * A pull request is armed while auto-merge is pending, once it is merged, and while it sits in the merge queue after leaving auto-merge. This is the one place that decides it, since a read that did not call it let the arming doors disagree.
+ * @param pr the pull request's node in the armed query, or null
+ */
 export function armedFromApi(pr: ArmedNode): boolean {
   if (!pr) return false;
   return pr.merged === true || (pr.autoMergeRequest !== null && pr.autoMergeRequest !== undefined) || (pr.mergeQueueEntry !== null && pr.mergeQueueEntry !== undefined);
 }
 
-/** The armed query's node for one pull request, read through `run`. THROWS when the read is refused or the answer is not JSON. */
+/**
+ * The armed query's node for one pull request, read through `run`. THROWS when the read is refused or the answer is not JSON. The query runs through the caller's runner, so this module names no `gh` and spawns nothing.
+ * @param ask the pull request to read, and the runner that makes the read
+ * @param ask.number the pull request's number
+ * @param ask.repo the repository, as `owner/name`
+ * @param ask.run the runner the caller hands the read to
+ */
 export function armedNodeOf({ number, repo, run }: { number: string | number; repo: string; run: RowsRun }): ArmedNode {
   return JSON.parse(run(armedQueryArgs({ number, repo })));
 }
 
-/** The `gh` arguments that ask {@link ARMED_QUERY} about one pull request, split out so every caller asks the IDENTICAL question (#2004 was a predicate re-spelled inside a shell argument). */
+/**
+ * The `gh` arguments that ask {@link ARMED_QUERY} about one pull request, split out so every caller asks the identical question.
+ * @param ask the pull request to ask about
+ * @param ask.number the pull request's number
+ * @param ask.repo the repository, as `owner/name`
+ */
 export function armedQueryArgs({ number, repo }: { number: string | number; repo: string }): string[] {
   const [owner, name] = String(repo).split("/");
   return ["api", "graphql", "-f", `query=${ARMED_QUERY}`, "-f", `o=${owner}`, "-f", `r=${name}`,
@@ -56,14 +64,29 @@ const QUEUE_AND_PUSH_ITEMS = "[ADDED_TO_MERGE_QUEUE_EVENT,REMOVED_FROM_MERGE_QUE
   + "HEAD_REF_FORCE_PUSHED_EVENT,PULL_REQUEST_COMMIT]";
 const EJECTION_WINDOW = 10;
 
+/** HEY-305: what a person's hold is read from, in a connection of its own: {@link queueEjectionOf} reads every node of the other one that is not a queue event as a push. */
+const HOLD_ITEMS = "[CONVERT_TO_DRAFT_EVENT,READY_FOR_REVIEW_EVENT,ADDED_TO_MERGE_QUEUE_EVENT,REMOVED_FROM_MERGE_QUEUE_EVENT,"
+  + "PULL_REQUEST_COMMIT,HEAD_REF_FORCE_PUSHED_EVENT,PULL_REQUEST_REVIEW]";
+const HOLD_WINDOW = 100;
+
+const HOLD_EVENTS = `holdEvents:timelineItems(last:${HOLD_WINDOW},itemTypes:${HOLD_ITEMS}){nodes{__typename `
+  + "... on ConvertToDraftEvent{createdAt actor{login}} ... on ReadyForReviewEvent{createdAt actor{login}} ... on AddedToMergeQueueEvent{createdAt actor{login}} "
+  + "... on RemovedFromMergeQueueEvent{createdAt reason actor{login}} ... on PullRequestReview{state commit{oid}}}}";
+
 export const EJECTION_QUERY = "query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r)"
-  + `{pullRequest(number:$n){mergeQueueEntry{state} timelineItems(last:${EJECTION_WINDOW},itemTypes:${QUEUE_AND_PUSH_ITEMS})`
+  + `{pullRequest(number:$n){headRefOid mergeQueueEntry{state} timelineItems(last:${EJECTION_WINDOW},itemTypes:${QUEUE_AND_PUSH_ITEMS})`
   + "{nodes{__typename ... on AddedToMergeQueueEvent{createdAt} "
-  + "... on RemovedFromMergeQueueEvent{createdAt reason}}}}}}";
+  + `... on RemovedFromMergeQueueEvent{createdAt reason}}} ${HOLD_EVENTS}}}}`;
 
 const QUEUE_EVENTS = ["AddedToMergeQueueEvent", "RemovedFromMergeQueueEvent"];
 
-/** The merge queue's history of one pull request, read through `run`: `null` when the answer carries none. THROWS when the read is refused or the answer is not JSON. */
+/**
+ * The merge queue's history of one pull request, read through `run`: `null` when the answer carries none. THROWS when the read is refused or the answer is not JSON.
+ * @param ask the pull request to read, and the runner that makes the read
+ * @param ask.number the pull request's number
+ * @param ask.repo the repository, as `owner/name`
+ * @param ask.run the runner the caller hands the read to
+ */
 export function readQueueEjection({ number, repo, run }: { number: string | number; repo: string; run: RowsRun }): QueueEjection | null {
   return queueEjectionOf(JSON.parse(run(ejectionQueryArgs({ number, repo }))));
 }
@@ -71,10 +94,20 @@ export function readQueueEjection({ number, repo, run }: { number: string | numb
 /**
  * PURE. Was this pull request ejected from the merge queue for a failed queue run, with its head unmoved since? `null` is "the API did not say" (no `timelineItems.nodes` array), and it is NEVER
  * `{ ejected: false }`: a refused read must send no order, not a false all-clear. A pull request that is IN the queue now is armed, so it is not ejected whatever the history says.
+ * @param pr the pull request's queue and timeline read, or null when there is none
  */
-export function queueEjectionOf(pr: { mergeQueueEntry?: unknown; timelineItems?: { nodes?: unknown } } | null): QueueEjection | null {
+export function queueEjectionOf(pr: PullTimeline | null): QueueEjection | null {
   const nodes: any = pr?.timelineItems?.nodes;
   if (!Array.isArray(nodes)) return null;
+  const events: any = pr?.holdEvents?.nodes;
+  const ejection = ejectionIn(pr, nodes);
+  return Array.isArray(events) && typeof pr?.headRefOid === "string" ? { ...ejection, holdEvents: { head: pr.headRefOid, events } } : ejection;
+}
+
+type PullTimeline = { mergeQueueEntry?: unknown; timelineItems?: { nodes?: unknown }; headRefOid?: unknown; holdEvents?: { nodes?: unknown } };
+
+/** PURE. The ejection alone, from the queue and push events `nodes` of `pr`. */
+function ejectionIn(pr: PullTimeline | null, nodes: any[]): QueueEjection {
   const notEjected = { ejected: false, removedAt: null };
   if (pr?.mergeQueueEntry !== null && pr?.mergeQueueEntry !== undefined) return notEjected;
   const lastQueueAt = nodes.map((n) => QUEUE_EVENTS.includes(n?.__typename)).lastIndexOf(true);
@@ -84,7 +117,12 @@ export function queueEjectionOf(pr: { mergeQueueEntry?: unknown; timelineItems?:
   return pushedSince ? notEjected : { ejected: true, removedAt: String(last.createdAt ?? "") || null };
 }
 
-/** The `gh` arguments that ask {@link EJECTION_QUERY} about one pull request: {@link armedQueryArgs}'s shape, for the same reason. */
+/**
+ * The `gh` arguments that ask {@link EJECTION_QUERY} about one pull request: {@link armedQueryArgs}'s shape, for the same reason.
+ * @param ask the pull request to ask about
+ * @param ask.number the pull request's number
+ * @param ask.repo the repository, as `owner/name`
+ */
 export function ejectionQueryArgs({ number, repo }: { number: string | number; repo: string }): string[] {
   const [owner, name] = String(repo).split("/");
   return ["api", "graphql", "-f", `query=${EJECTION_QUERY}`, "-f", `o=${owner}`, "-f", `r=${name}`,

@@ -1,145 +1,39 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: close the issues a merged PR declared, because a bot merge does not close them itself
-// CLOSE THE ROWS A MERGED PR DECLARED, BECAUSE GITHUB DOES NOT DO IT FOR A BOT MERGE -- #298, unit 1d.
-//
-// ## The measurement
-//
-// `Closes #N` in a PR body is the tracker's whole closing mechanism under the pipeline. GitHub honours it
-// AS THE ACTOR THAT MERGED, and under auto-arm that actor is `github-actions[bot]`. Measured 2026-09-07,
-// after `issues: write` was added to `auto-arm.yml` at 11:04:36Z:
-//
-//   target  state   merged by              PR    armed
-//   #310    OPEN    github-actions[bot]    #320  10:27Z  (pre-fix)
-//   #321    OPEN    github-actions[bot]    #346  11:40Z  (36 MINUTES POST-FIX)
-//   #326    CLOSED  DanBeckDev             #334
-//   #331    CLOSED  DanBeckDev             #335
-//
-// **Three of three bot merges failed to close; two of two human merges closed**, with the permission
-// present in the file. So `issues: write` was not the lever, and the pipeline must close rows itself.
-//
-// THE MECHANISM IS A HYPOTHESIS AND IS DELIBERATELY NOT RELIED ON. It may be that a merge performed under
-// `GITHUB_TOKEN` cannot close a referenced issue at all, the way GitHub already stops `GITHUB_TOKEN`
-// events cascading into new workflow runs. Nobody here has read documentation saying so, and this
-// repository's record is full of mechanisms that were reasoned, sounded right, and were wrong. This fix
-// works whether or not that explanation is true, which is why it was preferred over arguing the cause.
-//
-// ## Why it cannot close a row whose work did not land
-//
-// `close-merged-rows.mjs` -- which is in the tree and which NOTHING INVOKES -- deliberately refuses rather
-// than closes, and its reason is right: *"closing needs the sha and a sentence, which is the dispatcher's
-// to write, and a tool that closed rows automatically would eventually close one whose work did not
-// actually land."* That reasoning assumed a human dispatcher merged. Under the pipeline nobody merges, so
-// the premise is gone -- but the RISK it names is real and is answered here rather than dropped:
-//
-//   - It runs on `pull_request: types: [closed]`, gated on `merged == true` and `base.ref == 'main'`, so
-//     a closed-unmerged PR closes nothing.
-//   - It closes only the issues GITHUB ITSELF resolved as that PR's `closingIssuesReferences` -- not a
-//     regex over the body. That is the exact set GitHub would have closed, so this restores the intended
-//     behaviour rather than inventing a broader one. A `#123` mentioned in prose is not a closing
-//     reference and is not touched.
-//   - Every closure comments the PR number and the MERGE SHA first, so the sentence the header asks for
-//     is on the row, and `git` can be asked what actually landed.
-//
-// ## Reporting
-//
-// Five outcomes and they must never collapse (the fifth, #2822, is `closed FROM THE BODY'S DECLARATION`, below).
-// `NONE DECLARED` is not a failure -- most PRs close nothing
-// -- but it must be distinguishable from `declared and closed`, or a job that resolved no references
-// would report success having done nothing, which is this repository's most-recorded defect. An issue
-// somebody already closed by hand is reported as `ALREADY CLOSED` rather than silently skipped.
-//
-// ## #776/#791: "ALREADY CLOSED" IS NOT ONLY "SOMEBODY CLOSED IT BY HAND, UNRELATED TO THIS PR"
-//
-// GitHub applies a PR body's `Closes #N` NATIVELY -- at merge, before any workflow even starts -- whenever
-// the merging actor is a HUMAN. This file's own opening measurement (#298) is precisely the mirror case:
-// three of three BOT merges left their rows open, which is why this script exists at all. It never
-// followed that the opposite is also true -- a human merge closes the row before this script's own
-// `gh issue close` call ever runs, so by the time `closingIssuesReferences` is read, the row already
-// reads `state: CLOSED` and lands in `already`, not `close`.
-//
-// Measured 2026-09-09: #677, #577 and #752, closed one second after their PRs (#769/#766/#783, all merged
-// by a human account) merged -- ALL after #776 (this file's own #754 fix) was already on `main`. Each
-// row's `closed` timeline event carried `commit_id: null` and the human merger as `actor` -- GitHub's own
-// signature for a closing-KEYWORD resolution, distinct from this script's `gh issue close` (which shows
-// `github-actions[bot]` and a comment). None of the three had its claim labels stripped, because
-// `stripClaimLabels` was called only inside the `close` loop.
-//
-// So `already`'s rows are stripped too now, exactly like `close`'s -- a row's claim is exactly as stale
-// whether GitHub closed it natively one second before this script asked, or this script closed it itself.
-//
-// ## #2822: WHEN GITHUB RESOLVED NOTHING, THE BODY'S OWN DECLARATION IS THE PLAN
-//
-// From 2026-09-30T09:12Z GitHub stopped resolving `closingIssuesReferences` for every new PR, and
-// `closes-mismatch-check.ts` was made to PASS that repo-wide case with a warning (the chairman's ruling) on
-// the promise that THIS job closes the declared rows anyway. A guard that passes while this job still read
-// only GitHub's answer would merge every PR and close no row -- the #298 failure again. So: when
-// `closingIssuesReferences` is EMPTY and the body has line-start `Closes #N` lines, those are the plan
-// (`declaredRowsFromBody`), each closure says it was closed FROM THE DECLARATION because GitHub resolved
-// none, and it is reported as its own outcome. It never fires when GitHub resolved ANY row (a partial
-// resolution is GitHub's answer, not an outage), and `Closes: none` and prose mentions close nothing.
-//
-// ## agent-org#750: A `Closes: none` THAT NAMES ITS OWN ROW CLOSES THAT ROW AND FILES WHAT IT LEFT
-//
-// A holder whose last Done-when items come after the merge (a host run, a comment) wrote `Closes: none -- <the row, and what is still to do>` and the row stayed open
-// and claimed (#475 and #560, 2026-10-10). When GitHub resolved nothing and the body names no `Closes #N`, a `Closes: none` line whose reason names the row the PR's own
-// branch was built for (`closesNoneOwnRow`) is the row's deliverable merging: the row closes as built, and what the reason says is left is its verify row
-// (`planLeftoverVerifyRow`). A `Closes: none` that names no row of its own (docs and tests) is untouched, as is a row nobody holds (`planClosesNone`).
-//
-// Exit codes are the contract:
-//   0  every declared row is closed -- by this run or already
-//   1  one or more could not be closed. NAMED, never counted.
-//   2  a lookup failed. INCONCLUSIVE, never "fine".
-//   3  every row closed, but one or more Statuses did not move for a cause OTHER than an unreadable Project
-//      (#1299). A run whose every refusal is `project-unreadable` exits 0 with a DEGRADED line: see `closeRowsExit`.
-//
-//   node packages/agent-org/src/close-rows-for-merged-pr.ts <pr-number>
+/**
+ * Imports must be relative, never a package specifier: this job runs with `actions/checkout` and no install or build, so a package would resolve to a `dist/` that does not exist.
+ * `claim-labels.ts`, `leak-patterns.ts` and `waiting-condition.ts` import nothing, so none of them can be part of a cycle.
+ * The token-carrying import of `row-claim.ts` lives here, in an entry point, so the pure modules stay pure.
+ * The strip itself lives in `claim-label-strip.ts`, a leaf the work gate can import.
+ * The entry guard compares real paths: a bare `file://` comparison misreads a path with a space in it and a symlinked checkout, and reports the module as imported when it was run.
+ */
 import { execFileSync } from "node:child_process";
 import { settleClosedStatus, unsettledVerdict } from "./settle-closed-status.ts";
-// The token-carrying half, imported HERE (an entry point) and injected, so the pure module stays pure.
 import { moveProjectStatus } from "./row-claim.ts";
 import { scopedStatus } from "./board-snapshot.ts";
 import { realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
-// RELATIVE, never a package specifier such as `@scope/worker-fleet/cli-flags`: this job runs with `actions/checkout` and
-// nothing else -- no `pnpm install`, no build -- so the package specifier would resolve to a `dist/` that does
-// not exist there. #330 and #331 are what that circular bootstrap costs. `cli-flags.ts` imports only
-// `node:path`, `node:fs` and `node:url`.
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-// #804: A LEAF IMPORT, safe under the identical no-`pnpm install`/no-build constraint the rest of this header
-// names -- `claim-labels.ts` imports nothing at all, so it cannot be part of a cycle. This replaced two
-// rounds of "duplicate the constant locally instead" (#754 for CLAIM_LABEL/STARTED_LABEL, #782 for
-// READY_LABEL): each was individually defensible against the immediate risk (row-claim.ts's heavy import
-// graph; a cycle back through ready-label-audit.ts) but the accumulation was itself the fact-stated-twice
-// shape this repo names as its own most expensive recurring defect -- three copies of four literals is
-// worse than the cycle either duplicate was solving. See claim-labels.ts's own header for the full story.
-import { CLAIM_LABEL } from "./claim-labels.ts";
-import { labelsToStrip, stripClaimLabelsVia } from "./claim-label-strip.ts";
+import { CLAIM_LABEL } from "./claims/claim-labels.ts";
+import { labelsToStrip, stripClaimLabelsVia } from "./claims/claim-label-strip.ts";
 import { REPO } from "./project-identity.ts";
-import { readRowsSince } from "./ticket-port/rows-since.ts"; // #5076: the verify-row lookup is a connection read, never a search
-// #2202: `waiting-condition.ts` imports NOTHING, so it is import-safe under this header's no-`pnpm install`/no-build
-// constraint for the same reason `claim-labels.ts` is: it cannot be part of a cycle.
+import { readRowsSince } from "./ticket-port/rows-since.ts";
 import { answersOwedBy, ANSWER_PREFIX } from "./waiting-condition.ts";
-// #2036/#1053: THE LEAK GUARD, IN THE SPAWN HELPER. This file now sends a `--body` -- the orphaned-row
-// report -- and `tracker-writer-population.test.ts` refuses a body-sending script that does not reach this
-// module through its import closure. Guarded in `gh` rather than at the one call site, the way
-// `row-claim.ts`, `carry-branch.ts` and `stranded-branches.ts` do it, so every call added tomorrow is
-// covered too. IMPORT-SAFE under this header's no-`pnpm install`/no-build constraint: `leak-patterns.ts`
-// imports nothing at all, so it cannot be part of a cycle -- the identical argument `claim-labels.ts`
-// carries above.
 import { assertNoLeakInArgv } from "./lib/leak-patterns.ts";
-// A11-160: the code host runs `gh`; this file asks it for the operations below and keeps the policy (what a refusal means, which rows are ours to close).
 import { rows } from "./plugins/rows.ts";
-// #4641: a closed build row whose Done-when named a live reading gets its verify row filed in the same turn.
 import { fileLeftoverVerifyRow, fileVerifyRow, verifyMarker, type BuildRow, type DeclinedItem, type VerifyEffects, type VerifyOutcome } from "./verify-row.ts";
 import { attempt } from "./lib/attempt.ts";
 
+/**
+ * Exit 1 names the rows it could not close, and exit 2 means a lookup failed: that is inconclusive, never fine.
+ */
 export const EXIT = { DONE: 0, COULD_NOT_CLOSE: 1, CANNOT_ASK: 2, STATUS_NOT_MOVED: 3 };
 
 /** Whose word a closure is made on: GitHub's own resolution, the body's `Closes #N` lines (#2822), or a `Closes: none` that names its own row (agent-org#750). */
 export type ClosureBasis = "github" | "body" | "closes-none";
 
-// #3883: `labelsToStrip` and the strip itself live in `claim-label-strip.ts`, a leaf the work gate can import; re-exported so every caller here is unchanged.
 export { labelsToStrip };
 
 /** `owner/repo#7` or a bare `#7` in a reason; a bare one is the pull request's own repository's. NOT `a11ign#7`: an owner alone is no repository. */
@@ -158,13 +52,21 @@ type ClosesNoneFacts = { prMergedAt: string | null; prBody: string | null | unde
 type ClosesNoneReading = { plan: Extract<ClosesNonePlan, { kind: "plan"; }>["plan"]; leftover: { number: number; reason: string; }; unreadable: number[]; };
 
 /**
- * The code host's runner for every call this file makes, with the leak guard (#1053) as its `guard`: guarded in the RUNNER, not per call site, so every call added tomorrow is covered too. Each answer is trimmed,
- * as the spawn this replaced trimmed it.
+ * The code host's runner for every call this file makes, guarded by the leak guard (#1053) in the runner rather than per call site, so a call added later is covered too. Each answer is trimmed.
+ * @param args the arguments of the `gh` call
  */
 const gh = (args: string[]) => rows().runnerWith({ guard: (given) => assertNoLeakInArgv(rows().command, [...given]) })(args).trim();
 
-// #2995: a PR of ANOTHER repository arrives named `owner/repo#N`, and the row it closes is then named in the full form too (a bare `#N` reads as the row's own repository's).
+/**
+ * A pull request of another repository arrives named `owner/repo#N`, and so does the row it closes, since a bare `#N` reads as this repository's.
+ * @param prNumber the pull request's number, as given
+ */
 const prName = (prNumber: string) => (prNumber.includes("#") ? prNumber : `#${prNumber}`);
+/**
+ * The row's name, in the full form when its pull request is of another repository.
+ * @param n the row's number
+ * @param prNumber the pull request's number, as given
+ */
 const rowName = (n: number, prNumber: string) => (prNumber.includes("#") ? `${REPO}#${n}` : `#${n}`);
 
 export type ClosureEffects = { closeOne: typeof closeOneRow, strip: typeof stripClaimLabels, settle: (rowNumber: number) => import("./settle-closed-status.ts").SettleOutcome };
@@ -180,9 +82,16 @@ const CLOSURE_EFFECTS = (["closeOne", "strip", "settle"] as const);
  */
 export const LIVE_SETTLE_DEPS = Object.freeze({ moveStatus: moveProjectStatus, currentStatus: scopedStatus });
 
-/** How many of the newest rows (open and closed) the verify-row lookup reads: two pages of a hundred. */
+/**
+ * How many of the newest rows (open and closed) the verify-row lookup reads: two pages of a hundred. A verify row older than that is not seen, which is the price: the lookup exists for the re-run of a close that already filed one, and that row is as new as the merge.
+ */
 const VERIFY_ROW_WINDOW = 200;
 
+/**
+ * Closes the rows a merged PR declared, because GitHub does not close them when a bot performs the merge. The reason GitHub skips them is a hypothesis this does not rely on: the close works whether or not it is true.
+ * Each outcome is reported as its own: a run that resolved no references must not report success having done nothing, and a row already closed by hand is reported, not skipped.
+ * The rate-limit readings bracket the whole dispatch, because a row's saving is a property of its total cost.
+ */
 function main() {
   refuseUnknownFlags([], {
     entry: import.meta.url,
@@ -197,20 +106,15 @@ function main() {
     process.exit(EXIT.CANNOT_ASK);
   }
 
-  // #1443: bracketing the whole dispatch, not just the closing calls -- #1360's saving is a property of
-  // this row's TOTAL cost, and a reading taken only around part of it would miss whatever the excluded
-  // part spent.
   logRateLimit("before sweep (dispatch)");
 
   const { issues, sha, prMergedAt, headRefName, prBody } = readClosingReferences(repo, number);
 
-  // #2995: from another repository a bare `Closes #N` is not a tracker row, so the body fallback is not asked.
   const prRef = repo === REPO ? number : `${repo}#${number}`;
   const planned = planForMergedPr({ issues, prMergedAt, prBody: repo === REPO ? prBody : "" },
     (n) => liveLookupDeclaredRow(n, REPO));
   let { plan, declared, unreadable } = planned;
   let basis: ClosureBasis = planned.basis;
-  // agent-org#750: GitHub resolved nothing and the body lists no `Closes #N`; a `Closes: none` that names the PR's own row is the last reading.
   let leftover: { number: number; reason: string; } | undefined;
   if (plan.none && declared.length === 0) {
     const own = readClosesNonePlan({ prMergedAt, prBody, headRefName, repo, number });
@@ -224,10 +128,7 @@ function main() {
   }
 
   if (plan.none && declared.length === 0) {
-    // NOT a failure, and not silence either. Most PRs declare nothing.
     console.log(`CLOSE-ROWS: #${number} declared NO closing references. Nothing to close.`);
-    // #2036: ...but if the BRANCH names a row that is still open and still claimed, say so on it. This is
-    // the one place that can: everything else in the pipeline reads this PR as healthy, correctly.
     reportOrphanedRow({ branch: headRefName, prNumber: prRef, sha,
       declaration: declarationLine(prBody) }, liveOrphanEffects(REPO));
     exitAfterSweep(EXIT.DONE);
@@ -237,7 +138,6 @@ function main() {
   const result = applyClosurePlan(plan, { prNumber: prRef, sha, repo: REPO, basis }, liveClosureEffects());
   const { code, lines } = closeRowsExit(result, "CLOSE-ROWS");
   for (const line of lines) console.error(line);
-  // #4641: the verify row of each build row that left the open population at this merge, filed in the same turn.
   const closedHere = [...plan.close, ...plan.already].map((row) => row.number).filter((n) => !result.failed.includes(n));
   exitAfterSweep(verifyRowsExit({ closed: closedHere, prRef, mergedAt: prMergedAt, leftover, code }));
 }
@@ -285,6 +185,7 @@ function readClosesNonePlan(pr: ClosesNoneFacts): ClosesNoneReading | undefined 
  * A MINIMAL real GraphQL call, made only to read the headers a real call carries. `rateLimit { cost }` is
  * the field GitHub's own docs name for exactly this, at effectively no cost against the real budget.
  * Never throws -- a rate-limit reading that fails to print must not take the sweep down with it.
+ * @param label the reading's label: before or after the sweep
  */
 export function logRateLimit(label: string) {
   const printed = attempt(() => console.log(rateLimitLine(label, rows().rateLimitDumpOf({ run: gh }))));
@@ -295,7 +196,9 @@ export function logRateLimit(label: string) {
  * The one line this row's done-when asks the job log to print, once before and once after the sweep.
  * `null` (no header found) is stated as its own reading, never silently omitted -- a job log missing this
  * line entirely and a job log that asked and got nothing back are different facts.
- * @returns
+ * @param label the reading's label: before or after the sweep
+ * @param httpDump the response dump the reading is taken from
+ * @returns the one line to print
  */
 export function rateLimitLine(label: string, httpDump: string): string {
   const { used, reset } = rateLimitHeaders(httpDump);
@@ -306,20 +209,9 @@ export function rateLimitLine(label: string, httpDump: string): string {
 }
 
 /**
- * #1443: was #1360's saving (no Status move for a row already Done) worth anything, MEASURED, on a real
- * closeRows run? Neither this file nor `close-rows-sweep.ts` printed a rate-limit reading at all, so
- * the before/after cost of one sweep could not be read from CI -- the exact evidence the reviewer's
- * `not-convinced` on #1429 named as missing.
- *
- * PURE PARSE, THEN A THIN CALLER -- `rateLimitHeaders` takes a `gh api ... --include` dump (headers and
- * body, blank-line separated) and returns the two header VALUES, so it is tested against a fixture
- * string with no `gh` process involved.
- *
- * NEVER `gh api rate_limit` -- that REST endpoint's own JSON body is a separate, cached figure that has
- * already been measured lying (#1275: "always 5000/5000"). These headers are different: they come back
- * on EVERY GitHub API response, generated by the edge that served THIS request, so reading them off a
- * real GraphQL call is truthful in a way the dedicated rate-limit endpoint is not.
- * @returns
+ * The headers come back on every GitHub API response, generated by the edge that served this request, so they are read off a real GraphQL call. Never `gh api rate_limit`: that endpoint's JSON body is a separate, cached figure that has already been measured lying (#1275).
+ * @param httpDump a `gh api ... --include` dump: headers and body, blank-line separated
+ * @returns the two header values, each `null` when the header is absent
  */
 export function rateLimitHeaders(httpDump: string): { used: string | null; reset: string | null; } {
   const headerBlock = httpDump.split(/\r?\n\r?\n/)[0] ?? "";
@@ -330,10 +222,9 @@ export function rateLimitHeaders(httpDump: string): { used: string | null; reset
 }
 
 /**
- * #1443: every exit AFTER "before sweep" has printed pairs with an "after sweep" reading first, so the
- * job log always carries a before/after PAIR rather than a "before" with no matching "after" on whichever
- * path this run happened to take.
- * @returns
+ * Every exit after the "before sweep" reading pairs it with an "after sweep" reading, so the job log always carries a before and after pair.
+ * @param code the exit code the run takes
+ * @returns never, because the process exits
  */
 function exitAfterSweep(code: number): never {
   logRateLimit("after sweep (dispatch)");
@@ -343,17 +234,15 @@ function exitAfterSweep(code: number): never {
 /**
  * The merge facts of pull request `number` and the rows its closing references name, read in one GraphQL lookup. Exits CANNOT_ASK when the pull request is not merged into `main`,
  * or when the lookup fails.
+ * The merged-into-`main` check is made here as well as in the workflow's `if:`, because a manual dispatch takes any pull request number, and a row whose work did not land must not close.
+ * The one lookup carries each row's labels and last reopen, so stripping the claim needs no second round trip and reads the row at the instant of the close decision.
+ * Only the issues GitHub itself resolved as closing references are returned, never a number named in prose.
+ * @param repo the repository the pull request is in
+ * @param number the pull request's number
  */
 function readClosingReferences(repo: string, number: string) {
   try {
-    // The one lookup that resolves WHICH rows to close also carries WHAT each one is still labelled (#754), when each was last reopened (#1877) and, for the path where nothing was closed, the branch and body (#2036):
-    // the code host reads them in one call, so stripping the claim needs no second round trip and reads the row's state at the same instant the close decision was made.
     const pr = rows().mergedPullClosingOf({ repo, number, run: gh });
-    // Enforced HERE, not only in the workflow's `if:` -- `workflow_dispatch` (#394) takes an arbitrary
-    // PR number with no event to gate on, so a manual run against an unmerged PR, or one merged into a
-    // branch other than `main`, must refuse the same way the `pull_request` path's own `if:` already
-    // does. `close-merged-rows.mjs`'s own header names the risk this closes: "a tool that closed rows
-    // automatically would eventually close one whose work did not actually land."
     if (!pr.merged) {
       console.error(`CANNOT ASK: #${number} is not merged -- refusing to close rows for a PR whose work `
         + "may not have landed.");
@@ -363,7 +252,6 @@ function readClosingReferences(repo: string, number: string) {
       console.error(`CANNOT ASK: #${number} merged into \`${pr.baseRefName}\`, not \`main\` -- refusing.`);
       exitAfterSweep(EXIT.CANNOT_ASK);
     }
-    // #2995: only the tracker's rows are ours to close; a pull request of another repository names one in the full form.
     const issues = pr.closing.filter((i) => (i.repo ?? repo) === REPO).map(({ number: row, state, labels, reopenedAt }) => ({ number: row, state, labels, reopenedAt }));
     return {
       issues,
@@ -380,12 +268,20 @@ function readClosingReferences(repo: string, number: string) {
 }
 
 /**
- * #4641: FILES THE VERIFY ROW OF EVERY ROW THIS RUN CLOSED (or found closed by this merge), and returns the rows with a live reading whose verify row could not be filed, so the exit says so --
- * a lost verify row is a build the epic never learns the reading of. A row that cannot be READ is named `NOT CHECKED` and does not fail the job: most rows name no reading, and a read
- * hiccup must not turn every merge red. The job is idempotent, so its re-run files what failed. BOTH closing paths call this (a11ign/agent-org#719): the sweep is the one a push takes.
- * @param closed @param {{ prNumber: string, mergedAt: string, leftover?: { number: number, reason: string } }} ctx `leftover` is the row a `Closes: none` named as its
- *   own (agent-org#750): its verify row carries what the reason left, through `fileLeftoverVerifyRow`, and not what the classifier reads off its Done-when.
- * @returns
+ * Files the verify row of every row this run closed, or found closed by this merge, and returns the rows whose verify row could not be filed, so the exit says so: a lost verify row is a build the epic never learns the reading of.
+ * A row that cannot be read is named `NOT CHECKED` and does not fail the job, because most rows name no reading and a read hiccup must not turn every merge red. The job is idempotent, so its re-run files what failed.
+ * @param closed the rows this run closed
+ * @param ctx the pull request's reference and merge instant, and `leftover`, the row a `Closes: none` named as its own (agent-org#750): its verify row carries what the reason left
+ * @param ctx.prNumber the pull request as its repository names it
+ * @param ctx.mergedAt when the pull request merged
+ * @param ctx.leftover the row a `Closes: none` named as its own, when there is one
+ * @param ctx.leftover.number that row's number
+ * @param ctx.leftover.reason the reason the `Closes: none` gave
+ * @param deps how the rows are read, the verify effects, and where each line is said
+ * @param deps.read reads one closed row as a build row, `null` when it cannot be read
+ * @param deps.effects the platform acts that file a verify row
+ * @param deps.say prints each line the verify rows produce
+ * @returns the rows whose verify row could not be filed
  */
 export function fileVerifyRowsFor(closed: number[], ctx: { prNumber: string; mergedAt: string; leftover?: { number: number; reason: string; }; }, deps: { read: (n: number) => BuildRow | null; effects: VerifyEffects; say: (line: string) => void; }): number[] {
   const lost: number[] = [];
@@ -403,8 +299,11 @@ export function fileVerifyRowsFor(closed: number[], ctx: { prNumber: string; mer
 }
 
 /**
- * #4641: THE LINE EACH OUTCOME PRINTS. `none` prints nothing for a row with no live reading AND no item a verify row declined (most rows), and says why when it declined one
- * (a11ign/agent-org#719: "none filed" is a statement the close makes, never a silence). A link that failed is named beside the row it was filed.
+ * The line each outcome prints. `none` prints nothing for a row with no live reading AND no item a verify row declined (most rows), and says why when it declined one.
+ * A "none filed" is a statement the close makes, never a silence. A link that failed is named beside the row it was filed.
+ * @param rowNumber the build row the line is about
+ * @param outcome what filing its verify row came to
+ * @returns the line to print, or `null` when there is nothing to say
  */
 export function verifyOutcomeLine(rowNumber: number, outcome: VerifyOutcome): string | null {
   if (outcome.kind === "none") return outcome.declined?.length ? `VERIFY-ROW: #${rowNumber} NONE FILED --${declinedClause(outcome.declined)}` : null;
@@ -414,14 +313,22 @@ export function verifyOutcomeLine(rowNumber: number, outcome: VerifyOutcome): st
   return `VERIFY-ROW: #${rowNumber} verify row #${outcome.number} FILED (${outcome.plan.notBefore === null ? "no Not-before" : `Not-before ${outcome.plan.notBefore}`})${problems}.${declinedClause(outcome.declined)}`;
 }
 
-/** The clause that names what a verify row did NOT take and why (a seat's act and another row's outcome are not a reading), so a close that filed none says it plainly. */
+/**
+ * The clause that names what a verify row did NOT take and why (a seat's act and another row's outcome are not a reading), so a close that filed none says it plainly.
+ * @param declined the items a verify row declined, if any
+ * @returns the clause, or an empty string when nothing was declined
+ */
 function declinedClause(declined: DeclinedItem[] | undefined): string {
   if (!declined?.length) return "";
   const named = declined.map((item) => `"${item.text}" (${item.kind === "seat-act" ? "a seat's act" : "another row's outcome"}: \`${item.evidence}\`)`);
   return ` Not taken: ${named.join("; ")} -- no engineer can finish it, so it is not a verify row's.`;
 }
 
-/** #4641: READS ONE CLOSED ROW AS A BUILD ROW -- title, Done-when body, labels, milestone and the epic above it. `null` when it cannot be read ("could not read" is not "no reading"). */
+/**
+ * Reads one closed row as a build row: title, Done-when body, labels, milestone and the epic above it. `null` when it cannot be read, because "could not read" is not "no reading".
+ * @param rowNumber the closed row's number
+ * @param repo the repository the row is in
+ */
 export function liveReadBuildRow(rowNumber: number, repo: string): BuildRow | null {
   try {
     return rows().buildRowOf({ repo, number: rowNumber, run: gh });
@@ -432,16 +339,15 @@ export function liveReadBuildRow(rowNumber: number, repo: string): BuildRow | nu
 }
 
 /**
- * #4641: THE LIVE EFFECTS OF THE VERIFY ROW, named in one place for the reason `liveClosureEffects` gives. Each is the platform's own act
+ * The live effects of the verify row, named in one place for the reason `liveClosureEffects` gives. Each is the platform's own act
  * (`gh issue create`, `--add-blocked-by`, the sub-issues API); boarding is `row-file --board=`, which refuses a row with no Region, and that refusal is returned, not hidden.
- * @returns
+ * The verify row is found among the newest rows, not by a GitHub search, because a search spent the installation's allowance; a read that fails throws, so nothing is filed on it.
+ * @param repo the repository the rows are in
+ * @returns the effects the verify row performs
  */
 export function liveVerifyEffects(repo: string): VerifyEffects {
   return {
     findExisting: (build) => {
-      // #5076: the NEWEST rows, open and closed, matched by the build's marker. `--search "Verify <title>" in:title` was sent as a GitHub SEARCH, whose allowance the
-      // installation spent. THE PRICE: a verify row older than the newest VERIFY_ROW_WINDOW rows is not seen; the lookup exists for the re-run of a close
-      // that already filed one, and that row is as new as the merge. A read that fails THROWS, and `filePlan` files nothing on it.
       const found = readRowsSince({ run: gh, ask: { kind: "issues", states: ["OPEN", "CLOSED"], orderBy: "CREATED_AT", repo, select: "number body", newest: VERIFY_ROW_WINDOW } });
       return found.find((row) => String(row.body ?? "").includes(verifyMarker(build.number)))?.number ?? null;
     },
@@ -466,6 +372,11 @@ export function liveVerifyEffects(repo: string): VerifyEffects {
  * #2822: the FIFTH reported outcome, distinct from NONE DECLARED and from `declared and closed`: GitHub resolved
  * nothing and the plan is the body's own declaration. A declared row that could not be read is named here too.
  * Says nothing for a plan GitHub made.
+ * @param number the pull request's number
+ * @param given the closure's basis and its rows
+ * @param given.basis whose word the closure is made on
+ * @param given.declared the rows the body declares
+ * @param given.unreadable the declared rows that could not be read
  */
 function announceBodyPlan(number: string, { basis, declared, unreadable }: { basis: ClosureBasis; declared: number[]; unreadable: number[]; }) {
   if (basis === "closes-none") {
@@ -485,7 +396,12 @@ function announceBodyPlan(number: string, { basis, declared, unreadable }: { bas
  * fallback never fires beside a resolved row, and never double-closes one. Only when GitHub resolved NOTHING
  * does the body's own `Closes` lines become the plan, tagged `basis: "body"` so the closure says so. A declared
  * number that cannot be read is returned in `unreadable` and never planned: it is named, not skipped.
- * @returns
+ * @param given the merged pull request's closing rows, merge instant and body
+ * @param given.issues the rows GitHub resolved as closing references
+ * @param given.prMergedAt when the pull request merged, `null` when it did not
+ * @param given.prBody the pull request's body
+ * @param lookupRow reads one declared row, `null` when it cannot be read
+ * @returns the plan, its basis, the declared rows and the unreadable ones
  */
 export function planForMergedPr({ issues, prMergedAt, prBody }: {
         issues: { number: number; state: string; labels?: string[]; reopenedAt?: string | null; }[];
@@ -515,6 +431,7 @@ export function planForMergedPr({ issues, prMergedAt, prBody }: {
  * (`Closes owner/repo#7`) is not a row of THIS repository and is never closed from here.
  * `close-rows-on-merge.test.ts` pins this against `extractClosesDeclaration` on the same fixtures, so the two
  * cannot drift.
+ * @param body the pull request's body
  * @returns distinct, in the order written
  */
 export function declaredRowsFromBody(body: string | null | undefined): number[] {
@@ -581,8 +498,9 @@ export function closurePlan(issues: { number: number; state: string; labels?: st
  * #2822: READS ONE DECLARED ROW THE WAY THE MAIN LOOKUP READS A RESOLVED ONE -- state, labels and the last
  * `ReopenedEvent` -- so a row reopened after the merge is still `skip`, whatever produced the plan. `null` for
  * a number that is no issue here (a PR number, a typo) or a read that failed: "could not read" is never "closed".
- * @param rowNumber @param {string} repo
- * @returns
+ * @param rowNumber the declared row's number
+ * @param repo the repository the row is in
+ * @returns the row's number, state, labels and last reopen, or `null`
  */
 export function liveLookupDeclaredRow(rowNumber: number, repo: string): { number: number; state: string; labels: string[]; reopenedAt: string | null; } | null {
   try {
@@ -629,9 +547,21 @@ export function pullRequestNotRowLine(prefix: "CLOSE-ROWS" | "SWEEP", number: nu
  * `labelsToStrip` never takes `answer:*`, and this says so on the row (`owedNote`, for a row this run closes)
  * and in the job log (for every row, including one GitHub closed natively first).
  *
- * @returns rows that could not be closed, the refusal for each closed row whose Status did not move (#1299), and
- *   rows left alone because they were reopened after this PR merged (#1877) -- all empty on a clean run --
- *   and the rows that left the open population still owing an answer (#2202), empty on an ordinary one
+ * `already` rows are stripped too, because a row's claim is as stale when GitHub closed it natively a second before this script ran as when this script closed it.
+ * The settle answer is read, not dropped: a bare settle call would let a run that moved no Status exit as done (#1299).
+ * @param given the rows to close and to strip, the owed answers and the unreadable declared rows
+ * @param given.close the open rows this merge closes
+ * @param given.already the rows closed before this script ran
+ * @param given.skip the rows reopened after this merge, left alone: a session's reasoning on them stands
+ * @param given.owed the rows that leave the open population still owing an answer
+ * @param given.unreadable the declared rows that could not be read, named and never closed
+ * @param ctx the pull request's reference, merge sha, repository and basis
+ * @param ctx.prNumber the pull request as its repository names it
+ * @param ctx.sha the merge's commit sha
+ * @param ctx.repo the repository the rows are in
+ * @param ctx.basis whose word the closure is made on
+ * @param effects the close, strip and settle effects, each required
+ * @returns rows that could not be closed, the refusal for each closed row whose Status did not move, the rows left alone, and the owed answers
  */
 export function applyClosurePlan({ close, already, skip = [], owed = [], unreadable = [] }: {
         close: { number: number; labels: string[]; }[]; already: { number: number; labels: string[]; }[];
@@ -646,7 +576,6 @@ export function applyClosurePlan({ close, already, skip = [], owed = [], unreada
       + "defaulted one is a live GitHub call (#1400: tests reached the real Project 2 mover through the one they omitted).");
   }
   const { closeOne, strip, settle } = effects;
-  // #1299: the settle answer is READ. A bare `settle(n)` let a run that moved no Status exit DONE.
   const unsettled: import("./settle-closed-status.ts").Refusal[] = [];
   const record = (n: number) => { unsettled.push(...settle(n).refused); };
   const owedBy = (n: number) => owed.filter((o) => o.number === n).map((o) => o.session);
@@ -657,10 +586,6 @@ export function applyClosurePlan({ close, already, skip = [], owed = [], unreada
     }
   };
 
-  // #776/#791: THE CLOSE is left alone -- re-closing an already-closed row is not this loop's job, and
-  // never was. The CLAIM is not: a row that reaches this script already CLOSED is not necessarily one
-  // somebody closed by hand days ago -- it may be THIS exact merge, one second earlier (GitHub's own
-  // native closing-keyword resolution), and its claim is exactly as stale as a freshly-closed row's.
   for (const { number: rowNumber, labels } of already) {
     console.log(`CLOSE-ROWS: #${rowNumber} ALREADY CLOSED -- left alone.`);
     reportOwed(rowNumber);
@@ -668,13 +593,11 @@ export function applyClosurePlan({ close, already, skip = [], owed = [], unreada
     record(rowNumber);
   }
 
-  // #1877: reported, never silently dropped -- the same reason `already`/`none` are their own outcomes.
   const skipped = skip.map(({ number: rowNumber }) => {
     console.log(`CLOSE-ROWS: #${rowNumber} SKIPPED -- reopened after PR ${prName(ctx.prNumber)} merged; left alone (#1877).`);
     return rowNumber;
   });
 
-  // #2822: a declared row that could not be READ was never planned, and is a row that was not closed: named as such.
   const failed: number[] = [...unreadable];
   for (const { number: rowNumber, labels } of close) {
     const closed = closeOne(rowNumber, { ...ctx, owedBy: owedBy(rowNumber) });
@@ -691,7 +614,8 @@ export function applyClosurePlan({ close, already, skip = [], owed = [], unreada
  * gives. `lookupRow` reads `null` for a row that could not be read AT ALL -- a number the branch happened
  * to end in that is no issue here, a lookup that failed -- which `orphanedRowReport` then stays silent
  * about, because "could not ask" is never "nothing to say".
- * @returns
+ * @param repo the repository the row is in
+ * @returns the lookup and the comment, both bound to the repository
  */
 export function liveOrphanEffects(repo: string): {
     lookupRow: (n: number) => { number: number; state: string; labels: string[]; } | null;
@@ -733,7 +657,14 @@ export function liveClosureEffects(): ClosureEffects {
  * can decide what to do next (and, for #754, whether the label strip below should even be attempted).
  * #2202: `owedBy` names the sessions still owing an answer on this row, and the closing comment says so IN THE
  * SAME ACT as the close -- the row's own record that the question survived it and who still owes it.
- * @returns
+ * @param rowNumber the row to close
+ * @param given the pull request, its merge, the repository, the sessions still owing an answer, and the basis
+ * @param given.prNumber the pull request's number
+ * @param given.sha the merge's commit sha
+ * @param given.repo the repository the row is in
+ * @param given.owedBy the sessions still owing an answer on this row
+ * @param given.basis whose word the closure is made on
+ * @returns whether the row closed
  */
 function closeOneRow(rowNumber: number, { prNumber, sha, repo, owedBy = [], basis = "github" }: { prNumber: string; sha: string; repo: string; owedBy?: string[]; basis?: ClosureBasis; }): boolean {
   const sentence = closingComment(rowNumber, { prNumber, sha, owedBy, basis });
@@ -750,7 +681,14 @@ function closeOneRow(rowNumber: number, { prNumber, sha, repo, owedBy = [], basi
 /**
  * The whole closing comment, PURE so a test reads the words a row will carry. The `github` basis is the comment
  * this job has always posted, byte for byte.
- * @returns
+ * It names the pull request and the merge sha, so a reader can ask `git` what actually landed.
+ * @param rowNumber the row the comment is for
+ * @param given the pull request, its merge sha, the sessions owing an answer, and the basis
+ * @param given.prNumber the pull request's number
+ * @param given.sha the merge's commit sha
+ * @param given.owedBy the sessions still owing an answer on this row
+ * @param given.basis whose word the closure is made on
+ * @returns the whole closing comment
  */
 export function closingComment(rowNumber: number, { prNumber, sha, owedBy = [], basis = "github" }: { prNumber: string; sha: string; owedBy?: string[]; basis?: ClosureBasis; }): string {
   return `${openingSentence(rowNumber, prNumber, sha, basis)}If the work did not land, reopen and say so on `
@@ -775,8 +713,11 @@ export function owedNote(owedBy: string[]): string {
 /**
  * #2822: THE SENTENCE A CLOSING COMMENT OPENS WITH. A closure made from the body's declaration says so, and
  * says why, because a reader of the row would otherwise take GitHub's silence for a closure GitHub made.
- * @param rowNumber @param {string} prNumber @param {string} sha @param {ClosureBasis} basis
- * @returns
+ * @param rowNumber the row's number
+ * @param prNumber the pull request's number, as given
+ * @param sha the merge's commit sha
+ * @param basis whose word the closure is made on
+ * @returns the sentence the closing comment opens with
  */
 function openingSentence(rowNumber: number, prNumber: string, sha: string, basis: ClosureBasis): string {
   if (basis === "closes-none") {
@@ -824,6 +765,15 @@ export function stripClaimLabels(n: number, labels: string[], repo: string, logP
  *
  * IT NEVER FAILS THE RUN. The rows this job actually closes are the point; a report that could not be
  * posted must not turn a clean merge into a red job, so every outcome here is a log line and a return.
+ * The report is the one place that can say so, since every other check reads this merged pull request as healthy.
+ * @param given the merged pull request: its branch, number, merge sha and declaration line
+ * @param given.branch the branch the pull request was built from
+ * @param given.prNumber the pull request's number
+ * @param given.sha the merge's commit sha
+ * @param given.declaration the body's `Closes:` line, as written
+ * @param effects the lookup and the comment, both injected
+ * @param effects.lookupRow reads the row the branch names, `null` when it cannot be read
+ * @param effects.comment posts the report on the row
  * @returns the row reported on, or `null` when nothing was said
  */
 export function reportOrphanedRow({ branch, prNumber, sha, declaration }: { branch: string | null; prNumber: string; sha: string; declaration: string; }, { lookupRow, comment }: {
@@ -848,7 +798,8 @@ export function reportOrphanedRow({ branch, prNumber, sha, declaration }: { bran
  * names row #2000; `agent/rstest-spike` names none. A trailing `-<digits>` is this repo's own branch
  * convention (`row-claim.ts` writes it), and the number is a HINT, never a closing reference -- the
  * caller confirms the row is real, open and claimed before it says anything.
- * @returns
+ * @param headRefName the branch the pull request was built from
+ * @returns the row number the branch ends in, or `null`
  */
 export function rowNumberFromBranch(headRefName: string | null | undefined): number | null {
   const match = /-(\d+)$/.exec((headRefName ?? "").trim());
@@ -879,18 +830,21 @@ export function rowNumberFromBranch(headRefName: string | null | undefined): num
  *
  * PURE, so the negative half is testable without a live `gh`: THE NEGATIVE HALF IS THE HALF THAT MATTERS.
  *
+ * A row the lookup could not read is not a row that needs a report, because "could not ask" and "asked and got nothing" are different states. An open row that is unclaimed is nobody's, so reporting there would speak into an empty room.
+ * @param given the report's facts: the row as read, the pull request, its merge sha, branch and declaration line
+ * @param given.row the row the branch names, `null` when it could not be read
+ * @param given.prNumber the pull request's number
+ * @param given.sha the merge's commit sha
+ * @param given.branch the branch the pull request was built from
+ * @param given.declaration the body's `Closes:` line, as written
  * @returns what to post, or `null` to stay silent
  */
 export function orphanedRowReport({ row, prNumber, sha, branch, declaration }: {
         row: { number: number; state: string; labels: string[]; } | null; prNumber: string;
         sha: string; branch: string; declaration: string;
     }): { number: number; comment: string; } | null {
-  // A row the lookup could not read is NOT a row that needs a report -- "could not ask" and "asked and
-  // got nothing" are different states, and this path may only ever be silent about the second.
   if (row === null) return null;
   if (row.state !== "OPEN") return null;
-  // Open but UNCLAIMED is a row nobody is holding: the PR was built for it by somebody who has since let
-  // it go, or the number is a coincidence. Reporting there would speak into an empty room.
   if (!row.labels.includes(CLAIM_LABEL)) return null;
   return { number: row.number, comment: `**PR ${prName(prNumber)} was built for this row and has merged, but it `
     + `closed no row -- so this row is still open and still \`${CLAIM_LABEL}\`.**\n\n`
@@ -934,6 +888,15 @@ function declarationLine(body: string): string {
  * A number that is no row because it is a PULL REQUEST (A11-539) is `pull-request`: named and skipped, never unreadable. `lookupRow` reads the row; `isPullRequest` is asked only after it found none, and a number that is
  * neither an issue nor a pull request stays unreadable.
  * Called only when GitHub resolved nothing and the body names no `Closes #N`: GitHub's answer and the body's own list both outrank it.
+ * @param given the merged pull request's facts: when it merged, its body and branch, and its repositories
+ * @param given.prMergedAt when the pull request merged, `null` when it did not
+ * @param given.prBody the pull request's body
+ * @param given.headRefName the branch the pull request was built from
+ * @param given.prRepo the repository the pull request is in
+ * @param given.rowsRepo the repository whose rows are closed
+ * @param lookupRow reads one row, `null` when it cannot be read
+ * @param isPullRequest whether the number is a pull request, asked only when no row is found
+ * @returns what the `Closes: none` leads to: no row, an unclaimed row, a pull request, or a plan
  */
 export function planClosesNone({ prMergedAt, prBody, headRefName, prRepo, rowsRepo }: {
   prMergedAt: string | null; prBody: string | null | undefined; headRefName: string | null | undefined; prRepo: string; rowsRepo: string;
@@ -953,7 +916,12 @@ isPullRequest: (n: number) => boolean = () => false): ClosesNonePlan {
  * branch ends in (`rowNumberFromBranch`): the two together, never either alone. The branch alone is #2036's hint and is common on a PR that finishes nothing; the reason alone
  * names a row in prose (`follows #99`) that this PR was not built for. Line-anchored like `declaredRowsFromBody`, for its reason (#549: a prose mention is not a declaration).
  * A reference counts only when it resolves to `rowsRepo`, the repository whose rows this run closes: a bare `#N` is `prRepo`'s (#2995).
- * @returns
+ * @param given the body, the branch the pull request was built from, and the two repositories
+ * @param given.body the pull request's body
+ * @param given.headRefName the branch the pull request was built from
+ * @param given.prRepo the repository the pull request is in
+ * @param given.rowsRepo the repository whose rows are closed
+ * @returns the row and the reason, or `null` when no line names the branch's row
  */
 export function closesNoneOwnRow({ body, headRefName, prRepo, rowsRepo }: { body: string | null | undefined; headRefName: string | null | undefined; prRepo: string; rowsRepo: string; }): { number: number; reason: string; } | null {
   const own = rowNumberFromBranch(headRefName);
@@ -983,10 +951,11 @@ export function closesNoneOwnRow({ body, headRefName, prRepo, rowsRepo }: { body
  * DEGRADED line naming the rows; ANY other refusal still exits `STATUS_NOT_MOVED`. The cause is classified
  * where the refusal is made (`refusalCause`), never matched in log text here.
  *
+ * @param given the rows that could not be closed, and the refusals of the Statuses that did not move
+ * @param given.failed the rows that could not be closed
+ * @param given.unsettled the refusals of the Statuses that did not move
  * @param prefix the log prefix -- `CLOSE-ROWS` for the immediate path, `SWEEP` for the backstop
- * @param prefix.failed the list of number
- * @param prefix.unsettled the list
- * @returns
+ * @returns the exit code and the lines to print
  */
 export function closeRowsExit({ failed, unsettled }: { failed: number[]; unsettled: import("./settle-closed-status.ts").Refusal[]; }, prefix: string): { code: number; lines: string[]; } {
   const lines = [];
@@ -1005,6 +974,4 @@ export function closeRowsExit({ failed, unsettled }: { failed: number[]; unsettl
   return { code: EXIT.DONE, lines };
 }
 
-// The entry guard `merge-guard.ts` uses: a bare `file://` + argv[1] comparison misreads a path with a
-// space in it and a symlinked checkout, and reports the module as imported when it was run.
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

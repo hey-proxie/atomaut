@@ -1,8 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no `gh` call is made here; the tick is handed its blocked list, a resolver and a scratch directory (a11ign/a11ign#4602)
-// #4602 (fix 3 of 4 for the lock-gridlock class, epic #4437): the gate counts rows shelved per holder and minutes. 5 rows for 30 minutes is a ledger incident.
-//
-// POSITIVE CONTROLS: the boundary is the control. 5 rows at 29 minutes does not fire and at 31 does, 4 rows at 31 does not, and an episode that fired once does not fire on the next
-// tick. A counter that never fires fails the 31-minute test; one that fires on a count of 1 or at minute 0 fails the three negatives. The mutations, both directions, are in the pull request.
+/**
+ * Five rows shelved for 30 minutes is a ledger incident, which is why the gate's thresholds are those.
+ */
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,13 +21,22 @@ const MINUTE = 60_000;
 const B4_ROW = (held: number) => `overlaps the Region of #${held}, a row already claimed (\`in-progress\`) that has no open pull request declaring \`Closes #${held}\` yet, and which declares: src/work-gate.ts. B4: no two rows are worked on the same file at once`;
 const B4_PR = (held: number) => `overlaps #${held}, which already touches: src/work-gate.ts. B4: no two open pull requests touch the same file`;
 
-/** `count` ready rows (#1001, #1002, ...) shelved behind row `held`. */
+/**
+ * `count` ready rows (#1001, #1002, ...) shelved behind row `held`.
+ * @param held the number of the claimed row they wait behind
+ * @param count how many rows are shelved
+ * @param first the number of the first row; the rest count up from it
+ */
 const behind = (held: number, count: number, first = 1001): Shelved[] => Array.from({ length: count }, (_, i) => ({ number: first + i, reason: B4_ROW(held) }));
 /** The holder table of the fixture: rows 100 and 200 are held by `worker-a` and `worker-b`, pull request 300 by `worker-a` and stands for row 100. */
 const HOLDERS: Record<number, Held> = { 100: { holder: "worker-a", row: 100 }, 200: { holder: "worker-b", row: 200 }, 300: { holder: "worker-a", row: 100 } };
 const resolve = (ref: Ref): Held | null => HOLDERS[ref.number] ?? null;
 
-/** Run one tick a minute for `minutes` minutes from `T0` over the same blocked list, collecting every incident. */
+/**
+ * Run one tick a minute for `minutes` minutes from `T0` over the same blocked list, collecting every incident.
+ * @param blocked the shelved rows, the same at every tick
+ * @param minutes how many minutes of ticks to run
+ */
 function runFor(blocked: Shelved[], minutes: number): { record: BlockingRecord | null; incidents: Incident[] } {
   let record: BlockingRecord | null = null;
   const incidents: Incident[] = [];
@@ -67,7 +76,6 @@ test("an episode that ended and began again is a second incident", () => {
   const quiet = holdingsOf(behind(100, 2), resolve).holdings;
   let record: BlockingRecord | null = null;
   const incidents: Incident[] = [];
-  // 35 minutes shelved, one tick below the row count, then 35 minutes shelved again
   const ticks = [...Array(36).fill(holdings), quiet, ...Array(36).fill(holdings)];
   ticks.forEach((held, index) => {
     const step = advance(record, { now: T0 + index * MINUTE, holdings: held });
@@ -118,8 +126,6 @@ test("the resolver places a claimed row by its own label, a pull request by its 
   assert.equal(resolveOpen({ number: 999 }), null);
 });
 
-// agent-org#695: a keyed tracker's shelving names ITS rows by bare number. The resolver used to look every bare number up among the home tracker's rows, so agent-org#475 shelved behind
-// agent-org#469 was looked for as a11ign#469 (a merged pull request), found no holder and was counted "nobody is known to hold". The mutation (`refOfShelving` leaves the ref bare) fails (a).
 const KEYED = "a11ign/agent-org";
 const sessionOf = (item: { session?: string }) => item.session ?? null;
 const closesOf = (pr: { closes?: number[] }) => pr.closes ?? [];
@@ -133,7 +139,6 @@ test("a keyed tracker's shelving naming a bare number is attributed to that trac
   assert.equal(unattributed, 0);
   assert.deepEqual(holdings.get("worker-agent-org-469"), { rows: [475, 530, 689], heldRows: [469], heldIn: KEYED });
   assert.deepEqual(holdings.get("worker-agent-org-521"), { rows: [522], heldRows: [521], heldIn: KEYED });
-  // negative control: the same shelvings with the tracker's rows not handed to the resolver (what the gate did) are the count the row is filed about
   assert.equal(holdingsOf(blocked, keyedResolver({ rows: [] })).unattributed, 3, "positive control: without the keyed rows the three are counted unattributed");
 });
 
@@ -152,9 +157,9 @@ test("a keyed shelving naming a number no open row of that tracker holds is stil
   const resolveOpen = keyedResolver({ rows: [{ number: 999, session: "worker-home" }], prs: [{ number: 999, session: "worker-home-pr" }],
     trackers: { [KEYED]: [{ number: 469, session: "worker-agent-org-469" }, { number: 998 }] } });
   const { holdings, unattributed } = holdingsOf([
-    { number: 475, reason: B4_ROW(999), repo: KEYED }, // held nowhere in the keyed tracker; a home row 999 is claimed, and must not catch it
-    { number: 476, reason: B4_ROW(998), repo: KEYED }, // an open keyed row, with no `session:` label
-    { number: 477, reason: B4_ROW(469), repo: "a11ign/other" }, // a tracker whose rows were not read
+    { number: 475, reason: B4_ROW(999), repo: KEYED },
+    { number: 476, reason: B4_ROW(998), repo: KEYED },
+    { number: 477, reason: B4_ROW(469), repo: "a11ign/other" },
   ], resolveOpen);
   assert.equal(unattributed, 3);
   assert.deepEqual([...holdings.keys()], []);
@@ -174,7 +179,6 @@ test("a keyed tracker's pull-request text stays the home repository's pull reque
 test("a keyed tracker's deadlock is read over that tracker's own edges, and a home row of the same number is not its edge", () => {
   const edges = (blockedBy: number[]) => ({ blockedBy: { nodes: blockedBy.map((number) => ({ number, state: "OPEN" })) } });
   const open = {
-    // the keyed tracker: pull request agent-org#32 closes #20, which waits on #10, which agent-org#32 shelves
     prs: [{ number: 32, repo: KEYED, session: "worker-agent-org-32", closes: [20] }],
     trackers: { [KEYED]: [{ number: 20, ...edges([10]) }, { number: 10 }] },
   };
@@ -279,20 +283,44 @@ function inScratch(body: (dir: string) => void) {
 }
 
 const STEP = 5;
-/** Ticks every `STEP` minutes over [from, to] (a gap past `MAX_TICK_GAP_MS` would end the episode), returning every order. */
+/**
+ * Ticks every `STEP` minutes over the range, returning every order. A gap past `MAX_TICK_GAP_MS` would end the episode.
+ * @param dir the scratch directory the record is kept in
+ * @param range the minutes to tick over
+ * @param range.from the first minute
+ * @param range.to the last minute, included
+ * @param range.count how many rows are shelved at each tick
+ * @param seen the comments and log lines written so far, collected in place
+ * @param seen.comments the row comments written, each with its row and body
+ * @param seen.log the log lines printed
+ */
 function tickThrough(dir: string, { from, to, count }: { from: number; to: number; count: number }, seen: { comments: [number, string][]; log: string[] }) {
   const orders = [];
   for (let minute = from; minute <= to; minute += STEP) orders.push(...tickAt(dir, minute, count, seen));
   return orders;
 }
 
-/** A tick over `behind(100, count)` at minute `minute`, with every effect recorded. */
+/**
+ * A tick over `behind(100, count)` at minute `minute`, with every effect recorded.
+ * @param dir the scratch directory the record is kept in
+ * @param minute the minute of the tick, from `T0`
+ * @param count how many rows are shelved
+ * @param seen the comments and log lines written so far, collected in place
+ * @param seen.comments the row comments written, each with its row and body
+ * @param seen.log the log lines printed
+ */
 function tickAt(dir: string, minute: number, count: number, seen: { comments: [number, string][]; log: string[] }) {
   return blockingImpactTick({ blocked: behind(100, count), resolve, stateDir: dir, now: T0 + minute * MINUTE,
     comment: (row, body) => { seen.comments.push([row, body]); }, log: (line) => seen.log.push(line) });
 }
 
-/** The product-manager order after an hour of ticks every 5 minutes, with `open` as the board the resolver reads. */
+/**
+ * The product-manager order after an hour of ticks every 5 minutes.
+ * @param dir the scratch directory the record is kept in
+ * @param open the board the resolver reads
+ * @param open.rows the claimed rows
+ * @param open.prs the open pull requests
+ */
 function escalationAnHourLater(dir: string, open: { rows?: object[]; prs?: object[] }) {
   const orders = [];
   for (let minute = 0; minute <= 60; minute += 5) {
@@ -322,8 +350,6 @@ test("the live tick records the incident once, comments on the held row for the 
   });
 });
 
-// agent-org#1426: a fired episode still standing an hour after its wake is escalated to product-manager once. The mutations (escalate at 59, drop the `fired` check, drop the once-only flag)
-// fail the positive control and the negatives below.
 test("positive control: an episode fired at 30 with 5 rows still shelved at 60 raises ONE product-manager order at 60, and none at 61 or 62", () => {
   inScratch((dir) => {
     const seen = { comments: [] as [number, string][], log: [] as string[] };
@@ -398,7 +424,6 @@ test("the escalation names the holder, its row, the shelved rows, the minutes, t
   assert.match(escalationText(incident, undefined), /worker-a has no open pull request the gate could read/, "a holder with no pull request the gate can read");
 });
 
-// agent-org#1426 (reviewer, #1468): the holder's pull request is found by its `Closes` and label through the REAL resolver (`resolverOf`), not a fake `prOf`. Row 100's pull request is #300, and the number-keyed lookup this replaced could not find it.
 test("the escalation reads the holder's pull request and its review decision through the real resolver", () => {
   inScratch((dir) => {
     const open = { rows: [{ number: 100, session: "worker-a" }], prs: [{ number: 300, session: "worker-a", closes: [100], reviewDecision: "APPROVED" }] };

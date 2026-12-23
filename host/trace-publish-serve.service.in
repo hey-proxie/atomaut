@@ -7,6 +7,9 @@
 # and it restarts on failure, so the tailnet mount does not go dark while the process is down.
 Description=a11ign: serve the trace pages on loopback for the tailnet mount (a11ign/agent-org#1159)
 After=network.target
+# 20 starts in an hour, then it stays failed (HEY-296): the store's `stays-failed` alert names it, and `reset-failed` lets it start again.
+StartLimitIntervalSec=3600
+StartLimitBurst=20
 
 [Service]
 Type=simple

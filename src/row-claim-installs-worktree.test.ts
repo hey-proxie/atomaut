@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `gh` is never reached: every claim is handed a fake `claim`, and git runs over scratch repositories.
 /**
  * agent-org#871 (a11ign#4957 cause 2; replaces #851): A WORKTREE THE CLAIM MAKES IS PROVISIONED FROM THE COMMITTED PNPM LOCKFILE.
@@ -33,7 +34,17 @@ const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd,
 
 type Exec = NonNullable<Parameters<typeof claimWithWorktree>[2]["exec"]>;
 
-/** Claims row 871 in `fx`'s checkout, the way the CLI does (`clone` + a relative worktree), with the claim and `npm` replaced by recorders. */
+/**
+ * Claims row 871 in `fx`'s checkout, the way the CLI does (`clone` + a relative worktree), with the claim and `npm` replaced by recorders.
+ * The stamp is the claim's last act on the tree before the install, so a `node_modules` made there is one the tree had when the install looked.
+ * @param fx the repository the claim is made in
+ * @param options the fakes and settings of the claim
+ * @param options.exec the command runner that stands in for the install and the probe
+ * @param options.claimed whether the claim is made
+ * @param options.order the list the steps are recorded into, in order
+ * @param options.adopt the owner of a tree the claim adopts, if any
+ * @param options.stamp what marks the tree before the install
+ */
 function claimIn(fx: ReturnType<typeof repository>, { exec, claimed = true, order = [] as string[], adopt, stamp }: {
   exec: Exec; claimed?: boolean; order?: string[]; adopt?: string; stamp?: (worktree: string, session: string) => void;
 }) {
@@ -67,6 +78,11 @@ function repository({ lockfile = true }: { lockfile?: boolean } = {}) {
 /**
  * A fake `exec`: the install is the call whose argv names `install`, the probe is the one that runs `node --test`. A successful install makes
  * `node_modules/.bin/rstest` in the tree (as the real one does) unless `bin` is false; the probe's `node` is never really run.
+ * @param calls the list each command run is recorded into
+ * @param order the list each step is recorded into, as `install` or `probe`
+ * @param options the failure to raise on the install, and whether the install leaves its binary
+ * @param options.fail the error the install raises, if any
+ * @param options.bin whether the install leaves `node_modules/.bin/rstest`
  */
 const recorder = (calls: { cmd: string; args: string[]; cwd: string }[], order: string[] = [], { fail, bin = true }: { fail?: Error; bin?: boolean } = {}): Exec =>
   (cmd, args, { cwd }) => {
@@ -123,7 +139,6 @@ test("a tree that already has `node_modules` is not installed over, ", () => {
   const fx = repository();
   try {
     const calls: Parameters<typeof recorder>[0] = [];
-    // The stamp is the claim's last act on the tree before the install, so a `node_modules` made there is one the tree had when the install looked.
     const result = claimIn(fx, { exec: recorder(calls), stamp: (worktree) => mkdirSync(resolve(worktree, "node_modules")) });
     assert.equal(result.claimed, true);
     assert.deepEqual(calls, []);

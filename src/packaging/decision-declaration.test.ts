@@ -1,11 +1,12 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: clearContext -- nothing here clears a session or calls gh; every herdr/gh call is absent or injected
-// #2222 -- A SENDER DECLARES WHETHER AN ORDER ASKS FOR AN ANSWER; THE QUEUE RECORDS IT AND THE BUNDLE HEADER
-// LISTS IT. `prompt-session.ts` writes the declaration, `wake.ts` reads it.
-//
-// ITS OWN FILE, AND THE REASON IS THE ACCEPTANCE JOB'S CAPABILITY GATE (#2221): the acceptance job has no
-// `gh` token, and since #2221 reads a named test file's import closure, `wake.test.ts` and
-// `prompt-session.test.ts` are both refused there (`route` and `clearContext` reach wake.ts's `gh` runner).
-// Nothing below calls either, so this file is the one the row's Acceptance can actually RUN.
+/**
+ * This is its own file because the acceptance job has no gh token and refuses any test whose imports reach wake.ts's gh runner, so nothing here may call route or clearContext.
+ * The sender's declaration is recorded when the order is queued, because nothing downstream can compute whether an order asks for an answer.
+ * A resent order keeps a declared decision: the first line must never demote it, and a later FYI never withdraws it.
+ * herdr is absent in the end-to-end test, so the roster read fails and the order queues.
+ * The tag and the header are charged to the budget, or a batch of decisions overflows the argv limit.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -22,7 +23,10 @@ import { handoffBacklog, backlogReport, addressed } from "../wake/fyi-queue.ts";
 const HANDOFF = { id: handoffId("reviewer", "Draft #1963"), session: "reviewer",
   prompt: "Draft #1963", queuedAt: 1_000 };
 
-/** A real directory, removed afterwards whatever `body` does. */
+/**
+ * Runs body in a real temporary directory, removed afterwards whatever body does.
+ * @param body the code that writes into the directory it is given
+ */
 function inTempDir(body: (dir: string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), "decision-declaration-"));
   try {
@@ -32,14 +36,13 @@ function inTempDir(body: (dir: string) => void): void {
   }
 }
 
-// #2222 -- THE SENDER DECLARES WHETHER AN ORDER ASKS FOR AN ANSWER, and the queue records it.
-//
-// On the 27-order delivery that filed the row, 22 of the 30 orders that OPENED as a routine report also
-// asked for a decision, so nothing downstream can compute this: it is declared here or it is lost.
-
 const PM = [{ label: "product-manager", status: "working" }];
 
-/** Sends the same declined-PR question as the upgrade tests below, with the stance the call declares. */
+/**
+ * Sends the same declined-PR question as the upgrade tests below, with the stance the call declares.
+ * @param path the queue file the order is written to
+ * @param stance the stance the sender declares: decision or fyi
+ */
 function sendDeclined(path: string, stance: "decision" | "fyi") {
   withStderr(() => queueOrLose({
     label: "product-manager", text: "Do you want #2057 declined?", why: "is working", agents: PM, path, stance,
@@ -78,9 +81,6 @@ test("THE DECLARATION IS RECORDED ON THE QUEUE ENTRY -- a decision as true, an F
 });
 
 test("RE-SENDING THE SAME WORDS WITH --decision UPGRADES THE ORDER RATHER THAN QUEUEING IT TWICE", () => {
-  // The id hashes the target and the text, not the declaration. An author who sent it as FYI and then
-  // realised it asks for an answer sends ONE order twice, and the first line must not win: that would
-  // demote it -- the dangerous direction, and the reason the field exists.
   inTempDir((dir) => {
     const path = join(dir, "q");
     sendDeclined(path, STANCE.FYI);
@@ -89,7 +89,6 @@ test("RE-SENDING THE SAME WORDS WITH --decision UPGRADES THE ORDER RATHER THAN Q
     assert.equal(queued.length, 1, "one order");
     assert.equal(queued[0].decision, true, "and it is the declared decision");
   });
-  // AND THE OTHER DIRECTION IS NOT AN UPGRADE: a decision re-sent as FYI stays a decision.
   inTempDir((dir) => {
     const path = join(dir, "q");
     sendDeclined(path, STANCE.DECISION);
@@ -144,9 +143,6 @@ test("the deep-queue refusal names the flag that is now the canonical spelling",
 });
 
 test("END TO END: the real command records --decision on the queue and strips it from the text", () => {
-  // The CLI, not its parts -- a flag can be parsed correctly and still never reach the entry. herdr is
-  // absent here, so the roster read fails, which queues (`queueable(label, null)`): that is the path
-  // that writes the entry we are reading back.
   inTempDir((dir) => {
     const run = (...args: string[]) => spawnSync(process.execPath,
       [fileURLToPath(new URL("../prompt-session.ts", import.meta.url)),
@@ -165,13 +161,12 @@ test("END TO END: the real command records --decision on the queue and strips it
   });
 });
 
-// #2222 -- A BUNDLED DELIVERY SAYS WHICH OF ITS ORDERS THEIR SENDERS DECLARED AS ASKING FOR AN ANSWER.
-//
-// Measured on the 27-order delivery that filed the row: 22 of the 30 orders that OPENED as a routine
-// report also asked for a decision. So the fact is DECLARED by the sender and only READ here; every test
-// below builds its orders with the text a classifier on the opening line would have got wrong.
-
-/** `count` orders whose text always opens like a routine report, with `decisions` (1-based) declared asks. */
+/**
+ * Builds `count` orders that all open like a routine report, so a header that classified the opening line would list none of the declared ones or all of them.
+ * @param count how many orders to build
+ * @param decisions the 1-based positions of the orders the sender declared as asks
+ * @param now the time the orders are aged against
+ */
 function declared(count: number, decisions: readonly number[], now: number) {
   return backlogOf("product-manager", count, now).map((handoff, index) => ({
     ...handoff,
@@ -180,7 +175,13 @@ function declared(count: number, decisions: readonly number[], now: number) {
   }));
 }
 
-/** `count` queued orders for one session, oldest first. */
+/**
+ * Builds `count` queued orders for one session, oldest first.
+ * @param session the session every order is queued for
+ * @param count how many orders to build
+ * @param now the time the orders are aged against
+ * @param gap minutes between consecutive orders
+ */
 function backlogOf(session: string, count: number, now: number, gap = 10): {
   id: string; session: string; prompt: string; queuedAt: number;
 }[] {
@@ -224,7 +225,6 @@ test("A DUPLICATE CANNOT DEMOTE A DECLARED DECISION, in either order, and the wa
   }
   assert.equal(read(fyi, asks)[0].queuedAt, 1_000, "an upgrade takes the flag, NOT the later clock");
   assert.equal(read(asks, fyi)[0].queuedAt, 9_000);
-  // THE CONTROL: two FYI duplicates stay FYI, so the branch above is not simply "always true".
   assert.equal((read(fyi, { ...fyi, queuedAt: 2_000 })[0] as { decision?: boolean }).decision, false);
 });
 
@@ -238,8 +238,6 @@ test("THE HEADER LISTS THE ORDERS THAT DECLARED, by the numbers their headings c
   assert.ok(header.includes("Read those first"), "and what to do with it");
   assert.match(batch.prompt, /--- ORDER 9 of 27 \(DECISION\), queued/, "the number is the one on the heading");
   assert.match(batch.prompt, /--- ORDER 8 of 27, queued/, "an FYI heading carries no tag");
-  // THE CLASSIFIER'S ERROR, PINNED: every order opens "Completion report", and only the declared ones
-  // are listed. A header keyed on the opening line would list none, or all.
   assert.equal(batch.prompt.match(/\(DECISION\)/g)?.length, 3, "exactly the three declared headings are tagged");
 });
 
@@ -265,8 +263,6 @@ test("THE LIST IS CAPPED, so a batch of all-decisions cannot spend the wrapper r
 });
 
 test("A BATCH OF ALL DECISIONS STILL RENDERS UNDER THE BUDGET, the tag and the header charged", () => {
-  // The tag lengthens every heading and the header lengthens the wrapper. Both must be inside what
-  // `fitBatch` charges, or a queue of asks -- the orders that must not stall -- is the one that E2BIGs.
   const now = 10 * 60 * 60 * 1000;
   const many = backlogOf("product-manager", 3_000, now, 0).map((h) => ({ ...h, prompt: "x", decision: true }));
   const [batch] = handoffBatches(many, { now });
@@ -289,15 +285,12 @@ test("THE BACKLOG COUNTS DECLARED DECISIONS PER TARGET, so the queue reads for w
   assert.equal(row.waiting, 12);
   assert.equal(row.decisions, 3, "a floor on what is owed: undeclared orders are FYI");
   assert.match(backlogReport([row]).join(""), /12 authored order\(s\) waiting[^\n]*, 3 declared as asking for a decision/);
-  // THE CONTROL: no declaration, no clause -- a reporter that always printed it would be noise.
   const [none] = handoffBacklog(backlogOf("product-manager", 4, now), now);
   assert.equal(none.decisions, 0);
   assert.doesNotMatch(backlogReport([none]).join(""), /declared as asking/);
 });
 
 test("pending is read off `delivered`, NOT off `id` -- a delivered decision is no longer owed", () => {
-  // The ledger's ack lines key off `delivered`. Computing pending any other way overstated it badly
-  // (182 queued / 172 acked / 10 truly pending), and a decision counted after delivery is owed to nobody.
   const asks = { ...HANDOFF, decision: true };
   const raw = [JSON.stringify(asks), JSON.stringify({ delivered: asks.id, at: 5 })].join("\n");
   assert.equal(handoffBacklog(readHandoffs("q", (() => raw) as never)).length, 0);

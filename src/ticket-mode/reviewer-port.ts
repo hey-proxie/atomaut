@@ -10,13 +10,13 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { repositoryOfClone } from "../declared-clone.ts";
-import { reviewVerdict as verdictOfBody, type Verdict } from "../review-verdict.ts";
+import { reviewVerdict as verdictOfBody, type Verdict } from "../review/review-verdict.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { realExecAsync } from "../plugins/real-seams.ts";
 import type { ReviewWord } from "./board-view/pull-review-state.ts";
 import type { Review, ReviewState } from "../plugins/contracts/code-host.ts";
 import type { ReviewJudge } from "../plugins/manifest.ts";
-import type { ReviewBrief, ReviewerRef, ReviewerPort, ReviewerSettled, RepostAnswer, PromptAnswer, CloseAnswer, RetireAnswer } from "../plugins/contracts/reviewer.ts";
+import type { ReviewBlock, ReviewBrief, ReviewerRef, ReviewerPort, ReviewerSettled, RepostAnswer, PromptAnswer, CloseAnswer, RetireAnswer } from "../plugins/contracts/reviewer.ts";
 import { isReviewerStart, type ReviewerStart } from "./reviewer-restarts.ts";
 import type { ReviewerApp } from "./reviewer-gate/reviewer-environment.ts";
 
@@ -28,9 +28,9 @@ export type { ReviewState, ReviewerRef, ReviewerPort, ReviewerSettled, RepostAns
  * (`plugins/manifest.ts`), the part of each it calls, with a signature of its own; `reviewing-helpers.ts` is where the two are held to each other.
  */
 type ReviewerGate = {
-  wake: typeof import("../reviewer-gate-sync.ts") & typeof import("./reviewer-gate/reviewer-start-async.ts") & typeof import("./reviewer-gate/reviewer-environment.ts") & typeof import("./reviewer-gate/reviewer-workspaces.ts");
-  trust: typeof import("../review-trust.ts") & Pick<typeof import("./reviewer-gate/reviewer-start-async.ts"), "runDoorAsync">; config: typeof import("../project-config.ts");
-  identity: typeof import("../project-identity.ts"); orders: typeof import("./reviewer-gate/verdict-orders.ts"); doorPath: typeof import("../reviewer-door-path.ts"); host: typeof import("../host-config.ts");
+  wake: typeof import("../reviewer/reviewer-gate-sync.ts") & typeof import("./reviewer-gate/reviewer-start-async.ts") & typeof import("./reviewer-gate/reviewer-environment.ts") & typeof import("./reviewer-gate/reviewer-workspaces.ts");
+  trust: typeof import("../review/review-trust.ts") & Pick<typeof import("./reviewer-gate/reviewer-start-async.ts"), "runDoorAsync">; config: typeof import("../project-config.ts");
+  identity: typeof import("../project-identity.ts"); orders: typeof import("./reviewer-gate/verdict-orders.ts"); doorPath: typeof import("../reviewer/reviewer-door-path.ts"); host: typeof import("../host-config.ts");
 };
 
 /** What `loadReviewerGate` found: the modules, or the refusal that keeps them from loading on this host. Null until it has run. */
@@ -65,7 +65,7 @@ async function importReviewerGate(): Promise<ReviewerGate> {
 /** The modules of a reviewer's start and end, which `ReviewerGate.wake` is made of. */
 function importSteps() {
   return Promise.all([
-    import("../reviewer-gate-sync.ts"),
+    import("../reviewer/reviewer-gate-sync.ts"),
     import("./reviewer-gate/reviewer-start-async.ts"),
     import("./reviewer-gate/reviewer-environment.ts"),
     import("./reviewer-gate/reviewer-workspaces.ts"),
@@ -75,11 +75,11 @@ function importSteps() {
 /** The modules the gate reads a project and a pull request through. */
 function importReadings() {
   return Promise.all([
-    import("../review-trust.ts"),
+    import("../review/review-trust.ts"),
     import("../project-config.ts"),
     import("../project-identity.ts"),
     import("./reviewer-gate/verdict-orders.ts"),
-    import("../reviewer-door-path.ts"),
+    import("../reviewer/reviewer-door-path.ts"),
   ]);
 }
 
@@ -122,7 +122,7 @@ export function takeWorkersLogin(login: string | null): void {
 export const reviewerLogin = (): string => declaredLogin;
 
 /** The account name of `login`, under either spelling GitHub gives an App's: `<slug>[bot]` and `app/<slug>`. */
-const accountNameOf = (login: string): string => login.toLowerCase().replace(/^app\//, "").replace(/\[bot\]$/, "");
+export const accountNameOf = (login: string): string => login.toLowerCase().replace(/^app\//, "").replace(/\[bot\]$/, "");
 
 /** Whether `login` is the reviewer's account, however GitHub spells it. PURE but for the account taken. */
 export const isReviewerAuthor = (login: string): boolean => accountNameOf(login) === accountNameOf(declaredLogin);
@@ -136,6 +136,9 @@ export function replyAuthorsOf(ownLogin: string): string[] {
   const { exact } = reviewerGate().trust.declaredIdentities();
   return [...new Set([ownLogin, ...exact, ...(workersLogin === null ? [] : [workersLogin])])].filter((login) => !isReviewerAuthor(login));
 }
+
+/** Whether `login` is the account of the workers' App, however GitHub spells it: false on a host that declares none. PURE but for the account taken. */
+export const isWorkersAuthor = (login: string): boolean => workersLogin !== null && accountNameOf(login) === accountNameOf(workersLogin);
 
 /** The gate's modules, once `loadReviewerGate` has read them (the reviewer plugin is handed them through `deps.reviewing`). Throws the refusal when they do not load on this host. */
 export function reviewerGate(): ReviewerGate {
@@ -257,7 +260,7 @@ export type OriginReader = (path: string) => string | undefined;
 /**
  * Read the `origin` of every clone whose kept answer is older than {@link ORIGIN_KEPT_MS}, together and without holding the loop, and answer the reader of the kept answers (A11-282). The sweeps ask for every clone's
  * origin at once, and each of those was a `git` the board thread waited on: a clone read every five minutes, on a host under load, was a hold of 100 ms and more for each. A sweep warms the answers first and then reads them
- * from the cache. Never rejects: a clone it cannot read is kept as having none. THE READER IS THE ANSWER (A11-433): the lookups that need an origin take it as an argument, so none can read the cache before it is warmed.
+ * from the cache. Never rejects: a clone it cannot read is kept as having none, but a `git` that was cut off or did not start says nothing, and the answer before it stands. THE READER IS THE ANSWER (A11-433): the lookups that need an origin take it as an argument, so none can read the cache before it is warmed.
  */
 export async function warmOrigins(clones: Clones, now: () => number = Date.now): Promise<OriginReader> {
   const stale = [...new Set(Object.values(clones))].filter((path) => {
@@ -270,9 +273,15 @@ export async function warmOrigins(clones: Clones, now: () => number = Date.now):
     // A clone that is not on this machine has no origin to read, and asking `git` for it would only wait for the answer `git` gives: none.
     if (!existsSync(path)) return void origins.set(path, { at: now(), url: undefined });
     const answer = await realExecAsync("git", ["-C", path, "remote", "get-url", "origin"], { env: Object.fromEntries(Object.entries(env).filter((pair): pair is [string, string] => pair[1] !== undefined)), withoutEnv, timeoutMs: ORIGIN_TIMEOUT_MS });
-    origins.set(path, { at: now(), url: answer.status === 0 ? answer.stdout.trim() : undefined });
+    origins.set(path, { at: now(), url: originIn(answer, origins.get(path)?.url) });
   }));
   return keptOriginOf;
+}
+
+/** The origin URL a `git remote get-url` that ended with `status` and printed `stdout` says, or the one read `before` for a `git` that ended with no status. PURE. */
+function originIn({ status, stdout }: Readonly<{ status: number | null; stdout: string }>, before: string | undefined): string | undefined {
+  if (status === null) return before;
+  return status === 0 ? stdout.trim() : undefined;
 }
 
 /**
@@ -331,8 +340,12 @@ export function reviewerMemoryPath(stateDir: string): string {
  * prompt came to nothing (A11-459): a head gets one, and a second ending with no file is the failure the run says. `retryAt` is set once the pool has given up on the head's verdict that way (A11-485): at that time (epoch ms) it starts
  * the cycle again with a fresh reviewer, so a give-up is moved on by the pool and never parked for a person. On disk, so a restart keeps the retry. `since` is set on the record of a RE-REVIEW's verdict (HEY-145): the time of the
  * look of the re-review it belongs to, which tells it from a first review's record and from an earlier re-review's.
+ * `blocked` is set once the head's reviewer said it can give no verdict (HEY-275): the pool then prompts, starts and schedules nothing for the head by itself. An older board ignores it.
  */
-export type Repost = { attempts: number; reason?: string; fresh?: true; retryAt?: number; since?: number };
+export type Repost = { attempts: number; reason?: string; fresh?: true; retryAt?: number; since?: number; blocked?: Blocked };
+
+/** Why a head's reviewer could give no verdict (HEY-275), its words cleaned, when it wrote so (`at`, epoch ms), and when the worker was `asked` to mend the acceptance, once for the head. */
+export type Blocked = ReviewBlock & Readonly<{ asked?: number }>;
 
 /**
  * What a reviewer was started against for one `url@head` (A11-235): when it started, and the pull request body it was started with. A description edit is not a new head, so this is what a later look compares
@@ -342,9 +355,10 @@ export type Repost = { attempts: number; reason?: string; fresh?: true; retryAt?
  * absent for a start no Decisions change summoned: a re-review that stays not convinced after them is a stand-off the planner is shown at once. `rereview` is what a re-review's brief was told had
  * answered the review (HEY-141), so a re-review a restart took is briefed with it again: the look then holds the description and the Decisions as that start saw them, and no later comparison finds the change.
  * A re-review started again with that same brief keeps the look it stands in for (HEY-145), so what arrived since is still new to a later comparison, and `startedAt` then says when the reviewer that runs now was started.
+ * `briefed` is the ticket's decisions the reviewer that runs NOW was started with (HEY-325), which `decisions` is not for a stand-in: absent for a reviewer the board only adopted, or one no run's ticket briefed.
  * `asked` is the `needs a decision` the door would not post, kept for the card, and `askedAt` is when the board kept it (HEY-146): a session's answer counts for it only when it is newer than that. A look kept before then has `asked` and no `askedAt`, and its answers are counted from `at`.
  */
-export type Look = { at: number; startedAt?: number; body: string; decisions?: string; plan?: string; decided?: string; asked?: string; askedAt?: number; refusedOver?: string; rereview?: ReviewBrief["rereview"] };
+export type Look = { at: number; startedAt?: number; body: string; decisions?: string; briefed?: string; plan?: string; decided?: string; asked?: string; askedAt?: number; refusedOver?: string; rereview?: ReviewBrief["rereview"] };
 
 /**
  * What herdr's refusals to start the reviewer for one `url@head` have come to (A11-241): herdr's reason for the last one, and how many in a row gave that same reason. A different reason starts the count again at 1.
@@ -436,7 +450,13 @@ function stringsOf(value: unknown): value is string[] {
 function repostOf(value: any): boolean {
   return value !== null && typeof value === "object" && Number.isInteger(value.attempts) && value.attempts >= 0
     && (value.reason === undefined || typeof value.reason === "string") && (value.fresh === undefined || value.fresh === true) && (value.retryAt === undefined || Number.isFinite(value.retryAt))
-    && (value.since === undefined || Number.isFinite(value.since));
+    && (value.since === undefined || Number.isFinite(value.since)) && (value.blocked === undefined || isBlocked(value.blocked));
+}
+
+/** Whether `value` is a well-formed record of a blocked review. PURE. */
+function isBlocked(value: any): value is Blocked {
+  return value !== null && typeof value === "object" && (value.fault === "acceptance" || value.fault === "environment") && typeof value.command === "string" && typeof value.reason === "string"
+    && Number.isFinite(value.at) && (value.asked === undefined || Number.isFinite(value.asked));
 }
 
 /**

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure: each host file is parsed here, and nothing is read from disk or the tracker
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -15,7 +16,7 @@ const PLAN = "-plan-[^/]*\\.md$";
 const RUN = "publish {prs} into {dir}";
 const TERMINAL = "http://127.0.0.1:7318/?ws={workspace}&pane={pane}";
 
-/** A host file as an atomaut install from before A11-144 writes it: loose keys, one per concern. */
+/** A host file as an install from before the provider blocks writes it: loose keys, one per concern. */
 const OLD_KEYS = {
   clones,
   tickets: {
@@ -164,7 +165,6 @@ test("a block's settings are read in their own place: the tracker's connectors, 
   assert.deepEqual(settings.publish, { run: RUN, model: "haiku", effort: "low", connectors: ["^mcp__slack__send"] });
 });
 
-// A11-158: a block is an atomaut plugin's config. `provider` names a plugin of the registry, `enabled` switches it, and the rules of the registry are the reader's.
 const NO_PACKAGES = { directories: () => [], text: () => null, isFile: () => false };
 /** The fakes alone: no bundled package, so a fake may be named. */
 const unpinned = (): Catalog => buildCatalog({ root: "/none", files: NO_PACKAGES });

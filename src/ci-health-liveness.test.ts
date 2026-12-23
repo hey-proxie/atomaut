@@ -1,11 +1,8 @@
-// no-token: GRACE_HOURS -- every read in this file is the fake code host's (A11-160, step 9); the live reads are run by hand and pasted on the pull request
-// a11ign/a11ign#3659: did ci-health.yml's Monday comment arrive? Pure cases over the fake code host's workflows and comments, no network, and one
-// read-only look at the project's own script, and one run of its reading pipeline over fixture reads.
-//
-// POSITIVE CONTROLS (the vacuity failure from both sides): every "no order" assertion has a twin that DOES order, so `ciHealthOrders` is
-// not vacuous; `NO COMMENT` and `SILENT` each have a case a function returning `PRESENT` would turn RED on; and the project-script pin
-// names its own skip and asserts it did not skip when a checkout is named on purpose (HEY-76). Mutations, both directions, are
-// pasted in the pull request.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: GRACE_HOURS -- every read in this file is the fake code host's (A11-160, step 9); the live reads are run by hand and pasted on the pull request a11ign/a11ign#3659: did ci-health.yml's Monday comment arrive? Pure cases over the fake code host's workflows and comments, no network, and one read-only look at the project's own script, and one run of its reading pipeline over fixture reads.
+/**
+ * The readers #4080 adds are imported by namespace, so a run without them fails each test and not the file's import.
+ */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -15,7 +12,7 @@ import { afterEach, test } from "node:test";
 import {
   GRACE_HOURS, VERDICT, ciHealthLiveness, ciHealthOrders, declarationFrom, headingForRun, latestSlot, readCiHealth, readingLine, slotFromWorkflow,
 } from "./ci-health-liveness.ts";
-import * as everyTracker from "./ci-health-liveness.ts"; // the readers #4080 adds, by namespace so a run without them fails each test and not the file's import
+import * as everyTracker from "./ci-health-liveness.ts";
 import { homeHostConfig } from "./host-config.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
@@ -134,7 +131,6 @@ test("a rate limit (every read is refused) reads CANNOT TELL, end to end through
   assert.deepEqual(ciHealthOrders(reading), []);
 });
 
-// WHAT IS ASKED of GitHub (the paths, `event=schedule`, `since=` in the comments' query) is the plugin's: `plugins/github/rows/readouts-rows.test.ts`. Here the reads are the code host's, and the verdict follows what they answer.
 test("the reads ask the code host for the workflow, its schedule runs and the comments since the slot, and the verdict follows their answers", () => {
   const world = codeHost();
   seedTracker(world, "a11ign/a11ign", { runs: [SCHEDULE_RUN], comments: [[COMMENT, "2026-10-05T07:30:00Z"]] });
@@ -219,11 +215,9 @@ test("the declaration names the workflow and the issue beside each tracker's rep
   assert.equal(readCiHealth({ refusal: "the project declaration (it does not declare units.ciHealthIssue)" }, AFTER_GRACE).verdict, VERDICT.CANNOT_TELL);
 });
 
-// ---- the pin against the project's own script
-// The heading rule is DERIVED from `scripts/ci-health.ts`, so a change to it there must not leave this module looking for a heading
-// nobody writes. Read as TEXT (importing it would need that project's node_modules). A host naming no checkout with the script is a
-// skip that says so; the second test fails such a skip when a checkout was named on purpose.
-
+/**
+ * The heading rule is derived from `scripts/ci-health.ts`, so a change to it there must not leave this module looking for a heading nobody writes. It is read as text, since importing it would need that project's node_modules.
+ */
 const SCRIPT = (() => {
   try {
     const host = homeHostConfig();
@@ -247,8 +241,7 @@ test("the heading, the seven-day window and the reading contract are still the s
 });
 
 /**
- * #1650, HEY-76: the runner serves the fixture project, which has no scripts/ci-health.ts, so the pin above skips unless a checkout is named on
- * purpose. Named, a skip of the pin is a failure. The variable is in the next test's NAME because rstest lists a skipped test by name and drops its reason.
+ * The runner serves the fixture project, which has no scripts/ci-health.ts, so the pin above skips unless a checkout is named on purpose. The variable is in the next test's name because rstest lists a skipped test by name and drops its reason.
  */
 const PIN_NOT_ASKED_FOR = `${PROJECT_TREE_ENV} is unset, so the runner serves the fixture project, which has no scripts/ci-health.ts: ${HOW_TO_RUN_THE_PIN}`;
 test(`the script pin RAN: the checkout ${PROJECT_TREE_ENV} names has the project's script`, { skip: process.env[PROJECT_TREE_ENV] ? false : PIN_NOT_ASKED_FOR }, () => {
@@ -287,7 +280,7 @@ const PLANTED_FILES: [string, string][] = [
   ["package.json", "{ \"type\": \"module\" }\n"],
   ["node_modules/@a11ign/screenreader-fleet/package.json", "{ \"name\": \"@a11ign/screenreader-fleet\", \"exports\": { \"./cli-flags\": \"./cli-flags.mjs\" } }\n"],
   ["node_modules/@a11ign/screenreader-fleet/cli-flags.mjs", "export const refuseUnknownFlags = () => {};\n"],
-  ["tool/package.json", "{ \"name\": \"agent-org\", \"type\": \"module\", \"exports\": { \"./leak-patterns\": \"./leak.mjs\" } }\n"],
+  ["tool/package.json", "{ \"name\": \"atomaut\", \"type\": \"module\", \"exports\": { \"./leak-patterns\": \"./leak.mjs\" } }\n"],
   ["tool/leak.mjs", "export const assertNoLeakInArgv = () => {};\nexport const leakRefusalReason = () => null;\n"],
   ["harness.mjs", HARNESS],
 ];
@@ -346,10 +339,12 @@ test("the reading the script's pipeline writes is one this repo's reader accepts
   assertThePipelineWroteAReading(CHECKOUT);
 });
 
-// ---- #4080: every declared tracker is read, not the first
 const TWO_TRACKERS = { tracker: [{ key: "", repo: "a11ign/a11ign" }, { key: "agent-org", repo: "a11ign/agent-org" }], units: { ciHealthWorkflow: "ci-health.yml", ciHealthIssue: 928 } };
 
-/** The fake code host with each tracker seeded as `answers[repo]` says: `"present"`, `"silent"` (no run), or `"refused"` (every read is refused). A repository not listed has no workflow, as a tracker without one does. */
+/**
+ * The fake code host with each tracker seeded as the answers say. A repository not listed has no workflow, as a tracker without one does.
+ * @param answers each repository's state: `"present"`, `"silent"` (no run), or `"refused"` (every read is refused)
+ */
 function hostPerRepo(answers: Record<string, string>): FakeRowsWorld {
   const world = codeHost();
   for (const [repo, mode] of Object.entries(answers)) {
@@ -359,14 +354,24 @@ function hostPerRepo(answers: Record<string, string>): FakeRowsWorld {
   return world;
 }
 
-/** Every read of `repo` is refused with a rate limit, as a repository the account has no budget left for. */
+/**
+ * Every read of the repository is refused with a rate limit, as a repository the account has no budget left for.
+ * @param world the fake code host
+ * @param repo the repository whose reads are refused
+ */
 function refuseRepository(world: FakeRowsWorld, repo: string): void {
   for (const operation of ["workflowDefinitionOf", "rawFileTextOf", "scheduledRunsOf", "reportCommentBodiesOf"]) world.failures.set(`${operation} ${repo}`, RATE_LIMIT);
 }
 
 /**
- * Seeds `repo` as a tracker with the CI-health workflow, its file, the runs a schedule started and the report issue's comments. `comments` are posted at the given times (ISO); the report issue is row 928.
+ * Seeds the repository as a tracker with the CI-health workflow, its file, the runs a schedule started and the report issue's comments. The comments are posted at the given times (ISO); the report issue is row 928.
  * A repository a test does not seed has no workflow, as a tracker without one does (HTTP 404).
+ * @param world the fake code host
+ * @param repo the tracker's repository
+ * @param seed what the tracker holds, all optional
+ * @param seed.runs the workflow's scheduled runs
+ * @param seed.comments the report issue's comments, each as its body and creation time
+ * @param seed.workflow the workflow's file name, ci-health.yml by default
  */
 function seedTracker(world: FakeRowsWorld, repo: string, { runs = [] as object[], comments = [] as [string, string][], workflow = "ci-health.yml" } = {}): void {
   world.tail.readouts.workflows.set(`${repo}/${workflow}`, { path: WORKFLOW_PATH, state: "active", scheduledRuns: runs as never });

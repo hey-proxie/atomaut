@@ -10,16 +10,22 @@
  * nor the agent (its direct child): they are protected by their place in the process tree, not by their name, so the rule holds for any agent. The process is read again by pid and start time before the signal, so a pid another process
  * has reused is never signalled. The run goes on: its agent's tool call fails, and the worker is told why.
  *
+ * A STALL THE BOARD CAUSES ITSELF IS NO HOLD (HEY-274): nothing waits for it, and no run's command is stopped for it. `board-load` lists it.
+ *
+ * BEFORE ANY OF THAT, AT 20 s, AND WHETHER OR NOT A START WAITS, the run that reads most of a pressed disk is told (HEY-326, `read-notice.ts`). Nothing is stopped for that.
+ *
  * THE WATCH KEEPS NO FILE: a restarted instance starts the clocks again, so at worst it waits 10 min more. A stopped command leaves nothing to undo, unlike a freeze.
  */
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { type BoardSignal, setSignals } from "../board-signals/store.ts";
 import { ticketKeyOf } from "../host-memory/words.ts";
 import { gigabytes } from "../jobserver/budget.ts";
-import { CAUSE_SHARE, Hold, type HoldResource, type Tally } from "./hold.ts";
+import { CAUSE_SHARE, clip, Hold, type HoldResource, nameOf, type Tally } from "./hold.ts";
+import type { DiskBytes } from "./host-disk.ts";
+import { NOTICE_AFTER_MS, ReadNotice } from "./read-notice.ts";
 import type { RunProcess } from "./run-processes.ts";
 import type { HostSample, Sample } from "./sample.ts";
-import { CPU_SOME_MARK, IO_FULL_MARK, memoryPressed } from "./state.ts";
+import { CPU_SOME_MARK, IO_FULL_MARK, memoryPressed, type SetAside } from "./state.ts";
 
 /** The looks without pressure in a row that end a hold (15 s at one look in 5 s): the rule `state.ts` leaves `pressure` by. */
 export const QUIET_LOOKS = 3;
@@ -29,20 +35,18 @@ export const NAME_AFTER_MS = 5 * MINUTE_MS;
 export const STOP_AFTER_MS = 10 * MINUTE_MS;
 export const KILL_AFTER_MS = 10_000;
 
-/** The longest a command is kept in a message or an event. */
-const COMMAND_MAX = 160;
-
 /** The kernel's clock ticks per second, which `/proc/<pid>/stat` counts CPU time in. */
 const TICKS_PER_SECOND = 100;
 
 /** What the board logs to a run when it stops its command: the command (cut), the pid, what was held, for how long, and the figure the command had reached. */
 export type CommandStopped = Readonly<{ kind: "command-stopped"; command: string; pid: number; resource: HoldResource; heldMs: number; figure: string }>;
 
-/** What the watch reads and does. `startOf` is a process's start time now, or null when it is gone. */
+/** What the watch reads and does. `startOf` is a process's start time now, or null when it is gone; `hostDisk` is what the host's physical disks have moved since boot, or null. */
 export type WatchSeams = Readonly<{
   stateDir: string;
   processes: (scopes: readonly string[]) => Promise<readonly RunProcess[]>;
   startOf: (pid: number) => Promise<number | null>;
+  hostDisk: () => Promise<DiskBytes | null>;
   held: () => number;
   frozen: () => readonly string[];
   signal: (pid: number, signal: "SIGTERM" | "SIGKILL") => void;
@@ -52,13 +56,14 @@ export type WatchSeams = Readonly<{
 }>;
 
 /** The windows and marks, which a test shortens. They are not a host setting. */
-export type WatchOptions = Readonly<{ nameAfterMs: number; stopAfterMs: number; killAfterMs: number; ioFullAtLeast: number; cpuSomeAtLeast: number; quietLooks: number }>;
+export type WatchOptions = Readonly<{ noticeAfterMs: number; nameAfterMs: number; stopAfterMs: number; killAfterMs: number; ioFullAtLeast: number; cpuSomeAtLeast: number; quietLooks: number }>;
 
-const DEFAULT_OPTIONS: WatchOptions = { nameAfterMs: NAME_AFTER_MS, stopAfterMs: STOP_AFTER_MS, killAfterMs: KILL_AFTER_MS, ioFullAtLeast: IO_FULL_MARK, cpuSomeAtLeast: CPU_SOME_MARK, quietLooks: QUIET_LOOKS };
+const DEFAULT_OPTIONS: WatchOptions = { noticeAfterMs: NOTICE_AFTER_MS, nameAfterMs: NAME_AFTER_MS, stopAfterMs: STOP_AFTER_MS, killAfterMs: KILL_AFTER_MS, ioFullAtLeast: IO_FULL_MARK, cpuSomeAtLeast: CPU_SOME_MARK, quietLooks: QUIET_LOOKS };
 
 export class PressureWatch {
   readonly #seams: WatchSeams;
   readonly #options: WatchOptions;
+  readonly #notice: ReadNotice;
   #hold: Hold | null = null;
   #kill: Readonly<{ pid: number; started: number; at: number }> | null = null;
   #signalled: string | null = null;
@@ -73,31 +78,40 @@ export class PressureWatch {
   constructor(seams: WatchSeams, options: Partial<WatchOptions> = {}) {
     this.#seams = seams;
     this.#options = { ...DEFAULT_OPTIONS, ...options };
+    this.#notice = new ReadNotice(seams, this.#options);
   }
 
   /**
    * Act on one look at the host. Never rejects: a look that fails is said once and costs nothing else.
    *
    * @param sample the look at the host
+   * @param setAside what of it the board causes itself
    */
-  async onSample(sample: Sample): Promise<void> {
+  async onSample(sample: Sample, setAside: readonly SetAside[] = []): Promise<void> {
     if (this.#signalled === null) this.#writeSignals([]);
-    const done = await attemptAsync(() => this.#look(sample));
+    await this.#guarded(() => this.#notice.onSample(sample, setAside));
+    await this.#guarded(() => this.#look(sample, setAside));
+  }
+
+  /** Do one `part` of a look, and say its failure once: the other part is done whatever it comes to. */
+  async #guarded(part: () => Promise<void>): Promise<void> {
+    const done = await attemptAsync(part);
     if (!done.ok) this.#sayOnce(`the pressure watch could not read the runs' processes: ${messageOf(done.error).split("\n")[0]}`);
   }
 
-  async #look(sample: Sample): Promise<void> {
+  async #look(sample: Sample, setAside: readonly SetAside[]): Promise<void> {
     await this.#finishKill(sample.at);
-    const resource = this.#resourceOf(sample);
-    if (resource === null || "unavailable" in sample) return this.#quietLook();
+    const resource = this.#resourceOf(sample, setAside);
+    const heldByBoard = this.#hold !== null && setAside.includes(this.#hold.resource);
+    if (resource === null || heldByBoard || "unavailable" in sample) return this.#quietLook();
     await this.#holdLook(sample, resource);
   }
 
-  /** The resource that holds starts at `sample`, or null: the sample is unread, no start waits, memory presses, or neither mark is reached. */
-  #resourceOf(sample: Sample): HoldResource | null {
+  /** The resource that holds starts at `sample`, or null: the sample is unread, no start waits, memory presses, or neither mark is reached by more than what is `setAside`. */
+  #resourceOf(sample: Sample, setAside: readonly SetAside[]): HoldResource | null {
     if ("unavailable" in sample || this.#seams.held() === 0 || memoryPressed(sample)) return null;
-    if (sample.psi.io.full.avg10 >= this.#options.ioFullAtLeast) return "io";
-    return sample.psi.cpu.some.avg10 >= this.#options.cpuSomeAtLeast ? "cpu" : null;
+    if (!setAside.includes("io") && sample.psi.io.full.avg10 >= this.#options.ioFullAtLeast) return "io";
+    return !setAside.includes("cpu") && sample.psi.cpu.some.avg10 >= this.#options.cpuSomeAtLeast ? "cpu" : null;
   }
 
   /** Count a look with no hold, and end the hold after enough of them: its signals are emptied and its clocks forgotten. */
@@ -236,11 +250,6 @@ function commandPhrase(hold: Hold, command: Tally, minutes: number): string {
   const verb = hold.resource === "io" ? "moved" : "used";
   return `${nameOf(command.process.unit)}'s command \`${clip(command.process.command)}\` (pid ${command.process.pid}) ${verb} ${figureOf(hold.resource, command.total)} in ${minutes} min`;
 }
-
-/** What the run of `unit` is called: its ticket's key, else the unit. PURE. */
-const nameOf = (unit: string): string => ticketKeyOf({ unit }) ?? unit;
-
-const clip = (command: string): string => (command.length > COMMAND_MAX ? command.slice(0, COMMAND_MAX) : command);
 
 /** `amount` as the figure of a hold on `resource`: gigabytes moved, or CPU minutes used. PURE. */
 const figureOf = (resource: HoldResource, amount: number): string => (resource === "io" ? gigabytes(amount) : `${(amount / TICKS_PER_SECOND / 60).toFixed(1)} CPU min`);

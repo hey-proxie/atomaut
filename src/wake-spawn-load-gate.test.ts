@@ -1,24 +1,15 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `herdr` and `git` call here is an injected seam; nothing imported reaches the real one
-/**
- * `wake.ts`, #3560: A NEW ENGINEER IS NOT STARTED WHILE THE HOST'S 1-MINUTE LOAD IS OVER ITS CORE COUNT.
- *
- * Measured by `ceo` at 21:35Z on 2026-10-04: load 98 on 16 cores with swap in use, the gate's tick 6 min 44 s, and one more
- * full-suite engineer started per tick because `MAX_SPAWNS_PER_TICK` capped the count and nothing read the load.
- *
- * DRIVEN THROUGH `deliver`, the production entry, with the reading as an injected seam (`hostLoad`, as `run` is). THE CONTROL IS
- * FIRST: load 4 on 16 cores starts the engineer, so the refusal at 98 is not simply what this fixture always does. Each other test
- * is the same fixture with ONE thing changed.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CLEAR_SETTLE_MS, deliver as settlingDeliver } from "./wake/fyi-queue.ts";
 import { MAX_SPAWNS_PER_TICK } from "./wake/pull-request-spawn-orders.ts";
 import { hostLoadRefusal } from "./wake/fyi-delivery-and-limits.ts";
 import { startedPanes } from "./packaging/started-pane.ts";
-import { INSIDE } from "./review-trust.ts";
+import { INSIDE } from "./review/review-trust.ts";
 import { testEach } from "./lib/test-each.ts";
 
-/** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
+/** A test that is not about the clear's settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};
 const deliver: typeof settlingDeliver = (orders, agents, roster, deps) =>
   settlingDeliver(orders, agents, roster, { ...deps, sleep: noSettle });

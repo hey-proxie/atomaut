@@ -1,11 +1,4 @@
 // @ts-check
-// module: the board's sweep over a ticket that holds queued runs back, is In Progress and has no run (A11-347)
-//
-// WHAT TO DO IS `board-view/idle-blocker.ts`'s DECISION, which the sentence on the Runs page reads too. This file acts on it, once for each ticket each tick: a ticket whose pull requests have all merged, one of them closing it, is
-// COMPLETED in the tracker (its dependents start on the next refresh, which reads the blockers afresh), and any other is QUEUED on the saved choice (`choice.json`'s model and effort, as a person's add queues it), with no plan run
-// first: it was started and has merged work, and a ticket that has no plan is not planned on a dependent's account. A ticket is queued only when its latest claim names THIS instance (ADR A11-168-0001): a ticket with no claim was moved
-// to In Progress by hand, or its run was dismissed, and a person is on it; another instance's claim is that instance's. Both are re-read from the tracker just before the board acts, so a ticket a person has moved on since the
-// blockers were read is left alone. A refusal is said once and the next tick tries again; a tick never overlaps another.
 import { idleBlockerOf, idleBlockers, STARTED, type IdleBlocker } from "./board-view/idle-blocker.ts";
 import { pullLabel } from "./board-view/pull-label.ts";
 import { firstLine } from "./dependency-updates/context.ts";
@@ -28,7 +21,10 @@ export type IdleBlockerDeps = Readonly<{
   log: (line: string) => void;
 }>;
 
-/** The sweep: call it on the feedback cadence. It never throws for a read that failed; it says why and tries again next tick. */
+/**
+ * The sweep: call it on the feedback cadence. It never throws for a read that failed; it says why and tries again next tick.
+ * @param deps the board's tracker reads, queue, saved choice and log, as {@link IdleBlockerDeps} names them
+ */
 export function idleBlockerSweep(deps: IdleBlockerDeps): () => Promise<void> {
   const said = new Set<string>();
   const sayOnce = (line: string): void => {
@@ -48,7 +44,12 @@ export function idleBlockerSweep(deps: IdleBlockerDeps): () => Promise<void> {
   };
 }
 
-/** Do what the decision says of one ticket, if it still says it once the tracker has answered: a run queued meanwhile leaves the ticket alone. */
+/**
+ * Do what the decision says of one ticket, if it still says it once the tracker has answered: a run queued meanwhile leaves the ticket alone.
+ * @param deps the board's tracker reads, queue, saved choice and log, as {@link IdleBlockerDeps} names them
+ * @param idle the ticket's blocker decision, as {@link idleBlockers} gives it
+ * @param sayOnce the logger that writes a line only the first time it is given
+ */
 async function act(deps: IdleBlockerDeps, idle: IdleBlocker, sayOnce: (line: string) => void): Promise<void> {
   try {
     if (idle.action === "complete") await completeIdle(deps, idle);
@@ -58,7 +59,11 @@ async function act(deps: IdleBlockerDeps, idle: IdleBlocker, sayOnce: (line: str
   }
 }
 
-/** Complete the ticket, with a comment that names the pull requests and the tickets it was holding back. A tracker that cannot complete a ticket leaves it to a person, and says so. */
+/**
+ * Complete the ticket, with a comment that names the pull requests and the tickets it was holding back. A tracker that cannot complete a ticket leaves it to a person, and says so.
+ * @param deps the board's tracker reads, queue, saved choice and log, as {@link IdleBlockerDeps} names them
+ * @param idle the ticket's blocker decision, as {@link idleBlockers} gives it
+ */
 async function completeIdle(deps: IdleBlockerDeps, idle: IdleBlocker): Promise<void> {
   const { complete } = deps.source;
   if (complete === undefined) throw new Error("this tracker cannot complete a ticket");
@@ -74,7 +79,13 @@ async function completeIdle(deps: IdleBlockerDeps, idle: IdleBlocker): Promise<v
  */
 export const dismissedLast = (queue: Queue, key: string): boolean => logOf(queue, key).findLast(({ kind }) => kind !== "ticket-process")?.kind === "dismissed";
 
-/** Queue the ticket on the saved choice, unless the tracker has moved it on, its latest claim is not this instance's, or a person dismissed its run. */
+/**
+ * Queue the ticket on the saved choice, unless the tracker has moved it on, its latest claim is not this instance's, or a person dismissed its run. It is queued with no plan run first, because the ticket was started and has merged work, and a ticket with no plan is not planned on a dependent's account.
+ * A ticket with no claim was moved to In Progress by hand or had its run dismissed, and a person is on it; another instance's claim is that instance's. The ticket and its claim are read again just before the board acts, so a ticket a person has moved on since the blockers were read is left alone.
+ * @param deps the board's tracker reads, queue, saved choice and log, as {@link IdleBlockerDeps} names them
+ * @param idle the ticket's blocker decision, as {@link idleBlockers} gives it
+ * @param sayOnce the logger that writes a line only the first time it is given
+ */
 async function queueIdle(deps: IdleBlockerDeps, idle: IdleBlocker, sayOnce: (line: string) => void): Promise<void> {
   const ticket = await deps.source.read(idle.key);
   if (ticket === null) throw new Error("the tracker has no such ticket");

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- copies the gate's import closure into a throwaway tree and imports it in a child process; nothing here reaches `gh`, `herdr` or `git`
 /**
  * #3675: THE WORK GATE REQUIRES THE PROJECT'S ROSTER, AND SAYS SO WHEN IT IS ABSENT.
@@ -20,7 +21,12 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { copyToolAndProject, importClosure, toolFile } from "./packaging/copied-tool-fixture.ts";
 
-/** Imports the gate from a fresh copy of the tool, with the roles directory written only when `roster` is given. */
+/**
+ * Imports the gate from a fresh copy of the tool, with the roles directory written only when `roster` is given.
+ *
+ * @param given the options object
+ * @param given.roster the sessions roster to write into the roles directory, when there is one
+ */
 function loadGate({ roster }: { roster?: object }) {
   const entry = toolFile("src/work-gate.ts");
   const closure = importClosure(entry);

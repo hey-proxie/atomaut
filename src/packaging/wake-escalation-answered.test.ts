@@ -1,14 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` here is a stub on PATH or an injected seam; nothing imported reaches the real one
 /**
- * #2462: REMOVING `needs:chairman` IS AN ANSWER, and the gate must not undo it. Measured 2026-09-25: #2451, #2258 and
- * #2223 were re-labelled 26-28 s after a person removed the label, because the state after the removal (key at the cap,
- * cause still emitted) is the state before it, and `escalateStuck` read nothing that said it had already escalated.
- *
- * Its own file for #2280's reason (`wake.test.ts` reaches `gh`, so the token-less acceptance job refuses it). The
- * entry is driven through PATH stubs with a real ledger file, because a test that handed `escalateStuck` its memory
- * would pass with the writer deleted: what the tick WRITES is what the next tick READS.
- *
- * Every refusal has the same fixture with ONE thing changed as its control, so the test names what flipped the outcome.
+ * This file stays apart from `wake.test.ts`, because that file reaches `gh` and the token-less acceptance job refuses it.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -28,23 +21,37 @@ const STUB_MODE = 0o755;
 const MINUTE = 60_000;
 const DELIVERY_GAP = 20 * MINUTE;
 const HOUR = 60 * MINUTE;
-const MARKED_AT = 3 * HOUR;     // after the six deliveries have all been made
+/** The mark falls after the six deliveries have all been made. */
+const MARKED_AT = 3 * HOUR;
 const RESET_AT = 4 * HOUR;
 const SECOND_RUN_AT = 5 * HOUR;
 const ESCALATION_LABEL_EDIT = "issue edit 2451 --add-label answer:ceo";
 const RESET_LABEL_EDIT = "issue edit 2223 --add-label answer:ceo";
-const LONG_AGO = Date.UTC(2026, 8, 22, 0, 0, 0); // days before the tick, so the deliveries are past every TTL
+/** The date is days before the tick, so the deliveries are past every TTL. */
+const LONG_AGO = Date.UTC(2026, 8, 22, 0, 0, 0);
 const KEY = "worker-5/blocker-cleared/row-2451/2340";
 const CHANGED_KEY = "worker-5/blocker-cleared/row-2451/2340.2341";
 const RESET_KEY = "worker-13/blocker-cleared/row-2223/2247";
 const order = (causeKey: string) => JSON.stringify({ session: "worker-5", cause: "blocker-cleared", causeKey,
   prompt: "the blocker on this row cleared" });
-/** Six deliveries twenty minutes apart: the cap, reached the way the org reaches it. */
+/**
+ * Six deliveries twenty minutes apart: the cap, reached the way the org reaches it.
+ * @param key the cause key the deliveries are for
+ * @param from when the first delivery was made, in milliseconds
+ */
 const sixDeliveries = (key: string, from = LONG_AGO) =>
   Array.from({ length: MAX_DELIVERIES }, (_, i) => `${from + i * DELIVERY_GAP}\t${key}\tworker-5\n`).join("");
 const marker = (kind: string, key: string, at: number) => `${at}\t${kind}\t${key}\n`;
 
-/** One tick of the real entry over `ledger`, and every `gh` argument line it issued. */
+/**
+ * One tick of the real entry over `ledger`, and every `gh` argument line it issued.
+ * The entry runs with PATH stubs over a real ledger file, because a test that handed `escalateStuck` its memory would pass with the writer deleted.
+ * Removing the label leaves the state the gate saw before it escalated, so the ledger mark is the only record that it did.
+ * @param dir the temporary folder holding the ledger and the `gh` and `herdr` stubs
+ * @param orders the order lines piped into the entry
+ * @param options the optional settings for the stubs
+ * @param options.ghFails when true, every `gh` call is refused
+ */
 function tick(dir: string, orders: string[], { ghFails = false } = {}) {
   const ghLog = join(dir, "gh-calls");
   writeFileSync(ghLog, "");
@@ -71,12 +78,9 @@ function withLedger<T>(seed: string, body: (dir: string) => T): T {
 test("#2462 THE NEGATIVE: a key escalated on tick 1 and unchanged on tick 2 is NOT labelled again", () => {
   withLedger(sixDeliveries(KEY), (dir) => {
     const first = tick(dir, [order(KEY)]);
-    // The control, inside the same fixture: the key at the cap with no mark DOES escalate, so tick 2's silence below
-    // is the mark and not a gate that never labels.
     assert.deepEqual(first.labels, [ESCALATION_LABEL_EDIT], first.ran.stderr);
     assert.match(first.ledger, new RegExp(`\\t${ESCALATED}\\t${KEY.replaceAll("/", "\\/")}\\n`),
       "the escalation is written down where the next tick reads it");
-    // Between the ticks a person removes the label. The gate never reads labels, and the stub shows none.
     const second = tick(dir, [order(KEY)]);
     assert.deepEqual(second.labels, [], `the removal was an answer, and the gate re-labelled: ${second.ran.stderr}`);
     assert.match(second.ran.stderr, /ALREADY ESCALATED #2451/, "the skip is said, not silent");
@@ -102,8 +106,6 @@ test("#2462 POSITIVE: the SAME key escalates again after a RESET, which is what 
     const reset = tick(dir, [order(RESET_KEY)]);
     assert.deepEqual(reset.labels, [RESET_LABEL_EDIT], reset.ran.stderr);
   });
-  // The control for it: the ledger up to the mark, WITHOUT the RESET and the second run, is held back, so the RESET
-  // is what flipped it.
   withLedger(sixDeliveries(RESET_KEY) + marker(ESCALATED, RESET_KEY, LONG_AGO + MARKED_AT), (dir) => {
     assert.deepEqual(tick(dir, [order(RESET_KEY)]).labels, [], "no RESET, no new run: held back");
   });

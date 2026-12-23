@@ -1,8 +1,11 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure text
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CI_COST_RULE } from "./ci-rule.ts";
-import { CLOSING_DEFERS, closedWorkWords, closingWords, DECISION_RULE, decisionWords, EQUAL_PATCH_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, NO_SECTION_LINE, NO_TICKET_LINE, PLAN_DECISION_RULE, PLAN_DEVIATION_RULE, planDecisionWords, POST_MERGE_RULE, RATCHET_RULE, rereviewWords, REVIEW_DIFF_LIST_LIMIT, reviewDiffRule, reviewDiffWords, reviewWords, standingBlockCommit, UNSUPPORTED_RULE, unrequiredRedWords } from "./prompt.ts";
+import { SEARCH_RULE } from "./search-rule.ts";
+import { DECLARED_GAP_RULE } from "./declared-gap-rule.ts";
+import { BLOCKED_RULE, CLOSING_DEFERS, closedWorkWords, closingWords, DECISION_RULE, decisionWords, EQUAL_PATCH_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, INSTALL_LINE_RULE, NO_SECTION_LINE, NO_TICKET_LINE, PLAN_DECISION_RULE, PLAN_DEVIATION_RULE, planDecisionWords, POST_MERGE_RULE, RATCHET_RULE, rereviewWords, REVIEW_DIFF_LIST_LIMIT, reviewDiffRule, reviewDiffWords, reviewWords, standingBlockCommit, UNSUPPORTED_RULE, unrequiredRedWords } from "./prompt.ts";
 
 const GATE = "Ready (not a draft) #7 at `h1` has settled green checks and no verdict at that head. Review it per .agent-org/roles/reviewer.md and post the verdict as it says.";
 const DONE_WHEN = "## Done-when\n\n### Before merge\n\n- a test\n\n### After merge (who runs it)\n\n- the chairman, after 0.9.0";
@@ -34,6 +37,42 @@ test("A11-275: a first review, a reprompt and a re-review of a Done-when whose B
     /how that line will be run after merge and by whom\. A pull request that says neither has a defect/,
   ];
   for (const words of says) assert.match(IMPOSSIBLE_BEFORE_MERGE_RULE, words);
+});
+
+test("HEY-275: a first review, a reprompt and a re-review say that an install line counts as met when the lockfile is unchanged, and that every other command runs", () => {
+  const again = rereviewWords({ number: 7, head: "a1b2c3d4e5f6", pr: "https://github.com/o/r/pull/7", roleFile: ".agent-org/roles/reviewer.md", replies: [], doneWhen: DONE_WHEN });
+  for (const words of [reviewWords(GATE, { doneWhen: DONE_WHEN }), reviewWords(GATE, undefined), again]) {
+    assert.ok(words.includes(INSTALL_LINE_RULE), "every prompt carries the rule, with a Done-when or without");
+  }
+  const says = [
+    /`pnpm install` or `pnpm i`, with any flags, `--dir ui` included\) counts as met when the pull request changes no `pnpm-lock\.yaml`/,
+    /Do not run that command\. Run every other command of the block, including what follows it on the same line after `&&`\./,
+    /Say in your verdict that the install was taken as met\. An install that fails because the packages are read-only is not a finding, and not a reason to give no verdict\./,
+    /When it changes dependencies in a `package\.json`, a `pnpm-workspace\.yaml` or an `\.npmrc` but no `pnpm-lock\.yaml`, check that an install passed in the pull request's own checks: a lockfile it forgot to update is a finding\./,
+    /When a command fails because this checkout lacks a package, that is not a finding either: judge that command from the pull request's checks/,
+    /When the pull request changes a `pnpm-lock\.yaml`, run the command as written; if it fails because the packages are read-only, judge the change of packages from the pull request's checks/,
+  ];
+  for (const words of says) assert.match(INSTALL_LINE_RULE, words);
+});
+
+test("HEY-275: a first review, a reprompt and a re-review say to write why no verdict can be given to the file the board reads, and never to a GitHub issue", () => {
+  const again = rereviewWords({ number: 7, head: "a1b2c3d4e5f6", pr: "https://github.com/o/r/pull/7", roleFile: ".agent-org/roles/reviewer.md", replies: [], doneWhen: DONE_WHEN });
+  for (const words of [reviewWords(GATE, { doneWhen: DONE_WHEN }), reviewWords(GATE, undefined), again]) assert.ok(words.includes(BLOCKED_RULE));
+  const says = [
+    /^If one command cannot run but the others and the pull request's checks still let you judge it, give a verdict and say in it what did not run\./,
+    /Only if you cannot give a verdict, write `review-blocked\.json` at the top of your checkout, where a verdict file goes, and end your turn/,
+    /"head": "<the full commit you reviewed, all 40 characters>", "fault": "acceptance", "command": "[^"]+", "reason": "[^"]+"/,
+    /`environment` when this checkout, its sandbox or the host stops it/,
+    /Do not open, edit or comment on a GitHub issue to report it: this replaces any escalation your role file names\.$/,
+  ];
+  for (const words of says) assert.match(BLOCKED_RULE, words);
+});
+
+test("HEY-275: a re-review says what the board says of the checkout's packages after the diff, and with nothing to say is the prompt it was", () => {
+  const asked = { number: 7, head: "a1b2c3d4e5f6", pr: "https://github.com/o/r/pull/7", roleFile: ".agent-org/roles/reviewer.md", replies: [], doneWhen: DONE_WHEN, diff: { base: "main", baseTip: "ba5e7140", mergeBase: "3e26eba5", head: "a1b2c3d4e5f6", files: ["src/a.ts"] } };
+  const noted = rereviewWords({ ...asked, checkoutNote: "They are the clone's." });
+  assert.ok(noted.indexOf("About the packages of this checkout: They are the clone's.") > noted.indexOf("- src/a.ts"));
+  assert.equal(noted.replace("About the packages of this checkout: They are the clone's.\n\n", ""), rereviewWords(asked));
 });
 
 test("A11-156: with no Done-when to give, or no brief at all, the prompt says the pull request is the only copy of the contract, and still carries the rule", () => {
@@ -92,7 +131,6 @@ test("A11-156: a re-review without a ticket says so, and a long reply is cut wit
   assert.ok(!words.includes("x".repeat(4001)), "no more than the limit is quoted");
 });
 
-// A11-175: the checks left red because they are not required are named, and a pull request that finishes one step of a plan is reviewed against that step.
 const SECTION = "### Step 3 of 9: Reviews, checks and the verdict door\n\nMove the reviewer's GitHub calls into `plugins/github`.\n\n- `atomaut:plugins/github/reviews.ts`";
 
 test("A11-175: the prompt names the unrequired red checks and says they did not hold the review, in a first review, a reprompt and a re-review", () => {
@@ -134,10 +172,9 @@ test("A11-175: a step brief with no section says so, and the reviewer goes by th
 
 test("A11-175: with no step in the brief the prompt is the one it was: the whole ticket's Done-when under its own heading", () => {
   const words = reviewWords(GATE, { doneWhen: DONE_WHEN });
-  assert.equal(words, `${GATE}\n\nThe ticket's Done-when, as the ticket states it:\n\n${DONE_WHEN}\n\n${CI_COST_RULE}\n\n${EQUAL_PATCH_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${POST_MERGE_RULE}`);
+  assert.equal(words, `${GATE}\n\nThe ticket's Done-when, as the ticket states it:\n\n${DONE_WHEN}\n\n${CI_COST_RULE}\n\n${EQUAL_PATCH_RULE}\n\n${SEARCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${DECLARED_GAP_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${POST_MERGE_RULE}`);
 });
 
-// A11-213: an explicit decision in the ticket overrides a general direction the reviewer holds, and the reviewer is told so wherever it reads the ticket.
 const DECISION = "This step widens the policy's permissions by the chairman's decision on 2026-10-24.";
 const STEP = { step: 4, of: 8, section: SECTION };
 const REPLY = [{ author: "worker-bot", url: "https://github.com/o/r/pull/7#c1", text: "The ticket settles this." }];
@@ -175,7 +212,7 @@ test("HEY-207: the decisions reach the prompt whole up to 32,000 characters; ove
 
 test("A11-213: a ticket with no decision gets the prompt it always got, and a long decision is cut with the length said", () => {
   assert.equal(decisionWords(undefined), "");
-  assert.equal(reviewWords(GATE, { doneWhen: DONE_WHEN }), `${GATE}\n\nThe ticket's Done-when, as the ticket states it:\n\n${DONE_WHEN}\n\n${CI_COST_RULE}\n\n${EQUAL_PATCH_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${POST_MERGE_RULE}`, "a brief with no decisions reads as one from before them");
+  assert.equal(reviewWords(GATE, { doneWhen: DONE_WHEN }), `${GATE}\n\nThe ticket's Done-when, as the ticket states it:\n\n${DONE_WHEN}\n\n${CI_COST_RULE}\n\n${EQUAL_PATCH_RULE}\n\n${SEARCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${DECLARED_GAP_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${POST_MERGE_RULE}`, "a brief with no decisions reads as one from before them");
   assert.ok(!reviewWords(GATE, { doneWhen: DONE_WHEN }).includes(DECISION_RULE), "and there is no rule about a decision that is not there");
   assert.match(decisionWords("z".repeat(33_000)), /\[cut: 1000 more characters on the pull request\]/);
 });
@@ -208,8 +245,6 @@ test("A11-250: each unsupported claim is quoted with the sentence that it is uns
   assert.doesNotMatch(rereviewWords({ ...REREVIEW, replies: [reply] }), /Treat it as unsupported/);
 });
 
-// ---- A11-257: the plan's decisions bind the reviewer
-
 const PLAN_DECISIONS = "## Decisions made without a person\n\n- Product: the pill says Held. Reason: the board's word for it.";
 const ESCALATION = "Only these reach a person (the escalation list). Each has an id:\n\n- `outward`: anything outward-facing";
 
@@ -222,7 +257,11 @@ test("A11-257: a reviewer does not re-raise a planned decision: the first review
   assert.match(PLAN_DECISION_RULE, /in a first review, a reprompt and a re-review/);
 });
 
-/** Asserts that the prompt `words` of `which` quotes the plan's decisions and the rule, carries the escalation list, and puts them in the order of authority. */
+/**
+ * Asserts that the prompt quotes the plan's decisions and the rule, carries the escalation list, and puts them in the order of authority.
+ * @param which the name of the prompt in the failure messages, such as a first review
+ * @param words the prompt text under test
+ */
 function assertCarriesPlanDecisions(which: string, words: string): void {
   assert.ok(words.includes(`The plan's decisions, as the board read them:\n\n${PLAN_DECISIONS}`), `${which} quotes the plan's decisions`);
   assert.ok(words.includes(PLAN_DECISION_RULE), `${which} carries the rule`);
@@ -243,7 +282,7 @@ test("A11-257: a decision on an escalation-list item, or against a recorded chai
 
 test("A11-257: a brief with no plan decisions gets the prompt it always got, and a long set of decisions is cut with the length said", () => {
   assert.equal(planDecisionWords(undefined, ESCALATION), "");
-  assert.equal(reviewWords(GATE, { doneWhen: DONE_WHEN }), `${GATE}\n\nThe ticket's Done-when, as the ticket states it:\n\n${DONE_WHEN}\n\n${CI_COST_RULE}\n\n${EQUAL_PATCH_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${POST_MERGE_RULE}`);
+  assert.equal(reviewWords(GATE, { doneWhen: DONE_WHEN }), `${GATE}\n\nThe ticket's Done-when, as the ticket states it:\n\n${DONE_WHEN}\n\n${CI_COST_RULE}\n\n${EQUAL_PATCH_RULE}\n\n${SEARCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${DECLARED_GAP_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${POST_MERGE_RULE}`);
   assert.ok(!reviewWords(GATE, { doneWhen: DONE_WHEN, decisions: DECISION }).includes(PLAN_DECISION_RULE), "and no rule about decisions of a plan that is not there");
   assert.match(planDecisionWords("z".repeat(9000), undefined), /\[cut: 1000 more characters on the pull request\]/);
   assert.ok(!planDecisionWords("a", undefined).includes("Only these reach a person"), "the list is quoted only when the brief carries it");
@@ -276,7 +315,6 @@ test("A11-290: a planner's amendment of a decision is an answer: the re-review i
   assert.ok(words.indexOf("by the planner's amendment") < words.indexOf("The plan's decisions, as the board read them"), "the change is told before the decisions themselves");
 });
 
-// A11-274: the word that names the ticket, as the board worked it out from the run's other pull requests, so eight siblings approved with `Refs` and the ninth blocked for it cannot happen again.
 const OPEN_SIBLING = "https://github.com/a11ign/one/pull/4";
 const MERGED_SIBLING = "https://github.com/a11ign/two/pull/5";
 const REFS = { key: "A11-253", word: "refs", open: [OPEN_SIBLING], merged: [MERGED_SIBLING] } as const;
@@ -288,7 +326,11 @@ test("A11-274: each word's sentence is in the first review's prompt and in the r
   for (const [closing, sentence] of [[REFS, REFS_SENTENCE], [CLOSES, CLOSES_SENTENCE]] as const) assertSentenceInBothPrompts(closing, sentence);
 });
 
-/** Asserts that `sentence`, the one for the closing word of `closing`, is in the first review's prompt and the re-review's, after the Done-when and before the CI cost rule. */
+/**
+ * Asserts that `sentence`, the one for the closing word of `closing`, is in the first review's prompt and the re-review's, after the Done-when and before the CI cost rule.
+ * @param closing the closing word being checked, with its ticket key and its open and merged sibling pull requests
+ * @param sentence the sentence the prompts must carry for that word
+ */
 function assertSentenceInBothPrompts(closing: typeof REFS | typeof CLOSES, sentence: string): void {
   const first = reviewWords(GATE, { doneWhen: DONE_WHEN, closing });
   const again = rereviewWords({ number: 7, head: "a1b2c3d4e5f6", pr: "u", roleFile: "r.md", replies: [], body: [{ kind: "added", text: "Closes A11-253" }], doneWhen: DONE_WHEN, closing });

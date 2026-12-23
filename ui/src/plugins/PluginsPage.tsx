@@ -108,7 +108,23 @@ function Content() {
   );
 }
 
-/** The page once the plugins are read: the banners that say how the last change went, the two tabs, and the tab chosen. */
+/**
+ * The page once the plugins are read: the banners that say how the last change went, the two tabs, and the tab chosen.
+ * @param props the page's inputs
+ * @param props.answer the plugins answer the page draws
+ * @param props.unknown true when the instance cannot be reached, so every status is unknown
+ * @param props.view the settings view, or null before it is read
+ * @param props.viewWords what the page says of the settings while they are read or refused
+ * @param props.changes the pending change, whether a change runs, and its notice
+ * @param props.editing what the host file's keys show and how they are typed, without the remote note
+ * @param props.onRetry checks the instance again, from the Unknown banner
+ * @param props.onReadAgain reads the plugins and the settings again
+ * @param props.flowBanner the banner that says how the last host file save or restore went
+ * @param props.tab the tab showing
+ * @param props.setTab shows another tab
+ * @param props.open the concern whose card is open, or null
+ * @param props.setOpen opens a concern's card, or closes it with null
+ */
 function Loaded({ answer, unknown, view, viewWords, changes, editing, onRetry, onReadAgain, flowBanner, tab, setTab, open, setOpen }: LoadedProps) {
   const { connection } = useShell();
   const remote = remoteNoteOf(connection);
@@ -162,7 +178,13 @@ function uncheckedWords(answer: PluginsAnswer, instance: string | null): string 
   return answer.checkedAt === null ? NOT_CHECKED_YET : null;
 }
 
-/** The Integrations tab: a card for each concern, then the packages the registry refused. */
+/**
+ * The Integrations tab: a card for each concern, then the packages the registry refused.
+ * @param props the tab's inputs
+ * @param props.answer the plugins answer, with its concerns and refused packages
+ * @param props.open the concern whose card is open, or null
+ * @param props.onOpen opens a concern's card, or closes it with null
+ */
 function Integrations({ answer, open, onOpen }: Readonly<{ answer: PluginsAnswer; open: string | null; onOpen: (concern: string | null) => void }>) {
   return (
     <div className="plugin-tab">

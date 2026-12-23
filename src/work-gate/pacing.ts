@@ -66,6 +66,7 @@ export type Pacing = { paced: boolean; belowFloor: boolean; remaining: number | 
 /**
  * The pool this tick has left, and whether it is below the reserve and below the floor. A probe that
  * cannot be read gives `remaining: null` and is NOT paced, because the reads it would have skipped are then refused on their own and reported.
+ * @param run runs one command and returns its output, which the pool reading is parsed from
  */
 export function pacingNow(run: (args: string[]) => string): Pacing {
   let remaining: number | null = null;
@@ -86,6 +87,9 @@ export function unpacedNow(): Pacing {
  * The lanes a paced tick did NOT read, named for `unreadLanes`. The other repositories' lanes are named only below the floor, because between the floor
  * and the reserve they are read. `others` says whether the declaration has other repositories at all, so a one-project host is never told it could not
  * read repositories it does not have.
+ * @param pacing this tick's pacing, from pacingNow or unpacedNow
+ * @param options what the declaration has
+ * @param options.others whether the declaration has other repositories at all
  */
 export function pacedUnread(pacing: Pacing, { others }: { others: boolean; }): string[] {
   if (!pacing.paced) return [];
@@ -95,6 +99,9 @@ export function pacedUnread(pacing: Pacing, { others }: { others: boolean; }): s
 /**
  * The lanes an event-gated tick did NOT read, named for `unreadLanes`: the primary's tracker lanes when `primaryRead` is false, and the org-health
  * reads with them unless the pool already named those (`pacedUnread`). Nothing when the primary was read.
+ * @param pacing this tick's pacing, from pacingNow or unpacedNow
+ * @param options what the tick read of the primary
+ * @param options.primaryRead whether the primary's tracker lanes were read this tick
  */
 export function primaryUnread(pacing: Pacing, { primaryRead }: { primaryRead: boolean; }): string[] {
   if (primaryRead) return [];
@@ -104,6 +111,12 @@ export function primaryUnread(pacing: Pacing, { primaryRead }: { primaryRead: bo
 /**
  * (agent-org#1401) The primary's tracker lanes that were ASKED and REFUSED this tick, named for `unreadLanes` the way every refused read is. A lane the pacing
  * skipped is `primaryUnread`'s, and a `null` from a skipped primary is not a refusal: nothing was asked, so nothing was refused. Nothing when the primary was not read.
+ * @param lanes the primary's three tracker lane reads, each null when the read was refused
+ * @param lanes.promotableRows the promotable rows read, or null when refused
+ * @param lanes.chairmanBlocked the chairman-blocked rows read, or null when refused
+ * @param lanes.openRowsRead the open rows read, or null when refused
+ * @param options what the tick read of the primary
+ * @param options.primaryRead whether the primary's tracker lanes were read this tick
  */
 export function primaryRefusedLanes(lanes: { promotableRows: unknown; chairmanBlocked: unknown; openRowsRead: unknown; }, { primaryRead }: { primaryRead: boolean; }): string[] {
   if (!primaryRead) return [];
@@ -111,7 +124,11 @@ export function primaryRefusedLanes(lanes: { promotableRows: unknown; chairmanBl
     ...(lanes.openRowsRead === null ? ["the open rows"] : [])];
 }
 
-/** `orgHealth` is skipped below the reserve, and on an event-gated tick whose primary lanes were not read (`primaryDue`). */
+/** `orgHealth` is skipped below the reserve, and on an event-gated tick whose primary lanes were not read (`primaryDue`).
+ * @param pacing this tick's pacing, from pacingNow or unpacedNow
+ * @param options what the tick read of the primary
+ * @param options.primaryRead whether the primary's tracker lanes were read this tick
+ */
 export function orgHealthSkipped(pacing: Pacing, { primaryRead }: { primaryRead: boolean; }): boolean {
   return pacing.paced || !primaryRead;
 }
@@ -119,6 +136,11 @@ export function orgHealthSkipped(pacing: Pacing, { primaryRead }: { primaryRead:
 /**
  * The other repositories to read this tick. `named` is what the event queue named: `null` (not known, or the file is unreadable) reads them
  * all, and `[]` names nothing. A repository is read when an event named it, or when it has never been read or was last read a sweep ago.
+ * @param options what the tick knows of the other repositories
+ * @param options.scopes every other repository's scope
+ * @param options.named the repositories the event queue named, or null when that is not known
+ * @param options.lastReadAt each repository's last whole read in milliseconds, by key
+ * @param options.nowMs the current time in milliseconds
  */
 export function scopesToRead({ scopes, named, lastReadAt, nowMs }: { scopes: readonly Scope[]; named: readonly TickScope[] | null; lastReadAt: Readonly<Record<string, number>>; nowMs: number; }): Scope[] {
   if (named === null) return [...scopes];
@@ -134,6 +156,10 @@ export function scopesToRead({ scopes, named, lastReadAt, nowMs }: { scopes: rea
 /**
  * Stamps `keys` as read at `nowMs` and keeps every other key's stamp. Written whole to a sibling and renamed over, so a reader sees the old file
  * or the new one. Throws on a disk that refuses the write: the caller says so, and the next webhook tick then finds the repositories due.
+ * @param options what to stamp and where
+ * @param options.path the memory file the stamps are kept in
+ * @param options.keys the keys of the repositories that were read
+ * @param options.nowMs the time they were read, in milliseconds
  */
 export function rememberOtherScopes({ path, keys, nowMs }: { path: string; keys: readonly string[]; nowMs: number; }): void {
   const readAtMs = { ...readOtherScopesMemory(path) };
@@ -144,7 +170,10 @@ export function rememberOtherScopes({ path, keys, nowMs }: { path: string; keys:
   renameSync(partial, path);
 }
 
-/** Each repository's last whole read, by key. A file that cannot be read is `{}`: every repository is then due, which reads whole. */
+/**
+ * Each repository's last whole read, by key. A file that cannot be read is `{}`: every repository is then due, which reads whole.
+ * @param path the memory file of each repository's last whole read
+ */
 export function readOtherScopesMemory(path: string): Record<string, number> {
   try {
     const parsed = JSON.parse(readFileSync(path, "utf8"));

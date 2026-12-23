@@ -1,10 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no `gh`, `herdr` or `git` is run; the rows, listing and clock are fixtures and the only files written are in a temporary directory (#4826)
-// #4826: THE CLASS `claimed-worker-stalled` IS A NUDGE THE HOLDER DID NOT ANSWER, not every nudge. The ledger used to take one line per FRESH nudge, and
-// `repeatsIn` counts two distinct refs under one class as a repeat, so the guard repeated its own class every time it did its job: four nudges on four rows
-// (worker-4799, -4808, -4787, -4804, 2026-10-10), every one answered within minutes, tripped `class-repeat`.
-//
-// THE DETECTOR runs the REAL writer (`claimStallTick` with its own `recordStalledNudges`, over a temporary state directory) and reads the file back through
-// `parseFailureLedger` and `repeatsIn`, the pair `class-repeat` itself reads. The second half is the positive control, so the emptiness of the first is not vacuous.
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,10 +7,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { claimStallTick } from "./work-gate/claim-stall-tick.ts";
 import { claimRecordComment } from "./row-claim.ts";
-import { CLAIMED_WORKER_STALLED, nudgeKey } from "./claim-stall.ts";
+import { CLAIMED_WORKER_STALLED, nudgeKey } from "./claims/claim-stall.ts";
 import { STALL_UNTOLD_RELEASE_MS } from "./claim-stall/stall-causes-and-claim-readings.ts";
 import { FAILURE_LEDGER_FILE, parseFailureLedger, repeatsIn } from "./failure-ledger.ts";
-import { STOPPED_CLAIMANT_MINUTES } from "./idle-claimant.ts";
+import { STOPPED_CLAIMANT_MINUTES } from "./claims/idle-claimant.ts";
 import { StallMemory } from "./claim-stall/stall-memory.test.support.ts";
 
 const MIN = 60_000;
@@ -28,7 +23,9 @@ const AUTHOR = "a11ign-ai-workers";
 const STANDING = [{ label: "ceo", status: "done" }, { label: "orchestrator", status: "done" }];
 const noGit = { git: () => ({ status: 0, out: "" }), exists: () => false, mtime: () => null };
 
-/** The four rows of the ledger the row was filed from. */
+/**
+ * The class is for a nudge its holder did not answer, not every nudge: the ledger once took a line per fresh nudge, and `repeatsIn` counts two refs under one class as a repeat, so answered nudges repeated their own class.
+ */
 const ANSWERED_ROWS = [4799, 4808, 4787, 4804];
 
 type Comment = { body: string; createdAt: string; author: { login: string } };
@@ -43,7 +40,12 @@ const COMMENT_EVERY = 60;
 
 type Order = { session: string; causeKey: string; release?: { why: string } };
 
-/** Run every minute to `HORIZON`, each holder in `answering` as it stands that minute (`answeredBy`); returns every order of every tick. */
+/**
+ * Run every minute to `HORIZON`, each holder in `answering` as it stands that minute (`answeredBy`); returns every order of every tick.
+ * @param holders the holders of the claimed rows
+ * @param stateDir the temporary state directory the ticks write
+ * @param answering the holders that answer their nudge
+ */
 function runWindow(holders: Holder[], stateDir: string, answering: Holder[] = []): Order[] {
   const memory = new StallMemory();
   const orders: Order[] = [];
@@ -54,7 +56,14 @@ function runWindow(holders: Holder[], stateDir: string, answering: Holder[] = []
   return orders;
 }
 
-/** One tick `minutes` after T0 through the real tick and the real recorder; the nudge memory in `memory` survives between ticks as the state file does. */
+/**
+ * One tick `minutes` after T0 through the real tick and the real recorder; the nudge memory in `memory` survives between ticks as the state file does.
+ * @param minutes the minutes after T0 the tick runs at
+ * @param options what the tick runs over
+ * @param options.holders the holders of the claimed rows
+ * @param options.stateDir the temporary state directory the tick writes
+ * @param options.memory the nudge memory that survives between ticks
+ */
 function tick(minutes: number, { holders, stateDir, memory }: { holders: Holder[]; stateDir: string; memory: StallMemory }): Order[] {
   return claimStallTick({
     rows: holders.map((h) => ({ number: h.row, title: `row ${h.row}`, body: "", blockedBy: { nodes: [] },
@@ -72,6 +81,10 @@ function withDir<T>(body: (dir: string) => T): T {
   try { return body(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 const entriesIn = (dir: string) => existsSync(join(dir, FAILURE_LEDGER_FILE)) ? parseFailureLedger(readFileSync(join(dir, FAILURE_LEDGER_FILE), "utf8")) : [];
+/**
+ * It reads the ledger through the same parser and repeat rule `class-repeat` uses, so the test sees what the guard sees.
+ * @param dir the temporary directory the ledger is in
+ */
 const repeatsOf = (dir: string) => repeatsIn(entriesIn(dir), { windowMs: DAY, now: T0 + HORIZON * MIN }).map((r) => [r.classKey, r.refs.length]);
 
 /**
@@ -116,7 +129,6 @@ test("ONE unanswered nudge beside the four answered ones is one event and NOT a 
     const firstMemory = new StallMemory();
     for (let m = 0; m <= HORIZON; m++) tick(m, { holders: [holder], stateDir: again, memory: firstMemory });
     assert.equal(entriesIn(again).length, 1);
-    // The released claim is claimed again by the same session (a spawned engineer's next instance) and stops again: a second nudge, never answered.
     const second = holderOf(4826);
     second.comments[0].createdAt = new Date(T0 + (HORIZON + 1) * MIN).toISOString();
     const secondMemory = new StallMemory();

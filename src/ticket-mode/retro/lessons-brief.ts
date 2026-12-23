@@ -1,10 +1,7 @@
 // @ts-check
-// module: the lessons a worker or planner brief carries (A11-432, step 2) -- each repository's lessons file, as the daily retro wrote it and a person left it, read as the run starts
-//
-// ONLY WHILE `tickets.lessons` IS ON: on by default since the offline eval showed no drop (the plan's step 3), and with it off a brief carries no lessons whatever the files hold. The caller,
-// `lessonsFor` in `pool-prepare.ts`, checks the setting; this module only reads and writes the section.
-//
-// READ AT EACH START, so a person's edit or delete on the board is in the next brief. A file that cannot be read is said and left out: a run is never stopped for want of its lessons.
+/**
+ * Nothing here checks the `tickets.lessons` setting: `lessonsFor` in `pool-prepare.ts` does, before it calls this module.
+ */
 import { type Lesson, readLessons } from "./lessons-store.ts";
 
 /** One repository's lessons, as a brief names them. */
@@ -13,6 +10,11 @@ export type RepoLessons = Readonly<{ repo: string; lessons: readonly Lesson[] }>
 /**
  * The lessons of each of `repos`, in their order and once each, for a run starting now: a repository with no lessons or no file is left out. A file that cannot be read is said through `log`
  * and left out.
+ * The files are read at each start, so a person's edit or delete is in the next brief. A run is never stopped for want of its lessons.
+ * @param options the state directory, the repositories and the log
+ * @param options.stateDir the directory that holds the lessons files
+ * @param options.repos the repositories the run works in; a missing or empty name is skipped
+ * @param options.log writes the line that says a file was left out
  */
 export function briefLessons({ stateDir, repos, log }: Readonly<{ stateDir: string; repos: readonly (string | null | undefined)[]; log: (line: string) => void }>): RepoLessons[] {
   const named = [...new Set(repos.filter((repo): repo is string => typeof repo === "string" && repo !== ""))];
@@ -27,11 +29,18 @@ export function briefLessons({ stateDir, repos, log }: Readonly<{ stateDir: stri
   });
 }
 
-/** One lesson as a brief's bullet: its text, then the runs it cites. PURE. */
+/**
+ * One lesson as a brief's bullet: its text, then the runs it cites. PURE.
+ * @param lesson the lesson to write as a bullet
+ * @param lesson.text the lesson's text
+ * @param lesson.runs the runs it cites
+ */
 const lessonLine = ({ text, runs }: Lesson): string => `- ${text} (runs: ${runs.join(", ")})`;
 
 /**
  * The brief's section of lessons, or nothing when there are none. `reader` names who reads it, "worker" or "planner", for the sentence on what a lesson is worth beside the ticket. PURE.
+ * @param found the lessons of each repository, from `briefLessons`
+ * @param reader who reads the brief: a worker checks its change, a planner its plan
  */
 export function lessonsText(found: readonly RepoLessons[], reader: "worker" | "planner"): string {
   if (found.length === 0) return "";

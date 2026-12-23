@@ -1,12 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a class file: it builds a question and maps an answer to port changes; it spawns nothing and reaches no tracker.
-// agent-org#905 (Move 3 of a11ign/a11ign#4505): THE CLASS `answer-owed` -- A WORKER'S SCOPE QUESTION ON ONE ROW, ANSWERED BY A ONE-SHOT RUN.
-//
-// Three answers: `answered` posts the decision and removes the order's `answer-owed:<session>` flag (removing it IS the answer), `relabel` moves the flag to another
-// session from a CLOSED list, and `escalate` writes nothing, so `serveByRun` finds no action and the standing seat is prompted with the order. `escalate` is also the
-// default: a run that cannot decide returns it, and the seat is not woken twice. Nothing here switches the class on (`seatModeOf("answer-owed")` stays `seat`).
-//
-// WHAT A RUN MAY NEVER ANSWER: a question asking for a ruling, a rule change, an admin write or a chairman decision. The role excerpt says so, and so does code: such an
-// item's question allows only `escalate` and `actionsFor` yields nothing for any other answer, because a prompt that is the only guard is a guard the run can talk past.
+/**
+ * Nothing here switches the class on: `seatModeOf("answer-owed")` stays `seat`.
+ */
 import { homeProjectDeclaration } from "../../project-config.ts";
 import type { ItemRef } from "../../ticket-port/port.ts";
 import type { BriefQuestion } from "../brief.ts";
@@ -54,7 +50,10 @@ const SCHEMA = {
  */
 export const RULING_PATTERN = /\b(rulings?|rule change|change the rule|amend(?:ment)?|admin|chairman|branch protection|settings?|secrets?|permissions?)\b/i;
 
-/** The repository a tracker key of an order's subject (`row-7`, `row-agent-org#7`) names, from the project's declaration (#2616). An undeclared key is `null`: no item, and so no action. */
+/**
+ * The repository a tracker key of an order's subject (`row-7`, `row-agent-org#7`) names, from the project's declaration. An undeclared key is `null`: no item, and so no action.
+ * @param key the tracker key that names the order's subject
+ */
 const scopeOf = (key: string): string | null => homeProjectDeclaration().tracker.find((tracker) => tracker.key === key)?.repo ?? null;
 
 /** What `buildQuestion` learned about an order, for `actionsFor`, which is not given the item. Keyed by the order, overwritten each time it is asked. */
@@ -64,6 +63,11 @@ const read = new Map<string, Read>();
 const flagOf = (order: DecisionOrder): `answer-owed:${string}` | null =>
   order.session === undefined || order.session === "" ? null : `answer-owed:${order.session}`;
 
+/**
+ * The default is `escalate`: a run that cannot decide returns the order, so the standing seat is not woken twice.
+ * @param order the order to answer, which names its row by the cause key
+ * @param port the tracker port the row is read through
+ */
 export function buildQuestion(order: DecisionOrder, port: Parameters<DecisionClass["buildQuestion"]>[1]): BriefQuestion {
   const ref = itemOf(order);
   const item = ref === null ? null : port.readItem(ref);
@@ -98,13 +102,17 @@ export function tierQuestion(): BriefQuestion {
   };
 }
 
+/**
+ * A run may never answer a ruling: the question allows only `escalate`, and this yields nothing for any other answer, because a prompt alone is a guard the run can talk past. An order never asked, unreadable, no longer flagged or about a ruling gets no action, and the standing seat keeps it.
+ * @param answer the run's answer, of a shape not yet checked
+ * @param order the order the answer is for
+ */
 export function actionsFor(answer: unknown, order: DecisionOrder): readonly DecisionAction[] {
   if (typeof answer !== "object" || answer === null) return [];
   const { answer: chosen, text, session } = answer as { answer?: unknown; text?: unknown; session?: unknown };
   if (typeof chosen !== "string") return [];
   const seen = read.get(order.causeKey);
   const flag = flagOf(order);
-  // Never asked, an unreadable item, a flag already gone or a ruling: each is no action, and the standing seat has the order.
   const nothingOwed = seen === undefined || seen.ref === null || !seen.flagHeld || seen.ruling || flag === null;
   if (nothingOwed) return [];
   if (typeof text !== "string" || text.trim() === "") return [];
@@ -115,7 +123,6 @@ export function actionsFor(answer: unknown, order: DecisionOrder): readonly Deci
       { type: "change", item, change: { removeFlags: [flag] } },
     ];
   }
-  // Anything but the two answers that write (`escalate` included, and a name outside `allowed`) is no action.
   if (chosen !== RELABEL) return [];
   return relabelActions({ session, flag, item, text });
 }

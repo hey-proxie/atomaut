@@ -1,17 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `spawnEnvironment` and the brief sentences only build values and the fixture roles directories are temp dirs; nothing here reaches `gh` or `herdr`
-/**
- * a11ign/agent-org#850 (chairman a11ign#4957, cause 1): A SPAWNED ENGINEER'S PANE STARTS WITH `ATOMAUT_HOST`, AND IS SENT ITS BRIEF BY AN
- * ABSOLUTE PATH.
- *
- * Twelve workers sat idle for up to ten hours: the variable is not in the pane (read through `/proc/<pid>/environ`), so `pr:open`,
- * `worker:state` and the tests refused in an atomaut worktree, and the brief was named RELATIVE to a worktree that holds no
- * `.agent-org/roles`. WHAT IS PINNED: the spawn environment holds the file the gate itself resolved, with the variable ABSENT from the
- * caller's environment as well as set, and an `override` wins; the engineer's and the orchestrator's brief sentence name a path that is
- * absolute and exists; a host declaration that is not a file refuses the spawn, naming it.
- *
- * THE MUTATION is read from the source text, as `spawn-role-brief.test.ts` reads its routing: the problems found in a copy of `wake.ts`
- * that drops the key (or the refusal) are named, so the same check run over the real text is not vacuous.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
@@ -24,7 +12,11 @@ import { HOME_CHECKOUT } from "./project-config.ts";
 import { engineerBriefSentence, briefRoleSentence } from "./spawn-role-brief.ts";
 import { moduleSource } from "./lib/source-text-reads.ts";
 
-/** Run `body` with `ATOMAUT_HOST` set to `value`, or ABSENT when `value` is `undefined`; the caller's own value is put back. */
+/**
+ * Run `body` with `ATOMAUT_HOST` set to `value`, or ABSENT when `value` is `undefined`; the caller's own value is put back.
+ * @param value the host declaration's path to set, or undefined to leave the variable absent
+ * @param body the code to run while the variable is so set
+ */
 function withHostVariable<T>(value: string | undefined, body: () => T): T {
   const had = Object.hasOwn(process.env, HOST_CONFIG_ENV);
   const before = process.env[HOST_CONFIG_ENV];
@@ -36,10 +28,16 @@ function withHostVariable<T>(value: string | undefined, body: () => T): T {
   }
 }
 
-/** The path a brief sentence names: the one backtick-quoted span after "read". */
+/**
+ * The path a brief sentence names: the one backtick-quoted span after "read".
+ * @param sentence the brief sentence that names the path
+ */
 const namedPath = (sentence: string) => /read `([^`]+)`/.exec(sentence)?.[1] ?? "";
 
-/** A project root with a declaration and a roles directory holding exactly `files`. */
+/**
+ * A project root with a declaration and a roles directory holding exactly `files`.
+ * @param files the role file names to write into the roles directory
+ */
 function fixtureRoot(files: string[]): string {
   const root = mkdtempSync(join(tmpdir(), "wake-spawn-host-env-"));
   mkdirSync(join(root, ".agent-org/roles"), { recursive: true });
@@ -78,7 +76,6 @@ test("the brief sentence for the engineer and for the orchestrator names an abso
       assert.equal(named, join(root, ".agent-org/roles", `${role}.md`), role);
       assert.ok(isAbsolute(named) && existsSync(named), `${role}: ${named} is absolute and a file`);
     }
-    // The engineer's sentence over a RELATIVE brief (what `wake.ts` held until #850) is resolved, so no caller can send a relative one.
     const relative = namedPath(engineerBriefSentence(".agent-org/roles/engineer.md"));
     assert.equal(relative, join(HOME_CHECKOUT, ".agent-org/roles/engineer.md"));
     assert.equal(namedPath(engineerBriefSentence("/elsewhere/engineer.md")), "/elsewhere/engineer.md", "an absolute one is left as given");
@@ -115,7 +112,10 @@ test("a host declaration that is not a file (absent, empty or a directory) refus
   }
 });
 
-/** What `wake.ts` must still do, read from a copy of its text; the problems found, none when it holds. */
+/**
+ * What `wake.ts` must still do, read from a copy of its text; the problems found, none when it holds.
+ * @param source the text of `wake.ts`, or a copy of it
+ */
 function spawnProblems(source: string): string[] {
   const problems: string[] = [];
   const start = source.indexOf("export function spawnEnvironment(");

@@ -1,0 +1,84 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- the tracker is a fake in memory and the queue a value; nothing is spawned and no network is reached
+/** module: HEY-297 -- a Start anyway that says why records the reason in the ticket's Decisions, then starts the run */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { testEach } from "../lib/test-each.ts";
+import { createFakeTracker } from "../plugins/fakes/tracker.ts";
+import { enqueue, type Queue } from "./queue/queue-entries-and-outcomes.ts";
+import { markRunning, markStarting, recordPaths, resumeQueue, startAnyway } from "./queue/queue-transitions.ts";
+import { emptyQueue } from "./queue.ts";
+import type { Ticket, TicketSource } from "./source.ts";
+import { startAnywayRoute } from "./start-anyway-route.ts";
+
+const NOW = new Date(2026, 11, 22, 12).getTime();
+const ticket = (key: string) => ({ key, title: key, description: "Body.\n", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "HEY", project: null, priority: 0 }) as Ticket;
+
+/** The route over the held queue and a fake tracker; `source` replaces parts of the tracker. */
+function routed(source: (endHolder: () => void) => Partial<TicketSource> = () => ({})) {
+  const tracker = createFakeTracker(["HEY-1", "HEY-2", "HEY-3"].map(ticket));
+  const queue = { now: heldQueue() };
+  const started: string[] = [];
+  const endHolder = (): void => { queue.now = { ...queue.now, entries: queue.now.entries.filter(({ ticket: { key } }) => key !== "HEY-1") }; };
+  const deps = { source: { ...tracker, ...source(endHolder) }, now: () => NOW, queue: () => queue.now, start: async (key: string) => { started.push(key); queue.now = startAnyway(queue.now, key, NOW); } };
+  const post = (reason: unknown, key = "HEY-2", who?: unknown) => startAnywayRoute(deps, key, { reason, ...(who === undefined ? {} : { who }) });
+  const held = async (key = "HEY-2") => (await tracker.read(key))!.description;
+  return { post, held, started };
+}
+
+/** HEY-1 running on a file, HEY-2 queued behind it, HEY-3 queued on a file of its own. */
+function heldQueue(): Queue {
+  const queued = recordPaths(resumeQueue(enqueue(emptyQueue(3), ["HEY-1", "HEY-2", "HEY-3"].map(ticket), { model: "opus", effort: "high" }, 1)),
+    new Map([["HEY-1", ["app:src/a.ts"]], ["HEY-2", ["app:src/a.ts"]], ["HEY-3", ["app:src/b.ts"]]]));
+  return markRunning(markStarting(queued, "HEY-1", 2), "HEY-1", "w1", "w1:p1");
+}
+
+test("HEY-297: the reason is recorded in the ticket's Decisions with what was passed, and the run starts", async () => {
+  const { post, held, started } = routed();
+  assert.deepEqual(await post("the host is idle,\nand the change is small"), [200, { startedAnyway: { heading: "## Decisions (Fake Person, 2026-12-22)", past: "HEY-1" } }]);
+  assert.equal(await held(), "Body.\n\n## Decisions (Fake Person, 2026-12-22)\n\n* **Decision:** Start anyway: the host is idle, and the change is small (it overlapped HEY-1 on src/a.ts)\n");
+  assert.deepEqual(started, ["HEY-2"]);
+});
+
+test("HEY-297: a refused start writes no decision", async () => {
+  const { post, held, started } = routed();
+  await assert.rejects(post("why not", "HEY-3"), /nothing overlaps HEY-3 now/);
+  assert.deepEqual([await held("HEY-3"), started], ["Body.\n", []]);
+});
+
+testEach("HEY-297: a reason that says nothing writes and starts nothing", [{ name: "empty", reason: "  " }, { name: "not text", reason: 3 }, { name: "too long", reason: "x".repeat(4001) }], async ({ reason }) => {
+  const { post, held, started } = routed();
+  assert.equal((await post(reason))[0], 400);
+  assert.deepEqual([await held(), started], ["Body.\n", []]);
+});
+
+test("HEY-297: a tracker that refuses the write starts nothing", async () => {
+  const { post, started } = routed(() => ({ updateTicketText: async () => { throw new Error("Linear answered 500"); } }));
+  const [status] = await post("idle");
+  assert.deepEqual([status, started], [502, []]);
+});
+
+test("HEY-297: a run nothing holds once the reason is written starts on its own, which is no error", async () => {
+  const written: string[] = [];
+  const { post, started } = routed((endHolder) => ({
+    updateTicketText: async (_, text) => {
+      written.push(text.description!);
+      endHolder();
+    },
+    read: async (key) => ({ ...ticket(key), description: written.at(-1) ?? "Body.\n" }),
+  }));
+  const [status, done] = await post("idle");
+  assert.deepEqual([status, (done as { startedAnyway: { past: string | null } }).startedAnyway.past, started], [200, null, []]);
+});
+
+test("HEY-297: the entry is headed with who the request names", async () => {
+  const { post, held } = routed();
+  await post("idle", "HEY-2", "the managing agent");
+  assert.match(await held(), /## Decisions \(the managing agent, 2026-12-22\)/);
+});
+
+testEach("HEY-297: a who that is no name writes and starts nothing", [{ name: "not text", who: 3 }, { name: "two lines", who: "a\nb" }], async ({ who }) => {
+  const { post, held, started } = routed();
+  assert.equal((await post("idle", "HEY-2", who))[0], 400);
+  assert.deepEqual([await held(), started], ["Body.\n", []]);
+});

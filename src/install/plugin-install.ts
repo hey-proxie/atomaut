@@ -1,18 +1,3 @@
-// module: the conventions plugin a worker's session loads, installed from its repository and kept current (A11-145)
-//
-// THE PLUGIN IS ADDED FROM ITS REPOSITORY, AS THE PERSON (A11-143 Decision 3). A conventions plugin may be private, so the first step is `gh repo view` as the
-// person's own GitHub login: when that fails, the step stops and says `gh auth login`. Then the marketplace is added from the repository unless one with the
-// plugin's marketplace name is listed already. A listed marketplace from ANOTHER source (the agents host's directory) is left as it is and said, never
-// replaced: replacing a working install is not a change onboard can prove safe. The plugin is installed at USER scope, so every session gets it, unless
-// the install record already lists it for every folder. Finally it is read back the way a worker's session gets it (`pluginStates`), and the install's
-// declared contract is returned for the host file's keys.
-//
-// THE UPDATE IS `atomaut update`'s (A11-145): for each plugin `tickets.plugins` names whose marketplace is a repository, the marketplace is updated and
-// then the plugin. A failure is said and never fails the atomaut update, and the version the plugin moved from and to is said when it moved. It runs at EVERY update (A11-169) and
-// waits for no quiet moment: Claude Code keeps each version of a plugin in a folder of its own and a session resolves its folder when it starts, so a new run or round gets the new copy and a
-// running one keeps the copy it started with. A refresh that rewrote a folder in place (the same install path at a new commit) is `doctor`'s "plugin copy" row, with the fix of bumping the plugin's version.
-//
-// Every program runs through the `Run` seam, so a test sees each command and answers it; none is run here.
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -21,7 +6,9 @@ import type { RunResult } from "./service.ts";
 import type { ProgramRunner } from "./gh-account.ts";
 import { repoViewArgs } from "../ticket-port/repo-args.ts";
 
-/** A program run with its arguments, as a `RunResult`. `claude` and `gh` are run through it. */
+/**
+ * A program run with its arguments, as a `RunResult`. `claude` and `gh` are run through it. Every program runs through it, so a test sees each command and answers it; none is run here.
+ */
 export type Run = (file: string, args: string[]) => RunResult;
 
 /** Where the install record is read from: the plugins' state is asked of it through `pluginStates`. */
@@ -45,12 +32,22 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 const firstLine = (result: RunResult) => (result.stderr || result.stdout).trim().split("\n")[0] || `exit ${result.status}`;
 const marketplaceOf = (plugin: string) => plugin.slice(plugin.indexOf("@") + 1);
 
-/** The sentence for a marketplace that is listed with another source: it is left, and said. */
+/**
+ * The sentence for a marketplace that is listed with another source: it is left, and said.
+ * @param entry the listed marketplace
+ * @param repo the repository the plugin is added from
+ */
 const otherSource = (entry: MarketplaceEntry, repo: string) => `the marketplace ${entry.name} is listed from ${entry.repo ?? entry.source}, not from ${repo}: it is left as it is, and not replaced`;
 
 /**
  * The plugin installed for every session, from its repository, and read back. Stops at the first step that cannot be done: a repository the person cannot
  * read, a marketplace `claude` cannot add, or an install that fails. Each step says its result; a step already done says so, and runs nothing.
+ * The plugin is added as the person, because a conventions plugin may be private. It is read back the way a worker's session gets it, so the result is what a session would load.
+ * @param target the plugin and the repository it comes from
+ * @param target.plugin the plugin's name, with its marketplace after the `@`
+ * @param target.repo the repository the plugin is added from
+ * @param deps the plugin's state and the way programs are run
+ * @param gh runs a `gh` command with the given arguments
  */
 export function installConventions({ plugin, repo }: Readonly<{ plugin: string; repo: string }>, deps: ConventionsDeps, gh: ProgramRunner): ConventionsStep {
   const marketplace = marketplaceOf(plugin);
@@ -75,7 +72,13 @@ export function installConventions({ plugin, repo }: Readonly<{ plugin: string; 
 /** One step of the install: the line it says, and whether the install stops there. */
 type Step = Readonly<{ line: string; failed: boolean }>;
 
-/** The marketplace step: `entry` is the listed marketplace with the plugin's marketplace name, and with none it is added from `repo` through `run`. */
+/**
+ * The marketplace step: `entry` is the listed marketplace with the plugin's marketplace name, and with none it is added from `repo` through `run`.
+ * A listed marketplace from another source is left as it is, never replaced: replacing a working install is not a change onboard can prove safe.
+ * @param entry the listed marketplace with the plugin's marketplace name, when one is listed
+ * @param repo the repository the plugin is added from
+ * @param run runs a program with its arguments
+ */
 function marketplaceStep(entry: MarketplaceEntry | undefined, repo: string, run: Run): Step {
   if (entry === undefined) return addMarketplace(repo, run);
   const fromRepo = entry.source === "github" && entry.repo === repo;
@@ -88,6 +91,11 @@ function addMarketplace(repo: string, run: Run): Step {
   return { line: `added the marketplace from ${repo}`, failed: false };
 }
 
+/**
+ * The install step: the plugin is installed at user scope, so every session gets it, unless its state already lists it for every folder.
+ * @param plugin the plugin's name, with its marketplace after the `@`
+ * @param deps the plugin's state and the way programs are run
+ */
 function installStep(plugin: string, deps: ConventionsDeps): Step {
   const state = deps.stateOf(plugin);
   if (state.installs.some(({ scope }) => scope === "user")) return { line: `${plugin} is installed for every folder already: unchanged`, failed: false };
@@ -96,13 +104,19 @@ function installStep(plugin: string, deps: ConventionsDeps): Step {
   return { line: `installed ${plugin} for every folder`, failed: false };
 }
 
-/** The marketplaces listed now, or null when `claude` cannot list them. */
+/**
+ * The marketplaces listed now, or null when `claude` cannot list them.
+ * @param run runs a program with its arguments
+ */
 function listed(run: Run): MarketplaceEntry[] | null {
   const result = run("claude", ["plugin", "marketplace", "list", "--json"]);
   return result.status === 0 ? marketplacesOf(result.stdout) : null;
 }
 
-/** The marketplaces `claude plugin marketplace list --json` printed, or null when its text is not that list. */
+/**
+ * The marketplaces `claude plugin marketplace list --json` printed, or null when its text is not that list.
+ * @param text the text `claude` printed
+ */
 export function marketplacesOf(text: string): MarketplaceEntry[] | null {
   const parsed = jsonOrNull(text);
   if (!Array.isArray(parsed)) return null;
@@ -127,6 +141,9 @@ export type ConventionsUpdate = Readonly<{ said: readonly string[]; failed: read
 /**
  * The repository-sourced marketplaces of `plugins` (each `name@marketplace`) are updated, then each plugin in them. A marketplace from another source is not
  * updated here: its own refresh is not this install's to make. Says the version a plugin moved from and to; says nothing when it did not move.
+ * It waits for no quiet moment, because Claude Code keeps each version of a plugin in a folder of its own: a session resolves its folder when it starts, so a running one keeps the copy it started with.
+ * @param plugins the plugins to update, each `name@marketplace`
+ * @param deps the plugin's state and the way programs are run
  */
 export function updateConventions(plugins: readonly string[], deps: ConventionsDeps): ConventionsUpdate {
   const marketplaces = listed(deps.run);
@@ -138,7 +155,12 @@ export function updateConventions(plugins: readonly string[], deps: ConventionsD
 /** What updating one plugin said: the version it moved by, the step that failed, or neither. */
 type PluginUpdate = Readonly<{ said?: string; failed?: string }>;
 
-/** Updates the marketplace of `plugin` and then the plugin, with `deps`, when `marketplaces` lists that marketplace from a repository. */
+/**
+ * Updates the marketplace of `plugin` and then the plugin, with `deps`, when `marketplaces` lists that marketplace from a repository.
+ * @param plugin the plugin's name, with its marketplace after the `@`
+ * @param marketplaces the marketplaces listed now
+ * @param deps the plugin's state and the way programs are run
+ */
 function updatePlugin(plugin: string, marketplaces: readonly MarketplaceEntry[], deps: ConventionsDeps): PluginUpdate {
   const name = marketplaceOf(plugin);
   const entry = marketplaces.find((listedEntry) => listedEntry.name === name);
@@ -148,6 +170,11 @@ function updatePlugin(plugin: string, marketplaces: readonly MarketplaceEntry[],
   return updateInstall(plugin, deps);
 }
 
+/**
+ * Updates the plugin and says the version it moved by. A plugin rewritten in place in the same folder is not seen here: doctor's `plugin copy` row catches it, with the fix of bumping the version.
+ * @param plugin the plugin's name, with its marketplace after the `@`
+ * @param deps the plugin's state and the way programs are run
+ */
 function updateInstall(plugin: string, deps: ConventionsDeps): PluginUpdate {
   const before = pluginVersion(deps.stateOf(plugin).installPath, deps.read);
   const updated = deps.run("claude", ["plugin", "update", plugin]);
@@ -156,7 +183,11 @@ function updateInstall(plugin: string, deps: ConventionsDeps): PluginUpdate {
   return before === after ? {} : { said: `updated ${plugin} from ${before ?? "an unknown version"} to ${after ?? "an unknown version"}` };
 }
 
-/** The version a plugin's manifest declares, or null when it has none it can read. */
+/**
+ * The version a plugin's manifest declares, or null when it has none it can read.
+ * @param installPath the folder the plugin is installed in, or null when it is not
+ * @param read reads a file's text; defaults to reading the file
+ */
 export function pluginVersion(installPath: string | null, read: (path: string) => string = (path) => readFileSync(path, "utf8")): string | null {
   return installPath === null ? null : manifestVersion(installPath, read);
 }
@@ -173,6 +204,8 @@ function manifestVersion(installPath: string, read: (path: string) => string): s
 /**
  * The plugin's state a conventions step reads, from an install record and a folder, through `pluginStates`, so onboard and update read the record the
  * same way.
+ * @param folder the folder a session in the plugin would run from
+ * @param record the install record, as read from disk or given
  */
 export function stateOfRecord(folder: string, record: PluginRecord = {}): (plugin: string) => PluginState {
   return (plugin) => {
@@ -181,7 +214,12 @@ export function stateOfRecord(folder: string, record: PluginRecord = {}): (plugi
   };
 }
 
-/** A program run as the person, with its output read back: a program that cannot start is a result with no status, and the reason in its stderr. `env` is added to this process's (A11-184). */
+/**
+ * A program run as the person, with its output read back: a program that cannot start is a result with no status, and the reason in its stderr.
+ * @param file the program to run
+ * @param args the arguments it is run with
+ * @param env variables added to this process's own, when given
+ */
 export const runProgram = (file: string, args: string[], env?: Record<string, string | undefined>): RunResult => {
   const result = spawnSync(file, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 600_000, ...(env === undefined ? {} : { env: { ...process.env, ...env } }) });
   if (result.error) return { status: null, stdout: "", stderr: result.error.message };

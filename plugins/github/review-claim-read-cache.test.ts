@@ -1,9 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the wrapper is RUN here, against a stub `gh-real` the test writes (`A11Y_GH_REAL`); no real `gh` starts and nothing reaches the network or any account's config.
-//
-// A11-172: THE REVIEW CLAIM'S READ-BACK WAS ANSWERED FROM THE WRAPPER'S READ CACHE. The claim is written by the `reviewer` App and read by the `scheduler` App, and the wrapper keeps one read-cache store per account
-// (`$GH_CONFIG_DIR/read-cache`): a write drops only the writing account's store, so the scheduler's read straight after the reviewer's write listed the head as it was before the claim, and the claim was
-// released on every sweep. This runs the REAL wrapper with the cache on, two accounts over one stub GitHub, and reads the claim with the plugin's `readReviewClaims` and writes it with its `writeReviewClaim`.
-// THE POSITIVE CONTROL is the same sequence with a plain GET of the same path, which does return the list from before the write: that proves the cache is on, and is what the header gets past.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -31,6 +27,7 @@ const WRAPPER = (() => {
 /**
  * One stub GitHub and two accounts that reach it through the real wrapper, each with its own `GH_CONFIG_DIR` (so its own read-cache store). The stub keeps a head's statuses in a file: a
  * `POST` appends one, and a listing prints them as `gh --jq` would (`id`, `created_at`, `description`, tab-separated) with the call's number first, so a cached answer is the earlier call's.
+ * A write drops only the writing account's store, so the other account's read straight after it can list the head as it was before the write.
  */
 function github() {
   const root = tmpDir("review-claim-read-cache-");

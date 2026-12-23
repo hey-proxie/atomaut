@@ -5,8 +5,6 @@ import { dialog, inDialog, openDialog, pageOver, sent, standOn, pageWith, strips
 import { writerBoard } from "./new-ticket-fixtures.ts";
 import { standInTab } from "../../test/fixtures.ts";
 
-// The Sending, Refused and Manual boards, and what the dialog does with the request: Quick and Grill, Auto and Manual, the server's refusal, and a request that carries on with the dialog closed.
-
 const REQUEST = "Add a retry button to the unreachable banner";
 
 /** A request the server takes: it queues a run for the body and answers with the runs `answerWith` says. */
@@ -55,7 +53,13 @@ function blankTab() {
 
 type SendOptions = Readonly<{ text?: string; mode?: "quick" | "grill"; manual?: Readonly<Record<string, string>> }>;
 
-/** Opens the dialog, writes the request, chooses Grill and Manual placement's fields when asked (by their labels), and presses Write ticket. */
+/**
+ * Opens the dialog, writes the request, chooses Grill and Manual placement's fields when asked (by their labels), and presses Write ticket.
+ * @param options what to send and how
+ * @param options.text the request's text
+ * @param options.mode "quick" or "grill"
+ * @param options.manual the Manual placement's field values, by their labels
+ */
 function sendRequest({ text = REQUEST, mode = "quick", manual }: SendOptions = {}): void {
   openDialog();
   typeRequest(text);
@@ -78,7 +82,6 @@ describe("sending a request", () => {
     await pageOver([], acceptingUnlisted);
     sendRequest({ manual: { Project: "agent-org" } });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    // The poll's own read lists no request yet, so the strip is drawn from the answer to the send.
     expect(strips().length).toBe(1);
     expect(textOf(strips()[0]?.querySelector(".run-label") ?? null)).toBe("Queued");
     openDialog();

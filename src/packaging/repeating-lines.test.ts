@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` and `journalctl` here is a stub on PATH or an injected seam; nothing imported reaches the real one
 /**
  * `packages/agent-org/src/repeating-lines.ts` and its wiring in `work-gate.ts`, #2848: A LOG LINE THAT REPEATS ABOUT A FAULT IS A DEFECT,
@@ -9,6 +10,8 @@
  *
  * THE THRESHOLD IS WRITTEN OUT AS 30 AND 29 HERE, NEVER AS `REPEAT_TICKS` AND `REPEAT_TICKS - 1`: a test built from the constant moves with it, so
  * raising K by one would leave it green. The literal is what makes the row's mutation (K + 1, K - 1) go red.
+ *
+ * The busy seat's wait cycles from 2 to 14 minutes, under the 15-minute bound, and the normaliser makes those copies one line.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -37,10 +40,23 @@ const NOT_RELEASED = (n: number) => `NOT RELEASED decline of #${n} as worker-${n
 const UNDELIVERED = (n: number) => `UNDELIVERED claim release not done -- decline of #${n} as worker-${n} did not land (Refusing rather than ignoring it: an ignored flag runs the default and reports success.)`;
 
 const pad = (n: number) => String(n).padStart(2, "0");
-/** A journal of `perTick` entries, one array of raw lines per tick. */
+/**
+ * A journal of `perTick` entries, one array of raw lines per tick.
+ *
+ * @param perTick one array of raw lines per tick
+ * @param opts the options
+ * @param opts.lastFinished false leaves the last tick unfinished
+ */
 const journal = (perTick: string[][], opts?: { lastFinished?: boolean }) =>
   perTick.map((lines, i) => tickText(i, lines, { finished: i < perTick.length - 1 || opts?.lastFinished !== false })).join("\n");
-/** One tick's `journalctl -o short-iso` text: systemd's start line, the lines, systemd's finish line. `finished: false` is the tick still running. */
+/**
+ * One tick's `journalctl -o short-iso` text: systemd's start line, the lines, systemd's finish line. `finished: false` is the tick still running.
+ *
+ * @param index the tick's place in the journal
+ * @param lines the raw lines the tick logged
+ * @param options the tick's own state
+ * @param options.finished false when the tick is still running
+ */
 function tickText(index: number, lines: string[], { finished = true } = {}) {
   const at = `2026-10-01T${pad(Math.floor((index * TICK_MINUTES) / 60))}:${pad((index * TICK_MINUTES) % 60)}:00+01:00`;
   const row = (unit: string, message: string) => `${at} agents ${unit}[1]: ${message}`;
@@ -49,11 +65,14 @@ function tickText(index: number, lines: string[], { finished = true } = {}) {
     ...(finished ? [row("systemd", "Finished a11ign-work-tick.service - a11ign: ask work-gate whether there is work.")] : [])].join("\n");
 }
 const ticksOf = (perTick: string[][]) => parseTicks(journal(perTick));
-/** `count` ticks each carrying `make(i)`, so every copy of the line has different numbers in it. */
+/**
+ * `count` ticks each carrying `make(i)`, so every copy of the line has different numbers in it.
+ *
+ * @param count how many ticks to make
+ * @param make the lines of the tick at index i
+ */
 const run = (count: number, make: (i: number) => string[]) => Array.from({ length: count }, (_, i) => make(i));
 const OWN_ALLOW = [{ pattern: /^SHELVED row #N: /, reason: "expected" }];
-
-// --- the row's Acceptance, one test per sentence
 
 test("#2848 THE POSITIVE CONTROL: the two measured lines, repeating 30 ticks with a different number each tick, are BOTH offered", () => {
   const ticks = ticksOf(run(30, (i) => [NOT_RELEASED(2600 + i), UNDELIVERED(2600 + i)]));
@@ -131,7 +150,6 @@ test("#2848: the offer names `orchestrator`, quotes the line, and its key does N
 });
 
 test("#2848: several faults are several orders, each carrying the others, capped at five", () => {
-  // Four distinct start ticks, so four groups: each begins one tick later than the last.
   const perTick = run(40, (i) => ["fault A", ...(i >= 1 ? ["fault B"] : []), ...(i >= 2 ? ["fault C"] : []), ...(i >= 3 ? ["fault D"] : [])]);
   const orders = repeatingLineOrders(repeatingLines({ ticks: ticksOf(perTick) }));
   assert.equal(orders.length, 4);
@@ -139,8 +157,6 @@ test("#2848: several faults are several orders, each carrying the others, capped
   const many = run(60, (i) => Array.from({ length: 8 }, (_, f) => (i >= f ? `fault ${"ABCDEFGH"[f]}` : "")).filter(Boolean));
   assert.equal(repeatingLineOrders(repeatingLines({ ticks: ticksOf(many) })).length, 5, "a cap on the report");
 });
-
-// --- the reader: what a tick is, and what is not one
 
 test("#2848: the NEWEST tick is dropped when it has not finished -- the gate runs inside it, and a half-written tick must not break a run", () => {
   const perTick = run(31, () => ["a fault line"]);
@@ -155,14 +171,11 @@ test("#2848: systemd's own lines and the detector's OWN output are never lines; 
   assert.ok(![...ticks[0].lines.keys()].some((line) => /Starting|Finished/.test(line)), "the start and finish markers are not lines");
 });
 
-// --- the allowlist file
-
 test("#2848: the SHIPPED allowlist loads, every entry has a reason, and it names the row's own SHELVED example", () => {
   const allow = loadAllowlist();
   assert.ok(allow.length >= 4, "a count that is not zero: the positive control for the emptiness below");
   assert.ok(allow.every((a) => a.reason.length > 40), "a reason is a sentence, not a word");
   assert.ok(allow.some((a) => a.pattern.test(normaliseLine("SHELVED row #2705: blocked by #2701 -- declared on the row, and it clears itself"))));
-  // THE TWO FAULTS THE ROW EXISTS FOR ARE NOT ALLOWLISTED -- the guard the other way: an allowlist that swallowed them is the defect again.
   for (const fault of [NOT_RELEASED(1), UNDELIVERED(1), "2 order(s) had nowhere to go. A derived cause is NOT in the ledger"]) {
     assert.ok(!allow.some((a) => a.pattern.test(normaliseLine(fault))), `${fault.slice(0, 40)} must not be allowlisted`);
   }
@@ -188,9 +201,12 @@ test("a11ign/a11ign#3723: the gate's `github-status: operational` reading repeat
   }
 });
 
-// --- #3029: the lines `wake.ts` writes for a refusal, run through the detector as the journal would hold them
-
-/** The stderr lines `finishTick` writes for these refusals at this wait, which is what the journal carries. */
+/**
+ * The stderr lines `finishTick` writes for these refusals at this wait, which is what the journal carries.
+ *
+ * @param refused the keys of the refused orders
+ * @param waitMinutes how long each of them has waited, in minutes
+ */
 const refusalLines = (refused: string[], waitMinutes: number) => {
   const report = refusalReport(refused, (keys) => new Map(keys.map((k) => [k, waitMinutes * 60_000])));
   return [...report.deferred.map((line) => `DEFERRED ${line}`), ...report.undelivered.map((line) => `UNDELIVERED ${line}`), ...(report.summary === null ? [] : [report.summary.trim()])];
@@ -200,7 +216,6 @@ const NOT_STARTED = `reviewer-agent-org-16/pr-review-due/pr-16/0a1b2c3d: herdr r
 
 test("#3029: 30 ticks of a busy seat WAITING ITS TURN produce no repeating group, while the SAME 30 ticks of a refused-to-start order still do", () => {
   const allow = loadAllowlist();
-  // The wait differs per copy (it cycles 2..14 minutes, under the 15-minute bound of #3448, past which the line is an UNDELIVERED fault, the next test) -- the normaliser must make them one line, or this proves nothing.
   const busy = ticksOf(run(30, (i) => refusalLines([BUSY_CEO], 2 * (1 + (i % 7)))));
   assert.equal([...(busy.at(-1)?.lines.values() ?? [])].filter((line) => line.startsWith("DEFERRED ")).length, 1, "the control: the lines are there, and the detector reads them");
   assert.deepEqual(repeatingLines({ ticks: busy, allow }), [], "waiting its turn is the queue working as designed");
@@ -226,8 +241,6 @@ test("#2848: an allowlist entry with NO REASON, or no pattern, is refused at loa
   assert.equal(parseAllowlist({ allow: [{ pattern: "^x", reason: "because" }] }).length, 1, "the control: a complete entry loads");
 });
 
-// --- the tick: never throws, says what it found on stderr
-
 test("#2848: the tick reads the unit's journal, says each group on stderr, returns the orders, and says nothing when quiet", () => {
   const said: string[] = [];
   const asked: string[][] = [];
@@ -251,8 +264,6 @@ test("#2848: a journal that cannot be read is SAID and yields no order -- and th
   const ticks = ticksOf(run(40, () => [said[0].trim()]));
   assert.deepEqual(repeatingLines({ ticks }), [], "its own failure line, repeated for ever, is excluded in code");
 });
-
-// --- the causes exist, are judgment causes, and the gate runs the question
 
 test("#2848: both causes are declared as JUDGMENT causes and neither is a START cause", () => {
   for (const cause of ["repeating-log-line", "backlog-aged-unpromoted"]) {
@@ -295,8 +306,6 @@ test("#2848: THE GATE AS A PROCESS wakes `orchestrator` with the two measured li
   assert.deepEqual(short.orders.filter((o) => o.cause === "repeating-log-line"), [], "the control: 29 ticks, same gate, same stubs");
 });
 
-// --- the second question: backlog rows older than 24 hours with no promotion decision
-
 const NOW = Date.parse("2026-10-01T12:00:00Z");
 const backlogRow = (number: number, ageHours: number, extra: object = {}) =>
   ({ number, title: `row ${number}`, createdAt: new Date(NOW - ageHours * HOUR_MS).toISOString(), labels: [{ name: "backlog" }, { name: "lane:any" }], ...extra });
@@ -320,7 +329,6 @@ test("#2848: `decide` carries the aged question, `readPromotableRows` asks for t
   const aged = backlogRow(2701, 40);
   const waiting = backlogRow(2702, 40, { body: "Not-before: 2099-01-01" });
   const asked: string[][] = [];
-  // #5050: the backlog rows are a by-label CONNECTION read, answered with only the fields it SELECTED (as GitHub does), so a read that dropped `createdAt` would age nothing.
   const read = readPromotableRows((args) => (asked.push(args), connectionOfSelected([aged, waiting], args)));
   assert.deepEqual(read?.map((r) => r.number), [2701], "the row waiting on a date is not promotable stock, so it is not aged either");
   assert.equal(asked.length, 1, "one read, and it is the backlog label's");

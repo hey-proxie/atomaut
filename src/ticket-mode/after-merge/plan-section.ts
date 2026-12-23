@@ -1,10 +1,4 @@
 // @ts-check
-// module: a plan's `## After-merge checks` section (A11-277, A11-302) -- who runs each After-merge line, read out of the plan and checked against the ticket at plan time. PURE
-//
-// THE PLANNER NAMES EACH CHECK'S RUNNER, AND THE ORG VERIFIES ITS OWN WORK (A11-302). One bullet per After-merge line, the line quoted exactly, with its runner (`board`, `agent` or `person`), the escalation item of a person's, what
-// the board watches for of a board's (with the pass condition and window of a windowed spec), and what would close it. `session` is no runner: the plan check refuses it, and any field that names the chairman's session. The plan check
-// refuses a plan that leaves an After-merge line out of the section, since an unattended planner cannot edit the ticket and a line with no runner would wait on no one. The sweep reads the section again from the attached plan when it
-// copies a run's lines into checks, so a planned line's record carries what the plan says.
 import { afterMergeLines } from "../done-when.ts";
 import { ESCALATION_IDS } from "../escalation.ts";
 import { isBoardMoved, type Move } from "../after-merge-move.ts";
@@ -19,8 +13,8 @@ export const AFTER_MERGE_CHECKS_HEADING = "## After-merge checks";
 export const PLANNED_EVIDENCE_CHARS = 200;
 
 /**
- * The exact shape of the section, as the planner brief shows it and as the board's send-back file repeats it (A11-288), so the two can never describe two formats. The worked examples are generic: atomaut is public,
- * so none of an organisation's own names go in them (`escalation.ts`). Their examples sit inside fences, which {@link sectionLines} skips, so a plan that copies them into its prose is not read as a check.
+ * The exact shape of the section, as the planner brief shows it and as the board's send-back file repeats it, so the two can never describe two formats. The worked examples are generic, since atomaut is public, so no organisation's own names go in them.
+ * Their examples sit inside fences, which {@link sectionLines} skips, so a plan that copies them into its prose is not read as a check.
  */
 export const AFTER_MERGE_CHECKS_FORMAT = [
   `The exact format of the \`${AFTER_MERGE_CHECKS_HEADING}\` section:`,
@@ -61,7 +55,7 @@ export const AFTER_MERGE_CHECKS_FORMAT = [
   "```",
 ].join("\n");
 
-/** What the planner brief says of a ticket's After-merge lines (A11-277, A11-302), in the single brief and the batch's, and the exact format of the section that answers it (A11-288). */
+/** What the planner brief says of a ticket's After-merge lines, in the single brief and the batch's, and the exact format of the section that answers it. */
 export const AFTER_MERGE_CHECKS_RULE = "When the ticket's Done-when has `### After merge` lines, or your plan moves a line there, name who runs each one after merge: "
   + `list them in a plan section \`${AFTER_MERGE_CHECKS_HEADING}\`, one bullet per line, as \`\` - \`<the After-merge line, quoted exactly>\` \`\`, with these bullets indented under it: `
   + "`- Runner: board`, `agent` or `person`; `- Escalation: <id>`, for a `person` runner, the id of the escalation list's item the check needs the person for; "
@@ -90,24 +84,39 @@ const RUNNERS: readonly string[] = ["board", "agent", "person"] satisfies readon
 /** A check's bullet as written: its quoted line, the fields under it by lower-case name, and the names of the fields that went on past their own line. */
 type Written = { line: string; fields: Map<string, string>; spilled: Set<string> };
 
-/** The value of a field, without the code span it may be written in. PURE. */
+/**
+ * The value of a field, without the code span it may be written in. PURE.
+ * @param value the field's value as written
+ */
 const unquoted = (value: string): string => value.trim().replace(/^`+\s?(.*?)\s?`+$/, "$1");
 
-/** How many characters of white space a line starts with. PURE. */
+/**
+ * How many characters of white space a line starts with. PURE.
+ * @param text the line
+ */
 const indentOf = (text: string): number => text.length - text.trimStart().length;
 
 /** The fields of one check as a plan writes them, before they are held to the rules: the values of `Runner:`, `Escalation:`, `Observe:`, `Pass:`, `Window:` and `Evidence:` by lower-case name. */
 export type CheckFields = ReadonlyMap<string, string>;
 
-/** The chairman's session, which no field of a check may name as who runs it (A11-302). */
+/** The chairman's session, which no field of a check may name as who runs it. */
 const CHAIRMAN_SESSION = /\bchairman(?:'s|\u2019s)?\s+session\b/i;
 
-/** A written check read as one the board can record, or why it is not. PURE. */
+/**
+ * A written check read as one the board can record, or why it is not. PURE.
+ * @param written the check as written
+ * @param written.line the check's quoted line
+ * @param written.fields its fields, by lower-case name
+ * @param written.spilled the names of the fields that went on past their own line
+ */
 const plannedOf = ({ line, fields, spilled }: Written): PlannedCheck | string => plannedFrom(line, fields, spilled);
 
 /**
- * One check's fields read as a check the board can record, or why they are not (A11-302): the runner is `board`, `agent` or `person` (`session` is refused with the way to say it instead, and so is any field that names the
+ * One check's fields read as a check the board can record, or why they are not: the runner is `board`, `agent` or `person` (`session` is refused with the way to say it instead, and so is any field that names the
  * chairman's session), a `person` needs an item of the escalation list, a `board` needs an observe spec that parses with its pass condition and window, and the evidence is one line of the length the board keeps. PURE.
+ * @param line the check's quoted line
+ * @param fields the check's fields as written
+ * @param spilled the names of the fields that went on past their own line
  */
 export function plannedFrom(line: string, fields: CheckFields, spilled: ReadonlySet<string> = new Set()): PlannedCheck | string {
   const value = (name: string): string | undefined => (fields.has(name) ? unquoted(fields.get(name) ?? "") : undefined);
@@ -130,8 +139,9 @@ export function plannedFrom(line: string, fields: CheckFields, spilled: Readonly
 }
 
 /**
- * The checks the plans' sections name that the board can record, for a plan attached before the board held it to today's rules (A11-302): a bullet that is refused is left out and its line runs as an agent's, instead of the whole section being lost.
- * A section whose bullets cannot be told apart names nothing. PURE.
+ * The checks the plans' sections name that the board can record, for a plan attached before the board held it to today's rules: a bullet that is refused is left out and its line runs as an agent's, instead of the whole section being lost.
+ * A section whose bullets cannot be told apart names nothing. The sweep reads the section again from the attached plan when it copies a run's lines into checks, so a planned line's record carries what the plan says. PURE.
+ * @param plans the texts of the plans attached to the ticket
  */
 export function plannedChecksLeniently(plans: readonly string[]): PlannedCheck[] {
   return plans.flatMap((plan) => {
@@ -143,13 +153,19 @@ export function plannedChecksLeniently(plans: readonly string[]): PlannedCheck[]
   });
 }
 
-/** The lines under each `## After-merge checks` heading of a plan, outside a fence. PURE. */
+/**
+ * The lines under each `## After-merge checks` heading of a plan, outside a fence. PURE.
+ * @param plan the text of one plan
+ */
 function sectionLines(plan: string): Line[] {
   const lines = linesOf(plan);
   return lines.flatMap(({ text, fenced }, at) => (!fenced && HEADING.test(text.trimEnd()) ? lines.slice(at + 1, sectionEnd(lines, at, SECTION_LEVEL)) : []));
 }
 
-/** The checks a section's lines write, or why a bullet is not one: a top-level bullet is a quoted line, and the bullets indented under it are its fields. PURE. */
+/**
+ * The checks a section's lines write, or why a bullet is not one: a top-level bullet is a quoted line, and the bullets indented under it are its fields. PURE.
+ * @param lines the lines of a section
+ */
 function writtenChecks(lines: readonly Line[]): Written[] | string {
   const refusal = bulletRefusal(lines);
   if (refusal !== null) return refusal;
@@ -199,10 +215,13 @@ function bulletRefusal(lines: readonly Line[]): string | null {
 }
 
 /**
- * Why the plans' `## After-merge checks` sections are refused against the ticket's `description` as the planner read it and the lines the plan moves to After merge (A11-275), or null when they are not: a check
+ * Why the plans' `## After-merge checks` sections are refused against the ticket's `description` as the planner read it and the lines the plan moves to After merge, or null when they are not: a check
  * the board cannot record, a quoted line that is not one of the ticket's After-merge lines (compared by {@link lineKey}: quotes, backticks and white space aside), a moved one, or one the board moved already, or an
- * After-merge line that the section leaves out and whose owner is nobody, a session or the person (A11-302): such a line waited on the session or the person, so the plan gives it a runner. A line the board moved names its `who`, however
+ * After-merge line that the section leaves out and whose owner is nobody, a session or the person. Such a line waited on the session or the person. An unattended planner cannot edit the ticket, and a line with no runner would wait on no one, so the plan must give each one a runner. A line the board moved names its `who`, however
  * long, so it needs no bullet. PURE.
+ * @param plans the texts of the plans attached to the ticket
+ * @param description the ticket's description, as the planner read it
+ * @param moves the lines the board moved to After merge
  */
 export function afterMergeChecksRefusal(plans: readonly string[], description: string, moves: readonly Move[]): string | null {
   const read = plannedChecks(plans);
@@ -216,7 +235,10 @@ export function afterMergeChecksRefusal(plans: readonly string[], description: s
     : `the ticket's After-merge line "${unlisted.line}" has no runner in the plan: add it to the plan's \`${AFTER_MERGE_CHECKS_HEADING}\` section with its runner (\`board\`, \`agent\` or \`person\`)`;
 }
 
-/** The checks the plans' `## After-merge checks` sections name, in order, or why one is not one the board can record. A line named twice is decided by its last bullet. PURE. */
+/**
+ * The checks the plans' `## After-merge checks` sections name, in order, or why one is not one the board can record. A line named twice is decided by its last bullet. PURE.
+ * @param plans the texts of the plans
+ */
 export function plannedChecks(plans: readonly string[]): { checks: PlannedCheck[] } | { refusal: string } {
   const checks: PlannedCheck[] = [];
   for (const plan of plans) {

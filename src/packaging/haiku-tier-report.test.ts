@@ -1,10 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every closed row is a fixture and the store is a list of events; nothing here reaches `gh` (agent-org#469)
-/**
- * `trace/haiku-tier-report.ts`'s EFFORT (agent-org#469): the Haiku trial reading says what effort each row's turns ran at, so a row started at `low` before the launch moved to
- * `high` is told apart from the rest. The stop rule is not what changes, so the same input must give the same verdicts with the effort on its turns and with it taken off.
- *
- * EVERY CLAIM HERE HAS A NEGATIVE CONTROL: a row whose turns name no effort is `unknown` beside the rows that are `low`, and a store turn whose record names none carries no `effort`.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { eventsOfTranscript, repriceEvents, type TraceEvent } from "../trace/store.ts";
@@ -54,7 +49,6 @@ test("three Haiku rows, two at low and one at high, print as two effort groups w
   assert.match(groups[0], /^ {2}at low: 2 rows; first-pass merge n=2, not a rate/);
   assert.match(groups[1], /^ {2}at high: 1 rows; first-pass merge n=1, not a rate/);
   assert.ok(block.includes("  per row: #1000 low, #1001 low, #1002 high"), block.join("\n"));
-  // the other arm is split on its own figures, not the Haiku arm's
   const other = lines.slice(lines.indexOf("other rows closed in the same window:"));
   assert.ok(other.some((line) => /^ {2}at high: 2 rows;/.test(line)), other.join("\n"));
   assert.ok(!other.some((line) => /^ {2}at low:/.test(line)));
@@ -78,14 +72,12 @@ test("a row whose turns disagree prints mixed; a row whose turns name none print
   assert.ok(block.some((line) => /^ {2}at mixed: 1 rows;/.test(line)));
   assert.ok(block.some((line) => /^ {2}at unknown: 2 rows;/.test(line)));
   assert.ok(block.includes("  per row: #1000 low, #1500 mixed, #1501 unknown, #1502 unknown"), block.join("\n"));
-  // a turn that names no effort is not a vote: it neither makes a row mixed nor makes it low
   assert.equal(effortOfTurns([{ effort: "high" }, {}] as unknown as TraceEvent[]), "high");
   assert.equal(effortOfTurns([{ effort: "" }] as unknown as TraceEvent[]), "unknown");
 });
 
 test("the stop rule's verdicts on the same input are identical with the effort on the turns and with it taken off", () => {
   const baseline = [...fixtureRows({ haiku: true }, MIN_RATE_ROWS, (i) => ({ efforts: i % 2 === 0 ? ["low"] : ["high"] })), ...fixtureRows({ haiku: false }, MIN_RATE_ROWS)];
-  // (a) trips on 4 of 8 reworked Haiku rows; a baseline that trips nothing is read beside it.
   const reworked = [...fixtureRows({ haiku: true }, MIN_RATE_ROWS, (i) => ({ rejections: i < 4 ? 1 : 0, efforts: i < 4 ? ["low"] : ["high"] })), ...fixtureRows({ haiku: false }, MIN_RATE_ROWS)];
   for (const [name, input, tripped] of [["baseline", baseline, []], ["reworked", reworked, ["a"]]] as const) {
     const withEffort = reading(input);
@@ -96,8 +88,6 @@ test("the stop rule's verdicts on the same input are identical with the effort o
     assert.ok(withEffort.measured.some((m) => m.effort === "low") && withEffort.measured.some((m) => m.effort === "high"));
   }
 });
-
-// --- the store keeps it on the turn
 
 const wake = (timestamp: string) => JSON.stringify({ type: "user", timestamp, message: { role: "user", content: "\n\n<pasted_content id=\"1\">\nYou are `worker-9001` -- row 9001 has been claimed for you.\n</pasted_content>" } });
 const assistant = (timestamp: string, id: string, extra: Record<string, unknown>) => JSON.stringify({

@@ -1,7 +1,4 @@
 // @ts-check
-// BUTTONS (a11ign/a11ign#3423): the whole loop from a drawn button to the press that answers it, over the in-memory provider (the Telegram wire shape of the
-// keyboard is `plugins/telegram`'s own test), the real inbound and the real answers. The watch's request source, which drew the buttons and held a snoozed
-// request back, is gone (A11-502); the first message here is sent by the test's own brief source (`brief-source.test.support.ts`).
 
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -42,33 +39,47 @@ const scratch = mkdtempSync(join(tmpdir(), "messaging-watch-buttons-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let nextLedger = 0;
 
-/** The chairman's press under bot message `messageId`. @param {number} id @param {string} data @param {string} messageId */
+/**
+ * The chairman's press under bot message `messageId`.
+ * @param id the update id of the press
+ * @param data the callback data the pressed button carries
+ * @param messageId the bot message the button sits under
+ */
 const press = (id: number, data: string, messageId: string) => ({
   update_id: id, callback_query: { id: `cbq-${id}`, from: { id: CHAIRMAN.userId }, data, message: { message_id: Number(messageId), chat: { id: CHAIRMAN.chatId, type: "private" } } },
 });
 
-/** @param rig @param {Record<string, any>} github @returns {{ press: (data: string, id: number) => Promise<any> }} the listener's half, over the same ledger */
+/**
+ * @param rig the watcher whose ledger and clock the listener shares
+ * @param github the GitHub writer the answers are written through
+ * @returns the listener's half, over the same ledger
+ */
 function listener(rig: ReturnType<typeof watcher>, github: Record<string, any>): { press: (data: string, id: number) => Promise<any>; } {
   const inbound = createInbound({ ledger: rig.ledger(), chairman: CHAIRMAN });
-  const answers = createAnswers({ ledger: rig.ledger(), github: /** @type {import("./answers.ts").GithubWriter} */ (github), chairman: CHAIRMAN, answerLabel: "answer:ceo", now: rig.now });
+  const answers = createAnswers({ ledger: rig.ledger(), github: (github), chairman: CHAIRMAN, answerLabel: "answer:ceo", now: rig.now });
   return {
     async press(data, id) {
       const messageId = rig.lines().find((line) => line.key === KEY && line.status === "sent")?.providerMessageId;
-      const handled = /** @type {any} */ (inbound.handle(press(id, data, messageId)));
+      const handled = (inbound.handle(press(id, data, messageId)));
       assert.equal(handled.action, "forward", JSON.stringify(handled));
       return answers.answer(handled.accepted);
     },
   };
 }
 
-/** A watcher over one ledger file on a clock the test owns. @param {{ rows: Record<string, unknown>[], provider: any }} input */
+/**
+ * A watcher over one ledger file on a clock the test owns.
+ * @param input the rows the watch reads and the provider it sends through
+ * @param input.rows the brief rows the watch reads, one per row
+ * @param input.provider the messaging provider the watch sends through
+ */
 function watcher({ rows, provider }: { rows: Record<string, unknown>[]; provider: any; }) {
   let at = START;
   const path = join(scratch, `ledger-${nextLedger += 1}.jsonl`);
   const ledger = () => createLedger({ path, now: () => at });
   return {
     path, ledger, provider,
-    advance: (/** @type {number} */ ms: number) => { at += ms; },
+    advance: (ms: number) => { at += ms; },
     now: () => at,
     pass: () => runWatch({ github: {}, provider, ledger: ledger(), now: () => at, repo: REPO, summary: null, sources: [briefSource(REPO, () => rows as RequestRow[])] }),
     lines: () => readLedgerLines(path),
@@ -79,8 +90,8 @@ function watcher({ rows, provider }: { rows: Record<string, unknown>[]; provider
 function rowWriter(): Record<string, any> {
   const labels = new Set(["ready", NEEDS_CHAIRMAN]);
   return {
-    readRow: async () => ({ state: "OPEN", labels: [...labels], comments: /** @type {any[]} */ (row({ withOptions: true }).comments) }),
-    comment: async () => {}, removeLabel: async (/** @type {any} */ _row: any, /** @type {string} */ label: string) => { labels.delete(label); }, addLabel: async (/** @type {any} */ _row: any, /** @type {string} */ label: string) => { labels.add(label); },
+    readRow: async () => ({ state: "OPEN", labels: [...labels], comments: (row({ withOptions: true }).comments) }),
+    comment: async () => {}, removeLabel: async (_row: any, label: string) => { labels.delete(label); }, addLabel: async (_row: any, label: string) => { labels.add(label); },
   };
 }
 

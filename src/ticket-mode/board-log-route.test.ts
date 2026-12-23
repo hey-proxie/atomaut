@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the log reader is a stand-in the test gives the route; nothing is run
-// A11-478: `GET /api/board-log` refuses a since or kind it cannot read with a 400, and a log it cannot read with a 502 that names the command, never an empty log
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
@@ -11,7 +11,10 @@ import { mcpRoutes } from "./mcp-routes.ts";
 const NOW = Date.UTC(2026, 11, 4, 21, 1, 10);
 const EMPTY: BoardLogRead = { lines: [], unknownTimes: 0, source: "journalctl …", cut: null };
 
-/** The route over a reader that records each ask and answers `answer`, or throws it. */
+/**
+ * The route over a reader that records each ask and answers `answer`, or throws it.
+ * @param answer the log the reader answers with, or the error it throws
+ */
 function routeOver(answer: BoardLogRead | Error = EMPTY) {
   const asks: BoardLogAsk[] = [];
   const deps = { now: () => NOW, boardLog: async (ask: BoardLogAsk) => { asks.push(ask); if (answer instanceof Error) throw answer; return answer; } };

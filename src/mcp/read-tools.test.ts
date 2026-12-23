@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the board is a fake in memory; nothing is run and no network is reached
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -11,6 +12,7 @@ import { CONCISE_BYTES, DETAIL_BYTES } from "./cap.ts";
 import { A11_231, A11_232, A11_256, A11_256_ASK, healthOf, HOUR, MINUTE, NOW, PR_2017, PR_2017_RUN, queueOf, REAL_CASES } from "./board-cases.test.support.ts";
 import { fakeBoard, type Routes } from "./fake-board.test.support.ts";
 import { HOST_READ_MS, readTools } from "./read-tools.ts";
+import type { BoardLoadView } from "../ticket-mode/board-load/board-load.ts";
 import type { HostRead } from "../ticket-mode/host-route.ts";
 import type { UpdateStatus } from "../install/update-safety.ts";
 import type { BoardClient } from "./board-client.ts";
@@ -36,7 +38,6 @@ const ROUTES: Routes = {
     { key: "A11-600", title: "A board page", status: "Todo", statusType: "unstarted", project: "Agent org", assignee: { name: "someone" } },
     { key: "A11-601", title: "Another board thing", status: "Todo", statusType: "unstarted", project: "Website", assignee: null },
   ],
-  // With closed tickets too (A11-476): the open ones and a finished one.
   "GET /api/search?q=board&closed=1": [
     { key: "A11-390", title: "Merge the gate fix", status: "In Progress", statusType: "started", project: "Agent org", assignee: { name: "agent" } },
     { key: "A11-600", title: "A board page", status: "Todo", statusType: "unstarted", project: "Agent org", assignee: { name: "someone" } },
@@ -80,6 +81,26 @@ test("A11-559: board_status says the idle fill's count of the day beside its cap
   assert.deepEqual(await line({ on: true, count: 10, cap: 10 }), ["Idle fill: cap reached"]);
   assert.deepEqual(await line({ on: false, count: 0, cap: 10 }), ["Idle fill: off"]);
   assert.deepEqual(await line(), []);
+});
+
+test("HEY-274: board_status says what the board wrote in the last minute and its longest loop block, and nothing for a board that sends no load", async () => {
+  const lines = async (load?: BoardLoadView) => {
+    const health = { ...(ROUTES["GET /api/health"] as object), ...(load === undefined ? {} : { load }) };
+    return (await call("board_status", {}, { ...ROUTES, "GET /api/health": health })).text.split("\n").filter((line) => line.startsWith("Board writes"));
+  };
+  assert.deepEqual(await lines({ minutes: [{ endedAt: 1, writtenBytes: 1_200_000, blockMs: 140 }], share: null, ownStalls: [] }), ["Board writes 1.2 MB/min; longest loop block 140 ms"]);
+  assert.deepEqual(await lines(), []);
+});
+
+test("HEY-287: board_status says how many repositories have each source of GitHub changes, and nothing for a board that sends none", async () => {
+  const lines = async (eventSources?: unknown): Promise<string[]> => {
+    const health = { ...(ROUTES["GET /api/health"] as object), ...(eventSources === undefined ? {} : { eventSources }) };
+    return (await call("board_status", {}, { ...ROUTES, "GET /api/health": health })).text.split("\n").filter((line) => line.startsWith("GitHub changes"));
+  };
+  const rows = [{ repository: "atomaut", source: "webhook", reason: "" }, { repository: "plugin", source: "poll", reason: "", failing: true }];
+  assert.deepEqual(await lines(rows), ["GitHub changes: 1 by webhook, 1 by polling; forced source not working, polled meanwhile: plugin"]);
+  assert.deepEqual(await lines(null), []);
+  assert.deepEqual(await lines(), []);
 });
 
 /** board_status's four host lines (A11-478) for `host`. */
@@ -239,8 +260,6 @@ test("HEY-248: run_log words a removed run's merged steps by their numbers, not 
   assert.match(text, / removed steps=1,2 planSteps=3$/m);
 });
 
-// ---- The cap: no default answer over about 2 KB, and detail: true the full record ----
-
 const big = hostShapedQueue();
 const manyAsks: SessionAsk[] = Array.from({ length: 300 }, (_, n) => ({ ...A11_256_ASK, key: `A11-${n + 1000}`, ask: `${A11_256_ASK.ask} (copy ${n})` }));
 const crashedMany: ViewEntry[] = Array.from({ length: 200 }, (_, n) => ({ ...A11_231, ticket: { ...A11_231.ticket, key: `A11-${n + 2000}` } }));
@@ -281,11 +300,12 @@ test("the pull request line says a conflict, red checks and running checks", asy
   assert.ok(text.includes("  a11ign/agent-org #2017: open, review changes-requested, checks red: suite, conflicts with main"), text);
 });
 
-// ---- detail: true is always JSON within the cap, and says what it left out (A11-474) ----
-
 type Omitted = Readonly<Record<string, Readonly<{ dropped: number; get: string; keys?: readonly string[] }>>>;
 
-/** A `detail: true` answer parsed, after checking it was not refused and fits the cap. */
+/**
+ * A `detail: true` answer parsed, after checking it was not refused and fits the cap.
+ * @param answer the tool's answer, with its text and whether it is a refusal
+ */
 function parsedDetail(answer: Readonly<{ text: string; isError?: boolean }>): Record<string, unknown> {
   assert.equal(answer.isError, undefined, answer.text);
   assert.ok(Buffer.byteLength(answer.text) <= DETAIL_BYTES, `${Buffer.byteLength(answer.text)} bytes is over ${DETAIL_BYTES}`);
@@ -441,6 +461,13 @@ test("HEY-160: a board without the held filings route (a 404) keeps the raw sign
   assert.match(items[0], /^- \[filing-held\] board: HEY-77's worker found "no jq" in the escalation list's frozen area/);
   assert.match(items[1], /^- \[filing-held\] board: held by the daily cap of 10 agent-filed tickets/);
   assert.equal(lines.indexOf("Needs you (1):") < lines.indexOf("Findings waiting (1):"), true);
+});
+
+test("HEY-265: with 85 groups held, the concise answer still shows the backlog item, before the findings it is about", async () => {
+  const groups = Array.from({ length: 85 }, (_, index) => ({ ...group(`found:HEY-${index}:aa`, `defect number ${index} with a title as long as the ones that workers write`, { why: "cap", runs: [`HEY-${index}`] }), since: NOW - (index + 1) * HOUR }));
+  const { text } = await call("needs_attention", {}, { ...QUIET_BOARD, "GET /api/board-signals": { at: NOW, signals: [] }, "GET /api/filings?state=held": { at: NOW, state: "held", groups } });
+  assert.match(text, /^Watching \(1\):\n- \[findings-backlog\] board: 85 filing groups are held; the oldest, "defect number 84 [^"]*" \(found:HEY-84:aa\), has waited 3 d 13 h.*filing_release\(ids: /m);
+  assert.ok(text.indexOf("Watching (1):") < text.indexOf("Findings waiting (85):"));
 });
 
 test("HEY-160: needs_attention with detail: true carries each item's lane and the counts", async () => {

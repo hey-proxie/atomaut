@@ -20,12 +20,11 @@
  * The hook's own bash side (the `A11Y_ALLOW_ARMED_PUSH` override, the refusal message, the exit code), which
  * used to be driven here by extracting the #386 block from the project's `scripts/git-hooks/pre-push`, is the
  * project's script and left this file with #3233.
+ *
+ * Nothing in this file calls `gh`: the closure walk reaches it through `merge-guard.ts`'s module graph.
  */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// #1408, A11-160 step 5. `lookupArmedPrStatus` is driven over the fake code host's world (a pull request with its check runs, its head and its review decision), and `racesAnArmedMerge` is pure, so nothing in
-// this file calls `gh`. The closure walk reaches it through `merge-guard.ts`'s module graph (`lookups.ts`) rather than through anything this file runs. What the code host SENDS for the branch's pull request and
-// how it reads the answer (`--head`, the `reviewDecision` field, a missing key) is the plugin's, in `plugins/github/rows/merge-guard-reads.test.ts`.
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { racesAnArmedMerge, lookupArmedPrStatus } from "../merge-guard.ts";
@@ -114,7 +113,6 @@ function world(over: Partial<FakeRowPull> | null = {}) {
 }
 
 test("lookupArmedPrStatus returns null rather than throwing when the code host cannot answer -- never the live gh -- #1408", () => {
-  // #1408: this asked the LIVE `gh` for a head that cannot exist, on every local run. The contract is unchanged: ANY failure inside the lookup is `null`, "could not ask", which `racesAnArmedMerge` allows.
   const rowsWorld = world();
   rowsWorld.failures.set("openPullsOfBranch", new Error("gh: could not answer"));
   assert.equal(lookupArmedPrStatus("agent/armed"), null, "a failed lookup is null, never an answer");

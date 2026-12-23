@@ -10,7 +10,11 @@ const IN_FORCE = "in force after the board restarts: ticket:serve and ticket:ui.
 const standWith = (host: unknown, fields: Partial<PluginsStand> = {}): PluginsStand => pluginsOf({ answer: () => answerOf({ host }), ...fields });
 const opened = (name: string) => fireEvent.click(head(name));
 const actions = (fetchWith: Parameters<typeof posts>[0]) => posts(fetchWith).filter(({ path }) => path.endsWith("/api/plugins/action")).map(({ body }) => body);
-/** The plugins reads the page made: its first, and each read again, which asks the instance to run the checks again (A11-270). */
+/**
+ * The plugins reads the page made: its first, and each read again, which asks the instance to run the checks again (A11-270).
+ * @param fetchWith the requests the page has made
+ * @param fetchWith.paths the paths of those requests
+ */
 const reads = (fetchWith: { paths: string[] }) => fetchWith.paths.filter((path) => /\/api\/plugins(\?check)?$/.test(path)).length;
 const checkedAgain = (fetchWith: { paths: string[] }) => fetchWith.paths.filter((path) => path.endsWith("/api/plugins?check")).length;
 
@@ -72,7 +76,12 @@ describe("install", () => {
   });
 });
 
-/** The page with a control pressed that asks first: the dialog it opens, over the page. */
+/**
+ * The page with a control pressed that asks first: the dialog it opens, over the page.
+ * @param concern the concern whose card is opened first
+ * @param control the button to press on that card
+ * @param heading the name of the dialog the press opens
+ */
 async function asked(concern: string, control: () => HTMLElement, heading: string) {
   const page = await pageOn({ plugins: standWith(WITH_SLACK) });
   opened(concern);
@@ -251,7 +260,6 @@ describe("a change that does not go through", () => {
     await waitFor(() => expect(reads(fetchWith)).toBe(3));
     expect(checkedAgain(fetchWith)).toBe(2);
     expect(screen.queryByRole("button", { name: "Read the plugins again" })).toBeNull();
-    // The page now holds the file as it is, so the same action goes through.
     opened("Publisher");
     opened("Publisher");
     fireEvent.click(within(card("Publisher")).getByRole("button", { name: "Disable slack" }));
@@ -281,7 +289,6 @@ describe("a change that follows another", () => {
     opened("Publisher");
     fireEvent.click(within(card("Publisher")).getByRole("button", { name: "Disable slack" }));
     await screen.findByText(/Disabled slack/);
-    // Long enough for a read that is not held to have answered: the button waits on the read, not on a race with it.
     await new Promise((done) => setTimeout(done, 200));
     const uninstall = within(card("Publisher")).getByRole("button", { name: "Uninstall slack" }) as HTMLButtonElement;
     expect(uninstall.disabled).toBe(true);

@@ -1,29 +1,7 @@
 // @ts-check
+/** This file reaches no network: every read and write arrives as an argument, so the tests reach none. */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-// A BUILD ROW CLOSES ON MERGE, AND THE LIVE READING IT NAMED BECOMES ITS OWN VERIFY ROW (a11ign/a11ign#4641, class `row-not-finishable`; the chairman, 2026-10-09:
-// READY MEANS FINISHABLE). A row whose Done-when needs a live reading can neither close on merge (the reading is lost: #4524 closed on its PR with half the change
-// unshipped) nor stay open (an engineer sits holding the claim: worker-3870 on #3870; #4438 and #4441 for 10.5 h). So the build closes, and in the same turn this
-// files `Verify <build title>` carrying ONLY the live Done-when item, behind a `Not-before:` and a blocked-by edge on the build, as a sub-issue of the build's epic,
-// so the epic's `subIssuesSummary` counts the build done when the verify row closes and not before.
-//
-// WHAT COUNTS AS A LIVE READING: a `future-time` item (the classifier #4640 wrote, `unfinishableItems`) and a `live-check` item (a quoted record on a row, a switch read
-// on, a log line after the merge, a published version: `liveCheckItems`, a11ign/agent-org#719). A `seat-act` or `row-outcome` item is not a reading, `row-file`
-// already refuses a body carrying one, and a verify row filed for it would be unfinishable by an engineer all over again; the outcome NAMES such an item as declined.
-//
-// IDEMPOTENT: the body carries `<!-- verify-row: build #N -->`, and a build that already has a row with that marker files nothing. A search that CANNOT be read
-// files nothing either and says so, because "could not look" is not "there is none" and a duplicate is harder to undo than a retry (the job exits 1 and the next
-// run files it).
-//
-// NOT HERE: the fixed-measurement script lines are #4639's grammar and are not invented before it lands; the `Roadmap` Project field has no reader in this
-// repository, so only the sub-issue link (what the epic counts) is copied; and Project boarding is `row-file --board=`'s, which refuses a row with no Region, so
-// a verify row is filed `backlog` and a refusal is reported beside it rather than hidden.
-//
-// A `Closes: none` THAT NAMES ITS OWN ROW closes that row as built, and what the reason says is still to do is filed here too (agent-org#750): `planLeftoverVerifyRow`. The items
-// are the build's own Done-when items the reason cites by number (`Done-when 2`), else the reason itself, because the classifier above reads a reading of the live system and
-// "tell a11ign#4623 the fix is in force" is neither of its two kinds (measured on #560 and #475: `planVerifyRow` is `null` for both). That row is blocked by nothing, since
-// the build it follows is closed by the same act, and carries `Not-before:` only when an item names a time it can place.
-//
-// A LEAF over its effects: every read and write arrives as an argument, so the tests reach no network.
 import { BACKLOG_LABEL, LANE_PREFIX, OUT_OF_RELEASE_LABEL } from "./project-vocabulary.ts";
 import { doneWhenItems, liveCheckItems, unfinishableItems, type LiveCheckItem, type UnfinishableItem } from "./unsplit-done-when.ts";
 
@@ -67,14 +45,27 @@ const STAMP = (at: number) => new Date(at).toISOString().replace(/\.\d{3}Z$/, "Z
 const DAYS_IN_WEEK = 7;
 const FALLBACK_WAIT_MS = MS.day;
 
-/** The marker that makes a second merge of the same build find the first one's verify row. */
+/**
+ * The marker that makes a second merge of the same build find the first one's verify row.
+ * @param build the build row's number
+ */
 export const verifyMarker = (build: number) => `<!-- verify-row: build #${build} -->`;
 export const verifyTitle = (build: BuildRow) => `Verify ${build.title}`;
 
-/** A build's Done-when alone: the items are read as if no wait were already data, because on a build row a `Not-before:` gates its START, not this reading. */
+/**
+ * A build's Done-when alone: the items are read as if no wait were already data, because on a build row a `Not-before:` gates its START, not this reading.
+ * @param body the build row's body
+ */
 const doneWhenAlone = (body: string) => `## Done-when\n\n${doneWhenItems(body).map((item) => `- ${item}`).join("\n")}\n`;
 
-/** THE WHOLE ACT for one closed build row: plan, then file and link. */
+/**
+ * THE WHOLE ACT for one closed build row: plan, then file and link. A row whose Done-when needs a live reading can neither close on merge, which loses the reading, nor stay open, which holds an engineer's claim. So the build closes and this files the reading as a row of its own.
+ * @param build the closed build row
+ * @param ctx the pull request that merged the build, and when
+ * @param ctx.pr the pull request's reference
+ * @param ctx.mergedAt when the build merged
+ * @param effects the reads and writes the act makes
+ */
 export function fileVerifyRow(build: BuildRow, ctx: { pr: string; mergedAt: string; }, effects: VerifyEffects): VerifyOutcome {
   const plan = planVerifyRow(build, ctx);
   const declined = declinedItems(build.body, new Date(ctx.mergedAt));
@@ -83,7 +74,14 @@ export function fileVerifyRow(build: BuildRow, ctx: { pr: string; mergedAt: stri
   return filePlan(build, plan, effects, said);
 }
 
-/** The plan filed and linked, for either kind of verify row: look for the first filing, file, then link. A link that fails is REPORTED beside the row (it exists and is findable). */
+/**
+ * The plan filed and linked, for either kind of verify row: look for the first filing, file, then link. A link that fails is REPORTED beside the row (it exists and is findable). A search that cannot be read files nothing, since a duplicate is harder to undo than a retry.
+ * @param build the closed build row
+ * @param plan the verify row to file
+ * @param effects the reads and writes the act makes
+ * @param said the declined items to report with the outcome, if any
+ * @param said.declined the items that read like a reading and cannot take one
+ */
 function filePlan(build: BuildRow, plan: VerifyPlan, effects: VerifyEffects, said: { declined?: DeclinedItem[] }): VerifyOutcome {
   let existing: number | null;
   try {
@@ -114,12 +112,18 @@ function attempt(problems: string[], what: string, step: () => string | null | v
   }
 }
 
-/** The verify row a build would file, `null` when its Done-when names no live reading. PURE: the control for "a row with no live reading files nothing". */
+/**
+ * The verify row a build would file, `null` when its Done-when names no live reading. PURE: the control for "a row with no live reading files nothing". One row carries every reading, so it is not readable before the latest of their waits. It is a sub-issue of the build's epic, so the epic counts the build done only when the verify row closes. It is filed `backlog`, because boarding refuses a row with no Region. No fixed-measurement script lines are written before their grammar exists, and only the sub-issue link is copied, since nothing in this repository reads the Roadmap field.
+ * @param build the closed build row
+ * @param ctx the pull request that merged the build, when, and the clock the reading is judged at
+ * @param ctx.pr the pull request's reference
+ * @param ctx.mergedAt when the build merged
+ * @param ctx.now the instant the items are read at, the merge's by default
+ */
 export function planVerifyRow(build: BuildRow, { pr, mergedAt, now = new Date(mergedAt) }: { pr: string; mergedAt: string; now?: Date; }): VerifyPlan | null {
   const items = liveReadingItems(build.body, now, build.number);
   const [item] = items;
   if (!item) return null;
-  // One row carries every reading, so it is not readable before the LATEST of their waits.
   const waits = items.map((reading) => ({ reading, ...notBeforeFor(reading, mergedAt) }));
   const latest = waits.reduce((last, wait) => (Date.parse(wait.stamp) > Date.parse(last.stamp) ? wait : last));
   const stamp = latest.stamp;
@@ -128,7 +132,12 @@ export function planVerifyRow(build: BuildRow, { pr, mergedAt, now = new Date(me
     milestone: build.milestone, blockedBy: build.number, parent: build.parent, notBefore: stamp, item, items };
 }
 
-/** The Done-when items of a build row a verify row takes (`future-time` and `live-check`), in the order the row wrote them. `self` is the build's own number. */
+/**
+ * The Done-when items of a build row a verify row takes (`future-time` and `live-check`), in the order the row wrote them. `self` is the build's own number. A seat's act or another row's outcome is not a reading: a verify row filed for it would be unfinishable by an engineer all over again.
+ * @param body the build row's body
+ * @param now the instant the waits are read at
+ * @param self the build's own number, when known
+ */
 export function liveReadingItems(body: string, now: Date, self?: number): ReadingItem[] {
   const alone = doneWhenAlone(body);
   const future = unfinishableItems(alone, { now }).flatMap((item): ReadingItem[] => (item.kind === "future-time" ? [{ ...item, kind: "future-time" }] : []));
@@ -137,14 +146,22 @@ export function liveReadingItems(body: string, now: Date, self?: number): Readin
   return [...future, ...live].sort((a, b) => order.indexOf(a.text) - order.indexOf(b.text));
 }
 
-/** The `Not-before:` stamp for a reading, and whether it was PLACED from the item's own words or fell back to a day after the merge. */
+/**
+ * The `Not-before:` stamp for a reading, and whether it was PLACED from the item's own words or fell back to a day after the merge.
+ * @param item the reading the stamp is for
+ * @param mergedAt when the build merged
+ */
 export function notBeforeFor(item: ReadingItem | UnfinishableItem, mergedAt: string): { stamp: string; placed: boolean; } {
   const at = Date.parse(mergedAt);
   const found = placed(item.evidence, at);
   return found === null ? { stamp: STAMP(at + FALLBACK_WAIT_MS), placed: false } : { stamp: STAMP(found), placed: true };
 }
 
-/** The instant a classified `future-time` phrase ends, from the merge: `null` when the phrase is one this cannot place. */
+/**
+ * The instant a classified `future-time` phrase ends, from the merge: `null` when the phrase is one this cannot place.
+ * @param evidence the phrase the classifier quoted from the item
+ * @param mergedAt when the build merged, in milliseconds
+ */
 function placed(evidence: string, mergedAt: number): number | null {
   const iso = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(?::(\d{2}))?)?Z?$/.exec(evidence);
   if (iso) return Date.parse(`${iso[1]}T${iso[2] ?? "00:00"}:${iso[3] ?? "00"}Z`);
@@ -165,7 +182,7 @@ function countOf(word: string): number { return WORD_COUNT[word.toLowerCase()] ?
 
 function nextWeekday(from: number, name: string): number {
   const date = new Date(from);
-  const ahead = ((WEEKDAYS.indexOf(name.toLowerCase()) - date.getUTCDay() + DAYS_IN_WEEK) % DAYS_IN_WEEK) || DAYS_IN_WEEK; // "next monday" on a Monday is a week on
+  const ahead = ((WEEKDAYS.indexOf(name.toLowerCase()) - date.getUTCDay() + DAYS_IN_WEEK) % DAYS_IN_WEEK) || DAYS_IN_WEEK;
   return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) + ahead * MS.day;
 }
 
@@ -176,17 +193,27 @@ function verifyBody(build: BuildRow, { items, notBefore, unplaced, pr }: { items
     + `## Done-when\n\n${items.map((item, i) => `${i + 1}. ${item.text}`).join("\n")}\n\nNot-before: ${notBefore}\nVerifies: #${build.number}\n\n${verifyMarker(build.number)}\n`;
 }
 
-/** The items that read like a reading and are not one a verify row can take, so the close can say why it filed none for them. */
+/**
+ * The items that read like a reading and are not one a verify row can take, so the close can say why it filed none for them.
+ * @param body the build row's body
+ * @param now the instant the items are read at
+ */
 export function declinedItems(body: string, now: Date): DeclinedItem[] {
   return unfinishableItems(doneWhenAlone(body), { now }).flatMap((item) => (item.kind === "seat-act" || item.kind === "row-outcome"
     ? [{ text: item.text, kind: item.kind, evidence: item.evidence }] : []));
 }
 
-// --- THE ROW A `Closes: none` THAT NAMES ITS OWN ROW LEAVES (agent-org#750)
-
 const CITED_DONE_WHEN = /done-when(?:\s+items?)?\s+(\d+(?:\s*(?:,|and|&)\s*\d+)*)/gi;
 
-/** THE WHOLE ACT for a build closed from its own `Closes: none`: plan what it left, then file and link. */
+/**
+ * THE WHOLE ACT for a build closed from its own `Closes: none`: plan what it left, then file and link.
+ * @param build the closed build row
+ * @param ctx the pull request, when it merged, and the reason its `Closes: none` gave
+ * @param ctx.pr the pull request's reference
+ * @param ctx.mergedAt when the build merged
+ * @param ctx.reason the reason its `Closes: none` gave
+ * @param effects the reads and writes the act makes
+ */
 export function fileLeftoverVerifyRow(build: BuildRow, ctx: { pr: string; mergedAt: string; reason: string; }, effects: VerifyEffects): VerifyOutcome {
   return filePlan(build, planLeftoverVerifyRow(build, ctx), effects, {});
 }
@@ -195,6 +222,11 @@ export function fileLeftoverVerifyRow(build: BuildRow, ctx: { pr: string; merged
  * The verify row a build's own `Closes: none` files for what it left. PURE. Blocked by nothing (the build is closed by the act that files this), `Not-before:` only when an
  * item names a time `notBeforeFor` could place from the merge (a fallback "a day on" is a guess, and a leftover row has no reading to wait for), the same marker as a reading row
  * so a second merge of the same build finds it.
+ * @param build the closed build row
+ * @param ctx the pull request, when it merged, and the reason its `Closes: none` gave
+ * @param ctx.pr the pull request's reference
+ * @param ctx.mergedAt when the build merged
+ * @param ctx.reason the reason its `Closes: none` gave
  */
 export function planLeftoverVerifyRow(build: BuildRow, { pr, mergedAt, reason }: { pr: string; mergedAt: string; reason: string; }): VerifyPlan {
   const texts = leftoverItems(build, reason);
@@ -212,7 +244,9 @@ export function planLeftoverVerifyRow(build: BuildRow, { pr, mergedAt, reason }:
 /**
  * The items a `Closes: none -- <reason>` left. The build's own Done-when items the reason cites by number (`Done-when 2`, `Done-when items 2 and 3`), in the row's order, when
  * EVERY cited number is one of its items; otherwise the reason itself, verbatim: a number the row has no item for is "could not place", and a verify row built on a guess about
- * which item was meant would be a worse record than the author's own sentence.
+ * which item was meant would be a worse record than the author's own sentence. The whole reason is used when no item is cited, since a sentence like "tell a11ign#4623 the fix is in force" is neither kind of live reading the classifier takes.
+ * @param build the closed build row
+ * @param reason the reason its `Closes: none` gave
  */
 export function leftoverItems(build: BuildRow, reason: string): string[] {
   const own = doneWhenItems(build.body);

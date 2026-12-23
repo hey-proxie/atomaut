@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the tracker here is the fake code host, and the only `gh` is a stub on PATH for the process cases (the first-wave read, the CLI); nothing imported reaches the real one
 /**
  * #2324: the standing engineers are DRAINED, and a spawn is only made for a row that would pass the claim
@@ -5,6 +6,11 @@
  * #2323's `wake-spare-teardown.test.ts` did): that file reaches `route`, which reaches `gh`, so the token-less
  * acceptance job refused it and verified nothing. Every fact read here -- herdr, GitHub (the fake code host's rows), the two ledgers -- is
  * injected, seeded or stubbed on PATH, so the row's Acceptance is a command the job can RUN.
+ */
+/**
+ * Every reader resolves its project from `$ATOMAUT_HOST` at import, and without it the layout answers a11ign's live checkout, so the host file is set FIRST and the tool is imported AFTER it, dynamically.
+ * `wake.ts` stops offering the standing three new rows, but an engineer that finishes a row and claims the next one itself keeps the history the design exists to drop, so `claimRow` refuses a drained role too.
+ * The fact arrives as `drained`, what `activeDrain` returns, so the rule cannot disagree with the router about whether the drain is in force.
  */
 import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -16,27 +22,23 @@ import { join, dirname } from "node:path";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { startedPanes } from "./started-pane.ts";
 
-// --- (#3233) THE PROJECT THIS FILE RUNS AGAINST IS A RECORDED ONE, NOT A11IGN'S CHECKOUT ---
-//
-// Every reader below resolves the project it serves from `$ATOMAUT_HOST` AT IMPORT (`HOME_CHECKOUT`), and without it the layout answers a11ign's live
-// checkout: its `sessions.json`, its declaration, its `package.json`. A verdict that moves when a11ign merges is not a verdict about this tool (agent-org #77
-// and #79). So the host file is set FIRST and the tool is imported AFTER it, dynamically, and the project is `fixtures/wake-drain/project`, copied into a
-// temp directory so no `git` the tool asks resolves to the repository this file sits in. The children it spawns inherit the variable.
 const FIXTURE_DIR = mkdtempSync(join(tmpdir(), "wake-drain-roster-"));
 after(() => rmSync(FIXTURE_DIR, { recursive: true, force: true }));
 afterEach(() => forgetActivation());
+/**
+ * A verdict that moves when a11ign merges is not a verdict about this tool (agent-org #77 and #79), so the project is a recorded copy in a temp directory, and no `git` the tool asks resolves to the repository this file sits in.
+ * It is a repository tracking `packages/`, because `trackedTopLevelDirs` asks git in the project's checkout: a Region path is read as a path only when its first directory is tracked there, and otherwise the claim's Region lookup failed open and every "refused" test below spawned.
+ * A spawn is refused before the claim when the engineer brief is not at its absolute path (#869), so the fixture writes a one-line brief.
+ */
 const PROJECT = join(FIXTURE_DIR, "project");
 cpSync(fileURLToPath(new URL("./fixtures/wake-drain/project", import.meta.url)), PROJECT, { recursive: true });
-// A SPAWN IS REFUSED BEFORE THE CLAIM WHEN THE ENGINEER BRIEF IS NOT AT ITS ABSOLUTE PATH (#869): the recorded project holds a one-line one.
 writeFileSync(join(PROJECT, ".agent-org/roles/engineer.md"), "# engineer brief (a fixture's one line)\n");
-// The project is a REPOSITORY tracking `packages/`, because `trackedTopLevelDirs` asks git in the PROJECT's checkout (#3366): a Region path such as
-// `packages/agent-org/src/wake.ts` below is read as a path only when its first directory is tracked THERE, and a directory that is no repository
-// answers nothing, so the claim's Region lookup failed open and every "refused" test below spawned.
 mkdirSync(join(PROJECT, "packages/agent-org/src"), { recursive: true });
 writeFileSync(join(PROJECT, "packages/agent-org/src/wake.ts"), "");
 for (const args of [["init", "--quiet"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "fixture"]]) {
   execFileSync("git", args, { cwd: PROJECT, env: sandboxGitEnv(), stdio: "pipe" });
 }
+/** The children the tool spawns inherit `ATOMAUT_HOST`, which is set from this file. */
 const HOST_FILE = join(FIXTURE_DIR, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: FIXTURE_DIR, binDir: join(FIXTURE_DIR, "bin"), primary: "fixture",
   projects: [{ id: "fixture", checkout: PROJECT }],
@@ -65,10 +67,16 @@ const deliver: typeof settlingDeliver = (orders, agents, roster, deps) => settli
 
 const agents = (spec: Record<string, string>) =>
   Object.entries(spec).map(([label, status]) => ({ label, status }));
+/**
+ * The three standing engineers, drained in the fixture roster. A drained role is never spawned into, even when absent: an instance started under its address would be refused at the claim and sit holding the row.
+ */
 const STANDING = ["worker-capture", "worker-judge", "worker-tooling"];
 const WAKE_ENTRY = fileURLToPath(new URL("../wake.ts", import.meta.url));
 const ALL_IDLE = agents(Object.fromEntries(STANDING.map((r) => [r, "idle"])));
 
+/**
+ * The order the pool gets. The pool has no ceiling, so a row no standing role can take goes to a fresh instance named for the row, and the refusal `route` reports is what names the drain.
+ */
 const ROW_ORDER = {
   session: "engineers",
   cause: "ready-row-unclaimed",
@@ -77,13 +85,6 @@ const ROW_ORDER = {
 };
 /** Nobody is running: every engineer role is absent from herdr's workspace list. */
 const NOBODY = agents({ ceo: "working", "product-manager": "working" });
-
-// --- #2324: DRAIN THE THREE STANDING ENGINEERS, AND SPAWN ONLY FOR A ROW THAT WOULD PASS THE CLAIM ---
-//
-// Driven through `deliver`, the production entry, with `sessions.json` itself as the source of the drain: a test
-// that handed `deliver` a literal list would pass with the field deleted from the file. The controls are the same
-// fixture with ONE thing changed each -- the field, the ledger line, the edge -- so the thing that flipped the
-// outcome is named by the test and not inferred from it.
 
 const SESSIONS_JSON = ".agent-org/roles/sessions.json";
 
@@ -96,22 +97,36 @@ const SESSIONS_JSON = ".agent-org/roles/sessions.json";
  * literal list. That a11ign's own file marks none is a11ign's invariant (#3233), not this suite's.
  */
 const DRAINED_SESSIONS = join(PROJECT, SESSIONS_JSON);
+/** The copy's roster, which the CLI reads, marks the standing three drained. */
 const DRAINED_SESSIONS_TEXT = readFileSync(DRAINED_SESSIONS, "utf8");
-/** What `engineerRoles` reads from the fixture: the standing three, as `wake` offered work to them. */
+/**
+ * What `engineerRoles` reads from the fixture: the standing three, as `wake` offered work to them. The spares are a family that grows, so the test names the five holding a process rather than reading them off this list.
+ */
 const DRAINED_ROSTER = engineerRoles(DRAINED_SESSIONS);
-// #2407: a line carries `rows`, and only a clean line with exactly ONE row counts -- a fixture without it is legacy.
+/**
+ * A ledger line carries `rows`, and only a clean line with exactly one row counts; a line without it is legacy. The ledger, not the roster, decides whether the drain is in force.
+ */
 const CLEAN_CYCLE = JSON.stringify({ role: "worker-4", row: 2131, at: 1, rows: [2131], clean: true, why: "fixture" });
 const FAILED = JSON.stringify({ role: "worker-4", row: 2131, at: 2, rows: [2131], clean: false, why: "fixture" });
 
-/** A ledger file's text as `activeDrain`'s `read` -- cast once here, since a `readFileSync` overload set is not a lambda. */
+/**
+ * A ledger file's text as `activeDrain`'s `read` -- cast once here, since a `readFileSync` overload set is not a lambda.
+ * @param text the ledger's text, returned for any read
+ */
 const reading = (text: string) => (() => text) as unknown as typeof readFileSync;
 
-/** The tick's own wiring for the drain: what `main` builds from the two files and hands `deliver`. */
+/**
+ * The tick's own wiring for the drain: what `main` builds from the two files and hands `deliver`. Tests read `drained` from `sessions.json` rather than a literal list, so a deleted field fails them.
+ * @param drained the roles the drain holds, as `activeDrain` returns them
+ */
 function drainDeps(drained: string[]) {
   return { drained, ineligibleReason: engineerEligibility({ drained, lookup: () => [] }) };
 }
 
-/** The fixture roster, except the `drain` field is gone -- the control for "the field is what changed". */
+/**
+ * The fixture roster, except the `drain` field is gone.
+ * @param dir the directory the edited roster is written into
+ */
 function withoutDrainField(dir: string): string {
   const file = JSON.parse(DRAINED_SESSIONS_TEXT) as { live: { drain?: boolean }[] };
   for (const s of file.live) delete s.drain;
@@ -124,7 +139,6 @@ test("#2505: the drain reader finds the mark in a roster that has one, and finds
   const dir = mkdtempSync(join(tmpdir(), "wake-drain-reader-"));
   try {
     assert.deepEqual(drainedRoles(DRAINED_SESSIONS), STANDING, "the fixture marks exactly the three standing engineers");
-    // The positive control for the emptiness below: the very reader that found three finds none once the field is gone.
     assert.deepEqual(drainedRoles(withoutDrainField(dir)), []);
     assert.deepEqual(DRAINED_ROSTER, STANDING, "and lists them, in file order, ahead of the family");
   } finally {
@@ -169,11 +183,8 @@ test("#2324 (1) POSITIVE CONTROL: the same fixture with the `drain` field REMOVE
 
 test("#2324: with every spare taken, the drained three are STILL not offered the row, and the refusal names the drain", () => {
   const herdr = recordingHerdr();
-  // #2403: the spares are a FAMILY, so the five that hold a process are named here, not read off the roster.
   const spares = ["worker-4", "worker-5", "worker-6", "worker-7", "worker-8"];
   const everyone = agents(Object.fromEntries([...DRAINED_ROSTER, ...spares].map((r) => [r, STANDING.includes(r) ? "idle" : "working"])));
-  // The refusal `route` reports is what names the drain, and #2403 means `deliver` no longer STOPS at it: the pool
-  // has no ceiling, so the row goes to a fresh `worker-2131` (named for the row, #2469) and the drained three are still never prompted.
   const routed = route("engineers", everyone, withSpareInstances(DRAINED_ROSTER, everyone), engineerEligibility({ drained: drainedRoles(DRAINED_SESSIONS) }));
   assert.match(String((routed as { refusal: string }).refusal), /no engineer is idle and allowed to claim \(worker-capture=drained \(#2324\), worker-judge=drained \(#2324\), worker-tooling=drained \(#2324\), worker-4=working/);
   assert.ok(String((routed as { refusal: string }).refusal).includes(DRAINED_SEEN));
@@ -185,8 +196,6 @@ test("#2324: with every spare taken, the drained three are STILL not offered the
 });
 
 test("#2324: a drained role is never SPAWNED INTO either, even when its own process is absent", () => {
-  // `spawnableRole` starts into the first ABSENT role. A drained standing role that died is absent, and an
-  // instance started under its address would be refused at the claim and sit holding it.
   const got = spawnableRole(ROW_ORDER, NOBODY, DRAINED_ROSTER, STANDING);
   assert.deepEqual(got, { role: "worker-2131" });
   assert.deepEqual(spawnableRole(ROW_ORDER, NOBODY, DRAINED_ROSTER), { role: "worker-capture" },
@@ -221,7 +230,6 @@ test("#2324 (4) ACCEPTANCE: with the last ledger line `clean: false` the same fi
 
   assert.deepEqual(got.sent, ["worker-capture <- engineers/ready-row-unclaimed/2131"]);
   assert.deepEqual(herdr.said("workspace create"), []);
-  // ...and it is the LEDGER that decided, not the roster: the same file with a clean last line drains again.
   assert.deepEqual(activeDrain({ cycles: "x", read: reading(`${FAILED}\n${CLEAN_CYCLE}\n`), sessions: DRAINED_SESSIONS }), STANDING);
 });
 
@@ -229,9 +237,10 @@ test("#2324: an unreadable ledger line is a FAILED cycle, so it lifts the drain 
   assert.deepEqual(activeDrain({ cycles: "x", read: reading(`${CLEAN_CYCLE}\nnot json\n`), sessions: DRAINED_SESSIONS }), []);
 });
 
-// --- the precheck: no instance is created to be refused and sit idle ---
-
-/** The claim has no `run` to read GitHub through: the code host is the fake's, and a `run` that is reached says so. */
+/**
+ * The claim has no `run` to read GitHub through: the code host is the fake's, and a `run` that is reached says so.
+ * @param args the `gh` arguments the claim passed
+ */
 const noRun = (args: string[]): string => {
   throw new Error(`a claim reached \`gh ${args.join(" ")}\` through its run: GitHub is the code host's`);
 };
@@ -240,6 +249,11 @@ const noRun = (args: string[]): string => {
  * The fake code host holding what the claim's three reads see of row 2131 (A11-160, step 9): its blockedBy edge (`OPEN`: blocked by the open #2323; `CLOSED`: by the closed one; `NONE`: by nothing), its Region,
  * and the open pull request #2300 touching `prFiles` (`null`: no repository's list of open pull requests can be read). The `run` the claim is handed is `noRun`: the default one is the wake's own `gh`, which the first
  * wave rehearses before it reads (the process cases below), and the fake has no `gh` to rehearse.
+ * The claim reads the open pull requests once per declared repository, however many rows it is asked about.
+ * @param given the fake's options
+ * @param given.edge how row 2131 is blocked: `OPEN`, `CLOSED` or `NONE`
+ * @param given.prFiles the files of pull request #2300, or `null` when the open list cannot be read
+ * @param given.region the Region that row 2131 declares
  */
 function claimWorld({ edge = "OPEN", prFiles = ["packages/agent-org/src/wake.ts"] as string[] | null,
   region = "packages/agent-org/src/wake.ts" } = {}) {
@@ -260,6 +274,10 @@ function claimWorld({ edge = "OPEN", prFiles = ["packages/agent-org/src/wake.ts"
   return { world, openPrReads, claimable: (over: { warn?: (line: string) => void } = {}) => spawnClaimability({ run: noRun, ...over }) };
 }
 
+/**
+ * Delivers the row order through `deliver` with the claim's precheck. No instance is created to be refused and sit idle.
+ * @param claimable the claim's precheck, returning the refusal or `null`
+ */
 const SPAWNING = (claimable: (o: { causeKey: string }) => string | null) => {
   const herdr = recordingHerdr();
   const got = deliver([ROW_ORDER], NOBODY, ["worker-4"], { run: herdr.run, claimable });
@@ -322,7 +340,6 @@ test("#2324: the open-PR list is read ONCE per tick however many rows are asked,
   const check = gh.claimable();
   assert.equal(check({ causeKey: "engineers/ready-row-unclaimed/2131" }), null);
   assert.equal(check({ causeKey: "engineers/ready-row-unclaimed/2132" }), null);
-  // ONE READ PER DECLARED CODE REPOSITORY, and still not one per row: two rows asked, so a per-row read would make four (#2969 declared a second).
   const repositories = homeProjectDeclaration().code.length;
   assert.ok(repositories >= 2, "POSITIVE CONTROL: with one repository this assertion could not tell a per-row read from a per-tick one");
   assert.equal(gh.openPrReads().length, repositories);
@@ -331,21 +348,13 @@ test("#2324: the open-PR list is read ONCE per tick however many rows are asked,
   assert.deepEqual(none.openPrReads(), [], "no Region to compare, so the expensive read is skipped");
 });
 
-// --- #3566, slice 9b: THE WAKE'S OPEN-PR READ GOES OUT TOGETHER, AND ONLY WHEN IT IS THE REAL `gh` ---
-//
-// `spawnClaimability`'s default `run` is the wake's own `gh`, and only that one is handed the gate's batch: a test's fake `run` stands for `gh` and
-// must see its calls one at a time (every test above). So the overlap can only be SEEN through a real `gh` on PATH, which here is a stub that
-// stamps when each `pr list` started and ended.
-//
-// THE STUB MAKES THE OVERLAP A CONDITION, NOT A MARGIN (#3861). It used to pause 100 ms or 400 ms and the test asserted that every read had STARTED
-// before any ENDED, which held only while the slowest `node` start-up fell inside the fast read's 100 ms: at host load 24 to 33 it did not, and the
-// test went red on correct code (4 of 6 runs). Now no read answers until every declared repository's read has stamped its start, and the first
-// repository's read (which must finish LAST, so a merge in finishing order would differ from the repositories' own order) also waits for every other
-// read's end. A reader that reads one by one can never satisfy that wait, so it runs out the give-up and the stamps show it; a reader that reads
-// together satisfies it however slowly the scheduler starts the processes. The give-up is long so a loaded host cannot trip it, and it is spent
-// only by the failure the test exists to catch.
+/** The give-up is long so a loaded host cannot trip it; only a reader that reads one by one spends it. */
 const STUB_GIVE_UP_MS = 15_000;
 const STUB_POLL_MS = 5;
+/**
+ * No read answers until every declared repository's read has stamped its start, and the first repository's read waits for every other read's end, so a reader that reads one by one can never satisfy that wait and runs out the give-up.
+ * The first repository's read finishes last, so a merge in finishing order would name #2301 rather than #2300.
+ */
 const STUB_GH = `#!${process.execPath}
 const { appendFileSync, readFileSync } = require("node:fs");
 const args = process.argv.slice(2);
@@ -371,7 +380,11 @@ else if (args[0] === "pr" && args[1] === "list") {
 } else { process.stderr.write("unexpected gh call: " + args.join(" ")); process.exit(2); }
 `;
 
-/** Runs `spawnClaimability()` with its DEFAULT `run` against the stub; returns the verdict, what was said, and the stamped starts and ends. */
+/**
+ * Runs `spawnClaimability()` with its DEFAULT `run` against the stub; returns the verdict, what was said, and the stamped starts and ends.
+ * The default `run` is the wake's own `gh`, the only one handed the gate's batch, so the overlap can be seen only through a real `gh` on PATH. The stamps are whole milliseconds, so a start and an end may tie.
+ * @param refuse the repository whose read the stub refuses, or `null` for none
+ */
 function readThroughStubGh(refuse: string | null) {
   const dir = mkdtempSync(join(tmpdir(), "wake-open-prs-"));
   const saved = { PATH: process.env.PATH, STUB_LOG: process.env.STUB_LOG, STUB_EXPECT: process.env.STUB_EXPECT, STUB_SLOW: process.env.STUB_SLOW, STUB_REFUSE: process.env.STUB_REFUSE };
@@ -397,10 +410,7 @@ test("#3566 (9b): the wake's open-pull-request reads of every declared repositor
   const starts = stamps.filter((s) => s.what === "start").map((s) => s.at);
   const ends = stamps.filter((s) => s.what === "end").map((s) => s.at);
   assert.equal(starts.length, repos.length, "every declared repository was read, once");
-  // `<=`, not `<`: the barrier lets a read end the moment the last one has started, and the stamps are whole milliseconds, so they may tie. A read
-  // that waited for another to FINISH before it began is a give-up (15 s) later, which no tie can hide.
   assert.ok(Math.max(...starts) <= Math.min(...ends), `every read started before any finished (starts ${starts}, ends ${ends})`);
-  // The first repository's read finishes LAST, so a merge in the order the reads finish would name #2301; the repositories' own order names #2300.
   assert.match(String(verdict), /overlaps #2300, which already touches: packages\/agent-org\/src\/wake\.ts/);
 });
 
@@ -411,7 +421,6 @@ test("#3566 (9b): one refused repository still leaves the read INCONCLUSIVE with
   assert.ok(said.some((line) => /^wake: could not read the open pull requests -- offering #2131 a spawn anyway \(B4 fails open\)\.$/.test(line)));
 });
 
-// The decisions the two process cases above wrap, over the fake code host (A11-160, step 9): the stub gh only shows the reads are in flight together.
 test("#3566 (9b), over the fake: the overlap is named from the FIRST declared repository's list, however many repositories hold an overlapping pull request", () => {
   const { world, claimable } = claimWorld({ edge: "NONE" });
   const [first, second] = homeProjectDeclaration().code.map(({ repo }) => repo);
@@ -451,8 +460,6 @@ test("#2324: an order the standing path takes is never prechecked -- the prechec
   assert.deepEqual(got.sent, ["worker-capture <- engineers/ready-row-unclaimed/2131"]);
   assert.equal(asked, 0, "no lookup was paid for an order a standing engineer took");
 });
-
-// --- `npm run spawn:cycles` ---
 
 test("#2324 (6): an EMPTY ledger is not printed as 0 -- it exits non-zero and says nothing was counted", () => {
   const got = cyclesReport([], STANDING);
@@ -495,12 +502,6 @@ test("#2324 (6): THE COMMAND -- `wake.ts --cycles` on an empty ledger exits non-
   }
 });
 
-// --- #2324: A DRAINED ROLE IS REFUSED A NEW ROW, WITH A REASON THAT NAMES THE DRAIN ---
-//
-// `wake.ts` stops OFFERING the standing three new rows; this is the other half, because an engineer that finishes
-// a row and claims the next one itself keeps the history the design exists to drop. The fact arrives as `drained`
-// (what `activeDrain` returns), so the rule cannot disagree with the router about whether the drain is in force.
-
 test("#2324 (3): a drained role is refused with a reason that NAMES the drain, and says what still reaches it", () => {
   const reason = drainReason("worker-judge", STANDING);
   assert.ok(reason);
@@ -516,7 +517,10 @@ test("#2324 (3) POSITIVE CONTROLS: a spare and an undrained role are not refused
   assert.equal(drainReason("worker-judge", []), null, "the drain lifts itself: `activeDrain` returns none after a failed cycle");
 });
 
-/** A claim has no `run` for GitHub: the code host is the fake's, holding one `ready` row (and, when it is already the session's, its labels). */
+/**
+ * A claim has no `run` for GitHub: the code host is the fake's, holding one `ready` row (and, when it is already the session's, its labels).
+ * @param cmd the command the claim tried to run
+ */
 const noGh = (cmd: string): string => {
   throw new Error(`a claim reached \`${cmd}\` through its run: GitHub is the code host's`);
 };
@@ -552,17 +556,6 @@ test("#2324 (3) POSITIVE CONTROLS through `claimRow`: a spare claims, an empty d
     "a row the role already holds is not a NEW row: resuming dispatched -> started must keep working");
 });
 
-// THE WIRING, AS A PROCESS. `claimRow` takes `drained` from its caller, and the caller that matters is the CLI: an
-// injected seam is exactly what a deleted call goes around, so this drives `row-claim.ts claim` itself with a `gh`
-// on PATH and a HOME with no ledger (an empty one keeps the drain in force). CI's plain clone is refused by the
-// launch gate, so the printed override is set -- its first users are exactly these tests.
-//
-// IN A COPY OF ITS OWN CLOSURE, NOT THE CHECKOUT (#2394's first red): the CLI refuses first of all when it CANNOT
-// ASK whether its rule is current (`origin/main` unresolvable) and when the rule IS behind, and the acceptance job's
-// clone has no `origin/main` at the moment it runs the test, so the real checkout answered `COULD NOT DETERMINE`
-// there. It would have gone red locally the day `main` moved a rule file, too. The copy is of the WORKING TREE
-// (so a mutation made there is the one under test), is its own one-commit repo, and its `origin/main` is that
-// commit -- a truthful "up to date", made in a directory nothing else reads.
 const ROW_CLAIM_ENTRY = fileURLToPath(new URL("../row-claim.ts", import.meta.url));
 const GH_READY_ROW = `#!/bin/sh
 case "$*" in
@@ -572,17 +565,15 @@ case "$*" in
 esac
 `;
 
-// #2606: `git commit` in the fixture forks a DETACHED `git maintenance run --auto --detach` once the repo holds 100
-// loose objects (observed with GIT_TRACE2_EVENT on git 2.53: a `child_start` of exactly that argv). That child is the
-// probable writer of the ENOTEMPTY on `.git` (CI run 36219190351, attempts 1-3, held #2605 red): its spawn was observed,
-// its writing during a teardown was not, and CI's loose-object count was not read. Two independent defences, each pinned below:
-// the fixture repo never auto-maintains, and the removal is retried WHOLE while something is still writing.
-// `rmSync`'s own `maxRetries` is NOT the second defence: measured on Node 22.22.1, it re-runs the `rmdir` without
-// emptying the directory again, so a file the writer created after the scan keeps it failing ENOTEMPTY for every retry
-// (10 retries, 5.5s, then the same error). Only running the whole removal again sees the new entry.
 const TEARDOWN_ATTEMPTS = 20;
 const TEARDOWN_PAUSE_MS = 100;
 
+/**
+ * Drives `row-claim.ts claim` itself, since an injected seam is what a deleted call goes around; with no ledger the drain stays in force.
+ * CI's clone is refused by the launch gate, so the launch reason is set.
+ * @param session the session that claims the row
+ * @param ledger the cycle ledger's text, or `null` to write none
+ */
 function claimProcess(session: string, ledger: string | null) {
   const dir = mkdtempSync(join(tmpdir(), "row-claim-drain-"));
   try {
@@ -603,14 +594,18 @@ function claimProcess(session: string, ledger: string | null) {
   }
 }
 
-/** Copies the entry's import closure, the rule directory and `sessions.json` into `copyRoot`, as an up-to-date repo. */
+/**
+ * Copies the entry's import closure, the rule directory and `sessions.json` into `copyRoot`, as an up-to-date repo.
+ * The copy is of the working tree, so a mutation made there is the one under test, and it is a one-commit repo whose `origin/main` is that commit, since CI's clone has none and the CLI refuses when it cannot tell whether its rule is current.
+ * The rule directory is reached by a string `localImports` cannot read.
+ * `git commit` forks a detached maintenance child once a repo holds 100 loose objects, so the copy's repo never auto-maintains.
+ * @param copyRoot the directory to copy into
+ */
 function copyClosureAsRepo(copyRoot: string): { entry: string; env: Record<string, string> } {
-  // The rule directory is reached by a string `localImports` cannot read (see `copied-tool-fixture.ts` for the project's side).
   const rules = readdirSync(toolFile("src/row-claim")).map((name) => toolFile(`src/row-claim/${name}`));
   const copy = copyToolAndProject(ROW_CLAIM_ENTRY, importClosure(ROW_CLAIM_ENTRY, rules), copyRoot);
   const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args],
     { cwd: copyRoot, env: sandboxGitEnv(), stdio: "pipe" });
-  // The COPY's roster is the fixture, so the CLI reads a file that marks the standing three drained (see the top).
   mkdirSync(join(copyRoot, dirname(SESSIONS_JSON)), { recursive: true });
   writeFileSync(join(copyRoot, SESSIONS_JSON), DRAINED_SESSIONS_TEXT);
   git("init", "--quiet");
@@ -622,6 +617,10 @@ function copyClosureAsRepo(copyRoot: string): { entry: string; env: Record<strin
   return copy;
 }
 
+/**
+ * Retries the whole removal while something is still writing: `rmSync`'s own `maxRetries` re-runs the `rmdir` without emptying the directory, so only a new removal sees an entry created after the scan. Without that retry a bare `rmSync` throws ENOTEMPTY while a writer is inside.
+ * @param dir the fixture directory to remove
+ */
 function removeFixture(dir: string): void {
   for (let attempt = 1; ; attempt++) {
     if (removeOnce(dir, attempt)) return;
@@ -639,10 +638,10 @@ function removeOnce(dir: string, attempt: number): boolean {
   }
 }
 
-// The writer is a separate process that keeps creating files under the fixture's `.git` for a while, which is the shape
-// of the detached maintenance child without depending on git's threshold. WITHOUT the whole-removal retry the bare `rmSync` throws ENOTEMPTY.
-// (#3233) The sub-directory is made WITHOUT `recursive`, which would re-create `objects`, `.git`, `checkout` and the fixture itself after
-// the removal under test had finished, so the control failed "the fixture is gone" about one run in six when forty tests ran beside it.
+/**
+ * The writer keeps creating files under the fixture's `.git` for a while, the shape of the detached maintenance child without depending on git's threshold.
+ * Its sub-directories are made without `recursive`, which would re-create the fixture after the removal under test had finished.
+ */
 const GIT_WRITER = `
   const { writeFileSync, mkdirSync } = require("node:fs");
   const dir = process.argv[1];

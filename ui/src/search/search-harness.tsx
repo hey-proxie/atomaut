@@ -6,7 +6,6 @@ import type { Page } from "../shell/routes.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";
 
-// What the palette's component checks share (A11-387): a stand-in instance whose tracker searches, a page of the shell over it, and the ways to type into the palette and read its rows.
 beforeEach(() => {
   localStorage.clear();
   history.replaceState(null, "", "/runs");
@@ -17,11 +16,20 @@ export const A11_312 = ticket({ key: "A11-312", title: "Fleet status reads three
 export const A11_298 = ticket({ key: "A11-298", title: "Follow-up to A11-31: label the boxes", project: "a11ign", assignee: OTHER });
 export const A11_301 = ticket({ key: "A11-301", title: "Rotate the worktree keys", project: "control" });
 
-/** A run in the queue, as the list sends it: its ticket's key, title and url, and what the board's status reads. */
+/**
+ * A run in the queue, as the list sends it: its ticket's key, title and url, and what the board's status reads.
+ * @param key the ticket's key
+ * @param title the ticket's title
+ */
 export const running = (key: string, title: string): RunFields => ({ ticket: { key, title, url: "" }, phase: "running", queuedAt: Date.now(), startedAt: Date.now() });
 export const readyRun = (key: string, title: string): RunFields => ready({ key, title, startedAgo: 60_000 });
 
-/** An instance whose tracker searches: `search` answers the words asked, and the queue holds `runs`. Every word asked is kept in `asked`. */
+/**
+ * An instance whose tracker searches: `search` answers the words asked, and the queue holds `runs`. Every word asked is kept in `asked`.
+ * @param search answers the words asked
+ * @param runs the runs the queue holds
+ * @param more the instance's other answers, which replace the defaults
+ */
 export function searching(search: (text: string) => readonly TicketView[] | Failure, runs: readonly RunFields[] = [], more: InstanceAnswers = {}): Readonly<{ instance: InstanceAnswers; asked: string[] }> {
   const asked: string[] = [];
   const instance: InstanceAnswers = {
@@ -33,7 +41,11 @@ export function searching(search: (text: string) => readonly TicketView[] | Fail
 
 export const standOf = (instance: InstanceAnswers): Stand => ({ connections: [HERE], instances: { here: instance } });
 
-/** The shell's frame on `page` over the instance, with an empty page inside it; resolves once the config is read, so the shortcut is live where the tracker searches. */
+/**
+ * The shell's frame on `page` over the instance, with an empty page inside it; resolves once the config is read, so the shortcut is live where the tracker searches.
+ * @param instance the instance answers the shell reads
+ * @param page the shell page to open
+ */
 export async function shellOn(instance: InstanceAnswers, page: Page = "runs") {
   const fetchWith = standFetch(standOf(instance));
   const view = render(
@@ -62,7 +74,10 @@ export const optionOf = (key: string): HTMLElement => {
 export const keysListed = () => options().map((option) => option.dataset.key);
 export const actionsOf = (key: string): string[] => [...optionOf(key).querySelectorAll(".search-action")].map((action) => action.textContent ?? "");
 
-/** Opens the palette with the sidebar's button, and types `text`; resolves once the tracker's answer is drawn. */
+/**
+ * Opens the palette with the sidebar's button, and types `text`; resolves once the tracker's answer is drawn.
+ * @param text the words to type
+ */
 export async function searchFor(text: string) {
   fireEvent.click(await screen.findByRole("button", { name: "Search tickets" }));
   type(text);

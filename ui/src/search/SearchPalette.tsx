@@ -20,11 +20,14 @@ type RowContext = Readonly<{ query: string; queue: QueueView | null; onActive: (
 /**
  * The "Search tickets" palette (A11-387): a modal over every page that searches every open ticket in the tracker, whoever holds it and whatever its project, and the runs in the queue.
  * ↑ and ↓ move the active row, Enter opens its ticket on the Tickets page (or views its run when its ticket is not open), Shift+Enter views its run, and Esc closes.
+ * The palette's keys are its own: an Esc that closes it closes nothing behind it.
+ * @param props the palette's props
+ * @param props.page the page the palette is open over
+ * @param props.onClose closes the palette
  */
 export function SearchPalette({ page, onClose }: Readonly<{ page: Page; onClose: () => void }>) {
   const shell = useShell();
   const { dialog, onKeyDown: trapKey } = useModalFocus(onClose);
-  // The palette's keys are its own: an Esc that closes it closes nothing behind it.
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     event.stopPropagation();
     trapKey(event);
@@ -86,10 +89,17 @@ export function SearchPalette({ page, onClose }: Readonly<{ page: Page; onClose:
   );
 }
 
-/** What opening a row does: the ticket is handed to the Tickets page, ticked, and a run's page is loaded. Both are remembered in Recently opened. */
+/**
+ * What opening a row does: the ticket is handed to the Tickets page, ticked, and a run's page is loaded. Both are remembered in Recently opened.
+ * The reason the last Open ticket could not hand its ticket over is shown in the palette, which stays open.
+ * Recently opened is a convenience: a browser that refuses to keep it still opens the ticket, and the palette says it cannot read the list the next time it opens.
+ * On Tickets already, the page takes it where it is; from any other page, Tickets is loaded and takes it then.
+ * @param shell the shell's value, with the project and scope the ticket is handed over from
+ * @param page the page the palette is open over
+ * @param onClose closes the palette
+ */
 function useOpeners(shell: ShellValue, page: Page, onClose: () => void) {
   const storage = browserStorage();
-  // Why the last Open ticket could not hand its ticket over, shown in the palette, which stays open.
   const [refusal, setRefusal] = useState<string | null>(null);
   const openTicket = (match: Match) => {
     if (match.ticket === null) return;
@@ -97,10 +107,8 @@ function useOpeners(shell: ShellValue, page: Page, onClose: () => void) {
       key: match.key, project: match.ticket.project, assignee: match.ticket.assignee ?? null, fromProject: shell.project, fromScope: shell.scope, fromScopeName: scopeNameOf(shell), expires: Date.now() + HANDOFF_TTL_MS,
     });
     if (refused !== null) return setRefusal(`The ticket could not be handed to the Tickets page: ${refused}.`);
-    // Recently opened is a convenience: a browser that refuses to keep it still opens the ticket, and the palette says it cannot read the list the next time it opens.
     rememberOpened(storage, match);
     onClose();
-    // On Tickets already, the page takes it where it is; from any other page, Tickets is loaded and takes it then.
     if (page === "tickets") globalThis.dispatchEvent(new Event(HANDOFF_EVENT));
     else globalThis.location.assign(ticketsHref);
   };
@@ -112,7 +120,10 @@ function useOpeners(shell: ShellValue, page: Page, onClose: () => void) {
   return { openTicket, viewRun, rememberRun: (match: Match) => rememberOpened(storage, match), refusal };
 }
 
-/** The scope the person is in, as the Tickets page names it: Mine, Anyone, Unassigned, or the person's name. */
+/**
+ * The scope the person is in, as the Tickets page names it: Mine, Anyone, Unassigned, or the person's name.
+ * @param shell the shell's value, with the scope the person is in
+ */
 function scopeNameOf(shell: ShellValue): string {
   if (shell.scope === YOU) return MINE;
   if (shell.scope === ANYONE) return "Anyone";
@@ -120,9 +131,13 @@ function scopeNameOf(shell: ShellValue): string {
   return shell.allTickets.find((ticket) => ticket.assignee?.id === shell.scope)?.assignee?.name ?? "that person's tickets";
 }
 
-/** What the palette asks the tracker and shows for the words typed: the matches, or Recently opened while fewer than `SEARCH_MIN_CHARS` are typed. */
+/**
+ * What the palette asks the tracker and shows for the words typed: the matches, or Recently opened while fewer than `SEARCH_MIN_CHARS` are typed.
+ * Retry gives the search a client of its own, which asks again for the same words.
+ * @param shell the shell's value, with the client that asks the tracker
+ * @param text the words typed in the palette
+ */
 function useResults(shell: ShellValue, text: string) {
-  // Retry gives the search a client of its own, which asks again for the same words.
   const [attempt, setAttempt] = useState(0);
   const client = useMemo(() => ({ ...shell.client, attempt }), [shell.client, attempt]);
   const search = useWorkspaceSearch(client, text);
@@ -149,7 +164,11 @@ function KeyHints() {
   );
 }
 
-/** The centred note of an empty result, or of a palette nothing was opened from yet. */
+/**
+ * The centred note of an empty result, or of a palette nothing was opened from yet.
+ * @param props the note's props
+ * @param props.title the note's title, or null for none
+ */
 function Note({ title }: Readonly<{ title: string | null }>) {
   return (
     <div className="search-note">
@@ -159,7 +178,13 @@ function Note({ title }: Readonly<{ title: string | null }>) {
   );
 }
 
-/** What the tracker answered when it could not search, with Retry; or why a ticket could not be opened. */
+/**
+ * What the tracker answered when it could not search, with Retry; or why a ticket could not be opened.
+ * @param props the refusal's props
+ * @param props.title the bold words that open the refusal
+ * @param props.sentence what went wrong
+ * @param props.onRetry runs the search again, when a Retry is offered
+ */
 function Refusal({ title, sentence, onRetry }: Readonly<{ title: string; sentence: string; onRetry?: () => void }>) {
   return (
     <div role="alert" className="search-refusal">
@@ -184,12 +209,19 @@ function SkeletonRows() {
   );
 }
 
-/** One match: its status dot, key, title and "project · goal · owner", its status, and Open ticket (for an open ticket) and View run (for a ticket with a run). */
+/**
+ * One match: its status dot, key, title and "project · goal · owner", its status, and Open ticket (for an open ticket) and View run (for a ticket with a run).
+ * Only the active row's actions are in the Tab order; on a screen with no hover every row shows them, to be tapped.
+ * @param props the row's props
+ * @param props.match the match the row shows
+ * @param props.index the row's place in the list
+ * @param props.active whether the row is the active one
+ * @param props.context what every row needs of the palette
+ */
 function ResultRow({ match, index, active, context }: Readonly<{ match: Match; index: number; active: boolean; context: RowContext }>) {
   const { query, queue, onActive, onOpen, onRun } = context;
   const status = statusOf(match, queue);
   const meta = metaOf(match.ticket);
-  // Only the active row's actions are in the Tab order; on a screen with no hover every row shows them, to be tapped.
   const tabIndex = active ? 0 : -1;
   return (
     <li id={`search-option-${index}`} role="option" aria-selected={active} className="search-row" data-key={match.key} onMouseMove={() => onActive(index)}>
@@ -210,7 +242,12 @@ function ResultRow({ match, index, active, context }: Readonly<{ match: Match; i
   );
 }
 
-/** `text` with the stretches that match `query` highlighted. */
+/**
+ * `text` with the stretches that match `query` highlighted.
+ * @param props the highlighted text's props
+ * @param props.text the text to draw
+ * @param props.query the words to highlight within it
+ */
 function Highlighted({ text, query }: Readonly<{ text: string; query: string }>) {
   return <>{partsOf(text, query).map((part, index) => (part.hit ? <mark key={index} className="search-hit">{part.text}</mark> : <span key={index}>{part.text}</span>))}</>;
 }

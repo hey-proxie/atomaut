@@ -1,14 +1,7 @@
 // @ts-check
-// module: the one client for calls that leave the board for an outside service, and the one rule for which of their failures are transient (A11-436, R3)
-//
-// BEFORE THIS, Linear, GitHub and herdr calls each had their own timeout, their own retries and their own idea of "transient": runs crashed on a `fetch failed` one path retried and another did not
-// (A11-345, A11-399), and Linear's retry needed two fixes of its own. Every outside call now goes through {@link createOutsideClient}: one attempt is cut at its service's time, a failed attempt is tried again
-// only when its KIND says another try can get past it ({@link failureKindOf}, the one place a failure is classed), each service has a circuit breaker that refuses calls at once while the service keeps failing,
-// and the call is counted ONCE in the board's call figure however often it is tried, by how it ended (A11-345's rule, now the client's). Services move onto it one per step: Linear first (the tracker plugin is handed it as
-// `deps.outside` by the loader, since a plugin imports core's types only), then `gh` (the code host plugin is handed it the same way, bound to GitHub, and its runners that the board's loop reads GitHub
-// through make each `gh` through it: step 2), then herdr (the pool's herdr seams make each `herdr` through it, `pool-herdr.ts`: step 3). `/api/health` serves the calls of every service as one failure figure
-// beside each service's own (`health-figures.ts`).
 import { basename } from "node:path";
+import { watchCall, type WatchedCall } from "./accepted-writes/scope.ts";
+import { boardWrites, type PersonWrites } from "./person-writes.ts";
 import { callOutcomes, type CallLedger, type CallService } from "./call-outcomes.ts";
 
 /**
@@ -53,6 +46,7 @@ const RETRIED: ReadonlySet<FailureKind> = new Set(["network", "server", "rate-li
 /**
  * Whether a failure is transient: the network, the service failing, or a service the breaker holds off for now. A run that crashed on one is started again by itself (`crash-retry.ts`), and a tracker write that
  * failed on one is tried again later (`attach-retry.ts`). A 429 is the service answering, and a caller that waits for it says so itself (`result-write-retry.ts`). PURE.
+ * @param err the error a call failed with
  */
 export const isTransient = (err: unknown): boolean => ["network", "server", "unavailable"].includes(failureKindOf(err));
 
@@ -61,13 +55,17 @@ export const isTransient = (err: unknown): boolean => ["network", "server", "una
  * throws with the status on it, or `{ status }` for an answer that was not thrown), and the `exit` of a program that calls a service ({@link programKindOf}, the one place a program's stderr is read), never an
  * error's message text. Where the error and its cause differ, the kind earliest in {@link KIND_ORDER} wins, so an error
  * that is transient on either level is transient, as the plan attach's rule always read it (A11-216). PURE.
+ * @param err the error a call failed with, read with its cause
  */
 export function failureKindOf(err: unknown): FailureKind {
   const kinds = new Set(withCause(err).map(kindOfOne));
   return KIND_ORDER.find((kind) => kinds.has(kind)) ?? "refused";
 }
 
-/** The kind of one error, not its cause. PURE. */
+/**
+ * The kind of one error, not its cause. PURE.
+ * @param err the error, read without its cause
+ */
 function kindOfOne(err: unknown): FailureKind {
   if (err instanceof ServiceUnavailable) return "unavailable";
   if (err instanceof TypeError && err.message === "fetch failed") return "network";
@@ -96,6 +94,9 @@ function isProgramExit(exit: unknown): exit is ProgramExit {
 /**
  * The kind of a program's answer, or null when it succeeded. One with no status did not answer: it was cut or stopped (`network`), unless it could never run or printed more than it may (`refused`, {@link CANNOT_RUN}:
  * trying again re-runs the same failure). One that exited non-zero is classed by what it printed. PURE.
+ * @param answer the program's answer
+ * @param answer.status its exit status, null when it did not exit
+ * @param answer.stderr what it printed on stderr
  */
 export function programKindOf({ status, stderr }: ProgramExit): FailureKind | null {
   if (status === 0) return null;
@@ -143,7 +144,11 @@ export class ServiceUnavailable extends Error {
   }
 }
 
-/** The error an attempt that ran past its time fails with: a `network` failure. */
+/**
+ * The error an attempt that ran past its time fails with: a `network` failure.
+ * @param service the service the attempt calls
+ * @param ms how long the attempt was allowed, in ms
+ */
 const attemptTimedOut = (service: OutsideService, ms: number): Error => Object.assign(new Error(`${SERVICE_NAMES[service]} did not answer within ${ms / MS_PER_SECOND} s`), { name: "TimeoutError" });
 
 /**
@@ -186,6 +191,7 @@ export type OutsideClientDeps = Readonly<{
   breakerFailures?: number;
   breakerOpenMs?: number;
   outageCountedOnceMs?: number;
+  writes?: PersonWrites;
 }>;
 
 /** A service's circuit breaker: whether it refuses a call now, and what an attempt came to. */
@@ -215,30 +221,39 @@ type Tried<T> = Readonly<{ value?: T; failure: unknown; kind: FailureKind | null
 const isServiceFailing = (kind: FailureKind | null): boolean => kind !== null && kind !== "refused";
 
 /**
- * The client. A call whose breaker is open fails at once with {@link ServiceUnavailable}, and is neither made nor counted. Otherwise each attempt is cut at the service's {@link ATTEMPT_MS}; a failure of a kind
+ * The client. A call whose breaker is open fails at once with {@link ServiceUnavailable}, and is neither made nor counted, unless it is a Linear call of a person's write, which is tried once: background reads that failed
+ * must not refuse it. A call to Linear outside a person's write waits while one is under way (HEY-272, `person-writes.ts`). Otherwise each attempt is cut at the service's {@link ATTEMPT_MS}; a failure of a kind
  * in {@link RETRIED} is tried again after a wait that grows ({@link RETRY_WAITS_MS}), up to three times, and any other failure is the caller's at once. The last answer, or the last throw, is the caller's: an
  * answer whose status failed it after the last try is returned, for the caller to read as it reads any answer. The call is counted once in the ledger when it ends, as failed only when it failed for good
  * (A11-345: a host that loses its network for half a minute fails one call four times, and that is one failed call; a stale connection that times out once and is answered on a new one is no failed call at all);
  * every attempt that is tried again is only observed, so the ledger still learns that the service fails and answers again (A11-399). A call that starts while a brief outage goes on, and fails, is only observed
  * too: the outage is counted once ({@link OUTAGE_COUNTED_ONCE_MS}).
+ * A refusal after failed attempts moves no last-call time, because the last failed attempt was already observed.
+ * @param deps the seams of the client, each defaulting to the board's own
  */
 export function createOutsideClient(deps: OutsideClientDeps = {}): OutsideClient {
   const { ledger = callOutcomes, now = Date.now, sleep = (ms: number) => new Promise<void>((done) => { setTimeout(done, ms); }), attemptMs = ATTEMPT_MS, retryWaitsMs = RETRY_WAITS_MS,
-    breakerFailures = BREAKER_FAILURES, breakerOpenMs = BREAKER_OPEN_MS, outageCountedOnceMs = OUTAGE_COUNTED_ONCE_MS } = deps;
+    breakerFailures = BREAKER_FAILURES, breakerOpenMs = BREAKER_OPEN_MS, outageCountedOnceMs = OUTAGE_COUNTED_ONCE_MS, writes = boardWrites } = deps;
   const breakers = new Map<OutsideService, Breaker>();
   const breakerOf = (service: OutsideService): Breaker => breakers.get(service) ?? breakers.set(service, breakerFor(service, breakerFailures, breakerOpenMs, now)).get(service) as Breaker;
   const outages = new Map<OutsideService, Outage>();
   const outageOf = (service: OutsideService): Outage => outages.get(service) ?? outages.set(service, outageFor(outageCountedOnceMs, now)).get(service) as Outage;
 
   async function call<T>(service: OutsideService, attempt: (signal: AbortSignal) => Promise<T>, options: CallOptions<T> = {}): Promise<T> {
+    const watch = watchCall(service);
+    try {
+      return await attemptedUntilSettled({ watch, service }, attempt, options);
+    } finally {
+      watch.ended();
+    }
+  }
+
+  async function attemptedUntilSettled<T>(to: Readonly<{ watch: WatchedCall; service: OutsideService }>, attempt: (signal: AbortSignal) => Promise<T>, options: CallOptions<T>): Promise<T> {
+    const { watch, service } = to;
     const breaker = breakerOf(service);
     const outage = outageOf(service);
     const startedInBriefOutage = outage.brief();
     let firstFailedAt: number | null = null;
-    /**
-     * The call has ended, and is counted once, by how it ended (A11-345, fifth reopen): a call a retry got through is a call that worked. One that failed for good on a failure a retry could have got past
-     * begins an outage at its first failed attempt, unless it started inside a brief outage, which has been counted already: then it is only observed.
-     */
     const ended = ({ failure, kind }: Pick<Tried<T>, "failure" | "kind">): void => {
       const failed = failure !== null;
       const outageGoesOn = failed && isServiceFailing(kind);
@@ -249,26 +264,25 @@ export function createOutsideClient(deps: OutsideClientDeps = {}): OutsideClient
       ledger.record(service, failed);
       if (outageGoesOn) outage.begin(firstFailedAt ?? now());
     };
-    // The breaker refused the call after its attempts failed: it failed for good. Its last attempt was observed already, so the refusal moves no last-call time (A11-399 reads them).
-    const refusedPartWay = (tries: number): void => {
+    const refusedPartWay = (tries: number, refusal: ServiceUnavailable): void => {
+      watch.tried(refusal);
       if (tries === 0 || startedInBriefOutage) return;
       ledger.count(service, true);
       outage.begin(firstFailedAt ?? now());
     };
     for (let tries = 0; ; tries += 1) {
-      const refusal = breaker.refusal();
+      const { refusal, probe } = await admission({ writes, service, breaker });
       if (refusal !== null) {
-        refusedPartWay(tries);
+        refusedPartWay(tries, refusal);
         throw refusal;
       }
       const tried = await tryOnce(service, options.attemptMs ?? attemptMs[service], attempt, options);
       const failed = tried.failure !== null;
+      watch.tried(tried.failure);
       if (failed) firstFailedAt ??= now();
       breaker.note(tried.kind);
-      // An answer, or a refusal such as a 401, is the service working, and ends an outage.
       if (!isServiceFailing(tried.kind)) outage.end();
-      const retry = willRetry({ kind: tried.kind, once: options.once, tries, waits: retryWaitsMs });
-      // The last attempt ends the call, which is counted; an attempt that is tried again is only observed, so the ledger still learns when the service fails and answers (A11-399).
+      const retry = willRetry({ kind: tried.kind, once: probe || options.once, tries, waits: retryWaitsMs });
       if (retry) ledger.observe(service, failed);
       else ended(tried);
       tellAttempt({ onAttempt: options.onAttempt, tried, failed, retry, waits: retryWaitsMs, tries });
@@ -279,6 +293,20 @@ export function createOutsideClient(deps: OutsideClientDeps = {}): OutsideClient
     }
   }
   return { call };
+}
+
+/**
+ * Whether an attempt may be made, once it may start: a call to Linear waits its turn behind a person's writes, and one a person's write makes through an open breaker is a `probe`, tried once (HEY-272).
+ * @param attempt what is about to be made
+ * @param attempt.writes the person's writes under way
+ * @param attempt.service the service it calls
+ * @param attempt.breaker that service's breaker
+ */
+async function admission({ writes, service, breaker }: { writes: PersonWrites; service: OutsideService; breaker: Breaker }): Promise<{ refusal: ServiceUnavailable | null; probe: boolean }> {
+  if (service === "linear") await writes.turn();
+  const refusal = breaker.refusal();
+  const probe = refusal !== null && service === "linear" && writes.ahead();
+  return { refusal: probe ? null : refusal, probe };
 }
 
 /**
@@ -318,7 +346,12 @@ async function tryOnce<T>(service: OutsideService, ms: number, attempt: (signal:
   }
 }
 
-/** Runs `attempt` once, cut at `ms`: it fails even where `attempt` ignores the abort, so a connection that went silent never holds the caller. */
+/**
+ * Runs `attempt` once, cut at `ms`: it fails even where `attempt` ignores the abort, so a connection that went silent never holds the caller.
+ * @param service the service the attempt calls
+ * @param ms how long the attempt may take, in ms
+ * @param attempt the attempt to run, given the signal that aborts it
+ */
 async function cut<T>(service: OutsideService, ms: number, attempt: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -332,7 +365,12 @@ async function cut<T>(service: OutsideService, ms: number, attempt: (signal: Abo
   }
 }
 
-/** The failure an answer that was not thrown carries, as an error the rule classes: its HTTP status, or its program's exit when that did not succeed. Null for an answer that names neither. PURE. */
+/**
+ * The failure an answer that was not thrown carries, as an error the rule classes: its HTTP status, or its program's exit when that did not succeed. Null for an answer that names neither. PURE.
+ * @param service the service that answered
+ * @param value the answer an attempt came to
+ * @param options how the call reads its answer
+ */
 function answerFailure<T>(service: OutsideService, value: T, options: CallOptions<T>): Error | null {
   const status = options.statusOf?.(value);
   if (status !== undefined) return Object.assign(new Error(`${SERVICE_NAMES[service]} answered ${status}`), { status });
@@ -350,7 +388,13 @@ function outageFor(countedOnceMs: number, now: () => number): Outage {
   };
 }
 
-/** A breaker that opens after `limit` failed attempts in a row and refuses calls for `openMs`; the first call after that goes through, and opens it again at once if it fails too. */
+/**
+ * A breaker that opens after `limit` failed attempts in a row and refuses calls for `openMs`; the first call after that goes through, and opens it again at once if it fails too.
+ * @param service the service the breaker guards
+ * @param limit how many failed attempts in a row open it
+ * @param openMs how long an open breaker refuses calls, in ms
+ * @param now the clock the breaker reads, in ms since the epoch
+ */
 function breakerFor(service: OutsideService, limit: number, openMs: number, now: () => number): Breaker {
   let failures = 0;
   let openUntil = 0;
@@ -370,6 +414,9 @@ const PROGRAM_SERVICES: ReadonlyMap<string, OutsideService> = new Map([["gh", "g
  * Counts a finished program into `ledger` when it is `gh` or `herdr` ({@link PROGRAM_SERVICES}), by the one rule: a failure is an answer {@link programKindOf} classes as a kind another try could get past (it
  * could not start, was cut, or printed that the network or the service failed it), and a refusal (`gh pr checks` while checks are pending, a 404, herdr's `agent_not_found`) is the service answering. Any other
  * program is not a call to a service. A call the client made is counted by the client, once, and not here (`ExecOptions.countedByCaller`).
+ * @param file the path of the program that finished
+ * @param answer what the program answered
+ * @param ledger the ledger the call is counted in
  */
 export function countProgram(file: string, answer: ProgramExit, ledger: CallLedger = callOutcomes): void {
   const service = PROGRAM_SERVICES.get(basename(file));

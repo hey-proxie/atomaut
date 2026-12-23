@@ -1,16 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- imports `work-gate.ts`, whose default reader spawns `gh`; the list is read through an injected `run` and the pages of files from the fake code host's world (A11-160, step 6), so nothing is spawned (#3365)
-/**
- * #3365: THE GATE PAGES THE FILES OF A PULL REQUEST `gh pr list` TRUNCATED, INSTEAD OF DROPPING IT.
- *
- * `gh pr list --json files` returns a PR's first 100 files and never says so. `comparablePrFiles` refuses a list shorter than `changedFiles`, so
- * a row overlapping the release workflow's 146-file version PR was never shelved: offered every tick and refused at the spawn check, which pages
- * (`pagedPrFiles`). These tests hold the two readers of one question to one answer:
- *   1. a truncated PR's 146th file is compared, and the row that names it is `blocked`;
- *   2. a PR whose paging fails stays dropped (fail open), says so, and the row is offered;
- *   3. a PR whose list is complete costs no REST call and no disk read.
- * POSITIVE CONTROLS: (1) is the assertion that fails on a `readPrs` that does not page (the row is offered); a truncated PR that does not
- * overlap the row is still offerable after paging, so "blocked" is not what this harness says of every row.
- */
+/** `gh pr list --json files` returns only a PR's first 100 files and never says so, so the paged reads are the only complete list. */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
@@ -22,7 +12,7 @@ import { partitionUnclaimed } from "./work-gate/causes/rows-claims.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 
-/** Under a top-level directory both this repository and a11ign's track, or `declaredRegionFiles` reads the Region as declaring nothing (#3073). */
+/** Under a top-level directory that both this repository and a11ign track, or `declaredRegionFiles` reads the Region as declaring nothing. */
 const REGION_FILE = "docs/messaging.md";
 const LISTED = 100;
 const REPORTED = 146;
@@ -32,14 +22,22 @@ const HEAD = "a".repeat(40);
 const row = (n: number, file: string) =>
   ({ number: n, body: `## Region\n\n- \`${file}\`\n\n## Acceptance\n\nnone\n\n## Open-check\n\nnone\n`, labels: [{ name: "ready" }] });
 
-/** A 146-file pull request as `gh pr list` reports it: 100 listed, the file `last` being the 146th and so never listed. */
+/**
+ * A 146-file pull request as `gh pr list` reports it: 100 listed, the file `last` being the 146th and so never listed.
+ * @param head the commit the pull request's head is at
+ */
 const reportedPr = (head = HEAD) => ({ number: VERSION_PR, headRefOid: head, changedFiles: REPORTED,
   files: Array.from({ length: LISTED }, (_, i) => ({ path: `packages/p${i}/CHANGELOG.md` })), body: "", labels: [] });
 const allFiles = (last: string) => [...Array.from({ length: REPORTED - 1 }, (_, i) => `packages/p${i}/CHANGELOG.md`), last];
 
 afterEach(() => forgetActivation());
 
-/** The tick's own composition: read the lanes, compare. Cache goes to a directory this test owns, never the host's. */
+/**
+ * The tick's own composition: read the lanes, compare. Cache goes to a directory this test owns, never the host's.
+ * @param prs the pull requests the open list returns
+ * @param pages the files of the pull request, one per line, or an Error to refuse the read with
+ * @param region the Region the row declares
+ */
 function offeredAfterReading(prs: unknown[], pages: string | Error, region: string) {
   const dir = mkdtempSync(join(tmpdir(), "paged-files-"));
   const said: string[] = [];
@@ -54,6 +52,9 @@ function offeredAfterReading(prs: unknown[], pages: string | Error, region: stri
 /**
  * The list `gh pr list` gave (`run` answers it, and nothing else: the executor's own read), and the pages of files the CODE HOST reads past it, from its world: `pages` is the files one per line, or an Error to refuse the read with.
  * `paged()` is the pull requests the code host was asked to page (what the plugin sends for a page is asserted in `plugins/github/rows/gate-pull-reads.test.ts`).
+ * The open list's arguments are a stand-in: the code host's `openPullListArgs` builds the real ones.
+ * @param prs the pull requests the open list returns
+ * @param pages the files of each pull request, one per line, or an Error to refuse the read with
  */
 function fakeGh(prs: unknown[], pages: string | Error) {
   const host = createFakeCodeHost();
@@ -70,7 +71,6 @@ function fakeGh(prs: unknown[], pages: string | Error) {
   const calls: string[][] = [];
   const run = (args: string[]) => {
     calls.push(args);
-    // The open list is asked with the arguments the code host builds (`openPullListArgs`: the fake's are a stand-in line), and its answer is the executor's own read.
     if (args[0] === "fake-open-pull-list") return JSON.stringify(prs);
     throw new Error(`the fake code host acts on its own state: no gh is run for ${args.join(" ")}`);
   };

@@ -1,33 +1,8 @@
-// pure: orders for open pull requests that change one file, from the list handed in -- nothing here reads gh, git or herdr
 /**
- * #3480: TWO OPEN PULL REQUESTS THAT CHANGE ONE FILE ARE REPORTED TO THE OWNER OF THE LATER ONE, while both are open and before either
- * conflicts. Nothing on the tick compared open pull requests WITH EACH OTHER: B4 compares a ROW's Region with the pull requests' files at
- * claim time, and `perPullRequestOrders` reads each pull request alone, so a pair was first reported by the second one's `DIRTY`, after the
- * first had merged. Measured on a11ign/agent-org, 2026-10-04: #148, #149 and #150 shared `watch.ts` from 13:41:48Z and the first signal any
- * of them gave was `DIRTY`. It is also the control for a Region that is too narrow, because it reads what the pull requests CHANGED, not
- * what any row declared.
- *
- * AHEAD IS THE LOWER NUMBER. A pull request number is handed out at creation and only grows within a repository, so "opened first" is a
- * comparison of two integers and needs no timestamp that a later edit could move.
- *
- * #1165, BEHIND `RECHECK_FLAG` (shipped OFF): ahead is ALSO an approved, green pull request whatever its number; a hold whose overlap has gone
- * is released; and a DIRTY pull request is told to rebase now, not to hold. All three are read from the pull requests' CURRENT state each tick,
- * so none of them can go stale.
- *
- * FILED UNDER `pr-merge-conflict`, no new cause (a cause is four places: `CAUSES`, START/JUDGMENT, the worker-profile `PROFILES` and a
- * changeset): the audience is the same -- the owner of a pull request -- and so is the remedy the order ends in, a rebase. It arrives before
- * the conflict does, which is the whole point. The key says `shares`, so it never collides with a conflicted head's.
- *
- * A PAIR ALREADY SEQUENCED IS NOT REPORTED, by B4's own two-fact test for a held pull request waiting on the asker (#2493): the `hold:` label
- * AND a `Waiting-for: merged <ahead>`, because either alone is a hole -- a label with no wait is a hold nobody can lift, a wait with no label
- * holds nothing.
- *
- * ABSENT IS NOT "NO OVERLAP". A pull request whose file list is shorter than its `changedFiles` was not read in full, so it is left out of
- * the comparison AND SAID SO (#3365's wording for B4): an overlap hiding in the files that did not come back must never read as a clean pair.
- * A pull request of a different repository never overlaps on a path name (`repoKey`).
+ * Pure: the orders come from the list handed in, and nothing here reads gh, git or herdr.
  */
 import { createHash } from "node:crypto";
-import { subjectMention, subjectRef } from "../review-attribution.ts";
+import { subjectMention, subjectRef } from "../review/review-attribution.ts";
 import { holdersOf } from "../pr-hold-state.ts";
 import { SESSION_PREFIX } from "../project-vocabulary.ts";
 import { isAcceptancePath } from "../acceptance-file.ts";
@@ -39,12 +14,15 @@ import { mergeCandidates, reviewStateOf, REVIEW_STATE } from "./pr-state.ts";
 /** Where an order goes when nobody can be named as the later pull request's owner (the row's ruling; `ownerOfPr`'s own last rung is `ceo`). */
 const NO_OWNER_SESSION = "product-manager";
 /**
- * #1165: THE FLAG FOR THE THREE RE-CHECKS BELOW. The caller reads it from `machinery-canary.json` and passes `recheck`; OFF (the default) is
- * the ordering above, byte for byte, so nothing turns on until the flag does.
+ * The flag for the three re-checks below. The caller reads it from `machinery-canary.json` and passes it as `recheck`; off, the default, keeps the ordering exactly as it was.
  */
 export const RECHECK_FLAG = "holds.recheck";
-/** Changeset files are excluded on both sides, as B4 excludes them (`file-overlap-rule.ts`): every pull request adds its own, and a shared NAME is no shared change. */
-const isChangeset = (path: string) => path.startsWith(".changeset/") || isAcceptancePath(path); // ADR 0044: each pull request adds its own `.acceptance/` file
+/**
+ * Changeset and acceptance files are excluded on both sides: every pull request adds its own, so a shared name is no shared change.
+ *
+ * @param path the changed file's path
+ */
+const isChangeset = (path: string) => path.startsWith(".changeset/") || isAcceptancePath(path);
 const HASH_LENGTH = 10;
 
 export type Overlap = { ahead: Compared, shared: string[] };
@@ -52,9 +30,9 @@ export type Compared = { pr: any, files: Set<string> };
 
 /**
  * @param prs the pull requests whose changed files are compared for overlap
- * @param [say] the diagnostic for a pull request left out; the gate's stderr by default
+ * @param say the diagnostic for a pull request left out; the gate's stderr by default
  * @param options the recheck choice, handed to `ordersWithin`
- * @param options.recheck `RECHECK_FLAG` is on: the sequencing is read against the pull requests' CURRENT state (#1165), see `ordersWithin`
+ * @param options.recheck `RECHECK_FLAG` is on: the sequencing is read against the pull requests' current state, see `ordersWithin`
  */
 export function sharedFileOrders(prs: any[], say: (line: string) => void = (line) => process.stderr.write(line), { recheck = false }: { recheck?: boolean } = {}): {
     session: string; fallback?: string; fallbackOnlyIfAbsent?: boolean; fallbackPrompt?: string; cause: string; subject: string;
@@ -64,9 +42,15 @@ export function sharedFileOrders(prs: any[], say: (line: string) => void = (line
   return [...groupByRepo(compared).values()].flatMap((group) => ordersWithin(group, { recheck }));
 }
 
-/** @returns none when the list is not the whole of the pull request's files */
+/**
+ * A pull request whose file list is not the whole of its files is left out and said so, because an overlap hidden in the files that did not come back must never read as a clean pair. A pull request that `readPrs` never read is left out without a word, since nothing was asked of it.
+ *
+ * @param pr the pull request, as `readPrs` gives it
+ * @param say the diagnostic for a pull request left out
+ * @returns none when the list is not the whole of the pull request's files
+ */
 function comparedOf(pr: any, say: (line: string) => void): Compared[] {
-  if (!pr || !Number.isInteger(Number(pr.number)) || !Array.isArray(pr.files)) return []; // never read by `readPrs`: nothing was asked, so nothing is said
+  if (!pr || !Number.isInteger(Number(pr.number)) || !Array.isArray(pr.files)) return [];
   const paths = pr.files.map((f: any) => String(f?.path ?? f));
   if (!Number.isInteger(Number(pr.changedFiles)) || paths.length !== Number(pr.changedFiles)) {
     say(`work-gate: ${subjectMention(pr)} lists ${paths.length} files, not the ${pr.changedFiles} it reports -- left out of the shared-file comparison, which is NOT a reading of "no overlap" (#3480)\n`);
@@ -85,11 +69,11 @@ function groupByRepo(compared: Compared[]) {
 }
 
 /**
+ * Ahead is the lower number: a pull request number is handed out at creation and only grows, so it needs no timestamp that an edit could move.
+ *
  * @param group one repository's pull requests
  * @param options the one choice this pass makes
- * @param options.recheck #1165, `RECHECK_FLAG` on: the sequencing is read against the CURRENT state, every tick, so it cannot go stale.
- *   (2) an approved, green pull request is ahead of an overlapping one whatever its number; (1) a hold whose overlap has gone is released,
- *   and (3) a DIRTY pull request is told to rebase, which `orderFor` says. OFF: ahead is the lower number, and a hold is never looked at again.
+ * @param options.recheck `RECHECK_FLAG` on: the sequencing is read against the current state every tick, so it cannot go stale. (2) an approved, green pull request is ahead of an overlapping one whatever its number; (1) a hold whose overlap has gone is released; and (3) a DIRTY pull request is told to rebase, which `orderFor` says. Off: ahead is the lower number, and a hold is never looked at again.
  */
 function ordersWithin(group: Compared[], { recheck }: { recheck: boolean }) {
   const ascending = [...group].sort((a, b) => rankOf(a, { recheck }) - rankOf(b, { recheck }) || Number(a.pr.number) - Number(b.pr.number));
@@ -105,12 +89,20 @@ function ordersWithin(group: Compared[], { recheck }: { recheck: boolean }) {
   });
 }
 
-/** 0 sorts ahead: with the flag on, an approved, green pull request; otherwise every pull request is one rank and the number decides. */
+/**
+ * 0 sorts ahead: with the flag on, an approved, green pull request; otherwise every pull request is one rank and the number decides.
+ *
+ * @param entry the pull request and its files
+ * @param options the one choice this pass makes
+ * @param options.recheck whether `RECHECK_FLAG` is on
+ */
 const rankOf = (entry: Compared, { recheck }: { recheck: boolean }) => (recheck && approvedAndGreen(entry.pr) ? 0 : 1);
 
 /**
  * GitHub's approval, and the gate's own "can go first" reading of this pull request (`mergeCandidates`: not a draft, not held, its checks
- * settled green, not conflicting). The rollup is read in `pr-state.ts`, not here, which is where the red-state rule asks for it.
+ * settled green, not conflicting). The rollup is read in `pr-state.ts`, not here, because the red-state rule asks for it there.
+ *
+ * @param pr the pull request
  */
 function approvedAndGreen(pr: any): boolean {
   return reviewStateOf(pr).code === REVIEW_STATE.APPROVED && mergeCandidates([pr]).length === 1;
@@ -121,7 +113,12 @@ function overlapOf(ahead: Compared, later: Compared): Overlap | null {
   return shared.length === 0 ? null : { ahead, shared };
 }
 
-/** Whether `pr` is held AND declares it waits for `ahead` to merge. A bare `#n` names the pull request's OWN repository (`declaredWaitsOf`). */
+/**
+ * Whether `pr` is held AND declares it waits for `ahead` to merge. A bare `#n` names the pull request's OWN repository (`declaredWaitsOf`). Both facts are needed, because a label with no wait is a hold nobody can lift, and a wait with no label holds nothing.
+ *
+ * @param pr the pull request that may be held
+ * @param ahead the pull request it may be waiting for
+ */
 function sequencedBehind(pr: any, ahead: any) {
   if (holdersOf(labelsOf(pr)).length === 0) return false;
   const { waits } = declaredWaitsOf(waitItemOf(pr, "pr"));
@@ -129,10 +126,12 @@ function sequencedBehind(pr: any, ahead: any) {
 }
 
 /**
+ * It is filed under `pr-merge-conflict`, since its audience and its remedy, a rebase, are that cause's; the key says `shares`, so it never collides with a conflicted head's. An ownerless pull request is held by the session that takes it, so its remedy names `<its-owner>`.
+ *
  * @param pr the pull request the order is for
  * @param overlaps the overlaps with the pull requests ahead, each with the ahead one and the files they share
  * @param options the sequencing's options
- * @param options.recheck #1165: a DIRTY pull request is told to rebase NOW, not to hold, and an approved one ahead of it is named as such
+ * @param options.recheck a DIRTY pull request is told to rebase NOW, not to hold, and an approved one ahead of it is named as such
  */
 function orderFor(pr: any, overlaps: Overlap[], { recheck }: { recheck: boolean }) {
   const { session: labelled, source } = ownerOfPr(pr);
@@ -145,7 +144,7 @@ function orderFor(pr: any, overlaps: Overlap[], { recheck }: { recheck: boolean 
   const digest = createHash("sha1").update(overlaps.map(keyPart).join(";")).digest("hex").slice(0, HASH_LENGTH);
   const dirty = recheck && pr.mergeStateStatus === "DIRTY";
   const what = whatItSays(pr, overlaps, { recheck, dirty });
-  const holder = unowned ? "<its-owner>" : session; // an ownerless pull request is held by the session that takes it, not by the reader of this order
+  const holder = unowned ? "<its-owner>" : session;
   const then = dirty ? rebaseNow(pr, overlaps) : remedy(pr, overlaps, holder);
   const prompt = `${what}${ownerSentence(pr, { unowned, byBot, byChairman, ownerGone })} ${then}`;
   return {
@@ -160,9 +159,10 @@ function orderFor(pr: any, overlaps: Overlap[], { recheck }: { recheck: boolean 
 }
 
 /**
- * #1165, (1): A HOLD WHOSE OVERLAP HAS GONE. The hold and its `Waiting-for: merged` were written for files the two pull requests shared, and
- * they no longer share one, so the sequence is empty and the owner releases the hold. This does not hold anything itself: the hold is a label
- * and a wait the owner's session put on, and only that session lifts them (`pr:release`, with its reason on the pull request).
+ * A hold whose overlap has gone: the hold and its `Waiting-for: merged` were written for files the two pull requests shared, and they no longer share one, so the owner releases the hold. This order does not hold anything itself: only the session that put the label and the wait on lifts them.
+ *
+ * @param pr the held pull request
+ * @param aheads the pull requests it was held behind, with no overlap left
  */
 function releaseOrderFor(pr: any, aheads: Compared[]) {
   const { session: labelled, source } = ownerOfPr(pr);
@@ -184,7 +184,13 @@ function releaseOrderFor(pr: any, aheads: Compared[]) {
   };
 }
 
-/** The fallback an order to a session that may have ENDED carries: a dead owner's order reaches a live reader, once, as the other orders do. */
+/**
+ * The fallback an order to a session that may have ENDED carries: a dead owner's order reaches a live reader, once, as the other orders do.
+ *
+ * @param session the session the order goes to
+ * @param what the order's account of the pull requests
+ * @param then the remedy the order ends in
+ */
 function fallbackOf(session: string, what: string, then: string) {
   return session === DEAD_OWNER_FALLBACK ? {}
     : { fallback: DEAD_OWNER_FALLBACK, fallbackOnlyIfAbsent: true,
@@ -198,7 +204,15 @@ function fallbackOf(session: string, what: string, then: string) {
  */
 const keyPart = ({ ahead, shared }: Overlap) => `${ahead.pr.number}:${shared.join(",")}`;
 
-/** #1165: an ahead pull request that is ahead BECAUSE it is approved and green says so; the number is not the reason then. */
+/**
+ * An ahead pull request that is ahead because it is approved and green says so; the number is not the reason then.
+ *
+ * @param pr the pull request the order is for
+ * @param overlaps the overlaps with the pull requests ahead
+ * @param options the flags the text depends on
+ * @param options.recheck whether `RECHECK_FLAG` is on
+ * @param options.dirty whether GitHub reports the pull request `DIRTY`
+ */
 function whatItSays(pr: any, overlaps: Overlap[], { recheck, dirty }: { recheck: boolean; dirty: boolean }) {
   const why = (ahead: any) => (recheck && approvedAndGreen(ahead) !== approvedAndGreen(pr) ? "approved and green, so it goes first" : "opened first");
   const lines = overlaps.map(({ ahead, shared }) => `  ${subjectMention(ahead.pr)}, which is ahead of it (${why(ahead.pr)}), on ${shared.map((p) => `\`${p}\``).join(", ")}`);
@@ -207,8 +221,11 @@ function whatItSays(pr: any, overlaps: Overlap[], { recheck, dirty }: { recheck:
 }
 
 /**
- * #1165, (3): a pull request GitHub reports DIRTY against `main` is already conflicting, and holding it never saves its rebase, so the order says
+ * A pull request GitHub reports DIRTY against `main` is already conflicting, and holding it never saves its rebase, so the order says
  * rebase now. It names the files it shares with the pull requests ahead, which are where the rebase will meet them.
+ *
+ * @param pr the DIRTY pull request
+ * @param overlaps the overlaps with the pull requests ahead
  */
 function rebaseNow(pr: any, overlaps: Overlap[]) {
   const files = [...new Set(overlaps.flatMap(({ shared }) => shared))].map((p) => `\`${p}\``).join(", ");

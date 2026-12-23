@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker and the clock are all injected; nothing is spawned
-// A11-491 (F3 of docs/human-waits.md): a worker's `done` on a tracker with no `complete` call was handed to a person as "this tracker cannot complete <KEY>",
-// although the work was finished and verified and the stop is on no item of the escalation list. The board now posts the result as a comment and ends the run `done` in its own record.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
@@ -24,7 +23,10 @@ const HOUR = 3_600_000;
 const START = Date.now() + HOUR;
 const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
 
-/** NBF-1's run, held In Progress, ended `done` over `source`: a tracker with no `complete`. The first tick after the outcome is written settles it. */
+/**
+ * NBF-1's run, held In Progress, ended `done` over `source`: a tracker with no `complete`. The first tick after the outcome is written settles it.
+ * @param source the tracker the run reads and writes
+ */
 async function doneRun(source: TicketSource) {
   const clock = { now: START };
   const made = poolFixture({ keys: [KEY], max: 1, source, now: () => clock.now, tickets: { workingState: "In Progress" } });
@@ -38,7 +40,10 @@ async function doneRun(source: TicketSource) {
   return { ...made, tick, said, log: () => logOf(made.store.get(), KEY) };
 }
 
-/** What the board writes to its log while `act` runs. */
+/**
+ * What the board writes to its log while `act` runs.
+ * @param act the step to run
+ */
 async function logged(act: () => Promise<void>): Promise<string> {
   const lines: string[] = [];
   const write = process.stderr.write.bind(process.stderr);
@@ -51,7 +56,11 @@ async function logged(act: () => Promise<void>): Promise<string> {
   return lines.join("");
 }
 
-/** The fake tracker without its `complete` call, and, with `withComment` false, without `comment` either. */
+/**
+ * The fake tracker without its `complete` call, and, with `withComment` false, without `comment` either.
+ * @param options the tracker's options
+ * @param options.withComment whether the tracker keeps its `comment` call
+ */
 function noCompleteTracker({ withComment = true }: { withComment?: boolean } = {}) {
   const tracker = createFakeTracker([fakeTicket(KEY)]);
   const rest = withoutKeys(tracker, "complete", "comment");

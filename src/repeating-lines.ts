@@ -1,36 +1,15 @@
 // @ts-check
-// A LOG LINE THAT REPEATS ABOUT A FAULT IS A DEFECT, AND NOTHING COUNTED THEM (#2848, the chairman's standing Boy Scout rule).
-//
-// MEASURED 2026-10-01 over 24 hours of `journalctl --user -u a11ign-work-tick`, numbers and timestamps normalised:
-// 944 x `NOT RELEASED decline of N ... (Refusing rather than ignoring it ...)` and 935 x `UNDELIVERED claim release not
-// done`, the flag guard rejecting the gate's own flag; they were logged for days and fixed by hand. Nobody was woken,
-// because the tick is not a reader of its own stderr. A line that says in its own text "if this repeats, no session is
-// taking this work" (668 x) had been repeating for a day.
-//
-// SO THE GATE READS ITS OWN JOURNAL. One `journalctl` call (0.1 s for 24 hours, 12k lines), split into ticks, each line
-// normalised, and a line present in K CONSECUTIVE complete ticks is OFFERED to `orchestrator` WITH its count and
-// first-seen time, which is `org-routing-and-timers.md`'s rule for a question: it goes in the gate, not in a cron.
-//
-// A LEAF, RELATIVE IMPORTS ONLY, like `work-gate.ts` itself, which imports this: it runs before any `pnpm install`/build.
+/**
+ * A leaf with relative imports only: `work-gate.ts` imports this and runs before any `pnpm install` or build. `claim-labels.ts` imports nothing, so reading `READY_LABEL` from it keeps this file a leaf and the label is read from where it is declared.
+ */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-// A LEAF (`claim-labels.ts` imports nothing), so this file keeps its own: the label is read from where it is declared.
-import { READY_LABEL } from "./claim-labels.ts";
+import { READY_LABEL } from "./claims/claim-labels.ts";
 import { attempt } from "./lib/attempt.ts";
 
 /**
- * HOW MANY CONSECUTIVE TICKS MAKE A REPETITION -- 30, which is about an hour at the 2.1-minute tick.
- *
- * FROM THE 7-DAY TABLE ON #2848, NOT GUESSED. 4,763 ticks 2026-09-24..10-01 (journal read as `-o short-iso`, normalised as
- * `normaliseLine` does, longest run of consecutive ticks per line): of 1,547 distinct lines (stack frames and systemd
- * boilerplate left out) 966 never repeated, 90 repeated to a run of exactly two, 130 to 3-4, 126 to 5-9 and 75 to 10-19: that
- * band is the org's weather (a rate limit, a reviewer busy for twenty minutes). From 20 up the population is a fault or an
- * expected state seen for the better part of an hour or more: 58 lines at 20-39, 41 at 40-99 and 61 at 100+, and every fault
- * named in the table ran for hours or DAYS (`NOT RELEASED` 683 ticks, `nowhere to go` 630, the dirty-primary stack trace 684,
- * the 2026-09-26 network outage 562), so an hour's delay costs nothing the line did not already cost. Replaying the detector
- * over the same 4,762 complete ticks with this K and the allowlist offers 37 groups in 7 days, about five a day, each once per
- * judgment window; K=10 would have reached 276 lines against 158 at K=30 (counting every line that ever ran that long).
+ * How many consecutive ticks make a repetition, about an hour at the 2.1-minute tick. Runs of 10 to 19 ticks are the org's weather, such as a rate limit or a reviewer busy for twenty minutes. From 20 up the lines are faults or expected states that last an hour or more, and every fault measured ran for hours or days, so an hour's delay costs nothing the line did not already cost.
  */
 export const REPEAT_TICKS = 30;
 
@@ -50,14 +29,10 @@ export const MAX_GROUPS_PER_TICK = 5;
 const MAX_LINES_QUOTED = 6;
 
 /**
- * THE PREFIX THIS MODULE WRITES ON STDERR, and the code (not the allowlist) drops it from what it reads. A line the
- * detector writes every tick for as long as a fault lasts is itself a line repeating for K ticks, so a detector that
- * counted its own report would offer the offer; it is excluded here, with the reason beside it, rather than by an entry
- * in the list it maintains.
+ * The prefix this module writes on stderr. A line the detector writes every tick would repeat for as long as a fault lasts and be offered as a fault itself, so the code drops this prefix rather than an allowlist entry.
  */
 const SELF = "repeating-lines:";
 
-/** A tick is complete when systemd has said it finished; the newest tick is usually the one running this very gate. */
 const TICK_START = /^Starting a11ign-work-tick\.service/;
 const TICK_END = /^(Finished|Failed with result .*) a11ign-work-tick\.service|^a11ign-work-tick\.service: Failed/;
 
@@ -66,7 +41,10 @@ const TICK_END = /^(Finished|Failed with result .*) a11ign-work-tick\.service|^a
  */
 export type RepeatingGroup = { lines: string[], count: number, since: string, atLeast: boolean };
 
-/** The minutes a run of ticks spans at the measured 2.1-minute tick, in hours once it passes two. @param {number} ticks */
+/**
+ * The minutes a run of ticks spans at the measured 2.1-minute tick, in hours once it passes two.
+ * @param ticks the number of consecutive ticks
+ */
 const spanOf = (ticks: number) => {
   const minutes = Math.round(ticks * MINUTES_PER_TICK);
   return minutes >= MINUTES_PER_HOUR * 2 ? `${Math.round(minutes / MINUTES_PER_HOUR)} hours` : `${minutes} minutes`;
@@ -74,13 +52,17 @@ const spanOf = (ticks: number) => {
 
 const headline = (g: RepeatingGroup) => g.lines[0];
 
-/** @param line a stable, short id for one group's headline -- the ledger's key must not carry the line itself */
+/**
+ * A short hash of the headline's normalised text: the ledger's key must not carry the line itself.
+ * @param line the group's headline, as the tick wrote it
+ */
 const lineId = (line: string) => createHash("sha1").update(normaliseLine(line)).digest("hex").slice(0, 10);
 
 /**
  * One line with what varies between two copies of the SAME line replaced: ISO timestamps, then hex ids (a commit sha, a
  * handoff id -- seven or more hex digits with at least one digit, so an English word is not touched), then every digit
  * run. `#2623` and `#2624`, `worker-2623` and `worker-2624`, and the same sha in different words are one line.
+ * @param line the raw journal message
  */
 export function normaliseLine(line: string) {
   return line
@@ -92,20 +74,16 @@ export function normaliseLine(line: string) {
 const journalctl = (args: string[]) => execFileSync("journalctl", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 10_000 });
 
 /**
- * The detector's whole tick: read the journal, say on stderr what repeats, return the orders. NEVER THROWS -- a detector
- * that can crash the gate stops every order behind it (`diskHeadroomTick`'s rule) -- and a journal that cannot be read is
- * SAID, never reported as a clean bill: absence of a reading is not a reading of absence.
+ * The detector's whole tick: read the journal, say on stderr what repeats, return the orders. Never throws, because a detector that can crash the gate stops every order behind it (`diskHeadroomTick`'s rule). A journal that cannot be read is said, never reported as a clean bill: absence of a reading is not a reading of absence.
  *
- * `settle` (agent-org#492) is handed every group that repeats and returns the ones that still need a session: a line an open row already cites
- * is answered there, and the caller says so. IT IS FAILED OPEN HERE -- a `settle` that throws offers every group, because a lookup that
- * could not be made is not an answer, and the other failure (no order) is the silence this detector exists to end.
+ * The tick does not read its own stderr, so repeats are found by reading the journal. It runs in the gate rather than a cron, which is where the org's routing rules put a question like this.
  *
- * @param [io]
- * @param io.run the function
- * @param io.allow the ReturnType or function
- * @param io.minTicks the number
- * @param io.log the function
- * @param io.settle `settle` (agent-org#492) is handed every group that repeats and returns the ones that still need a session: a line an open row already cites is answered there, and the caller says so.
+ * @param io the journal reader, the allowlist, the threshold, the log and the settle seam, all optional
+ * @param io.run the function that reads the journal, journalctl by default
+ * @param io.allow the allowlist, or a function that loads it, loadAllowlist by default
+ * @param io.minTicks how many consecutive ticks make a repetition
+ * @param io.log where each report line is written, stderr by default
+ * @param io.settle the function handed every group that repeats, returning the ones that still need a session
  */
 export function repeatingLinesTick({ run = journalctl, allow = loadAllowlist, minTicks = REPEAT_TICKS,
   log = (line) => process.stderr.write(line), settle }: {
@@ -129,10 +107,10 @@ export function repeatingLinesTick({ run = journalctl, allow = loadAllowlist, mi
 /**
  * Hands `settle` every group that repeats and keeps the ones that still need a session: a line an open row already cites is answered there, and the caller says so. FAILED OPEN -- a `settle` that throws
  * offers every group, because a lookup that could not be made is not an answer, and the other failure (no order) is the silence this detector exists to end.
- * @param settled what is settled
- * @param settled.settle the caller's seam, when it gave one
- * @param settled.groups every group that repeats
- * @param settled.log where the failure is said
+ * @param input the seam, the groups and the log, as the caller gave them
+ * @param input.settle the caller's seam, when it gave one
+ * @param input.groups every group that repeats
+ * @param input.log where the failure is said
  */
 function settledGroups({ settle, groups, log }: { settle: ((groups: RepeatingGroup[]) => RepeatingGroup[]) | undefined; groups: RepeatingGroup[]; log: (line: string) => void; }): RepeatingGroup[] {
   if (settle === undefined || groups.length === 0) return groups;
@@ -145,11 +123,9 @@ function settledGroups({ settle, groups, log }: { settle: ((groups: RepeatingGro
 /**
  * One order per repetition group, to `orchestrator`, capped at `MAX_GROUPS_PER_TICK`.
  *
- * KEYED ON THE HEADLINE'S NORMALISED TEXT ALONE, never on the count or the first-seen time: both move every tick, and a
- * key that moved with them would re-ask every two minutes instead of once per judgment window. THE PROMPT CARRIES THE
- * OTHER GROUPS, because a session is delivered one order per tick (`alsoOwned`'s argument in `work-gate.ts`).
+ * Keyed on the headline's normalised text alone, never on the count or the first-seen time: both move every tick, and a key that moved with them would re-ask every two minutes instead of once per judgment window. The prompt carries the other groups, because a session is delivered one order per tick (`alsoOwned`'s argument in `work-gate.ts`).
  *
- * @returns
+ * @param groups the repetition groups, longest-running first
  */
 export function repeatingLineOrders(groups: RepeatingGroup[]): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[] {
   return groups.slice(0, MAX_GROUPS_PER_TICK).map((group) => {
@@ -180,12 +156,12 @@ export function repeatingLineOrders(groups: RepeatingGroup[]): { session: string
 /**
  * The lines present in the newest `minTicks` or more consecutive complete ticks, grouped by the tick the run began on.
  *
- * GROUPED, because one fault writes many lines: a thrown error is thirty (`at ...` frames) and they all start and run
- * together. Offering thirty orders for one stack trace would be the noise this question exists to remove, and a session
- * gets one order per tick anyway. A group is the lines whose runs began on the same tick; its headline is its first.
+ * Grouped, because one fault writes many lines (a thrown error is thirty `at ...` frames, all starting and running together) and a session gets one order per tick anyway. A group's headline is its first line.
  *
- * `minTicks - 1` is not offered, a line that stopped and restarted counts only from its restart (the walk back ends at the
- * first tick without it), and an allowlisted line is never offered.
+ * @param input the ticks read, the threshold and the allowlist
+ * @param input.ticks the complete ticks, oldest first
+ * @param input.minTicks how many consecutive ticks make a repetition
+ * @param input.allow the allowlist patterns; a matching line is never offered
  * @returns longest-running first
  */
 export function repeatingLines({ ticks, minTicks = REPEAT_TICKS, allow = [] }: {
@@ -210,7 +186,10 @@ export function repeatingLines({ ticks, minTicks = REPEAT_TICKS, allow = [] }: {
     .sort((a, b) => b.count - a.count);
 }
 
-/** @param [path] */
+/**
+ * Reads and parses the allowlist file.
+ * @param path the allowlist file, ALLOWLIST_FILE by default
+ */
 export function loadAllowlist(path: URL | string = ALLOWLIST_FILE) {
   return parseAllowlist(JSON.parse(readFileSync(path, "utf8")));
 }
@@ -219,7 +198,6 @@ export function loadAllowlist(path: URL | string = ALLOWLIST_FILE) {
  * The allowlist, parsed. A line with no `reason` is refused: an exemption nobody explained is a silence, and the file
  * exists so each one can be argued with.
  * @param parsed the whole parsed JSON document
- * @returns
  */
 export function parseAllowlist(parsed: unknown): { pattern: RegExp; reason: string; }[] {
   const entries = (parsed as any)?.allow;
@@ -238,12 +216,8 @@ export function parseAllowlist(parsed: unknown): { pattern: RegExp; reason: stri
 /**
  * The complete ticks in a `journalctl -o short-iso` read, oldest first, each `{ at, lines: Map<normalised, raw> }`.
  *
- * COMPLETE ONLY. The gate runs INSIDE the newest tick, whose journal lines are the ones written so far; counting it would
- * break every run that includes a line written later in a tick (the `wake` half) by a tick that has not got there yet.
- * A tick is complete when it carries systemd's `Finished`/`Failed` line.
- *
- * The tick's own boilerplate lines (the start and end markers) are dropped here, so no allowlist entry is needed for them.
- * @returns
+ * Complete only. The gate runs inside the newest tick, whose journal lines are the ones written so far; counting it would break every run that includes a line written later in a tick (the `wake` half) by a tick that has not got there yet. The tick's start and end markers are dropped, so no allowlist entry is needed for them.
+ * @param journal the text of a `journalctl -o short-iso` read
  */
 export function parseTicks(journal: string): { at: string; lines: Map<string, string>; }[] {
   const ticks: { at: string; lines: Map<string, string>; done: boolean; }[] = [];

@@ -1,13 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the source is read off disk; no module is imported and nothing is spawned
-//
-// THE BOARD THREAD HOLDS NOTHING THE BOARD'S FIGURE COUNTS (A11-282). `request-thread-guard.test.ts` keeps a synchronous spawn off the request path, and `plugins/github/sync-gh-guard.test.ts` keeps a synchronous `gh` off the plugin's
-// loops; this keeps the board thread's own seams in the same state. The board thread runs the tick, the sweeps and the pool's passes, and the figure on `/api/health` and the board is the number of synchronous calls of
-// `HOLD_MS` or more it made in the last hour (`syncHolds.lastHour`, under 10 an hour for the board to be well). So a `spawnSync`, `execFileSync` or `execSync`, the synchronous `ctx.herdr`, or herdr's synchronous runners
-// (`herdrRun`, `readAgents`, `openPane`, `closedNote`) in `src/ticket-mode/` or `plugins/` fails here unless it is listed below with THE LOOP THAT RUNS IT and A RATE BOUND, in events an hour. The figure is a rate, so "this is rare"
-// has to be a number: the listed bounds are held to a sum under the figure's threshold. A listed call that is no longer there fails too, so the list says only what is true.
-//
-// WHAT THIS DOES NOT SEE: a module outside these two folders that the board thread imports (`src/install/`, `src/wake/`, `src/lib/`). At run time the ledger sees it: every synchronous call of `HOLD_MS` or more is a line of the
-// journal (`blocking-ledger.ts`), and `scripts/loop-load.ts` fails on any hold of the board thread under its slow stand-ins.
+/**
+ * It does not scan a module outside `src/ticket-mode/` and `plugins/` that the board thread imports (`src/install/`, `src/wake/`, `src/lib/`): the run-time ledger sees those, since every synchronous call of `HOLD_MS` or more is a line of the journal (`blocking-ledger.ts`). `scripts/loop-load.ts` fails on any hold of the board thread under its slow stand-ins.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -18,7 +13,9 @@ const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SCANNED = ["src/ticket-mode", "plugins"];
 const SYNCHRONOUS = /\b(?:spawnSync|execFileSync|execSync)\s*\(|\bctx\.herdr\(|\bherdrRun\(|\b(?:readAgents|openPane|closedNote)\(/;
 const TEST_FILE = /\.test\.tsx?$|\.test\.support\.ts$/;
-/** The figure's threshold: the board is well under this many holds an hour (A11-366). */
+/**
+ * The figure's threshold: the board is well under this many holds an hour (A11-366). The figure is the number of synchronous calls of `HOLD_MS` or more the board thread made in the last hour, as `/api/health` shows it.
+ */
 const FIGURE_PER_HOUR = 10;
 
 /** One synchronous call that stays: the text that finds its line, the loop that runs it, at most how many times an hour, and why that is all. */
@@ -27,7 +24,9 @@ type Allowed = Readonly<{ call: string; loop: string; perHour: number; reason: s
 /** The other process a call runs in is not the board thread's: such a call costs the board thread nothing, so its bound is 0. */
 const OWN_PROCESS = "none: it runs in a process of its own";
 
-/** The synchronous calls that stay in `src/ticket-mode/` and `plugins/`, by file from the checkout's root. */
+/**
+ * The synchronous calls that stay in `src/ticket-mode/` and `plugins/`, by file from the checkout's root. Each call is listed with the loop that runs it and a rate in events an hour: "this is rare" is no number the figure can hold.
+ */
 const ALLOWED: Readonly<Record<string, readonly Allowed[]>> = {
   "plugins/linear/key.ts": [{ call: "execFileSync(\"security\"", loop: "the Linear plugin's activation, once, on macOS only", perHour: 0,
     reason: "the macOS keychain's `security`, read once as the Linear key is, before the instance listens; this host runs Linux, where the key is a file" }],
@@ -46,7 +45,10 @@ const ALLOWED: Readonly<Record<string, readonly Allowed[]>> = {
     reason: "the seam itself, not a call: `server.ts` hands it to the reviewers' reading before activation, which this guard does not scan, and a test hands the context its own" }],
 };
 
-/** Whether a line is only a comment. */
+/**
+ * Whether a line is only a comment.
+ * @param line one line of a source file
+ */
 const commentOnly = (line: string): boolean => /^\s*(?:\/\/|\*|\/\*)/.test(line);
 
 /** The lines of each scanned file that make a synchronous call, by file: the line's text. */
@@ -59,7 +61,10 @@ function hits(): Map<string, string[]> {
   return found;
 }
 
-/** Every source file under `dir`, from the checkout's root: not a test, not `node_modules`. */
+/**
+ * Every source file under `dir`, from the checkout's root: not a test, not `node_modules`.
+ * @param dir the folder to search, from the checkout's root
+ */
 function sourcesUnder(dir: string): string[] {
   return readdirSync(join(CHECKOUT, dir), { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);

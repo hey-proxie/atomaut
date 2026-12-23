@@ -1,27 +1,3 @@
-// THE `messaging` KEY OF `.agent-org/project.json`, READ THE WAY `causes` IS (a11ign/a11ign#2901; docs/messaging.md decision 1, "Optional
-// and off by default"). A LEAF module: it imports nothing from the tool, so it cannot use `ProjectDeclarationRefusal` or
-// `readProjectDeclaration` and states its own refusal and its own read.
-//
-// **ABSENT IS OFF, AND OFF CONSTRUCTS NOTHING.** `{ enabled: false }` carries no provider, no path and no timezone, so a caller that
-// forgot to look at `enabled` has nothing to send through and nothing to read. **A MALFORMED KEY IS A NAMED REFUSAL, NEVER A SILENT OFF**:
-// a chairman who typed `"tokenfile"` and was told nothing is a chairman who believes the summary is coming at 08:00 and it never does.
-// For the same reason an unknown key refuses (an underscore-prefixed one is prose, as everywhere in this file) and `null` is not absent.
-//
-// **`enabled` IS THE PLUGIN'S SWITCH (A11-162).** The `messaging` key holds the settings of an atomaut plugin (`provider`, and its own settings), so it takes `enabled` as a provider block does:
-// absent is true, `false` keeps every setting and reads as OFF, and anything else is refused by name. `atomaut plugin disable` writes it.
-//
-// **THE PATHS ARE REFERENCES.** `tokenFile`, `chairmanFile` and `announcementsFile` name files under `~/.config/agent-org/` and are returned resolved; the
-// content is `secret.ts`'s business and is never read here. A path that climbs out of that directory is refused, so the key cannot be
-// pointed at `/etc/shadow` and have the secret reader's error describe it.
-//
-// **`announcementsFile` IS THE SECOND DESTINATION (a11ign/a11ign#4742) AND IS OPTIONAL.** It holds the chat id of the one-way announcements
-// channel. Absent is `null`, and then both audiences go to the chairman chat exactly as before; present, announcements go to the channel.
-// It is a reference like `chairmanFile`, so there is no id in `project.json` and none anywhere else the tool reads.
-//
-// **`milestones` IS A PATH TOO, BUT TO A FILE THE PROJECT OWNS (a11ign/a11ign#3414):** relative to the project root, returned resolved, and refused if it
-// climbs out of the root. Absent is `null` and constructs no milestone source, as an absent `summary` does. The file's content is `sources/milestones.ts`'s
-// business and `messaging:check` validates it; this module never opens it.
-
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
@@ -31,6 +7,10 @@ import { hasTicketOnlyShape, TICKET_ONLY_CHECKOUT } from "../ticket-mode/ticket-
 export { TICKET_ONLY_CHECKOUT };
 import { blockSettings, defaultCatalog, pluginNamed, pluginsOfConcern } from "../plugins/registry.ts";
 
+/**
+ * This module is a leaf: it imports nothing from the tool, so it states its own refusal and its own read rather than using `ProjectDeclarationRefusal`.
+ * The key's paths are references, read by `secret.ts` and never here, and `milestones` is a path inside the project; `announcementsFile` is optional.
+ */
 export const PROJECT_FILE = ".agent-org/project.json";
 /** Where a secret reference may point, relative to the home directory. */
 export const SECRET_DIRECTORY = ".config/agent-org";
@@ -66,6 +46,9 @@ export class MessagingConfigRefusal extends Error {
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
+/**
+ * `{ enabled: false }` carries no provider, path or timezone, so a caller that forgot to check `enabled` has nothing to send through or read.
+ */
 export type MessagingOff = { enabled: false };
 export type MessagingOn = {
   enabled: true; provider: string; tokenFile: string | null; chairmanFile: string | null; announcementsFile: string | null; summary: { at: string; timezone: string } | null; milestones: string | null;
@@ -220,6 +203,7 @@ type KeyContext = Readonly<{ place: Place; home: string; folders: Readonly<Decla
 
 /**
  * PURE: a test drives every refusal with a plain object. `parsed` is the object that holds the `messaging` key: the whole parsed `project.json`, or the `tickets` block of a ticket-only host's host file.
+ * A malformed key is refused by name and never read as off, so no chairman is left waiting for a summary that never comes (an unknown key is refused too, and `null` is not absent).
  * `options` say what a refusal names (`source` and `key`) and where things are anchored: `home` is where `~` and the secret directory are, `root` (the checkout) where a `milestones` file of the
  * repository is, and `settings` (the settings root, `root` unless it is kept apart) where one under `.agent-org/` is.
  */
@@ -230,7 +214,15 @@ export function parseMessagingConfig(parsed: unknown, options: ParseOptions = {}
   return readKey(parsed[KEY_NAME], { place: { source, key }, home, folders: projectless ? null : { checkout: root, settings } });
 }
 
-/** The messaging the key `holder` says, read in the `context` it is held in. */
+/**
+ * The messaging the key `holder` says, read in the `context` it is held in. A switched-off key is read in full first, so a malformed one is still refused by name and its plugin settings are kept for `enable`.
+ * The key holds a plugin's settings, so `enabled` switches it as a provider block does.
+ * @param holder the value of the `messaging` key as the file holds it
+ * @param context where the key is held
+ * @param context.place the file and dotted key a refusal names
+ * @param context.home the home directory that anchors the secret directory
+ * @param context.folders the project's checkout and settings folders, or null for a ticket-only host
+ */
 function readKey(holder: unknown, { place, home, folders }: KeyContext): MessagingOff | MessagingOn {
   if (!isObject(holder)) throw refusalAt(place, "", `it must be an object, not ${describe(holder)}`);
   const declared = declaredSettings(holder.provider);
@@ -238,7 +230,6 @@ function readKey(holder: unknown, { place, home, folders }: KeyContext): Messagi
   if (holder.enabled !== undefined && typeof holder.enabled !== "boolean") {
     throw refusalAt(place, "enabled", `it must be true or false, not ${describe(holder.enabled)}`);
   }
-  // A key that is switched off is read in full first, so a malformed one is still refused by name, and the plugin's settings are kept for `enable`.
   const config: MessagingOn = {
     enabled: true,
     provider: readProvider(holder.provider, place),
@@ -262,7 +253,10 @@ function declaredSettings(provider: unknown): string[] {
   return [...new Set(named.flatMap((name) => blockSettings(pluginNamed(defaultCatalog(), name)!)))];
 }
 
-/** A name for the type, for a message that must say what it found instead. */
+/**
+ * A name for the type, for a message that must say what it found instead.
+ * @param value the value whose type the message names
+ */
 function describe(value: unknown): string {
   if (value === null) return "null";
   return Array.isArray(value) ? "an array" : typeof value;
@@ -281,6 +275,12 @@ function readProvider(provider: unknown, place: Place): string {
 
 /**
  * A reference to a secret-bearing file, resolved against the home directory and confined to `~/.config/agent-org/`.
+ * The file's content is never read here, and a path that climbs out is refused so the secret reader's error cannot describe a file such as `/etc/shadow`.
+ * @param value the path as the key holds it
+ * @param field the key's name, which a refusal names
+ * @param anchor the home directory and the place the key is read from
+ * @param anchor.home the home directory that `~` and the secret directory are under
+ * @param anchor.place the file and dotted key a refusal names
  */
 function readSecretReference(value: unknown, field: string, { home, place }: Readonly<{ home: string; place: Place }>): string {
   if (typeof value !== "string" || value === "") {
@@ -294,12 +294,21 @@ function readSecretReference(value: unknown, field: string, { home, place }: Rea
   return resolved;
 }
 
-/** OPT-IN: an absent key is `null` and there is one destination. A present one is held to the same confinement as `chairmanFile`. */
+/**
+ * OPT-IN: an absent key is `null` and there is one destination. A present one is held to the same confinement as `chairmanFile`.
+ * It names the file that holds the chat id of the one-way announcements channel, so no file the tool reads holds that id.
+ * @param value the path as the key holds it, or undefined when the key is absent
+ * @param field the key's name, which a refusal names
+ * @param anchor the home directory and the place the key is read from
+ */
 function readOptionalSecretReference(value: unknown, field: string, anchor: Readonly<{ home: string; place: Place }>): string | null {
   return value === undefined ? null : readSecretReference(value, field, anchor);
 }
 
-/** Refuses the first key of `holder` that is not in `allowed`: `where` is its path below the key of `place` (empty for the key's own). */
+/**
+ * Refuses the first key of `holder` that is not in `allowed`: `where` is its path below the key of `place` (empty for the key's own).
+ * A key with a leading underscore is prose, not a setting, so it is never refused.
+ */
 function refuseUnknownKeys(holder: Record<string, unknown>, allowed: Set<string>, place: Place, where: string) {
   for (const key of Object.keys(holder)) {
     if (key.startsWith("_") || allowed.has(key)) continue;
@@ -308,22 +317,28 @@ function refuseUnknownKeys(holder: Record<string, unknown>, allowed: Set<string>
 }
 
 /**
- * THE SUMMARY IS OPT-IN: an absent key is `null` and constructs no summary source (chairman, 2026-10-04: "the chairman does not want a daily
- * message"). A PRESENT key keeps its field defaults, so `summary: {}` asks for the 08:00 London one.
+ * THE SUMMARY IS OPT-IN: an absent key is `null` and constructs no summary source. The chairman does not want a daily message.
+ * A PRESENT key keeps its field defaults, so `summary: {}` asks for the 08:00 London one.
+ * An explicit `null` is a malformed value to refuse, not an absent one to default, so the defaults are applied only to `undefined`.
+ * @param summary the `summary` value as the file holds it, or undefined when the key is absent
+ * @param place the file and dotted key a refusal names
  */
 function readSummary(summary: unknown, place: Place): { at: string; timezone: string; } | null {
   if (summary === undefined) return null;
   if (!isObject(summary)) throw refusalAt(place, "summary", `it must be an object, not ${describe(summary)}`);
   const holder = summary;
   refuseUnknownKeys(holder, ALLOWED_SUMMARY_KEYS, place, "summary");
-  // `=== undefined` and not `??`: an explicit `null` is a malformed value to refuse, not an absent one to default.
   return {
     at: readSummaryTime(holder.at === undefined ? DEFAULT_SUMMARY.at : holder.at, place),
     timezone: readTimezone(holder.timezone === undefined ? DEFAULT_SUMMARY.timezone : holder.timezone, place),
   };
 }
 
-/** `Intl` is the one authority on which zones exist, and it is the one the summary's own date arithmetic will use. */
+/**
+ * `Intl` is the one authority on which zones exist, and it is the one the summary's own date arithmetic will use.
+ * @param timezone the zone name as the file holds it
+ * @param place the file and dotted key a refusal names
+ */
 function readTimezone(timezone: unknown, place: Place) {
   if (typeof timezone !== "string" || timezone === "") {
     throw refusalAt(place, "summary.timezone", `it must be a non-empty string, not ${describe(timezone)}`);
@@ -365,6 +380,10 @@ function readLiveDelivery(value: unknown, place: Place): readonly string[] {
 
 /**
  * THE MILESTONES FILE IS OPT-IN: an absent key is `null`. A present one is a path inside the project, resolved against its root. `folders` is null for a ticket-only host, which has no project to hold one.
+ * The project owns that file, and its content is read by `sources/milestones.ts` and checked by `messaging:check`, never by this module.
+ * @param value the `milestones` path as the file holds it, or undefined when the key is absent
+ * @param folders the project's checkout and settings folders, or null for a ticket-only host
+ * @param place the file and dotted key a refusal names
  */
 function readMilestonesPath(value: unknown, folders: Readonly<DeclaredFolders> | null, place: Place): string | null {
   if (value === undefined) return null;

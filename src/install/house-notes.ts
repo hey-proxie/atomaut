@@ -1,12 +1,3 @@
-// module: the house notes every worker and reviewer is briefed with, written beside the host file and named under `tickets.brief` and `tickets.review` (A11-145)
-//
-// THE SHIPPED TEXT IS MACHINE-INDEPENDENT. It says the outcome-file shapes, proof before merge, and how a pull request is opened, and nothing about any
-// organisation's repositories, fleet, decision records, accounts or conventions plugin: atomaut is public (A11-143 Decision 2). An organisation's own rules
-// travel in its profile, as `notes.worker` and `notes.review`, and the file those name is copied instead. The shipped text does not claim a GitHub App
-// identity: on a laptop the workers act as the person (A11-143 Decision 9).
-//
-// A FILE THAT EXISTS IS NEVER OVERWRITTEN, and its difference from the shipped text is not an error: a person edits these. The key is set only when the
-// file and the key are both absent, so a host that already has its own notes keeps them.
 import { join } from "node:path";
 import { CHECK_CHANGED_RULE, PUSH_ONCE_RULE } from "../ticket-mode/ci-spend/rules.ts";
 import { escalationList } from "../ticket-mode/escalation.ts";
@@ -14,6 +5,9 @@ import { END_AT_PUSH } from "../ticket-mode/ci-wait.ts";
 import { LIVE_HOST_RULE } from "../ticket-mode/live-host-rule.ts";
 import { agentOrgHome, type Env } from "./paths.ts";
 
+/**
+ * The shipped worker text names no organisation, because atomaut is public; an organisation's own rules travel in its profile as `notes.worker`. It claims no GitHub App identity, because on a laptop the workers act as the person.
+ */
 export const WORKER_NOTES = `# Worker house rules
 
 - **Identity.** Every \`gh\` call goes out as the GitHub login this machine's \`gh\` uses. Never set \`GH_TOKEN\` by hand.
@@ -38,7 +32,8 @@ The board reads outcome.json strictly. A wrong field name reads as "could not be
 - Waiting on events the board reads for you (your brief lists them): { "kind": "working", "reason": "what you wait for", "waitingOn": [ { "<event>": "<id>" } ], "until": "<ISO time>" }  -- then END YOUR TURN: the board prompts you when all of them have finished or any has failed, and once if \`until\` passes. Never write a wait loop, a \`sleep\` or a \`pgrep -f\` to wait for them.
 - Waiting on something only the person's session can do (running a command on the person's machine, reading the board, a live check): { "kind": "working", "reason": "what you ask", "waitingOn": [ { "session": "<the exact command, where it runs, and what a pass looks like>", "escalation": "<id>" } ], "until": "<ISO time>" }  -- \`escalation\` names the item of the escalation list the ask needs, as a \`needs-human\` does, and the Stop hook sends back a session wait that names none; a fact a command on the host can read is not an ask for a person, run the command and quote its output as evidence. A session ask is for something the session does now, never a watch over hours or days: that is an After-merge check, and the Stop hook sends back a session ask that asks for one. Then END YOUR TURN: the board lists the ask in the session's queue (\`GET /api/session-asks\`), the session answers it (\`POST /api/session-asks/<KEY>/answer\`), and the board prompts you with the result. Never write \`needs-human\` for it.
 - Still running your own background work (a shell, a Monitor or a background agent): { "kind": "working", "reason": "what is still running", "waitingOn": "<what>", "until": "<ISO time>" }  -- before a long wait; \`waitingOn\` and \`until\` are optional, and the board reads \`until\` as the end of the wait.
-- Nothing to build, done-when holds: { "kind": "checked", "reason": "what you read" }
+- Nothing to build and nothing left to do on the ticket: { "kind": "checked", "reason": "what you read", "finished": true }  -- the board closes the ticket with your reason, unless a plan step, an open pull request or an open sub-issue is left.
+- Nothing to build, but the ticket is not finished: { "kind": "checked", "reason": "what you read", "finished": false, "left": "what is left to do", "who": "who acts on it" }
 - A person must act, for an item on the escalation list below: { "kind": "needs-human", "reason": "the one thing only they can do", "escalation": "<id>" }
 - Wrong repository: { "kind": "wrong-repo", "where": "owner/repo" }
 
@@ -46,7 +41,7 @@ Before ending your turn, re-read the file you wrote and check each key against t
 
 ## Ending a run
 
-Use \`checked\` when you verified something and there is nothing to change. Use \`needs-human\` only for an item on the escalation list, and name its id in \`escalation\`. ${escalationList()}
+Use \`checked\` when you verified something and there is nothing to change, and say in \`finished\` whether the ticket is finished. Use \`needs-human\` only for an item on the escalation list, and name its id in \`escalation\`. ${escalationList()}
 
 Everything else you decide yourself, in line with the plan and the ticket's Decisions, and list under "Decisions made without a person" in the pull request body.
 `;
@@ -74,6 +69,13 @@ export type HouseNotes = Readonly<{ writes: readonly Readonly<{ path: string; te
 /**
  * The notes to write for a host whose `tickets` hold `keys`, and whose files exist where `exists` says. A note whose key is named, or whose file exists, is left
  * as it is and said. A profile's `notes` file is copied instead of the shipped text, when it is written. PURE: the reads and the existence check are injected.
+ * @param options the inputs the notes are written from
+ * @param options.env the environment the agent-org home is found from
+ * @param options.home the person's home folder
+ * @param options.keys the `tickets` keys the host file already names
+ * @param options.exists tells whether a file is there
+ * @param options.read reads the text of a file
+ * @param options.profile the profile's own notes files, by profile name
  */
 export function houseNotes({ env, home, keys, exists, read, profile = {} }: Readonly<{
   env: Env; home: string; keys: Readonly<Record<string, unknown>>; exists: (path: string) => boolean; read: (path: string) => string;
@@ -90,6 +92,16 @@ export function houseNotes({ env, home, keys, exists, read, profile = {} }: Read
 /** What is done about one note: the line that says it, and the file to write when it is written. */
 type NoteDone = Readonly<{ key: NoteKey; line: string; write?: Readonly<{ path: string; text: string }> }>;
 
+/**
+ * A file that exists is never overwritten, because a person edits these, so a difference from the shipped text is not an error.
+ * @param note the note being decided
+ * @param path the file the note is written to
+ * @param options the keys, the existence check, the reads and the profile
+ * @param options.keys the `tickets` keys the host file already names
+ * @param options.exists tells whether a file is there
+ * @param options.read reads the text of a file
+ * @param options.profile the profile's own notes files, by profile name
+ */
 function noteDone(note: (typeof NOTES)[number], path: string, { keys, exists, read, profile = {} }: Omit<Parameters<typeof houseNotes>[0], "env" | "home">): NoteDone {
   const { key } = note;
   if (keys[key] !== undefined) return { key, line: `tickets.${key} is named already: its notes are left as they are` };

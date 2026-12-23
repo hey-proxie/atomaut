@@ -1,8 +1,3 @@
-// module: what a merged pull request found, as the code host reads it (A11-167)
-//
-// A dependent ticket's planner is given what each blocker's pull request found. That is the pull request's title and body, which summarise it and say what it found when there is no write-up, and the
-// markdown sections its diff ADDED: a write-up's new section is a heading among the added lines of a `.md` file. No heading is named here, because a write-up's heading is whatever its author chose
-// (announcement-emulator#3 added `### Scripted replay` to its spike write-up). The pull request is read from its repository's snapshot (`pull-snapshot.ts`, A11-365), and its diff by the REST read of the pull request asked for a diff, which is conditional (`conditional-reads.ts`): a merged pull request's diff never changes, so it costs nothing after the first.
 import type { MergedFindings, FindingsSection } from "../../src/plugins/contracts/code-host.ts";
 import type { AsyncGh } from "./gh.ts";
 import { pullOf } from "./reviews.ts";
@@ -16,7 +11,10 @@ const NOT_WRITE_UP = /(^|\/)(\.acceptance|\.changeset)\/|(^|\/)CHANGELOG\.md$/;
 
 const HEADING = /^(#{1,6})\s+(\S.*)$/;
 
-/** The file a `diff --git a/<path> b/<path>` header names, or null. PURE. */
+/**
+ * The file a `diff --git a/<path> b/<path>` header names, or null. PURE.
+ * @param line one line of a diff, which may be a `diff --git` header
+ */
 const fileOfHeader = (line: string): string | null => /^diff --git a\/(.+) b\/(.+)$/.exec(line)?.[2] ?? null;
 
 const cut = (text: string): string => (text.length > SECTION_CHARS ? `${text.slice(0, SECTION_CHARS)}\n(cut at ${SECTION_CHARS} characters)` : text);
@@ -28,17 +26,24 @@ const isMerged = (pull: { number: number; title: string; state: string } | undef
 /**
  * WHAT THE MERGED PULL REQUEST AT `url` FOUND, or `null` for "could not ask": a refused `gh`, an answer that does not parse, and a pull request that has not merged, whose findings are not final.
  * `null` is never "it found nothing": a caller that passes findings on must not read a failed read as an empty one.
+ * A dependent ticket's planner is given this: the pull request's title and body, which say what it found when there is no write-up, and the markdown sections its diff added. A null is a "cannot say" that the caller asks again on.
+ * @param url the address of the pull request
+ * @param snapshots the snapshots the pull request is read from
+ * @param gh the async reader that asks GitHub for the pull request's diff
  */
 export async function readMergedFindings(url: string, snapshots: PullSnapshots, gh: AsyncGh): Promise<MergedFindings | null> {
   try {
     return await findingsOfPull(url, snapshots, gh);
   } catch (error) {
-    void error; // no read is "cannot say", which the caller asks again on
+    void error;
     return null;
   }
 }
 
-/** The findings of the merged pull request at `url`, read from `snapshots` and, for its diff, with `gh`, or null for a pull request that is no pull request or has not merged. */
+/**
+ * The findings of the merged pull request at `url`, read from `snapshots` and, for its diff, with `gh`, or null for a pull request that is no pull request or has not merged.
+ * The diff is read conditionally: a merged pull request's diff never changes, so after the first read it costs nothing.
+ */
 async function findingsOfPull(url: string, snapshots: PullSnapshots, gh: AsyncGh): Promise<MergedFindings | null> {
   const address = pullOf(url);
   if (address === null) return null;
@@ -51,6 +56,8 @@ async function findingsOfPull(url: string, snapshots: PullSnapshots, gh: AsyncGh
  * The sections a diff adds to the markdown files that are write-ups: for each added heading, its text and the added lines under it until the next added heading. Lines the diff only shows
  * as context, and removed lines, are left out, and so is a heading inside a fenced code block. Added text with no added heading above it in its file is not a section, and the pull request's body
  * covers it. PURE.
+ * No heading is named in the code, since a write-up's heading is whatever its author chose.
+ * @param diff the text of a pull request's diff
  */
 export function addedSections(diff: string): FindingsSection[] {
   const reader = new SectionReader();
@@ -90,8 +97,11 @@ class SectionReader {
     this.file = header.endsWith(".md") && !NOT_WRITE_UP.test(header) ? header : null;
   }
 
+  /**
+   * Moves the fence state for a diff line. A context line is in the new file as well as the old, so it moves the fence state like an added one; a removed line is in neither. A hunk starts with the fence state taken as closed.
+   * @param line one line of the diff
+   */
   private trackFence(line: string): void {
-    // A hunk starts with the fence state unknown, taken as closed. A context line is in the new file as well as the old, so it moves the fence state like an added one; a removed line is in neither.
     if (line.startsWith("@@")) this.fenced = false;
     if (line.startsWith(" ") && line.slice(1).trimStart().startsWith("```")) this.fenced = !this.fenced;
   }

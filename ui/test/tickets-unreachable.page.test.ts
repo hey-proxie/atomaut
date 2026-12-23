@@ -8,8 +8,6 @@ import { withWriter } from "./new-ticket/new-ticket-stand.ts";
 import { overflowProblem, SCREENS, SCREENSHOT_DIR } from "./screenshots.ts";
 import { launchBrowser, startSite, type Site } from "./site.ts";
 
-// The Instance unreachable board over a stand-in SSH instance in Chromium: the last tickets beneath the alert, Check now, and the banner once it answers again.
-
 let site: Site;
 let browser: Browser;
 beforeAll(async () => {
@@ -32,7 +30,11 @@ function droppingStand(): { stand: Stand; link: { down: boolean } } {
   return { stand: { connections: [HERE, PERSONAL], instances: { personal, here: base.instances!.personal } }, link };
 }
 
-/** The page on the SSH connection at `width`, with Backlog open as the board draws it, and the stand-in answering. */
+/**
+ * The page on the SSH connection at `width`, with Backlog open as the board draws it, and the stand-in answering.
+ * @param stand the stand the instance answers from
+ * @param width the viewport's width in pixels
+ */
 async function opened(stand: Stand, width: number): Promise<{ page: Page; context: BrowserContext }> {
   const context = await browser.newContext({ viewport: { width, height: 900 } });
   await context.addInitScript(() => localStorage.setItem("ticket-mode.open", '["Backlog"]'));
@@ -46,7 +48,10 @@ async function opened(stand: Stand, width: number): Promise<{ page: Page; contex
 const opacityOfFirstRow = (page: Page) => page.locator(".row").first().evaluate((row) => getComputedStyle(row).opacity);
 const countOfLastKnown = (page: Page) => page.getByText("Last known", { exact: true }).count();
 
-/** The window gains focus, which makes the polls read at once. */
+/**
+ * The window gains focus, which makes the polls read at once.
+ * @param page the page whose window gains focus
+ */
 const refocus = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event("focus")));
 
 async function capture(page: Page, name: string, screen: (typeof SCREENS)[number]): Promise<void> {

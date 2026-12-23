@@ -1,21 +1,3 @@
-// A TRACKER'S ROWS BY LABEL, READ WITHOUT SEARCH -- #5039.
-//
-// `gh issue list --label X` is not a list: it sends a GraphQL SEARCH (`label:X repo:... type:issue`, read with GH_DEBUG=api), and the search
-// allowance is separate from, and far smaller than, the 5,000 GraphQL points. On 2026-10-11 the scheduler App's installation (170075049)
-// exhausted it while 3,948 points were left: every claim was refused (`B4 COULD NOT BE ASKED`) for eighteen attempts in thirty minutes,
-// and a plain `gh issue list` and a raw `gh api graphql` both still worked.
-//
-// `repository.issues(labels:)` is a CONNECTION, not a search: it is charged to the GraphQL points the gate already budgets, and it answers
-// when the search allowance is spent. This is the one reader for it, so the claim, the sweep freeze beside it and the other label reads on
-// the claim path ask in the same shape (and `plugins/github/wrapper/gh` answers an IDENTICAL repeated read from disk, so the claim's second look is free).
-//
-// `run` IS HANDED IN and nothing here spawns `gh`: the caller's executor carries its timeout, its memo and its call census (`src/plugins/contracts/code-host-rows.ts`). What core owns of GitHub's rate-limit
-// answers (`api-pool.ts`) reaches this file as `pool`, since a plugin imports core's types only (ADR 0001).
-//
-// THE TWO RULES EVERY LOOKUP ON THIS PATH SHARES, stated here once:
-// - a failed read THROWS and the caller turns it into `null`, never into `[]`: "could not read who holds what" is not "nobody does".
-// - A READ REFUSED FOR A LIMIT IS NOT ASKED AGAIN in the same process (the tick). 593 of the 1,781 list calls in one outage hour were
-//   refused ones, so a retry is the load that keeps the limit spent. The refusal is remembered, and the line names WHICH resource.
 import type { ClaimedRow, LabelledRead as Ask, RowsHelpers, RowsRun as Run } from "../../../src/plugins/contracts/code-host-rows.ts";
 import { GRAPHQL_POOL_PROBE } from "./graphql-pool-probe.ts";
 
@@ -40,7 +22,10 @@ export function forgetRefusedReads(): void {
 
 const stderrLine = (line: string): void => { process.stderr.write(`${line}\n`); };
 
-/** Is this argv one of this reader's reads? For a caller that folds repeated row reads in one claim (`row-claim.ts`'s `readsOnce`). */
+/**
+ * Is this argv one of this reader's reads? For a caller that folds repeated row reads in one claim (`row-claim.ts`'s `readsOnce`).
+ * @param args the arguments of one `gh` call
+ */
 export function isRowsByLabelRead(args: readonly string[]): boolean {
   return args[0] === "api" && args[1] === "graphql" && args.some((arg) => arg.startsWith("query=") && arg.includes("labels:[$label]"));
 }
@@ -58,6 +43,13 @@ const CLAIMED_SELECT = "number body labels(first:50){nodes{name}} blockedBy(firs
 /**
  * EVERY OPEN ROW THAT IS `in-progress`, with body, labels and `blockedBy` edges, in the shape `gh issue list --json` gave -- so the
  * comparisons that read it did not change. Throws when the list could not be read whole.
+ * @param reads the read's runner, and optionally its repository and log line writer
+ * @param reads.run the runner the read is made with
+ * @param reads.repo the repository as `owner/name`; none reads the working one
+ * @param reads.log where a refusal's line is written; stderr when none
+ * @param claim the claim's pool and label
+ * @param claim.pool what core knows of GitHub's rate-limit answers
+ * @param claim.claimLabel the label that marks a row as claimed
  */
 export function readClaimedRows({ run, repo, log }: { run: Run; repo?: string; log?: (line: string) => void; }, { pool, claimLabel }: { pool: Pool; claimLabel: string; }): ClaimedRow[] {
   const nodes = readRowsByLabel({ label: claimLabel, state: "OPEN", select: CLAIMED_SELECT, run,
@@ -70,15 +62,23 @@ export function readClaimedRows({ run, repo, log }: { run: Run; repo?: string; l
 }
 
 /**
- * THE ROWS of one tracker in `state` that carry `label`, each as the `select` asked, or a THROW when they could not be read whole.
+ * THE ROWS of one tracker in `state` that carry `label`, each as the `select` asked, or a THROW when they could not be read whole. A failed read never answers `[]`: "could not read who holds what" is not "nobody does".
+ * It reads `repository.issues(labels:)`, a connection charged to the GraphQL points the gate budgets, because `gh issue list --label` sends a search with a far smaller allowance that a refused search can spend while points are left.
+ * The `run` it is handed carries the timeout, the memo and the call census, so nothing here spawns `gh`.
  *
  * @param ask `select` is the node selection; `newest` bounds the read to the newest rows instead of refusing a long population
+ * @param pool what core knows of GitHub's rate-limit answers
  */
 export function readRowsByLabel(ask: Ask, pool: Pool): any[] {
   const { run, log } = ask;
   return readUnlessRefused({ what: `${ask.state} rows labelled ${ask.label}`, run, pool, ...(log === undefined ? {} : { log }), read: () => readPages(ask, run) });
 }
 
+/**
+ * A population this reader cannot hold whole is refused, never compared in part: a missing row is a file nobody holds.
+ * @param ask the read's label, state and selection
+ * @param run the runner that makes each page's read
+ */
 function readPages(ask: Ask, run: Run): any[] {
   const rows: any[] = [];
   let after: string | null = null;
@@ -87,7 +87,6 @@ function readPages(ask: Ask, run: Run): any[] {
     if ("after" in step) after = step.after;
     else return step.rows;
   }
-  // A MISSING ROW IS A FILE NOBODY HOLDS: a population this reader cannot hold whole is refused, never compared in part.
   throw new Error(`more than ${MAX_PAGES * PAGE_SIZE} rows labelled ${ask.label}: the list may be cut short`);
 }
 
@@ -115,7 +114,7 @@ function queryOf({ state, select, newest }: Pick<Ask, "state" | "select" | "newe
 }
 
 /**
- * #5050: ANY GRAPHQL LIST READ OF THE TICK, under the one refusal memory. The gate's other connection reads (the closed rows owing an answer, the newest-updated closed rows)
+ * ANY GRAPHQL LIST READ OF THE TICK, under the one refusal memory. A read refused for a limit is not asked again in the same process, because a retry is the load that keeps the limit spent. The gate's other connection reads (the closed rows owing an answer, the newest-updated closed rows)
  * are not by-label reads but spend the same account's resource, so one of them refused for a limit must stop the rest of the tick's asking and name the resource exactly as a
  * by-label read does. `read` is the call; a refusal that is not a limit is thrown on and remembered by nobody.
  *
@@ -150,7 +149,11 @@ function noteRefusal({ what, run, error, log, pool }: { what: string; run: Run; 
  * WHICH RESOURCE WAS REFUSED, so the next one is diagnosed in one tick and not twenty minutes. The refusal text names an account or an
  * installation and never a resource, so the answer is read from the refused response's own `X-Ratelimit-Resource` when it carries one, and
  * otherwise from ONE follow-up read of the GraphQL pool, whose header names the pool that answered (`gh api rate_limit` is never asked: it
- * has reported a full pool during a total outage of that token, #1967).
+ * has reported a full pool during a total outage of that token).
+ * An installation refused while its pool reads healthy is a secondary limit, and the probe's count is the evidence for it.
+ * @param error the refusal that was thrown
+ * @param run the runner that makes the follow-up read
+ * @param pool what core knows of GitHub's rate-limit answers
  */
 function exhaustedResource(error: unknown, run: Run, pool: Pool): string {
   if (/secondary rate limit/i.test(textOf(error))) return "secondary (the abuse limit, which no pool count shows)";
@@ -158,7 +161,6 @@ function exhaustedResource(error: unknown, run: Run, pool: Pool): string {
   if (own?.resource) return `${own.resource} (${own.remaining} of ${own.limit} left, named by the refused response)`;
   const probe = pool.fromResponse(pool.rawResponse(GRAPHQL_POOL_PROBE, run));
   if (probe === null) return "UNREADABLE (the refusal names an account, and the follow-up read of the GraphQL pool failed too)";
-  // #1523: an INSTALLATION refused while its pool reads healthy is a secondary limit, and the probe's count is the evidence for it, so the line says so.
   if (/for installation ID \d+/.test(textOf(error)) && probe.remaining > 0) {
     return `a secondary limit: the installation was refused while its pool reads ${probe.remaining} of ${probe.limit} left`;
   }

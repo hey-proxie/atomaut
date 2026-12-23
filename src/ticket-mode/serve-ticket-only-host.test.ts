@@ -1,9 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every child runs `ticket:serve` against a fake herdr on PATH and a key file; nothing reaches GitHub, Linear or the real herdr
 /**
- * (agent-org#1723) A HOST FILE WITH ONLY `clones` AND `tickets` MUST START `ticket:serve`.
- *
- * The first tests run the real entry (`server.ts`) in a child process, so the module graph loads exactly as `atomaut ticket:serve` loads it.
- * Before the fix, `reviewer-port.ts` resolved the org's `primary` project at import, and a host without one crashed with a stack.
+ * The request thread starts the Plugins checks as process groups of their own, whose exit handlers do not run when the instance exits, so stopping the instance must end them.
+ * Nothing is reviewed, approved or queued by a person for the ticket a writer run files.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -29,14 +28,23 @@ const PROJECT = join(HERE, "..", "packaging", "fixtures", "row-claim-file-overla
 const STARTED = "ticket mode instance: 127.0.0.1:";
 const WAIT_MS = 30_000;
 
-/** `ticket:serve` on a fresh host file in its own folder, with `tickets` added to the block, and its outcome. */
+/**
+ * `ticket:serve` on a fresh host file in its own folder, with `tickets` added to the block, and its outcome.
+ * @param prefix the prefix of the folder's name
+ * @param tickets the keys added to the `tickets` block, if any
+ */
 async function serveFreshHost(prefix: string, tickets?: Record<string, unknown>): Promise<Outcome> {
   const root = tmpDir(prefix);
   const host = await hostFile(root, {}, tickets);
   return runServe(host, root);
 }
 
-/** A host file in `root` holding `host` plus what `ticket:serve` must have: a key file, a state dir and free ports. */
+/**
+ * A host file in `root` holding `host` plus what `ticket:serve` must have: a key file, a state dir and free ports.
+ * @param root the folder the host file and its files are made in
+ * @param host the host file's own keys
+ * @param tickets the keys added to the `tickets` block
+ */
 async function hostFile(root: string, host: Record<string, unknown>, tickets: Record<string, unknown> = {}): Promise<string> {
   const keyPath = join(root, "linear.key");
   writeFileSync(keyPath, "lin_api_test\n");
@@ -51,7 +59,10 @@ async function hostFile(root: string, host: Record<string, unknown>, tickets: Re
   return path;
 }
 
-/** A port nothing listens on now, and not `except`: listen on 0, read it, close. A closed port is free to be handed out again, so two calls in a row can answer one port. */
+/**
+ * A port nothing listens on now, and not `except`: listen on 0, read it, close. A closed port is free to be handed out again, so two calls in a row can answer one port.
+ * @param except a port the answer must not be
+ */
 async function freePort(except?: number): Promise<number> {
   const probe = createServer();
   await new Promise<void>((done) => probe.listen(0, "127.0.0.1", done));
@@ -60,7 +71,11 @@ async function freePort(except?: number): Promise<number> {
   return port === except ? freePort(except) : port;
 }
 
-/** A host file with a primary, and a module run under it with a recorder of the gate's loads: the run's outcome and the recorder. */
+/**
+ * A host file with a primary, and a module run under it with a recorder of the gate's loads: the run's outcome and the recorder.
+ * @param prefix the prefix of the folder's name
+ * @param code the module's source
+ */
 async function runWithPrimaryHost(prefix: string, code: string): Promise<{ outcome: Awaited<ReturnType<typeof runModule>>; recorder: ReturnType<typeof loadRecorder> }> {
   const root = tmpDir(prefix);
   const host = await hostFile(root, primaryHost(root));
@@ -69,7 +84,10 @@ async function runWithPrimaryHost(prefix: string, code: string): Promise<{ outco
   return { outcome, recorder };
 }
 
-/** A host file with `primary` and a project, the positive control: the same entry must start on it too. */
+/**
+ * A host file with `primary` and a project.
+ * @param root the folder the project is copied into
+ */
 function primaryHost(root: string): Record<string, unknown> {
   const checkout = join(root, "project");
   cpSync(PROJECT, checkout, { recursive: true });
@@ -77,12 +95,13 @@ function primaryHost(root: string): Record<string, unknown> {
 }
 
 /** The gate's modules, by their place under `src/`: the ones `reviewer-port.ts` loads. */
-const GATE_FILES = ["reviewer-gate-sync.ts", "ticket-mode/reviewer-gate/reviewer-start-async.ts", "ticket-mode/reviewer-gate/reviewer-environment.ts", "ticket-mode/reviewer-gate/reviewer-workspaces.ts",
-  "ticket-mode/reviewer-gate/verdict-orders.ts", "ticket-mode/reviewer-gate/gate-declarations.ts", "review-trust.ts", "project-config.ts", "project-identity.ts"];
+const GATE_FILES = ["reviewer/reviewer-gate-sync.ts", "ticket-mode/reviewer-gate/reviewer-start-async.ts", "ticket-mode/reviewer-gate/reviewer-environment.ts", "ticket-mode/reviewer-gate/reviewer-workspaces.ts",
+  "ticket-mode/reviewer-gate/verdict-orders.ts", "ticket-mode/reviewer-gate/gate-declarations.ts", "review/review-trust.ts", "project-config.ts", "project-identity.ts"];
 
 /**
  * A module loaded before the entry, which writes each gate module it resolves to `loads.txt` under `root`. The module itself is not changed: the
  * hook only records what the process asks for, so a load the entry never makes leaves nothing there.
+ * @param root the folder the preload and its record are written in
  */
 function loadRecorder(root: string): { preload: string; loads: string } {
   const preload = join(root, "record-loads.mjs");
@@ -99,7 +118,10 @@ registerHooks({ resolve(specifier, context, nextResolve) {
   return { preload, loads };
 }
 
-/** The gate's modules a recorded run loaded, by their place under `src/`, each once. None when nothing was loaded. */
+/**
+ * The gate's modules a recorded run loaded, by their place under `src/`, each once. None when nothing was loaded.
+ * @param loads the record file the recorder wrote
+ */
 function gateLoads(loads: string): string[] {
   if (!existsSync(loads)) return [];
   const urls = new Set(readFileSync(loads, "utf8").split("\n").filter((line) => line !== ""));
@@ -110,7 +132,7 @@ type Outcome = { code: number | null; stdout: string; stderr: string; started: b
 
 /**
  * The environment of a child: this process's, less what the board gives a ticket run. With {@link TICKET_ENV}'s key set, a host file that has no `primary`
- * is read as a ticket-only run's, so a suite run from a ticket worker's shell read another refusal than the one these tests are about (HEY-77).
+ * is read as a ticket-only run's, so a suite run from a ticket worker's shell read another refusal than the one these tests are about.
  */
 const outsideATicketRun = (): Record<string, string | undefined> => withoutKeys(process.env, TICKET_ENV.key, TICKET_ENV.branch);
 
@@ -118,6 +140,13 @@ const outsideATicketRun = (): Record<string, string | undefined> => withoutKeys(
  * Runs `ticket:serve` as the CLI does and waits for it to start (then stops it) or to exit. `host` null leaves `ATOMAUT_HOST` unset. `options.home` is
  * HOME, `options.preload` a module loaded before the entry, `options.gh` the script of the stand-in gh, and `options.stopWhen` what ends it instead of the start line.
  * Refuses after a timeout, so a hang fails the test.
+ * @param host the host file's path, or null to leave `ATOMAUT_HOST` unset
+ * @param root the folder the child runs in
+ * @param options the child's settings
+ * @param options.home the child's HOME
+ * @param options.preload a module loaded before the entry
+ * @param options.gh the script of the stand-in gh
+ * @param options.stopWhen what ends the child instead of the start line
  */
 function runServe(host: string | null, root: string, options: { home?: string; preload?: string; gh?: string; stopWhen?: () => boolean } = {}): Promise<Outcome> {
   const childEnv: Record<string, string | undefined> = { ...outsideATicketRun(), HOME: options.home ?? process.env.HOME ?? root, PATH: `${fakeBin(root, options.gh)}:${process.env.PATH}` };
@@ -145,6 +174,8 @@ function runServe(host: string | null, root: string, options: { home?: string; p
 /**
  * The programs the instance runs, as stand-ins, so nothing real is touched: a herdr that answers every call with an empty session (the real one is at ~/.local/bin/herdr), and a gh
  * that runs `ghScript` (the real wrapper writes its state under the HOME it is given). The Plugins checks the request thread starts run `gh extension list`.
+ * @param root the folder the stand-ins are made in
+ * @param ghScript the shell script the stand-in gh runs
  */
 function fakeBin(root: string, ghScript = "exit 0"): string {
   const bin = join(root, "bin");
@@ -209,7 +240,13 @@ test("ticket:serve with tickets.reviewer set on a host file with only clones and
   }
 });
 
-/** Runs `code` as an ES module in a child with `ATOMAUT_HOST` set to `host`, after `preload` if given. */
+/**
+ * Runs `code` as an ES module in a child with `ATOMAUT_HOST` set to `host`, after `preload` if given.
+ * @param code the module's source
+ * @param root the folder the child runs in
+ * @param host the host file's path
+ * @param preload a module loaded before the code, if any
+ */
 function runModule(code: string, root: string, host: string, preload?: string): Promise<{ code: number | null; stdout: string; stderr: string }> {
   const args = [...(preload === undefined ? [] : ["--import", pathToFileURL(preload).href]), "--input-type=module", "-e", code];
   return new Promise((done) => {
@@ -227,6 +264,7 @@ const PORT_URL = JSON.stringify(pathToFileURL(REVIEWER_PORT).href);
 /**
  * Runs `run` while this process's environment names a ticket, as a ticket worker's shell does, and then puts it back. A child handed that variable reads
  * another refusal ({@link outsideATicketRun}), so a test run this way fails on every machine, CI included, if its child is handed it.
+ * @param run the test's steps, run while the variable is set
  */
 async function inATicketRunsShell<T>(run: () => Promise<T>): Promise<T> {
   const before = process.env[TICKET_ENV.key];
@@ -293,8 +331,6 @@ test("ticket:serve with ATOMAUT_HOST unset reads ~/.atomaut/host.json and starts
   assert.doesNotMatch(outcome.stderr, STACK);
 });
 
-// A11-282: the request thread starts the Plugins checks as process groups of their own. A worker's exit handlers do not run when the instance exits, so a stopped instance left them
-// running, and one reached the real gh wrapper after the test had removed its directories and made its HOME again (private-tmp: a file left something in its TMPDIR).
 test("A11-282: stopping the instance stops the plugin checks it started, and the programs they run", async () => {
   const root = tmpDir("serve-stop-checks-");
   const pidFile = join(root, "gh.pid");
@@ -306,11 +342,18 @@ test("A11-282: stopping the instance stops the plugin checks it started, and the
     const alive = await awaitEnded(pid);
     assert.equal(alive, false, "the gh a check started ended with the instance");
   } finally {
-    try { process.kill(pid, "SIGKILL"); } catch { /* it ended */ }
+    try { process.kill(pid, "SIGKILL"); } catch {
+      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+      // already gone
+    }
   }
 });
 
-/** @param pid @returns true while `pid` is still alive, after at most 100 polls of 30ms. */
+/**
+ * Waits for `pid` to end, after at most 100 polls of 30ms.
+ * @param pid the process to watch
+ * @returns true while `pid` is still alive
+ */
 async function awaitEnded(pid: number): Promise<boolean> {
   let alive = true;
   for (let waited = 0; alive && waited < 100; waited += 1) {
@@ -324,14 +367,12 @@ async function awaitEnded(pid: number): Promise<boolean> {
   return alive;
 }
 
-/*
- * A NEW TICKET ON A TICKET-ONLY HOST (A11-94, A11-124). A host file with only `clones` and `tickets`, naming `tickets.writer`, runs the whole path: a request, a
- * writer run that leaves a draft, and the ticket the board makes when the run ends. The tracker and herdr are fakes; the board and its pool are the real ones.
- */
-
 const WRITER_HOST = { writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." } };
 
-/** Resolves once `ready` holds, polling the pool's background work; fails the test when it does not hold in time. */
+/**
+ * Resolves once `ready` holds, polling the pool's background work; fails the test when it does not hold in time. The pool starts a run in the background, and a tick that finds the pool busy returns at once, so the start has to be waited for.
+ * @param ready the condition to wait for
+ */
 async function waitFor(ready: () => boolean): Promise<void> {
   for (let attempt = 0; attempt < 200; attempt += 1) {
     if (ready()) return;
@@ -340,7 +381,10 @@ async function waitFor(ready: () => boolean): Promise<void> {
   assert.fail("the background work did not finish");
 }
 
-/** A herdr that lists each label's workspace with its status, as the pool's tests read it, and opens a workspace for each start. */
+/**
+ * A herdr that lists each label's workspace with its status, as the pool's tests read it, and opens a workspace for each start.
+ * @param status the agent status each label reports
+ */
 function herdrWith(status: Map<string, string>) {
   let next = 0;
   return (args: string[]): string => {
@@ -373,20 +417,27 @@ test("on a ticket-only host, a new-ticket request runs the writer, which files i
   const [, asked] = await board.api("POST", "/api/writer", { request: "Show the requests a person made" }) as [number, any];
   const id = asked.runs[0].id as string;
   assert.equal(asked.runs[0].status, "queued");
-  // The request woke the pool, which starts the run in the background; a tick that finds the pool busy returns at once, so the start is waited for.
   await waitFor(() => board.store.get().writers?.[0].phase === "running");
   const label = herdrName(`writer-${id}`);
   assert.equal(board.store.get().writers?.[0].phase, "running", "the writer started on the ticket-only host");
   const dir = join(root, "state", "tickets", "writer", id);
   assert.match(readFileSync(join(dir, "brief.md"), "utf8"), /for this request: Show the requests a person made, in /);
-  // The agent files its ticket: the hook records the key as the creation returns, and the outcome names it.
   writeFileSync(join(dir, "created-issues.jsonl"), `${JSON.stringify({ identifier: "NBF-101" })}\n`);
   writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "created", created: ["NBF-101"] }));
   status.set(label, "idle");
   await board.pool.tick();
-  // The run's outcome is read and its ticket is checked: nothing is reviewed, approved or queued by a person.
   await waitFor(() => board.store.get().writers?.[0].phase === "finished");
   assert.equal(board.store.get().entries.length, 0, "and queued nothing: the person queues it from Pick, if they want it queued");
   const [, ready] = await board.api("GET", "/api/writer", {}) as [number, any];
   assert.deepEqual([ready.runs[0].status, ready.runs[0].tickets.map(({ key }: { key: string }) => key)], ["done", ["NBF-101"]]);
+});
+
+test("HEY-287: ticket:serve on a host with a webhook receiver looks at the stored deliveries, by a cursor of its own", async () => {
+  const root = tmpDir("serve-webhook-");
+  const events = { source: "webhook", receiver: { port: await freePort(), secretPath: join(root, "secret"), tunnel: "tailscale" } };
+  const host = await hostFile(root, { events });
+  const cursor = join(root, "state", "tickets", "github-events.cursor");
+  const outcome = await runServe(host, root, { stopWhen: () => existsSync(cursor) });
+  assert.equal(existsSync(cursor), true, outcome.stderr);
+  assert.doesNotMatch(outcome.stderr, /change hints: the host file's events could not be read/);
 });

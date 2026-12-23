@@ -71,3 +71,36 @@ test("HEY-49: a startable stretch begins when the count goes from none to some, 
   log.startable(1, 500);
   assert.equal(log.read().startableSince, 500);
 });
+
+test("HEY-271: startable stretches add up, the time between them does not count, and a start sets the total to 0", () => {
+  const log = new FillLog();
+  assert.equal(log.startableInAllMs(50), 0);
+  log.startable(1, 100);
+  assert.equal(log.startableInAllMs(130), 30);
+  log.startable(0, 150);
+  assert.equal(log.startableInAllMs(900), 50);
+  log.startable(1, 1000);
+  assert.equal(log.startableInAllMs(1020), 70);
+  log.startable(0, 1040);
+  assert.equal(log.startableInAllMs(2000), 90);
+  log.started(2000);
+  assert.equal(log.startableInAllMs(3000), 0);
+});
+
+test("HEY-271: a start during an open stretch counts only the time after that start", () => {
+  const log = new FillLog();
+  log.startable(2, 100);
+  log.started(400);
+  assert.equal(log.startableInAllMs(450), 50);
+  log.startable(0, 500);
+  assert.equal(log.startableInAllMs(900), 100);
+});
+
+test("HEY-271: a reading dated before the last start takes nothing from the total", () => {
+  const log = new FillLog();
+  log.startable(1, 100);
+  log.started(400);
+  assert.equal(log.startableInAllMs(300), 0);
+  log.startable(0, 300);
+  assert.equal(log.startableInAllMs(900), 0);
+});

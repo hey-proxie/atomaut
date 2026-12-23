@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads the tracked source tree (`git ls-files`) and the files in it; nothing here runs a unit or reaches a remote.
 /**
  * (#1591) agent-org STANDS ALONE: no non-test source names the project it serves. The name is read from `.agent-org/project.json` (through
@@ -56,7 +57,10 @@ test("#1591 no non-test, non-fixture source names the project it serves", () => 
   assert.deepEqual(hits, []);
 });
 
-/** A comment line: its first text opens `//`, a block (`/*`), a block's ` *` continuation, or a shell `#`. */
+/**
+ * A comment line: its first text opens `//`, a block (`/*`), a block's ` *` continuation, or a shell `#`.
+ * @param line one line of source text
+ */
 const isComment = (line: string): boolean => /^\s*(\/\/|\/\*|\*|#)/.test(line);
 
 /** The lines of `text` that name `a11ign/a11ign` outside a comment, as `line: text` (#1607: the repository is read from the declaration). */

@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
@@ -380,6 +380,20 @@ describe("every acquire is recorded, and `report` reads it", () => {
     assert.match(cli("report", "--hours", "1").stdout, /slotted runs: 0\nmost slots held at one moment: 0\n/);
     assert.equal(cli("report", "--hours", "x").status, 2);
     assert.match(cli("nothing").stderr, /usage:/);
+  });
+
+  test("HEY-298: started through a symlinked folder, `report` and `suite-slots.ts` run their command line and do not exit 0 having printed nothing", () => {
+    const dir = fresh("linked-report");
+    const link = join(fresh("linked-tool"), "current");
+    symlinkSync(REPO, link);
+    const through = (script: string, ...args: string[]) => spawnSync(process.execPath, [join(link, "src", script), ...args], { env: env(dir), encoding: "utf8" });
+    assert.match(through("suite-slot-hold.ts", "report", "--hours", "1").stdout, /slotted runs: 0\nmost slots held at one moment: 0\n/);
+    assert.match(through("suite-slots.ts").stderr, /usage:/);
+    const imported = (script: string): number | null => {
+      const code = `await import(${JSON.stringify(pathToFileURL(join(REPO, "src", script)).href)});`;
+      return spawnSync(process.execPath, ["--input-type=module", "-e", code, "no-such-file"], { env: env(dir) }).status;
+    };
+    assert.deepEqual(["suite-slot-hold.ts", "suite-slots.ts"].map(imported), [0, 0], "an argv[1] that is no file starts no command line and throws nothing");
   });
 });
 

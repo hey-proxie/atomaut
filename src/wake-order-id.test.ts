@@ -1,14 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: clearContext -- every herdr call is the injected `run`; nothing here reaches gh
-/**
- * #4068 (#4055 move 5): A FOLLOW-UP ORDER OPENS WITH AN ORDER ID, NOT AN IDENTITY LINE, and the transcript's session is read from that id.
- *
- * The identity sentence was not only decoration: `token-audit`'s `sessionOf` attributed a transcript to a session by that exact phrase, so the
- * attribution moves first (the header carries `session:`, the reader reads both spellings) and only then is the sentence dropped. Each claim
- * below has its negative control beside it: a header given to every order would pass the follow-up half by removing the first-contact
- * preamble, and a reader that accepted anything would pass the attribution half.
- *
- * DRIVEN THROUGH `deliver`, the path that types an order, because a check over `addressed` alone passes with `deliver` never handing it an id.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
@@ -28,7 +19,15 @@ const BODY = "#2537 at `b778b0cb` has FAILING checks and is blocked.";
 const NO_TRANSCRIPTS = join(tmpdir(), "a11y-4068-no-transcripts");
 const order = (session: any, extra = {}) => ({ session, cause: "pr-checks-failing", causeKey: `${session}/pr-checks-failing/pr-2537/b778b0cb`, prompt: BODY, ...extra });
 
-/** One delivery through `deliver`, with the clock fixed and every ledger write collected rather than made. */
+/**
+ * One delivery through `deliver`, with the clock fixed and every ledger write collected rather than made. It goes through `deliver`, not
+ * `addressed` alone, because `addressed` passes even when `deliver` never hands it an id.
+ *
+ * @param orderToSend the order to deliver
+ * @param label the seat or instance the order is typed to
+ * @param options how the delivery reads its clock
+ * @param options.now returns the instant the delivery is stamped with
+ */
 function delivered(orderToSend: any, label: any, { now = () => AT } = {}) {
   const fakeHerdr = recorder();
   const recorded: any[] = [];
@@ -50,8 +49,6 @@ function recorder() {
   const ordered = (label: any) => calls.filter((c) => c[2] === "agent" && c[3] === "prompt" && c[4] === label && c[5] !== "/clear").map((c) => c[5]);
   return { run, ordered };
 }
-
-// --- (1) the follow-up opens on the order header, restates no identity, and its id is the ledger's
 
 test("#4068 a standing seat's follow-up begins with the order header and contains no `You are` sentence", () => {
   const { typed } = delivered(order(SEAT, { resume: true }), SEAT);
@@ -77,8 +74,6 @@ test("#4068 a per-row instance's follow-up carries the same header (the instance
   assert.equal(recorded[0].at, AT);
 });
 
-// --- (2) sessionOf, both directions
-
 test("#4068 sessionOf attributes a transcript opening on the new header AND one opening on the old phrase", () => {
   const { typed } = delivered(order(SEAT, { resume: true }), SEAT);
   assert.equal(sessionOf(typed), SEAT, "the new header, as a delivery really writes it");
@@ -96,8 +91,6 @@ test("#4068 sessionOf: a text with neither form is null, and the earlier of two 
   assert.equal(sessionOf(`You are \`worker-2\`, an org session.\n\nquoting: [session:worker-1 cause:none]`), "worker-2", "and so does the sentence");
 });
 
-// --- (3) the staleness clause is a fact about the delivery, and is untouched
-
 const STALE = " Your window was NOT cleared, so what it holds from earlier turns is a reading at a moment: re-read the row, the PR and the API before acting on it.";
 
 test("#4068 the staleness clause of a kept or compacted standing seat's delivery is present, byte for byte, right after the header", () => {
@@ -113,8 +106,6 @@ test("#4068 the clause is still absent where it was: a per-row instance, and a s
   const cleared = addressed(order(SEAT), SEAT, { followUp: true, context: CONTEXT_ACTION.CLEARED, orderId: wakeIdOf(SEAT, AT) });
   assert.ok(!cleared.includes("Your window was NOT cleared"));
 });
-
-// --- (4) a first-contact order is unchanged
 
 test("#4068 a first-contact order (the preamble form) still opens on the identity sentence and carries no order header", () => {
   const { typed } = delivered(order(SEAT), SEAT);

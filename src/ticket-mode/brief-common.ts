@@ -1,5 +1,7 @@
 // @ts-check
-// module: the pieces every run's brief shares -- what to do when a skill is missing, which commands stall an unattended run, the connectors section, and a quoted description
+
+import { defaultCatalog, trackerRenamedTools } from "../plugins/registry.ts";
+import type { RenamedTools } from "../plugins/renamed-tools.ts";
 
 /** What a worker does when a skill its brief names is missing: a copy of the skill's files, read by hand, is not the skill and its helpers. */
 export const MISSING_SKILL = "If a skill this brief names is not available in this session, write a `needs-human` outcome naming it, rather than following a copy of its files.";
@@ -12,15 +14,15 @@ export const BOTH_SHELLS_LINE = "Claude Code checks each command as bash, and th
 
 /**
  * A command that starts many processes is sized from the host's live budget and run under it (HEY-143): `budget run` waits for its share, names its scope after the run, so the board counts and learns it, and
- * no memory cap is set on it.
+ * holds it to that share of memory and some headroom (`jobserver/command-cap.ts`, HEY-294).
  */
-const HEAVY_COMMANDS_LINE = "**Heavy parallel commands** (readings, browser pools, test matrices, builds, anything that starts many processes): run `atomaut budget` first and size the pool from its answer, never from a fixed number. Run the command as `atomaut budget run --name=<what it is> -- <command>`, which waits until the host can take it, gives it `$ATOMAUT_BUDGET_JOBS` and `$ATOMAUT_BUDGET_MEMORY`, and returns its share when it ends. Pass `--jobs` and `--memory` when you know them, start no more than `$ATOMAUT_BUDGET_JOBS` (the board cuts the jobs you declare to what the host's memory holds, and says the number it allows on stderr), and keep the same `--name` for the same command across runs and tickets, because what it took is kept by name. Between batches, ask again and resize. Under memory pressure the board may freeze your run until the host is calm. That is not a failure: carry on when it thaws.";
+const HEAVY_COMMANDS_LINE = "**Heavy parallel commands** (readings, browser pools, test matrices, builds, anything that starts many processes): run `atomaut budget` first and size the pool from its answer, never from a fixed number. Run the command as `atomaut budget run --name=<what it is> -- <command>`, which waits until the host can take it, gives it `$ATOMAUT_BUDGET_JOBS` and `$ATOMAUT_BUDGET_MEMORY`, and returns its share when it ends. Pass `--jobs` and `--memory` when you know them, start no more than `$ATOMAUT_BUDGET_JOBS` (the board cuts the jobs you declare to what the host's memory and free cores hold, and says the number it allows on stderr; pass `--min-jobs=<n>` for a command that needs at least that many), and keep the same `--name` for the same command across runs and tickets, because what it took is kept by name. A command that grows well past the memory it was given is stopped, with the reason on stderr, so name `--memory` when you know it. Between batches, ask again and resize. A long command that works through many independent items can grow when the host turns calm: run it with `atomaut budget run --elastic`, have it run `atomaut budget share --running=<items under way> --jobs=<items not finished, at least 1>` when an item ends, at most once every 5 seconds, and start items only while fewer than the number it last printed are under way, even where that is above `$ATOMAUT_BUDGET_JOBS`. Under memory pressure the board may freeze your run until the host is calm. That is not a failure: carry on when it thaws.";
 
 /**
  * Where a worker searches (HEY-159): one run's `ugrep -rli` over the folder that holds every clone read gigabytes of captured pages for four minutes and held every other start. The data folders carry an `.ignore` that `rg` and Claude
  * Code's Grep read (`search-ignore.ts`); `ugrep` and `grep -r` read none, so the line asks for the worktree and the budget.
  */
-export const SEARCHES_LINE = "**Searches**: search inside your own worktree, never the folder that holds the clones, the worktree root or your home. Data folders (`results/`, `captures/`, `*.har`) are left out of the results of `rg` and Claude Code's Grep. A search that has to read them goes through `atomaut budget run`. If the board stops your command because it held the host's disk or CPU while others waited, search a narrower folder.";
+export const SEARCHES_LINE = "**Searches**: search inside your own worktree, never the folder that holds the clones, the worktree root or your home. Data folders (`results/`, `captures/`, `*.har`) are left out of the results of `rg` and Claude Code's Grep. To look through a repository, use `git grep` or `git ls-files` in that one repository. A search that has to read the data folders goes through `atomaut budget run`. If the board says your search stalls the host's disk, stop it and search a narrower folder, and do the same after it stops a command that held the disk or CPU while others waited.";
 
 /** How a run keeps a server longer than its session (HEY-261): A11-813's page server went down with a restart of its run, and the unit it made by hand then restarted 164 times with nobody to stop it. */
 const TICKET_PROCESSES_LINE = "**A server or other process that must outlive this session** is started with `atomaut process start --name=<name> --limit=<30m|6h> [--port=<n>] [--health=<url>] -- <command>`, never with `nohup`, `&`, `setsid`, `systemd-run` or `run_in_background`. It belongs to your ticket: it survives a restart of your session, a change of model and a restart of the board, and the next session finds it with `atomaut process list`, and reads, restarts or stops it with `atomaut process log|restart|stop <name>`. The board stops it when the ticket ends or its limit passes, and a command that keeps failing is stopped after 4 tries and you are told. Stop it yourself when you no longer need it. It is not background work that wakes you, so it is no reason to write `working`.";
@@ -28,15 +30,36 @@ const TICKET_PROCESSES_LINE = "**A server or other process that must outlive thi
 /** What an unattended run does with a command Claude Code would stop to ask a person about (A11-174, A11-209): the pool answers that prompt No, whether the main agent or one of its subagents raised it, so the command is written to raise none. */
 export const STALLING_COMMANDS = "## Commands that stall an unattended run\n\nClaude Code still asks a person before some commands even with permissions bypassed, for example an `rm` on a path built from a variable that could be empty. Nobody answers on an unattended run. Always guard variable paths: `rm -rf \"${DIR:?}/x\"`, never `rm -rf $DIR/x`. The subagents you start inherit these rules, so tell them. Every delete names an explicit path guarded with `${VAR:?}`, never a bare `*` after `cd`. " + BOTH_SHELLS_LINE + "\n\n" + HEAVY_COMMANDS_LINE + "\n\n" + TICKET_PROCESSES_LINE + "\n\n" + SEARCHES_LINE;
 
-/** The connectors section of the brief, or nothing when the machine allows none. */
-export function connectorsText(connectors: readonly string[]): string {
+/**
+ * The connectors section of the brief, or nothing when the machine's `connectors` allow none. It names the tools of the `renamed` table they let through.
+ * @param connectors the tool-name patterns the machine lets through
+ * @param renamed the tracker's table of renamed tools, defaulting to the registry's
+ */
+export function connectorsText(connectors: readonly string[], renamed: RenamedTools = trackerRenamedTools()): string {
   if (connectors.length === 0) return "";
   return `
 ## Connectors
 
-This machine lets you call the connector tools whose names match ${connectors.map((pattern) => `\`${pattern}\``).join(", ")}. Use them for what your ticket needs, such as reading its parent, the tickets that block it and related work. Every other connector is refused.
+This machine lets you call the connector tools whose names match ${connectors.map((pattern) => `\`${pattern}\``).join(", ")}. Use them for what your ticket needs, such as reading its parent, the tickets that block it and related work.${renamedText(connectors, renamed)} Every other connector is refused.
 `;
 }
 
-/** A description quoted, so its own headings cannot read as the brief's. */
+/**
+ * The new names the machine's `connectors` let through, each with what it is limited to, as one sentence, or nothing. A filing tool is not named: the hook refuses it to every run briefed here.
+ * @param connectors the tool-name patterns the machine lets through
+ * @param renamed the tracker's table of renamed tools
+ */
+function renamedText(connectors: readonly string[], renamed: RenamedTools): string {
+  const patterns = connectors.map((pattern) => new RegExp(pattern));
+  const filing = defaultCatalog().plugins.flatMap(({ tooling }) => (tooling.writer === undefined ? [] : [new RegExp(tooling.writer.filingTools)]));
+  const names = Object.entries(renamed)
+    .filter(([, { as }]) => patterns.some((pattern) => pattern.test(as)) && !filing.some((pattern) => pattern.test(as)))
+    .map(([name, { only }]) => `\`${name}\`${Object.entries(only ?? {}).map(([path, values]) => ` (only with \`${path}\` ${values.join(" or ")})`).join("")}`);
+  return names.length === 0 ? "" : ` The tracker's server renamed some of these tools, and the new names are let through too: ${names.join(", ")}.`;
+}
+
+/**
+ * A description quoted, so its own headings cannot read as the brief's.
+ * @param description the ticket's description, as the tracker holds it
+ */
 export const quoted = (description: string): string => (description.trim() || "(no description)").split("\n").map((line) => `> ${line}`.trimEnd()).join("\n");

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure builders over text; nothing is read or spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -40,6 +41,27 @@ test("A11-554: a problem outside the package is searched for, written to found-o
   assert.match(SCOPE_RULE, /name it under `## Found on the path` in the pull request body[^\n]*"filed through found-on-path\.json"/);
 });
 
+test("HEY-265: a worker is asked to mark each finding with one of the four severities, and may name the step it waits on", () => {
+  assert.match(SCOPE_RULE, /"severity": "defect" \| "silent-failure" \| "follow-up" \| "docs"/);
+  assert.match(SCOPE_RULE, /Mark each finding with its `severity`, since the board files the most serious first/);
+  assert.match(SCOPE_RULE, /`"step": \{ "after": "<pull request URL>", "needs": "merged" \| "installed" \}`/);
+});
+
 test("the rules name no organisation of their own: atomaut is public", () => {
   for (const text of [SCOPE_RULE, LIVE_CHECK_RULE, PLANNER_SCOPE_RULE]) assert.ok(!/a11ign|chairman|netbox|linear\.app|slack/i.test(text), text);
+});
+
+test("HEY-302: the scope rule says a known gap against the acceptance is fixed or asked about, never only declared, and the planner's that a plan narrows no line", () => {
+  assert.match(SCOPE_RULE, /compare every limit, exception or "does not" its body states with each line of the ticket's Done-when and Acceptance\. A known gap against a line is fixed\./);
+  assert.match(SCOPE_RULE, /If it cannot be fixed, ask before the change goes up: a `working` outcome with a `session` wait and `"escalation": "contradicts"`/);
+  assert.match(SCOPE_RULE, /It is never only declared: not at the top of the body, not under "Decisions made without a person", and not because the plan decided it\./);
+  assert.match(PLANNER_SCOPE_RULE, /A plan decision never narrows a line of the ticket's Done-when or Acceptance/);
+  assert.match(SCOPE_RULE, /the decision line you propose, to be recorded with `add_decision`/);
+  assert.match(SCOPE_RULE, /In a round whose outcomes include no `working`, end `needs-human`/);
+  assert.match(SCOPE_RULE, /nor is an After-merge line or one no branch can meet before merge\. A behaviour you could not check live is not a gap either/);
+});
+
+test("HEY-318: a worker is asked to say which repository each finding is in", () => {
+  assert.match(SCOPE_RULE, /"repository": "<owner\/name>" \}/);
+  assert.match(SCOPE_RULE, /Always give `repository`: the repository the fault is in, which may not be the one you work in/);
 });

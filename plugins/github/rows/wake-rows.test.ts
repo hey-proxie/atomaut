@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
-/**
- * A11-160 (step 7): WHAT THE WAKE ASKS OF GITHUB, and how it reads the answer. The wake's decisions are core's and their tests run on the fake code host; each operation here builds the SAME argument list the wake
- * built before the move (the ledger's lines and the tick's call census depend on it), so every case asserts the list as the wake spelled it, the reading of the answer, and what a refusal does.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { RowsHelpers, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
@@ -10,6 +7,9 @@ import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "./index.ts";
 import { recording } from "./recording-run.test.support.ts";
 
+/**
+ * Each operation builds the argument list the wake built before the move, because the ledger's lines and the tick's call census depend on it.
+ */
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);
 const REPO = "a11ign/agent-org";
 const refused = () => recording(new Error("HTTP 502")).run;

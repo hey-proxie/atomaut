@@ -1,11 +1,3 @@
-// EVERY CHAIRMAN MESSAGE DECLARES WHO IT IS FOR, AND THE SENDER ROUTES BY IT (a11ign/a11ign#4742, row 1 of 5 of #928's split).
-//
-// The chairman's direction: one chat filling with everything makes it "really hard to keep track of what I'm needed for". So a kind is an
-// ASK (needs him: one message per ask, in the existing chat) or an ANNOUNCEMENT (told to him, asks nothing: a one-way channel).
-//
-// WHAT EACH BLOCK CAN FAIL ON: the routing is read off what the provider RECEIVED (`destination` on the fake's `sent`), not off what the core
-// believes it did (the same routing over Telegram's wire, `chat_id`, is `plugins/telegram/audience.test.ts`), and every routing assertion is run once against a provider that IGNORES the audience to show it goes red (the control).
-
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -27,7 +19,10 @@ const scratch = mkdtempSync(join(tmpdir(), "messaging-audience-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let nextLedger = 0;
 
-/** The in-memory provider that declares one destination (the chairman's chat only) or two (a channel of its own), and the asks' record off: the pinned list is a message of its own. */
+/**
+ * The in-memory provider that declares one destination (the chairman's chat only) or two (a channel of its own), and the asks' record off: the pinned list is a message of its own.
+ * @param destinations how many destinations the provider declares
+ */
 const providerWith = (destinations: 1 | 2) => createFakeProvider({ capabilities: { destinations, edit: false, pin: false } });
 
 async function assertAnnouncementActionsRefused(destinations: 1 | 2) {
@@ -51,14 +46,22 @@ async function assertClearFollowsItsDestination(destinations: 1 | 2) {
   assert.equal(clear.replyTo !== undefined, destinations === 1);
 }
 
-/** A messenger over `provider`, with the clock fixed at START so a kind's hold-down is the only thing that can delay a send. */
+/**
+ * A messenger over `provider`, with the clock fixed at START so a kind's hold-down is the only thing that can delay a send.
+ * @param provider the provider the messenger sends through
+ * @param config the configuration, if one differs from the default
+ */
 function messengerOver(provider: any, config?: Parameters<typeof resolveConfig>[0]) {
   const path = join(scratch, `ledger-${nextLedger += 1}.jsonl`);
   const messenger = createMessenger({ provider, ledger: createLedger({ path, now: () => START }), now: () => START, config });
   return { tick: (events: unknown[]) => messenger.tick(events), lines: () => readLedgerLines(path) };
 }
 
-/** A request's key carries its row (`#1`): an ask with no row is refused at send (a11ign/a11ign#4745), and none of these tests is about that. */
+/**
+ * A request's key carries its row (`#1`), since an ask with no row is refused at send.
+ * @param kind the kind of the event
+ * @param more the fields that replace the defaults
+ */
 function event(kind: string, more: Record<string, unknown> = {}) {
   const row = kind === "request" ? "#1" : "";
   return { key: `${kind}:audience-test${row}`, kind, severity: "info", firstSeenAt: START, text: `a ${kind} the chairman is told`, links: [], ...more };
@@ -71,8 +74,6 @@ describe("each kind declares its audience, and the plan carries it", () => {
     assert.deepEqual(declared, {
       request: "ask", incident: "announcement", summary: "announcement", release: "announcement", milestone: "announcement", watch: "announcement",
     });
-    // The positive control for the line above AND the population check: every kind the event door admits has an entry, so a kind added to
-    // EVENT_KINDS without an audience is a red test here and not a refusal found in production.
     assert.deepEqual(Object.keys(declared).sort(), [...EVENT_KINDS].sort());
     assert.deepEqual(asks, EVERY_ASK_KIND);
   });
@@ -128,7 +129,6 @@ describe("a kind with no audience is refused at send, never defaulted", () => {
 });
 
 describe("routing: with one destination both audiences reach the same chat, with two each reaches its own", () => {
-  /** What every routing claim below asserts, given a provider and the records of what it was sent: one ask and one announcement, and where each went. */
   async function routedTo(provider: any, sent: Record<string, any>[]) {
     const run = messengerOver(provider);
     const decisions = await run.tick([event("request"), event("release")]);
@@ -215,11 +215,9 @@ describe("the contract holds a provider to the audience", () => {
     };
     const real = createFakeProvider({ capabilities: { destinations: 2, edit: false, pin: false } });
     const ignores = { ...real, send: async (message: any) => ({ ...(await real.send({ ...message, audience: undefined })) }) };
-    // Ignoring the audience sends everything as an ask: an announcement's buttons and reply are accepted, and an unknown audience is not told apart.
     assert.deepEqual(await failedChecks(ignores), ["announcement-refuses-actions", "announcement-reply-to-follows-its-destination", "audience-is-honoured", "unknown-audience-is-refused"]);
     const permissive = createFakeProvider({ capabilities: { destinations: 2, edit: false, pin: false } });
     const noOneWay = { ...permissive, send: async (message: any) => permissive.send({ text: message.text, silent: message.silent, audience: message.audience }) };
-    // `actions` and `replyTo` are dropped before the fake sees them, so nothing is refused: the two one-way checks must notice.
     assert.deepEqual(await failedChecks(noOneWay), ["announcement-refuses-actions", "announcement-reply-to-follows-its-destination"]);
     const unknownOk = { ...real, send: async (message: any) => real.send({ ...message, audience: message.audience === "everyone" ? "ask" : message.audience }) };
     assert.deepEqual(await failedChecks(unknownOk), ["unknown-audience-is-refused"]);

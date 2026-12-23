@@ -1,8 +1,4 @@
 // @ts-check
-// module: remove a directory's contents one entry per call, within a budget of entries, never listing more than the budget can remove (A11-279, A11-303)
-//
-// THE INCIDENT WAS A LARGE DIRECTORY OPERATION (2026-10-25, a 26 s soft lockup in `ext4_readdir` over a `/tmp` of ~19,600 entries). So nothing here is one recursive `rm`, and nothing lists a directory whole: a batch of at
-// most the budget's entries is read, removed with `unlink` and `rmdir` one call each, and the next batch is read only if budget is left. A tree that does not fit in the budget is stopped at a leaf and finished by a later pass.
 import { opendirSync, rmdirSync, unlinkSync, type Dirent } from "node:fs";
 import { join } from "node:path";
 
@@ -28,7 +24,14 @@ export class Budget {
 /** Answers the path when removing it is allowed, and throws when it is not: every removal passes through one (`requirePrivate` for a run's directory, a root's own check for another). */
 export type Guard = (path: string) => string;
 
-/** Remove `dir` one entry per call until `budget` is spent. True when `dir` itself is gone. Every path passes `guard`. */
+/**
+ * Remove `dir` one entry per call until `budget` is spent. True when `dir` itself is gone. Every path passes `guard`.
+ * Nothing removes a tree with one recursive rm, and nothing lists a directory whole: a large directory once stalled the kernel's readdir.
+ * A tree that does not fit in the budget is stopped at a leaf and finished by a later pass.
+ * @param dir the directory to empty and then remove
+ * @param guard checks and resolves each path before it is removed
+ * @param budget the entries this pass may still remove
+ */
 export function removeWithin(dir: string, guard: Guard, budget: Budget): boolean {
   for (;;) {
     if (budget.left === 0) return false;

@@ -1,23 +1,12 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: `decide` over in-memory pull requests and the identities passed in; nothing here reaches `gh`, `git` or the network
-/**
- * #1325: WITH `prs.ownerRouting` ON, A PULL REQUEST THE ORG DOES NOT OWN IS ORDERED FOR ITS REVIEW AND NOTHING ELSE. An outside pull request (the
- * author is not a declared identity, `reviewTrustOf`) and one the chairman authored keep `draft-awaiting-verdict` (or `verdict-comment-unreviewed`),
- * and lose every follow-up: red checks, conflicts, a not-convinced verdict, changes-requested, the stalled and checkless orders.
- *
- * THE ORDER PATH IS `decide`, not the producers alone, because the withholding is the last step of `decide` and the producers each keep their
- * own follow-ups. Every case runs twice: flag ON, and flag OFF, where the same pull request still earns its follow-up. The flag-off run is the
- * POSITIVE CONTROL that the pull request really is one the producers would order, so an empty result with the flag on is the filter's, not
- * an empty fixture's.
- *
- * MUTATION (the row's Done-when): routing an outside pull request's follow-up to `ceo` instead of withholding it turns the first OUTSIDE test red.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { decide } from "./work-gate/tick/tick-decisions-and-flags.ts";
 import { PR_OWNER_ROUTING_FLAG } from "./work-gate/pr-orders/pr-gate-readings.ts";
 import { withholdOutsideFollowUps } from "./work-gate/pr-orders.ts";
 import { prOwnerRoutingFlagOn } from "./work-gate/tick/tick-decisions-and-flags.ts";
-import { OUTSIDE, INSIDE, reviewTrustOf, type DeclaredIdentities } from "./review-trust.ts";
+import { OUTSIDE, INSIDE, reviewTrustOf, type DeclaredIdentities } from "./review/review-trust.ts";
 import { CHAIRMAN_LOGINS } from "./work-gate/vocabulary.ts";
 import { emptyCanaryState, STANDARD_MACHINERY_SIGNALS } from "./org-health/fleet-build-readings.ts";
 import { withMachineryFlag } from "./org-health.ts";
@@ -41,7 +30,7 @@ const RED = [SETTLED("lint"), SETTLED("typecheck"), SETTLED("test"), SETTLED("ga
 const OUTSIDE_AUTHOR = { isCrossRepository: true, author: { login: "some-stranger" } };
 /** A pull request the chairman opened, from inside the repository. */
 const CHAIRMAN_AUTHOR = { isCrossRepository: false, author: { login: "DanBeckDev" } };
-/** A pull request a declared worker opened, from inside the repository: the control that nothing is withheld from the org's own work. */
+/** A pull request a declared worker opened, from inside the repository. */
 const ORG_AUTHOR = { isCrossRepository: false, author: { login: "a11ign-ai-workers" } };
 
 const prOf = (number: number, over: Pr = {}): Pr => ({
@@ -50,7 +39,11 @@ const prOf = (number: number, over: Pr = {}): Pr => ({
   labels: [], closingIssuesReferences: [], comments: [], reviews: [], reviewDecision: "REVIEW_REQUIRED", ...OUTSIDE_AUTHOR, ...over,
 });
 
-/** A verdict left at HEAD by a reviewer, in the opener form `reviewVerdict` reads. The word is spaced: `not-convinced` parses as `convinced` (see the report). */
+/**
+ * A verdict left at HEAD by a reviewer, in the opener form `reviewVerdict` reads. The word is spaced, since `not-convinced` parses as `convinced`.
+ * @param number the pull request number the review heading names
+ * @param verdict the verdict's opening words, as the reviewer writes them
+ */
 const verdictComment = (number: number, verdict: string) => ({
   author: { login: "reviewer-bot" }, createdAt: "2026-10-13T08:30:00Z",
   body: [`**Review of #${number} at \`${HEAD.slice(0, 8)}\``, `${verdict}: the acceptance is not met.`].join("\n"),
@@ -125,8 +118,7 @@ const MIXED = () => [prOf(1009, { statusCheckRollup: RED }), prOf(1010, { ...CHA
   prOf(1014, REFUSED), prOf(1015, { ...ORG_AUTHOR, ...REFUSED })];
 const keyed = (orders: Order[]) => orders.map((o) => [o.session, o.cause, o.subject, o.causeKey]);
 /**
- * THE BASELINE IS `main` BEFORE #1325, NOT THIS BRANCH (#1378's first review): `MIXED` run through `decide` at agent-org `87ba0f6c`, which has no
- * `prOwnerRouting`, and its orders written here. Comparing the flag-off run with itself would stay green whatever the off path did.
+ * These orders are pinned from `main` before the routing change, since comparing the flag-off run with itself would stay green whatever the off path did.
  */
 const BEFORE_1325 = [
   ["ceo", "pr-checks-failing", "pr-agent-org#1009", "ceo/pr-checks-failing/pr-agent-org#1009/ab698778"],

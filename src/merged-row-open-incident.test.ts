@@ -1,15 +1,12 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- no `gh` or file outside a temp directory is touched; the rows and pull requests are the fake code host's, and the clock is a fixture (a11ign/a11ign#4769; A11-160, step 8)
-// #4769: an open row (claimed or not) whose deliverable pull request merged more than 30 minutes ago is a `row-not-finishable` ledger incident.
-//
-// EVERY "NO INCIDENT" ASSERTION HAS A TWIN: the SAME fixture with ONE thing changed that DOES produce one (`row` and `merged` below), so a detector that never fires turns the
-// twins red and one that always fires turns the controls red. The mutations, both directions, are in the pull request.
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { FAILURE_LEDGER_FILE, parseFailureLedger, recordFailures } from "./failure-ledger.ts";
-import { ROW_NOT_FINISHABLE } from "./idle-claim-incident.ts";
+import { ROW_NOT_FINISHABLE } from "./claims/idle-claim-incident.ts";
 import { MERGED_ROW_OPEN_MINUTES, mergedRowOpenEvents, mergedRowOpenIncidents, mergedRowOpenSummary, type NamingPr, type OpenRow } from "./merged-row-open-incident.ts";
 import { buildReport } from "./org-retro/journal-stats-and-verdicts.ts";
 import { readMergedRowOpen } from "./org-retro/retro-window-and-journal-patterns.ts";
@@ -29,9 +26,16 @@ const ago = (minutes: number) => new Date(NOW - minutes * MIN).toISOString();
 const TRACKER = "o/tracker";
 const CODE = "o/code";
 
-/** An open, unclaimed, ordinary row: the fixture every case starts from. */
+/**
+ * An open, unclaimed, ordinary row: the fixture every case starts from.
+ * @param over the fields that differ from the ordinary row
+ */
 const row = (over: Partial<OpenRow> = {}): OpenRow => ({ repo: TRACKER, number: 4001, labels: ["ready"], ...over });
-/** A pull request in the CODE repository that merged `minutes` ago and declares row 4001 of the tracker. */
+/**
+ * A pull request in the CODE repository that merged `minutes` ago and declares row 4001 of the tracker.
+ * @param over the fields that differ from the default pull request
+ * @param minutes how long ago it merged
+ */
 const merged = (over: Partial<NamingPr> = {}, minutes = 31): NamingPr => ({ repo: CODE, number: 7, body: `Closes ${TRACKER}#4001`, headRefName: "agent/x-4001", mergedAt: ago(minutes), ...over });
 const incidents = (rows: OpenRow[], mergedPrs: NamingPr[], openPrs: NamingPr[] = []) => mergedRowOpenIncidents({ rows, mergedPrs, openPrs, now: NOW });
 
@@ -103,8 +107,6 @@ test("a bare #n is the pull request's own repository's row, not the tracker's (t
   assert.equal(incidents([home], [merged({ body: "Closes #4001" })]).length, 1);
 });
 
-// #1550: a pull request that is a STEP of a row, and says the row stays open, names that row only through `Closes: none`. A `Part of` or `Refs` line says it is a step.
-// THE BODY BELOW is a11ign/a11ign#5538 as `gh pr view 5538 --repo a11ign/a11ign` returned it on 2026-10-16, copied, not retyped.
 /** The robot-face emoji (U+1F916) Claude Code's attribution line starts with, written by its code point so the body keeps its bytes. */
 const ROBOT_FACE = String.fromCodePoint(0x1f916);
 const ADR_0045_BODY = [
@@ -185,8 +187,6 @@ test("the summary is the count and the first three refs; an unread population is
   assert.equal(mergedRowOpenSummary(undefined), null);
 });
 
-// The daily pass: `org-retro.ts` reads the lists, prints the count and records what the detector finds.
-
 const DECLARATION: any = { tracker: [{ key: "", repo: TRACKER }], code: [{ key: "", repo: CODE }, { key: "other", repo: "o/other" }] };
 const CLAIM_RECORD = "<!-- row-claim: claim record -->\n**Claim record** -- claimed by `worker-1`.\n\nClaimed-branch: agent/the-thing-4001\nClaimed-worktree: ../wt-1";
 
@@ -194,8 +194,13 @@ type TrackerRow = { number: number; labels: string[]; comments?: string[] };
 type CodePull = { number: number; body: string; headRefName: string; mergedAt?: string };
 
 /**
- * The fake code host holding the lists a pass reads, per repository (A11-160, step 8): the tracker's rows (an open row, claimed when it carries the claim label and its claim record is among its comments) and each code
- * repository's merged and open pull requests. `refuse` is the operation (and repository) the host refuses, as `world.failures` names it; `mergedIn` is the code repository the merged pull request is in.
+ * The fake code host holding the lists a pass reads, per repository: the tracker's rows (an open row is claimed when it carries the claim label and its claim record is among its comments) and each code repository's merged and open pull requests.
+ * @param options the fixture's settings, all optional
+ * @param options.refuse the operation, and repository, the host refuses, as `world.failures` names it
+ * @param options.mergedIn the code repository the merged pull request is in
+ * @param options.trackerRows the tracker's rows, when a case needs others than the default two
+ * @param options.mergedPrs the merged pull requests, when a case needs others than the default one
+ * @param options.openPrs the open pull requests, per code repository
  */
 function codeHost({ refuse = "", mergedIn = CODE, trackerRows, mergedPrs, openPrs = {} }: { refuse?: string; mergedIn?: string; trackerRows?: TrackerRow[]; mergedPrs?: CodePull[]; openPrs?: Record<string, CodePull[]> } = {}) {
   const watched = watchedRows(withRepositoryReads(createFakeCodeHost()));

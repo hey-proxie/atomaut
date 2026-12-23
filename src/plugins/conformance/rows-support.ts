@@ -1,5 +1,4 @@
 // @ts-check
-// module: what the checks of `rows` share (A11-160, step 9): the subject, a `run` the host refuses, and the two conditions a rows check applies under
 import type { CodeHost } from "../contracts/code-host.ts";
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { CodeHostProbe } from "./code-host.ts";
@@ -22,7 +21,11 @@ export function throws(call: () => unknown): boolean {
   }
 }
 
-/** Rows whose operations act on the `run` their caller hands them (`acts: "through-run"`): only those have a refused `run` to answer. */
+/**
+ * Rows whose operations act on the `run` their caller hands them (`acts: "through-run"`): only those have a refused `run` to answer.
+ * @param reason what the skipped check would have checked, as the end of the skip message
+ * @param run the check itself, given the subject with its rows present
+ */
 export const withRunRows = (reason: string, run: (subject: Subject & { rows: CodeHostRows }) => unknown): Conditional<Subject> => ({
   applies: ({ host }) => host.rows?.acts === "through-run", reason: `the code host has no rows that act through the caller's run (contract 1.10), so ${reason}`, run: (subject) => run({ ...subject, rows: subject.host.rows! }),
 });

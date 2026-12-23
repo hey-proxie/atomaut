@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- git runs only in repositories this file builds in a temporary directory; nothing reaches the network, `gh` or the real home
 /**
  * WHICH COPY OF THE TOOL A PATH IS, AND WHETHER IT IS AT LEAST AS NEW AS THE INSTALLED ONE (A11-285).
@@ -37,7 +38,10 @@ test("two release folders are ordered by their tags: v0.276.0 is older than v0.3
   assert.deepEqual(compareWithInstalled(folder("v0.310.0"), { tool }, NO_GIT), { kind: "newer-or-same", copy: "v0.310.0", installed: "v0.304.1" });
 });
 
-/** The comparison for a clone of the history, detached at its `ahead`, `source` or `old` commit. */
+/**
+ * The comparison for a clone of the history, detached at its `ahead`, `source` or `old` commit.
+ * @param at which commit of the history the clone is detached at
+ */
 function compareClone(at: "ahead" | "source" | "old"): CopyComparison {
   const world = history();
   return compareWithInstalled(world.checkout(`clone-${at}`, world[at]), { tool: world.tool });
@@ -76,7 +80,10 @@ function history() {
   return { tool, folder, old, source, ahead, checkout };
 }
 
-/** An install whose `current` names `versions/<installed>`; the mirror is wherever `repo.git` is. */
+/**
+ * An install whose `current` names `versions/<installed>`; the mirror is wherever `repo.git` is.
+ * @param installed the release folder that `current` names, such as `v0.304.1`
+ */
 function install(installed: string): { tool: string; folder: (name: string) => string } {
   const tool = join(tmpDir("tool-copy-"), "tool");
   const folder = (name: string): string => join(tool, "versions", name);

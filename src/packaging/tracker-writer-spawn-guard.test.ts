@@ -38,10 +38,6 @@ const PRIVATE_LAN = ["192.168", "1.50"].join(".");
 const PROBE_ARGV = ["--version", "--body", `the box at ${PRIVATE_LAN} answered`];
 
 test("#1053: each of the FIVE spawn helpers refuses a leaking argv, at the helper and not the call site", async () => {
-  // Driven through the real helpers. `gh --version` is harmless if a helper ever stops checking, so this
-  // asserts a refusal without being able to cause the write it guards against.
-  // A11-160 (step 8): `board-data.ts`'s `gh` no longer spawns: it asks the code host's runner (the GitHub plugin's, here) and hands it the
-  // guard as the runner's `guard`, which the runner runs before it starts the program. The probe is unchanged; the next test holds the hand-over.
   const helpers: [string, (args: string[]) => unknown][] = [
     ["board-data.ts gh", (await import("../board-data.ts")).gh],
     ["merge-guard/lookups.ts gh", (await import("../merge-guard/lookups.ts")).gh],
@@ -52,8 +48,6 @@ test("#1053: each of the FIVE spawn helpers refuses a leaking argv, at the helpe
 });
 
 test("#1053 (A11-160, step 8): board-data.ts's `gh` hands the code host's runner the leak guard, for any code host: refusing the probe, passing a clean argv", async () => {
-  // The runner is the code host's, so a code host whose runner did not check would let a leak through if the guard were not handed over. Here the code host is the fake, whose runner is a recorder:
-  // what is asserted is what board-data.ts asks of it (the project's root, the git variables taken off, the buffer it has always had, and the guard), not what the runner then does.
   const { gh, ROOT } = await import("../board-data.ts");
   const host = createFakeCodeHost();
   const asked: NonNullable<Parameters<NonNullable<typeof host.rows>["runnerWith"]>[0]>[] = [];

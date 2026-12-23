@@ -1,12 +1,15 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads and writes temp directories and the fixture project; the wrapper is rendered, never run, and nothing here reaches `gh`, `herdr` or `git`
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // requires: history
-// (the tests import `host-units.ts`, which reads git history to say where an orphaned unit came from)
-//
-// agent-org#790: A MERGED `github.identity` SWITCH TAKES EFFECT ON THE NEXT TICK, AND A DECLARED APP ROLE WITH NO APP CALLS IS AN INCIDENT. Two halves, each with its control:
-//   1. the re-render: a wrapper whose identity block lacks what `host.json` declares is written again, ALONE; one whose block already matches is not written at all;
-//   2. the detector: a declared role with calls in the window and no `app:<role>` line is returned; the same role with one such line, or with no call, or undeclared, is not.
-// The re-render tests live here and not in `packaging/host-units.test.ts` because this row's Region names this file and not that one.
-import "./packaging/host-units-project.ts"; // FIRST: it names the fixture project the tool resolves at import
+/**
+ * A declared app role that makes calls but no app call is an incident, and a merged identity switch takes effect on the next tick.
+ * The tests import `host-units.ts`, which reads git history to say where an orphaned unit came from.
+ * `./packaging/host-units-project.ts` is imported FIRST: it names the fixture project the tool resolves at import.
+ * Each role is its own question: one role working as its app does not rescue another.
+ * The episode ref names the role and its last app line, and a failed mint neither adds to it nor moves it.
+ */
+import "./packaging/host-units-project.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
@@ -20,17 +23,21 @@ import type { CodeHostWrapper } from "./plugins/contracts/code-host.ts";
 import { wrapperInputsOf } from "./plugins/host-place.ts";
 import { createWrapper, wrapperIdentity } from "../plugins/github/wrapper.ts";
 
-/** The GitHub plugin's wrapper, its template read from `template` (the shipped one unless a test says another), so what the tick re-renders is what the plugin renders (A11-160: the renderer is the plugin's). */
+/**
+ * The GitHub plugin's wrapper, its template read by `read` (the shipped one unless a test says another), so what the tick re-renders is what the plugin renders.
+ * @param read reads the template's text from a path
+ */
 const githubWrapper = (read: (path: string) => string = (path) => readFileSync(path, "utf8")): CodeHostWrapper =>
   createWrapper({ exec: () => ({ status: null, stdout: "", stderr: "no program" }), readFile: read, env: {} });
 const { tickAppRoleSilent } = core;
 const hostIdentityInstall = (deps: Parameters<typeof core.hostIdentityInstall>[0] = {}) => core.hostIdentityInstall({ wrapper: githubWrapper(), ...deps });
 const rerenderGhWrapper = (deps: Parameters<typeof core.rerenderGhWrapper>[0] = {}) => core.rerenderGhWrapper({ wrapper: githubWrapper(), ...deps });
 const tickRerenderGhWrapper = (deps: Parameters<typeof core.tickRerenderGhWrapper>[0] = {}) => core.tickRerenderGhWrapper({ wrapper: githubWrapper(), ...deps });
-/** The wrapper as the plugin renders it for a host. */
+/**
+ * The wrapper as the plugin renders it for a host.
+ * @param host the host whose declarations the wrapper is rendered from
+ */
 const wrapperText = (host: ReturnType<typeof parseHostConfig>) => githubWrapper().file(wrapperInputsOf(host)).expected;
-
-// ---- the detector
 
 const NOW = Date.parse("2026-10-10T22:30:00Z");
 const ago = (ms: number) => new Date(NOW - ms).toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -38,7 +45,16 @@ const MIN = 60_000;
 const WORKER_LOGIN = "a11ign-ai-workers";
 const LEADS_LOGIN = "a11ign-ai-leads";
 
-/** One ledger line as `plugins/github/wrapper/gh` writes it: time, account, resource, cost, status, command, workspace, caller, session. */
+/**
+ * One ledger line as `plugins/github/wrapper/gh` writes it: time, account, resource, cost, status, command, workspace, caller, session.
+ * @param at the time the call was made
+ * @param account the GitHub account the call ran as
+ * @param given the call's resource, workspace, command and caller
+ * @param given.workspace the workspace the call came from, `-` for the scheduler
+ * @param given.resource the resource the call used, `incident` for a failed mint
+ * @param given.command the command that was run
+ * @param given.caller the program that made the call
+ */
 const line = (at: string, account: string, { workspace = "w9", resource = "core", command = "pr list", caller = "node work-gate.ts" } = {}) =>
   [at, account, resource, "", "0", command, workspace, caller, "-"].join("\t");
 const workers = (...lines: string[]): LedgerSource => ({ role: "workers", lines });
@@ -86,7 +102,6 @@ test("#790: ROLES ARE TOLD APART BY THE WRAPPER'S OWN RULE: no workspace is the 
   ];
   const all = appRoleSilent(ledgers, ["scheduler", "workers", "managers"], NOW);
   assert.deepEqual(all.map((f) => [f.role, f.calls]), [["scheduler", 1], ["workers", 1], ["managers", 1]]);
-  // One role working as its app does not rescue another: each is its own question.
   const mixed = appRoleSilent([...ledgers, workers(line(ago(MIN), "app:workers"))], ["scheduler", "workers", "managers"], NOW);
   assert.deepEqual(names(mixed), ["scheduler", "managers"]);
 });
@@ -109,13 +124,15 @@ test("#790: THE LEDGER REF NAMES THE EPISODE: stable while the role stays silent
   assert.notDeepEqual(second, first, "an episode after the app worked is another line");
 });
 
-// ---- the tick's caller
-
 const baseHost = () => JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")) as Record<string, unknown>;
 const APPS = (roles: string[]) => ({ identity: Object.fromEntries(roles.map((role) => [role, {
   mode: "github-apps", appId: `id-${role}`, keyPath: `/scratch/${role}.pem`, ...(role === "workers" ? { installationId: "777" } : {}),
 }])) });
-/** A scratch `host.json` (never the live one) with the declared app roles, its account directories under `root`. */
+/**
+ * A scratch `host.json` (never the live one) with the declared app roles, its account directories under `root`.
+ * @param root the scratch directory the account directories are made under
+ * @param roles the app roles the host declares
+ */
 const hostOf = (root: string, roles: string[]) => parseHostConfig(JSON.stringify({
   ...baseHost(), binDir: join(root, "bin"),
   gh: { ...(baseHost().gh as object), workers: join(root, "workers"), leads: join(root, "leads") },
@@ -161,11 +178,13 @@ test("#790 tick: a ledger that does not exist is no call, one that cannot be rea
   assert.match(said.join(""), /could not read .*workers\/gh\/gh-calls\.tsv: EACCES/);
 });
 
-// ---- the mint's reason (agent-org#1682)
-
 const MINT_CALLER = "app-token workers failed, fell back to the account: could not read the key /scratch/workers.pem (exit 2)";
 const mintLine = (at: string, { command = "app-token workers", caller = MINT_CALLER } = {}) => line(at, WORKER_LOGIN, { resource: "incident", command, caller });
-/** The stderr the tick prints for one role's ledger, with its incidents and app lines as given. */
+/**
+ * The stderr the tick prints for one role's ledger, with its incidents and app lines as given.
+ * Only a failed mint after the role's last app line is named as its reason, and an incident naming another role is not this role's mint.
+ * @param workerLines the ledger lines of the workers account
+ */
 const reportOf = (workerLines: string[]) => {
   const root = tmpDir("app-role-silent-mint-reason-");
   ledgerFiles(root, { workers: workerLines });
@@ -176,27 +195,22 @@ const reportOf = (workerLines: string[]) => {
 };
 
 test("a silent role's report carries the mint's reason", () => {
-  // POSITIVE: a failed mint in the window, after the role's last app line, is named with its reason, exit status and time.
   const failed = reportOf([line(ago(2 * MIN), WORKER_LOGIN), mintLine(ago(MIN))]);
   assert.deepEqual(failed.silent.map((s) => s.mint), [{ at: ago(MIN), reason: "could not read the key /scratch/workers.pem", exit: 2 }]);
   assert.ok(failed.said.includes(`the mint failed at ${ago(MIN)}: could not read the key /scratch/workers.pem (exit 2)`), failed.said);
 
-  // NEGATIVE: a failed mint from BEFORE the role's last app line is not this silence's reason, so it is not named.
   const before = reportOf([mintLine(ago(50 * MIN)), line(ago(40 * MIN), "app:workers"), line(ago(MIN), WORKER_LOGIN)]);
   assert.deepEqual(before.silent.map((s) => s.mint), [null]);
   assert.ok(before.said.includes("no app-token incident in the ledger"), before.said);
   assert.ok(!before.said.includes("could not read the key"), before.said);
 
-  // NO INCIDENT: a silent role with no failed mint is said so, which is a reading and not a failure.
   const none = reportOf([line(ago(MIN), WORKER_LOGIN)]);
   assert.deepEqual(none.silent.map((s) => s.mint), [null]);
   assert.ok(none.said.includes("no app-token incident in the ledger"), none.said);
 
-  // CONTROL: an incident naming another role is not this role's mint.
   const other = reportOf([mintLine(ago(MIN), { command: "app-token managers" }), line(ago(MIN), WORKER_LOGIN)]);
   assert.deepEqual(other.silent.map((s) => s.mint), [null]);
 
-  // THE REF IS UNCHANGED: the episode names the role and its last app line, so a failed mint neither adds to it nor moves it.
   const refOf = (workerLines: string[]) => appRoleSilentEvents(appRoleSilent([workers(...workerLines)], ["workers"], NOW));
   assert.deepEqual(refOf([mintLine(ago(2 * MIN)), line(ago(MIN), WORKER_LOGIN)]), [{ classKey: APP_ROLE_SILENT, ref: "workers@never" }]);
   assert.deepEqual(refOf([line(ago(MIN), WORKER_LOGIN)]), [{ classKey: APP_ROLE_SILENT, ref: "workers@never" }]);
@@ -204,9 +218,10 @@ test("a silent role's report carries the mint's reason", () => {
     [{ classKey: APP_ROLE_SILENT, ref: `workers@${ago(50 * MIN)}` }]);
 });
 
-// ---- the re-render
-
-/** A host's bin directory holding the wrapper as `host:install` rendered it for `roles`, plus sentinels in the other places an install writes, to prove they are left alone. */
+/**
+ * A host's bin directory holding the wrapper as `host:install` rendered it for `roles`, plus sentinels in the other places an install writes, to prove they are left alone.
+ * @param roles the app roles the installed wrapper declares
+ */
 function installed(roles: string[]) {
   const root = tmpDir("app-role-silent-790-wrapper-");
   const host = (declared: string[]) => hostOf(root, declared);
@@ -269,7 +284,6 @@ test("A11-160: a wrapper whose identity agrees but whose programs are where an o
 test("#790 + A11-84: SWITCHING A ROLE TO `user-accounts` AND BACK: the tick REFUSES to drop the app, and `host:install --allow-no-apps` takes the switch (the scratch host.json is the test's, never the live one)", () => {
   const scratch = installed(["workers"]);
   const seen: string[] = [`declared workers: ${rolesLine(scratch.text())}`];
-  // A11-84: the downgrade is refused by the tick, which names the way past it, and writes nothing.
   assert.throws(() => rerenderGhWrapper({ host: scratch.host([]) }), /names no App role and the installed one names workers.*--allow-no-apps/);
   assert.equal(armOf(scratch.text(), "workers"), true, "the refused tick left the app in place");
   hostIdentityInstall({ host: scratch.host([]), allowNoApps: true, out: () => {}, scriptDir: join(scratch.root, "bin"), workersDir: join(scratch.root, "workers"), leadsDir: join(scratch.root, "leads") });
@@ -279,7 +293,6 @@ test("#790 + A11-84: SWITCHING A ROLE TO `user-accounts` AND BACK: the tick REFU
   assert.equal(rerenderGhWrapper({ host: scratch.host(["workers"]) }), scratch.target);
   seen.push(`switched back to github-apps: ${rolesLine(scratch.text())}`);
   assert.equal(armOf(scratch.text(), "workers"), true);
-  // The live reading the row asks for, quoted in the output of the test itself.
   console.log(`#790 re-render, scratch host.json:\n  ${seen.join("\n  ")}`);
 });
 

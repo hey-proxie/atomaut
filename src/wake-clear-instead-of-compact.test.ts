@@ -1,13 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: clearContext -- every herdr call is the injected `run`; the clock, the transcripts, the roster and the state directory are injected, so nothing here reaches gh
-/**
- * #4072 (#4055 move 6): A RECENT ORDER TO A STANDING LEAD WHOSE WINDOW IS OVER THE FILL LINE IS CLEARED, NOT COMPACTED, ONCE A STATE FILE IT CAN BE
- * REHYDRATED FROM EXISTS WITHIN ITS SIZE CAP.
- *
- * Each claim has its negative control beside it. A policy that clears every over-full window passes the "cleared" half and fails "no state file is
- * compacted"; one that never clears passes the opposite; a recent order under the line must still be KEPT and an old one still CLEARED, so a change
- * that rewrote the whole decision shows up in the two rows it was not meant to touch. The size cap is read both ways: a file at the cap is used,
- * a file one byte over is refused WITH ITS SIZE and not truncated (the file on disk is the same bytes afterwards).
- */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, chmodSync, writeFileSync, readFileSync, rmSync } from "node:fs";
@@ -27,7 +19,13 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 let counter = 0;
 const fresh = (prefix: any) => { const dir = join(scratch, `${prefix}-${counter++}`); mkdirSync(dir, { recursive: true }); return dir; };
 
-/** `prepareContext` against a recording herdr; `commands` is what was typed to the window before the order. */
+/**
+ * `prepareContext` against a recording herdr; `commands` is what was typed to the window before the order.
+ * @param given the order's age, the lead's cache-read tokens and its state file size
+ * @param given.agoMs how long before now the previous order landed, in ms
+ * @param given.tokens the cache-read tokens of the lead's newest turn
+ * @param given.stateBytes the size of the lead's state file, or null for no file
+ */
 function decide({ agoMs, tokens, stateBytes }: { agoMs: any; tokens: any; stateBytes: any }) {
   const calls: any[] = [];
   const run = (args: any) => { calls.push(args); return "{}"; };
@@ -37,20 +35,30 @@ function decide({ agoMs, tokens, stateBytes }: { agoMs: any; tokens: any; stateB
   return { ...result, commands };
 }
 
-/** The real clock factory, at {@link NOW}, whose record says the previous order landed `agoMs` earlier. */
+/**
+ * The real clock factory, at {@link NOW}, whose record says the previous order landed `agoMs` earlier.
+ * @param agoMs how long before now the previous order landed, in ms
+ * @param stateDir the directory holding the lead's state file
+ */
 function clockWith(agoMs: any, stateDir: any) {
   const base = orderClockIn(fresh("clock"), () => NOW, stateDir);
   return { ...base, lastOrderAt: () => NOW - agoMs };
 }
 
-/** A state directory holding `bytes` bytes for `LEAD`, or no file at all when `bytes` is null. */
+/**
+ * A state directory holding `bytes` bytes for `LEAD`, or no file at all when `bytes` is null.
+ * @param bytes the size of the lead's state file, or null for no file
+ */
 function stateDirWith(bytes: any) {
   const dir = fresh("state");
   if (bytes !== null) writeFileSync(join(dir, `${LEAD}.md`), "x".repeat(bytes));
   return dir;
 }
 
-/** A transcript root whose newest turn for `LEAD` read `cacheRead` tokens (the shape `instanceCacheRead` reads). */
+/**
+ * A transcript root whose newest turn for `LEAD` read `cacheRead` tokens (the shape `instanceCacheRead` reads).
+ * @param cacheRead the cache-read tokens of the lead's newest turn
+ */
 function transcriptRoot(cacheRead: any) {
   const dir = fresh("t");
   writeFileSync(join(dir, "t.jsonl"), `${[

@@ -15,6 +15,7 @@ import { publishingOffLine } from "./publishing-off.ts";
 import type { PublishWhen } from "./publish-when.ts";
 import { readoptNote } from "./readopt-note.ts";
 import { checkNote, promptNote, queueNote, reasonOf, updateLines } from "./run-reason.ts";
+import { settledDecisionsLine } from "./settled-decisions.ts";
 import { sharedRunNote } from "./run-terminal.ts";
 import { stackedOnItNote, stackWaitNote } from "./stack-wait.ts";
 import { learnsLine } from "./ticket-change.ts";
@@ -81,7 +82,7 @@ function runLines(entry: QueueListEntry, context: CardNoteContext): (string | nu
   const update = queue.update ? { note: queue.update.note, instanceVersion: queue.update.version } : undefined;
   return [
     publishingOffLine(entry, queue, publisher), entry.sessionNote, readoptNote(entry), overrideNote(entry), cutListNote(entry, queue.entries),
-    reasonOf(entry, now).line, learnsLine(entry), ...updateLines(entry, update), ...reviewLinesOf(entry, queue.pulls ?? {}),
+    reasonOf(entry, now).line, settledDecisionsLine(entry), learnsLine(entry), ...updateLines(entry, update), ...reviewLinesOf(entry, queue.pulls ?? {}),
   ];
 }
 

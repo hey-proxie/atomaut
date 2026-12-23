@@ -1,8 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `exec` is a recorder: no GitHub CLI runs
 /**
- * A11-160 (step 7): WHAT A CLAIM'S `gh` IS RUN WITH. Its calls are the code host's now, and the code host's own runner cuts a call at 30 s; a claim's writes had no bound before, and a write cut after GitHub applied it
- * would be reported as a partial claim. So `claimGh` asks for its own bound and for `GIT_*` to be taken off (the spawn helper's old `sandboxGitEnv()`), and a code host that serves no rows is refused by name, not read as a
- * row that could not be read.
+ * The test's address is spelled in two parts, because the leak scan refuses a whole one anywhere in the tree, a test file included.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -26,7 +25,6 @@ test("a claim's `gh` is cut at the claim's bound and runs without the variables 
 test("a claim's body with a leak in it is refused before `gh` is started", () => {
   const seen: unknown[] = [];
   substituteCodeHost(createCodeHost(fakePluginDeps({ exec: (_file, args) => { seen.push(args); return { status: 0, stdout: "", stderr: "" }; } })));
-  // The address is spelled in two parts: the leak scan refuses it anywhere in the tree, a test file included.
   assert.throws(() => claimGh(["issue", "comment", "1", "--body", "the host is at 192.168." + "1.20"]), /192\.168\.1\.20|leak/i);
   assert.deepEqual(seen, [], "nothing was sent");
 });

@@ -1,8 +1,4 @@
-// module: what the "Search tickets" palette shows (A11-387) -- the tracker's matches with the queue's runs merged in, ranked, highlighted and labelled. PURE.
-//
-// THE TRACKER FINDS OPEN TICKETS ONLY (`/api/search`), so the palette also matches each run in the queue by its key and title: a run whose ticket the tracker no longer lists (Ready to merge,
-// Completed) is found too. A run's list entry carries only its ticket's key, title and url (`ListTicket` in `queue-view.ts`), so a run-only match takes its project, goal and owner from the
-// tickets the shell has read when it can, and otherwise draws its key, title and run status alone.
+/** PURE: the functions here only compute from their arguments. */
 import { projectOf, RUN_STATUSES } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { shownStatus } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import { ownerName } from "../../../src/ticket-mode/assignee-filter.ts";
@@ -18,7 +14,10 @@ export type Match = Readonly<{ key: string; title: string; ticket: OpenTicket | 
 
 const holds = (text: string, query: string): boolean => text.toLowerCase().includes(query);
 
-/** The goals a ticket carries, by the Goal label group, as the Tickets rows show them. */
+/**
+ * The goals a ticket carries, by the Goal label group, as the Tickets rows show them.
+ * @param ticket the open ticket whose labels are read
+ */
 export const goalsOf = (ticket: OpenTicket): string[] => (ticket.labels ?? []).filter(({ group }) => group === "Goal").map(({ name }) => name);
 
 /** How well a row matches, best first: by its key, by its title, by its project, goal or owner, or only for a reason the tracker knows (its description, say). */
@@ -28,6 +27,13 @@ const RANK = { key: 3, title: 2, meta: 1, tracker: 0 } as const;
  * The rows for `text`: the tracker's matches, each with its run when it has one, then the runs the tracker did not return whose key or title holds `text`, each once. They are ranked by
  * key, then title, then project, goal or owner; within a rank the tracker's order is kept, followed by the run-only matches in queue order. `known` are the tickets the shell has read,
  * which a run-only match takes its fields from.
+ * The tracker finds open tickets only, so a run whose ticket it no longer lists (Ready to merge, Completed) is matched by its key and title too.
+ * A run's list entry (`ListTicket` in `queue-view.ts`) carries only its key, title and url, so a run-only match takes its project, goal and owner from the tickets the shell has read when it can, and otherwise draws its key, title and run status alone.
+ * @param props the search's inputs
+ * @param props.found the tracker's matches for the text
+ * @param props.queue the queue whose runs are merged in, or null before it is read
+ * @param props.known the tickets the shell has read
+ * @param props.text the text the person typed
  */
 export function matchesOf({ found, queue, known, text }: Readonly<{ found: readonly TicketView[]; queue: QueueView | null; known: readonly TicketView[]; text: string }>): Match[] {
   const query = text.trim().toLowerCase();
@@ -40,7 +46,10 @@ export function matchesOf({ found, queue, known, text }: Readonly<{ found: reado
   return [...tracker, ...runOnly].map((match) => ({ match, rank: rankOf(match, query) })).sort((a, b) => b.rank - a.rank).map(({ match }) => match);
 }
 
-/** The first run the queue holds for each ticket, by key. */
+/**
+ * The first run the queue holds for each ticket, by key.
+ * @param queue the queue whose runs are keyed, or null before it is read
+ */
 function runsByKey(queue: QueueView | null): ReadonlyMap<string, QueueListEntry> {
   const runs = new Map<string, QueueListEntry>();
   for (const entry of queue?.entries ?? []) if (!runs.has(entry.ticket.key)) runs.set(entry.ticket.key, entry);
@@ -53,14 +62,21 @@ function rankOf(match: Match, query: string): number {
   return holds(metaOf(match.ticket) ?? "", query) ? RANK.meta : RANK.tracker;
 }
 
-/** The line under a row's title: "project · goal · owner", with no goal part for a ticket that has none; null when the open ticket is not known. */
+/**
+ * The line under a row's title: "project · goal · owner", with no goal part for a ticket that has none; null when the open ticket is not known.
+ * @param ticket the open ticket the line describes, or null when it is not known
+ */
 export function metaOf(ticket: OpenTicket | null): string | null {
   if (ticket === null) return null;
   const goals = goalsOf(ticket);
   return [projectOf(ticket), ...(goals.length === 0 ? [] : [goals.join(", ")]), ownerName(ticket)].join(" · ");
 }
 
-/** A remembered row, drawn again with its run as the queue holds it now. */
+/**
+ * A remembered row, drawn again with its run as the queue holds it now.
+ * @param match the remembered row
+ * @param queue the queue the run is read from now, or null before it is read
+ */
 export const withRun = (match: Match, queue: QueueView | null): Match => ({ ...match, run: runsByKey(queue).get(match.key) ?? null });
 
 /** One stretch of a text, and whether it is the part the query matched. */
@@ -70,6 +86,10 @@ export type Part = Readonly<{ text: string; hit: boolean }>;
 export function partsOf(text: string, query: string): Part[] {
   const wanted = query.trim().toLowerCase();
   if (wanted === "") return [{ text, hit: false }];
+  return partsAround(text, wanted);
+}
+
+function partsAround(text: string, wanted: string): Part[] {
   const parts: Part[] = [];
   const lower = text.toLowerCase();
   let from = 0;
@@ -90,7 +110,11 @@ function throughMatch(text: string, { from, at, end }: Readonly<{ from: number; 
 /** The colour of a tracker status by its type, as the boards draw them: started in amber, completed in green, the rest muted. */
 const TRACKER_TONE: Readonly<Record<string, string>> = { started: "tone-warn", completed: "tone-success", unstarted: "tone-quiet" };
 
-/** A row's status and its colour class: its run's status as the Runs page shows it, else the tracker's status. */
+/**
+ * A row's status and its colour class: its run's status as the Runs page shows it, else the tracker's status.
+ * @param match the row whose status is wanted
+ * @param queue the queue the run's status is read from, or null before it is read
+ */
 export function statusOf(match: Match, queue: QueueView | null): Readonly<{ label: string; tone: string }> {
   if (match.run !== null) {
     const status = shownStatus(match.run, queue?.publish, queue?.entries ?? []);
@@ -99,7 +123,15 @@ export function statusOf(match: Match, queue: QueueView | null): Readonly<{ labe
   return { label: match.ticket?.status ?? "", tone: TRACKER_TONE[match.ticket?.statusType ?? ""] ?? "tone-muted" };
 }
 
-/** What the line above the list says of the results. */
+/**
+ * What the line above the list says of the results.
+ * @param state the palette's state: the query, whether it is still searching, whether the tracker refused, the matches and the shortest query that searches
+ * @param state.query the text the person typed
+ * @param state.searching whether the search is still under way
+ * @param state.refused whether the tracker refused the search
+ * @param state.count how many matches there are
+ * @param state.minChars the fewest characters a query needs before it searches
+ */
 export function countText(state: Readonly<{ query: string; searching: boolean; refused: boolean; count: number; minChars: number }>): string {
   const { query, searching, refused, count, minChars } = state;
   if (query === "") return "Press a key to search";
@@ -113,5 +145,8 @@ export function countText(state: Readonly<{ query: string; searching: boolean; r
 /** What the palette says when nothing matches, and in place of Recently opened before anything was opened from it. */
 export const SEARCH_HINT = "Search covers every project, goal and person. Try the ticket key, or a word from its title.";
 
-/** The title of the empty result. */
+/**
+ * The title of the empty result.
+ * @param query the text the person typed
+ */
 export const noMatchText = (query: string): string => `No tickets match "${query.trim()}"`;

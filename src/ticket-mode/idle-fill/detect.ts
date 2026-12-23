@@ -3,6 +3,7 @@
  * What the board's idle fill (A11-559) decides without asking anyone: whether free slots are idle, which tickets are ready, in what order they are taken, and which of them are taken for the room there is. PURE: the sweep (`sweep.ts`)
  * reads the tracker and the queue, calls these, and acts.
  */
+import { narrowReservationOf } from "../board-view/overlap-reserve.ts";
 import { overlapHits } from "../board-view/overlap-hold.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { repoOfProject } from "../project-repo.ts";
@@ -11,6 +12,7 @@ import { byIdentifier, type Entry, type Queue, type RunChoice } from "../queue/q
 import { slotsHeld } from "../queue/queue-transitions.ts";
 import { regionClaimsOf } from "../region-claims.ts";
 import type { Blocker, Ticket } from "../source.ts";
+import { priorityRank } from "../start-order/order.ts";
 
 /** The label that keeps a ticket off the idle fill, matched whatever its case. */
 export const DO_NOT_QUEUE = "do not queue";
@@ -58,12 +60,6 @@ export function notReadyReason(ticket: Ticket, label: string): string | null {
  * @param blocker the blocking ticket as the tracker reports it, of which only the state is read
  */
 export const isOpenBlocker = (blocker: Pick<Blocker, "state">): boolean => !FINISHED_TYPES.has(blocker.state);
-
-/**
- * The rank of a priority in the order the fill takes tickets: urgent (1), high, medium, low, then none (0). PURE.
- * @param priority the tracker's priority number, 0 for none
- */
-const priorityRank = (priority: number): number => (priority >= 1 && priority <= 4 ? priority : 5);
 
 /**
  * The time a ticket was created (ms), or infinity when the tracker did not say, so such a ticket comes after those that have one. PURE.
@@ -122,10 +118,21 @@ function takeDisjoint(request: FillRequest): Ticket[] {
 }
 
 /**
- * The runs that hold files for the overlap rule: every entry of the queue, with a queued run that holds a reservation (A11-556) counted as starting, since runs that overlap its files wait behind it. PURE.
+ * The runs that hold files for the overlap rule: every entry of the queue, with a queued run that holds a reservation (A11-556) counted as starting, since runs that overlap what it reserves wait behind it. PURE.
  * @param queue the board's queue, whose entries are the runs that hold files
  */
-export const holdersOf = (queue: Queue): readonly ViewEntry[] => queue.entries.map((entry) => (entry.phase === "queued" && entry.reservedSince !== undefined ? { ...entry, phase: "starting" as const } : entry));
+export const holdersOf = (queue: Queue): readonly ViewEntry[] => queue.entries.map((entry) => (entry.phase === "queued" && entry.reservedSince !== undefined ? holderWhileReserving(entry) : entry));
+
+/**
+ * The queued run `entry`, which holds a reservation, as a holder of what that covers: its whole claim, or the files it has waited on alone (HEY-297). One whose reservation covers nothing is left queued, since a running run with no file
+ * would hold its whole repository. PURE.
+ * @param entry the run
+ */
+function holderWhileReserving(entry: ViewEntry): ViewEntry {
+  const reserved = narrowReservationOf(entry);
+  if (reserved === null) return { ...entry, phase: "starting" };
+  return reserved.length === 0 ? entry : { ...entry, phase: "starting", reservedFiles: reserved };
+}
 
 /**
  * The queued run the ticket would be, for the overlap rule to read its claim: the paths its Region names, and its project's repository. PURE.

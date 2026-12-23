@@ -1,8 +1,3 @@
-// agent-org#978: the event receiver. `receiveDelivery` is a pure function, so most of these need no socket; the last block starts `serve` on a loopback port for the cases only a socket shows
-// (the bound address, a body refused before it is read, the heartbeat of a process that refused to start).
-//
-// POSITIVE CONTROL: the first test sends a correctly signed delivery and requires it queued; every refusal below it is only worth anything because that one is accepted.
-// NEGATIVE CONTROL: each refusal test asserts the queue AND the ledger are still empty, and the same body under the right signature is then accepted, so the refusal is the signature's and not the body's.
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -10,7 +5,7 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { HEARTBEAT_MS, MAX_BODY_BYTES, openLedger, parseArgs, receiveDelivery, serve, SEEN_LIMIT } from "./event-receiver.ts";
+import { HEARTBEAT_MS, MAX_BODY_BYTES, MAX_QUEUE_BYTES, openLedger, parseArgs, receiveDelivery, serve, SEEN_LIMIT } from "./event-receiver.ts";
 import type { QueueLine } from "./event-receiver.ts";
 
 const SECRET = "s3cr3t-DISTINCTIVE-value-0451";
@@ -58,7 +53,6 @@ test("NEGATIVE CONTROL: a body altered by one byte, a wrong secret, a missing he
     assert.equal(receiveDelivery(attempt, ports).status, 401, name);
     assert.deepEqual(queue, [], name);
     assert.equal(ids.size, 0, `${name}: a refused delivery must not mark its id seen`);
-    // the unaltered, correctly signed delivery under the same id is then accepted: the id was not burned
     assert.equal(receiveDelivery(delivery(PULL_REQUEST), ports).status, 200, name);
   }
 });
@@ -159,6 +153,12 @@ test("parseArgs takes the three flags in both spellings and has no way to name a
   assert.throws(() => parseArgs(["--port=99999", "--secret-file=/a", "--queue=/b"]), /not a port/);
 });
 
+/**
+ * Sends a request to a real socket, for the cases only a socket shows: the bound address and a body refused before it is read.
+ * @param port the port the receiver listens on
+ * @param body the request body, sent as it is
+ * @param headers the request headers, sent with the content length
+ */
 function post(port: number, body: string, headers: Record<string, string>): Promise<{ status: number; text: string; }> {
   return new Promise((resolve, reject) => {
     const outgoing = request({ host: "127.0.0.1", port, method: "POST", path: "/", headers: { "content-length": String(Buffer.byteLength(body)), ...headers } }, (response) => {
@@ -224,3 +224,26 @@ test("heartbeat: written at start, refreshed on the timer by the injected clock;
     await started.stop();
   }
 });
+
+test("HEY-287: a queue over 16 MB is renamed to .1 before the next delivery, replacing the one before", async () => {
+  const { queue, post, receiver } = await received();
+  writeFileSync(`${queue}.1`, "an earlier one\n");
+  writeFileSync(queue, "x".repeat(MAX_QUEUE_BYTES));
+  await post("d-at-the-limit");
+  assert.equal(readFileSync(`${queue}.1`, "utf8"), "an earlier one\n", "at the limit it is kept");
+  await post("d-over");
+  await receiver.stop();
+  assert.ok(readFileSync(`${queue}.1`, "utf8").startsWith("xxx"));
+  assert.equal(JSON.parse(readFileSync(queue, "utf8")).deliveryId, "d-over");
+});
+
+/** A receiver over a queue of its own, and `post`, which delivers a signed pull request under an id. */
+async function received() {
+  const directory = scratch();
+  const queue = join(directory, "queue.jsonl");
+  const secretFile = join(directory, "secret");
+  writeFileSync(secretFile, SECRET);
+  const receiver = await serve({ port: 0, secretFile, queue, log: () => undefined });
+  const post = (id: string) => fetch(`http://127.0.0.1:${receiver.port}/`, { method: "POST", headers: delivery(PULL_REQUEST, { "x-github-delivery": id }).headers as Record<string, string>, body: PULL_REQUEST });
+  return { queue, post, receiver };
+}

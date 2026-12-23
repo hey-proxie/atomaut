@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr and the clock are injected and the directories are a test's own; the pool is driven over fakes and nothing is spawned
-// A11-279: every run starts with a private TMPDIR under the private-tmp base, a restored run gets the same one, and the board removes it once the run holds no workspace, within a budget of entries a pass
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
@@ -18,7 +18,10 @@ import { withoutKeys } from "../lib/without-keys.ts";
 const T0 = Date.UTC(2026, 9, 25, 15, 0, 0);
 const INTERRUPTED = "⎿  Interrupted · What should Claude do instead?\n\n> ";
 
-/** The `--env` pairs of each `workspace create`, in order. */
+/**
+ * The `--env` pairs of each `workspace create`, in order.
+ * @param calls the herdr calls made, each as its arguments
+ */
 const createdWith = (calls: readonly string[][]) => calls.filter((args) => args.includes("workspace") && args.includes("create"))
   .map((args) => Object.fromEntries(args.flatMap((arg, at) => (args[at - 1] === "--env" ? [[arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)]] : []))));
 
@@ -32,8 +35,8 @@ test("A11-279: a run's private TMPDIR is named by its id alone under the base, r
 
 test("A11-279: runEnvOf carries TMPDIR under the base for a ticket's run and for a batch's run, and none when the pool gives runs no base", () => {
   const entry = { ticket: { key: "A11-1", branch: "a11-1" } } as Pick<Entry, "batch" | "ticket">;
-  assert.deepEqual(runEnvOf({ hostFile: "/h.json", runTmpBase: "/base" }, entry), { ATOMAUT_TICKET: "A11-1", ATOMAUT_TICKET_BRANCH: "a11-1", ATOMAUT_TICKET_HOST: "/h.json", TMPDIR: "/base/run-t-A11-1" });
-  assert.deepEqual(runEnvOf({ hostFile: undefined, runTmpBase: "/base" }, { ...entry, batch: "b-1" }), { TMPDIR: "/base/run-t-b-1" });
+  assert.deepEqual(runEnvOf({ hostFile: "/h.json", runTmpBase: "/base" }, entry), { ATOMAUT_TICKET: "A11-1", ATOMAUT_TICKET_BRANCH: "a11-1", ATOMAUT_TICKET_HOST: "/h.json", TMPDIR: "/base/run-t-A11-1", NODE_COMPILE_CACHE: "/base/run-t-A11-1/node-compile-cache" });
+  assert.deepEqual(runEnvOf({ hostFile: undefined, runTmpBase: "/base" }, { ...entry, batch: "b-1" }), { TMPDIR: "/base/run-t-b-1", NODE_COMPILE_CACHE: "/base/run-t-b-1/node-compile-cache" });
   assert.equal("TMPDIR" in runEnvOf({ hostFile: "/h.json" }, entry), false);
   assert.equal("A11Y_PRIVATE_TMP_RUN" in runEnvOf({ hostFile: "/h.json", runTmpBase: "/base" }, entry), false, "the pane gets no test-run marker, so step 1's guard still applies only under rstest");
 });
@@ -49,7 +52,12 @@ test("A11-279: makeRunTmp makes the directory, and names why it could not", () =
   assert.match(makeRunTmp(under, runTmpDir(under, "A11-1")) ?? "", /ENOTDIR/);
 });
 
-/** A pool over a base with `keys` started and seen working, on a clock a test moves, and herdr's restart as `restartReads` says. */
+/**
+ * A pool over a base with `keys` started and seen working, on a clock a test moves, and herdr's restart as `restartReads` says.
+ * Two runs open side by side, so herdr may be asked for them in either order.
+ * @param keys the keys of the runs, each started and seen working
+ * @param base the directory the runs' private TMPDIRs live under, when the pool has one
+ */
 async function liveRuns(keys: readonly string[], base: string | undefined) {
   let clock = T0;
   const held = { herdr: "1" };
@@ -64,7 +72,6 @@ async function liveRuns(keys: readonly string[], base: string | undefined) {
 test("A11-279: start() makes the run's directory and opens its workspace with TMPDIR naming it, for each run, and a pool without a base opens none", async () => {
   const base = tmpDir("run-isolation-");
   const run = await liveRuns(["NBF-1", "NBF-2"], base);
-  // The two runs open side by side (A11-442): each opens with its own TMPDIR, in whichever order herdr is asked.
   assert.deepEqual(createdWith(run.herdr.calls).map((env) => env.TMPDIR).toSorted(), [join(base, "run-t-NBF-1"), join(base, "run-t-NBF-2")]);
   assert.deepEqual(readdirSync(base).toSorted(), ["run-t-NBF-1", "run-t-NBF-2"]);
   assert.deepEqual(createdWith(run.herdr.calls).map((env) => env.TMPDIR).toSorted(), [runEnvOf({ hostFile: "/work/.agent-org/host.json", runTmpBase: base }, run.entry("NBF-1")).TMPDIR, runEnvOf({ hostFile: "/work/.agent-org/host.json", runTmpBase: base }, run.entry("NBF-2")).TMPDIR]);
@@ -76,7 +83,7 @@ test("A11-279: a directory that cannot be made starts the run without a TMPDIR r
   const base = tmpDir("run-isolation-");
   writeFileSync(join(base, "a-file"), "");
   const run = await liveRuns(["NBF-1"], join(base, "a-file"));
-  assert.deepEqual(createdWith(run.herdr.calls).map((env) => ["TMPDIR" in env, env.ATOMAUT_TICKET]), [[false, "NBF-1"]]);
+  assert.deepEqual(createdWith(run.herdr.calls).map((env) => ["TMPDIR" in env, "NODE_COMPILE_CACHE" in env, env.ATOMAUT_TICKET]), [[false, false, "NBF-1"]]);
   assert.equal(run.entry("NBF-1").phase, "running");
 });
 
@@ -104,7 +111,7 @@ test("A11-279: a pane that has the ticket's variables and no TMPDIR (a run start
   const run = await liveRuns(["NBF-1"], base);
   const before = createdWith(run.herdr.calls).length;
   const pane = run.entry("NBF-1").pane ?? "";
-  const older = withoutKeys(run.herdr.envs.get(pane) ?? {}, "TMPDIR");
+  const older = withoutKeys(run.herdr.envs.get(pane) ?? {}, "TMPDIR", "NODE_COMPILE_CACHE");
   run.herdr.envs.set(pane, older);
   run.held.herdr = "2";
   run.status.set(herdrName("NBF-1"), "idle");
@@ -118,10 +125,13 @@ test("A11-279: a finished run's directory is removed on the tick that sees its w
   const base = tmpDir("run-isolation-");
   const run = await liveRuns(["NBF-1", "NBF-2", "NBF-3"], base);
   for (const key of ["NBF-1", "NBF-2", "NBF-3"]) writeFileSync(join(runTmpDir(base, key), "scratch.txt"), "left by a test");
+  const cache = run.herdr.envs.get(run.entry("NBF-1").pane ?? "")?.NODE_COMPILE_CACHE ?? "";
+  assert.equal(cache, join(runTmpDir(base, "NBF-1"), "node-compile-cache"));
+  mkdirSync(join(cache, "v24.21.0-x64-964aae3f-1000"), { recursive: true });
+  writeFileSync(join(cache, "v24.21.0-x64-964aae3f-1000", "entry"), "code");
   const old = new Date(run.now() - SWEEP_GRACE_MS - 1);
   for (const key of ["NBF-1", "NBF-2", "NBF-3"]) utimesSync(runTmpDir(base, key), old, old);
   await run.advance(30_000);
-  // NBF-1 concludes (its workspace is closed with the outcome), NBF-2 hands its ticket back (parked: its workspace stays open), NBF-3 works on.
   writeFileSync(join(ticketDir(run.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "checked", reason: "nothing to change" }));
   writeFileSync(join(ticketDir(run.settings, "NBF-2"), "outcome.json"), JSON.stringify({ kind: "needs-human", reason: "a question", escalation: "outward" }));
   run.status.set(herdrName("NBF-1"), "idle");
@@ -135,13 +145,22 @@ test("A11-279: a finished run's directory is removed on the tick that sees its w
   assert.deepEqual(readdirSync(base).toSorted(), ["run-t-NBF-2", "run-t-NBF-3"], "only the concluded run's directory, scratch file and all, is gone");
 });
 
-/** The `workspace list` answer of a herdr that lists `labels`, or one that cannot be asked when `labels` is null. */
+/**
+ * The `workspace list` answer of a herdr that lists `labels`, or one that cannot be asked when `labels` is null.
+ * @param labels the workspace labels herdr lists, or null when it cannot be asked
+ */
 const herdrListing = (labels: readonly string[] | null) => (args: string[]): string => {
   if (labels === null) throw new Error("herdr exited 1");
   return args.includes("list") ? JSON.stringify({ result: { workspaces: labels.map((label) => ({ label, workspace_id: `w-${label}`, agent_status: "idle" })) } }) : "{}";
 };
 
-/** A pool context that holds only what the sweep reads: the base, the clock, the queue's entries and the workspaces herdr lists in the board's session (none unless a test names them). */
+/**
+ * A pool context that holds only what the sweep reads: the base, the clock, the queue's entries and the workspaces herdr lists in the board's session (none unless a test names them).
+ * @param base the directory the runs' private TMPDIRs live under, or none
+ * @param entries the queue's entries
+ * @param now the clock
+ * @param listed the workspace labels herdr lists in the board's session
+ */
 const sweepCtx = (base: string | undefined, entries: readonly Partial<Entry>[], now: number, listed: readonly string[] | null = []): PoolContext =>
   ({ runTmpBase: base, now: () => now, store: { get: () => ({ entries }) }, herdr: herdrListing(listed), herdrCall: async (args: string[]) => herdrListing(listed)(args), settings: { herdrSession: "tickets" }, deps: {}, legacySweep: newLegacySweepState() }) as unknown as PoolContext;
 const ended = (key: string): Partial<Entry> => ({ ticket: { key } as Entry["ticket"], phase: "finished" });
@@ -211,7 +230,6 @@ test("A11-279: the sweep touches the directory of a held run on every pass and m
   await sweepRunTmp(sweepCtx(base, entries, now));
   assert.equal(statSync(runTmpDir(base, "A11-1")).mtimeMs, now, "touched to the pool's clock");
   assert.ok(existsSync(runTmpDir(base, "A11-2")), "a parked run's directory that the tmpfiles rule removed is made again");
-  // Another instance's sweep, a pass later and with no entry for either, leaves both: they are inside its grace.
   await sweepRunTmp(sweepCtx(base, [], now + SWEEP_GRACE_MS - 1));
   assert.deepEqual(readdirSync(base).toSorted(), ["run-t-A11-1", "run-t-A11-2"]);
 });
@@ -225,7 +243,11 @@ test("A11-279: a run's directory that is a symlink is removed as itself and its 
   assert.deepEqual([readdirSync(base), readdirSync(elsewhere)], [[], ["keep.txt"]]);
 });
 
-/** A base holding a directory for each of `labels`, each last modified three graces before `now`. */
+/**
+ * A base holding a directory for each of `labels`, each last modified three graces before `now`.
+ * @param labels the names of the directories to make
+ * @param now the clock the directories' ages are counted from
+ */
 function baseWithOld(labels: readonly string[], now: number): string {
   const base = tmpDir("run-isolation-");
   const old = new Date(now - 3 * SWEEP_GRACE_MS);

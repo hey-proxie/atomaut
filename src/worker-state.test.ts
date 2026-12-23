@@ -1,13 +1,8 @@
+/**
+ * A merged pull request releases its holder before the idle reading is read, so a fresh declaration does not stand between the gate and that release.
+ */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no `gh`, `git` or `herdr` is run; the rows, pull requests, listing and clock are fixtures, the rows `blocked` writes are the fake code host's, and the only files written are in temporary directories (a11ign/agent-org#460)
-// #460: A WORKER'S TURN ENDS WITH A DECLARED STATE, AND AN IDLE WORKER WITHOUT A FRESH ONE IS STALLED.
-//
-// `atomaut worker:state <state>` is the one command; the gate reads what it wrote with no model. Four things are shown here, each beside its twin:
-//   1. the command: four states accepted with their arguments, every malformed call refused BY NAME with nothing written;
-//   2. the excuse: an idle worker with a fresh declaration whose condition still holds is NOT nudged, and the same declaration once the condition has
-//      gone (the checks finished, the pull request merged, the label removed) IS, as is no declaration and one older than the worker's last turn;
-//   3. `blocked` APPLIES the label itself, and the excuse ends when the label comes off;
-//   4. a session herdr reports `blocked` is told to declare or decide ONCE per stall, and a second tick sends nothing.
-// A "not nudged" with no nudged twin proves nothing, so every one has a twin; the mutations, both directions, are in the pull request.
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,7 +13,7 @@ import { StallMemory } from "./claim-stall/stall-memory.test.support.ts";
 import { claimRecordComment } from "./row-claim.ts";
 import { ANSWER_PREFIX, SESSION_PREFIX } from "./project-vocabulary.ts";
 import { COMMANDS } from "./commands.ts";
-import { STOPPED_CLAIMANT_MINUTES, VERIFIED_CLOSE_MINUTES, verifiedCloseOrder } from "./idle-claimant.ts";
+import { STOPPED_CLAIMANT_MINUTES, VERIFIED_CLOSE_MINUTES, verifiedCloseOrder } from "./claims/idle-claimant.ts";
 import { readClaim, type ClaimFacts } from "./claim-stall/stall-causes-and-claim-readings.ts";
 import { TRACKER } from "./ticket-port/github-adapter.ts";
 import type { BlockerWriter, ItemRef } from "./ticket-port/port.ts";
@@ -50,8 +45,6 @@ const T0 = Date.parse("2026-10-10T09:00:00Z");
 const stoppedMinutes = STOPPED_CLAIMANT_MINUTES;
 const STANDING = [{ label: "ceo", status: "done" }, { label: "orchestrator", status: "done" }];
 const scratch = (prefix: string): string => mkdtempSync(join(tmpdir(), `worker-state-${prefix}-`));
-
-// --- 1. the command
 
 const parse = (...words: string[]) => parseDeclaration(words, { session: "worker-9", now: T0 });
 const refusalOf = (...words: string[]): string | undefined => {
@@ -123,7 +116,10 @@ test("`--on` is `blocked` only, is read as a row, owes no answer so carries no `
   assert.equal((onParse(["blocked", "12", "why"], "0") as { refused: { refused: string } }).refused.refused, "bad-on");
 });
 
-/** Runs the real `main` with stderr captured; the refusals return before the host's state directory is touched. */
+/**
+ * Runs the real `main` with stderr captured; the refusals return before the host's state directory is touched.
+ * @param argv the command line `main` is given, as the command receives it
+ */
 async function runMain(argv: string[]): Promise<{ code: number; stderr: string }> {
   const real = process.stderr.write.bind(process.stderr);
   let stderr = "";
@@ -154,8 +150,6 @@ test("the command is registered as `worker:state` and its file leads with the he
   assert.match(head, /^\/\/ command: worker:state -- /m);
 });
 
-// --- the store
-
 test("a declaration written is the declaration read back, one file per session; an absent directory is `nobody declared`, an unreadable one is `could not ask`", () => {
   const dir = scratch("store");
   try {
@@ -178,8 +172,6 @@ test("a declaration written is the declaration read back, one file per session; 
     rmSync(dir, { recursive: true, force: true });
   }
 });
-
-// --- the reading, pure
 
 const ctx = (over: Partial<ClaimContext> = {}): ClaimContext => ({ row: 460, claimedAt: T0 - 60 * MIN, turnStartedAt: null, ownPrs: [], mergedPr: null, answersOwed: [], ...over });
 const decl = (over: Partial<Declaration>): Declaration => ({ session: "worker-9", state: "waiting-ci", at: T0 - 5 * MIN, pr: { number: 9001 }, ...over });
@@ -244,8 +236,6 @@ test("`lastDeliveredTo` reads deliveries TO the session from the wake ledger, an
   assert.equal(lastDeliveredTo("", "worker-9"), null);
 });
 
-// --- 2. the gate: the excuse, with no model
-
 const noGit = { git: () => ({ status: 0, out: "" }), exists: () => false, mtime: () => null };
 const claimed = (row: number, session: string) => ({ number: row, comments: [{
   body: claimRecordComment({ session, branch: `agent/x-${row}`, worktree: `../wt-${row}` }),
@@ -260,14 +250,23 @@ const prOf = (row: number, { pending = false } = {}) => ({ number: 9000 + row, h
 type Order = { session: string; cause: string; causeKey: string; prompt: string; release?: { why: string } };
 type World = { row?: ReturnType<typeof rowOf>; prs?: object[]; merged?: object[] | null; status?: string; stateDir: string; ledger?: string; log?: string[] };
 
-/** The minutes, one per tick a minute apart from 0 to `until`, at which this world nudges. */
+/**
+ * The minutes, one per tick a minute apart from 0 to `until`, at which this world nudges.
+ * @param world the rows, pull requests and state directory the ticks read
+ * @param until the last minute to tick at
+ */
 function nudgedAt(world: World, until = 60): number[] {
   const memory = new StallMemory();
   const at: number[] = [];
   for (let m = 0; m <= until; m++) if (tickAt(m, world, memory).length > 0) at.push(m);
   return at;
 }
-/** One tick at `minutes` after T0, with the nudge memory surviving between calls as the state file does; releases are filtered out, a release is not a nudge. */
+/**
+ * One tick at `minutes` after T0, with the nudge memory surviving between calls as the state file does; releases are filtered out, a release is not a nudge.
+ * @param minutes the minutes after T0 the tick runs at
+ * @param world the rows, pull requests and state directory the tick reads
+ * @param memory the nudge memory the tick reads and writes
+ */
 function tickAt(minutes: number, world: World, memory: StallMemory): Order[] {
   const orders = claimStallTick({ rows: [world.row ?? rowOf(460, "worker-9")], claimedComments: [claimed(460, "worker-9")], openPrs: world.prs ?? [], mergedPrs: world.merged ?? null,
     io: noGit, repo: "/repo", now: T0 + minutes * MIN, restartAt: null, agents: [...STANDING, { label: "worker-9", status: world.status ?? "idle" }], stateDir: world.stateDir,
@@ -282,7 +281,11 @@ const dirOf = (declaration: Omit<Declaration, "session" | "at"> | null, minutesB
   cleanup.push(dir);
   return dir;
 };
-/** A state directory in which `worker-9` declared `declaration` `minutesBefore` T0. The claim is 20 minutes old, so 5 is fresh and 30 predates the claim. */
+/**
+ * A state directory in which `worker-9` declared `declaration` `minutesBefore` T0. The claim is 20 minutes old, so 5 is fresh and 30 predates the claim.
+ * @param declaration the declaration's state and its fields, without the session and the time
+ * @param minutesBefore how many minutes before T0 the declaration was made
+ */
 function declared(declaration: Omit<Declaration, "session" | "at">, minutesBefore = 5): string {
   const dir = scratch("declared");
   writeDeclaration(`${dir}/${WORKER_STATE_DIR}`, { session: "worker-9", at: T0 - minutesBefore * MIN, ...declaration });
@@ -295,8 +298,6 @@ test("NEGATIVE CONTROL: an idle worker with a fresh `waiting-ci` for an open PR 
   assert.deepEqual(nudgedAt({ prs: [prOf(460, { pending: true })], stateDir: waiting }), [], "declared, open, a check running: the wait the worker named");
   assert.equal(nudgedAt({ prs: [], stateDir: waiting })[0], stoppedMinutes, "the same declaration once the pull request is no longer open: stalled, and told within the figure");
   assert.deepEqual(nudgedAt({ prs: [prOf(460)], stateDir: waiting }), [], "agent-org#805: and once the checks have finished, an open pull request is still never a nudge");
-  // MERGED is `mergedReading`'s before it is the idle reading's (#2470): a holder whose pull request merged and whose tree is clean is RELEASED, which is a
-  // stronger reply than a nudge, and the declaration does not stand between the gate and it. (`declarationReading` calls this declaration `lapsed`, above.)
   const merged = { number: 9460, headRefName: "agent/x-460", mergedAt: "2026-10-10T08:58:00Z" };
   const memory = { 460: { session: "worker-9", idleSince: T0 } };
   const onMerge = claimStallTick({ rows: [rowOf(460, "worker-9")], claimedComments: [claimed(460, "worker-9")], openPrs: [], mergedPrs: [merged], io: noGit, repo: "/repo",
@@ -331,8 +332,6 @@ test("a declaration older than the worker's last turn, or made before its claim,
   assert.equal(nudgedAt({ ...world(old, turnBegan), prs: [] })[0], stoppedMinutes, "CONTROL: with the PR closed, the declaration is lapsed (its turn ended without declaring) and the worker is nudged at `stoppedMinutes`");
   assert.deepEqual(tickAt(stoppedMinutes, world(old, turnBegan), new StallMemory({ 460: { session: "worker-9", idleSince: T0 } })), [], "and no order at all for the open PR");
 });
-
-// --- 3. `blocked` applies the label, and the excuse ends when it is removed
 
 test("`blocked` APPLIES the answer label and posts the reason; the excuse stands while the label does and ends when it is removed", () => {
   const { world, asked } = writableHost("a11ign/agent-org");
@@ -372,23 +371,37 @@ test("`blocked` whose label GitHub refused writes NOTHING: the exit is 2 and the
   }
 });
 
-// --- 3b. a ruling already given to this reason is not answered by a repeat (agent-org#1493)
-
 const SESSION_460 = "worker-agent-org-460";
 const REASON = "the spelling is ambiguous";
 const OWN_AT = "2026-10-15T15:31:15Z";
 const RULED_AT = "2026-10-15T15:37:10Z";
 const row460 = (...more: string[]): string => `https://github.com/a11ign/agent-org/issues/460${more.join("")}`;
-/** The worker's own `BLOCKED` comment, as `applyLabel` posts it: the header names the session and the reason, then the owed seat. */
+/**
+ * The worker's own `BLOCKED` comment, as `applyLabel` posts it: the header names the session and the reason, then the owed seat.
+ * @param session the worker session that declared the block
+ * @param reason the reason it declared
+ * @param createdAt when the comment was posted, as GitHub writes it
+ * @param id the comment's number, which its id and url carry
+ */
 const blockedComment = (session: string, reason: string, createdAt: string, id: number): RowComment => ({
   id: `IC_${id}`, url: row460(`#issuecomment-${id}`), createdAt,
   body: `BLOCKED (\`${session}\`, declared with \`worker:state\`): ${reason}\n\nOwed by \`product-manager\`; the row carries \`${ANSWER_PREFIX}product-manager\`.`,
 });
-/** A comment a seat posted, as `plugins/github/wrapper/gh` writes it: the author's text, then the `decided-by` line naming the seat (the last one is the seat's). */
+/**
+ * A comment a seat posted, as `plugins/github/wrapper/gh` writes it: the author's text, then the `decided-by` line naming the seat (the last one is the seat's).
+ * @param seat the seat that posted the comment
+ * @param createdAt when the comment was posted, as GitHub writes it
+ * @param id the comment's number, which its id and url carry
+ * @param text the seat's own words above the `decided-by` line
+ */
 const seatComment = (seat: string, createdAt: string, id: number, text = "Ruled: wait for the spelling."): RowComment => ({
   id: `IC_${id}`, url: row460(`#issuecomment-${id}`), createdAt, body: `${text}\n\n<!-- decided-by: ${seat} run: 4f2a -->`,
 });
-/** A second `blocked` declaration by `SESSION_460` for `reason`, read against the row's `comments` the way `main` reads them: what it asked the code host to write, and what it printed. */
+/**
+ * A second `blocked` declaration by `SESSION_460` for `reason`, read against the row's `comments` the way `main` reads them: what it asked the code host to write, and what it printed.
+ * @param reason the reason the repeat declares
+ * @param comments the row's comments, as the code host holds them
+ */
 function redeclare(reason: string, comments: RowComment[]): { written: string[]; lines: string[] } {
   const { asked } = writableHost("a11ign/agent-org");
   const parsed = parseDeclaration(["blocked", "460", ...reason.split(" ")], { session: SESSION_460, now: T0 });
@@ -401,6 +414,8 @@ function redeclare(reason: string, comments: RowComment[]): { written: string[];
 /**
  * The fake code host, installed, whose own repository is `repo` and which holds the open rows `rows` (number to the labels it carries), and the writes `blocked` asks of it, in order. `asked` records an
  * operation when it is CALLED, so a write the code host refused is recorded too.
+ * @param repo the repository the fake code host is the one of
+ * @param rows the open rows the fake holds, by number, with the labels each carries
  */
 function writableHost(repo: string, rows: Record<number, string[]> = { 12: [], 460: [] }) {
   const host = createFakeCodeHost();
@@ -452,8 +467,6 @@ function blockedDeclaration(): Declaration {
   assert.ok("declaration" in parsed, JSON.stringify(parsed));
   return parsed.declaration;
 }
-
-// --- 4. a session herdr reports `blocked` is told once per stall
 
 test("a `blocked` herdr session is sent the declare-or-decide instruction ONCE, and a second tick sends none; a stall that ended and began again is told again", () => {
   const dir = scratch("told");
@@ -510,11 +523,7 @@ test("`blockedToTell` is pure: who is due and who is remembered, both from the l
   assert.deepEqual(blockedToTell(roster, []), { send: ["worker-1", "worker-2"], told: [] });
 });
 
-// --- 5. WHICH TRACKER'S ROW (a11ign/a11ign#460 was labelled by this command's first version)
-//
-// The command took the HOME tracker's repository for every number. A worker on `a11ign/agent-org#460` declared `blocked 460`, and the label and
-// the comment went to `a11ign/a11ign#460`, a row closed a month before, whose reader was woken for nothing. The tests below run it against two
-// declared trackers that both have a row 460, with `gh` as a fixture, never a live tracker.
+/** The declared trackers the tests resolve against: `gh` is a fixture here, never a live tracker. */
 const TRACKERS = [{ key: "", repo: "a11ign/a11ign" }, { key: "agent-org", repo: "a11ign/agent-org" }];
 const CLAIM_LABEL = `${SESSION_PREFIX}worker-agent-org-460`;
 const rowsOf = (table: Record<string, RowFact>): RowLook => (repo) => table[repo] ?? null;
@@ -577,9 +586,10 @@ test("`blocked` on a CLOSED row is REFUSED, naming the state and the reopening (
   assert.ok("declaration" in open && open.declaration.repo === "a11ign/a11ign", "an open row in the one tracker that has it is accepted");
 });
 
-// --- 5. `--on`: a native edge from the held row to the row it waits on, and NO label
-
-/** A row fixture by repository AND number, for the `--on` cases, where the two rows can be in one repository. */
+/**
+ * A row fixture by repository AND number, for the `--on` cases, where the two rows can be in one repository.
+ * @param table the rows the fixture holds, keyed by `repository#number`
+ */
 const byNumber = (table: Record<string, RowFact>): RowLook => (repo, number) => table[`${repo}#${number}`] ?? null;
 const ON_OPEN: Record<string, RowFact> = {
   "a11ign/agent-org#12": { state: "OPEN", labels: [] },
@@ -651,7 +661,6 @@ test("NEGATIVE CONTROL: `--on` of a CLOSED row is REFUSED by name, and nothing i
   assert.equal(refusal?.refused, "on-closed");
   assert.ok(refusal?.why.includes("CLOSED") && refusal.why.includes("no `blockedBy` edge is written"), refusal?.why);
   assert.ok("declaration" in resolveOn("12", "7", ON_OPEN), "twin: the open row is accepted");
-  // `main` returns on the refusal before `applyBlocked` is reached, so no `gh` call labels or edges anything for it.
 });
 
 test("NEGATIVE CONTROL: `blocked 12 --on 12` is REFUSED as the row itself, and nothing is labelled (twin: `--on 7` is accepted)", () => {
@@ -734,8 +743,6 @@ test("a `blocked` declaration for the row of ANOTHER repository does not excuse 
   assert.equal(declarationReading({ ...own, repo: undefined }, ctx({ answersOwed: [DEFAULT_ANSWERER], repo: "a11ign/a11ign" })).kind, "excused", "a declaration written before the repository was recorded is read as before");
 });
 
-// --- `done` closes a row only on a reading (agent-org#1536)
-
 const DONE_WHEN = ["the gate reads the reading", "the close comment names each item"];
 const READ_AT = (item: number) => ({ item, comment: `https://github.com/a11ign/agent-org/issues/1536#issuecomment-${item}` });
 const readingCtx = (over: Partial<ClaimContext> = {}): ClaimContext => ctx({ nothing: true, doneWhen: DONE_WHEN, ...over });
@@ -795,7 +802,6 @@ test("`--met` is one of the flags, in both spellings (twin: a fifth flag is stil
   assert.deepEqual(splitArgs(["done", "--color=red"]).unknown, ["--color=red"]);
 });
 
-// The row a `done --met` closes, as `gh issue view` reads it: one tracker, held by `worker-agent-org-1536` under `Claimed-nothing:`.
 const claimedNothing = (at = T0 - 60 * MIN): RowComment => ({ id: "IC_0", url: "u0", body: claimRecordComment({ session: "worker-agent-org-1536", nothing: "no pull request: the reading closes it" }), createdAt: new Date(at).toISOString() });
 const readsOf = (comments: RowComment[], body = "") => byNumber({ "a11ign/a11ign#1536": { state: "OPEN", labels: [CLAIM_LABEL], body, comments } });
 const reads = [{ id: "IC_1", url: "u1", body: "VERIFIED: the gate reads it", createdAt: new Date(T0 - 20 * MIN).toISOString() }, { id: "IC_2", url: "u2", body: "VERIFIED: the close names it", createdAt: new Date(T0 - 19 * MIN).toISOString() }];
@@ -834,8 +840,6 @@ test("the closing comment names each Done-when item and the comment that holds i
   assert.match(text, /2\. the close comment names each item — read as met in https:\/\/github\.com\/a11ign\/agent-org\/issues\/1536#issuecomment-2$/m);
 });
 
-// The detector: a claimant idle on an `in-progress` row whose own VERIFIED note has stood for VERIFIED_CLOSE_MINUTES orders the row closed.
-
 const noteAt = (minutesBefore: number, body = "VERIFIED: both items hold", login = "claimant-account") => ({ url: `note-${minutesBefore}`, body, createdAt: new Date(T0 - minutesBefore * MIN).toISOString(), author: { login } });
 const closeFacts = (over: Partial<Parameters<typeof verifiedCloseOrder>[0]> = {}) => ({ row: 1536, labels: ["in-progress"], claimant: "worker-agent-org-1536", claim: { at: T0 - 60 * MIN, author: "claimant-account" }, comments: [noteAt(16)], idleSince: T0 - 30 * MIN, ...over });
 
@@ -854,8 +858,6 @@ test("the detector's other conditions each hold it back: the row is not in progr
   assert.equal(verifiedCloseOrder(closeFacts({ comments: [noteAt(16, "looks good")] }), { now: T0 }), null, "a note that says nothing of verified is not a reading");
   assert.ok(verifiedCloseOrder(closeFacts({ comments: [noteAt(16, "Done-when items 1 and 2 met")] }), { now: T0 }), "the Done-when reading counts too");
 });
-
-// --- A11-160, step 9: THE CODE HOST IS ASKED FOR WHEN A CALL IS MADE, NOT WHEN A DECLARATION STARTS
 
 /** A code host whose `rows` are read through a counter, and which has none: asking for them is the thing counted. Installed; the state directory is a shadow copy the test makes, so nothing real is written. */
 function countingHost(): { loads: () => number; dir: string; restore: () => void } {

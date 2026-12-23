@@ -1,8 +1,7 @@
 /**
- * What of the handoff queue rides in one wake (HEY-129): which FYIs go with a real order, and the orders batched into one delivery that fits an argument.
+ * What of the handoff queue rides in one wake: which FYIs go with a real order, and the orders batched into one delivery that fits an argument.
  *
- * Moved, unchanged, from `wake/fyi-queue.ts`, `wake/fyi-delivery-and-limits.ts` and `wake/session-endings.ts`, so that the liaison's early delivery
- * (`seat-drain.ts`) reaches no row-mode module. Row mode imports it back and re-exports what its own importers still name.
+ * This file imports no row-mode module, so the liaison's early delivery (`seat-drain.ts`) reaches none.
  *
  * @module
  */
@@ -12,12 +11,14 @@ import { CONTEXT_PLACEHOLDER } from "./delivered-text.ts";
 import { FYI_STALE_MS, declaresDecision, isLeadSeat, waitedFor } from "./handoff-queue.ts";
 
 /**
- * SPLIT THE QUEUE INTO WHAT THIS TICK MAY DELIVER, WHAT STAYS HELD, AND WHAT HAS EXPIRED (#3562).
+ * Splits the queue into what this tick may deliver, what stays held, and what has expired.
  *
- * A REAL ORDER IS THE SEAT'S WAKE-UP AND AN FYI IS LUGGAGE ON IT. `deliver` is the unit of a wake and clears a seat's window first, so an FYI that
- * delivered itself paid a whole starting-context write to say nothing was asked. Here the seats that have a real handoff this tick take their
- * FYIs in the same batch; the gate's own orders carry theirs through {@link ridingGateOrders}; every other FYI is `held`, and one past
- * {@link FYI_STALE_MS} is `expired` -- dropped by the caller with a line, never delivered late.
+ * An FYI is luggage on a real order: delivered alone, it would wake its seat to say nothing was asked, so the seats with a real order this tick take their FYIs in the same batch. The gate's own orders carry theirs through `ridingGateOrders`, and every other FYI is held; one past `FYI_STALE_MS` is expired, dropped by the caller with a line and never delivered late.
+ *
+ * @param handoffs the queued orders for every target
+ * @param options the clock and the lead-seat test
+ * @param options.now the time, which ages each FYI
+ * @param options.isLead tells whether a label is a lead seat
  */
 export function foldFyis<T extends {id: string, session: string, queuedAt?: number, decision?: boolean, fyi?: boolean, resume?: boolean}>(handoffs: readonly T[], { now = Date.now(), isLead = isLeadSeat }: { now?: number; isLead?: (label: string) => boolean; } = {}): { deliver: T[]; held: T[]; expired: T[]; } {
   const fyis = handoffs.filter((h) => holdsAsFyi(h, isLead));
@@ -29,57 +30,45 @@ export function foldFyis<T extends {id: string, session: string, queuedAt?: numb
 }
 
 /**
- * IS THIS QUEUED ORDER AN FYI THAT MUST NOT WAKE ITS SEAT: `prompt:session` held it at write time (`fyi`), it still declares no decision, it is addressed to a lead
- * seat, and it is not a re-send of an order a restart killed (`resume`, #2470, which was already being delivered). An UNDECLARED order reads as FYI
- * ({@link declaresDecision}, `FYI_FLAG`), and `prompt:session` is where that default is given its consequence; THE FLAG IS READ HERE, NOT RE-DERIVED from the
- * absence of a decision, so an order the chairman's message queued as a real one (`STANCE.ORDER`) or one written before the field existed is never held.
+ * Whether a queued order is an FYI that must not wake its seat: `prompt:session` held it at write time (`fyi`), it declares no decision, it is addressed to a lead seat, and it is not a re-send of an order a restart killed (`resume`).
+ *
+ * An undeclared order reads as an FYI, so the flag is read here and never re-derived from a missing decision: an order the chairman queued as a real one, or one written before the field existed, is never held.
+ *
+ * @param handoff the queued order
+ * @param handoff.session the label of the seat it is for
+ * @param handoff.decision whether its sender declared it an ask for an answer
+ * @param handoff.fyi whether `prompt:session` held it as an FYI
+ * @param handoff.resume whether it re-sends an order a restart killed
+ * @param isLead tells whether a label is a lead seat
  */
 export function holdsAsFyi(handoff: { session: string; decision?: boolean; fyi?: boolean; resume?: boolean; }, isLead: (label: string) => boolean = isLeadSeat) {
   return handoff.fyi === true && !declaresDecision(handoff) && handoff.resume !== true && isLead(handoff.session);
 }
 
 /**
- * How many bytes one delivery carries -- MEASURED ON WHAT REACHES `execFileSync`, not on what the
- * senders wrote.
+ * How many bytes one delivery carries, measured on what reaches `execFileSync`, not on what the senders wrote.
  *
- * HALF THE MEASURED CEILING (`PROMPT_ARG_MAX` in `wake/session-endings.ts`), ON PURPOSE, and the margin is not superstition: a batch of one order that
- * happens to be enormous is taken anyway (see {@link fitBatch}), so the budget has to leave the kernel's
- * ceiling somewhere above it rather than exactly at it. The ceiling also counts BYTES while a prompt
- * full of em dashes counts fewer characters than bytes, which is why `Buffer.byteLength` is the measure
- * everywhere below.
- *
- * It is also as much as a reader can use. 64 KiB is roughly 16k tokens of somebody else's reports in one
- * turn; the remainder is not lost, it is the next tick's delivery, and the backlog report says how much
- * of it there is.
+ * It is half the kernel's ceiling (`PROMPT_ARG_MAX` in `wake/session-endings.ts`) on purpose: a batch of one enormous order is taken anyway, so the budget has to leave room under the ceiling. It counts bytes, since a prompt full of em dashes has fewer characters than bytes, and it is about as much as a session can read in one turn; the rest is the next tick's delivery.
  */
 export const HANDOFF_BATCH_BYTES = 64 * 1024;
 
 /**
- * HOW MANY ORDER NUMBERS THE HEADER LISTS before it says "and N more". The list rides inside
- * {@link BATCH_WRAPPER_BYTES}'s reserve, which is a fixed size, so it cannot grow with the batch: a batch
- * can hold over a thousand orders, and every one of them being a declared decision must not spend the
- * reserve. Each order past the cap is still tagged `(DECISION)` at its own heading ({@link orderHeading}).
+ * How many order numbers the header lists before it says "and N more".
+ *
+ * The list rides inside `BATCH_WRAPPER_BYTES`'s fixed reserve, so it must not grow with a batch that can hold over a thousand orders.
  */
 export const MAX_LISTED_DECISIONS = 40;
 
 /**
- * ONE DELIVERY PER TARGET, whose body is every order that fits.
+ * One delivery per target, whose body is every order that fits.
  *
- * 57 ORDERS FOR ONE SESSION ARE NOT 57 WAKE-UPS, AND DELIVERING THEM AS 57 IS WORSE THAN NOT DELIVERING
- * THEM. `deliver` marks a session `working` the moment it accepts a prompt, so a per-order loop reached
- * exactly ONE of them per tick and refused the other 56 -- the queue's throughput was one order every two
- * minutes against an inbox filling faster than that, which is the arithmetic behind a ten-hour wait. And
- * the throughput was the kinder half: every delivery CLEARS its target first, so a mechanism that did
- * manage to send two in a row would erase the context the first one created before the session had
- * answered it.
+ * A delivery marks its session working and clears its context first, so a per-order loop would reach one order per tick and erase the context the first one created before the session answered it. The batch is therefore the unit: `held` is what did not fit, not what was dropped, and nothing leaves the queue until herdr has accepted the batch carrying it (`deliverHandoffs`), with the ids it covers, since the drop is keyed on them. A single order keeps its own wording and id, so its log line stays one an operator can grep back to the queue. The roster is here for the budget, not the routing: `deliver` still picks the engineer, and `targetLabelBytes` sizes the widest name it could pick.
  *
- * SO THE BATCH IS THE UNIT, and `held` is what did not fit rather than what was dropped. Nothing leaves
- * the queue until herdr has accepted the batch carrying it ({@link deliverHandoffs}), and the ids a batch
- * covers travel with it because the drop is keyed on them.
- *
- * THE ROSTER IS HERE FOR THE BUDGET, not for the routing -- `deliver` still decides which engineer takes
- * an `engineers` batch. {@link targetLabelBytes} needs it to know how wide that name could be, because
- * the batch is built before the decision and the charge has to hold for whichever way it goes.
+ * @param handoffs the queued orders
+ * @param options the clock, the byte budget and the engineers' labels
+ * @param options.now the time, which ages each order
+ * @param options.budget the bytes one delivery may carry
+ * @param options.roster the labels of the engineers pool
  */
 export function handoffBatches(handoffs: readonly {
         id: string; session: string; prompt: string; queuedAt?: number;
@@ -94,10 +83,6 @@ export function handoffBatches(handoffs: readonly {
   return [...bySession.values()].map((forSession) => {
     const { take, held } = fitBatch(forSession, budget, now,
       targetLabelBytes(forSession[0].session, roster));
-    // ONE ORDER IS STILL ONE ORDER, and it keeps `handoffOrder`'s exact wording and its own id as the
-    // causeKey. The common case -- an author prompting one reviewer about one draft -- must not start
-    // reading like a digest of itself, and `WOKE reviewer <- handoff/reviewer/1a2b3c4d` stays the line
-    // an operator can grep back to the queue.
     if (take.length === 1 && held.length === 0) {
       return { ...handoffOrder(take[0], now), ids: [take[0].id] };
     }
@@ -108,21 +93,18 @@ export function handoffBatches(handoffs: readonly {
 /**
  * The batch body: the header that explains why it is a batch, then every order, oldest first.
  *
- * THE HEADER IS NOT DECORATION. A session handed 30 reports in one turn will otherwise read them as one
- * message from one sender, and they are 30 messages from six senders written over ten hours, several of
- * which have since been answered. Saying so is the same duty `handoffOrder` already discharges for a
- * single stale order -- *"re-read anything it names, a head may have moved"* -- at the scale that
- * actually occurred.
+ * The header is not decoration: a session handed many reports in one turn would otherwise read them as one message from one sender, when they come from several senders over a long period and some are already settled. One re-sent order spares the whole batch the clear, which would wipe the context the re-send exists to keep. The cause names the batch rather than one order's id, since naming one would read as the others having gone elsewhere.
+ *
+ * @param take the orders this batch carries, oldest first
+ * @param held the orders that did not fit
+ * @param now the time, for how long the oldest has waited
  */
 function batchedOrder(take: readonly { session: string; prompt: string; queuedAt?: number; decision?: boolean; resume?: boolean; }[], held: readonly unknown[], now: number) {
   const oldest = waitedFor(Math.max(...take.map((h) => now - Number(h.queuedAt ?? now)), 0));
   const body = take.map((h, i) => `${orderHeading(h, i, take.length, now)}${h.prompt}`).join("\n\n");
   return {
     session: take[0].session,
-    // ONE RE-SENT ORDER IN THE BATCH SPARES THE WHOLE BATCH THE CLEAR (#2470): the clear would wipe the very context the re-send exists to keep.
     ...(take.some((h) => h.resume === true) ? { resume: true } : {}),
-    // NOT ANY ONE ORDER'S ID. This wake answers all of them, and naming one of them in the log would
-    // read as the other N-1 having gone somewhere else.
     causeKey: `handoff/${take[0].session}/batch-of-${take.length}`,
     prompt: `${take.length} ORDERS WERE QUEUED FOR YOU AND ARRIVE TOGETHER, oldest first; the oldest has `
       + `waited ${oldest}. \`prompt:session\` could not deliver any of them when they were written, `
@@ -140,22 +122,11 @@ function batchedOrder(take: readonly { session: string; prompt: string; queuedAt
 }
 
 /**
- * WHICH OF THESE ORDERS THEIR SENDERS SAID ASK FOR AN ANSWER -- the line a reader triages by (#2222).
+ * Lists which of these orders their senders declared as asking for an answer, the line a reader triages by.
  *
- * THE SENDER KNOWS AND NOBODY ELSE CAN COMPUTE IT. Measured on the 27-order delivery this row was filed
- * on: 22 of the 30 orders that opened as a routine report also asked for a decision, so a classifier on
- * the opening line demotes exactly the messages that need an answer. The fact is therefore DECLARED at
- * `prompt:session` and only READ here -- there is no inference in this function, and adding one would
- * rebuild the classifier the measurement rules out.
+ * Senders declare it, since a classifier on the opening line would demote exactly the orders that need an answer. The numbers are those of the headings below, because a list a reader must translate is one they will not use. With none declared it says so, since printing nothing would look the same as a queue whose senders had never heard of the flag.
  *
- * THE NUMBERS ARE THOSE OF THE HEADINGS BELOW, oldest first, because a list a reader must translate is
- * one they will not use.
- *
- * WHEN NONE IS DECLARED IT SAYS SO AND SAYS WHAT THAT MEANS: an order with no flag is FYI, so silence
- * here is a reading of what senders DECLARED, not a finding that nothing asks. Printing nothing instead
- * would look identical to a queue whose senders had never heard of the flag. A question attached to a
- * ROW is not this line's business -- that stays on the row's `answer:` label, which is the place to look
- * for it.
+ * @param take the orders the batch carries, oldest first
  */
 export function decisionHeader(take: readonly { decision?: boolean; }[]): string {
   const numbers = take.flatMap((h, i) => (declaresDecision(h) ? [i + 1] : []));
@@ -172,11 +143,17 @@ export function decisionHeader(take: readonly { decision?: boolean; }[]): string
 }
 
 /**
- * A queued order as `deliver` takes one -- AND THE TEXT SAYS IT WAITED.
+ * A queued order as `deliver` takes one, and the text says it waited.
  *
- * A reviewer woken with a prompt written 40 minutes ago must be able to tell that from a fresh one: the
- * head it names may have moved, and `update-branch` invalidates a verdict sha. Silently handing over a
- * stale order would trade one invisible failure for another.
+ * The head it names may have moved, and `update-branch` invalidates a verdict sha, so a stale order must not be handed over as if fresh: that would trade one invisible failure for another.
+ *
+ * @param handoff the queued order
+ * @param handoff.id the order's id, which its drop is keyed on
+ * @param handoff.session the label of the seat it is for
+ * @param handoff.prompt the order's authored text
+ * @param handoff.queuedAt when it was queued, in milliseconds
+ * @param handoff.resume whether it re-sends an order a restart killed
+ * @param now the time, for how long it has waited
  */
 export function handoffOrder(handoff: { id: string; session: string; prompt: string; queuedAt?: number; resume?: boolean; }, now: number = Date.now()) {
   const waited = waitedFor(now - Number(handoff.queuedAt ?? now));
@@ -191,16 +168,12 @@ export function handoffOrder(handoff: { id: string; session: string; prompt: str
 }
 
 /**
- * The WIDEST name {@link route} could substitute into this target's batch.
+ * The widest name `route` could substitute into this target's batch.
  *
- * EXACT FOR A NAMED SESSION AND WORST-CASE FOR THE POOL, because those are the two things `route` can
- * do. An order addressed to `reviewer-2` renders `reviewer-2` and nothing else; an order addressed to
- * `engineers` renders whichever roster member is free at delivery time, which this cannot know and must
- * not guess low -- the batch is built before the routing decision, so the charge has to hold for every
- * label the decision could produce.
+ * It is exact for a named session and worst-case for the pool, because the batch is built before the routing decision and its charge must hold for every label that decision could produce. An empty roster charges the placeholder, since `deliver` then refuses the batch and no argv is built.
  *
- * AN EMPTY ROSTER CHARGES THE PLACEHOLDER, i.e. nothing: with no engineer to route to, `deliver` refuses
- * the batch and no argv is ever built, so there is nothing to over-charge for.
+ * @param session the target's session label, `engineers` for the pool
+ * @param roster the labels of the engineers pool
  */
 export function targetLabelBytes(session: string, roster: readonly string[] = []): number {
   if (session !== "engineers") return Buffer.byteLength(session, "utf8");
@@ -209,13 +182,9 @@ export function targetLabelBytes(session: string, roster: readonly string[] = []
 }
 
 /**
- * WHAT RIDES ON TOP OF THE ORDERS, reserved before the first one is charged: `batchedOrder`'s header
- * plus `addressed`'s prefix and autonomy footer.
+ * What rides on top of the orders, reserved before the first one is charged: the batch header plus `addressed`'s prefix and footer.
  *
- * MEASURED 2026-09-23 on a rendered batch: 647 bytes of header and 1,429 of wrapper, 2,076 together.
- * The reserve is roughly double that because both are prose somebody will edit, and prose that grows
- * past its reserve must fail a test rather than an `execFileSync`. `a batch reserves more than the
- * wrapper it actually renders` is that test; this comment is not the guarantee, it is.
+ * The reserve is about double the 2,076 bytes measured on a rendered batch, because that prose will be edited, and prose that outgrows the reserve must fail a test rather than an `execFileSync`.
  */
 export const BATCH_WRAPPER_BYTES = 4 * 1024;
 
@@ -225,43 +194,23 @@ const oldestFirst = (a: { queuedAt?: number; }, b: { queuedAt?: number; }) => Nu
 const ORDER_SEPARATOR_BYTES = 2;
 
 /**
- * THE PLACEHOLDER `addressed` EXPANDS, and the reason the authored text is still not the rendered argv.
+ * The placeholder `addressed` expands to the target's name, so the authored text is not what is rendered.
  *
- * THE DEFECT THIS CLOSES (second review of #2125, reproduced before fixing). `orderHeading` above had
- * already moved the budget off the authored prompt and onto the heading and the wrapper -- but
- * {@link addressed} does one more thing to the body on its way to `execFileSync`: it substitutes the
- * target's name for every `<you>`, and `work-gate.ts` writes that placeholder into the row orders it
- * queues. `<you>` is five bytes and `worker-capture` is fourteen, so an order that mentions the
- * placeholder a hundred times is charged 900 bytes less than it renders. Reproduced: 3,000 queued
- * `engineers` orders each repeating `<you>` 100 times were charged as fitting and rendered 163,952
- * bytes -- past the 65,536-byte budget AND past the kernel's 131,072-byte ceiling, which is `E2BIG`
- * again from the one direction the first fix did not close.
+ * A budget that charged `<you>` at its own width let a prompt repeating it render far past the budget and the kernel's ceiling.
  */
 const YOU_PLACEHOLDER = "<you>";
 
 const YOU_PLACEHOLDER_BYTES = Buffer.byteLength(YOU_PLACEHOLDER, "utf8");
 
 /**
- * The orders for one target that fit in one delivery, OLDEST FIRST.
+ * The orders for one target that fit in one delivery, oldest first.
  *
- * FIFO IS THE WHOLE POINT. The failure being fixed is an order that waited ten hours; filling a batch
- * with whatever is newest would starve exactly that order for ever while the queue looked like it was
- * draining. The first order is taken WHATEVER ITS SIZE -- a single order bigger than the budget must
- * still be attempted, because skipping it is the starvation this row is about, and if it is bigger than
- * the kernel's ceiling too then herdr refuses it and the refusal is printed, which is a loud failure
- * rather than a silent one.
+ * Oldest first, so that no order starves behind newer ones. The first order is taken whatever its size, since skipping it is that starvation; if it exceeds the kernel's ceiling too, herdr refuses it and the refusal is printed. The budget is spent before the loop, and each order is charged its rendered size, because budgeting the authored text alone let many small orders render an argv the kernel refuses.
  *
- * THE BUDGET IS SPENT BEFORE THE LOOP STARTS, by {@link BATCH_WRAPPER_BYTES}, and each order is charged
- * by {@link chargeFor} rather than by its own length. Both exist because budgeting the authored text
- * alone let many small orders render an argv the kernel refuses; see {@link orderHeading}.
- *
- *
- *
- * @param handoffs the queue's orders for one target
+ * @param handoffs the queued orders for one target
  * @param budget the byte budget the batch is filled within
- * @param now the clock, for the "queued ... ago" each order's heading states
- * @param [labelBytes] the width of the name `addressed` will put in this batch's `<you>`;
- *   the default charges no expansion and is for a caller with no target -- see {@link chargeFor}
+ * @param now the time, for the "queued ... ago" each order's heading states
+ * @param labelBytes the width of the name `addressed` puts in this batch's `<you>`; the default charges no expansion, for a caller with no target
  */
 export function fitBatch<T extends {prompt: string, queuedAt?: number}>(handoffs: readonly T[], budget: number, now: number = Date.now(), labelBytes: number = YOU_PLACEHOLDER_BYTES): { take: T[]; held: T[]; } {
   const queue = [...handoffs].sort(oldestFirst);
@@ -277,19 +226,17 @@ export function fitBatch<T extends {prompt: string, queuedAt?: number}>(handoffs
 }
 
 /**
- * What one order adds to the rendered delivery: its own bytes AS RENDERED, its heading and its separator.
+ * What one order adds to the rendered delivery: its own bytes as rendered, its heading and its separator.
  *
- * THE HEADING IS CHARGED AT ITS WORST CASE, which is the last position in the longest batch this queue
- * could produce -- `ORDER 1000 of 1000` is four bytes wider than `ORDER 1 of 9`, and the batch's own
- * size is what decides which is written. Over-charging by a few bytes an order costs a long batch its
- * last entry at worst; under-charging costs the delivery, which is the failure above.
+ * The heading is charged at its widest position, since over-charging costs a long batch its last entry at worst, while under-charging costs the delivery. `labelBytes` has no default here, since a default that charged no expansion would under-charge; `fitBatch`'s default is safe only because the path to `execFileSync` always supplies the real width.
  *
- * `labelBytes` IS REQUIRED HERE AND HAS A DEFAULT ON {@link fitBatch}, and the asymmetry is deliberate:
- * a default that charges no expansion is the defect {@link YOU_PLACEHOLDER} records, so the function
- * doing the arithmetic may not have one. `fitBatch`'s default serves a caller with no target to name,
- * and it is safe only because the path that reaches `execFileSync` -- `deliverHandoffs` ->
- * `handoffBatches` -> `fitBatch` -- always supplies the real width, which is itself pinned by a test
- * against the delivered argv rather than by this sentence.
+ * @param order the queued order
+ * @param order.prompt the order's authored text
+ * @param order.queuedAt when it was queued, in milliseconds
+ * @param order.decision whether its sender declared it an ask for an answer
+ * @param queued how many orders the batch being filled holds
+ * @param now the time, for the waiting its heading states
+ * @param labelBytes the width of the name `addressed` puts in `<you>`
  */
 function chargeFor(order: { prompt: string; queuedAt?: number; decision?: boolean; }, queued: number, now: number, labelBytes: number) {
   return Buffer.byteLength(order.prompt, "utf8")
@@ -299,20 +246,17 @@ function chargeFor(order: { prompt: string; queuedAt?: number; decision?: boolea
 }
 
 /**
- * ONE ORDER'S HEADING INSIDE A BATCH -- written by {@link batchedOrder} AND CHARGED BY {@link fitBatch},
- * from this one function so that the two can never disagree about what an order costs.
+ * One order's heading inside a batch, written by `batchedOrder` and charged by `fitBatch` from this one function, so the two cannot disagree about what an order costs.
  *
- * THE DEFECT THIS CLOSES (review of #2125, reproduced before fixing): the budget counted only the
- * AUTHORED prompt, and the heading, the batch header and `addressed`'s wrapper all rode on top of it
- * uncharged. 3,000 valid one-byte orders therefore "fitted" in 64 KiB of authored text and rendered a
- * 165,408-byte argv -- `E2BIG` from the kernel, a herdr refusal, and `deliverHandoffs` retaining every
- * one of them. That is this row's own stall reached from the other side: a queue that cannot drain.
- * The authored text is not what `execFileSync` is handed; the rendered argv is, so the rendered argv is
- * what a budget has to be about.
+ * A budget counts the rendered argv, not the authored text, since the heading and wrapper ride on top of it and an argv past the kernel's ceiling is refused whole. A declared decision is tagged here as well as listed in the header, so a reader who reaches the order without the list still sees it.
  *
- * A DECLARED DECISION IS TAGGED HERE AS WELL AS LISTED IN THE HEADER (#2222), so a reader who reaches the
- * order without having read the list still sees what it is. The tag is part of this string, so
- * {@link chargeFor} charges it by construction.
+ * @param order the queued order
+ * @param order.prompt the order's authored text
+ * @param order.queuedAt when it was queued, in milliseconds
+ * @param order.decision whether its sender declared it an ask for an answer
+ * @param index the order's place in its batch, from zero
+ * @param total how many orders the batch holds
+ * @param now the time, for the waiting it states
  */
 function orderHeading(order: { prompt: string; queuedAt?: number; decision?: boolean; }, index: number, total: number, now: number) {
   const tag = declaresDecision(order) ? " (DECISION)" : "";
@@ -321,11 +265,12 @@ function orderHeading(order: { prompt: string; queuedAt?: number; decision?: boo
 }
 
 /**
- * What this order GAINS when `addressed` substitutes a name of `labelBytes` for each `<you>`.
+ * What an order gains when `addressed` substitutes a name of `labelBytes` for each `<you>`.
  *
- * ZERO WHEN THE NAME IS NO WIDER THAN THE PLACEHOLDER, never negative: a shorter name renders a shorter
- * argv than the charge, and under-spending a budget is safe in the direction that matters. Only growth
- * can reach the kernel.
+ * It is zero, never negative, when the name is no wider than the placeholder: a shorter name renders a shorter argv, which under-spends the budget safely, while only growth can reach the kernel's ceiling.
+ *
+ * @param prompt the order's authored text
+ * @param labelBytes the width of the name that replaces each `<you>`
  */
 function expansionBytes(prompt: string, labelBytes: number): number {
   const grown = labelBytes - YOU_PLACEHOLDER_BYTES;

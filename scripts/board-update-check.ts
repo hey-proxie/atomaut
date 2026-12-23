@@ -1,16 +1,7 @@
-// A11-217: the update-in-progress screens, in a real browser, over a real throwaway install updated by `atomaut update`'s own steps.
-//
-//   node scripts/board-update-check.ts
-//
-// WHAT RUNS. A throwaway agent-org home with a bare mirror of a throwaway remote that holds three releases of THIS checkout (v0.273.0, v0.280.0 and a breaking v0.281.0), `versions/<tag>` built by
-// `buildVersion`, `current` swapped by `swapCurrent`, and the real `ticket:serve` and `ticket:ui` started through `current`, so each runs on the version's own folder. Its herdr is a stub whose one workspace is
-// listed while a real process (the "worker" in its pane) is alive, as herdr, a service of its own that an update never restarts, lists a live run. The browser is a paired headless Chromium on `/runs`.
-//
-// WHAT IT DOES. (1) A normal update: `update()` under `withUpdateLock`, in a child process so the browser is driven meanwhile; the build takes a while (a stand-in for the dependency install), then `current`
-// is swapped and the two services are stopped, held down for 70 s and started on the new folder. The page left open shows Updating (from v0.273 to v0.280, the amber pill, the runs sentence), then Slow, then Back
-// ("Updated to v0.280"), then reloads itself; the run is still running on v0.273, its pane's process is untouched, and the instance now says v0.280. (2) A breaking release with the run live: `update()` builds it and
-// drains (no swap), the page shows the banner on Runs and the "finishing before the update" line; the worker ends; `update()` again applies it: Updating with the breaking wording, Back, a reload, no banner.
-// Nothing here touches a real instance, key, port, systemd unit or herdr: the throwaway folder and every child are removed on every exit. It needs `pnpm ui:build` first (the page is `ui/dist`).
+/**
+ * It needs `pnpm ui:build` first, since the install stand-in copies the page from `ui/dist`.
+ * Nothing here touches a real instance, key, port, systemd unit or herdr.
+ */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -40,7 +31,10 @@ const WAIT_MS = 30 * SECOND_MS;
 const RELOAD_MS = 15 * SECOND_MS;
 const DRAIN_WAIT_MS = 150 * SECOND_MS;
 
-/** Where everything of one run lives, from its folder alone, so the child that applies an update finds it again. */
+/**
+ * Where everything of one run lives, from its folder alone, so the child that applies an update finds it again.
+ * @param dir the run's throwaway folder
+ */
 function layoutOf(dir: string) {
   const org = join(dir, "org");
   return {
@@ -55,7 +49,12 @@ const sleepSync = (ms: number): void => { Atomics.wait(new Int32Array(new Shared
 const GIT_ENV = sandboxGitEnv({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" });
 const gitIn = (cwd: string) => (args: string[]): string => String(spawnSync("git", args, { cwd, env: GIT_ENV, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).stdout);
 
-/** The dependency install, as a stand-in: it takes a while (the build holds `update.lock` and `<name>.partial` meanwhile), links this checkout's `node_modules`, and gives the release its UI build. */
+/**
+ * The dependency install, as a stand-in: it takes a while (the build holds `update.lock` and `<name>.partial` meanwhile), links this checkout's `node_modules`, and gives the release its UI build.
+ * @param _file the program, which is not used
+ * @param _args its arguments, which are not used
+ * @param options the spawn options, whose `cwd` is the release's folder
+ */
 const install: Exec = (_file, _args, options) => {
   const folder = (options as { cwd: string }).cwd;
   sleepSync(BUILD_MS);
@@ -71,7 +70,11 @@ const servicesEnv = (layout: Layout): NodeJS.ProcessEnv => ({
 
 const portsOf = (layout: Layout): { port: number; uiPort: number } => JSON.parse(readFileSync(layout.ports, "utf8")) as { port: number; uiPort: number };
 
-/** `update()` as the command runs it: under the update lock, with the real build, swap and drain, and the services restarted by stopping both, holding them down, and starting both on `current`. */
+/**
+ * `update()` as the command runs it: under the update lock, with the real build, swap and drain, and the services restarted by stopping both, holding them down, and starting both on `current`.
+ * @param layout the run's layout
+ * @param downMs how long the services stay down, in ms
+ */
 function applyUpdate(layout: Layout, downMs: number): void {
   const env = { ATOMAUT_HOME: layout.org } as NodeJS.ProcessEnv;
   const git = mirrorGit(layout.tool);
@@ -114,7 +117,10 @@ function applyUpdate(layout: Layout, downMs: number): void {
   }
 }
 
-/** The live runs of the throwaway queue, which `update` reads to decide whether a breaking release drains. */
+/**
+ * The live runs of the throwaway queue, which `update` reads to decide whether a breaking release drains.
+ * @param layout the run's layout
+ */
 function liveRuns(layout: Layout): number {
   const queue = JSON.parse(readFileSync(layout.queuePath, "utf8")) as { entries: { phase: string }[] };
   return queue.entries.filter((entry) => entry.phase === "running" || entry.phase === "starting").length;
@@ -123,11 +129,17 @@ function liveRuns(layout: Layout): number {
 function stopServices(layout: Layout): void {
   if (!existsSync(layout.pids)) return;
   for (const pid of JSON.parse(readFileSync(layout.pids, "utf8")) as number[]) {
-    try { process.kill(pid, "SIGTERM"); } catch { /* already gone */ }
+    try { process.kill(pid, "SIGTERM"); } catch {
+      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+      // already gone
+    }
   }
 }
 
-/** Starts `ticket:serve` and `ticket:ui` through `current`, so each runs on the folder `current` names now, and records their pids. */
+/**
+ * Starts `ticket:serve` and `ticket:ui` through `current`, so each runs on the folder `current` names now, and records their pids.
+ * @param layout the run's layout
+ */
 function startServices(layout: Layout): ChildProcess[] {
   const bin = join(layout.tool, "current", "src", "bin.ts");
   const children = ["ticket:serve", "ticket:ui"].map((command) => spawn(process.execPath, [bin, command, ...(command === "ticket:ui" ? ["--no-open"] : [])], { env: servicesEnv(layout), stdio: "ignore", detached: true }));
@@ -194,7 +206,13 @@ function expectThat<T>(label: string, got: T, holds: (value: T) => boolean): voi
   if (!ok) throw new Error(`${label}: got ${JSON.stringify(got)}`);
 }
 
-/** (2) A breaking release, drained while the run is live: the banner and the run's line; then the worker ends and the update applies: Updating, Back, a reload, no banner. */
+/**
+ * (2) A breaking release, drained while the run is live: the banner and the run's line; then the worker ends and the update applies: Updating, Back, a reload, no banner.
+ * @param layout the run's layout
+ * @param page the Runs page left open
+ * @param pane the worker's process
+ * @param release cuts the breaking release
+ */
 async function breakingUpdate(layout: Layout, page: Page, pane: ChildProcess, release: (version: string, summary: "Breaking: ") => void): Promise<void> {
   release("0.281.0", "Breaking: ");
   expectThat("a breaking release with a run live is built and drained, not applied (exit 0)", await updateInChild(layout, QUICK_DOWN_MS), (status) => status === 0);
@@ -219,19 +237,31 @@ async function breakingUpdate(layout: Layout, page: Page, pane: ChildProcess, re
   expectThat("the breaking update finished (exit 0), and the instance runs v0.281", [await applying, (await queueOf(layout)).update.version], ([status, version]) => status === 0 && version === "v0.281.0");
 }
 
-/** The page reloaded itself onto the new version, and shows the Runs page again. */
+/**
+ * The page reloaded itself onto the new version, and shows the Runs page again.
+ * @param page the page left open
+ */
 async function reloaded(page: Page): Promise<void> {
   await page.waitForEvent("load", { timeout: RELOAD_MS });
   await page.locator("#run-T-1").waitFor({ timeout: WAIT_MS });
 }
 
-/** Runs `applyUpdate` in a child of this script, so the browser is driven while the update builds and the services are down. Resolves with the child's exit code. */
+/**
+ * Runs `applyUpdate` in a child of this script, so the browser is driven while the update builds and the services are down. Resolves with the child's exit code.
+ * @param layout the run's layout
+ * @param downMs how long the services stay down, in ms
+ */
 function updateInChild(layout: Layout, downMs: number): Promise<number> {
   const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "--update", layout.dir, String(downMs)], { env: process.env, stdio: "inherit" });
   return new Promise((done) => { child.once("exit", (code) => done(code ?? 1)); });
 }
 
-/** (1) A normal update with the run live: Updating, Slow, Back, a reload; the run and its worker carry on. */
+/**
+ * (1) A normal update with the run live: Updating, Slow, Back, a reload; the run and its worker carry on.
+ * @param layout the run's layout
+ * @param page the Runs page left open
+ * @param release publishes a release of the given version
+ */
 async function normalUpdate(layout: Layout, page: Page, release: (version: string) => void): Promise<void> {
   release("0.280.0");
   const normal = updateInChild(layout, SLOW_DOWN_MS);
@@ -278,7 +308,12 @@ function pageReportsOf(layout: Layout, version: string): { running: string | nul
   return JSON.parse(ran.stdout) as ReturnType<typeof pageReportsOf>;
 }
 
-/** A paired Chromium on the Runs page of the throwaway board, once it shows the run. */
+/**
+ * A paired Chromium on the Runs page of the throwaway board, once it shows the run.
+ * @param browser the headless Chromium
+ * @param layout the run's layout
+ * @param uiPort the port of the board's page
+ */
 async function openRuns(browser: Browser, layout: Layout, uiPort: number): Promise<Page> {
   const { code } = await pairingCode(readTicketSettings({ [HOST_FILE_ENV]: layout.hostPath }, undefined, dirname(layout.hostPath)));
   const paired = await fetch(`http://127.0.0.1:${uiPort}/pair`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) });
@@ -292,7 +327,13 @@ async function openRuns(browser: Browser, layout: Layout, uiPort: number): Promi
   return page;
 }
 
-/** The first install, as `update` makes one: the mirror, `versions/v0.273.0`, `current`, a herdr stub, the host file, and a queue holding one live run whose worker is a real process. Returns that process. */
+/**
+ * The first install, as `update` makes one: the mirror, `versions/v0.273.0`, `current`, a herdr stub, the host file, and a queue holding one live run whose worker is a real process. Returns that process.
+ * @param layout the run's layout
+ * @param ports the two ports the services listen on
+ * @param ports.port the board's port
+ * @param ports.uiPort the port of the board's page
+ */
 function installFirst(layout: Layout, { port, uiPort }: { port: number; uiPort: number }): ChildProcess {
   const git = mirrorGit(layout.tool);
   seedMirror(layout.tool, layout.remote);
@@ -312,7 +353,11 @@ function installFirst(layout: Layout, { port, uiPort }: { port: number; uiPort: 
   return pane;
 }
 
-/** The herdr the services use: it lists the run's workspace for as long as the worker's process (`pane.pid`) is alive, and starts and stops nothing. */
+/**
+ * The herdr the services use: it lists the run's workspace for as long as the worker's process (`pane.pid`) is alive, and starts and stops nothing.
+ * herdr is a service of its own that an update never restarts, so a live run stays listed.
+ * @param layout the run's layout
+ */
 function writeHerdr(layout: Layout): void {
   mkdirSync(layout.stub, { recursive: true });
   const listing = JSON.stringify({ result: { workspaces: [{ label: "t-t-1", workspace_id: "w1", agent_status: "working" }] } });
@@ -324,7 +369,11 @@ function writeHerdr(layout: Layout): void {
   chmodSync(join(layout.stub, "herdr"), 0o755);
 }
 
-/** The services answer, on the version `expected` when given. */
+/**
+ * The services answer, on the version `expected` when given.
+ * @param layout the run's layout
+ * @param expected the version the services must answer on, when given
+ */
 async function waitForInstance(layout: Layout, expected?: string): Promise<void> {
   const until = Date.now() + 90 * SECOND_MS;
   while (Date.now() < until) {
@@ -339,14 +388,17 @@ async function answersOn(layout: Layout, expected: string | undefined): Promise<
   return read !== null && (expected === undefined || read.update.version === expected);
 }
 
-/** The throwaway remote: this checkout's tracked files, committed and tagged as the first release; `release` cuts the next, whose changelog line starts with `summary` (`Breaking: ` marks a breaking release). */
+/**
+ * The throwaway remote: this checkout's tracked files, committed and tagged as the first release; `release` cuts the next, whose changelog line starts with `summary` (`Breaking: ` marks a breaking release).
+ * The `atomaut` key is removed from the manifest, because the install stand-in links the UI build in, not from a GitHub Release.
+ * @param layout the run's layout
+ */
 function makeRemote(layout: Layout): (version: string, summary?: "Breaking: ") => void {
   const git = gitIn(layout.remote);
   mkdirSync(layout.remote, { recursive: true });
   git(["init", "--quiet", "--initial-branch=main"]);
   const files = gitIn(CHECKOUT)(["ls-files", "-z", "--cached", "--others", "--exclude-standard"]).split("\0").filter((file) => file !== "" && !file.startsWith("ui/captures/") && existsSync(join(CHECKOUT, file)));
   for (const file of files) cpSync(join(CHECKOUT, file), join(layout.remote, file), { recursive: true });
-  // The UI build is linked in by the install stand-in below, not fetched from a GitHub Release.
   const manifest = join(layout.remote, "package.json");
   const shipped = JSON.parse(readFileSync(manifest, "utf8")) as Record<string, unknown>;
   writeFileSync(manifest, `${JSON.stringify(withoutKeys(shipped, "atomaut"), null, 2)}\n`);
@@ -373,7 +425,6 @@ function freePort(): Promise<number> {
 }
 
 if (process.argv[2] === "--update") {
-  // The child that applies one update.
   applyUpdate(layoutOf(process.argv[3]), Number(process.argv[4]));
 } else {
   const dir = mkdtempSync(join(tmpdir(), "agent-org-update-check-"));

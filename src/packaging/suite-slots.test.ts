@@ -1,8 +1,12 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: clearBeforeOrder -- starts only `sh`, `sleep` and `cat` under flock in a temp directory; nothing here prompts or clears a session
-// A HOST-WIDE LIMIT ON CONCURRENT FULL TEST SUITES (a11ign/a11ign#3536, done-whens 1, 3, 4 and 6).
-//
-// EVERY CASE RUNS THE REAL `flock`, `nice` AND `ionice`, in a temp directory: a fake lock would prove the wrapper and not the limit. The CONTROL COMES FIRST in each pair (with one
-// slot held the third contender starts at once), because "the third waits" is true of a limit that blocks everything.
+/**
+ * Every case runs the real `flock`, `nice` and `ionice` in a temp directory: a fake lock would prove the wrapper and not the limit.
+ * The wait must never probe a slot lock, because a probe takes a free lock for an instant and a holder that tries in that instant loses and exits.
+ * The plain holders in the kernel-lock test exec `sleep`, so killing one frees its lock.
+ * The `comm` field of `/proc/<pid>/stat` may hold spaces, so the stat line is split after its last `)`.
+ * The slot directory must not move with a sandbox's variables, because a private directory is a private limit.
+ */
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -19,7 +23,10 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 let counter = 0;
 const fresh = (name: string): string => { counter += 1; const dir = join(scratch, `${name}-${counter}`); mkdirSync(dir, { recursive: true }); return dir; };
 const quick = { pollMs: 15, write: () => {}, output: "ignore" as const };
-/** The environment of a run on this host: no `CI`, and not already inside a slot (the suite entry sets `SLOT_ENV` for the tests it runs). */
+/**
+ * The environment of a run on this host: no `CI`, and not already inside a slot (the suite entry sets `SLOT_ENV` for the tests it runs).
+ * @param extra the variables set over the host's, where a value of undefined removes one
+ */
 const env = (extra: Record<string, string | undefined> = {}) => ({ ...process.env, CI: undefined, [SLOT_ENV]: undefined, ATOMAUT_TICKET: undefined, ...extra });
 const until = async (what: string, test: () => boolean, ms = 5000): Promise<void> => {
   const stop = Date.now() + ms;
@@ -32,7 +39,11 @@ const until = async (what: string, test: () => boolean, ms = 5000): Promise<void
 /** A command that runs until `release` exists and leaves `started` behind: a holder (or a contender) a test can let go of. */
 const holdsUntil = (release: string, started: string) => ({ command: "sh", args: ["-c", 'touch "$1"; until [ -e "$0" ]; do sleep 0.02; done', release, started] });
 
-/** Holds one slot of `dir` through the module itself, and resolves once it is held. */
+/**
+ * Holds one slot of `dir` through the module itself, and resolves once it is held.
+ * @param dir the slot directory the holder takes a slot in
+ * @param name the label of the holder, and the prefix of its release and started files
+ */
 async function hold(dir: string, name: string) {
   const release = join(dir, `${name}.release`);
   const started = join(dir, `${name}.started`);
@@ -91,12 +102,9 @@ describe("done-when 4: the third contender waits for a slot (2 slots, the contro
 
   test("the lock is the KERNEL's: two plain `flock -n` holders on the slot files hold the limit with no record of their own", async () => {
     const dir = fresh("kernel");
-    // Not the module's holder: a shell that takes `flock -n 9` the way any other tool would, then becomes `sleep` (so killing it frees the lock).
-    // It touches `slot-N.held` only AFTER the lock is its own: the wait must not PROBE the lock to learn that, because a probe (`flock -n` on a free file) takes it for an instant and a holder that tries in that instant loses and exits (a11ign/a11ign#3668, measured 6 of 400 replays).
     const held = (index: number) => join(dir, `slot-${index}.held`);
     const holders = [0, 1].map((index) => spawn("sh", ["-c", 'exec 9>>"$0"; flock -n 9 && { touch "$1"; exec sleep 30; }', join(dir, `slot-${index}.lock`), held(index)], { stdio: "ignore" }));
     await until("both plain holders to hold", () => [0, 1].every((index) => existsSync(held(index))));
-    // Both hold now, so this probe cannot make one lose: it only confirms the kernel agrees the files are locked.
     for (const index of [0, 1]) assert.notEqual(spawnSync("flock", ["--nonblock", join(dir, `slot-${index}.lock`), "true"]).status, 0, `slot ${index} is held by the plain holder`);
     const messages: string[] = [];
     const third = runUnderSlot({ command: "true", dir, env: env(), ...quick, write: (text) => messages.push(text) });
@@ -115,7 +123,6 @@ describe("done-when 3: a queued run says it is queued, now and every minute", ()
     let clock = 0;
     const messages: string[] = [];
     const sleeps: number[] = [];
-    // The fake clock jumps 20 s per poll and lets a slot go (and waits until it IS gone, so the next poll finds it) after 150 s: messages at 0, 60, 120 and nothing else.
     const sleep = async (ms: number) => {
       sleeps.push(ms);
       clock += 20_000;
@@ -132,7 +139,6 @@ describe("done-when 3: a queued run says it is queued, now and every minute", ()
 });
 
 describe("a11ign/a11ign#3664: a run that had to wait leaves a record that outlives it (read AFTER the waiter has exited)", () => {
-  /** The wait records of `dir`, one array of fields per line; none when nothing was ever recorded. */
   const waits = (dir: string): string[][] => existsSync(join(dir, WAITS_LOG))
     ? readFileSync(join(dir, WAITS_LOG), "utf8").split("\n").filter(Boolean).map((line) => line.split("\t"))
     : [];
@@ -181,7 +187,7 @@ describe("a11ign/a11ign#3664: a run that had to wait leaves a record that outliv
     holders[0].release();
     await holders[0].done;
     assert.equal(await firstWaiter, 0);
-    const refilled = await hold(dir, "c"); // the freed slot is taken again, so the next contender has to wait too
+    const refilled = await hold(dir, "c");
     const secondWaiter = waiter("second-waiter");
     await new Promise((done) => setTimeout(done, 100));
     holders[1].release();
@@ -192,7 +198,7 @@ describe("a11ign/a11ign#3664: a run that had to wait leaves a record that outliv
 
     const blocked = fresh("waits-unwritable");
     const held = [await hold(blocked, "a"), await hold(blocked, "b")];
-    mkdirSync(join(blocked, WAITS_LOG)); // a directory where the file should be: appending to it fails
+    mkdirSync(join(blocked, WAITS_LOG));
     const messages: string[] = [];
     const third = runUnderSlot({ command: "true", dir: blocked, env: env(), ...quick, write: (text) => messages.push(text) });
     await until("the waiting message", () => messages.length > 0);
@@ -219,7 +225,6 @@ describe("done-when 3: a runner (CI set) takes no slot and is not reniced", () =
 });
 
 describe("done-when 6: every run starts under nice and ionice, and a missing one is a refusal", () => {
-  /** The `nice` field (19th) of `/proc/<pid>/stat`, read by `cat` in the command itself so it is the command's own priority; the `comm` field may hold spaces, so split after `)`. */
   const niceOf = (stat: string): number => Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[16]);
   const readBack = ['cat /proc/self/stat > "$0.stat"; ionice -p $$ > "$0.ionice"'];
 
@@ -240,7 +245,6 @@ describe("done-when 6: every run starts under nice and ionice, and a missing one
     assert.match(readFileSync(`${out}.ionice`, "utf8"), /^idle/);
   });
 
-  /** A PATH holding only the named tools (and `true`), as symlinks to the real ones. */
   function pathWith(...names: string[]): string {
     const bin = fresh("bin");
     for (const name of names) symlinkSync(findOnPath(name, process.env.PATH) as string, join(bin, name));
@@ -277,7 +281,6 @@ describe("the entry points", () => {
     const uid = process.getuid?.() ?? "shared";
     const expected = `/tmp/agent-org-suite-slots-${uid}`;
     assert.equal(slotDirectory({}), expected);
-    // The three variables a sandbox or a session changes must not move it: a private directory is a private limit.
     assert.equal(slotDirectory({ HOME: "/read-only/home", XDG_CACHE_HOME: "/x/cache", TMPDIR: "/tmp/private" }), expected);
     assert.equal(slotDirectory({ [SLOT_DIR_ENV]: "/y" }), "/y");
   });

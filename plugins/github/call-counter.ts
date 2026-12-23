@@ -1,29 +1,29 @@
-// module: how many calls the plugin makes to GitHub, and how often (A11-365) -- the count `/api/health` serves and the line the plugin logs
-//
-// EVERY `gh` THE PLUGIN STARTS IS COUNTED, at the one seam they all go through (`countingDeps` wraps `deps.exec` and `deps.execAsync`), so a reader added later is counted without being told to. A call is a
-// `graphql` one (`gh api graphql`), a `rest` one (`gh api <path>`), or a `cli` one (any other `gh` command, which spends the same pools on its own). A conditional read that GitHub answered 304 is counted
-// where it was made and again under `notModified`, because that is the call whose cost is nil (A11-365).
-//
-// A SWEEP IS ONE WINDOW OF `SWEEP_MS`, the length a repository's snapshot is kept for (`pull-snapshot.ts`): every reader in a window shares the snapshot the first one made, so the calls in a window are the
-// calls of one sweep. The counter keeps the window open from its first call, and writes the closed window's line and the last minute's line when the next call arrives (no timer: a quiet plugin writes nothing).
 import type { GithubCallCounts } from "../../src/plugins/contracts/call-counts.ts";
 import type { ExecOptions, ExecResult, PluginDeps } from "../../src/plugins/manifest.ts";
 
 export type { GithubCallCounts };
 
-/** The length of a sweep window and the repository snapshot's life, in ms. */
+/**
+ * The length of a sweep window and the repository snapshot's life, in ms.
+ * Every reader in a window shares the snapshot the first one made, so the calls in a window are the calls of one sweep.
+ */
 export const SWEEP_MS = 30_000;
 
 /** The span the per-minute figure covers, in ms. */
 export const MINUTE_MS = 60_000;
 
-/** The kinds a call is counted under. */
+/**
+ * The kinds a call is counted under. A `cli` call is any other `gh` command, which spends the same pools on its own.
+ */
 export type CallKind = "graphql" | "rest" | "cli";
 
 export type CallCounter = Readonly<{
-  /** Counts one call that is about to be made. */
+  /**
+   * Counts one call that is about to be made.
+   * @param args the arguments the `gh` call is started with
+   */
   record(args: readonly string[]): void;
-  /** Counts that a call just counted was a conditional read GitHub answered with 304. */
+  /** Counts that a call just counted was a conditional read GitHub answered with 304, because that is the call whose cost is nil. */
   notModified(): void;
   /** The counts now. */
   read(): GithubCallCounts;
@@ -33,78 +33,110 @@ export type CallCounterDeps = Readonly<{ now?: () => number; log?: (line: string
 
 const plural = (calls: number): string => `${calls} call${calls === 1 ? "" : "s"}`;
 
-/** A counter of the plugin's calls. */
+type Log = (line: string) => void;
+
+class Tally {
+  private readonly byKind: Record<CallKind, number> = { graphql: 0, rest: 0, cli: 0 };
+  private total = 0;
+  private unchanged = 0;
+  private recent: number[] = [];
+  private sweepStart: number | null = null;
+  private sweepCalls = 0;
+  private lastSweep: GithubCallCounts["lastSweep"] = null;
+  private readonly since: number;
+  private readonly log: Log;
+  private minuteLogged: number;
+
+  constructor(since: number, log: Log) {
+    this.since = since;
+    this.log = log;
+    this.minuteLogged = since;
+  }
+
+  record(args: readonly string[], at: number): void {
+    this.settle(at);
+    this.byKind[kindOf(args)] += 1;
+    this.total += 1;
+    this.recent.push(at);
+    this.sweepStart ??= at;
+    this.sweepCalls += 1;
+  }
+
+  notModified(): void {
+    this.unchanged += 1;
+  }
+
+  countsAt(at: number): GithubCallCounts {
+    this.prune(at);
+    const { total, unchanged, recent, byKind, sweepStart, sweepCalls, lastSweep } = this;
+    return { since: new Date(this.since).toISOString(), total, perMinute: recent.length, notModified: unchanged, byKind: { ...byKind },
+      currentSweep: sweepStart === null ? null : { at: new Date(sweepStart).toISOString(), calls: sweepCalls }, lastSweep };
+  }
+
+  private settle(at: number): void {
+    if (this.sweepStart !== null && at - this.sweepStart >= SWEEP_MS) this.closeSweep(this.sweepStart);
+    if (at - this.minuteLogged >= MINUTE_MS) this.logMinute(at);
+  }
+
+  private closeSweep(start: number): void {
+    this.lastSweep = { at: new Date(start).toISOString(), calls: this.sweepCalls };
+    this.log(`github: sweep of ${new Date(start).toISOString()} made ${plural(this.sweepCalls)}`);
+    this.sweepStart = null;
+    this.sweepCalls = 0;
+  }
+
+  private logMinute(at: number): void {
+    this.prune(at);
+    this.log(`github: ${plural(this.recent.length)} in the last minute (${this.total} since start, ${this.unchanged} answered 304)`);
+    this.minuteLogged = at;
+  }
+
+  private prune(at: number): void {
+    this.recent = this.recent.filter((stamp) => stamp > at - MINUTE_MS);
+  }
+}
+
+/**
+ * A counter of the plugin's calls. It writes its lines when the next call arrives, with no timer, so a quiet plugin writes nothing.
+ * @param deps the clock and the line writer, both optional
+ * @param deps.now the clock, in ms
+ * @param deps.log where each line goes
+ */
 export function createCallCounter({ now = Date.now, log = () => undefined }: CallCounterDeps = {}): CallCounter {
-  const since = now();
-  const byKind: Record<CallKind, number> = { graphql: 0, rest: 0, cli: 0 };
-  let total = 0;
-  let unchanged = 0;
-  let recent: number[] = [];
-  let sweepStart: number | null = null;
-  let sweepCalls = 0;
-  let lastSweep: GithubCallCounts["lastSweep"] = null;
-  let minuteLogged = since;
-
-  const prune = (at: number): void => { recent = recent.filter((stamp) => stamp > at - MINUTE_MS); };
-
-  /** Closes the window that has run out and writes its line, and the minute's line when a minute has passed since the last one. */
-  function settle(at: number): void {
-    if (sweepStart !== null && at - sweepStart >= SWEEP_MS) closeSweep(sweepStart);
-    if (at - minuteLogged >= MINUTE_MS) logMinute(at);
-  }
-
-  function closeSweep(start: number): void {
-    lastSweep = { at: new Date(start).toISOString(), calls: sweepCalls };
-    log(`github: sweep of ${new Date(start).toISOString()} made ${plural(sweepCalls)}`);
-    sweepStart = null;
-    sweepCalls = 0;
-  }
-
-  function logMinute(at: number): void {
-    prune(at);
-    log(`github: ${plural(recent.length)} in the last minute (${total} since start, ${unchanged} answered 304)`);
-    minuteLogged = at;
-  }
-
+  const tally = new Tally(now(), log);
   return {
-    record(args) {
-      const at = now();
-      settle(at);
-      byKind[kindOf(args)] += 1;
-      total += 1;
-      recent.push(at);
-      sweepStart ??= at;
-      sweepCalls += 1;
-    },
-    notModified() {
-      unchanged += 1;
-    },
-    read() {
-      const at = now();
-      prune(at);
-      return { since: new Date(since).toISOString(), total, perMinute: recent.length, notModified: unchanged, byKind: { ...byKind },
-        currentSweep: sweepStart === null ? null : { at: new Date(sweepStart).toISOString(), calls: sweepCalls }, lastSweep };
-    },
+    record: (args) => tally.record(args, now()),
+    notModified: () => tally.notModified(),
+    read: () => tally.countsAt(now()),
   };
 }
 
-/** The kind of a `gh` call, from its arguments. */
+/**
+ * The kind of a `gh` call, from its arguments.
+ * @param args the arguments of the `gh` call
+ */
 export function kindOf(args: readonly string[]): CallKind {
   if (args[0] !== "api") return "cli";
   return args.includes("graphql") ? "graphql" : "rest";
 }
 
-/** `deps` with `gh` counted: `exec` and `execAsync` tell `counter` of every `gh` they start. Any other program is not a call to GitHub. */
+/**
+ * `deps` with `gh` counted: `exec` and `execAsync` tell `counter` of every `gh` they start. Any other program is not a call to GitHub.
+ * Every `gh` the plugin starts goes through this one seam, so a reader added later is counted without being told to.
+ * @param deps the plugin's own dependencies, which still run each call
+ * @param counter the counter each `gh` call is recorded in
+ */
 export function countingDeps(deps: PluginDeps, counter: CallCounter): PluginDeps {
   return {
     ...deps,
-    exec: (file: string, args: readonly string[], options?: ExecOptions): ExecResult => {
-      if (file === "gh") counter.record(args);
-      return deps.exec(file, args, options);
-    },
-    execAsync: (file: string, args: readonly string[], options?: ExecOptions): Promise<ExecResult> => {
-      if (file === "gh") counter.record(args);
-      return deps.execAsync(file, args, options);
-    },
+    exec: countingGh(counter, (file: string, args: readonly string[], options?: ExecOptions): ExecResult => deps.exec(file, args, options)),
+    execAsync: countingGh(counter, (file: string, args: readonly string[], options?: ExecOptions): Promise<ExecResult> => deps.execAsync(file, args, options)),
+  };
+}
+
+function countingGh<Result>(counter: CallCounter, run: (file: string, args: readonly string[], options?: ExecOptions) => Result) {
+  return (file: string, args: readonly string[], options?: ExecOptions): Result => {
+    if (file === "gh") counter.record(args);
+    return run(file, args, options);
   };
 }

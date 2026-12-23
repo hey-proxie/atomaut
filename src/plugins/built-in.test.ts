@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure: the contract versions and the fakes read as data, and the catalog of this checkout
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -7,7 +8,7 @@ import { blockOf, CONCERNS } from "./concerns.ts";
 import { defaultCatalog, pluginNamed } from "./registry.ts";
 
 test("every concern has a contract version and a fake, and the publisher's is 1.1: it gained agent()", () => {
-  assert.deepEqual(CONCERNS.map((concern) => CONTRACT_VERSIONS[concern]), ["1.14", "4.14", "1.1", "2.4", "1.2", "1.2"]);
+  assert.deepEqual(CONCERNS.map((concern) => CONTRACT_VERSIONS[concern]), ["1.15", "4.19", "1.1", "2.6", "1.2", "1.2"]);
   assert.deepEqual(FAKES.map(({ concern }) => concern), [...CONCERNS]);
 });
 

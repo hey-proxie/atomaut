@@ -1,14 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `linkReviewDependencies` is handed a real temporary disk and no `gh`; nothing here reaches GitHub
 /**
- * #3558: A REVIEW TREE HAS EACH PACKAGE'S OWN `node_modules`, so `tsc -p packages/cli` resolves a registry `@a11ign/*` there.
- *
- * Measured 2026-10-04 with `tsc -p packages/cli --noEmit`: exit 0 in the tick's checkout, exit 1 in a review tree at
- * `src/cli.ts(24,49): error TS2307: Cannot find module '@a11ign/documents'`. pnpm puts a package's own dependencies under
- * `packages/<dir>/node_modules`, and `linkReviewDependencies` linked the ROOT's and nothing else.
- *
- * THE SOURCES MUST BE RIGHT (#2181): a third-party entry is the tick checkout's store, a WORKSPACE entry is THIS tree's package of that
- * name (a link that reaches the primary's package makes the tree measure `main`), and a registry `@a11ign/*` entry is the store's.
- * Real symlinks on a real disk, so "resolves to" is `realpathSync`, not a string compared with the string the code wrote.
+ * A workspace entry is THIS tree's package of that name, because a link that reaches the primary's package makes the tree measure `main`.
+ * The links are real symlinks on a real disk, so "resolves to" is `realpathSync`, not a string compared with the string the code wrote.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -89,12 +83,13 @@ test("#3558 (e): running it twice changes nothing, and a `node_modules` that is 
   });
 });
 
-// --- THE LINKS AN EARLIER HEAD MADE (reviewer-agent-org-255, CHANGES_REQUESTED at 382e0bbf)
-//
-// The tree is re-pointed on every head-changing push and its `node_modules` is not part of the checkout, so what the first head linked is still
-// there for the second. A link the second head no longer declares is a dependency its code can import and its manifest does not name.
-
-/** `linked`, then `change` what the NEXT head would differ in, then link the SAME tree again, then `body`. */
+/**
+ * `linked`, then `change` what the NEXT head would differ in, then link the SAME tree again, then `body`.
+ * The tree is re-pointed on every head-changing push and its `node_modules` is not part of the checkout, so the first head's links are still there for the second.
+ * A link the second head no longer declares is a dependency its code can import and its manifest does not name.
+ * @param change edits the tree the way the next head would
+ * @param body the checks to run once the tree is linked again
+ */
 function repointed(change: (paths: ReturnType<typeof world>) => void, body: (paths: ReturnType<typeof world>) => void) {
   linked((paths) => {
     change(paths);
@@ -190,12 +185,6 @@ test("#3558 (h): a stale scope that is a LINK into the primary is unlinked, neve
     rmSync(paths.dir, { recursive: true, force: true });
   }
 });
-
-// --- THE ROOT'S REGISTRY `@a11ign/*` (#3816)
-//
-// Since the split `@a11ign/screenreader-fleet` and `@hey-proxie/toolchain` are the REGISTRY's: in the tick's checkout they are links into `.pnpm`, outside
-// `packages/`. The root linked third-party entries, skipped the `@a11ign` directory whole, and `removeStaleLinks` then deleted every entry of the tree's
-// scope that was not a workspace package, so a reviewer of a PR importing one died at ERR_MODULE_NOT_FOUND before its Acceptance ran (#3806, #3834).
 
 /** Run `body` on a fresh root-scope world that has been linked once, and always remove it. */
 function rootScopeLinked(body: (paths: ReturnType<typeof rootScopeWorld>) => void) {

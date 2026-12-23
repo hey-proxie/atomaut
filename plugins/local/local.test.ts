@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the plugin serves nothing and asks nothing of the machine; its checks are handed a probe that answers from a list
-//
-// THE LOCAL EXPOSURE (A11-162): the concern's default. It passes the exposure contract's suite as a loopback-only exposure, answers nothing a network would need, refuses to serve, and has
-// the rows doctor shows for a board on loopback. It never calls Tailscale.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runExposureConformance } from "../../src/plugins/conformance/exposure.ts";
@@ -47,14 +45,20 @@ test("a host that names no exposure, or switches it off, runs this plugin: an ex
   for (const host of [{}, { tickets: { providers: { exposure: { provider: "tailscale", enabled: false, tailnetPorts: { ui: 9500, terminal: 9501 } } } } }]) await assertRunsLocal(host);
 });
 
-/** Checks that the exposure `host` resolves to is this one, which names no port and no machine. */
+/**
+ * Checks that the exposure `host` resolves to is this one, which names no port and no machine.
+ * @param host the host file's settings that resolve the exposure
+ */
 async function assertRunsLocal(host: Parameters<typeof resolveProviders>[0]): Promise<void> {
   const active = await loadActive(resolveProviders(host), defaultCatalog(), fakePluginDeps(), undefined, ["exposure"]);
   assert.equal(active.exposure().ports(), null, JSON.stringify(host));
   assert.equal(await active.exposure().machineName(), null);
 }
 
-/** Deps whose probe answers for the ports in `answering`, and records what it was asked. */
+/**
+ * Deps whose probe answers for the ports in `answering`, and records what it was asked.
+ * @param answering the ports that answer the probe
+ */
 function probing(answering: readonly number[]) {
   const asked: ProbeRequest[] = [];
   return { asked, deps: fakePluginDeps({ probe: async (request) => { asked.push(request); return answering.includes(request.port) ? 200 : null; } }) };

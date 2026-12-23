@@ -1,5 +1,5 @@
-// no-token: none -- the Keychain, the prompts, the services, the programs and the plugin's install record are stand-ins; the host file, the profile and the
-// notes are written into a temporary HOME, which is the fake home each test checks
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- the Keychain, the prompts, the services, the programs and the plugin's install record are stand-ins; the host file, the profile and the notes are written into a temporary HOME, which is the fake home each test checks
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
@@ -16,7 +16,9 @@ import { onboard, onboardServices, OnboardRefusal, startServices, type OnboardDe
 import { createTailscale, freshState } from "../../plugins/tailscale/stub.ts";
 import { ServiceRefusal, TailnetRefusal, type RunResult } from "./service.ts";
 import type { ProgramRunner, Program } from "./gh-account.ts";
-import { type Check, diagnose, type DoctorDeps } from "./doctor.ts";
+import type { Check } from "./doctor/check-row.ts";
+import { diagnose } from "./doctor/diagnose.ts";
+import type { DoctorDeps } from "./doctor/doctor-deps.ts";
 import { shimTextFor } from "./launcher.ts";
 import { judgeShellCommand, readShellCommand, realShellDeps, shellContext, type ShellReading } from "./shell-command.ts";
 import type { CopyComparison } from "./tool-copy.ts";
@@ -36,7 +38,10 @@ const STACK_LISTED = "gh stack  github/gh-stack  v0.2.1\n";
 /** The GitHub CLI as the tests see it by default: the stack extension is listed, and nothing else is asked. */
 const listedGh = (): ProgramRunner => (args: string[]): Program => ({ status: 0, stdout: args[1] === "list" ? STACK_LISTED : "", stderr: "" });
 const OK: RunResult = { status: 0, stdout: "", stderr: "" };
-/** The lines onboard printed, without the indent a ✓ or ✗ line puts on its details, so a sentence is compared as it was written. */
+/**
+ * The lines onboard printed, without the indent a ✓ or ✗ line puts on its details, so a sentence is compared as it was written.
+ * @param lines the lines onboard printed, as the test receives them
+ */
 const trimmed = (lines: readonly string[]): string[] => lines.map((line) => line.trim());
 
 const KEY = "lin_api_SECRETSECRETSECRET";
@@ -53,7 +58,10 @@ const MANIFEST = {
   name: "example", version: "1.0.0",
   metadata: { agentOrg: { contract: "1.0", agentOrg: ">=0.258.0 <1.0.0", provides: { planner: { skill: "example:create-ticket", planFile: "<issue-id>-0001-plan-<slug>.md" }, writer: { skill: "example:create-ticket" } }, needs: { connectors: [], commands: [] } } },
 };
-/** A profile with invented names, as the README's example shows one: no secret, and the App's identity, which is not one. */
+/**
+ * A profile with invented names, as the README's example shows one: no secret, and the App's identity, which is not one.
+ * @param repo the repository the profile lists under `repos`
+ */
 const profileOf = (repo: ProfileRepo) => ({
   schema: 1,
   tracker: { provider: "linear", pick: { team: "ZZ" }, workingState: "In Progress", plannedState: "Planned" },
@@ -157,7 +165,10 @@ const NO_PROMPTS: Prompts = {
   pickMany: () => Promise.reject(new Error("a list was shown")), confirm: () => Promise.reject(new Error("a yes or no was asked")), text: () => Promise.reject(new Error("a line was asked")),
 };
 
-/** The host file as onboard leaves it, parsed. */
+/**
+ * The host file as onboard leaves it, parsed.
+ * @param home the fake home whose host file is read
+ */
 const hostOf = (home: string) => JSON.parse(readFileSync(join(home, ".atomaut", "host.json"), "utf8")) as Record<string, any>;
 
 test("onboard writes clones and the key source from flags, keeps the host file's other keys in their blocks, and starts the instance service", async () => {
@@ -368,7 +379,6 @@ test("onboard starts the terminal only once it is set up and auto-update unless 
     "a herdr server outside its unit is said, with the move, and onboard goes on: it never starts a second server beside it");
 });
 
-// A11-66: the web terminal, set up by onboard, written into the exposure block (A11-144).
 test("onboard installs herdr web ui when herdr lists it not, with bun's directory first on PATH, and writes the exposure block's terminal", async () => {
   const { deps: onboardDeps, home, repo, ran, printed } = deps({ env: { PATH: "/usr/bin" }, ensureBun: async () => ({ path: "/h/.bun/bin/bun", installed: true }) });
   let pathGiven = "";
@@ -408,7 +418,6 @@ test("a terminal that cannot be set up is said, writes no terminal address and s
   assert.deepEqual(off.started, ["herdr", "instance", "ui", "watchdog"]);
 });
 
-// A11-71: Linear's MCP for the workers, authenticated by the key, which is never printed.
 test("onboard registers Linear's MCP at user scope with the key as a bearer header, and never prints the key", async () => {
   const { deps: onboardDeps, repo, stored, ran, printed, answers } = deps();
   stored.set("keychain:agent-org-linear", KEY);
@@ -438,7 +447,6 @@ test("onboard leaves an existing linear MCP alone, scrubs the key from a failed 
   assert.equal(hostOf(keyless.home).tickets.providers.tracker.connectors, undefined);
 });
 
-// A11-145: Linear's reads are the tracker's, so they sit in the tracker block, and the person's own tickets.connectors is kept as it is.
 test("onboard adds Linear's read and comment tools to the tracker block, and keeps the person's own tickets.connectors", async () => {
   const { deps: onboardDeps, home, repo, stored } = deps();
   stored.set("keychain:agent-org-linear", KEY);
@@ -446,12 +454,10 @@ test("onboard adds Linear's read and comment tools to the tracker block, and kee
   const own = ["^mcp__slack__read_", "^mcp__linear__save_comment$"];
   writeFileSync(join(home, ".atomaut", "host.json"), JSON.stringify({ clones: { netbox: repo }, tickets: { connectors: own } }));
   await onboard(options({ repos: [repo] }), onboardDeps);
-  // The Linear pattern the host held moves to the tracker, which then gains the read tool; the person's own pattern stays where it was.
   assert.deepEqual(hostOf(home).tickets.connectors, ["^mcp__slack__read_"]);
   assert.deepEqual(hostOf(home).tickets.providers.tracker.connectors, ["^mcp__linear__save_comment$", "^mcp__linear__(get|list|search|extract)_"]);
 });
 
-// A11-68 and auto-update: what onboard records beside the host file.
 test("onboard records the host file's path for shells with no ATOMAUT_HOST, and the update channel it is given", async () => {
   const { deps: onboardDeps, home, repo } = deps({ env: { ATOMAUT_HOST: "/elsewhere/host.json" } });
   const writes = new Map<string, string>();
@@ -460,6 +466,15 @@ test("onboard records the host file's path for shells with no ATOMAUT_HOST, and 
   assert.equal(writes.get(join(home, ".atomaut", "host-file")), "/elsewhere/host.json\n");
   assert.equal(writes.get(join(home, ".atomaut", "update-channel")), "main\n");
   assert.ok(writes.has("/elsewhere/host.json"));
+});
+
+test("HEY-280: onboard --no-auto-update marks updates as off on purpose, and onboard without it does not", async () => {
+  const opted = deps();
+  await onboard(options({ repos: [opted.repo], autoUpdate: false }), opted.deps);
+  assert.equal(existsSync(join(opted.home, ".atomaut", "auto-update-off")), true);
+  const kept = deps();
+  await onboard(options({ repos: [kept.repo] }), kept.deps);
+  assert.equal(existsSync(join(kept.home, ".atomaut", "auto-update-off")), false);
 });
 
 test("a service on the tailnet is said with its address when it starts, and a page the exposure refuses fails onboard", async () => {
@@ -499,6 +514,12 @@ function stackDeps(install: Program) {
   return { ...base, deps: { ...base.deps, exec }, calls, workers };
 }
 
+/**
+ * The host file, the profile and the notes are written into a temporary HOME, which is the fake home each test checks. The folder onboard runs in holds nothing, and the code host lists nothing: at a terminal the picker finds nothing to offer and onboard asks for paths.
+ * @param over replaces the fake onboard's deps, field by field
+ * @param answers the replies the prompts give, in order
+ * @param runOver answers a program run before the fake does, or returns undefined to let the fake run it
+ */
 function deps(over: Partial<OnboardDeps> = {}, answers: string[] = [], runOver: (file: string, args: string[]) => RunResult | undefined = () => undefined) {
   const home = tmpDir("onboard-");
   const repo = join(home, "src", "nbl-ui-netbox");
@@ -510,14 +531,12 @@ function deps(over: Partial<OnboardDeps> = {}, answers: string[] = [], runOver: 
   const asked: string[] = [];
   const hidden: string[] = [];
   const written: string[] = [];
-  /** What each program answers, by its first two words; anything not named answers exit 0. */
   const programAnswers: Record<string, (args: string[]) => RunResult> = {};
   let plugins: string | null = null;
   const value: OnboardDeps = {
     env: {}, home, platform: "darwin", arch: "arm64", interactive: false,
     ask: async (question) => { asked.push(question); return answers.shift() ?? ""; },
     askHidden: async (question) => { hidden.push(question); return KEY; },
-    // The Keychain, as the Linear plugin's steps reach it: `security` finds a key stored under a service, and `security -i` stores the one the person pastes (A11-222), the command on its standard input.
     exec: (file, args, execOptions) => {
       if (file === "security" && args[0] === "find-generic-password") {
         const key = stored.get(`keychain:${args[2]}`);
@@ -527,9 +546,7 @@ function deps(over: Partial<OnboardDeps> = {}, answers: string[] = [], runOver: 
         stored.set(`keychain:${/-s "([^"]+)"/.exec(execOptions?.input ?? "")?.[1]}`, KEY);
         return OK;
       }
-      // The code host plugin's step runs `gh` through `exec` (A11-160): by default the extension is listed, as these tests have always seen it.
       if (file === "gh") return { status: 0, stdout: args[1] === "list" ? STACK_LISTED : "", stderr: "" };
-      // The atomic reviewer's step asks where Codex is (A11-161): by default it is installed, and logged in.
       if (file === "which" && args[0] === "codex") return { status: 0, stdout: "/usr/local/bin/codex\n", stderr: "" };
       return value.run(file, [...args]);
     },
@@ -546,7 +563,6 @@ function deps(over: Partial<OnboardDeps> = {}, answers: string[] = [], runOver: 
     now: () => new Date("2026-10-20T10:00:00.000Z"),
     isDirectory: (path) => { try { return statSync(path).isDirectory(); } catch { return false; } },
     listDir: (path) => { try { return readdirSync(path); } catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return []; throw error; } },
-    // The folder onboard runs in holds nothing, and the code host lists nothing: at a terminal the picker finds nothing to offer and onboard asks for paths, as it always did (A11-186).
     cwd: join(home, "repos"),
     codeHost: () => { const host = createFakeCodeHost(); host.seedOwners(null); return host; },
     prompts: NO_PROMPTS,
@@ -617,22 +633,19 @@ test("A11-145: a host that sets codeHost.stack to false is not asked for the sta
   assert.ok(!base.printed.some((line) => line.includes("gh-stack")));
 });
 
-// A11-145: the profile path. Onboard asks only for the secrets, and writes what the profile names, with the App's key copied beside the host file.
 /**
  * The doctor's readings of the fake `home`, each green: what `atomaut doctor` asks, answered for a machine with every secret and install in place. Linear is a stub workspace whose one team is set up and has the
- * label Ticket mode, so nothing reaches the network.
+ * label Ticket mode, so nothing reaches the network. The code host's checks ask `gh`, which lists the stacking extension and finds no clone with a GitHub remote. The code host plugin's identity rows mint a token for the reviewer's App on a ticket-only host too: the minter answers one.
+ * @param home the fake home the doctor reads
  */
 function greenDoctor(home: string): DoctorDeps {
   return {
     env: { HOME: home }, home, nodeVersion: () => "v24.21.0", which: () => "/usr/local/bin/tool", readFile: (path) => readFileSync(path, "utf8"),
     exec: (file, args) => {
       if (file === "claude") return { status: 0, stdout: "linear: https://mcp.linear.app/mcp (HTTP) - Connected\n", stderr: "" };
-      // The code host plugin's checks run `gh`: the stacking extension is listed, and no clone has a GitHub remote to ask about.
       if (file === "gh") return { status: 0, stdout: args[0] === "extension" ? STACK_LISTED : "[]", stderr: "" };
-      // The atomic reviewer's checks run `which codex` and `codex login status` (A11-161): Codex is installed and logged in.
       if (file === "which" && args[0] === "codex") return { status: 0, stdout: "/usr/local/bin/codex\n", stderr: "" };
       if (file === "codex") return { status: 0, stdout: "", stderr: "" };
-      // The code host plugin's identity rows mint a token for the reviewer's App on this ticket-only host too (A11-160): the minter answers one.
       if (file === "node" && args[0]?.endsWith("plugins/github/app-token.ts")) return { status: 0, stdout: "ghs_minted\n", stderr: "" };
       return { status: null, stdout: "", stderr: "cannot start" };
     },
@@ -641,7 +654,7 @@ function greenDoctor(home: string): DoctorDeps {
     probe: async () => 200,
     fetch: stubLinear({ teams: [{ ...newTeam("FAKE"), states: [...newTeam("FAKE").states, { name: "Planned", type: "unstarted" }], labels: [{ name: "Ticket mode", isGroup: false }] }] }).fetch,
     hostPlace: async () => ({ kind: "no-project" }), platform: "linux", arch: "x64",
-    herdrPlace: () => ({ kind: "unit", where: "/user.slice/atomaut-herdr.service" }), updateStatus: () => ({ kind: "absent" }),
+    herdrPlace: () => ({ kind: "unit", where: "/user.slice/atomaut-herdr.service" }), updateStatus: () => ({ kind: "absent" }), updatesOff: () => false,
     herdrIntegrations: () => ({ status: 0, stdout: "claude: current (v10)\ncodex: current (v8)\n", stderr: "" }), herdrVersion: () => "herdr 0.9.3", herdrPlugins: () => null, exists: () => true, herdrStatus: () => ({ kind: "absent" }),
     uiBuild: () => ({ found: "/t/ui-build", declared: true, looked: "/t/ui-build", version: "v0.280.0" }),
     drain: () => ({ kind: "none" }), runs: () => [], longWaits: () => [], boardFigures: async () => null, reliabilityWatches: () => null, watchdog: () => null, instanceVersion: () => "v0.280.0", pluginCopies: () => [], releaseTags: () => [],
@@ -651,7 +664,10 @@ function greenDoctor(home: string): DoctorDeps {
   };
 }
 
-/** The `agent-org` command a green fake home finds: a file on PATH whose copy is the installed tool (A11-285). */
+/**
+ * The `agent-org` command a green fake home finds: a file on PATH whose copy is the installed tool.
+ * @param home the fake home the command is found in
+ */
 function installedShell(home: string): ShellReading {
   const command = join(home, "bin", "agent-org");
   return { kind: "file", said: command, launcher: command, copyRoot: join(home, ".atomaut", "tool", "current"), defined: { file: command, line: null }, comparison: { kind: "installed" }, noInstall: false };
@@ -744,7 +760,6 @@ test("A11-145: a profile that is absent, with no terminal, is refused by name, w
 });
 
 test("A11-145: a profile that is absent, at a terminal, is asked for and written, mode 600, and the questions are the profile's", async () => {
-  // Five questions: the Pick team, the conventions plugin, the reviewer, the publisher and the exposure. A reviewer of none asks no App.
   const answers = ["ZZ", "none", "none", "none", "local"];
   const { deps: onboardDeps, home, repo, asked, printed } = deps({ interactive: true, platform: "linux" }, answers);
   await onboard(options({ profile: "new-laptop", repos: [repo], start: false }), onboardDeps);
@@ -785,7 +800,6 @@ test("--no-start: onboard writes the host file and starts no service", async () 
   assert.deepEqual(started, []);
 });
 
-// A11-158: a plugin the host file disables is not run, so onboard does not prompt for what it needs.
 test("A11-158: a disabled tailscale exposure and a disabled atomic reviewer ask for neither Tailscale nor Codex", async () => {
   const base = deps({ which: (name) => (name === "herdr" ? "/usr/local/bin/herdr" : null) });
   mkdirSync(join(base.home, ".atomaut"), { recursive: true });
@@ -797,8 +811,6 @@ test("A11-158: a disabled tailscale exposure and a disabled atomic reviewer ask 
   assert.ok(base.printed.includes("Board served on the tailnet: switched off; onboard leaves it off"), "and each is said to be switched off, in setup words");
   assert.ok(base.printed.includes("Codex reviewer ready: switched off; onboard leaves it off"));
 });
-
-// ---- A11-162: the Tailscale plugin's onboard steps run when the host will enable it, and the exposure `local` asks nothing of Tailscale
 
 const seedExposure = (home: string, exposure: Record<string, unknown>) => {
   mkdirSync(join(home, ".atomaut"), { recursive: true });
@@ -834,7 +846,6 @@ test("A11-162: onboarding the local exposure asks Tailscale nothing, and writes 
   assert.ok(!base.printed.some((line) => /tailscale/i.test(line) && !line.includes("doctor")));
 });
 
-// ---- A11-159: onboard runs the steps of each plugin the host will enable, and writes the settings they choose into the plugin's block
 const STEPPED_ROOT = "/checkout";
 const STEPPED_FILES: PackageFiles = {
   directories: (path) => (path === `${STEPPED_ROOT}/plugins` ? ["github", "local", "stepped"] : []),
@@ -913,8 +924,6 @@ test("A11-159: a profile answers onboard's questions, so a plugin's steps are to
   assert.deepEqual(seen, [false, true]);
 });
 
-// ---- A11-163: onboard installs and enables the plugins it chose, and says so
-
 const PLUGIN_STATE_LINES = /^(?:installed .* as the .*|.* is already the .*)$/;
 
 test("A11-163 done-when: a fresh machine's onboard enables the Linear and GitHub plugins as blocks that `plugin list`, `disable` and `config` read, and says one line each before the plugin's steps", async () => {
@@ -934,7 +943,6 @@ test("A11-163 done-when: a fresh machine's onboard enables the Linear and GitHub
   const lines = base.printed.filter((line) => PLUGIN_STATE_LINES.test(line));
   assert.deepEqual(lines, ["installed linear as the tracker", "installed github as the code host", "installed local as the exposure"]);
   assert.ok(base.printed.indexOf("installed linear as the tracker") < base.printed.indexOf("  ✓ Linear connected as the tracker"), "each comes before its own plugin's line");
-  // The CLI reads them as installed and enabled: `list` shows both, and `disable github` is refused as the only code host, not as "not installed".
   const hostPath = join(base.home, ".atomaut", "host.json");
   const said: string[] = [];
   const run = async (...argv: string[]) => ({ status: await runPlugin(argv, { hostPath, catalog: defaultCatalog(), log: (line) => said.push(line), error: (line) => said.push(line) }), said: said.splice(0).join("\n") });
@@ -966,7 +974,6 @@ test("A11-163: a host file that switched a plugin off keeps it off: onboard writ
   assert.equal(hostOf(base.home).tickets.providers.exposure.enabled, false);
 });
 
-// A11-184: herdr's claude, codex and opencode integrations are installed by every onboard, and the web UI at its newest release tag.
 test("A11-184: onboard installs herdr's claude, codex and opencode integrations, one line each, with or without the terminal", async () => {
   const full = deps();
   await onboard(options({ repos: [full.repo], verbose: true }), full.deps);
@@ -1012,8 +1019,6 @@ test("A11-184: a web UI release tag that cannot be read fails the terminal step,
   assert.ok(harness.ran.includes("herdr integration install claude"), "the integrations are installed all the same");
 });
 
-// A11-186: at a terminal, with no --repo, the repositories are picked from the folder onboard runs in and from the code host.
-
 async function assertRefusedBeforeAsking(text: string, said: RegExp): Promise<void> {
   const answers = ["ZZ", "none", "none", "none", "local"];
   const { deps: onboardDeps, home, asked, written } = laptop({}, answers);
@@ -1025,7 +1030,11 @@ async function assertRefusedBeforeAsking(text: string, said: RegExp): Promise<vo
   assert.ok(!existsSync(join(home, ".atomaut", "profiles", "new-laptop.json")));
 }
 
-/** The folder onboard runs in, with two checkouts the code host knows. */
+/**
+ * The folder onboard runs in, with two checkouts the code host knows.
+ * @param over replaces the fake onboard's deps, field by field
+ * @param answers the replies the prompts give, in order
+ */
 function laptop(over: Partial<OnboardDeps> = {}, answers: string[] = []) {
   const world = deps({ interactive: true, platform: "linux", prompts: pressEnter(), ...over }, answers);
   checkoutAt(join(world.home, "repos", "agent-org"), "https://github.com/a11ign/agent-org.git");
@@ -1097,8 +1106,6 @@ test("A11-186: a repository picked from the code host and not yet cloned is clon
   assert.equal(hostOf(home).clones.dotfiles, join(home, "repos", "dotfiles"));
   assert.deepEqual(questions, ["Found 2 repositories in ~/repos", "Add repositories not cloned here?", "Organisations to add repositories from", "Repositories to add (type to filter)", "Clone into", "Clone 1 repository into ~/repos?"]);
 });
-
-// ---- A11-222: the whole flow, as a person sees it: the real prompts driven with the bytes a terminal sends, over a fake code host, with Linear and the programs stubbed
 
 const [DOWN, ENTER, SPACE] = ["\x1b[B", "\r", " "];
 
@@ -1197,9 +1204,11 @@ test("A11-186: a host file that is not JSON, or cannot be read, refuses an absen
   assert.deepEqual(written, []);
 });
 
-// ---- A11-223: onboard installs herdr, at the version this release pins, before anything that needs it
-
-/** A machine with no herdr until `installHerdr` has run; then it is found, as a PATH that holds its directory finds it. */
+/**
+ * A machine with no herdr until `installHerdr` has run; then it is found, as a PATH that holds its directory finds it.
+ * @param over replaces the fake onboard's deps, field by field
+ * @param install installs herdr and returns the path and version it lands at
+ */
 function noHerdr(over: Partial<OnboardDeps> = {}, install: () => Promise<{ path: string; version: string }> = async () => ({ path: "/h/.local/bin/herdr", version: "0.9.3" })) {
   let present = false;
   const calls: string[] = [];
@@ -1301,8 +1310,11 @@ test("A11-223: an install that fails to write is a refusal with the hand command
   assert.ok(harness.printed.includes("  ✗ herdr was not installed: /h/.local/bin/herdr could not be written: EACCES"));
 });
 
-// A11-285: onboard installs the `atomaut` command as the shim and runs the same check install.sh ends with, before its closing doctor pass.
-/** An installed tool at v0.304.1 in the fake home, and a shell that answers `type atomaut` from what the home holds: the alias in `.zshrc` while it is live, else the file in `~/.local/bin`. */
+/**
+ * An installed tool at v0.304.1 in the fake home, and a shell that answers `type atomaut` from what the home holds: the alias in `.zshrc` while it is live, else the file in `~/.local/bin`.
+ * @param host the host file to write, when it holds any key
+ * @param over replaces the fake onboard's deps, field by field
+ */
 function commandWorld(host: Record<string, unknown> = {}, over: Partial<OnboardDeps> = {}) {
   const base = deps({ platform: "linux", ...over });
   const tool = join(base.home, ".atomaut", "tool");
@@ -1363,7 +1375,6 @@ test("A11-285: at a terminal onboard asks first; a no leaves the alias, and onbo
 
 test("A11-285: an alias onboard cannot fix ends it not fully set up, with one ✗ for the command and its doctor row pointing at it", async () => {
   const world = commandWorld();
-  // The alias is in no start-up file the shell reads, so there is no line to comment out.
   writeFileSync(join(world.home, "elsewhere"), ALIAS);
   const shell = { ...world.shell, type: () => "atomaut is an alias for node ~/old/agent-org/src/bin.ts\n" };
   const printed = world.printed;

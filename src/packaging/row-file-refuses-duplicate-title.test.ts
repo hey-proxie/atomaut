@@ -1,15 +1,10 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the duplicate-title read, the read-back and the board writes run on the fake code host's rows (A11-160, step 7); the one `run` left answers only the claimed rows' by-label read, which is the blast radius's (another step)
-//
-// #4294: `row-file` REFUSES A ROW WHOSE TITLE AN OPEN ROW IN THE SAME TRACKER ALREADY CARRIES. A filing driver launched twice filed three layout
-// rows twice, 18 s apart (#4223 = #4222, #4225 = #4224, #4228 = #4227), and the tool checked the body, the Region, the Acceptance and the waits but
-// never the title. The refusal belongs at the door; #4043's daily board read finds the copy only after it is claimable.
-//
-// THE FAKE CODE HOST, NO NETWORK: its world is a small in-memory tracker, and the list of the newest open rows HONOURS the open state, so the closed-row case proves the
-// tool asked for OPEN rows and not merely that a fixture happened to omit one (the arguments the plugin sends are `plugins/github/rows/filing-rows.test.ts`'s). `spawnGh` counts creates, and every refusal asserts ZERO of them.
-//
-// POSITIVE CONTROLS, NAMED: case 2 (a title one word apart is filed and the tool did ask), case 3 (a closed row's title is filed) and case 7 (the
-// override files) are the non-empty population every refusal is read against; case 1 first FILES a row, so the second-run refusal is a refusal of a
-// twin that exists, not of every title.
+
+/**
+ * The refusal runs at the door, because the daily board read finds a copy only after it is claimable. A driver launched twice filed three rows twice, so a title an open row already carries is refused.
+ * Test 9 does not assert that its run reaches the filing path, because `launchGate` refuses from a plain clone such as CI's checkout.
+ */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -26,25 +21,31 @@ import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 
 afterEach(() => forgetActivation());
 
-/** #1603: the packages/ rows read the project's own tracked `packages/` tree (docs/project-tree-dependency.md, row 1603). Skipped only where that tree is absent. */
+/** The cases below read the project's own tracked `packages/` tree, so they skip where that tree is absent. */
 const SKIP_NO_PACKAGES = trackedTopLevelDirs().includes("packages") ? false
   : "the project checkout has no tracked packages/ tree: this reader is agent-org's own product tree and belongs to row 5 of this series";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SESSION = "product-manager";
 const TITLE = "layout: the long-form rows land in one place";
-// The second entry is a PRODUCT path (`packages/cli/` is a `releasablePaths` of the project's own `dora` repository): since a11ign#4082 a Region with
-// none is an ORG row and is filed in `a11ign/agent-org`, and this file pins the filing in the project's own tracker.
+/**
+ * The second Region entry is a product path, so the row files in the project's own tracker; a Region with no product path would file in the org tracker.
+ */
 const BODY = "## Region\n\npackages/lab/src/packaging/foo.ts\npackages/cli/src/foo.ts\n\n"
   + "## Acceptance\n\n```\nnpx tsx --test x\n```\n\n"
   + "## Open-check\n\n```\ngh issue view 735 --json state\n```\n";
 const RELEASE = ["--milestone", "CI reset"];
-/** The duplicate-title read's own limit (200: the newest open rows, no search, #5074). */
+/** The duplicate-title read's own limit: the newest 200 open rows, since the read sends no search. */
 const DUPLICATE_READ_LIMIT = 200;
 
 type Row = { number: number; title: string; state: "OPEN" | "CLOSED" };
 
-/** The fake code host with `rows` open or closed in the tracker `a11ign/a11ign`. `creates` counts the create calls. A read of the open rows that fails is `outage`. */
+/**
+ * The fake code host with `rows` open or closed in the tracker `a11ign/a11ign`, and `creates` counting the create calls. The list of newest open rows honours the open state, so the closed-row case proves the tool asked for open rows. The claimed rows are read by label through `run`, not from the code host, and an outage fails them too. The fake host has no network, so nothing here reaches a real tracker.
+ * @param rows the tracker's rows, each open or closed
+ * @param options the tracker's settings
+ * @param options.outage when true, a read of the open rows fails
+ */
 function tracker(rows: Row[], { outage = false } = {}) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
@@ -54,7 +55,6 @@ function tracker(rows: Row[], { outage = false } = {}) {
   substituteCodeHost(host);
   const calls: string[][] = [];
   let creates = 0;
-  // #5039: the claimed rows (the sweep window's, the blast radius's) are a by-label graphql read, not the code host's: no row is held, and an outage is an outage for it too.
   const run = (_cmd: string, args: string[]) => {
     calls.push(args);
     if (readsRowsByLabel(args) !== null) {
@@ -80,7 +80,11 @@ function tracker(rows: Row[], { outage = false } = {}) {
 
 const file = (title: string, extra: string[] = []) => ["--title", title, "--body", BODY, `--session=${SESSION}`, ...RELEASE, ...extra];
 
-/** Runs `createIssue`, capturing what it wrote to stderr. */
+/**
+ * Runs `createIssue`, capturing what it wrote to stderr.
+ * @param argv the arguments the filing runs with
+ * @param deps the collaborators `createIssue` is given
+ */
 function filing(argv: string[], deps: Parameters<typeof createIssue>[1]) {
   let stderr = "";
   const original = process.stderr.write;
@@ -191,8 +195,6 @@ test("9. the flag is in the tool's known-flag list: the unknown-flag refusal doe
   const run = (flag: string) => spawnSync(process.execPath, [entry, flag], { encoding: "utf8", env: process.env });
   const known = run("--allow-same-title");
   assert.doesNotMatch(known.stderr, /unknown flag/, "the flag is known");
-  // Not asserted: that the run reached the filing path. `launchGate` refuses from a plain clone (CI's checkout), and the unknown-flag guard runs BEFORE it,
-  // so the near-miss control below is what proves the guard ran at all.
   const typo = run("--allow-same-titl");
   assert.match(typo.stderr, /unknown flag --allow-same-titl/, "the control: the same guard still refuses a near miss");
 });

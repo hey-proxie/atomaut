@@ -1,4 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the board is a real `createBoard` with the tracker, the code host and the pool injected; the monitor and the ledger are fakes, but for the request thread's, under which this Node runs `sh -c true` twice
+/**
+ * Call `childProcess.spawnSync` through the module object, since the wrappers are put on it and a named import keeps the original.
+ * The `startHealth` case runs in a process of its own, because `startHealth` puts its ledger on the process's `node:child_process` once.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import childProcess, { spawnSync } from "node:child_process";
@@ -65,14 +70,13 @@ test("an interval override is a whole number of ms above 0 in ATOMAUT_<name>, an
 test("the request thread's health is both loops, how old the board thread's snapshot is, the board thread's spawns, and the request thread's own count", () => {
   const requests = { ...READING, p99Ms: 4 };
   const latest = { snapshot: { loop: READING, blocking: SITES.slice(0, 2), githubCalls: GH_CALLS }, receivedAt: 1_000 };
-  assert.deepEqual(requestHealthView(requests, latest, 3_500, 0), { loop: { requests, board: READING }, boardSnapshotAgeMs: 2_500, blocking: SITES.slice(0, 2), requestThreadSyncCalls: 0, figures: null, watchdog: null, githubCalls: GH_CALLS });
+  assert.deepEqual(requestHealthView(requests, latest, 3_500, 0), { loop: { requests, board: READING }, boardSnapshotAgeMs: 2_500, blocking: SITES.slice(0, 2), requestThreadSyncCalls: 0, figures: null, watchdog: null, load: null, eventSources: null, githubCalls: GH_CALLS });
   assert.equal(requestHealthView(requests, latest, 900, 0).boardSnapshotAgeMs, 0, "a clock that steps back never reads a negative age");
 });
 
 test("the request thread counts and says each synchronous spawn after it listens, and none before", () => {
   const said: string[] = [];
   const health = startRequestHealth({ latest: () => ({ snapshot: { loop: READING, blocking: [], githubCalls: null }, receivedAt: 0 }), now: () => 0, err: (line) => said.push(line) });
-  // Through the module object, as the wrappers are put on it: a named import of this test file's bundle keeps the original.
   childProcess.spawnSync("sh", ["-c", "true"]);
   assert.equal(health.view().requestThreadSyncCalls, 0, "a spawn before it listens is its start's");
   assert.deepEqual(said, []);
@@ -82,7 +86,6 @@ test("the request thread counts and says each synchronous spawn after it listens
   assert.match(said.join(""), /^ERROR request thread: synchronous sh at \S+\n$/);
 });
 
-// A11-363: the rolling figures cross from the board thread to the request thread in the snapshot, and `/api/health` serves them beside the watchdog's record.
 const CALLS = { linear: { calls: 400, failures: 2, failuresPer100: 0.5 }, github: { calls: 0, failures: 0, failuresPer100: 0 }, herdr: { calls: 100, failures: 0, failuresPer100: 0 } };
 const POOL = {
   runs: { sinceLastStartMs: 60_000, startable: 2, freeSlots: 1, starting: 0, oldestStartingMs: null, holding: null },
@@ -139,7 +142,6 @@ test("the last hour's reading is kept for a few seconds, because the snapshot th
 });
 
 test("A11-365: startHealth serves the code host's count once the instance has a code host to ask, and none before", () => {
-  // In a process of its own: `startHealth` puts its ledger on the process's `node:child_process`, as the instance does once.
   const dir = tmpDir("health-counting-");
   const probe = join(dir, "probe.mjs");
   writeFileSync(probe, [
@@ -153,4 +155,12 @@ test("A11-365: startHealth serves the code host's count once the instance has a 
   const run = spawnSync(process.execPath, [probe], { encoding: "utf8", timeout: 30_000 });
   assert.equal(run.status, 0, run.stderr);
   assert.deepEqual(JSON.parse(run.stdout), { before: null, after: { total: 7 } });
+});
+
+test("HEY-274: the board's own load crosses to the request thread in the snapshot, and /api/health serves it", () => {
+  const load = { minutes: [{ endedAt: 60_000, writtenBytes: 1_200_000, blockMs: 140 }], share: null, ownStalls: [] };
+  const health: HealthView = { loop: { board: READING }, blocking: [], measured: measuredOver(READING), githubCalls: null, load };
+  const board = { store: { get: () => ({ entries: [], max: 3, paused: false }) }, update: () => null, pool: {} } as unknown as Parameters<typeof snapshotOf>[0];
+  const snapshot = snapshotOf(board, null, health, 1_000);
+  assert.deepEqual(requestHealthView(READING, { snapshot, receivedAt: 1_000 }, 1_000, 0).load, load);
 });

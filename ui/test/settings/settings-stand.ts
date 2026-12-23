@@ -1,8 +1,3 @@
-// module: a stand-in for the Settings routes of an instance -- `/api/settings`, its preview, save and restore, `/api/choice`, `/api/max` and `/api/paused` -- for this page's checks
-//
-// THE SHELL'S STAND-IN (`../fixtures.ts`) KNOWS NONE OF THESE ROUTES, and a page ticket does not edit it. This one wraps it: a `fetch` for the component checks, and a Playwright route for the
-// page checks, both answering from the same `answerSettings`. The view is made by the real `settingsView` over the real schema's entries, so a row, its page, its default and its
-// in-force words are the backend's. Every answer is data a check can replace; the defaults behave as the instance does (a save of a stale `base` is refused with its sentence).
 import type { BrowserContext } from "playwright-core";
 import type { SchemaEntry } from "../../../src/ticket-mode/config-schema.ts";
 import { defaultSchema } from "../../../src/plugins/schema.ts";
@@ -33,13 +28,19 @@ export const BOARD_FILES: Files = {
   project: null, hostRefusal: null, notes: [],
 };
 
-/** The models, efforts and writer defaults of the Models board. */
+/**
+ * The models, efforts and writer defaults of the Models board.
+ * @param fields the config's fields that differ from the Models board's
+ */
 export const modelsConfig = (fields: Partial<ConfigView> = {}): ConfigView => queueingConfig({
   models: ["opus", "sonnet"], efforts: ["low", "medium", "high"], writerDefault: { model: "opus", effort: "high" },
   choice: { model: "opus", effort: "high", planModel: "opus", planEffort: "high", writerModel: "", writerEffort: "" }, ...fields,
 });
 
-/** The dangerous keys of the board's instance, with the schema's own sentence. */
+/**
+ * The dangerous keys of the board's instance, with the schema's own sentence.
+ * @param key the key of the setting, as the schema names it
+ */
 export const dangerousOf = (key: string): string | null => {
   const edit = defaultSchema().find((entry) => entry.key === key && entry.file === "host.json")?.edit;
   return edit?.editable === true ? (edit.dangerous ?? null) : null;
@@ -76,6 +77,11 @@ export type SettingsStand = {
   change: (fields: Partial<Omit<SettingsStand, "change">>) => void;
 };
 
+/**
+ * A stand in the instance's state, with each field the check gives in place of its default.
+ * Every answer is data a check can replace; the defaults behave as the instance does, so a save of a stale `base` is refused with its sentence.
+ * @param fields the fields the check changes from the defaults
+ */
 export const standOf = (fields: Partial<SettingsStand> = {}): SettingsStand => {
   const stand: SettingsStand = {
     view: () => viewOf(), base: "base-1", choice: { model: "opus", effort: "high", planModel: "opus", planEffort: "high" }, max: 10, paused: false, entries: [], answers: {}, ...fields,
@@ -84,7 +90,15 @@ export const standOf = (fields: Partial<SettingsStand> = {}): SettingsStand => {
   return stand;
 };
 
-/** The settings view of `files`, over the entries of `keys`, with the saved choice and the queue's number of workers. */
+/**
+ * The settings view of `files`, over the entries of `keys`, with the saved choice and the queue's number of workers.
+ * The view is made by the real `settingsView` over the real schema's entries, so a row, its page, its default and its in-force words are the backend's.
+ * @param files what the instance has in its files, the boards' by default
+ * @param options the view's settings, all of them optional
+ * @param options.keys the keys the view has rows for, the boards' by default
+ * @param options.max the number of workers the queue has
+ * @param options.saved the choice the instance has saved, over the defaults
+ */
 export function viewOf(files: Files = BOARD_FILES, { keys = BOARD_KEYS, max = 10, saved = {} }: Readonly<{ keys?: readonly string[]; max?: number; saved?: Partial<SavedChoice> }> = {}): SettingsView {
   const tickets = files.host.tickets as Record<string, unknown> | undefined;
   return settingsView({
@@ -96,7 +110,10 @@ export function viewOf(files: Files = BOARD_FILES, { keys = BOARD_KEYS, max = 10
 const IN_FORCE = "in force after the board restarts: ticket:serve and ticket:ui.";
 const wordsOf = (value: unknown): string => (typeof value === "string" ? value : JSON.stringify(value));
 
-/** A change as the instance shows it in a preview: the key, the new value in words, when it is in force, and the schema's sentence for a dangerous key. */
+/**
+ * A change as the instance shows it in a preview: the key, the new value in words, when it is in force, and the schema's sentence for a dangerous key.
+ * @param change the change the preview lists
+ */
 const shown = (change: Change): SettingsPreview["changes"][number] => ({
   key: change.key, old: "the old value", new: "remove" in change ? "returned to its default" : wordsOf(change.value), changed: true, applies: "board", inForce: IN_FORCE, dangerous: dangerousOf(change.key),
 });
@@ -109,25 +126,37 @@ const isFailure = (value: unknown): value is Failure => typeof value === "object
 const answer = (value: unknown): Reply => (isFailure(value) ? reply({ error: value.error, ...(value.lastKnown === undefined ? {} : { lastKnown: value.lastKnown }) }, value.status) : reply(value));
 const refusal = (error: string): Failure => ({ status: 400, error });
 
-/** A `fetch` for the component checks: the Settings routes from `state`, every other route from the shell's stand-in. It records each request, with its method and body. */
+/**
+ * A `fetch` for the component checks: the Settings routes from `state`, every other route from the shell's stand-in. It records each request, with its method and body.
+ * @param stand the shell's stand-in, which answers every route this file does not know
+ * @param state the Settings routes' state
+ */
 export function settingsFetch(stand: Stand, state: SettingsStand): Fetch & Readonly<{ paths: string[]; requests: Request[] }> {
   const inner = standFetch(stand);
   const paths: string[] = [];
   const requests: Request[] = [];
-  const serve = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    const path = String(input);
-    const request = { method: init?.method ?? "GET", body: typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : undefined };
-    paths.push(path);
-    requests.push({ ...request, path });
-    if (state.drops?.some((dropped) => path.endsWith(dropped)) === true) throw new TypeError("Failed to fetch");
-    if (stand.holdInstance === true) return inner(input, init);
-    const own = answerSettings(state, path, request);
-    return own === null ? inner(input, init) : new Response(own.body, { status: own.status, headers: { "Content-Type": "application/json" } });
-  };
+  const serve = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => serveSettingsCall({ stand, state, inner, paths, requests }, input, init);
   return Object.assign(serve as Fetch, { paths, requests });
 }
 
-/** The answer to a Settings call, or null for a route this stand-in does not know (the shell's stand-in answers it). */
+async function serveSettingsCall({ stand, state, inner, paths, requests }: Readonly<{ stand: Stand; state: SettingsStand; inner: Fetch; paths: string[]; requests: Request[] }>, input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const path = String(input);
+  const request = { method: init?.method ?? "GET", body: typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : undefined };
+  paths.push(path);
+  requests.push({ ...request, path });
+  if (state.drops?.some((dropped) => path.endsWith(dropped)) === true) throw new TypeError("Failed to fetch");
+  if (stand.holdInstance === true) return inner(input, init);
+  const own = answerSettings(state, path, request);
+  return own === null ? inner(input, init) : new Response(own.body, { status: own.status, headers: { "Content-Type": "application/json" } });
+}
+
+/**
+ * The answer to a Settings call, or null for a route this stand-in does not know (the shell's stand-in answers it).
+ * The shell's stand-in knows none of these routes, and a page ticket does not edit it, so this file answers them. The component checks' fetch and the page checks' route both answer through it, so they see the same answers.
+ * @param state the Settings routes' state
+ * @param path the path the call is made to, with its query
+ * @param request the call's method and body
+ */
 export function answerSettings(state: SettingsStand, path: string, request: Readonly<{ method: string; body?: unknown }>): Reply | null {
   const route = /(\/api\/[^?]+)/.exec(path)?.[1];
   const body = (request.body ?? {}) as Record<string, unknown>;
@@ -252,7 +281,12 @@ function pausedReply(state: SettingsStand, answers: SettingsStand["answers"], bo
   return answer(queueAfter(state));
 }
 
-/** Answers the Settings routes of a Playwright context, ahead of the shell's stand-in (`serveInstance`), which a call this stand-in does not know falls back to. */
+/**
+ * Answers the Settings routes of a Playwright context, ahead of the shell's stand-in (`serveInstance`), which a call this stand-in does not know falls back to.
+ * @param context the browser context to answer in
+ * @param state the Settings routes' state
+ * @param asked the calls answered so far, which this adds to
+ */
 export async function routeSettings(context: BrowserContext, state: SettingsStand, asked: Request[] = []): Promise<Request[]> {
   await context.route(/\/api\/(settings|choice|max|paused|queue$)/, async (route) => {
     const url = new URL(route.request().url());

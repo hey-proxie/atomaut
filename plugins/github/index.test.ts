@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the plugin is handed fake deps: no GitHub CLI, program, file or network is touched
-//
-// THE PLUGIN AS CORE USES IT (A11-160): its manifest is read by the registry without importing it, and brings the settings the Settings page drew for the code host when they were core's;
-// the loader builds its code host for the default host; and its entry exports what the loader needs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SCHEMA } from "../../src/ticket-mode/config-schema.ts";
@@ -15,7 +13,7 @@ import { create, doctorChecks, keep, onboardSteps } from "./index.ts";
 test("the registry finds the plugin as the bundled code host github, from its manifest alone", () => {
   const plugin = pluginNamed(defaultCatalog(), "github");
   assert.ok(plugin !== undefined);
-  assert.deepEqual([plugin.concern, plugin.where, plugin.contract, plugin.entry], ["codeHost", "bundled", "4.14", "index.ts"]);
+  assert.deepEqual([plugin.concern, plugin.where, plugin.contract, plugin.entry], ["codeHost", "bundled", "4.19", "index.ts"]);
   assert.deepEqual(plugin.tooling, { mcpServers: [], connectors: [], skills: [] }, "workers need nothing beyond the gh they already have");
   assert.deepEqual(defaultCatalog().refusals, []);
 });

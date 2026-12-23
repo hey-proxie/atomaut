@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake tracker holds tickets in memory, and the suite writes only into a scratch folder
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
@@ -149,4 +150,21 @@ test("HEY-8: the fake's setup refuses a team it has none of and a name its team 
 test("HEY-8: a closed ticket of the title is no epic to reuse", async () => {
   const fake = createFakeTracker([fakeTicket("FAKE-1", { title: "Dependency updates", status: "Done", statusType: "completed" })]);
   assert.equal(await fake.setup!.findEpic("FAKE", "Dependency updates"), null);
+});
+
+test("HEY-312: texts gives the priority the ticket holds, and setPriority changes it", async () => {
+  const tracker = createFakeTracker([fakeTicket("FAKE-1")]);
+  tracker.setPriority("FAKE-1", 2);
+  assert.equal((await tracker.texts!(["FAKE-1"])).get("FAKE-1")?.priority, 2);
+});
+
+test("HEY-312: a texts answer passes the contract suite without a priority or with read's, and fails it with another", async () => {
+  const answering = (priority: number | undefined): TicketSource => {
+    const tracker = seeded();
+    const texts = async (keys: readonly string[]) => new Map([...await tracker.texts!(keys)].map(([key, { description, updatedAt }]) => [key, { description, updatedAt, ...(priority === undefined ? {} : { priority }) }] as const));
+    return { ...tracker, texts };
+  };
+  await runTrackerConformance(answering(undefined), probe);
+  await runTrackerConformance(answering(0), probe);
+  await assert.rejects(runTrackerConformance(answering(3), probe), /texts\(\) must give the priority read\(FAKE-1\) gives, or none/);
 });

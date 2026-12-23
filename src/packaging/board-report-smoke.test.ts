@@ -1,16 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: REPO
-// This file imports board-report.ts, whose closure reads REPO from board-data.ts (whose `gh` is the code host's runner since A11-160, step 8). Every test here
-// renders from an injected fact set and, since #1442, an injected instant; nothing here reads GitHub or spawns `gh`, so step 8 left its cases as they were.
 /**
- * Guard triage 4 of 6 (#906): the board's content/style guards retire with the org shape they policed.
- * What survives is this — that the board report renders at all — because a render failure is a defect a
- * reader catches slower than a build does, and the render is what a person reads before anything of the
- * board's is published. Everything the deleted tests asserted about WORDING, CAPS and SECTION DETAIL is
- * now the product-manager's own read of the rendered document, per the CI Reset's own risk acceptance:
- * "the style guards were catching a class of defect a reader catches faster, and they cost every pull
- * request to do it."
- *
- * See docs/operational-lessons.md, "Guard triage 4 of 6", for what each retired test asserted and why.
+ * board-schedule-liveness reads the day from the report's heading, so the heading must name London's day. A table that skips a 23-hour day reads as a day with nothing filed.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -54,38 +45,20 @@ test("#906 MUTATION TARGET: render() must not silently swallow a throwing sectio
     "a fact set missing a section render() depends on must fail loudly, not render a gap silently");
 });
 
-// --- #1442: the title's day is LONDON's, from editionDay, at an injected instant ---
-
 test("#1442: the title names LONDON's day -- 23:30Z in BST is already the 14th", () => {
-  // 2026-09-13T23:30Z is 00:30 BST on 14 September. A UTC slice titled it the 13th: the split #1302 removed from every
-  // other edition script, one reader further on (board-schedule-liveness reads a day from this heading).
   assert.match(render(MINIMAL_FACTS, new Date("2026-09-13T23:30:00Z")), /^# Board report — 2026-09-14\n/);
 });
 
 test("#1442 POSITIVE CONTROL: at 07:13Z both zones agree, and in GMT 23:30Z is still the same day", () => {
-  // A test asserting only these would pass for either zone; the BST case above is the one that decides.
   assert.match(render(MINIMAL_FACTS, new Date("2026-09-13T07:13:00Z")), /^# Board report — 2026-09-13\n/);
   assert.match(render(MINIMAL_FACTS, new Date("2026-12-13T23:30:00Z")), /^# Board report — 2026-12-13\n/);
 });
-
-// --- #2282: the queue's flow -- filed and closed per day, ready-to-claim latency, age of open rows ---
 
 const NOW = Date.parse("2026-09-24T12:00:00Z");
 const row = (number: number, createdAt: string, state: "OPEN" | "CLOSED", more: { labels?: string[]; closedAt?: string } = {}) =>
   ({ number, createdAt, state, closedAt: more.closedAt ?? null, labels: (more.labels ?? []).map((name) => ({ name })) });
 const ev = (number: number, event: "labeled" | "unlabeled", label: string, at: string) => ({ number, event, label, at });
 
-// A KNOWN HISTORY, so every printed figure below is derivable by hand from this list:
-//   #1  filed 09-23 10:00, ready 10:05, claimed 10:35 (30 min), closed 09-24 09:00
-//   #2  filed 09-23 11:00, ready 11:00, claimed 14:00 (3 h), still open
-//   #3  filed 09-24 08:00, ready, never claimed                            (open, under 2 days)
-//   #4  filed 09-20, backlog                                               (open, 2 to 7 days)
-//   #5  filed 09-10, backlog                                               (open, over 7 days)
-//   #6  filed and closed 09-24, no claim
-//   #7  a META row filed 09-01: excluded from the ages, as the Queue section excludes it
-//   #8  filed 09-23, claimed 15:00 with NO ready event before it           (cannot be timed)
-//   #9  claimed 09-01, before the window                                   (out of the window)
-//   #900 is a PULL REQUEST carrying a `session:` label: it is not in the issue listing, so it is no claim
 const ROWS = [
   row(1, "2026-09-23T10:00:00Z", "CLOSED", { closedAt: "2026-09-24T09:00:00Z" }),
   row(2, "2026-09-23T11:00:00Z", "OPEN", { labels: ["in-progress"] }),
@@ -97,6 +70,7 @@ const ROWS = [
   row(8, "2026-09-23T12:00:00Z", "OPEN", { labels: ["in-progress"] }),
   row(9, "2026-09-01T08:00:00Z", "CLOSED", { closedAt: "2026-09-02T08:00:00Z" }),
 ];
+/** Claim events; #900 is a pull request, which is not in the issue listing, so its session label is no claim. */
 const CLAIMS = [
   ev(1, "labeled", "session:worker-a", "2026-09-23T10:35:00Z"),
   ev(2, "labeled", "session:worker-b", "2026-09-23T14:00:00Z"),
@@ -210,8 +184,6 @@ test("#2282: the report states that it sets no threshold", () => {
 });
 
 test("#2282: a 23-hour day is not skipped -- 00:10 BST on 30 March steps back 24 hours into the 28th", () => {
-  // Spring forward makes 2026-03-29 23 hours long. A 24-hour step from 00:10 BST on the 30th (23:10Z on the 29th) lands
-  // on 23:10 GMT on the 28th and the whole 29th disappears; a table missing a day reads as a day with nothing filed.
   const days = filedAndClosedPerDay([], Date.parse("2026-03-29T23:10:00Z")).map((d) => d.day);
   assert.equal(days.length, 14);
   assert.ok(days.includes("2026-03-29"), `the 23-hour day is missing from ${days.join(" ")}`);

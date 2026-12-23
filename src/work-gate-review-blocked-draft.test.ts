@@ -1,15 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the pull requests are in memory; nothing here spawns `gh`
-/**
- * a11ign/agent-org#958 (split from a11ign/a11ign#5036, part 4): A DRAFT PULL REQUEST REFUSED AT ITS CURRENT HEAD WAKES ITS HOLDER, AS AN UNDRAFTED ONE DOES.
- *
- * `reviewBlocked` read `mergeCandidates`, which drops every draft at the source, so a draft that a reviewer refused at its head was in no order at all:
- * control#53 sat refused for 45 minutes while the same cause fired for undrafted pull requests in the same window. The row's population change adds ONE
- * kind of draft -- refused at the head it has -- and keeps every other exclusion: red, held, conflicting, AWAITING_REVIEW and an older-head refusal.
- *
- * THE POPULATION IS CHECKED, NOT ASSUMED: each "no order" sits beside the same draft refused at its head, which is ordered, so an empty answer is
- * never the answer of a gate that sends nothing. The orders are the real ones: `reviewBlocked` reads the pull requests and the result goes through
- * `reviewBlockedOrders`, the entry `decide` calls.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { reviewBlocked } from "./work-gate/causes/pr-reviews.ts";
@@ -22,7 +12,15 @@ const HEAD = "4ead4ead4ead4ead4ead4ead4ead4ead4ead4ead";
 
 type Pr = Record<string, unknown>;
 
-/** A green, unheld DRAFT. `refusedAt: null` is the same draft with no refusal -- the positive control; `session` labels it to an owner. */
+/**
+ * A green, unheld draft. `refusedAt` is the head the draft was refused at, or null for no refusal, and `session` labels it to its holder.
+ *
+ * @param number the pull request's number
+ * @param given the draft's refusal, label and other fields
+ * @param given.refusedAt the head the refusal was posted at, or null for none
+ * @param given.session the session the draft is labelled to, or null for none
+ * @param given.over fields to replace on the draft
+ */
 const draft = (number: number, { refusedAt = HEAD, session = null, over = {} }: { refusedAt?: string | null; session?: string | null; over?: Pr } = {}): Pr => ({
   number, headRefOid: HEAD, isDraft: true, statusCheckRollup: GREEN, updatedAt: "2026-10-10T16:59:00Z", mergeable: "MERGEABLE", mergeStateStatus: "CLEAN",
   headRefName: `agent/some-slug-${number}`, comments: [], closingIssuesReferences: [], author: { login: "worker-1" },
@@ -32,7 +30,11 @@ const draft = (number: number, { refusedAt = HEAD, session = null, over = {} }: 
   ...over,
 });
 
-/** The orders the gate would send for these pull requests, through the two readers `tick` calls for this cause. */
+/**
+ * The orders the gate would send for these pull requests.
+ *
+ * @param prs the pull requests, as the gate reads them
+ */
 const blockedOrders = (prs: Pr[]) => reviewBlockedOrders(reviewBlocked(prs, null));
 
 test("a draft refused at its current head produces one order, to its labelled holder", () => {

@@ -13,8 +13,6 @@ import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { fileURLToPath } from "node:url";
 
-// ---- The verdict door's repository (#2952)
-
 const DOOR = fileURLToPath(new URL("../../plugins/github/reviewer/pr-review-verdict.sh", import.meta.url));
 const DEFAULT_REPO = "a11ign/a11ign";
 const OTHER_REPO = "a11ign/agent-org";
@@ -33,10 +31,9 @@ function assertRefusedBeforeGh(bad: string): void {
 }
 
 /**
- * Runs the door with a `gh` stub first on PATH that appends one line of argv per call to a log. The stub answers the
- * review read-back with the body the door just sent, so the attribution `statuses` POST is reached: all FIVE calls
- * (the two reads before posting, `pr review`, `reviews` read, `statuses` POST) happen, and each can be checked for the repository it names. Since a11ign#3050 the door
- * also reads the pull request and its reviews BEFORE posting, so the stub answers those too: a pull request nobody has reviewed yet.
+ * Runs the door with a `gh` stub first on PATH that appends one line of argv per call to a log. The review body is the whole
+ * verdict file, so the stub logs newlines as spaces to keep one call on one log line.
+ * @param ghRepo the value of GH_REPO, or undefined to leave it unset
  */
 function runDoor(ghRepo: string | undefined): { status: number | null; calls: string[]; stderr: string } {
   const dir = tmpDir("door-");
@@ -45,8 +42,6 @@ function runDoor(ghRepo: string | undefined): { status: number | null; calls: st
   writeFileSync(verdictFile, `${VERDICT_LINE}\n\nbody\n`);
   writeFileSync(
     join(dir, "gh"),
-    // The review body is the WHOLE verdict file since #3030: one call stays one log line (newlines logged as spaces), and the
-    // read-back answers as `gh --jq @tsv` does, with the body's newlines spelled `\n`.
     `#!/usr/bin/env bash\na="$*"; printf '%s\\n' "\${a//$'\\n'/ }" >> "${log}"\n` +
       `[[ "$*" == *"/pulls/7 "* ]] && printf '${HEAD}\\tmain\\n'\n` +
       `[[ "$*" == *"select("* ]] && exit 0\n` +
@@ -61,12 +56,14 @@ function runDoor(ghRepo: string | undefined): { status: number | null; calls: st
   return { status: run.status, calls, stderr: run.stderr };
 }
 
-/** The repository each of the door's three `gh` calls names, in the order they ran. */
+/**
+ * The repository each of the door's `gh` calls names, in the order they ran.
+ * @param calls the argv lines the stub logged
+ */
 function reposNamed(calls: string[]): string[] {
   return calls.map((c) => c.match(/--repo (\S+)|repos\/([^/]+\/[^/]+)\//)?.slice(1).find(Boolean) ?? "(none)");
 }
 
-/** Each case runs the door once with its own GH_REPO, and checks every gh call it made names the repository the case expects. */
 testEach("every gh call the door makes names the repository it was given", [
   {
     name: "unset GH_REPO: every gh call names a11ign/a11ign (the default is unchanged, and the control for the next test)",

@@ -7,6 +7,10 @@ import { UnreachableFrame } from "../lifecycle/UnreachableFrame.tsx";
 /**
  * The failure of the settings read, above whatever was last read: the unreachable frame for an SSH instance that cannot be reached, the quiet Reconnecting line while the instance restarts (A11-211), else the
  * error banner. The two banners have Retry.
+ * @param props what the failed read shows
+ * @param props.read the settings read: its state, its refusal and its refresh
+ * @param props.name the instance's name
+ * @param props.hasSettings whether settings were read before, so the last ones are shown below
  */
 export function ReadFailure({ read, name, hasSettings }: Readonly<{ read: Pick<ReturnType<typeof usePoll<SettingsView>>, "state" | "refusal" | "refresh">; name: string; hasSettings: boolean }>) {
   const refusal = read.refusal ?? "";
@@ -17,7 +21,11 @@ export function ReadFailure({ read, name, hasSettings }: Readonly<{ read: Pick<R
   return read.state === "error" ? <ErrorState refusal={refusal} onRetry={read.refresh} /> : null;
 }
 
-/** What the unreachable frame says besides the instance's own sentence: that the page keeps trying, and that what is shown below is the last it read. */
+/**
+ * What the unreachable frame says besides the instance's own sentence: that the page keeps trying, and that what is shown below is the last it read.
+ * @param props what the frame says
+ * @param props.hasSettings whether settings were read before, so the last ones are shown below
+ */
 function UnreachableWords({ hasSettings }: Readonly<{ hasSettings: boolean }>) {
   return (
     <>

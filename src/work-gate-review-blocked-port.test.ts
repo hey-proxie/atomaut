@@ -1,14 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the ticket port is a fake and the pull requests are in memory; nothing here spawns `gh`
-/**
- * agent-org#489 (Phase 1 of a11ign/a11ign#4505): A REFUSAL POSTED AT AN OLDER HEAD THAN THE PULL REQUEST HAS NOW ORDERS NO ONE.
- *
- * The row's four named cases are the four tests whose names start with their sentence. The orders are the real ones: `withStaleRefusals` is given the pull
- * requests the way the tick reads them, `reviewBlocked` reads what it returns, and the result goes through `reviewBlockedOrders`, the entry `decide` calls, so
- * what the order names is what the gate would send and not what this file thinks it would.
- *
- * THE POPULATION IS CHECKED, NOT ASSUMED: every "no order" below sits beside a control in which the same pull request, refused at the head it has, is ordered,
- * so an empty answer is never the answer of a gate that sends nothing.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { REVIEW_BLOCKED_SWITCH_ENV, staleRefusalOf, withStaleRefusals, type StaleRefusalPort } from "./work-gate/tick/tick-decisions-and-flags.ts";
@@ -27,7 +18,14 @@ const NEWER = "2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e";
 
 type Pr = Record<string, unknown>;
 
-/** A green, ready, unheld pull request GitHub holds with `CHANGES_REQUESTED`, refused at `refusedAt`; `session` labels it to an owner. */
+/**
+ * A green, ready, unheld pull request GitHub holds with `CHANGES_REQUESTED`, refused at `refusedAt`; `session` labels it to an owner.
+ * @param number the pull request's number
+ * @param refusedAt the commit the refusal was posted at, or null for none
+ * @param given the session that labels it and the fields that override the defaults
+ * @param given.session the session that owns it, or null for none
+ * @param given.over the fields that override the defaults
+ */
 const refused = (number: number, refusedAt: string | null, { session = null, over = {} }: { session?: string | null; over?: Pr } = {}): Pr => ({
   number, headRefOid: HEAD, isDraft: false, statusCheckRollup: GREEN, updatedAt: "2026-10-10T16:59:00Z", mergeable: "MERGEABLE", mergeStateStatus: "CLEAN",
   headRefName: `agent/some-slug-${number}`, comments: [], closingIssuesReferences: [], author: { login: "worker-1" }, reviewDecision: "CHANGES_REQUESTED",
@@ -36,7 +34,13 @@ const refused = (number: number, refusedAt: string | null, { session = null, ove
   ...over,
 });
 
-/** One tick of the cause: the pull requests stamped through the fake port, then the orders `decide` would make from them. */
+/**
+ * One tick of the cause: the pull requests stamped through the fake port, then the orders `decide` would make from them.
+ * @param prs the pull requests the tick reads
+ * @param given the fake port and the environment the tick reads
+ * @param given.port the fake port the stamps are written through
+ * @param given.env the environment the switch is read from
+ */
 function tick(prs: Pr[], { port = fakePort(), env = {} }: { port?: ReturnType<typeof fakePort>; env?: Record<string, string | undefined> } = {}) {
   const said: string[] = [];
   const stamped = withStaleRefusals(prs, null, { portFor: port.portFor, env, log: (line) => said.push(line), now: NOW, scope: HOME });
@@ -60,7 +64,6 @@ function fakePort({ refuse = false }: { refuse?: boolean } = {}) {
   return { portFor, comments, scopesAsked };
 }
 
-// --- the row's Acceptance, one test per named case
 
 test("a CHANGES_REQUESTED at an older commit.oid than headRefOid produces no order, and the gate records it on the pull request", () => {
   const prs = [refused(7001, OLD, { session: "worker-7001" }), refused(7002, OLD)];
@@ -75,7 +78,6 @@ test("a CHANGES_REQUESTED at an older commit.oid than headRefOid produces no ord
     assert.match(decision.text, new RegExp(`<!-- stale-refusal: ${OLD} -->`), "the marker the next tick finds");
   }
   assert.match(said.join(""), /#7001 was refused at 0ld0ld0l, the head is 4ead4ead -- recorded on it, no order/);
-  // the control, in the same file: the SAME two pull requests refused at the head they have ARE ordered, so the emptiness above is the comparison's and not the cause's.
   assert.equal(tick([refused(7001, HEAD, { session: "worker-7001" }), refused(7002, HEAD)]).orders.length, 2);
 });
 
@@ -93,7 +95,6 @@ test("an unowned pull request still produces the manager's order", () => {
   assert.equal(orders[0].session, "product-manager");
   assert.equal(orders[0].cause, "pr-review-blocked");
   assert.equal(orders[0].causeKey, "product-manager/pr-review-blocked/7004:REFUSED.7005:REFUSED");
-  // mixed: the labelled live refusal goes to its owner and the unowned one to the manager, in separate orders.
   const mixed = tick([refused(7006, HEAD, { session: "worker-7006" }), refused(7007, HEAD)]).orders;
   assert.deepEqual(mixed.map((o) => o.session).sort(), ["product-manager", "worker-7006"]);
 });
@@ -108,7 +109,6 @@ test("negative control: with the switch off, the older-head refusal produces tod
   assert.match(off.orders.find((o) => o.session === "worker-7008")?.prompt ?? "", /The refusal was posted at `0ld0ld0l` and the head is now `4ead4ead`: you pushed after it, and the refusal STILL STANDS/);
 });
 
-// --- what the row's premise does not say, each held as a test
 
 test("a record is said once: the next tick finds it in the pull request's own comments and posts nothing, and the pull request is still not ordered", () => {
   const first = tick([refused(7010, OLD)]);

@@ -20,15 +20,21 @@ import { RunsNotices } from "./RunsNotices.tsx";
 import { RunsSkeleton } from "./RunsSkeleton.tsx";
 import { countText, filteredRuns, groupsOf, PAGE_SIZE, paged } from "./runs-model.ts";
 import { failedPublishSentence, showsPublish } from "./publish-model.ts";
-import type { RowContext } from "./RunRow.tsx";
 import { useFailure } from "./use-failure.ts";
 import { usePicked, usePublish } from "./use-publish.ts";
 import { useRunActions } from "./use-run-actions.ts";
 
-/** The queue as the lifecycle draws it: a failed read is the page's banner above the last list, so the lifecycle sees it as ready. */
+/**
+ * The queue as the lifecycle draws it: a failed read is the page's banner above the last list, so the lifecycle sees it as ready.
+ * @param queue the queue view the page holds
+ */
 const lifecycleOf = (queue: LifecycleView<QueueView>): LifecycleView<QueueView> => (queue.state === "error" ? { ...queue, state: "ready" } : queue);
 
-/** The Runs page: the worker pool bar, and the runs under their headings. */
+/**
+ * The Runs page: the worker pool bar, and the runs under their headings.
+ * @param props what the page is drawn for
+ * @param props.filter the status the rail chose, or null for all runs
+ */
 export function RunsPage({ filter }: Readonly<{ filter: RunStatus | null }>) {
   return useShell().connectionsReady ? <Content filter={filter} /> : <Pending />;
 }
@@ -43,7 +49,12 @@ function Pending() {
   );
 }
 
-/** The header: the h1 and the count line, which is the board's skeleton while the queue is read and nothing when it could not be read. */
+/**
+ * The header: the h1 and the count line, which is the board's skeleton while the queue is read and nothing when it could not be read.
+ * @param props what the header shows
+ * @param props.count the count line, or null while it is not known
+ * @param props.loading true while the queue is read
+ */
 function Header({ count, loading }: Readonly<{ count: string | null; loading: boolean }>) {
   return (
     <div className="page-header">
@@ -58,8 +69,24 @@ function Header({ count, loading }: Readonly<{ count: string | null; loading: bo
 /**
  * The page once the connections are read. While an SSH instance cannot be reached the rows and the pool's button are the last known ones, and nothing on them is pressed; nor while the
  * queue drawn is the tab's kept copy (A11-270), until the instance's own answer arrives.
+ * A refusal keeps the ticks, so the person can read the sentence and try again; a post the server took drops the runs it posted, and a run ticked while it was out stays ticked.
+ * @param props what the page is drawn for
+ * @param props.filter the status the rail chose, or null for all runs
  */
 function Content({ filter }: Readonly<{ filter: RunStatus | null }>) {
+  const page = usePageState(filter);
+  return (
+    <>
+      <Header count={page.queue.data === null ? null : countText(page.queue.data.entries.length, runningCount(page.queue.data))} loading={page.queue.state === "loading"} />
+      <FailureBanner sentence={page.failure.sentence} title={page.failure.title} onRetry={page.failure.retry} onDismiss={page.failure.dismiss} />
+      <Lifecycle view={lifecycleOf(page.queue)} skeleton={<RunsSkeleton />} empty={page.queue.data === null ? null : <NoRuns queue={page.queue.data} pool={page.pool} disabled={page.disabled} reviewer={page.config?.reviewer} />} connection={page.connection?.name ?? ""}>
+        {(data) => <Ready data={data} page={page} />}
+      </Lifecycle>
+    </>
+  );
+}
+
+function usePageState(filter: RunStatus | null) {
   const { queue, client, config, connection, unreachable } = useShell();
   const pool = usePool(client, queue);
   const actions = useRunActions({ client, connection, config, refresh: queue.refresh });
@@ -69,37 +96,37 @@ function Content({ filter }: Readonly<{ filter: RunStatus | null }>) {
   const failedRun = publishes && queue.data !== null ? failedPublishSentence(queue.data) : null;
   const failure = useFailure({ queue, actions, publisher, failedRun, pool });
   const paging = useLimit(filter);
-  const disabled = unreachable !== null || queue.cached;
-  const count = queue.data === null ? null : countText(queue.data.entries.length, runningCount(queue.data));
-  const ticks = publishes ? { picked: picked.keys, toggle: picked.toggle } : null;
-  const context = (data: QueueView): RowContext => ({ queue: data, publisher: config?.publisher, now: Date.now(), busy: actions.busy, disabled, press: actions.press, ticks });
-  // A refusal keeps the ticks, so the person can read the sentence and try again; a post the server took drops the runs it posted, and a run ticked while it was out stays ticked.
-  const post = () => {
-    const keys = picked.keys;
-    void publisher.publish(keys).then((accepted) => accepted && picked.remove(keys));
-  };
+  return { filter, queue, config, connection, pool, actions, publisher, publishes, picked, failure, paging, disabled: unreachable !== null || queue.cached };
+}
+
+type PageState = ReturnType<typeof usePageState>;
+
+function Ready({ data, page }: Readonly<{ data: QueueView; page: PageState }>) {
+  return data.entries.length === 0 ? <NoRuns queue={data} pool={page.pool} disabled={page.disabled} reviewer={page.config?.reviewer} /> : <Filled data={data} page={page} />;
+}
+
+function Filled({ data, page }: Readonly<{ data: QueueView; page: PageState }>) {
   return (
     <>
-      <Header count={count} loading={queue.state === "loading"} />
-      <FailureBanner sentence={failure.sentence} title={failure.title} onRetry={failure.retry} onDismiss={failure.dismiss} />
-      <Lifecycle view={lifecycleOf(queue)} skeleton={<RunsSkeleton />} empty={queue.data === null ? null : <NoRuns queue={queue.data} pool={pool} disabled={disabled} reviewer={config?.reviewer} />} connection={connection?.name ?? ""}>
-        {(data) =>
-          data.entries.length === 0 ? <NoRuns queue={data} pool={pool} disabled={disabled} reviewer={config?.reviewer} /> : (
-            <>
-              <HostAlerts alerts={data.hostAlerts} />
-              <RunsNotices queue={data} reviewer={config?.reviewer} now={Date.now()} />
-              <PoolBar queue={data} pool={pool} disabled={disabled} />
-              <RunsList page={paged(groupsOf(data, filteredRuns(data, filter)), paging.limit)} context={context(data)} onMore={paging.more} />
-              <Lists queue={data} disabled={disabled} />
-              {publishes && picked.keys.length > 0 ? <PublishBar count={picked.keys.length} busy={publisher.busy} disabled={disabled} onClear={picked.clear} onPublish={post} /> : null}
-            </>
-          )}
-      </Lifecycle>
+      <HostAlerts alerts={data.hostAlerts} />
+      <RunsNotices queue={data} reviewer={page.config?.reviewer} now={Date.now()} />
+      <PoolBar queue={data} pool={page.pool} disabled={page.disabled} />
+      <RunsList page={paged(groupsOf(data, filteredRuns(data, page.filter)), page.paging.limit)} context={{ queue: data, publisher: page.config?.publisher, now: Date.now(), busy: page.actions.busy, disabled: page.disabled, press: page.actions.press, ticks: page.publishes ? { picked: page.picked.keys, toggle: page.picked.toggle } : null }} onMore={page.paging.more} />
+      <Lists queue={data} disabled={page.disabled} />
+      {page.publishes && page.picked.keys.length > 0 ? <PublishBar count={page.picked.keys.length} busy={page.publisher.busy} disabled={page.disabled} onClear={page.picked.clear} onPublish={() => postPicked(page)} /> : null}
     </>
   );
 }
 
-/** How many rows are drawn: 50, and 50 more for each Load more. It starts again at 50 when the rail chooses another status, and is kept while the list is replaced by a reconnecting or unreachable frame. */
+function postPicked(page: PageState): void {
+  const keys = page.picked.keys;
+  void page.publisher.publish(keys).then((accepted) => accepted && page.picked.remove(keys));
+}
+
+/**
+ * How many rows are drawn: 50, and 50 more for each Load more. It starts again at 50 when the rail chooses another status, and is kept while the list is replaced by a reconnecting or unreachable frame.
+ * @param filter the status the rail chose, or null for all runs
+ */
 function useLimit(filter: RunStatus | null): Readonly<{ limit: number; more: () => void }> {
   const [state, setState] = useState({ filter, limit: PAGE_SIZE });
   const limit = state.filter === filter ? state.limit : PAGE_SIZE;
@@ -107,8 +134,11 @@ function useLimit(filter: RunStatus | null): Readonly<{ limit: number; more: () 
 }
 
 /**
- * The lists below the runs: the open pull requests no run lists, the open After-merge checks and the filings the board holds back (HEY-160). A pull request can be a person's while no run exists, and a check outlives its run, so they are drawn under the
- * empty panel too. An instance older than A11-277 lists no checks, and one older than the held filings lists none.
+ * The lists below the runs: the open pull requests no run lists, the open After-merge checks and the filings the board holds back. A pull request can be a person's while no run exists, and a check outlives its run, so they are drawn under the
+ * empty panel too.
+ * @param props what the lists are drawn from
+ * @param props.queue the queue view the page holds
+ * @param props.disabled true while the rows can not be pressed
  */
 function Lists({ queue, disabled }: Readonly<{ queue: QueueView; disabled: boolean }>) {
   return (
@@ -121,7 +151,14 @@ function Lists({ queue, disabled }: Readonly<{ queue: QueueView; disabled: boole
   );
 }
 
-/** The panel of a queue with no run: the pool bar over the board's "No runs yet". */
+/**
+ * The panel of a queue with no run: the pool bar over the board's "No runs yet".
+ * @param props what the panel is drawn from
+ * @param props.queue the queue view the page holds
+ * @param props.pool the worker pool
+ * @param props.disabled true while the buttons can not be pressed
+ * @param props.reviewer the reviewer the config names, if any
+ */
 function NoRuns({ queue, pool, disabled, reviewer }: Readonly<{ queue: QueueView; pool: Pool; disabled: boolean; reviewer: ConfigView["reviewer"] | undefined }>) {
   return (
     <>

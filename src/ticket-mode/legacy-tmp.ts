@@ -1,17 +1,5 @@
 // @ts-check
-// module: the board clears the agent-owned entries earlier runs left in the shared /tmp, a bounded number a pass (A11-303)
-//
-// WHY THE BOARD DOES IT ITSELF. `/tmp` was back over 10,000 entries on 2026-10-26, nearly all of them left by test runs before sessions had a private `TMPDIR` (`session-tmp.ts`). The janitor that exists (`prune-tmp.ts`) removes only
-// the families it can name, and the rest of the pile stays. Once no session writes to `/tmp` any more, what is there is the legacy this clears: an entry the agent owns, not modified for a day, and held open by no process.
-//
-// IT NEVER LISTS OR REMOVES A HUGE DIRECTORY IN ONE GO. The directory is read as a stream, never whole: {@link LEGACY_EXAMINED_PER_PASS} names (each with one `lstat`) a pass from a cursor that moves on, and the names the cursor skips are
-// read without a stat and bounded by {@link LEGACY_CURSOR_LIMIT}, so a pile deeper than that is reached from its front as the front clears (tmpfs lists the newest first, so a sweep that always began at the
-// front would look at the entries it must leave for ever), and each removal is one `unlink` or `rmdir` within the pass's budget (`bounded-removal.ts`). A directory is renamed to {@link DOOMED_PREFIX} first, which is one
-// atomic call, and what it buys is a state: a tree the budget stopped half way no longer looks young (removing its children refreshed its mtime), so the next pass finds it by its name and finishes it.
-//
-// WHAT IT LEAVES. Anything another user owns or on another filesystem; anything a process has open, stands in or listens on; a directory with a child modified inside the day, a socket or a pipe (a daemon that rewrites a file in place never
-// moves its directory's mtime); the directory that holds the pool's own private base; a socket, pipe or device (a listening socket is no open file of anyone's, and its path is how its clients find it); and the names a
-// session keeps alive without writing to them (dot entries such as `.X11-unix`, `claude-<uid>` and `tmux-<uid>`, `ssh-*`, `systemd-private-*`).
+/** The sweep never lists or removes a huge directory in one go: it reads the directory as a stream and takes a bounded number of entries a pass. */
 import { existsSync, lstatSync, opendirSync, readdirSync, readFileSync, readlinkSync, renameSync, unlinkSync, type Stats } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { type Budget, removeWithin } from "./bounded-removal.ts";
@@ -59,7 +47,9 @@ type Pass = { config: LegacyTmp; uid: number; dev: number; now: number; budget: 
 
 /**
  * One pass over `/tmp` (`ctx.deps.legacyTmp`): the trees an earlier pass left half removed, then the next {@link LEGACY_EXAMINED_PER_PASS} names after the cursor, within `budget`. Does nothing when the pool names no directory
- * (every test, and an instance started without one). Never throws.
+ * (every test, and an instance started without one). Never throws. The janitor `prune-tmp.ts` removes only the families it can name, so this pass clears the rest of the legacy entries.
+ * @param ctx the pool's context, which holds the config and the cursor
+ * @param budget how many removals this pass may spend
  */
 export function sweepLegacyTmp(ctx: PoolContext, budget: Budget): void {
   const config = ctx.deps.legacyTmp;
@@ -81,7 +71,10 @@ export function sweepLegacyTmp(ctx: PoolContext, budget: Budget): void {
   }
 }
 
-/** The open entries of `config.root`, read the first time they are asked for in a pass and remembered after, and said in the log when `/proc` could not be read. */
+/**
+ * The open entries of `config.root`, read the first time they are asked for in a pass and remembered after, and said in the log when `/proc` could not be read.
+ * @param config where the sweep looks, and as whom
+ */
 function openOnce(config: LegacyTmp): () => Set<string> | null {
   let read: { open: Set<string> | null } | undefined;
   return () => {
@@ -112,16 +105,35 @@ export function openEntriesOf(root: string, procRoot = "/proc"): Set<string> | n
 }
 
 function openNamesOfDir(dir: string, note: (target: string) => void): void {
-  ["cwd", "exe"].forEach((link) => { try { note(readlinkSync(join(dir, link))); } catch { /* gone, or not ours to read */ } });
+  ["cwd", "exe"].forEach((link) => {
+    try { note(readlinkSync(join(dir, link))); } catch {
+      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+      // gone, or not ours to read
+    }
+  });
   const fds = fdNamesOf(dir);
-  fds.forEach((fd) => { try { note(readlinkSync(join(dir, "fd", fd))); } catch { /* closed between the two calls */ } });
+  fds.forEach((fd) => {
+    try { note(readlinkSync(join(dir, "fd", fd))); } catch {
+      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+      // closed between the two calls
+    }
+  });
 }
 
+/**
+ * The names of a process's open files, or none when the process is gone or not ours to read.
+ * @param dir the process's directory in `/proc`
+ */
 function fdNamesOf(dir: string): string[] {
-  try { return readdirSync(join(dir, "fd")); } catch { /* gone, or not ours to read */ return []; }
+  try { return readdirSync(join(dir, "fd")); } catch { return []; }
 }
 
-/** The names under `root` that the unix sockets of `procRoot` are bound to: a listening socket is no path in anyone's fd table, and its directory is how its clients find it. */
+/**
+ * The names under `root` that the unix sockets of `procRoot` are bound to: a listening socket is no path in anyone's fd table, and its directory is how its clients find it.
+ * @param root the directory the sweep takes entries of
+ * @param procRoot the `/proc` the unix sockets are read from
+ * @param note the function each name under `root` is given to
+ */
 function boundSocketEntries(root: string, procRoot: string, note: (target: string) => void): void {
   let table: string;
   try {
@@ -135,13 +147,22 @@ function boundSocketEntries(root: string, procRoot: string, note: (target: strin
   }
 }
 
-/** The entry of `root` that holds the pool's private base, when the base is inside `root`: it is the runs' own directory tree, whatever its age, and the run sweep alone clears it. */
+/**
+ * The entry of `root` that holds the pool's private base, when the base is inside `root`: it is the runs' own directory tree, whatever its age, and the run sweep alone clears it.
+ * @param root the directory the sweep takes entries of
+ * @param base the pool's private base, if it has one
+ */
 function keptBase(root: string, base: string | undefined): ReadonlySet<string> {
   const inside = base === undefined ? undefined : relative(resolve(root), resolve(base));
   return inside === undefined || inside === "" || inside.startsWith("..") ? new Set() : new Set([inside.split(sep)[0]!]);
 }
 
-/** Take each of `names` that is legacy and open by no process, until the budget is spent. Returns how many no longer stand under their names. */
+/**
+ * Take each of `names` that is legacy and open by no process, until the budget is spent. Returns how many no longer stand under their names.
+ * @param pass the pass's config, clock and budget
+ * @param names the entries to consider, by name in the directory
+ * @param state the sweep's state, which keeps the half-removed trees
+ */
 function takeLegacy(pass: Pass, names: readonly string[], state: LegacySweepState): number {
   const { config: { root }, uid, dev, now, budget, keep } = pass;
   const legacy = names.filter((name) => {
@@ -176,6 +197,12 @@ function takeOne({ pass, name, state }: { pass: Pass; name: string; state: Legac
 /**
  * Is `name`, as `info` reads it, an entry this sweep takes: the user's own, on the same filesystem as the directory (`dev`: a mount point is not litter), a file, directory or link, not kept by name, and old (a half-removed
  * tree of this sweep's is taken at any age)? PURE.
+ * @param name the entry's name in the directory
+ * @param info the entry's stat, as `lstat` read it
+ * @param given the user, filesystem and clock the entry is judged by
+ * @param given.uid the user the sweep takes entries of
+ * @param given.dev the filesystem of the directory
+ * @param given.now the time the pass runs at, in epoch milliseconds
  */
 export function isLegacy(name: string, info: Pick<Stats, "uid" | "dev" | "mtimeMs" | "isFile" | "isDirectory" | "isSymbolicLink">, { uid, dev, now }: Readonly<{ uid: number; dev: number; now: number }>): boolean {
   if (info.uid !== uid || info.dev !== dev || KEPT.test(name)) return false;
@@ -186,6 +213,8 @@ export function isLegacy(name: string, info: Pick<Stats, "uid" | "dev" | "mtimeM
 /**
  * Is a directory still in use below its own mtime? A directory's mtime moves when an entry is added or removed, and a daemon that rewrites a lock file or a log in place never moves it, so the age of its first
  * {@link CHILDREN_READ} children counts too; a socket or pipe in it means a server may be listening there, and a directory that cannot be read is not known to be idle. PURE of the clock: reads the directory.
+ * @param path the directory to ask
+ * @param now the time the pass runs at, in epoch milliseconds
  */
 function stillInUse(path: string, now: number): boolean {
   try {
@@ -210,7 +239,13 @@ function idleBelow({ stream, path, now }: { stream: ReturnType<typeof opendirSyn
   return false;
 }
 
-/** Take `name` out of the directory: a file or link is unlinked, a directory is renamed to {@link DOOMED_PREFIX} and removed within the budget, and kept in `state` to be finished when the budget ran out in it. */
+/**
+ * Take `name` out of the directory: a file or link is unlinked, a directory is renamed to {@link DOOMED_PREFIX} and removed within the budget, and kept in `state` to be finished when the budget ran out in it.
+ * The rename is one atomic call: a tree the budget stopped half way no longer looks young, since removing its children refreshed its mtime, so the next pass finds it by its name and finishes it.
+ * @param pass the pass's config, budget and guard
+ * @param name the entry to take
+ * @param state the sweep's state, which keeps the half-removed trees
+ */
 function take(pass: Pass, name: string, state: LegacySweepState): void {
   const { config: { root }, budget, guard } = pass;
   const path = join(root, name);
@@ -224,7 +259,13 @@ function take(pass: Pass, name: string, state: LegacySweepState): void {
   if (!removeWithin(join(root, doomed), guard, budget)) state.doomed.push(doomed);
 }
 
-/** The next `take` names of `root` after the first `skip`, read from a stream and no further, and whether the directory ended inside them. */
+/**
+ * The next `take` names of `root` after the first `skip`, read from a stream and no further, and whether the directory ended inside them.
+ * The cursor moves on because tmpfs lists the newest first, and a sweep that always began at the front would look only at the entries it must leave for ever.
+ * @param root the directory the sweep takes entries of
+ * @param skip how many names the cursor has passed
+ * @param take how many names to read
+ */
 function namesFrom(root: string, skip: number, take: number): { names: string[]; ended: boolean } {
   const stream = opendirSync(root);
   try {

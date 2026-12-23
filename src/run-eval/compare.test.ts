@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- a pure function over two stored runs
-/** A11-431, step 2 of 2: two stored runs of a set side by side, each score's change per ticket and in total, over the tickets both have. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { compareTable } from "./compare.ts";
@@ -14,7 +14,11 @@ const AT = Date.UTC(2026, 10, 16);
 const runOf = (sha: string, results: readonly TicketResult[], over: Partial<StoredRun> = {}): StoredRun =>
   ({ v: 1, set: "first", sha: sha.padEnd(40, "0"), dirty: false, key: null, model: "opus", effort: "high", at: AT, stopped: null, results, ...over });
 
-/** The cells of a printed row, split on the two or more spaces between columns. */
+/**
+ * The cells of a printed row, split on the two or more spaces between columns.
+ * @param text the printed table
+ * @param first the label that begins the row to read
+ */
 const cellsOf = (text: string, first: string): string[] => (text.split("\n").find((line) => line.startsWith(`${first} `)) ?? "").split(/ {2,}/);
 
 test("each ticket's scores are shown before → after with the change, and the totals the same way; an unknown has no change and is left out of the totals", () => {
@@ -30,7 +34,6 @@ test("each ticket's scores are shown before → after with the change, and the t
   assert.deepEqual(cellsOf(text, "ticket"), ["ticket", "tests", "verdict", "similarity", "outside", "tokens", "wall"]);
   assert.deepEqual(cellsOf(text, "A11-1"), ["A11-1", "fail → pass", "not convinced → convinced", "0.25 → 0.50 (+0.25)", "2 → 1 (-1)", "1000 → 800 (-200)", "60s → 45s (-15s)"]);
   assert.deepEqual(cellsOf(text, "A11-2"), ["A11-2", "pass → ?", "convinced → ?", "0.50 → ?", "0 → 0 (+0)", "1000 → ?", "60s → 60s (+0s)"]);
-  // A11-2's similarity and tokens are unknown in B: the totals of both are over A11-1 alone, never A's 2000 against B's 800.
   assert.deepEqual(cellsOf(text, "total"), ["total", "1 → 1 (+0) of 2", "1 → 1 (+0) convinced", "0.25 → 0.50 (+0.25) (1 unknown left out)", "2 → 1 (-1)", "1000 → 800 (-200) (1 unknown left out)", "120s → 105s (-15s)"]);
 });
 

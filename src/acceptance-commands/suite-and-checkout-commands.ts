@@ -36,6 +36,8 @@ import { ENV_ASSIGNMENT, LEADING_CD, SUITE_COMMAND, SUITE_SCRIPTS, handRunDeclar
  * command that DOES run all of them through the gate having been charged nothing, which is the
  * 2026-09-09 failure above in the other direction. So this is no longer a bare yes/no: `suiteScriptsFor`
  * names the scripts, and `testFilesRunBy` charges the union of their own globs.
+ *
+ * @param command the command line to classify
  */
 export function runsTheWholeSuite(command: string): boolean {
   return suiteScriptsFor(command).length > 0;
@@ -60,6 +62,8 @@ export function runsTheWholeSuite(command: string): boolean {
  * names, and the union is `testFilesRunBy`'s to take.
  *
  * Deduplicated, because `pnpm test && pnpm test` runs one population twice and requires it once.
+ *
+ * @param command the command line whose scripts are named
  */
 export function suiteScriptsFor(command: string): string[] {
   return [...new Set([...command.trim().matchAll(SUITE_COMMAND)].map((match) => match[1]))];
@@ -85,12 +89,12 @@ const FILE_EXTENSION = /\.[A-Za-z0-9]{1,10}$/;
 /** The one file that states where every fetchable artifact lives on the lab -- #1973, `labFetchArtifacts`. */
 const LAB_FETCH_PLAYBOOK = "packages/control/ansible/lab-fetch.yml";
 
-// `git ls-files` once per process, like `trackedTopLevelDirs` in `region-paths.ts` -- and, like that one,
-// read only when a check needs it. Kept here rather than exported from there: #2192's Region is this file.
 let trackedFilesCache: string[] | null = null;
 
-// `New-file: <path>` on a line of its own, the same declared-and-parsed shape as `Hand-run:` above. Global,
-// because a row may create several; the path is the first token, so a reason may follow it.
+/**
+ * Matches `New-file: <path>` on a line of its own. Global, because a row may create several files; the path
+ * is the first token, so a reason may follow it.
+ */
 const NEW_FILE_PATTERN = /^[^\S\r\n]*(?:\*\*|__)?New-file:[^\S\r\n]*(?:\*\*|__)?[^\S\r\n]*`?([^\s`]+)`?[^\r\n]*$/gim;
 
 /**
@@ -114,7 +118,7 @@ export function acceptancePathsReason(body: string, tool: string, deps: {
 } = {}): string | null {
   const primary = primaryCheckoutCdReason(body, tool, deps);
   if (primary) return primary;
-  const tsx = tsxAcceptanceReason(body, tool); // agent-org#870
+  const tsx = tsxAcceptanceReason(body, tool);
   if (tsx) return tsx;
   const unresolved = unresolvedAcceptancePaths(body, deps);
   if (unresolved.length === 0) return null;
@@ -151,9 +155,12 @@ export function acceptancePathsReason(body: string, tool: string, deps: {
  * case (every path exists) must not pay for it or depend on it. The tracked-file list is read on the same
  * terms, only for a path the Region excused.
  *
- * @param body a row body
- *
- *   `trackedFiles` is the tree's tracked paths; a test passes its own so the twin lookup can be checked
+ * @param body the row body whose Acceptance section is read
+ * @param deps the seams the lookups read, each read from the repository when absent
+ * @param deps.exists whether a path exists on disk; `existsSync` by default
+ * @param deps.trackedDirs the tree's top-level directories
+ * @param deps.regionEntries the row's `## Region` entries
+ * @param deps.trackedFiles the tree's tracked paths, which a test passes so the twin lookup can be checked
  *   without the repository it runs in
  * @returns each absent path with the command that
  *   named it, and `twins` when it is absent only in the sense that a same-named file lives elsewhere
@@ -183,6 +190,8 @@ export function unresolvedAcceptancePaths(body: string, deps: { exists?: (path: 
  * THE PATHS A ROW SAYS IT WILL CREATE ON PURPOSE, though a tracked file already bears the basename (#2192).
  * The genuine case is real -- 5 of 642 tracked `*.test.ts` basenames occur more than once -- and a check
  * with no way through it would be a wall, the shape #741 ruled against.
+ *
+ * @param body the row body whose `New-file:` lines are read
  */
 export function declaredNewFiles(body: string): string[] {
   return [...body.matchAll(NEW_FILE_PATTERN)].map((match) => match[1]);
@@ -191,12 +200,18 @@ export function declaredNewFiles(body: string): string[] {
 /**
  * Tracked files OTHER than `path` that bear its basename -- the BASENAME and not the directory, because
  * the directory is exactly what a filer misremembers. Sorted, so the refusal is stable.
+ *
+ * @param path the repo-relative path that is absent
+ * @param tracked the tree's tracked paths to search
  */
 function trackedTwinsOf(path: string, tracked: string[]) {
   const name = basename(path);
   return tracked.filter((file) => file !== path && basename(file) === name).sort();
 }
 
+/**
+ * Reads `git ls-files` once per process, and only for a path the Region excused, so the common case never spawns git.
+ */
 function trackedFiles() {
   trackedFilesCache ??= execFileSync("git", ["ls-files"], { encoding: "utf8", env: sandboxGitEnv() })
     .split("\n").filter(Boolean);
@@ -255,12 +270,13 @@ export function acceptancePathTokens(command: string, { trackedDirs = trackedTop
  * filer can make without a corpus, so it must see exactly the tokens that filter removes. Two spellings
  * of "which words in this command are paths" is the drift #959 is about, one document along.
  *
+ * Bash ignores an unquoted `#` and everything after it, so the trailing comment is cut first; otherwise a prose
+ * tail becomes a list of files nothing on disk could ever match.
  *
+ * @param command the command line whose paths are read
  * @returns deduplicated, in the order the command names them
  */
 function commandPathTokens(command: string): string[] {
-  // #419's rule, unchanged: bash ignores an unquoted `#` and everything after it, so token extraction
-  // must too, or a prose tail becomes a list of files nothing on disk could ever match.
   const withoutTrailingComment = command.replace(/(?:^|\s)#.*$/, "");
   const named = withoutTrailingComment.split(/\s+/).filter(Boolean)
     .map((raw) => acceptancePathToken(raw))
@@ -270,10 +286,11 @@ function commandPathTokens(command: string): string[] {
 
 /**
  * One raw whitespace-delimited token, reduced to the repo-relative path it names, or `null`.
+ *
+ * @param rawToken the whitespace-delimited token as the command writes it
  */
 function acceptancePathToken(rawToken: string): string | null {
   const unquoted = rawToken.replace(/^['"`]+/, "").replace(/['"`]+$/, "");
-  // `--config=packages/x.ts` and `A11Y_PYTHON=.venv/bin/python` both carry their path after the LAST `=`.
   const assigned = unquoted.includes("=") ? unquoted.slice(unquoted.lastIndexOf("=") + 1) : unquoted;
   const token = assigned.replace(/^['"`]+/, "").replace(/^\.\//, "");
   if (token.startsWith("-") || !ACCEPTANCE_PATH_TOKEN.test(token)) return null;
@@ -282,9 +299,11 @@ function acceptancePathToken(rawToken: string): string | null {
   return token;
 }
 
-// #4322: `cd <dir>` AT A COMMAND'S OWN POSITION -- the start of the line, after `&&` `||` `;` `|` `(`, or opening a `bash -c '...'` string.
-// A `cd` inside an `echo "cd /x"` is prose and sits after none of those, so it is not matched. Not anchored to the START the way
-// `LEADING_CD` is: the second spelling #4220 carries hides the `cd` one quote deep.
+/**
+ * `cd <dir>` at a command's own position: the start of the line, after `&&` `||` `;` `|` `(`, or opening a
+ * `bash -c '...'` string, so a `cd` inside `echo "cd /x"` is prose and is not matched. It is not anchored to
+ * the start the way `LEADING_CD` is, because the `bash -c` spelling hides the `cd` one quote deep.
+ */
 const CD_AT_COMMAND_POSITION = /(?:^|&&|\|\||[;|(]|\b(?:ba|z)?sh\s+-\w*c\s+['"])\s*cd\s+(?:"([^"]*)"|'([^']*)'|([^\s&;|'")]+))/g;
 
 /**
@@ -356,14 +375,12 @@ export function cdIntoCheckout(command: string, checkout: string): string | null
   return null;
 }
 
-// agent-org#870: A COMMAND THAT LOADS TYPESCRIPT THROUGH `tsx`. The spellings are `no-loader.test.ts`'s `NAMES_TSX` -- a flag (`--import tsx`,
-// `--import=tsx`, `--loader tsx`) or a runner (`pnpm exec tsx`, `tsx file.ts`) -- with TWO narrowings, both deliberate:
-//  - that pattern's bare arm is `(^|\s)tsx`, and so also names `git grep -qE tsx -- .github/workflows`, a good line (#524's own Acceptance). Here the
-//    bare runner must stand at a command's own position (the start, after `&&` `||` `;` `|` `(`, opening a `bash -c '...'` string, behind env
-//    assignments), the same position `CD_AT_COMMAND_POSITION` reads. `(?![\w.-])` keeps `tsx-codemod` and `tsx.test.ts` out and lets `tsx/esm` through.
-//  - its one-shot-runner arm (the registry's `x` runner) is NOT claimed. That runner fetches `tsx` itself, so it is not the `ERR_MODULE_NOT_FOUND` of
-//    #844, and it is the spelling of the placeholder Acceptance in the fixtures of many test files (`<runner> tsx --test x`), outside this row's Region.
 const TSX_FLAG_OR_EXEC = /(?:(?:--import|--loader)[= ]|\bexec\s+)['"]?tsx(?![\w.-])/;
+/**
+ * A bare `tsx` runner must stand at a command's own position, the same position `CD_AT_COMMAND_POSITION` reads, because the
+ * bare arm of the `no-loader.test.ts` pattern also names `git grep -qE tsx`, which is a good line. `(?![\w.-])` keeps `tsx-codemod`
+ * and `tsx.test.ts` out and lets `tsx/esm` through.
+ */
 const TSX_AT_COMMAND_POSITION = /(?:^|&&|\|\||[;|(]|\b(?:ba|z)?sh\s+-\w*c\s+['"])\s*(?:\w+=\S*\s+)*tsx(?![\w.-])/;
 
 /**
@@ -388,23 +405,27 @@ export function tsxAcceptanceReason(body: string, tool: string): string | null {
     + "A command a human is meant to run takes a `Hand-run: <who runs it and why>` line.";
 }
 
-/** Whether `command` loads TypeScript through `tsx`, which is no dependency of this tool (#4389) and so cannot run on any host or in CI. */
+/**
+ * Whether `command` loads TypeScript through `tsx`, which is no dependency of this tool and so cannot run on any host or in CI.
+ * The one-shot runner `x` is not matched: it fetches `tsx` itself, so it does not fail the way a missing `tsx` package does.
+ *
+ * @param command the command line to test
+ */
 export function loadsTypeScriptThroughTsx(command: string): boolean {
   return TSX_FLAG_OR_EXEC.test(command) || TSX_AT_COMMAND_POSITION.test(command);
 }
 
-// #859 (a11ign#4957, cause 2): AN ACCEPTANCE RUNS IN THE CLAIMED WORKTREE. `execSync` was given no `cwd`, so a command ran wherever `pr:open`
-// happened to be started, and the rows' own `cd <primary checkout> && ...` ran the PRIMARY checkout, which carries the change only after the
-// merge: the Acceptance tested the wrong tree. Refusing that `cd` at filing is #852's; this is the run, and the rewrite that keeps the rows
-// filed before it correct without amending their claimed bodies.
-
-// The `cd` that OPENS a command: the start of the line, or the start of the `bash -c '...'` string that is the command (the second spelling
-// #4220 carries, and four of the fourteen rows' own). A `cd` after `&&` or `;` is not leading and is left where it is.
+/**
+ * The `cd` that opens a command: the start of the line, or the start of the `bash -c '...'` string that is the command.
+ * A `cd` after `&&` or `;` is not leading and is left where it is.
+ */
 const RUN_LEADING_CD = /^(\s*(?:(?:ba|z)?sh\s+-\w*c\s+['"]\s*)?cd\s+)("[^"]*"|'[^']*'|[^\s&;|'")]+)/;
 
 /**
  * Runs one Acceptance command FOR REAL, in the top level of the worktree the process was started in, and prints the rewrite line first when a
  * leading `cd` into the primary checkout was pointed at that worktree. The ONE runner: `pr-open.ts`'s check and CI's `main` both call it.
+ * A leading `cd` into the primary checkout is pointed at the worktree because the primary checkout carries the change only after the merge,
+ * so the Acceptance would test the wrong tree.
  *
  * @param command the Acceptance command to run
  * @param [options] the run's seams: the child's environment and where the process was started
@@ -623,11 +644,12 @@ export function labFetchArtifacts(playbook: string): Record<string, string> {
 
 /**
  * `lab-fetch.yml`'s own `{{ ... }}` parameters and `*` globs, as a pattern a concrete path matches.
+ * It splits on the placeholders rather than substituting a sentinel through them, because a sentinel would have to be a
+ * control character, which a regex literal may not carry.
+ *
+ * @param labPath the lab path as `lab-fetch.yml` writes it, with its placeholders and globs
  */
 function labPathPattern(labPath: string): RegExp {
-  // SPLIT on the placeholders rather than substituting a sentinel through them: a sentinel has to be a
-  // character no path contains, and every such character is one a regex literal may not carry (`no-
-  // control-regex`). Splitting leaves only real literal text to escape.
   const escaped = labPath.split(/\{\{[^}]*\}\}|\*/)
     .map((literal: string) => literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
     .join("[A-Za-z0-9._+-]+");
@@ -641,6 +663,10 @@ function labPathPattern(labPath: string): RegExp {
  * The extension comes from the LAB path for the reason that task states -- every artifact was JSON until
  * `promoted-weights` (safetensors) and `promoted-changeset` (markdown), and a hardcoded `.json` here would
  * name a file after a format it is not. A globbed source keeps the extension after its last dot.
+ *
+ * @param artifact the artifact name given by `-e artifact=`
+ * @param out the `-e out=` name, or the default
+ * @param labPath the artifact's path on the lab
  */
 function labFetchLocalPath(artifact: string, out: string, labPath: string): string {
   const extension = /(\.[A-Za-z0-9]+)$/.exec(labPath)?.[1] ?? ".json";
@@ -649,6 +675,8 @@ function labFetchLocalPath(artifact: string, out: string, labPath: string): stri
 
 /**
  * Every `-e artifact=<name>` a `lab:fetch` invocation carries, with that same command's `-e out=`.
+ *
+ * @param commands the command lines to read
  */
 function labFetchesIn(commands: string[]): { artifact: string; out: string; command: string; }[] {
   const fetches: { artifact: string; out: string; command: string; }[] = [];
@@ -676,7 +704,8 @@ function labFetchesIn(commands: string[]): { artifact: string; out: string; comm
  * `EXECUTED NOTHING` refusal it already gets, which is correct and is not what this row changes: the
  * fault there is that the line was never written as a command, and it needs a different fix from this one.
  *
- * @param body a row body @param tool the CLI to name in the refusal
+ * @param body the row body whose Acceptance section is read
+ * @param tool the CLI to name in the refusal
  */
 export function handRunAcceptanceReason(body: string, tool: string): string | null {
   const section = extractAcceptanceSection(body);
@@ -705,11 +734,11 @@ const suiteFilesCache: Map<string, string[]> = new Map();
  */
 const SCRIPT_DELEGATION = /\b(?:p?npm|node\s+\S*pnpm\.mjs)\s+run\s+([\w:-]+)/g;
 
-// #2724: EVERY `pnpm run <script>` NAMED, whatever the script -- unlike `SUITE_COMMAND`, which only
-// recognises the four names in `SUITE_SCRIPTS`. `board:settle` matches this and not that: it names no
-// `*.test.ts` glob, so `testFilesRunBy` returns nothing for it and `unmetCommandClosureRequirements` never
-// walked its module at all. `g`/`matchAll` for the same reason #2207 gives `SUITE_COMMAND` a global flag: a
-// chain names more than one script.
+/**
+ * Every `pnpm run <script>` named, whatever the script, unlike `SUITE_COMMAND` which knows only the four suite names. A script
+ * such as `board:settle` names no test glob, so `testFilesRunBy` would return nothing for it. A chain names more than one
+ * script, so the match is global.
+ */
 const PACKAGE_SCRIPT_RUN = /(?:^|&&|\|\||;)\s*p?npm\s+run\s+([\w:-]+)(?![:\w-])/g;
 
 const SCRIPT_FILE = /\.[cm]?[jt]sx?$/;
@@ -719,8 +748,9 @@ const SCRIPT_FILE = /\.[cm]?[jt]sx?$/;
  */
 export type CommandTable = Record<string, string>;
 
-// The tool's own `src/`, where the table's programs live: this module sits in it, so the directory is known from
-// where the classifier is running rather than read from any declaration.
+/**
+ * The tool's own `src/`, where the table's programs live. It is taken from where this module runs, not read from any declaration.
+ */
 const TOOL_SRC = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 /**
@@ -729,6 +759,9 @@ const TOOL_SRC = resolve(dirname(fileURLToPath(import.meta.url)), "..");
  * but never for an arbitrary package script name, because nothing before this asked `pnpm run <script>` what
  * file it runs. `SUITE_SCRIPTS` is excluded: those name a `*.test.ts` glob, already walked by
  * `testFilesRunBy`'s own suite-script branch, not a single module this function would resolve to one file.
+ *
+ * @param command the command line whose `pnpm run` scripts are resolved
+ * @param commands the command table that names each program, or `null`
  */
 export function operationalScriptEntries(command: string, commands: CommandTable | null): string[] {
   const manifest = readableScripts();
@@ -833,6 +866,9 @@ const NAMED_TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
  * as a fact about the tests rather than an opaque code. Glob arguments and files that do not exist are
  * skipped here on purpose: whether a file exists at all is `testFileArgumentsResolve`'s own question, and
  * a glob's members are not individually readable without expanding it, which this check does not attempt.
+ *
+ * @param command the command line whose test files are read
+ * @param capabilities what this job can satisfy
  */
 export function unmetCommandRequirements(command: string, capabilities: JobCapabilities): { requirement: string; files: string[]; }[] {
   const byRequirement: Map<string, string[]> = new Map();
@@ -856,6 +892,8 @@ export function unmetCommandRequirements(command: string, capabilities: JobCapab
  * whether the command was `tsx --test` or a whole suite, so `rstest run --include <file>` -- the form a
  * row is now REQUIRED to write -- was charged nothing, and the same corpus-requiring file was refused
  * spelled one way and handed to the runner spelled the other.
+ *
+ * @param command the command line whose files are listed
  */
 export function testFilesRunBy(command: string): string[] {
   const named = namedTestFiles(command);
@@ -873,6 +911,8 @@ export function testFilesRunBy(command: string): string[] {
  * scripts/rstest/rstest.config.ts` names a file that exists and is no test -- and a flag's `=value`
  * (`--include=<file>`) is a file the runner is given, so it is read too. A token that is no file falls
  * out later on `existsSync`, so `rstest`, `run` and the flags need no list here.
+ *
+ * @param command the command line whose test files are named
  */
 export function namedTestFiles(command: string): string[] {
   const base = leadingCdTarget(command);
@@ -885,13 +925,15 @@ export function namedTestFiles(command: string): string[] {
  * `testFileArgumentsResolve` so the #510 requirements check below reads the SAME tokenisation rather than
  * risking a second, independently-written answer to "what files does this command name" (this file's own
  * most-repeated lesson, one row up).
+ *
+ * Only the tokens after `--test` are the runner's arguments: the runner's own prefix, such as `pnpm exec` or an env
+ * assignment, is no file.
+ *
+ * @param command the `tsx --test` command line
  */
 export function tsxTestFileArgs(command: string): string[] {
   const withoutTrailingComment = stripLeadingCd(command).replace(/(?:^|\s)#.*$/, "");
   const tokens = withoutTrailingComment.split(/\s+/).filter(Boolean);
-  // #3026: ONLY WHAT FOLLOWS `--test` IS THE RUNNER'S ARGUMENTS. The runner's own prefix (`pnpm exec`, an
-  // env assignment) is no file, and `testFileArgumentsResolve` reported `pnpm, exec` as "matched no file" for
-  // the very spelling the engineer brief tells a row to use.
   const afterRunner = tokens.slice(tokens.indexOf("--test") + 1);
   return afterRunner
     .filter((token) => !token.startsWith("-"))
@@ -902,18 +944,23 @@ export function tsxTestFileArgs(command: string): string[] {
  * The directory a leading `cd <dir> &&` moves to, or null. The runner's file arguments are relative to it,
  * so `namedTestFiles` resolves them there rather than against this process's own directory -- a file
  * named after a `cd` is the file the command runs, not the same relative path somewhere else.
+ * A file it names is looked up in the worktree the command runs in, not in the primary checkout.
+ *
+ * @param command the command line whose leading `cd` is read
  */
 export function leadingCdTarget(command: string): string | null {
   const match = LEADING_CD.exec(command);
   if (match === null) return null;
   const target = match[1] ?? match[2] ?? match[3];
-  // #859: the command RUNS in the worktree (`runAcceptanceCommand`), so a file it names is looked up there, not in the primary checkout.
   const tree = acceptanceTree();
   const rest = tree?.primary ? insidePrimary(target, tree.primary) : null;
   return tree && rest !== null ? resolve(tree.worktree, `.${rest}`) : target;
 }
 
-/** @returns the tokens of a non-`tsx` command that look like a test file */
+/**
+ * @param command the command line whose test-file tokens are read
+ * @returns the tokens of a non-`tsx` command that look like a test file
+ */
 function otherRunnerTestFiles(command: string): string[] {
   const withoutTrailingComment = stripLeadingCd(command).replace(/(?:^|\s)#.*$/, "");
   return withoutTrailingComment.split(/\s+/).filter(Boolean)
@@ -975,6 +1022,10 @@ function suiteScripts(script: string) {
  *
  * `seen` is cycle protection, not memoisation: `a -> b -> a` in a scripts file would otherwise recurse
  * forever, and a scripts file is not this module's to trust.
+ *
+ * @param scripts the `package.json` scripts table
+ * @param name the script to resolve
+ * @param seen the names already visited, so a cycle ends
  */
 function suiteGlobsOf(scripts: Record<string, unknown> | undefined, name: string, seen: Set<string> = new Set()): string[] {
   if (seen.has(name)) return [];
@@ -1013,6 +1064,11 @@ export function extractAcceptanceSection(body: string | null | undefined): Secti
  * #540: MORE THAN ONE HEADER RETURNS `{ kind: "duplicate" }` -- naming every occurrence's line number and
  * raw text -- rather than picking one silently. THE JOB FAILS on it, same as MISSING, because a body this
  * parser cannot read unambiguously is not one it should guess at.
+ *
+ * A `none` declaration counts only with a stated reason: without one it is the missing case wearing the word `none`.
+ *
+ * @param fieldName the field's name, e.g. `Acceptance`
+ * @param body the PR body to read, or `null` when there is none
  */
 export function extractSection(fieldName: string, body: string | null | undefined): Section {
   const text = body ?? "";
@@ -1026,15 +1082,11 @@ export function extractSection(fieldName: string, body: string | null | undefine
   const [headerIndex] = indices;
 
   const headerMatch = matchSectionHeader(fieldName, lines[headerIndex]);
-  // `inline === null` is a title-only heading (#506) -- there is nothing here to run, and it must fall
-  // through to `commandLinesAfter` exactly like a bare `## Acceptance` with nothing on its own line.
   const inline = (headerMatch.matched ? headerMatch.inline : null) ?? "";
 
   const noneMatch = /^none\b\s*[-—]?\s*(.*)$/i.exec(inline);
   if (noneMatch) {
     const reason = noneMatch[1].trim();
-    // A STATED reason is what makes "deliberately none" different from silence -- without one, this is
-    // not an honest opt-out, it is the missing case wearing the word "none" as a disguise.
     return reason.length > 0 ? { kind: "none", reason } : { kind: "missing" };
   }
 
@@ -1049,6 +1101,9 @@ export function extractSection(fieldName: string, body: string | null | undefine
  * whether its trailing text is a command at all. `inline: null` means "matched, but nothing here is a
  * command" (a title-only heading); `inline: ""` and a non-empty string are both real captures, exactly as
  * the bare-header and inline-command shapes already behaved.
+ *
+ * @param fieldName the field's name, e.g. `Acceptance`
+ * @param line one line of the PR body
  */
 function matchSectionHeader(fieldName: string, line: string): { matched: false; } | { matched: true; inline: string | null; } {
   const { heading, plain } = sectionHeaderPatterns(fieldName);
@@ -1088,6 +1143,8 @@ function matchSectionHeader(fieldName: string, line: string): { matched: false; 
  * of correctly-ignored mentions is indistinguishable, to an author skimming it, from one that declares a
  * real command). Widening the match to be more forgiving of one direction reliably breaks the other; both
  * behaviours are currently correct and in tension, which is why the anchor stays exactly this strict.
+ *
+ * @param fieldName the field's name, e.g. `Acceptance`
  */
 function sectionHeaderPatterns(fieldName: string): { heading: RegExp; plain: RegExp; } {
   return {
@@ -1102,6 +1159,9 @@ function sectionHeaderPatterns(fieldName: string): { heading: RegExp; plain: Reg
  * header was invisible -- not truncated, not warned about, simply never looked at again. See this file's
  * own header comment for why the remedy here is to report the ambiguity (a new DUPLICATE outcome) rather
  * than to concatenate every section the way #527 concatenates repeated `Closes:` lines.
+ *
+ * @param fieldName the field's name, e.g. `Acceptance`
+ * @param lines the PR body split into lines
  */
 function headerIndices(fieldName: string, lines: string[]): number[] {
   return lines
@@ -1124,6 +1184,8 @@ function headerIndices(fieldName: string, lines: string[]): number[] {
  * OPENS with a backtick and has a later closing one is still exactly the #419 shape; everything after the
  * close is discarded the same way `extractSection`'s own inline-command form already discards everything
  * before a header's colon -- a boundary the author drew, not text this parser gets to keep by default.
+ *
+ * @param command the Acceptance line as written
  */
 function unwrapBackticks(command: string): string {
   if (/^`[^`]+`$/.test(command)) return command.slice(1, -1);
@@ -1131,46 +1193,22 @@ function unwrapBackticks(command: string): string {
   return trailingProseAfterClose ? trailingProseAfterClose[1] : command;
 }
 
-// #658: TRAILING PROSE AFTER AN EM-DASH (U+2014 "—", never the ASCII "--") IS COMMENTARY, NEVER PART OF
-// THE COMMAND -- for a BARE line with no backticks at all, which has no delimiter as unambiguous as a
-// closing backtick. Real Acceptance lines write their own result this way --
-// "pnpm exec tsx --test x.test.ts — 12/12 passing" -- and a BARE command in this shape used to classify
-// `runnable` with the prose going straight into argv: the command RAN, for real, with
-// "— 12/12 passing" as extra arguments, and failed on a file that does not exist -- a genuine command
-// failure that blames the test rather than the body that produced it, which is the more expensive half of
-// #658 and the one that was not noticed first.
-//
-// Deliberately NOT done inside `unwrapBackticks`/`extractSection` -- `heading-title-not-command.test.ts`
-// pins that a bare line's raw text (including one that happens to contain an em-dash, like a literal
-// command named "none — nothing to run") survives EXTRACTION unchanged, and that only `classifyCommand`
-// decides whether it is runnable. So this strips at the point a command is actually turned into argv and
-// run, in `runOneCommand` below, never at extraction -- the reported line still shows the ORIGINAL text
-// so an author can see exactly what was written, while only the truncated form is classified and executed.
-//
-// The em-dash is the safe, unambiguous marker for THIS purpose: a real shell command practically never
-// contains that exact Unicode character, unlike the ASCII `--`, which is common, real flag syntax
-// (`pnpm run build --production`) and must NEVER be treated as a delimiter here -- truncating there
-// would silently drop a command's own arguments.
+/**
+ * Trailing prose after an em-dash (U+2014, never the ASCII `--`) is commentary, not part of a bare command, because a real shell
+ * command practically never contains that character while `--` is real flag syntax. It is stripped when the command becomes argv,
+ * not at extraction, so the reported line keeps the author's text.
+ */
 const TRAILING_COMMENTARY = /\s+—.*$/;
 
 export function stripTrailingCommentary(command: string): string {
   return command.replace(TRAILING_COMMENTARY, "").trimEnd();
 }
 
-// #2088: THE CHARACTERS THAT END A WORD, so a `#` immediately after one of them starts a NEW word and
-// therefore a comment. This is bash's own METACHARACTER set, named here rather than left as a regex
-// class because the MEMBERSHIP is the whole point and has to be readable back:
-//
-//   - Whitespace is only five of the ten. `;`, `|`, `&`, `(`, `)`, `<` and `>` end a word just as hard,
-//     which is why `echo a;# don't` is two commands in bash and was one swallowed command here.
-//   - A QUOTE IS NOT IN HERE AND NEEDS NO ENTRY, which is a claim about the loop rather than the set.
-//     A quote does not end a word -- `echo 'a'# don't` leaves the `#` inside the same word, so the `'`
-//     in `don't` opens for real and bash says `unexpected EOF while looking for matching '`. The scan
-//     gets that right because every quote character is consumed by a branch that `continue`s before
-//     word state is updated, so this set is never consulted for one. Adding `'` and `"` to it is
-//     therefore INERT -- measured, not assumed: that mutant survives the whole suite. What is NOT
-//     inert is looking the set up against `text[i - 1]` instead of carrying the state; that mutant is
-//     killed by the escape row in `#2088 THE CONTROLS`.
+/**
+ * The characters that end a word, so a `#` immediately after one of them starts a comment, as in bash's own metacharacter set.
+ * Whitespace is only five of the ten: `;`, `|`, `&`, `(`, `)`, `<` and `>` end a word just as hard, so `echo a;# x` is two commands.
+ * Quotes are not in the set, because every quote is consumed before the set is consulted, so a `#` after a quote stays in its word.
+ */
 const WORD_ENDING_METACHARACTERS = new Set(["|", "&", ";", "(", ")", "<", ">", " ", "\t", "\n"]);
 
 /**
@@ -1200,6 +1238,9 @@ const WORD_ENDING_METACHARACTERS = new Set(["|", "&", ";", "(", ")", "<", ">", "
  * is skipped while NO command has been found yet, and still ends the block the moment one has -- which
  * keeps `Acceptance:` + blank + `Mutation:` reading as MISSING (correct: the block never gains a command)
  * while letting `## Acceptance` + blank + a real command through.
+ *
+ * @param lines the PR body's lines
+ * @param headerIndex the index of the field's header line
  */
 function commandLinesAfter(lines: string[], headerIndex: number): string[] {
   const commands: string[] = [];
@@ -1220,40 +1261,33 @@ function readBlockLine(block: CommandBlock, scan: BlockScan): BlockScan {
   return { ...scan, next: scan.inFence ? readFencedLine(block, scan.next) : readOpenLine(block, scan.next) };
 }
 
+/**
+ * A continuation line still belongs to the command that started it, whatever it looks like alone: the stop rules
+ * apply only to where a command begins.
+ *
+ * @param block the section's lines and the commands read so far
+ * @param lineIndex the index of the fenced line being read
+ */
 function readFencedLine(block: CommandBlock, lineIndex: number): number {
   const trimmed = block.lines[lineIndex].trim();
   if (trimmed === "" || trimmed.startsWith("#")) return lineIndex + 1;
-  // A continuation is understood to still be part of the command that started it, whatever it looks
-  // like on its own -- the stop rules below apply only to where a command BEGINS.
   return takeCommand(block, lineIndex, fenceEndAfter(block.lines, lineIndex));
 }
 
+/**
+ * Reads one line of a bare block outside a fence. A declaration line such as `History: full` or `Hand-run:` is skipped rather
+ * than taken as a command, because a declaration is position-independent and would otherwise end the scan before the real command
+ * below it. A bare line naming any of the known section headers ends the block, so it is not read as one more command.
+ *
+ * @param block the section's lines and the commands read so far
+ * @param lineIndex the index of the line being read
+ */
 function readOpenLine(block: CommandBlock, lineIndex: number): number {
   const { lines, commands } = block;
   const trimmed = lines[lineIndex].trim();
-  if (trimmed === "") return commands.length === 0 ? lineIndex + 1 : lines.length; // leading blank, before any command -- not the terminator
+  if (trimmed === "") return commands.length === 0 ? lineIndex + 1 : lines.length;
   if (/^#{1,6}\s/.test(trimmed)) return lines.length;
-  // #1035: `History: full` IS A DECLARATION, NOT A COMMAND, wherever it sits. It is read from the WHOLE
-  // body by `hasFullHistoryDeclaration`, so a line inside a section is still honoured -- but this loop
-  // used to take it as a command AND, being followed by a blank line, terminate on the next one, so the
-  // fenced block below it was never reached. Measured:
-  //
-  //     INSIDE  the section:  commands = ["History: full"]     <- the prose line, and nothing else
-  //     OUTSIDE the section:  commands = ["pnpm exec tsx --test …"]
-  //
-  // The tool then reported "every command above was refused" (true, of a command the author never wrote
-  // as one) and "`History: full` is declared, but no named test file declares `// requires: history`"
-  // (the named file declares it on line 13) -- one placement, two messages, neither naming it. Skipping
-  // rather than refusing, because the declaration is position-independent by design and honouring it
-  // wherever it lands is the behaviour the author already expects.
-  // #2099: `Hand-run:` joins it, for the identical reason and against the identical measured failure --
-  // a declaration is position-independent, so a row that writes it under `## Acceptance` (the natural
-  // place, next to the command it is about) must not have it taken as a command that then terminates
-  // the scan before the real command below it. Both are asked in one call; see `isDeclarationLine`.
   if (isDeclarationLine(trimmed)) return lineIndex + 1;
-
-  // #438: stops on ANY of the three known section headers, not just Mutation:, so a bare (non-heading)
-  // `Refutation:` line ends an in-progress Acceptance: block instead of being read as one more command.
   if (isSectionHeaderLine(trimmed)) return lines.length;
   return takeCommand(block, lineIndex, blockEndAfter(lines, lineIndex));
 }
@@ -1268,12 +1302,21 @@ function takeCommand({ lines, commands }: CommandBlock, lineIndex: number, limit
  * #2068: THE EXCLUSIVE INDEX AT WHICH A BARE BLOCK ENDS -- where `joinContinuations` must stop. It is the first line that
  * would have ended the block anyway (blank, markdown heading, or another section's header), so a continuation can
  * never consume a line the loop itself would have stopped at.
+ *
+ * @param lines the section's lines
+ * @param startIndex the index of the command's first line
  */
 function blockEndAfter(lines: string[], startIndex: number): number {
   return lineEndAfter(lines, startIndex, (trimmed) => trimmed === "" || /^#{1,6}\s/.test(trimmed) || isSectionHeaderLine(trimmed));
 }
 
-/** The index of the first line after `startIndex` whose trimmed text `ends` accepts, or the number of lines when none does. */
+/**
+ * The index of the first line after `startIndex` whose trimmed text `ends` accepts, or the number of lines when none does.
+ *
+ * @param lines the section's lines
+ * @param startIndex the index the search starts after
+ * @param ends the test that marks the end line
+ */
 function lineEndAfter(lines: string[], startIndex: number, ends: (trimmed: string) => boolean): number {
   for (let i = startIndex + 1; i < lines.length; i++) {
     if (ends(lines[i].trim())) return i;
@@ -1283,6 +1326,9 @@ function lineEndAfter(lines: string[], startIndex: number, ends: (trimmed: strin
 
 /**
  * #2068: THE EXCLUSIVE INDEX AT WHICH A FENCED COMMAND ENDS -- the closing fence, where `joinContinuations` must stop.
+ *
+ * @param lines the section's lines
+ * @param startIndex the index of the command's first line
  */
 function fenceEndAfter(lines: string[], startIndex: number): number {
   return lineEndAfter(lines, startIndex, (trimmed) => trimmed.startsWith("```"));
@@ -1334,12 +1380,16 @@ function isContinued(command: string): boolean {
   return endsInsideQuote(command) || /\\\s*$/.test(command) || endsInOperator(command);
 }
 
+/**
+ * Joins a continuation line onto the command so far. The quote is checked first, because a trailing `\` inside a single-quoted
+ * string is a literal backslash, never a continuation. A trailing operator stays, since it is part of the command.
+ *
+ * @param command the command so far
+ * @param next the continuation line
+ */
 function joinedLine(command: string, next: string): string {
-  // Quote state first: a trailing `\` INSIDE a single-quoted string is a literal backslash, never a
-  // continuation, so asking about the quote before the backslash is what keeps that one intact.
   if (endsInsideQuote(command)) return `${command}\n${next.replace(/\s+$/, "")}`;
   if (/\\\s*$/.test(command)) return `${command.replace(/\\\s*$/, "").trimEnd()} ${next.trim()}`;
-  // #2178: the operator stays -- it is part of the command -- and the two lines are joined by a space.
   return `${command.trimEnd()} ${next.trim()}`;
 }
 
@@ -1368,9 +1418,12 @@ function joinedLine(command: string, next: string): string {
  * It is deliberately NOT a full shell parser: `$(…)`, backticks and heredocs also span lines, and none of
  * them is the measured shape (#1989's four-line `node --input-type=module -e '…'`). A shape this does not
  * recognise is read exactly as it was before -- one line, one command -- rather than guessed at.
+ *
+ * The scan starts at a word start, and everything else is decided as it passes.
+ *
+ * @param text the command so far
  */
 export function endsInsideQuote(text: string): boolean {
-  // The start of the text is the start of a word; everything else is decided as the scan passes it.
   let scan: ShellScan = { quote: null, atWordStart: true, next: 0 };
   while (scan.next < text.length) scan = readShellChar(text, scan);
   return scan.quote !== null;
@@ -1378,12 +1431,16 @@ export function endsInsideQuote(text: string): boolean {
 
 type ShellScan = { quote: string | null; atWordStart: boolean; next: number; };
 
+/**
+ * Reads one character of a shell line. An unquoted `#` at the start of a word starts a comment, so nothing after it can open a
+ * quote and the scan ends there.
+ *
+ * @param text the command line being scanned
+ * @param scan where the scan stands
+ */
 function readShellChar(text: string, scan: ShellScan): ShellScan {
   const char = text[scan.next];
   if (scan.quote !== null) return readQuotedChar(char, scan);
-  // An unquoted `#` at the start of a word is a comment: everything after it is text, so nothing in it
-  // can open a quote. Ending the scan here keeps `quote` as it is, and an open quote BEFORE a comment is
-  // impossible by construction -- `quote` is null on this branch.
   if (char === "#" && scan.atWordStart) return { ...scan, next: text.length };
   const quote = char === "'" || char === '"' ? char : null;
   return { quote, atWordStart: WORD_ENDING_METACHARACTERS.has(char), next: scan.next + (char === "\\" ? 2 : 1) };
@@ -1406,6 +1463,8 @@ function readQuotedChar(char: string, scan: ShellScan): ShellScan {
  * operator inside an open string never reaches it. A trailing `# comment` after the operator is not looked
  * through: bash would still continue, but reading that line as complete is the pre-#2178 behaviour, not a
  * new one, and the author can move the comment.
+ *
+ * @param text the command line to test
  */
 export function endsInOperator(text: string): boolean {
   return /(?<!\\)(?:&&|\|\|?|\|&)\s*$/.test(text);

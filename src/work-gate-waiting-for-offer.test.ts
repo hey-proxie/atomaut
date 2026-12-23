@@ -1,9 +1,11 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `partitionUnclaimed` and `decide` are pure: the wait facts are handed in, and no read is made
 /**
  * #1075: A READY ROW WHOSE BODY `Waiting-for:` IS NOT YET TRUE IS SHELVED, NOT OFFERED. The shelving reason names the line.
  *
  * EVERY "NOT OFFERED" ASSERTION HAS A CONTROL THAT DIFFERS IN THE ONE THING THAT OFFERS IT (the condition now true, or the wait unknown), so a gate that
  * offered everything, or nothing, satisfies half of them and fails the other half. An unknown wait and absent facts are OFFERED: a failed read never shelves a row.
+ * `soon` is not in the grammar, so its wait is unreadable: `conditionHolds` says unknown. A reference left out of the facts reads as unknown, so its row is offered.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -13,16 +15,27 @@ import type { RefFact, WaitFacts } from "./wait-condition.ts";
 
 const REF = "a11ign/agent-org#41";
 const fact = (state: RefFact["state"]): RefFact => ({ state, labels: [], resolvedAt: null, changedAt: null });
-/** The facts for `REF` alone, in the state the test names: what the gate read off the tracker. */
+/**
+ * The facts for `REF` alone, in the state the test names: what the gate read off the tracker.
+ * @param state the state the reference is read in
+ */
 const factsOf = (state: RefFact["state"]): WaitFacts => ({ items: { [REF]: fact(state) } });
 
-/** The numbers `partitionUnclaimed` offers and the reasons it shelves, for one set of ready rows. */
+/**
+ * The numbers `partitionUnclaimed` offers and the reasons it shelves, for one set of ready rows.
+ * @param readyRows the Ready rows, as `waiting` builds them
+ * @param waitFacts the wait facts, or `null` or `undefined` when they are absent
+ */
 function split(readyRows: ReturnType<typeof waiting>[], waitFacts: WaitFacts | null | undefined) {
   const { offerable, blocked } = partitionUnclaimed(readyRows, [], { waitFacts });
   return { offered: offerable.map((row) => Number(row.number)), blocked };
 }
 
-/** A Ready row whose body declares `line` after `Waiting-for:`, the way an author writes it. */
+/**
+ * A Ready row whose body declares `line` after `Waiting-for:`, the way an author writes it.
+ * @param number the row's number
+ * @param line the wait, as the author writes it after `Waiting-for:`
+ */
 function waiting(number: number, line: string) {
   const body = `## Region\n\n\`\`\`\npackages/guards/src/row-${number}.ts\n\`\`\`\n\n## Acceptance\n\nA command.\n\n## Open-check\n\nA check.\n\nWaiting-for: ${line}\n`;
   return { number, title: `row ${number}`, labels: [{ name: "ready" }], body };
@@ -48,11 +61,8 @@ test("a `closed` wait is shelved while the reference is open, and offered once i
 });
 
 test("a wait that is unknown is offered, and so is a row whose facts were not read at all", () => {
-  // `soon` is not in the grammar, so the wait is unreadable: `conditionHolds` says unknown
   assert.deepEqual(split([waiting(52, "soon")], factsOf("open")).offered, [52]);
-  // the reference is neither held nor read: left out of the facts, so unknown
   assert.deepEqual(split([waiting(53, `merged ${REF}`)], { items: {} }).offered, [53]);
-  // the facts themselves are absent
   assert.deepEqual(split([waiting(54, `merged ${REF}`)], null).offered, [54]);
   assert.deepEqual(split([waiting(55, `merged ${REF}`)], undefined).offered, [55]);
 });

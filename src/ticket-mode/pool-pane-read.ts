@@ -1,9 +1,4 @@
 // @ts-check
-// module: the end of a run's terminal, read for a person (A11-479) -- one `herdr agent read --source recent`, and nothing that types into a pane
-//
-// READ ONLY: what a person types into a pane goes through `pool-pane-input.ts` (HEY-5). On 2026-12-04 the only way to see that A11-467 and A11-468 sat on Claude Code's folder-trust prompt was `herdr pane read` over ssh. The board reads the pane for the MCP's `pane` tool through `GET /api/pane`
-// (`pane-route.ts`), with the read the org already uses for "the last 40 lines" (`wake/exit-and-limits.ts`): `agent read <target> --source recent --lines N`, over `herdrCall`, so the board's loop goes on while herdr
-// answers. No herdr verb but `agent read` is ever called here, and a run with no workspace asks herdr nothing.
 import { herdrReason } from "../herdr-agents.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { agentTargetAsync } from "./pool-resume.ts";
@@ -18,12 +13,21 @@ export type PaneTail = Readonly<{ key: string; phase: Phase; workspace: string |
 /** herdr could not read a run's pane: the message names herdr, and its reason is redacted. */
 export class PaneReadFailure extends Error {}
 
-/** The arguments of the one read: the last `lines` lines of the agent at `target`, in the board's session. PURE. */
+/**
+ * The arguments of the one read: the last `lines` lines of the agent at `target`, in the board's session. PURE. It is the only herdr verb the board calls for a pane: `agent read`.
+ * @param session the board's herdr session
+ * @param target the agent to read
+ * @param lines how many lines from the end to read
+ */
 export const paneReadArgs = (session: string, target: string, lines: number): string[] => ["--session", session, "agent", "read", target, "--source", "recent", "--lines", String(lines)];
 
 /**
  * The last `lines` lines of the terminal of `key`'s run, or null when the board has no run of `key`. A run with no workspace (queued, or ended and closed) answers `text: null` with why, and asks herdr nothing.
  * THROWS {@link PaneReadFailure} when herdr cannot read it, with herdr's reason redacted.
+ * It only reads: what a person types goes through `pool-pane-input.ts`. The read goes through `herdrCall` with a time limit, so the board's loop goes on while herdr answers.
+ * @param ctx the pool's context
+ * @param key the ticket key of the run
+ * @param lines how many lines from the end to read
  */
 export async function readPaneTail(ctx: PoolContext, key: string, lines: number): Promise<PaneTail | null> {
   const entry = ctx.store.get().entries.find((each) => each.ticket.key === key);
@@ -38,7 +42,12 @@ export async function readPaneTail(ctx: PoolContext, key: string, lines: number)
   }
 }
 
-/** Why a run that holds no workspace has no pane for `doing`, which is `to read` or `to type into`. PURE. */
+/**
+ * Why a run that holds no workspace has no pane for `doing`, which is `to read` or `to type into`. PURE.
+ * @param key the ticket key of the run
+ * @param phase the run's phase
+ * @param doing what the pane was wanted for, such as `to read`
+ */
 export function noPaneWhy(key: string, phase: Phase, doing: string): string {
   if (phase === "queued") return `${key} is queued: its run has no terminal yet`;
   if (phase === "starting") return `${key} is starting: its terminal is not open yet`;

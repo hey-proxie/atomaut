@@ -1,5 +1,4 @@
 // @ts-check
-// module: the code host contract suite's checks of the plumbing section of `rows` (A11-160, step 9)
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { RowsPlumbing } from "../contracts/code-host-rows-plumbing.ts";
 import { expect, type Conditional } from "./suite.ts";

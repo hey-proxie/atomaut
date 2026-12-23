@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
 /**
  * RULE: DOES THIS ROW'S OWN REGION OVERLAP AN OPEN PR'S ACTUAL FILES? -- B4, #462. See
@@ -5,6 +6,9 @@
  * before it was built (two sessions independently avoiding `.github/workflows/auto-arm.yml`), and the
  * gate is usually silent (4 open PRs, 23 files, ZERO pairwise overlap, measured 2026-09-08T04:48:51Z), so
  * ITS OWN ACCEPTANCE MUST BE A CONSTRUCTED OVERLAP -- passing by never firing proves nothing.
+ * The tool must be imported after ATOMAUT_HOST is set, because it reads its project from that host file.
+ * A zero-file PR can be a merged PR whose diff reads empty by construction, so it is surfaced and never trusted as no overlap.
+ * The row's own PR exclusion is one `if` away from disabling B4 entirely, so its two negative tests must stay beside the positive one.
  */
 import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -15,17 +19,14 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 
-// --- (#3233) THE PROJECT THIS FILE RUNS AGAINST IS A RECORDED ONE, NOT A11IGN'S CHECKOUT ---
-//
-// The rule's defaults -- which tracker a row's `Closes` is read against, which repository `lookupBlockersOf` asks -- come from the project the tool serves,
-// and `declaredRegionFiles` asks that project's git for its root files. With no `$ATOMAUT_HOST` the layout answers a11ign's live checkout, so a11ign
-// changing its declaration or its root changed this file's verdict. The host file is set FIRST and the tool imported AFTER it, dynamically; the project is
-// `fixtures/row-claim-file-overlap-rule/project`, copied to a temp directory that is made a git repository with no commit (so the root files read as none, whatever
-// a11ign holds). `trackedTopLevelDirs` asks `git ls-files` of the PROCESS'S working directory, which under CI was a11ign's root and is now the project: the
-// Region's `packages/` and `scripts/` are recognised as paths because THIS tree tracks them, not because a11ign does.
+/** Each directory counts as a Region path because the project tree tracks it, since git reads the working directory, which is the project. */
 const TRACKED_DIRS = ["packages", "scripts", "docs", ".github", ".claude"];
 const SCRATCH = mkdtempSync(join(tmpdir(), "row-claim-file-overlap-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
+/**
+ * The tool reads its project from ATOMAUT_HOST, and with none set that is a11ign's live checkout, so this recorded copy is the project.
+ * The copy is made a git repository with no commit, so its root files read as none whatever a11ign holds.
+ */
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./fixtures/row-claim-file-overlap-rule/project", import.meta.url)), PROJECT, { recursive: true });
 const HOST_FILE = join(SCRATCH, "host.json");
@@ -48,26 +49,40 @@ const { forgetActivation, substituteCodeHost } = await import("../plugins/active
 const { createFakeCodeHost } = await import("../plugins/fakes/code-host.ts");
 const { fakeRow } = await import("../plugins/fakes/code-host-rows.ts");
 
-// THE LOOKUPS ASK THE CODE HOST'S ROWS (A11-160, step 7; they were a stubbed `gh` before). The fake code host answers from a world the test seeds and ignores the `run` it is handed, so the `run` below is one that fails the
-// test if anything reaches it. What the lookups SEND to GitHub (the argument lists, the REST paging, the order of the calls) is asserted by `plugins/github/rows/rules-rows.test.ts`, not here.
 afterEach(() => forgetActivation());
+/**
+ * The fake code host answers from the world the test seeds and ignores the run it is handed, so this run fails the test if anything reaches it.
+ * The argument lists the lookups send to GitHub are checked by plugins/github/rows/rules-rows.test.ts, not here.
+ */
 const unreached = (): string => { throw new Error("a run was made: the code host's rows answer from the world, not from a `gh`"); };
 
 type World = ReturnType<typeof fakeWorld>;
 
-/** An open pull request of the world, with the files it changes (and what else the lookup reads). */
+/**
+ * An open pull request of the world, with the files it changes and what else the lookup reads.
+ * @param world the fake code host's world the pull request joins
+ * @param number the pull request's number
+ * @param files the paths the pull request changes
+ * @param over fields that replace the defaults, such as the body or the labels
+ */
 function openPull(world: World, number: number, files: string[], over: Record<string, unknown> = {}): void {
   world.pulls.set(number, { number, body: "", headRefName: "", labels: [], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: "2026-10-01T00:00:00Z", comments: [], files, ...over });
 }
 
-/** The one repository the lookups read: the world's own. */
+/**
+ * The one repository the lookups read: the world's own.
+ * The declaration lists two repositories, and keyed-repo-review.test.ts pins that the real lookup reads both.
+ * @param world the fake code host's world, whose repository is read
+ */
 const oneRepository = (world: World) => [{ key: "", repo: world.repo }];
 
-/** An open PR whose list is COMPLETE: its count is its list's length (#1419 compares the two). */
+/**
+ * An open pull request whose list is complete: its count is its list's length.
+ * @param number the pull request's number
+ * @param files the paths it changes
+ */
 const pr = (number: number, files: string[]) => ({ number, files, changedFiles: files.length });
-/** These tests are about the lookup's MECHANICS over ONE repository (`oneRepository`, below); the declaration now lists two (#2969), and `keyed-repo-review.test.ts` pins that the real lookup reads both. */
 
-// --- fileOverlapReason: THE VERDICT, PURE ---
 
 test("#462's own acceptance shape: a CONSTRUCTED overlap refuses, naming the other PR and the files", () => {
   const { reason } = fileOverlapReason(
@@ -115,9 +130,6 @@ test("a changeset entry with the SAME filename on both sides still does not coll
 });
 
 test("AN EMPTY OTHER-PR FILE LIST IS REPORTED, never folded into 'no conflict' -- #462's own finding", () => {
-  // Measured live: checking one PR's files and getting zero looked like "no overlap, proceed" and was
-  // actually a MERGED PR whose head had become an ancestor of main, so its diff read empty by
-  // construction. An OPEN PR reading zero files is the same shape and is surfaced, not silently trusted.
   const { reason, emptyOtherPrs } = fileOverlapReason(
     ["packages/agent-org/src/row-claim.ts"],
     [pr(500, [])],
@@ -137,8 +149,6 @@ test("a zero-file PR does not hide a REAL overlap with a different PR examined a
 });
 
 test("MUTATION target: the overlap check compares actual paths, not merely counts", () => {
-  // Two lists of equal LENGTH that share no path at all -- a count-based check would (wrongly) see two
-  // ones-element lists and could be tempted to compare sizes; this must stay silent.
   const { reason } = fileOverlapReason(
     ["packages/agent-org/src/row-claim.ts"],
     [pr(406, ["packages/agent-org/src/merge-guard.ts"])],
@@ -146,10 +156,8 @@ test("MUTATION target: the overlap check compares actual paths, not merely count
   assert.equal(reason, null);
 });
 
-// --- #941: a DIRECTORY in a Region is a prefix, and the overlap DECISION honours it ---
 
 test("#941: a zero-declaration row's Region, read through the REAL parser, now overlaps an open PR under it", () => {
-  // #918 and #921 declared exactly this, and to this rule they claimed nothing at all.
   const mine = declaredRegionFiles("## Region\n\n```\npackages/control/ansible/\n```\n") ?? [];
   const { reason } = fileOverlapReason(mine, [pr(950, ["packages/control/ansible/lab-reset.yml"])]);
   assert.match(reason ?? "", /overlaps #950, which already touches: packages\/control\/ansible\/lab-reset\.yml/);
@@ -161,8 +169,6 @@ test("#941: ...and a directory does not overlap a file BESIDE it, or one that me
   assert.equal(reason, null);
 });
 
-// --- lookupMyRegionFiles: #710 -- reads the row's DECLARED Region section, never every path its prose
-// mentions anywhere (that question belongs to row-reachability.ts's STARTABLE check, unchanged) ---
 
 /** A world holding row `number` with `body` and `labels`, and the options a lookup of it is given. */
 function rowWorld(number: number, body: string, labels: string[] = []) {
@@ -171,7 +177,13 @@ function rowWorld(number: number, body: string, labels: string[] = []) {
   return { world, deps: { run: unreached, repo: world.repo } };
 }
 
-/** A row of the world with the body and labels a claim reads. */
+/**
+ * A row of the world with the body and labels a claim reads.
+ * @param world the fake code host's world the row joins
+ * @param number the row's issue number
+ * @param labels the label names the row carries
+ * @param body the issue body, with a Region section by default
+ */
 function openRow(world: World, number: number, labels: string[], body = "## Region\n\n```\nsrc/x.ts\n```\n"): void {
   world.rows.set(number, fakeRow(world, number, { body, labels }));
 }
@@ -214,7 +226,6 @@ test("lookupMyRegionFiles returns null, never [], on a failed lookup", () => {
   assert.equal(lookupMyRegionFiles(455, deps), null);
 });
 
-// --- lookupMyRegionFiles and `no-code-left`: #727 -- the ASKING side reads the label the reservation side already reads (#3541) ---
 
 /** A row whose Region names `src/x.ts` and whose labels are the caller's. */
 const REGION_X = "## Region\n\n```\nsrc/x.ts\n```\n";
@@ -267,7 +278,6 @@ test("#727 ACCEPTANCE, END TO END: a labelled row is not refused against an unre
     "control: the same PR does refuse the row that has not said it holds no code");
 });
 
-// --- lookupOpenPrFiles: one bulk call, never a loop of per-PR lookups ---
 
 test("lookupOpenPrFiles reads every open PR's files AND their count in one read, and pages nothing when lists are complete", () => {
   const world = fakeWorld();
@@ -276,9 +286,6 @@ test("lookupOpenPrFiles reads every open PR's files AND their count in one read,
   const files = lookupOpenPrFiles({ run: unreached, log: () => {}, repos: oneRepository(world), trackerRepo: world.repo });
   assert.deepEqual(world.calls, [`openPullsWithFilesOf ${world.repo}`], "one bulk read, and no REST page for a complete list");
   assert.deepEqual(files, [
-    // #2101: `closes` is `[]` for a body that declares nothing -- and for no body at all, which is what
-    // these two fixtures have. It is another FIELD on this one read, never another read.
-    // #2493: `held` is false for a PR with no `hold:` label, and for one whose `labels` came back absent.
     { ...pr(406, ["packages/agent-org/src/merge-guard.ts", "CLAUDE.md"]), closes: [], held: false },
     { ...pr(472, ["packages/lab/src/gates/corpus-snapshot-scope.test.ts"]), closes: [], held: false },
   ]);
@@ -290,14 +297,10 @@ test("lookupOpenPrFiles returns null, never [], on a failed lookup", () => {
   assert.equal(lookupOpenPrFiles({ run: unreached, repos: oneRepository(world), trackerRepo: world.repo }), null);
 });
 
-// --- #1419: a PR's list is compared with its OWN count before it is compared with the Region ---
-//
-// Measured on #1412: `gh pr list --json files` returned 100 of its 113 files, all 100 of them `.changeset/*.md`, so
-// the filter emptied the list and B4 printed "ZERO changed files" while `package.json` sat at position 101+. (agent-org#464: the ROOT
-// manifest is itself excluded now, so these tests name `packages/cli/package.json`, a different file that still collides.)
 
 /** #1412's measured shape: its first 100 files are changesets, and its 13 real files lie beyond the cap. */
 const CHANGESETS_100 = Array.from({ length: 100 }, (_, i) => `.changeset/entry-${i}.md`);
+/** The root manifest is excluded from the comparison, so these tests name packages/cli/package.json, a different file that still collides. */
 const REAL_13 = ["package-lock.json", "package.json", "packages/cli/package.json", "packages/evidence/package.json",
   "packages/judge/package.json", "packages/lab/package.json", "packages/lab/scripts/promote-model.mjs",
   "packages/lab/src/packaging/changeset-zero-major.test.ts", "packages/lab/src/packaging/promote-model.test.ts",
@@ -373,16 +376,15 @@ test("#1419 a FAILED page keeps the short list and says so -- the rule then refu
   assert.match(fileOverlapReason(["packages/cli/package.json"], others ?? []).reason as string, /cannot compare with #1412/);
 });
 
-// --- #2101: A ROW AND ITS OWN PULL REQUEST ARE ONE PIECE OF WORK ---
-//
-// THE THREE ASSERTIONS THAT MATTER ARE THE TWO NEGATIVES AND THE POSITIVE TOGETHER. This change is one
-// `if` away from disabling B4 entirely, so "the row's own PR no longer refuses" is not a result on its
-// own: an undeclared PR and a PR declaring ANOTHER row must still refuse, naming the PR and the file, or
-// what shipped is "B4 no longer refuses" wearing this row's number.
 
 const REGION_FILE = ".claude/rules/agent-practices.md";
 
-/** #2077's real shape: an open PR touching one file, declaring the row it closes. */
+/**
+ * An open pull request with these files that declares the rows it closes.
+ * @param number the pull request's number
+ * @param files the paths it changes
+ * @param closes the row numbers its body declares it closes
+ */
 const prClosing = (number: number, files: string[], closes: number[]) =>
   ({ number, files, changedFiles: files.length, closes });
 
@@ -440,7 +442,6 @@ test("#2101 a single declared row may be written bare, the way a row's own Open-
     /overlaps #2077/, "the bare form is read as a declaration, not as a blanket exclusion");
 });
 
-// --- #2101: declaredClosedRows -- NO SECOND PARSER ---
 
 test("#2101 declaredClosedRows reads B7's own declaration, and returns [] for every shape that is not a closure", () => {
   assert.deepEqual(declaredClosedRows("Closes #2076"), [2076]);
@@ -472,16 +473,18 @@ test("#2101 THE LOOKUP READS `body` ON THE READ IT ALREADY MAKES, never a second
     /overlaps #2084/, "its own #2077 is excluded; #2084, which declares nothing, is not");
 });
 
-// --- #2493: A HELD PR WAITING ON THIS ROW IS NOT A COMPETITOR FOR ITS FILES ---
-//
-// #2399 was refused for a file #2376 held, and #2376 was waiting on #2399: it declared `Closes #2359`, so it was a
-// stranger to the asking row and its wait was a comment. `ceo` (#2400 section 2): exclude ONLY when the PR is
-// held AND every row it closes is `blockedBy` the asking row. Each clause below breaks one half.
 
 const ASKING = 2399;
+/**
+ * A held pull request is excluded from the overlap only when every row it closes is blockedBy the asking row, since its wait on that row is no competitor for the files.
+ * @param closes the row numbers the pull request declares it closes
+ */
 const HELD_CLOSING = (closes: number[]) => ({ ...prClosing(2376, [REGION_FILE], closes), held: true });
 const UNHELD_CLOSING = (closes: number[]) => ({ ...prClosing(2376, [REGION_FILE], closes), held: false });
-/** `blockersOf` over a fixed table; a row not in it is a FAILED lookup (`null`), as `lookupBlockersOf` reports. */
+/**
+ * `blockersOf` over a fixed table; a row not in it is a FAILED lookup (`null`), as `lookupBlockersOf` reports.
+ * @param table the blockers of each row, keyed by row number
+ */
 const edges = (table: Record<number, number[]>) => (row: number) => table[row] ?? null;
 
 test("#2493 THE POSITIVE: a held PR whose every closed row is blockedBy the asking row is EXCLUDED", () => {
@@ -602,18 +605,16 @@ test("#2493 END TO END through the claim's own lookup: a held PR waiting on the 
     "the held PR waiting on the row is skipped; the UNHELD one on the same file still refuses");
   assert.deepEqual(world.calls.filter((call) => call.startsWith("blockedByOf")), [`blockedByOf ${world.repo}#2359`],
     "asked about #2376's closed row only: #2377 does not overlap and #2378 is not held");
-  // The control: the same PRs with the edge absent refuse on #2376 first.
   world.rows.get(2359)!.blockedBy = [];
   assert.match(fileOverlapReason([REGION_FILE], prs, { rowNumber: ASKING }).reason as string, /overlaps #2376/);
 });
 
-// --- #2769: `--adopt` RECOGNISES THE TREE IT IS RE-STAMPING AS ITS OWN, EVEN WHEN ITS PR DECLARES `Closes: none` ---
-//
-// The row's Open-check: a PR overlapping the Region, `closes: []` (the sanctioned split shape), whose branch is the one being adopted.
-// Each NEGATIVE breaks one half of the exclusion (the branch, the flag, the repository), so a guard that always fires or never fires
-// cannot pass all of them.
 
 const ADOPTED = "agent/reachable-region-2760";
+/**
+ * A pull request that overlaps the Region with `closes: []`, the sanctioned split shape, on the branch being adopted.
+ * @param over fields that replace the defaults, such as the branch
+ */
 const splitPr = (over: Record<string, unknown> = {}) => ({ ...prClosing(2766, [REGION_FILE], []), branch: ADOPTED, ...over });
 
 test("#2769 THE POSITIVE: a `Closes: none` PR from the adopted branch does NOT block the adopting claim", () => {

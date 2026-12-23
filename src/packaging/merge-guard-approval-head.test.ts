@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every input is injected; the guard is asked about facts, and no lookup runs.
 /**
  * RULE: DOES AN APPROVAL COVER THE HEAD? -- a11ign#5038, `src/merge-guard/approval-head-rule.ts`.
@@ -10,10 +11,10 @@ import { approvalHeadReasons, latestApprovals } from "../merge-guard/approval-he
 import { mergeSafetyVerdict } from "../merge-guard.ts";
 import { reasonKind } from "../merge-guard/reason-kind.ts";
 
-const APPROVED_SHA = "aaaaaaaaaaaa"; // the approved commit
-const MAIN_TIP = "bbbbbbbbbbbb"; // a commit main brought in: not one of the PR's own
-const MERGE = "cccccccccccc"; // a merge of main into the branch, on top of X
-const WORK = "dddddddddddd"; // a worker commit
+const APPROVED_SHA = "aaaaaaaaaaaa";
+const MAIN_TIP = "bbbbbbbbbbbb";
+const MERGE = "cccccccccccc";
+const WORK = "dddddddddddd";
 
 const approvedAt = (commitId: string, sinceApproval: { sha: string; parents: string[]; }[] | null) =>
   ({ reviewer: "a11ign-bot", commitId, sinceApproval });

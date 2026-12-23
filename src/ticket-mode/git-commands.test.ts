@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { COMMIT_SUBCOMMANDS, gitSubcommands, pushesOf } from "./git-commands.ts";
+import { COMMIT_SUBCOMMANDS, commandsRun, gitSubcommands, pushesOf } from "./git-commands.ts";
 
 const commits = (command: string): string[] => gitSubcommands(command).filter((subcommand) => COMMIT_SUBCOMMANDS.has(subcommand));
 
@@ -59,4 +59,59 @@ test("HEY-197: pushesOf holds a quoted git word and a heredoc piped to a shell, 
   assert.equal(pushesOf('"git" push', undefined).length, 1);
   assert.equal(pushesOf("cat <<EOF | bash\ngit push\nEOF", undefined).length, 1);
   for (const command of MENTIONS) assert.deepEqual(pushesOf(command, undefined), [], command);
+});
+
+test("HEY-299: a push the shell runs through quoting, a pipe or another program is found", () => {
+  const pushes = [
+    'echo "`git push`"', 'echo "$(git push "$(cat f)")"', 'echo "$(git push $(cat f))"', "echo 'git push' | bash", "printf 'git push' | sh", "dash -c 'git push'", "ksh -c 'git push'", "ssh host 'git push'",
+    "ssh host <<EOF\ngit push\nEOF", "su -c 'git push'", "watch 'git push'", "script -c 'git push'", "env -S 'git push'", "trap 'git push' EXIT", "timeout 5 eval 'git push'", "bash -c $'git push'",
+    'bash -c "\\"git\\" push"', "\\git push", "git \\\npush", "sudo -u bob ssh host 'git push'",
+  ];
+  for (const command of pushes) assert.ok(commandsRun(command).includes("git push"), command);
+});
+
+test("HEY-299: a command that only mentions a call lists none that writes", () => {
+  for (const command of [...MENTIONS.slice(0, 4), "grep -rn watch 'git push'", "ssh host 'grep -rn \"git push\" docs'", "echo 'git push' | grep push", "cat <<'EOF'\n$(git push)\nEOF"]) {
+    assert.ok(!commandsRun(command).some((call) => /push|commit|create/.test(call)), command);
+  }
+});
+
+test("HEY-299: a push made over ssh has no directory on this machine", () => {
+  assert.deepEqual(pushesOf("ssh host 'cd /w && git push'", "/here"), [{ directory: undefined, afterCommit: false }]);
+});
+
+test("HEY-299: the calls listed carry no path, option or argument", () => {
+  assert.deepEqual(commandsRun('/usr/bin/git -C /w -c a=b push origin x && gh --repo o/r pr create --title "git push" && node bin.ts pr:open create'), ["git push", "gh pr create", "pr:open create"]);
+});
+
+/** Each runs a pull request's opening: the second review of HEY-299 found the reader missed them. */
+const FOUND_IN_REVIEW = [
+  "x=$((1<<4)); gh pr create", "echo $((1<<20))\ngh pr create", 'echo "$((1<<2))"; gh pr create', "n=$(( 1 << n )); gh pr create", "(( x<<=2 ))\ngh pr create", "if (( a << 1 )); then\ngh pr create\nfi",
+  "echo $[1<<2]\ngh pr create", "echo $(( $(gh pr create) + 1 ))", 'bash -c "$(cat <<\'EOF\'\ngh pr create\nEOF\n)"', 'bash <<< "$(cat <<\'EOF\'\ngh pr create\nEOF\n)"', "bash <(cat <<'EOF'\ngh pr create\nEOF\n)",
+  'eval "$(cat <<\'EOF\'\ngh pr create\nEOF\n)"', "source <(cat <<'EOF'\ngh pr create\nEOF\n)", "$(cat <<'EOF'\ngh pr create\nEOF\n)", "cat <<EOF |\ngh pr create\nEOF\nbash", "(cat <<EOF\ngh pr create\nEOF\n) | bash",
+  "{ cat <<EOF\ngh pr create\nEOF\n} | bash", "{ echo 'gh pr create'; } | bash", "(echo 'gh pr create'; echo x) | bash", "bash -c -- 'gh pr create'", "bash -c -x 'gh pr create'", "$SHELL -c 'gh pr create'",
+  "\"${SHELL}\" -c 'gh pr create'", "fish -c 'gh pr create'", "echo 'gh pr create' | $SHELL", "sudo -s <<EOF\ngh pr create\nEOF", "sudo -i <<EOF\ngh pr create\nEOF", "at now <<EOF\ngh pr create\nEOF", "tmux new -d 'gh pr create'",
+  "tmux send-keys 'gh pr create' Enter", "tmux new-session gh pr create", "herdr pane run 1 'gh pr create'", "xterm -e 'gh pr create'", "nix-shell --run 'gh pr create'", "git rebase -x 'gh pr create' HEAD~1",
+  "git bisect run sh -c 'gh pr create'", "git -c alias.x='!gh pr create' x", "echo ${x:- #}; gh pr create", "echo ${x/ #/}; gh pr create", 'echo "$(case $1 in a) echo;; esac; gh pr create)"',
+  "bash <<EOF\n  EOF\ngh pr create\nEOF", "x=$(cat <<EOF\nit's\nEOF)\ngh pr create", "cat <<-EOF\n\tit's\n\tEOF\ngh pr create", `${"echo $(".repeat(10_000)}gh pr create${")".repeat(10_000)}`,
+];
+
+test("HEY-299: a pull request's opening is found in each form the review named", () => {
+  for (const command of FOUND_IN_REVIEW) assert.ok(commandsRun(command).includes("gh pr create"), command.slice(0, 80));
+});
+
+test("HEY-299: each git of a find's two commands is read", () => {
+  for (const command of ["find . -exec git status \\; -exec git push \\;", "sudo -u git git push"]) assert.ok(commandsRun(command).includes("git push"), command);
+});
+
+test("HEY-299: a long pipeline and deeply handed-on scripts are read in bounded time", () => {
+  const nested = Array.from({ length: 40 }).reduce<string>((inner) => `eval "$(${inner})"`, "true");
+  const started = Date.now();
+  commandsRun(`${"cat x | ".repeat(4000)}cat`);
+  commandsRun(nested);
+  assert.ok(Date.now() - started < 10_000);
+});
+
+test("HEY-299: a heredoc left open inside a substitution does not send the reader back over the text", () => {
+  assert.deepEqual(commandsRun("()$(git push <<ab\nbody"), ["git push"]);
 });

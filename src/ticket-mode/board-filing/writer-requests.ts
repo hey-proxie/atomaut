@@ -18,9 +18,8 @@ import type { TicketSettings } from "../settings.ts";
 import { WRITER_REQUEST_CHARS } from "../writer-limits.ts";
 import { agentFilingHold, type HoldReason } from "./agent-hold.ts";
 import { parsedArray, readRunFile } from "./found.ts";
-import type { HeldMeta } from "./held.ts";
 import { logAgentRequest, agentRequestsToday } from "./agent-requests.ts";
-import { type FilingLedger, withFiled } from "./ledger.ts";
+import { type FilingLedger, WRITER_REQUEST_PREFIX } from "./ledger.ts";
 
 /** The file's name in a ticket's folder. */
 export const WRITER_REQUEST_FILE = "writer-request.json";
@@ -40,83 +39,34 @@ export const REQUEST_CHARS = WRITER_REQUEST_CHARS - 200;
 /** The most characters of the `agent` a request names. */
 export const AGENT_CHARS = 40;
 
-/** What the filing pass lends to {@link queueRunRequests}: its clock, its lines, the board's queue, its ledger and tracker state, the person's marks, and how it holds a filing and records a change to the ledger. */
-export type RequestsPass = Readonly<{
-  say: (line: string) => void;
-  queue: AgentQueue;
-  ledger: () => FilingLedger;
-  trackerFull: () => boolean;
-  isSettled: (id: string) => boolean;
-  isReleased: (id: string) => boolean;
-  hold: (id: string, reason: string, meta: HeldMeta) => void;
-  record: (change: (ledger: FilingLedger) => FilingLedger) => void;
-}>;
-
 /** A request of a run: its id, the run's key, and what it asked for. */
-type Asked = Readonly<{ id: string; key: string; request: string }>;
+export type Asked = Readonly<{ id: string; key: string; request: string }>;
+
+/** What the filing pass lends to {@link queueAsked}: the board's queue, its ledger, whether the tracker is full, and whether a person released the request. */
+export type RequestsPass = Readonly<{ queue: AgentQueue; ledger: FilingLedger; trackerFull: boolean; released: boolean }>;
+
+/** What came of handing a request to the ticket writer: the writer run it was queued as, the hold that stopped it, or why the queue did not take it. */
+export type AskedAnswer = AgentQueued | Readonly<{ failed: string }>;
 
 /**
- * Hand each request in the writer-request file of the run `key`, in its ticket's folder `dir`, to the ticket writer, and say each thing in the file that was dropped.
+ * Hand the request `asked` to the ticket writer. A queue that refuses (three requests are unfinished) is an answer, and the request is left for the next pass.
  * @param pass what the filing pass lends
- * @param dir the ticket's folder
- * @param key the run's ticket key
+ * @param asked the request
  */
-export function queueRunRequests(pass: RequestsPass, dir: string, key: string): void {
-  const { requests, skipped } = readWriterRequests(dir, key);
-  skipped.forEach((line) => pass.say(`board filing: ${line}`));
-  requests.forEach((request) => queueOnce(pass, key, request));
+export function queueAsked(pass: RequestsPass, asked: Asked): AskedAnswer {
+  const { queue, ledger, trackerFull, released } = pass;
+  const result = attempt(() => queueAgentWriterRequest(queue, { request: `${asked.request}\n\n${askedBy(asked.key)}`, agent: asked.key, ledger, trackerFull, released }));
+  return result.ok ? result.value : { failed: messageOf(result.error) };
 }
 
 /**
- * The request `request` of the run `key`, handed to the ticket writer once: queued as the run's, or held when the daily cap or a full tracker holds it. A machine with no `tickets.writer` queues nothing and says so, and a queue
- * that refuses (three requests are unfinished) leaves the request for the next pass.
- * @param pass what the filing pass lends
- * @param key the run's ticket key
+ * The first characters of a request, on one line: what a held one is listed as. PURE.
  * @param request what the run asked for
  */
-function queueOnce(pass: RequestsPass, key: string, request: string): void {
-  const id = writerRequestId(key, request);
-  if (pass.isSettled(id)) return;
-  if (pass.queue.settings.writer === null) return pass.say(`board filing: ${key} asked for tickets to be written, and this machine names no tickets.writer: nothing is queued`);
-  const result = attempt(() => queueAgentWriterRequest(pass.queue, { request: `${request}\n\n${askedBy(key)}`, agent: key, ledger: pass.ledger(), trackerFull: pass.trackerFull(), released: pass.isReleased(id) }));
-  if (!result.ok) return pass.say(`board filing: ${key}'s request to the ticket writer was not queued: ${messageOf(result.error)}`);
-  settle(pass, { id, key, request }, result.value);
-}
+export const requestTitle = (request: string): string => request.replace(/\s+/g, " ").slice(0, 120);
 
-/**
- * Record what queueing the request `asked` answered: a hold is held, and a queued request is recorded and said.
- * @param pass what the filing pass lends
- * @param asked the request's id, who asked, and what for
- * @param queued what queueing answered
- */
-function settle(pass: RequestsPass, asked: Asked, queued: AgentQueued): void {
-  if ("held" in queued) return holdRequest(pass, asked, queued.held);
-  pass.record((ledger) => recordedAs(ledger, { id: asked.id, runId: queued.id }, pass.queue.now()));
-  pass.say(`board filing: queued ticket-writer request ${queued.id} for ${asked.key}'s run`);
-}
-
-/**
- * `ledger` with the request `ids.id` recorded as filed under the writer run `ids.runId`, not counted: the day's cap counts the request through the log of agent requests.
- * @param ledger the filing ledger
- * @param ids the request's id, and the id of the writer run it was queued as
- * @param now the time (ms)
- */
-const recordedAs = (ledger: FilingLedger, ids: Readonly<{ id: string; runId: string }>, now: number): FilingLedger =>
-  withFiled(ledger, ids.id, { key: ids.runId, now, counted: false });
-
-/**
- * Hold the request of the run `asked.key`, which `why` holds: a `filing-held` signal and an entry of the held filings.
- * @param pass what the filing pass lends
- * @param asked the request's id, who asked, and what for
- * @param why the hold
- */
-function holdRequest(pass: RequestsPass, asked: Asked, why: HoldReason): void {
-  const title = asked.request.replace(/\s+/g, " ").slice(0, 120);
-  pass.hold(asked.id, `${why.text}: would queue the ticket-writer request "${title}" (asked by ${asked.key}'s run)`, { title, runKey: asked.key, why: why.why, escalation: null });
-}
-
-/** What a read of one run's file found: its requests, and a line for each thing it had to skip or drop. */
-export type RequestsRead = Readonly<{ requests: readonly string[]; skipped: readonly string[] }>;
+/** What a read of one run's file found: its requests, a line for each thing it had to skip or drop, and `unread` when there is a file that could not be read at all. */
+export type RequestsRead = Readonly<{ requests: readonly string[]; skipped: readonly string[]; unread?: true }>;
 
 /**
  * The requests in the run `key`'s file in `dir`, its ticket's folder: none for a folder with no file; a file that is no regular file, is too big or cannot be read is one skip, with the reason.
@@ -126,7 +76,7 @@ export type RequestsRead = Readonly<{ requests: readonly string[]; skipped: read
 export function readWriterRequests(dir: string, key: string): RequestsRead {
   const read = readRunFile(join(dir, WRITER_REQUEST_FILE), "requests");
   if (read === null) return { requests: [], skipped: [] };
-  return "skip" in read ? { requests: [], skipped: [read.skip] } : parseWriterRequests(read.text, key);
+  return "skip" in read ? { requests: [], skipped: [read.skip], unread: true } : parseWriterRequests(read.text, key);
 }
 
 /**
@@ -158,7 +108,7 @@ function requestOf(entry: unknown): string | null {
  * @param key the run's ticket key
  * @param request what the run asked for
  */
-export const writerRequestId = (key: string, request: string): string => `writer-request:${key}:${createHash("sha256").update(request.trim()).digest("hex")}`;
+export const writerRequestId = (key: string, request: string): string => `${WRITER_REQUEST_PREFIX}${key}:${createHash("sha256").update(request.trim()).digest("hex")}`;
 
 /**
  * `value` as the name of who asked: one short line. THROWS a sentence naming the limit when it is none.
@@ -227,7 +177,7 @@ function queued(board: AgentQueue, queue: Queue, run: Omit<Parameters<typeof que
  * @param queue the queue the request goes into
  * @param at the time (ms)
  */
-function freshId(queue: Queue, at: number): string {
+export function freshId(queue: Queue, at: number): string {
   const taken = new Set((queue.writers ?? []).map(({ id }) => id));
   const base = `w${at.toString(36)}`;
   return [base, ...Array.from({ length: taken.size }, (_, index) => `${base}-${index + 2}`)].find((id) => !taken.has(id)) ?? base;

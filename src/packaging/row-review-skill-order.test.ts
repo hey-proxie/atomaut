@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the pull requests are in memory and the order is built by `perPullRequestOrders`/`decide`; nothing here spawns `gh` or reaches a tracker.
 /**
  * agent-org#1268: THE REVIEWER'S ORDER NAMES THE `row-review` SKILL ONLY BEHIND `review.rowReviewSkill`.
@@ -61,8 +62,6 @@ test("a keyed repository's reviewer is sent to the role file under the project r
   assert.ok(promptOf(perPullRequestOrders([awaiting(1139, "agent-org")] as never, null, null, { nowMs: NOW, identities: DECLARED })).endsWith(`Review it per ${keyed} and post the verdict as it says.`));
 });
 
-// --- the flag's reading, where the orders are decided
-
 test("the flag is `review.rowReviewSkill`, a flag `machinery:flag` can switch", () => {
   assert.equal(ROW_REVIEW_SKILL_FLAG, "review.rowReviewSkill");
   assert.ok(FLAG_REGISTRY.includes(ROW_REVIEW_SKILL_FLAG));
@@ -78,7 +77,6 @@ test("rowReviewSkillFlagOn: a caller's reading wins; otherwise the canary state'
 });
 
 test("`decide` carries the reading into the order: the flag on in `decide` is the skill named in the reviewer's order", () => {
-  // THE MUTANT: dropping `rowReviewSkill:` from `decide`'s `perPullRequestOrders` call keeps every direct call above green and the production order unchanged.
   const reviewerPrompt = ({ rowReviewSkill }: { rowReviewSkill: boolean }) => {
     const orders = decide({ prs: [awaiting(1268)], readyRows: [], nowMs: NOW, recheck: false, rowReviewSkill, identities: DECLARED } as never) as { cause: string; prompt: string; }[];
     return promptOf(orders);

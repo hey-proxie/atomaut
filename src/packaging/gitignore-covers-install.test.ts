@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// Nothing here reaches `gh` or the network: each case builds a scratch project in a temporary directory and runs `git` in it.
 
 /**
  * #931: EVERY TAG FROM v0.155.5 CARRIED 2,278 TRACKED `node_modules/` FILES, BECAUSE THIS REPOSITORY HAD NO `.gitignore`.
@@ -48,7 +47,11 @@ function withScratchProject(run: (dir: string) => void): void {
   }
 }
 
-/** `git check-ignore` status for `path`: 0 ignored, 1 not ignored. Anything else is an error, and an error is not an answer. */
+/**
+ * `git check-ignore` status for `path` in the scratch project: 0 ignored, 1 not ignored. Anything else is an error, and an error is not an answer.
+ * @param dir the scratch project's directory
+ * @param path the path to ask about, relative to `dir`
+ */
 function ignoreStatus(dir: string, path: string): number {
   const result = spawnSync("git", [...GIT, "check-ignore", "-q", path], { cwd: dir, env: sandboxGitEnv() });
   assert.ok(result.status === 0 || result.status === 1, `git check-ignore ${path} failed: ${result.stderr?.toString()}`);

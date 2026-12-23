@@ -1,43 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// RULE: WOULD PUSHING TO THIS BRANCH RIGHT NOW RACE A MERGE THAT CAN COMPLETE UNDERNEATH IT? -- #386.
-//
-// Is `branchName`'s open PR armed with auto-merge AND already green? Pushing a follow-up commit to a
-// branch in that state races a merge that can complete in the window between the commit and the push --
-// measured three times in one evening, each time the commit landed stranded on a branch GitHub had
-// already merged, findable by nothing (`branches:stranded` correctly excludes a merged branch).
-//
-// `null` on ANY failure -- no PR, `gh` missing or unauthenticated, a network error -- same convention as
-// every other lookup here. The caller decides what null means; for this one specifically it must mean
-// ALLOW, loudly, never refuse (see `racesAnArmedMerge`'s own comment).
-//
-// GREEN IS ANSWERED THE SAME WAY `merge-guard.ts`'s `facts()`/`mergeReadiness` ANSWER IT --
-// `lookupRequiredContexts()` + `lookupCheckRuns()` fed to `checkReasons()` (`checks-rule.ts`), empty
-// reasons meaning nothing is missing, unfinished or failing -- never a second, independently-invented
-// reading of "green" off `statusCheckRollup`. That field is GitHub's own rolled-up combined-status object,
-// a different aggregation from the check-runs this file already reads and already distrusts
-// `mergeStateStatus` for the identical reason; a first draft of this function read `statusCheckRollup`
-// directly and it read `FAILURE` on a real, live PR (#359) at the same moment `gh pr checks` -- a
-// different command, reading check-runs -- showed the `gate` job PASSING on that PR's latest run.
-// Whichever is right, reading two sources and trusting the one nothing else in this file has ever vouched
-// for is exactly the "two spellings of is this PR green" shape this issue's own acceptance names -- so
-// this reuses the reading `mergeReadiness` already trusts. `green: null` (armed, but green-ness itself
-// could not be determined) is folded into "does not race" by `racesAnArmedMerge`, the same fail-open
-// direction as the top-level `null`.
-//
-// `behindBy`, #442: the race this guards against can only happen while the merge can actually FIRE, and
-// under strict branch protection (restored 02:15Z) a merge cannot fire while the head is behind `main`'s
-// tip -- so a PR that is armed, green AND behind is not a race, it is the FROZEN state #442 exists to
-// unfreeze. Read via `repos/.../compare/main...<oid>`'s `behind_by`, the identical ancestry fact
-// `ancestry-rule.ts` already reads for -- never `mergeStateStatus`, for the reason at the top of
-// `merge-guard.ts`. Only asked when green: an armed-but-not-green PR never races (see `racesAnArmedMerge`
-// below), so a behind-by lookup there would be a round trip for a value nothing reads. `null` (could not
-// determine) folds into "does not race" the same fail-open direction as everything else here.
-//
-// REVIEW DECISION, #5526: a merge completes on `APPROVED`, and only there is the race real. `CHANGES_REQUESTED` and
-// `REVIEW_REQUIRED` cannot merge while `main` requires an approving review (a11ign#2022): the approval would have to
-// land, and the merge fire, inside the push window, which the APPROVED case already covers. An absent decision folds
-// into "does not race".
 import { REPO } from "../project-identity.ts";
 import { checkReasons } from "./checks-rule.ts";
 import { delegates } from "../plugins/rows.ts";
@@ -50,12 +12,13 @@ const reads = delegates("openPullsOfBranch", "behindByOf");
  * a local suite never asks GitHub, and an ARMED PR's path is driven rather than assumed. The defaults are exercised only
  * by `merge-guard.ts`'s own call, through the real pre-push hook; if that wiring broke, the hook's armed-PR refusal
  * (or its absence) is where it would show.
+ * Null on any failure, which the caller must read as allow, never refuse. Green is read the way `merge-guard.ts` reads it, from the required contexts and the check runs, never from `statusCheckRollup`, which aggregates them differently. The behind-by count is read only when green, from the ancestry fact, never `mergeStateStatus`.
+ *
  * @param branchName the string
  * @param [deps]
  * @param deps.run #1408: `run`, `requiredContexts` and `checkRuns` are the real lookups unless a caller injects them -- the test does, so a local suite never asks GitHub, and an ARMED PR's path is driven rather than assumed.
  * @param deps.requiredContexts #1408: `run`, `requiredContexts` and `checkRuns` are the real lookups unless a caller injects them -- the test does, so a local suite never asks GitHub, and an ARMED PR's path is driven rather than assumed.
  * @param deps.checkRuns #1408: `run`, `requiredContexts` and `checkRuns` are the real lookups unless a caller injects them -- the test does, so a local suite never asks GitHub, and an ARMED PR's path is driven rather than assumed.
- * @returns
  */
 export function lookupArmedPrStatus(branchName: string,
   { run, requiredContexts = lookupRequiredContexts, checkRuns = lookupCheckRuns }: { run?: (args: string[]) => string; requiredContexts?: typeof lookupRequiredContexts; checkRuns?: typeof lookupCheckRuns; } = {}): { number: number | null; armed: boolean; green: boolean | null; behindBy: number | null; reviewDecision?: string | null; } | null {
@@ -104,7 +67,9 @@ export function lookupArmedPrStatus(branchName: string,
  * names APPROVED alone, and whether an empty decision (no review required) should refuse is a question for
  * product-manager, not this change. An absent decision allows, as every unknown does here.
  *
- * @returns
+ * Pushing to a branch whose PR is armed and green races a merge that can complete before the push lands, and a commit that lands after such a merge is stranded where nothing finds it.
+ *
+ * @param status the branch's armed PR reading, or null when none was found
  */
 export function racesAnArmedMerge(status: { armed: boolean; green: boolean | null; behindBy?: number | null; reviewDecision?: string | null; } | null): boolean {
   if (!status) return false;

@@ -1,12 +1,4 @@
 // @ts-check
-// `chairman:ask-ceo` (a11ign/a11ign#3490, B4b). **THE LIAISON ASKS `ceo`, AND ONLY `ceo`, AND A QUESTION NAMING NOTHING THAT CLEARS IT SENDS NOTHING.**
-//
-// **POSITIVE CONTROLS, NAMED.** Case 1 (a ref the ledger holds, a question with a `Waiting-for:` line) is the non-empty case that cases 2 and 3 are read against: each refusal is the
-// SAME fixture with one thing taken away, and the runner is shown to be called in case 1, so "nothing was sent" in cases 2 to 4 is not a runner that never ran. The predicate (case 3)
-// is a pair, and a second pair shows it is the gate's grammar and not a look for the word: `Waiting-for: soon` and a bare `#3490` in a sentence are refused, as `manual` is.
-//
-// Run with the host's declaration (`ATOMAUT_HOST`), because the predicate IS the gate's own parser, `wait-condition.ts`, which reads it at import. Without it the cases that need the
-// parser are skipped, NAMING the reason, and the last case fails if they were skipped for any reason but the host's absence.
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -31,24 +23,37 @@ const CLEARS = `Waiting-for: unlabelled answer:ceo #${ROW}`;
 const QUESTION = `Does the freeze in #3333 apply to the messaging rows?\nThe answer is yes or no.\n${CLEARS}`;
 const WITHOUT_CLEARS = QUESTION.replace(`\n${CLEARS}`, "");
 
-/** @type {import("./ask-ceo.ts").Invocation[]} */
 let seen: import("./ask-ceo.ts").Invocation[] = [];
-/** @type {{parseWaits: import("./ask-ceo.ts").ParseWaits} | {reason: string}} */
+/**
+ * The predicate is the gate's own parser, `wait-condition.ts`, which reads the host's declaration (`ATOMAUT_HOST`) at import, so without one the cases that need it are skipped.
+ */
 const gate: { parseWaits: import("./ask-ceo.ts").ParseWaits; } | { reason: string; } = await import("../wait-condition.ts").then((module) => ({ parseWaits: module.parseWaits }), (error) => ({ reason: describeError(error) }));
 const skip = "reason" in gate ? gate.reason : false;
-/** rstest's shim refuses a `describe()` option (a dropped `{ skip }` would RUN what node:test skips), so the skip is on each test it covers. */
-const hosted = (/** @type {string} */ name: string, /** @type {() => void | Promise<void>} */ body: () => void | Promise<void>) => test(name, { skip }, body);
+/**
+ * rstest's shim refuses a `describe()` option (a dropped `{ skip }` would RUN what node:test skips), so the skip is on each test it covers.
+ * @param name the test's title
+ * @param body the test's body
+ */
+const hosted = (name: string, body: () => void | Promise<void>) => test(name, { skip }, body);
 
 const scratch = mkdtempSync(join(tmpdir(), "messaging-ask-ceo-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let nextCase = 0;
 
-/** @param text @returns {string} */
+/**
+ * @param text the text to hash
+ */
 const sha256Of = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
 
 /**
- * The command with everything injected, as `record.test.ts` does. `ran` is what `prompt:session` is made to return; every invocation is kept in `seen`.
- * @param argv @param {{messaging?: boolean, env?: Record<string, string | undefined>, stdin?: string, inbound?: boolean, ran?: Partial<import("./ask-ceo.ts").Ran>}} [options]
+ * The command with everything injected. `ran` is what `prompt:session` is made to return; every invocation is kept in `seen`.
+ * @param argv the command's arguments
+ * @param options the injected parts, all optional
+ * @param options.messaging whether messaging is on in the project
+ * @param options.env the environment of the caller
+ * @param options.stdin the question on standard input
+ * @param options.inbound whether the ledger holds the chairman's message and its converse line
+ * @param options.ran what `prompt:session` returns
  */
 async function run(argv: string[], { messaging = true, env = GH_ACCOUNT, stdin = QUESTION, inbound = true, ran = { status: 2, stderr: "QUEUED handoff/ceo/abc12345 -- the next work:tick delivers it.\n", stdout: "" } }: { messaging?: boolean; env?: Record<string, string | undefined>; stdin?: string; inbound?: boolean; ran?: Partial<import("./ask-ceo.ts").Ran>; } = {}) {
   const base = join(scratch, `command-${nextCase += 1}`);
@@ -62,7 +67,7 @@ async function run(argv: string[], { messaging = true, env = GH_ACCOUNT, stdin =
     ledger.append({ direction: "in", updateId: 11, verdict: "forward", reason: null, kind: "message", userId: 7, chatId: 7, chatType: "private", length: CHAIRMAN_WORDS.length, sha256: sha256Of(CHAIRMAN_WORDS) });
     ledger.append({ direction: "in", origin: "converse", updateId: 11, messageRef: REF, verdict: "queued", handoff: "handoff/liaison/x", ackRef: "46", error: null });
   }
-  const [out, err] = [/** @type {string[]} */ ([]), /** @type {string[]} */ ([])];
+  const [out, err] = [([]), ([])];
   seen = [];
   const code = await main(argv, {
     root, home, env, now: () => NOW, stdin: async () => stdin, out: (line) => out.push(line), err: (line) => err.push(line),
@@ -140,7 +145,7 @@ describe("chairman:ask-ceo, its target and what `prompt:session` answers", () =>
     }
     assert.deepEqual(seen, [], "none of them reached the runner");
     await run(GOOD);
-    assert.equal(/** @type {import("./ask-ceo.ts").Invocation[]} */ (seen)[0].args.filter((arg: string) => !arg.startsWith("-") && !["run", "prompt:session"].includes(arg)).join(), "ceo", "the one session named in the invocation is ceo");
+    assert.equal((seen)[0].args.filter((arg: string) => !arg.startsWith("-") && !["run", "prompt:session"].includes(arg)).join(), "ceo", "the one session named in the invocation is ceo");
   });
 
   hosted("4b. the source names ceo once, as the constant, and takes no target from argv", () => {
@@ -173,7 +178,7 @@ describe("chairman:ask-ceo, its target and what `prompt:session` answers", () =>
   hosted("a command that cannot start sends nothing: messaging off, no account, no --message, no --row", async () => {
     const cases = [["messaging off", GOOD, { messaging: false }], ["no declared account", GOOD, { env: {} }], ["no --message", [`--row=${ROW}`], undefined], ["no --row", [`--message=${REF}`], undefined]];
     for (const [name, argv, options] of cases) {
-      assert.equal((await run(/** @type {string[]} */ (argv), /** @type {any} */ (options))).code, EXIT.refused, String(name));
+      assert.equal((await run((argv), (options))).code, EXIT.refused, String(name));
     }
     assert.deepEqual(seen, []);
   });
@@ -193,7 +198,7 @@ describe("chairman:ask-ceo, its target and what `prompt:session` answers", () =>
 
 describe("the predicate and the order text, without a host", () => {
   test("namesWhatClearsIt reads only readable waits, and the order names the liaison as its author", () => {
-    const waits = (/** @type {string} */ text: string) => [...text.matchAll(/^Waiting-for: (\w+)/gm)].map((match) => ({ state: match[1] }));
+    const waits = (text: string) => [...text.matchAll(/^Waiting-for: (\w+)/gm)].map((match) => ({ state: match[1] }));
     assert.equal(namesWhatClearsIt(QUESTION, waits), true);
     assert.equal(namesWhatClearsIt(WITHOUT_CLEARS, waits), false);
     assert.equal(namesWhatClearsIt("Waiting-for: manual", waits), false);

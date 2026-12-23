@@ -1,15 +1,9 @@
 // @ts-check
-// module: what the instance's two threads say to each other (A11-282) -- the board snapshot, a forwarded request and its answer, and the page's copies of tickets that travel with it
-//
-// THE BOARD THREAD OWNS THE QUEUE; THE REQUEST THREAD ONLY READS IT. The board thread (`board-thread.ts`) posts a snapshot of everything a read takes from the queue and the pool after
-// every change and once a second, and the request thread (`request-thread.ts`) answers reads from the latest. Every other request is forwarded whole and answered by the board
-// thread's own routes. Everything here is structured-cloned by `postMessage`: plain data, no functions.
-//
-// THE PAGE'S COPIES TRAVEL WITH A WRITE. A queue route queues "the page's copy of a ticket, else the tracker's" and keeps what the tracker said of a ticket it read again. Both threads
-// keep copies (`known`), and the request thread's are the page's, since it answers the lists. So a forwarded request carries the request thread's copies of the tickets its body
-// names, the board thread routes on them, and the answer carries back what the route left for those tickets.
+/** Everything here crosses a `postMessage`, which structured-clones it, so it stays plain data with no functions. */
 import type { GithubCallCounts } from "../plugins/contracts/call-counts.ts";
+import type { BoardLoadView } from "./board-load/board-load.ts";
 import type { BlockingSite } from "./blocking-ledger.ts";
+import type { EventSourceRow } from "./change-hints/event-source.ts";
 import type { Json } from "./local-http.ts";
 import type { HealthFigures } from "./health-figures.ts";
 import type { LoopReading } from "./loop-delay.ts";
@@ -21,7 +15,7 @@ import type { Pool } from "./pool.ts";
 
 /**
  * Everything a read takes from the board thread, as of `at` (ms since the epoch): the queue, the pool's readings, the terminal address (worked out on the board thread, so the
- * request thread never asks the exposure), the update, and the board thread's own loop reading and the spawns that held it.
+ * request thread never asks the exposure), the update, and the board thread's own loop reading and the spawns that held it. The board thread owns the queue; the request thread only reads it, from the latest snapshot.
  */
 export type BoardSnapshot = Readonly<{
   queue: Queue;
@@ -38,10 +32,17 @@ export type BoardSnapshot = Readonly<{
   figures: HealthFigures | null;
   /** The code host's count of its calls to GitHub (A11-365), null for a host that counts none. */
   githubCalls: GithubCallCounts | null;
+  /** The board's own load (HEY-274), null from a board thread that does not measure it. */
+  load: BoardLoadView | null;
+  /** Each repository's source of change hints (HEY-287), null before the board thread knows them. */
+  eventSources?: readonly EventSourceRow[] | null;
   at: number;
 }>;
 
-/** A board's copies of some tickets, and of their latest claims: null where it has none. */
+/**
+ * A board's copies of some tickets, and of their latest claims: null where it has none. The request thread's are the page's, since it answers the lists,
+ * and a queue route queues the page's copy of a ticket, so the copies travel with each forwarded write.
+ */
 export type KnownCopies = Readonly<{ tickets: readonly (readonly [string, Ticket | null])[]; claims: readonly (readonly [string, string | null])[] }>;
 
 /** The copies of tickets and claims a board keeps (`ReadBoard.known`). */
@@ -59,11 +60,14 @@ export type ToBoard = CallMessage | Readonly<{ kind: "listening"; port: number }
 /** The code a request thread exits with when it cannot listen (the port is taken): the instance then refuses to start, and stops at once. */
 export const LISTEN_FAILED = 3;
 
+/** A snapshot as it is posted (HEY-274): without its queue when that is the one the thread was last sent, since a copy of the whole queue holds the board thread as it is made. */
+export type SnapshotPost = Omit<BoardSnapshot, "queue"> & Readonly<{ queue?: Queue }>;
+
 /**
  * What the board thread tells the request thread: a new snapshot, the answer to a forwarded request, or to stop. On `stop` the request thread ends, and its exit handler kills the checks it
  * started: a worker's exit handlers do not run when the instance exits, so without it a stopped instance would leave its checks running.
  */
-export type ToRequests = Readonly<{ kind: "snapshot"; snapshot: BoardSnapshot }> | Readonly<{ kind: "answer"; id: number; status: number; value: unknown; known: KnownCopies }> | Readonly<{ kind: "stop" }>;
+export type ToRequests = Readonly<{ kind: "snapshot"; snapshot: SnapshotPost }> | Readonly<{ kind: "answer"; id: number; status: number; value: unknown; known: KnownCopies }> | Readonly<{ kind: "stop" }>;
 
 /** What a request thread's `workerData` says it is, so the module starts serving only in the worker `serve()` made. */
 export const REQUEST_THREAD = "atomaut request thread";
@@ -87,6 +91,8 @@ export type RequestThreadData = Readonly<{
 /**
  * The tickets a request's body names, whose copies travel with it: its `keys`, its `key`, and that ticket's sub-issues the page holds a copy of, as the parent's copy lists them
  * or as their own copies name their parent, since Queue children queues the page's copy of each. PURE.
+ * @param body the request's parsed JSON body, with its `keys` and `key`
+ * @param known the board's copies of tickets, read for a parent's sub-issues
  */
 export function namedKeys(body: Json, known: Pick<Known, "tickets">): string[] {
   const keys = Array.isArray(body.keys) ? body.keys.map(String) : [];

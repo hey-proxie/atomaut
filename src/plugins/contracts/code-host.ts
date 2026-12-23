@@ -1,69 +1,4 @@
 // @ts-check
-// module: the code host contract, version 4.14 -- what ticket mode asks of the place pull requests live (A11-158)
-//
-// A TYPE FILE: it imports nothing at run time. It is SYNCHRONOUS, because the readers of it are, EXCEPT THE READS THE INSTANCE'S LOOP MAKES ON A SWEEP (contract 2.0), THE REVIEW CLAIM'S TWO CALLS (3.0) AND THE OPERATIONS IT MAKES ON AN EVENT (4.0), which answer a promise: the ticket port's gate (`ticket-port/port.ts`) and ticket
-// mode's injected `gh: (args) => string` (`pool-context.ts`). It is written from the GitHub operations ticket mode makes today, and carries `CodeHostPort`'s four
-// operations, which stay declared in `port.ts` (its source test holds that file to no import at all, a re-export included) and are named here by a type-only import. It
-// imports nothing else of core: `ReviewState` is declared here, and `ticket-mode/reviewer-port.ts` re-exports it.
-// An operation joins this contract only when a sibling ticket moves a call that needs it (A11-160 moves the gate's).
-// ROW MODE'S GITHUB OPERATIONS are an optional `rows` group of this contract, not a second plugin (`docs/adr/0002-row-mode-github-is-an-optional-part-of-the-code-host-contract.md`); the group is declared in `code-host-rows.ts`.
-// 4.7 (A11-534): `recentWorkflowRuns`, OPTIONAL: the newest workflow runs of a repository, each with its workflow's path and name, its event and its conclusion (`WorkflowRunBrief`), which the board reads to report a workflow whose trigger never starts: its newest runs on one event all ended `startup_failure`, a run with no job that turns no check red (`ticket-mode/workflow-startups/`). A plugin of 4.6 is read as one that cannot be asked, and the board then reports none.
-// 4.6 (A11-506): `PullRecord.labels`, OPTIONAL: the names of the pull request's labels in what `readPullRecord` answers, which `atomaut mcp`'s `arm` reads to refuse a pull request with a `hold:` label; absent when the host listed them in part. A plugin of 4.5 reports none, and `arm` then refuses, saying a hold cannot be ruled out: an absent list is never "no hold".
-// 4.5 (A11-505): `readRepoPath`, OPTIONAL: one path of a repository read at a ref, or at the default branch when none is named (`code-host-repo-path.ts`): a file's text, a directory's listing, or a file named but not answered (binary, or over 10 MiB), which `atomaut mcp`'s `repo_file` answers a person with. `missing` is the host's 404; null is "could not ask". A plugin of 4.4 is read as one that cannot be asked, and `repo_file` then refuses by name.
-// 4.4 (A11-477): `readPullRecord` and `readOpenWork`, both OPTIONAL: one pull request read in full (its body, reviews, inline comments, checks, merge state, changed files and the open pull requests of its repository that change the same files, `code-host-pull-record.ts`), which `atomaut mcp`'s `pr` answers a person with; and what an OPEN pull request holds that its base does not, in the shape `readClosedWork` answers, which `close_pr` records in the ticket's Decisions BEFORE it closes the pull request, so its work is never lost with it. A plugin of 4.3 is read as one that cannot be asked, and `pr` and `close_pr` then refuse by name.
-// 4.3 (A11-482): `readEqualPatchApproval`, OPTIONAL: the reviewer's own APPROVED verdict at another commit of the pull request whose patch equals the head's, which the verdict door refuses a second review over. A stacked pull request rebased onto main after the one below it merged has a new head and the same patch, and the board records that approval for the new head and asks the arm bot, instead of starting reviewers the door can only refuse. A plugin of 4.2 is read as one that cannot say, and the board starts a reviewer as before.
-// 4.2: `PullFeedback.commentReviewAtHead` and `readPullFeedback`'s fourth argument, `reviewComments`, both OPTIONAL: the newest conversation comment, posted or last edited after the head, by an account the host file names (`tickets.reviewComments`) whose body starts with the text it names, which is how a repository whose review runs as a CI workflow that comments says it reviewed a head. The board names it on the card and NEVER reads it as an approval: merge gating and readiness are the reviews' alone. A plugin of 4.1 or before is read as one that says none, and the card then says no review is at the head, as before.
-// 4.1 (A11-403): `runsInProgress`, OPTIONAL: whether any run of the workflow a cancelled run belongs to has not completed at a head, which the board asks before it reruns a cancelled run, because a rerun joins the workflow's concurrency group and cancels a healthy sibling that is still running (#2017: the rerun of one `ci` run cancelled the other, and `gate` had no check run yet to show it was running). A host without it is read as one that cannot tell, and the board then reruns without asking. A minor only adds.
-// 4.0 (A11-395): the operations the board makes ON AN EVENT ANSWER A PROMISE, where they answered the value, which is a MAJOR change: `readQueueFailure`, `holdFromQueue`, `readDefaultBranchRed`, `readMergeFlow`, `readClosedWork`, `pullsNaming`, `sweepRetargets`, `stackMergeFactsOf`, `requestStackMerge`, `readCiRun`, `readCheckLog`, `rerunFailedChecks`, `rerunRuns`, `updateBranch`, `closePull` and `commentOnPull` each held the board's loop while `gh` ran. A promise resolves to what the call answered before (a null for "could not ask" and a refusal text included, never a rejection for a call the place refused), and one that THROWS now REJECTS with the same first line. `sweepRetargetsAsync` (2.2) is folded into `sweepRetargets`: after this there is one sweep. `armMerge` stays synchronous: it is `CodeHostPort`'s, which `ticket-port/port.ts` declares, and nothing on the board's loop calls it. A plugin of major 3 is refused (`READ_MAJORS`), since its operations answer the value.
-// 3.0 (A11-379): `readReviewClaims` and `writeReviewClaim` ANSWER A PROMISE, where they answered the value, which is a MAJOR change: the reviewer's start made both as a synchronous `gh` on the board's thread, and held the loop for each. A promise resolves to what the call answered before (`{ unreadable }` and a refusal text included, never a rejection for a call GitHub refused), and a host runs both without holding the process still. A plugin of major 2 is refused (`READ_MAJORS`), since its claim calls answer the value.
-// 2.2 (A11-282): `repositories.readRepositoriesAsync` and `sweepRetargetsAsync`, both OPTIONAL: the organisation's repositories, and the sweep of the stacked pull requests' bases, answering a promise, which the board's clone sweep and its restack sweep read, so a `gh` of a second no longer holds the board thread. A host without it is read through `readRepositories`, as before; a minor only adds.
-// 2.1 (A11-365): `readCallCounts`, OPTIONAL: how many calls the host has made to the place pull requests live (`GithubCallCounts`: in total, in the last minute, by kind, how many a conditional read answered as unchanged, and the current and last sweep), which `/api/health` serves so a day's rate can be read from the board; and `refreshPull`, OPTIONAL: drop what the host holds of the repository of a pull request, so the next read of it is a fresh one. A host may read a repository's pull requests ONCE per sweep and share the reading (the GitHub plugin does), so a read is as old as the sweep; a caller that records what it read to compare it later (the head and the description a stand-off round is given) refreshes first. A plugin of 2.0 is read as one that counts none and holds nothing back, and `/api/health` then says no counts.
-// 2.0 (A11-356): `readOwnLogin`, `readPullFeedback`, `readReviewState`, `readReplies`, `readPullState`, `openPullUrlsOf`, `readBranchCi`, `openDependencyPulls` and `readMergedFindings` ANSWER A PROMISE, where they answered the value, which is a MAJOR change: the board's loop made them on every sweep, and a synchronous `gh` held it for a second each (755 holds in 10 minutes). A promise resolves to what the read answered before, `null` for "could not ask" included, and REJECTS where the read threw (`readReviewState` where the reviewer's gate does not load). A host reads them without holding the process still, and reads the open pull requests of a repository once for every pull request and every caller of it. A plugin of major 1 is refused (`READ_MAJORS`), since its reads answer the value.
-// 1.28 (A11-342): `PullFeedback.blocked` and `PullFeedback.cancelledRequired`, both OPTIONAL: whether the host says the pull request is BLOCKED from merging (GitHub's `mergeStateStatus: BLOCKED`), and the cancelled runs of its required checks on the head when every non-green run of a required check there is a cancelled one; and `rerunRuns`, OPTIONAL: rerun whole runs, which is how the board answers an approved, armed pull request that sits BLOCKED behind a cancelled duplicate run of its required check (a concurrency group cancelled one of two runs of one head, and the cancelled `gate` blocks the merge though the other run's `gate` is green). A plugin of 1.27 is read as one that says none of the three, and the board then reruns nothing.
-// 1.27 (A11-291): `MergeFlow.private` and `MergeFlow.mergeBot`, both required of a host that implements `readMergeFlow` (1.25): whether the repository is private, and whether its default branch holds the merge bot, `.github/workflows/merge-bot.yml`, which merges a pull request approved at its head with a green `gate` where the plan offers a private repository no ruleset or merge queue. A repository has a merge flow when it allows auto-merge and holds the arm workflow, or is private and holds the merge bot. A plugin of 1.26 or earlier says neither, and the board and doctor then read every repository by the first rule.
-// 1.26 (A11-290): `commentOnPull`, OPTIONAL: post a comment on a pull request as the workers' account, which is how the board records the result of a re-review that the verdict door refused (an equal patch) on the pull request itself. A plugin of 1.24 is read as one that cannot, and the board then keeps the result in the run's log alone and says so once.
-// 1.25 (A11-291): `PullFeedback.armed`, OPTIONAL: whether auto-merge is on for the pull request (GitHub's `autoMergeRequest`), and `readMergeFlow`, OPTIONAL: whether a repository allows auto-merge and has an arm workflow (`.github/workflows/auto-arm.yml`) on its default branch, and which branch that is, which the board reads to say why an approved pull request with green checks is not merging, and which doctor reads for every repository of the host. A plugin of 1.24 is read as one that says nothing of either, and the board then says only that the pull request is not in the merge queue.
-// 1.24 (A11-286): `PullFeedback.behind`, OPTIONAL: whether the host says the pull request's branch is behind its base (GitHub's `mergeStateStatus: BEHIND`, which it reports only where the base requires branches to be up to date), which the board brings up to date with the host's `updateBranch` before the merge queue takes it. A plugin of 1.23 is read as one that says nothing of `behind`, and the board then updates only the pull requests that conflict.
-// 1.23 (A11-248): `closePull`, OPTIONAL: close a pull request with a comment, as the workers' account, which is how the board closes a member of a stack left with no changes of its own once everything it held merged below it. A plugin of 1.22 is read as one that cannot close, and the board then says on the card that the pull request is empty and is to be closed.
-// 1.22 (A11-261): `readBranchCi`, OPTIONAL: the workflow runs on one branch of a repository with each job's runner labels and times, which the board adds up into the CI minutes a ticket's pushes cost (weighted as GitHub bills them) and warns and holds a run on when a ticket passes its budget. A plugin of 1.21 is read as one that reads no branch's CI, and the board then shows and holds nothing. 4.13 (HEY-198): `BranchCiRun.attempt`, OPTIONAL: the run's attempt number (1 for a run never re-run), and `readBranchCi`'s `settled` becomes a map of run id to the attempt whose jobs the caller holds, so a host reads again a run listed with a newer attempt. A plugin of 4.12 that calls `settled.has(id)` works on the map unchanged and reports no `attempt`; the board then behaves as it did. 4.14 (HEY-264): `CiRun.attempt`, `CiRun.startedAt` and `CiRun.jobList`, and `readRunArtifacts`, all OPTIONAL, for a worker that waits on one job or one artifact of a run, and for the board to tell a run whose jobs have no runner. A plugin of 4.13 is read as one that reads neither a job nor an artifact, and a whole-run wait works as before.
-// 1.21 (A11-264): `PullFeedback.queue`, OPTIONAL: what the merge queue did to a pull request since its head last moved (is it queued, and each removal with its reason, actor and the merge group's commit), read in the same query as the rest of the feedback; `readQueueFailure`, OPTIONAL: the failing `merge_group` run behind one removal, its failing jobs and their first failing step; and `holdFromQueue`, OPTIONAL: put the `hold:board` label on a pull request, or take it off, which every arm bot in the org already honours. A plugin of 1.20 is read as one that reads no queue, and the board then behaves as it did.
-// 1.20 (A11-249): `readClosedWork`, OPTIONAL: what a pull request closed without merging still held, the commits on its head that are not on its base and the files they change, as the host's compare reads them, which the board lists on the ticket so the work is never lost with the pull request. A plugin of 1.19 is read as one that cannot be asked, and the board then lists nothing.
-// 1.19 (A11-255): `openDependencyPulls`, OPTIONAL: the open pull requests of a repository that the host's dependency bot (`DEPENDENCY_PULL_AUTHOR`) opened, with their title, branch, head, author and body, which the board reads to turn a major update, or a grouped update that stays red, into a ticket. The host filters by author, so a pull request anyone else opens with a bot-like title is never returned. A plugin of 1.18 is read as one that cannot be asked, and the board then files no dependency ticket.
-// 1.18 (A11-240): `pullsNaming`, OPTIONAL: the pull requests of some repositories whose title or body names a ticket's key, with their state, which a run that is queued again is told of and which Respond finds a pull request to answer by when the board never recorded one. A plugin of 1.17 is read as one that cannot be asked, and everything is then as it was: the board's own record is all there is.
-// 1.17 (A11-245): `readCiRun`, OPTIONAL: what a workflow run is (whether it has finished, how it concluded, how many of its jobs have), which the board reads for a worker that declared it waits on one. A plugin of 1.16 is read as one that has no CI-run read, and a wait on a run is then shown as unreadable.
-// 1.16 (A11-238): `stackMergeFactsOf` and `requestStackMerge`, both OPTIONAL: what the board reads of a pull request that may be in a stack (is it, where its base is, whether the stack merge is settled or was refused and why), and the hand-back of an approved, green stacked pull request to the arm bot, which alone merges it. A plugin of 1.15 is read as one with neither,
-// and the board then asks the arm bot for nothing, as before.
-// 1.15 (A11-215): `DefaultBranchRed` gains OPTIONAL `passing` and `pending`, the checks whose newest run on the default branch's head concluded green and those whose newest run has not concluded, and the base contract gains `updateBranch`, OPTIONAL: bring a pull request's branch up to date with its base, which is how the board
-// mends a pull request it held as red on main once main is green again. A plugin of 1.14 is read as one with neither, and the board then keeps a held pull request as A11-179 holds it.
-// 1.14 (A11-186): `repositories`, an OPTIONAL group: the accounts and organisations a person can pick repositories from, the repositories of each, the repository a git remote names, and the clone of one, which `onboard` offers at a terminal. A code host without it keeps onboard's typed
-// prompt. A plugin of 1.13 is read as one that has none.
-// 1.13 (A11-179): `PullFeedback` gains four OPTIONAL fields, `reviewDecision`, `verdictAtHead`, `pendingRequired` and `body`, which the board reads to say whether a pull request is ready to merge (approved at its head, its required checks green there)
-// and who owns a red check, and the base contract gains `readDefaultBranchRed`, OPTIONAL: the checks failing on the head of a repository's default branch. A plugin of 1.12 is read as one that says none of them, and the board then reads its pull requests as not proven ready.
-// 1.12 (A11-160, step 9): `rows` gains the operations of the last callers of `gh` in `src/`, `scripts/` and `host/`, in seven sections (`code-host-rows-{pullwork,audit,closing,classes,queue,readouts,plumbing}.ts`): opening, holding and sweeping pull requests, the label audit, the closing of rows, the CI failure class and the ledgers, the queue and trunk readings, the read-only reporters, and the tool-version agreement, the ledger's retry and the host's scripts. After it no file outside `plugins/github` calls `gh`. A plugin of 1.11 is read as one whose `rows` lack them, which a 1.11 plugin would have to be updated for; while plugins are in-repo that is the same pull request.
-// 1.11 (A11-160, step 8): `rows` gains the operations of the board's reads and posts (`src/board-*`), the health and retro readings (`src/org-health/sweep-readings.ts`, `src/org-retro/`), the DORA reader (`src/dora.ts`), the trace (`src/trace/`) and the
-// chairman's watch and answers (`src/messaging/`), and the runners a caller that keeps its own policy asks for (`runnerWith`, `asyncRunnerWith`): see `code-host-rows.ts`. A plugin of 1.10 is read as one whose `rows` lack them,
-// which a 1.10 plugin would have to be updated for; while plugins are in-repo that is the same pull request.
-// 1.10 (A11-160, step 7): `rows` gains the operations of wake, the claim and the filing of rows (`src/wake*`, `src/row-claim*`, `src/row-file/`, `src/claim-stall/` and the claim and row files at the top of `src/`): see `code-host-rows.ts`. A plugin of 1.9
-// is read as one whose `rows` lack them, which a 1.9 plugin would have to be updated for; while plugins are in-repo that is the same pull request.
-// 1.9 (A11-160, step 6): `rows` gains the operations of the work gate (`src/work-gate/`): a row's label events, comments and timeline, the pull requests, commits, checks and runs it reads, the writes it makes to rows and the board, and the executor's
-// process (`gateRun`, `runTogether`). A plugin of 1.8 is read as one whose `rows` lack them, which a 1.8 plugin would have to be updated for; while plugins are in-repo that is the same pull request.
-// 1.8 (A11-160, step 5): `armMerge` is real (the arm, then the read of whether the pull request settled or was armed meanwhile), and `rows` gains the operations of the files that arm, guard and queue a merge: see `code-host-rows.ts`.
-// A plugin of 1.7 is read as one whose `rows` lack them, which a 1.7 plugin would have to be updated for; while plugins are in-repo that is the same pull request.
-// 1.7 (A11-160, step 4): `repoViewArgs` and `repoCloneArgs`, required (the arguments onboard and the conventions install run to read and clone a repository, which are not row mode's), and `rows`, an OPTIONAL group: row mode's GitHub operations, which `src/ticket-port/` held (the GitHub adapter of the ticket port and the reads and writes of rows, pull requests, checks, the merge queue and the
-// board). A code host without `rows` serves ticket mode only; a row-mode entry refuses to start without it, by name. A plugin of 1.6 is read as one that has none.
-// 1.6 (A11-175): `ReviewState.unrequiredRed`, OPTIONAL: the checks that failed and that the branch does not require. `settled` counts only the required checks, so a head with one of these red is settled, and the
-// reviewer is told which they are. A plugin of 1.5 is read as one that names none.
-// 1.5 (A11-160, step 3): `readCheckLog` and `rerunFailedChecks` (what the board does about a red check), `readReviewClaims` and `writeReviewClaim` (the commit status that says which instance is reviewing a head), and `verdictDoor`,
-// an OPTIONAL group: the program a reviewer posts its verdict with, as an owned file of the host. A plugin of 1.4 is read as one that implements none of the four operations, which a 1.4 plugin
-// would have to be updated for; while plugins are in-repo that is the same pull request (Decision 8 of A11-157).
-// 1.4 (A11-167): `readMergedFindings`, OPTIONAL: what a merged pull request found (its title, its body and the markdown sections its diff added), which the planner of a ticket that waited on it is given. A plugin of 1.3 is read as one
-// that has none, and a dependent is then planned without its blockers' findings.
-// 1.3 (A11-160, step 2): `wrapper`, an OPTIONAL group: the routing wrapper every `gh` process of an org host runs through (which account or App a role acts as), as an owned file of the host. Core asks the plugin
-// for the wrapper's text and its install target and for the rules about writing it, and the plugin's own `doctorChecks` and `onboardSteps` say the rest (wrapper roles, App tokens, the App's key). A code host
-// with no `wrapper` installs none. A plugin of 1.2 is read as one that has none.
-// 1.2 (A11-156): `readReplies` reads what a trusted account said on a pull request since a time, which is how the pool finds a reply to a review that asked for changes.
-// 1.1 (A11-160): `readPullFeedback` takes the accounts whose feedback is not the worker's to answer besides its own (the reviewer's), which ticket mode filtered out of GitHub's
-// answer before the read moved into the plugin. A plugin of 1.0 is read as one that is given none.
 import type { ChangeFacts, ChangeRef, CodeHostEvent, CodeHostEventKind, CodeHostPort } from "../../ticket-port/port.ts";
 import type { GithubCallCounts } from "./call-counts.ts";
 import type { CodeHostRows } from "./code-host-rows.ts";
@@ -82,6 +17,9 @@ export type DependencyPull = Readonly<{ url: string; number: number; title: stri
 
 /** A check failing on a pull request's head: its name and the address of the page its run reports (an Actions job's, which names the log to read), or null. */
 export type FailingCheck = Readonly<{ name: string; detailsUrl: string | null }>;
+
+/** A check in progress on a pull request's head (contract 4.17): its name, when its run started (epoch milliseconds), and the address of the page its run reports, or null. */
+export type RunningCheck = Readonly<{ name: string; startedAt: number; detailsUrl: string | null }>;
 
 /** GitHub's decision on a pull request's reviews: null is a branch that requires none. */
 export type ReviewDecision = "approved" | "changes-requested" | "review-required" | null;
@@ -116,6 +54,17 @@ export type QueueFailureJob = Readonly<{ name: string; step: string | null; deta
 
 /** The failing `merge_group` run behind one removal (contract 1.21): its id and address, and every job of it that failed or timed out. */
 export type QueueFailure = Readonly<{ runId: number; runUrl: string; jobs: readonly QueueFailureJob[] }>;
+
+/**
+ * How one workflow stands on a repository's default branch (contract 4.16), by the newest run that says: a failure or a timeout of a run no pull request started, or a success of a push or a manual dispatch. A cancelled, skipped, neutral or
+ * unfinished run says nothing, and a `startup_failure` is `recentWorkflowRuns`' to report. `none` is a repository with no such workflow, or no run that says. `failed` names the newest failed run and its failed `jobs`, `since` (ms) when the first
+ * failed run after the last green one was created, and `streak` how many failed runs there are from it; with no green run among those read, both count from the oldest failure read.
+ * A run being re-run has no conclusion, so while a re-run newer than the run that says has not concluded, and that run did not fail, the host cannot say: null.
+ */
+export type WorkflowStanding =
+  | Readonly<{ kind: "none" }>
+  | Readonly<{ kind: "green"; runId: number }>
+  | Readonly<{ kind: "failed"; runId: number; runUrl: string; since: number; streak: number; jobs: readonly QueueFailureJob[] }>;
 
 /**
  * Whether a repository can merge a pull request by itself (contract 1.25): `autoMerge` is whether the repository allows auto-merge, and `armWorkflow` whether its default branch (`defaultBranch`) holds the arm workflow, `.github/workflows/auto-arm.yml`, that turns it on for a pull request. A repository that
@@ -184,6 +133,13 @@ export type PullFeedback = Readonly<{
   commentReviewAtHead?: CommentReview | null;
   /** The required checks on the head commit that have not concluded, by name (contract 1.13). Empty when every required check has; absent when the host does not say. */
   pendingRequired?: readonly string[];
+  /**
+   * The checks in progress on the head commit that hold the pull request (contract 4.17): the required ones, and the other jobs of a run that holds a required one, since a roll-up has no run of its own until the jobs before it end. Every check in progress when a required
+   * check has no run on the head yet, or none is required. A queued check has not started and is not listed. Empty when none runs; absent when the host does not say.
+   */
+  running?: readonly RunningCheck[];
+  /** The checks on the head commit that ended cancelled, required or not, each with the address of its job (contract 4.17). A check that several workflow runs hold is listed for each run in which its newest attempt was cancelled, whatever the other runs came to. Empty when none; absent when the host does not say. */
+  cancelled?: readonly FailingCheck[];
   /** The pull request's body (contract 1.13), where a `Blocked-by:` line names the ticket that owns what it is waiting on. Absent when the host does not say. */
   body?: string;
   /** What the merge queue did to it since its head last moved (contract 1.21). Absent when the host does not say, which is not the same as no removals. */
@@ -346,20 +302,39 @@ export type WrapperWrite = Readonly<{ inputs: WrapperInputs; target: string; tex
  * The routing wrapper (contract 1.3). Every operation is synchronous and answers about the inputs it is given; none writes: core writes the file, after asking {@link CodeHostWrapper.refusal}.
  */
 export interface CodeHostWrapper {
-  /** The wrapper as an owned file. THROWS, naming it, when the shipped text cannot be rendered from the inputs. */
+  /**
+   * The wrapper as an owned file. THROWS, naming it, when the shipped text cannot be rendered from the inputs.
+   * @param inputs the wrapper's inputs: the host's place, its accounts and each role's identity
+   */
   file(inputs: WrapperInputs): WrapperFile;
-  /** The roles the inputs declare as Apps, in the order the wrapper lists them. */
+  /**
+   * The roles the inputs declare as Apps, in the order the wrapper lists them.
+   * @param inputs the wrapper's inputs
+   */
   appRoles(inputs: WrapperInputs): readonly string[];
   /**
    * Why `write.text` must not be written, or null when it may be. A wrapper that names no App while the inputs declare one is refused, and so is one that would drop the Apps the installed copy names unless
    * `allowNoApps`, one that runs its minter from a temporary directory, and, in a test run, any write into the real home's bin directory.
+   * @param write the write about to happen: its text, its target and what is installed there
    */
   refusal(write: WrapperWrite): string | null;
-  /** What is wrong with the wrapper installed at `target`, said as a reason, or null when it is the one the inputs declare. `installed` is null when there is no file there. */
+  /**
+   * What is wrong with the wrapper installed at `target`, said as a reason, or null when it is the one the inputs declare. `installed` is null when there is no file there.
+   * @param inputs the wrapper's inputs
+   * @param current the wrapper installed at its target, or null where there is no file
+   */
   divergence(inputs: WrapperInputs, current: Readonly<{ target: string; installed: string | null }>): string | null;
-  /** Whether the installed wrapper's identity block is not the one the inputs declare, which is the one drift a tick mends itself. */
+  /**
+   * Whether the installed wrapper's identity block is not the one the inputs declare, which is the one drift a tick mends itself.
+   * @param inputs the wrapper's inputs
+   * @param installed the installed wrapper's text
+   */
   identityStale(inputs: WrapperInputs, installed: string): boolean;
-  /** Why `role`'s token cannot be minted with the App the inputs declare for it, or null when it can mint or the role has no App. */
+  /**
+   * Why `role`'s token cannot be minted with the App the inputs declare for it, or null when it can mint or the role has no App.
+   * @param inputs the wrapper's inputs
+   * @param role the role whose token is minted
+   */
   mintFailure(inputs: WrapperInputs, role: string): string | null;
 }
 
@@ -376,20 +351,37 @@ export type HostRepository = Readonly<{ name: string; fullName: string }>;
 export interface CodeHostRepositories {
   /** The signed-in account first, then the organisations it belongs to, by login. Null: could not ask. */
   readOwners(): readonly RepositoryOwner[] | null;
-  /** The owner's repositories the account can reach, archived ones left out, by name. Null: could not ask, or a list cut off at its limit. */
+  /**
+   * The owner's repositories the account can reach, archived ones left out, by name. Null: could not ask, or a list cut off at its limit.
+   * @param owner the account or organisation whose repositories are listed
+   */
   readRepositories(owner: RepositoryOwner): readonly HostRepository[] | null;
   /**
    * {@link CodeHostRepositories.readRepositories} answering a promise (contract 2.2), OPTIONAL: the board's clone sweep lists the organisation's repositories with it, so the board thread's loop is not held for the second `gh repo list` takes. A host without it is
    * read through the synchronous one.
+   * @param owner the account or organisation whose repositories are listed
    */
   readRepositoriesAsync?(owner: RepositoryOwner): Promise<readonly HostRepository[] | null>;
-  /** The repository a git remote URL names on this host, or null for another host's URL. Pure: it reads nothing. */
+  /**
+   * The repository a git remote URL names on this host, or null for another host's URL. Pure: it reads nothing.
+   * @param url the git remote's URL
+   */
   repositoryOfRemote(url: string): HostRepository | null;
-  /** The command {@link CodeHostRepositories.cloneRepository} runs, as a person would type it, for onboard to show before it runs. */
+  /**
+   * The command {@link CodeHostRepositories.cloneRepository} runs, as a person would type it, for onboard to show before it runs.
+   * @param fullName the repository's `owner/name`
+   * @param path the directory it is cloned to
+   */
   cloneCommand(fullName: string, path: string): string;
   /** Clones `fullName` to `path` as the signed-in account. Answers null once cloned, else the host's own first line of why not. */
   cloneRepository(fullName: string, path: string): string | null;
 }
+
+/**
+ * What a listener on one pull request is told (contract 4.18, HEY-287): the stream is `attached`, which it may say again after a break; something `changed`, its `state` (merged, closed, reopened, ready or draft) or anything else of
+ * the `pull` request (a review, a push, a conflict, a check suite); or listening has `failed` and is over, with why. A change says nothing of what the pull request is now: the code host is read for that.
+ */
+export type PullListener = Readonly<{ attached(): void; changed(what: "state" | "pull"): void; failed(reason: string): void }>;
 
 /**
  * A code host plugin. Every read answers `null` for "could not ask", never for "there is none": a caller that acts on `null` acts on a guess.
@@ -438,12 +430,14 @@ export interface CodeHost extends CodeHostPort {
   stackMergeFactsOf?(url: string): Promise<StackMergeFacts | null>;
   /**
    * Asks the arm bot to merge the pull request (contract 1.16): the board never merges itself, so this starts the arm bot's own job, which re-reads everything with its own identity and trusts nothing the request says. REJECTS (4.0), with the host's own first line, when the request is refused. It is also how the board puts a pull request back in the merge queue after a removal that was not the change's (A11-295): the job arms a plain pull request with auto-merge, and does nothing for one that is not approved or is held.
+   * @param request the stack merge the arm bot is asked to make
    */
   requestStackMerge?(request: StackMergeRequest): Promise<void>;
   /**
    * The APPROVED verdict of the `reviewer` account at a commit other than `head` whose patch equals the head's (contract 4.3), read as the verdict door reads it: a review by that account that opens as a verdict, whose newest verdict at an equal patch it is, whose account's newest
    * non-COMMENTED review is not DISMISSED, compared by the patch id of the diff from the base. `"none"` when it read and no such approval stands; null for "could not ask" (a diff or a list that would not read, an empty diff), never "equal".
    * A host without it is read as one that cannot say, and the board then starts a reviewer for the head as before.
+   * @param url the pull request
    */
   readEqualPatchApproval?(url: string, head: string, reviewer: string): Promise<EqualPatchApproval | "none" | null>;
   /**
@@ -467,9 +461,14 @@ export interface CodeHost extends CodeHostPort {
   readStackSettles?(repository: string, since: number): Promise<readonly StackSettle[] | null>;
   /**
    * The newest `limit` workflow runs of `repository` (`owner/name`), of every workflow and branch, newest first (contract 4.7), or null for "could not ask": a repository the host cannot read and an answer it cannot read are both null, never
-   * "no runs". The board reads them to report a workflow whose trigger never starts. A host without it is read as one that cannot be asked, and the board then reports none.
+   * "no runs". With `event` (contract 4.19, HEY-342), only the runs that event started. The board reads them to report a workflow whose trigger never starts, or a scheduled one that failed. A host without it is read as one that cannot be asked, and the board then reports none.
    */
-  recentWorkflowRuns?(repository: string, limit: number): Promise<readonly WorkflowRunBrief[] | null>;
+  recentWorkflowRuns?(repository: string, limit: number, event?: string): Promise<readonly WorkflowRunBrief[] | null>;
+  /**
+   * How the workflow in file `workflow` (a name such as `release.yml`) of `repository` (`owner/name`) stands on its default branch (contract 4.16), or null for "could not ask": a repository the host cannot read, a refused read and an
+   * answer it cannot read are all null, never `none`. Null too while an unsettled re-run leaves it untold ({@link WorkflowStanding}). A host without it is asked nothing, and the board then lists no failed release.
+   */
+  readWorkflowStanding?(repository: string, workflow: string): Promise<WorkflowStanding | null>;
   /**
    * Contract 4.8 (A11-548). The text of `fileName` in the newest unexpired workflow artifact named `artifactName` of `repository` (`owner/name`), with the time the host created that artifact (an ISO time), or null. Null is "nothing to read": the repository has no
    * unexpired artifact of that name, the artifact has no such file, or the host could not be asked or answered something unreadable. The artifact's run must be on the repository's default branch, never a pull request's or a fork's. The board reads a project's `board-reading` artifact with it. A host without it is read as one that cannot be asked.
@@ -505,6 +504,8 @@ export interface CodeHost extends CodeHostPort {
   /**
    * The pull request's state as the reviewer sees it, or null when the host does not say. REJECTS with the reviewer's refusal when its gate does not load. A host may answer from a read of the repository made a few seconds ago (the GitHub plugin's ten); `fresh: true`
    * asks for a read made now, as a caller does that is about to act on there being no review at a head (a reviewer that ended without a verdict is not asked to post it again over a review the host had not read yet).
+   * @param url the pull request
+   * @param options `fresh: true` asks for a read made now
    */
   readReviewState(url: string, options?: Readonly<{ fresh?: boolean }>): Promise<ReviewState | null>;
   /**
@@ -515,20 +516,28 @@ export interface CodeHost extends CodeHostPort {
   /**
    * OPTIONAL (contract 2.0). The state {@link CodeHost.readReviewState} last answered for the pull request, if that was within a minute, or null: no read is made, so it answers at once. The reviewer plugin starts a reviewer for a head the
    * sweep has just read, and its start cannot wait for a promise. A host without it is read as one that has nothing to peek at, and the reviewer then refuses the start as for a pull request that could not be read.
+   * @param url the pull request
    */
   peekReviewState?(url: string): ReviewState | null;
-  /** The pull request's state, `OPEN`, `MERGED` or `CLOSED`, or null when the host does not say. */
+  /**
+   * The pull request's state, `OPEN`, `MERGED` or `CLOSED`, or null when the host does not say.
+   * @param url the pull request
+   */
   readPullState(url: string): Promise<string | null>;
   /**
    * OPTIONAL (contract 4.12, HEY-171). How the pull request at `url` ended: its state, the time it merged or closed and the commit that merged it, as a {@link PullMerge}, or null for "could not ask": an address that is no pull request of the host, a refused read and an
    * answer it cannot read are all null, never "it is open". It is a light read of the one pull request, not the full record. A host without it is read as one that can say only `readPullState`, and the board then records a merge with no commit and no time.
    */
   readPullMerge?(url: string): Promise<PullMerge | null>;
-  /** The URLs of a repository's open pull requests, or null for "could not ask" (a list at its limit is also null). */
+  /**
+   * The URLs of a repository's open pull requests, or null for "could not ask" (a list at its limit is also null).
+   * @param repository the repository, as `owner/name`
+   */
   openPullUrlsOf(repository: string): Promise<string[] | null>;
   /**
    * The note each open pull request of the sweep needs, by URL, after the retargets that are due are made: a merged base is moved to the default branch, a base whose
    * branch is gone with nothing merged from it is moved too (A11-501), and a retarget that fails is said. A pull request that cannot be read keeps the note it had, and its head is never touched.
+   * @param sweep the retargets the sweep makes due
    */
   sweepRetargets(sweep: RetargetRequest): Promise<Record<string, string>>;
   /**
@@ -560,24 +569,39 @@ export interface CodeHost extends CodeHostPort {
   /**
    * The log of the job behind a failing check, given the address its run reports (`FailingCheck.detailsUrl`), as text, or null for "could not ask": an address that names no job (a commit status
    * reports none) and a log the host would not give are both null. Null is never "the log is empty" (contract 1.5).
+   * @param detailsUrl the address the failing check's run reports
    */
   readCheckLog(detailsUrl: string): Promise<string | null>;
   /**
    * Reruns the failed jobs of the runs the addresses name (`FailingCheck.detailsUrl`), each run once however many of its jobs are named, and answers why the host refused (its own first line), or null
    * once they are rerun. An address that names no run is left out (contract 1.5).
+   * @param detailsUrls the addresses of the failing checks whose runs are rerun
    */
   rerunFailedChecks(detailsUrls: readonly string[]): Promise<string | null>;
   /**
    * Reruns the WHOLE runs the addresses name (`FailingCheck.detailsUrl`), each run once however many of its jobs are named, and answers why the host refused (its own first line), or null once they are rerun. An address that names no run is left out (contract 1.28).
    * A host without it is read as one that cannot, and the board then reruns nothing for a pull request blocked behind a cancelled run.
+   * @param detailsUrls the addresses of the checks whose whole runs are rerun
    */
   rerunRuns?(detailsUrls: readonly string[]): Promise<string | null>;
   /**
    * Whether any run of the workflows the addresses name (`FailingCheck.detailsUrl`) has not completed at `head` (contract 4.1): queued, waiting or in progress, a run with no job yet included, which the check rollup cannot show. A rerun joins the workflow's concurrency group
    * and cancels a sibling run that is still running, so the board reruns only when this answers false. Null when it could not be read, or when an address names no run the host can find at the head: the board then waits for its next watch. Only runs of the same workflow
    * count; a run of another workflow at the head holds nothing. A host without it is read as one that cannot tell.
+   * @param detailsUrls the addresses of the checks whose workflows are asked about
+   * @param head the head commit the runs are looked for at
    */
   runsInProgress?(detailsUrls: readonly string[], head: string): Promise<boolean | null>;
+  /**
+   * How long the check at `detailsUrl` usually takes (contract 4.17): the durations, in milliseconds and newest first, of the job of the same name in the newest successful runs of the same workflow, or null for "could not ask". Fewer, or none, when the job has seldom run: that
+   * is an answer, never null. It may take a call for each run read, so the board asks only about a check that is late already, and keeps the answer. A host without it is read as one that cannot tell.
+   */
+  readUsualDurations?(detailsUrl: string): Promise<readonly number[] | null>;
+  /**
+   * Cancels the runs the addresses in `detailsUrls` name (`FailingCheck.detailsUrl`), each run once however many of its jobs are named, and answers why the host refused one (its own first line, after it tried them all), or null once it took them all: the runs may still be going for a while after. An address that names no
+   * run is left out (contract 4.17). A host without it is read as one that cannot, and the board then stops nothing.
+   */
+  cancelRuns?(detailsUrls: readonly string[]): Promise<string | null>;
   /**
    * How many calls the host has made to the place pull requests live since it started (contract 2.1): `/api/health` serves this. A host without it is read as one that counts none.
    */
@@ -587,9 +611,18 @@ export interface CodeHost extends CodeHostPort {
    * as the sweep; a caller that writes what it read down to compare it with the pull request later (a head, a description) calls this first. A host that holds nothing back has nothing to drop, and is read as one that has it.
    */
   refreshPull?(url: string): void;
+  /**
+   * Listens to what happens to the pull request at `url` (contract 4.18, optional, HEY-287), telling `listener`, and returns what stops it. Events that happened before `attached`, or while the stream was detached, are not replayed.
+   * It tells nothing before it has returned.
+   * It tells nothing once stopped, or once it has `failed`.
+   */
+  listenToPull?(url: string, listener: PullListener): () => void;
   /** The claim entries on `head` of `repository`, read fresh (never from a cache another account's write would not have dropped), or why they could not be read (contract 1.5). */
   readReviewClaims(repository: string, head: string): Promise<ReviewClaimRead>;
-  /** Writes a claim as the reviewer role, and answers why the host refused (its own first line), or null once it is written (contract 1.5). */
+  /**
+   * Writes a claim as the reviewer role, and answers why the host refused (its own first line), or null once it is written (contract 1.5).
+   * @param write the claim to write
+   */
   writeReviewClaim(write: ReviewClaimWrite): Promise<string | null>;
   /** The verdict door a reviewer posts with (contract 1.5), or absent for a code host that ships none. */
   readonly verdictDoor?: VerdictDoor;

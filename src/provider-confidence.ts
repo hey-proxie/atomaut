@@ -1,15 +1,6 @@
-// #4748 (use 1 and 2 of a11ign#4627): THE PROVIDER'S CONFIDENCE, READ. Every decision record carries a `confidence` per answer and a `fellBack` flag, and until this module nobody counted them:
-// a `score` at 0.61 and a `subsystems` at 0.46 were found by reading the log by eye. This turns the decision log (`decision-provider.ts`'s `logged` lines) into one row per use and question: the
-// decisions asked, the share held back for being under the floor, and the mean and median confidence the provider gave.
-//
-// A FALL-BACK FOR BEING UNDER THE FLOOR AND A FALL-BACK FOR ANYTHING ELSE ARE DIFFERENT FINDINGS. An answer held back by the floor still carries a `confidence` and the `asked` value it replaced
-// (`settle`); a refusal, a 422, a timeout or an unreadable answer carries neither. The first is the provider telling us it was unsure, and is what "give it better confidence" is about; the second is
-// the provider not answering, counted apart and never as low confidence, because a floor tuned against a 422 would be tuned against nothing.
-//
-// THE PROVIDER IS OPTIONAL (chairman, #4627): with no provider, no key or the use switched off nothing was asked and no line was written, so the reading is empty and says so, quietly.
-//
-// A LINE THIS MODULE CANNOT READ IS COUNTED AND NAMED (its position in the log), never dropped: a reading that skipped lines without saying would look complete and be wrong by exactly the
-// lines that mattered. Posting this daily is a later row (a11ign#4748's done-when 3); this one builds the reading and a CLI that prints it.
+/**
+ * The host is imported when the CLI needs it, not at the top, because the modules that know the host resolve its checkout on import: a top-level import would make the reading refuse on a machine with no `ATOMAUT_HOST`.
+ */
 import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
@@ -65,7 +56,10 @@ type Tally = { use: string; question: string; asked: number; underFloor: number;
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
-/** `recordOutcome` appends `{ use, id, outcome, at }` after a decision: understood, and not a decision asked, so it is neither counted nor reported as unreadable. */
+/**
+ * `recordOutcome` appends `{ use, id, outcome, at }` after a decision: understood, and not a decision asked, so it is neither counted nor reported as unreadable.
+ * @param line the parsed log line
+ */
 const isOutcome = (line: Record<string, unknown>): boolean =>
   typeof line.use === "string" && typeof line.outcome === "string" && isNumber(line.at) && line.answers === undefined;
 
@@ -82,9 +76,6 @@ const floorText = (floor: ConfidenceRow["floor"]): string =>
   floor === undefined ? "not known" : `${floor.value}${floor.from === "declared" ? " (declared)" : ""}`;
 
 const WINDOW_UNITS: Readonly<Record<string, number>> = { m: MS_PER_MINUTE, h: MS_PER_HOUR, d: MS_PER_DAY };
-
-// THE HOST IS IMPORTED WHEN THE CLI NEEDS IT, NOT AT THE TOP. The modules that know the host resolve its checkout on import, so a top-level import would make the reading itself (and its test)
-// refuse on a machine with no `ATOMAUT_HOST` for a question that is only about lines it is handed.
 
 const EXIT = { REPORTED: 0, CANNOT_ASK: 2 };
 
@@ -115,7 +106,10 @@ async function hostLogPath(): Promise<string> {
   }
 }
 
-/** An absent log is the provider never having been asked, so the reading is empty; any other failure to read it is not that, and is not reported as that. */
+/**
+ * An absent log is the provider never having been asked, so the reading is empty; any other failure to read it is not that, and is not reported as that.
+ * @param path the decision log's file
+ */
 function readLog(path: string): string[] {
   try {
     return readFileSync(path, "utf8").split("\n");
@@ -136,13 +130,19 @@ async function declaredFloorOrNone(): Promise<number | undefined> {
   }
 }
 
-/** `--since 24h` and `--since=24h` are the same request: the row spells the first, the repository's other commands the second. */
+/**
+ * `--since 24h` and `--since=24h` are the same request: the row spells the first, the repository's other commands the second.
+ * @param argv the command line's arguments
+ */
 function sinceFrom(argv: readonly string[]): string | undefined {
   const at = argv.indexOf("--since");
   return at === -1 ? flagValue(argv, "since") : argv[at + 1];
 }
 
-/** `30m`, `24h` or `7d` as milliseconds; anything else, or a span past {@link MAX_WINDOW_MS}, is `undefined`, because a window guessed at would be a reading of some other span. */
+/**
+ * `30m`, `24h` or `7d` as milliseconds; anything else, or a span past {@link MAX_WINDOW_MS}, is `undefined`, because a window guessed at would be a reading of some other span.
+ * @param text the window as written, such as `24h`
+ */
 export function parseWindow(text: string): number | undefined {
   const match = /^(\d+)([mhd])$/.exec(text);
   const unit = match?.[2] === undefined ? undefined : WINDOW_UNITS[match[2]];
@@ -151,7 +151,10 @@ export function parseWindow(text: string): number | undefined {
   return span > 0 && span <= MAX_WINDOW_MS ? span : undefined;
 }
 
-/** The plain table a person reads: one row per question, the floor beside it. An empty reading says `no provider decisions in the window` and still names any unreadable line. */
+/**
+ * The plain table a person reads: one row per question, the floor beside it. An empty reading says `no provider decisions in the window` and still names any unreadable line.
+ * @param reading the reading to print
+ */
 export function formatConfidenceReading(reading: ConfidenceReading): string {
   const span = `${new Date(reading.since).toISOString()} to ${new Date(reading.until).toISOString()}`;
   const head = [`Provider confidence, ${span}`, ""];
@@ -185,6 +188,13 @@ function unreadableText({ count, lines }: ConfidenceReading["unreadable"]): stri
 /**
  * THE READING, over decision-log lines. A `string` is a raw log line; anything else is a line already parsed. The window is `[now - windowMs, now]` over each decision's `at`, so an older
  * line, and one from the future of `now`, is not counted. Rows come back ordered by use and then question.
+ * An unreadable line is counted and named by its position, never dropped, since a reading that skipped lines silently would look complete and be wrong.
+ * A provider that is optional writes no line, so an empty reading is normal and is said so, quietly.
+ * @param lines the log's lines, raw text or already parsed
+ * @param options the clock, the window and the host's declared floor
+ * @param options.now the time the window ends at, in milliseconds
+ * @param options.windowMs how far back the window reaches, in milliseconds
+ * @param options.declaredFloor the host's declared floor, when it declares one
  */
 export function confidenceReading(lines: readonly unknown[], { now, windowMs, declaredFloor }: ReadingOptions): ConfidenceReading {
   if (!(windowMs > 0 && windowMs <= MAX_WINDOW_MS)) throw new RangeError(`the window must be from 1 to ${MAX_WINDOW_MS} milliseconds, not ${String(windowMs)}`);
@@ -208,8 +218,11 @@ export function confidenceReading(lines: readonly unknown[], { now, windowMs, de
   return { since, until: now, decisions, rows, unreadable: { count: unreadable.length, lines: unreadable } };
 }
 
+/**
+ * A blank line is the log's trailing newline, not a record, and the JSON text `null` is a line this module cannot read.
+ * @param raw the log line, as text or already parsed
+ */
 function parseLine(raw: unknown): Parsed {
-  // A blank line is the log's trailing newline, not a record; the JSON text `null` is a line and is not one this module can read.
   if (typeof raw === "string" && raw.trim() === "") return { kind: "blank" };
   const value = typeof raw === "string" ? parseJson(raw) : raw;
   if (!isRecord(value)) return { kind: "unreadable" };
@@ -218,11 +231,14 @@ function parseLine(raw: unknown): Parsed {
   return decision === undefined ? { kind: "unreadable" } : { kind: "decision", decision };
 }
 
+/**
+ * A line that is not JSON is the `unreadable` kind, which is how the caller hears of it: it is counted and named, not lost.
+ * @param text the log line
+ */
 function parseJson(text: string): unknown {
   try {
     return JSON.parse(text);
   } catch {
-    // A line that is not JSON is the `unreadable` kind, which is how the caller hears of it: it is counted and named, not lost.
     return undefined;
   }
 }
@@ -239,12 +255,16 @@ function readDecision(line: Record<string, unknown>): DecisionLine | undefined {
   return { use: line.use, at: line.at, answers };
 }
 
-/** One answer of a decision line, or `undefined` when it is not the shape `decision-provider` writes (a `fellBack` boolean, a `confidence` that is a number when it is there at all). */
+/**
+ * One answer of a decision line, or `undefined` when it is not the shape `decision-provider` writes (a `fellBack` boolean, a `confidence` that is a number when it is there at all).
+ * `asked` is the provider's own answer, kept when the floor replaced it, so an answer with a confidence and an `asked` that fell back fell back for the floor, whatever words the reason uses.
+ * An answer the floor held back is the provider saying it was unsure, and keeps its confidence.
+ * @param raw the answer as the log holds it
+ */
 function readAnswer(raw: unknown): AnswerReading | undefined {
   if (!isRecord(raw) || typeof raw.fellBack !== "boolean") return undefined;
   if (raw.confidence !== undefined && !isNumber(raw.confidence)) return undefined;
   const confidence = raw.confidence;
-  // `asked` is the provider's own answer, kept when the floor replaced it: an answer with a confidence and an `asked` that fell back fell back FOR the floor, whatever words the reason uses.
   const underFloor = raw.fellBack && confidence !== undefined && raw.asked !== undefined;
   return { fellBack: raw.fellBack, confidence, underFloor, floor: underFloor ? floorIn(raw.reason) : undefined };
 }
@@ -259,7 +279,11 @@ function emptyTally(use: string, question: string): Tally {
   return { use, question, asked: 0, underFloor: 0, otherFallback: 0, confidences: [], floor: undefined };
 }
 
-/** `tally` with one more `answer`, given at `at`, counted in. PURE. */
+/**
+ * `tally` with one more `answer`, given at `at`, counted in. PURE.
+ * A fall-back for any other reason is counted apart and never as low confidence, because a floor tuned against a 422 would be tuned against nothing.
+ * The latest floor wins, since a floor that was moved is the one in force.
+ */
 function withAnswer(tally: Tally, answer: AnswerReading, at: number): Tally {
   const floor = answer.floor;
   const floorNewer = floor !== undefined && (tally.floor === undefined || at >= tally.floor.at);
@@ -269,7 +293,6 @@ function withAnswer(tally: Tally, answer: AnswerReading, at: number): Tally {
     confidences: answer.confidence === undefined ? tally.confidences : [...tally.confidences, answer.confidence],
     underFloor: answer.underFloor ? tally.underFloor + 1 : tally.underFloor,
     otherFallback: !answer.underFloor && answer.fellBack ? tally.otherFallback + 1 : tally.otherFallback,
-    // The latest floor wins: a floor that was moved is the one now in force.
     floor: floorNewer ? { value: floor, at } : tally.floor,
   };
 }

@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- GitHub is the in-memory repository of `fake-github.ts` behind an injected `fetch`; nothing reaches GitHub or the Keychain
-//
-// THE GITHUB ISSUES PLUGIN'S OWN BEHAVIOUR (A11-447), past what the contract suite asks: how a ticket is read from an issue's labels, milestone and sub-issues, how a state move is written
-// as labels, a plan kept as a comment, a closing by GitHub told from a person's, and a pull request linked by its cross-reference.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -38,6 +36,12 @@ test("read gives an issue's state, priority, labels, milestone, parent and open 
   assert.equal((await source.read("GH-2"))?.parent, "GH-1");
   assert.equal(await source.read("GH-4"), null, "a pull request shares the issue numbers, and is not a ticket");
   assert.deepEqual((await source.assigned()).map(({ key }) => key), ["GH-1", "GH-2"], "the token holder's open issues, without the closed one or the pull request");
+});
+
+test("HEY-312: texts gives each issue's priority from its labels, as read does", async () => {
+  const { source } = sourceOver([fakeIssue(1, { labels: ["priority: urgent"] }), fakeIssue(2)]);
+  const texts = await source.texts!(["GH-1", "GH-2"]);
+  assert.deepEqual([...texts].map(([key, { priority }]) => [key, priority]), [["GH-1", 1], ["GH-2", 0]]);
 });
 
 test("a state move writes the state label, a move back takes it off, and a name outside the workflow keeps the state with a note", async () => {
@@ -148,4 +152,17 @@ test("HEY-8: GitHub Issues has no setup operations, so doctor warns that the tra
   const rows = await doctorChecks({ repo: FAKE_REPO, token: { path: "/no/token" } }, fakePluginDeps({ readFile: () => "ghp_x" }));
   assert.deepEqual(rows.at(-1), { name: "tracker states", ok: true, warning: true, detail: "this tracker cannot be checked: it has no setup operations", fix: "check by hand that the states and labels its settings name are there" });
   assert.equal(create({ repo: FAKE_REPO, token: { path: "/no/token" } }, fakePluginDeps({ readFile: () => "ghp_x" })).setup, undefined);
+});
+
+test("HEY-272: a comment or a completion on an issue the repository does not have carries the missing-ticket marker", async () => {
+  const { source } = sourceOver([]);
+  const marked = (err: unknown): boolean => (err as { ticketMissing?: unknown }).ticketMissing === true;
+  await assert.rejects(source.comment!("GH-9", "a note"), marked);
+  await assert.rejects(source.complete!("GH-9", "a note"), marked);
+});
+
+test("HEY-272: a search finds a closed issue when closed ones are asked for, and not otherwise", async () => {
+  const { source } = sourceOver([fakeIssue(1, { state: "closed", state_reason: "completed", title: "A closed one" })]);
+  assert.equal((await source.search!("closed one", { closed: true })).length, 1);
+  assert.equal((await source.search!("closed one")).length, 0);
 });

@@ -1,8 +1,3 @@
-// module: answers a page's calls in Chromium -- `/api/connections` and `/c/<name>/api/...` from a stand-in instance, and `/runs/<key>` as `ticket:ui` does
-//
-// THE BUILD IS STATIC AND `astro preview` KNOWS NO INSTANCE, so a page check answers the calls itself through `context.route` (the same stand-in the component checks use,
-// `fixtures.ts`). `/runs/<key>` has no file of its own: `ticket:ui` answers it with the nearest page above (`ui-build.ts`'s `locate`), so this does too, from the same function.
-// Every page is sent with the policy `ticket:ui` sends, so a page that needs more than it allows (a linked stylesheet, say) fails its check here.
 import { join } from "node:path";
 import type { BrowserContext, Page, Response, Route } from "playwright-core";
 import { locate } from "../../src/ticket-mode/ui-build.ts";
@@ -12,7 +7,10 @@ import { UI_ROOT } from "./site.ts";
 const DIST = join(UI_ROOT, "dist");
 const RUNS = "/runs/";
 
-/** The policy `ticket:ui` sends with every page (`PAGE_CSP` in `ui-server.ts`). */
+/**
+ * The policy `ticket:ui` sends with every page (`PAGE_CSP` in `ui-server.ts`).
+ * A page that needs more than it allows, such as a linked stylesheet, fails its check here.
+ */
 export const PAGE_CSP = "default-src 'self'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:";
 
 /** What the stand-in does with an instance call: answers it, or `hold`s it, which leaves every read loading. */
@@ -27,16 +25,24 @@ const ANSWER_MS = 10_000;
 
 /**
  * Runs `act` (a click, say) and resolves with the answer to the call it makes to the path ending `suffix`.
- *
- * WAIT FOR THE ANSWER, NOT FOR THE REQUEST. `page.waitForRequest` resolves the moment the page sends, and `serveInstance` records the call afterwards, in its route handler: a
- * test that read `Asked.requests` then found it empty (A11-299). The handler records the call before it answers, so once the answer is back the call is in `requests`.
+ * It waits for the answer, not the request: `page.waitForRequest` resolves before `serveInstance` records the call, which it does before it answers.
+ * @param page the page that makes the call
+ * @param suffix the end of the call's path, such as `/api/search`
+ * @param act the action that makes the call, such as a click
  */
 export async function answeredAfter(page: Page, suffix: string, act: () => Promise<void>): Promise<Response> {
   const [response] = await Promise.all([page.waitForResponse((answer) => new URL(answer.url()).pathname.endsWith(suffix), { timeout: ANSWER_MS }), act()]);
   return response;
 }
 
-/** Answers the instance calls of every page of `context`, and the client-side routes of the built site. Returns the paths of the calls it was asked, in order. */
+/**
+ * Answers the instance calls of every page of `context`, and the client-side routes of the built site. Returns the paths of the calls it was asked, in order.
+ * The build is static and `astro preview` knows no instance, so a page check answers the calls itself, as the component checks do with `fixtures.ts`.
+ * @param context the browser context whose pages make the calls
+ * @param serving the instance stand-in that answers them
+ * @param serving.stand the instance's answers, as `fixtures.ts` gives them
+ * @param serving.hold whether every instance call is left unanswered
+ */
 export async function serveInstance(context: BrowserContext, { stand = {}, hold = false }: Serving = {}): Promise<Asked> {
   const asked = Object.assign([] as string[], { requests: [] as Request[] });
   await context.route("**/*", async (route) => {
@@ -59,7 +65,12 @@ async function answerInstanceCall(route: Route, url: URL, { asked, stand, hold }
   return route.fulfill({ status: answer?.status ?? 404, contentType: "application/json", body: answer?.body ?? JSON.stringify({ error: `no route ${path}` }) });
 }
 
-/** Answers a page of the build: `/runs/<key>` with the runs page, as `ticket:ui` does, and any other document as the preview serves it, with the page's policy. */
+/**
+ * Answers a page of the build: `/runs/<key>` with the runs page, as `ticket:ui` does, and any other document as the preview serves it, with the page's policy.
+ * `/runs/<key>` has no file of its own, so the nearest page above answers it, from the same `locate` as `ticket:ui`.
+ * @param route the document request to answer
+ * @param pathname the path of the document, such as `/runs/A11-1`
+ */
 async function sendPage(route: Route, pathname: string): Promise<void> {
   const page = pathname.startsWith(RUNS) ? locate(DIST, pathname) : null;
   if (page !== null) return route.fulfill({ path: page.file, contentType: "text/html; charset=utf-8", headers: { "content-security-policy": PAGE_CSP } });

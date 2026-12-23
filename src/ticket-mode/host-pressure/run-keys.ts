@@ -3,11 +3,11 @@
  * What kind each live run is, by the unit its scope is named after (HEY-143): `run:<role>:<repo>/<label>`, one for each of its ticket's labels, since a ticket's kind is one of its labels in its repository
  * (`suggest-model.ts`). The role is what the board starts. A run of the board's own has no ticket, so its key is its role alone. PURE.
  */
-import { isCheckRun } from "../after-merge/verify.ts";
 import { herdrName } from "../pool-herdr.ts";
 import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { reposOfEntry } from "../repo-holds/holds.ts";
+import { isDecidingRound, writerRole } from "../short-run-turn/roles.ts";
 import { kindOf } from "../suggest-model.ts";
 
 /** What the keys are read from: the queue, the repositories this machine has, whether it plans (a ticket with a plan to make is then on a planning run), and the keys of each reviewer started, by its unit. */
@@ -38,15 +38,12 @@ export function ticketRunKeys(role: string, entry: KeyedEntry, clones: readonly 
 /** The role the board starts the run of `entry` as, on a board that `plans` or not. PURE. */
 export function roleOf(entry: Entry, { plans }: Pick<KeySource, "plans">): string {
   if (entry.talk === true) return "talk";
-  if (entry.review !== undefined) return "round";
+  if (entry.review !== undefined) return isDecidingRound(entry) ? "decide" : "round";
   return entry.plan !== undefined && plans ? "plan" : "worker";
 }
 
 /** The keys the peaks of the publish run are kept under, which admission asks by too. */
 export const PUBLISH_KEYS: readonly string[] = ["run:publish"];
-
-/** The role the board starts the new-ticket or check run `run` as. PURE. */
-export const writerRole = (run: WriterRun): string => (isCheckRun(run.mode) ? "verifier" : "writer");
 
 /** The keys the peaks of the runs of `role` with no ticket are kept under. PURE. */
 export const roleRunKeys = (role: string): string[] => [`run:${role}`];

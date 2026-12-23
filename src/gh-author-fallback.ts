@@ -1,22 +1,14 @@
-// module: a failed App-token mint must not AUTHOR as the shared account (agent-org#1666, the tracker row; the ledger it reads is agent-org#790's)
-//
-// THE RULE. A worker, manager or reviewer call that writes a pull request (`pr create`, `pr merge`, `pr review`, which is the review and the approval) is never sent as
-// the account `a11ign-ai-workers` (or the others) because its App's token could not be minted: the author of the pull request is the account, and the account
-// is shared by every session. The wrapper mints it again, a bounded number of times (`A11Y_APP_AUTHOR_MINTS`), and REFUSES the call, non-zero and nothing sent, when
-// every mint fails. READS still fall back to the account, as before: a read authors nothing.
-//
-// THE SWITCH IS `gh.refuseFallbackAuthor`, in the canary state (`machinery-canary.json`), OFF when absent. THE WRAPPER READS IT by running the GitHub plugin's script (`plugins/github/author-flag.ts`),
-// once per authoring call under an app role; this file holds the switch's NAME for `machinery-flag.ts`, which registers it, and the signal below.
-//
-// THE SIGNAL is `gh-author-fallback`: the account-attributed authoring calls in the ledgers, each counted in the tick whose window it falls in while it is at
-// most `AUTHOR_FALLBACK_MINUTES` old. `org-health.ts` reads the count; the caller reads the ledger files and passes the lines in. It moves into the plugin with org-health's readers
-// (A11-160, step 8), which are its only users.
-//
-// A LEAF: it reads `gh-ledger.ts`'s line parser and nothing else (no `org-health.ts`, which imports it through the registry).
-import { parseLine } from "./gh-ledger.ts";
+/**
+ * It is a leaf: its only value import is `gh-ledger/parse-ledger.ts`, and it must not import `org-health.ts`, which imports it through the registry.
+ */
+
+import { parseLine } from "./gh-ledger/parse-ledger.ts";
 import type { GithubRole } from "./host-config.ts";
 
-/** The switch. A `_FLAG` constant, so `flag-switch-ledger.ts` finds it and `machinery:flag` names it. The plugin's script holds the same name (`plugins/github/wrapper.test.ts` holds the two to one). */
+/**
+ * The switch. A `_FLAG` constant, so `flag-switch-ledger.ts` finds it and `machinery:flag` names it. The plugin's script holds the same name (`plugins/github/wrapper.test.ts` holds the two to one).
+ * The wrapper reads it from the canary state (`machinery-canary.json`), where it is OFF when absent, by running the GitHub plugin's script once per authoring call under an app role.
+ */
 export const REFUSE_AUTHOR_FALLBACK_FLAG = "gh.refuseFallbackAuthor";
 
 /** THE ROW'S FIGURE: an account-attributed authoring call older than this is not counted (the tick that sees it is ten minutes late, and not later). */
@@ -35,7 +27,12 @@ const NO_WORKSPACE = "-";
  */
 export type AuthorLedger = { home: GithubRole; lines: readonly string[] };
 
-/** @returns whether the call's first two words are an authoring call: the wrapper's `"$1 $2"`, passed as its two arguments. */
+/**
+ * Whether the call's first two words are an authoring call: the wrapper's `"$1 $2"`, passed as its two arguments. A write is refused rather than sent as the shared account when every mint of its App token fails, since the account would author it; reads still fall back to the account.
+ * @param first the call's first word
+ * @param second the call's second word
+ * @returns whether the two words are an authoring call
+ */
 export const isAuthoringCall = (first: string | undefined, second: string | undefined): boolean => AUTHORING.test(`${first ?? ""} ${second ?? ""}`);
 
 /**

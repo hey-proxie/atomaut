@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // @ts-check
-// RULE: IS THIS PR TARGETING `main` AT ALL? -- the cheapest of the eight checks, and the one that made
-// #148 invisible to everything else: `ci.yml` used to trigger on `pull_request: branches: [main]` (A11-370 removed the filter), so a PR based
-// on another open PR's branch runs no workflow and the branch protection covering `main` protects nothing.
-
+/**
+ * A pull request based on another open pull request's branch runs no workflow, and branch protection on `main` then protects nothing.
+ * @param pr the pull request, with the branch it is based on
+ * @param pr.baseRefName the branch the pull request targets
+ */
 export function baseReason(pr: { baseRefName: string; }) {
   if (pr.baseRefName === "main") return [];
   return [`BASE IS NOT main — it is \`${pr.baseRefName}\`.\n`

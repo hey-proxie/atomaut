@@ -1,9 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure: the plan texts are given here, and nothing is read
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { planStepList, stepPathsOf, stepSectionsOf, stepSectionText } from "./plan-step-sections.ts";
 
-// A11-175: a plan's steps, as the overlap guard and the reviewer read them.
 const HEADINGS = [
   "# The plan", "", "Intro.", "",
   "## Approach", "", "### Step 1 of 3: The plugin", "", "Create it.", "", "- `atomaut:plugins/github/`", "- `atomaut:plugins/github/index.ts` the entry", "- not a path bullet", "",
@@ -68,7 +68,6 @@ test("A11-175: a table under a heading that only mentions steps is not the plan'
   assert.deepEqual(stepSectionsOf(next.replace("## Next steps", "## Steps")).map(({ step }) => step), [1]);
 });
 
-// A11-219: the numbered steps of a plan, with their titles, for the board's run detail.
 test("A11-219: planStepList gives each step heading's number and title, and not a fenced heading", () => {
   const plan = ["## Approach", "", "### Step 1 of 3: Read the queue", "", "text", "", "### Step 2 of 3 — Record it", "", "```md", "### Step 9 of 9: an example", "```", "",
     "### Step 3 of 3 - The **docs**", "", "#### Step 4", ""].join("\n");

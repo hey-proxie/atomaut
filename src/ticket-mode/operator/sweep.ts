@@ -22,8 +22,9 @@ import type { OperatorSettings } from "../settings.ts";
 import { SweepGate } from "../sweep-gate.ts";
 import { type Carried, carryOut, toolsOver } from "./carry-out.ts";
 import { filedUnqueued } from "./filed.ts";
-import { isBotAuthor, nameOf, type Offered, type OperatorItem, sortItems } from "./items.ts";
-import { type ItemRef, lastRunAt, loadLedger, type OperatorLedger, type Routed, type RunRecord, runsOnDay, saveLedger, withRun } from "./ledger.ts";
+import { isBotAuthor, LOOP_WINDOW_MS, nameOf, type Offered, type OperatorItem, sortItems } from "./items.ts";
+import { recordRun, runsAfter } from "../queue-store/operator-runs.ts";
+import { type ItemRef, lastRunAt, type OperatorLedger, type Routed, type RunRecord, runsOnDay } from "./ledger.ts";
 import { orderFor, readRun } from "./order.ts";
 
 /** The least time between the starts of two runs. */
@@ -49,7 +50,7 @@ export type OperatorDeps = Readonly<{
 /** What one sweep remembers between its turns: what it said once, and which tickets the tracker did not find open. */
 type Memory = Readonly<{ said: Set<string>; notOpen: Map<string, number> }>;
 
-/** What one turn of the sweep works from: the sweep's deps and memory, the settings and the clock it read, and the ledger as it stood. */
+/** What one turn of the sweep works from: the sweep's deps and memory, the settings and the clock it read, and the ledger's runs of the last 24 hours as they stood. */
 type Turn = Readonly<{ deps: OperatorDeps; memory: Memory; cfg: OperatorSettings; now: number; ledger: OperatorLedger }>;
 
 /** The headless `claude` the operator asks through `exec`, in `stateDir`, within the bounds a run names. */
@@ -71,13 +72,13 @@ export function operatorSweep(deps: OperatorDeps): () => Promise<void> {
   return () => gate.runAlone(undefined, () => turn(deps, memory));
 }
 
-/** One turn of the sweep over `deps` and `memory`. THROWS when the ledger or the board's reads cannot be had: the sweep's caller says it. */
+/** One turn of the sweep over `deps` and `memory`. A board with no database yet has no runs to work, and none is started. It reads the runs of the last 24 hours, which hold all it asks: the 30 minutes, this UTC day's runs and the items' actings. THROWS when the ledger or the board's reads cannot be had: the sweep's caller says it. */
 async function turn(deps: OperatorDeps, memory: Memory): Promise<void> {
   const cfg = deps.settings();
   const now = deps.now();
   if (!cfg.enabled) return;
-  const ledger = loadLedger(deps.stateDir);
-  if (due(cfg, ledger, now)) await work({ deps, memory, cfg, now, ledger });
+  const ledger = runsAfter(deps, now - LOOP_WINDOW_MS);
+  if (ledger !== null && due(cfg, ledger, now)) await work({ deps, memory, cfg, now, ledger });
 }
 
 /** Whether a run may start at `now` under `cfg`: 30 minutes since the last run started, and fewer than `cfg.runsPerDay` started on this UTC day, in `ledger`. PURE. */
@@ -107,7 +108,7 @@ function sayIdleOnce(deps: OperatorDeps, memory: Memory): void {
 /** The session over `offered` and the `routed` items of `turn`, after the board stops being idle. */
 async function start(turn: Turn, offered: readonly Offered[], routed: readonly Routed[]): Promise<void> {
   turn.memory.said.delete("idle");
-  await runSession(turn.deps, { cfg: turn.cfg, ledger: turn.ledger, now: turn.now, offered, routed });
+  await runSession(turn.deps, { cfg: turn.cfg, now: turn.now, offered, routed });
 }
 
 /** The chairman's list over the board's own reads, with the operator's `filed-unqueued` items, and the queue it was worked out from, for `turn`'s `deps`, `memory` and `now`. The health and signals reads may fail, as `needs_attention` lets them; the others throw. */
@@ -170,20 +171,20 @@ function sayOnce({ deps, memory }: Turn, lines: readonly string[], isOwn: (said:
 }
 
 /** What a session is started with. */
-type Start = Readonly<{ cfg: OperatorSettings; ledger: OperatorLedger; now: number; offered: readonly Offered[]; routed: readonly Routed[] }>;
+type Start = Readonly<{ cfg: OperatorSettings; now: number; offered: readonly Offered[]; routed: readonly Routed[] }>;
 
 /** The refs of `offered`, as the ledger names them. PURE. */
 const refsOf = (offered: readonly Offered[]): ItemRef[] => offered.map(({ item }) => ({ kind: item.kind, key: item.key ?? item.target ?? null }));
 
 /** One run, as `start` says: recorded as started (so a board that stops meanwhile still counts it), asked through `deps`, carried out under the caps, and recorded with what it did and cost. */
 async function runSession(deps: OperatorDeps, start: Start): Promise<void> {
-  const { cfg, ledger, now, offered, routed } = start;
+  const { cfg, now, offered, routed } = start;
   const started: RunRecord = { at: now, model: cfg.model, offered: refsOf(offered), routed, actions: [], refused: [], state: "asking", costUsd: 0 };
-  saveLedger(deps.stateDir, withRun(ledger, started), now);
+  recordRun(deps, started);
   const reading = readRun(await askQuietly(deps, orderFor(offered, cfg.actionsPerRun), { model: cfg.model, maxBudgetUsd: cfg.maxBudgetUsd, timeoutMs: OPERATOR_TIMEOUT_MS }));
   const carried = reading.state === "ok" ? await carryOut(reading.entries, offered, { tools: toolsOver(deps.board), actionsPerRun: cfg.actionsPerRun }) : NOTHING_CARRIED;
   const record: RunRecord = { ...started, routed: [...routed, ...carried.left], actions: carried.actions, refused: carried.refused, state: reading.state, costUsd: reading.costUsd };
-  saveLedger(deps.stateDir, withRun(ledger, record), now);
+  recordRun(deps, record);
   carried.lines.forEach((line) => deps.log(line));
   deps.log(`operator: run ended: ${record.actions.length} actions, ${record.routed.length} routed, ${record.refused.length} refused, $${record.costUsd.toFixed(4)} on ${record.model} (${record.state})`);
 }

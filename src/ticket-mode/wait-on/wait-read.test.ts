@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every seam is a stub; the one real process is a stub `fleet` script, to prove the timeout cuts a program that outlives it
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -22,7 +23,10 @@ const reviewState = (reviews: Review[]): ReviewState => ({ head: HEAD, trust: "i
 
 type World = { job?: unknown | Error; run?: CiRun | null | Error | "absent"; pull?: string | null | Error; reviews?: ReviewState | null | Error; ticket?: string | Error | "unknown" | "absent" };
 
-/** Seams answering from a world, and counting each call. */
+/**
+ * Seams answering from a world, and counting each call.
+ * @param world the answers the seams give: the job, the CI run, the pull request, the reviews and the ticket
+ */
 function seamsOf(world: World) {
   const calls: string[] = [];
   const answer = <T>(value: T | Error): T => { if (value instanceof Error) throw value; return value; };
@@ -185,7 +189,6 @@ test("A11-245: an item that was unreadable is read again, and a failed one is ke
 });
 
 test("A11-245: the fleet program is run with no shell, answers what it printed, and is cut when it outlives its timeout", async () => {
-  /** A `fleet` on a PATH of its own, which is the one the read runs. */
   const fleetThat = (body: string, timeoutMs?: number) => {
     const dir = tmpDir("wait-read-");
     const path = join(dir, "fleet");

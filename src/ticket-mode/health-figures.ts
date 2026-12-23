@@ -1,12 +1,6 @@
 // @ts-check
-// module: the rolling health figures `GET /api/health` serves and the watchdog and the board's header read (A11-363)
-//
-// ON 2026-10-27 THE ONLY DETECTOR OF A STALLED BOARD WAS THE CHAIRMAN. These are the numbers a detector reads, kept by the board itself so no one has to look at a log: how long the event loop waits (a minute and an hour), how many
-// synchronous calls held it, how many calls to Linear, GitHub and herdr failed (each, and all of them as one figure, A11-436), how long it has been since a run started, how many queued runs could start and how many slots are free, and how long since a `fill()` pass last
-// completed and why the last one gave up early.
-//
-// THE BOARD THREAD KEEPS THEM and posts them in its snapshot (`thread-messages.ts`); the request thread serves them. A figure that needs the queue is worked out from the queue (`runFiguresOf`, PURE) and from the pool's memory
-// of its passes (`pool-figures.ts`); the loop, the holds and the calls are measured where they happen (`loop-delay.ts`, `blocking-ledger.ts`, `call-outcomes.ts`).
+/** The board thread keeps these figures, and the request thread only serves them. */
+
 import { HOLD_MS } from "./blocking-ledger.ts";
 import { totalOf, type CallFigure, type CallFigures } from "./call-outcomes.ts";
 import type { LoopReading, LoopSpan } from "./loop-delay.ts";
@@ -37,6 +31,10 @@ export type FillState = {
   holdingSince: number | null;
   /** When queued runs went from none startable to some, or null while none is (HEY-49). The watchdog's stall in starting counts from it. */
   startableSince: number | null;
+  /** Since when a slot has been free, with runs queued, none startable and no hold on purpose, or null while that is not so (HEY-297). A start ends it. */
+  idleHeldSince: number | null;
+  /** How long the startable stretches that have ended since this instance last started a run took, in ms (HEY-271). */
+  startableEndedMs: number;
   /** When a run was last recorded as starting by this instance, or null. */
   lastStartAt: number | null;
   /** Whether the instance has been told to stop: it starts nothing while it waits for the runs that are starting. */
@@ -48,7 +46,7 @@ export type FillState = {
 /** A queued run held for a read: its key, and why (`blockers unread: <error>, retrying at 22:05Z`). */
 export type HeldRun = Readonly<{ key: string; reason: string }>;
 
-export const newFillState = (): FillState => ({ completedAt: null, early: null, holding: null, holdingSince: null, startableSince: null, lastStartAt: null, stopping: false, held: [] });
+export const newFillState = (): FillState => ({ completedAt: null, early: null, holding: null, holdingSince: null, startableSince: null, idleHeldSince: null, startableEndedMs: 0, lastStartAt: null, stopping: false, held: [] });
 
 export type FillFigures = Readonly<{
   /** Ms since the last completed pass, or null when none has completed since this instance started (`uptimeMs` is then how long it has gone without one). */
@@ -75,6 +73,10 @@ export type RunFigures = Readonly<{
   holdingForMs?: number | null;
   /** Ms since queued runs last went from none startable to some, or null when none is startable (HEY-49). The watchdog counts a stall in starting from it. Optional: an instance from before HEY-49 does not send it. */
   startableForMs?: number | null;
+  /** Ms that queued runs could start since this instance last started one, over every stretch: `needs_attention` lists a stall that comes and goes from it (HEY-271). Optional: an instance from before HEY-271 does not send it. */
+  startableInAllMs?: number;
+  /** Ms since a slot has been free with runs queued and none startable, on a board that is neither paused nor holding on purpose, or null while that is not so: `needs_attention` lists it (HEY-297). Optional: an instance from before HEY-297 does not send it. */
+  idleHeldForMs?: number | null;
   /** Queued entries, startable or not, for the watchdog's note that it does not restart a board whose queued runs all wait (HEY-49). Optional: an instance from before HEY-49 does not send it. */
   queued?: number;
 }>;
@@ -100,7 +102,13 @@ export type HealthFigures = Readonly<{
 /** What the loop, the holds and the calls gave: the part of the figures the board thread measures itself. */
 export type MeasuredFigures = Readonly<{ loop: LoopReading; hour: LoopSpan; holds: number; calls: CallFigures }>;
 
-/** The figures of what was measured, what the pool remembers and the queue, at `now`. PURE. */
+/**
+ * The figures of what was measured, what the pool remembers and the queue, at `now`. PURE.
+ * @param measured what the loop, the holds and the calls gave
+ * @param pool what the pool remembers of its passes, and the queue's run figures
+ * @param startedAt when this instance started, in ms since the epoch
+ * @param now the time the figures are worked out at, in ms since the epoch
+ */
 export function healthFigures(measured: MeasuredFigures, pool: PoolFigures, startedAt: number, now: number): HealthFigures {
   const { loop, hour } = measured;
   return { at: now, uptimeMs: Math.max(0, now - startedAt), loop: { lastMinute: { p50Ms: loop.p50Ms, p99Ms: loop.p99Ms }, lastHour: { p50Ms: hour.p50Ms, p99Ms: hour.p99Ms } },
@@ -108,11 +116,16 @@ export function healthFigures(measured: MeasuredFigures, pool: PoolFigures, star
     ...(pool.reviewers === undefined ? {} : { reviewers: pool.reviewers }) };
 }
 
-const sinceOrNull = (at: number | undefined | null, now: number): number | null => (at === undefined || at === null ? null : Math.max(0, now - at));
+export const sinceOrNull = (at: number | undefined | null, now: number): number | null => (at === undefined || at === null ? null : Math.max(0, now - at));
 
 /**
  * The run figures of a queue at `now`: the latest start any entry records (or `lastStartAt`, a start this instance made that the queue has since dropped, such as a run queued again), `startable` entries as many as the
  * pass would start (`startableNow`), the free slots, and the runs still starting. `holding` zeroes `startable`: a board that starts nothing on purpose has nothing a restart would start. PURE.
+ * @param queue the queue whose run figures are worked out
+ * @param startable the queued entries a pass would start now
+ * @param holding why the board starts nothing on purpose, or null
+ * @param lastStartAt when this instance last started a run, or null
+ * @param now the time the figures are worked out at, in ms since the epoch
  */
 export function runFiguresOf(queue: Queue, startable: number, holding: string | null, lastStartAt: number | null, now: number): RunFigures {
   const started = queue.entries.map((entry) => entry.startedAt).filter((at): at is number => at !== undefined);
@@ -123,7 +136,11 @@ export function runFiguresOf(queue: Queue, startable: number, holding: string | 
     oldestStartingMs: startingSince.length === 0 ? null : Math.max(0, now - Math.min(...startingSince)), holding };
 }
 
-/** The fill figures of the pool's memory at `now`. PURE. */
+/**
+ * The fill figures of the pool's memory at `now`. PURE.
+ * @param state what the pool remembers of its fill passes
+ * @param now the time the figures are worked out at, in ms since the epoch
+ */
 export function fillFiguresOf(state: FillState, now: number): FillFigures {
   return { sinceLastCompletedMs: sinceOrNull(state.completedAt, now), lastEarlyReturn: state.early === null ? null : { reason: state.early.reason, agoMs: Math.max(0, now - state.early.at) }, held: state.held };
 }

@@ -1,21 +1,14 @@
 /**
- * `packages/agent-org/src/prune-worktrees.ts` removes a stale worktree only when it is BOTH merged into `origin/main`
- * and has a clean working tree, names everything else as DIRTY without touching it, and never touches the
- * PRIMARY checkout. See that file's own header for the incident (36 worktrees, 4.4 GB, a rule maintained
- * by hand).
- *
- * DRIVEN AGAINST REAL GIT FIXTURES, never against the live worktree tree, per the acceptance criteria's
- * own explicit requirement -- a prune that removes a dirty worktree is unrecoverable, so this proves the
- * logic against disposable repositories built and destroyed entirely under `/tmp`, structurally unable to
- * reach the real checkout this test itself runs from.
- *
- * GIT_* SCRUBBED on every spawn, including this file's own fixture-building `git()` helper: if `GIT_DIR`
- * happened to be set (this hook exports it into a hook environment, which is exactly why
- * `packages/guards/src/git-env.ts` exists), an unscrubbed git call in a fixture helper would redirect onto whatever
- * `GIT_DIR` names instead of the intended disposable `/tmp` repo -- the identical class of defect closed
- * elsewhere today, caught here by `git-spawn-classification.test.ts`'s own discovery before this file
- * ever shipped.
+ * Fixtures are disposable git repositories under the temp directory, never the live worktree tree: a prune that removes a dirty worktree is unrecoverable.
+ * `classify` takes no branch name, since its parameter type has no branch field, so a name clause cannot come back without changing the signature.
+ * The fake worktree line drives the unreadable branch, since deleting a real worktree would leave a fixture the teardown cannot clean.
+ * Dropping an unreadable worktree from the count would make the examined count describe a smaller population.
+ * Two empty hash readings must never compare equal, since equal empty readings would authorise a removal.
+ * An ignore question that cannot be asked is `unknown`, never "not ignored": inconclusive says nobody could tell, and dirty claims a measurement that was never made.
+ * A tree whose ignorable paths cannot be cleared stays DIRTY, since `--force` would delete whatever appeared between the status read and the removal.
+ * The predicate tests stay in this file, since a new test file importing `agent-org/src` moves `agent-org-extraction.test.ts`'s count.
  */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `pruneWorktrees` call passes its own `claim`, and the tests of `claimRefusal` read the rows of the fake code host; proven by running this file with `gh` shimmed to exit 4.
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -44,41 +37,54 @@ import { homeProjectDeclaration } from "../project-config.ts";
 
 afterEach(() => forgetActivation());
 
-// #2782: EVERY REMOVAL WRITES A LINE AND READS THE ROW'S CLAIM, and a fixture must do neither to the host: a fixture branch
-// named `agent/delivered-1948` would otherwise read the real #1948 over `gh`, and every removal would land in the real log.
-// The tests that ARE about either pass their own `claim` and `record` and read the log they pointed this at.
 process.env[REMOVAL_LOG_ENV] = join(tmpDirForFile("prune-removal-log-"), "worktree-removals");
 const NOBODY_CLAIMS: () => { refused: false } = () => ({ refused: false });
+/**
+ * Every removal writes a removal-log line and reads the row's claim, which a fixture must not do to the real host: a branch named like a real one would read its real row over `gh`, and removals would land in the real log. Tests about either pass their own `claim` and `record`.
+ *
+ * @param root the fixture repository to prune
+ * @param deps the seams passed on, such as `now`; `claim` defaults to `NOBODY_CLAIMS`
+ */
 const pruneWorktrees = (root: string, deps: NonNullable<Parameters<typeof pruneWorktreesWithClaims>[1]> = {}) =>
   pruneWorktreesWithClaims(root, { claim: NOBODY_CLAIMS, ...deps });
 
-// The CLI is spawned as a real process below, so the argv path -- the only place `dryRun` is
-// decided -- is exercised rather than reasoned about.
 const PRUNE_CLI = new URL("../prune-worktrees.ts", import.meta.url).pathname;
 
+/**
+ * GIT_* is scrubbed on every spawn, including this helper: if `GIT_DIR` were set (a hook exports it), an unscrubbed call would redirect onto whatever `GIT_DIR` names instead of the fixture.
+ *
+ * @param cwd the directory git runs in
+ * @param args the git arguments
+ */
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8" });
 
-// Every fixture below is built moments before its assertions run, so its gitdir's `index`/`HEAD` mtimes
-// are always "now" -- real, not contrived. Existing REMOVE assertions therefore pass a `now` this far
-// past fixture construction, standing in for "nobody has touched this tree since it finished" -- the
-// LIVE window is exercised by its own dedicated tests below, against real elapsed wall-clock time.
+/**
+ * Fixtures are built moments before their assertions run, so their gitdir mtimes read as now. LONG_AFTER stands in for a tree nobody has touched since it finished.
+ */
 const LONG_AFTER = () => Date.now() + ACTIVITY_WINDOW_MS + 60_000;
 
 const headOf = (dir: string): string => git(dir, "rev-parse", "HEAD").trim();
 
-/** A primary with one commit and NO `origin/main`, and a linked worktree `wt-unknown` cut at that commit. */
+/**
+ * A primary with one commit and NO `origin/main`, and a linked worktree `wt-unknown` cut at that commit.
+ * `merge-base --is-ancestor` cannot ask its question without `origin/main`, which is how a missing or renamed remote-tracking ref looks in practice, not a contrived error.
+ *
+ * @param prefix the prefix of the temporary directory the primary is made in
+ */
 function unknownStatusFixture(prefix: string): { root: string, wt: string } {
   const root = initRepo(prefix);
   commitFile(root, { file: "base.txt", content: "base\n", message: "base" });
   const baseSha = headOf(root);
   const wt = join(root, "wt-unknown");
-  // deliberately NO refs/remotes/origin/main -- merge-base --is-ancestor cannot even ask the question,
-  // which is the real-world shape of a missing/renamed remote-tracking ref, not a contrived error.
   git(root, "worktree", "add", "--quiet", "-b", "agent/unknown-status", wt, baseSha);
   return { root, wt };
 }
 
-/** A disposable repository on `main` with a committer set. Its root is REALPATH'd: on macOS `/var` is a symlink, and `git worktree list` reports resolved paths. */
+/**
+ * A disposable repository on `main` with a committer set. Its root is REALPATH'd: on macOS `/var` is a symlink, and `git worktree list` reports resolved paths. An unresolved root would fail every path comparison on the string, not the logic.
+ *
+ * @param prefix the prefix of the temporary directory's name
+ */
 function initRepo(prefix: string): string {
   const root = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
   git(root, "init", "--quiet", "-b", "main");
@@ -87,7 +93,15 @@ function initRepo(prefix: string): string {
   return root;
 }
 
-/** Writes `file` in `dir` with `content`, and commits it with `message`. */
+/**
+ * Writes `file` in `dir` with `content`, and commits it with `message`.
+ *
+ * @param dir the repository or worktree to commit in
+ * @param spec the file to write, its content, and the commit message
+ * @param spec.file the path of the file, relative to `dir`
+ * @param spec.content the text written to the file
+ * @param spec.message the commit message
+ */
 function commitFile(dir: string, spec: { file: string, content: string, message: string }): void {
   writeFileSync(join(dir, spec.file), spec.content);
   git(dir, "add", spec.file);
@@ -95,21 +109,11 @@ function commitFile(dir: string, spec: { file: string, content: string, message:
 }
 
 /**
- * A disposable "primary" repo with three linked worktrees, each demonstrating one shape:
- *   - agent/merged-clean      -- fully merged into origin/main, no uncommitted changes: REMOVE
- *   - agent/dirty-uncommitted -- merged, but an uncommitted file sits in the working tree: DIRTY
- *   - agent/dirty-unmerged    -- a real commit `origin/main` does not have, working tree itself clean: DIRTY
- *   - dispatcher/merge        -- a ROLE branch, merged and clean: REMOVE since #671, and the
- *                                 fixture is unchanged -- only the question it is asked
- *   - agent/cherry-picked     -- content landed on origin/main via a DIFFERENT commit (cherry-pick), so
- *                                `merge-base --is-ancestor` reads NOT merged forever: CHERRY-PICKED
- * `refs/remotes/origin/main` is set directly (no real remote needed) so "merged" is a fact this fixture
- * controls precisely, not something inferred from a network round-trip.
+ * `refs/remotes/origin/main` is set directly, with no real remote, so "merged" is a fact this fixture controls, not something inferred from a network round-trip.
+ * The checked-out `main` of the primary must advance too, or a later cherry-pick lands on the stale base and forks origin/main away from it.
+ * The cherry-picked commit needs a different parent from its source commit, since cherry-picking onto the identical parent reuses the same timestamps and gives the same SHA, which is a fast-forward and not a cherry-pick.
  */
 function buildFixtureRepo() {
-  // REALPATH'd: on macOS /var is a symlink to /private/var, and `git worktree list` reports paths
-  // resolved -- an unresolved root here makes every path comparison in this file fail on the string,
-  // never on the logic (see CLAUDE.md's own recorded instance of this exact class).
   const root = initRepo("a11y-prune-fixture-");
   commitFile(root, { file: "base.txt", content: "base\n", message: "base" });
   const baseSha = headOf(root);
@@ -117,35 +121,24 @@ function buildFixtureRepo() {
 
   const merged = join(root, "wt-merged-clean");
   const mergedSha = committedWorktree(root, { dir: merged, branch: "agent/merged-clean", base: baseSha, file: "change.txt", content: "done\n", message: "finished work" });
-  git(root, "update-ref", "refs/remotes/origin/main", mergedSha); // "landed upstream"
-  // root's OWN checked-out `main` must advance too, or a later cherry-pick done IN root (below) applies
-  // on top of the stale `baseSha` instead of `mergedSha` and silently forks origin/main away from it.
+  git(root, "update-ref", "refs/remotes/origin/main", mergedSha);
   git(root, "reset", "--hard", "--quiet", mergedSha);
 
   const dirtyUncommitted = join(root, "wt-dirty-uncommitted");
   git(root, "worktree", "add", "--quiet", "-b", "agent/dirty-uncommitted", dirtyUncommitted, mergedSha);
-  writeFileSync(join(dirtyUncommitted, "wip.txt"), "not committed\n"); // never `git add`ed
+  writeFileSync(join(dirtyUncommitted, "wip.txt"), "not committed\n");
 
   const dirtyUnmerged = join(root, "wt-dirty-unmerged");
-  committedWorktree(root, { dir: dirtyUnmerged, branch: "agent/dirty-unmerged", base: mergedSha, file: "unpushed.txt", content: "real work\n", message: "not yet merged" }); // origin/main NOT advanced to include this
+  committedWorktree(root, { dir: dirtyUnmerged, branch: "agent/dirty-unmerged", base: mergedSha, file: "unpushed.txt", content: "real work\n", message: "not yet merged" });
 
   const standing = join(root, "wt-standing");
   git(root, "worktree", "add", "--quiet", "-b", "dispatcher/merge", standing, mergedSha);
 
-  // CHERRY-PICKED: commit on a branch, then apply the SAME patch onto `root`'s own checkout as a
-  // genuinely different commit -- same content, different SHA, different parent -- and advance
-  // origin/main to THAT commit. `agent/cherry-picked`'s own commit is provably never an ancestor of the
-  // result, while `git cherry` reads it as patch-equivalent.
-  //
-  // An UNRELATED commit is made on root FIRST, so the cherry-pick lands on a different parent than the
-  // source commit did -- cherry-picking onto the IDENTICAL parent reuses the exact same author/committer
-  // timestamp and produces a byte-identical commit (same SHA), which is a real fast-forward, not the
-  // "same content, different history" shape this fixture exists to demonstrate.
   const cherryPicked = join(root, "wt-cherry-picked");
   const cherrySourceSha = committedWorktree(root, { dir: cherryPicked, branch: "agent/cherry-picked", base: mergedSha, file: "cherry.txt", content: "picked content\n", message: "the change that gets cherry-picked" });
 
   commitFile(root, { file: "unrelated.txt", content: "unrelated upstream work\n", message: "unrelated upstream commit, so the cherry-pick below has a different parent" });
-  git(root, "cherry-pick", "--quiet", cherrySourceSha); // applied onto root's own `main`, a NEW commit
+  git(root, "cherry-pick", "--quiet", cherrySourceSha);
   const cherryLandedSha = headOf(root);
   assert.notEqual(cherryLandedSha, cherrySourceSha,
     "the fixture itself is broken if the cherry-pick reused the source SHA -- it must be a real, "
@@ -155,14 +148,23 @@ function buildFixtureRepo() {
   return { root, merged, dirtyUncommitted, dirtyUnmerged, standing, cherryPicked, baseSha, mergedSha };
 }
 
-/** Adds a linked worktree of `root` at `spec.dir` on a new `spec.branch` from `spec.base`, commits one file in it, and returns that commit's SHA. */
+/**
+ * Adds a linked worktree of `root` at `spec.dir` on a new `spec.branch` from `spec.base`, commits one file in it, and returns that commit's SHA.
+ *
+ * @param root the primary the worktree is added to
+ * @param spec the worktree's directory, branch, base commit, and the one file committed in it
+ * @param spec.dir the directory the worktree is added at
+ * @param spec.branch the new branch checked out in it
+ * @param spec.base the commit the branch is cut from
+ * @param spec.file the path of the file committed in it
+ * @param spec.content the text written to that file
+ * @param spec.message the commit message
+ */
 function committedWorktree(root: string, spec: { dir: string, branch: string, base: string, file: string, content: string, message: string }): string {
   git(root, "worktree", "add", "--quiet", "-b", spec.branch, spec.dir, spec.base);
   commitFile(spec.dir, spec);
   return headOf(spec.dir);
 }
-
-// --- parseWorktreeList: pure ---
 
 test("parseWorktreeList reads path, branch, and detached state from real porcelain output", () => {
   const porcelain = "worktree /a/b\nHEAD abc123\nbranch refs/heads/agent/x\n\n"
@@ -173,22 +175,7 @@ test("parseWorktreeList reads path, branch, and detached state from real porcela
   ]);
 });
 
-// --- #671/#696: THE PREDICATE IS ABOUT STATE, AND THERE IS NO NAME CLAUSE LEFT ---
-//
-// `isStandingBranch(branch) { return !branch.startsWith("agent/"); }` is GONE, and so is
-// `classify`'s `if (branch === null) return "dirty"`. Between them they exempted 54 of 103 worktrees on
-// the live host -- 42 by prefix, 12 by detachment -- and neither exemption was about whether removing
-// the tree was safe. The tests below assert the inversion directly, so restoring either clause fails
-// here rather than in six weeks on somebody's disk.
-
 test("#671/#696: `classify` CANNOT BE TOLD a branch name -- the strongest form the fix has", () => {
-  // The obvious test here would be `classify({ ...REMOVABLE_TREE, branch: "lead/x" })` against every role prefix and
-  // against null, asserting the name is ignored. IT DOES NOT COMPILE, and that is a better result than
-  // any assertion: the parameter type no longer has a `branch` field, so a future clause reading one
-  // cannot be written without changing the signature -- which is a diff a reviewer sees. A runtime
-  // assertion that a value is ignored can be defeated by adding the value back; a type cannot.
-  //
-  // What remains testable is that state alone decides, which is the whole predicate:
   const verdicts: [Parameters<typeof classify>[0], string][] = [
     [{ ...REMOVABLE_TREE }, "remove"],
     [{ ...REMOVABLE_TREE, merge: "not-merged" }, "dirty"],
@@ -201,9 +188,6 @@ test("#671/#696: `classify` CANNOT BE TOLD a branch name -- the strongest form t
 });
 
 test("#671 LIVE: a merged, clean ROLE tree is removed -- against real branches, where the name still exists", () => {
-  // The type removes the name from `classify`. Only the live path can show that a real `dispatcher/*`
-  // worktree is now reached at all, since `pruneWorktrees` used to intercept it before classify was
-  // ever asked. `buildFixtureRepo`'s `standing` tree IS `dispatcher/merge`, merged and clean.
   const { root, standing } = buildFixtureRepo();
   try {
     const report = pruneWorktrees(root, { now: LONG_AFTER() });
@@ -212,8 +196,6 @@ test("#671 LIVE: a merged, clean ROLE tree is removed -- against real branches, 
     assert.equal(existsSync(standing), false);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
-
-// --- classify: pure ---
 
 const REMOVABLE_TREE = {
   merge: "merged" as const, workingTreeClean: true, contentMerged: false,
@@ -236,11 +218,6 @@ test("classify: unmerged, not content-merged, even with a clean working tree, is
   assert.equal(classify({ ...REMOVABLE_TREE, merge: "not-merged" }), "dirty");
 });
 test("#696: a detached worktree is classified on its STATE, not on having no branch name", () => {
-  // Was `if (branch === null) return "dirty"` -- filed under a heading reading "uncommitted or unmerged
-  // work" without either being measured. Twelve of the fifteen detached trees on the live host had
-  // neither: 0 uncommitted files, 0 commits `origin/main` lacks.
-  // `branch: null` is not passed here either, and cannot be -- see the type note above. The detached
-  // case is proved end to end instead, by `#696 LIVE` below, which builds real detached worktrees.
   assert.equal(classify({ ...REMOVABLE_TREE }), "remove");
   assert.equal(classify({ ...REMOVABLE_TREE, workingTreeClean: false }), "dirty");
   assert.equal(classify({ ...REMOVABLE_TREE, merge: "not-merged" }), "dirty");
@@ -260,7 +237,6 @@ test("classify: inconclusive beats cherry-picked -- 'could not tell' must never 
   assert.equal(classify({ ...REMOVABLE_TREE, merge: "unknown", contentMerged: true }), "inconclusive");
 });
 
-// --- Live, against real disposable fixtures ---
 
 test("isPrimaryWorktree tells a real primary (.git dir) from a real linked worktree (.git file)", () => {
   const { root, merged } = buildFixtureRepo();
@@ -305,9 +281,6 @@ test("mergeStatus: no origin/main to compare against is UNKNOWN, never guessed a
 });
 
 test("pruneWorktrees removes every merged+clean tree INCLUDING the role one, names the rest, skips the primary", () => {
-  // `standing` here is `dispatcher/merge` -- merged and clean, and until #671 exempt purely for not
-  // being `agent/*`. It is removed now, and that IS the change: the fixture did not move, the question
-  // did.
   const { root, merged, dirtyUncommitted, dirtyUnmerged, standing, cherryPicked } = buildFixtureRepo();
   try {
     const report = pruneWorktrees(root, { now: LONG_AFTER() });
@@ -329,7 +302,7 @@ test("pruneWorktrees removes every merged+clean tree INCLUDING the role one, nam
 test("#696 LIVE: a DETACHED, merged, clean worktree is removed -- and a detached UNMERGED one is not", () => {
   const { root, mergedSha, baseSha } = buildFixtureRepo();
   const detachedMerged = join(root, "wt-detached-merged");
-  git(root, "worktree", "add", "--quiet", "--detach", detachedMerged, baseSha); // an ancestor of main
+  git(root, "worktree", "add", "--quiet", "--detach", detachedMerged, baseSha);
   const detachedAhead = join(root, "wt-detached-ahead");
   git(root, "worktree", "add", "--quiet", "--detach", detachedAhead, mergedSha);
   writeFileSync(join(detachedAhead, "only-here.txt"), "real work\n");
@@ -356,7 +329,6 @@ test("#696 detachedMergeStatus: merged, not-merged and unknown are three answers
     git(wt, "add", "ahead.txt");
     git(wt, "commit", "-q", "-m", "ahead");
     assert.equal(detachedMergeStatus(wt), "not-merged");
-    // No `origin/main` to compare against at all -- git exits 128, not 1.
     git(root, "update-ref", "-d", "refs/remotes/origin/main");
     assert.equal(detachedMergeStatus(wt), "unknown",
       "a failed comparison is never the answer `not-merged`");
@@ -374,13 +346,10 @@ test("pruneWorktrees reports an UNKNOWN merge status as inconclusive, never as d
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-// --- Mutation-check, exactly as the acceptance criteria asks: make a dirty fixture look clean, confirm
-// the refusal stops firing -- proving the guard is doing real work, not just permanently refusing. ---
-
 test("MUTATION: committing the uncommitted file turns a refused fixture into a removed one", () => {
   const { root, merged, dirtyUncommitted } = buildFixtureRepo();
   try {
-    const before = pruneWorktrees(root, { remove: () => {} }); // dry: do not actually remove `merged` yet
+    const before = pruneWorktrees(root, { remove: () => {} });
     assert.ok(before.dirty.some((d) => d.path === dirtyUncommitted), "must start out refused");
 
     git(dirtyUncommitted, "add", "wip.txt");
@@ -411,9 +380,6 @@ test("MUTATION: fast-forwarding origin/main turns an unmerged-but-clean fixture 
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-// --- #220: "clean" is not "finished" -- a stash makes a tree momentarily clean, and a prune running
-// inside that window must not remove it. ---
-
 test("recentGitActivity: true right after a git operation, false once `now` is past the window, unknown for a bad path", () => {
   const { root, merged } = buildFixtureRepo();
   try {
@@ -428,14 +394,11 @@ test("recentGitActivity: true right after a git operation, false once `now` is p
 test("REPRODUCE (#220, acceptance step 1): touch a file, stash -u, prune runs inside the window -- removed anyway before the fix, and this is the failing shape", () => {
   const { root, merged, standing } = buildFixtureRepo();
   try {
-    // `merged` is already merged+clean by construction. Simulate the exact incident: a session about to
-    // switch branches stashes an in-progress edit, which makes `git status --porcelain` read empty again.
     writeFileSync(join(merged, "mid-switch.txt"), "not yet committed\n");
     git(merged, "stash", "-u");
     assert.equal(isWorkingTreeClean(merged), true,
       "stashing is exactly what makes the tree read clean -- the premise of the whole incident");
 
-    // No `now` override: this is the LIVE window, seconds after the stash, exactly like the real incident.
     const report = pruneWorktrees(root);
     assert.deepEqual(report.removed.map((r) => r.path), [],
       "must NOT be removed -- a session mid-stash is exactly the case #220 exists to catch");
@@ -444,7 +407,7 @@ test("REPRODUCE (#220, acceptance step 1): touch a file, stash -u, prune runs in
       + "git status can see) -- naming the real reason is the point of the fix");
     assert.equal(existsSync(merged), true, "the directory itself must still be there");
 
-    git(merged, "stash", "pop"); // leave the fixture as buildFixtureRepo() promised it
+    git(merged, "stash", "pop");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -454,10 +417,10 @@ test("after the fix, the SAME sequence removes it once the activity window has g
     writeFileSync(join(merged, "mid-switch.txt"), "not yet committed\n");
     git(merged, "stash", "-u");
 
-    const stillActive = pruneWorktrees(root, { now: Date.now() + 1000 }); // one second later: still inside the window
+    const stillActive = pruneWorktrees(root, { now: Date.now() + 1000 });
     assert.deepEqual(stillActive.removed, [], "one second later is still inside the window");
 
-    const laterOn = pruneWorktrees(root, { now: LONG_AFTER() }); // the window has genuinely passed
+    const laterOn = pruneWorktrees(root, { now: LONG_AFTER() });
     assert.deepEqual(laterOn.removed.map((r) => r.path).sort(), [merged, standing].sort(),
       "a GENUINELY abandoned tree -- merged, clean, and no activity for the whole window -- must still be "
       + "pruned. A prune that stops pruning is worse than the defect it fixes (this file's own header). "
@@ -488,16 +451,10 @@ test("the primary is NEVER passed to remove(), even if (hypothetically) it looke
 });
 
 /**
- * THROUGH argv, NOT THROUGH THE EXPORT. Everything above calls `pruneWorktrees()` directly, which cannot
- * see the one thing #669 changed: which way round the DEFAULT is. `dryRun` is computed in `main()` from
- * `process.argv`, so a mutation there -- `includes("--apply")` inverted, the flag renamed, the constant
- * dropped -- passes every test above and removes three sessions' worktrees on the next unattended run.
+ * `dryRun` is computed in `main()` from `process.argv`, so a mutation there passes every test that calls the export and removes worktrees on an unattended run. A refused flag is therefore run through the CLI, since an acceptance command's verdict is its exit code and a nonzero correct answer cannot be one. The CLI takes no `now` and rewrites the index itself, so a fixture built moments ago reads ACTIVE through it.
  *
- * THESE THREE REPLACE AN ACCEPTANCE COMMAND THAT COULD NOT EXIST. #669 first stated the refusal as
- * `node packages/agent-org/src/prune-worktrees.ts --dry-run  # must be REFUSED` in its acceptance block, and the
- * acceptance runner ran it, got the exit 2 the refusal is FOR, and failed the job -- because an
- * acceptance command's verdict IS its exit code, so a command whose correct answer is nonzero cannot be
- * one. A negative case belongs where the expected exit code can be written down.
+ * @param repoRoot the repository the CLI is pointed at
+ * @param args the command-line flags, such as `--apply`
  */
 const runCli = (repoRoot: string, ...args: string[]) => {
   try {
@@ -544,14 +501,6 @@ test("#669 MUTATION DIRECTION: `--apply` reaches dryRun -- the heading is `remov
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-// --- #933: uncommitted work in a retired session's worktree, enumerated ---
-
-/**
- * A repo with the three shapes the stranded-work report has to tell apart, built fresh each time:
- *   - `agent/live`         — a MODIFIED TRACKED file, branch at main's tip: the work IS the change
- *   - `dispatcher/retired` — a tracked change on a RETIRED session's prefix, one commit ahead
- *   - `agent/noise`        — an UNTRACKED file only: the 31-of-58 case that must NOT be listed
- */
 function buildStrandedFixture() {
   const root = primaryAtOrigin("a11y-stranded-", { file: "base.txt", content: "base\n", message: "base" });
 
@@ -566,11 +515,19 @@ function buildStrandedFixture() {
 
   const noise = join(root, "wt-noise");
   git(root, "worktree", "add", "--quiet", "-b", "agent/noise", noise, "main");
-  writeFileSync(join(noise, ".metadata_never_index"), ""); // what macOS puts in all 58 of them
+  writeFileSync(join(noise, ".metadata_never_index"), "");
   return root;
 }
 
-/** A primary whose one commit, `file` with `content`, is `origin/main`. Returns its root. */
+/**
+ * A primary whose one commit, `file` with `content`, is `origin/main`. Returns its root.
+ *
+ * @param prefix the prefix of the temporary directory the primary is made in
+ * @param spec the file and content of the one commit, and its message
+ * @param spec.file the path of the file committed
+ * @param spec.content the text written to that file
+ * @param spec.message the commit message
+ */
 function primaryAtOrigin(prefix: string, spec: { file: string, content: string, message: string }): string {
   const root = initRepo(prefix);
   commitFile(root, spec);
@@ -579,16 +536,9 @@ function primaryAtOrigin(prefix: string, spec: { file: string, content: string, 
 }
 
 test("#933: the report names worktrees with MODIFIED TRACKED files and no others", () => {
-  // The whole value is the narrowing. Measured on the live host 2026-09-12: 58 worktrees, 38 with
-  // something uncommitted, 7 with modified tracked files — the other 31 carry `.metadata_never_index` and
-  // nothing else. A report that names 38 is a report nobody reads, and the entries that matter are
-  // invisible inside it.
   const root = buildStrandedFixture();
   try {
     const { examined, stranded } = strandedWork(root);
-    // THREE, NOT FOUR: `examined` counts what was examined, and the primary is skipped before the count.
-    // It said four until worker-judge mutated it to `entries.length + 99` and got 0 red — the count was
-    // held as PRINTED and never as COUNTING.
     assert.equal(examined, 3,
       `expected the three linked worktrees and NOT the primary, examined ${examined}`);
     const named = stranded.map((w) => w.branch).sort();
@@ -598,9 +548,6 @@ test("#933: the report names worktrees with MODIFIED TRACKED files and no others
 });
 
 test("#933 MUTATION TARGET: dropping the tracked-file filter floods the noise back in", () => {
-  // The row's own mutation, expressed as a test rather than left to a reviewer: the same fixture read with
-  // a bare `git status --porcelain` predicate lists the untracked-only worktree too. If this ever fails,
-  // the narrowing has been removed and the report has become the 38-entry listing nobody reads.
   const root = buildStrandedFixture();
   try {
     const tracked = strandedWork(root).stranded.map((w) => w.branch).sort();
@@ -635,8 +582,6 @@ test("#933: each entry carries the branch, the line counts, the commits ahead, a
 });
 
 test("#933: the report states its EXAMINED COUNT, so a zero means something", () => {
-  // A sweep that walked nothing reports no stranded work, which is the cleanest possible output and
-  // indistinguishable from a clean host. The count is what makes the zero a measurement.
   const root = buildStrandedFixture();
   try {
     const text = formatStranded(strandedWork(root));
@@ -651,7 +596,6 @@ test("#933: the report states its EXAMINED COUNT, so a zero means something", ()
 });
 
 test("#933: the report NEVER removes — asserted on the injected runner's argv", () => {
-  // `pruneWorktrees` beside it does remove, so this cannot rest on the report having no reason to.
   const root = buildStrandedFixture();
   const spawned: string[][] = [];
   try {
@@ -669,18 +613,12 @@ test("#933: the report NEVER removes — asserted on the injected runner's argv"
 });
 
 test("#933: a worktree that CANNOT BE READ is counted and named, never dropped as clean", () => {
-  // Found by mutation: making `trackedChanges` return 0 instead of "unknown" on an unreadable worktree was
-  // **0 red**, and the comment beside it claimed the distinction mattered. A comment asserting a property
-  // with nothing holding it is the shape this whole file is about. Dropping such a worktree silently makes
-  // the head line ("N examined, M carry changes") true of a population quietly smaller than N.
   const root = buildStrandedFixture();
   const gone = join(root, "wt-does-not-exist");
   try {
     assert.equal(trackedChanges(gone), "unknown",
       "a path that is not a readable worktree is `unknown`, never `{ files: 0 }`");
     const read = strandedWork(root, {
-      // one entry the real `git worktree list` cannot produce, to drive the branch without deleting a
-      // worktree out from under git and leaving the fixture in a state the teardown cannot clean
       run: (cmd: string, args: string[], opts?: { cwd?: string }) => (args[0] === "worktree"
         ? `${execFileSync(cmd, args, { ...opts, env: sandboxGitEnv(), encoding: "utf8" })}\nworktree ${gone}\n`
         : execFileSync(cmd, args, { ...opts, env: sandboxGitEnv(), encoding: "utf8" })),
@@ -693,15 +631,9 @@ test("#933: a worktree that CANNOT BE READ is counted and named, never dropped a
 });
 
 test("#1058: a merge status nobody could read is NOT rendered as 'not an ancestor'", () => {
-  // worker-judge's blocker on #1058: `mergeStatus(...) === "merged"` made `"unknown" === "merged"` false,
-  // so "could not ask" and "asked, the answer is no" became one boolean — and the line then read
-  // "adds no commit origin/main lacks (and is not an ancestor of it) -- the uncommitted change is ALL the
-  // work there is", which is a positive claim built from an unanswerable question. Three lines from
-  // `trackedChanges`, where the same distinction was already right.
   const root = buildStrandedFixture();
   try {
     const run = (cmd: string, args: string[], opts?: { cwd?: string }) => {
-      // the one question that cannot be answered; everything else is the real git
       if (args[0] === "merge-base") { const e = new Error("cannot ask"); (e as { status?: number }).status = 128; throw e; }
       return execFileSync(cmd, args, { ...opts, env: sandboxGitEnv(), encoding: "utf8" });
     };
@@ -715,10 +647,6 @@ test("#1058: a merge status nobody could read is NOT rendered as 'not an ancesto
       "and the line must not make a positive claim about ancestry it could not establish");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
-
-// --- #1373: A WORKTREE'S GITIGNORED `runs/` RECORDS, AND A COMPARISON THAT MUST NOT PASS ON EMPTY READINGS. ---
-// `runs/` is ignored, so every tree below is merged AND clean by git's own reading -- the verdict that removed
-// it before #1373. What refuses now is only the records check, which is what each test isolates.
 
 const RECORDS = ["runs/board-snapshots/a.json", "runs/board-snapshots/b.json", "runs/c.json"];
 
@@ -736,8 +664,6 @@ function plantRecord(checkout: string, file: string) {
   writeFileSync(join(checkout, file), `{"record":"${file}"}\n`);
 }
 
-// Present in the primary AND identical, so nothing but the reading can refuse: the operator's chain whose
-// two failed `sha256sum` reads compared "" = "" and authorised the delete.
 testEach("#1373: three runs/ records ABSENT from the primary refuse the removal, naming 3 -- and all three survive", [
   {
     name: "ABSENT from the primary",
@@ -791,9 +717,6 @@ test("#1373: a non-empty runs/ that lists ZERO files is an EMPTY reading too -- 
 });
 
 test("#1373: the report prints the refusal and its reason under its own heading, never under `removed`", () => {
-  // Not through argv: the CLI takes no `now`, and its own `git status` rewrites the index `recentGitActivity`
-  // dates a tree by (measured on #1373), so a fixture built moments ago always reads ACTIVE there. `main()`
-  // prints exactly `formatAppliedReport(report, dryRun)`.
   const { root, worktree } = buildRecordsFixture(RECORDS);
   try {
     const text = formatAppliedReport(pruneWorktrees(root, { now: LONG_AFTER() }));
@@ -814,21 +737,6 @@ test("#1373: two of three records verified is NOT enough -- the verified count m
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-// --- #2020: A TREE A SESSION STILL HOLDS, WHICH MERGED + CLEAN + INACTIVE CANNOT SEE. ---
-//
-// Every tree below is merged, clean and far outside the activity window -- the verdict that removed it
-// before #2020, and the verdict the live host reached on 2026-09-22 for two RUNNING sessions' role trees.
-// What refuses now is only the held check, so each test isolates the one fact it adds: whether the tree
-// has DELIVERED a commit of its own, or was claimed and has not.
-//
-// The two shapes are the row's own, built from real git rather than described:
-//   - HELD (`wt-1908`'s shape): stamped, branched from origin/main and never committed, its only untracked
-//     entry one the primary ignores, no git activity for hours.
-//   - DELIVERED (`wt-1948`'s shape): a branch whose own commits reached origin/main through a merge, so
-//     its tip is a SECOND PARENT and never a point on main's first-parent line.
-// Both halves are asserted in every test that asserts either: an emptiness assertion about `held` is only
-// worth reading beside a tree that is still removed.
-
 test("#2020: a STAMPED tree with no commit of its own is refused -- while a STAMPED delivered tree is still removed", () => {
   const { root, delivered, held } = buildHeldFixture();
   try {
@@ -837,8 +745,6 @@ test("#2020: a STAMPED tree with no commit of its own is refused -- while a STAM
       "the claimed tree must be the only one refused: it is merged, clean and hours idle, and every one of "
       + "those facts is also true of the delivered tree beside it");
     assert.ok(existsSync(held), "and it must still be on disk");
-    // THE OTHER HALF, and the reason the assertion above is worth reading: without it, "refuse everything"
-    // passes. #2020's own Done-when names this as the failure the fix must not become.
     assert.ok(report.removed.some((r) => r.path === delivered),
       "a branch whose own commits are merged into origin/main holds nothing anyone is waiting on -- it must "
       + "still be removed, or this is `stop pruning` wearing a better name");
@@ -863,10 +769,6 @@ test("#2020: `origin/main..HEAD` reads 0 on BOTH trees -- the count cannot tell 
 });
 
 test("#2020: an UNSTAMPED tree of the same shape is still removed -- the named gap, pinned rather than discovered", () => {
-  // `worktree-owner.ts` refuses to invent a stamp for a tree whose owner nobody recorded, and inventing
-  // one here would name whoever ran the prune. Measured on the host 2026-09-22: 6 of 97 merged linked
-  // worktrees are unstamped, one of them a live session's role tree. The remedy is `worktree:stamp`, and
-  // this test exists so the exposure is a decision on the record rather than a surprise.
   const { root, held, unstamped } = buildHeldFixture();
   try {
     const report = pruneWorktrees(root, { now: LONG_AFTER() });
@@ -883,7 +785,6 @@ test("#2020: a stamped tree whose delivery could not be determined is REFUSED, n
     const refusal = heldByOwner(held, null);
     assert.equal(refusal.refused, true);
     assert.match((refusal as { reason: string }).reason, /could not be determined/);
-    // The same collapse one step out: a `git rev-parse` that cannot answer.
     assert.equal(deliveredOwnCommit(held, new Set(["deadbeef"]), { run: () => { throw new Error("no"); } }), "unknown");
     assert.equal(mainLineCommits(realpathSync(tmpDir("a11y-no-main-"))), null,
       "a repository with no origin/main answers null -- never an empty Set, which would read as 'nothing is "
@@ -903,11 +804,9 @@ test("#2020: the report prints the refusal and its owner under its own heading, 
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-// --- #2149: A STANDING TREE IS HELD ON WHAT IT IS, NOT ON WHERE ITS HEAD SITS.
-// `wt-2121` (stamped) read `{"refused":false}` eleven minutes after its own work merged and went from
-// DIRTY to WOULD REMOVE. Standing trees (role and policy trees) are DETACHED and are reused across many rows.
-
-/** `buildHeldFixture`, plus a STAMPED DETACHED tree whose own commit has merged -- the shape #2149 measured. */
+/**
+ * `buildHeldFixture`, plus a stamped detached tree whose own commit has merged. Standing trees are detached and reused across rows, so one is held on what it is, not on where its HEAD sits.
+ */
 function buildStandingFixture() {
   const fixture = buildHeldFixture();
   const { root } = fixture;
@@ -924,20 +823,11 @@ function buildStandingFixture() {
 }
 
 /**
- * A primary ignoring what the real one ignores, with three linked worktrees that are all merged, clean
- * and inactive, and differ only in what #2020 asks about:
- *   - `delivered` -- STAMPED, its own commit merged into origin/main by a real merge commit: REMOVE
- *   - `held`      -- STAMPED, branched at origin/main's tip and never committed: REFUSED
- *   - `unstamped` -- the held shape with NO stamp: REMOVE, which is the named gap rather than an oversight
+ * The `.a11y-owner` entry must stay ignored, or every stamped tree reads DIRTY and never reaches the held check. A delivered tip is a second parent of main's merge, never a point on main's own line, while the held tree reads the same zero commits ahead, so that count cannot tell them apart. An unstamped tree is left unstamped, since `worktree-owner.ts` will not invent an owner and inventing one would name whoever ran the prune. Both halves are asserted in every test that asserts either, since an emptiness assertion about the held tree is only worth reading beside a tree that is still removed.
  */
 function buildHeldFixture() {
-  // The real `.gitignore`'s own entries, for the reason each is there: `.a11y-owner` (#1128) must be
-  // invisible to `git status` or every stamped tree reads DIRTY and never reaches this gate at all, and
-  // `node_modules` is the one untracked entry the row measured on all 82 trees.
   const root = primaryAtOrigin("a11y-prune-held-", { file: ".gitignore", content: "node_modules\n.a11y-owner\n", message: "base" });
 
-  // DELIVERED: commit on the branch, then merge it with --no-ff, exactly as every PR here lands. The
-  // branch tip becomes the merge's SECOND parent -- reachable from origin/main, never on its own line.
   const delivered = join(root, "wt-delivered");
   git(root, "worktree", "add", "--quiet", "-b", "agent/delivered-1948", delivered);
   writeFileSync(join(delivered, "shipped.txt"), "the work\n");
@@ -951,8 +841,6 @@ function buildHeldFixture() {
     + "fixture proves nothing about the line it is meant to be off");
   stampWorktree(delivered, "worker-capture");
 
-  // HELD: branched at the tip main already had. No commit of its own, so `origin/main..HEAD` is 0 -- the
-  // same 0 the delivered tree reads, which is the whole reason that count cannot be the question.
   const held = join(root, "wt-held");
   git(root, "worktree", "add", "--quiet", "-b", "agent/held-1908", held, mainTip);
   mkdirSync(join(held, "node_modules"), { recursive: true });
@@ -968,15 +856,12 @@ test("#2149: a stamped DETACHED tree whose own work has merged is REFUSED -- whi
   const { root, standing, delivered, unstamped, standingTip } = buildStandingFixture();
   try {
     const mainLine = mainLineCommits(root);
-    // The premise, read rather than assumed: this tree's HEAD is OFF main's line, so the position test
-    // alone answers "delivered" -- which is exactly why it was removed before this fix.
     assert.equal(deliveredOwnCommit(standing, mainLine), true);
     assert.equal(mainLine?.has(standingTip), false);
     const report = pruneWorktrees(root, { now: LONG_AFTER() });
     assert.ok(report.held.some((r) => r.path === standing), "the standing tree must be refused after its work merged");
     assert.ok(existsSync(standing), "and still on disk");
     assert.match(report.held.find((r) => r.path === standing)?.reason ?? "", /stamped ceo and its HEAD is detached/);
-    // THE CONTROLS: "refuse everything" passes the assertion above alone.
     assert.ok(report.removed.some((r) => r.path === delivered),
       "a stamped tree ON ITS OWN BRANCH whose work merged is a disposable row tree and must still be removed");
     assert.ok(report.removed.some((r) => r.path === unstamped), "and a tree with no claim on it is still removed");
@@ -1008,37 +893,26 @@ test("#2149: a stamped tree whose branch state cannot be read is REFUSED, never 
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-// --- #2012: A WORKTREE READS THE `.gitignore` AT ITS OWN CHECKED-OUT COMMIT.
-// The first scheduled firing of `a11ign-worktree-prune.service` (2026-09-22) examined 128 worktrees and
-// refused 84 of them for a `git status --porcelain` reading exactly `?? node_modules` -- because
-// #1983/#1994 widened the rule from `node_modules/` (a directory) to `node_modules` (also a symlink)
-// AFTER those trees were cut, and the fix cannot reach a pinned commit. The refusal was correct for that
-// tree and wrong for the question; the authority moves to the primary checkout.
-//
-// EVERY TEST BELOW PINS BOTH DIRECTIONS, because the fix has an obvious wrong shape --
-// `--untracked-files=no` -- that would pass the first half alone while hiding #220's unrecoverable case:
-// a brand-new file nobody added.
-
+/**
+ * A worktree's own `.gitignore` is pinned at its checkout commit, so the primary's rules decide, never `--untracked-files=no`, which would hide a brand-new file nobody added. On the host the symlinks point into the primary's `node_modules`, so a recursive delete that followed one would empty it. The link target holds a file, so a delete that followed the link would show.
+ */
 function buildPinnedIgnoreFixture() {
   const root = initRepo("a11y-prune-pinned-ignore-");
   writeFileSync(join(root, "base.txt"), "base\n");
-  // THE OLD RULE: a directory only. Every worktree below is cut at this commit and reads this line.
   writeFileSync(join(root, ".gitignore"), "node_modules/\n");
   git(root, "add", "base.txt", ".gitignore");
   git(root, "commit", "-q", "-m", "base, with the anchored ignore rule");
   const baseSha = git(root, "rev-parse", "HEAD").trim();
   git(root, "update-ref", "refs/remotes/origin/main", baseSha);
 
-  const pinned = join(root, "wt-pinned");        // only untracked entry: a `node_modules` SYMLINK
-  const genuine = join(root, "wt-genuine");      // only untracked entry: a file nothing ignores
-  const alsoModified = join(root, "wt-modified"); // the symlink AND a modified tracked file
+  const pinned = join(root, "wt-pinned");
+  const genuine = join(root, "wt-genuine");
+  const alsoModified = join(root, "wt-modified");
   for (const [path, branch] of [[pinned, "agent/pinned"], [genuine, "agent/genuine"],
     [alsoModified, "agent/modified"]] as const) {
     git(root, "worktree", "add", "--quiet", "-b", branch, path, baseSha);
   }
 
-  // The symlink target carries content, so "git clean removed the LINK and not what it points at" is a
-  // measurement rather than a hope: on the real host these point into the PRIMARY's `node_modules`.
   const linkTarget = join(root, "shared-node-modules");
   mkdirSync(join(linkTarget, "some-package"), { recursive: true });
   writeFileSync(join(linkTarget, "some-package", "index.js"), "module.exports = 1;\n");
@@ -1048,7 +922,6 @@ function buildPinnedIgnoreFixture() {
   writeFileSync(join(genuine, "notes.txt"), "work nobody has added yet\n");
   writeFileSync(join(alsoModified, "base.txt"), "edited, and tracked\n");
 
-  // ONLY NOW does `main` get the widened rule -- exactly the order that produced the 84.
   writeFileSync(join(root, ".gitignore"), "node_modules\n");
   git(root, "commit", "-q", "-am", "#1983/#1994: unanchored, so a symlink matches too");
   git(root, "update-ref", "refs/remotes/origin/main", git(root, "rev-parse", "HEAD").trim());
@@ -1083,8 +956,6 @@ test("#2012: the PRIMARY's rules decide -- an ignorable-only tree is clean, and 
 });
 
 test("#2012 THE OTHER DIRECTION: an untracked file nothing ignores is still work, and a tracked edit still refuses", () => {
-  // Without this half the fix is `--untracked-files=no` wearing a better name (the row's own words), and
-  // #220's unrecoverable case -- a brand-new file nobody added -- would be deleted on an hourly timer.
   const { root, genuine, alsoModified } = buildPinnedIgnoreFixture();
   try {
     const untracked = cleanliness(genuine, { ignoreAuthority: root });
@@ -1102,9 +973,6 @@ test("#2012 THE OTHER DIRECTION: an untracked file nothing ignores is still work
 });
 
 test("#2012: an ignore question that could NOT be asked is `unknown`, never `clean` and never `dirty`", () => {
-  // `mergeStatus`'s tristate, one predicate further in. Reading "anything non-zero" as `not ignored` is
-  // safe HERE -- it refuses -- and is still the collapse this file exists to stop: `inconclusive` says
-  // nobody could tell, and `dirty` claims a measurement that was never made.
   const { root, pinned } = buildPinnedIgnoreFixture();
   try {
     assert.equal(ignoredByAuthority(join(root, "no-such-checkout"), "node_modules"), "unknown",
@@ -1138,8 +1006,6 @@ test("#2012 END TO END: the prune removes the pinned tree, refuses the other two
     assert.equal(existsSync(genuine), true);
     assert.equal(existsSync(alsoModified), true);
 
-    // THE CATASTROPHIC ARM. On the host these symlinks point INTO the primary's `node_modules`; a
-    // recursive delete that followed the link would empty it on the hourly timer.
     assert.equal(existsSync(join(linkTarget, "some-package", "index.js")), true,
       "`git clean` removes the LINK and not what it points at");
 
@@ -1150,8 +1016,6 @@ test("#2012 END TO END: the prune removes the pinned tree, refuses the other two
 });
 
 test("#2012: a tree git already reads as clean clears NOTHING -- the ordinary path is untouched", () => {
-  // The positive control for `ignorable` being empty everywhere else: `assert.deepEqual(ignorable, [])`
-  // above passes on a population of one, and this is the population that must stay at zero.
   const { root, merged, standing } = buildFixtureRepo();
   try {
     assert.deepEqual(cleanliness(merged, { ignoreAuthority: root }), { clean: true, ignorable: [] },
@@ -1166,11 +1030,6 @@ test("#2012: a tree git already reads as clean clears NOTHING -- the ordinary pa
 });
 
 test("#2012: a tree whose ignorable paths could NOT be cleared is DIRTY, never removed and never forced", () => {
-  // The refusal this change replaces, reached by measurement instead of by a stale rule. It matters
-  // because the clearing happens by this tool's own hand: if it fails and the verdict stands, the run
-  // would either abort mid-walk or reach for `--force`, and `--force` deletes whatever appeared in the
-  // window between the status read and the removal. Found by mutation -- `report.dirty.push` swapped for
-  // `report.removed.push` here was 0 red across the other 56 tests.
   const { root, pinned, genuine, alsoModified } = buildPinnedIgnoreFixture();
   try {
     const report = pruneWorktrees(root, {
@@ -1188,13 +1047,10 @@ test("#2012: a tree whose ignorable paths could NOT be cleared is DIRTY, never r
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-// --- #2782: WHO DELETED IT, AND WAS ITS ROW STILL CLAIMED? `wt-2623` was deleted under a live claim twice and the prune's own
-// journal could neither convict nor clear it. The fixture is #2020's: `wt-delivered` (row 1948) removes, and `wt-unstamped`
-// (row 1908) is the tree whose `.a11y-owner` a claim's re-creation lost -- the exact shape #2020's check cannot see. ---
-
 /**
- * The fake code host, installed, holding the home tracker's rows by number (a row the table does not hold is a row the read cannot find, which is how a refused read looks to the caller). The code host's
- * executor is never run, so the claim and the closed-row check are called with none; `asked` is which rows each read was asked about, in order.
+ * Installs the fake code host holding `rows`, and returns the row numbers each read was asked about, in order. A row the table does not hold is one the read cannot find, which is how a refused read looks to the caller. The code host's executor is never run, so the claim and the closed-row check are called with none.
+ *
+ * @param rows the rows by number, each with its state and labels
  */
 function seededRows(rows: Record<number, { state?: string; labels: string[] }>) {
   const host = createFakeCodeHost();
@@ -1222,7 +1078,6 @@ test("#2782 DONE-WHEN 3: an UNSTAMPED tree whose row still carries a session lab
     assert.ok(report.held.some((r) => r.path === unstamped && /still carries session:worker-1908/.test(r.reason)),
       "the row's claim is the source of truth: #2020's owner-file check answered `unstamped`, which it reads as nobody's");
     assert.ok(existsSync(unstamped), "and the tree is still on disk");
-    // THE OTHER HALF: without it, "refuse everything" passes.
     assert.ok(report.removed.some((r) => r.path === delivered), "an unclaimed row's delivered tree must still be removed");
     assert.equal(logLines(log).some((entry) => entry.path === unstamped), false, "a refused tree is not a removal, so it writes no removal line");
   } finally { rmSync(root, { recursive: true, force: true }); rmSync(log, { force: true }); }
@@ -1277,11 +1132,6 @@ test("#2782: the DRY RUN reads the same claim and writes no removal line", () =>
     assert.deepEqual(lines, [], "nothing was removed, so nothing is logged as removed");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
-
-// --- #2782: THE SHARED PREDICATES (`worktree-removal.ts`), which all three removers ask. Pinned here rather than in a file of their
-// own: a new test file importing `agent-org/src` moves `agent-org-extraction.test.ts`'s decision-4 count, which is #2623's to amend. THE
-// HALF THAT MATTERS IS THE NEGATIVE ONE -- a claim that refuses everything is `stop pruning` wearing a better name, so each refusal
-// sits beside a case that must NOT refuse. ---
 
 const scratchDir = () => mkdtempSync(join(tmpdir(), "worktree-removal-"));
 

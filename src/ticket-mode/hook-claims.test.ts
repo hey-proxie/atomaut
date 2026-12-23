@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the hook decides on text; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -16,6 +17,10 @@ const planWith = (...paths: string[]): string => `# Plan\n\n## Approach\n\nDo it
 /**
  * A planning run's ticket dir: its outcome, the paths other tickets held when its brief was written, the list of its tickets with their plan folders (the one the findings check reads too), and each
  * ticket's plan files (`plans[key]`, file name to text). `order` is the batch's `order.json`, when it has one.
+ * @param plans each ticket's plan files, by ticket key, as file name to text
+ * @param options what the run holds, where it differs from the default
+ * @param options.claims the paths other tickets held when the brief was written, or null when the run has no list
+ * @param options.order the batch's order.json, when it has one
  */
 function planningRun(plans: Record<string, Record<string, string>>, { claims = [SHELL_RUN], order }: { claims?: readonly HeldClaim[] | null; order?: object } = {}) {
   const dir = tmpDir("ticket-hook-claims-");
@@ -31,7 +36,10 @@ function planningRun(plans: Record<string, Record<string, string>>, { claims = [
   return { dir, planDir: (key: string) => join(dir, "plan", key) };
 }
 
-/** The planner writing its outcome again after a retry, as the refusal tells it to: a file newer than the stale mark the retry left. */
+/**
+ * The planner writing its outcome again after a retry, as the refusal tells it to: a file newer than the stale mark the retry left.
+ * @param dir the ticket's folder whose outcome is written again
+ */
 function writeOutcomeAgain(dir: string): void {
   const later = Date.now() / 1000 + 5;
   writeFileSync(join(dir, "outcome.json"), JSON.stringify(PLANNED));
@@ -128,6 +136,18 @@ test("A11-212: a plan that misses a blocker's findings and claims a folder is as
   const second = stopVerdict(dir);
   assert.equal(second.code, 2);
   assert.ok(second.say.join("\n").includes("`atomaut:ui/test/` is a folder A11-196"), "then the folder");
+});
+
+test("HEY-319: a plan that claims another ticket's own folder is told once, naming the folder and its ticket, and then allowed", () => {
+  const { dir } = planningRun({ "A11-902": { "plan.md": planWith("atomaut:results/dev-loop/a11-865/", "atomaut:results/dev-loop/a11-902/") } }, { claims: [] });
+  const refused = stopVerdict(dir);
+  assert.equal(refused.code, 2);
+  const said = refused.say.join("\n");
+  assert.ok(said.includes("`atomaut:results/dev-loop/a11-865/` is A11-865's own folder, so this claim holds nothing."), said);
+  assert.equal(said.includes("a11-902/`"), false, "its own folder is not named");
+  assert.equal(said.includes("goes to a person"), false, "the claim is dropped, not refused");
+  writeOutcomeAgain(dir);
+  assert.equal(stopVerdict(dir).code, 0, "the same retry's mark ends it");
 });
 
 test("A11-212: a run whose list of plan folders is missing is allowed out loud, for the board's check to decide", () => {

@@ -5,7 +5,6 @@ import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";
 import { TicketsPage } from "./TicketsPage.tsx";
 
-// What the Tickets page's component checks share: a stand-in instance, the page drawn inside the shell over it, and the ways to look at the rows.
 beforeEach(() => {
   localStorage.clear();
   history.replaceState(null, "", "/tickets");
@@ -17,13 +16,20 @@ export const BACKLOG = [
   ticket({ key: "A11-3", title: "Label the boxes", goals: ["Fleet"] }),
 ];
 
-/** An instance's answers: the config of a machine that queues and plans, the tickets given, a queue with nothing on it that is not paused, and no new-ticket request (the page reads them beside the tickets). */
+/**
+ * An instance's answers: the config of a machine that queues and plans, the tickets given, a queue with nothing on it that is not paused, and no new-ticket request (the page reads them beside the tickets).
+ * @param tickets the tickets the instance lists
+ * @param more answers that replace or add to the defaults
+ */
 export const answers = (tickets: readonly TicketView[] = BACKLOG, more: InstanceAnswers = {}): InstanceAnswers => ({
   config: queueingConfig(), tickets, queue: { ...queueOf(), paused: false } as unknown as QueueView, writer: { runs: [] }, ...more,
 });
 export const standOf = (instance: InstanceAnswers = answers()): Stand => ({ connections: [HERE], instances: { here: instance } });
 
-/** The page with its Backlog section open, as the board draws it. */
+/**
+ * The page with its Backlog section open, as the board draws it.
+ * @param stand the stand-in instance the page reads from
+ */
 export async function openPage(stand: Stand = standOf()) {
   const page = await pageOn(stand);
   const closed = screen.queryByRole("button", { name: "Expand Backlog" });
@@ -31,14 +37,20 @@ export async function openPage(stand: Stand = standOf()) {
   return page;
 }
 
-/** The Tickets page inside the shell, reading from a stand-in instance; resolves once the first list has been drawn. */
+/**
+ * The Tickets page inside the shell, reading from a stand-in instance; resolves once the first list has been drawn.
+ * @param stand the stand-in instance the page reads from
+ */
 export async function pageOn(stand: Stand) {
   const { fetchWith, ...view } = renderOn(stand);
   await waitFor(() => expect(screen.queryByRole("status", { name: "Loading tickets" })).toBeNull());
   return { ...view, fetchWith };
 }
 
-/** The Tickets page inside the shell, reading from a stand-in instance, drawn at once: what it draws first is the caller's to wait for. */
+/**
+ * The Tickets page inside the shell, reading from a stand-in instance, drawn at once: what it draws first is the caller's to wait for.
+ * @param stand the stand-in instance the page reads from
+ */
 export function renderOn(stand: Stand) {
   const fetchWith = standFetch(stand);
   const view = render(

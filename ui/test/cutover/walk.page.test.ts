@@ -1,10 +1,13 @@
+/**
+ * Each check is a difference of a page from its board that a component check in a DOM cannot see: a stylesheet's order, a width.
+ * The CSS says `align-items: flex-start`, and Chromium 158 and later may report it as `flow-start`, so either is accepted.
+ */
 import type { Browser } from "playwright-core";
 import { boardSizedStand, HERE, type Stand } from "../fixtures.ts";
 import { serveInstance } from "../instance-routes.ts";
 import { modelsConfig, routeSettings, standOf as settingsOf } from "../settings/settings-stand.ts";
 import { launchBrowser, startSite, type Site } from "../site.ts";
 
-// WHAT THE CANVAS WALK OF A11-202 FOUND AND FIXED IN CHROMIUM: each is a difference of a page from its board that a component check in a DOM cannot see (a stylesheet's order, a width).
 let site: Site;
 let browser: Browser;
 beforeAll(async () => {
@@ -33,7 +36,6 @@ describe("the Settings: refused by the readers board", () => {
     await page.getByRole("button", { name: "Review changes" }).click();
     const banner = page.getByRole("alert").filter({ hasText: "Not saved. The host file would be refused." });
     await banner.waitFor();
-    // The CSS says `align-items: flex-start`. Chromium 158 (playwright-core 1.65.0) reports that computed value as `flow-start`, a spelling no CSS spec names, so either is the CSS's value (A11-456).
     expect(["flex-start", "flow-start"]).toContain(await banner.evaluate((element) => getComputedStyle(element).alignItems));
     expect(await banner.locator("code").allTextContents()).toEqual(["tickets.plan"]);
     expect(await banner.textContent()).toContain("ticket mode: tickets.plan in the host file");

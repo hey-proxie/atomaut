@@ -15,9 +15,10 @@ import type { ListedAgent } from "../../src/herdr-agents.ts";
 import type { CodeHost, ReviewState } from "../../src/plugins/contracts/code-host.ts";
 import type { CloseAnswer, PromptAnswer, RepostAnswer, RetireAnswer, ReviewBrief, ReviewerDialog, ReviewerPort, ReviewerProgress, ReviewerRef, ReviewerSettled, RetireHow, StartHow } from "../../src/plugins/contracts/reviewer.ts";
 import type { DoorRunAsync, ReviewDiff, ReviewerBoard, ReviewerGate, ReviewerHelpers } from "../../src/plugins/manifest.ts";
+import { blockedFileIn } from "./blocked-file.ts";
 import type { Ensured } from "./codex-trust.ts";
 import { paneProgress } from "./progress.ts";
-import { approvalOnlyRedWords, reviewDiffWords, reviewWords, rereviewWords, standingBlockCommit } from "./prompt.ts";
+import { approvalOnlyRedWords, checkoutNoteWords, reviewDiffWords, reviewWords, rereviewWords, standingBlockCommit } from "./prompt.ts";
 import { answerDialog, readPaneDialog, type PaneDialog } from "./reviewer-dialog.ts";
 
 /** The cause the reviewer is started for: the gate's `draft-awaiting-verdict`, the one a ready pull request is reviewed under. */
@@ -90,7 +91,7 @@ export type Seams = Readonly<{
   /** Runs the verdict door with the reviewer's environment: rejects on a non-zero exit, with the door's stderr. */
   door?: DoorRunAsync;
   now?: () => number;
-  /** Waits between the looks a continue takes at an interrupted turn. */
+  /** Waits between the looks a continue takes at an interrupted turn, and between the reads for a claim just written (HEY-337). */
   sleep?: (ms: number) => Promise<void>;
   /**
    * Makes Codex trust the repository a review checkout belongs to, before the reviewer starts (A11-221): `rootOf` finds the checkout's clone root (the one Codex resolves a worktree's trust to),
@@ -131,6 +132,10 @@ export function atomicReviewerPort(helpers: ReviewerHelpers, seams: Seams = {}, 
     verdictFileOf: ({ pr, head }) => {
       const seat = seatOf(context, pr);
       return "refusal" in seat ? null : verdictFileIn(checkoutPathOf(context, seat.label), seat.number, head, boardOf(context).verdict);
+    },
+    blockedOf: ({ pr, head }) => {
+      const seat = seatOf(context, pr);
+      return "refusal" in seat ? null : blockedFileIn(checkoutPathOf(context, seat.label), head);
     },
     repostVerdict: (ref, file) => repostReviewerVerdict(context, ref, file),
     reprompt: (ref, brief) => repromptReviewer(context, ref, brief),
@@ -304,7 +309,7 @@ async function startReviewerOnce(context: Context, ref: ReviewerRef, brief: Revi
   if ("refusal" in seat) return seat;
   const doing = context.holding.get(seat.label);
   if (doing !== undefined) return { refusal: `no reviewer for ${ref.pr}: a reviewer for it is still ${doing}` };
-  const started = await holdingSeat(context, seat.label, "starting", () => startReviewer(context, ref, { brief, seat, model: how?.fallback === true ? context.settings.fallbackModel : undefined }));
+  const started = await holdingSeat(context, seat.label, "starting", () => startReviewer(context, ref, { brief, seat, model: how?.fallback === true ? context.settings.fallbackModel : undefined, claimWaits: how?.claimWaits }));
   if (!("refusal" in started)) forgetIdle(context, seat.label);
   return started;
 }
@@ -327,7 +332,7 @@ async function runReleasingSeat<T>(context: Context, label: string, work: () => 
   }
 }
 
-async function startReviewer(context: Context, ref: ReviewerRef, { brief, seat, model }: Readonly<{ brief: ReviewBrief | undefined; seat: Seat; model: string | undefined }>): ReturnType<ReviewerPort["start"]> {
+async function startReviewer(context: Context, ref: ReviewerRef, { brief, seat, model, claimWaits }: Readonly<{ brief: ReviewBrief | undefined; seat: Seat; model: string | undefined; claimWaits: StartHow["claimWaits"] }>): ReturnType<ReviewerPort["start"]> {
   const { pr, head } = ref;
   const { trust } = gateOf(context);
   const board = boardOf(context);
@@ -348,7 +353,7 @@ async function startReviewer(context: Context, ref: ReviewerRef, { brief, seat, 
   const untrusted = await trustCodexFor(context, { pr, tree: tree.path });
   if (untrusted !== null) return { refusal: untrusted };
   // The claim comes before the spawn: an instance that holds the head starts nothing, and a claim that cannot be made starts nothing either (A11-149).
-  const claimed = await claimOf(context, seat, { pr, head, tree: tree.path, rereview: brief?.rereview !== undefined });
+  const claimed = await claimOf(context, seat, { pr, head, tree: tree.path, rereview: brief?.rereview !== undefined, claimWaits });
   if ("refusal" in claimed) return claimed;
   // A reviewer started without a claim wrote none, so it has none to give up.
   const giveUpClaim = async () => { if (claimed.unclaimed === undefined) await releaseClaim(context, seat, { pr, head, tree: tree.path }); };
@@ -358,7 +363,7 @@ async function startReviewer(context: Context, ref: ReviewerRef, { brief, seat, 
     await giveUpClaim();
     return started;
   }
-  const prompted = await sendPrompt(context, seat, { state, diff }, ref, brief);
+  const prompted = await sendPrompt(context, seat, { state, diff, ...(tree.note === undefined ? {} : { checkoutNote: tree.note }) }, ref, brief);
   if ("refusal" in prompted) {
     await giveUpClaim();
     return { refusal: `no reviewer for ${pr}: ${prompted.refusal}` };
@@ -444,9 +449,9 @@ function repositoryEnvOf(context: Context, seat: Seat): Record<string, string> {
  * was taken over, or the refusal that starts nothing: another instance holds the head, the review is posted, or the claim could not be made.
  *
  * A WRITE GITHUB REFUSED (A11-172), when no other instance holds the head and none has been seen within the lease, is no refusal: this instance is the only one there is, so nobody can review the head
- * twice, and the reviewer starts without a claim (`unclaimed` says why, for the board). Nothing was written, so nothing is released. With a second instance in sight it is a refusal, as it was.
+ * twice, and the reviewer starts without a claim (`unclaimed` says why, for the board). Nothing was written, so nothing is released. With a second instance in sight it is a refusal, as it was. `claimWaits` is told before the first wait for the claim (HEY-337).
  */
-async function claimOf(context: Context, seat: Seat, { pr, head, tree, rereview }: { pr: string; head: string; tree: string; rereview: boolean }): Promise<Claimed> {
+async function claimOf(context: Context, seat: Seat, { pr, head, tree, rereview, claimWaits }: { pr: string; head: string; tree: string; rereview: boolean; claimWaits: StartHow["claimWaits"] }): Promise<Claimed> {
   const pull = pullOf(pr);
   if (pull === null) return { refusal: `no reviewer for ${pr}: it is not a pull request url` };
   const minted = await mintOf(context, tree);
@@ -458,7 +463,7 @@ async function claimOf(context: Context, seat: Seat, { pr, head, tree, rereview 
     instance: board.instance, now: nowOf(context),
     read: () => claimEntriesOf(context, { repo: repository, sha: head }),
     write: claimWriterOf(context, seat, { repo: repository, sha: head, tree }),
-    rereview,
+    rereview, wait: sayingItWaits(context, claimWaits),
     otherSeen: () => otherSeenOf(context),
   });
   switch (answer.outcome) {
@@ -472,6 +477,18 @@ async function claimOf(context: Context, seat: Seat, { pr, head, tree, rereview 
       return { refusal: `no reviewer for ${pr}: its claim at ${head.slice(0, 8)} could not be made (${answer.reason}), so none is started`, unclaimed: answer.reason };
   }
 }
+
+/** The wait of the port of `context` between the reads for a claim, which tells `claimWaits` before the first one (contract 2.6, HEY-337). */
+function sayingItWaits(context: Context, claimWaits: StartHow["claimWaits"]): (ms: number) => Promise<void> {
+  let said = false;
+  return (ms) => {
+    if (!said) claimWaits?.();
+    said = true;
+    return sleepOf(context)(ms);
+  };
+}
+
+const sleepOf = (context: Context): ((ms: number) => Promise<void>) => context.seams.sleep ?? ((ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
 /** The claim entries of a head, read through the code host, with the other instances they show noted. THROWS the code host's reason when they could not be read. */
 async function claimEntriesOf(context: Context, { repo, sha }: { repo: string; sha: string }): Promise<readonly Readonly<{ id: number; description: string; created: number }>[]> {
@@ -508,8 +525,8 @@ function reviewDiffOf(context: Context, seat: Seat, { view, head }: Readonly<{ v
   return onClone(context, seat, () => reviewDiffSeam(context)({ pr: seat.number, session: seat.label, base, head, ...rootOf(seat) }));
 }
 
-/** What a prompt is written from: the pull request as the code host read it, and its own diff. */
-type PromptFacts = Readonly<{ state: ReviewState; diff: ReviewDiff }>;
+/** What a prompt is written from: the pull request as the code host read it, its own diff, and what a start's checkout says of its packages (a reprompt goes to the reviewer that was already told). */
+type PromptFacts = Readonly<{ state: ReviewState; diff: ReviewDiff; checkoutNote?: string }>;
 
 /** Sends the seat's agent its prompt (`promptWords`). */
 async function sendPrompt(context: Context, seat: { label: string; key: string }, facts: PromptFacts, ref: ReviewerRef, brief: ReviewBrief | undefined): Promise<{ sent: true } | { refusal: string }> {
@@ -529,16 +546,16 @@ const withStanding = (commit: string | undefined): { standingAt?: string } => (c
 
 /**
  * What a seat's reviewer is sent (A11-156): the gate's own verdict prompt for the seat's repository, with the ticket's Done-when and the post-merge rule after it, or, for a re-review of a head that
- * already has this reviewer's block, the re-review brief in its place (the gate's prompt says the head has no verdict, which is no longer true of it). Both carry `diff`, the pull request's own diff (A11-375), after the gate's words.
+ * already has this reviewer's block, the re-review brief in its place (the gate's prompt says the head has no verdict, which is no longer true of it). Both carry `diff`, the pull request's own diff (A11-375), after the gate's words, and then `checkoutNote` when the checkout has one (HEY-275).
  */
-function promptWords(context: Context, seat: { label: string; key: string }, { state, diff }: PromptFacts, { pr: url, head }: ReviewerRef, brief: ReviewBrief | undefined): string {
+function promptWords(context: Context, seat: { label: string; key: string }, { state, diff, checkoutNote }: PromptFacts, { pr: url, head }: ReviewerRef, brief: ReviewBrief | undefined): string {
   const { orders } = gateOf(context);
   const pr = { ...state.view, repoKey: seat.key };
   if (brief?.rereview !== undefined) {
-    return rereviewWords({ number: Number(state.view.number), head, ...withStanding(standingBlockCommit(state.reviews, boardOf(context).verdict.isReviewerAuthor)), pr: url, roleFile: orders.reviewerRoleFile(pr), replies: brief.rereview.replies, ...(brief.rereview.body === undefined ? {} : { body: brief.rereview.body }), ...(brief.rereview.decisions === undefined ? {} : { decided: brief.rereview.decisions }), ...(brief.rereview.planDecisions === undefined ? {} : { planChanged: brief.rereview.planDecisions }), ...(brief.rereview.unsupported === undefined ? {} : { unsupported: brief.rereview.unsupported }), ...(brief.rereview.askedDecision === undefined ? {} : { askedDecision: brief.rereview.askedDecision }), doneWhen: brief.doneWhen, ...(brief.decisions === undefined ? {} : { decisions: brief.decisions }), ...(brief.planDecisions === undefined ? {} : { planDecisions: brief.planDecisions }), ...(brief.escalation === undefined ? {} : { escalation: brief.escalation }), ...(brief.step === undefined ? {} : { step: brief.step }), ...(brief.closing === undefined ? {} : { closing: brief.closing }), ...(state.unrequiredRed === undefined ? {} : { unrequiredRed: state.unrequiredRed }), diff });
+    return rereviewWords({ number: Number(state.view.number), head, ...withStanding(standingBlockCommit(state.reviews, boardOf(context).verdict.isReviewerAuthor)), pr: url, roleFile: orders.reviewerRoleFile(pr), replies: brief.rereview.replies, ...(brief.rereview.body === undefined ? {} : { body: brief.rereview.body }), ...(brief.rereview.decisions === undefined ? {} : { decided: brief.rereview.decisions }), ...(brief.rereview.planDecisions === undefined ? {} : { planChanged: brief.rereview.planDecisions }), ...(brief.rereview.unsupported === undefined ? {} : { unsupported: brief.rereview.unsupported }), ...(brief.rereview.askedDecision === undefined ? {} : { askedDecision: brief.rereview.askedDecision }), doneWhen: brief.doneWhen, ...(brief.decisions === undefined ? {} : { decisions: brief.decisions }), ...(brief.planDecisions === undefined ? {} : { planDecisions: brief.planDecisions }), ...(brief.escalation === undefined ? {} : { escalation: brief.escalation }), ...(brief.step === undefined ? {} : { step: brief.step }), ...(brief.closing === undefined ? {} : { closing: brief.closing }), ...(state.unrequiredRed === undefined ? {} : { unrequiredRed: state.unrequiredRed }), diff, ...(checkoutNote === undefined ? {} : { checkoutNote }) });
   }
   const gateWords = `${orders.awaitingVerdictPrompt(pr, orders.reviewHeadsOf(state.view, head, "settled"))}${approvalOnlyRedWords(brief)}`;
-  return reviewWords(`${gateWords}\n\n${reviewDiffWords(diff)}`, brief, state.unrequiredRed);
+  return reviewWords([gateWords, reviewDiffWords(diff), ...checkoutNoteWords(checkoutNote)].join("\n\n"), brief, state.unrequiredRed);
 }
 
 /**
@@ -804,7 +821,7 @@ async function interrupt(context: Context, label: string): Promise<void> {
 
 /** Waits, up to {@link INTERRUPT_WAIT_MS}, for herdr to stop saying, through `context`, that the seat `label` is working. A turn that goes on is prompted all the same: Codex queues the message. */
 async function turnStopped(context: Context, label: string): Promise<void> {
-  const sleep = context.seams.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const sleep = sleepOf(context);
   for (let waited = 0; waited < INTERRUPT_WAIT_MS; waited += INTERRUPT_LOOK_MS) {
     await sleep(INTERRUPT_LOOK_MS);
     if (await isSeatWorking(context, label) === false) return;
@@ -939,6 +956,7 @@ export function portWhereGateLoads(port: ReviewerPort, refusal: () => string | n
     listedPulls: async () => (loads() ? port.listedPulls() : []),
     settled: async (ref) => (loads() ? port.settled(ref) : "gone"),
     verdictFileOf: (ref) => (loads() ? port.verdictFileOf(ref) : null),
+    blockedOf: (ref) => (loads() ? port.blockedOf?.(ref) ?? null : null),
     repostVerdict: async (ref, file) => (loads() ? port.repostVerdict(ref, file) : { refusal: refused(ref.pr), final: true }),
     reprompt: async (ref, brief) => (loads() ? port.reprompt(ref, brief) : { refusal: refused(ref.pr) }),
     unblock: async (ref) => (loads() ? (await port.unblock?.(ref)) ?? null : null),

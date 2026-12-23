@@ -2,13 +2,20 @@ import { act } from "@testing-library/react";
 import { AWAITING_KEY, awaitingReviewRuns, selectOf, selectRuns, PUBLISHER_REASON, REFUSAL, TICKABLE, MESSAGE } from "../../test/publish/publish-stand.ts";
 import { fireEvent, keysShown, pageOn, posts, rowOf, screen, textOf, waitFor, within } from "./runs-harness.tsx";
 
+/**
+ * The tick box of a run's row, or null when the row has none. A run that is publishing or published has a status of its own and no tick.
+ * @param key the key of the run whose row is read
+ */
 const tickOf = (key: string): HTMLInputElement | null => within(rowOf(key)).queryByRole("checkbox", { name: `Select ${key} to publish` });
 const tick = (key: string) => fireEvent.click(within(rowOf(key)).getByRole("checkbox", { name: `Select ${key} to publish` }));
 const bar = () => screen.queryByRole("region", { name: "Selected runs" });
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 /** The Runs page on a machine whose publisher takes every post. */
 const acceptingPage = () => pageOn(selectOf({ post: () => ({ entries: [] }) }));
-/** The body of the one post to /api/publish, once it has been made. */
+/**
+ * The body of the one post to /api/publish, once it has been made.
+ * @param fetchWith the stand's fetch, whose requests hold the posts
+ */
 const publishedBody = async (fetchWith: Parameters<typeof posts>[0]) => {
   await waitFor(() => expect(posts(fetchWith, "/api/publish")).toHaveLength(1));
   return posts(fetchWith, "/api/publish")[0].body;
@@ -53,7 +60,6 @@ describe("Publish on a machine with a publisher", () => {
     const withBox = keysShown().filter((key) => tickOf(key) !== null);
     expect(withBox.sort()).toEqual([...TICKABLE].sort());
     expect(document.querySelectorAll(".run-row")).toHaveLength(document.querySelectorAll(".run-tick").length);
-    // Publishing (A11-32) and Published (A11-27) rows have a status of their own and no tick.
     expect(tickOf("A11-32")).toBeNull();
     expect(tickOf("A11-27")).toBeNull();
   });
@@ -151,7 +157,6 @@ describe("a publish that did not happen", () => {
 });
 
 describe("the ticks when the next read changes the queue", () => {
-  /** A stand whose queue is read afresh each time, from `now`, which a check changes between reads. */
   function changing(now: { runs: ReturnType<typeof selectRuns>; publish: { keys: readonly string[]; phase: string } | undefined }) {
     const stand = selectOf();
     const instance = stand.instances?.personal;
@@ -159,7 +164,6 @@ describe("the ticks when the next read changes the queue", () => {
     const live = { ...instance, get queue() { return { ...instance.queue, entries: now.runs, publish: now.publish }; } };
     return { ...stand, instances: { personal: live as never } };
   }
-  /** Has the shell read the queue again, as it does when the page is focused. */
   const readAgain = () => act(async () => { fireEvent.focus(window); document.dispatchEvent(new Event("visibilitychange")); });
 
   it("drops a ticked run that was dismissed from the selection, and keeps the other", async () => {

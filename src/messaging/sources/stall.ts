@@ -1,15 +1,3 @@
-// THE HELPERS THE WATCH'S SOURCES SHARE (a11ign/a11ign#2904, design #2899): `observe`, `instant`, `span`, `requireReader` and `withMeaning`.
-// The file kept its name when its own two kinds went: A11-503 removed `stall:all-idle` and `stall:no-merge`, an ask to the chairman that only the
-// disabled `messaging:watch` sent (ADR 0019). Ticket mode reports an idle board itself (`deliberateHold`, A11-472; `board_status` and
-// `needs_attention`, A11-473).
-//
-// A LEAF, LIKE THE CORE: it imports siblings in `src/messaging/` and node's own, never the tool. THE READS ARE INJECTED (`readers`), so a test
-// hands a fixture to the same code the host hands `gh` to, and nothing here waits, spawns or touches the network.
-//
-// **A READ THAT FAILS PRODUCES NO EVENT, AND SAYS SO.** `observe` turns a thrown reader into `cannot-ask` in the result and one log
-// line. It never returns `resolved: true` for it (a false "all clear" would ONE-message the chairman "cleared" about something nobody
-// looked at) and never an event (a false alarm). Absence is not proof: "could not ask" and "asked, and it is fine" are different values.
-
 import { describeError } from "../ledger.ts";
 
 const MINUTE_MS = 60_000;
@@ -17,11 +5,30 @@ const MINUTE_MS = 60_000;
 export const TICK_INTERVAL_MS = 126_000;
 const MINUTES_PER_HOUR = 60;
 
-export type CannotAsk = { source: string; reason: string };
-export type Observation = { events: Record<string, unknown>[]; cannotAsk: CannotAsk[] };
+/** A reader throws this to say the project HAS NO SUCH SOURCE (no workflow, no fleet file): nothing to ask, so nothing failed. */
+export class NotApplicable extends Error {
+  override name = "NotApplicable";
+}
 
 /**
- * Run ONE reader. A throw is `cannot-ask`: no event, one log line, and the result says which source and why.
+ * What a reader throws while it works through a backlog and gets further at each run: the source is unread this time, and nothing is broken.
+ * @param message how far the backlog is
+ */
+export const stillReading = (message: string): RangeError => Object.assign(new RangeError(message), { progressing: true });
+
+/** `progressing` marks a source that could not be read YET ({@link stillReading}). */
+export type CannotAsk = { source: string; reason: string; progressing?: true };
+export type Unread = { source: string; reason: string };
+export type Observation = { events: Record<string, unknown>[]; cannotAsk: CannotAsk[]; notApplicable?: Unread[] };
+
+/**
+ * Run ONE reader. A throw is `cannot-ask`: no event, one log line, and the result says which source and why. A {@link NotApplicable} is no failure to ask: it is
+ * returned apart and not logged here, since the caller says it once.
+ * It never returns `resolved: true` for a failed read, since a false all clear would have the chairman told "cleared" about something nobody looked at, and never an event, since that is a false alarm.
+ * Absence is not proof, so "could not ask" and "asked, and it is fine" are different values.
+ * @param source the name of the source being read
+ * @param read the reader, which returns its events or a promise of them
+ * @param log writes the one line a failed read leaves
  */
 export async function observe(source: string, read: () => Promise<Record<string, unknown>[]> | Record<string, unknown>[], log: (line: string) => void): Promise<Observation> {
   try {
@@ -32,9 +39,15 @@ export async function observe(source: string, read: () => Promise<Record<string,
 }
 
 function unreadSource(source: string, error: unknown, log: (line: string) => void): Observation {
+  if (error instanceof NotApplicable) return { events: [], cannotAsk: [], notApplicable: [{ source, reason: error.message }] };
   const reason = describeError(error);
   log(`cannot-ask ${source}: ${reason}`);
-  return { events: [], cannotAsk: [{ source, reason }] };
+  return { events: [], cannotAsk: [{ source, reason, ...progressOf(error) }] };
+}
+
+/** The mark of a {@link stillReading} `error`, and nothing for any other. */
+function progressOf(error: unknown): { progressing?: true } {
+  return (error as { progressing?: unknown } | null)?.progressing === true ? { progressing: true } : {};
 }
 
 export function requireReader(readers: Record<string, unknown>, name: string): Function {
@@ -69,6 +82,10 @@ export type FixReading = { status: "row"; row: FixRow } | { status: "none" } | {
  * Append Impact and Being done to every event that says something STARTED, and Lasted to every one that says it ENDED. The key, `firstSeenAt` and
  * everything else the core reads are not touched, so the hold-down and the dedupe see the same event as before. A failed read is said on its own line
  * (`I could not read it`, `not known`) and never costs the event.
+ * @param events the events to annotate
+ * @param readers the readers the two lines are read through
+ * @param log writes a line for a failed read
+ * @param now the clock, in epoch milliseconds, that durations are counted to
  */
 export async function withMeaning(events: Record<string, unknown>[], readers: Record<string, unknown>, log: (line: string) => void, now: number): Promise<Record<string, unknown>[]> {
   return Promise.all(events.map(async (event) => {
@@ -82,6 +99,10 @@ export async function withMeaning(events: Record<string, unknown>[], readers: Re
  * How long a sent event stood. `readEpisodeStart(key)` answers with when the chairman was TOLD (the ledger's first send of the open episode), because the
  * source keeps no state of its own and a resolved reading no longer holds when the thing began. So it is a floor, and the line says `at least`.
  * `null` or a throw is `not known`: a duration nobody could read is never a short one.
+ * @param readers the readers, which may hold `readEpisodeStart`
+ * @param key the event key whose episode is read
+ * @param now the clock, in epoch milliseconds
+ * @param log writes a line for a failed read
  */
 async function lastedLine(readers: Record<string, unknown>, key: string, now: number, log: (line: string) => void): Promise<string> {
   try {
@@ -101,6 +122,8 @@ async function readLastedLine(readers: Record<string, unknown>, key: string, now
 
 /**
  * Anything a reader hands over as a time, as epoch milliseconds. A reader that cannot give one is a reader that could not ask.
+ * @param value the time as a reader handed it, in epoch milliseconds or as an ISO string
+ * @param field the name of the field it came from, which an error names
  */
 export function instant(value: unknown, field: string): number {
   const ms = typeof value === "number" ? value : typeof value === "string" ? Date.parse(value) : NaN;
@@ -108,7 +131,10 @@ export function instant(value: unknown, field: string): number {
   return ms;
 }
 
-/** `6h 01m`, `42m`: how long a thing has stood, for a line a person reads. */
+/**
+ * `6h 01m`, `42m`: how long a thing has stood, for a line a person reads.
+ * @param ms the length of the time, in milliseconds
+ */
 export function span(ms: number): string {
   const minutes = Math.floor(ms / MINUTE_MS);
   return minutes < MINUTES_PER_HOUR ? `${minutes}m` : `${Math.floor(minutes / MINUTES_PER_HOUR)}h ${String(minutes % MINUTES_PER_HOUR).padStart(2, "0")}m`;
@@ -116,6 +142,9 @@ export function span(ms: number): string {
 
 /**
  * The two lines a SENT event carries beyond what started. A pure function of the key, one reading and the clock, so a test hands it a fixture.
+ * @param key the event key, which selects its impact sentence
+ * @param fix the reading of the org's fix row for the event
+ * @param now the clock, in epoch milliseconds
  */
 export function meaningLines(key: string, fix: FixReading, now: number): string {
   return `Impact: ${IMPACT[key as keyof typeof IMPACT] ?? NOT_KNOWN}\nBeing done: ${beingDoneLine(fix, now)}.`;
@@ -129,7 +158,10 @@ function beingDoneLine(fix: FixReading, now: number): string {
   return `row #${number}, ${comment.author} ${span(now - (comment.at as number))} ago: "${quoted(comment.text)}"`;
 }
 
-/** The comment on one line, cut where a message must stop: a quote, not the comment. */
+/**
+ * The comment on one line, cut where a message must stop: a quote, not the comment.
+ * @param text the comment text as the org wrote it
+ */
 function quoted(text: string): string {
   const line = text.replace(/\s+/g, " ").trim();
   return line.length <= QUOTE_LIMIT ? line : `${line.slice(0, QUOTE_LIMIT - 1)}\u2026`;
@@ -140,6 +172,9 @@ function quoted(text: string): string {
  * open: a reader that is not wired, throws or hands back something that is not a row is `unknown`, because absence is not proof.
  *
  * `readers.readFixRow(key)` is optional.
+ * @param readers the readers, which may hold `readFixRow`
+ * @param key the event key whose fix row is read
+ * @param log writes a line for a failed read
  */
 async function readFix(readers: Record<string, unknown>, key: string, log: (line: string) => void): Promise<FixReading> {
   try {

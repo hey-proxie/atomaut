@@ -1,22 +1,19 @@
 // @ts-check
-// module: how core reaches row mode's GitHub operations -- the code host's `rows` (A11-160, step 4)
-//
-// `src/ticket-port/<file>.ts` kept a delegating copy of each operation it moved into `plugins/github/rows/`, so a caller's import did not change; each delegate asks this for the activated code host's
-// `rows` and calls it. A code host without `rows` serves ticket mode only (`docs/adr/0002-row-mode-github-is-an-optional-part-of-the-code-host-contract.md`), and a row-mode program that reaches for one
-// is refused here, by name: `row mode needs a code host that implements rows: <plugin> does not`.
 import { providersOfText } from "../ticket-mode/providers.ts";
 import { loadedCodeHost, hostFileTextForRows, PluginActivationRefusal, registerRowsReadHelpers } from "./code-host-slot.ts";
 import type { CodeHostRows, RowsRun } from "./contracts/code-host-rows.ts";
 import { defaultCatalog } from "./registry.ts";
 import { rowsReadHelpers } from "./rows-light-helpers.ts";
 
-// What core owns of row mode that reads nothing of the project is registered by loading this file.
 registerRowsReadHelpers(rowsReadHelpers);
 
 /** The members of the rows that are operations, and not values. */
 type RowOperation = { [Name in keyof CodeHostRows]: CodeHostRows[Name] extends (...args: never[]) => unknown ? Name : never }[keyof CodeHostRows];
 
-/** {@link delegate} for several operations at once: the object a file destructures its exports from. */
+/**
+ * {@link delegate} for several operations at once: the object a file destructures its exports from.
+ * @param names the operations to delegate, by name
+ */
 export function delegates<Name extends RowOperation>(...names: readonly Name[]): Pick<CodeHostRows, Name> {
   return Object.fromEntries(names.map((name) => [name, delegate(name)])) as Pick<CodeHostRows, Name>;
 }
@@ -34,7 +31,10 @@ export function delegate<Name extends RowOperation>(name: Name): CodeHostRows[Na
   return call as CodeHostRows[Name];
 }
 
-/** The code host's row operations. REFUSES by name when the code host implements none. */
+/**
+ * The code host's row operations. REFUSES by name when the code host implements none.
+ * A code host without `rows` serves ticket mode only, so a row-mode program that reaches for one is refused.
+ */
 export function rows(): CodeHostRows {
   const host = loadedCodeHost();
   if (host.rows === undefined) throw new PluginActivationRefusal(`row mode needs a code host that implements rows: ${codeHostNamed()} does not`);
@@ -46,7 +46,10 @@ function codeHostNamed(): string {
   return providersOfText(hostFileTextForRows(process.env), defaultCatalog()).blocks.codeHost.provider;
 }
 
-/** {@link runOrOwn}, its answers trimmed: what `arm-pr` and the sweep handed the verdicts they call, since their `gh` helpers trimmed every answer before the calls moved. */
+/**
+ * {@link runOrOwn}, its answers trimmed: the runner the verdicts that `arm-pr` and the sweep call are handed.
+ * @param run the runner to ask, or none for the code host's own
+ */
 export function trimmedRunOrOwn(run?: RowsRun): RowsRun {
   const given = runOrOwn(run);
   return (args) => given(args).trim();

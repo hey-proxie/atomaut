@@ -13,10 +13,15 @@ import { attempt } from "../../lib/attempt.ts";
 const RESOLVER_DEFECTS_STATE = "resolver-defects.json";
 
 /**
- * #4386: FILE EACH RESOLVER DEFECT, ONCE PER PULL REQUEST, ON ONE ROW. A pull request that reaches `ceo`'s rung while naming a live claimant is the
- * resolver failing, and the order to `ceo` reads as routing, so without this the class ends as a hand route every time (agent-org#436, #437).
+ * File each resolver defect once per pull request, on one row. A pull request that reaches `ceo`'s rung while naming a live claimant is the
+ * resolver failing, and the order to `ceo` reads as routing, so without this the class ends as a hand route every time.
  * The CLASS has one open row (`resolver-defect`): the first defect files it, later ones comment on it. A pull request is remembered only after its
  * write LANDED, so a refused `gh` is retried next tick, and one that landed is never written twice. Returns how many were written.
+ * @param defects the resolver defects this tick found
+ * @param options where the writes go and where the filed pull requests are remembered
+ * @param options.run runs `gh` with the given arguments and returns its output
+ * @param options.statePath the file that remembers which pull requests are already filed
+ * @param options.log where a line about a failed read or write goes; stderr by default
  */
 export function fileResolverDefects(defects: ResolverDefect[], { run = defaultRun, statePath = stateEntryPath(RESOLVER_DEFECTS_STATE), log = (line) => process.stderr.write(line) }: { run?: (args: string[]) => string; statePath?: string; log?: (line: string) => void; } = {}): number {
   if (defects.length === 0) return 0;
@@ -57,16 +62,28 @@ function writeFiledDefects(path: string, filed: Record<string, string>, log: (li
 }
 
 /**
- * #4602: THE ONE PLACE THE GATE CALLS THE SHELVED-ROWS COUNT. A holder is resolved from the `session:` label on the row or pull request the reason names; the row write on a held row goes
+ * The one place the gate calls the shelved-rows count. A holder is resolved from the `session:` label on the row or pull request the reason names; the row write on a held row goes
  * through `gh issue comment`, the wake through the order returned. Never throws (`blockingImpactTick` reports and returns nothing).
  * A keyed tracker's shelving carries its `repo`, and `trackers` holds each keyed tracker's open rows by repository, so a bare `#N` in its reason is looked for among THAT tracker's rows.
+ * @param args the shelved rows and what they are resolved against
+ * @param args.shelved the rows the gate has shelved, each with the reason it names
+ * @param args.openRows the open rows a holder is looked up among
+ * @param args.trackers each keyed tracker's open rows, by repository
+ * @param args.prs the open pull requests
+ * @param args.stateDir the directory the tick keeps its state in
  */
 export function blockingImpactOrders({ shelved, openRows, trackers, prs, stateDir }: { shelved: { number: number; reason: string; repo?: string; }[]; openRows: any[]; trackers: Record<string, any[]>; prs: any[]; stateDir: string; }) {
   const resolve = resolverOf({ rows: openRows, prs, trackers, sessionOf, closesOf: (pr) => comparablePrFiles([pr])[0]?.closes ?? [] });
   return blockingImpactTick({ blocked: shelved, resolve, stateDir, now: Date.now(), comment: (row, body, repo) => { rows().commentOnRow({ number: row, body, aim: repo, run: defaultRun }); } });
 }
 
-/** One defect onto the class row: a comment on the open one, or a new row when there is none. `false` when `gh` refused, and says so. */
+/**
+ * One defect onto the class row: a comment on the open one, or a new row when there is none. `false` when `gh` refused, and says so.
+ * @param defect the resolver defect to file
+ * @param options the `gh` runner and the log
+ * @param options.run runs `gh` with the given arguments and returns its output
+ * @param options.log where a line about a refused write goes
+ */
 function writeResolverDefect(defect: ResolverDefect, { run, log }: { run: (args: string[]) => string; log: (line: string) => void; }): boolean {
   const { title, comment } = resolverDefectText(defect);
   try {

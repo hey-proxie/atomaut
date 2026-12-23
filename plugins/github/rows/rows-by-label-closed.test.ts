@@ -1,15 +1,13 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `run` records the argument list and answers a captured connection page: no GitHub CLI runs
-/**
- * A11-160 (step 9, moved from `src/packaging/closed-row-ends-instance.test.ts`, whose `run` stub answered this read in GitHub's own shape and asserted its query): THE GATE'S READ OF THE CLOSED ROWS STILL CARRYING
- * THE CLAIM LABEL (#3883, #5050) is the by-label CONNECTION read in state CLOSED -- `repository.issues(states: CLOSED, labels: [$label])` with the label as a variable -- and never `gh issue list --state closed --label
- * in-progress`, which `gh` sends as a SEARCH whose allowance is separate and far smaller. What core ASKS (the label, the state, the selection `number labels closedAt` and that it asks for no comments) is core's, and its
- * tests run on the fake code host (`src/packaging/closed-row-ends-instance.test.ts`); the argument list that ask becomes, the cut of a long population and the refusal of an answer that is no connection are held here.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readRowsByLabel } from "./rows-by-label.ts";
 
-/** A `run` that records the argument lists it was given and answers each page in turn. */
+/**
+ * A `run` that records the argument lists it was given and answers each page in turn.
+ * @param pages the answers, in call order; the last one answers every call after them
+ */
 const recording = (...pages: string[]) => {
   const seen: string[][] = [];
   return { seen, run: (args: string[]): string => { seen.push(args); return pages[seen.length - 1] ?? pages[pages.length - 1]; } };
@@ -17,7 +15,11 @@ const recording = (...pages: string[]) => {
 
 const SELECT = "number labels(first:50){nodes{name}} closedAt";
 
-/** A connection page as `repository.issues` answers it. */
+/**
+ * A connection page as `repository.issues` answers it.
+ * @param nodes the issues on the page
+ * @param next the cursor of the next page, or null for the last page
+ */
 const page = (nodes: object[], next: string | null = null) => JSON.stringify({ data: { repository: { issues: { pageInfo: { hasNextPage: next !== null, endCursor: next }, nodes } } } });
 
 test("the CLOSED rows labelled in-progress are a CONNECTION in the repository aimed at, newest first, with the label as a variable and the selection asked: never a `--state closed --label` search", () => {

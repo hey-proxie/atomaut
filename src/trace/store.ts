@@ -1,30 +1,3 @@
-// a11ign/a11ign#3494, first slice: THE TRACE STORE -- one append-only record per event, keyed by row (and pull request, and repository).
-//
-// FOUR SOURCES TODAY, and each record says which: `source: "gh-ledger"` for one `gh` call (`gh-calls.ts`, #3516), `source: "transcript"` for a model turn (`message.usage` of a Claude transcript, or a request of a Codex reviewer session,
-// `codex-turns.ts`, #3519, marked `harness: "codex"`), `source: "wake-ledger"` for the
-// order the gate delivered, `source: "github"` for what GitHub saw of a row and its pull requests (`github-events.ts`, #3508). The platform-first reading (posted on #3494) found Claude Code's OpenTelemetry carries tokens, `cost_usd` and per-request duration, but
-// it has no file exporter, needs a receiver the host does not run, and cannot reach a standing seat that is already running. So the transcript is the source and
-// OTel records can be added later under another `source` without changing a reader.
-//
-// WHAT IS MEASURED AND WHAT IS INFERRED, because the two wear the same clothes in a report:
-//   tokens        MEASURED: the API's own `usage` for the message.
-//   costUsd       COMPUTED from `PRICES` when the turn is INGESTED, and again when a report READS it (`repriceEvents`): the stored value is a first reading, never the one printed. Checked against Claude Code's own `cost_usd` on one Haiku and one Sonnet 5.5 request (exact to 7 places); the Fable 5.1,
-//                 Opus 5.5, Opus 5 and Sonnet 5 rows are the published rates, not checked. A model with no row costs `null`, never 0. The one Codex model with a row (`gpt-5.6-luna`, #4076) is matched by its exact name and carries the URL and date its rate was quoted from;
-//                 any other Codex model stays `null`.
-//   wallClockMs   INFERRED: the gap from the record before the message's first block to its last block. That record is the harness's (the tool's result, or an attachment stamped a
-//                 few seconds after it), stamped AFTER the tool finished, so it is the model's own time and NOT the tool's: MEASURED on worker-3641 (a11ign/a11ign#3669), five
-//                 tool calls of 365-524 s were followed by messages whose `wallClockMs` was 3-7 s. A turn that follows a slow tool does NOT read long. Named in `DEFINITIONS`.
-//   toolMs        MEASURED when the message follows a tool call: from the last block of the message before it to the tool's result record. `null` when it does not follow one
-//                 (an order, a prompt, the first record of a read with nothing carried), never 0. It is the stretch no turn's span holds, which is why it is a field of its own.
-//   deliveryLagMs MEASURED when the ledger line pairs with the delivery: delivered - typed. `null` when it does not pair (never 0). It is the harness's lag, NOT the
-//                 gate's deferral: how long a busy seat held an order before `wake` typed it was in no durable record (`wake-deferred` is rewritten every tick and holds
-//                 only what is deferred NOW) until `wake-deferral-log` (#3510), which keeps each ENDED deferral and is read as `kind: deferral`.
-//
-// ONE API MESSAGE IS WRITTEN ONCE PER CONTENT BLOCK (measured: 23 assistant records were 8 message ids in one live transcript). A reader that sums every record
-// double counts, so a turn is built per `message.id` from its LAST record, whose `output_tokens` is the final figure.
-//
-// IT READS `wakes-per-row.ts`'s PARSERS by import and edits nothing in it. `parseTranscript` returns wakes without their times of typing or their usage, so the
-// transcript is walked here once more for the records this store needs; the wake record it yields is `isWake`'s, the same test.
 import { appendFileSync, closeSync, constants, copyFileSync, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { sessionOf } from "../token-audit.ts";
@@ -39,9 +12,7 @@ import { COST_PRECISION, costOf, PRICES } from "./prices.ts";
 import { type Rec, readRecords } from "../ticket-mode/outcomes/jsonl-records.ts";
 import { subjectOfSession } from "../ticket-mode/outcomes/session-subject.ts";
 
-// A turn's usage, split as it is priced, lives in `ticket-mode/outcomes/tokens.ts`, a leaf module that imports nothing, so ticket mode reads it without this module's row-mode imports (A11-430).
 export { type Tokens, tokensOf };
-// The price table and the formula live in `ticket-mode/outcomes/prices.ts`, a leaf (A11-430); `costOf` is the formula at the table. A transcript's records and a session's subject live in leaves beside it (ADR 0019 step 3). All stay importable from here.
 export { costOf, PRICES, type Rec, readRecords, subjectOfSession };
 import type { Carry, Previous } from "./ingest-state.ts";
 import { attempt } from "../lib/attempt.ts";
@@ -70,6 +41,10 @@ export const DEFINITIONS = [
 ];
 
 
+/**
+ * `costUsd` was checked only against Claude Code's own `cost_usd` on one Haiku and one Sonnet 5.5 request (exact to 7 places); the Fable 5.1, Opus 5.5, Opus 5 and Sonnet 5 rows are the published rates, not checked.
+ * `toolMs` is the stretch no turn's span holds, which is why it is a field of its own.
+ */
 export type TraceEvent = {
   id: string; kind: "turn" | "wake" | "compaction" | "gh_call" | "deferral" | GithubKind; source: "transcript" | "wake-ledger" | "github" | "gh-ledger" | "deferral-log"; at: number; session: string; row: number | null;
   pr: number | null; repo: string | null; cause: string | null; causeKey: string | null; wakeId: string | null; model?: string; tokens?: Tokens;
@@ -97,6 +72,7 @@ export type ToolCall = { tools: string[]; commands: string[] };
  * The events with every turn's `costUsd` REPRICED from `PRICES` as it stands now, never read off the line it was stored on: the store is append-only and a transcript that has not
  * changed is not read again, so a price added after ingest (a11ign/a11ign#3582) would otherwise never reach the turns stored before it (#3638: 147,675 turns kept `null`).
  * A model with no price stays `null`. A turn with no `tokens` has nothing to price from and is left as stored, and any event that is not a turn or a measured compaction is returned as it came.
+ * @param events the stored events, in the order the store holds them
  */
 export function repriceEvents(events: TraceEvent[]): TraceEvent[] {
   return events.map((event) => {
@@ -107,8 +83,6 @@ export function repriceEvents(events: TraceEvent[]): TraceEvent[] {
   });
 }
 
-// The order's subject: which row or pull request a ledger cause key is about
-
 /** Causes whose key ends in a bare number, and what that number is. A cause not listed is NOT guessed at: its subject is unknown, not absent. */
 const BARE_NUMBER_IS = new Map([
   ["ready-row-unclaimed", "row"], ["row-call-count-signal", "row"], ["row-off-board", "row"], ["pr-green-unarmed", "pr"], ["pr-codeowner-review-missing", "pr"],
@@ -117,6 +91,8 @@ const BARE_NUMBER_IS = new Map([
 /**
  * One event per ended deferral of the gate's log (`deferral-log.ts`). The id is made of the cause key and the start, so a line read twice (a tick killed between the log and `wake-deferred` appends it
  * again) is the one event. `at` is the END, which is when the store learned of it; the start is `startedAt`.
+ * @param spans the deferrals the gate's log ended, one per entry
+ * @param rowRepo the name of the primary repository, for a session that names no row or pull request
  */
 export function eventsOfDeferrals(spans: EndedDeferral[], rowRepo: string): TraceEvent[] {
   return spans.map(({ key, startMs, endMs, how }) => {
@@ -146,6 +122,7 @@ export function subjectsOf(key: string): { rows?: number[]; prs?: number[]; } {
 /**
  * The row and pull request a cause key names. `worker-3490/pr-review-blocked/pr-agent-org#165/...` is atomaut pull request 165; `pr-3406` is pull request 3406 of
  * the primary repository; `row-3390` is a row. `repo` is the keyed repository's name, or `null` for the primary.
+ * A comma list such as `7,9` is not read as one number, because attributing it to the first would be a guess.
  * @param key the ledger key, `<group>/<cause>/<subject...>`
  */
 export function subjectOf(key: string): { row: number | null; pr: number | null; repo: string | null; } {
@@ -157,14 +134,12 @@ export function subjectOf(key: string): { row: number | null; pr: number | null;
   if (pr) return { row: null, pr: Number(pr[2]), repo: pr[1] ?? null };
   const awaiting = /^(\d+):[A-Z_]+/.exec(subject);
   if (awaiting) return { row: null, pr: Number(awaiting[1]), repo: null };
-  const bare = /^(\d+)$/.exec(subject); // `7,9` names two rows: attributing it to the first would be a guess
+  const bare = /^(\d+)$/.exec(subject);
   const meaning = BARE_NUMBER_IS.get(cause);
   if (bare && meaning === "row") return { row: Number(bare[1]), pr: null, repo: null };
   if (bare && meaning === "pr") return { row: null, pr: Number(bare[1]), repo: null };
   return { row: null, pr: null, repo: null };
 }
-
-// Reading a transcript into events
 
 /**
  * A message whose last block is younger than this may still be gaining blocks, and its turn is built from the LAST one, so it is held back to the next run.
@@ -178,7 +153,11 @@ const LEDGER_MEMORY_MS = 60 * 60 * 1000;
 
 type MessageGroup = { id: string; first: number; last: number; record: any };
 
-/** A Claude transcript's id is its file name (`<id>.jsonl`), and is what `CLAUDE_CODE_SESSION_ID` holds in the session that wrote it: the key `plugins/github/wrapper/gh` writes on a `gh` call (#3589). */
+/**
+ * A Claude transcript's id is its file name (`<id>.jsonl`), and is what `CLAUDE_CODE_SESSION_ID` holds in the session that wrote it: the key `plugins/github/wrapper/gh` writes on a `gh` call (#3589).
+ * @param file the transcript's path, whose file name is the id
+ * @returns the id
+ */
 const transcriptId = (file: string) => (file.split("/").pop() ?? file).replace(/\.jsonl$/, "");
 
 /**
@@ -186,7 +165,15 @@ const transcriptId = (file: string) => (file.split("/").pop() ?? file).replace(/
  * itself. `carry` is what the read before this one left (`null` for a read from byte 0), and the returned `carry` and `consumed` are what the next one starts from:
  * `consumed` is how many bytes of `text` are turned into events (the rest is a half-written line or a message that may still be gaining blocks), so a caller that
  * resumes at `consumed` sees every event exactly as one read of the whole file would have given it. `now` defaults to "nothing is young": a caller that reads
- * a finished file in one piece holds nothing back.
+ * a finished file in one piece holds nothing back. parseTranscript returns wakes without the times and usage this store needs, so the transcript is walked here again.
+ * The session's name comes from the first order, since a tool result further down can quote another session's brief. The carried wake answers for a turn before the first wake of this read, which is how the row survives a resume.
+ * @param args the transcript's text, its path and the state of the read before it, as one object
+ * @param args.text the transcript's text, from the offset the read starts at
+ * @param args.file the transcript's path, whose file name is its id
+ * @param args.ledger the wake ledger's lines
+ * @param args.rowRepo the name of the primary repository
+ * @param args.carry the state the read before this one left, or `null` for a read from byte 0
+ * @param args.now the time a message counts as young from, so that a message whose last block is later is held back; `Infinity` holds nothing back
  */
 export function eventsOfTranscript({ text, file, ledger, rowRepo, carry = null, now = Number.POSITIVE_INFINITY }: { text: string; file: string; ledger: LedgerEntry[]; rowRepo: string; carry?: Carry | null; now?: number; }): { session: string; events: TraceEvent[]; unreadable: number; carry: Carry; consumed: number; held: number; settleAt: number | null; namedLate: boolean; } {
   const { records, unreadable, end, tail } = readRecords(text);
@@ -194,7 +181,6 @@ export function eventsOfTranscript({ text, file, ledger, rowRepo, carry = null, 
   const { boundary, held, settleAt } = settledBoundary({ records, groups, end, now });
   const settled = records.filter(({ start }) => start < boundary);
   const wakeRecords = settled.filter(({ record }) => isWake(record) && !Number.isNaN(Date.parse(record.timestamp)));
-  // The session's name is the first ORDER's, never a mention of one further down (a tool result can quote another session's brief).
   const named = wakeRecords.map(({ record }) => sessionOf(record.message.content)).find(Boolean) ?? null;
   const carried = carriedOf(carry);
   const session = carried.session ?? named ?? `unnamed:${file.split("/").pop()}`;
@@ -206,7 +192,6 @@ export function eventsOfTranscript({ text, file, ledger, rowRepo, carry = null, 
   const events: TraceEvent[] = placings.map(({ event }) => event);
   const placed = placings.map(({ owner }) => owner);
   const spent = placings.flatMap(({ spentLines }) => spentLines);
-  // The wake in force at the offset: the carried one answers for a turn before the first wake of this read, which is how the row survives a resume.
   const latest = placed.at(-1) ?? carried.owner;
   const owner = (at: number) => placed.findLast((wake) => wake.at <= at) ?? carried.owner
     ?? { id: null, ...subjectOfSession(session, rowRepo), cause: null, causeKey: null };
@@ -273,6 +258,12 @@ function subjectNamedBy(key: string | null, session: string, rowRepo: string) {
 /**
  * The byte before which everything is settled: the start of the earliest message still young enough to be gaining blocks, or `end`. A message is wholly before the
  * boundary or wholly after it: a settled message with blocks on both sides pulls the boundary back to its first block.
+ * @param args the records of a read and the time it is made, as one object
+ * @param args.records the transcript's records, each with its byte position and its time
+ * @param args.groups the messages of the records, one group per message id
+ * @param args.end the byte where the last complete record ends
+ * @param args.now the time the read is made, in milliseconds since the epoch
+ * @returns the boundary, the messages held back, and when the youngest settles
  */
 function settledBoundary({ records, groups, end, now }: { records: Rec[]; groups: MessageGroup[]; end: number; now: number; }): { boundary: number; held: MessageGroup[]; settleAt: number | null; } {
   const young = groups.filter((group) => now - records[group.last].at < QUIET_MS);
@@ -293,6 +284,7 @@ function settledBoundary({ records, groups, end, now }: { records: Rec[]; groups
 
 /**
  * One group per `message.id`: the position of its first and last block (in `records`) and its last record, whose usage is final.
+ * A message is written once per content block, so its turn is built from the last record, whose usage is the final figure.
  */
 function messageGroups(records: Rec[]): MessageGroup[] {
   const byMessage: Map<string, MessageGroup> = new Map();
@@ -307,7 +299,7 @@ function messageGroups(records: Rec[]): MessageGroup[] {
  * The verbs of `gh issue` / `gh pr` that WRITE to the thing they name. A `view` is not here: a turn that only read a row was not what ruled on it, and a ruling's turn is
  * the one that edits or comments.
  */
-/** `gh`'s own verbs (a regex source, so none of them is a string literal for the vocabulary ratchet to take for the project's words). */
+/** The verbs are a regex source, so none of them is a string literal that the vocabulary ratchet would take for the project's words. */
 const GH_WRITE_VERBS = /edit|comment|close|reopen|ready|merge|review/.source.split("|");
 const GH_WRITES = new RegExp(`\\bgh\\s+(issue|pr)\\s+(?:${GH_WRITE_VERBS.join("|")})\\s+(\\d+)\\b([^\\n;&|]*)`, "g");
 
@@ -324,12 +316,27 @@ const GH_COMMAND = /(?:^|[;&|(]\s*|\n\s*|\$\(\s*|`)gh\s+[a-z]/g;
 
 type Owner = (at: number) => { id: string | null; row: number | null; pr: number | null; repo: string | null; rows?: number[]; prs?: number[]; cause: string | null; causeKey: string | null };
 
-/** The several subjects a wake's key named, as event fields: present only when it named several, so an event with one subject is the shape it always was. */
+/**
+ * The several subjects a wake's key named, as event fields: present only when it named several, so an event with one subject is the shape it always was.
+ * @param subjects the rows and pull requests a wake's key named
+ * @param subjects.rows the rows the key named, when it named several
+ * @param subjects.prs the pull requests the key named, when it named several
+ */
 const listedBy = ({ rows, prs }: { rows?: number[]; prs?: number[]; }) => ({ ...(rows ? { rows } : {}), ...(prs ? { prs } : {}) });
 
 /**
  * One turn per `message.id`, from its last record. `priorAt` is the time of the record before this read began, for the wall-clock of a turn that is the first thing in it, and `sinceCall`
  * what that read left of the call this one's first message may follow (`sinceLastAssistant`).
+ * @param args the records of the read and what the turns need of them, as one object
+ * @param args.records the transcript's records
+ * @param args.groups the messages of the records, one group per message id
+ * @param args.session the session the turns belong to
+ * @param args.transcript the id of the transcript the turns were read from
+ * @param args.owner the wake a turn at a given time belongs to
+ * @param args.priorAt the time of the record before this read began, or `null`
+ * @param args.sinceCall what the read left of the call its first message may follow
+ * @param args.rowRepo the name of the primary repository
+ * @param args.before the calls each message follows, by message id
  */
 function turnsOf({ records, groups, session, transcript, owner, priorAt, sinceCall, rowRepo, before: callsBefore }: { records: Rec[]; groups: MessageGroup[]; session: string; transcript: string; owner: Owner; priorAt: number | null; sinceCall: Rec[]; rowRepo: string; before: Map<string, CallBefore>; }): TraceEvent[] {
   const timeBefore = recordBefore(records, priorAt);
@@ -388,6 +395,7 @@ export function repoWriteOf(blocks: Rec[]): boolean {
  * The rows and pull requests of the primary repository a turn WROTE to with `gh issue|pr <verb> <n>` (INFERRED from the command text: the harness records no cwd for a
  * command, so a command that names another clone or another `--repo` is left out, and a `gh api` write is not read). Present only when the turn wrote to one.
  * @param blocks the records of one API message
+ * @param rowRepo the name of the primary repository
  */
 export function touchesOf(blocks: Rec[], rowRepo: string): { touchedRows?: number[]; touchedPrs?: number[]; } {
   const writes = blocks.flatMap(({ record }) => (Array.isArray(record?.message?.content) ? record.message.content : [])).flatMap((block: any) => ghWritesOf(block, rowRepo));
@@ -411,6 +419,7 @@ function namesNoOtherRepo(rest: string, rowRepo: string) {
 /**
  * The effort a turn ran at, as the transcript record names it: `perTurnEffort` (the turn's own) before `effort` (the session's). MEASURED on Claude Code 2.1.296, where the two agree on
  * every one of 43,000+ assistant records and neither is on a record an older client wrote. Present only when the record carried one: an absent effort is unknown, never `low`.
+ * @param record the transcript record of the turn
  */
 function effortOf(record: any): { effort?: string } {
   const named = [record?.perTurnEffort, record?.effort].find((value) => typeof value === "string" && value !== "");
@@ -458,12 +467,23 @@ function callsBeforeOf({ records, groups, end, carried }: { records: Rec[]; grou
   return { byMessage, previous };
 }
 
-/** The records of one API message: `first` to `last` may hold other records between its blocks. */
+/**
+ * The records of one API message: `first` to `last` may hold other records between its blocks.
+ * @param records the records of the read
+ * @param group the message whose records these are
+ * @param group.id the message's id
+ * @param group.first the position of its first block
+ * @param group.last the position of its last block
+ */
 function blocksOf(records: Rec[], { id, first, last }: { id: string; first: number; last: number; }): Rec[] {
   return records.slice(first, last + 1).filter(({ record }) => record?.message?.id === id);
 }
 
-/** The calls a message made: the tool of each, one name per call, and the command head of each `Bash` call. */
+/**
+ * The calls a message made: the tool of each, one name per call, and the command head of each `Bash` call.
+ * @param records the records of the read
+ * @param group the message whose calls these are
+ */
 function callsMade(records: Rec[], group: MessageGroup): ToolCall {
   const calls = blocksOf(records, group)
     .flatMap(({ record }) => (Array.isArray(record.message.content) ? record.message.content : []))
@@ -474,14 +494,28 @@ function callsMade(records: Rec[], group: MessageGroup): ToolCall {
   };
 }
 
-/** Whether the records in `[from, to)` of one side (main thread or a subagent's) hold only tool results: a prompt, an order or a compaction summary there means the window grew by more than the results. */
+/**
+ * Whether the records in `[from, to)` of one side (main thread or a subagent's) hold only tool results: a prompt, an order or a compaction summary there means the window grew by more than the results.
+ * @param records the records of the read
+ * @param range the stretch of records to look at, and the side of the transcript it is read on
+ * @param range.from the position the stretch starts at
+ * @param range.to the position the stretch ends before
+ * @param range.side whether the stretch is a subagent's, rather than the main thread's
+ */
 function onlyToolResults(records: Rec[], { from, to, side }: { from: number; to: number; side: boolean; }) {
   return records.slice(from, to).every(({ record }) => record?.type !== "user" || (record.isSidechain === true) !== side || holdsToolResult(record));
 }
 
 const holdsToolResult = (record: any): boolean => Array.isArray(record.message?.content) && record.message.content.some((block: { type?: string; }) => block?.type === "tool_result");
 
-/** @param prior the message before @returns `null` when that message called no read tool */
+/**
+ * What the message before a turn read, when it called a read tool.
+ * @param prior the message before the turn
+ * @param turn the turn's window, and whether the records between the two messages held only tool results
+ * @param turn.window the window the turn was sent
+ * @param turn.clean whether only tool results came between the two messages
+ * @returns the read, or `null` when that message called no read tool
+ */
 function toolReadOf(prior: Previous, { window, clean }: { window: number; clean: boolean; }): ToolRead | null {
   if (!prior.tools.some((tool) => READ_TOOLS.includes(tool))) return null;
   const distinct = [...new Set(prior.tools)];
@@ -489,7 +523,11 @@ function toolReadOf(prior: Previous, { window, clean }: { window: number; clean:
   return { tool: distinct.length === 1 ? (distinct[0] as "Read" | "Grep" | "Glob") : "mixed", tokens: clean && grown >= 0 ? grown : null };
 }
 
-/** For each position, the time of the last record before it that has one, in one pass (a search per message was quadratic in the file). */
+/**
+ * For each position, the time of the last record before it that has one, in one pass (a search per message was quadratic in the file).
+ * @param records the records of the read
+ * @param priorAt the time of the record before this read began, or `null`
+ */
 function recordBefore(records: Rec[], priorAt: number | null) {
   let latest = priorAt;
   return records.map(({ at }) => {
@@ -499,7 +537,11 @@ function recordBefore(records: Rec[], priorAt: number | null) {
   });
 }
 
-/** For each position, the time of the last ASSISTANT record before it (`priorAt` before the first one of this read), in one pass: where a tool call's run begins. */
+/**
+ * For each position, the time of the last ASSISTANT record before it (`priorAt` before the first one of this read), in one pass: where a tool call's run begins.
+ * @param records the records of the read
+ * @param priorAt the time of the record before this read began, or `null`
+ */
 function assistantBefore(records: Rec[], priorAt: number | null) {
   let latest = priorAt;
   return records.map(({ at, record }) => {
@@ -537,6 +579,10 @@ function userRecordsBefore(records: Rec[], first: number): Rec[] {
  * One event per compaction summary record. THE TRANSCRIPT HOLDS NO USAGE FOR THE CALL THAT WROTE IT (a11ign/agent-org#478, measured: 0 of 1,351 compactions have a record with
  * `usage` between `compact_boundary`'s start and the summary, and the summary is a `user` record), so the event is born `unmeasured`; `measureCompactions` fills it from Claude
  * Code's own `api_request` when the exporter saw the call. `transcript` is the id that request names as its `session.id`.
+ * @param records the read's records that may be compaction summaries, with their positions and times
+ * @param session the session the compactions belong to
+ * @param owner the wake in force at a given time
+ * @param transcript the id of the transcript the compactions were read from
  */
 function compactionsOf(records: { index: number; at: number; record: any; }[], session: string, owner: Owner, transcript: string): TraceEvent[] {
   return records.filter(({ record }) => record?.isCompactSummary === true && !Number.isNaN(Date.parse(record.timestamp))).map(({ at }) => {
@@ -575,6 +621,8 @@ export function withCompactionUsage(batch: TraceEvent[], stored: TraceEvent[]): 
  * nearest the summary record, each request used once. Its tokens go in the store's shape (an unsplit cache write at the 1-hour rate, as the COST definition says), priced by `costOf`:
  * `null` for a model with no price, never 0. A compaction with no such request, or whose request lacks a count, is returned as it came: `unmeasured`, not free.
  * It is a SEPARATE API call from every turn, so no turn changes and none is added.
+ * @param compactions the compaction events to measure
+ * @param requests the exporter's requests the store holds, among them the summary calls
  */
 export function measureCompactions(compactions: TraceEvent[], requests: SummaryRequest[]): TraceEvent[] {
   const wanted = requests.filter((request) => request.kind === "api_request" && request.querySource === COMPACT_QUERY_SOURCE && request.sessionId !== null);
@@ -594,15 +642,16 @@ export function measureCompactions(compactions: TraceEvent[], requests: SummaryR
   });
 }
 
-// The store: one line per event id, idempotent
-
 /** Bytes read from the store at a time. The file is never held as ONE string: V8 refuses a string past 2^29-24 characters, and the store crossed that at 537,274,044 bytes. */
 const STORE_READ_CHUNK = 8 * 1024 * 1024;
 const NEWLINE_BYTE = 0x0a;
 
 const GH_CALL_AFTER_ID = Buffer.from(',"kind":"gh_call"');
 
-/** `openStore` for the light run: `unparsed` holds the ids it did not parse, which `appendToStore` treats as held and never supersedes. */
+/**
+ * `openStore` for the light run: `unparsed` holds the ids it did not parse, which `appendToStore` treats as held and never supersedes.
+ * @param path the store's file
+ */
 export function openStoreLight(path: string): { path: string; events: TraceEvent[]; at: Map<string, number>; unparsed: Set<string>; } {
   const { events, unparsed } = readStoreLight(path);
   return { path, events, at: new Map(events.map((event, position) => [event.id, position])), unparsed };
@@ -613,6 +662,8 @@ export function openStoreLight(path: string): { path: string; events: TraceEvent
  * lines on 2026-12-05), and a run that does not re-key them needs to know only that their ids are held: parsing them was most of the run's CPU and nearly all of its garbage. A line is a
  * `gh_call` only when its bytes say so right after the id (`{"id":"…","kind":"gh_call"`, the order `JSON.stringify` writes); any other line is parsed, so a writer with another key order costs
  * time, never an event. Reading runs and the hourly re-keying run use `readStore`.
+ * @param path the store's file
+ * @param chunkBytes how many bytes are read at a time
  */
 export function readStoreLight(path: string, chunkBytes: number = STORE_READ_CHUNK): { events: TraceEvent[]; unparsed: Set<string>; } {
   const unparsed = new Set<string>();
@@ -700,6 +751,7 @@ export function duplicateIds(path: string, chunkBytes: number = STORE_READ_CHUNK
 /**
  * The id of one stored line WITHOUT parsing the line into an event: an event is written `{"id":"...",...}`, so the id is the bytes up to the next quote. A line that does not start that
  * way, or whose id holds an escape, is parsed as JSON, so the answer never depends on the key order of the writer that wrote it.
+ * @param line one stored line, as bytes
  */
 function idOfLine(line: Buffer): string {
   if (line.subarray(0, ID_PREFIX.length).equals(ID_PREFIX)) {
@@ -724,6 +776,9 @@ const NO_KEY = { row: "(no row)", cause: "(no cause)" };
  * The turns of a store summed by `day` (UTC), `row`, `cause` or `session`: each turn ONCE (the caller read through `readStore`) and priced from `PRICES` at the call, never from the stored
  * `costUsd` (a stored value that disagrees is not the one summed). `usdAtClientRate` is the same turns with every cache-read token priced at `CLIENT_CACHE_READ_RATE`, so the two differ by
  * the cache-read tokens times the gap between that rate and the model's own. A turn with no price (or no tokens) is counted in `unpriced` and adds no dollars, which is not the same as free.
+ * @param events the events of the store, turns among them
+ * @param by the key the turns are summed under: a day, a row, a cause or a session
+ * @param since the time from which turns count, or `null` to count them all
  * @returns the rows by key, and the total, in which a turn counts once however many rows it is on
  */
 export function costBy(events: TraceEvent[], by: CostBy, since: number | null = null): { rows: CostRow[]; total: CostRow; } {
@@ -747,7 +802,11 @@ function pricedTurn(turn: TraceEvent) {
   return { turn, usd, atClient };
 }
 
-/** The keys a turn is reported under. A turn on SEVERAL rows (`rows`, `row` null) is under each of them, as `DEFINITIONS` says, so the rows of a `--by row` are not to be added. */
+/**
+ * The keys a turn is reported under. A turn on SEVERAL rows (`rows`, `row` null) is under each of them, as `DEFINITIONS` says, so the rows of a `--by row` are not to be added.
+ * @param event the turn
+ * @param by the key the turns are summed under
+ */
 function costKeys(event: TraceEvent, by: CostBy): string[] {
   if (by === "day") return [new Date(event.at).toISOString().slice(0, "YYYY-MM-DD".length)];
   if (by === "session") return [event.session];
@@ -767,7 +826,10 @@ const REWRITE_ATTEMPTS = 3;
 /** Where a rewrite is, for a test that must append as the other writer would: after the file is read, after the temp file is written, after the rename. */
 export type RewriteStage = "scanned" | "written" | "renamed";
 
-/** The lines of a buffer of complete lines, each as bytes of its own. */
+/**
+ * The lines of a buffer of complete lines, each as bytes of its own.
+ * @param bytes the buffer of complete lines
+ */
 const linesOf = (bytes: Buffer): Buffer[] => bytes.toString("utf8").split("\n").map((line) => Buffer.from(line));
 
 const countLine = (label: string, count: StoreCount) => {
@@ -779,6 +841,10 @@ const countLine = (label: string, count: StoreCount) => {
  * `compact-store`: the one-off that leaves ONE line per event id in a store written before `appendToStore` replaced a superseded copy (agent-org#475). It prints the lines, the distinct
  * ids, the lines it would remove and their count by kind; `dryRun` stops there and writes nothing. Otherwise it copies the store to `<store>.bak-<UTC date>` FIRST (refused when that
  * name exists: an earlier backup holds older bytes), rewrites, and prints the same counts read back from the new file. The rewrite restamps the ingest state's `storeBytes`.
+ * @param args the store to compact and how
+ * @param args.store the store's file
+ * @param args.dryRun whether to stop after counting, writing nothing
+ * @param args.now the time the backup's date is taken from, in milliseconds since the epoch
  * @returns the lines to print
  */
 export function compactStore({ store, dryRun, now = Date.now() }: { store: string; dryRun: boolean; now?: number; }): string[] {
@@ -831,6 +897,12 @@ function rewriteUntilNotReplaced(path: string, options: RewriteOptions): StoreCo
  * rename, where it is appended to the new file. The receiver is not changed and takes no lock, so a rewrite never stalls a request. What remains is a window of microseconds in (b):
  * an `appendFileSync` that opened the old file before the rename and writes after the sweep found nothing. A line appended by another process that is itself a copy of an id the pass
  * kept is added raw, so the id is on the file twice until the next rewrite, and `readStore` takes the later.
+ * @param path the store file to rewrite
+ * @param options what the pass adds as if appended, whether it counts without writing, and the hook each stage calls
+ * @param options.appended text in the file's own form to be added as if appended
+ * @param options.dryRun whether to count and write nothing
+ * @param options.during the hook each stage calls, so a test can append at each stage
+ * @returns what the store held, or `null` when the file was replaced under the pass
  */
 function rewriteOnce(path: string, { appended, dryRun, during }: RewriteOptions): StoreCount | null {
   const fd = openSync(path, "r");
@@ -854,13 +926,23 @@ type Pass = { fd: number; temp: string; putInPlace: () => void; };
 /** The last copy of each id a pass has met (`line` is not held on a dry run), and the earlier copies it dropped, counted by kind. */
 type Copies = { kept: Map<string, { kind: string; line: Buffer | null; }>; dropped: Map<string, number>; dryRun: boolean; };
 
+/**
+ * A pass returns `null` when another rewrite replaced the file under it, since what that rewrite wrote is not in this pass.
+ * @param path the store file being rewritten
+ * @param pass the file the pass reads and the temp file it writes
+ * @param options what the pass adds as if appended, whether it counts without writing, and the hook each stage calls
+ * @param options.appended text in the file's own form to be added as if appended
+ * @param options.dryRun whether to count and write nothing
+ * @param options.during the hook each stage calls, so a test can append at each stage
+ * @returns what the store held, or `null` when the file was replaced under the pass
+ */
 function rewritePass(path: string, pass: Pass, { appended, dryRun, during }: RewriteOptions): StoreCount | null {
   const copies: Copies = { kept: new Map(), dropped: new Map(), dryRun };
   const scanned = keepCopies(pass.fd, copies, { appended, during });
   const count = countOf(copies);
   if (dryRun) return count;
   const consumed = writeTemp(pass, copies.kept, { scanned, during });
-  if (statSync(path).ino !== fstatSync(pass.fd).ino) return null; // another rewrite replaced the file: what it wrote is not in this pass
+  if (statSync(path).ino !== fstatSync(pass.fd).ino) return null;
   swapIn(path, pass, { consumed, during });
   return count;
 }
@@ -960,7 +1042,11 @@ function bytesFrom(fd: number, from: number) {
   return bytes.subarray(0, bytes.length > 0 ? readSync(fd, bytes, 0, bytes.length, from) : 0);
 }
 
-/** Open, append, done: for a caller with one batch. */
+/**
+ * Open, append, done: for a caller with one batch.
+ * @param path the store file to append to
+ * @param events the events to add
+ */
 export const appendEvents = (path: string, events: TraceEvent[]) => appendToStore(openStore(path), events);
 
 /**
@@ -968,6 +1054,13 @@ export const appendEvents = (path: string, events: TraceEvent[]) => appendToStor
  * nothing). A copy that DIFFERS supersedes it, and the superseded line does not stay on disk: the file is rewritten (`rewriteStore`) with each id once. A batch of only new ids is
  * a plain append that touches nothing already on disk. A correction is how a fix to the attribution of a turn reaches the turns stored before the fix: ids are stable, so without
  * it they would stay as first read.
+ * @param store the open store, as `openStore` or `openStoreLight` gives it
+ * @param store.path the store's file
+ * @param store.events the events the store holds
+ * @param store.at the position of each id in the events
+ * @param store.unparsed the ids a light run only parsed for their ids
+ * @param events the events to add or correct
+ * @returns how many were added, how many superseded a stored copy, and how many were skipped as identical
  */
 export function appendToStore(store: { path: string; events: TraceEvent[]; at: Map<string, number>; unparsed?: Set<string>; }, events: TraceEvent[]): { added: number; superseded: number; skipped: number; } {
   const changes = events.map((event) => ({ event, change: holdEvent(store, event) }));
@@ -1019,6 +1112,7 @@ export function openStore(path: string, read: (path: string) => TraceEvent[] = r
  * The events in a store file: the LAST copy of an id is the event, at the position of its last copy. The file holds one line per id (`appendToStore` replaces a superseded
  * copy), but a file written before that, or by a writer that only appends (`otel-receiver.ts`), can carry an id twice, and this is what reads it right.
  * A line that does not parse THROWS, as it did when the file was one string: a store with a damaged line is reported, never read around.
+ * A map keeps the position of its first set, so an id is deleted before it is set again to sit at its last copy.
  * @param path the store file whose events to read
  * @param chunkBytes a parameter so a test can make a line span chunks
  */
@@ -1028,7 +1122,7 @@ export function readStore(path: string, chunkBytes: number = STORE_READ_CHUNK): 
   eachLineOfFile(path, (line) => {
     if (line.length === 0) return;
     const event = JSON.parse(line.toString("utf8"));
-    last.delete(event.id); // delete then set: a map keeps the position of the FIRST set, and the event sits at its last copy
+    last.delete(event.id);
     last.set(event.id, event);
   }, chunkBytes);
   return [...last.values()];
@@ -1036,6 +1130,11 @@ export function readStore(path: string, chunkBytes: number = STORE_READ_CHUNK): 
 
 /**
  * The events about a subject: those of its rows, and of its pull requests (the ones that close the rows, and the one asked about when it IS a pull request).
+ * @param events the events to choose from
+ * @param subject the rows and pull requests asked about
+ * @param subject.rows the rows asked about
+ * @param subject.prs the pull requests asked about
+ * @returns the events about the subject, in time order
  */
 export function eventsForRow(events: TraceEvent[], { rows, prs }: { rows: number[]; prs: number[]; }): TraceEvent[] {
   const wantedRows = new Set(rows);
@@ -1046,21 +1145,6 @@ export function eventsForRow(events: TraceEvent[], { rows, prs }: { rows: number
     .sort((a, b) => a.at - b.at || (a.seq ?? 0) - (b.seq ?? 0) || a.id.localeCompare(b.id));
 }
 
-// WHAT A WAKE DID (agent-org#487, Move 0 of a11ign/a11ign#4505): `outcome` and `runId` on a wake event. INFERRED, and `null` wherever the store cannot tell, never `no-op`.
-//
-// THE WINDOW is the wake's own span: from the second of the order to its last turn (the turns the store gives it by `wakeId`), a little over for a stamp rounded to the second. Not the gap to the
-// next order: a seat is idle most of that gap, and an unattributed send from a person's shell would fall in it.
-//
-// THREE SOURCES, each named by what it can and cannot see. (1) The `gh` ledger's lines (`gh_call` events, keyed by the session id the wrapper writes, `plugins/github/wrapper/gh`): it keeps `argv[1] argv[2]` and
-// the exit status, so `issue comment` is a write and `api graphql` is unknowable. (2) The turn's own command text (`touchedRows`, `touchedPrs`) and tool calls (`repoWrite`): a file edit or a
-// `git push` is in no ledger. (3) The two `prompt:session` logs (a delivery to an idle seat, a delivery queued for a busy one): `prompt:session` is no `gh` call. ~20% of their senders are
-// unknown (no herdr workspace), which can neither be `escalated` nor ruled out, so a window such an unnamed send falls in is `null`.
-//
-// A GAP IN THE LEDGER READS AS A QUIET SESSION, and it is the way this goes wrong. The ledger keeps 2 MiB and `.hourly` counts what a trim dropped; a trim that outran the ingest leaves the
-// store short (measured: 10-09T19 to 10-10T06 held 0 to 22% of the calls the rollup counted, by hour). Two screens, neither proof of a whole ledger: `countedHours` (an hour the count shows the store short of, or has no
-// count for) and the turn's own `gh` commands set against the ledger (a window whose text issued `gh` and whose ledger holds no call of the session). Measured against the transcripts'
-// command text on 2026-10-10: the first alone let 4 of 130 told `no-op`s through, every one of them a window of the second kind. A window outside the screens can show a write and can never
-// show its absence beyond them.
 const MS_PER_SECOND = 1000;
 const HOUR_CHARS = "2026-10-08T13".length;
 /** A message is stamped when it ENDS and a ledger line to the second, so a call of the last turn can sit a moment past it. */
@@ -1102,7 +1186,10 @@ function senderOf(record: any): { from: string | null | undefined; at: unknown; 
   return { from: SENT_BY.exec(record.prompt)?.[1] ?? (SENT_BY_UNKNOWN.test(record.prompt) ? null : undefined), at: record.queuedAt };
 }
 
-/** The UTC hour of a time, as the ledger's rollup writes it (`2026-10-08T13`). */
+/**
+ * The UTC hour of a time, as the ledger's rollup writes it (`2026-10-08T13`).
+ * @param ms the time, in milliseconds since the epoch
+ */
 export const hourOf = (ms: number) => new Date(ms).toISOString().slice(0, HOUR_CHARS);
 const MS_PER_HOUR_OF = 60 * 60 * 1000;
 
@@ -1155,6 +1242,8 @@ const pushTo = (map: Map<string, TraceEvent[]>, key: string, event: TraceEvent) 
 /**
  * The wake events whose `outcome` or `runId` is to change, as corrected copies for `appendToStore`. A wake with a told outcome is left; one that is `null` is asked again (the ledger may be whole
  * by now); one whose window is still open and has not written is left ABSENT, so each wake is rewritten once, when it settles. `wrote` is final at once: a later turn cannot undo it.
+ * A window is the wake's own span, from its order to its last turn, not the gap to the next order, because a seat is idle most of that gap and an unattributed send from a person's shell would fall in it.
+ * The ledger keeps only `argv[1] argv[2]` and the exit status, and a file edit or a `git push` is in no ledger, so a write can be shown but its absence cannot. A trim that outran the ingest leaves the store short, so a quiet window can be a gap: `countedHours` and the turn's own `gh` commands screen for it, and neither proves a whole ledger.
  * @param seams the wake events, the sends known from the logs, how whole the ledger is and the current time
  * @param seams.events the store's events, in which the wakes, their turns and their `gh` calls sit
  * @param seams.sends see {@link sendsOfLogs}
@@ -1236,7 +1325,15 @@ function unwrittenOutcome(session: string, sent: Send[]): WakeOutcome | null {
 
 export type OutcomeRow = { cause: string; wakes: number; wrote: number; noOp: number; escalated: number; null: number; unsettled: number };
 
-/** The split of the wakes in `[from, to)` by cause. An outcome that is `null` or ABSENT counts as `null`: both are "not told", which is the line a reader must not mistake for `no-op`; `unsettled` is the absent ones, a part of `null`. */
+/**
+ * The split of the wakes in `[from, to)` by cause. An outcome that is `null` or ABSENT counts as `null`: both are "not told", which is the line a reader must not mistake for `no-op`; `unsettled` is the absent ones, a part of `null`.
+ * @param args the events to split and the window of time to split them over, as one object
+ * @param args.events the store's events, wakes among them
+ * @param args.window the window of time, from and to in milliseconds, whose wakes are counted
+ * @param args.window.from the first time counted
+ * @param args.window.to the time the count stops before
+ * @returns the window, the total over all causes, and one row per cause
+ */
 export function outcomeSplit({ events, window }: { events: TraceEvent[]; window: { from: number; to: number; }; }): { window: { from: number; to: number; }; total: OutcomeRow; byCause: OutcomeRow[]; } {
   const total = emptyOutcomeRow("all causes");
   const byCause: Map<string, OutcomeRow> = new Map();

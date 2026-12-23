@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the host file is in a temporary folder and the tracker is the fake in memory; nothing is spawned and no network is reached
-// A11-504: a host setting is read by dotted path with secrets and key paths masked, and one key of host.json is set: the decision recorded first, the old file backed up, the mode kept, and a refused value changing nothing
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -18,7 +18,11 @@ const HEADING = "## Decisions (the chairman, 2026-12-05)";
 const LABEL = "tickets.providers.tracker.ticketLabel";
 const KEY_PATH = "tickets.providers.tracker.key.path";
 
-/** A ticket-only host file (no `primary`), whose tracker reads its key from `keyFile`, at mode 600 as the real one is. */
+/**
+ * A ticket-only host file (no `primary`), whose tracker reads its key from `keyFile`, at mode 600 as the real one is.
+ * @param dir the test's temporary folder, where the state folder is
+ * @param keyFile the path of the key file the tracker reads
+ */
 const hostText = (dir: string, keyFile: string) => `{
   "clones": { "agent-org": "/r/agent-org" },
   "stateDir": "${join(dir, "state")}",

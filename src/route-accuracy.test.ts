@@ -1,5 +1,7 @@
-// agent-org#688: the routing provider's accuracy over a FIXTURE decision log and fixture merges. No network, no live log, no `gh`: the lines are written here, in the shape `decision-provider.ts` writes them,
-// and the merged diffs are handed in (`mergesOf` is run against a fake `git`).
+/**
+ * The tests reach no network, no live log and no `gh`: the decisions and the merged diffs are fixtures.
+ */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads lines this file builds and, for the CLI, one temporary file; nothing here reaches `gh`, `herdr` or `git`
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -13,10 +15,14 @@ import {
 } from "./route-accuracy.ts";
 import { tmpDirForFile } from "./lib/tmp-fixture.ts";
 
-// The CLI as a process: by absolute path, because the suite is run from the project's root and not from this package.
+/**
+ * The CLI, run as a process by absolute path, because the suite runs from the project's root and not from this package.
+ */
 const CLI = fileURLToPath(new URL("./route-accuracy.ts", import.meta.url));
 
-// The criteria's own examples, as sizes: level 1 first (the numbers `SCORE_LEVEL_DATA` carries, "2 files, +3 -3" being 2 files and 6 lines).
+/**
+ * The criteria's examples as sizes, level 1 first. `SCORE_LEVEL_DATA` carries them as text such as "2 files, +3 -3", which is 2 files and 6 lines.
+ */
 const CRITERIA: Criteria = {
   scoreExamples: [
     [{ files: 2, lines: 6 }, { files: 2, lines: 18 }],
@@ -44,7 +50,13 @@ const bucketNamed = (reading: AccuracyReading, question: "score" | "mechanical",
   return found;
 };
 
-/** `count` rows from `first`, each merged as a level-3 diff, whose decisions answer `values[i % values.length]` at `confidence`. */
+/**
+ * `count` rows from `first`, each merged as a level-3 diff, whose decisions answer `values[i % values.length]` at `confidence`.
+ * @param first the number of the first row
+ * @param count how many rows to make
+ * @param values the answers, given to the rows in turn
+ * @param confidence the confidence every decision carries
+ */
 function level3Rows(first: number, count: number, values: number[], confidence: number): { decisions: RoutingDecision[]; merges: [number, MergedDiff][] } {
   const rows = Array.from({ length: count }, (_unused, i) => first + i);
   return { decisions: rows.map((row, i) => decisionOf(row, score(values[i % values.length], confidence))), merges: rows.map((row) => [row, DIFF_OF_LEVEL[3]]) };
@@ -57,9 +69,7 @@ test("agreement is computed per confidence bucket, and an answer on an edge fall
   const high = bucketNamed(reading, "score", "0.7 and over");
   assert.deepEqual([high.n, high.agreed, high.near, high.rate, high.nearRate], [10, 8, 10, 0.8, 1]);
   const low = bucketNamed(reading, "score", "under 0.4");
-  // 4 of the 10 are a 3 (i % 3 === 0), the other 6 a 5: two levels from the truth, so not even near
   assert.deepEqual([low.n, low.agreed, low.near, low.rate, low.nearRate], [10, 4, 4, 0.4, 0.4]);
-  // NEGATIVE CONTROL: the buckets are not one pool. A reading that pooled them would give both the same rate.
   assert.notEqual(high.rate, low.rate);
   const edges = routeAccuracy(
     [0.399, 0.4, 0.549, 0.55, 0.699, 0.7].map((confidence, i) => decisionOf(3000 + i, score(3, confidence))),
@@ -86,9 +96,7 @@ test("the answer scored is the one the provider GAVE, not the fallback that repl
   const { decisions } = routingDecisionsIn(lines);
   const merges = mergesOfRows(decisions.map(({ row }): [number, MergedDiff] => [row, { files: 2, lines: 300, merges: 1 }]));
   const reading = routeAccuracy(decisions, merges, CRITERIA);
-  // asked 3 at a level-3 diff: right. The fallback, 5, would have been wrong on every one.
   assert.equal(bucketNamed(reading, "score", "0.4 to 0.55").agreed, 10);
-  // asked `yes` at a 300-line diff: wrong. The fallback, `no`, would have been right on every one.
   assert.equal(bucketNamed(reading, "mechanical", "under 0.4").agreed, 0);
 });
 
@@ -114,7 +122,6 @@ test("a repeated ask counts once, by its latest decision, with its ask count pri
   assert.equal(bucketNamed(reading, "score", "0.7 and over").agreed, 1);
   assert.deepEqual(reading.repeated, [{ row: 1000, asks: 3 }]);
   assert.match(formatRouteAccuracy(reading), /row-1000 \(asked 3 times\)/);
-  // NEGATIVE CONTROL: the same three decisions in another time order settle on another answer, so it is the LATEST that is read and not the first or the last line of the file.
   const reordered = [decisionOf(1000, score(3, 0.9), NOW - 2000), decisionOf(1000, score(1, 0.9), NOW - 1000), decisionOf(1000, score(5, 0.9), NOW)];
   assert.equal(bucketNamed(routeAccuracy(reordered, mergesOfRows(merges), CRITERIA), "score", "0.7 and over").agreed, 0);
   assert.equal(bucketNamed(routeAccuracy([...repeated].reverse(), mergesOfRows(merges), CRITERIA), "score", "0.7 and over").agreed, 1);
@@ -128,11 +135,9 @@ test("a row named as an example in the criteria is excluded and counted, and the
   assert.equal(reading.measured, 1);
   assert.equal(bucketNamed(reading, "score", "0.7 and over").n, 1);
   assert.match(formatRouteAccuracy(reading), /Held out, named as an example in the criteria \(1\): row-4748 \(asked 2 times\)/);
-  // NEGATIVE CONTROL: with no example named, the same row is scored and nothing is held out.
   const unheld = routeAccuracy(decisions, merges, { ...CRITERIA, exampleRows: new Set() });
   assert.deepEqual(unheld.heldOut, []);
   assert.equal(bucketNamed(unheld, "score", "0.7 and over").n, 2);
-  // an example with NO merge is still held out and not reported as unmerged
   const noMerge = routeAccuracy([decisionOf(4748, score(3, 0.9))], new Map(), CRITERIA);
   assert.deepEqual([noMerge.heldOut.length, noMerge.unjoined.length], [1, 0]);
 });
@@ -144,7 +149,6 @@ test("a bucket under the minimum sample prints `n=<k>, not a rate`, and one at t
   assert.equal(bucket.n, MIN_SAMPLE - 1);
   assert.equal(bucket.rate, undefined);
   assert.match(formatRouteAccuracy(reading), new RegExp(`0\\.7 and over\\s+n=${MIN_SAMPLE - 1}, not a rate`));
-  // NEGATIVE CONTROL: one more decision and the same bucket is a rate.
   const enough = level3Rows(1000, MIN_SAMPLE, [3], 0.9);
   const rated = routeAccuracy(enough.decisions, mergesOfRows(enough.merges), CRITERIA);
   assert.equal(bucketNamed(rated, "score", "0.7 and over").rate, 1);
@@ -158,7 +162,6 @@ test("a decision with no merged pull request is counted and named, not dropped",
   assert.deepEqual(reading.unjoined, [{ row: 1001, asks: 2 }]);
   assert.equal(reading.measured, 1);
   assert.match(formatRouteAccuracy(reading), /No merged pull request found \(1\): row-1001 \(asked 2 times\)/);
-  // NEGATIVE CONTROL: with the merge present the row is measured and nothing is named.
   const joined = routeAccuracy(decisions, mergesOfRows([[1000, DIFF_OF_LEVEL[3]], [1001, DIFF_OF_LEVEL[3]]]), CRITERIA);
   assert.deepEqual(joined.unjoined, []);
   assert.equal(joined.measured, 2);
@@ -187,7 +190,6 @@ test("mechanical is true of a diff at most MECHANICAL_MAX_FILES files and MECHAN
   const rows = Array.from({ length: 10 }, (_unused, i) => 1000 + i);
   const reading = routeAccuracy(rows.map((row) => decisionOf(row, mechanical("yes", 0.9))), mergesOfRows(rows.map((row) => [row, { files: 1, lines: 2, merges: 1 }])), CRITERIA);
   assert.equal(bucketNamed(reading, "mechanical", "0.7 and over").rate, 1);
-  // NEGATIVE CONTROL: the same `yes` answers over a 400-line diff are all wrong.
   const large = routeAccuracy(rows.map((row) => decisionOf(row, mechanical("yes", 0.9))), mergesOfRows(rows.map((row) => [row, { files: 2, lines: 400, merges: 1 }])), CRITERIA);
   assert.equal(bucketNamed(large, "mechanical", "0.7 and over").rate, 0);
 });
@@ -250,7 +252,6 @@ test("mergesOf reads `git diff --numstat <merge>^1 <merge>` less .acceptance/ an
   assert.deepEqual(wanted.get(4785), { files: 3, lines: 44, merges: 2 });
   assert.equal(wanted.has(4999), false);
   assert.deepEqual(calls.filter((call) => call[1] === "diff").map((call) => call[3]), ["aaa^1", "bbb^1"]);
-  // the same path in two repositories is two files
   assert.equal(mergesOf(new Set([4785]), ["/r/one", "/r/two"], { run }).get(4785)?.files, 6);
 });
 
@@ -266,7 +267,6 @@ test("the CLI with no provider decisions says so, and a log it cannot read is no
   assert.match(unreadable.stderr, /CANNOT READ: the decision log could not be read/);
 });
 
-// The real criteria need the host's checkout to be imported, so this one runs where ATOMAUT_HOST is set and says so where it is not.
 test("the real criteria give five levels of two examples each, and the held-out rows the row names", { skip: process.env.ATOMAUT_HOST ? false : "ATOMAUT_HOST is unset: engineer-route.ts cannot be imported" }, async () => {
   const route = await import("./engineer-route.ts");
   const view = criteriaOf({ score: route.SCORE_LEVEL_DATA, others: [route.MECHANICAL_DATA.yes, route.MECHANICAL_DATA.no, route.SUBSYSTEMS_DATA.yes, route.SUBSYSTEMS_DATA.no, route.DEBUGGING_DATA.yes, route.DEBUGGING_DATA.no] });

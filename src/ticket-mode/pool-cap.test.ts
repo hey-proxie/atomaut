@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host, the reviewer, herdr, the tracker and the clock are all injected fakes; nothing is spawned
-// module: a run that used up the board's own rounds goes to the planner and not to a person (A11-343) -- the planner's round, its three outcomes (one more round with a Decision, a wait on a ticket, an escalation) and the wait's end
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -82,15 +82,12 @@ test("A11-343: the planner marks the run as waiting on a ticket: it reads Waitin
   const view = entry();
   assert.match(reasonOf(view).line ?? "", /^Waiting on NBF-2: capture stays red until its Auth0 fix merges/);
   assert.equal(entry().handedBack, undefined);
-  // While it waits, new feedback on the pull request starts nothing: the planner already decided what the run waits for.
   host.pullAt(url)!.feedback = { feedbackAt: clock.ms + 5 * MINUTE, authors: ["a-human"] };
   await pool.watchFeedback();
   assert.deepEqual([entry().phase, entry().capRound], ["finished", undefined], "the wait holds the run");
-  // The ticket it waits on opens its pull request: still waiting.
   tracker.linkPull(WAITED, "https://github.com/a11ign/x/pull/9", "open");
   await pool.refreshTracker();
   assert.equal(entry().waitingOnTicket?.key, WAITED);
-  // Its pull request merges: the wait ends, and the run goes back on the queue as a round.
   tracker.linkPull(WAITED, "https://github.com/a11ign/x/pull/9", "merged");
   clock.ms += MINUTE;
   await pool.refreshTracker();
@@ -151,7 +148,10 @@ test("A11-343: a wait on a ticket the tracker canceled, or marked a duplicate (A
 const CAPTURE_JOB = "https://github.com/a11ign/nbl-ui-netbox/actions/runs/7/job/1";
 const DECISION_OF_THE_TICKET = "Make the pages draw their last data at once.\n\n## Decisions\n\n- `capture` is the pre-existing Auth0 failure of A11-61, unrelated to this change: this pull request does not fix it, and A11-341 unblocks it.\n";
 
-/** A run at its cap whose only red check is `capture`, and whose ticket's text is `description`: the first watch reruns it, and the second finds it red again at the same head. */
+/**
+ * A run at its cap whose only red check is `capture`, and whose ticket's text is `description`: the first watch reruns it, and the second finds it red again at the same head.
+ * @param description the ticket's text
+ */
 async function redCaptureRun(description: string) {
   const run = await standoffRun({ tickets: PLANNER, rounds: MAX_FEEDBACK_ROUNDS, tracker: trackerWith(description), descriptions: { "NBF-1": description } });
   run.host.checksAndClaims.logs.set(CAPTURE_JOB, "capture: the Auth0 sign-in was refused");
@@ -193,7 +193,10 @@ test("A11-343: uncounted rounds are bounded too: after MAX_FEEDBACK_ROUNDS of th
   assert.equal(routed.entries[0].capRound !== undefined, true);
 });
 
-/** A run that reached its cap and whose planner marked it as waiting on `ticket`. */
+/**
+ * A run that reached its cap and whose planner marked it as waiting on `ticket`. While it waits, new feedback on its pull request starts no round, since the planner already decided what the run waits for.
+ * @param ticket the ticket the planner marked the run as waiting on
+ */
 async function waitingOn(ticket: string) {
   const run = await cappedRun();
   await run.reachCap();
@@ -203,7 +206,11 @@ async function waitingOn(ticket: string) {
 
 /**
  * A run NBF-1 with all its rounds used, whose pull request got new review feedback after its last round ended, so the next watch is at the cap; the tracker holds NBF-2, which a planner may wait on. `planner: false` is a machine with no planner
- * configured, `attaches: false` one whose tracker takes no plan files, and `reads: false` one whose tracker reads neither a ticket's state nor its pull requests (A11-495).
+ * configured, `attaches: false` one whose tracker takes no plan files, and `reads: false` one whose tracker reads neither a ticket's state nor its pull requests.
+ * @param over the switches that make the machine: no planner, no plan files, or no reads of ticket state
+ * @param over.planner false for a machine with no planner configured
+ * @param over.attaches false for a machine whose tracker takes no plan files
+ * @param over.reads false for a machine whose tracker reads neither a ticket's state nor its pull requests
  */
 async function cappedRun(over: { planner?: boolean; attaches?: boolean; reads?: boolean } = {}) {
   const seeded = trackerWith("Make the pages draw their last data at once.");
@@ -213,13 +220,11 @@ async function cappedRun(over: { planner?: boolean; attaches?: boolean; reads?: 
   run.pull.feedback = { feedbackAt: clock.ms + MINUTE, authors: ["a-human"] };
   const dir = ticketDir(run.fixture.settings, "NBF-1");
   const status = () => runStatus(run.entry());
-  /** The watch finds the feedback at the cap, and the tick starts whatever it queued. */
   const reachCap = async () => {
     await run.pool.watchFeedback();
     await run.pool.tick();
     await settled();
   };
-  /** The planner ends its round, having written `decision` beside its outcome, or the outcome `outcome` alone. */
   const plannerEnds = async (decision: object | null, outcome: object = { kind: "reviewed" }) => {
     if (decision !== null) writeFileSync(join(dir, CAP_DECISION_FILE), JSON.stringify(decision));
     writeFileSync(join(dir, "outcome.json"), JSON.stringify(outcome));

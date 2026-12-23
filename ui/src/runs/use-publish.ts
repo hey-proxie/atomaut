@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import type { Client } from "../api/client.ts";
 import type { QueueView } from "../api/types.ts";
 import { prunePicked, toggled } from "./publish-model.ts";
@@ -18,21 +18,26 @@ export type Publisher = Readonly<{
  * A press on Publish, as `ui.html` does it: the keys are posted to `/api/publish`, which queues a publish run that posts their pull requests to the channel and never merges, and the shell reads the queue again so the
  * rows and the board follow at once. A refusal ("a publish run is under way: wait for it to finish") is the server's own sentence, kept as it came for the page's banner. Both pages share this hook, so a single
  * run and a batch post the same request.
+ * @param props the hook's inputs
+ * @param props.client the client that posts the publish request
+ * @param props.refresh has the shell read the queue again
  */
 export function usePublish({ client, refresh }: Readonly<{ client: Client; refresh: () => void }>): Publisher {
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
 
-  const publish = async (keys: readonly string[]): Promise<boolean> => {
-    setBusy(true);
-    const answer = await client.publish(keys);
-    setBusy(false);
-    setRefusal(answer.ok ? null : answer.refusal);
-    if (answer.ok) refresh();
-    return answer.ok;
-  };
+  const publish = (keys: readonly string[]): Promise<boolean> => postKeys({ client, keys, refresh, setBusy, setRefusal });
 
   return { busy, refusal, clearRefusal: () => setRefusal(null), publish };
+}
+
+async function postKeys({ client, keys, refresh, setBusy, setRefusal }: Readonly<{ client: Client; keys: readonly string[]; refresh: () => void; setBusy: Dispatch<SetStateAction<boolean>>; setRefusal: Dispatch<SetStateAction<string | null>> }>): Promise<boolean> {
+  setBusy(true);
+  const answer = await client.publish(keys);
+  setBusy(false);
+  setRefusal(answer.ok ? null : answer.refusal);
+  if (answer.ok) refresh();
+  return answer.ok;
 }
 
 /** The ticks of the Runs page. */
@@ -41,6 +46,7 @@ export type Picked = Readonly<{ keys: readonly string[]; toggle: (key: string) =
 /**
  * The runs ticked for Publish. A queue read that shows a ticked run is no longer Ready to merge, or is held by a publish run, drops it for good, as `ui.html` does on every read, so it is not ticked again if it
  * comes back. `keys` is already pruned against the queue it is drawn with, so a tick never outlives the read that ends it. The ticks are the page's, not the filter's: a filter change keeps them.
+ * @param queue the queue the page draws, or null before it is read
  */
 export function usePicked(queue: QueueView | null): Picked {
   const [picked, setPicked] = useState<readonly string[]>([]);
@@ -57,6 +63,7 @@ export function usePicked(queue: QueueView | null): Picked {
 /**
  * A sentence the page can hide for good until it changes: the publisher's reason for a publish run that failed. The queue holds that run until the next one starts, so a Dismiss or Retry that only hid the
  * banner would leave the sentence outranking every later failure (a refused Pause, a failed read). `shown` is null once it is dismissed, and again a fresh sentence once the publish run has been replaced.
+ * @param sentence the publisher's reason for the failed publish run, or null when there is none
  */
 export function useDismissable(sentence: string | null): Readonly<{ shown: string | null; dismiss: () => void }> {
   const [dismissed, setDismissed] = useState<string | null>(null);

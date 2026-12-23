@@ -1,8 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// Imports `row-file.ts`, which spawns `gh`; true of the IMPORT and false of the CALL. The row, its board item, its body and its labels are the fake code host's world (A11-160, step 7), and the
-// readers and writers that are another step's (`fetchLabels`, the home repository's labels, `moveStatus` for the home tracker) are injected, so no test lets a real spawn happen -- the same
-// arrangement as `packaging/row-file.test.ts`. What an operation SENDS to GitHub is `plugins/github/rows/filing-rows.test.ts`'s, and how the board is read is `project-membership.test.ts`'s.
+/**
+ * Imports `row-file.ts`, which spawns `gh`; true of the IMPORT and false of the CALL. The readers and writers that are another step's are injected, so no test lets a real spawn happen.
+ * The Status move is told it succeeded, so the read-back is the only thing standing between a filing and a false "filed and boarded".
+ */
 /**
  * #3330: `row-file --board=<n> --lane=<owner>` boards a row that ALREADY EXISTS (a11ign/a11ign#3328's sweep
  * of `regression` rows filed under `github.token`, which cannot resolve Project 1) and leaves a boarded
@@ -18,7 +19,7 @@ import { boardArgvRefusal, boardFromArgv, createIssue, ensureLabelsOn, moveTrack
 import { boardRow } from "./row-file.ts";
 import { unverifiedFilingFields } from "./row-file/title-kind-and-label-refusals.ts";
 import { PROJECT_NUMBER } from "./board-snapshot-scope.ts";
-import { CLAIM_LABEL } from "./claim-labels.ts";
+import { CLAIM_LABEL } from "./claims/claim-labels.ts";
 import { connectionOf, readsRowsByLabel } from "./packaging/rows-by-label-fixtures.ts";
 import { REPO } from "./project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
@@ -75,11 +76,21 @@ function runBoardOn(options: Parameters<typeof fakeRow>[0]) {
   return { row, outcome };
 }
 
+/**
+ * A row for the fake code host, with `options` for its labels, state, body and Status. A `status` of `null` is off the board, and a string is the Status the row already carries.
+ * The writes are recorded as they reach the code host, since the tests assert their order.
+ * @param options the row's labels, state, body and Status, and the failures to simulate
+ * @param options.labels the labels the row carries
+ * @param options.state whether the row is open or closed
+ * @param options.body the row's body
+ * @param options.status the Status the row carries on the board, or `null` when it is off the board
+ * @param options.unreadableBoard true when the board's Status cannot be read
+ * @param options.statusMoveFails true when the Status move fails
+ */
 function fakeRow(options: {
   labels?: string[];
   state?: "OPEN" | "CLOSED";
   body?: string;
-  /** `null` is off the board; a string is the Status the row already carries. */
   status?: string | null;
   unreadableBoard?: boolean;
   statusMoveFails?: boolean;
@@ -91,7 +102,6 @@ function fakeRow(options: {
   world.rows.set(3329, held);
   substituteCodeHost(host);
   const row = { get labels() { return held.labels; }, get status() { return held.boardStatus; }, writes: [] as string[] };
-  // The order of the writes is what these tests assert, so the writes that reach the code host are recorded as they are made.
   const code = host.rows!;
   const addToProject = code.addRowToProject;
   code.addRowToProject = (request) => { row.writes.push("item-add"); addToProject(request); };
@@ -118,7 +128,11 @@ function fakeRow(options: {
   return { row, deps, world };
 }
 
-/** Runs `boardRow` and returns its exit code with what it printed. */
+/**
+ * Runs `boardRow` and returns its exit code with what it printed.
+ * @param argv the command line's arguments
+ * @param deps the fake row's injected readers and writers
+ */
 function board(argv: string[], deps: ReturnType<typeof fakeRow>["deps"]) {
   return captured(() => boardRow(argv, deps as never));
 }
@@ -194,8 +208,6 @@ test("#3330: `--board=` takes no flag but --lane= and --session=, and a malforme
   assert.match(stray.err, /FILES NOTHING/);
 });
 
-// --- the board is read page by page, by its owner and number: `plugins/github/rows/project-membership.test.ts` (#3330, #4078) ---
-
 test("#3330 BLOCKER: boardRow leaves a row that is on the board alone -- no item-add, so no duplicate Project 1 item -- with the default reader of the Status", () => {
   const { row, deps } = fakeRow({ status: "Ready" });
   const withDefaultReader = withoutKeys(deps, "fetchBoardStatus");
@@ -204,8 +216,6 @@ test("#3330 BLOCKER: boardRow leaves a row that is on the board alone -- no item
   assert.deepEqual(row.writes, []);
   assert.match(outcome.out, /already boarded .*Status "Ready"/);
 });
-
-// --- #4078: a row is filed in the tracker its Region names, and boarded on THAT tracker's board ---
 
 const HOME_TRACKER = { key: "", repo: "a11ign/a11ign", board: { owner: "a11ign", number: 1 } };
 const ORG_TRACKER = { key: "agent-org", repo: "a11ign/agent-org", board: { owner: "a11ign", number: 7 } };
@@ -224,7 +234,13 @@ const PRODUCT_ROW = rowBody("packages/cli/src/index.ts");
 const OUT_OF_RELEASE_FLAGS = ["--label", "out-of-release"];
 const CI_RESET = ["--milestone", "CI reset"];
 
-/** `createIssue` with stdout and stderr captured. */
+/**
+ * `createIssue` with stdout and stderr captured.
+ * @param argv the command line's arguments
+ * @param declaration the trackers the filing may name
+ * @param github the fake code host of the filing, from `fakeGitHub`
+ * @param extra the injected readers and writers that replace the fake's own
+ */
 function fileRow(argv: string[], declaration: typeof TWO_TRACKERS | typeof ONE_TRACKER, github = fakeGitHub(), extra: Record<string, unknown> = {}) {
   const { code, out, err } = captured(() => createIssue(argv, { ...github.deps(extra), declaration } as never));
   return { code, out, err, ...github };
@@ -234,7 +250,12 @@ function fileRow(argv: string[], declaration: typeof TWO_TRACKERS | typeof ONE_T
  * The fake code host seen as a small state machine, so each assertion reads what the filing WROTE: adding the issue to a board puts it on the board that names it, setting a Status sets that board's Status, label creates and
  * edits are recorded per repository, and the row `spawnGh` files is the row in the world of the repository it names. What the filing asks of the code host is recorded in `gh` by the operations it makes; `createIssue`
  * is given the DEFAULT `moveStatus` of a non-home tracker, `ensureLabels` of a non-home repository and `fetchBoardStatus`, so what runs is the code a real filing runs. The home repository's labels and Status are the claim's
- * (`row-claim.ts`), so they are injected here.
+ * (`row-claim.ts`), so they are injected here. `reposNamedByWrites` counts only the writes, since the blast-radius check also reads every tracker's rows and every code repository's pull requests.
+ * The home tracker's move is `moveProjectStatus`, whose board snapshot reads GitHub; another tracker's runs the REAL `moveTrackerStatus`.
+ * @param options the board the item-add lands on, when it is not the one it names
+ * @param options.itemAddLandsOn the board the item lands on
+ * @param options.itemAddLandsOn.owner the owner of that board
+ * @param options.itemAddLandsOn.number the number of that board
  */
 function fakeGitHub(options: { itemAddLandsOn?: { owner: string; number: number } } = {}) {
   const host = createFakeCodeHost();
@@ -274,10 +295,9 @@ function fakeGitHub(options: { itemAddLandsOn?: { owner: string; number: number 
   code.addLabelsToRowIn = (request) => { gh.calls.push("addLabelsToRowIn"); gh.edits.push({ repo: request.repo, labels: request.labels }); gh.reposNamedByWrites.push(request.repo); addLabels(request); };
   const run = (_cmd: string, args: string[]): string => {
     gh.calls.push(args.join(" "));
-    if (readsRowsByLabel(args) !== null) return connectionOf([]); // #5039: the claimed rows' by-label read (the sweep window's, the blast radius's) -- none held
+    if (readsRowsByLabel(args) !== null) return connectionOf([]);
     return "";
   };
-  /** The home tracker's move is `moveProjectStatus`, whose board snapshot reads GitHub; another tracker's runs the REAL `moveTrackerStatus`. */
   const moveStatus = (issueNumber: number, status: string, moving: { run: typeof run; tracker: typeof HOME_TRACKER }) => {
     if (moving.tracker.board.number !== HOME_TRACKER.board.number) return moveTrackerStatus(issueNumber, status, moving);
     const found = gh.boards.get(`${moving.tracker.board.owner}/${moving.tracker.board.number}`);
@@ -299,7 +319,7 @@ function fakeGitHub(options: { itemAddLandsOn?: { owner: string; number: number 
     fetchLabels: (_number: number, labelsOf: { repo?: string } = {}) => ({ number: 900, title: "t", state: "OPEN" as const, labels: labelsIn(labelsOf.repo ?? HOME_TRACKER.repo) }),
     ensureLabels: (labels: string[], ensuring: { repo?: string } = {}) => {
       const repo = ensuring.repo ?? HOME_TRACKER.repo;
-      if (repo === HOME_TRACKER.repo) { for (const label of labels) gh.ensured.push(`${repo}:${label}`); return; } // the home repository's create is the claim's (`row-claim.ts`)
+      if (repo === HOME_TRACKER.repo) { for (const label of labels) gh.ensured.push(`${repo}:${label}`); return; }
       ensureLabelsOn(labels, { run, repo });
     },
     milestones: ({ repo }: { repo: string }) => { gh.milestoneReads.push(`repos/${repo}/milestones`); return ["CI reset"]; } });
@@ -317,7 +337,6 @@ test("#4078 ACCEPTANCE: an ORG row (a Region of only agent-org paths) is filed i
   assert.ok(!argv.some((a) => a.startsWith("--tracker")), "our own flag never reaches gh");
   assert.match(outcome.out, /^https:\/\/github\.com\/a11ign\/agent-org\/issues\/900\n$/);
   assert.deepEqual(outcome.gh.edits.map((e) => e.repo), [ORG_TRACKER.repo]);
-  // #4601: the blast-radius check READS both trackers' open rows and every code repository's pull requests, so only the calls that WRITE count here.
   const everyRepoNamed = outcome.gh.reposNamedByWrites;
   assert.ok(everyRepoNamed.length > 0 && everyRepoNamed.every((repo) => repo === ORG_TRACKER.repo), `repositories named: ${everyRepoNamed}`);
 });
@@ -341,7 +360,6 @@ test("#4078 ACCEPTANCE: the row is added to THAT tracker's board -- `gh project 
 });
 
 test("#4078 ACCEPTANCE: a read-back of the OTHER board does not satisfy it -- an item-add that landed on board 1 leaves the filing UNCONFIRMED (exit 2)", () => {
-  // The Status move is told it succeeded, so the read-back is the only thing standing between the filing and a false "filed and boarded".
   const outcome = fileRow(filing(ORG_ROW, ...OUT_OF_RELEASE_FLAGS), TWO_TRACKERS, fakeGitHub({ itemAddLandsOn: { owner: "a11ign", number: 1 } }),
     { moveStatus: () => ({ moved: true }), fetchBoardStatus: () => null });
   assert.equal(outcome.code, 2);
@@ -429,7 +447,7 @@ test("#4078: `unverifiedFilingFields` names the board the filing asked, and the 
   assert.deepEqual(unverifiedFilingFields(after, expected), [`Project ${PROJECT_NUMBER} membership`]);
 });
 
-// #4456: an epic is never claimable (no Region, Acceptance or Open-check), so the claimability refusal can never let it board.
+/** An epic is never claimable (no Region, Acceptance or Open-check), so the claimability refusal can never let it board. */
 const EPIC_BODY = "A tracking row: children carry the Region and the Acceptance.\n";
 
 test("#4456 ACCEPTANCE: `--board=` on an `epic` with no Region/Acceptance/Open-check boards it at Backlog -- item-add, Status Backlog, `epic` + lane as its only state label, and NO `backlog` and NO `ready`", () => {

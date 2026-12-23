@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- imports `work-gate.ts`, whose default readers spawn `gh`; the keyed scope's tracker history is a stub handed to the reader in place of `gh`, and every other per-tick read is a stub (#1085)
 /**
  * #1085: A `priority:chairman` ROW OF A KEYED TRACKER TAKES THE SPAWN SLOT AHEAD OF PLAIN ROWS, AS A HOME ROW DOES.
@@ -26,7 +27,11 @@ const row = (number: number, labels: string[]) => ({
 const plain = row(10, ["ready"]);
 const chairman = row(20, ["ready", LABEL]);
 
-/** The tracker's history: `labeller(n)` is who added the label to row n, as the events read answers it. */
+/**
+ * The tracker's history: `labeller(n)` is who added the label to row n, as the events read answers it.
+ *
+ * @param labeller who added the label to row `n`, by its number
+ */
 const history = (labeller: (n: number) => string) => (args: string[]) => `${labeller(Number(/issues\/(\d+)\//.exec(args[1])?.[1]))}\n`;
 
 const scopes = scopesOf([{
@@ -35,13 +40,16 @@ const scopes = scopesOf([{
 }]);
 const keyed = scopes.find((scope) => scope.key === "agent-org")!;
 
-/** The keyed scope's order for `#n` read on one tick, where the tracker's history is `labeller`. */
+/**
+ * The keyed scope's order for `#n` read on one tick, where the tracker's history is `labeller`.
+ *
+ * @param labeller who added the label to each row, as the tracker's history answers it
+ */
 function offeredBy(labeller: (n: number) => string) {
   const rows = [plain, chairman];
   const read = { ...readLanes(keyed, () => "[]"), readyRows: rows, openRows: rows };
   const readings = {
     code: (prs: unknown[]) => ({ prs, required: null, baseTip: null, unarmed: null, trunkRed: undefined }),
-    // The tracker's own reading of its chairman rows, as it runs inside the tracker's repository.
     tracker: () => ({ claimedComments: [], epics: [], closedRows: [], closings: null,
       chairmanRows: readChairmanPriorityOfOffer(rows, rows, history(labeller)).chairmanRows }),
   } as unknown as Parameters<typeof scopeTick>[3];

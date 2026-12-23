@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- A11-374: the hold knows a run's files without a plan; HEY-184: overlap holds a run until the run it overlaps merges, and only a run recorded as stacked keeps its stack
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,17 +19,33 @@ const REPO = "agent-org";
 const SLUG = `a11ign/${REPO}`;
 const pullOf = (number: number): string => fakePullUrl(SLUG, number);
 
-/** A finished run with one open pull request, which changes `files`. */
+/**
+ * A finished run with one open pull request, which changes `files`.
+ * @param key the ticket's key
+ * @param number the number of the pull request
+ * @param files the files the pull request changes
+ * @param over the entry's fields that replace the defaults
+ */
 const finishedWith = (key: string, number: number, files: readonly string[], over: Record<string, unknown> = {}): Entry =>
   run(key, { phase: "finished", finishedAt: 5, outcome: { kind: "ready-pr", prs: [{ repo: REPO, url: pullOf(number) }] }, pullStates: { [pullOf(number)]: "open" }, pullFiles: { [pullOf(number)]: files }, ...over });
 
-/** A run on the queue: queued, for the project's repository, unless `over` says more. */
+/**
+ * A run on the queue: queued, for the project's repository, unless `over` says more.
+ * @param key the ticket's key
+ * @param over the entry's fields that replace the defaults
+ */
 function run(key: string, over: Record<string, unknown> = {}): Entry {
   return ({ ticket: { key, title: key, description: "", url: `https://linear.app/a11ign/issue/${key}`, branch: `admin/${key.toLowerCase()}` }, repos: [], model: "opus", effort: "high", phase: "queued", queuedAt: 1,
     projectRepo: REPO, ...over }) as unknown as Entry;
 }
 
-/** A queued run that has an open pull request of its own, which changes `files`: a later step of a plan, or a requeued run. */
+/**
+ * A queued run that has an open pull request of its own, which changes `files`: a later step of a plan, or a requeued run.
+ * @param key the ticket's key
+ * @param number the number of the pull request
+ * @param files the files the pull request changes
+ * @param over the entry's fields that replace the defaults
+ */
 const queuedWith = (key: string, number: number, files: readonly string[], over: Record<string, unknown> = {}): Entry =>
   run(key, { opened: [{ repo: REPO, url: pullOf(number) }], pullStates: { [pullOf(number)]: "open" }, pullFiles: { [pullOf(number)]: files }, ...over });
 
@@ -38,13 +55,13 @@ const startedKeys = (queue: Queue): string[] => nextStarts(queue, 0, 14).map((en
 
 test("HEY-184: two queued tickets with no plan paths whose open pull requests share a file: the second waits for the first to merge instead of stacking on it", () => {
   const first = finishedWith("A11-1", 11, ["src/ticket-mode/queue.ts", "src/other.ts"]);
-  const second = queuedWith("A11-2", 12, ["src/ticket-mode/queue.ts"], { paths: [] });
+  const second = queuedWith("A11-2", 12, ["src/ticket-mode/queue.ts", "src/other.ts"], { paths: [] });
   const queue = queueOf(first, second);
   assert.deepEqual(startedKeys(queue), [], "the second does not start while the first's pull request is open");
   assert.equal(overlapWait(second, queue.entries)?.key, "A11-1", "it is held by the run it overlaps");
   assert.equal(overlapWait(second, queue.entries)?.path, "src/ticket-mode/queue.ts");
   assert.equal(overlapStackOf(second, queue.entries), null, "and no stack is offered on it");
-  assert.equal(waitNote(second, queue.entries), "Waits on A11-1 #11: both touch src/ticket-mode/queue.ts");
+  assert.equal(waitNote(second, queue.entries), "Waits on A11-1 #11: both touch src/ticket-mode/queue.ts, src/other.ts");
   const merged = { ...first, pullStates: { [pullOf(11)]: "merged" } } as Entry;
   assert.deepEqual(startedKeys(queueOf(merged, second)), ["A11-2"], "once the first's pull request has merged, the second starts");
   assert.equal(nextStarts(queueOf(merged, second), 0, 14)[0].overlapStack, undefined, "alone, on the default branch");
@@ -53,7 +70,7 @@ test("HEY-184: two queued tickets with no plan paths whose open pull requests sh
 test("HEY-184: a run already recorded as stacked on the run it overlaps keeps its stack: it starts on its branch, and its brief opens its pull request with no --base", () => {
   const first = finishedWith("A11-1", 11, ["src/ticket-mode/queue.ts", "src/other.ts"]);
   const recorded = { key: "A11-1", repo: REPO, branch: "admin/a11-1", head: null, url: pullOf(11), shared: "src/ticket-mode/queue.ts", others: [] };
-  const second = queuedWith("A11-2", 12, ["src/ticket-mode/queue.ts"], { paths: [], overlapStack: recorded });
+  const second = queuedWith("A11-2", 12, ["src/ticket-mode/queue.ts", "src/other.ts"], { paths: [], overlapStack: recorded });
   const queue = queueOf(first, second);
   const [started, ...rest] = nextStarts(queue, 0, 14);
   assert.deepEqual([started.ticket.key, rest.length], ["A11-2", 0], "the second starts at once, and the first is already worked");
@@ -110,8 +127,8 @@ test("A11-374: a ticket with no repository known claims nothing, and one with a 
 test("HEY-184: a ticket's Region names what it claims when it has no plan and no pull request, and the claim is its own repository's unless the Region names a cloned one: it holds the run, which waits instead of stacking", () => {
   assert.deepEqual(regionClaimsOf("## Region\n\nagent-org ticket mode: `src/ticket-mode/queue.ts` and `lab:docs/a.md`, `other:x/y.ts`.\n", [REPO, "lab"]), [":src/ticket-mode/queue.ts", "lab:docs/a.md", ":x/y.ts"]);
   assert.deepEqual(regionClaimsOf("no region here", [REPO]), []);
-  const below = finishedWith("A11-1", 11, ["src/ticket-mode/queue.ts"]);
-  const overlapping = run("A11-2", { regionPaths: [":src/ticket-mode/queue.ts"] });
+  const below = finishedWith("A11-1", 11, ["src/ticket-mode/queue.ts", "src/other.ts"]);
+  const overlapping = run("A11-2", { regionPaths: [":src/ticket-mode/queue.ts", ":src/other.ts"] });
   assert.equal(overlapWait(overlapping, [below, overlapping])?.key, "A11-1", "its Region meets a file the run below changes, so it is held by that run");
   assert.equal(overlapWait(overlapping, [below, overlapping])?.path, "src/ticket-mode/queue.ts");
   assert.equal(overlapStackOf(overlapping, [below, overlapping]), null, "and it is not stacked on it");
@@ -121,13 +138,13 @@ test("HEY-184: a ticket's Region names what it claims when it has no plan and no
 });
 
 test("HEY-184: a ticket that overlaps two open pull requests waits for them instead of stacking on the most recently updated one", () => {
-  const older = finishedWith("A11-1", 11, ["src/a.ts"], { finishedAt: 10 });
-  const newer = finishedWith("A11-2", 12, ["src/a.ts"], { finishedAt: 20 });
-  const waiting = queuedWith("A11-3", 13, ["src/a.ts"]);
+  const older = finishedWith("A11-1", 11, ["src/a.ts", "src/b.ts"], { finishedAt: 10 });
+  const newer = finishedWith("A11-2", 12, ["src/a.ts", "src/b.ts"], { finishedAt: 20 });
+  const waiting = queuedWith("A11-3", 13, ["src/a.ts", "src/b.ts"]);
   const queue = queueOf(older, newer, waiting);
   assert.deepEqual(startedKeys(queue), [], "it starts on no base while either pull request is open");
   assert.equal(overlapStackOf(waiting, queue.entries), null);
-  assert.equal(waitNote(waiting, queue.entries), "Waits on A11-1 #11: both touch src/a.ts");
+  assert.equal(waitNote(waiting, queue.entries), "Waits on A11-1 #11: both touch src/a.ts, src/b.ts");
   const olderMerged = { ...older, pullStates: { [pullOf(11)]: "merged" } } as Entry;
   assert.deepEqual(startedKeys(queueOf(olderMerged, newer, waiting)), [], "one merged: the other still holds it");
   const newerMerged = { ...newer, pullStates: { [pullOf(12)]: "merged" } } as Entry;
@@ -162,14 +179,14 @@ test("A11-374: the overlap base is never waited for; once its pull request has m
 });
 
 test("HEY-184: overlapping tickets do not start together in one pass: they wait for the pull request below to merge, then the second starts and the third waits for it, never stacked", () => {
-  const below = finishedWith("A11-1", 11, ["src/a.ts"]);
-  const second = run("A11-2", { regionPaths: [":src/a.ts"], queuedAt: 2 });
-  const third = run("A11-3", { regionPaths: [":src/a.ts"], queuedAt: 3 });
+  const below = finishedWith("A11-1", 11, ["src/a.ts", "src/b.ts"]);
+  const second = run("A11-2", { regionPaths: [":src/a.ts", ":src/b.ts"], queuedAt: 2 });
+  const third = run("A11-3", { regionPaths: [":src/a.ts", ":src/b.ts"], queuedAt: 3 });
   assert.deepEqual(startedKeys(queueOf(below, second, third)), [], "neither is stacked on the pull request below: both wait for it to merge");
   const merged = { ...below, pullStates: { [pullOf(11)]: "merged" } } as Entry;
   const queue = queueOf(merged, second, third);
   assert.deepEqual(startedKeys(queue), ["A11-2"], "once it has merged, the second starts alone, and the third waits for it");
-  assert.equal(waitNote(third, [...queue.entries, { ...second, phase: "starting" } as Entry]), "Waits on A11-2: both touch src/a.ts");
+  assert.equal(waitNote(third, [...queue.entries, { ...second, phase: "starting" } as Entry]), "Waits on A11-2: both touch src/a.ts, src/b.ts");
   const pushed = { ...second, phase: "running", startedAt: 9, pushed: { repo: REPO, head: "d".repeat(40) } } as Entry;
   assert.deepEqual(startedKeys(queueOf(merged, pushed, third)), [], "even once the second has pushed a branch, the third does not stack on it");
 });

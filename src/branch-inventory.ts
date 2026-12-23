@@ -1,31 +1,14 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: (not a command) the PURE half of the #623 branch inventory -- classification and
-//          reconciliation over data somebody else fetched; `branch-inventory-report.ts` is the CLI.
-//
-// #623: 93 branches on `origin` have no open PR and carry 291 commits that exist on no other ref, and the
-// org transfer on 2026-09-15 rewrites history. **After the 15th, "was there anything in that branch" stops
-// being an answerable question.** The row asks for FOUR facts about each one -- the branch, its last
-// commit, its owner, and its row state -- so that each owner decides about their OWN branch.
-//
-// SEPARATED FROM THE FETCHING FOR ONE REASON: this file spawns nothing, so a test that imports it needs no
-// token and the row's acceptance command can run in a job that has none (#1009). The CLI beside it reads
-// git and `gh` and carries that requirement.
-//
-// THE OWNER IS DERIVED AND ITS SOURCE IS CARRIED, never guessed. `git` records who pushed a branch nowhere
-// this repository can read -- every commit is authored by the one account, which is why the incident that
-// produced #1128 could happen at all. So the owner comes from the ROW the branch names: a live `session:`
-// label first, then the claim history of a closed row.
-//
-// A BRANCH THAT NAMES NO ROW IS GROUPED BY ITS PREFIX AND RANKED BELOW EVERY OWNER WHO CAN ANSWER.
-// `lead/`, `dispatcher/` and `pm/` are RETIRED roles (org shape, 2026-09-10), so the prefix says which
-// role pushed it and produces nobody who can answer today. This sentence used to say such a branch is
-// "unknown rather than attributed to the prefix", and the code did not do that -- worker-judge drove it
-// on #1273 and `lead/foo` came back as a named group sorted among the live sessions by size, so a retired
-// role with 14 branches outranked a live session with 9. **Grouping by the prefix is more useful than
-// UNKNOWN and the ORDER is what has to carry the distinction**: live owners, then retired roles, then
-// unknown. `source` is the key that decides the rank, never the owner string.
+/**
+ * Classification and reconciliation over data somebody else fetched; `branch-inventory-report.ts` is the CLI, and it reads git and `gh`.
+ * This file spawns nothing, so a test that imports it needs no token and the acceptance command runs without one.
+ */
 import { SESSION_PREFIX } from "./project-vocabulary.ts";
 
-/** Roles that no longer run, so a branch carrying one has no owner who can answer for it today. */
+/**
+ * Roles that no longer run, so a branch carrying one has no owner who can answer for it today. Such a branch is ranked below every live owner.
+ */
 const RETIRED_PREFIXES = new Set(["lead", "dispatcher", "pm", "measure", "marketing", "archive"]);
 
 /**
@@ -41,6 +24,16 @@ const RETIRED_PREFIXES = new Set(["lead", "dispatcher", "pm", "measure", "market
  * used to print a one-read sum under the word `reconcile` while this function had no caller at all;
  * worker-judge found it on #1273, and it is the exported-writer-with-no-caller shape made worse by output
  * that claims the missing thing was done.
+ * @param start the counts at the first read
+ * @param start.candidates the branches at the first read
+ * @param start.noOpenPR the branches with no open pull request at the first read
+ * @param start.merged the ones whose pull request merged, at the first read
+ * @param start.unmerged the ones whose pull request did not merge, at the first read
+ * @param end the counts at the second read
+ * @param end.candidates the branches at the second read
+ * @param end.noOpenPR the branches with no open pull request at the second read
+ * @param end.merged the ones whose pull request merged, at the second read
+ * @param end.unmerged the ones whose pull request did not merge, at the second read
  */
 export function reconcile(start: { candidates: number; noOpenPR: number; merged: number; unmerged: number; }, end: { candidates: number; noOpenPR: number; merged: number; unmerged: number; }) {
   const balanced = (c: any) => c.merged + c.unmerged === c.noOpenPR;
@@ -52,7 +45,10 @@ export function reconcile(start: { candidates: number; noOpenPR: number; merged:
   };
 }
 
-/** One markdown table per owner, every branch on its own line with all four facts. */
+/**
+ * One markdown table per owner, every branch on its own line with all four facts.
+ * @param facts the branch facts to list, one per branch
+ */
 export function renderInventory(facts: any) {
   const lines = [];
   for (const [owner, rows] of groupByOwner(facts)) {
@@ -72,6 +68,9 @@ export function renderInventory(facts: any) {
  * The list, as the row wants to read it: grouped by owner, because the row's whole mechanism is that each
  * owner answers for their OWN branches. Unknown sorts LAST and is never omitted -- an unattributed branch
  * is exactly the one nobody will claim, so burying it at the top of a long table is how it goes unanswered.
+ * The rank is the best evidence any branch of a group carries: an owner who can answer outranks a retired
+ * role, which outranks nobody at all. Within a rank the biggest group comes first.
+ * @param facts the branch facts to group, one per branch
  */
 export function groupByOwner(facts: ReturnType<typeof branchFacts>[]) {
   const groups = new Map();
@@ -80,10 +79,6 @@ export function groupByOwner(facts: ReturnType<typeof branchFacts>[]) {
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(fact);
   }
-  // RANK BY SOURCE, NOT BY SIZE ALONE. A group's rank is the best evidence any of its branches carries:
-  // an owner who can answer outranks a retired role, and a retired role outranks nobody at all. Within a
-  // rank, the biggest group first. Keying on the owner STRING was the defect: `lead (retired role)` sorted
-  // among the live sessions, so 14 branches nobody can answer for came above 9 that somebody can.
   const RANK = { "row-label": 0, "claim-history": 0, "retired-role": 1, unknown: 2 };
   const rankOf = (rows: any[]) => Math.min(...rows.map((r) => (RANK as Record<string, number>)[r.source] ?? RANK.unknown));
   return [...groups.entries()]
@@ -94,6 +89,16 @@ export function groupByOwner(facts: ReturnType<typeof branchFacts>[]) {
  * The four facts, for one branch. `rowState` distinguishes three things a reader will otherwise conflate:
  * a branch naming an OPEN row is live work, one naming a CLOSED row is work whose row is finished (so the
  * commits are either landed elsewhere or abandoned), and one naming NO row cannot be traced at all.
+ * A trailing number may name a pull request rather than a row, and the read does not say so by itself, so
+ * `isPullRequest` is GitHub's discriminator and is read before the state.
+ * @param input the branch as read
+ * @param input.branch the branch name
+ * @param input.ahead the commits it has on no other ref
+ * @param input.lastCommit its last commit, by sha and time
+ * @param input.lastCommit.sha the commit's sha
+ * @param input.lastCommit.at when the commit was made
+ * @param input.row the row its name gives, or null when none was read
+ * @param input.timeline the row's timeline events, which carry its claim history
  */
 export function branchFacts({ branch, ahead, lastCommit, row, timeline = [] }: {
         branch: string; ahead: number; lastCommit: { sha: string; at: string; };
@@ -101,13 +106,6 @@ export function branchFacts({ branch, ahead, lastCommit, row, timeline = [] }: {
         timeline?: { event: string; label?: { name: string; }; }[];
     }) {
   const rowNumber = rowNumberFromBranch(branch);
-  // A TRAILING NUMBER MAY NAME A PULL REQUEST RATHER THAN A ROW, and the read does not say so by itself.
-  //
-  // Found in the first real sweep: `archive/gate-ages-rebased-137` reported `#137 MERGED`, a state no
-  // issue has. GitHub's REST `/issues/<n>` answers for pull requests too, so `gh issue view 137` returned
-  // the PR and the tool called it a row. One in 93 today -- and under the disposition rules it decides
-  // whether a branch is kept, so a PR read as an open row would hold a branch nobody owns. `pull_request`
-  // is the discriminator GitHub gives; `isPullRequest` carries it rather than inferring from the state.
   const rowState = rowNumber === null ? "no row number in the name"
     : row === null ? `#${rowNumber} does not exist`
     : row.isPullRequest ? `#${rowNumber} is a PULL REQUEST, not a row`
@@ -122,7 +120,12 @@ export function branchFacts({ branch, ahead, lastCommit, row, timeline = [] }: {
  * the row is a record somebody wrote, and a branch prefix is an inference from a naming habit. A list that
  * flattened them would read as 93 attributions when it holds two kinds of claim.
  *
- * @returns
+ * The owner comes from the row the branch names, never from git, which records every commit under one account.
+ * A pull request's labels are not a row claim, so a pull request yields no owner from its labels.
+ * @param input the branch as read
+ * @param input.branch the branch name
+ * @param input.row the row its name gives, or null or undefined when none was read
+ * @param input.timeline the row's timeline events, oldest first
  */
 export function ownerOfBranch({ branch, row, timeline = [] }: {
         branch: string; row: { number: number; state: string; labels: string[]; isPullRequest?: boolean; } | null | undefined;
@@ -131,10 +134,6 @@ export function ownerOfBranch({ branch, row, timeline = [] }: {
     owner: string | null;
     source: "row-label" | "claim-history" | "retired-role" | "unknown";
 } {
-  // A PULL REQUEST'S labels are not a row claim: `session:` never appears on one, and treating a PR as a
-  // row is the defect the comment in `branchFacts` records.
-  // #1278: undefined is caught as well as null. `row === null` alone missed it, so a caller omitting the
-  // field got a TypeError out of the one function whose job is to answer "unknown" when it cannot tell.
   const fromRow = row === null || row === undefined || row.isPullRequest ? null : sessionFromLabels(row.labels);
   if (fromRow !== null) return { owner: fromRow, source: "row-label" };
   const fromHistory = sessionFromTimeline(timeline);
@@ -144,7 +143,10 @@ export function ownerOfBranch({ branch, row, timeline = [] }: {
   return { owner: null, source: "unknown" };
 }
 
-/** The `session:<name>` label on a row, or null. A row may carry none -- that is a fact, not an error. */
+/**
+ * The `session:<name>` label on a row, or null. A row may carry none -- that is a fact, not an error.
+ * @param labels the labels on the row
+ */
 export function sessionFromLabels(labels: string[] = []) {
   const found = labels.find((label) => label.startsWith(SESSION_PREFIX));
   return found === undefined ? null : found.slice(SESSION_PREFIX.length);
@@ -165,6 +167,7 @@ export function sessionFromLabels(labels: string[] = []) {
  * THE LAST ONE ADDED WINS, because a row can change hands and the most recent claim is the live one. An
  * `unlabeled` event is deliberately NOT treated as a disowning: that is what closing does to every row, so
  * reading it as "no owner" would throw away exactly the population this is for.
+ * @param timeline the row's timeline events, oldest first
  */
 export function sessionFromTimeline(timeline: { event: string; label?: { name: string; }; }[] = []) {
   const claims = timeline.filter((e) => e.event === "labeled" && (e.label?.name ?? "").startsWith(SESSION_PREFIX));
@@ -172,7 +175,10 @@ export function sessionFromTimeline(timeline: { event: string; label?: { name: s
   return last === undefined ? null : last.label!.name.slice(SESSION_PREFIX.length);
 }
 
-/** A trailing `-<digits>` is the row the branch was cut for. `null` when the name carries none. */
+/**
+ * A trailing `-<digits>` is the row the branch was cut for. `null` when the name carries none.
+ * @param branch the branch name
+ */
 export function rowNumberFromBranch(branch: string) {
   const match = /-(\d+)$/.exec(branch);
   return match === null ? null : Number(match[1]);

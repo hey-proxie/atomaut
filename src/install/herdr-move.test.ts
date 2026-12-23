@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `launchctl`, `herdr` and `ps` are a recording stand-in, and every plist is written into a temporary HOME
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -6,7 +7,10 @@ import { startHerdr, type MoveDeps } from "./herdr-move.ts";
 import { IN_UNIT, macStandIn, type MacStandIn } from "./herdr-move-mac.ts";
 import { main } from "./service.ts";
 
-/** The stand-in of `herdr-move-mac.ts`, with a temporary HOME of this test's own. */
+/**
+ * The stand-in of `herdr-move-mac.ts`, with a temporary HOME of this test's own.
+ * @param options the stand-in's settings: the herdr state, the launchctl answers and the start, without the HOME
+ */
 const mac = (options: Omit<MacStandIn, "home">) => macStandIn({ ...options, home: tmpDir("herdr-move-") });
 
 function io() {

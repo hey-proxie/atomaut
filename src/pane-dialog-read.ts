@@ -1,8 +1,4 @@
-// a11ign/agent-org#463: THE PURE READER OF A PANE'S MENU OR DIALOG, split from `pane-dialog.ts` so ticket mode can read a run's pane without loading the org's row machinery.
-// `pane-dialog.ts` imports `worker-state.ts`, and through it the GitHub ticket adapter; this file imports nothing at all, so the pool's decline of a Claude Code
-// safety prompt (A11-174, `ticket-mode/safety-prompt.ts`) reads the same dialogs the org's seats do, with the same judgment of what counts as one. `pane-dialog.ts` re-exports it.
-//
-// See `pane-dialog.ts` for what counts as a dialog and why: (a) a LIVE block, (b) two or more options, (c) a selector or key hint, (d) a question paragraph above it.
+/** Imports nothing, on purpose: pane-dialog.ts imports worker-state.ts, and through it the GitHub ticket adapter, so ticket mode can read a pane without loading them. */
 
 /** The pane lines read: the dialog is at the bottom of the screen, so the tail is enough and a long scrollback is not parsed. */
 const WINDOW = 60;
@@ -30,7 +26,11 @@ type Line = { indent: number; col: number; marker: boolean; number: number | nul
 
 const isHint = (line: string): boolean => HINTS.some((hint) => hint.test(line));
 export const isFrame = (line: string): boolean => line !== "" && FRAME.test(line);
-/** The lines of the text `pane` as this reader sees them: no ANSI, no frame side bars or trailing blanks, indentation kept. PURE. */
+/**
+ * The lines of the text `pane` as this reader sees them: no ANSI, no frame side bars or trailing blanks, indentation kept. PURE.
+ *
+ * @param pane the pane's text, as the terminal drew it
+ */
 export const paneLines = (pane: string): string[] => pane.replace(ANSI, "").split("\n").map(cleaned);
 const isMenuTail = (line: string): boolean => line === "" || isFrame(line) || isHint(line);
 const isUnnumberedText = (line: Line | null | undefined): boolean => line !== null && line?.number === null && !line?.marker;
@@ -39,17 +39,24 @@ const isParagraphLine = (line: string, parsedLine: Line | null | undefined): boo
 
 const squeeze = (text: string, chars: number): string => text.replace(/\s+/g, " ").trim().slice(0, chars);
 
-/** A line below an option that continues it: not blank, not itself an option, and indented past it. */
+/**
+ * A line below an option that continues it: not blank, not itself an option, and indented past it.
+ *
+ * @param line the line below the option, or `null` when there is none
+ * @param option the option the line may continue
+ */
 const continues = (line: Line | null, option: Line): boolean => line !== null && line.number === null && !line.marker && line.indent > option.indent;
 
-/** A dialog with the lines it was read from: the question's paragraph as the pane draws it, every line above that paragraph, trimmed, and which choice the selector is on (HEY-5), null when the pane marks none. */
+/** A dialog with the lines it was read from: the question's paragraph as the pane draws it, every line above that paragraph, trimmed, and which choice the selector is on, null when the pane marks none. */
 export type DialogLines = { dialog: Dialog; paragraph: string[]; above: string[]; selected: number | null };
 
 /**
  * Does this pane text show a menu or dialog waiting for a choice? `null` for a text that is not one, and for `null`: a pane that could not be read shows no dialog and is not
- * claimed to show none -- the caller keeps what it knew.
+ * claimed to show none -- the caller keeps what it knew. The pool's decline of a Claude Code safety prompt reads the same dialogs the org's seats do, so both use this one judgment.
  *
- * PURE. @param {string | null} pane
+ * PURE.
+ *
+ * @param pane the pane's text, or `null` when it could not be read
  * @returns the question as the pane words it (its paragraph, joined) and the choices without their numbers or selectors
  */
 export const readDialog = (pane: string | null): Dialog | null => readDialogLines(pane)?.dialog ?? null;
@@ -57,8 +64,11 @@ export const readDialog = (pane: string | null): Dialog | null => readDialogLine
 /**
  * {@link readDialog} with the lines it was read from, for a caller that needs more of the screen than the question: the paragraph's own lines (the first is the prompt's first
  * line) and the lines above it (a tool's heading and what it asks to run). `readDialog`'s answer is the `dialog` of this one.
+ * A numbered list needs a selector on one of its lines or a key hint under it, and a bare selector list needs the hint: `› Ask Codex to do anything` over `? for shortcuts` is an idle prompt.
  *
- * PURE. @param {string | null} pane
+ * PURE.
+ *
+ * @param pane the pane's text, or `null` when it could not be read
  */
 export function readDialogLines(pane: string | null): DialogLines | null {
   if (pane === null) return null;
@@ -70,7 +80,6 @@ export function readDialogLines(pane: string | null): DialogLines | null {
   const numbered = numberedRun(lines, end);
   const run = numbered ?? selectorRun(lines, end);
   if (run === null) return null;
-  // A numbered list needs a selector on one of its lines OR a key hint under it; a bare selector list needs the hint (`› Ask Codex to do anything` over `? for shortcuts` is an idle prompt).
   const selector = numbered !== null && run.some((at) => lines[at]?.marker === true);
   if (!selector && !hinted) return null;
   const { paragraph, aboveAt } = questionParagraph(raw, lines, run[0]);
@@ -136,7 +145,13 @@ function choiceTexts({ raw, lines, run, end }: { raw: string[]; lines: (Line | n
   });
 }
 
-/** A `›`-marked line with no number and at least one sibling aligned under its text, ending at `end`. @returns the option lines' indices, or `null` */
+/**
+ * A `›`-marked line with no number and at least one sibling aligned under its text, ending at `end`.
+ *
+ * @param lines the parsed lines, blanks and frames as `null`
+ * @param end the index of the last option line
+ * @returns the option lines' indices, or `null`
+ */
 function selectorRun(lines: (Line | null)[], end: number): number[] | null {
   let at = end;
   while (at >= 0 && !(lines[at]?.marker === true && lines[at]?.number === null)) at--;
@@ -150,7 +165,13 @@ function selectorRun(lines: (Line | null)[], end: number): number[] | null {
   return run.length >= 2 ? run : null;
 }
 
-/** `1. a` `2. b` ... `n. z` ending at or above `end`, nothing but continuations between its last line and `end`. @returns the option lines' indices, first to last, or `null` */
+/**
+ * `1. a` `2. b` ... `n. z` ending at or above `end`, nothing but continuations between its last line and `end`.
+ *
+ * @param lines the parsed lines, blanks and frames as `null`
+ * @param end the index of the menu's last non-tail line
+ * @returns the option lines' indices, first to last, or `null`
+ */
 function numberedRun(lines: (Line | null)[], end: number): number[] | null {
   let last = end;
   while (last >= 0 && (lines[last]?.number ?? null) === null) last--;
@@ -197,7 +218,11 @@ function parsed(line: string): Line | null {
     number: number === undefined ? null : Number(number), text };
 }
 
-/** One pane line with its frame's side bars and trailing blanks off, and its indentation kept: the options of one menu are aligned. */
+/**
+ * One pane line with its frame's side bars and trailing blanks off, and its indentation kept: the options of one menu are aligned.
+ *
+ * @param raw the pane line, as it was drawn
+ */
 function cleaned(raw: string): string {
   return raw.replace(/\t/g, "  ").replace(/^(\s*)[│┃]/, "$1 ").replace(/[│┃]\s*$/, "").replace(/\s+$/, "");
 }

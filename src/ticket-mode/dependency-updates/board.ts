@@ -1,5 +1,4 @@
 // @ts-check
-// module: the dependency sweep as the board builds it -- its collaborators taken from the board's settings, queue and saved choice (A11-255)
 import { dirname, join } from "node:path";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
@@ -10,6 +9,8 @@ import { dependencyUpdateSweep, type DependencySweepDeps } from "./sweep.ts";
 import { defectRequests } from "../watchdog-defect.ts";
 import { readRecord, watchdogPath } from "../watchdog-record.ts";
 import { fixRequests } from "../main-red/fix-request.ts";
+import { scheduledFixRequestsOf } from "../scheduled-runs/fix-request.ts";
+import { scheduledRunsPath } from "../scheduled-runs/state.ts";
 
 /** The file the sweep keeps what it asked for in: beside the queue, in the board's tickets directory. */
 export const DEPENDENCY_TICKETS_FILE = "dependency-tickets.json";
@@ -35,10 +36,12 @@ export type BoardDependencies = Readonly<{
 /** The defect requests the watchdog's record at `path` calls for. A record that cannot be read asks for none, and the board says so (once for each reason): unknown history is not "no restarts" (A11-363). */
 const saidUnreadable = new Set<string>();
 
-/** The sweep over the board's own collaborators. Its writer is `tickets.writer` on the model and effort the Settings page chose for it, and a ticket it queues runs on the saved choice. */
+/**
+ * The sweep over the board's own collaborators. Its writer is `tickets.writer` on the model and effort the Settings page chose for it, and a ticket it queues runs on the saved choice. The clones' origins are read before each sweep, so its repositories and clone keys come from that cache rather than from a `git` it waits on for each clone.
+ * @param board what the board gives the sweep
+ */
 export function boardDependencySweep(board: BoardDependencies): () => Promise<void> {
   const { settings, choice } = board;
-  // The reader of the clones' origins the last warming answered, which each sweep refreshes before it starts.
   let remote: OriginReader = () => undefined;
   const sweep = dependencyUpdateSweep({
     codeHost: board.codeHost, source: board.source, store: board.store, statePath: join(dirname(board.queuePath), DEPENDENCY_TICKETS_FILE),
@@ -47,10 +50,8 @@ export function boardDependencySweep(board: BoardDependencies): () => Promise<vo
     writer: () => (settings.writer === null ? null : { model: choice().writerModel ?? settings.writer.model, effort: choice().writerEffort ?? settings.writer.effort }),
     runChoice: () => ({ model: choice().model, effort: choice().effort }),
     queueTickets: board.queueTickets, wake: board.wake, now: board.now, log: (line) => process.stderr.write(`ticket:serve: ${line}\n`),
-    // The watchdog's record is read at every sweep: an hour with more than two restarts is asked for once (A11-363). A check that holds pull requests as red on main with no owner is asked one fix ticket for (A11-428), unless the machine turned that off.
-    requests: (tickets) => [...defectRequestsOf(watchdogPath(settings.stateDir), board.now()), ...(settings.fixRedMain === true ? fixRequests(board.store.get(), tickets) : []), ...(board.moreRequests?.(tickets) ?? [])],
+    requests: (tickets) => [...defectRequestsOf(watchdogPath(settings.stateDir), board.now()), ...(settings.fixRedMain === true ? [...fixRequests(board.store.get(), tickets), ...scheduledFixRequestsOf(scheduledRunsPath(settings.stateDir))] : []), ...(board.moreRequests?.(tickets) ?? [])],
   });
-  // The clones' origins are read beside the loop first, so the sweep's repositories and clone keys come from the cache and not from a `git` it waits on for each clone (A11-282, A11-433).
   return async () => {
     remote = await warmOrigins(settings.clones);
     return sweep();
@@ -68,12 +69,17 @@ export function defectRequestsOf(path: string, now: number): ReturnType<typeof d
   }
 }
 
-/** The key the clone of `repository` is listed under, or undefined when the reviewer gate is not loaded: the form then names the repository's own name, as it did before the gate was asked (A11-360). */
+/**
+ * The key the clone of `repository` is listed under, or undefined when the reviewer gate is not loaded: the form then names the repository's own name. A host that cannot load the gate is told so by the sweep's own read of the repositories, so the error is not said here.
+ * @param clones the clone path of each repository key
+ * @param repository the repository, as `owner/name`
+ * @param remote the reader of the clones' origins
+ */
 function gateCloneKeyOf(clones: Readonly<Record<string, string>>, repository: string, remote: OriginReader): string | undefined {
   try {
     return cloneKeyForRepository(clones, repository, remote);
   } catch (err) {
-    void err; // a host that cannot load the gate is told so by the sweep's own read of the repositories
+    void err;
     return undefined;
   }
 }

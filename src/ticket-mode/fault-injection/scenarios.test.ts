@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every scenario runs on a fixture instance of in-memory fakes; fetch is replaced so a call that tried to leave would be counted
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -22,7 +23,14 @@ async function countingFetch<T>(run: () => Promise<T>): Promise<Readonly<{ value
   }
 }
 
-/** The command's report and exit code, checked against the code it should end with and the lines its report should hold. */
+/**
+ * The command's report and exit code, checked against the code it should end with and the lines its report should hold.
+ * @param report the command's report
+ * @param report.stdout what the command printed
+ * @param report.code the exit code the command ended with
+ * @param expected the exit code it should end with
+ * @param lines the lines its report should hold, each as a pattern
+ */
 function assertReport({ stdout, code }: Readonly<{ stdout: string; code: number }>, expected: number, lines: readonly RegExp[]): void {
   assert.equal(code, expected);
   for (const line of lines) assert.match(stdout, line);
@@ -33,7 +41,11 @@ const NAMES = ["linear-5xx", "herdr-killed", "check-cancelled", "merge-queue-eje
 /** The pull request the fixture opens for `key`'s run. */
 const pullOf = (key: string): string => fakePullUrl(FIXTURE_REPOSITORY, Number(key.replace(/\D/g, "")));
 
-/** The run log of `key`'s run, as the scenario left it. */
+/**
+ * The run log of `key`'s run, as the scenario left it.
+ * @param result the scenario's result
+ * @param key the ticket's key
+ */
 const logOf = (result: ScenarioResult, key: string): readonly RunEvent[] => result.runs.find((run) => run.key === key)!.log;
 
 test("the command runs every scenario, every run of each recovers or shows its reason, it reports no stuck runs and exits 0, and no call reaches the network", async () => {
@@ -98,13 +110,11 @@ test("update during a run: the restart lands while FIX-2's workspace opens; the 
 
 test("a run whose agent wedges after herdr's restart is listed as stuck with no reason shown, with its run log, and the command exits 1", async () => {
   const herdrKilled = scenarioNamed("herdr-killed");
-  // The board's own handling is the herdr-killed scenario's; the one change is that FIX-1's worker never moves again once it is at work, and herdr goes on listing it working.
   const wedged: Scenario = {
     name: "wedged",
     faults: "FIX-1's agent wedges at work",
     inject: async (fixture, crew) => {
       await herdrKilled.inject(fixture, crew);
-      // The board starts FIX-1 again in a new pane after the restart; that pane's worker wedges at once, and FIX-2's carries on.
       for (let pass = 0; pass < 6 && fixture.entry("FIX-1")?.pane === "w1:p1"; pass += 1) await fixture.pass(30_000);
       assert.notEqual(fixture.entry("FIX-1")?.pane, "w1:p1", "the board started FIX-1 again in a pane of its own");
       crew.wedge("FIX-1");
@@ -112,7 +122,6 @@ test("a run whose agent wedges after herdr's restart is listed as stuck with no 
       crew.step();
     },
   };
-  // The stuck run's log is listed from its first event.
   assertReport(await faultInjection(["wedged"], [wedged]), 1, [
     /^wedged \(FIX-1's agent wedges at work\): 1 stuck with no reason shown$/m, /^ {2}FIX-1: working, no reason shown$/m, /^ {2}FIX-2: checked: /m,
     /^ {2}run log of FIX-1:\n {4}\S+ queued/m, /^ {4}\S+ started /m, /^1 run left stuck with no reason shown\.$/m,

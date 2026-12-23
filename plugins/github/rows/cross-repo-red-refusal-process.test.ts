@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the `gh` here is a stub first on PATH of a spawned sweep; nothing reaches GitHub
 /**
  * agent-org#992, AS A REAL PROCESS: THE SWEEP OVER ONE OPEN LAB PULL REQUEST WHOSE CROSS-REPO LEG FAILS on a test file the newest trunk run passed, with a stub `gh` answering from its arguments.
@@ -18,7 +19,12 @@ import { BODY, FILES, LAB, LAB81_LEG_LOG, LEG, PR_HEAD, PR_RUN, TRUNK_RUN } from
 
 const SWEEP = fileURLToPath(new URL("../../../src/auto-arm-sweep.ts", import.meta.url));
 
-/** The real sweep over ONE open lab PR (#81), a fake `gh` answering from its arguments. */
+/**
+ * The real sweep over ONE open lab PR (#81), a fake `gh` answering from its arguments.
+ * @param options the pull request's body and the comment it already carries
+ * @param options.body the pull request's body, as the sweep reads it
+ * @param options.existingComment the comment the pull request already carries, or an empty one
+ */
 function driveSweep({ body = BODY, existingComment = "" }: { body?: string; existingComment?: string }) {
   const dir = mkdtempSync(join(tmpdir(), "cross-repo-red-sweep-"));
   try {

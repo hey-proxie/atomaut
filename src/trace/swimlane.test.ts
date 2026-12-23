@@ -1,4 +1,4 @@
-// a11ign/a11ign#3512 (slice 5 of #3494): the swimlane, on a fixture row in the store's shapes. Nothing here reads `~/.claude`, `~/.cache/atomaut` or GitHub, and the page is only ever PARSED, never rendered.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every event is a fixture; `swimlane` is a pure function and calls nothing
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -70,7 +70,11 @@ const ROW = [
 const page = swimlane({ events: ROW, now: NOW, title: "row #9001" });
 const wf = waterfall({ events: ROW, now: NOW });
 
-// A page is parsed by the shapes this renderer writes: every element the assertions read carries a `class` or a `data-` attribute the renderer sets, and the parser is two regexes.
+/**
+ * The page is parsed with two regexes, not an HTML parser, so every element the assertions read carries a `class` or a `data-` attribute the renderer sets.
+ * @param html the swimlane page, as the renderer wrote it
+ * @param className the class the group's element starts with, matched as a prefix
+ */
 const groups = (html: string, className: string) => [...html.matchAll(new RegExp(`<g class="${className}[^"]*"[^>]*>.*?</g>`, "gs"))].map((match) => match[0]);
 const attr = (element: string, name: string) => new RegExp(`${name}="([^"]*)"`).exec(element)?.[1];
 const title = (element: string) => /<title>(.*?)<\/title>/s.exec(element)?.[1].replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");

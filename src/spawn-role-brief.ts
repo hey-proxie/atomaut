@@ -41,11 +41,11 @@ const sentenceFor = (role: string, brief: string) =>
   `Before you start, read \`${absoluteBrief(brief)}\`: ${BRIEF_CONTENTS[role]}. Nothing else tells you them.`;
 
 /**
- * The engineer's sentence for the brief path `wake.ts` already holds (`ENGINEER_BRIEF`), made absolute; no file is read, as before (#3444).
+ * The engineer's sentence for the brief path `wake.ts` already holds (`ENGINEER_BRIEF`), made absolute; no file is read.
  *
- * A FUNCTION, NOT A CONSTANT, ON PURPOSE: this module is imported by `wake.ts`, which sits in an import cycle with
- * `project-config.ts` (`HOME_CHECKOUT`). A top-level `roleBriefPath` call here ran BEFORE `HOME_CHECKOUT` was initialized
- * (`Cannot access 'HOME_CHECKOUT' before initialization`, review of #831), so nothing in this module's body reads the declaration.
+ * It is a function, not a constant, because `wake.ts` sits in an import cycle with `project-config.ts` (`HOME_CHECKOUT`):
+ * a top-level `roleBriefPath` call here ran before `HOME_CHECKOUT` was initialized.
+ * @param brief the engineer's brief path, relative or absolute
  */
 export const engineerBriefSentence = (brief: string): string => sentenceFor("engineer", brief);
 

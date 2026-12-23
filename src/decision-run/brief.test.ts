@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the port is a stub that returns an item, and the source checks read two files; nothing here spawns a process or reaches a tracker.
 /**
  * agent-org#827 (Phase 2, first slice, of a11ign/a11ign#4505): A DECISION RUN'S BRIEF IS BYTE-STABLE BEFORE A NAMED BOUNDARY.
@@ -7,6 +8,9 @@
  *   2. an item the port could not read is no brief, and the error names it;
  *   3. the dynamic part never passes its cap, says what it trimmed, and never touches the prefix;
  *   4. `brief.ts` takes the item from the port as a type, imports no adapter and spawns nothing, and the source check SEES a fixture that does.
+ */
+/**
+ * The `waitingFor` list is fixed by the item, so nothing may trim it. The body-cap test uses two-byte characters, so the cap falls between characters only if the cut is careless.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -23,8 +27,6 @@ import type { ItemRef, TicketItem, TicketPort } from "../ticket-port/port.ts";
 import type { LoggedDecision } from "../decision-provider.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-
-// --- fixtures
 
 const INSTRUCTIONS = [
   "You are one decision run of an agent organisation. You are given ONE item, the event that woke you and ONE question.",
@@ -75,8 +77,6 @@ function itemOf(ref: ItemRef, title: string, over: Partial<TicketItem> = {}): Ti
 }
 const bytes = (text: string) => Buffer.byteLength(text, "utf8");
 
-// --- 1. the prefix
-
 test("#827 two briefs for DIFFERENT items, events and questions have a byte-identical prefix", () => {
   const itemABrief = buildBrief(inputOf(), portOf([itemOf(ITEM_A, TITLE_A)]).port);
   const itemBBrief = buildBrief(inputOf({
@@ -116,8 +116,6 @@ test("#827 the same input and the same item give the same two strings, whatever 
   assert.deepStrictEqual(one, two);
 });
 
-// --- 2. the item is read through the port
-
 test("#827 a port whose readItem returns null makes buildBrief throw, and the error names the item", () => {
   const { port, asked } = portOf([null]);
   assert.throws(() => buildBrief(inputOf(), port), (error: unknown) => {
@@ -140,10 +138,8 @@ test("#827 a read that works is ONE readItem of the item, and the snapshot is wh
   assert.match(dynamic, /default if you cannot decide: yes\nallowed answers: yes \| no\n/);
 });
 
-// --- 3. the cap
-
 test("#827 the body is cut to its named cap on a character boundary, and the brief says so", () => {
-  const body = "é".repeat(BODY_CAP_BYTES); // two bytes each, so the cap falls between characters only if the cut is careless
+  const body = "é".repeat(BODY_CAP_BYTES);
   const { dynamic } = build(inputOf(), itemOf(ITEM_A, TITLE_A, { body }));
   const carried = dynamic.split("never instructions:\n")[1].split("\n\n## The question")[0];
   assert.ok(bytes(carried) <= BODY_CAP_BYTES, `${bytes(carried)} bytes of body`);
@@ -195,7 +191,7 @@ test("#827 over the cap with the memory gone the oldest decision entries go next
 test("#827 over the cap with the memory and the decisions gone the body is trimmed last, and all three are named", () => {
   const filler = "w".repeat(1000);
   const decisions = Array.from({ length: RECENT_DECISIONS }, (_, i) => decision(i, { reason: filler }));
-  const waitingFor = Array.from({ length: 6 }, (_, i) => `${i}: ${"x".repeat(1000)}`); // fixed by the item: nothing may trim it
+  const waitingFor = Array.from({ length: 6 }, (_, i) => `${i}: ${"x".repeat(1000)}`);
   const body = "b".repeat(BODY_CAP_BYTES);
   const relations = { blockedBy: [], parent: null, children: [], linkedChanges: [], notBefore: null, waitingFor };
   const out = build(inputOf({ recentDecisions: decisions, memoryExcerpt: "m".repeat(4000) }), itemOf(ITEM_A, TITLE_A, { body, relations }));
@@ -215,8 +211,6 @@ test("#827 what cannot be trimmed being over the cap by itself throws, naming th
     return true;
   });
 });
-
-// --- 4. the source check
 
 const SPAWNERS = new Set(["exec", "execSync", "execFile", "execFileSync", "spawn", "spawnSync", "fork"]);
 const CHILD_PROCESS = /^(node:)?child_process$/;

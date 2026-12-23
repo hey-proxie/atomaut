@@ -1,17 +1,10 @@
-// A ROW HELD ON A CONDITION THAT IS ALREADY TRUE, OR ON AN UMBRELLA ROW THAT NAMES NO CONDITION (#4005, the chairman's order, 2026-10-07: "very keen on the root cause
-// being fixed"). Seven `ready` rows sat behind #3778 after `0.3.0` reached `next`: four needed only that a version EXISTS, three needed a tag, and every edge said
-// `blocked-by #3778`, a row of five done-whens, so nothing could say which link was needed or that it was already there.
-//
-// THREE THINGS LIVE HERE, EACH THE ANSWER TO ONE PART OF THE ROW:
-//   - `readReleaseFacts`: the registry and remote reads a `Waiting-for: published|latest = next|tagged` needs, ONE read per distinct fact and a failed read `null` (part a).
-//   - `heldOnSatisfiedOrders`: a `ready` row whose release-state wait is TRUE while the wait still holds it, ordered to `product-manager` (part c, i).
-//   - `umbrellaEdges` / `umbrellaEdgeOrders`: a `ready` row held by a native edge onto an OPEN row of more than one done-when that names no condition (part c, ii).
-//
-// THEY READ MACHINE-READABLE TRUTH ONLY (registry, remote, labels, state, the edge), never prose, and cost API calls, not a model turn.
-// A LEAF OF THE GATE: it imports no binding from `work-gate.ts` (`org-health.ts` does, and is a cycle), so the order cap and the `gh` runner arrive as arguments.
+/**
+ * Reads machine-readable truth only (registry, remote, labels, state, the edge), never prose.
+ * Imports no binding from `work-gate.ts`, which would be a cycle through `org-health.ts`, so the order cap and the `gh` runner arrive as arguments.
+ */
 import { spawnSync } from "node:child_process";
-import { READY_LABEL } from "../claim-labels.ts";
-import { subjectMention, subjectRef } from "../review-attribution.ts";
+import { READY_LABEL } from "../claims/claim-labels.ts";
+import { subjectMention, subjectRef } from "../review/review-attribution.ts";
 import { releaseReferencesOf, umbrellaEdge } from "../wait-condition.ts";
 import { rows } from "../plugins/rows.ts";
 
@@ -30,6 +23,8 @@ export type ReleaseReaders = { distTags: (pkg: string) => Record<string, string>
  * A PACKAGE'S DIST-TAGS FROM THE REGISTRY, or `null` when the read failed. The registry is the authority and the publish workflow's log is not: the registry lags a publish
  * by minutes (measured 2026-10-07: `changeset publish` at 17:13:01Z, `next` visible at 17:15Z), so a wait that read the log would clear before the thing it waits for exists.
  * `-f` makes a 404 (never published) a failed read too, which is an unknown: it cannot be mistaken for "not published" and release a hold early.
+ * A body that is not JSON is a failed read too.
+ * @param pkg the package name, scoped names included
  */
 export function registryDistTags(pkg: string): Record<string, string> | null {
   const url = `https://registry.npmjs.org/-/package/${pkg.replace("/", "%2f")}/dist-tags`;
@@ -39,13 +34,17 @@ export function registryDistTags(pkg: string): Record<string, string> | null {
     const tags = JSON.parse(result.stdout);
     return tags !== null && typeof tags === "object" && !Array.isArray(tags) ? tags : null;
   } catch {
-    return null; // a body that is not JSON is a read that failed, said as an unknown
+    return null;
   }
 }
 
 /**
  * WHETHER A TAG EXISTS ON THE REMOTE, or `null` when the read failed. `matching-refs` answers an empty list for a tag that is absent, so no HTTP status has to be told
  * apart from "absent" (a 404 from `git/ref` would be absent OR forbidden); it matches by PREFIX, so the exact ref is compared.
+ * @param tag the tag to look for
+ * @param options what the read runs with
+ * @param options.run runs a tracker command and returns its text
+ * @param options.repo gives the repository the tag is looked for in
  */
 export function remoteTagExists(tag: string, { run, repo }: { run: (args: string[]) => string; repo: () => string; }): boolean | null {
   try {
@@ -55,7 +54,13 @@ export function remoteTagExists(tag: string, { run, repo }: { run: (args: string
   }
 }
 
-/** THE RELEASE FACTS THE ITEMS' WAITS NAME, each read once. A reference past `limit` is left OUT, which is an unknown and never "not published". */
+/**
+ * THE RELEASE FACTS THE ITEMS' WAITS NAME, each read once. A reference past `limit` is left OUT, which is an unknown and never "not published".
+ * @param options what the facts are read from
+ * @param options.items the items whose waits name the facts
+ * @param options.readers the registry and remote reads
+ * @param options.limit the most distinct facts read, `MAX_RELEASE_READS` by default
+ */
 export function readReleaseFacts({ items, readers, limit = MAX_RELEASE_READS }: { items: import("../wait-condition.ts").WaitItem[]; readers: ReleaseReaders; limit?: number; }): Record<string, Record<string, string> | boolean> {
   const releases: Record<string, Record<string, string> | boolean> = {};
   for (const ref of releaseReferencesOf(items).slice(0, limit)) {
@@ -65,16 +70,29 @@ export function readReleaseFacts({ items, readers, limit = MAX_RELEASE_READS }: 
   return releases;
 }
 
-/** @returns a release-state wait holding a `ready` row: the shape this row reports */
+/**
+ * @param stale the stale wait
+ * @param stale.item the item the wait is on
+ * @param stale.wait the wait and its state
+ * @returns a release-state wait holding a `ready` row: the shape this row reports
+ */
 const isHeldReadyRow = ({ item, wait }: import("../wait-condition.ts").StaleWait): boolean => item.kind === "row" && item.labels.includes(READY_LABEL)
   && (wait.state === "published" || wait.state === "latest-next" || wait.state === "tagged");
 
-/** THE STALE WAITS THIS MODULE OWNS, and the rest, which keep `staleWaitOrders`'s text: a release wait on a `ready` row is reported as what it is. */
+/**
+ * THE STALE WAITS THIS MODULE OWNS, and the rest, which keep `staleWaitOrders`'s text: a release wait on a `ready` row is reported as what it is.
+ * @param stale the stale waits the tick found
+ */
 export function splitHeldOnSatisfied(stale: import("../wait-condition.ts").StaleWait[]): { held: import("../wait-condition.ts").StaleWait[]; rest: import("../wait-condition.ts").StaleWait[]; } {
   return { held: stale.filter(isHeldReadyRow), rest: stale.filter((s) => !isHeldReadyRow(s)) };
 }
 
-/** ONE ORDER PER ROW HELD ON A SATISFIED CONDITION, to `product-manager`: the row, the condition now true, and the fields to remove. */
+/**
+ * ONE ORDER PER ROW HELD ON A SATISFIED CONDITION, to `product-manager`: the row, the condition now true, and the fields to remove.
+ * @param held the rows held on a satisfied condition, with their waits
+ * @param options the order cap
+ * @param options.limit the most orders one tick emits
+ */
 export function heldOnSatisfiedOrders(held: import("../wait-condition.ts").StaleWait[], { limit }: { limit: number; }): any[] {
   return held.slice(0, limit).map(({ item, wait, remove }) => {
     const discriminator = `${subjectRef(item.repoKey, item.number)}:${wait.key}`;
@@ -94,6 +112,8 @@ export type UmbrellaEdge = { item: import("../wait-condition.ts").WaitItem, bloc
 /**
  * EVERY UMBRELLA EDGE AMONG THE ITEMS. A blocker that is not among the open rows the tick read is not judged (its done-whens are not known, and an unknown is not an
  * umbrella); a row of one done-when has nothing to choose between. Only the first repository's rows: a `repoKey` row's edge names a row of another tracker.
+ * @param options what the edges are read from
+ * @param options.items the open items the tick read
  */
 export function umbrellaEdges({ items }: { items: import("../wait-condition.ts").WaitItem[]; }): UmbrellaEdge[] {
   const rows = items.filter((item) => item.kind === "row" && item.repoKey === undefined);
@@ -105,7 +125,13 @@ export function umbrellaEdges({ items }: { items: import("../wait-condition.ts")
   }));
 }
 
-/** ONE ORDER PER UMBRELLA EDGE, to `product-manager`. It says what the edge is waiting for (ALL of the blocker's done-whens) and the two ways out. */
+/**
+ * ONE ORDER PER UMBRELLA EDGE, to `product-manager`. It says what the edge is waiting for (ALL of the blocker's done-whens) and the two ways out.
+ * The edge does not say which done-when this row needs, so the order asks for a condition instead.
+ * @param edges the umbrella edges, from `umbrellaEdges`
+ * @param options the order cap
+ * @param options.limit the most orders one tick emits
+ */
 export function umbrellaEdgeOrders(edges: UmbrellaEdge[], { limit }: { limit: number; }): any[] {
   return edges.slice(0, limit).map(({ item, blocker, doneWhens }) => {
     const discriminator = `${item.number}:${blocker}`;

@@ -25,11 +25,12 @@ const AGENT = "mcp";
 export function writerTools(deps: WriterToolDeps): Tool[] {
   return [
     actionTool({ name: "write_tickets", title: "Hand the ticket writer a request", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
-      inputSchema: objectSchema({ request: { type: "string", maxLength: WRITER_REQUEST_CHARS, description: `what to write tickets for, in the person's words, 1 to ${WRITER_REQUEST_CHARS} characters` },
+      inputSchema: objectSchema({ request: { type: "string", maxLength: WRITER_REQUEST_CHARS, description: `what to write tickets for, in the person's words, 1 to ${WRITER_REQUEST_CHARS} characters; left out with retry_of` },
+        retry_of: { type: "string", description: "the id of a request that failed for good and filed nothing: its whole text is asked again, not counted against the daily cap" },
         mode: { type: "string", enum: ["quick"], description: "only quick: a grill needs a person's terminal" }, placement: { type: "string", enum: ["auto"], description: "only auto: the writer chooses each ticket's project, repository and priority" },
-        confirm: CONFIRM_SCHEMA }, ["request", "confirm"]),
+        confirm: CONFIRM_SCHEMA }, ["confirm"]),
       description: "Queue a new-ticket request for the board's ticket writer, as the page's New ticket does, in quick mode with auto placement, and answer the id of the request this call made. Counted against the "
-        + "daily cap of agent-filed tickets (tickets.filing.dailyCap) as one ticket, and held while the tracker is near or at its issue limit: either is refused with its sentence and nothing is queued. Refused when three requests are unfinished. Needs confirm: true." },
+        + "daily cap of agent-filed tickets (tickets.filing.dailyCap) as one ticket, and held while the tracker is near or at its issue limit: either is refused with its sentence and nothing is queued. Refused when three requests are unfinished. Give request, or retry_of for a failed one, which the cap does not count. Needs confirm: true." },
     (args) => writeTickets(deps, args)),
   ];
 }
@@ -40,6 +41,8 @@ export function writerTools(deps: WriterToolDeps): Tool[] {
  * @param args the call's arguments
  */
 async function writeTickets(deps: WriterToolDeps, args: Args): Promise<ToolAnswer> {
+  const failed = optionalText(args, "retry_of");
+  if (failed !== undefined) return askAgain(deps, args, failed);
   const request = textArg(args, "request");
   const mode = onlyArg(args, "mode", "quick");
   const placement = onlyArg(args, "placement", "auto");
@@ -48,6 +51,21 @@ async function writeTickets(deps: WriterToolDeps, args: Args): Promise<ToolAnswe
   const queued = (await deps.board.send("/api/writer", { request, mode, placement, agent: AGENT })) as Partial<Readonly<{ id: string }>>;
   if (typeof queued.id !== "string") throw new Error("the board answered no id for the request: it is an older version than this server, so look in the board's new-ticket requests for the one just made");
   return { text: `queued new-ticket request ${queued.id} (${mode}, ${placement} placement): "${oneLine(request, 120)}"` };
+}
+
+/**
+ * `write_tickets(retry_of, confirm)`: the failed request `failed` asked again by the board, with the text it holds, and a line naming the new request's id.
+ * @param deps the board
+ * @param args the call's arguments
+ * @param failed the failed request's id
+ */
+async function askAgain(deps: WriterToolDeps, args: Args, failed: string): Promise<ToolAnswer> {
+  if (optionalText(args, "request") !== undefined) throw new Error("give request or retry_of, not both: retry_of asks the failed request's own text again");
+  const unconfirmed = confirmRefusal(args, `asking new-ticket request ${failed} again`);
+  if (unconfirmed !== null) return unconfirmed;
+  const queued = (await deps.board.send(`/api/writer/${encodeURIComponent(failed)}/retry`, { agent: AGENT })) as Partial<Readonly<{ id: string }>>;
+  if (typeof queued.id !== "string") throw new Error("the board answered no id for the request: look in the board's new-ticket requests for the one just made");
+  return { text: `queued new-ticket request ${queued.id}, the text of ${failed} again, not counted against the daily cap` };
 }
 
 /**

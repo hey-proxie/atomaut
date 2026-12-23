@@ -1,10 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `run` answers from a recorded table or a stub: no GitHub CLI runs
-/**
- * A11-160, step 8: THE BOARD'S READS AND POSTS, in GitHub's own words. The board DECIDES what a row, a milestone, a run or an edition means and what to do when a read is refused; its tests run on the fake code host
- * (`src/board-truth-audit.test.ts`, `src/packaging/board-data-issues-paging.test.ts`, `src/packaging/board-discussion.test.ts`, `src/packaging/board-outside.test.ts`, ...). What the argument lists say, which `--jq` filter
- * selects what, how a raw answer is parsed, what a failed `gh release view` means and what the GraphQL documents ask for are the operations', and are held here with a `run` that records the call and answers a table.
- * The cases were moved out of those core tests, each with the assertion it had.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { RowsHelpers, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
@@ -14,22 +9,31 @@ import { createRows } from "./index.ts";
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);
 const REPO = "a11ign/a11ign";
 
-/** A `run` that keeps every argument list it was handed and answers `answer` (text, or a function of the arguments); a function that throws is a refused call. */
+/**
+ * A `run` that keeps every argument list it was handed and answers `answer` (text, or a function of the arguments); a function that throws is a refused call.
+ * The tests check what the argument lists, the `--jq` filters and the GraphQL documents say, because the board's own tests run on the fake code host.
+ * @param answer the text the run answers, or a function of the argument list that answers it
+ */
 function recording(answer: string | ((args: string[]) => string) = "") {
   const calls: string[][] = [];
   const run: RowsRun = (args) => { calls.push([...args]); return typeof answer === "function" ? answer(args) : answer; };
   return { run, calls };
 }
-/** The value after `flag` in an argument list. */
+/**
+ * The value after `flag` in an argument list.
+ * @param args the argument list of a call
+ * @param flag the flag whose value is wanted
+ */
 const after = (args: string[], flag: string) => args[args.indexOf(flag) + 1];
-/** The `-f key=value` and `-F key=value` variables of a `gh api graphql` call, without the query. */
+/**
+ * The `-f key=value` and `-F key=value` variables of a `gh api graphql` call, without the query.
+ * @param args the argument list of a `gh api graphql` call
+ */
 function variables(args: string[]): Record<string, string> {
   return Object.fromEntries(args.filter((a, i) => ["-f", "-F"].includes(args[i - 1]) && !a.startsWith("query=")).map((a) => [a.slice(0, a.indexOf("=")), a.slice(a.indexOf("=") + 1)]));
 }
 const queryOf = (args: string[]) => String(args.find((a) => a.startsWith("query=")) ?? "").slice("query=".length);
 const refusal = (stderr: string) => Object.assign(new Error("Command failed: gh"), { status: 1, stderr });
-
-// --- the issues, paged to exhaustion
 
 test("issuePageOf: the first page sends no `after`, a later one sends the cursor as `after`, and the owner and name are the repository's two halves", () => {
   const page = { data: { repository: { issues: { totalCount: 1, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } };
@@ -59,8 +63,6 @@ test("allMilestonesOf: every milestone, open and closed, over REST", () => {
   assert.deepEqual(calls, [["api", `repos/${REPO}/milestones?state=all`]]);
 });
 
-// --- the editions as Discussions
-
 test("the Discussion reads and writes send GraphQL documents of the right operation with the variables as `-f` fields, and answer the response's `data`", () => {
   const { run, calls } = recording(JSON.stringify({ data: { answered: true } }));
   assert.deepEqual(rows().discussionCategoriesOf({ owner: "a11ign", name: "a11ign", run }), { answered: true });
@@ -87,8 +89,6 @@ test("a refused Discussion call throws (a GraphQL error exits non-zero as well a
   assert.throws(() => rows().discussionCategoriesOf({ owner: "a", name: "b", run: () => "not json" }), SyntaxError);
 });
 
-// --- the PDF as a draft release
-
 test("draftReleaseOf: a tag with a release answers whether it is a draft; `release view` failing means there is no release, and so does an answer that is not JSON", () => {
   const { run, calls } = recording(JSON.stringify({ isDraft: true }));
   assert.deepEqual(rows().draftReleaseOf({ repo: REPO, tag: "board-2026-09-14", run }), { isDraft: true });
@@ -106,8 +106,6 @@ test("createDraftRelease creates a DRAFT with the file attached, titled and note
   assert.deepEqual(calls[1], ["release", "upload", "board-2026-09-14", "/tmp/edition.pdf", "--repo", REPO, "--clobber"]);
   assert.throws(() => rows().createDraftRelease({ repo: REPO, tag: "t", file: "f", title: "t", notes: "n", run: () => { throw refusal("HTTP 422"); } }), /Command failed/);
 });
-
-// --- the rows listed, the window of rows touched, the editions posted
 
 test("rowsListedIn and pullsListedIn list the newest `limit` in the state with the JSON fields named, and parse the list", () => {
   const { run, calls } = recording(JSON.stringify([{ number: 7 }]));
@@ -150,8 +148,6 @@ test("commentBodiesOfIssue: the bodies of the comments of a row, from `issue vie
   assert.throws(() => rows().commentBodiesOfIssue({ repo: REPO, number: 20, run: () => "not json" }), SyntaxError);
 });
 
-// --- the schedule's liveness
-
 test("workflowRunListOf names the workflow with `--workflow` (the file, as given), the fields and the limit; workflowCreatedAtOf reads `created_at` of the workflow", () => {
   const { run, calls } = recording(JSON.stringify([{ createdAt: "2026-09-09T17:59:00Z" }]));
   assert.deepEqual(rows().workflowRunListOf({ repo: REPO, workflow: "trunk.yml", fields: "createdAt", limit: 2, run }), [{ createdAt: "2026-09-09T17:59:00Z" }]);
@@ -162,8 +158,6 @@ test("workflowRunListOf names the workflow with `--workflow` (the file, as given
   assert.deepEqual(created.calls[0], ["api", `repos/${REPO}/actions/workflows/board-report.yml`]);
   assert.equal(rows().workflowCreatedAtOf({ repo: REPO, workflow: "w", run: () => "{}" }), null, "no date from GitHub is null, not undefined");
 });
-
-// --- the truth audit
 
 test("roadmapFactsOf: ONE aliased request for the rows asked, each with its parent and grandparent, naming the `Roadmap` field; the answer is the repository's", () => {
   const answer = { r1: { number: 1 }, r2: null };

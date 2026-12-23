@@ -2,7 +2,10 @@ import { everythingOpen, parentsOf } from "./tickets-model.ts";
 import { OPEN_MEMORY, OPEN_PARENTS_MEMORY, useRemembered } from "./use-remembered.ts";
 import type { ListView } from "./use-tickets-page.ts";
 
-/** Opens or closes every section and parent, and remembers them as `ui.html`'s Expand all does. */
+/**
+ * Opens or closes every section and parent, and remembers them as `ui.html`'s Expand all does.
+ * @param list the tickets list whose sections and parents fold
+ */
 export function useFolding(list: ListView) {
   const open = useRemembered(OPEN_MEMORY);
   const openParents = useRemembered(OPEN_PARENTS_MEMORY);

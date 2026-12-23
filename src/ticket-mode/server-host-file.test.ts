@@ -11,6 +11,7 @@ import { startThrowawayInstance, type Throwaway, waitFor } from "../../scripts/l
 import { afterMergeChecksPath, saveChecks } from "./after-merge/store.ts";
 import type { CheckRecord } from "./after-merge/checks.ts";
 import { emptyQueue, queueWriter, saveQueue } from "./queue.ts";
+import { readQueueAt } from "./queue-store/read.ts";
 import { resumeQueue } from "./queue/queue-transitions.ts";
 
 const CHECK: CheckRecord = { id: "NBF-9#1", key: "NBF-9", url: "https://linear.app/x/NBF-9", line: "It works.", owner: null, runner: "agent", evidence: "run it", listedAt: 1, state: "open" };
@@ -31,12 +32,12 @@ function loggedInClaude(dir: string): void {
   writeFileSync(join(dir, "stub", "claude"), "#!/bin/sh\necho '{\"loggedIn\":true}'\n", { mode: 0o755 });
 }
 
-/** Take the host file from `instance`, held until then, and wait for `queuePath` to say `refusal`. The instance is stopped however that ends. */
+/** Take the host file from `instance`, held until then, and wait for the queue saved at `queuePath` to say `refusal`. The instance is stopped however that ends. */
 async function refusedOnceHostFileGone(instance: Throwaway, { queuePath, refusal }: Readonly<{ queuePath: string; refusal: string }>): Promise<void> {
   const done = await attemptAsync(async () => {
     rmSync(join(instance.dir, "host.json"));
     instance.releaseGh();
-    await waitFor("the refusal", () => readFileSync(queuePath, "utf8").includes(refusal));
+    await waitFor("the refusal", () => JSON.stringify(readQueueAt(queuePath, 1)).includes(refusal));
   });
   await instance.stop();
   if (!done.ok) throw done.error;

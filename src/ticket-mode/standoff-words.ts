@@ -1,16 +1,17 @@
 // @ts-check
-// module: the words of a stand-off (A11-290) -- the comment that records a refused re-review on its pull request, and the text of the round that settles it -- PURE
-//
-// THE COMMENT OPENS `rereview:` AND NEVER AS A VERDICT. The gate reads a comment as a verdict only when it opens `Review of` or `Re-read of` (`review-verdict.ts`, `CONVENTION_OPENER`), so this one is read as none, and it is posted by the board's
-// own account, which is the account whose replies start a re-review: {@link isRereviewComment} is how a reply reader leaves it out.
 import { pullLabel } from "./board-view/pull-label.ts";
-import type { Verdict } from "../review-verdict.ts";
+import type { Verdict } from "../review/review-verdict.ts";
 import type { PlannerDecision, Standoff } from "./queue/standoff-types.ts";
 
-/** How a comment that records a refused re-review starts. */
+/**
+ * How a comment that records a refused re-review starts. The gate (`review-verdict.ts`) reads a comment as a verdict only when it opens `Review of` or `Re-read of`, so this one is read as none. The board posts it from its own account, whose replies start a re-review, so {@link isRereviewComment} leaves them out.
+ */
 export const REREVIEW_OPENER = "rereview:";
 
-/** Whether a reply is the board's own record of a refused re-review, which answers nothing and starts no re-review. */
+/**
+ * Whether a reply is the board's own record of a refused re-review, which answers nothing and starts no re-review.
+ * @param text the reply's text
+ */
 export const isRereviewComment = (text: string): boolean => text.trimStart().toLowerCase().startsWith(REREVIEW_OPENER);
 
 const quoted = (text: string): string => text.trim().split("\n").map((line) => `> ${line}`.trimEnd()).join("\n");
@@ -18,14 +19,24 @@ const quoted = (text: string): string => text.trim().split("\n").map((line) => `
 /** The words that open the record of a refused re-review, by its verdict. */
 const REREVIEW_WORDS: Readonly<Record<Verdict, string>> = { "not-convinced": "still not convinced", convinced: "convinced, but the verdict door refused it", "needs-decision": "needs a decision" };
 
-/** The comment recorded on the pull request for a re-review the verdict door refused at `head`, over a block at `blockAt` when that is another commit (HEY-250): the word first, then the re-reviewer's verdict and reasons as it wrote them. */
+/**
+ * The comment recorded on the pull request for a re-review the verdict door refused at `head`, over a block at `blockAt` when that is another commit (HEY-250): the word first, then the re-reviewer's verdict and reasons as it wrote them.
+ * @param standoff the stand-off the re-review belongs to
+ * @param standoff.head the head the re-review was asked at
+ * @param standoff.blockAt the commit the block stands at when it is another than the head, or undefined
+ * @param verdict the re-reviewer's verdict
+ * @param reasons the re-reviewer's reasons, as it wrote them
+ */
 export function rereviewComment({ head, blockAt }: Pick<Standoff, "head" | "blockAt">, verdict: Verdict, reasons: string): string {
   const stands = blockAt === undefined ? "the standing review stays as it is" : `the block stays at \`${blockAt.slice(0, 8)}\`: the head was rebased with the same patch`;
   return `${REREVIEW_OPENER} ${REREVIEW_WORDS[verdict]} at \`${head.slice(0, 8)}\`\n\nThe re-review of this head ended, and the verdict door refused a second review at an equal patch, so ${stands}. `
     + `The re-reviewer's verdict and reasons, as it wrote them:\n\n${quoted(reasons)}`;
 }
 
-/** What the deciding agent's round is told: the account, and that the dispute is its to settle. */
+/**
+ * What the deciding agent's round is told: the account, and that the dispute is its to settle.
+ * @param standoff the stand-off the round is for
+ */
 export const standoffPlannerFeedback = (standoff: Standoff): string => (standoff.contested === true
   ? `${accountFor(standoff)}\n\nThe worker kept its code and answered the review: either it disputes a decision of the plan or the ticket, which you may change when a person did not make it, or it says the review is wrong. Check the facts yourself, then amend, uphold or override.`
   : standoff.decisions === null
@@ -43,7 +54,17 @@ function accountFor(standoff: Standoff): string {
   ].join("\n\n");
 }
 
-/** The text a stand-off's round carries in common: the review the worker answered, what it replied, and the re-review that stayed not convinced, worded for a block at `blockAt` when the head was rebased (HEY-250). */
+/**
+ * The text a stand-off's round carries in common: the review the worker answered, what it replied, and the re-review that stayed not convinced, worded for a block at `blockAt` when the head was rebased (HEY-250).
+ * @param standoff the stand-off the round is about
+ * @param standoff.url the pull request
+ * @param standoff.head the head the re-review read
+ * @param standoff.blockAt the commit a block stands at when the head was rebased, or undefined
+ * @param standoff.review the review the worker answered, or null when it was not read
+ * @param standoff.reply the worker's reply, or null when none was read
+ * @param standoff.reasons the re-reviewer's reasons, as it wrote them
+ * @param standoff.decisions the ticket's Decisions as they changed before the re-review, or null when they did not change
+ */
 function accountOf({ url, head, blockAt, review, reply, reasons, decisions }: Standoff): string {
   return [
     blockAt === undefined
@@ -59,7 +80,10 @@ function accountOf({ url, head, blockAt, review, reply, reasons, decisions }: St
 /** What the deciding agent's `decided` decision is told to the worker as: the words after "it". */
 const decidedWords = (decided: PlannerDecision): string => (decided.decision === "upheld" ? "upheld the decision and the review's reasons" : decided.decision === "amended" ? "amended the decision" : "overrode the review's block");
 
-/** What the worker's round is told: the account, what the deciding agent decided when it did, and what it must do. */
+/**
+ * What the worker's round is told: the account, what the deciding agent decided when it did, and what it must do.
+ * @param standoff the stand-off the round is for
+ */
 export function standoffWorkerFeedback(standoff: Standoff): string {
   const planner = standoff.planner === undefined ? ""
     : `\n\nThe deciding agent decided this stand-off: it ${decidedWords(standoff.planner)}. Its reason:\n\n${quoted(standoff.planner.reason)}`;

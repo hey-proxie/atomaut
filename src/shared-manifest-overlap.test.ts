@@ -1,13 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- B4's two comparisons are pure functions of the lists they are given; nothing here reaches the network (agent-org#464)
 /**
- * agent-org#464: B4 DOES NOT SHELVE A ROW ON A SHARED MANIFEST ALONE. `package.json`, `pnpm-lock.yaml` and `pnpm-workspace.yaml` at a
- * repository's ROOT join the changesets in the exclusion, on every side: the asking row's Region, the other pull request's files and the
- * claimed-row reservation. Two PRs editing different lines of a manifest merge cleanly; two editing the same line conflict, where the
- * merge queue says so.
- *
- * Each exclusion has its NEGATIVE CONTROL in the same test: the same two sides sharing `src/x.ts` as well ARE refused, naming `src/x.ts`
- * and not the manifest, so the silence is read against a refusal the inputs could have produced. A subdirectory's `package.json` still
- * collides; a `.changeset/` entry behaves as before.
+ * Two pull requests editing different lines of a manifest merge cleanly, and two editing the same line conflict, where the merge queue says so.
+ * The host file must be set before `./row-claim/file-overlap-rule.ts` is imported, so that module is imported dynamically after `ATOMAUT_HOST` is set.
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -16,7 +11,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// THE PROJECT IS A RECORDED ONE (`claimed-region-overlap.test.ts`'s preamble): the host file is set FIRST and the tool imported AFTER it.
 const SCRATCH = mkdtempSync(join(tmpdir(), "shared-manifest-overlap-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
@@ -30,7 +24,11 @@ process.chdir(PROJECT);
 
 const { fileOverlapReason, claimedRegionOverlapReason } = await import("./row-claim/file-overlap-rule.ts");
 
-/** An open pull request of the first repository whose file list is complete. */
+/**
+ * An open pull request of the first repository, with the complete list of its files.
+ * @param number the pull request's number
+ * @param files the files it changes
+ */
 const pr = (number: number, files: string[]) => ({ number, files, changedFiles: files.length });
 const claimed = (number: number, files: string[]) => ({ number, files });
 
@@ -62,7 +60,6 @@ test("(4) packages/x/package.json is not the root: the same subdirectory manifes
   assert.match(prReason ?? "", /already touches: packages\/x\/package\.json/);
   const rowReason = claimedRegionOverlapReason(["packages/x/package.json"], [claimed(9, ["packages/x/package.json"])]);
   assert.match(rowReason ?? "", /which declares: packages\/x\/package\.json/);
-  // control: the root manifest of the very same pull request is the silent one
   assert.equal(fileOverlapReason(["package.json"], [pr(7, ["packages/x/package.json", "package.json"])]).reason, null);
 });
 
@@ -70,7 +67,6 @@ test("(5) a `<key>:package.json` entry is another repository's root manifest: ag
   assert.equal(claimedRegionOverlapReason(["atomaut:package.json", "src/a.ts"], [claimed(9, ["package.json", "src/b.ts"])]), null);
   assert.equal(claimedRegionOverlapReason(["package.json", "src/a.ts"], [claimed(9, ["atomaut:package.json", "src/b.ts"])]), null);
   assert.equal(fileOverlapReason(["atomaut:package.json"], [pr(7, ["package.json"])]).reason, null);
-  // control: the same key on both sides with a real shared file IS a match, so the silence above is not a keyed-entry blind spot
   const shared = claimedRegionOverlapReason(["atomaut:package.json", "atomaut:src/x.ts"], [claimed(9, ["atomaut:package.json", "atomaut:src/x.ts"])]);
   assert.match(shared ?? "", /which declares: atomaut:src\/x\.ts\./);
 });

@@ -8,6 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { EMPTY_LEDGER, saveLedger, withDescent } from "../board-filing/ledger.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { deadBlockersPath } from "../dead-blockers/store.ts";
 import { DEAD_AFTER_MS } from "../dead-blockers/sweep.ts";
@@ -252,3 +253,15 @@ function board(over: { claims?: Map<string, string>; add?: (keys: readonly strin
   } as unknown as PoolContext;
   return { ctx, world, calls, stateDir, store: ctx.store, advance: (ms: number) => { world.now += ms; }, finish: (...keys: string[]) => { for (const key of keys) world.blockers.set("A-9", (world.blockers.get("A-9") ?? []).map((each) => (each.key === key ? blocker(key, "completed") : each))); } };
 }
+
+test("HEY-324: a parked finding whose blockers are done is neither queued nor listed", async () => {
+  const made = board();
+  saveLedger(made.stateDir, withDescent(EMPTY_LEDGER, "A-9", { line: ["A-2", "A-1"], title: "A-9", at: T0, parked: true }));
+  await sync(made);
+  made.finish("A-1");
+  later(made);
+  await sync(made);
+  made.advance(UNBLOCKED_IDLE_MS + 1);
+  await sync(made);
+  assert.deepEqual([made.calls, loadSignals(made.stateDir)], [[], []]);
+});

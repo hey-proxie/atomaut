@@ -1,20 +1,11 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here runs `gh`; the pull requests are literal objects and the chairman's write is made on the fake code host's world.
-/**
- * a11ign#5528, agent-org#1538: A CHECK WHOSE REMEDY IS A REVIEW IS NOT A CODE FAILURE.
- *
- * A check that says `Cleared-by: review` in its output summary is red until a reviewer's verdict clears it. The gate reads that line for the
- * head the checks were read at, and routes such a pull request to its reviewer: `awaiting-review`, a reviewer ordered at the head, and NO
- * `pr-checks-failing` at the author. A check with no marker, or a pull request with one unmarked failing check among the marked, is red as before.
- *
- * THE CONTROLS: (a) is the new routing and must FAIL on `main`, where no marker is read. (b)-(c) are the unchanged routing and must PASS on both.
- * (d) is the human marker, (e) a head that moved since the review.
- */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { stallReasonOf, reviewGateOf } from "./pr-orders/pr-gate-readings.ts";
 import { perPullRequestOrders, settledGreenOf, unrequiredRedOf } from "./pr-orders.ts";
 import { clearedByOf, checkMarkersOf } from "./review-gate.ts";
-import { subjectRef } from "../review-attribution.ts";
+import { subjectRef } from "../review/review-attribution.ts";
 import { reviewGatedUnaskedReading, REVIEW_GATED_MINUTES } from "../org-health/overdue-readings.ts";
 import { reviewGatedFacts } from "./org-health.ts";
 import { forgetActivation } from "../plugins/active.ts";
@@ -30,7 +21,16 @@ const REQUIRED = null;
 const red = (name: string) => ({ name, status: "COMPLETED", conclusion: "FAILURE", completedAt: new Date(NOW - 3 * HOUR).toISOString() });
 const green = (name: string) => ({ name, status: "COMPLETED", conclusion: "SUCCESS", completedAt: new Date(NOW - 3 * HOUR).toISOString() });
 
-/** a ready pull request whose `changeset` and `gate` checks are red, with the given markers read at `checkMarkersHead` */
+/**
+ * a ready pull request whose `changeset` and `gate` checks are red, with the given markers read at `checkMarkersHead`
+ *
+ * @param options the pull request's fields, each optional
+ * @param options.rollup the check runs on the head, red by default
+ * @param options.markers the marker each check name carries, as it was read
+ * @param options.markersHead the head the markers were read at
+ * @param options.head the head the pull request is at
+ * @param options.isDraft whether the pull request is a draft
+ */
 function pullRequest({ rollup = [red("changeset"), red("gate")], markers = { changeset: "review", gate: "review" }, markersHead = HEAD, head = HEAD, isDraft = false }:
   { rollup?: any[]; markers?: Record<string, string>; markersHead?: string; head?: string; isDraft?: boolean } = {}) {
   return { number: 5528, repo: "a11ign/a11ign", repoKey: "a11ign/a11ign", isDraft, headRefOid: head,
@@ -96,7 +96,6 @@ test("review-gated-unasked: a red review-gated pull request with no reviewer ord
   const orderAt = (head: string) => ({ cause: "draft-awaiting-verdict", subject, causeKey: `agent-x/draft-awaiting-verdict/${subject}/${head.slice(0, 8)}` });
   assert.equal(reviewGatedFacts([pr], [orderAt(HEAD)], REQUIRED)[0].reviewerOrdered, true);
 
-  // A head that moved since the reviewer was ordered: the order at the old head is not an order at the new one, so the detector trips.
   const moved = pullRequest({ head: MOVED, markersHead: MOVED });
   assert.equal(reviewGatedFacts([moved], [orderAt(HEAD)], REQUIRED)[0].reviewerOrdered, false, "an order at the old head is not counted at the new one");
   assert.equal(reviewGatedFacts([moved], [orderAt(MOVED)], REQUIRED)[0].reviewerOrdered, true, "an order at the new head is counted");
@@ -112,8 +111,6 @@ test("review-gated-unasked: a red review-gated pull request with no reviewer ord
   assert.equal(quiet.status, "clear");
 });
 
-// A11-175: the reviewer waits for the checks the branch REQUIRES, not for every check on the head. a11ign/lab#144 had `gate`, `refusalOwners` and `checks (own)` green, and `checks (cross-repo)`, which is not
-// required, red: its reviewer never started.
 const LAB_144 = { statusCheckRollup: [green("gate"), green("refusalOwners"), green("checks (own)"), red("checks (cross-repo)")] };
 const LAB_REQUIRED = ["gate", "refusalOwners", "checks (own)"];
 

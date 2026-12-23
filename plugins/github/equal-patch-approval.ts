@@ -1,10 +1,4 @@
 // @ts-check
-// module: the reviewer's approval that stands at an equal patch of a pull request's head, read as the verdict door reads it (A11-482, code host contract 4.3)
-//
-// A STACKED PULL REQUEST REBASED ONTO MAIN AFTER THE ONE BELOW IT MERGED HAS A NEW HEAD AND THE SAME PATCH. The verdict door (`reviewer/pr-review-verdict.sh`, `refuse_second_review`) refuses a second review at an equal patch, so a
-// reviewer started for that head can only end refused, and the board read that as a reviewer with no verdict and started another. This reads the same fact the door reads, from the same places, so the board and the door cannot
-// disagree: the reviews of the pull request, the commit each verdict names (its opener, else the commit GitHub attached it to, #3640), an account whose newest review was DISMISSED lapses (#4029), and the patch id of the diff
-// from the base (`git patch-id --stable` over the compare API's diff, the door's `patch_id_of`). An empty diff or a read that fails is "could not ask", never equal.
 import type { EqualPatchApproval } from "../../src/plugins/contracts/equal-patch.ts";
 import type { AsyncGh } from "./gh.ts";
 import { pullOf } from "./pull-feedback.ts";
@@ -18,15 +12,29 @@ type ReadReview = Readonly<{ state: string; login: string; body: string; commit:
 /** The states the door counts: the two it posts, and the dismissal that lapses an account's verdict. A COMMENTED review is none of them. */
 const COUNTED = new Set(["APPROVED", "CHANGES_REQUESTED", "DISMISSED"]);
 
-/** Whether two spellings of a commit are one commit: a full sha and its abbreviation, either way round. Empty is never a match. */
+/**
+ * Whether two spellings of a commit are one commit: a full sha and its abbreviation, either way round. Empty is never a match.
+ * @param a one spelling of a commit
+ * @param b the other spelling of it
+ */
 const sameCommit = (a: string, b: string): boolean => a !== "" && b !== "" && (a.toLowerCase().startsWith(b.toLowerCase()) || b.toLowerCase().startsWith(a.toLowerCase()));
 
-/** Whether a review's REST login is the `reviewer` account's: REST spells an app's account `name[bot]`, where GraphQL and the board spell it `name`. */
+/**
+ * Whether a review's REST login is the `reviewer` account's: REST spells an app's account `name[bot]`, where GraphQL and the board spell it `name`.
+ * @param login the login a review carries
+ * @param reviewer the account the verdict is read for
+ */
 const isAccount = (login: string, reviewer: string): boolean => login === reviewer || login === `${reviewer}[bot]`;
 
 /**
  * The APPROVED verdict of `reviewer` at a commit other than `head` with the head's patch, when it is that account's newest verdict at an equal patch; "none" when the account's newest counted review was DISMISSED, its newest verdict at an equal
  * patch is a block, or none is at an equal patch; null when the pull request, its reviews or a diff would not read, or a diff is empty.
+ * A stacked pull request rebased onto main after the one below it merged has a new head with the same patch. The verdict door refuses a second review at an equal patch, so a reviewer started for that head can only end refused, and the board read that as a reviewer with no verdict and started another. This reads the same fact the door reads, from the same places, so the board and the door cannot disagree.
+ * @param url the pull request's address
+ * @param head the commit the pull request is at
+ * @param reviewer the account whose verdict is read
+ * @param gh the runner that executes `gh` asynchronously
+ * @param patchIdOf the way to read the patch id of a diff
  */
 export async function readEqualPatchApproval(url: string, head: string, reviewer: string, gh: AsyncGh, patchIdOf: PatchIdOf): Promise<EqualPatchApproval | "none" | null> {
   const pull = pullOf(url);
@@ -95,7 +103,12 @@ async function outcomeAt(verdict: ReadReview, read: PatchRead, differing: Set<st
   return verdict.state === "APPROVED" ? { commit: verdict.commit, review: verdict.url, at: verdict.at } : "none";
 }
 
-/** The reviews of pull request `number` of `owner/repo`, every page, one compact JSON object per line. */
+/**
+ * The reviews of pull request `number` of `owner/repo`, every page, one compact JSON object per line.
+ * @param gh the runner that executes `gh` asynchronously
+ * @param repository the repository, as owner/repo
+ * @param number the pull request's number
+ */
 async function reviewsOf(gh: AsyncGh, repository: string, number: number): Promise<ReadReview[]> {
   const out = await gh(["api", `repos/${repository}/pulls/${number}/reviews?per_page=100`, "--paginate",
     "--jq", ".[] | {state, login: (.user.login // \"-\"), body: (.body // \"\"), commit: (.commit_id // \"\"), url: (.html_url // \"\"), at: (.submitted_at // \"\")} | tojson"]);
@@ -105,7 +118,10 @@ async function reviewsOf(gh: AsyncGh, repository: string, number: number): Promi
   }).filter(({ state, at }) => COUNTED.has(state) && Number.isFinite(at));
 }
 
-/** The commit a verdict's first line names (`at \`<sha>\`` or `of \`<sha>\``), the door's own pattern, or null when it names none. */
+/**
+ * The commit a verdict's first line names (`at \`<sha>\`` or `of \`<sha>\``), the door's own pattern, or null when it names none.
+ * @param body the body of a review
+ */
 function namedCommit(body: string): string | null {
   const match = /(^|[^A-Za-z0-9_])(at|of)\s+`([0-9a-fA-F]{7,40})`/.exec(body.split("\n")[0]);
   return match === null ? null : match[3];

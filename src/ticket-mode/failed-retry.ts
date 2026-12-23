@@ -23,14 +23,50 @@ export function writerRetryable(run: WriterRun): boolean {
 }
 
 /**
- * The failed writer run `id` of `queue` queued again at `now` as a new run with the same request, `<id>-retry`, which records what it retries. The failed run keeps its record, so its cause stays on the board. The cap on
+ * The request that asks the failed run `id` of `queue` again for `agent`, under the new id `as`, and the queue with `id` marked as asked again (HEY-285). The request keeps its text, placement, form, model and queueing. It is
+ * the request's own retry, not counted against the daily cap, so only a request that failed through the board's fault gets one: it failed for good, filed no ticket, and was not itself asked this way. THROWS a sentence
+ * naming which of those is not so.
+ * @param queue the queue the request is on
+ * @param id the failed request's id
+ * @param ask what asks for it again
+ * @param ask.agent who asks
+ * @param ask.as the new request's id
+ * @param ask.now the time (ms)
+ */
+export function askedAgain(queue: Queue, id: string, { agent, as, now }: Readonly<{ agent: string; as: string; now: number }>): Queue {
+  const run = writerOf(queue, id);
+  if (run === undefined) throw new Error(`no new-ticket request ${id}`);
+  if (!failedForGood(run, queue.writers ?? [])) throw new Error(`request ${id} is not one that failed for good: only such a request is asked again without counting against the daily cap`);
+  if (run.tickets.length > 0) throw new Error(`request ${id} filed ${run.tickets.map(({ key }) => key).join(", ")}, so asking it whole would file them twice: write_tickets for only what is missing`);
+  if (run.capFree === true) throw new Error(`request ${id} was already asked again once outside the daily cap: write_tickets with its text, which counts against the cap`);
+  const again = { ...retryRequestOf(run, run.failure), id: as, agent, capFree: true as const };
+  return markedRetried(queueWriter(queue, again, now), id);
+}
+
+/**
+ * Whether `run`, one of `runs`, is a request that failed for good: a finished `quick` run with a failure that no person stopped, with no `team` (the dependency sweep asks again itself), and that the board did not queue again. The first
+ * failure of a pair is left to its retry, so one request is one failure. `retried` outlives the retry, so a retry that filed the tickets and was then dismissed does not bring the first failure back. PURE.
+ * @param run the request
+ * @param runs every new-ticket request of the board
+ */
+export function failedForGood<Run extends Omit<WriterRun, "startedFrom">>(run: Run, runs: readonly Readonly<{ id: string }>[]): run is Run & Readonly<{ failure: string }> {
+  return run.phase === "finished" && run.mode === "quick" && run.failure !== undefined && !run.failure.startsWith(STOPPED_ON_THE_BOARD) && run.team === undefined
+    && run.retried !== true && !runs.some(({ id }) => id === retryIdOf(run.id));
+}
+
+/**
+ * The failed writer run `id` of `queue` queued again at `now` as a new run with the same request, `<id>-retry`, which records what it retries. The failed run keeps its record, marked `retried`, so its cause stays on the board. The cap on
  * unfinished requests still holds: when it refuses, the queue is returned unchanged with its words as `refused`. PURE.
  */
 export function retryWriter(queue: Queue, id: string, now: number): Readonly<{ queue: Queue; refused?: string }> {
   const run = writerOf(queue, id);
   if (run === undefined || run.failure === undefined || writerOf(queue, retryIdOf(id)) !== undefined) return { queue };
-  return queuedOrRefused(queue, retryRequestOf(run, run.failure), now);
+  const queued = queuedOrRefused(queue, retryRequestOf(run, run.failure), now);
+  return queued.refused === undefined ? { queue: markedRetried(queued.queue, id) } : queued;
 }
+
+/** `queue` with its writer run `id` marked as queued again (HEY-285): the mark stays once the retry is dismissed. PURE. */
+const markedRetried = (queue: Queue, id: string): Queue => ({ ...queue, writers: (queue.writers ?? []).map((run) => (run.id === id ? { ...run, retried: true } : run)) });
 
 /** `queue` with `request` queued at `now`, or `queue` as it is with the words of the cap that refused it. PURE. */
 function queuedOrRefused(queue: Queue, request: Parameters<typeof queueWriter>[1], now: number): Readonly<{ queue: Queue; refused?: string }> {

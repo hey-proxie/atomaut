@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: `sharedFileOrders` over in-memory pull requests with `recheck` on and off; nothing reaches `gh`, `git` or herdr
 /**
  * #1165: A HOLD IS RE-CHECKED AGAINST THE CURRENT FILES, AND THE APPROVED GREEN PULL REQUEST GOES FIRST. Behind `RECHECK_FLAG`, shipped OFF.
@@ -38,7 +39,6 @@ const OFF = false;
 const ON = true;
 
 test(`(1) ${RECHECK_FLAG}: a hold whose overlap has gone is released -- #148 dropped the shared file, #149 still holds behind it`, () => {
-  // #149 was held behind #148 on `src/shared.ts`; #148 has since dropped that file, so the two share nothing and the hold is not a sequence
   const prs = () => [prOf(148, ["src/a.ts"]), prOf(149, ["src/shared.ts"], { labels: [{ name: "session:worker-149" }, HOLD], body: WAIT })];
   assert.deepEqual(ordersOf(prs(), { recheck: OFF }), [], "off: today's ordering, which reads the hold and says nothing");
   const [release, ...rest] = ordersOf(prs(), { recheck: ON });
@@ -62,7 +62,6 @@ test("(1) the CONTROL: a hold with no wait on the pull request ahead is nobody's
 });
 
 test(`(2) ${RECHECK_FLAG}: the approved, green pull request goes first, although it was opened later`, () => {
-  // #148 is not approved; #149 (opened later) is approved and green and changes the same file, so #148 is the one told to hold
   const prs = () => [prOf(148, ["src/a.ts", "src/shared.ts"]), prOf(149, ["src/shared.ts"], APPROVED)];
   const [off] = ordersOf(prs(), { recheck: OFF });
   assert.equal(off.session, "worker-149", "off: the later number is told to hold, whatever its approval");

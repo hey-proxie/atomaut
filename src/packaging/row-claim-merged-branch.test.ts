@@ -1,11 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the injected `run` answers only `git`, in a throwaway repository; the row's claim record is read from the fake code host, which holds the row and no claim record
 /**
- * #3745: A LOCAL BRANCH THAT HOLDS NOTHING MAIN LACKS IS NOT A COLLISION. #3566 was offered and refused on 93 ticks in 24 hours by the
- * leftover first-slice branch of its own name; `ceo` deleted it by hand. The refusal is meant to protect work, so it now asks whether
- * the branch holds any: the tip an ancestor of `origin/main` AND no worktree holding the branch.
- *
- * THE FIXTURE IS A REAL REPOSITORY, because the question is git's: a bare origin, a clone, and four local branches, one per cell of
- * {merged, unmerged} x {held by a worktree, free}. A stubbed `run` would have answered the code's own guess.
+ * The fixture is a real repository, because the merge question is git's own; a stubbed `run` would answer the code's own guess.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -151,7 +147,7 @@ test("#3745 THE CLAIM recreates the merged-and-free name at origin/main, keeps t
     assert.equal(claimed.claimed, true);
     assert.equal((claimed as { replacedTip?: string }).replacedTip, oldTip, "the old tip's sha is in the claim's output");
     assert.equal(probe.git("rev-parse", CELLS.mergedFree).trim(), main, "the name now sits at the new start point");
-    probe.git("merge-base", "--is-ancestor", oldTip, "origin/main"); // throws if the old tip was lost
+    probe.git("merge-base", "--is-ancestor", oldTip, "origin/main");
     assert.match(claimLineFor("claim", ROW, "worker-9", { branch: CELLS.mergedFree, worktree, replacedTip: oldTip }), new RegExp(`old tip ${oldTip}`));
     assert.doesNotMatch(claimLineFor("claim", ROW, "worker-9", { branch: CELLS.mergedFree, worktree }), /old tip/);
   } finally {

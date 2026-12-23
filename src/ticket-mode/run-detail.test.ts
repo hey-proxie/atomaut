@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker and the clock are injected; the pool is driven over fakes
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -8,7 +9,6 @@ import { poolFixture } from "./pool-fixture.ts";
 import { BRIEF_FILE, OUTCOME_FILE } from "./worker-files.ts";
 import { ticketDir } from "./ticket-paths.ts";
 
-// A11-219: a run's planned steps, its current step and the machine it ran on, as the run detail draws them.
 const PLAN = { plan: "-plan-[^/]*\\.md$" };
 const PLAN_TEXT = ["# Plan", "", "### Step 1 of 3: Read the queue", "", "text", "", "### Step 2 of 3: Record it", "", "### Step 3 of 3: Show it", ""].join("\n");
 
@@ -69,7 +69,11 @@ test("A11-219: the current step a worker writes in its outcome file is recorded 
   assert.equal(made.entry("NBF-1").phase, "running");
 });
 
-/** Have the working run's agent end its turn on `outcome`, and tick once: the run as the queue then holds it. */
+/**
+ * Have the working run's agent end its turn on `outcome`, and tick once: the run as the queue then holds it.
+ * @param made the pool fixture the working run is in
+ * @param outcome the outcome the agent writes
+ */
 async function endedOn(made: Awaited<ReturnType<typeof workingRun>>, outcome: Record<string, unknown>) {
   made.status.set("t-nbf-1", "idle");
   writeOutcome(made, "NBF-1", outcome);
@@ -77,7 +81,12 @@ async function endedOn(made: Awaited<ReturnType<typeof workingRun>>, outcome: Re
   return made.entry("NBF-1");
 }
 
-/** Write the run's outcome file. */
+/**
+ * Write the run's outcome file.
+ * @param made the pool fixture the run is in
+ * @param key the ticket key of the run, e.g. NBF-1
+ * @param outcome the outcome the file holds
+ */
 function writeOutcome(made: ReturnType<typeof poolFixture>, key: string, outcome: Record<string, unknown>): void {
   mkdirSync(ticketDir(made.settings, key), { recursive: true });
   writeFileSync(join(ticketDir(made.settings, key), OUTCOME_FILE), JSON.stringify(outcome));
@@ -92,7 +101,12 @@ async function workingRun(text: string | null) {
   return made;
 }
 
-/** Write a plan file into the folder the pool downloads a queued run's plan to. */
+/**
+ * Write a plan file into the folder the pool downloads a queued run's plan to.
+ * @param made the pool fixture the run is in
+ * @param key the ticket key of the run, e.g. NBF-1
+ * @param text the plan's text
+ */
 function writePlan(made: ReturnType<typeof poolFixture>, key: string, text: string): void {
   const dir = join(ticketDir(made.settings, key), "paths");
   mkdirSync(dir, { recursive: true });

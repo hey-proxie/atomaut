@@ -1,6 +1,6 @@
-import { READY_LABEL, CLAIM_LABEL } from "../../claim-labels.ts";
+import { READY_LABEL, CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { ANSWER_PREFIX } from "../../waiting-condition.ts";
-import { subjectMention, subjectRef } from "../../review-attribution.ts";
+import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project-vocabulary.ts";
 import { HOUR_MS, MAX_ROW_ORDERS_PER_TICK, PARKED_LABEL, PROMOTION_ASK_WINDOW_MS, labelsOf, laneOwnerOf, ownerOf, standingText } from "../vocabulary.ts";
 
@@ -20,6 +20,9 @@ export const AGED_BACKLOG_MS = 24 * 60 * 60 * 1000;
  * ONE ORDER PER ROW AND THE SET IN EVERY PROMPT, `laneBacklogOrders`' discipline (#1799): the key follows the row, so one row's
  * answer is not re-litigated when another is filed, and a session is delivered one order per tick, so the prompt carries the
  * rest. Oldest first, capped at `MAX_ROW_ORDERS_PER_TICK`.
+ *
+ * @param promotableRows the backlog rows that carry no decision in a field
+ * @param now the time the age is measured to, in milliseconds
  */
 export function agedBacklogOrders(promotableRows: any[], now: number = Date.now()): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[] {
   const aged = promotableRows
@@ -49,23 +52,18 @@ export function agedBacklogOrders(promotableRows: any[], now: number = Date.now(
  * SPLIT OUT OF `decide` because adding it took that function past
  * `local/max-physical-lines-per-function` 90 and the pre-push gate refused it. The seam is the real
  * one: `decide` asks what the whole queue needs, this asks what each LANE OWNER is sitting on.
+ *
+ * Owners are read off the rows, not from lanes: a row reaches its owner by a `lane:` label or a routing label, and iterating lanes found only the first, so `orchestrator` was never told. A static list of owners goes stale when `ownerOf` gains a case, and an unlaned `decision` row routed to `product-manager` once produced no order.
+ * The owner comparison is by reference, which is right for a pool owner: its value is one frozen array shared by every row it routes.
+ *
+ * @param promotableRows the backlog rows that carry no decision in a field
+ * @param readyRows the rows that are Ready
  */
 export function laneBacklogOrders(promotableRows: any[], readyRows: any[]) {
   const orders = [];
-  // OWNERS, NOT LANES. A row reaches its owner by a `lane:` label OR by a routing label, and iterating
-  // lanes could only ever find the first -- which is why `orchestrator`, whose work is routed by
-  // `fleet-gated` rather than laned, was never told about any of it.
-  // THE OWNERS ARE DERIVED FROM THE ROWS, NOT FROM A STATIC LIST. A static
-  // `[...LANE_OWNER, ...ROUTED_TO]` was correct until `ownerOf` gained a third source -- an unlaned
-  // `decision` routes to `product-manager`, which appears in neither map, so two rows (#1798, #1734)
-  // resolved to an owner and then produced no order at all. A list that must be updated whenever
-  // `ownerOf` gains a case is a list that will not be.
   const owners: Set<string | readonly string[]> = new Set(promotableRows.map((r: any) => ownerOf(r))
     .filter((o: string | readonly string[] | null) => o !== null));
   for (const owner of owners) {
-    // REFERENCE EQUALITY, DELIBERATELY, for a pool owner: `ROUTED_TO`'s value is one frozen array
-    // shared by every row it routes, never rebuilt per row, so grouping and re-filtering by `===` finds
-    // every row in the pool exactly as it did when every owner was a string.
     const mine = promotableRows.filter((r) => ownerOf(r) === owner);
     const readyHere = readyRows.filter((r) => ownerOf(r) === owner
       && !labelsOf(r).includes(CLAIM_LABEL));
@@ -101,6 +99,9 @@ export function laneBacklogOrders(promotableRows: any[], readyRows: any[]) {
  * to one session, so a single order naming both `orchestrator` and `worker-capture` would reach neither
  * reliably; the row must recruit whichever of the two is free, exactly as an unlaned Ready row already
  * does for the engineer pool.
+ *
+ * @param owner the owner's session name, or the names of a pool that shares the rows
+ * @param mine the rows this owner has to decide on
  */
 function backlogOrders(owner: string | readonly string[], mine: any[]) {
   const names = Array.isArray(owner) ? owner : [(owner as string)];
@@ -146,6 +147,9 @@ function backlogOrders(owner: string | readonly string[], mine: any[]) {
  *
  * SO THE KEY STAYS PER ROW AND THE PROMPT CARRIES THE SET. Both properties, neither traded: the ledger
  * still dedupes one row's judgment without touching another's, and one turn can still clear several.
+ *
+ * @param mine every actionable row this owner has
+ * @param current the row this order is about
  */
 function alsoOwned(mine: any[], current: any) {
   const others = mine.filter((r: any) => r.number !== current.number);
@@ -171,17 +175,14 @@ export const CHAIRMAN_REMINDER_PERIOD_MS = 24 * HOUR_MS;
  * refused it -- the fourth such split, and the seam is the same each time: `decide` asks what the
  * queue needs, each helper asks one narrower question.
  *
+ * The org cannot wake a human, so this wakes `ceo`, the only onward route the escalation path has.
+ *
+ * It is a standing daily reminder, keyed on the UTC day and emitted only in that day's window: keyed on the row set it would fire once and then never again, and keyed on `updatedAt` it never advances, because answering a row writes that field.
+ *
  * @param chairmanBlocked rows waiting on the chairman, oldest first
  * @param [nowMs] injectable so a test is not wall-clock dependent
  */
 export function chairmanOrders(chairmanBlocked: any[], nowMs: number = Date.now()) {
-  // THE ORG CANNOT WAKE A HUMAN, so this wakes the session whose brief says it briefs one. `ceo` is the
-  // only onward route the escalation path has, and until now that route was a sentence rather than a
-  // mechanism -- #63 sat four days blocking eight publish-gated rows because nothing carried it.
-  //
-  // A STANDING DAILY REMINDER, keyed on the UTC day and emitted only in that day's window
-  // (`chairmanReminderWindow`). Keyed on the row set it would fire once and fall silent for ever -- the
-  // permanent-ledger bug again; keyed on the rows' `updatedAt` it never advanced (#2989).
   const open = chairmanBlocked.length === 0 ? null : chairmanReminderWindow(nowMs);
   if (!open) return [];
   const rows = chairmanBlocked.slice(0, 6).map((r: any) => subjectMention(r)).join(", ");
@@ -205,7 +206,7 @@ export function chairmanOrders(chairmanBlocked: any[], nowMs: number = Date.now(
 }
 
 /**
- * PURE. The UTC day the chairman reminder is open in at `nowMs`, or `null` outside its window -- #2989.
+ * PURE. The UTC day the chairman reminder is open in at `nowMs`, or `null` outside its window.
  *
  * WHY THE KEY IS THE CALENDAR DAY AND NOT AN AGE READ OFF THE ROWS. The order used to key on
  * `daysSince(oldest updatedAt)`, and `ceo` answers it by COMMENTING on the rows, which writes `updatedAt`: the
@@ -278,6 +279,10 @@ export function chairmanReminderWindow(nowMs: number): { day: number; } | null {
  * declined to promote it -- while the defect it describes had been fixed 17 HOURS EARLIER by #1764, with 30 sweep runs since and zero
  * failures. It was the only row between the queue and empty, and it was already done.
  *
+ * The count is the discriminator: the order stops repeating once a row is promoted, and fires again if the shelf empties at a different depth. A constant key would nag every two minutes until someone acted.
+ *
+ * Blocked rows clear by different mechanisms, so the prompt promises only what holds for every one of them: promoting past a blocked row does not remove what is stopping it.
+ *
  * @param state the shelf's reading the order is made from
  * @param state.offerable the unclaimed Ready rows, lane-owned and pool's both
  * @param state.blocked the rows an engineer may take but cannot claim, each with its owner and reason
@@ -304,18 +309,12 @@ export function emptyShelfOrder({ offerable, blocked, promotable, key }: {
     session: "product-manager",
     cause: "ready-queue-empty",
     subject: "ready-queue",
-    // THE COUNT IS THE DISCRIMINATOR, so the order stops repeating the moment a row is promoted and
-    // re-fires if the shelf empties again at a different depth. Keyed on anything constant it would
-    // nag every two minutes until someone acted, which is how a wake becomes noise to route around.
     discriminator: subjectRef(key, promotable),
     prompt: `The Ready queue has NOTHING an engineer may take${why ? ` -- ${why}` : ""} -- and `
       + `${promotable} unlaned backlog row(s) carry no label that means unpickable (not blocked, `
       + "fleet-gated, epic, disputed, decision, awaiting-merge, review-only or already claimed). Every "
       + "engineer is waiting on this queue rather than on work.\n"
       + (poolBlocked.length > 0
-        // EACH ROW NAMES ITS OWN REASON ABOVE -- a B4 pull-request overlap and a declared `blockedBy`/
-        // `Not-before:` wait clear by entirely different mechanisms (#1885), so this can promise only
-        // what is true of every blocked row: promoting past it does not remove what is actually stopping it.
         ? "The blocked rows above are NOT rows to promote past: each names its own reason, and the work "
           + "that frees it belongs to whatever that reason names -- a pull request, a blocking issue, a "
           + "date, a missing template section -- not necessarily a pull request. Promoting a row whose Region overlaps another open "

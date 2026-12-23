@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- signals a child process this code started, and its process group; nothing here reaches `gh`, `herdr` or `git`
 /**
  * THE ONE WAY A CHILD PROCESS THIS CODE STARTED IS STOPPED (a11ign/agent-org#2034): SIGTERM, then SIGKILL once `graceMs` has passed, and the
@@ -21,6 +22,9 @@ const GROUP_GONE_MS = 5_000;
  * Stops `child`, which leads a process group of its own (started with `detached: true`), and every process of that group: the child as `stopChild` does, so
  * it shuts down in order, then SIGKILL to what it left behind. Resolves `true` once no process of the group is left, or `false` when one is still there
  * after `goneMs` (one nobody reaps, say), so a caller can say so. It never rejects: a caller that stops in a `finally` keeps the failure it is reporting.
+ * @param child the child process that leads the group
+ * @param graceMs how long the child has to exit after SIGTERM before it is killed
+ * @param goneMs how long to wait for the killed group to be gone
  */
 export async function stopGroup(child: ChildProcess, graceMs: number, goneMs: number = GROUP_GONE_MS): Promise<boolean> {
   await stopChild(child, graceMs);
@@ -40,7 +44,8 @@ export function signalGroup(pgid: number, signal: NodeJS.Signals): void {
   try {
     process.kill(-pgid, signal);
   } catch {
-    // the group has ended already
+    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // already gone
   }
 }
 

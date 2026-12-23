@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { clearCached, tabStorage } from "../api/session-cache.ts";
 import type { Drafts } from "./settings-model.ts";
 
-// Where `tabStorage` is refused (a private window, a blocked site), the drafts are kept for this page alone.
-
-/** What a tab remembers of the changes staged for one instance, so moving between Models, Workers and Machine (a page load each) does not lose them. */
+/**
+ * What a tab remembers of the changes staged for one instance, so moving between Models, Workers and Machine (a page load each) does not lose them.
+ * @param connection the name of the instance the changes are staged for
+ */
 export const draftsKey = (connection: string): string => `ticket-mode.settings-drafts.${connection}`;
 
 export type DraftState = Readonly<{
@@ -15,11 +16,14 @@ export type DraftState = Readonly<{
   discard: (ids: readonly string[]) => void;
 }>;
 
-/** What has been typed into the rows of the instance `connection`, kept for the tab. The page is keyed by the connection, so another instance never shows these. */
+/**
+ * What has been typed into the rows of the instance `connection`, kept for the tab. The page is keyed by the connection, so another instance never shows these.
+ * Where `tabStorage` is refused (a private window, a blocked site), the drafts are kept for this page alone.
+ * @param connection the name of the instance whose rows these are
+ */
 export function useDrafts(connection: string): DraftState {
   const key = draftsKey(connection);
   const [drafts, setDrafts] = useState<Drafts>(() => recalled(key));
-  // What is typed is kept for the tab as it changes.
   useEffect(() => remembered(key, drafts), [key, drafts]);
   return {
     drafts,
@@ -28,7 +32,11 @@ export function useDrafts(connection: string): DraftState {
   };
 }
 
-/** What is typed comes before the answers the tab kept (A11-270): when the storage is full, those are dropped to make room, and a page reads them again. */
+/**
+ * What is typed comes before the answers the tab kept: when the storage is full, those are dropped to make room, and a page reads them again.
+ * @param key the storage key the drafts are kept under
+ * @param drafts the drafts to keep
+ */
 function remembered(key: string, drafts: Drafts): void {
   try {
     store(key, drafts);
@@ -42,6 +50,7 @@ function storeInClearedRoom(key: string, drafts: Drafts): void {
     clearCached();
     store(key, drafts);
   } catch {
+    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // The drafts are still held by the page; only moving to another page forgets them.
   }
 }

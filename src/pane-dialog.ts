@@ -1,21 +1,6 @@
-// a11ign/agent-org#463 (epic a11ign/a11ign#4437, class `tool-drift-interactive-prompt`, chairman direction item 3): A PANE SHOWING A MENU OR DIALOG IS AN INCIDENT ON THE VERY NEXT TICK,
-// RAISED TO THE SEAT THAT OWNS THE SESSION, AND NEVER LEFT.
-//
-// WHY THE GATE COULD NOT SEE IT. On 2026-10-09 `reviewer-lab-45` sat on a Codex dialog ("Background server has incompatible feature settings. This session requires
-// api_key_model_discovery to be disabled", three choices) until the chairman happened to look. herdr's `agent_status` is a classifier over the output and the tick reads a pane for the
-// words `idle` and `blocked`; nothing read the pane for "this is waiting for a CHOICE". `BLOCKED` is the nearest existing case and it is a status, not a reading.
-//
-// THREE PIECES, AND ONLY THE FIRST NEEDS A PANE:
-//   1. `readDialog(text)`: pane text in, the question and the choices out, or `null`. A function of the text alone, so it is tested on text.
-//   2. `raisePaneDialogs`: over every live session's pane, ONE order per dialog to the seat that owns the session; the same text on the next tick raises nothing, a changed text raises again.
-//   3. `dialogOrder`: the order's text, whose `Class:` line is what `prompt:session` records the incident under in the failure ledger (`recordFailure`), as `trace/freshness.ts` does.
-//
-// WHAT COUNTS AS A DIALOG IS A JUDGMENT, AND THE TEST SAMPLES IT. A numbered list in ordinary output is not one, and a reader that fires on every `1. 2. 3.` is an incident every tick
-// that nobody answers, which is the same as no detector. So a dialog is all of: (a) a LIVE block, nothing after it but blank lines, borders and key hints, so a list the output has moved
-// past is not read; (b) two or more options, numbered from 1 or selector-marked; (c) the signature of a menu waiting on a key, a `›`/`❯` selector or a key hint ("Press enter to
-// confirm", "Esc to cancel"); (d) a question paragraph above it, which is what the order quotes. The two TUIs this org runs draw them as `› 1. Yes` (Codex) and `❯ 1. Yes` (Claude Code).
-//
-// THE READER ITSELF IS A LEAF, `pane-dialog-read.ts`, which imports nothing, so ticket mode can use it. THIS FILE: `node:` imports and two small leaves. The seams that need a project (herdr, the queue, the clock) are the caller's.
+/**
+ * pane-dialog-read.ts must keep importing nothing, so that ticket mode can use it.
+ */
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { herdrAgentName } from "./herdr-agents.ts";
@@ -32,7 +17,12 @@ export const PANE_DIALOG_RAISED_FILE = "pane-dialog-raised.json";
 
 export type Memory = Record<string, string>;
 
-/** The memory, or `{}` for a file that is absent or unreadable: an unread memory is "raised nothing", and a repeat order is a nuisance where a lost one is the stall this ends. */
+/**
+ * The memory, or `{}` for a file that is absent or unreadable: an unread memory is "raised nothing", and a repeat order is a nuisance where a lost one is the stall this ends.
+ *
+ * @param path the memory file
+ * @param read reads the file's text, from disk by default
+ */
 export function readRaised(path: string, read: (path: string) => string = (file) => readFileSync(file, "utf8")): Memory {
   try {
     const parsedFile: unknown = JSON.parse(read(path));
@@ -43,7 +33,13 @@ export function readRaised(path: string, read: (path: string) => string = (file)
   }
 }
 
-/** Written only when it changed, by rename, so a tick killed mid-write leaves the old memory and not half of a new one. */
+/**
+ * Written only when it changed, by rename, so a tick killed mid-write leaves the old memory and not half of a new one.
+ *
+ * @param path the memory file
+ * @param before the memory as the last tick left it
+ * @param after the memory this tick computed
+ */
 export function writeRaised(path: string, before: Memory, after: Memory): void {
   if (JSON.stringify(Object.entries(before).sort()) === JSON.stringify(Object.entries(after).sort())) return;
   mkdirSync(dirname(path), { recursive: true });
@@ -63,14 +59,16 @@ export type Raising = {
 };
 
 /**
- * ONE ORDER PER DIALOG, DECIDED FROM THE PANES AND THE MEMORY.
- *   - a session showing a dialog it was not raised for (or a different text of one) is ordered to its owner and remembered once the order is accepted;
- *   - the same dialog on the next tick raises nothing;
- *   - a session whose pane READS and shows no dialog is forgotten, so the same dialog meeting it later is a new incident;
- *   - the usage-limit menu is read as showing no dialog (agent-org#1481): the dated account wait and `limitMenuTick` own that screen, and an order here would offer "switch to usage credits" to a manager on every seat of the account;
- *   - a pane that could not be read keeps what was known: absence of a reading is not a reading of absence;
- *   - a session no longer listed is forgotten.
- * `order` returns whether the owner's order was accepted (delivered or queued) and may throw: a throw is a refusal.
+ * Decides one order per dialog from the panes and the memory. A pane that could not be read keeps what was known, since no reading is not a reading of absence.
+ * The usage-limit menu is read as showing no dialog: the dated account wait owns that screen, and an order here would offer "switch to usage credits" to a manager on every seat of the account (agent-org#1481).
+ * A session whose pane reads with no dialog is forgotten, so the same dialog meeting it later is a new incident. The order may throw, and a throw counts as a refusal.
+ *
+ * @param options the sessions and the seams the decision reads and writes through
+ * @param options.roster the sessions to read, by label
+ * @param options.read returns a session's pane text, or null when it cannot be read
+ * @param options.memory the dialog text each session was last raised for
+ * @param options.order sends the owner's order and returns whether it was accepted
+ * @param options.report says a line when an order could not be sent
  */
 export function raisePaneDialogs({ roster, read, memory, order, report = () => {} }: {
   roster: readonly { label: string }[]; read: (label: string) => string | null; memory: Memory;
@@ -111,13 +109,13 @@ function orderSent({ label, owner, dialog, order, report }: { label: string; own
 }
 
 /**
- * The order. `Class:` alone on its first line is the token `prompt:session` records the order under in the failure ledger, so the incident is one `recordFailure` line of kind
- * `tool-drift-interactive-prompt` when the order is accepted (delivered or queued) and none when it is refused, which the tick retries. It quotes the question and the choices
- * and says which pane to read, and for a seat that owns its own pane it says so rather than telling it to message itself.
- * @param what @returns {string}
- * @param what.label the string
- * @param what.owner the string
- * @param what.dialog the Dialog
+ * The order. The `Class:` line stands alone on the first line, because that is the token `prompt:session` records the order under in the failure ledger: an accepted order is one `recordFailure` line of the tool-drift kind, and a refused one is none, so the tick retries it.
+ *
+ * @param order the order's parts
+ * @param order.label the session whose pane shows the dialog
+ * @param order.owner the seat the order goes to
+ * @param order.dialog the question and the choices read from the pane
+ * @returns the order's text
  */
 export function dialogOrder({ label, owner, dialog }: { label: string; owner: string; dialog: Dialog }): string {
   const read = `\`herdr --session org agent read ${herdrAgentName(label)} --source recent\``;
@@ -133,15 +131,21 @@ export function dialogOrder({ label, owner, dialog }: { label: string; owner: st
 }
 
 /**
- * THE SEAT THAT OWNS A SESSION, which is the seat the org already names for it: a `reviewer-<n>` and a `worker-<n>` are re-prompted by the first reader for rows
+ * The seat that owns a session, which is the seat the org already names for it: a `reviewer-<n>` and a `worker-<n>` are re-prompted by the first reader for rows
  * (`DEFAULT_ANSWERER`, `product-manager`), and a standing seat owns its own pane.
- * @param label @returns {string}
+ *
+ * @param label the session's label
+ * @returns the seat the order goes to
  */
 export function dialogOwner(label: string): string {
   return isWorkerSession(label) || /^reviewer-/.test(label) ? DEFAULT_ANSWERER : label;
 }
 
-/** What a dialog IS, for "has the text changed": the question and the choices, never the rest of the pane (a clock or a spinner elsewhere on the screen is not a new dialog). */
+/**
+ * What a dialog IS, for "has the text changed": the question and the choices, never the rest of the pane (a clock or a spinner elsewhere on the screen is not a new dialog).
+ *
+ * @param dialog the dialog read from a pane
+ */
 export function dialogSignature(dialog: Dialog): string {
   return createHash("sha1").update(`${dialog.question}\n${dialog.choices.join("\n")}`).digest("hex").slice(0, 12);
 }

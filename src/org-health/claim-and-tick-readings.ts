@@ -45,6 +45,9 @@ export function claimRefusalStormReading({ now, refusals }: { now: number; refus
  * THE FACT FOR `claimRefusalStormReading`: the failure ledger's `claim-refused` lines and its `claim-guard-held` lines (agent-org#1262: the guard working still counts as a refusal here). A ledger that is not there is `[]`, because nothing has written one, which is what a
  * host that has refused no claim holds; one that cannot be read, or holds a line that does not parse (`parseFailureLedger` throws, an event read wrong is a storm drawn
  * wrong), is `null`. NEVER THROWS.
+ * @param given the ledger's path and how to read it, both optional
+ * @param given.path the failure ledger's file, the state's own entry for it when none is given
+ * @param given.read how the file's text is read, from disk when none is given
  */
 export function readClaimRefusals({ path, read = (file) => readFileSync(file, "utf8") }: { path?: string; read?: (path: string) => string; } = {}): ClaimRefusal[] | null {
   try {
@@ -79,6 +82,9 @@ export type PoolReading = { account: string | null, resource: string, remaining:
  * It trips THE TICK ONE IS UNSET, with no grace: the violation is that the switch row was not filed with the change, and a grace period is the delay the rule exists to end.
  * KEYED ON THE DAY AND THE SET, so each unset flag is named once a day (a standing set is one order a day, and a newly shipped flag is a new order the day it ships) and a day's
  * order is not re-opened by a tick. The detail IS the list: key, the constant that holds it, the merge that added it, and the pull request, so no one searches for which change.
+ * @param given the day the reading is keyed on, and the flag ledger `readFlagLedger` answered
+ * @param given.day the day the reading is keyed on
+ * @param given.ledger the flags the code ships and which of them are unset, `null` for a refused read
  */
 export function flagSwitchReading({ day, ledger }: { day: string; ledger: FlagLedger | null; }): Reading {
   const signal = SIGNALS.FLAG_WITHOUT_SWITCH;
@@ -89,7 +95,6 @@ export function flagSwitchReading({ day, ledger }: { day: string; ledger: FlagLe
   const line = (flag: { key: string; name: string; file: string; mergedAt: string | null; pr: number | null; }) => `- \`${flag.key}\` (${flag.name} in ${flag.file}), merged ${flag.mergedAt === null ? "on a date git did not give" : flag.mergedAt.slice(0, 10)}${flag.pr === null ? "" : ` in #${flag.pr}`}`;
   const parts: string[] = [];
   if (ledger.unset.length > 0) parts.push(`${ledger.unset.length} of ${ledger.shipped} flags the code ships ${ledger.unset.length === 1 ? "is" : "are"} OFF because no declaration sets ${ledger.unset.length === 1 ? "it" : "them"}:\n${ledger.unset.map(line).join("\n")}`);
-  // agent-org#1324: a flag whose home is the canary state and that the state does not carry two hours after its merge, with no owed row naming it
   if (absent.length > 0) parts.push(`${absent.length} ${absent.length === 1 ? "flag is" : "flags are"} merged and ABSENT from ${CANARY_STATE_FILE} for over two hours, with no open \`ready\` or \`in-progress\` row naming ${absent.length === 1 ? "it" : "them"}:\n${absent.map(line).join("\n")}`);
   return { signal, status: "tripped", firstTrippedAt: null,
     discriminator: `${signal}@${day}:${[...ledger.unset, ...absent].map((flag) => flag.key).sort().join(",")}`,
@@ -100,6 +105,9 @@ export function flagSwitchReading({ day, ledger }: { day: string; ledger: FlagLe
  * SIGNAL: THE TICK RECORD IS UNWRITTEN (agent-org#1208). A slow tick wakes nobody and is recorded on one standing row; this is the line that says when it could not be
  * (a refused write, or no row declared), so a record that stopped is seen and the fallback is never a wake per overrun. `state` is the tick's own record state file, read by the
  * gate; an unreadable file is already `unwritten` there, so there is no unknown of this reading's own. Keyed on the day the write first failed, so one outage is one line.
+ * @param given the clock and the tick's record state
+ * @param given.now the time the reading is made at, in epoch ms
+ * @param given.state the tick's own record state file, as the gate read it
  */
 export function tickRecordReading({ now, state }: { now: number; state: TickRecordState; }): Reading {
   const signal = SIGNALS.TICK_RECORD_UNWRITTEN;
@@ -112,6 +120,9 @@ export function tickRecordReading({ now, state }: { now: number; state: TickReco
  * SIGNAL: THE TICK WALL'S p95 IS PAST THE LIMIT (agent-org#1208, done-when 5). The chairman's two health signals, tick wall p50/p95 and `tick-overran` wakes per day, are read from the
  * record's own cost file (`tickHealthOf`) and printed on this reading's `detail` whether it trips or not; it TRIPS when the p95 is over the limit, i.e. more than one tick in twenty
  * overran. A window with no tick is clear (the cost file's own failure is said by the tick). Keyed on the day, so it is one line a day and never an order per overrun.
+ * @param given the day and the tick health the reading is made from
+ * @param given.day the day the reading is keyed on
+ * @param given.health the tick health read from the record's cost file, `null` when it was not read
  */
 export function tickWallReading({ day, health }: { day: string; health: TickHealth | null; }): Reading {
   const signal = SIGNALS.TICK_WALL_HIGH;
@@ -128,6 +139,9 @@ export type QueueNoRunFact = { today: number; repeats: { pull: number; sha: stri
  * SIGNAL: A MERGE-QUEUE ENTRY WHOSE CHECKS NEVER STARTED (agent-org#1195). It COUNTS the day's re-queues, which is the chairman's "so we know how often GitHub drops the event", and it names an INCIDENT
  * for a repeat: an entry with no run AGAIN after its one re-queue, which the gate does not re-queue a second time. Keyed on the day, the count and the repeats, so a new occurrence is a new order
  * and a standing one is not. It is a DIGEST class: `product-manager` reads it first and at once, `ceo` in the digest, and a queue that stays stuck also trips `no-merge-while-work-exists`.
+ * @param given the day and the merge-queue fact the reading is made from
+ * @param given.day the day the reading is keyed on
+ * @param given.fact the day's re-queues, and each entry that stood with no run after its one re-queue
  */
 export function queueEntryNoRunReading({ day, fact }: { day: string; fact: QueueNoRunFact; }): Reading {
   const signal = SIGNALS.QUEUE_ENTRY_NO_RUN;
@@ -147,6 +161,9 @@ const RERUN_LEDGER_LINE = /^(\d+)\tchecks rerun on 5xx: (\S+) run (\d+) head \S+
  * THE FACT FOR `requiredRedOn5xxReading`: the tick's `checks rerun on 5xx` ledger, beside the delivery ledger. A ledger that is not there is `[]` (the tick has rerun nothing, which is the
  * ordinary case while `ci.rerunOn5xx` is off); one that cannot be read, or holds a line that is not `<epochMs>\tchecks rerun on 5xx: <repo> run <id> head <sha>: <why>`, is `null`: a line read
  * wrong is a count drawn wrong, and a stated unknown is never zero. NEVER THROWS.
+ * @param given the ledger's path and how to read it, both optional
+ * @param given.path the rerun ledger's file, the state's own entry for it when none is given
+ * @param given.read how the file's text is read, from disk when none is given
  */
 export function readRerunsOn5xx({ path, read = (file) => readFileSync(file, "utf8") }: { path?: string; read?: (path: string) => string; } = {}): RerunOn5xx[] | null {
   try {
@@ -167,6 +184,9 @@ function rerunsIn(file: string, read: (path: string) => string): RerunOn5xx[] | 
  * rerun is measured. Counted from the ledger line the tick writes, per UTC day, with the run ids. A day with no rerun is a COUNT OF ZERO printed in the detail and `clear`, never an absent
  * reading; the count trips as a digest (`product-manager` first), keyed on the day and the ids, so a new rerun is a new order and a standing day is not. `reruns` is `null` for a ledger
  * that could not be read: unknown, never zero.
+ * @param given the clock and the reruns the reading is made from
+ * @param given.now the time the reading is made at, in epoch ms
+ * @param given.reruns the ledger's reruns, `null` for a ledger that could not be read
  */
 export function requiredRedOn5xxReading({ now, reruns }: { now: number; reruns: RerunOn5xx[] | null; }): Reading {
   const signal = SIGNALS.REQUIRED_RED_ON_5XX;
@@ -178,7 +198,10 @@ export function requiredRedOn5xxReading({ now, reruns }: { now: number; reruns: 
   return { signal, status: "tripped", firstTrippedAt: null, discriminator: `${signal}@${day}:${ids.join(",")}`, detail };
 }
 
-/** The run ids of the ledger's reruns, per UTC day (`YYYY-MM-DD`), oldest id first. A day with none is not a key: ask {@link requiredRedOn5xxReading} for today's zero. */
+/**
+ * The run ids of the ledger's reruns, per UTC day (`YYYY-MM-DD`), oldest id first. A day with none is not a key: ask {@link requiredRedOn5xxReading} for today's zero.
+ * @param reruns the ledger's reruns, one per line the tick wrote
+ */
 export function rerunsPerDay(reruns: RerunOn5xx[]): Map<string, number[]> {
   const days = new Map<string, number[]>();
   for (const { at, runId } of reruns) {
@@ -199,6 +222,10 @@ export type RerunSeen = { runId: number; at: number; log: string; byPerson: bool
  * rerun on the head, so a person doing it by hand is a case the tick did not answer (the switch was off, the tick was down, or the detector read the log differently). The decider is
  * ASKED, not re-implemented, so the two agree on what a 5xx is. A run in the tick's own ledger is not a miss, whoever the code host says triggered it. Per UTC day, with the run ids, a day with none
  * `clear` with a zero. `seen` is `null` for a read that was refused, and `ledger` `null` for an unreadable ledger: each unknown, because a ledger that cannot be read cannot excuse a rerun.
+ * @param given the clock, the reruns seen on the code host, and the tick's own ledger
+ * @param given.now the time the reading is made at, in epoch ms
+ * @param given.seen the reruns read from the code host, `null` for a read that was refused
+ * @param given.ledger the tick's own rerun ledger, `null` for an unreadable one
  */
 export function manualRerunsReading({ now, seen, ledger }: { now: number; seen: RerunSeen[] | null; ledger: RerunOn5xx[] | null; }): Reading {
   const signal = SIGNALS.MANUAL_RERUNS;

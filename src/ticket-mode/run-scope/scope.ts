@@ -43,8 +43,8 @@ export type ScopeSeams = Readonly<{
   processes?: UnitSeams;
 }>;
 
-/** One scope of the runs' slice: its unit name, and how many processes it holds. */
-export type SliceScope = Readonly<{ name: string; processes: number }>;
+/** One scope of the runs' slice: its unit name, how many processes it holds, and, where the machine reads them, the herdr sessions their environments name and their command names (HEY-292). */
+export type SliceScope = Readonly<{ name: string; processes: number; sessions?: readonly string[]; commands?: readonly string[] }>;
 
 /** The run to put in a scope: its unit, when that is done (which makes the scope's name its own) and its pane's shell. */
 export type RunShell = Readonly<{ unit: string; at: number; shellPid: number }>;

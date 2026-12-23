@@ -1,5 +1,4 @@
 // @ts-check
-// module: the in-memory code host's operations for the last sections of `rows` (A11-160, step 9): one file each, and a piece of the world a test seeds, `world.tail.<section>`
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import { pullworkOperations, emptyPullwork, type FakePullwork } from "./code-host-pullwork.ts";
 import { auditOperations, emptyAudit, type FakeAudit } from "./code-host-audit.ts";

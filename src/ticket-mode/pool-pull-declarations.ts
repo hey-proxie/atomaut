@@ -1,9 +1,4 @@
 // @ts-check
-// module: reading what a run's merged pull requests declare of their ticket (A11-181)
-//
-// The board decides, after a pull request merges, whether the ticket is complete. The outcome's `partial` is the worker's account of that and can be wrong (A11-155's listed what was done), so
-// the merged pull request's own body decides: `Closes <KEY>` completes the ticket, `Partial:` leaves it open. The grammar is `ticket-references.ts`'s; the choice among several bodies and what it does to the run
-// is `queue/queue-declarations.ts`'s; this file asks the code host.
 import { DEFAULT_KEYWORDS } from "./source.ts";
 import { declarationOf } from "./ticket-references.ts";
 import { declarationsDue, declare, mergedPullSet, mergedPullUrls, recordDeclared, runPullUrls, type ReadDeclaration } from "./queue/queue-declarations.ts";
@@ -14,9 +9,11 @@ import { type PoolContext } from "./pool-context.ts";
 import type { MergedFindings } from "../plugins/contracts/code-host.ts";
 
 /**
- * Read the bodies of the merged pull requests of each finished run whose bodies are not yet read, and record what they declare, once per run (A11-181). Run on every sweep after the pull requests' states are
+ * Read the bodies of the merged pull requests of each finished run whose bodies are not yet read, and record what they declare, once per run. Run on every sweep after the pull requests' states are
  * read and before anything acts on a merge, so the same sweep acts on what the pull request said. A body the code host cannot read (null, or a refusal) records nothing: the run is asked again on the next
  * sweep, and a run whose outcome has `partial` is not acted on until then (`awaitingDeclaration`). A code host that cannot read a merged pull request at all records `none`, so the outcome stands.
+ * The merged pull request's own body decides whether its ticket is complete, since the outcome's `partial` can be wrong.
+ * @param ctx the pool's context: its code host, its source and its store
  */
 export async function readPullDeclarations(ctx: PoolContext): Promise<void> {
   const { codeHost, source, store } = ctx;
@@ -32,7 +29,11 @@ export async function readPullDeclarations(ctx: PoolContext): Promise<void> {
   }
 }
 
-/** The body of each merged pull request of `entry`, or null when any could not be read, which is asked again on the next sweep. */
+/**
+ * The body of each merged pull request of `entry`, or null when any could not be read, which is asked again on the next sweep.
+ * @param entry the finished run whose merged pull requests are read
+ * @param readFindings reads the findings of a merged pull request by its web address, or null when it cannot
+ */
 async function readBodies(entry: Entry, readFindings: (url: string) => Promise<MergedFindings | null>): Promise<{ url: string; body: string }[] | null> {
   const read: { url: string; body: string }[] = [];
   for (const url of mergedPullUrls(entry)) {

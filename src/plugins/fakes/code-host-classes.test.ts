@@ -1,9 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the in-memory code host holds a world and spawns nothing
-/**
- * A11-160 (step 9): THE FAKE'S OPERATIONS FOR THE CLASSES SECTION. They act on the world a test seeds and ignore the `run` a caller hands them, in the contract's shapes. Each case below is a thing a core test of
- * `ci-failure-class.ts`, `class-repeat.ts`, `provider-low-confidence.ts`, `hand-fix-ledger.ts`, `decision-confidence-post.ts`, `tracker-comment.ts`, `fleet-gated-nightly.ts` or `host-kernel.ts` leans on, so a fake that
- * answered otherwise would make those tests pass or fail for the wrong reason.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "./code-host.ts";

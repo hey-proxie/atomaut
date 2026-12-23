@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a scratch home folder and host file; the Keychain is a stand-in for `security`, and no plugin is loaded
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -13,7 +14,11 @@ import { type SecretDeps, SecretRefusal, secretRequestOf, storeSecret } from "./
 const TOKEN = "lin_api_9f8e7d6c5b4a3210SECRET";
 const GITHUB = { provider: "github", enabled: true };
 
-/** A scratch home with the atomaut home in it and a host file whose tracker block is `tracker`; the Keychain is a stand-in that records what it was given. */
+/**
+ * A scratch home with the atomaut home in it and a host file whose tracker block is `tracker`; the Keychain is a stand-in that records what it was given.
+ * @param tracker the tracker block of the host file, beside its provider and enabled flag
+ * @param over the dependencies that replace the defaults
+ */
 function machine(tracker: Record<string, unknown>, over: Partial<SecretDeps> = {}) {
   const home = tmpDir("secrets-home-");
   const agentOrgHome = join(home, ".atomaut");
@@ -28,7 +33,10 @@ function machine(tracker: Record<string, unknown>, over: Partial<SecretDeps> = {
 
 const requestOf = (fields: Record<string, unknown>) => secretRequestOf({ name: "linear", setting: "key.path", value: TOKEN, ...fields });
 const modeOf = (path: string) => (lstatSync(path).mode & 0o777).toString(8);
-/** Everything a refusal or an answer could carry, as text. */
+/**
+ * Everything a refusal or an answer could carry, as text.
+ * @param value the refusal or the answer
+ */
 const textOf = (value: unknown) => (value instanceof Error ? `${value.message} ${String(value)}` : JSON.stringify(value));
 
 async function refusalOf(work: Promise<unknown>): Promise<SecretRefusal> {
@@ -170,7 +178,6 @@ test("A11-445: a store whose setting cannot then be pointed at the place says th
   const base = await baseOf({ hostPath }, "host.json");
   const keyFile = join(home, ".config", "agent-org", "linear.key");
   const original = readFileSync(hostPath, "utf8");
-  // A second writer changes the host file once the secret is on disk, between this store's preview and its write.
   const racing = { ...deps, get catalog() {
     if (existsSync(keyFile)) writeFileSync(hostPath, `${original}\n`);
     return deps.catalog;

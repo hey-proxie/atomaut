@@ -1,18 +1,15 @@
 // @ts-check
-// module: the line that tells a holder what its claim costs (a11ign/a11ign#4605, fix 4 of 4 for the lock-gridlock class, epic #4437)
-//
-// A holder was told what to do and never what its claim shelves, so it treated landing as one task among others: a11ign#4389's holder filed follow-up rows while 28 others waited behind it.
-// `blastTail` is the third tail on a spawned engineer's order and on every later wake for a claimed row (beside `calmTail` and `tripsTail` in `wake.ts`), read from the record the gate's count
-// wrote (`blocking-impact.json`, #4602), never recounted: the list in the line IS the count's list. Nothing shelved prints nothing, not a blank line, and a holder blocking 1 to 4 rows gets
-// the line too, because the 5-row threshold is for the incident and not for the information.
-//
-// THIS LEAF IMPORTS NO `corpus`, AND READS ONE FILE through a seam, so its test reaches no host state.
+/**
+ * This leaf imports no `corpus` and reads one file through a seam, so its test reaches no host state.
+ */
 import { readFileSync } from "node:fs";
 import { BLOCKING_FILE, MAX_TICK_GAP_MS, parseRecord, type BlockingRecord } from "./blocking-impact.ts";
 
 /**
- * THE LINE, as the tail of an order (`\n\n` first), or `""` when `row` shelves nothing. It names every row: the list is bounded by the ready rows, and a cut list would be a second reading.
- * @param row @param {BlockingRecord | null} record @param {number} now
+ * THE LINE, as the tail of an order (`\n\n` first), or `""` when `row` shelves nothing. It names every row, because a cut list would be a second reading. A holder blocking 1 to 4 rows gets the line too: the 5-row threshold belongs to the incident, not to the information.
+ * @param row the row whose holder is told what its claim blocks
+ * @param record the gate's last record, or `null` when there is none
+ * @param now the current time in milliseconds
  */
 export function blastTail(row: number, record: BlockingRecord | null, now: number): string {
   const shelved = shelvedBehind(row, record, now);
@@ -24,7 +21,10 @@ export function blastTail(row: number, record: BlockingRecord | null, now: numbe
 /**
  * The rows shelved behind whoever holds `row`, from the last tick's holdings, or `[]` when nothing is known to be. A record older than one missed tick is not a reading of NOW (the gate
  * advances it every two minutes, and a gap beyond `MAX_TICK_GAP_MS` is a break in observation), and a record from before `holdings` was kept says nothing: both are an empty list.
- * @param row @param {BlockingRecord | null} record @param {number} now
+ * It reads the gate's record and never recounts it, so the list is the gate's own list.
+ * @param row the row whose holder's shelved rows are asked for
+ * @param record the gate's last record, or `null` when there is none
+ * @param now the current time in milliseconds
  */
 export function shelvedBehind(row: number, record: BlockingRecord | null, now: number): number[] {
   if (record?.holdings === undefined || now - record.at > MAX_TICK_GAP_MS) return [];
@@ -32,7 +32,13 @@ export function shelvedBehind(row: number, record: BlockingRecord | null, now: n
   return [...new Set(rows)].sort((a, b) => a - b);
 }
 
-/** @returns the gate's last record in `stateDir`, or `null` when there is none or it cannot be read (a wake is never refused for a missing reading); an unreadable one is REPORTED, an absent one is the ordinary case before the first tick */
+/**
+ * @returns the gate's last record in `stateDir`, or `null` when there is none or it cannot be read (a wake is never refused for a missing reading); an unreadable one is REPORTED, an absent one is the ordinary case before the first tick
+ * @param stateDir the directory the gate writes its record in
+ * @param seams the file reader and the logger, both optional
+ * @param seams.read reads the record file as text
+ * @param seams.log writes a line when the record exists but cannot be read
+ */
 export function readBlockingRecord(stateDir: string, { read = (path: string) => readFileSync(path, "utf8"), log = (line: string) => process.stderr.write(`${line}\n`) }: { read?: (path: string) => string; log?: (line: string) => void } = {}): BlockingRecord | null {
   const path = `${stateDir}/${BLOCKING_FILE}`;
   try {

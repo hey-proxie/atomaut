@@ -1,10 +1,10 @@
 import { join } from "node:path";
-import { READY_LABEL, CLAIM_LABEL } from "../claim-labels.ts";
+import { READY_LABEL, CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { todayIso } from "../waiting-condition.ts";
-import { subjectRef } from "../review-attribution.ts";
+import { subjectRef } from "../review/review-attribution.ts";
 import { REPEAT_TICKS, normaliseLine, type RepeatingGroup } from "../repeating-lines.ts";
 import { redSinceOf } from "../org-health/overdue-readings.ts";
-import { ghQueueTick } from "../gh-ledger.ts";
+import { ghQueueTick } from "../gh-ledger/queue-tick.ts";
 import { isBrokenRed } from "../red-pr.ts";
 import { holdersOf } from "../pr-hold-state.ts";
 import { REPO } from "../project-identity.ts";
@@ -17,7 +17,7 @@ import { githubTicketAdapter, TRACKER } from "../ticket-port/github-adapter.ts";
 import { rows } from "../plugins/rows.ts";
 import { recordIgnoredChairmanLabels } from "../failure-recorders.ts";
 import { readJsonObject } from "../claim-stall/stall-causes-and-claim-readings.ts";
-import { writeJsonObject } from "../claim-stall.ts";
+import { writeJsonObject } from "../claims/claim-stall.ts";
 import { ownerOfPr } from "./pr-orders/pr-gate-readings.ts";
 import { classAndKeyOf as orgHealthClassAndKey } from "./org-health-suppression.ts";
 import { TABLE_ROW as STANDING_ROW } from "../board-truth-audit.ts";
@@ -50,6 +50,12 @@ holdBudgetForThisTick();
 /**
  * #3451: what `decide`'s `blocker-cleared` cause did NOT order, said on the tick's log the way `SHELVED row #n:` says a shelved row, so a row that stopped being asked is
  * findable. A second pure reading of the same arguments (no read, no write) rather than a side channel out of `decide`, which returns orders and nothing else.
+ *
+ * @param options what `decide` was given this tick
+ * @param options.openRows the open rows
+ * @param options.prs the open pull requests
+ * @param options.closings the closings `decide` was given
+ * @param options.claimFacts the open claims' facts, `undefined` when the tick never reported them
  */
 export function reportClearingDrops({ openRows, prs, closings, claimFacts }: Parameters<typeof decide>[0]) {
   process.stderr.write(blockerClearedReading((openRows as any[]), todayIso(), Date.now(), { openPrs: prs, closings, claimFacts }).log.join(""));
@@ -58,6 +64,9 @@ export function reportClearingDrops({ openRows, prs, closings, claimFacts }: Par
 /**
  * #3535: A CLOSED ROW'S CLAIM RIDES THE SAME ORDERS as the open claims': the release (and the interrupt) is one more `claim-stalled` order. The read was made with the
  * follow-ups (`closedClaimsWhenWorkerListed`), so this costs no call; `claimFacts` is untouched, because it describes the OPEN claims the blocker-cleared reading is about.
+ *
+ * @param stalls the stall pass's result, which the closed claims' orders are added to
+ * @param read the closed claims the tick read, with its follow-ups
  */
 export function withClosedClaims(stalls: ReturnType<typeof claimStallsWithFacts>, read: ReturnType<typeof closedClaimsWhenWorkerListed>): ReturnType<typeof claimStallsWithFacts> {
   const { home: closedClaims, keyed } = splitClosedClaimsByTracker(read);
@@ -77,11 +86,9 @@ export function withClosedClaims(stalls: ReturnType<typeof claimStallsWithFacts>
  */
 export function claimStallsWithFacts(rows: Parameters<typeof claimStallsNow>[0], claimedComments: Parameters<typeof claimStallsNow>[1], prs: Parameters<typeof claimStallsNow>[2], otherScopes: ReturnType<typeof readOtherScopes>,
   seams: Pick<NonNullable<Parameters<typeof claimStallsNow>[3]>, "tick" | "merged" | "elsewhere" | "log"> & { run?: (args: string[], repo?: string) => string; openRowsPaced?: boolean; } = {},
-  // #1183: the wait facts this tick read, so a holder's body `Waiting-for:` is read against the same facts the ready rows are
   waitFacts: import("../wait-condition.ts").WaitFacts | null = null): { claimStalls: ReturnType<typeof claimStallsNow>; claimFacts: import("./claim-stall-tick.ts").ClaimFactsOfTick | null | undefined; } {
   let claimFacts: import("./claim-stall-tick.ts").ClaimFactsOfTick | null | undefined;
   const { run, openRowsPaced = false, ...stubs } = seams;
-  // agent-org#747: `trackers` is every OTHER declared tracker's claimed rows, from the lanes already read, so the stall pass evaluates their holders too
   const claimStalls = claimStallsNow(rows, claimedComments, prs, { onFacts: (facts) => { claimFacts = facts; }, openRowsPaced,
     elsewhere: () => readElsewherePrs(undefined, undefined, otherScopes), trackers: () => otherTrackerClaims(otherScopes, run), waitFacts, ...stubs });
   return { claimStalls, claimFacts };
@@ -107,6 +114,8 @@ export function otherTrackerClaims(otherScopes: ReturnType<typeof readOtherScope
 /**
  * agent-org#757: THE CLOSED CLAIMS OF THE HOME TRACKER, and those of each OTHER tracker by key. The home part keeps `rows: null` (an unread list, said by `closedClaimOrders`) and
  * the listing it was decided from; a keyed row is never decided as the home tracker's of the same number.
+ *
+ * @param read the closed claims the tick read, with the listing they were decided from
  */
 function splitClosedClaimsByTracker(read: ReturnType<typeof closedClaimsWhenWorkerListed>): { home: ReturnType<typeof closedClaimsWhenWorkerListed>; keyed: Map<string, { repo: string; rows: KeyedClosedClaimedRow[]; agents: { label: string; status: string; }[] | null; }>; } {
   const keyed = new Map<string, { repo: string; rows: KeyedClosedClaimedRow[]; agents: { label: string; status: string; }[] | null; }>();
@@ -125,8 +134,10 @@ function splitClosedClaimsByTracker(read: ReturnType<typeof closedClaimsWhenWork
  * (the `ownsPr` rungs name a pull request by it) with a keyed label counted as the per-row instance it is (`familyMember`, so a `working` one is interrupted). The release carries the
  * tracker's key (agent-org#834), which is how `performRelease` reads, comments on and declines the row in THAT tracker; its subject and delivery key are spelled as the stall
  * pass spells another tracker's row (`agent-org#730`), so the two passes' orders for one row are one entry in the ledger.
+ *
+ * @param keyed each other tracker's closed rows and agents, by tracker key
  */
-function keyedClosedClaimOrders(keyed: ReturnType<typeof splitClosedClaimsByTracker>["keyed"]): import("../claim-stall.ts").StallOrder[] {
+function keyedClosedClaimOrders(keyed: ReturnType<typeof splitClosedClaimsByTracker>["keyed"]): import("../claims/claim-stall.ts").StallOrder[] {
   return [...keyed].flatMap(([key, { repo, rows, agents }]) => closedClaimsNow({ rows, agents }, { trackerRepo: repo, stateDir: REVIEWER_STATE_DIR, isInstance: (session) => familyMember(session) !== null })
     .map((order) => {
       const row = /^row-(\d+)$/.exec(order.subject)?.[1];
@@ -148,6 +159,13 @@ function keyedClosedClaimOrders(keyed: ReturnType<typeof splitClosedClaimsByTrac
  * #2996: `holdStands` IS WHETHER A HOLD STILL EXCUSES (`holdExcused`), so a PR whose hold has outlived its reason is red for ITS
  * OWN jobs and is read here even though `failingChecksOrder` excused it: the order excuses the addressee's own hold, which is the
  * label trusted, and a freeze that ended is the case this exists for. A PR with a hold and no order is read only when the hold lapsed.
+ *
+ * The shared account opens every PR, so "its owner's comment" is a comment by the account that opened it.
+ *
+ * @param prs the open pull requests, as the tick read them
+ * @param decided the orders this tick decided
+ * @param options the hold's reading
+ * @param options.holdStands whether a PR's hold still excuses it
  */
 export function redPrFacts(prs: any[], decided: { cause: string; subject: string; }[], options: { holdStands?: (pr: any) => boolean; } = {}) {
   const ordered = new Set(decided.filter((order) => order.cause === "pr-checks-failing").map((order) => order.subject));
@@ -157,7 +175,6 @@ export function redPrFacts(prs: any[], decided: { cause: string; subject: string
     const login = pr.author?.login;
     return { number: pr.number, owner: owner.source === "ceo" ? null : owner.session,
       redSince: redSinceOf(pr, options),
-      // The shared account opens every PR, so "its owner's comment" is a comment by the account that opened it.
       ownerCommentAts: (pr.comments ?? []).filter((c: any) => login && c?.author?.login === login).map((c: any) => Date.parse(c?.createdAt)).filter(Number.isFinite) };
   });
 }
@@ -168,6 +185,9 @@ export function redPrFacts(prs: any[], decided: { cause: string; subject: string
  * readers, their commands and their parsing are unchanged, so only WHEN the waiting happens moves. They are asked AFTER the check that both
  * `readPrs` and `readReadyRows` were refused, not with it: folding them in would make an outage tick ask three more refused questions. What the batch
  * cannot foresee (a chairman row's events, read once the list is in hand) still runs one at a time, as before.
+ *
+ * @param run how a `gh` call is run
+ * @param batch the batch runner, which only the default `gh` is given
  */
 export function readTrackerLanes(run: (args: string[], repo?: string) => string = defaultRun, batch: typeof runBatch | undefined = run === defaultRun ? runBatch : undefined) {
   return readWithFirstWaveTogether((read) => ({
@@ -183,7 +203,7 @@ export function readTrackerLanes(run: (args: string[], repo?: string) => string 
  * running no instance pays no call, and the others pay one, asked inside the follow-ups' wave so its wall time overlaps theirs (`GH_READS.conditionalOnListedWorker`).
  *
  * THREE ANSWERS, NEVER TWO: `null` is NOT ASKED (herdr listed no instance), `{ rows: null }` is ASKED OR NEEDED AND UNREAD (the call was refused, or herdr could not
- * be read, so whether an instance exists is unknown), and `{ rows }` is the closed rows read. The listing rides along because the interrupt is decided from it.
+ * be read, so whether an instance exists is unknown), and `{ rows }` is the closed rows read. The listing rides along because the interrupt is decided from it. One tracker's refusal does not hold another's rows: `rows` is `null` only when every read was refused.
  * @param agents herdr's own listing, or `null` when herdr could not be asked
  * @param run how a `gh` call is run
  * @param log where a label that names an undeclared tracker, or a read that was NOT read, is said
@@ -201,7 +221,6 @@ export function closedClaimsWhenWorkerListed(agents: { label: string; status: st
     answered++;
     rows.push(...read);
   }
-  // `null` ONLY WHEN EVERY READ WAS REFUSED: one tracker's refusal must not hold another's closed rows, and is said above.
   return { rows: answered === 0 ? null : rows, agents };
 }
 
@@ -258,10 +277,21 @@ function closedRowsOf({ key, numbers, many, run, log }: { key: string; numbers: 
   return read;
 }
 
-/** #4524: `main`'s one call for the hierarchy -- the verified chairman rows (a read per labelled row, none when no row is) and the project's declared ranking. @param {any[]} rows @param {any[]} openRows #4800: the claimed rows are read too */
+/**
+ * #4524: `main`'s one call for the hierarchy -- the verified chairman rows (a read per labelled row, none when no row is) and the project's declared ranking. #4800: the claimed rows are read too.
+ *
+ * A label the chairman did not add is a ledger incident, written here where the tick builds `ignored`, and not in `readChairmanPriority`, which the claim reads too.
+ *
+ * @param rows the Ready rows
+ * @param openRows every open row the gate read
+ * @param options what the chairman rows and the emergency option are read with
+ * @param options.run the runner the chairman rows are read through, when one is given
+ * @param options.stateDir the state directory the ledger is written in
+ * @param options.now the tick's time in ms
+ * @param options.emergency the emergency priority option
+ */
 export function offerHierarchyNow(rows: any[], openRows: any[], { run, stateDir = REVIEWER_STATE_DIR, now = Date.now(), emergency = readEmergencyPriorityOption() }: { run?: (args: string[]) => string; stateDir?: string; now?: number; emergency?: EmergencyPriorityOption; } = {}): OfferHierarchy {
   const { chairmanRows, ignored } = readChairmanPriorityOfOffer(rows, openRows, run);
-  // #730: a label the chairman did not add is a ledger incident, written HERE, where the tick builds `ignored`, and not in `readChairmanPriority`, which the claim reads too
   return { chairmanRows, ignored: recordIgnoredChairmanLabels({ ignored, repo: REPO, stateDir, now }), milestoneRanking: homeProjectDeclaration().offerMilestones, ...emergencyHierarchyNow(rows, openRows, { emergency, run, stateDir, now }) };
 }
 
@@ -272,7 +302,7 @@ export function offerHierarchyNow(rows: any[], openRows: any[], { run, stateDir 
  * tier and the share floor read candidate rows only, so a claimed row in the set changes nothing but what a holder is.
  * @param rows the Ready rows
  * @param openRows every open row the gate read
- * @param [run]
+ * @param run the runner the chairman rows are read through, when the caller gives one
  */
 export function readChairmanPriorityOfOffer(rows: any[], openRows: any[] = [], run?: (args: string[]) => string) {
   const readyNumbers = new Set(rows.map((row) => Number(row.number)));
@@ -317,10 +347,20 @@ export const CITE_MIN_CHARS = 30;
 /** The candidates one line may cost a read for: a line cited by four rows needs one that holds, not all four. */
 export const CITE_VERIFY_MAX = 3;
 
-/** Where the count is written: a run whose length is the threshold times a power of two, so it is written once as it grows. */
+/**
+ * Where the count is written: a run whose length is the threshold times a power of two, so it is written once as it grows.
+ *
+ * @param count the number of ticks the run has lasted
+ */
 export const isCountMilestone = (count: number): boolean => count >= REPEAT_TICKS && Number.isInteger(Math.log2(count / REPEAT_TICKS));
 
-/** The text a line is searched for in, normalised the way the line is. */
+/**
+ * The text a line is searched for in, normalised the way the line is.
+ *
+ * @param item the row whose title and body are searched
+ * @param item.title the row's title
+ * @param item.body the row's body
+ */
 const citeText = (item: { title?: string; body?: string; }): string => normaliseLine(`${item.title ?? ""}\n${item.body ?? ""}`);
 
 /**
@@ -371,7 +411,11 @@ function writeCount({ group, headline, now, port, ref }: { group: RepeatingGroup
   }
 }
 
-/** The needle a headline is searched for by, or `null` when it is too short to cite anything. */
+/**
+ * The needle a headline is searched for by, or `null` when it is too short to cite anything.
+ *
+ * @param headline the first line of the repeating group
+ */
 export function citeNeedle(headline: string): string | null {
   const needle = normaliseLine(headline).trim().slice(0, CITE_PREFIX_CHARS).trim();
   return needle.length >= CITE_MIN_CHARS ? needle : null;
@@ -408,7 +452,10 @@ export const OVERDUE_LAST_WRITTEN_FILE = "org-health-overdue-written.json";
 /** How many of the list's members one comment names; the key of a long list is the whole set and a comment is read by a person. */
 const OVERDUE_MEMBERS_SHOWN = 60;
 
-/** @returns the key of an `org-health` order of class `overdue`, or `null` for any other order */
+/**
+ * @param order a tick order, of any class
+ * @returns the key of an `org-health` order of class `overdue`, or `null` for any other order
+ */
 const overdueKeyOf = (order: any): string | null => {
   if (order?.cause !== "org-health") return null;
   const id = orgHealthClassAndKey(String(order.causeKey ?? ""));
@@ -416,6 +463,9 @@ const overdueKeyOf = (order: any): string | null => {
 };
 
 /**
+ * A list unchanged since its last write is not written again, because a line written every tick would be offered by `repeatingLinesTick` as a fault of its own.
+ * The comment is written before the key is kept, because a key kept for a comment that did not land would swallow the list.
+ *
  * @param orders the tick's orders, as `quietOrgHealth` would be given them
  * @param seams the state directory, the environment, the log, the clock and the port the list write is made through
  * @param seams.portFor the ticket port of one tracker, by `owner/name`: the only way this function reaches a tracker
@@ -437,12 +487,11 @@ export function settleOverdueLists(orders: any[], { portFor, dir = REVIEWER_STAT
   let last: unknown = readJsonObject(path).key;
   for (const order of lists) {
     const key = overdueKeyOf(order) as string;
-    if (key === last) continue; // NOT SAID: a line written every tick for a standing list is offered by `repeatingLinesTick` as a fault of its own
+    if (key === last) continue;
     try {
       const members = key.split(",").filter((member) => member !== "");
       const shown = members.slice(0, OVERDUE_MEMBERS_SHOWN).join(", ") + (members.length > OVERDUE_MEMBERS_SHOWN ? `, and ${members.length - OVERDUE_MEMBERS_SHOWN} more` : "");
       const detail = String(order.prompt ?? "").split("\n")[0].replace(/^ORG HEALTH: `overdue` HAS TRIPPED\. /, "");
-      // THE COMMENT FIRST, THE KEY AFTER: a key kept for a comment that did not land would swallow the list.
       portFor(scope).postDecision({ tracker: TRACKER, scope, id: Number(STANDING_ROW) }, { role: "work-gate", runId: `tick-${now}`, kind: "overdue-list", text:
         `**work-gate, org-health \`overdue\`:** the list changed at ${new Date(now).toISOString()}. It is recorded here and woke nobody (agent-org#491); the stuck-link numbers still do.\n\n`
         + `${detail}\n\nAll ${members.length}: ${shown}` });
@@ -463,8 +512,9 @@ export const ROW_OFF_BOARD_SWITCH_ENV = "A11IGN_ROW_OFF_BOARD_BY_GATE";
 /** The state each Status-naming label stands for, and the Status the board shows for it (`ticket-port/github-adapter.ts`'s `STATUS_OF`, which this must agree with). */
 type BoardedState = { state: TicketState; status: string; };
 
-// The port's state IS the label's name for these three (`ticket-port/github-adapter.ts` writes each state as the label of that name), so the state is read from the
-// vocabulary and not spelled again here (#2619's ratchet).
+/**
+ * The port's state is the label's name for these three, so the state is read from the vocabulary and not spelled again here.
+ */
 const BOARDED_STATE_OF_LABEL: Readonly<Record<string, BoardedState>> = Object.freeze({
   [READY_LABEL]: { state: READY_LABEL as TicketState, status: "Ready" },
   [BACKLOG_LABEL]: { state: BACKLOG_LABEL as TicketState, status: "Backlog" },
@@ -474,7 +524,11 @@ const BOARDED_STATE_OF_LABEL: Readonly<Record<string, BoardedState>> = Object.fr
 /** The port's own state labels (`ready`, `backlog`, `in-progress`, `parked`): a row carrying two of them is one the port would strip a label from. */
 const PORT_STATE_LABELS: readonly string[] = [READY_LABEL, BACKLOG_LABEL, CLAIM_LABEL, "parked"];
 
-/** A row's release declaration, by `row-file`'s rule: a milestone, or the `out-of-release` label. */
+/**
+ * A row's release declaration, by `row-file`'s rule: a milestone, or the `out-of-release` label.
+ *
+ * @param row the open row
+ */
 const declaresRelease = (row: any): boolean => Boolean(row?.milestone) || labelsOf(row).includes(OUT_OF_RELEASE_LABEL);
 
 /**
@@ -600,7 +654,10 @@ function recordBoarding({ row, ref, status, portFor, scope, now }: { row: any; r
   }
 }
 
-/** @returns the state and Status a row's labels name, or `null` for a row that is not a lookup: none, two, `parked` beside one, or an `epic` */
+/**
+ * @param row the open row
+ * @returns the state and Status a row's labels name, or `null` for a row that is not a lookup: none, two, `parked` beside one, or an `epic`
+ */
 function statusNamedBy(row: any): BoardedState | null {
   const labels = labelsOf(row);
   if (labels.includes(EPIC_LABEL)) return null;
@@ -629,6 +686,9 @@ export const boardingPortOf = (scope: string): TicketPort => githubTicketAdapter
  * (#4898) THE REFUSED-CALL QUEUE'S TICK, said on stderr where the tick log reads it. A write GitHub refused for a rate limit was held by `plugins/github/wrapper/gh`; the
  * gate makes it once the reset has passed and writes the 70% incident for a pool nearly spent. NEVER FAILS THE TICK: a queue that cannot be read is a line,
  * and the orders this tick would have sent are not held behind it.
+ *
+ * @param tick the queue's tick, which returns the lines it wrote
+ * @param log where each line is said
  */
 export function ghQueueTickOrSay(tick: () => string[] = ghQueueTick, log: (line: string) => void = (line) => process.stderr.write(line)) {
   const ticked = attempt(() => {

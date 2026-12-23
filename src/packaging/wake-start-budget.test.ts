@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `herdr` and `git` call here is an injected seam; nothing imported reaches the real one
 /**
  * `wake.ts`, agent-org#1025: THE SPAWNS OF ONE TICK SHARE A START BUDGET, AND THE COST LINE NAMES `agent start`.
@@ -8,6 +9,7 @@
  * DRIVEN THROUGH `deliver`, the production entry, with a herdr whose `agent start` advances an injected clock by what the start "takes". THE CONTROLS
  * ARE FIRST: a fast start is started (the budget does not refuse the ordinary case), and a deferred order is still offered by the next tick (it was
  * not dropped). Three chairman rows (`startFresh`) are the case: they are the starts `MAX_SPAWNS_PER_TICK` does not hold.
+ * The program's name is held in a variable in the census test, because git-spawn-classification reads a literal `git` call as a spawn.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -16,7 +18,7 @@ import { refusalReport, startBudgetDeferrals } from "../wake/merge-queue-wait.ts
 import { START_BUDGET_MS } from "../wake/pull-request-spawn-orders.ts";
 import { describeSpawn, summariseCensus } from "../lib/spawn-census.ts";
 import { startedPanes } from "./started-pane.ts";
-import { INSIDE } from "../review-trust.ts";
+import { INSIDE } from "../review/review-trust.ts";
 
 const deliver: typeof settlingDeliver = (orders, agents, roster, deps) => settlingDeliver(orders, agents, roster, { ...deps, sleep: () => {} });
 const agents = (spec: Record<string, string>) => Object.entries(spec).map(([label, status]) => ({ label, status }));
@@ -39,6 +41,9 @@ const checkoutSeams = {
 /**
  * A herdr whose `agent start` number `n` (from 0) takes `startsTake[n]` ms of the injected clock, and THROWS after that wait when `timeouts` says so --
  * which is what `execFileSync` does at its `timeout`. `now` is the clock `deliver` is handed.
+ * @param startsTake the milliseconds each `agent start`, in call order, takes on the injected clock
+ * @param options the optional settings of the herdr
+ * @param options.timeouts true makes each start throw after its wait, as a timed-out command does
  */
 function clockedHerdr(startsTake: number[], { timeouts = false }: { timeouts?: boolean; } = {}) {
   let clock = 1_000_000;
@@ -173,15 +178,12 @@ test("a deferral is a WAIT, not `nowhere to go`; the same refusal without the ph
   assert.match(over.undelivered[0], /over the 30-minute limit for the start budget\)$/, "a start that is deferred for half an hour is a fault after all");
 });
 
-// --- THE CENSUS ---
-
 test("the census names `herdr agent start` apart from `agent list` and `agent read`, and the program's total still adds up", () => {
   const spawn = (...words: string[]) => describeSpawn("herdr", ["--session", "org", ...words]);
   assert.equal(spawn("agent", "start", "worker-5067", "--kind", "claude").sub, "agent start");
   assert.equal(spawn("agent", "list").sub, "agent list");
   assert.equal(spawn("agent", "read", "worker-1", "--lines", "40").sub, "agent read");
   assert.equal(describeSpawn("gh", ["-R", "a11ign/x", "pr", "list"]).sub, "pr list", "CONTROL: the other value options are read as before");
-  // The program's name is held in a variable: this file spawns nothing, and `git-spawn-classification` reads a literal `f("git"` as a spawn.
   const vcs = "git";
   assert.equal(describeSpawn(vcs, ["-C", "/repo", "rev-parse", "HEAD"]).sub, "rev-parse");
 

@@ -1,10 +1,4 @@
 // @ts-check
-// module: whether a move between releases is BREAKING -- a changeset whose first line starts `Breaking: ` (A11-169)
-//
-// A RELEASE MARKS ITSELF BREAKING IN ITS CHANGESET, not in its bump level: the repository is 0.x, where `minor` is already the level a pinned project must read before it takes (`.changeset/README.md`),
-// so a `major` never comes and a `minor` is not a signal. The summary's first line is what changesets writes into the tagged `CHANGELOG.md` as `- <sha>: <first line>`, under the release's
-// `## x.y.z` heading, and `update` reads that file from the target tag. A move is breaking when any release in (installed, target] has such a line: a run that started before it may not be resumable
-// on it, so it drains instead of applying while runs are live.
 import { compareReleaseTags, isReleaseTag } from "../lib/release-tag.ts";
 
 /** One breaking line the changelog holds: the release it is under, and the summary. */
@@ -17,6 +11,10 @@ const BREAKING_ENTRY = /^- (?:[0-9a-f]{7,40}: )?(Breaking: .*)$/;
 /**
  * The breaking lines of the releases after `installed` up to and including `target`, from the changelog text at `target`. `installed` may be no release (a main build, or unknown): then only
  * `target`'s own section is read, since nothing says where the range starts.
+ * A release is breaking by its changeset, not its bump level, since in 0.x a minor is already what pinned projects read. A run started before a breaking move may not resume on it, so the move drains while runs are live.
+ * @param changelog the changelog text at the target tag
+ * @param installed the installed release tag, or null when none is known
+ * @param target the release tag being moved to
  */
 export function breakingLines(changelog: string, installed: string | null, target: string): BreakingLine[] {
   const found: BreakingLine[] = [];

@@ -1,17 +1,9 @@
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the pull requests are the code host contract's in-memory fake's; nothing reaches GitHub
-// module: the pull requests a fault-injection scenario's runs open, and how GitHub moves them between the board's passes (A11-439)
-//
-// THE CODE HOST IS THE CONTRACT'S IN-MEMORY FAKE, UNWRAPPED. Every fault here is something GitHub says through the contract's own fields, seeded on the fake as a test of the pool seeds it: a cancelled run of a required check that holds
-// an approved, armed pull request BLOCKED (`blocked`, `cancelledRequired`, contract 1.28), and a removal from the merge queue (`queue.removals`, contract 1.21, with the failing `merge_group` run behind it). So the host the board reads is
-// the fake that passes the code host conformance suite (`fault-pulls.test.ts` runs the suite on a fake seeded this way), and no member of it is replaced.
-//
-// THE TRACKER LINKS EACH PULL REQUEST, AS LINEAR'S GITHUB INTEGRATION DOES. A pull request opened for a run is linked on its ticket open, and linked merged when it merges: the board reads a merge from the tracker
-// (`refreshTracker`, `pullStates`), not from the code host.
-//
-// GITHUB ANSWERS WHAT THE BOARD ASKED. After each pass, {@link PullWorld.step} moves every pull request one step, as GitHub would have in the meantime: a rerun the board asked for of a cancelled run goes green (unless the fault cancels every
-// run of that check), a pull request the board asked the arm bot to arm again is back in the merge queue, and an approved, armed pull request that nothing blocks merges. Nothing else moves it, so a pull request the board does nothing for
-// stays where the fault left it, and the report says whether the board said why.
+/**
+ * The code host is the contract's in-memory fake, unwrapped. Every fault is something GitHub says through the contract's own fields, and the fake passes the code host conformance suite (`fault-pulls.test.ts` runs it on a fake seeded this way), so no member of it is replaced.
+ */
 import type { FailingCheck, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost, fakePullUrl, queueFailureKey } from "../../plugins/fakes/code-host.ts";
 import type { PullState } from "../../plugins/contracts/tracker.ts";
@@ -37,7 +29,11 @@ export const QUEUE_ACTOR = "github-merge-queue[bot]";
 /** The log of a job that failed before the code ran: the registry did not list a version published minutes before (A11-295, a11ign/agent-org#1939), as pnpm reports it. */
 const REGISTRY_LOG = ["##[group]Run pnpm install --frozen-lockfile", " ERR_PNPM_NO_MATCHING_VERSION  No matching version found for @typescript-eslint/types@8.72.1", "##[error]Process completed with exit code 1."].join("\n");
 
-/** The address of the job page of a run of a check on a pull request's head. PURE. */
+/**
+ * The address of the job page of a run of a check on a pull request's head. PURE.
+ * @param number the pull request's number
+ * @param run the number of the run of the check
+ */
 const jobUrl = (number: number, run: number): string => `https://github.com/${FIXTURE_REPOSITORY}/actions/runs/${number}00${run}/job/${number}00${run}1`;
 
 /** The pull request number of `key`'s run: the digits of its key. PURE. */
@@ -49,11 +45,17 @@ const headOf = (number: number): string => `f1c5${String(number).padStart(4, "0"
 /** The merge group commit the merge queue tested pull request `number` in when it removed it. PURE. */
 export const groupCommitOf = (number: number): string => `9e0c${String(number).padStart(4, "0")}`.padEnd(40, "0");
 
-/** The pull requests a fixture's runs open, over `host`, linked on `tracker`, and how GitHub moves them. */
+/**
+ * The pull requests a fixture's runs open, over `host`, linked on `tracker`, and how GitHub moves them.
+ * The tracker links each pull request as Linear's GitHub integration does, and the board reads a merge from the tracker, not from the code host.
+ * GitHub answers what the board asked: a rerun it asked for of a cancelled run goes green, a pull request it asked to arm again is back in the merge queue, and an approved, armed pull request that nothing blocks merges. Nothing else moves a pull request, so one the board does nothing for stays where the fault left it, and the report says whether the board said why.
+ * A removal for failed checks is the registry's: the install failed before the code ran.
+ * @param host the code host the board reads
+ * @param tracker the tracker's links to each pull request
+ */
 export function pullWorld(host: FixtureCodeHost, tracker: PullLinks) {
   const pulls = new Map<string, Pull>();
   const at = (url: string) => host.pullAt(url)!;
-  /** Opens `key`'s pull request at `now`: approved at its head, armed, its checks green. Returns its address. */
   const open = (key: string, now: number): string => {
     const number = numberOf(key);
     const head = headOf(number);
@@ -65,14 +67,12 @@ export function pullWorld(host: FixtureCodeHost, tracker: PullLinks) {
     tracker.linkPull(key, url, "open");
     return url;
   };
-  /** `url`'s required check `gate` has a run cancelled by its concurrency group, which holds the pull request BLOCKED; `cancelling` says whether a rerun is cancelled too. */
   const cancelCheck = (url: string, cancelling: Cancelling): void => {
     const pull = pulls.get(url)!;
     pull.cancelling = cancelling;
     const cancelled: FailingCheck = { name: "gate", detailsUrl: jobUrl(at(url).number, 1) };
     Object.assign(at(url).feedback, { blocked: true, cancelledRequired: [cancelled] });
   };
-  /** The merge queue removes `url` now, for `removal`'s reason. A removal for failed checks is the registry's: the install failed before the code ran. */
   const eject = (url: string, removal: Pick<QueueRemoval, "reason" | "actor">, now: number): void => {
     const number = at(url).number;
     const groupCommit = groupCommitOf(number);
@@ -82,12 +82,9 @@ export function pullWorld(host: FixtureCodeHost, tracker: PullLinks) {
     const removals = at(url).queue?.removals ?? [];
     at(url).queue = { queued: false, removals: [...removals, { at: now, groupCommit, ...removal }] };
   };
-  /** Whether the board asked for a rerun of `url`'s cancelled run since the last step. */
   const rerunAsked = (url: string, seen: number): boolean => host.checksAndClaims.runReruns.slice(seen).flat().some((run) => run === jobUrl(at(url).number, 1));
-  /** Whether the board asked the arm bot to arm `url` again since the last step. */
   const rearmAsked = (url: string, seen: number): boolean => host.stackMerges.requests.slice(seen).some((request) => fakePullUrl(request.repo, request.number) === url);
   const seen = { reruns: 0, rearms: 0 };
-  /** One step of GitHub's, after a pass of the board's. */
   const step = (): void => {
     for (const pull of pulls.values()) {
       const held = at(pull.url);
@@ -102,7 +99,6 @@ export function pullWorld(host: FixtureCodeHost, tracker: PullLinks) {
     seen.reruns = host.checksAndClaims.runReruns.length;
     seen.rearms = host.stackMerges.requests.length;
   };
-  /** Whether every pull request opened has merged. */
   const allMerged = (): boolean => [...pulls.values()].every(({ url }) => at(url).state === "merged");
   return { open, cancelCheck, eject, step, allMerged };
 }

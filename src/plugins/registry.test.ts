@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the checkout is an in-memory fixture, except one case that writes a scratch folder
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -116,7 +117,7 @@ test("this checkout's catalog is read once, holds no refusal, and reads a real p
   assert.equal(defaultCatalog(), defaultCatalog());
   assert.deepEqual(defaultCatalog().refusals, []);
   const linear = pluginNamed(defaultCatalog(), "linear");
-  assert.deepEqual([linear?.concern, linear?.where, linear?.contract, linear?.dir?.endsWith("/plugins/linear")], ["tracker", "bundled", "1.14", true], "linear is the bundled package, found on disk");
+  assert.deepEqual([linear?.concern, linear?.where, linear?.contract, linear?.dir?.endsWith("/plugins/linear")], ["tracker", "bundled", "1.15", true], "linear is the bundled package, found on disk");
   assert.deepEqual(["local", "tailscale", "telegram"].map((name) => { const found = pluginNamed(defaultCatalog(), name); return [name, found?.concern, found?.where, found?.contract]; }),
     [["local", "exposure", "bundled", "1.1"], ["tailscale", "exposure", "bundled", "1.2"], ["telegram", "messaging", "bundled", "1.1"]], "A11-162: the exposures and the messaging provider are bundled packages too, not rows in core");
   assertReadFromDisk(tmpDir("registry-"));
@@ -135,18 +136,15 @@ function assertReadFromDisk(root: string): void {
 
 test("a plugins folder or a package.json that exists and cannot be read is refused by name, never taken for an absent one", () => {
   const root = tmpDir("registry-unreadable-");
-  // `plugins` is a file, not a folder: listing it fails with ENOTDIR, which is not "no plugins here".
   writeFileSync(join(root, "plugins"), "not a folder");
   const notAFolder = buildCatalog({ root });
   assert.deepEqual(notAFolder.refusals.map(({ plugin }) => plugin), ["plugins"]);
   assert.match(notAFolder.refusals[0].why, /the plugins folder .*plugins cannot be read: /);
   rmSync(join(root, "plugins"));
-  // `package.json` is a folder: reading it fails with EISDIR, which is not "this folder is no plugin".
   mkdirSync(join(root, "plugins", "broken", "package.json"), { recursive: true });
   const broken = buildCatalog({ root });
   assert.equal(pluginNamed(broken, "broken"), undefined);
   assert.match(broken.refusals.find(({ plugin }) => plugin === "broken")?.why ?? "", /^plugin broken: package\.json cannot be read: /);
-  // A checkout with no plugins folder, and a folder with no package.json, are absent and refuse nothing.
   rmSync(join(root, "plugins"), { recursive: true });
   assert.deepEqual(buildCatalog({ root }).refusals, []);
   mkdirSync(join(root, "plugins", "empty"), { recursive: true });
@@ -233,6 +231,16 @@ test("HEY-239: a setting the page asks for at install must give the value it sug
     [["tokenFile", "~/.config/agent-org/telegram-token"], ["chairmanFile", "~/.config/agent-org/telegram-chairman.json"]]);
 });
 
+test("HEY-268: a placeholder must be text in angle brackets, and not beside atInstall", () => {
+  const entry = { key: "tickets.providers.tracker.token", file: "host.json", group: "Tracker", type: "text", absent: "unset", default: null, explanation: "e", breaks: "b", edit: { editable: false, why: "w" } };
+  const refusal = (over: Record<string, unknown>) => refusalOf(catalogOf({ bad: manifest({ settings: { token: { ...entry, ...over } } }) }), "bad") ?? "";
+  for (const placeholder of ["", "your value", "<your value", "your value>", 7, true, null, ["<x>"]]) {
+    assert.match(refusal({ placeholder }), /agentOrg\.settings\.token\.placeholder must be text in angle brackets/, JSON.stringify(placeholder));
+  }
+  assert.match(refusal({ placeholder: "<x>", atInstall: "~/x" }), /agentOrg\.settings\.token declares both atInstall and placeholder/);
+  assert.equal(pluginNamed(catalogOf({ ok: manifest({ settings: { token: { ...entry, placeholder: "<x>" } } }) }), "ok")?.settings.token.placeholder, "<x>");
+});
+
 test("A11-445: the bundled plugins take the Linear key and the Telegram bot token on the page, and nothing else", () => {
   const entered = defaultCatalog().plugins.flatMap((plugin) => Object.entries(plugin.settings).filter(([, entry]) => entry.enter !== undefined).map(([name]) => `${plugin.name} ${name}`));
   assert.deepEqual(entered, ["linear key.path", "linear key.keychain", "telegram tokenFile"]);
@@ -242,4 +250,12 @@ test("A11-163: every secret setting of this checkout's bundled plugins declares 
   const secrets = defaultCatalog().plugins.flatMap((plugin) => Object.entries(plugin.settings).filter(([, entry]) => entry.secret !== undefined).map(([name, entry]) => [plugin.name, name, entry.setCommand]));
   assert.ok(secrets.length >= 6, "linear, github and telegram each declare secrets");
   for (const [plugin, name, command] of secrets) assert.equal(typeof command === "string" && command !== "", true, `${plugin} ${name} declares setCommand`);
+});
+
+test("HEY-285: renamed tools are a tracker's, and a malformed table refuses the plugin", () => {
+  const renamedTools = { mcp__example__New: { as: "mcp__example__get" } };
+  const whyOf = (over: Record<string, unknown>) => refusalOf(catalogOf({ example: manifest(over) }), "example");
+  assert.deepEqual(pluginNamed(catalogOf({ example: manifest({ tooling: { renamedTools } }) }), "example")?.tooling.renamedTools, renamedTools);
+  assert.match(String(whyOf({ concern: "publisher", tooling: { renamedTools } })), /renamedTools is a tracker's/);
+  assert.match(String(whyOf({ tooling: { renamedTools: { mcp__example__New: {} } } })), /renamedTools\.mcp__example__New must be/);
 });

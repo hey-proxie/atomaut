@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker and the clock are all injected; nothing is spawned
-// A11-364: a live read never gates a start. The board starts what it knows, reads in the background with a timeout, and holds only the ticket it cannot read.
 import { test as nodeTest } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -22,8 +22,10 @@ const START = Date.UTC(2026, 9, 27, 22, 5);
 const made: ReturnType<typeof createPool>[] = [];
 
 /**
- * A case that waits, when it ends, for the reads its pools still have out and the passes those wake: a read cut off after the case ended would write into the state folder the runner has just removed (the runner reports it as
- * a file that left something in its TMPDIR).
+ * A case waits, when it ends, for the reads its pools still have out and the passes those wake.
+ * A read cut off after the case ended would write into the state folder the runner has just removed, which the runner reports as a file left in its TMPDIR.
+ * @param name the test's title
+ * @param run the case's body
  */
 function test(name: string, run: () => Promise<void>): void {
   nodeTest(name, async () => {
@@ -36,7 +38,16 @@ function test(name: string, run: () => Promise<void>): void {
 }
 const HANGS = new Promise<never>(() => {});
 
-/** A pool over a tracker whose `blockers` is `read`, with `keys` queued and `max` slots, a clock the test moves, and a read timeout of 30 ms. `known` keys start with their blockers and plan read at the start. */
+/**
+ * A pool over a tracker whose `blockers` is `read`, with `keys` queued and `max` slots, a clock the test moves, and a read timeout of 30 ms. `known` keys start with their blockers and plan read at the start.
+ * @param keys the ticket keys queued, in order
+ * @param read answers the blockers of the keys asked about
+ * @param given the pool's options, each one optional
+ * @param given.max the number of slots the pool has
+ * @param given.known the keys whose blockers are already read when the pool starts
+ * @param given.plan whether a ticket's plan is downloaded before it starts
+ * @param given.download downloads a ticket's plan, when the case gives one
+ */
 function world(keys: readonly string[], read: (asked: readonly string[]) => Promise<Map<string, Blocker[]>>, { max = 5, known = [], plan = false, download }: { max?: number; known?: readonly string[]; plan?: boolean; download?: TicketSource["download"] } = {}) {
   const root = tmpDir("ticket-start-reads-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: join(root, "state"), tickets: plan ? { plan: "-plan-[^/]*\\.md$" } : {} });

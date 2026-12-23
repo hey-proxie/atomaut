@@ -19,5 +19,5 @@ export function hostSample(over: Partial<HostSample> = {}): HostSample {
 
 /** A scope by its run's `unit`, its `scope` name and the `bytes` it uses, with `over` for anything else it names. */
 export function scopeSample({ unit, scope, bytes, ...over }: Pick<ScopeSample, "unit" | "scope" | "bytes"> & Partial<ScopeSample>): ScopeSample {
-  return { scope, unit, bytes, peakBytes: bytes, cpuUsec: null, swapBytes: 0, ...over };
+  return { scope, unit, bytes, cpuUsec: null, swapBytes: 0, ...over };
 }

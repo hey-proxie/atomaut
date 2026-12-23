@@ -1,9 +1,4 @@
 // @ts-check
-// `chairman:queue` (a11ign/a11ign#3427, D1): THE QUEUE FOR THE CHAIRMAN'S OWN SESSION. The ledger and the queue file are real files in a scratch directory; the clock is the test's.
-//
-// POSITIVE CONTROLS, named where they are used: (1) is the control for every refusal after it (a refusal that left the file unchanged is shown against a file that CAN grow);
-// (3)'s secret is a shape `classifyText` itself drops, asserted in the test, and the same ask without it is queued; (7)'s scan names the file it must find, and its fixture
-// is a module that does spawn, which the scan must refuse.
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -59,7 +54,7 @@ function freshQueue({ press }: { press?: string; } = {}) {
   let issued = 0;
   const path = defaultQueuePath(home);
   const queue = createSessionQueue({ path, ledger, now, newId: () => `q-${issued += 1}` });
-  return { home, path, ledger, queue, tick: (/** @type {number} */ minutes: number) => { clock += minutes * 60_000; } };
+  return { home, path, ledger, queue, tick: (minutes: number) => { clock += minutes * 60_000; } };
 }
 
 describe("(1) add with a verified approval appends one line of exactly the closed schema", () => {
@@ -148,8 +143,7 @@ describe("(4) list and take write lastRead, and the status line says `never read
 
 describe("(5) done records the result, and --hand-fix raises the measure's count by one", () => {
   const window = { since: START - 3_600_000, until: START + 3_600_000 };
-  /** @param lines @returns {number} */
-  const handFixes = (lines: Record<string, any>[]): number => /** @type {any} */ (measure(lines, window)).handFixes;
+  const handFixes = (lines: Record<string, any>[]): number => (measure(lines, window)).handFixes;
 
   test("a plain done leaves the count, a hand-fix raises it by one, and the same id cannot be done twice", () => {
     const { queue, ledger } = freshQueue({ press: "90" });
@@ -164,7 +158,7 @@ describe("(5) done records the result, and --hand-fix raises the measure's count
     assert.deepEqual(ledger.read().filter((line) => line.op === "done").map((line) => [line.id, line.result, line.handFix]), [["q-1", "port re-enabled", false], ["q-2", "worker-6 is serving again: switch config fixed by hand", true]]);
     assert.equal(queue.done({ id: "q-2", result: "again", handFix: true }).outcome, "refused");
     assert.equal(handFixes(ledger.read()), before + 1, "a refused second done is not a second hand-fix");
-    assert.ok(formatReport(/** @type {any} */ (measure(ledger.read(), window)), window).includes("hand-fixes by the chairman's session: 1"));
+    assert.ok(formatReport((measure(ledger.read(), window)), window).includes("hand-fixes by the chairman's session: 1"));
     assert.equal(queue.list()[0], "nothing is open");
   });
 
@@ -213,8 +207,6 @@ describe("(6) the file is created 0600", () => {
     assert.throws(() => readAsks(path), /is not exactly id, askedAt/);
   });
 });
-
-// (7) THE "NO EXECUTOR" SCAN: no module under `src/messaging/` that touches the queue file may spawn a process.
 
 const MESSAGING = fileURLToPath(new URL(".", import.meta.url));
 /** What reaches the queue file: its name, or the module that owns it. */
@@ -271,10 +263,6 @@ describe("(7) no executor: nothing under src/messaging/ that touches the queue f
 });
 
 describe("chairman:queue as a command", () => {
-/**
- * @param [options] @returns {{home: string, root: string}} a project and a home of their own, the ledger holding the chairman's message
- * @param options.messaging the boolean
- */
   function place({ messaging = true }: { messaging?: boolean; } = {}): { home: string; root: string; } {
     const base = mkdtempSync(join(scratch, "cli-"));
     const [root, home] = [join(base, "root"), join(base, "home")];
@@ -287,13 +275,8 @@ describe("chairman:queue as a command", () => {
     return { home, root };
   }
 
-/**
- * @param where @param {string[]} argv @param {string} [stdin]
- * @param where.home the string
- * @param where.root the string
- */
   async function run({ home, root }: { home: string; root: string; }, argv: string[], stdin: string = "") {
-    const [out, err] = [/** @type {string[]} */ ([]), /** @type {string[]} */ ([])];
+    const [out, err] = [([]), ([])];
     const code = await main(argv, { root, home, now: () => START, stdin: async () => stdin, out: (line) => out.push(line), err: (line) => err.push(line) });
     return { code, out, err };
   }

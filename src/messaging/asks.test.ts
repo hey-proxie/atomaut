@@ -1,10 +1,4 @@
 // @ts-check
-// THE ASKS' RECORD, TICK AND LIST, AGAINST THE REAL CORE (a11ign/a11ign#4745, row 3 of 5 of #928). Every claim is read off what the in-memory
-// provider RECEIVED (`sent`, `edits`, `pinned`) and off the ledger file, because "the message was ticked and nothing was sent" is a property
-// of the core and the provider together, and a test of the pure fold alone would pass while the core sent a second message.
-//
-// POSITIVE CONTROLS: each "nothing was sent" sits beside the case where the same row IS sent, and the resolve test has a CONTROL that goes red
-// when the edit is replaced by a send (the last describe), which is how the test is known to be able to fail.
 
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -28,7 +22,7 @@ const scratch = mkdtempSync(join(tmpdir(), "messaging-asks-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let nextLedger = 0;
 
-const audienceOf = (/** @type {string} */ key: string) => (DEFAULT_CONFIG.kinds as Record<string, { audience?: string }>)[key.split(":")[0]]?.audience;
+const audienceOf = (key: string) => (DEFAULT_CONFIG.kinds as Record<string, { audience?: string }>)[key.split(":")[0]]?.audience;
 
 /** The required lines of a brief (`sources/requests.ts`): without them the source emits no event, and a row with no event is not what this file is about. */
 const BRIEF_LINES = [
@@ -50,6 +44,10 @@ async function restartAnHourLaterAndTick(run: ReturnType<typeof world>) {
 /**
  * A world: a clock, a ledger file, a provider and a `tick(numbers)` that does what the watcher does for requests, so "removing the label" is
  * the row's number leaving the list and nothing else. `restart()` is a new process over the same ledger; `capabilities` may be changed between.
+ * The exception is still the core's.
+ * @param options the world's settings, all optional
+ * @param options.capabilities what the fake provider can do, such as edit and pin
+ * @param options.config the messenger's configuration, for a test that declares kinds
  */
 function world({ capabilities = {}, config }: { capabilities?: Record<string, unknown>; config?: Parameters<typeof createMessenger>[0]["config"]; } = {}) {
   let at = START;
@@ -61,31 +59,33 @@ function world({ capabilities = {}, config }: { capabilities?: Record<string, un
     provider,
     path,
     lines: () => readLedgerLines(path),
-    advance: (/** @type {number} */ ms: number) => { at += ms; },
+    advance: (ms: number) => { at += ms; },
     restart() { messenger = createMessenger({ provider, ledger: ledger(), now: () => at, config }); },
-    /**
-     * The rows that carry `needs:chairman` this tick, by number; what the ledger holds open and the list lacks is resolved. The watch's request
-     * source is gone (A11-502), and the core's asks are still the core's, so the events are built here the way that source built them.
-     */
     async tick(numbers: number[]) {
       const asked = numbers.map((number) => requestEvent({ repo: REPO, row: labelled(number), now: at }).event);
       const stillAsked = new Set(numbers.map((number) => requestKey(REPO, number)));
       const openKeys = [...foldLedger(ledger().read())].filter(([key, record]) => record.open && parseRequestKey(key) && !stillAsked.has(key)).map(([key]) => key);
       return messenger.tick([...asked, ...openKeys.map((key) => cleared(key, at))]);
     },
-    /** Events the source does not produce (a row-less request, a kind a test declares an ask): straight to the core. */
-    tickEvents: (/** @type {unknown[]} */ events: unknown[]) => messenger.tick(events),
+    tickEvents: (events: unknown[]) => messenger.tick(events),
     asks: () => foldAsks(readLedgerLines(path), audienceOf),
   };
 }
 
-/** A request whose row lost the label: what the core reads as the ask resolved. */
+/**
+ * A request whose row lost the label: what the core reads as the ask resolved.
+ * @param key the request's ledger key
+ * @param at the time the ask resolved
+ */
 function cleared(key: string, at: number) {
   const { repo, number } = parseRequestKey(key) ?? { repo: REPO, number: 0 };
   return { key, kind: "request", severity: "info", firstSeenAt: at, text: `${repo}#${number} no longer needs you`, links: [`https://github.com/${repo}/issues/${number}`], resolved: true };
 }
 
-/** A labelled row, as the request source reads it, whose newest comment is a complete brief. */
+/**
+ * A labelled row, as the request source reads it, whose newest comment is a complete brief.
+ * @param number the row's number
+ */
 function labelled(number: number) {
   const body = `**ceo — BRIEF for the chairman: decide row ${number}.**\n${BRIEF_LINES}`;
   return {
@@ -127,7 +127,6 @@ describe("an ask keeps a record, written when it is first sent, keyed by its row
   });
 
   test("an ask with no row is REFUSED at send, naming why; a kind that declares it has none is not", async () => {
-    // No shipped kind declares `rowLess` since A11-503 removed the stall, so the positive control declares one: the exception is still the core's.
     const run = world({ config: { kinds: { incident: { audience: "ask", holdDownMs: 0, rowLess: "an incident is the whole org's, so it belongs to no one row" } } } });
     const rowless = { key: "request:no-row-here", kind: "request", severity: "warning", firstSeenAt: START, text: "a decision nobody can tick", links: [] };
     const [refused] = await run.tickEvents([rowless]);
@@ -372,7 +371,6 @@ describe("an edit that fails does not leave a resolved ask unticked AND unannoun
 });
 
 describe("CONTROL: the resolve assertion goes red when the edit is replaced by a send", () => {
-  /** What the resolve test above claims, as a function of a world that has an open ask and has been ticked once more with the label gone. */
   async function assertResolvesInPlace(run: World) {
     await run.tick([3]);
     const sentBefore = run.provider.sent.length;

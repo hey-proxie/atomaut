@@ -2,8 +2,6 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { ticket } from "../../test/fixtures.ts";
 import { answers, keysShown, openPage, standOf, textOf } from "./tickets-harness.tsx";
 
-// A11-427: at 1024px and below the sidebar's projects and goals are the Project and Goal chips under the Tickets header, which open one dialog with the same lists and handlers.
-
 const TICKETS = [
   ticket({ key: "A11-1", project: "a11ign", goals: ["Fleet"] }), ticket({ key: "A11-2", project: "a11ign", goals: ["Clean boundaries"] }),
   ticket({ key: "A11-3", project: "agent-org", goals: ["Fleet"] }),

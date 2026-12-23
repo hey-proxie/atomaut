@@ -1,11 +1,4 @@
 // @ts-check
-// module: the outcome record (A11-430) -- one line per run in the board's outcome log, naming how each of its rounds ended and the tokens it spent, for the rollups by model, repository and label
-//
-// A RUN IS ITS FIRST START AND EVERY ROUND THAT CONTINUES IT: the review rounds, the talk sessions and the rounds a person's answer resumes, which all carry the run's `outcomeRun`. A retry
-// starts a fresh worker, and so a new run. Each time a round ends, the run's whole record is appended again with that round added, so the log never waits for a run to be over (feedback can
-// start another round days later): THE LATEST LINE OF A RUN IS ITS RECORD, and a reader keeps that one ({@link latestOutcomes}).
-//
-// AN UNREADABLE LOG IS AN ERROR, NOT EMPTY (A11-358): a line that is not a record throws, naming it. A log that does not exist yet holds no runs.
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -66,13 +59,20 @@ export type OutcomeRecord = Readonly<{
   reviewerTokens?: ModelTokens;
 }>;
 
-/** The outcome log in `stateDir`. */
+/**
+ * The outcome log in `stateDir`.
+ * @param stateDir the state folder of the board
+ */
 export const outcomesPath = (stateDir: string): string => join(stateDir, "tickets", "outcomes.jsonl");
 
 /** What a run is known by apart from its rounds. */
 export type OutcomeSubject = Readonly<{ ticket: string; model: string; effort: string; repos: readonly string[]; labels: readonly string[]; prs: readonly string[] }>;
 
-/** The record of a run with `rounds`, as it stands after its latest round. PURE. */
+/**
+ * The record of a run with `rounds`, as it stands after its latest round. PURE.
+ * @param subject what the run is known by apart from its rounds
+ * @param run the run, with its rounds so far
+ */
 export function outcomeRecordOf(subject: OutcomeSubject, run: OutcomeRun): OutcomeRecord {
   const last = run.rounds.at(-1);
   if (last === undefined) throw new Error(`${subject.ticket}'s run has no round to record`);
@@ -87,7 +87,11 @@ export function outcomeRecordOf(subject: OutcomeSubject, run: OutcomeRun): Outco
   };
 }
 
-/** Append `record` to the log at `path`, making its folder. Throws when it cannot be written. */
+/**
+ * Append `record` to the log at `path`, making its folder. Throws when it cannot be written. Each round's end appends the run's whole record again, so the log never waits for a run to be over: the latest line of a run is its record.
+ * @param path the outcome log's path
+ * @param record the record to append
+ */
 export function appendOutcome(path: string, record: OutcomeRecord): void {
   mkdirSync(dirname(path), { recursive: true });
   appendFileSync(path, `${JSON.stringify(record)}\n`);
@@ -99,7 +103,10 @@ const isRecord = (value: unknown): value is OutcomeRecord => {
     && Array.isArray(record.rounds) && typeof record.tokens === "object" && record.tokens !== null;
 };
 
-/** Every line of the log at `path`, in order. None when there is no log yet. Throws, naming the line, when a line is not a record: an unreadable log is an error, not empty. */
+/**
+ * Every line of the log at `path`, in order. None when there is no log yet. Throws, naming the line, when a line is not a record: an unreadable log is an error, not empty.
+ * @param path the outcome log's path
+ */
 export function readOutcomes(path: string): OutcomeRecord[] {
   if (!existsSync(path)) return [];
   const records: OutcomeRecord[] = [];
@@ -117,7 +124,10 @@ export function readOutcomes(path: string): OutcomeRecord[] {
   return records;
 }
 
-/** The record of each run: its latest line, in the order the runs first appear. PURE. */
+/**
+ * The record of each run: its latest line, in the order the runs first appear. PURE.
+ * @param records the log's records, in order
+ */
 export function latestOutcomes(records: readonly OutcomeRecord[]): OutcomeRecord[] {
   return [...new Map(records.map((record) => [record.run, record])).values()];
 }

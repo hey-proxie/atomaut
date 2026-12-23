@@ -1,17 +1,10 @@
 // @ts-check
-// FREE BYTES AND FREE INODES ON `/` AND `/tmp`, READ BY THE GATE (#2163).
-//
-// THE OUTAGE THIS EXISTS FOR, 2026-09-25: `/tmp` ran out of INODES (1,048,576 of 1,048,576) while 73% of its
-// BYTES were in use, and every session then failed with `ENOSPC` for about six hours, the chairman the first to
-// know. `df -h` reads that machine as healthy, and so does any check that combines the two figures.
-//
-// SO THE TWO RESOURCES ARE JUDGED SEPARATELY AND NEVER COMBINED. A filesystem is low when EITHER is; nothing
-// here averages them, sums them or takes the better of the two. `disk-headroom.test.ts` pins the outage's own
-// shape (no free inodes, most of the bytes free) as the case that MUST fire.
-//
-// THIS FILE READS AND JUDGES; IT NEVER DECIDES WHO IS TOLD. The order to `ceo` is built in `work-gate.ts`
-// beside the other orders, which is where `worker-profile.test.ts` looks for a cause a profile must exist for.
-// It imports only `node:*`, so the gate keeps the property its own header states.
+/**
+ * Free bytes and free inodes are judged separately and never combined: a filesystem with no free inodes reads healthy by bytes.
+ * A filesystem is low when either resource is, and nothing here averages, sums or takes the better of the two.
+ * This file reads and judges only and never decides who is told: the order to `ceo` is built in `work-gate.ts`.
+ * It imports only `node:*`, so the gate's import closure does not grow.
+ */
 import { statfsSync, statSync } from "node:fs";
 
 /**
@@ -44,8 +37,8 @@ export type LowFinding = { mounts: string[], resource: Resource, free: number, t
 
 /**
  * Every low resource on every watched filesystem, plus the mounts that could not be read.
- * @param [io] @param {number} [minFraction]
- * @returns
+ * @param io the filesystem reads to make, the real ones by default
+ * @param minFraction the free fraction below which a resource is low
  */
 export function diskHeadroom(io?: Parameters<typeof readFilesystems>[0], minFraction: number = MIN_FREE_FRACTION): { low: LowFinding[]; unreadable: { mount: string; reason: string; }[]; } {
   const { readings, unreadable } = readFilesystems(io);

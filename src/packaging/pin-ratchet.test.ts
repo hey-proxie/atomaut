@@ -18,6 +18,7 @@
  *     or a rename would make "nothing I read was touched" prove nothing; `judgePin` hands the scan that answer.
  *   - (#3245) `ci.yml`'s `gate` lays the tool out WITHOUT its `.git`: `ATOMAUT_TOOL_REPO` names the checkout it came from, and the ratchet runs
  *     there. Unset, empty, absent or not a repository of its own, the strict form runs. The last test reads the variable `gate` really sets.
+ *     Off CI the form depends on where the checkout lives, so only the CI case is asserted.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -32,11 +33,18 @@ const SEED = ["b", "m", "y"];
 
 const scan = (root: string): string[] => readdirSync(join(root, "pop")).sort();
 
-/** The OLD form, kept so the pair above can be shown red under it: the population must EQUAL the shared total. */
+/**
+ * The OLD form, kept so the pair above can be shown red under it: the population must EQUAL the shared total.
+ * @param dir the throwaway repository whose population and `count.txt` are compared
+ */
 const LEGACY_EXACT = (dir: string): string[] =>
   scan(dir).length === Number(readFileSync(join(dir, "count.txt"), "utf8")) ? [] : [`${scan(dir).length} entries, ${readFileSync(join(dir, "count.txt"), "utf8").trim()} recorded`];
 
-/** Seeds `main`, then merges a branch adding the entry `q` under `reason` (null declares nothing). */
+/**
+ * Seeds `main`, then merges a branch adding the entry `q` under `reason` (null declares nothing).
+ * @param box the sandbox holding the repository
+ * @param reason the declared reason for `q`, or null to declare nothing
+ */
 function mergeAddingQ(box: GitSandbox, reason: string | null): void {
   seed(box);
   branchAdding(box, "adds-q", "q", reason);
@@ -44,7 +52,13 @@ function mergeAddingQ(box: GitSandbox, reason: string | null): void {
   merge(box, "adds-q");
 }
 
-/** A branch off `main` adding ONE entry, declared unless `reason` is null, and bumping the shared total as its author honestly would. */
+/**
+ * A branch off `main` adding ONE entry, declared unless `reason` is null, and bumping the shared total as its author honestly would.
+ * @param box the sandbox holding the repository
+ * @param branch the name of the branch to create
+ * @param name the entry to add to the population
+ * @param reason the declared reason for the entry, or null to leave it undeclared
+ */
 function branchAdding(box: GitSandbox, branch: string, name: string, reason: string | null = `reason for ${name}`): void {
   box.run(["checkout", "-q", "-b", branch, "main"]);
   write(box, `pop/${name}`, "");
@@ -70,10 +84,12 @@ function declare(box: GitSandbox, lines: string[]): void {
   write(box, "declared.txt", `${[...lines].sort().join("\n")}\n`);
 }
 
-/** `main` holds `SEED`, each declared with a reason, and a total of 3. */
+/**
+ * `main` holds `SEED`, each declared with a reason, and a total of 3.
+ * The branch is named by hand: the sandbox has already run `git init`, and a re-init ignores `-b`, so where `init.defaultBranch` is unset (CI) the unborn branch would stay `master`.
+ * @param box the sandbox to seed
+ */
 function seed(box: GitSandbox): void {
-  // The sandbox has already run `git init`, and a RE-init ignores `-b` ("ignored --initial-branch"), so where
-  // `init.defaultBranch` is unset (CI) the unborn branch stays `master` and `checkout -b x main` has no `main`.
   box.run(["symbolic-ref", "HEAD", "refs/heads/main"]);
   for (const name of SEED) write(box, `pop/${name}`, "");
   declare(box, SEED.map((name) => `${name}: reason for ${name}`));
@@ -86,7 +102,11 @@ function merge(box: GitSandbox, branch: string): void {
   box.run(["-c", "user.name=Git Sandbox Test", "-c", "user.email=git-sandbox-test@example.invalid", "merge", "-q", "--no-ff", "-m", `merge ${branch}`, branch]);
 }
 
-/** Merge `branches` into `main` one after another, returning each merge result's verdicts. */
+/**
+ * Merge `branches` into `main` one after another, returning each merge result's verdicts.
+ * @param box the sandbox holding the repository
+ * @param branches the branches to merge, in order
+ */
 function mergeInOrder(box: GitSandbox, branches: string[]) {
   box.run(["checkout", "-q", "main"]);
   return branches.map((branch) => {
@@ -95,7 +115,11 @@ function mergeInOrder(box: GitSandbox, branches: string[]) {
   });
 }
 
-/** The converted check at the tree `dir` holds, against its first parent. */
+/**
+ * The converted check at the tree `dir` holds, against its first parent.
+ * @param dir the repository whose tree is judged
+ * @param env the environment variables the judgement reads, such as `GITHUB_EVENT_NAME`
+ */
 function ratchetAt(dir: string, env: NodeJS.ProcessEnv = QUEUE) {
   return judgePin({ repo: dir, paths: ["pop"], scan, current: scan(dir), declared: declarationsIn(dir), env });
 }
@@ -180,7 +204,11 @@ function legacyEntryHeldAtBase(box: GitSandbox): void {
   box.run(["update-ref", "refs/remotes/origin/main", "main"]);
 }
 
-/** Branches `next` off the current commit and commits a note with `message`; the note adds nothing to the population. */
+/**
+ * Branches `next` off the current commit and commits a note with `message`; the note adds nothing to the population.
+ * @param box the sandbox holding the repository
+ * @param message the commit message of the note
+ */
 function commitNoteOnNext(box: GitSandbox, message: string): void {
   box.run(["checkout", "-q", "-b", "next"]);
   write(box, "note", "x");
@@ -225,7 +253,11 @@ test("resolveBase: HEAD^1 on merge_group, the merge-base with origin/main on a p
   });
 });
 
-/** A pin whose tool directory is NOT a repository (it sits inside `box`'s, as the gate's laid-out copy sits inside the project's), judged under `env`. */
+/**
+ * A pin whose tool directory is NOT a repository (it sits inside `box`'s, as the gate's laid-out copy sits inside the project's), judged under `env`.
+ * @param box the sandbox whose `pop` directory stands for the laid-out copy
+ * @param env the environment variables to judge under, added to the queue's
+ */
 function judgedFromLaidOutCopy(box: GitSandbox, env: NodeJS.ProcessEnv) {
   const laidOut = join(box.dir, "pop");
   return judgePin({ repo: laidOut, paths: ["pop"], scan, current: scan(box.dir), declared: declarationsIn(box.dir), env: { ...QUEUE, ...env } });
@@ -256,12 +288,13 @@ test("POSITIVE CONTROL (#3245): the variable unset, empty, absent or naming a di
 test("#3245: the tool's real tree, under the environment this run was given, reads a base in `gate` (and prints which form ran elsewhere)", () => {
   const real = judgePin({ repo: TOOL_ROOT, paths: ["src"], scan: () => [], current: [], declared: [] });
   console.log(`# pin-ratchet judged: ${real.judged}`);
-  // `gate` sets the variable and checks out the whole history; there, a strict reading is the defect this row closed. Off CI the form depends on where
-  // the checkout lives (a worktree has `origin/main`, an exported tree does not), so only the CI case is asserted: it is the one with a cause.
   if (process.env.GITHUB_ACTIONS === "true") assert.match(real.judged, /^as a ratchet against /, `${TOOL_REPO_ENV}=${process.env[TOOL_REPO_ENV] ?? "(unset)"}`);
 });
 
-/** The base `changedSince` is asked against: the seed commit on `main`, then `next` branches off it. */
+/**
+ * The base `changedSince` is asked against: the seed commit on `main`, then `next` branches off it.
+ * @param box the sandbox to seed and branch from
+ */
 function branchFromSeed(box: GitSandbox): string {
   seed(box);
   const base = box.run(["rev-parse", "HEAD"]).trim();

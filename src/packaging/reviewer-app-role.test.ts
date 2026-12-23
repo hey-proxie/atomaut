@@ -1,14 +1,10 @@
-// no-token: gh -- the wrapper is RUN here against a stub `gh-real` (`A11Y_GH_REAL`) and a stub minter (`A11Y_APP_NODE`/`A11Y_APP_TOKEN_SCRIPT`); no `gh` starts and nothing reaches the network or any account's config.
-// a11ign/a11ign#5044 step 1 (agent-org#955): `reviewer` IS A FOURTH ROLE IN `github.identity`, AND NOTHING CHANGES UNTIL A HOST DECLARES IT.
-//
-// The reviewer's approvals are authored by the machine USER `a11ign-bot` because no code path let a role other than `scheduler`, `workers` and
-// `managers` be an App. This file pins the two halves of the row, each by RUNNING the thing:
-//   1. DECLARED: a host that names `reviewer` as `github-apps` makes a call carrying `ATOMAUT_GH_ROLE=reviewer` (the value `reviewerEnvironment`
-//      sets, read from there and not retyped) go out on the stub minter's token.
-//   2. NOT DECLARED (the default, and the whole of the row's blast radius): the same call goes out as the reviewer's own config account, with no
-//      minter started and the ledger line the byte-for-byte one a call without the variable leaves.
-// The wrapper is RENDERED through `templateValues` from the declaration, so `@@appRoles@@` and the `case` of declared apps are the installed
-// ones, and `A11Y_APP_ROLES` is deliberately NOT overridden: overriding it would test the override and not what the host rendered.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- the wrapper is RUN here against a stub `gh-real` (`A11Y_GH_REAL`) and a stub minter (`A11Y_APP_NODE`/`A11Y_APP_TOKEN_SCRIPT`); no `gh` starts and nothing reaches the network or any account's config. a11ign/a11ign#5044 step 1 (agent-org#955): `reviewer` IS A FOURTH ROLE IN `github.identity`, AND NOTHING CHANGES UNTIL A HOST DECLARES IT.
+/**
+ * The reviewer App's role is unchanged until a host declares it.
+ * `A11Y_APP_ROLES` is not overridden: overriding it would test the override and not the host's rendered wrapper.
+ * This file writes no host config of its own: a bare one is refused when wake.ts imports, so the host comes from the run.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -18,12 +14,9 @@ import { tokenPath } from "../app-token-cache.ts";
 import { renderWrapper, wrapperRoles } from "../../plugins/github/wrapper.ts";
 import { wrapperInputsOf } from "../plugins/host-place.ts";
 import { APP_ROLE_LANE_OWNER } from "../lane-ownership.ts";
-import { parseLine } from "../gh-ledger.ts";
+import { parseLine } from "../gh-ledger/parse-ledger.ts";
 import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
 
-// No `$ATOMAUT_HOST` of this file's own: `wake.ts` reads the host through `work-gate.ts` at import, a host file this file wrote would have to be a
-// whole valid one (CI, where the variable is unset and the project is found from the working directory, refused the bare one it first wrote), and
-// `wake-reviewer-instance.test.ts` imports the same modules as they are. The host here is what the run was given.
 import { GITHUB_ROLES, HostConfigRefusal, parseHostConfig, roleIdentity } from "../host-config.ts";
 import { SUPPORTED_SCHEMA } from "../project-config.ts";
 import { reviewerEnvironment } from "../wake/pull-request-spawn-orders.ts";
@@ -37,13 +30,14 @@ const refusalField = (extra: Record<string, unknown>) => {
   try { parse(extra); } catch (error) { return error instanceof HostConfigRefusal ? error.field : `not a refusal: ${error}`; }
   return "not refused";
 };
-/** The wrapper as the GitHub plugin renders it for a host (A11-160: the renderer is the plugin's). */
+/**
+ * The wrapper as the GitHub plugin renders it for a host (A11-160: the renderer is the plugin's).
+ * @param host the parsed host config to render for
+ */
 const renderedFor = (host: ReturnType<typeof parse>) => renderWrapper(wrapperInputsOf(host)) as string;
 const REVIEWER_APP = { mode: "github-apps", appId: "424242", keyPath: "/home/h/.config/agent-org/apps/a11ign-reviewer.pem", slug: "a11ign-reviewer" };
 /** The value the wake side puts in the reviewer instance's environment: the wrapper is driven with THIS, so the two halves cannot drift apart. */
 const REVIEWER_ROLE = reviewerEnvironment("reviewer-7").ATOMAUT_GH_ROLE;
-
-// ---- 1. the declaration
 
 test("#955: `reviewer` is a role `github.identity` accepts, `user-accounts` unless a host says otherwise, and the other three are unmoved", () => {
   assert.deepEqual([...GITHUB_ROLES], ["scheduler", "workers", "managers", "reviewer"]);
@@ -78,14 +72,15 @@ test("#955: the reviewer App owns no review-only lane, and its token is cached i
   assert.notEqual(tokenPath("/cache", "reviewer"), tokenPath("/cache", "workers"), "one role's refresh never races another's");
 });
 
-// ---- 2. the wrapper, run
-
+/**
+ * Writes the wrapper a host renders for the identity and returns its path. It is built inside each test, never at import: a role the reader refuses turns that test red and not the whole file.
+ * @param identity the github.identity entries the host declares
+ */
 const wrapperFor = (identity: Record<string, unknown>) => {
   const rendered = join(tmpDirForFile("reviewer-app-role-wrapper-"), "gh");
   writeFileSync(rendered, renderedFor(parse(Object.keys(identity).length === 0 ? {} : { github: { identity } })), { mode: 0o755 });
   return rendered;
 };
-// Built inside each test, never at import: a role the reader refuses must turn THAT test red and not take the whole file down with it.
 const DECLARED = () => wrapperFor({ reviewer: { ...REVIEWER_APP, installationId: "9001" } });
 const UNDECLARED = () => wrapperFor({});
 const WORKERS_ONLY = () => wrapperFor({ workers: { mode: "github-apps", appId: "id-workers", keyPath: "/nonexistent-955/workers.pem" } });
@@ -96,6 +91,7 @@ const BOT = "a11ign-bot";
  * A host: the workers' and leads' config directories, the REVIEWER's own (`/home/agent/reviewer/gh`, whose account is `a11ign-bot`), a stub `gh-real`
  * that prints the token it was given, and a stub minter that counts its runs. `run` is the wrapper as a reviewer instance reaches it: the
  * reviewer's config, a workspace id, and the role the wake side declares.
+ * @param wrapper the path of the rendered wrapper script to run
  */
 function host(wrapper: string) {
   const root = tmpDir("reviewer-app-role-host-");
@@ -179,8 +175,10 @@ test("#955: the reviewer config alone names no role: a declared reviewer App is 
   assert.match(named.stdout, /^token=ghs_reviewer_minted /, "POSITIVE CONTROL: the same host, the role named");
 });
 
-// #1347 (ruling on agent-org#1343): the reviewer's call is REFUSED when its App's token cannot be minted, never sent as `a11ign-bot`.
-// #1399: that refusal ships behind `ATOMAUT_REVIEWER_REFUSAL`, OFF; the two tests after this one are the two sides of the switch.
+/**
+ * Turns the reviewer refusal on when its value is exactly `1`; it ships OFF, because until the reviewer's token cache is writable a refusal would stop every review.
+ * With it on, a reviewer call whose App token cannot be minted is refused and never sent as the account.
+ */
 const SWITCH_ON = { ATOMAUT_REVIEWER_REFUSAL: "1" };
 const MINT_401 = "app token: token: POST answered 401";
 
@@ -197,7 +195,6 @@ test("#955 (ruled by #1347, switch on by #1399): a mint that fails REFUSES the r
   assert.equal(declaredHost.mints(), 1, "the failed role is not asked again inside the window, and is still refused there");
 });
 
-// #1399 (the switch ships OFF): until the reviewer's token cache is writable (agent-org#1342), a refusal stops every review, so a failed mint FALLS BACK.
 test("#1399: with the switch OFF (the default) a mint that fails falls back: the reviewer's call goes out as the config's account, and the incident is still recorded", () => {
   const declaredHost = host(DECLARED());
   const call = declaredHost.run({ ...asReviewer, MINT_FAIL: MINT_401 }, "pr", "view", "955");

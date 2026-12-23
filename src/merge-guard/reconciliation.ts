@@ -1,27 +1,4 @@
 #!/usr/bin/env node
-// #188: A GUARD WHOSE WRONG ANSWERS ARE ABSORBED BY ANOTHER MECHANISM HAS NO FAILURE SIGNAL.
-//
-// #182 was caught only because strict branch protection refused what this tool passed -- the guard's own
-// wrongness was invisible until somebody happened to run `gh pr update-branch` right after. Nothing
-// compared the guard's verdict to what actually happened, so the disagreement left no record anywhere.
-//
-// So: every verdict `merge-guard.ts` computes for an OPEN PR is appended to a log. Once a PR is terminal
-// (merged or closed), `--reconcile` compares the LAST recorded verdict against the real outcome and
-// records whether they AGREED or DISAGREED -- always, not only on conflict, because a log that only
-// records disagreements cannot tell "the two agreed" from "the two were never compared" (`worker-capture`'s
-// constraint on this row).
-//
-// THE COMPARISON TARGET IS `pr.state` (MERGED / CLOSED), NEVER `mergeStateStatus`. The issue is explicit
-// that this must be an OUTCOME, not an opinion -- the same distinction the rest of this file exists for.
-// There is deliberately no attempt to reconstruct history for PRs that resolved before this shipped:
-// "did this merge need an update first" is not reliably decidable from git alone after the fact, so
-// reconciliation is forward-only rather than producing a plausible retro-verdict.
-//
-// THE LOG LIVES AT THE GIT COMMON DIR, NEVER `runs/`. `runs/` exists only in the primary checkout (it is
-// gitignored, and absent from every worktree) -- a worker running this from its own worktree would write
-// this log nowhere, silently, and an empty log from "nothing ran here" is indistinguishable from an empty
-// log from "nothing ever disagreed", which is exactly the failure mode this row exists to close. The git
-// common dir resolves to the SAME `.git` for the primary and every worktree.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { sandboxGitEnv } from "../lib/git-env.ts";
@@ -29,6 +6,9 @@ import { reasonKind } from "./reason-kind.ts";
 
 const EXIT = { READY: 0, CANNOT_ASK: 2 };
 
+/**
+ * The log lives in the git common dir, never `runs/`: `runs/` exists only in the primary checkout, so a worktree that wrote there would lose its verdicts silently.
+ */
 export function verdictLogPath() {
   return `${gitCommonDir()}/merge-guard-log.jsonl`;
 }
@@ -45,6 +25,11 @@ export function agreementLogPath() {
 
 /**
  * Appends one verdict. Called on every live guard run against an OPEN PR.
+ * @param logPath the log file the verdict is appended to
+ * @param prNumber the PR the verdict is about
+ * @param verdict the guard's exit code and the reasons it gave
+ * @param verdict.code the guard's exit code
+ * @param verdict.reasons the reasons the guard gave
  */
 export function recordVerdict(logPath: string, prNumber: number, verdict: { code: number; reasons: string[]; }) {
   appendJsonl(logPath, {
@@ -59,6 +44,8 @@ export function recordVerdict(logPath: string, prNumber: number, verdict: { code
  *
  * Exported (#226) so a second log -- `row-claim`'s check/conflict log -- reuses this rather than
  * re-deriving "append one JSON line, fail loud" a second time in this repo.
+ * @param path the log file to append to
+ * @param entry the object written as one JSON line
  */
 export function appendJsonl(path: string, entry: object) {
   try {
@@ -71,6 +58,8 @@ export function appendJsonl(path: string, entry: object) {
 
 /**
  * The most recently recorded verdict for a PR, or null if none was ever recorded.
+ * @param logPath the log file to read
+ * @param prNumber the PR whose verdict is wanted
  */
 export function latestVerdictFor(logPath: string, prNumber: number): { prNumber: number; at: string; code: number; reasonKinds: string[]; } | null {
   const text = writtenLogText(logPath);
@@ -91,13 +80,13 @@ function writtenLogText(logPath: string): string | null {
 }
 
 /**
- * `pr.state` -> a real outcome, or null when there isn't one yet. Never `mergeStateStatus` -- see the
- * header above this section.
+ * `pr.state` -> a real outcome, or null when there isn't one yet. Never `mergeStateStatus`, which is an opinion, not an outcome.
+ * @param state the PR's `pr.state`, as GitHub reports it
  */
 export function realOutcomeFor(state: string): "ACCEPTED" | "REFUSED" | null {
   if (state === "MERGED") return "ACCEPTED";
   if (state === "CLOSED") return "REFUSED";
-  return null; // OPEN, or anything not yet terminal
+  return null;
 }
 
 /**
@@ -111,6 +100,12 @@ export function realOutcomeFor(state: string): "ACCEPTED" | "REFUSED" | null {
  * PR's own resolution timestamp is refused here rather than reconciled: it was never a live, pre-decision
  * check, and treating it as one would flood this log with false DISAGREED entries for every merged PR
  * anyone runs the guard against after the fact.
+ * Reconciliation is forward-only: whether a merge needed an update first is not reliably decidable from git after the fact, so no retro-verdict is made.
+ * @param input the PR's number, its recorded verdict, its real outcome and when it resolved
+ * @param input.prNumber the PR being reconciled
+ * @param input.recordedVerdict the last verdict recorded for it, or null
+ * @param input.realOutcome how the PR really ended, or null while it is open
+ * @param input.resolvedAt when the PR resolved, or null
  */
 export function reconcile({ prNumber, recordedVerdict, realOutcome, resolvedAt }: {
         prNumber: number; recordedVerdict: { code: number; reasonKinds: string[]; at: string; } | null;

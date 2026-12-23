@@ -1,10 +1,7 @@
 // @ts-check
-// module: a stand-in for the `tailscale` command that holds a serve config in memory or in a file (A11-162) -- for the Tailscale plugin's tests, core's, and the acceptance block
-//
-// IT ANSWERS THE FOUR CALLS THE PLUGIN MAKES, in the shapes Tailscale prints them: `status --json`, `serve status --json`, `serve --bg --https=<port> [--set-path=<path>] <target>` and its
-// `off`, and the same two as `funnel` (which also opens the port to the internet). It can be told to refuse the way Tailscale does for a user who is not its operator, to be stopped, or to have
-// no name. A test uses `createTailscale(state)`, a function with `exec`'s shape. The acceptance block runs this file as the `tailscale` on PATH (`node tailscale-stub.ts <args>`), with its state in
-// the JSON file `TAILSCALE_STUB_STATE` names, so a second process sees what the first served. No network, no daemon, and nothing of the machine is read.
+/**
+ * No network, no daemon, and nothing of the machine is read.
+ */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import type { ExecResult } from "../../src/plugins/manifest.ts";
@@ -28,24 +25,39 @@ export const freshState = (over: Partial<TailscaleState> = {}): TailscaleState =
 const ok = (stdout = ""): ExecResult => ({ status: 0, stdout, stderr: "" });
 const denied: ExecResult = { status: 1, stdout: "", stderr: "Access denied: serve config denied\nuse 'sudo tailscale set --operator=$USER' to change" };
 
-/** The value of `--flag=value` among `args`, or undefined. */
+/**
+ * The value of `--flag=value` among `args`, or undefined.
+ * @param args the command's arguments
+ * @param flag the flag's name, without the dashes
+ */
 const flagOf = (args: readonly string[], flag: string): string | undefined => args.find((arg) => arg.startsWith(`--${flag}=`))?.slice(flag.length + 3);
 
-/** A `tailscale` that is `exec`'s shape: `createTailscale(state)("tailscale", args)`. A program that is not `tailscale` cannot start. */
+/**
+ * A `tailscale` that is `exec`'s shape: `createTailscale(state)("tailscale", args)`. A program that is not `tailscale` cannot start.
+ * @param state the stand-in's state, changed by each command it runs
+ */
 export function createTailscale(state: TailscaleState): (file: string, args: readonly string[]) => ExecResult {
   return (file, args) => (file === "tailscale" ? runTailscale(state, args) : { status: null, stdout: "", stderr: `${file}: not found` });
 }
 
-/** Runs one `tailscale` command against `state`, changing it as Tailscale would. */
+/**
+ * Runs one `tailscale` command against `state`, changing it as Tailscale would.
+ * @param state the stand-in's state, changed by the command
+ * @param args the command and its arguments, as `tailscale` takes them
+ */
 export function runTailscale(state: TailscaleState, args: readonly string[]): ExecResult {
   state.calls.push([...args]);
   const [command, ...rest] = args;
-  if (command === "status") {
-    return ok(JSON.stringify({ BackendState: state.backend, Self: state.name === null ? {} : { DNSName: `${state.name}.`, TailscaleIPs: [state.ip] } }));
-  }
+  if (command === "status") return ok(statusJson(state));
   if (command === "version") return ok("1.80.0\n");
   if (command !== "serve" && command !== "funnel") return { status: 1, stdout: "", stderr: `tailscale: unknown command ${command}` };
   if (rest[0] === "status") return ok(Object.keys(state.web).length === 0 ? "" : JSON.stringify({ TCP: {}, Web: state.web, AllowFunnel: state.funnel }));
+  return changeServe(state, command, rest);
+}
+
+const statusJson = ({ backend, name, ip }: TailscaleState): string => JSON.stringify({ BackendState: backend, Self: name === null ? {} : { DNSName: `${name}.`, TailscaleIPs: [ip] } });
+
+function changeServe(state: TailscaleState, command: "serve" | "funnel", rest: readonly string[]): ExecResult {
   if (state.backend !== "Running" || state.name === null) return { status: 1, stdout: "", stderr: "Tailscale is stopped." };
   if (!state.operator) return denied;
   const port = flagOf(rest, "https");
@@ -68,14 +80,25 @@ class ServeConfig {
     this.#funnel = funnel;
   }
 
-  /** Serves `target` at `path` of the port `key` names, and opens that port to the internet when `funnel` is true. */
+  /**
+   * Serves `target` at `path` of the port `key` names, and opens that port to the internet when `funnel` is true.
+   * @param served what to serve, and where
+   * @param served.key the port the entry is on, as `name:port`
+   * @param served.path the path served
+   * @param served.target the address the path proxies to
+   * @param served.funnel whether the port opens to the internet
+   */
   serve({ key, path, target, funnel }: { key: string; path: string; target: string; funnel: boolean }): void {
     const entry = (this.#web[key] ??= { Handlers: {} });
     entry.Handlers[path] = { Proxy: target };
     if (funnel) this.#funnel[key] = true;
   }
 
-  /** Stops serving `path` of the port `key` names; a port left with nothing served is dropped, and its Funnel with it. */
+  /**
+   * Stops serving `path` of the port `key` names; a port left with nothing served is dropped, and its Funnel with it.
+   * @param key the port, as `name:port`
+   * @param path the path to stop serving
+   */
   stop(key: string, path: string): void {
     const entry = this.#web[key];
     if (entry === undefined) return;
@@ -86,10 +109,13 @@ class ServeConfig {
   }
 }
 
-/** The stub as a command: its state is the JSON file `TAILSCALE_STUB_STATE` names (created fresh when absent), saved after every call. */
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) runStubCommand(process.argv.slice(2));
 
-/** Runs the one `tailscale` command `args` give against the kept state, saves it, and prints and exits as the command did. */
+/**
+ * Runs the one `tailscale` command `args` give against the kept state, saves it, and prints and exits as the command did.
+ * The state is the JSON file `TAILSCALE_STUB_STATE` names, created fresh when absent, and it is saved after every call, so the acceptance block's runs of this file as `tailscale` on PATH see what an earlier one served.
+ * @param args the command's arguments, as `tailscale` takes them
+ */
 function runStubCommand(args: string[]): void {
   const file = stateFileOrExit();
   const state: TailscaleState = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : freshState();

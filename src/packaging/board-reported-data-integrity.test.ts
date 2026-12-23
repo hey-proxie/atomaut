@@ -6,6 +6,8 @@
  * "wrong in the product" bar the kept set (group 1) uses, not the retiring "org shape" bar this row
  * otherwise applies. See docs/operational-lessons.md, "Guard triage 4 of 6", for the rest of the file's
  * reasoning and what else it asserted.
+ * The check must refuse at push, not at render: the 08:00 job runs unattended, so a refusal there is a missing edition.
+ * A kind named in REPORTED_KINDS with no directory is a phantom: it adds an empty list to every count, and nothing says why it is empty.
  */
 import { declareWalkScope } from "../lib/walk-scope.ts";
 import { test } from "node:test";
@@ -14,32 +16,15 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { HOME_CHECKOUT } from "../project-config.ts";
 
-// #929: THIS GUARD READS ONLY `docs`, so a diff that cannot reach it need not run this file.
-// Undeclared means unbounded, which is why the selector runs 173 always-run guards on every pull
-// request. The declaration is ENFORCED rather than trusted: `declareWalkScope` observes what this
-// file actually reads and fails it here if anything lands outside the scope -- so a scope that is
-// too narrow is loud, never a guard that silently stopped running.
-// #2616: `.agent-org` IS IN THE SCOPE because importing `repo-identity.mjs` now reads the project's declaration, `.agent-org/project.json`;
-// the read is real, so a change to it correctly reaches this file.
+/**
+ * This guard reads only `docs` and `.agent-org`, so a diff that cannot reach them need not run this file. Undeclared means unbounded: the selector runs an undeclared guard on every pull request.
+ * `declareWalkScope` observes what this file actually reads and fails it if anything lands outside the scope, so a scope that is too narrow is loud. `.agent-org` is in the scope because importing `repo-identity.mjs` reads `.agent-org/project.json`, so a change to it must reach this file.
+ */
 export const WALK_SCOPE = ["docs", ".agent-org"];
 await declareWalkScope(import.meta.url);
 
 const REPO = HOME_CHECKOUT;
 
-/* ONE ENTRY, ONE FILE — AND NOTHING ENFORCED IT UNTIL THIS TEST.
- *
- * #159 names each file by the entry's own identity plus a hash of it. That is stable and unique while the
- * identity holds still, and it says nothing about what happens when somebody EDITS an identity: the entry
- * is written under a new name, the old file stays, and `reported()` reads BOTH. Found by simulating
- * exactly that on the real directory -- two gates for one command, and `order` values of 10 and 10, so
- * the record silently carried a duplicate AND the tie-break between them was arbitrary.
- *
- * A duplicated entry is not a cosmetic fault here. The board document quotes these figures, and the one
- * thing it must never do is report a number twice or report the wrong one of two.
- *
- * REFUSED AT PUSH RATHER THAN AT RENDER, deliberately. The 08:00 job runs unattended, and a refusal there
- * is a missing edition; a refusal here is a red test in front of the person who caused it.
- */
 test("no two recorded entries share an identity or an order", () => {
   for (const [kind, identity] of [["gates", "command"], ["achievements", "issue"]] as const) {
     const dir = path.join(REPO, "docs/board/reported", kind);
@@ -72,22 +57,6 @@ test("no two recorded entries share an identity or an order", () => {
   }
 });
 
-/* A KIND ON DISK THAT THE CONSTANT DOES NOT NAME IS SILENTLY DROPPED FROM THE DOCUMENT.
- *
- * `REPORTED_KINDS` governs which subdirectories of `docs/board/reported/` are read. Shrink it and
- * `reported()` returns no key for the missing kind, `?? []` turns that into an empty list, and the
- * edition renders ZERO achievements without failing anything. Measured: the full suite passes with the
- * constant shrunk, and the document loses all five.
- *
- * FOUND BY MUTATION, NOT BY READING -- and the first attempt found the wrong thing. `reported()` was
- * still hardcoding both kinds while claiming to derive them, so shrinking the constant changed nothing
- * and looked like coverage rather than a silent no-op edit. The mutation is what separated "the guard
- * does not bite" from "the code never read the constant".
- *
- * THE DIRECTION THAT MATTERS IS DISK -> CONSTANT. A kind the constant names but disk lacks is an empty
- * list, which is honest. A kind on disk the constant does not name is evidence that exists and is never
- * read, which is this project's oldest defect: unchecked is not clean.
- */
 test("every entry directory on disk is named in REPORTED_KINDS", async () => {
   const { REPORTED_KINDS, reported } = await import("../board-data.ts");
   const root = path.join(REPO, "docs/board/reported");
@@ -101,8 +70,6 @@ test("every entry directory on disk is named in REPORTED_KINDS", async () => {
       + "Add it to the constant, or delete the directory — evidence that exists and is never read is "
       + "worse than evidence that is absent, because absence is visible");
   }
-  // AND THE OTHER DIRECTION, so the constant cannot name a kind that does not exist: a phantom kind
-  // contributes an empty list to every count and nothing ever says why it is empty.
   const built = reported();
   for (const kind of REPORTED_KINDS as string[]) {
     assert.ok(onDisk.includes(kind) || (built as Record<string, unknown>)[kind] !== undefined,

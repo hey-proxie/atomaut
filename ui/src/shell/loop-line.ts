@@ -1,3 +1,5 @@
+import type { BoardLoadView } from "../../../src/ticket-mode/board-load/board-load.ts";
+import { delayText, minuteText } from "../../../src/ticket-mode/board-load/words.ts";
 import type { HealthFigures } from "../../../src/ticket-mode/health-figures.ts";
 import { healthFlags, SERVICE_WORDS } from "../../../src/ticket-mode/health-flags.ts";
 import type { LoopReading } from "../../../src/ticket-mode/loop-delay.ts";
@@ -7,10 +9,10 @@ import type { WatchdogView } from "../../../src/ticket-mode/watchdog-record.ts";
 export const WARN_MS = 100;
 
 /** What the two `/api/health` reads gave: the instance's request thread and board loop, and the page service's own loop, each only when it was read. */
-export type LoopHealth = Readonly<{ requests?: LoopReading; board?: LoopReading; page?: LoopReading; figures?: HealthFigures; watchdog?: WatchdogView }>;
+export type LoopHealth = Readonly<{ requests?: LoopReading; board?: LoopReading; page?: LoopReading; figures?: HealthFigures; watchdog?: WatchdogView; load?: BoardLoadView }>;
 
 /**
- * The lines under the connection pill: the loop's words, whether they warn, and the tooltip; then the rolling figures (A11-363) as `details`, one short line each, and `flags`, a sentence for each
+ * The lines under the connection pill: the loop's words, whether they warn, and the tooltip; then the rolling figures (A11-363) and the board's own load (HEY-274) as `details`, one short line each, and `flags`, a sentence for each
  * figure over its limit (a loop p99 over 100 ms, call failures over 1%, a watchdog restart in the last day).
  */
 export type LoopLine = Readonly<{ text: string; warn: boolean; title: string; details: readonly string[]; flags: readonly string[] }>;
@@ -22,6 +24,7 @@ const PARTS = [["Requests", "requests"], ["Board", "board"], ["Page", "page"]] a
 /**
  * The loop line (A11-282): the p99 of the loop that answers requests (the request thread, or the board loop on an instance that has none), warning at WARN_MS, with every reading
  * in its tooltip. Null when the instance gave no reading, so nothing is drawn: before the first read, on an instance with no `/api/health`, or when the read failed. PURE.
+ * @param health the readings the two `/api/health` reads gave, each part only when it was read.
  */
 export function loopLine(health: LoopHealth): LoopLine | null {
   const shown = health.requests ?? health.board;
@@ -33,16 +36,13 @@ export function loopLine(health: LoopHealth): LoopLine | null {
     const reading = health[part];
     return reading === undefined ? [] : [`${label} p50 ${delayText(reading.p50Ms)} / p99 ${delayText(reading.p99Ms)} / max ${delayText(reading.maxMs)}`];
   }).join(", ");
-  return { text, warn, title, details: health.figures === undefined ? [] : figureDetails(health.figures), flags };
+  return { text, warn, title, details: [...(health.figures === undefined ? [] : figureDetails(health.figures)), ...(health.load === undefined ? [] : [minuteText(health.load)])], flags };
 }
 
-/** A delay as the line says it: whole ms below a second, seconds with one decimal place from a second up. PURE. */
-export function delayText(ms: number): string {
-  const whole = Math.round(ms);
-  return whole < 1000 ? `${whole} ms` : `${(ms / 1000).toFixed(1)} s`;
-}
-
-/** The figures as short lines: the loop over a minute and an hour with the holds, the failed calls, and the runs and the fill passes. PURE. */
+/**
+ * The figures as short lines: the loop over a minute and an hour with the holds, the failed calls, and the runs and the fill passes. PURE.
+ * @param figures the rolling figures the instance reports.
+ */
 export function figureDetails(figures: HealthFigures): readonly string[] {
   const { loop, syncHolds, calls, outsideCalls, runs, fill } = figures;
   const failing = (Object.keys(SERVICE_WORDS) as (keyof typeof SERVICE_WORDS)[]).map((service) => `${SERVICE_WORDS[service]} ${calls[service].failuresPer100}`).join(", ");
@@ -54,7 +54,10 @@ export function figureDetails(figures: HealthFigures): readonly string[] {
   ];
 }
 
-/** A time since, as the details say it: seconds below a minute, whole minutes below an hour, hours with one decimal place from an hour up. PURE. */
+/**
+ * A time since, as the details say it: seconds below a minute, whole minutes below an hour, hours with one decimal place from an hour up. PURE.
+ * @param ms the time since, in milliseconds.
+ */
 export function ageText(ms: number): string {
   if (ms < 60_000) return `${Math.round(ms / 1000)} s`;
   return ms < 3_600_000 ? `${Math.round(ms / 60_000)} min` : `${(ms / 3_600_000).toFixed(1)} h`;

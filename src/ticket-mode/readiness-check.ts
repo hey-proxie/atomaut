@@ -1,17 +1,4 @@
 // @ts-check
-// module: the readiness score's offline test (A11-443, step 2) -- past tickets scored by the live scorer, set against how their runs went in M1's outcome records
-//
-// THE KEY TURNS ON BY EVIDENCE ONLY. `tickets.readiness` is on by default only when the checked-in result (`evals/readiness/result.json`) shows a clear link between a low score and a harder run: see
-// {@link meetsBar}. The default in `settings.ts` is tied to the stored result by a test, so the two cannot drift apart.
-//
-// HOW A RUN WENT IS READ FROM WHAT THE BOARD RECORDED, never guessed. Rounds and Needs-you come from M1's outcome records (each run's latest line, `latestOutcomes`). Re-plans are not on an outcome
-// record, so they come from the queue's run log: each `requeued` event whose `why` is `replan`.
-//
-// THE SET IS SMALL ON PURPOSE. A11-429's grill (Q4) caps an eval set at {@link MAX_SET} tickets. They are the tickets whose first recorded run is oldest, so they have had the longest to gather rounds,
-// and they are picked by when they ran, never by how they went.
-//
-// THE TICKETS' TEXT STAYS ON THE HOST. atomaut is public: the descriptions and the model's reasons stay in `<stateDir>/evals/readiness/`, and only {@link publicResultOf} (keys, scores and
-// the counts read from the board's own logs) is checked in.
 import type { OutcomeRecord } from "./outcomes/outcome-record.ts";
 import { latestOutcomes } from "./outcomes/outcome-record.ts";
 import type { RunEvent } from "./queue/run-log.ts";
@@ -43,18 +30,24 @@ export type GroupMeans = Readonly<{ tickets: number } & Record<Measure, number |
 /** The result's score: how many tickets were checked and scored, both sides' means, the measures that show a link, the ones that go against it, and whether that meets the bar. */
 export type LinkScore = Readonly<{ checked: number; scored: number; low: GroupMeans; rest: GroupMeans; linked: readonly Measure[]; against: readonly Measure[]; meetsBar: boolean }>;
 
-/** The time a run started, from its id (`<key>@<ms>`), or null for an id of another shape. PURE. */
+/**
+ * The time a run started, from its id (`<key>@<ms>`), or null for an id of another shape. PURE.
+ * @param run the run's id
+ */
 const startOf = (run: string): number | null => {
   const found = /@(\d+)$/.exec(run);
   return found === null ? null : Number(found[1]);
 };
 
-/** The number of plan re-writes in a ticket's run log. PURE. */
+/**
+ * The number of plan re-writes in a ticket's run log. Re-plans are not on an outcome record, so they are counted from the queue's run log. PURE.
+ * @param events the ticket's run log events, none when it has no log
+ */
 const replansIn = (events: readonly RunEvent[] = []): number => events.filter((event) => event.kind === "requeued" && event.why === "replan").length;
 
 /**
  * Each ticket's history, from the outcome log's lines (`records`, each run's latest line is its record) and the queue's run log (`runLog`, by ticket key). A batch-planned run is its own ticket's
- * run; a ticket with no outcome record is not in the answer, since nothing says how its runs went. PURE.
+ * run; a ticket with no outcome record is not in the answer, since nothing says how its runs went. Rounds and Needs-you are never guessed, only read from the outcome records. PURE.
  */
 export function historiesOf(records: readonly OutcomeRecord[], runLog: Readonly<Record<string, readonly RunEvent[]>>): Map<string, TicketHistory> {
   const histories = new Map<string, TicketHistory>();
@@ -65,7 +58,11 @@ export function historiesOf(records: readonly OutcomeRecord[], runLog: Readonly<
   return histories;
 }
 
-/** The set: the {@link MAX_SET} tickets whose first recorded run started first, oldest first. A run whose id carries no start sorts last. PURE. */
+/**
+ * The set: the {@link MAX_SET} tickets whose first recorded run started first, oldest first. A run whose id carries no start sorts last. The oldest are picked because they have had the longest to gather rounds, never by how their runs went. PURE.
+ * @param records the outcome records, one line for each run
+ * @param max how many tickets the set holds at most
+ */
 export function pickSet(records: readonly OutcomeRecord[], max: number = MAX_SET): string[] {
   const first = new Map<string, number>();
   for (const { ticket, run } of records) first.set(ticket, Math.min(first.get(ticket) ?? Infinity, startOf(run) ?? Infinity));
@@ -75,13 +72,23 @@ export function pickSet(records: readonly OutcomeRecord[], max: number = MAX_SET
 /** The mean of `values`, or null for none. PURE. */
 const mean = (values: readonly number[]): number | null => (values.length === 0 ? null : values.reduce((total, value) => total + value, 0) / values.length);
 
-/** Whether the low side's mean on `measure` is at least {@link LINK_RATIO} times the rest's, and above 0. PURE. */
+/**
+ * Whether the low side's mean on `measure` is at least {@link LINK_RATIO} times the rest's, and above 0. PURE.
+ * @param low the low tickets' means
+ * @param rest the rest's means
+ * @param measure the measure compared
+ */
 const showsLink = (low: GroupMeans, rest: GroupMeans, measure: Measure): boolean => {
   const [lowMean, restMean] = [low[measure], rest[measure]];
   return lowMean !== null && restMean !== null && lowMean > 0 && lowMean >= restMean * LINK_RATIO;
 };
 
-/** Whether the low side did better than the rest on `measure`: a measure that goes against the link. PURE. */
+/**
+ * Whether the low side did better than the rest on `measure`: a measure that goes against the link. PURE.
+ * @param low the low tickets' means
+ * @param rest the rest's means
+ * @param measure the measure compared
+ */
 const goesAgainst = (low: GroupMeans, rest: GroupMeans, measure: Measure): boolean => {
   const [lowMean, restMean] = [low[measure], rest[measure]];
   return lowMean !== null && restMean !== null && lowMean < restMean;
@@ -90,11 +97,19 @@ const goesAgainst = (low: GroupMeans, rest: GroupMeans, measure: Measure): boole
 /**
  * Whether the comparison shows a clear link (A11-429's bar for F4: "a shown link between low scores and more rounds, re-plans or Needs-you, with the sample size"): at least {@link MIN_PER_GROUP}
  * tickets on each side, at least one measure where the low tickets' mean is {@link LINK_RATIO} times the rest's, and no measure where the low tickets did better. PURE.
+ * The key is on by default only when the checked-in result shows a clear link: the default in `settings.ts` is tied to that result by a test, so the two cannot drift apart.
+ * @param low the low tickets' means
+ * @param rest the rest's means
+ * @param linked the measures on which the low tickets show a link
+ * @param against the measures on which the low tickets did better
  */
 export const meetsBar = (low: GroupMeans, rest: GroupMeans, linked: readonly Measure[], against: readonly Measure[]): boolean =>
   low.tickets >= MIN_PER_GROUP && rest.tickets >= MIN_PER_GROUP && linked.length > 0 && against.length === 0;
 
-/** The score of a checked set: the scored tickets split at {@link LOW_READINESS}, each side's means, and the bar. PURE. */
+/**
+ * The score of a checked set: the scored tickets split at {@link LOW_READINESS}, each side's means, and the bar. PURE.
+ * @param checked the tickets of the set, scored or not
+ */
 export function linkOf(checked: readonly CheckedTicket[]): LinkScore {
   const scored = checked.filter((each): each is CheckedTicket & { score: number } => each.score !== null);
   const low = meansOf(scored.filter(({ score }) => score < LOW_READINESS));
@@ -104,7 +119,10 @@ export function linkOf(checked: readonly CheckedTicket[]): LinkScore {
   return { checked: checked.length, scored: scored.length, low, rest, linked, against, meetsBar: meetsBar(low, rest, linked, against) };
 }
 
-/** One side's means. PURE. */
+/**
+ * One side's means. PURE.
+ * @param tickets the tickets on that side
+ */
 function meansOf(tickets: readonly CheckedTicket[]): GroupMeans {
   return {
     tickets: tickets.length,
@@ -117,13 +135,24 @@ function meansOf(tickets: readonly CheckedTicket[]): GroupMeans {
 /** What each measure is called in the verdict. */
 const MEASURE_NAMES: Readonly<Record<Measure, string>> = { roundsPerRun: "rounds per run", replans: "re-plans", needsYou: "Needs-you rounds" };
 
-/** A mean to two decimals, without trailing zeros, or "none". PURE. */
+/**
+ * A mean to two decimals, without trailing zeros, or "none". PURE.
+ * @param value the mean to show, or null when there is none
+ */
 const shown = (value: number | null): string => (value === null ? "none" : String(Number(value.toFixed(2))));
 
-/** Both sides' means on every measure, in one clause. PURE. */
+/**
+ * Both sides' means on every measure, in one clause. PURE.
+ * @param score the link score whose two sides are named
+ * @param score.low the low tickets' means
+ * @param score.rest the rest's means
+ */
 const meansText = ({ low, rest }: LinkScore): string => MEASURES.map((measure) => `${MEASURE_NAMES[measure]} ${shown(low[measure])} against ${shown(rest[measure])}`).join(", ");
 
-/** The score in one line, for the pull request and the docs: the sample, both sides' means, and why the key is on or stays off. PURE. */
+/**
+ * The score in one line, for the pull request and the docs: the sample, both sides' means, and why the key is on or stays off. PURE.
+ * @param score the link score to put in one line
+ */
 export function verdictOf(score: LinkScore): string {
   const sample = `${score.scored} scored of ${score.checked} past tickets: ${score.low.tickets} under ${LOW_READINESS}, ${score.rest.tickets} at ${LOW_READINESS} or more.`;
   const means = score.low.tickets > 0 && score.rest.tickets > 0 ? ` Low against the rest, per ticket: ${meansText(score)}.` : "";
@@ -131,7 +160,10 @@ export function verdictOf(score: LinkScore): string {
   return `${sample}${means} No clear link, so the key stays off: ${missesOf(score).join("; ")}.`;
 }
 
-/** Why a score misses the bar, each reason a clause. PURE. */
+/**
+ * Why a score misses the bar, each reason a clause. PURE.
+ * @param score the link score that misses the bar
+ */
 function missesOf(score: LinkScore): string[] {
   const { low, rest, linked, against } = score;
   return [
@@ -161,7 +193,7 @@ export type CheckResult = Readonly<{ ranAt: string; sha: string; model: string; 
 /** The result as it is checked in to the public repository: keys, scores and the board's counts, with no reason and no text from the tickets. */
 export type PublicResult = Omit<CheckResult, "tickets"> & Readonly<{ tickets: readonly CheckedTicket[] }>;
 
-/** `result` with every reason and failure text taken out. PURE. */
+/** `result` with every reason and failure text taken out: atomaut is public, so the tickets' text and the model's reasons stay on the host. PURE. */
 export function publicResultOf(result: CheckResult): PublicResult {
   const tickets = result.tickets.map(({ ticket, runs, rounds, needsYou, replans, score }): CheckedTicket => ({ ticket, runs, rounds, needsYou, replans, score }));
   return { ...result, tickets };

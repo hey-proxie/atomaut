@@ -7,29 +7,49 @@ import { projectLabel } from "./shell-model.ts";
  * the boards' skeleton, and after a failure with nothing read it is nothing; with no tickets both headings stay, Projects lists nothing and Goals lists "All goals" at 0.
  */
 export function ProjectsAndGoals() {
-  const { tickets, projects, project, chooseProject, goals, goal, chooseGoal } = useShell();
+  const { tickets } = useShell();
   if (tickets.state === "loading") return <SidebarSkeleton label="Loading projects and goals" />;
-  // A read that failed before it ever succeeded has no tickets to count: the page says why, and the sidebar does not claim there are none.
   if (tickets.data === null) return null;
   return (
     <>
-      <div className="sidebar-section filter-group filter-group-projects">
-        <div className="section-label">Projects</div>
-        {projects.map(([name, count]) => (
-          <FilterButton key={name} label={projectLabel(name)} count={count} pressed={name === project} onPress={() => chooseProject(name)} />
-        ))}
-      </div>
-      <div className="sidebar-section filter-group">
-        <div className="section-label">Goals</div>
-        {goals.map((entry) => (
-          <FilterButton key={entry.id} label={entry.label} count={entry.count} pressed={entry.id === goal} onPress={() => chooseGoal(entry.id)} />
-        ))}
-      </div>
+      <ProjectFilters />
+      <GoalFilters />
     </>
   );
 }
 
-/** One row of the Projects or the Goals list: a button pressed when it is the one shown, with its count, or none for a project not read yet. */
+function ProjectFilters() {
+  const { projects, project, chooseProject } = useShell();
+  return (
+    <div className="sidebar-section filter-group filter-group-projects">
+      <div className="section-label">Projects</div>
+      {projects.map(([name, count]) => (
+        <FilterButton key={name} label={projectLabel(name)} count={count} pressed={name === project} onPress={() => chooseProject(name)} />
+      ))}
+    </div>
+  );
+}
+
+function GoalFilters() {
+  const { goals, goal, chooseGoal } = useShell();
+  return (
+    <div className="sidebar-section filter-group">
+      <div className="section-label">Goals</div>
+      {goals.map((entry) => (
+        <FilterButton key={entry.id} label={entry.label} count={entry.count} pressed={entry.id === goal} onPress={() => chooseGoal(entry.id)} />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * One row of the Projects or the Goals list: a button pressed when it is the one shown, with its count, or none for a project not read yet.
+ * @param props the row's props
+ * @param props.label the name shown
+ * @param props.count the tickets it holds, or null for a project not read yet
+ * @param props.pressed whether it is the one shown
+ * @param props.onPress the call made when it is pressed
+ */
 function FilterButton({ label, count, pressed, onPress }: Readonly<{ label: string; count: number | null; pressed: boolean; onPress: () => void }>) {
   return (
     <button type="button" className="filter-button" aria-pressed={pressed} onClick={onPress}>

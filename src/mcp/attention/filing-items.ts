@@ -42,5 +42,6 @@ function moreWords(group: FilingGroupView): string {
  */
 function actOf(group: FilingGroupView): string {
   const dismiss = `filing_dismiss(id: "${group.id}", reason: "…", confirm: true) drops it`;
+  if (group.why === "writer") return `no board action: the board hands it to the ticket writer once that has room; ${dismiss}`;
   return group.why === "moved" ? dismiss : `filing_release(id: "${group.id}", confirm: true) files it now; ${dismiss}`;
 }

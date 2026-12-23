@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { HostRead, PressureRead } from "../ticket-mode/host-route.ts";
+import type { UpdateStatus } from "../install/update-safety.ts";
 import { hostLines } from "./host-lines.ts";
 
 const GB = 1024 ** 3;
@@ -52,4 +53,70 @@ test("HEY-156: the token part says only what is so: a shell's lease, no runs or 
   const alone = { cores: 2, free: 1, reserve: { tokens: 0, memoryBytes: 0 }, runs: 0, services: 0, leases: [{ name: "build", holder: "a shell", jobs: 1, memoryBytes: GB }] };
   assert.match(lineOf(host({ pressure: pressure({ tokens: alone }) })) ?? "", /; tokens: 1 of 2 free, held by build from a shell \(1 job, 1\.0 GB\)$/);
   assert.equal(lineOf(host({ pressure: pressure() })), "Pressure: busy (memory 3.1%, cpu 22%, io 0.4%); 18.2 of 30.0 GB free, swap 2.9 of 8.0 GB; load 9.1 of 16 cores");
+});
+
+test("HEY-274: the board's share of the disk's writes and the CPU stands beside the pressure figure, and an older board says none", () => {
+  const share = { disk: { ofWrites: 0.62, ofMoved: 0.6, writtenPerSecond: 31_000_000 }, cpu: 0.12 };
+  assert.match(lineOf(host({ pressure: pressure({ board: { share, setAside: [] } }) })) ?? "", /load 9\.1 of 16 cores; the board's share: 62% of disk writes \(31\.0 MB\/s\), 12% of CPU used$/);
+  assert.match(lineOf(host({ pressure: pressure({ board: { share: { disk: null, cpu: 0.12 }, setAside: [] } }) })) ?? "", /; the board's share: 12% of CPU used$/);
+  assert.match(lineOf(host({ pressure: pressure({ board: { share: null, setAside: [] } }) })) ?? "", /load 9\.1 of 16 cores$/);
+  assert.match(lineOf(host({ pressure: pressure({ board: { share, setAside: ["io", "load"] } }) })) ?? "", /; the board is the main cause of the io stall, which holds no start$/);
+});
+
+test("HEY-274: a load past the cores says that nothing starts, unless the board causes that load itself", () => {
+  const loadLineOf = (setAside: readonly ("io" | "load")[]) => hostLines(host({ load: [20, 1, 1], pressure: pressure({ board: { share: null, setAside } }) }), null, { now: 0 })[0];
+  assert.equal(loadLineOf(["io"]), "Host: load 20.0 (1 min) of 16 cores, past them: the board starts nothing");
+  assert.equal(loadLineOf(["io", "load"]), "Host: load 20.0 (1 min) of 16 cores, past them, which the board causes itself, so that holds no start");
+});
+
+const NOW = Date.parse("2026-12-22T16:34:00.000Z");
+
+/** The version line of a host whose auto-update saw `over`, on 2026-12-19 unless it says when. */
+const versionOf = (over: Partial<UpdateStatus>): string | undefined => {
+  const status: UpdateStatus = { checkedAt: "2026-12-19T15:34:00.000Z", channel: "release", installed: "v0.423.2", latest: "v0.423.2", latestSince: "2026-12-19T13:00:00Z", ...over };
+  return hostLines(host({ update: { kind: "status", status } }), null, { now: NOW }).find((line) => line.startsWith("Version: "));
+};
+
+test("HEY-280: an old check does not say what the newest release is, on either channel, nor when its time cannot be read", () => {
+  assert.equal(versionOf({}), "Version: v0.423.2 at the last check, 3 d 1 h ago; whether a newer release is out is not known");
+  assert.equal(versionOf({ latest: "v0.423.3" }), "Version: v0.423.2 at the last check, 3 d 1 h ago, when v0.423.3 was already out; whether a newer release is out is not known");
+  assert.equal(versionOf({ channel: "main", installed: "main-2f3f57e", latest: "main" }), "Version: follows main, at main-2f3f57e at the last check, 3 d 1 h ago; whether main has moved since is not known");
+  assert.equal(versionOf({ checkedAt: "yesterday" }), "Version: v0.423.2 at the last check, at yesterday; whether a newer release is out is not known");
+});
+
+test("HEY-280: a check of the last hour reads as it did", () => {
+  const checkedAt = "2026-12-22T15:34:00.000Z";
+  assert.equal(versionOf({ checkedAt }), "Version: v0.423.2 deployed, which is the newest release");
+  assert.equal(versionOf({ checkedAt, latest: "v0.427.3" }), "Version: v0.423.2 deployed, newest release v0.427.3 (behind since 2026-12-19T13:00:00Z)");
+  assert.equal(versionOf({ checkedAt, channel: "main", installed: "main-2f3f57e", latest: "main" }), "Version: follows main at main-2f3f57e");
+});
+
+const figure = (entries: number, gb: number) => ({ entries, bytes: gb * 1e9 });
+const HOUR = 3_600_000;
+const cacheStatus = { firstRunAt: "1970-01-01T00:00:00.000Z", endedAt: "1970-01-01T00:00:00.000Z", complete: true, removed: figure(24_000, 0.3), left: figure(212_000, 2.7), waiting: figure(0, 0) };
+const cacheLine = (compileCache: HostRead["compileCache"]): string | undefined => hostLines(host({ compileCache }), null, { now: 3 * HOUR }).find((line) => line.startsWith("Compile cache"));
+const withStatus = (over: object, { clearingAllowed } = { clearingAllowed: false }) => cacheLine({ kind: "status", clearingAllowed, status: { ...cacheStatus, ...over } });
+
+test("HEY-320: board_status says what is left of the compile cache and what was removed, after the pressure line", () => {
+  assert.equal(withStatus({}), "Compile cache: 212,000 entries, 2.7 GB left; removed 24,000 (0.3 GB) 3 h 0 min ago");
+  const lines = hostLines(host({ pressure: pressure(), compileCache: { kind: "status", clearingAllowed: false, status: cacheStatus } }), null, { now: 0 });
+  assert.match(lines[2] ?? "", /^Compile cache: /);
+});
+
+test("HEY-320: the pile that waits is named with the command that lets it go, and once it is given, without", () => {
+  const waiting = figure(7_600_000, 105);
+  assert.match(withStatus({ waiting }) ?? "", /; 7,600,000 entries \(105\.0 GB\) wait for: atomaut prune-compile-cache --allow-clearing$/);
+  assert.match(withStatus({ waiting }, { clearingAllowed: true }) ?? "", /; 7,600,000 entries \(105\.0 GB\) are to be cleared by the coming runs$/);
+});
+
+test("HEY-320: an unfinished pass says its figures are at least", () => {
+  assert.equal(withStatus({ complete: false, waiting: figure(5, 1) }),
+    "Compile cache: at least 212,000 entries, 2.7 GB left; removed 24,000 (0.3 GB) 3 h 0 min ago; at least 5 entries (1.0 GB) wait for: atomaut prune-compile-cache --allow-clearing");
+});
+
+test("HEY-320: with no run finished the line says not read yet, an unreadable file says why, and an older board has no line", () => {
+  assert.equal(cacheLine({ kind: "absent", clearingAllowed: false }), "Compile cache: not read yet");
+  assert.equal(cacheLine({ kind: "status", clearingAllowed: false, status: { firstRunAt: cacheStatus.firstRunAt } }), "Compile cache: not read yet");
+  assert.equal(cacheLine({ kind: "unreadable", clearingAllowed: false, why: "bad\nmore" }), "Compile cache: unknown (bad)");
+  assert.equal(cacheLine(undefined), undefined);
 });

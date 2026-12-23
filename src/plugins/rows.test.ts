@@ -1,14 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host is loaded from this checkout and every operation is handed a stub `run`; the children print what they read and nothing reaches GitHub
-/**
- * A11-160 (step 4): HOW CORE REACHES THE CODE HOST'S `rows`, from a program that cannot await an activation first.
- *
- * Five claims, each with a case that can fail:
- *   1. with nothing activated, the host file's code host is loaded once, by `require`, and its rows answer; a plugin the loader would refuse is refused here by name;
- *   2. what a test substituted, and then what an activation built, are the ones row mode uses, in that order, and forgetting both starts over;
- *   3. a code host with no `rows` refuses a row-mode program by name;
- *   4. a program that only reads rows by label loads none of the project's declaration, so it runs on a host with no project (`provider-low-confidence --question` is one);
- *   5. the delegates whose operations read the project are given it, and read what the project's vocabulary says.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -33,8 +24,6 @@ const noRows = () => ({ ...createFakeCodeHost(), rows: undefined });
 
 const hostText = (providers: Record<string, unknown>): string => JSON.stringify({ tickets: { providers } });
 
-// --- 1. loaded by require
-
 test("the GitHub plugin's module graph can be required, because it has no top-level `await`, and its rows are the ones a delegate calls", () => {
   const module = createRequire(import.meta.url)(join(SRC, "..", "plugins", "github", "index.ts"));
   assert.deepEqual(Object.keys(module).sort(), ["create", "doctorChecks", "keep", "onboardSteps"], "a graph with a top-level await is refused by require, and the load below would throw");
@@ -56,8 +45,6 @@ test("a code host that is a fake, or a plugin of a contract major this atomaut d
   assert.throws(() => loadCodeHostSync(null, {}, DEPS, broken), /the code host plugin github was refused/, "an entry that is not a plugin's module is refused too, and by name");
 });
 
-// --- 2. what row mode uses, in order
-
 test("row mode uses the substituted code host, then the activated one, then the host file's, each once, and forgetting starts over", () => {
   fromNoneActivated(() => {
     const loaded = loadedCodeHost({});
@@ -71,7 +58,10 @@ test("row mode uses the substituted code host, then the activated one, then the 
   });
 });
 
-/** Runs `check` with nothing activated or substituted, and forgets again what it left. */
+/**
+ * Runs `check` with nothing activated or substituted, and forgets again what it left.
+ * @param check the code to run in between
+ */
 function fromNoneActivated(check: () => void): void {
   try {
     forgetActivation();
@@ -80,8 +70,6 @@ function fromNoneActivated(check: () => void): void {
     forgetActivation();
   }
 }
-
-// --- 3. a code host with no rows
 
 test("a code host with no rows refuses a row-mode program by name, and the real one serves it", () => {
   fromNoneActivated(() => {
@@ -92,11 +80,14 @@ test("a code host with no rows refuses a row-mode program by name, and the real 
   forgetActivation();
 });
 
-// --- 4 and 5. what a program loads
-
 const PROJECT_FILES = ["project-config.ts", "board-snapshot-scope.ts", "project-vocabulary.ts", "wait-condition.ts"];
 
-/** A module run as an ES module in a child with `ATOMAUT_HOST` set to `host`, after a preload that records the project's files it resolves. */
+/**
+ * A module run as an ES module in a child with `ATOMAUT_HOST` set to `host`, after a preload that records the project's files it resolves.
+ * @param code the module's source, run with `-e`
+ * @param root the scratch folder the child runs in
+ * @param host the host file's path, given to the child as `ATOMAUT_HOST`
+ */
 function runChild(code: string, root: string, host: string): Promise<{ code: number | null; stdout: string; stderr: string; loads: string[] }> {
   const loads = join(root, "loads.txt");
   const preload = join(root, "record-loads.mjs");

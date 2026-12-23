@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake acts on a world held in memory; nothing here reaches GitHub
 /**
  * A11-160 (step 9): THE FAKE CODE HOST'S OPERATIONS FOR THE READ-ONLY REPORTERS. Core's tests of those callers (the blast-radius gate, the CI-health liveness, release-behind-main, the review depth, the commit-liveness

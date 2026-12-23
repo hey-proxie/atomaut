@@ -1,18 +1,11 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `org-retro.ts` is a pure reader of journal lines; nothing here reaches `gh`
-/**
- * #4689: THE RETRO'S "CLAIM-STALL VOIDINGS" COUNTED EVERY RELEASE BUT `merged`, and four of the five other reasons are not stalls
- * (2026-10-10: "20 (closed x9, blocked x4, stalled x1, wait x6)", one of them a claim that stopped moving).
- *
- * THE POPULATION IS DERIVED FROM THE TYPE: the `why` union of `ReleaseRequest` in `claim-stall.ts` is parsed here, and every reason in it
- * must be classified in `RELEASE_REASON_KINDS`. Positive control: the parse yields the six reasons named by the row, so an empty parse
- * cannot pass the emptiness assertions below.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { RELEASE_REASON_KINDS, releaseStats } from "./org-retro/journal-stats-and-verdicts.ts";
 import { moduleSource } from "./lib/source-text-reads.ts";
 
-const SOURCE = moduleSource("claim-stall.ts");
+const SOURCE = moduleSource("claims/claim-stall.ts");
 const UNION = /export type ReleaseRequest = \{[^}]*?why: ((?:"[a-z-]+"(?: \| )?)+),/.exec(SOURCE);
 const REASONS = UNION === null ? [] : [...UNION[1].matchAll(/"([a-z-]+)"/g)].map((m) => m[1]);
 const VOIDING = ["stalled", "gone"];

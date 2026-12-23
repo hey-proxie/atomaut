@@ -1,33 +1,27 @@
 // @ts-check
-// module: a person's tracker writes through the board (A11-476) -- `POST /api/tracker/tickets`, `/api/tracker/<KEY>/comment`, `/state`, `/link` and `/unlink` (A11-507)
-//
-// THE BOARD'S TRACKER ADAPTER, NEVER A CLIENT OF ITS OWN. The MCP server's `file_ticket`, `comment`, `set_state`, `link` and `unlink` send here, and each route writes through the enabled tracker's source (`TicketSource`, contract
-// 1.10, and 1.12 for `unlink`), as the decision route does: atomaut is tracker-agnostic, and the MCP server holds no tracker key. A tracker whose plugin lacks the write is a 400 that says so.
-//
-// EACH WRITE NEEDS `confirm: true`, checked here a second time behind the MCP's own check, so a script that calls the route by hand cannot write on a default.
-//
-// THE PERSON'S DECISION IS RECORDED BEFORE THE WRITE (A11-475's rule). A state move, a link and an unlink write `<KEY>`'s Decisions first, through `recordDecision` and its lock; when that fails, nothing acts. A filed ticket carries its
-// entry in the description it is created with, so the record exists from its first moment. A comment is its own record on the ticket and writes no Decisions entry (a reviewer may change that by calling `recordDecision`).
-//
-// IT LIVES UNDER `/api/tracker/`, WHICH THE TICKET HOOK REFUSES TO EVERY RUN (`BOARD_ROUTE_REFUSAL`): runs never write the tracker this way, and workers never call these routes: the board files their findings through `fileWith` (A11-554).
-import { WHO_CHARS, withDecision } from "./answer-decision.ts";
+import { repeatedSince, retryLater } from "./accepted-writes/scope.ts";
+import { WHO_CHARS, withDecision, wordsOf } from "./answer-decision.ts";
 import { coveredBy } from "./board-filing/covering.ts";
+import type { ClosedAt } from "./tracker-upkeep/state.ts";
 import { firstLine, recordDecision } from "./decision-route.ts";
 import { badName, dateOf, nameOf } from "./pool-answer.ts";
 import { type ElsewhereFiling, ownerWanted, type OwnerAnswer } from "./repo-holds/owning-board.ts";
-import { type FiledTicket, LINK_KINDS, type LinkKind, PRIORITIES, type Priority, type TicketSource } from "./source.ts";
+import { type FiledTicket, LINK_KINDS, type LinkKind, PRIORITIES, type Priority, type Ticket, type TicketSource } from "./source.ts";
 
 /**
  * What the routes write through, and the clock a Decisions entry is dated by. `noteRefused` is told the tracker's words when it refuses a new ticket for its plan's limit, and `noteFiled` when it files one (A11-535), so
  * the board reports a full tracker at once and stops once it takes tickets again; a board that reports none passes neither. Each answers null once recorded, else the sentence why not, which the answer carries: the
- * answer is still the tracker's. `say` is where a search for a covering ticket logs that it failed (HEY-218), a no-op when absent. `movedRepo` (HEY-138) says where the repository of a clone went when the board holds it for that, and `fileElsewhere` files on the board that owns it there; a caller that names no repository passes neither.
+ * answer is still the tracker's. `say` is where a search for a covering ticket logs that it failed (HEY-218), a no-op when absent. `recentlyArchived` is when the tickets the board archived lately had closed (HEY-293), which still cover a filing. `movedRepo` (HEY-138) says where the repository of a clone went when the board holds it for that, and `fileElsewhere` files on the board that owns it there; a caller that names no repository passes neither.
  */
 export type TrackerWriteDeps = Readonly<{
   source: TicketSource; now: () => number; noteRefused?: (message: string) => string | null; noteFiled?: () => string | null;
   movedRepo?: (repo: string) => Readonly<{ movedTo: string }> | undefined;
   say?: (line: string) => void;
+  recentlyArchived?: () => ClosedAt;
   fileElsewhere?: (movedTo: string, filing: ElsewhereFiling) => Promise<OwnerAnswer>;
   unlinked?: (blocker: string, waiter: string) => void;
+  /** A comment was posted on `key` by hand: the tracker has the ticket, so the board posts on it again if it had given up (HEY-272). */
+  commented?: (key: string) => void;
 }>;
 
 /** The words a tracker refuses a new ticket with when its plan's limit is reached: Linear's "usage limit exceeded" (2026-12-05). */
@@ -53,7 +47,10 @@ const refuse = (status: number, error: string): Answer => [status, { error }];
 const isText = (value: unknown, most: number): value is string => typeof value === "string" && value.trim() !== "" && value.length <= most;
 const isLine = (value: unknown, most: number): value is string => isText(value, most) && !/[\r\n]/.test(value);
 
-/** `body.who` when it is given. PURE. */
+/**
+ * `body.who` when it is given. PURE.
+ * @param body the request's checked body
+ */
 export const whoOf = (body: Body): Readonly<{ who?: string }> => (typeof body.who === "string" ? { who: body.who } : {});
 
 /** Whether `value` is a ticket's key, or not given at all. PURE. */
@@ -66,6 +63,12 @@ const isCloneKeyOrNone = (value: unknown): boolean => value === undefined || (ty
  * The tracker write routes: `POST /api/tracker/tickets` files a ticket, and `POST /api/tracker/<KEY>/comment`, `/state`, `/link` and `/unlink` comment on, move, relate and unrelate one. Undefined for any other request. A malformed
  * request, a missing `confirm: true` or a tracker without the write is a 400, a ticket the tracker does not have a 404, a ticket whose Decisions another write holds a 409, a write the tracker refuses a 502 with its
  * own sentence, and a tracker that cannot be read a 503.
+ * The MCP server's writes come here and write through the enabled tracker's source, as the decision route does: atomaut is tracker-agnostic, and the MCP server holds no tracker key.
+ * It lives under `/api/tracker/`, which the ticket hook refuses to every run (`BOARD_ROUTE_REFUSAL`): runs never write the tracker this way, and workers never call these routes, since the board files their findings through `fileWith`.
+ * @param deps what the routes write through
+ * @param method the request's method
+ * @param path the request's path
+ * @param body the request's parsed body
  */
 export async function trackerWriteRoute(deps: TrackerWriteDeps, method: string, path: string, body: Body): Promise<Answer | undefined> {
   if (method !== "POST" || !path.startsWith("/api/tracker/")) return undefined;
@@ -120,7 +123,12 @@ async function relationOtherRefusal(source: TicketSource, { key, other }: Readon
   return refusalIfMissing(source, other, then);
 }
 
-/** `POST /api/tracker/<KEY>/link` with `{ other, kind, reason, who?, confirm }`: `<KEY> <relation> <OTHER>: <reason>` recorded in the Decisions, then the relation made. */
+/**
+ * `POST /api/tracker/<KEY>/link` with `{ other, kind, reason, who?, confirm }`: `<KEY> <relation> <OTHER>: <reason>` recorded in the Decisions, then the relation made.
+ * @param deps what the routes write through
+ * @param key the ticket's key, from the path
+ * @param body the request's checked body
+ */
 async function linkTickets(deps: TrackerWriteDeps, key: string, body: Body): Promise<Answer> {
   const refusal = relationRefusal(body, `linking ${key}`);
   if (refusal !== null) return refuse(400, refusal);
@@ -133,7 +141,12 @@ async function linkTickets(deps: TrackerWriteDeps, key: string, body: Body): Pro
   return decidedThen(deps, key, { text: `${said}: ${(body.reason as string).trim()}`, ...whoOf(body) }, async () => ({ other, kind, ...(await source.link!(key, other, kind)) }), `did not record that ${said}`);
 }
 
-/** The refusal when the tracker lacks `key`, or null when it has it: the refusal (404 for no ticket, 503 for a tracker that cannot be read). */
+/**
+ * The refusal when the tracker lacks `key`, or null when it has it: the refusal (404 for no ticket, 503 for a tracker that cannot be read).
+ * @param source the tracker's source, through which the ticket is read
+ * @param key the ticket's key
+ * @param then what the refusal says was not done, such as nothing was filed
+ */
 async function refusalIfMissing(source: TicketSource, key: string, then: string): Promise<Answer | null> {
   try {
     return (await source.read(key)) === null ? refuse(404, `the tracker has no ticket ${key}: ${then}`) : null;
@@ -142,7 +155,15 @@ async function refusalIfMissing(source: TicketSource, key: string, then: string)
   }
 }
 
-/** The decision recorded in `key`'s Decisions, then `act`: what the decision route refused, else what `act` answered, else the tracker's refusal, saying the decision was written. */
+/**
+ * The decision recorded in `key`'s Decisions, then `act`: what the decision route refused, else what `act` answered, else the tracker's refusal, saying the decision was written.
+ * The person's decision is recorded before the write, so when recording it fails nothing acts.
+ * @param deps what the routes write through
+ * @param key the ticket's key
+ * @param decision the Decisions entry to record: its text, and the name it is recorded under
+ * @param act the tracker write, made once the decision is recorded
+ * @param refused the sentence that says the tracker did not make the write
+ */
 async function decidedThen(deps: TrackerWriteDeps, key: string, decision: Readonly<{ text: string; who?: string }>, act: () => Promise<Record<string, unknown>>, refused: string): Promise<Answer> {
   const [status, written] = await recordDecision(deps, key, decision);
   if (status !== 200) return [status, written];
@@ -154,7 +175,12 @@ async function decidedThen(deps: TrackerWriteDeps, key: string, decision: Readon
   }
 }
 
-/** Why `body` is refused before anything else is read: no `confirm: true`, or a `who` that is not one short line. Null when neither. PURE. */
+/**
+ * Why `body` is refused before anything else is read: no `confirm: true`, or a `who` that is not one short line. Null when neither. PURE.
+ * Each write needs `confirm: true`, checked here a second time behind the MCP's own check, so a script that calls the route by hand cannot write on a default.
+ * @param body the request's body
+ * @param what the action the refusal names, such as linking a ticket
+ */
 export function commonRefusal(body: Body, what: string): string | null {
   if (body.confirm !== true) return `refused: ${what} needs confirm: true, so it is never done by a default or a guess`;
   const whoRefused = body.who !== undefined && (typeof body.who !== "string" || badName(body.who));
@@ -162,7 +188,12 @@ export function commonRefusal(body: Body, what: string): string | null {
   return null;
 }
 
-/** `POST /api/tracker/<KEY>/state` with `{ state, reason, who?, confirm }`: `Moved to <state>: <reason>` recorded in the Decisions, then the ticket moved. */
+/**
+ * `POST /api/tracker/<KEY>/state` with `{ state, reason, who?, confirm }`: `Moved to <state>: <reason>` recorded in the Decisions, then the ticket moved.
+ * @param deps what the routes write through
+ * @param key the ticket's key, from the path
+ * @param body the request's checked body
+ */
 async function moveState(deps: TrackerWriteDeps, key: string, body: Body): Promise<Answer> {
   const refusal = commonRefusal(body, `moving ${key}`)
     ?? (isLine(body.state, TITLE_CHARS) ? null : "state must be the name of a state of the ticket's team, on one line")
@@ -174,7 +205,13 @@ async function moveState(deps: TrackerWriteDeps, key: string, body: Body): Promi
   return decidedThen(deps, key, { text: `Moved to ${state}: ${(body.reason as string).trim()}`, ...whoOf(body) }, async () => ({ ...(await source.setState!(key, state)) }), `did not move ${key} to ${state}`);
 }
 
-/** `POST /api/tracker/<KEY>/comment` with `{ body, confirm }`: one comment posted on the ticket. */
+/**
+ * `POST /api/tracker/<KEY>/comment` with `{ body, confirm }`: one comment posted on the ticket.
+ * A comment is its own record on the ticket and writes no Decisions entry; a reviewer may change that by calling `recordDecision`.
+ * @param deps what the routes write through
+ * @param key the ticket's key, from the path
+ * @param body the request's checked body
+ */
 async function commentOn(deps: TrackerWriteDeps, key: string, body: Body): Promise<Answer> {
   const refusal = commonRefusal(body, `commenting on ${key}`) ?? (isText(body.body, TEXT_CHARS) ? null : `body must be the comment, of at most ${TEXT_CHARS} characters, and it is empty or longer`);
   if (refusal !== null) return refuse(400, refusal);
@@ -182,18 +219,54 @@ async function commentOn(deps: TrackerWriteDeps, key: string, body: Body): Promi
   if (source.comment === undefined) return refuse(400, `this instance's tracker cannot post comments: nothing was posted on ${key}`);
   const absent = await refusalIfMissing(source, key, "nothing was posted");
   if (absent !== null) return absent;
+  return (await earlierComment(source, key, body.body as string)) ?? postComment(deps, key, body.body as string);
+}
+
+/** The comment `body` posted on `key` through `deps`' tracker, or its refusal. */
+async function postComment(deps: TrackerWriteDeps, key: string, body: string): Promise<Answer> {
   try {
-    await source.comment(key, body.body as string);
+    await deps.source.comment!(key, body);
+    deps.commented?.(key.toUpperCase());
   } catch (err) {
     return refuse(502, `the tracker did not post the comment on ${key}: ${firstLine(err)}`);
   }
   return [200, { key }];
 }
 
+/** How far the tracker's clock may be behind the board's when a comment or ticket is dated against it. */
+const CLOCK_SLACK_MS = 10_000;
+
+/** Whether `made`, a tracker's ISO time, is at or after `since`, allowing for its clock. PURE. */
+const isSince = (made: string | undefined, since: number): boolean => made !== undefined && Date.parse(made) >= since - CLOCK_SLACK_MS;
+
+/**
+ * For a repeat of a write that may have landed (HEY-272): the answer when `key` already has the comment `body` made since it was first asked for, or when `source` cannot say, and then the repeat is tried later.
+ * Null when the comment is to be posted.
+ */
+async function earlierComment(source: TicketSource, key: string, body: string): Promise<Answer | null> {
+  const since = repeatedSince();
+  if (since === null) return null;
+  const unknown = refuse(502, `could not tell whether the comment was posted on ${key}, so it was not posted again: read the ticket`);
+  return source.readComments === undefined ? unknown : postedSince(source, key, { body, since, unknown });
+}
+
+/** {@link earlierComment}'s read of `key`'s comments from `source`: the `unknown` answer `asked` holds when they cannot be read, to be tried later. */
+async function postedSince(source: TicketSource, key: string, asked: Readonly<{ body: string; since: number; unknown: Answer }>): Promise<Answer | null> {
+  try {
+    const { comments } = await source.readComments!(key);
+    return comments.some((each) => isSince(each.createdAt, asked.since) && wordsOf(each.body) === wordsOf(asked.body)) ? [200, { key }] : null;
+  } catch {
+    retryLater();
+    return asked.unknown;
+  }
+}
+
 /**
  * `POST /api/tracker/tickets` with `{ title, description, priority?, parent?, repo?, unlessCovered?, who?, confirm }`: the ticket filed, its Decisions entry already in its description, or sent to the board that owns `repo` when it moved.
  * With `unlessCovered: true` (HEY-218: the board's own sweep sends it for a finding of a moved repository) a ticket filed here is filed only when this tracker has no open ticket, nor one closed in the last 7 days, that names the title: else nothing is
  * filed and the answer is `[200, { key, covered: true }]`.
+ * @param deps what the routes write through
+ * @param body the request's checked body
  */
 async function fileTicket(deps: TrackerWriteDeps, body: Body): Promise<Answer> {
   const refusal = commonRefusal(body, "filing a ticket") ?? ticketRefusal(body);
@@ -211,7 +284,7 @@ async function fileTicket(deps: TrackerWriteDeps, body: Body): Promise<Answer> {
  */
 async function fileUnlessCovered(deps: TrackerWriteDeps, body: Body): Promise<Answer> {
   if (deps.source.search === undefined) return refuse(400, "this instance's tracker cannot search, so a filing that asks unlessCovered is not filed");
-  const covering = await coveredBy({ source: deps.source, at: deps.now() }, deps.say ?? (() => {}), (body.title as string).trim());
+  const covering = await coveredBy({ source: deps.source, at: deps.now(), recentlyArchived: deps.recentlyArchived }, deps.say ?? (() => {}), (body.title as string).trim());
   if (covering.state === "covered") return [200, { key: covering.key, covered: true }];
   if (covering.state === "unknown") return refuse(503, "the tracker could not be searched for the title, so nothing was filed: see the board's log for why");
   return fileHere(deps, body);
@@ -288,15 +361,50 @@ export type TicketFiling = Readonly<{ title: string; description: string; priori
  * ticket filed, `[400, { error }]` for a tracker that cannot file, and `[502, { error }]` for one that refused.
  */
 export async function fileWith(deps: TrackerWriteDeps, filing: TicketFiling): Promise<Answer> {
-  const { source, now } = deps;
+  const { source } = deps;
   if (source.createTicket === undefined) return refuse(400, NO_FILING);
+  return (await earlierTicket(source, filing)) ?? createFiled(deps, filing);
+}
+
+/** The ticket of `filing` created through `deps`' tracker, which can create, and dated as they say. */
+async function createFiled(deps: TrackerWriteDeps, filing: TicketFiling): Promise<Answer> {
+  const { source, now } = deps;
   const entered = withDecision(filing.description, { text: filing.decision, who: filing.who, date: dateOf(now()) });
   const { title, priority, parent } = filing;
   try {
-    return filedAnswer(deps, { ...(await source.createTicket({ title, description: entered.description, priority, parent })), title }, entered.heading);
+    return filedAnswer(deps, { ...(await source.createTicket!({ title, description: entered.description, priority, parent })), title }, entered.heading);
   } catch (err) {
     return refusedFiling(deps, firstLine(err));
   }
+}
+
+/**
+ * For a repeat of a filing that may have landed (HEY-272): the answer for the ticket with the same title and description as `filing`, created since it was first asked for, closed ones included, or for a
+ * `source` that cannot be searched, which files nothing. Null when the ticket is to be filed.
+ */
+async function earlierTicket(source: TicketSource, filing: TicketFiling): Promise<Answer | null> {
+  const since = repeatedSince();
+  if (since === null) return null;
+  const unsearched = refuse(502, `the tracker could not be searched for "${filing.title}", so it was not filed again: look for the ticket`);
+  return source.search === undefined ? unsearched : filedSince(source, filing, { since, unsearched });
+}
+
+/** {@link earlierTicket}'s search of `source` for `filing`: the `unsearched` answer `asked` holds when the search fails, to be tried later. */
+async function filedSince(source: TicketSource, filing: TicketFiling, asked: Readonly<{ since: number; unsearched: Answer }>): Promise<Answer | null> {
+  try {
+    return answerFrom(await source.search!(filing.title, { closed: true }), filing, asked);
+  } catch {
+    retryLater();
+    return asked.unsearched;
+  }
+}
+
+/** What the `tickets` a search found say of `filing`: its own ticket, the `unsearched` answer `asked` holds when one alike is not dated, else null, and it is to be filed. PURE. */
+function answerFrom(tickets: readonly Ticket[], filing: TicketFiling, asked: Readonly<{ since: number; unsearched: Answer }>): Answer | null {
+  const alike = tickets.filter((each) => each.title === filing.title && wordsOf(each.description).startsWith(wordsOf(filing.description)));
+  const found = alike.find((each) => isSince(each.createdAt, asked.since));
+  if (found !== undefined) return [200, { key: found.key, url: found.url, team: found.team, label: "", title: found.title }];
+  return alike.some((each) => each.createdAt === undefined) ? asked.unsearched : null;
 }
 
 /** The answer to a ticket the tracker filed, `filed` with its title, under the Decisions `heading`: told to `deps`, which ends a report of a full tracker, and with a note when that could not be recorded. */
@@ -311,7 +419,10 @@ function refusedFiling(deps: TrackerWriteDeps, words: string): Answer {
   return refuse(502, `the tracker did not file the ticket: ${words}${unrecorded === null ? "" : `; ${unrecorded}`}`);
 }
 
-/** Why a new ticket's fields are refused, or null. PURE. */
+/**
+ * Why a new ticket's fields are refused, or null. PURE.
+ * @param body the request's body
+ */
 function ticketRefusal(body: Body): string | null {
   if (!isLine(body.title, TITLE_CHARS)) return `title must be one line of at most ${TITLE_CHARS} characters`;
   if (typeof body.description !== "string" || body.description.length > TEXT_CHARS) return `description must be text of at most ${TEXT_CHARS} characters`;

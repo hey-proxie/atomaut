@@ -1,24 +1,7 @@
 // @ts-check
-// A NEWER KERNEL THAN THE ONE RUNNING, SAID BY `host:check`, AND THE DRAINED REBOOT THAT LOADS IT (a11ign/a11ign#4046, from #3846).
-//
-// MEASURED 2026-10-08. The agents host ran `7.0.0-34-generic` for two days with `7.0.0-38-generic` installed in `/boot`, and the
-// reboot that loaded it was drained by hand (stop the tick timer, look at every seat, look for a job), done by hand and read back by hand.
-// apt will install the next kernel the same way, so the procedure is code here and the note is a line in `host:check`.
-//
-// EVERY READ AND EVERY ACT IS A DEPENDENCY, so no test reboots anything: `run` is the one way a process is started, and the privileged
-// command is a CONSTANT ({@link REBOOT_ARGV}) that {@link runPrivileged} compares by value before it spawns. The sudoers grant
-// (`/etc/sudoers.d/a11ign-reboot`) is `/usr/bin/systemctl reboot` and nothing else, and this file must not ask for more.
-//
-// A READ THAT WAS REFUSED IS `NOT READ`, NEVER "UP TO DATE": a missing `/boot` listing and an equal pair of kernels would otherwise print
-// the same nothing. The same holds for the loop guard: a record of the last reboot that cannot be read refuses the reboot.
-//
-// THIS MODULE OWNS THE TEXT OF `/etc/sysctl.d/90-a11ign-hang.conf` ({@link HANG_CONF}, A11-279; held in `hang-settings.ts`, which the instance reads for the board's alert, and re-exported here). WHY THE FILE EXISTS (a11ign/a11ign#3846): on 2026-10-06 the host hung for
-// 2 h 15 min in a soft lockup with nothing noticing, while `/tmp` held about 121,000 test folders. The chairman wrote the file by hand on 2026-10-08 so that a stall
-// reboots the host rather than hangs it (`panic = 10`); `hung_task_panic = 0` is his ruling there. WHY `softlockup_panic` IS NOW 0 (A11-279): on 2026-10-25 a 26 s soft
-// lockup (`ioq-2`, a thread of Claude Code, in `ext4_dx_readdir` on a `/tmp` of 19,600 entries) would have cleared by itself; the panic turned it into a reboot 10 s later that
-// killed every run. A soft lockup is now logged and the board's alert raises it. Oops and RCU stalls still panic: the kernel cannot be trusted after either.
-// The module only HOLDS and COMPARES the text. The run has no root and the one granted command is the reboot, so the chairman applies it ({@link HANG_APPLY}) and
-// {@link hangConfFindings} says, on every `host:check`, when the file or a live value differs. Nothing here writes under `/etc`, so no check can put `1` back.
+/**
+ * Every read and every act is a dependency, so no test reboots anything: `run` is the one way a process is started, and the privileged command is a constant that `runPrivileged` compares by value before it spawns. The sudoers grant is `/usr/bin/systemctl reboot` and nothing else, and this file must not ask for more. The run has no root, so the chairman applies the hang settings with `HANG_APPLY`. Nothing here writes under `/etc`, so no check can put `softlockup_panic=1` back.
+ */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -32,7 +15,6 @@ import { hostExposure } from "./plugins/host-exposure.ts";
 import { rows } from "./plugins/rows.ts";
 import { asRoot, codeOf, describe, hangConfFindings, HANG_CONF, pathOf, realHostReads, standing, type Finding, type HostReads } from "./hang-settings.ts";
 
-// The hang settings' text and findings live in hang-settings.ts, which the instance reads without this module's project resolution; they are this module's to the CLI and its callers.
 export { hangConfFindings, HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, realHostReads, type Finding, type HostReads } from "./hang-settings.ts";
 
 export type RebootRecord = { at: number, from: string, to: string, row?: number, readBackAt?: number };
@@ -43,10 +25,15 @@ export type KernelReading = { state: "newer" | "current" | "not-read", running?:
 export const TICK_TIMER = "a11ign-work-tick.timer";
 const TICK_SERVICE = "a11ign-work-tick.service";
 /**
- * THE UNIT THAT RUNS `--reboot` ON A CLOCK (`host/kernel-reboot.service.in`, a11ign/a11ign#4053). A oneshot shows as `activating` while it runs, which is exactly
- * what {@link whatHolds} counts as a host job, so unexcused it would hold ITS OWN reboot for the whole drain bound and defer every scheduled run.
+ * The unit that runs `--reboot` on a clock. A oneshot shows as `activating` while it runs, which is what {@link whatHolds} counts as a host job, so unexcused it would hold its own reboot for the whole drain bound and defer every scheduled run.
  */
 export const REBOOT_SERVICE = "a11ign-kernel-reboot.service";
+
+/**
+ * The compile cache janitor's unit, which holds no reboot: it removes one file at a time and finishes a half-removed folder on its next run, so stopping it loses nothing. Left unexcused, one of its long hourly runs that starts while the drain waits would defer the reboot by a day.
+ */
+export const INTERRUPTIBLE_SERVICE = "a11ign-compile-cache-prune.service";
+
 /** THE ONE PRIVILEGED COMMAND the host grants. A new element here is a new sudoers line, which is `ceo`'s and the chairman's to give. */
 export const REBOOT_ARGV = Object.freeze(["sudo", "systemctl", "reboot"]);
 const MINUTE_MS = 60_000;
@@ -54,7 +41,7 @@ const DAY_MS = 24 * 60 * MINUTE_MS;
 /** How long a busy seat or a running job may hold the reboot before it is DEFERRED (the timer is started again and the deferral said). */
 export const DRAIN_BOUND_MS = 30 * MINUTE_MS;
 export const DRAIN_POLL_MS = 30_000;
-/** The values #3846's hand read-back posted. Read, never judged: `hung_task_panic=0` is the chairman's ruling there, not a gap. */
+/** The values the read-back posts. Read, never judged: `hung_task_panic=0` is intended, not a gap. */
 const SYSCTLS = Object.freeze(["softlockup_panic", "panic_on_rcu_stall", "panic_on_oops", "hung_task_panic", "panic"]);
 
 const KDUMP_LOADED_PATH = "/sys/kernel/kexec_crash_loaded";
@@ -69,15 +56,14 @@ const realBootEntries = () => readdirSync("/boot");
  * WHAT `host:check` RAISES, as FINDINGS (which wake a session; a note does not): the loop guard, a reboot nobody has read back, and the crash preparedness
  * (the hang settings, kdump, the crash records). The read-back is owed to the row that asked, and a finding is how the org learns that it is, since nothing else runs after a boot.
  * `crashSettings: false` leaves the preparedness out, for a host that is not an agent host (no user systemd): a laptop has no such file and is not drifted.
- * @param [deps]
- * @param deps.uname the function
- * @param deps.bootEntries the function
- * @param deps.store the function
- * @param deps.now the function
- * @param deps.bootedAt the function
- * @param deps.reads the HostReads
- * @param deps.crashSettings the boolean
- * @returns
+ * @param deps the seams and options, all optional
+ * @param deps.uname reads the running release
+ * @param deps.bootEntries lists the names in `/boot`
+ * @param deps.store the record of the last reboot
+ * @param deps.now the clock, in ms
+ * @param deps.bootedAt when this boot happened, in ms
+ * @param deps.reads the host reads the checks make
+ * @param deps.crashSettings whether the crash preparedness is checked
  */
 export function kernelFindings({ uname = realUname, bootEntries = realBootEntries, store = recordStore, now = Date.now, bootedAt = realBootedAt, reads = realHostReads, crashSettings = true }: { uname?: () => string; bootEntries?: () => string[]; store?: () => RecordStore; now?: () => number; bootedAt?: () => number; reads?: HostReads; crashSettings?: boolean; } = {}): Finding[] {
   const preparedness = crashSettings ? [...hangConfFindings(reads), ...kdumpFindings(reads), ...crashRecordsFindings(reads)] : [];
@@ -90,9 +76,9 @@ export function kernelFindings({ uname = realUname, bootEntries = realBootEntrie
 }
 
 /**
- * CRASH RECORDS THIS USER CAN READ. A refusal on the archive or on any file of its newest record is the finding (the diagnosis of 2026-10-25 needed root for it); an archive that is
+ * CRASH RECORDS THIS USER CAN READ. A refusal on the archive or on any file of its newest record is the finding, since a diagnosis would then need root; an archive that is
  * not there holds no record, so it is not one. Any other failure is `NOT READ`. The finding names the path the file system refused.
- * @param reads @returns {Finding[]}
+ * @param reads the host reads
  */
 export function crashRecordsFindings(reads: HostReads): Finding[] {
   let at = PSTORE_ROOT;
@@ -110,8 +96,9 @@ export function crashRecordsFindings(reads: HostReads): Finding[] {
 /**
  * The files of the newest numbered folder that holds any, under the pstore archive (`<boot stamp>/<nnn>/<file>`), newest first by number and not by spelling. systemd-pstore writes the
  * directories world-readable and the FILES 0600 root, so listing the archive proves nothing: the files are what get opened. An entry that is not a folder is passed over.
- * @param reads @param {string} [root] @returns {string[]}
- * @param reads.listDir the listDir
+ * @param reads the host reads
+ * @param reads.listDir lists the names in a folder
+ * @param root the archive folder to search
  */
 export function newestPstoreRecords({ listDir }: HostReads, root: string = PSTORE_ROOT): string[] {
   const newestFirst = (names: string[]) => [...names].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
@@ -139,8 +126,8 @@ function walkDeeper({ dir, name, depth, walk }: { dir: string; name: string; dep
 
 /**
  * KDUMP LOADED: `/sys/kernel/kexec_crash_loaded` reads 1 once `kdump-tools` has loaded the capture kernel. Without it the next crash leaves the pstore excerpt and no dump.
- * @param reads @returns {Finding[]}
- * @param reads.readFile the readFile
+ * @param reads the host reads
+ * @param reads.readFile reads a file as text
  */
 export function kdumpFindings({ readFile }: HostReads): Finding[] {
   let loaded;
@@ -155,7 +142,9 @@ export function kdumpFindings({ readFile }: HostReads): Finding[] {
 /**
  * THE LOOP GUARD, as a finding: the host was rebooted by this module inside 24 h and a newer kernel is still not running, because either the
  * boot loader chose the old one or a still newer one arrived. A second reboot would repeat the first, so it is raised instead.
- * @param record @param {KernelReading} reading @param {number} now @returns {Finding | null}
+ * @param record the record of the last reboot, or null
+ * @param reading the kernel reading
+ * @param now the current time, in ms
  */
 export function stillOlderFinding(record: RebootRecord | null, reading: KernelReading, now: number): Finding | null {
   if (record === null || reading.state !== "newer" || now - record.at >= DAY_MS) return null;
@@ -168,7 +157,7 @@ export function stillOlderFinding(record: RebootRecord | null, reading: KernelRe
 /**
  * The record of the last reboot this module made, in the host's state directory. A record that exists and cannot be parsed THROWS: the loop
  * guard reading it as absent would reboot a host whose boot loader keeps choosing the old kernel, every time it is asked.
- * @param [path] @returns {RecordStore}
+ * @param path the file that holds the record, in the state directory by default
  */
 export function recordStore(path: string = stateEntryPath("kernel-reboot.json")): RecordStore {
   return {
@@ -188,7 +177,11 @@ export function recordStore(path: string = stateEntryPath("kernel-reboot.json"))
   };
 }
 
-/** @param uname @param {() => string[]} bootEntries @returns {KernelReading} */
+/**
+ * A read that was refused is `not-read`, never up to date: an unlisted `/boot` and an equal pair of kernels would otherwise look the same.
+ * @param uname reads the running release
+ * @param bootEntries lists the names in `/boot`
+ */
 export function kernelReading(uname: () => string, bootEntries: () => string[]): KernelReading {
   let running;
   let entries;
@@ -202,13 +195,21 @@ export function kernelReading(uname: () => string, bootEntries: () => string[]):
   return { state: order > 0 ? "newer" : "current", running, installed };
 }
 
-/** @param release `7.0.0-38-generic` @returns {{ nums: number[], flavour: string } | null} null for a name that is not a kernel release */
+/**
+ * Splits a release such as `7.0.0-38-generic` into its numbers and flavour.
+ * @param release the kernel's release name
+ * @returns the numbers and flavour, or null for a name that is not a kernel release
+ */
 export function parseRelease(release: string): { nums: number[]; flavour: string; } | null {
   const match = /^(\d+)\.(\d+)\.(\d+)-(\d+)-([a-z][\w.+]*)$/.exec(release);
   return match === null ? null : { nums: match.slice(1, 5).map(Number), flavour: match[5] };
 }
 
-/** VERSION ORDER, never string order: `7.0.0-100` is newer than `7.0.0-38`. @param {number[]} left @param {number[]} right @returns {number} */
+/**
+ * VERSION ORDER, never string order: `7.0.0-100` is newer than `7.0.0-38`.
+ * @param left the numbers of one release
+ * @param right the numbers of the other
+ */
 function compareNums(left: number[], right: number[]): number {
   const at = left.findIndex((n, i) => n !== right[i]);
   return at === -1 ? 0 : left[at] - right[at];
@@ -217,7 +218,8 @@ function compareNums(left: number[], right: number[]): number {
 /**
  * The newest installed kernel OF THE RUNNING FLAVOUR, from the names in `/boot`. `vmlinuz`, `vmlinuz.old` and anything that is not
  * `vmlinuz-<release>` are not kernels here.
- * @param bootEntries @param {string} flavour @returns {string | null}
+ * @param bootEntries the names in `/boot`
+ * @param flavour the flavour of the running kernel
  */
 function newestInstalled(bootEntries: string[], flavour: string): string | null {
   const releases = bootEntries.filter((n) => n.startsWith("vmlinuz-")).map((n) => n.slice("vmlinuz-".length))
@@ -230,7 +232,8 @@ function newestInstalled(bootEntries: string[], flavour: string): string | null 
 /**
  * THE READ-BACK FINDING. A refused /proc/uptime read is `NOT READ` rather than an exception, since `host:check` must not crash on it, and it is
  * raised only while a record with no read-back exists: with none, there is nothing the boot time could make owed.
- * @param record @param {() => number} bootedAt @returns {Finding[]}
+ * @param record the record of the last reboot, or null
+ * @param bootedAt when this boot happened, in ms
  */
 function readBackFindings(record: RebootRecord | null, bootedAt: () => number): Finding[] {
   if (record === null || record.readBackAt !== undefined) return [];
@@ -251,7 +254,8 @@ export type RebootResult = { outcome: "not-needed" | "not-read" | "refused-loop"
 
 /**
  * IS THE READ-BACK OWED: a record exists, none has been posted, and the host booted after it was written (`bootedAt` from /proc/uptime).
- * @param record @param {number} bootedAt @returns {boolean}
+ * @param record the record of the last reboot, or null
+ * @param bootedAt when this boot happened, in ms
  */
 export function readBackOwed(record: RebootRecord | null, bootedAt: number): boolean {
   return record !== null && record.readBackAt === undefined && bootedAt >= record.at;
@@ -283,19 +287,27 @@ async function main() {
   return undefined;
 }
 
-/** @param flags @param {string} name @returns {string | undefined} */
+/**
+ * @param flags the command-line arguments
+ * @param name the flag whose value is read
+ */
 function valueOf(flags: string[], name: string): string | undefined {
   const at = flags.indexOf(name);
   return at === -1 ? undefined : flags[at + 1];
 }
 
-/** @param argv @returns {string} */
+/**
+ * @param argv the command and its arguments
+ */
 function realRun(argv: string[]): string {
   const [command, ...args] = argv;
   return execFileSync(command, args, { encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] });
 }
 
-/** @param result @returns {string} what the caller says aloud, including a deferral */
+/**
+ * @param result the outcome of the reboot
+ * @returns what the caller says aloud, including a deferral
+ */
 export function rebootReport(result: RebootResult): string {
   const reading = result.reading;
   const restart = result.timerRestartError === undefined ? "" : ` !! THE TICK TIMER IS NOT RUNNING: \`systemctl --user start ${TICK_TIMER}\` (${result.timerRestartError}).`;
@@ -314,7 +326,7 @@ export function rebootReport(result: RebootResult): string {
  * THE DRAINED REBOOT, in the order #3846 ran by hand: stop the tick timer, wait for idle seats and no host job, `sudo systemctl reboot`.
  * The timer is started again on every road that does not end in a reboot. It is never forced: a seat still busy at {@link DRAIN_BOUND_MS} defers.
  * The record is written BEFORE the reboot (the process does not outlive it) and put back if the command fails.
- * @param deps @returns {Promise<RebootResult>}
+ * @param deps the seams the reboot runs through
  */
 export async function drainedReboot(deps: RebootDeps): Promise<RebootResult> {
   const reading = kernelReading(deps.uname, deps.bootEntries);
@@ -335,7 +347,11 @@ export async function drainedReboot(deps: RebootDeps): Promise<RebootResult> {
   return { outcome: "rebooted", reading };
 }
 
-/** @param argv @param {(argv: string[]) => string} run THE ONLY WAY A PRIVILEGED PROCESS STARTS. */
+/**
+ * THE ONLY WAY A PRIVILEGED PROCESS STARTS.
+ * @param argv the command to run, which must be the granted one
+ * @param run the runner that starts it
+ */
 export function runPrivileged(argv: string[], run: (argv: string[]) => string) {
   if (argv.length !== REBOOT_ARGV.length || argv.some((word, i) => word !== REBOOT_ARGV[i])) {
     throw new Error(`refusing to run \`${argv.join(" ")}\` with privilege: the only granted command is \`${REBOOT_ARGV.join(" ")}\``);
@@ -343,7 +359,11 @@ export function runPrivileged(argv: string[], run: (argv: string[]) => string) {
   return run(argv);
 }
 
-/** Poll until nothing holds, or the bound passes. @param {RebootDeps} deps @returns {Promise<string[]>} what still held at the end (empty: drained) */
+/**
+ * Poll until nothing holds, or the bound passes.
+ * @param deps the seams the reboot runs through
+ * @returns what still held at the end (empty: drained)
+ */
 async function waitUntilDrained(deps: RebootDeps): Promise<string[]> {
   const deadline = deps.now() + DRAIN_BOUND_MS;
   let held = whatHolds(deps);
@@ -358,10 +378,14 @@ async function waitUntilDrained(deps: RebootDeps): Promise<string[]> {
  * WHAT HOLDS A REBOOT: a seat mid-turn (`working`) and a host job (a `a11ign-*.service` still `activating`, which is how a oneshot job shows while it runs).
  * `blocked` and `idle` and `done` are not a turn in progress, and `unknown` is a workspace with no agent in it (wake.ts). A listing that could not be
  * read HOLDS the reboot: unknown is not idle.
- * @returns
+ * @param options the readings the reboot is held by
+ * @param options.agents the workspace listing, or null when it cannot be read
+ * @param options.run runs systemctl
+ * @param options.ignoreSeats the seats not counted as mid-turn
+ * @param options.ignoreUnits the units not counted as host jobs
  */
 export function whatHolds({ agents, run, ignoreSeats = [], ignoreUnits = [] }: { agents: () => ReturnType<typeof readAgents>; run: (argv: string[]) => string; ignoreSeats?: string[]; ignoreUnits?: string[]; }): string[] {
-  const unexcused = (unit: string) => unit && unit !== REBOOT_SERVICE && !ignoreUnits.includes(unit);
+  const unexcused = (unit: string) => unit && unit !== REBOOT_SERVICE && unit !== INTERRUPTIBLE_SERVICE && !ignoreUnits.includes(unit);
   const seats = agents();
   const held = seats === null ? ["NOT READ: herdr's workspace listing"]
     : seats.filter((a) => a.status === "working" && !ignoreSeats.includes(a.label)).map((a) => `seat ${a.label} is mid-turn`);
@@ -373,16 +397,17 @@ export function whatHolds({ agents, run, ignoreSeats = [], ignoreUnits = [] }: {
 }
 
 /**
- * @param deps @returns {string | undefined} why the timer is not running again, or nothing
- * @param deps.run the run
+ * @param deps the seams the reboot runs through
+ * @param deps.run the runner
+ * @returns why the timer is not running again, or nothing
  */
 function restartTimer({ run }: RebootDeps): string | undefined {
   try { run(["systemctl", "--user", "start", TICK_TIMER]); return undefined; } catch (cause) { return describe(cause); }
 }
 
 /**
- * @param deps @returns {{ record: RebootRecord | null } | { unread: string }}
- * @param deps.store the store
+ * @param deps the seams the reboot runs through
+ * @param deps.store the record store
  */
 function lastReboot({ store }: RebootDeps): { record: RebootRecord | null; } | { unread: string; } {
   try { return { record: store.read() }; } catch (cause) { return { unread: describe(cause) }; }
@@ -390,9 +415,9 @@ function lastReboot({ store }: RebootDeps): { record: RebootRecord | null; } | {
 
 /**
  * THE NOTE `host:check` prints (none when equal or when the running kernel is newer). A refused read is reported, not omitted.
- * @param [deps] @returns {Finding[]}
- * @param deps.uname the function
- * @param deps.bootEntries the function
+ * @param deps the seams, all optional
+ * @param deps.uname reads the running release
+ * @param deps.bootEntries lists the names in `/boot`
  */
 export function kernelNotes({ uname = realUname, bootEntries = realBootEntries }: { uname?: () => string; bootEntries?: () => string[]; } = {}): Finding[] {
   const reading = kernelReading(uname, bootEntries);
@@ -416,12 +441,16 @@ async function readBackMain() {
   store.write({ ...record, readBackAt: Date.now() });
 }
 
-/** The read-back goes on the row that asked, the body on standard input and the program run in the project's checkout, which is what aims it at the project's repository (A11-160, step 9: the code host starts it). @param {number} row @param {string} body */
+/**
+ * The read-back goes on the row that asked, the body on standard input and the program run in the project's checkout, which is what aims it at the project's repository.
+ * @param row the row that asked
+ * @param body the text to post
+ */
 function postToRow(row: number, body: string) {
   rows().commentOnCheckoutRowByInput({ number: row, body, cwd: HOME_CHECKOUT, timeoutMs: 60_000 });
 }
 
-/** The trace pages as the exposure serves them: the first web address it publishes, fetched (A11-162: asked of the exposure plugin, which runs the program). @returns {Promise<string>} */
+/** The trace pages as the exposure serves them: the first web address it publishes, fetched. */
 async function realTracePages(): Promise<string> {
   const [host] = (await hostExposure()).served();
   if (host === undefined) throw new Error("the exposure publishes no web address");
@@ -429,7 +458,10 @@ async function realTracePages(): Promise<string> {
   return `https://${host}/ answered ${response.status}, ${(await response.text()).length} characters`;
 }
 
-/** One line per thing #3846 read by hand, each `NOT READ` rather than missing when its read was refused. @param {ReadBackDeps} deps @returns {Promise<string[]>} */
+/**
+ * One line per thing read by hand, each `NOT READ` rather than missing when its read was refused.
+ * @param deps the readings to take
+ */
 export async function readBack(deps: ReadBackDeps): Promise<string[]> {
   const attempt = (label: string, read: () => string) => {
     try { return `- ${label}: ${read()}`; } catch (cause) { return `- ${label}: NOT READ (${describe(cause)})`; }

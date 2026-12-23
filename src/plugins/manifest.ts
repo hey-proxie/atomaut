@@ -17,6 +17,7 @@ import type { RowsHelpers } from "./contracts/code-host-rows.ts";
 import type { MessagingPair } from "./contracts/messaging.ts";
 import type { PublishResult, PublishedPull } from "./contracts/publisher.ts";
 import type { TrackerWriting } from "./contracts/tracker.ts";
+import type { RenamedTools } from "./renamed-tools.ts";
 import type { EscalationId } from "../ticket-mode/escalation.ts";
 import type { Edit } from "../ticket-mode/json-edit.ts";
 import type { ReviewDiff } from "../ticket-mode/reviewer-gate/review-diff.ts";
@@ -70,7 +71,7 @@ export type DeclaredProject = Readonly<{
 
 /**
  * One doctor row a plugin reports: its name, whether it passed, what it found and, when it failed, the one thing to do, and the repair that does it (A11-500). A row that passes and `warning`s is worth a
- * person's attention and does not fail the install (HEY-8). The same shape as `Check` in `install/doctor.ts`, which a
+ * person's attention and does not fail the install (HEY-8). The same shape as `Check` in `install/doctor/check-row.ts`, which a
  * plugin may not import.
  */
 export type PluginCheck = Readonly<{ name: string; ok: boolean; detail: string; fix: string | null; warning?: true; repair?: Repair }>;
@@ -79,8 +80,9 @@ export type PluginCheck = Readonly<{ name: string; ok: boolean; detail: string; 
  * What a plugin's workers need on a host: the MCP servers, the connector allow-list patterns (anchored at `^mcp__`) and the Claude Code skills. `connectorServers` names the MCP
  * servers whose tools the plugin's connector patterns may name, so a pattern in the host file's `tickets.connectors` that starts `^mcp__<server>__` is recognised as the plugin's
  * (absent: `mcpServers`). `writer` is a tracker's (contract 1.1): what a new-ticket run files with.
+ * `renamedTools` is a tracker's too (HEY-285): the old name each renamed tool of its server stands for.
  */
-export type Tooling = Readonly<{ mcpServers: readonly string[]; connectors: readonly string[]; skills: readonly string[]; connectorServers?: readonly string[]; writer?: TrackerWriting }>;
+export type Tooling = Readonly<{ mcpServers: readonly string[]; connectors: readonly string[]; skills: readonly string[]; connectorServers?: readonly string[]; writer?: TrackerWriting; renamedTools?: RenamedTools }>;
 
 /** The tooling of a plugin that declares none. */
 export const NO_TOOLING: Tooling = Object.freeze({ mcpServers: [], connectors: [], skills: [] });
@@ -211,7 +213,7 @@ export type ReviewerGate = Readonly<{
      */
     spawnReviewerAsync(order: Readonly<{ session: string; cause?: string; causeKey?: string; trust?: ReviewTrust; model?: string }>, agents: { label: string; status: string }[],
       options: Readonly<{ run?: (args: string[]) => Promise<string>; env?: Record<string, string>; cwd: string; tmpBase?: string }>): Promise<Readonly<{ label: string; workspace: string; profile: Readonly<{ kind: string; model: string; effort: string }> }> | Readonly<{ refusal: string }>>;
-    prepareReviewCheckoutAsync(options: Readonly<{ pr: number; session: string; trust?: ReviewTrust; repoRoot?: string; expected?: Readonly<{ head: string; branch: string }> }>): Promise<Readonly<{ path: string; head: string }> | Readonly<{ refusal: string }>>;
+    prepareReviewCheckoutAsync(options: Readonly<{ pr: number; session: string; trust?: ReviewTrust; repoRoot?: string; expected?: Readonly<{ head: string; branch: string }> }>): Promise<Readonly<{ path: string; head: string; note?: string }> | Readonly<{ refusal: string }>>;
     removeReviewCheckoutAsync(options: Readonly<{ pr: number; session: string; key?: string; repoRoot?: string }>): Promise<string | null>;
     /** The pull request's own diff (A11-375), for the `options` its pull request, seat, base and head name: its base fetched by name, and the head's files against the merge base with it, as the code host lists them; or the refusal. `repoRoot` is the checkout's. */
     reviewDiffAsync(options: Readonly<{ pr: number; session: string; base: string; head: string; repoRoot?: string }>): Promise<ReviewDiff | Readonly<{ refusal: string }>>;
@@ -285,7 +287,7 @@ export type ReviewerBoard = Readonly<{
   }>;
   claims: Readonly<{
     REVIEW_LEASE_MS: number;
-    claimHead(claim: Readonly<{ instance: string; now: number; read: () => Promise<readonly Readonly<{ id: number; description: string; created: number }>[]>; write: (description: string) => Promise<void>; rereview?: boolean; otherSeen?: () => number | null }>): Promise<ReviewerClaimAnswer>;
+    claimHead(claim: Readonly<{ instance: string; now: number; read: () => Promise<readonly Readonly<{ id: number; description: string; created: number }>[]>; write: (description: string) => Promise<void>; wait?: (ms: number) => Promise<void>; rereview?: boolean; otherSeen?: () => number | null }>): Promise<ReviewerClaimAnswer>;
     /** The other instances among a head's claim entries, each with when it was last seen (A11-172). */
     othersSeenIn(seen: Readonly<{ entries: readonly Readonly<{ id: number; description: string; created: number }>[]; instance: string }>): Map<string, number>;
     releasedDescriptionOf(release: Readonly<{ instance: string; now: number }>): string;

@@ -47,6 +47,14 @@ describe("useLoopHealth", () => {
     expect(result.current).toEqual({ board: BOARD, page: PAGE, figures, watchdog });
   });
 
+  it("carries the board's own load when the instance serves it (HEY-274)", async () => {
+    const load = { minutes: [{ endedAt: 1, writtenBytes: 2, blockMs: 3 }], share: null, ownStalls: [] };
+    const fetch = healthFetch(async () => json(200, { loop: { board: BOARD }, load }));
+    const { result } = renderHook(() => useLoopHealth(HERE, fetch));
+    await advance(0);
+    expect(result.current).toEqual({ board: BOARD, page: PAGE, load });
+  });
+
   it("gives no instance reading for an instance from before /api/health", async () => {
     const fetch = healthFetch(async () => json(404, { error: "no route GET /api/health" }));
     const { result } = renderHook(() => useLoopHealth(HERE, fetch));

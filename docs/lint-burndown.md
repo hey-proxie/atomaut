@@ -20,7 +20,7 @@ Audited at `a640c3c38` (main); run `npm run lint:report` for the current numbers
 | `max-depth` | 464 | 226 | 0.6% |
 | `jsdoc/check-param-names` | 458 | 113 | 0.6% |
 | `complexity` | 256 | 182 | 0.3% |
-| `max-lines` | 197 | 197 | 0.3% |
+| `max-lines` | 193 | 193 | 0.3% |
 | `clean-code-book/no-complex-condition` | 143 | 115 | 0.2% |
 
 ## The model
@@ -36,7 +36,7 @@ Each row is one ticket. "Approach" says whether the fix is mechanical (the rule 
 | # | Rule | Instances | Approach | Size |
 |---|---|---|---|---|
 | 1 | `clean-code-book/no-complex-condition` | 143 | judgment -- simplify each condition (named predicates, guard clauses) | small |
-| 2 | `max-lines` | 197 | judgment -- split over-long files into modules | large, overlaps the giant-file splits |
+| 2 | `max-lines` | 193 | judgment -- split over-long files into modules | large, overlaps the giant-file splits |
 | 3 | `complexity` | 256 | judgment -- decompose the highest-complexity functions | medium |
 | 4 | `jsdoc/check-param-names` | 458 | mechanical -- correct each `@param` to the real parameter names | small |
 | 5 | `max-depth` | 464 | judgment -- flatten nesting (extract, early returns) | medium |
@@ -67,3 +67,123 @@ Smallest-first is a starting order, not a mandate. Two swaps are worth weighing:
 3. Confirms `npm run lint` is still green and `npm run lint:report` shows the rule's count gone or reduced.
 
 A ticket that fixes only some of a rule's reports still prunes what it fixed -- the file shrinks monotonically -- but a ticket's goal is to take its rule to zero, so the rule's entries leave the file entirely.
+
+## `max-lines`, by responsibility
+
+`max-lines` is not burned down as one ticket. It goes a few files at a time, each file split by what it does (HEY-336). The rules:
+
+- At most 5 source files in a pull request, with their tests.
+- Each new file holds one responsibility, and its name says which. No numbers, `part`, `helpers`, `utils` or `misc`.
+- No re-export to keep an old path alive: importers move to the new file.
+- Tests are divided by the behaviour they check, and named after it.
+- The 500-line limit is firm. No file is left over it as a finished result, and no suppression is kept as an exception. A file with no honest division is raised on its ticket.
+
+The first pull request split `src/gh-ledger.ts` into `src/gh-ledger/` and `src/install/doctor.ts` into `src/install/doctor/`, with their tests. Both old paths stay as the commands only. `max-lines` went from 197 to 193. A file that was not reached keeps its suppression until its pull request.
+
+### The order for the rest
+
+The files of the live product come first (`src/ticket-mode/`, `src/install/`, `src/plugins/`, `src/messaging/`, `plugins/`), roughly by lines times commits in the last three months, with files that share tests or importers together. Row mode and the older top-level tools follow, because ADR 0019 plans to delete much of that code: check that a file is still wanted before splitting it.
+
+| Pull request | Source files |
+|---|---|
+| 2 | `src/ticket-mode/pool-watch.ts`, `src/ticket-mode/pool-reviewers.ts` |
+| 3 | `src/ticket-mode/server.ts`, `src/ticket-mode/hook.ts` |
+| 4 | `src/ticket-mode/worker-files.ts`, `src/ticket-mode/settings.ts` |
+| 5 | `src/ticket-mode/pool-settle.ts`, `src/ticket-mode/pool-start.ts`, `src/ticket-mode/pool-checks.ts` |
+| 6 | `src/ticket-mode/queue/queue-entries-and-outcomes.ts`, `src/ticket-mode/queue/queue-transitions.ts`, `src/ticket-mode/board-view/pull-status-and-notes.ts`, `src/ticket-mode/board-view/view-types-and-filters.ts` |
+| 7 | `src/install/service.ts`, `src/install/onboard.ts`, `src/install/update.ts` |
+| 8 | `src/plugins/contracts/code-host.ts`, `src/plugins/contracts/code-host-rows.ts`, `src/plugins/conformance/code-host.ts`, `src/plugins/fakes/code-host.ts`, `src/plugins/fakes/code-host-rows.ts` |
+| 9 | `plugins/atomic-reviewer/port.ts`, `plugins/linear/linear.ts`, `src/ticket-mode/after-merge/observe.ts`, `src/ticket-mode/pr-state-machine.ts`, `src/messaging/watch.ts` |
+| 10 onwards | The list below, in order, at most five at a time |
+
+An over-long test file goes with the source file it tests. `pool.test.ts` (8,324 lines) goes with pull requests 2 and 5, by behaviour, and the last of them leaves none of it over 500 lines. An over-long test file whose source is within the limit comes after the source files, ordered the same way.
+
+Pull request 10 onwards (lines, commits in the three months to 2026-12-23):
+
+1. `src/row-claim.ts` (3731, 59)
+2. `src/pr-open.ts` (1781, 59)
+3. `src/host-units.ts` (1290, 78)
+4. `src/work-gate.ts` (655, 124)
+5. `src/trace/trace.ts` (1588, 42)
+6. `src/wake.ts` (629, 100)
+7. `src/work-gate/org-health.ts` (1186, 43)
+8. `src/trace/store.ts` (1265, 33)
+9. `src/ready-label-audit.ts` (2360, 17)
+10. `src/work-gate/tick.ts` (638, 62)
+11. `src/prune-worktrees.ts` (1395, 28)
+12. `src/arm-pr.ts` (1283, 30)
+13. `src/org-retro.ts` (716, 52)
+14. `src/work-gate/pr-orders.ts` (663, 55)
+15. `src/dora.ts` (1326, 25)
+16. `src/work-tick.ts` (932, 35)
+17. `src/host-units/host-drift-findings-and-notes.ts` (1420, 22)
+18. `src/host-units/shipped-unit-texts-and-declarations.ts` (1092, 26)
+19. `src/host-config.ts` (841, 33)
+20. `src/prompt-session.ts` (805, 33)
+21. `src/claims/claim-stall.ts` (680, 37)
+22. `src/board-truth-audit.ts` (922, 27)
+23. `src/board-document.ts` (1265, 19)
+24. `src/ci-failure-class.ts` (675, 35)
+25. `src/row-file/roadmap-and-milestone-checks.ts` (1574, 15)
+26. `src/project-config.ts` (693, 34)
+27. `src/close-rows-for-merged-pr.ts` (1010, 23)
+28. `src/prune-tmp.ts` (1056, 20)
+29. `src/work-gate/claim-stall-tick.ts` (694, 30)
+30. `src/auto-arm-sweep.ts` (690, 30)
+31. `src/work-gate/tick/tick-decisions-and-flags.ts` (1438, 14)
+32. `src/engineer-route.ts` (906, 22)
+33. `src/work-gate/pr-orders/pr-gate-readings.ts` (1652, 12)
+34. `src/wake/ci-class-and-spares.ts` (1143, 17)
+35. `src/queue-table.ts` (1099, 16)
+36. `src/work-gate/reads/read-memo-and-exit.ts` (1218, 14)
+37. `src/acceptance-commands/suite-and-checkout-commands.ts` (1412, 12)
+38. `src/row-file/issue-body-and-region-checks.ts` (1204, 13)
+39. `src/worker-state.ts` (764, 20)
+40. `src/wake/release-line-and-seats.ts` (937, 16)
+41. `src/acceptance-commands/command-classes-and-declarations.ts` (1441, 10)
+42. `src/work-gate/causes/rows-offer.ts` (647, 22)
+43. `src/class-repeat.ts` (606, 23)
+44. `src/trace/aggregate.ts` (1034, 13)
+45. `src/lib/walk-scope.ts` (760, 17)
+46. `src/closes-mismatch-check.ts` (594, 21)
+47. `src/herdr-agents.ts` (523, 23)
+48. `src/wake/merge-queue-wait.ts` (985, 12)
+49. `src/acceptance-commands/acceptance-report-and-closure.ts` (1048, 11)
+50. `src/row-reachability.ts` (712, 16)
+51. `src/claim-stall/stall-causes-and-claim-readings.ts` (1030, 11)
+52. `src/board-data.ts` (704, 16)
+53. `src/host-units/gh-wrapper-and-notes.ts` (660, 17)
+54. `src/cause-declaration.ts` (741, 15)
+55. `src/wakes-per-row.ts` (678, 16)
+56. `src/board-report.ts` (716, 15)
+57. `src/board-snapshot.ts` (705, 15)
+58. `src/agent-tool-update.ts` (585, 18)
+59. `src/wake/fyi-queue.ts` (738, 14)
+60. `src/pr-hold-state.ts` (524, 19)
+61. `src/pr-hold.ts` (660, 15)
+62. `src/org-watch.ts` (697, 14)
+63. `src/region-paths.ts` (649, 15)
+64. `src/row-claim/own-pr-health-rule.ts` (957, 10)
+65. `src/row-claim/file-overlap-rule.ts` (598, 16)
+66. `src/trunk-red.ts` (598, 14)
+67. `src/org-health/fleet-build-readings.ts` (692, 12)
+68. `src/trace/waterfall.ts` (743, 11)
+69. `src/work-tick-health.ts` (540, 15)
+70. `src/board-summary-check.ts` (589, 13)
+71. `src/work-gate/causes/pr-reviews.ts` (540, 14)
+72. `src/work-gate/causes/rows-answers.ts` (598, 12)
+73. `src/blocking-impact.ts` (532, 13)
+74. `src/org-health/sweep-readings.ts` (632, 10)
+75. `src/stranded-branches.ts` (522, 12)
+76. `src/shadow-window.ts` (517, 12)
+77. `src/org-retro/retro-window-and-journal-patterns.ts` (672, 9)
+78. `src/row-file/title-kind-and-label-refusals.ts` (603, 10)
+79. `src/wake/session-endings.ts` (665, 9)
+80. `src/wake/seat-reset.ts` (533, 11)
+81. `src/board-schedule-liveness.ts` (517, 11)
+82. `src/work-gate/causes/rows-claims.ts` (623, 9)
+83. `src/board-snapshot-scope.ts` (590, 9)
+84. `src/spec-lint.ts` (654, 8)
+85. `src/waiting-condition.ts` (558, 9)
+86. `src/org-retro/journal-stats-and-verdicts.ts` (626, 8)
+87. `src/wait-condition.ts` (516, 9)

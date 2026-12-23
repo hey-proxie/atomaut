@@ -21,13 +21,11 @@
  *      `row-claim/file-overlap-rule.ts`'s own `deps` pattern. This is what "project-agnostic" means and the
  *      only thing that shows the reader is not a11ign's constants in a trench coat.
  *   4. each field is REFUSED naming it when missing or mistyped, never answered with a11ign's value.
+ *
+ * This file imports `labelsOutOfRelease` and `saysOutOfRelease` from `row-file.ts`, whose closure also defines `openMilestones`, a `gh api` read: every call here is pure, and nothing in this file calls or spawns `openMilestones`.
  */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: openMilestones
-//
-// This file imports `labelsOutOfRelease`/`saysOutOfRelease` from `row-file.ts`, whose closure also
-// defines `openMilestones` (a `gh api` read, unrelated to either function) -- the whole-file over-charge
-// this declaration exists for (#827). Every call here is pure, with every input given directly; nothing
-// in this file calls or spawns `openMilestones`, and nothing else in the closure needs a token either.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -52,8 +50,6 @@ import {
   IN_PROGRESS_LABEL as SUMMARY_IN_PROGRESS, NEEDS_CHAIRMAN_LABEL as SUMMARY_NEEDS_CHAIRMAN, READY_LABEL as SUMMARY_READY,
 } from "../messaging/sources/summary.ts";
 import { withFieldAt, withoutFieldAt } from "./fixtures/document-edits.ts";
-
-// --- 1. a11ign's own values, one assertion per constant ---
 
 /** #1650: these subtests assert a11ign's shared-resource vocabulary (docs/project-tree-dependency.md, row 1650). The fixture's project.json declares `vocabulary.resources: []`, so the list is empty there, and a11ign's 15 patterns are read from its own declaration. */
 const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
@@ -104,8 +100,6 @@ test("POSITIVE CONTROL: a11ign's declaration file on disk carries the vocabulary
   assert.ok(text.includes("\"needs:chairman\""));
 });
 
-// --- 2. the ratchet: no vocabulary literal in CODE outside the vocabulary module ---
-
 const VOCAB_HIT_PATTERN =
   /["'`](ready|backlog|in-progress|started|was-ready|needs:chairman|out-of-release|blocked)["'`]|["'`](lane|session|answer):|Road to version one|Out of release/g;
 
@@ -129,7 +123,12 @@ test("POSITIVE CONTROL: a comment MENTIONING a vocabulary word is not a CODE hit
   }
 });
 
-/** One entry per DISTINCT literal per file, named `<file relative to src> <literal>`: a repeat of a declared literal in the same file is the same finding. */
+/**
+ * One entry per DISTINCT literal per file, named `<file relative to src> <literal>`: a repeat of a declared literal in the same file is the same finding.
+ *
+ * @param file the file's path, relative to src
+ * @param literal the literal the walk found in it
+ */
 const hitName = (file: string, literal: string): string => `${file} ${literal}`;
 
 const nonVocabulary = (file: string, literals: string[], reason: string): Declaration[] =>
@@ -139,103 +138,62 @@ const nonVocabulary = (file: string, literals: string[], reason: string): Declar
  * Real collisions with the scan pattern that are NOT this project's vocabulary -- named here with their reasons, never silently absorbed. They
  * are a RATCHET since #3232 (the same shape `project-config.test.ts`'s `DECLARED_CARRIERS` takes): a hit a change ADDS must be declared on
  * its own entry, so two changes that each add one are each judged against their own base, and a hit that goes away needs nothing edited.
+ * `claims/claim-labels.ts` keeps the four claim labels: it may import nothing, so moving them would break that or state each fact twice.
+ * `pr-hold-state.ts` spells its own `blocked`, since it must not import `worker-state.ts`, which reads the file system.
  */
 const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
-  // `messaging/sources/requests.ts` and `summary.ts`: these ARE vocabulary labels, listed for the claim-labels reason below. Both sources are
-  // declared LEAF modules (they import nothing from the tool, so the messenger runs where the tool's declaration is not read), so they keep their
-  // own copy, and the test "the messaging sources' label literals equal the vocabulary's" pins each value equal to the vocabulary's, which is what
-  // stops the copy drifting.
   ...nonVocabulary("messaging/sources/requests.ts", ['"needs:chairman"'], "a leaf module's own copy of a vocabulary label, pinned equal to it below"),
   ...nonVocabulary("messaging/sources/summary.ts", ['"ready"', '"in-progress"', '"needs:chairman"'], "a leaf module's own copy of vocabulary labels, pinned equal to them below"),
-  // The four claim-lifecycle labels: `claim-labels.ts` is a pinned, import-free LEAF (#804, `ready-label-audit.test.ts`) -- the one file this row
-  // does NOT move them out of. See this file's own header and `project-vocabulary.ts`'s header for why: moving them would either break that
-  // leaf's no-import contract or state the same four facts twice, and `project-vocabulary.ts` imports them from here instead (assertion 1, above,
-  // pins the values equal).
-  ...nonVocabulary("claim-labels.ts", ['"ready"', '"was-ready"', '"in-progress"', '"started"'], "the import-free leaf the claim-lifecycle labels are defined in (#804)"),
-  // A11-464: the name of a command (`atomaut session:claim`), not a label prefix.
-  ...nonVocabulary("session-claim.ts", ['`session:'], "the command's own name at the start of what it prints"),
+  ...nonVocabulary("monitoring/replay-fixture.ts", ['"started"'], "the event Vector gives systemd's started-or-finished line (HEY-289), not a label"),
+  ...nonVocabulary("monitoring/own-journal/rules.ts", ['"started"'], "the same event, counted from a host's own journal (HEY-321), not a label"),
+  ...nonVocabulary("ticket-mode/board-figures/figures.ts", ['"blocked"', '"ready"'], "two values of the `reason` label of the board's queue figures (HEY-338), not labels"),
+  ...nonVocabulary("claims/claim-labels.ts", ['"ready"', '"was-ready"', '"in-progress"', '"started"'], "the import-free leaf the claim-lifecycle labels are defined in (#804)"),
+  ...nonVocabulary("claims/session-claim.ts", ['`session:'], "the command's own name at the start of what it prints"),
   ...nonVocabulary("commands.ts", ['"session:'], "the command table's name for `session:claim`, a command and not a session label"),
-  // A11-144: Linear's state TYPE for work begun, which Pick reads off a ticket to mark it taken. It is the tracker's own word, not a board label, and the
-  // board's `started` label of claim-labels.ts is a different fact that happens to spell the same.
   ...nonVocabulary("ticket-mode/pick-taken.ts", ['"started"'], "Linear's state type for work begun, read from the tracker, not a board label"),
   ...nonVocabulary("ticket-mode/idle-fill/detect.ts", ['"backlog"'], "Linear's state type for a ticket not yet begun, read from the tracker (A11-559), not the backlog label"),
   ...nonVocabulary("ticket-mode/unblocked/detect.ts", ['"backlog"'], "Linear's state type for a ticket not yet begun, read from the tracker (HEY-171), not the backlog label"),
   ...nonVocabulary("plugins/conformance/tracker.ts", ['"backlog"'], "Linear's state type for a ticket not yet begun, which the contract suite expects of labelled() (A11-559), not the backlog label"),
   ...nonVocabulary("ticket-mode/queue/queue-round-pulls.ts", ['"started"'], "the kind of a run's `started` event in its log, read to find the round that never started (HEY-196), not a board label"),
+  ...nonVocabulary("ticket-mode/start-order/kept-slot.ts", ['"started"'], "the kind of a run's `started` event in its log, read to see that it has not started since it was planned (HEY-276), not a board label"),
   ...nonVocabulary("ticket-mode/ticket-process/pass.ts", ['"started"'], "the step of a `ticket-process` event in the run log, that a ticket's process was started (HEY-261), not a board label"),
   ...nonVocabulary("ticket-mode/idle-fill/sweep.ts", ['"started"'], "the kind of a run's `started` event in its log, read to see how its last run ended (A11-559), not a board label"),
-  // A11-347: the same tracker state type, read off a blocker the queue recorded; `board-view/` imports nothing from outside itself, so it keeps its own copy of `pick-taken.ts`'s.
   ...nonVocabulary("ticket-mode/board-view/idle-blocker.ts", ['"started"'], "Linear's state type for work begun, read from the tracker, not a board label"),
   ...nonVocabulary("ticket-mode/board-view/overlap-stack.ts", ['"started"'], "Linear's state type for work begun, as a run it stacks on stands in for a blocker the tracker lists (A11-374), not a board label"),
   ...nonVocabulary("ticket-mode/board-view/waits-on.ts", ['"started"'], "Linear's state type for work begun, on the blocker the overlap stack stands in for (A11-374), not a board label"),
   ...nonVocabulary("plugins/contracts/tracker.ts", ['"started"'], "the state type the contract's setup creates a state with (HEY-8), the tracker's own word, not a board label"),
-  // A11-420: `POST /api/writer`'s `after` value for "Keep in backlog", the New ticket dialog's choice to leave a request's tickets unqueued, not the backlog label.
   ...nonVocabulary("ticket-mode/server.ts", ['"backlog"'], "the after value of a new-ticket request that keeps its tickets unqueued (A11-420), not the backlog label"),
-  // A11-219: the `started` KIND of a run's event log (the run was started), the timeline's own word for it, not the board label.
   ...nonVocabulary("ticket-mode/queue/run-log.ts", ['"started"'], "the kind of a run's `started` event in its log, not a board label"),
+  ...nonVocabulary("ticket-mode/idle-queue/idle-time.ts", ['"started"'], "the kind of a run's `started` event in its log, not a board label"),
   ...nonVocabulary("ticket-mode/queue/queue-transitions.ts", ['"started"'], "logs a run's `started` event, not a board label"),
   ...nonVocabulary("ticket-mode/board-view/run-timeline.ts", ['"started"'], "rebuilds a run's `started` event, not a board label"),
-  // A11-270: the host-shaped queue of the budget tests holds a ticket's state type `started` (as Linear names it) and a run's `started` log event, neither a board label.
   ...nonVocabulary("ticket-mode/queue-view-fixture.ts", ['"started"'], "a test queue's ticket state type for work begun and its `started` log event, not a board label"),
-  // A11-158: the in-memory tracker (`plugins/fakes/tracker.ts`) answers the same state type a tracker names for a ticket a worker has begun.
   ...nonVocabulary("plugins/fakes/tracker.ts", ['"started"'], "the fake tracker's state type for work begun, as Linear names it, not a board label"),
-  // A11-476: the fake's states for `setState` carry the tracker's own state TYPES (backlog, unstarted, ...), as Linear types them, not board labels.
   ...nonVocabulary("plugins/fakes/tracker.ts", ['"backlog"'], "the fake tracker's state type for a ticket not yet planned, as Linear names it, not a board label"),
-  // #910: `TicketState` values of the ticket port, which the class compares an item's state against and sets; they are states of the port's own union, not labels.
   ...nonVocabulary("decision-run/classes/ready-queue-empty.ts", ['"backlog"', '"ready"'], "TicketState values of the ticket port, not labels"),
-  // #3942: the same leaf holds `STATE_LABELS`, whose `backlog` and `blocked` ARE vocabulary labels. It cannot import the vocabulary (no imports, same contract), so it keeps its
-  // own copy and `state-label-exactly-one.test.ts` ("STATE_LABELS is the six names ...") pins each equal to the vocabulary's, which is what stops the copy drifting.
-  ...nonVocabulary("claim-labels.ts", ['"backlog"', '"blocked"'], "the import-free leaf's own copy of two vocabulary labels in STATE_LABELS, pinned equal to them (#3942)"),
-  // `worker-stop-hook.ts`: the `state` of the `blocked` DECLARATION the bound writes (`worker-state.ts`'s `DeclaredState`, the same word as the label because the state
-  // IS the label's name there). It is a worker-state declaration's state, not the GitHub label, which the hook reaches through `applyBlocked`, never by spelling it.
+  ...nonVocabulary("claims/claim-labels.ts", ['"backlog"', '"blocked"'], "the import-free leaf's own copy of two vocabulary labels in STATE_LABELS, pinned equal to them (#3942)"),
   ...nonVocabulary("worker-stop-hook.ts", ['"blocked"'], "the declared state of a worker's blocked declaration (`DeclaredState`), not a label the hook writes"),
-  // `claim-stall.ts`'s own `why: "stalled" | "blocked" | "merged"` release-reading enum: a native `blockedBy` GRAPH EDGE outcome (`blockedReading`),
-  // never the `blocked` GitHub LABEL -- the same word, an unrelated fact this module invented for its own return type.
   ...nonVocabulary("claim-stall/stall-causes-and-claim-readings.ts", ['"blocked"'], "its own `why` enum: a `blockedBy` graph-edge outcome, never the `blocked` label"),
-  // `ticket-mode/board-view.ts`: `RunStatus`'s own `"blocked"` is a ticket-mode RUN's status (a queued run waiting on tickets that block it), never the `blocked` GitHub label.
+  ...nonVocabulary("claims/claim-stall.ts", ['"blocked"'], "its own `why` enum: a `blockedBy` graph-edge outcome, never the `blocked` label"),
   ...nonVocabulary("ticket-mode/board-view/pull-status-and-notes.ts", ['"blocked"'], "a ticket-mode run's own status, not the `blocked` label"),
-  // `wake.ts`: an agent's own `herdr` STATUS (`blockedSessions`, unrelated to the `blocked` label) and `claim-stall.ts`'s `why: "blocked"`
-  // consumed here (`releaseHeadline`) -- both the same non-vocabulary fact as above; plus prose that happens to start a string segment with the
-  // English word "answer:" (`REFUSED_CLAIM_IS_AN_ANSWER`: "...that is an answer: report it and stop...").
   ...nonVocabulary("wake/fyi-queue.ts", ['"blocked"'], "an agent's `herdr` status, and `claim-stall.ts`'s `why: \"blocked\"` consumed (`releaseHeadline`)"),
   ...nonVocabulary("wake/exit-and-limits.ts", ['"blocked"'], "an agent's `herdr` status, and `claim-stall.ts`'s `why: \"blocked\"` consumed (`releaseHeadline`)"),
   ...nonVocabulary("interrupt-session.ts", ['"blocked"'], "an agent's `herdr` status, and the command's outcome of the same name, never the `blocked` label"),
   ...nonVocabulary("wake/fyi-delivery-and-limits.ts", ['"blocked"'], "an agent's `herdr` status, and `claim-stall.ts`'s `why: \"blocked\"` consumed (`releaseHeadline`)"),
   ...nonVocabulary("wake/ci-class-and-spares.ts", ['"blocked"'], "an agent's `herdr` status, and `claim-stall.ts`'s `why: \"blocked\"` consumed (`releaseHeadline`)"),
   ...nonVocabulary("ticket-mode/seat-prompt/delivered-text.ts", ['"answer:'], "prose that starts a string segment with the English word (`REFUSED_CLAIM_IS_AN_ANSWER`)"),
-  // `pr-hold-state.ts` (#4970): `"blocked"` is the worker's declared STATE (`worker-state.ts`'s `DECLARED_STATES`, read by `declarationExcusesHold`), never the `blocked` label, and the leaf
-  // cannot import `worker-state.ts` (it reads the file system); and "`answer:" opens the wake text's prose naming the `answer:<session>` field, which is the vocabulary's own prefix
-  // quoted for a reader and not matched against anything.
   ...nonVocabulary("pr-hold-state.ts", ['"blocked"'], "a worker's declared state (`blocked <row> <reason>`), not the `blocked` label"),
   ...nonVocabulary("pr-hold-state.ts", ["`answer:"], "prose in an order's text naming the `answer:<session>` field, quoted and never matched"),
-  // `work-gate.ts`: the same `herdr` STATUS mentioned in a report string, and `run(["pr", "ready", ...])` -- GitHub's own `gh pr ready` CLI verb,
-  // not the row `ready` label.
   ...nonVocabulary("work-gate/orders.ts", ["`blocked`"], "the `herdr` status mentioned in a report string"),
   ...nonVocabulary("work-gate/orders.ts", ['"ready"'], "GitHub's own `gh pr ready` CLI verb, not the row `ready` label"),
-  // `ticket-port/` (agent-org#484, ADR 0046): the PORT'S OWN state and flag names. They are the names ADR 0046 decision 1 rules for any tracker, and
-  // `github-adapter.ts` is the one place that maps them to this project's labels (decision 5), so a second project's vocabulary changes the
-  // adapter's table and never these. The spelling is the same as a11ign's labels because the ADR chose it so.
   ...nonVocabulary("ticket-port/port.ts", ['"backlog"', '"ready"', '"in-progress"', '"out-of-release"', "`lane:"], "the port's own state and flag names (ADR 0046 decision 1), not this project's labels"),
-  // agent-org#907: a decision class names the port's states in the change it asks for (`state: "ready"`) and reads the shelved ones (`backlog`); the role excerpt says `ready` to the run.
   ...nonVocabulary("decision-run/classes/unclaimed-blocker-cleared.ts", ['"backlog"', '"ready"', "`ready`"], "the port's own state names (ADR 0046 decision 1) in a class's StateChange, and the word the run's excerpt uses for it"),
-  // `plugins/fakes/code-host-rows.ts` (A11-160): the fake's rows speak the PORT'S own state and flag names (ADR 0046 decision 1), which are the labels a fake world carries; a project that spells its labels otherwise is the GitHub plugin's adapter to map.
   ...nonVocabulary("plugins/fakes/code-host-rows.ts", ['"backlog"', '"ready"', '"in-progress"', '"out-of-release"', '"answer:', "`answer:", '"lane:', "`lane:"], "the port's own state and flag names (ADR 0046 decision 1), as the labels of the fake's rows"),
-  // `decision-run/classes/row-off-board.ts` (agent-org#911): the class answers in, and its actions are written through, the PORT'S state and flag names (`backlog`, `ready`, `lane:`),
-  // and it names them in the question and role excerpt a run reads. The labels they map to are the adapter's to read from the vocabulary; a class never spells a label.
   ...nonVocabulary("decision-run/classes/row-off-board.ts", ['"backlog"', '"ready"', '"lane:', "`backlog`", "`ready`"], "the port's own state and flag names as the class's answers and actions, and the prose that names them to a run"),
-  // `worker-state.ts` (#460): `"blocked"` is the worker-state NAME `worker:state blocked <row> <reason>` accepts and the `herdr` pane STATUS the
-  // tick tells; `` `blocked` `` is that same state named in its refusal text. Neither is the `blocked` GitHub label (the command's own label
-  // is the answer label, read from the vocabulary at run time, not spelled here).
   ...nonVocabulary("worker-state.ts", ['"blocked"', "`blocked`"], "the declared-state name and the `herdr` pane status, never the `blocked` label"),
-  // `work-gate/pr-orders.ts`: `{ kind: "ready", ... }` is the action kind for `gh pr ready` (GitHub's own draft -> ready-for-review CLI verb),
-  // not the row `ready` label.
   ...nonVocabulary("work-gate/pr-orders/pr-gate-readings.ts", ['"ready"'], "the action kind for `gh pr ready`, GitHub's own verb"),
-  // `auto-arm-sweep.ts` (agent-org#1573): `run(["pr", "ready", ...])` -- the same CLI verb, for an approved draft the outside home readies before it arms.
-  // `ticket-mode/board-view.ts` (agent-org#1383): the ticket board's own `RunStatus` member `"blocked"`, which the board's run state names; it is never the `blocked` GitHub label.
   ...nonVocabulary("ticket-mode/board-view/view-types-and-filters.ts", ['"blocked"'], "the ticket board's own RunStatus member, never the `blocked` label"),
-  // A11-174: the pool tells a declined safety prompt's agent once it no longer reads `blocked`, herdr refusing a message to a blocked agent.
   ...nonVocabulary("ticket-mode/pool-decline.ts", ['"blocked"'], "an agent's `herdr` status, never the `blocked` label"),
-  // A11-440: the worker eval writes `started` to a ticket's token log before each pre-PR review asks, so a review killed before it answered is counted.
   ...nonVocabulary("run-eval/local-review.ts", ['"started"'], "the worker eval's token-log marker for a pre-PR review that began, never the `started` label"),
 ];
 
@@ -297,7 +255,11 @@ function vocabularyHitsOf(path: string): Record<string, string[]> {
   return hits.length > 0 ? { [path]: hits } : {};
 }
 
-/** Every CODE (never comment) hit of the scan pattern in one file's text. */
+/**
+ * Every CODE (never comment) hit of the scan pattern in one file's text.
+ *
+ * @param text the source of one file, as read
+ */
 function vocabularyHitsIn(text: string): string[] {
   return [...blankComments(text).matchAll(VOCAB_HIT_PATTERN)].map((m) => m[0]);
 }
@@ -305,8 +267,7 @@ function vocabularyHitsIn(text: string): string[] {
 test("#2619 ACCEPTANCE, MUTATION TARGET: a walk of the tool's src finds no vocabulary literal in "
   + "CODE outside project-vocabulary.ts that this change ADDED without a declaration above", () => {
   const current = vocabularyEntries(join(TOOL_ROOT, "src"));
-  // Positive control: the walk finds the declared leaf copies, so an empty answer cannot pass for "none was added".
-  assert.ok(current.includes(hitName("claim-labels.ts", '"ready"')), "the walk did not find the claim-labels leaf: it is reading the wrong tree");
+  assert.ok(current.includes(hitName("claims/claim-labels.ts", '"ready"')), "the walk did not find the claim-labels leaf: it is reading the wrong tree");
   const { undeclared, judged } = judgePin({
     repo: TOOL_ROOT, paths: ["src"], scan: (root) => vocabularyEntries(join(root, "src")), current, declared: DECLARED_NON_VOCABULARY_HITS,
   });
@@ -314,8 +275,6 @@ test("#2619 ACCEPTANCE, MUTATION TARGET: a walk of the tool's src finds no vocab
     `a file carries a vocabulary literal in code that no declaration covers (judged ${judged}) -- read it from the vocabulary `
     + "module, or add it to DECLARED_NON_VOCABULARY_HITS with the reason it is not vocabulary");
 });
-
-// --- 3. a SECOND project's vocabulary changes what row-file refuses, what the lane rule reads, and what an Acceptance may run ---
 
 const SECOND_VOCABULARY = {
   vocabulary: {
@@ -364,7 +323,6 @@ test("a fixture project's DIFFERENT lane prefix changes what the lane rule reads
   const reason = laneReason(["team:ceo"], "worker-1", { liveSessions: ["ceo"], lanePrefix: second.prefixes.lane });
   assert.match(String(reason), /team:/);
   assert.match(String(reason), /ceo/);
-  // and a11ign's OWN prefix, unchanged (the default), still reads a11ign's OWN labels:
   const own = String(laneReason(["lane:ceo"], "worker-1", { liveSessions: ["ceo"] }));
   assert.match(own, /lane:/);
   assert.match(own, /ceo/);
@@ -377,8 +335,6 @@ test("with an EMPTY resources list, an Acceptance may run a `fleet:` command a11
   assert.equal(second.patterns.length, 0, "the fixture project's empty resources list bans nothing");
   assert.equal(second.namedNotInvoked.size, 0);
 });
-
-// --- 4. a missing or mistyped field is REFUSED naming it ---
 
 /** A VALID `vocabulary` document, edited one field at a time below. */
 const VALID_VOCABULARY = {

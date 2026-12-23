@@ -1,14 +1,16 @@
 // @ts-check
 /**
- * The jobserver's Unix socket at `<stateDir>/jobserver.sock`, mode 0600 (HEY-143), with the ops `budget`, `acquire`, `release` and `heartbeat`.
+ * The jobserver's Unix socket at `<stateDir>/jobserver.sock`, mode 0600 (HEY-143), with the ops `budget`, `acquire`, `share`, `hold`, `release` and `heartbeat`.
  *
  * A SOCKET AND NOT THE HTTP API, because a run never holds the person's board key, and because a lease then ends when its holder's connection closes, as a token of `make`'s jobserver does.
+ *
+ * A SOCKET THAT HAS JUST STARTED TO LISTEN KEEPS EVERY `acquire` for a while (HEY-339), so the commands that run are back on the ledger, by `hold`, before any core is given out.
  */
 import { chmodSync, rmSync } from "node:fs";
 import { createConnection, createServer, type Server, type Socket } from "node:net";
 import { join } from "node:path";
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import type { Ask, Desk, Pending } from "./desk.ts";
+import type { Ask, Desk, HoldAsk, Pending, ShareAsk } from "./desk.ts";
 import { type Message, readLines, sendLine } from "./lines.ts";
 
 /** The socket of the instance whose state is at `stateDir`. */
@@ -17,23 +19,70 @@ export const jobserverSocket = (stateDir: string): string => join(stateDir, "job
 /** The longest name of a command or of its scope. */
 const NAME_LIMIT = 200;
 
-const UNKNOWN_REQUEST = "a request is one JSON object a line, with an op of budget, acquire, release or heartbeat";
+const UNKNOWN_REQUEST = "a request is one JSON object a line, with an op of budget, acquire, share, hold, release or heartbeat";
 
 export type JobserverSocket = Readonly<{ listener: Server; close: () => Promise<void> }>;
 
+/** Where errors of the listening socket go, and how long after it starts to listen no `acquire` is answered. */
+type Serving = Readonly<{ onError?: (err: Error) => void; settleMs?: number }>;
+
 /**
  * Serve `desk` on the socket at `path`, over one a stopped instance left there, telling `onError` of an error of the listening socket, such as a connection it cannot accept. REJECTS when it cannot listen there, or when
- * another jobserver answers on it.
+ * another jobserver answers on it. An `acquire` that arrives in the first `settleMs` of listening is answered once they pass.
  */
-export async function serveJobserver(path: string, desk: Desk, onError: (err: Error) => void = () => {}): Promise<JobserverSocket> {
+export async function serveJobserver(path: string, desk: Desk, { onError = () => {}, settleMs = 0 }: Serving = {}): Promise<JobserverSocket> {
   if (await isServed(path)) throw new Error(`a jobserver already answers on ${path}`);
   rmSync(path, { force: true });
   const open = new Set<Socket>();
-  const server = createServer((socket) => serveConnection(desk, tracked(socket, open)));
+  const gate = new Gate(settleMs);
+  const server = createServer((socket) => serveConnection({ desk, gate }, tracked(socket, open)));
   await listening(server, path);
+  gate.opensLater();
   server.on("error", onError);
   chmodSync(path, 0o600);
-  return { listener: server, close: () => closing(server, open) };
+  return servedSocket(server, open, gate);
+}
+
+/** What closes the `listener` of a server, its `open` connections and what its `gate` keeps. */
+function servedSocket(listener: Server, open: ReadonlySet<Socket>, gate: Gate): JobserverSocket {
+  return { listener, close: () => {
+    gate.drop();
+    return closing(listener, open);
+  } };
+}
+
+/** The requests kept until the jobserver has settled, in the order they came. It keeps none when it takes no time to settle. */
+class Gate {
+  readonly #settleMs: number;
+  #kept: (() => void)[] | null;
+  #timer: NodeJS.Timeout | null = null;
+
+  constructor(settleMs: number) {
+    this.#settleMs = settleMs;
+    this.#kept = settleMs > 0 ? [] : null;
+  }
+
+  /** Count the time to settle from now. */
+  opensLater(): void {
+    if (this.#kept !== null) this.#timer = setTimeout(() => this.#open(), this.#settleMs);
+  }
+
+  /** Keep `answer` for when the jobserver has settled; false when it already has, and `answer` is not kept. */
+  keep(answer: () => void): boolean {
+    this.#kept?.push(answer);
+    return this.#kept !== null;
+  }
+
+  /** Answer nothing more that was kept. */
+  drop(): void {
+    if (this.#timer !== null) clearTimeout(this.#timer);
+  }
+
+  #open(): void {
+    const kept = this.#kept ?? [];
+    this.#kept = null;
+    for (const answer of kept) answer();
+  }
 }
 
 /** `socket`, kept among the `open` ones until it closes. */
@@ -70,22 +119,28 @@ const closing = (server: Server, open: ReadonlySet<Socket>): Promise<void> => ne
 /** What one connection holds: its leases, but for detached ones, and its requests that wait. */
 type Held = Readonly<{ leases: Set<string>; pending: Pending[] }>;
 
-type Call = Readonly<{ desk: Desk; socket: Socket; held: Held; message: Message }>;
+type Call = Readonly<{ desk: Desk; gate: Gate; socket: Socket; held: Held; message: Message }>;
 
-/** Answer the requests of one connection to `desk` over `socket`, and give back what it holds when it closes. */
-function serveConnection(desk: Desk, socket: Socket): void {
+/** Answer the requests of one connection to `desk` over `socket`, keeping at `gate` those that must wait, and give back what it holds when it closes. */
+function serveConnection({ desk, gate }: Pick<Call, "desk" | "gate">, socket: Socket): void {
   const held: Held = { leases: new Set(), pending: [] };
   socket.on("error", () => socket.destroy());
   socket.on("close", () => giveBack(desk, held));
-  readLines(socket, (message) => answerRequest({ desk, socket, held }, message));
+  readLines(socket, (message) => answerRequest({ desk, gate, socket, held }, message));
 }
 
 /** Answer the `message` of the connection `to`. A request that throws is refused: nothing that is sent here may end the instance. */
 function answerRequest(to: Omit<Call, "message">, message: Message | null): void {
   const op = message === null ? null : opOf(message.op);
   if (message === null || op === null) return sendLine(to.socket, { ok: false, reason: UNKNOWN_REQUEST });
+  if (message.op === "acquire" && to.gate.keep(() => answerKept(to, message))) return;
   const done = attempt(() => op({ ...to, message }));
   if (!done.ok) sendLine(to.socket, { ok: false, reason: messageOf(done.error) });
+}
+
+/** Answer the `message` that was kept for the connection `to`, unless it has closed since. */
+function answerKept(to: Omit<Call, "message">, message: Message): void {
+  if (!to.socket.destroyed) answerRequest(to, message);
 }
 
 /** The op `name` names, or null: only an op's own name, never one every object has, such as `constructor`. PURE. */
@@ -94,16 +149,19 @@ const opOf = (name: unknown): ((call: Call) => void) | null => (typeof name === 
 /** `value` when it is a text, else empty. PURE. */
 const textOf = (value: unknown): string => (typeof value === "string" ? value : "");
 
-/** Withdraw the requests of a closed connection that wait, and only then give `desk` back its leases, so none of them is given to the connection that closed: both are what it `held`. */
+/** Withdraw the requests of a closed connection that wait, and only then give `desk` back its leases, so none of them is given to the connection that closed: both are what it `held`. Those who still wait then have their turn. */
 function giveBack(desk: Desk, held: Held): void {
   for (const pending of held.pending) pending.withdraw();
   for (const id of held.leases) desk.release(id);
+  desk.serve();
 }
 
 /** Each op, answered over its connection. */
 const OPS: Readonly<Record<string, (call: Call) => void>> = {
-  budget: ({ desk, socket, message }) => sendLine(socket, { ok: true, budget: desk.budget(isPid(message.pid) ? message.pid : null) }),
+  budget: (call) => budget(call),
   acquire: (call) => acquire(call),
+  share: (call) => share(call),
+  hold: (call) => hold(call),
   release: ({ desk, socket, held, message }) => {
     const id = textOf(message.lease);
     held.leases.delete(id);
@@ -111,6 +169,28 @@ const OPS: Readonly<Record<string, (call: Call) => void>> = {
   },
   heartbeat: ({ desk, socket, message }) => sendLine(socket, { ok: desk.heartbeat(textOf(message.lease)) }),
 };
+
+/** Answer the `budget` of the `message` from the `desk` on `socket`, with the leases that hold too little and the asks that wait when there are any. */
+function budget({ desk, socket, message }: Call): void {
+  const small = desk.small();
+  const waiting = desk.waiting();
+  sendLine(socket, { ok: true, budget: desk.budget(isPid(message.pid) ? message.pid : null), ...(small.length === 0 ? {} : { small }), ...(waiting.length === 0 ? {} : { waiting }) });
+}
+
+/** Put the `share` of the `message` to the `desk` and answer on `socket`. The connection holds nothing by it: the lease is the holder's. */
+function share({ desk, socket, message }: Call): void {
+  const ask = partsOf<ShareAsk>(message, SHARE_PARTS);
+  sendLine(socket, typeof ask === "string" ? { ok: false, reason: ask } : desk.share(ask));
+}
+
+/** Put the `hold` of the `message` to the `desk`, answer on `socket`, and keep among what is `held` the lease, which so ends with this connection. */
+function hold({ desk, socket, held, message }: Call): void {
+  const ask = partsOf<HoldAsk>(message, HOLD_PARTS);
+  if (typeof ask === "string") return sendLine(socket, { ok: false, reason: ask });
+  const answer = desk.hold(ask);
+  if (answer.ok) held.leases.add(answer.lease.id);
+  sendLine(socket, answer.ok ? { ok: true, lease: answer.lease.id } : answer);
+}
 
 /** Put the `acquire` of the `message` to the `desk`, answer on `socket`, and keep among what is `held` the lease it gives. */
 function acquire({ desk, socket, held, message }: Call): void {
@@ -129,12 +209,66 @@ const isName = (value: unknown): boolean => typeof value === "string" && value !
 /** The parts of an `acquire` a caller may leave out, each with the test it passes when given. */
 const OPTIONAL: Readonly<Record<string, (value: unknown) => boolean>> = {
   jobs: (value) => Number.isInteger(value) && (value as number) >= 1,
+  minJobs: (value) => Number.isInteger(value) && (value as number) >= 1,
   memoryBytes: (value) => Number.isFinite(value) && (value as number) >= 0,
   scope: isName,
   wait: (value) => typeof value === "boolean",
   detached: (value) => typeof value === "boolean",
   single: (value) => typeof value === "boolean",
+  elastic: (value) => typeof value === "boolean",
 };
+
+const isCount = (value: unknown): boolean => Number.isInteger(value) && (value as number) >= 1;
+
+/** The parts of a `share`, each with the test it passes: those a caller may leave out pass when not given. */
+const SHARE_PARTS: Readonly<Record<string, (value: unknown) => boolean>> = {
+  pid: isCount,
+  name: isName,
+  scope: (value) => value === undefined || isName(value),
+  at: (value) => Number.isFinite(value),
+  startedJobs: isCount,
+  most: (value) => value === undefined || isCount(value),
+  perJobBytes: (value) => Number.isFinite(value) && (value as number) > 0,
+  running: (value) => Number.isInteger(value) && (value as number) >= 0,
+  jobs: (value) => value === undefined || isCount(value),
+};
+
+const isBytes = (value: unknown): boolean => Number.isFinite(value) && (value as number) >= 0;
+
+/** Whether `value` is left out, or passes `holds`. PURE. */
+const optional = (holds: (value: unknown) => boolean) => (value: unknown): boolean => value === undefined || holds(value);
+
+/** The longest reason a local estimate is said to have been used for. */
+export const REASON_LIMIT = 500;
+
+/** Whether `value` is what an elastic lease keeps. PURE. */
+function isElasticPart(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const { startedJobs, perJobBytes, most } = value as Message;
+  return isCount(startedJobs) && isBytes(perJobBytes) && (perJobBytes as number) > 0 && optional(isCount)(most);
+}
+
+/** The parts of a `hold`, as {@link SHARE_PARTS} are those of a `share`. */
+const HOLD_PARTS: Readonly<Record<string, (value: unknown) => boolean>> = {
+  pid: isCount,
+  name: isName,
+  scope: optional(isName),
+  jobs: isCount,
+  memoryBytes: isBytes,
+  at: isBytes,
+  asked: optional(isCount),
+  single: optional((value) => typeof value === "boolean"),
+  elastic: optional(isElasticPart),
+  baselineBytes: optional(isBytes),
+  estimated: optional((value) => typeof value === "string" && value.length <= REASON_LIMIT),
+};
+
+/** The parts of `message` that `parts` names, or why they are not those. PURE. */
+function partsOf<T>(message: Message, parts: Readonly<Record<string, (value: unknown) => boolean>>): T | string {
+  const wrong = Object.entries(parts).find(([key, holds]) => !holds(message[key]));
+  if (wrong !== undefined) return `${wrong[0]} is not of its kind`;
+  return Object.fromEntries(Object.keys(parts).flatMap((key) => (message[key] === undefined ? [] : [[key, message[key]]]))) as T;
+}
 
 /** The request of `message`, or why it is none. PURE. */
 function askOf(message: Message): Ask | string {

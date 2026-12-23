@@ -6,16 +6,14 @@
 
 import { type TierProfile, profileFor, agentArgs } from "../../worker-profile.ts";
 import { agentStartArgs, herdrStartRefusal, herdrReason } from "../../herdr-agents.ts";
-import { type ReviewTrust, OUTSIDE, outsideReviewerEnvironment, outsideReviewArgs, INSIDE } from "../../review-trust.ts";
-import type { Depth } from "../../review-depth.ts";
+import { type ReviewTrust, OUTSIDE, outsideReviewerEnvironment, outsideReviewArgs, INSIDE } from "../../review/review-trust.ts";
+import type { Depth } from "../../review/review-depth.ts";
 import { reviewedRepositoryOf, reviewerEnvironment } from "./reviewer-environment.ts";
 import { join } from "node:path";
 import { homedir } from "node:os";
-import { reviewerInstance } from "../../review-attribution.ts";
+import { reviewerInstance } from "../../review/review-attribution.ts";
 import { reviewCloneOf } from "./review-checkout.ts";
 import { readFileSync } from "node:fs";
-
-// --- #2401: ONE REVIEWER INSTANCE PER PULL REQUEST, ADDRESSED BY HERDR NAME ---
 
 /**
  * The causes whose recipient is the pull request's reviewer, and so the only ones a reviewer INSTANCE is started for.
@@ -33,11 +31,22 @@ export type ReviewerEntry = { spawnedAt: number; trust?: ReviewTrust; };
 /** The instances `wake.ts` STARTED and has not ended: `{ "reviewer-<n>": { spawnedAt } }`. `wake` writes, this reads. */
 export const REVIEWER_REGISTRY_FILE = "reviewer-instances.json";
 
-/** The environment the reviewer's pane opens with: the outside reviewer's own, or the inside one's with the checkout. */
+/**
+ * The environment the reviewer's pane opens with: the outside reviewer's own, or the inside one's with the checkout.
+ * @param session the session the reviewer's pane belongs to
+ * @param trust whether the reviewer is inside the org or outside it
+ * @param env the environment the inside reviewer is given, if any
+ * @param cwd the directory the pane opens in
+ */
 export const paneEnvironment = (session: string, trust: ReviewTrust | undefined, env: Record<string, string> | undefined, cwd: string): Record<string, string> =>
   (trust === OUTSIDE ? outsideReviewerEnvironment(session, reviewedRepositoryOf(session)) : reviewerEnvironment(session, env, cwd));
 
-/** The refusal when herdr would not start the agent, with codex's trust note when that is the cause. */
+/**
+ * The refusal when herdr would not start the agent, with codex's trust note when that is the cause.
+ * @param session the session herdr would not start
+ * @param err herdr's error for the start
+ * @param codexConfig reads the codex config's text, or null when it cannot be read
+ */
 export const startRefusal = (session: string, err: unknown, codexConfig?: () => string | null): string => `${herdrStartRefusal(session, err)}${codexTrustNote(session, err, codexConfig)}`;
 
 /** Where codex reads its trust entries: `$CODEX_HOME/config.toml`, else `~/.codex/config.toml`. */
@@ -70,6 +79,8 @@ function codexTrustNote(session: string, err: unknown, read: () => string | null
 /**
  * Does `config` hold a `[projects."<dir>"]` table with `trust_level = "trusted"`? Read line by line, because a table's key is a quoted path and
  * the file has no parser here: a header opens the table, any other header closes it, and only a `trust_level` INSIDE it counts.
+ * @param config the codex config's text
+ * @param dir the clone's path, whose table is looked for
  */
 function codexTrusts(config: string, dir: string): boolean {
   let inside = false;
@@ -97,6 +108,15 @@ function readCodexConfig() {
  * #4888: THE DEPTH SETS THE EFFORT the reviewer is started with; absent, the cause's own profile is what it was.
  * #1311: AN OUTSIDE REVIEWER IS STARTED IN A READ-ONLY SANDBOX, and only codex has the sandbox pair `outsideReviewArgs` replaces. A profile that is not
  * codex, or one with no sandbox to replace, is refused here rather than started with the sandbox it came with.
+ * @param order the order being started
+ * @param order.cause the order's cause, which chooses the reviewer's profile
+ * @param order.reviewDepth how deep the review goes, when the order says
+ * @param order.model the model the order asks for, when it does
+ * @param order.session the session the worker is started in
+ * @param order.causeKey the order's cause key, when it carries one
+ * @param order.trust whether the pull request is inside the org or outside it
+ * @param session the session the worker is started in
+ * @param pane the pane the worker starts in
  */
 export function startInvocation(order: { cause?: string; reviewDepth?: Depth; model?: string; session: string; causeKey?: string; trust?: ReviewTrust; }, session: string, pane: string): { args: string[]; profile: { kind: string; model: string; effort: string; }; } | { refusal: string; } {
   const effort = depthEffort(order.reviewDepth);
@@ -125,7 +145,7 @@ export function startInvocation(order: { cause?: string; reviewDepth?: Depth; mo
  * STATELESSNESS IS THE FIT, NOT THE COST. `agent-practices.md` already rules that "the row is the state.
  * Read the row, the PR and the API before acting" -- a session is not supposed to be carrying anything
  * worth keeping. A fresh worker makes that true rather than aspirational.
- *
+ * The `--` separates herdr's own flags from the agent's, so everything after it reaches `claude`. The kind comes from the profile: the reviewers are codex and the engineers are claude, and a hardcoded "claude" would start the wrong product for half the org's causes.
  *
  * @param order the order being started
  * @param order.cause the order's cause, which chooses the worker's profile
@@ -144,14 +164,14 @@ export function spawnInvocation(order: { cause: string; }, name: string, pane: s
   const profile = tier ?? base;
   return {
     profile,
-    // `--` separates herdr's own flags from the agent's, so everything after it reaches `claude`.
-    // THE KIND COMES FROM THE PROFILE. The reviewers are codex and the engineers are claude; a
-    // hardcoded "claude" here would start the wrong product for half the org's causes.
     args: agentStartArgs(name, profile.kind, pane, agentArgs(profile, claimedWorktree === undefined ? {} : { claimedWorktree })),
   };
 }
 
-/** The effort a reviewer of this depth is STARTED with, or `undefined` for the profile's own: `light` is low, `normal` is the profile's, `full` is high. */
+/**
+ * The effort a reviewer of this depth is STARTED with, or `undefined` for the profile's own: `light` is low, `normal` is the profile's, `full` is high.
+ * @param depth the review depth the order asks for, if any
+ */
 export function depthEffort(depth: Depth | undefined): string | undefined {
   if (depth === "light") return "low";
   return depth === "full" ? "high" : undefined;
@@ -161,6 +181,13 @@ export function depthEffort(depth: Depth | undefined): string | undefined {
  * The first half of a reviewer's start, shared with the async form: the session to start, or the refusal. PURE but for the registry read.
  * #1311: AN ORDER THAT DOES NOT SAY WHETHER ITS PULL REQUEST IS INSIDE IS NOT STARTED. The trust is decided where the order is made (`review-trust.ts`);
  * a spawn that found it missing would be deciding it itself, and it must not be the default.
+ * @param order the order to start a reviewer for
+ * @param order.session the session the reviewer would be started in
+ * @param order.cause the order's cause, when it has one
+ * @param order.causeKey the order's cause key, when it carries one
+ * @param order.trust whether the pull request is inside the org or outside it
+ * @param agents the workspace's agents, by label and status
+ * @param registry what this path started and has not ended
  */
 export function reviewerToStart(order: { session: string; cause?: string; causeKey?: string; trust?: ReviewTrust; }, agents: { label: string; status: string; }[], registry?: Record<string, ReviewerEntry>): { session: string; } | { refusal: string; } {
   if (order.trust !== INSIDE && order.trust !== OUTSIDE) return { refusal: `no reviewer spawn for "${order.session}": the order does not say whether its pull request is inside the org` };
@@ -213,6 +240,8 @@ export function spawnableReviewer(order: { session: string; cause?: string; caus
  * is what a codex that EXITED (a self-update, an OOM, a crash) leaves behind. Its label still names the instance, so
  * reading the label as presence kept the pane alive as far as #2465's count and {@link spawnableReviewer} were
  * concerned, and the pull request went unreviewed until a human closed it. `WAKEABLE` already excludes it.
+ * @param agent the workspace's agent, as herdr lists it
+ * @param agent.status herdr's status for the agent, `unknown` when none is detected
  */
 export function hasNoAgent(agent: { status?: string; }) {
   return agent.status === "unknown";
@@ -221,6 +250,9 @@ export function hasNoAgent(agent: { status?: string; }) {
 /**
  * Is this an order a reviewer INSTANCE may be started for: a reviewer cause addressed to `reviewer-<n>`.
  * Asked before `isPilotOrder` (`wake/pull-request-spawn-orders.ts`), which is the engineer's question and stays exactly as it was.
+ * @param order the order to check
+ * @param order.session the order's session, the label herdr names the pane
+ * @param order.cause the order's cause, when it has one
  */
 export function isReviewerOrder(order: { session: string; cause?: string; }) {
   return reviewerInstance(order.session) !== null && REVIEWER_CAUSES.includes(String(order.cause));

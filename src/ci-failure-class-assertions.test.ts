@@ -1,4 +1,7 @@
-// #1166: a red check's class is read from its FAILING ASSERTIONS, and a same-head re-fail reaches the owner. The fake code host and a fake decision state only: no network, no real key, no corpus.
+/**
+ * The fake code host and a fake decision state only: no network, no real key, no corpus.
+ */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `redCheck` here seeds the fake code host with the red check `readCiFailure` reads (A11-160, step 9); nothing reaches the real `gh`
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
@@ -13,12 +16,14 @@ const NOW = Date.parse("2026-10-12T12:00:00Z");
 const PR = { repo: "o/r", number: 77, head8: "abcdef12" };
 const ON = { assertionsOnly: true };
 const OFF = { assertionsOnly: false };
-// no provider declared: the class is the rule's, and nothing is asked or printed
+/** No provider declared: the class is the rule's, and nothing is asked or printed. */
 const NO_PROVIDER = { host: {}, switches: {}, diagnostic: () => {} };
 
 /**
  * The fake code host in place with one red check, #77 of o/r at `SHA`, whose job log is `log` and whose workflow run is on `attempt`. What `readCiFailure` reads of GitHub is this. The runner it is handed is the one
  * the live tool hands the code host: the fake acts on its world and never calls it.
+ * @param log the failing job's log text
+ * @param attempt the workflow run's attempt number
  */
 function redCheck(log: string, attempt = 1) {
   const host = createFakeCodeHost();
@@ -27,11 +32,9 @@ function redCheck(log: string, attempt = 1) {
   return (): string => { throw new Error("the fake code host runs nothing"); };
 }
 
-// A passing test that prints rate-limit and 502 text, and one assertion that fails in the same job.
 const PASSING_PRINTS = "ok 1 - the backoff\n# API rate limit exceeded for user\n# 502 Bad Gateway from the mock host\n";
 const FAILING_ASSERTION = "not ok 2 - THE CONTROL: A REAL TICK OVER A QUIET QUEUE SAYS NOTHING ABOUT A BACKLOG\n  AssertionError [ERR_ASSERTION]: expected 'quiet', got 'backlog'\n";
 const RED_TEST_LOG = PASSING_PRINTS + FAILING_ASSERTION;
-// A runner lost before any assertion ran: no failing assertion line, only the runner's own `##[error]` messages.
 const LOST_RUNNER_LOG = "Current runner version: '2.329.0'\n##[error]The runner has received a shutdown signal. This can happen when the runner service is stopped.\n##[error]The hosted runner: lost communication with the server. Anything in your workflow may have run.\n";
 
 test("the flag is shipped ON, so the failing assertions are read by default and the explicit OFF is today's whole-log read", () => {

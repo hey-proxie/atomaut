@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `run` records the argument list and answers a captured response: no GitHub CLI runs
 /**
  * A11-160 (step 8): THE QUERIES THE BOARD'S SNAPSHOT SENDS, AND WHAT THEY ANSWER, in GitHub's own words. What the snapshot DECIDES of the pages and items it reads (the coverage floor, the Status refusal, the scoped and the reused
@@ -20,10 +21,16 @@ const recording = (answer: string) => {
   return { seen, run: (args: string[]): string => { seen.push(args); return answer; } };
 };
 
-/** The variables of a request: its argument list past `api graphql` without the query and the flag that carries it. */
+/**
+ * The variables of a request: its argument list past `api graphql` without the query and the flag that carries it.
+ * @param args the argument list a request was sent with
+ */
 const variablesOf = (args: string[]): string[] => args.slice(2).filter((arg, at, all) => !arg.startsWith("query=") && !all[at + 1]?.startsWith("query="));
 
-/** The `query=` argument that was sent, pulled off the argv. */
+/**
+ * The `query=` argument that was sent, pulled off the argv.
+ * @param args the argument list a request was sent with
+ */
 const sentQuery = (args: string[]): string => args.find((arg) => arg.startsWith("query="))?.slice("query=".length) ?? "";
 
 /**
@@ -41,7 +48,10 @@ const PAGE_SAMPLE = JSON.stringify({ data: { organization: { projectV2: { field:
   items: { pageInfo: { hasNextPage: true, endCursor: "Y3Vyc29y" }, nodes: [
     { id: "PVTI_a", content: { number: 42, title: "the row", state: "OPEN" }, fieldValues: { nodes: [{ name: "Ready", field: { name: "Status" } }] } }] } } } } });
 
-/** Keys and value types, recursively -- what a rendered response must share with the live response it stands in for. */
+/**
+ * Keys and value types, recursively -- what a rendered response must share with the live response it stands in for.
+ * @param value the response, or a part of it
+ */
 function shapeOf(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(shapeOf);
   if (value !== null && typeof value === "object") {
@@ -49,8 +59,6 @@ function shapeOf(value: unknown): unknown {
   }
   return value === null ? "null" : typeof value;
 }
-
-// --- the items page
 
 test("the items page is ONE GraphQL query with the owner as a string, the project number as an integer (`-F`), and no cursor on the first page", () => {
   const { seen, run } = recording(PAGE_SAMPLE);
@@ -70,7 +78,9 @@ test("a later page passes the cursor back as a string variable (`-f`), and nothi
   assert.deepEqual(seen[0], [...first.seen[0], "-f", "cursor=CUR"], "the second page passes back the first page's endCursor, after the same arguments");
 });
 
-/** The query the items page sends. */
+/**
+ * The query the items page sends. The snapshot's drift check can only run on a board whose option list was requested: a query that stops selecting the Status options takes the short-read branch on every real board, silently.
+ */
 const itemsQuery = (): string => {
   const { seen, run } = recording(PAGE_SAMPLE);
   boardItemsPageOf({ owner: "a11ign", number: 1, cursor: null, run });
@@ -85,8 +95,6 @@ const touchedQuery = (): string => {
 };
 
 test("#1996: the items query ASKS for the Status field's options, a hundred items with their number, title, state and Status, and the page info the next page needs", () => {
-  // THE MUTANT THIS KILLS: deleting the `field(name: "Status")` selection. The snapshot's drift check can only ever run on a board whose option list was REQUESTED; a query that stops selecting it takes the
-  // short-read branch on every real board, silently. (Core's cases answer from the world; only the request can show this.)
   const query = itemsQuery();
   for (const pattern of [/field\(name: "Status"\)[\s\S]*?options\s*\{[\s\S]*?\bname\b/, /items\(first: 100, after: \$cursor\)/, /pageInfo \{ hasNextPage endCursor \}/, /content \{ \.\.\. on Issue \{ number title state \} \}/,
     /fieldValues\(first: 20\)/, /\.\.\. on ProjectV2ItemFieldSingleSelectValue \{\s+name\s+field \{ \.\.\. on ProjectV2FieldCommon \{ name \} \}/, /organization\(login: \$owner\) \{\s+projectV2\(number: \$number\)/]) {
@@ -99,8 +107,6 @@ test("a refused page throws what the process threw, with GraphQL's own error bod
   const refusal = Object.assign(new Error("Command failed: gh api graphql ..."), { status: 1, stdout: body, stderr: "gh: Resource not accessible by personal access token\n" });
   assert.throws(() => boardItemsPageOf({ owner: "a11ign", number: 1, cursor: null, run: () => { throw refusal; } }), (error: unknown) => error === refusal && (error as { stdout: string }).stdout === body);
 });
-
-// --- one issue's item and the project
 
 test("#1275: the request for one touched issue is the query and its four variables, the repository's NAME split off its owner, the numbers as integers (`-F`) -- and it never names gh", () => {
   const { seen, run } = recording(CAPTURED_ON_BOARD);
@@ -124,8 +130,6 @@ test("#1275: a Project the token cannot read is a thrown refusal whose failed pr
     (error: unknown) => error === refusal && JSON.parse((error as { stdout: string }).stdout).errors[0].message === "Could not resolve to a ProjectV2 with the number 999.");
 });
 
-// --- the ready list the floor is checked against
-
 test("fetchReadyIssueNumbers' read (#5076): the OPEN rows labelled ready are a CONNECTION with the label as a variable, never a `--label` search, and the one field read is the number", () => {
   const { seen, run } = recording(JSON.stringify({ data: { repository: { issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{ number: 717 }, { number: 725 }] } } } }));
   const nodes = readRowsByLabel({ label: "ready", state: "OPEN", select: "number", repo: "a11ign/a11ign", run }, {} as never);
@@ -140,8 +144,6 @@ test("fetchReadyIssueNumbers' read (#5076): the OPEN rows labelled ready are a C
 test("a response that is not a connection is refused by the read, naming the label, rather than guessed at (the snapshot wraps it and refuses to check coverage against it)", () => {
   assert.throws(() => readRowsByLabel({ label: "ready", state: "OPEN", select: "number", run: () => JSON.stringify({ not: "a list" }) }, {} as never), /rows labelled ready did not come back as a connection/);
 });
-
-// --- the fake renders what GitHub answers
 
 test("the fake code host renders the shape the queries returned live -- the touched read on and off the board, and a page of items -- so a core test seeded from rows reads a response that can occur", () => {
   const host = createFakeCodeHost();

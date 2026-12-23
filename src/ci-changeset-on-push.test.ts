@@ -1,14 +1,5 @@
-// no-token: gh -- reads .github/workflows/ci.yml and runs `gate`'s own script under bash; no network, no `gh`
-// a11ign/a11ign#4139: `main` went red on every push because the shared `changeset-required` check has no answer for a push (it reads the pull request
-// number from `github.event.pull_request`, empty on a push, and the API answers 404). A push to `main` has no pull request to decide, so `changeset` does
-// not run there and `gate` accepts its `skipped` on a push and ONLY on a push.
-//
-// THE TEST RUNS `gate`'S SCRIPT, it does not grep it: the `run:` text is taken from `ci.yml`, its `${{ }}` expressions are filled from the case (the
-// result of each needed job and the event name), and bash decides. A grep for "push" would pass a script that accepts `skipped` on every event.
-//
-// POSITIVE CONTROLS (the vacuity failure from both sides): the rejecting cases have an accepting twin (`success` everywhere passes on every event, and a
-// skipped `changeset` passes on a push), so a `gate` that rejects everything turns the twin RED, and one that accepts everything turns the rejections RED.
-// The mutations, both directions, are pasted in the pull request.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- reads .github/workflows/ci.yml and runs `gate`'s own script under bash; no network, no `gh` a11ign/a11ign#4139: `main` went red on every push because the shared `changeset-required` check has no answer for a push (it reads the pull request number from `github.event.pull_request`, empty on a push, and the API answers 404). A push to `main` has no pull request to decide, so `changeset` does not run there and `gate` accepts its `skipped` on a push and ONLY on a push.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -22,17 +13,31 @@ const ci = parse(readFileSync(CI_YML, "utf8"));
 const EVENTS = ["push", "pull_request", "merge_group"];
 const RESULTS = ["success", "failure", "skipped", "cancelled"];
 
-/** Whether the `changeset` job runs on `event`. No `if:` is a job that always runs. */
+/**
+ * Whether the `changeset` job runs on `event`. No `if:` is a job that always runs.
+ * On a push there is no pull request for the shared changeset check to read (the PR number it reads is empty and the API answers 404), so the job does not run there.
+ * @param event the event name the workflow ran for
+ */
 const changesetRuns = (event: any) => ci.jobs.changeset.if === undefined || conditionHolds(ci.jobs.changeset.if, event);
 
-/** The one condition form `ci.yml` uses on `changeset`; anything else throws, so an unreadable condition is never read as true. */
+/**
+ * The one condition form `ci.yml` uses on `changeset`; anything else throws, so an unreadable condition is never read as true.
+ * @param condition the `if:` text of the job, as `ci.yml` writes it
+ * @param event the event name the condition is evaluated for
+ */
 function conditionHolds(condition: any, event: any) {
   const [, operator, literal] = /^github\.event_name (==|!=) '([a-z_]+)'$/.exec(String(condition).trim()) ?? [];
   if (!operator) throw new Error(`cannot evaluate the condition ${JSON.stringify(condition)}: only \`github.event_name ==|!= '<event>'\` is understood`);
   return operator === "==" ? event === literal : event !== literal;
 }
 
-/** Run `gate`'s script on `event` with the given results, on a draft pull request when `draft`; `ok` is whether `gate` would be green. */
+/**
+ * Run `gate`'s script on `event` with the given results, on a draft pull request when `draft`; `ok` is whether `gate` would be green.
+ * @param event the event name the workflow ran for
+ * @param results the result of each needed job, by job name
+ * @param options the run's flags
+ * @param options.draft whether the pull request is a draft
+ */
 function gate(event: any, results: any, { draft = false }: { draft?: boolean } = {}) {
   const step = ci.jobs.gate.steps.find((candidate: any) => candidate.run);
   const values: Record<string, any> = { "github.event_name": event, "github.event.pull_request.draft": event === "pull_request" ? String(draft) : "" };
@@ -42,7 +47,11 @@ function gate(event: any, results: any, { draft = false }: { draft?: boolean } =
   return { ok: ran.status === 0, output: ran.stdout + ran.stderr };
 }
 
-/** @param text @param {Record<string, string>} values */
+/**
+ * Replaces each `${{ name }}` expression in `text` with its value.
+ * @param text the `run:` script or `env:` value that holds the expressions
+ * @param values the value of each expression, by its name
+ */
 function fill(text: string, values: Record<string, string>) {
   return String(text).replace(/\$\{\{\s*([\w.-]+)\s*\}\}/g, (_, name) => {
     if (!(name in values)) throw new Error(`gate uses \${{ ${name} }}, which this test does not fill`);

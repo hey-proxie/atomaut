@@ -1,9 +1,4 @@
 // @ts-check
-// module: the code host contract's suite (A11-158; A11-167 adds `readMergedFindings`; A11-160 adds the checks, the review claim, the verdict door and the optional `rows`; A11-240 adds `pullsNaming`; A11-255 adds `openDependencyPulls`; A11-249 adds `readClosedWork`; A11-264 adds `readQueueFailure`, `holdFromQueue` and the queue of `readPullFeedback`; A11-477 adds `readPullRecord` and `readOpenWork`; A11-506 the record's `labels`) -- `runCodeHostConformance(host, probe)` is the only definition of "a code host"
-//
-// EVERY READ ANSWERS `null` FOR "COULD NOT ASK", NEVER FOR "THERE IS NONE": that is the property a caller relies on, so the suite asks about a pull request the host
-// does not have and requires `null`. The caller seeds what the probe names: an open pull request the host holds (`pull`) with the repository it is in
-// (`repository`), a pull request address it holds nothing for (`missing`), and the login the host acts as (`self`). A code host is synchronous, as every reader of it is.
 import { DEPENDENCY_PULL_AUTHOR, type ChangeRef, type CodeHost, type HostRepository, type StackMergeRequest, type WrapperInputs } from "../contracts/code-host.ts";
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { RepoPathEntry } from "../contracts/code-host-repo-path.ts";
@@ -54,6 +49,10 @@ const MISSING_RUN_ID = 2_000_000_000;
 const MISSING_REPOSITORY = "no-such-owner/no-such-repository";
 /** A path no repository holds (contract 4.5). */
 const MISSING_PATH = "no-such-path-a11-505/none.md";
+/** An address that names no job and no run. */
+const NO_JOB = "https://example.invalid/checks/not-a-job";
+/** A workflow file no repository holds (contract 4.16). */
+const MISSING_WORKFLOW = "no-such-workflow-hey-303.yml";
 
 /** The operations of the optional `rows` group (contract 1.11), as a function each; the other members are values. */
 const BASE_ROWS_OPERATIONS = ["ticketAdapter", "latestApprovals", "approvalFactsOf", "keyedCommentsOf", "postRowComment", "createRow", "editComment", "reviewsOf", "mergedWindowOf", "openPullFieldsOf", "readDisarmSeat", "disableAutoMergeOf",
@@ -91,7 +90,10 @@ const BASE_ROWS_OPERATIONS = ["ticketAdapter", "latestApprovals", "approvalFacts
 const ROWS_OPERATIONS: readonly string[] = [...BASE_ROWS_OPERATIONS, ...TAIL_OPERATIONS];
 
 const OPERATIONS = ["repoViewArgs", "repoCloneArgs", "readOwnLogin", "readPullFeedback", "readReplies", "readReviewState", "readPullState", "openPullUrlsOf", "sweepRetargets", "readCheckLog", "rerunFailedChecks", "readReviewClaims", "writeReviewClaim", "readChange", "requestReview", "armMerge", "subscribe"] as const;
-/** Whether the call REJECTS, or throws before it answers a promise: how an operation of contract 4.0 refuses what it cannot do. */
+/**
+ * Whether the call REJECTS, or throws before it answers a promise: how an operation of contract 4.0 refuses what it cannot do.
+ * @param call the operation to try, which answers a promise
+ */
 async function rejects(call: () => Promise<unknown>): Promise<boolean> {
   try {
     await call();
@@ -103,6 +105,9 @@ async function rejects(call: () => Promise<unknown>): Promise<boolean> {
 
 const PULL_STATES = ["OPEN", "MERGED", "CLOSED"];
 
+/**
+ * A caller relies on every read answering `null` for "could not ask", never for "there is none", so each read's check asks about a pull request the host does not have and requires `null`.
+ */
 const ALWAYS: Readonly<Record<string, (subject: Subject) => unknown>> = {
   "readOwnLogin names the account or answers null": async ({ host }) => {
     const login = (await host.readOwnLogin());
@@ -127,12 +132,17 @@ const ALWAYS: Readonly<Record<string, (subject: Subject) => unknown>> = {
       expect(feedback.pendingRequired === undefined || (Array.isArray(feedback.pendingRequired) && feedback.pendingRequired.every(isString)), "feedback.pendingRequired, when the host says it, must be a list of check names (contract 1.13)");
       expect(feedback.body === undefined || isString(feedback.body), "feedback.body, when the host says it, must be text (contract 1.13)");
     };
+    const checksShape = () => {
+      expect(feedback.running === undefined || (Array.isArray(feedback.running) && feedback.running.every(({ name, startedAt, detailsUrl }) => isString(name) && Number.isFinite(startedAt) && (detailsUrl === null || isString(detailsUrl)))), "feedback.running, when the host says it, must be a list of { name, startedAt, detailsUrl } (contract 4.17)");
+      expect(feedback.cancelled === undefined || (Array.isArray(feedback.cancelled) && feedback.cancelled.every(({ name, detailsUrl }) => isString(name) && (detailsUrl === null || isString(detailsUrl)))), "feedback.cancelled, when the host says it, must be a list of { name, detailsUrl } (contract 4.17)");
+    };
     const queueShape = () => {
       expect(feedback.queue === undefined || (isObject(feedback.queue) && typeof feedback.queue.queued === "boolean" && Array.isArray(feedback.queue.removals)
         && feedback.queue.removals.every((removal) => isString(removal.reason) && Number.isFinite(removal.at) && (removal.actor === null || isString(removal.actor)) && (removal.groupCommit === null || isString(removal.groupCommit)))),
       "feedback.queue, when the host says it, must be { queued, removals: [{ at, reason, actor, groupCommit }] } (contract 1.21)");
     };
     shape();
+    checksShape();
     queueShape();
     const isCommentReview = (named: unknown): boolean => named === undefined || named === null || (isObject(named) && isString(named.author) && Number.isFinite(named.at) && isString(named.url));
     expect(isCommentReview(feedback.commentReviewAtHead), "feedback.commentReviewAtHead, when the host says it, must be { author, at, url } or null (contract 4.2)");
@@ -695,6 +705,36 @@ const CONDITIONAL: Readonly<Record<string, Conditional<Subject>>> = {
     reason: "the code host has no readRunArtifacts, which is optional (contract 4.14)",
     run: async ({ host, probe }) => expect(await host.readRunArtifacts!(probe.repository, MISSING_RUN_ID, "build") === null, "readRunArtifacts must answer null for a run it cannot read: null is never 'it has no such artifact'"),
   },
+  "readWorkflowStanding answers null for a repository it cannot read, and none for a workflow it has none of": {
+    applies: ({ host }) => typeof host.readWorkflowStanding === "function",
+    reason: "the code host has no readWorkflowStanding, which is optional (contract 4.16)",
+    run: async ({ host, probe }) => {
+      expect(await host.readWorkflowStanding!(MISSING_REPOSITORY, "release.yml") === null, "readWorkflowStanding must answer null for a repository it cannot read: null is never 'it has no such workflow'");
+      expect((await host.readWorkflowStanding!(probe.repository, MISSING_WORKFLOW))?.kind === "none", "readWorkflowStanding must answer { kind: \"none\" } for a workflow the repository has none of");
+    },
+  },
+  "readUsualDurations answers null for an address that names no job": {
+    applies: ({ host }) => typeof host.readUsualDurations === "function",
+    reason: "the code host has no readUsualDurations, which is optional (contract 4.17)",
+    run: async ({ host }) => expect(await host.readUsualDurations!(NO_JOB) === null, "readUsualDurations must answer null for an address that names no job: null is never 'it never ran'"),
+  },
+  "cancelRuns of no runs cancels nothing and says so": {
+    applies: ({ host }) => typeof host.cancelRuns === "function",
+    reason: "the code host has no cancelRuns, which is optional (contract 4.17)",
+    run: async ({ host }) => expect(await host.cancelRuns!([]) === null && await host.cancelRuns!([NO_JOB]) === null, "cancelRuns must answer null for no addresses, and leave out an address that names no run"),
+  },
+  "listenToPull answers the function that stops it, and tells nothing once stopped": {
+    applies: ({ host }) => typeof host.listenToPull === "function",
+    reason: "the code host has no listenToPull, which is optional (contract 4.18)",
+    run: ({ host, probe }) => {
+      let told = 0;
+      const tell = (): void => { told += 1; };
+      const stop = host.listenToPull!(probe.pull, { attached: tell, changed: tell, failed: tell });
+      expect(typeof stop === "function", "listenToPull must return the function that stops it");
+      stop();
+      expect(told === 0, "a listener must not be told of anything that never happened");
+    },
+  },
   "readBranchCi answers null for a repository it cannot read": {
     applies: ({ host }) => typeof host.readBranchCi === "function",
     reason: "the code host has no readBranchCi, which is optional (contract 1.22)",
@@ -813,6 +853,8 @@ const CONDITIONAL: Readonly<Record<string, Conditional<Subject>>> = {
 
 /**
  * Runs every check against `host`, so one run reports EVERY way a code host is wrong.
+ * @param host the code host to check
+ * @param probe what the caller seeds: the pull requests, repositories and login the checks ask about
  * @throws ContractError listing each failed check
  */
 export function runCodeHostConformance(host: CodeHost, probe: CodeHostProbe): Promise<ConformanceResult> {

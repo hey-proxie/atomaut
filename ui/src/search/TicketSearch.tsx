@@ -11,16 +11,27 @@ const onApple = (): boolean => /Mac|iPhone|iPad/.test(globalThis.navigator?.plat
 /** Whether a dialog is open already (New ticket, Run options, the notification panel): the shortcut opens nothing over it, so one Esc never closes two. */
 const dialogOpen = (): boolean => document.querySelector("[role=dialog]") !== null;
 
-/** Whether a key is held that commands rather than types: ⌘, or Ctrl off an Apple system, where Ctrl+K in a text field deletes to the end of the line. */
+/**
+ * Whether a key is held that commands rather than types: ⌘, or Ctrl off an Apple system, where Ctrl+K in a text field deletes to the end of the line.
+ * @param event the keydown event
+ */
 const commanding = (event: KeyboardEvent): boolean => event.metaKey || (event.ctrlKey && !onApple());
-/** Whether a key is held that makes K another shortcut. */
+/**
+ * Whether a key is held that makes K another shortcut.
+ * @param event the keydown event
+ */
 const otherModifier = (event: KeyboardEvent): boolean => event.altKey || event.shiftKey;
-/** Whether the key is the palette's shortcut: Ctrl+K, or ⌘K. */
+/**
+ * Whether the key is the palette's shortcut: Ctrl+K, or ⌘K.
+ * @param event the keydown event
+ */
 const isShortcut = (event: KeyboardEvent): boolean => event.key.toLowerCase() === "k" && commanding(event) && !otherModifier(event);
 
 /**
- * The sidebar's "Search tickets" button, with its ⌘K / Ctrl+K hint, and the palette it opens over the page (A11-387). Only an instance whose tracker can search (`config.search`) has either:
+ * The sidebar's "Search tickets" button, with its ⌘K / Ctrl+K hint, and the palette it opens over the page. Only an instance whose tracker can search (`config.search`) has either:
  * on any other, neither the button nor the shortcut exists.
+ * @param props the search's props
+ * @param props.page the page shown
  */
 export function TicketSearch({ page }: Readonly<{ page: Page }>) {
   const searchable = useShell().config?.search === true;
@@ -28,6 +39,10 @@ export function TicketSearch({ page }: Readonly<{ page: Page }>) {
   const show = useCallback(() => setOpen(true), []);
   useShortcut(searchable ? show : null);
   if (!searchable) return null;
+  return searchControls({ page, open, show, close: () => setOpen(false) });
+}
+
+function searchControls({ page, open, show, close }: SearchControls) {
   return (
     <>
       <button type="button" className="search-button" aria-haspopup="dialog" aria-label="Search tickets" aria-keyshortcuts="Control+K Meta+K" onClick={show}>
@@ -35,12 +50,17 @@ export function TicketSearch({ page }: Readonly<{ page: Page }>) {
         <span className="search-button-label">Search tickets</span>
         <kbd className="search-button-key">{onApple() ? "⌘K" : "Ctrl+K"}</kbd>
       </button>
-      {open ? createPortal(<SearchPalette page={page} onClose={() => setOpen(false)} />, document.body) : null}
+      {open ? createPortal(<SearchPalette page={page} onClose={close} />, document.body) : null}
     </>
   );
 }
 
-/** Ctrl+K, or ⌘K, anywhere on the page calls `open`; nothing does while `open` is null. */
+type SearchControls = { page: Page; open: boolean; show: () => void; close: () => void };
+
+/**
+ * Ctrl+K, or ⌘K, anywhere on the page calls `open`; nothing does while `open` is null.
+ * @param open the call the shortcut makes, or null for none
+ */
 function useShortcut(open: (() => void) | null): void {
   useEffect(() => {
     if (open === null) return undefined;

@@ -22,8 +22,6 @@ afterAll(async () => {
   await site?.stop();
 });
 
-// The features `ui.html` has that the boards do not draw (A11-220), over stand-in instances in Chromium: each captured at 1440px and at 390px, with no horizontal overflow.
-
 /** Where the screenshots go: this ticket's own folder. */
 const CAPTURES = join(UI_ROOT, "captures", "parity");
 
@@ -35,7 +33,11 @@ type Scene = Readonly<{
 
 const widthOf = (page: Page) => page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
 
-/** The `path` of the site in a new context at `width`, its instance calls answered by the scene's stand. */
+/**
+ * The `path` of the site in a new context at `width`, its instance calls answered by the scene's stand.
+ * @param scene the state to open: its route, its instance and its answers
+ * @param width the viewport width the page is opened at
+ */
 async function open(scene: Scene, width: number): Promise<Open> {
   const context = await browser.newContext({ viewport: { width, height: 900 } });
   await context.addInitScript(() => localStorage.setItem("ticket-mode.open", JSON.stringify(["Backlog"])));
@@ -57,7 +59,10 @@ const machineWithModels = (): Parameters<typeof serveInstance>[1] => ({ stand: {
 /** How long the page is given to draw an answer that has ended, before a check says it drew nothing of it: well over one render, and far under a poll (5 s). */
 const SETTLE_MS = 300;
 
-/** What "Everything this run noted" lists on Run detail. */
+/**
+ * What "Everything this run noted" lists on Run detail.
+ * @param page the Run detail page
+ */
 const notedOf = (page: Page) => page.locator(".disclosure", { hasText: "Everything this run noted" }).textContent();
 
 /** Run detail of each run of `notesStand` with every disclosure open (A11-446): the notes PARITY.md's run-card rows name, drawn whole. */
@@ -250,10 +255,15 @@ describe("the states A11-446 designs, as their captures show them", () => {
   });
 });
 
+/**
+ * Checks that the answer of the instance the page switched from is dropped, and the one it switched to is drawn, then captures the page.
+ * This machine's tickets answer only once the switch has been made, as a slow read does. The page may abort that read or let it finish and drop the answer, and either way nothing of it is drawn.
+ * @param context the browser context the page runs in
+ * @param screen the viewport the page is sized to
+ */
 async function assertDropsLateAnswerThenCapture(context: BrowserContext, screen: (typeof SCREENS)[number]): Promise<void> {
   await context.addInitScript(() => localStorage.setItem("ticket-mode.open", JSON.stringify(["Backlog"])));
   await serveInstance(context, { stand: twoInstances() });
-  // This machine's tickets answer only once the switch has been made, as a slow read does.
   let release = (): void => undefined;
   const released = new Promise<void>((done) => { release = done; });
   await context.route("**/c/here/api/tickets*", async (route) => {
@@ -262,7 +272,6 @@ async function assertDropsLateAnswerThenCapture(context: BrowserContext, screen:
   });
   const page = await context.newPage();
   await page.goto(`${site.origin}/tickets`);
-  // The page may abort the read it no longer wants, or let it finish and drop its answer: either way it ends, and nothing of it is drawn.
   const isHeres = (request: Request) => new URL(request.url()).pathname === "/c/here/api/tickets";
   const ended = Promise.race([page.waitForEvent("requestfinished", isHeres), page.waitForEvent("requestfailed", isHeres)]);
   await page.getByLabel("Instance").selectOption("personal");

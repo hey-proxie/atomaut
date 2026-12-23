@@ -1,0 +1,149 @@
+# Vector on one host: the journal to VictoriaLogs, and load, processor, memory, pressure, drives and temperature to VictoriaMetrics, both on 127.0.0.1 (on a shipping host, through the SSH tunnel the store opens).
+# Rendered by `src/monitoring/install.ts`, which fills in the checkpoint folder, the condition built from secret-patterns.json and the two ports.
+# A sink acknowledges, so the journal checkpoint moves only past lines the store took: while the store is away the lines wait in the journal, not in a buffer on disk.
+data_dir: "@DATA_DIR@"
+
+sources:
+  journal:
+    type: journald
+    # Vector refuses `false` on systemd 250 to 257 (Ubuntu 24.04 has 255). The price: what a host logs after Vector stops at a shutdown is never sent.
+    current_boot_only: true
+    since_now: true
+  host:
+    type: host_metrics
+    collectors: [cpu, disk, load, memory, filesystem, temperature]
+    scrape_interval_secs: 30
+    # Whole drives only: a partition or a mapped volume counts each write again.
+    disk:
+      devices:
+        excludes: ["loop*", "ram*", "dm-*", "md*", "nvme*p*", "mmcblk*p*", "sd[a-z][0-9]*", "vd[a-z][0-9]*", "xvd[a-z][0-9]*"]
+    filesystem:
+      devices:
+        includes: ["/dev/*"]
+      mountpoints:
+        excludes: ["/", "/snap/*", "/boot", "/boot/*", "/var/lib/docker/*"]
+  # `/` whatever its device is called (a ZFS dataset, say), which the source above would leave out.
+  root_drive:
+    type: host_metrics
+    collectors: [filesystem]
+    scrape_interval_secs: 30
+    filesystem:
+      mountpoints:
+        includes: ["/"]
+  # Vector has no collector for pressure. A kernel without the files gives no line, and `grep`'s error is left out.
+  pressure:
+    type: exec
+    command: ["grep", "-H", "", "/proc/pressure/cpu", "/proc/pressure/memory", "/proc/pressure/io"]
+    mode: scheduled
+    scheduled:
+      exec_interval_secs: 30
+    include_stderr: false
+  internal:
+    type: internal_metrics
+    scrape_interval_secs: 60
+
+transforms:
+  # Vector reports every sensor. Only the processor's own is kept.
+  processor_sensor:
+    type: filter
+    inputs: [host]
+    condition:
+      type: vrl
+      source: |-
+        !starts_with(string!(.name), "temperature_") || (.name == "temperature_celsius" && match(string(.tags.component) ?? "", r'^(k10temp Tctl|zenpower Tdie|coretemp Package id \d+|cpu_thermal temp1)'))
+  # `total=` is the microseconds some or all tasks have stalled since the host started. A line that does not parse is dropped.
+  pressure_lines:
+    type: remap
+    inputs: [pressure]
+    source: |-
+      line, error = parse_regex(.message, r'^/proc/pressure/(?P<resource>cpu|memory|io):(?P<kind>some|full) .*total=(?P<total>\d+)$')
+      if error != null { abort }
+      . = { "resource": line.resource, "kind": line.kind, "seconds": to_int!(line.total) / 1000000, "host": get_hostname!(), "timestamp": now() }
+  pressure_metrics:
+    type: log_to_metric
+    inputs: [pressure_lines]
+    metrics:
+      - type: counter
+        field: seconds
+        namespace: host
+        name: pressure_seconds_total
+        kind: absolute
+        increment_by_value: true
+        tags:
+          host: "{{ host }}"
+          resource: "{{ resource }}"
+          kind: "{{ kind }}"
+  # A line that holds a secret is dropped whole, before anything else reads it. Vector counts what a filter discards, under this component's id.
+  drop_secrets:
+    type: filter
+    inputs: [journal]
+    condition:
+      type: vrl
+      source: |-
+        @HOLDS_NO_SECRET@
+  # Only these fields leave the host: the journal's others (the command line, the environment) are never sent.
+  shape:
+    type: remap
+    inputs: [drop_secrets]
+    source: |-
+      line = string(.message) ?? encode_json(.message)
+      unit = .USER_UNIT || .UNIT || ._SYSTEMD_USER_UNIT || ._SYSTEMD_UNIT || .SYSLOG_IDENTIFIER || "unknown"
+      event = "log"
+      if .MESSAGE_ID == "d9b373ed55a64feb8242e02dbe79a49c" { event = "failed" }
+      if .MESSAGE_ID == "39f53479d3a045ac8e11786248231fbf" { event = "started" }
+      if .MESSAGE_ID == "5eb03494b6584870a536b337290809b3" { event = "restart" }
+      priority = to_int(.PRIORITY || "6") ?? 6
+      level = "info"
+      if event == "failed" || priority <= 3 || match(line, r'(?i)(error|fail(ed|ure|s)?\b|exception|refused|denied|not found|cannot|could not|timed out|unreachable|in use)') { level = "error" }
+      name = string(unit) ?? ""
+      # What says "error" and is no failure (HEY-289). Each has a case in `vector.host.test.ts`.
+      # A page server's access line is judged by its status alone: the path it asks for may say "error" (`/api/log-route-error`).
+      if starts_with(name, "announcement-emulator-frozen-pages") && match(line, r'^\S+ - - \[') {
+        level = "info"
+        if match(line, r'(" |\] code )5\d\d\b') { level = "error" }
+      }
+      # `who` is denied its own user database by its AppArmor profile, on every run, and still answers.
+      if name == "kernel" && contains(line, "apparmor=\"DENIED\"") && contains(line, "profile=\"who\"") { level = "info" }
+      # A prune job's report of what it kept. A line that says a path "could NOT be removed" is not one of these.
+      if match(line, r'^refused \d+ (path\(s\), each with its reason|HELD worktree)') { level = "info" }
+      if match(name, r'-(tmp|worktree)-prune\.service$') && match(line, r'^  (/|\.\.\.and \d)') { level = "info" }
+      # Tests make these units fail on purpose: neither a failure nor an error.
+      if match(name, r'-frozen-pages-test-\d+') {
+        event = "log"
+        level = "info"
+      }
+      . = { "timestamp": .timestamp, "message": line, "host": .host, "unit": unit, "event": event, "level": level }
+  dropped_secrets:
+    type: filter
+    inputs: [internal]
+    condition: '.name == "component_discarded_events_total" && .tags.component_id == "drop_secrets"'
+  name_dropped_secrets:
+    type: remap
+    inputs: [dropped_secrets]
+    source: |-
+      .tags.host = get_hostname!()
+
+sinks:
+  logs:
+    type: http
+    inputs: [shape]
+    uri: "http://127.0.0.1:@LOGS_PORT@/insert/jsonline?_stream_fields=host,unit&_msg_field=message&_time_field=timestamp"
+    encoding:
+      codec: json
+    framing:
+      method: newline_delimited
+    compression: gzip
+    healthcheck:
+      enabled: false
+    batch:
+      timeout_secs: 10
+    acknowledgements:
+      enabled: true
+  metrics:
+    type: prometheus_remote_write
+    inputs: [processor_sensor, root_drive, pressure_metrics, name_dropped_secrets]
+    endpoint: "http://127.0.0.1:@METRICS_PORT@/api/v1/write"
+    healthcheck:
+      enabled: false
+    batch:
+      timeout_secs: 30

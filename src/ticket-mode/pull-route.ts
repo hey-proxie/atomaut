@@ -1,15 +1,7 @@
 // @ts-check
-// module: a person's pull request reads and closes through the board (A11-477) -- `GET /api/pulls/record?pull=<ref>` and `POST /api/pulls/close`, and `POST /api/pulls/review` (HEY-5, `pull-review-route.ts`)
-//
-// THE BOARD'S CODE HOST, NEVER A `gh` OF ITS OWN. `atomaut mcp`'s `pr` and `close_pr` send here, and each route reads and closes through the enabled code host plugin (`CodeHost`, contract 4.4), whose `gh` runs through the host's
-// wrapper as the workers' GitHub App: every call is the workers' identity, never a person's login. The ticket is read and written through the enabled tracker's source.
-//
-// A CLOSE IS SALVAGED FIRST, AND ONLY A DECIDED ONE IS MADE. In this order, each step stopping everything after it when it fails: `confirm: true`; the ticket read; a line of its Decisions that names the pull request and says to close it
-// (`pull-close-decision.ts`); the pull request read, and open; what only its branch holds read (`readOpenWork`); that carry-over written into the ticket's Decisions (`recordDecision`, under its lock); and only then the close, with a comment
-// that names where the work went. The branch is never deleted: `closePull` changes the pull request's state and posts the comment, nothing else.
-//
-// BOTH LIVE UNDER `/api/pulls/`, AND THE TICKET HOOK REFUSES THESE TWO PATHS, AND `review`'s, `arm`'s (`pull-arm-route.ts`), `rerun`'s and `rebase`'s (`pull-rerun-route.ts`), TO EVERY RUN (`BOARD_PULL_ROUTE_REFUSAL`): runs never close, review, arm, rerun or rebase a pull request this way.
 import type { ClosedWork, CodeHost } from "../plugins/contracts/code-host.ts";
+import type { PullRecord } from "../plugins/contracts/code-host-pull-record.ts";
+import { reviewGateWords } from "./check-verdict.ts";
 import { firstLine, recordDecision } from "./decision-route.ts";
 import { ANSWER_CHARS } from "./pool-answer.ts";
 import { closeDecisionOf, type ClosingPull } from "./pull-close-decision.ts";
@@ -17,7 +9,9 @@ import { pullReviewRoute, type ReviewByHand } from "./pull-review-route.ts";
 import type { TicketSource } from "./source.ts";
 import { commonRefusal, whoOf } from "./tracker-write-route.ts";
 
-/** What the routes read and write through: the tracker's source, the board's clock, its code host, the repositories (`owner/name`) a bare `repo#n` is resolved against, and the pool's review by hand (HEY-5), absent on a board whose pool reviews nothing. */
+/**
+ * What the routes read and write through: the tracker's source, the board's clock, its code host, the repositories (`owner/name`) a bare `repo#n` is resolved against, and the pool's review by hand (HEY-5), absent on a board whose pool reviews nothing. The routes read and close through the board's code host, never a `gh` of their own: every call is the workers' GitHub App identity, never a person's login.
+ */
 export type PullRouteDeps = Readonly<{ source: TicketSource; now: () => number; codeHost: CodeHost; repositories: () => Promise<readonly string[]>; review?: ReviewByHand }>;
 
 type Body = Readonly<Record<string, unknown>>;
@@ -38,7 +32,11 @@ const SUBJECT_CHARS = 120;
 
 const refuse = (status: number, error: string): Answer => [status, { error }];
 
-/** The pull request `owner/repository#number`. PURE. */
+/**
+ * The pull request `owner/repository#number`. PURE.
+ * @param repository the repository, as `owner/name`
+ * @param number the pull request's number, as the reference wrote it
+ */
 const refOf = (repository: string, number: string): PullRef =>
   ({ url: `https://github.com/${repository}/pull/${Number(number)}`, repository, number: Number(number), short: `${repository}#${Number(number)}` });
 
@@ -52,7 +50,12 @@ const subjectOf = (subject: string): string => (subject.length > SUBJECT_CHARS ?
 /**
  * The pull request routes: `GET /api/pulls/record?pull=<ref>` reads one in full, `POST /api/pulls/close` closes one after salvaging it, and `POST /api/pulls/review` starts or restarts its reviewer. Undefined for any other request. A malformed request, a missing `confirm: true` or a code host or tracker
  * without the operation is a 400, a ticket the tracker does not have a 404, no decision to close or a pull request that is not open a 409 (and a ticket whose Decisions another write holds), a close the code host refuses a 502 with its own
- * sentence, and a read that could not be made a 503.
+ * sentence, and a read that could not be made a 503. The ticket hook refuses these paths to every run (`BOARD_PULL_ROUTE_REFUSAL`), so runs never close, review, arm, rerun or rebase a pull request this way.
+ * @param deps what the routes read and write through
+ * @param method the request's method
+ * @param path the request's path
+ * @param body the request's body, as parsed
+ * @param query the request's query string
  */
 export async function pullRoute(deps: PullRouteDeps, method: string, path: string, body: Body, query: URLSearchParams): Promise<Answer | undefined> {
   if (method === "GET" && path === "/api/pulls/record") return readRecord(deps, query);
@@ -61,7 +64,13 @@ export async function pullRoute(deps: PullRouteDeps, method: string, path: strin
   return undefined;
 }
 
-/** `POST /api/pulls/close` with `{ pull, key, successor?, who?, confirm }`: the decision found, the carry-over recorded, then the pull request closed with its comment. */
+/**
+ * `POST /api/pulls/close` with `{ pull, key, successor?, who?, confirm }`: the decision found, the carry-over recorded, then the pull request closed with its comment. A close is salvaged
+ * first and only a decided one is made: each step stops everything after it when it fails, so the close is the last step. The branch is never deleted: `closePull` changes the pull
+ * request's state and posts the comment, nothing else.
+ * @param deps what the routes read and write through
+ * @param body the request's body, as parsed
+ */
 async function closeSalvaged(deps: PullRouteDeps, body: Body): Promise<Answer> {
   const refusal = closeRequestRefusal(deps, body);
   if (refusal !== null) return refuse(400, refusal);
@@ -92,7 +101,11 @@ async function closeSalvaged(deps: PullRouteDeps, body: Body): Promise<Answer> {
   return [200, { url: pull.url, key, heading, branch: work.branch, commits: work.commits.length, files: work.files.length, filesComplete: work.filesComplete, ...(successor === null ? {} : { successor: successor.url }) }];
 }
 
-/** The pull request `ref` names, against the board's repositories, read only when the reference is a bare `repo#n`. */
+/**
+ * The pull request `ref` names, against the board's repositories, read only when the reference is a bare `repo#n`.
+ * @param deps what the routes read and write through
+ * @param ref the pull request reference the request sent
+ */
 export async function resolved(deps: PullRouteDeps, ref: unknown): Promise<ReturnType<typeof pullRefOf>> {
   const bare = typeof ref === "string" && REPO_ONLY.test(ref.trim());
   return pullRefOf(ref, bare ? await deps.repositories() : []);
@@ -118,6 +131,8 @@ export function pullRefOf(ref: unknown, repositories: readonly string[]): Readon
 /**
  * The carry-over recorded in the ticket's Decisions before the close: the commits and files only the branch has, with the compare link by SHA, which outlives the branch and holds every item. Within {@link ANSWER_CHARS}: lists that do not
  * fit are cut by whole items, files first, then commits, each cut saying `and k more`. PURE.
+ * @param work what only the branch holds, as the code host read it
+ * @param pull the pull request being closed
  */
 export function carryOverText(work: ClosedWork, pull: PullRef): string {
   const shown = { commits: work.commits.length, files: work.files.length };
@@ -139,7 +154,12 @@ function cuttable(shown: Readonly<{ commits: number; files: number }>): boolean 
   return shown.files > 0 || shown.commits > 0;
 }
 
-/** The carry-over with the first `commits` commits and `files` files listed. PURE. */
+/**
+ * The carry-over with the first `commits` commits and `files` files listed. PURE.
+ * @param work what only the branch holds, as the code host read it
+ * @param pull the pull request being closed
+ * @param shown how many commits and files the text lists
+ */
 function carryOverWith(work: ClosedWork, pull: PullRef, shown: Readonly<{ commits: number; files: number }>): string {
   const opening = `Closing ${pull.url} unmerged.`;
   const compare = `Compare: https://github.com/${pull.repository}/compare/${work.base}...${work.head}.`;
@@ -149,7 +169,10 @@ function carryOverWith(work: ClosedWork, pull: PullRef, shown: Readonly<{ commit
   return `${opening} Carry-over, the work only its branch \`${work.branch}\` has over \`${work.base}\` at ${short(work.head)}: ${work.commits.length} commits (${commits}) changing ${work.files.length} files (${listed(work.files, shown.files, ", ")})${part}. ${compare} The branch is left in place.`;
 }
 
-/** The comment the pull request is closed with: the decision it was closed by, where its work went, and that its branch is left. PURE. */
+/**
+ * The comment the pull request is closed with: the decision it was closed by, where its work went, and that its branch is left. PURE.
+ * @param said the ticket's key, the decision line, the heading of the carry-over, the work, and the successor pull request when there is one
+ */
 export function closeComment(said: Readonly<{ key: string; decision: string; heading: string; work: ClosedWork; successor: PullRef | null }>): string {
   const { key, decision, heading, work, successor } = said;
   const continues = successor === null ? "" : `, and continues in ${successor.url}`;
@@ -157,13 +180,20 @@ export function closeComment(said: Readonly<{ key: string; decision: string; hea
     + `The branch \`${work.branch}\` is left in place.`;
 }
 
-/** The decision line as a comment quotes it: its bullet and label dropped, one line, at most {@link QUOTED_CHARS} characters. PURE. */
+/**
+ * The decision line as a comment quotes it: its bullet and label dropped, one line, at most {@link QUOTED_CHARS} characters. PURE.
+ * @param line the decision line, as the ticket's Decisions holds it
+ */
 function quotedDecision(line: string): string {
   const said = line.replace(/^[*-]\s+(?:\*\*Decision:\*\*\s*)?/, "").trim();
   return said.length > QUOTED_CHARS ? `${said.slice(0, QUOTED_CHARS - 1)}…` : said;
 }
 
-/** Why a close request is refused before anything is read: `confirm`, `who`, the key, and the operations the code host and tracker must have. Null when none. */
+/**
+ * Why a close request is refused before anything is read: `confirm`, `who`, the key, and the operations the code host and tracker must have. Null when none.
+ * @param deps what the routes read and write through
+ * @param body the request's body, as parsed
+ */
 function closeRequestRefusal(deps: PullRouteDeps, body: Body): string | null {
   const refusal = commonRefusal(body, "closing a pull request");
   if (refusal !== null) return refusal;
@@ -175,7 +205,12 @@ function closeRequestRefusal(deps: PullRouteDeps, body: Body): string | null {
   return null;
 }
 
-/** The ticket's description, or the refusal, which ends with `then`: 404 for a ticket the tracker lacks, 503 for a tracker that cannot be read. */
+/**
+ * The ticket's description, or the refusal, which ends with `then`: 404 for a ticket the tracker lacks, 503 for a tracker that cannot be read.
+ * @param source the tracker's source for tickets
+ * @param key the ticket's key
+ * @param then what the refusal says became of the close, by default that nothing was closed
+ */
 export async function descriptionOf(source: TicketSource, key: string, then = "nothing was closed"): Promise<Readonly<{ description: string }> | Answer> {
   try {
     const ticket = await source.read(key);
@@ -185,7 +220,11 @@ export async function descriptionOf(source: TicketSource, key: string, then = "n
   }
 }
 
-/** What only the open pull request's branch holds, or the refusal: 409 for one that is not open, 503 for either read the host could not make. Nothing is written. */
+/**
+ * What only the open pull request's branch holds, or the refusal: 409 for one that is not open, 503 for either read the host could not make. Nothing is written.
+ * @param codeHost the code host the pull request is read through
+ * @param pull the pull request to read
+ */
 async function openWorkOf(codeHost: CodeHost, pull: PullRef): Promise<Readonly<{ work: ClosedWork }> | Answer> {
   const record = await codeHost.readPullRecord!(pull.url);
   if (record === null) return refuse(503, `could not read ${pull.short} from the code host: nothing was recorded or closed`);
@@ -194,12 +233,33 @@ async function openWorkOf(codeHost: CodeHost, pull: PullRef): Promise<Readonly<{
   return work === null ? refuse(503, `could not list what ${pull.short} holds: nothing was recorded or closed`) : { work };
 }
 
-/** `GET /api/pulls/record?pull=<ref>`: the pull request read in full. */
+/**
+ * `GET /api/pulls/record?pull=<ref>`: the pull request read in full, with `reviewGate` for an open one: what `review` would judge its checks as.
+ * @param deps what the routes read and write through
+ * @param query the request's query string, with the pull request named by `pull`
+ */
 async function readRecord(deps: PullRouteDeps, query: URLSearchParams): Promise<Answer> {
   const named = await resolved(deps, query.get("pull"));
   if ("error" in named) return refuse(400, named.error);
   const { codeHost } = deps;
   if (codeHost.readPullRecord === undefined) return refuse(400, "this instance's code host cannot read a pull request in full (its plugin does not implement readPullRecord, code host contract 4.4)");
   const record = await codeHost.readPullRecord(named.pull.url);
-  return record === null ? refuse(503, `could not read ${named.pull.short} from the code host: it may not exist, or the host did not answer`) : [200, record];
+  if (record === null) return refuse(503, `could not read ${named.pull.short} from the code host: it may not exist, or the host did not answer`);
+  const reviewGate = await reviewGateOf(codeHost, record);
+  return [200, { ...record, ...(reviewGate === null ? {} : { reviewGate }) }];
+}
+
+/** What the reviewer's judgement of the pull request `record`, read through `codeHost`, says, or null when it is not open: the record stands without it. */
+async function reviewGateOf(codeHost: CodeHost, record: PullRecord): Promise<string | null> {
+  return record.state === "open" ? gateAtHead(codeHost, record) : null;
+}
+
+/** {@link reviewGateOf} of the open pull request `record`: null when `codeHost` cannot read its review state, or reads it at another head than the record's. */
+async function gateAtHead(codeHost: CodeHost, record: PullRecord): Promise<string | null> {
+  try {
+    const state = await codeHost.readReviewState(record.url);
+    return state?.head === record.head ? reviewGateWords(state) : null;
+  } catch {
+    return null;
+  }
 }

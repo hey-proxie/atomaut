@@ -59,7 +59,7 @@ async function helperRows(deps: Pick<PluginDeps, "execAsync" | "mode" | "readFil
 async function serverRow(server: Server, setting: "sttUrl" | "ttsUrl", fetchImpl: typeof fetch): Promise<PluginCheck> {
   const { name, url } = server;
   if (await answers(server, fetchImpl, AbortSignal.timeout(PROBE_TIMEOUT_MS))) return ok(`voice ${name}`, `${name} answers at ${url}`);
-  return failed(`voice ${name}`, `${name} is not answering at ${url}`, `start ${name}, or point it at where it listens: \`atomaut plugin config voice ${setting}=<url>\``);
+  return failed(`voice ${name}`, `${name} is not answering at ${url}`, `start ${name}, or point it at where it listens: \`atomaut plugin config voice ${setting}=<url>\`, then restart the listener, which reads its settings when it starts`);
 }
 
 /** The ffmpeg row, and the microphone's when there is an ffmpeg to open it with, for the device of `settings`, run through `deps`. */

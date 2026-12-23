@@ -1,10 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- claimOrdersIn reads the file it is handed and never reaches `gh`; the import of wake.ts reaches `defaultGh`'s spawn, which this file never calls
-// #1065: A NUL RUN IN THE CLAIM-ORDERS RECORD IS TORN-WRITE PADDING, NOT CONTENT. A power loss or fs crash leaves NUL bytes in front of (or in place of) an
-// entry, and the work-tick warned about every such line on every tick (49+), tripping the repeating-line detector. The real line 1378 is a 353-byte NUL run
-// in front of a COMPLETE `arm` record, so the record itself is intact and must be read, not only skipped: case 1 is that shape, case 2 the pure-padding
-// line, and case 3 the control that a torn JSON line, with or without padding, still warns.
-//
-// EVERY CASE GOES THROUGH `claimOrdersIn` with a `warn` that records, so a predicate that is right and not wired in is red here.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -14,6 +9,11 @@ import { claimOrdersIn } from "../wake/merge-queue-wait.ts";
 
 const continuation = (claim: string) => `${JSON.stringify({ kind: "continuation", claim })}\n`;
 
+/**
+ * Runs claimOrdersIn on a file holding `raw`, and returns its counts and what it warned. A power loss or filesystem
+ * crash leaves NUL bytes in front of an entry, which is torn-write padding and not content: a complete entry behind
+ * it is read, and padding warns about nothing.
+ */
 function record(raw: string) {
   const dir = mkdtempSync(join(tmpdir(), "claim-orders-nul-"));
   const path = join(dir, "claim-orders");

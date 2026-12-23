@@ -1,5 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the tracker is the in-memory fake, the queue is in memory and the state directory is temporary
-// A11-366: a board-reliability ticket is watched on the figure it names once its fix is released, and reopened once, with the readings, and queued when the figure does not hold
+import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -22,7 +23,10 @@ const figures = (holds: number, linear = { calls: 100, failures: 0, failuresPer1
   runs: { sinceLastStartMs: null, startable: 0, freeSlots: 3, starting: 0, oldestStartingMs: null, holding: null }, fill: { sinceLastCompletedMs: null, lastEarlyReturn: null, held: [] },
 });
 
-/** Enrol A11-900, finish its run and close it, read once under the figure, then serve a breach and sweep. */
+/**
+ * Enrol A11-900, finish its run and close it, read once under the figure, then serve a breach and sweep.
+ * @param harness the world from `world()` the steps run in
+ */
 async function breachAfterClose(harness: ReturnType<typeof world>): Promise<void> {
   await harness.sweep();
   await closeAndRead(harness);
@@ -31,7 +35,12 @@ async function breachAfterClose(harness: ReturnType<typeof world>): Promise<void
   await harness.sweep();
 }
 
-/** A sweep over a temporary state directory, the fake tracker and a queue holding `keys`' tickets; `serve` sets the figures `/api/health` serves, and `advance` moves the clock. */
+/**
+ * A sweep over a temporary state directory, the fake tracker and a queue holding `keys`' tickets; `serve` sets the figures `/api/health` serves, and `advance` moves the clock.
+ * `finishRun` ends a run before its ticket is closed, as the fix's run does.
+ * @param keys the keys of the tickets the queue holds
+ * @param over the fields merged into each fake ticket, its description and labels by default
+ */
 function world(keys: readonly string[] = ["A11-900"], over: Parameters<typeof fakeTicket>[1] = LABELLED) {
   const stateDir = tmpDir("reliability-sweep-");
   const tracker = createFakeTracker(keys.map((key) => fakeTicket(key, { status: "In Progress", statusType: "started", ...over })));
@@ -42,7 +51,6 @@ function world(keys: readonly string[] = ["A11-900"], over: Parameters<typeof fa
   const ctx = { settings: { stateDir, workingState: "In Progress" }, readMs: 50, store, source: tracker, now: () => clock.at, hook: { bin: "/tool/src/bin.ts" },
     deps: { healthFigures: () => served.figures, runChoice: () => ({ model: "opus", effort: "max" }) } } as never;
   const path = reliabilityWatchesPath(stateDir);
-  /** The run of `key` ended, as the fix's run did before its ticket was closed. */
   const finishRun = (key: string) => store.set({ ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === key ? { ...entry, phase: "finished" as const } : entry)) });
   const replaceStateTypes = (replacement: (original: NonNullable<typeof tracker.stateTypes>) => typeof tracker.stateTypes): void => {
     (tracker as { stateTypes: unknown }).stateTypes = replacement(tracker.stateTypes!);
@@ -55,7 +63,11 @@ function world(keys: readonly string[] = ["A11-900"], over: Parameters<typeof fa
   };
 }
 
-/** Finish `key`'s run, close it as a person would, and sweep a minute later: the first reading of its window. */
+/**
+ * Finish `key`'s run, close it as a person would, and sweep a minute later: the first reading of its window.
+ * @param harness the world from `world()` the steps run in
+ * @param key the ticket whose run is finished and closed
+ */
 async function closeAndRead(harness: ReturnType<typeof world>, key = "A11-900"): Promise<void> {
   harness.finishRun(key);
   harness.tracker.completeAs(key, "person");
@@ -102,7 +114,11 @@ test("a tracker that cannot comment leaves the readings owed: the ticket is reop
   assert.equal(find(harness.queue(), "A11-900")?.phase, "queued");
 });
 
-/** Records, in `key`'s run log, a pull request of the repository merged at `at`: what `merge(at)` does for each fix. */
+/**
+ * Records, in `key`'s run log, a pull request of the repository merged at `at`: what `merge(at)` does for each fix.
+ * @param w the world whose queue receives the run log entry
+ * @param key the ticket whose run log gets the entry
+ */
 const mergeRecorder = (w: ReturnType<typeof world>, key: string) => (at: number): void =>
   w.store.set({ ...w.queue(), runLog: { ...w.queue().runLog, [key]: [...(w.queue().runLog?.[key] ?? []), { kind: "merged", url: "https://github.com/a11ign/agent-org/pull/1", at }] } });
 
@@ -186,7 +202,11 @@ async function takenForFix() {
   return closed;
 }
 
-/** Move the clock on by `ms` and sweep. */
+/**
+ * Move the clock on by `ms` and sweep.
+ * @param harness the world whose clock moves and is swept
+ * @param ms how far the clock moves, in milliseconds
+ */
 async function sweepAfter(harness: ReturnType<typeof world>, ms: number): Promise<void> {
   harness.advance(ms);
   await harness.sweep();
@@ -205,7 +225,11 @@ async function closedAgainWithNoMerge() {
   return { harness, tool, watch: () => harness.watch("A11-345") };
 }
 
-/** A tool folder installed from atomaut at `version`, holding the acceptance file of `key`'s branch, as a release that carries its first fix does. */
+/**
+ * A tool folder installed from atomaut at `version`, holding the acceptance file of `key`'s branch, as a release that carries its first fix does.
+ * @param version the release the folder is installed at
+ * @param key the ticket whose acceptance file the folder holds
+ */
 function toolFolder(version: string, key = "A11-900"): { root: string; release: (next: string) => void } {
   const root = tmpDir("reliability-tool-");
   const release = (next: string) => writeFileSync(join(root, "package.json"), JSON.stringify({ version: next, repository: "https://github.com/a11ign/agent-org" }));
@@ -376,4 +400,14 @@ test("a tracker call that never answers ends the sweep as a failure of its step,
   harness.advance(60_000);
   await harness.sweep();
   assert.equal(harness.watch().state, "watching");
+});
+
+test("HEY-272: the readings of a reopen on a ticket the tracker does not have are posted three times over five sweeps, and stay owed", async () => {
+  const harness = world();
+  const gone = refusingWrite();
+  harness.tracker.comment = gone.write;
+  await breachAfterClose(harness);
+  for (let at = 0; at < 4; at += 1) await harness.sweep();
+  assert.equal(gone.calls.length, 3);
+  assert.equal(harness.watch().commented, false);
 });

@@ -1,32 +1,10 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: token-audit -- what the org actually spent, read from the transcripts it already writes.
-//
-// #912's OWN COMPLAINT, UNANSWERED UNTIL NOW: *"COST WAS NEVER A METRIC ANYONE READ: the pipeline reached
-// 3,317 runs a day for 193 merges without any figure crossing a desk, because nothing produced one."*
-// `org-watch --weekly` renders a cost table and every row in it is GitHub Actions runs and success rates
-// -- CI cost, not model cost. Nothing in this repository has ever counted a token.
-//
-// So the whole of 2026-09-17's work -- retiring six standing crons, routing per cause, dropping Opus at
-// xhigh for sonnet/high and luna/medium -- rests on arguments from MECHANISM. Every one of them is
-// plausible and none of them is measured. This is the measurement.
-//
-// IT READS WHAT IS ALREADY WRITTEN AND CALLS NOTHING. `claude` writes a JSONL transcript per session under
-// `~/.claude/projects/`, and `codex` writes one under `~/.codex/sessions/`; both record per-turn usage
-// including the cache split. There is no API call here, no token spent to count tokens, and no
-// instrumentation to add -- the evidence has been accumulating all along with nothing reading it.
-//
-// THE CACHE SPLIT IS THE POINT, not a detail. A sampled turn read 161,254 cached tokens against 2 fresh
-// ones. Cache reads bill at a fraction of fresh input, so any figure that sums `input_tokens` and ignores
-// `cache_read_input_tokens` is wrong by more than an order of magnitude -- in the flattering direction,
-// which is the dangerous one for a number meant to prove a saving.
-//
-// ATTRIBUTION COMES FROM THE WAKE ITSELF. `wake.ts`'s `addressed()` writes "You are `<session>`" into
-// every first-contact prompt it delivers, and `[order:<wake id> session:<session> cause:<cause>]` opens every follow-up
-// (#4068), so a transcript driven by the tick names its own org session in its own text.
-// That is a happy accident of a change made for a different reason, and it is the only link between a
-// transcript and a session -- `cwd` names a worktree, which is a row, not an agent. A transcript with no
-// such line is reported as `unattributed` rather than guessed at.
+/**
+ * It calls no API: it reads the transcripts `claude` and `codex` already write.
+ */
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -41,6 +19,11 @@ export const EXIT = { REPORTED: 0, CANNOT_ASK: 2 };
  */
 export type Turn = { session: string, model: string, day: string, at: number, fresh: number, cacheRead: number, cacheWrite: number, output: number, thinking: number };
 
+/**
+ * Prints the spend by day, model and session. Cache reads bill at a fraction of fresh input, so a figure that sums `input_tokens` and ignores `cache_read_input_tokens` is wrong by more than an order of magnitude, in the flattering direction.
+ * A cache read rate that is not overwhelming would mean the two-minute cadence is buying nothing, since the tick keeps prefixes warm.
+ * Codex rollouts carry no org session name, since they are the reviewers and their prompt comes through herdr rather than `addressed()`, so they are named `codex-reviewers`.
+ */
 function main() {
   refuseUnknownFlags(["--claude-root", "--codex-root", "--since"], {
     entry: import.meta.url, command: "node packages/agent-org/src/token-audit.ts",
@@ -52,12 +35,16 @@ function main() {
 
   const turns: Turn[] = [];
   for (const file of transcriptFiles(claudeRoot)) {
-    try { turns.push(...claudeTurns(readFileSync(file, "utf8"))); } catch { /* unreadable: counted below */ }
+    try { turns.push(...claudeTurns(readFileSync(file, "utf8"))); } catch {
+      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+      // unreadable: counted below
+    }
   }
   for (const file of transcriptFiles(codexRoot)) {
-    // Codex rollouts carry no org session name -- they are the reviewers, and their prompt comes through
-    // herdr rather than through `addressed()`. Named for what they are rather than guessed at.
-    try { turns.push(...codexTurns(readFileSync(file, "utf8"), "codex-reviewers")); } catch { /* as above */ }
+    try { turns.push(...codexTurns(readFileSync(file, "utf8"), "codex-reviewers")); } catch {
+      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+      // unreadable: counted below
+    }
   }
 
   if (turns.length === 0) {
@@ -80,8 +67,6 @@ function main() {
     "## By model", "", table(summarise(kept, (t) => t.model), "model"), "",
     "## By session", "", table(summarise(kept, (t) => t.session), "session"), "");
 
-  // THE ONE DERIVED NUMBER, and it is the one the design rests on: the tick keeps prefixes warm, so a
-  // cache read rate that is NOT overwhelming would mean the two-minute cadence is buying nothing.
   const totalIn = kept.reduce((n, t) => n + t.fresh + t.cacheRead, 0);
   const cached = kept.reduce((n, t) => n + t.cacheRead, 0);
   out.push(`Cache read rate: **${totalIn === 0 ? "n/a" : `${Math.round((cached / totalIn) * 100)}%`}** `
@@ -93,6 +78,7 @@ function main() {
 
 /**
  * `12345` -> `12.3k`. Exact under 1,000, because a turn count of 7 must not read as `0.0k`.
+ * @param count the number to format
  */
 export function human(count: number) {
   if (count < 1000) return String(count);
@@ -102,6 +88,8 @@ export function human(count: number) {
 
 /**
  * One markdown table. `label` names the first column so the caller says what it grouped by.
+ * @param rows the totals of each key
+ * @param label the name of the first column
  */
 export function table(rows: Map<string, { turns: number; fresh: number; cacheRead: number; cacheWrite: number; output: number; thinking: number; }>, label: string) {
   const lines = [`| ${label} | turns | fresh in | cache read | cache write | output | thinking |`,
@@ -121,7 +109,8 @@ export function table(rows: Map<string, { turns: number; fresh: number; cacheRea
  * started this measured 672 model turns a day answering a question a script answers in one API call; a
  * token total alone cannot tell a cheap tick from an expensive one it never had to make.
  *
- * @param turns @param {(t: Turn) => string} by
+ * @param turns the turns to group
+ * @param by the key a turn is grouped under
  */
 export function summarise(turns: Turn[], by: (t: Turn) => string) {
   const rows: Map<string, { turns: number; fresh: number; cacheRead: number; cacheWrite: number; output: number; thinking: number; }> = new Map();
@@ -162,8 +151,8 @@ export function transcriptFiles(root: string) {
  * the cached portion, where `claude` reports the two separately. Subtracting gives the fresh count both
  * sides mean, and forgetting to would double-count every cached token on the codex side alone.
  *
- * @param text @param {string} session
- * @returns
+ * @param text the rollout's JSONL text
+ * @param session the session name the turns are reported under
  */
 export function codexTurns(text: string, session: string): Turn[] {
   return turnsOf(text, (d, seen) => codexTurn(d, session, seen));
@@ -172,13 +161,15 @@ export function codexTurns(text: string, session: string): Turn[] {
 /**
  * One `codex` record as a Turn, or `null` when it is not a usage record or is a repeat.
  *
- * @param record @param {string} session @param {Set<string>} seen
- * @returns
+ * One response can be written as several records, so each response id is counted once.
+ *
+ * @param record one line of the rollout
+ * @param session the session name the turn is reported under
+ * @param seen the response ids already counted in this file, updated in place
  */
 function codexTurn(record: any, session: string, seen: Set<string>): Turn | null {
   if (record?.type !== "token_usage_record") return null;
   const payload = record.payload ?? {};
-  // Same deduplication for the same reason: one response, potentially several records.
   if (alreadyCounted(seen, String(payload.response_id ?? payload.turn_id ?? ""))) return null;
   const usage = payload.usage ?? {};
   const cached = num(usage, "cached_input_tokens");
@@ -202,7 +193,8 @@ function codexTurn(record: any, session: string, seen: Set<string>): Turn | null
  * Measured: 3,314 lines with usage against 1,615 distinct ids. A line carrying no id is counted, because
  * dropping it under-reports where double-counting over-reports, and under-reporting is the quieter lie.
  *
- * @param seen @param {string} id
+ * @param seen the ids counted so far in this file, updated in place
+ * @param id the API call's id, or empty when it has none
  */
 function alreadyCounted(seen: Set<string>, id: string) {
   if (!id) return false;
@@ -218,7 +210,8 @@ function alreadyCounted(seen: Set<string>, id: string) {
  * past `complexity` 15 -- a rule measuring branches, and `??` is a branch. One place to read a field is
  * also one place to be wrong about a field name.
  *
- * @param obj @param {string} key
+ * @param obj the usage object a record carries
+ * @param key the field's name in it
  */
 function num(obj: any, key: string) {
   const value = obj?.[key];
@@ -228,6 +221,7 @@ function num(obj: any, key: string) {
 /**
  * A record's timestamp as epoch milliseconds, or `0` for one that will not parse -- never `NaN`, which
  * would make every `>=` comparison against it false and silently drop the turn from every window.
+ * @param timestamp the record's timestamp, as written
  */
 function instantOf(timestamp: unknown) {
   const at = Date.parse(String(timestamp ?? ""));
@@ -238,8 +232,8 @@ function instantOf(timestamp: unknown) {
  * The Turns of one transcript: each record `turnOf` reads, kept when it is a Turn, with one `seen` set shared
  * across the whole file so a response written twice is counted once.
  *
- * @param text @param {(d: any, seen: Set<string>) => Turn | null} turnOf
- * @returns
+ * @param text the transcript's JSONL text
+ * @param turnOf reads one record as a Turn, or `null` when it is not one
  */
 function turnsOf(text: string, turnOf: (d: any, seen: Set<string>) => Turn | null): Turn[] {
   const turns: Turn[] = [];
@@ -256,11 +250,15 @@ function turnsOf(text: string, turnOf: (d: any, seen: Set<string>) => Turn | nul
  *
  * A LINE THAT WILL NOT PARSE IS SKIPPED, NOT FATAL: a transcript being written while this reads it ends
  * in a partial line, and refusing the whole file for its last byte would report a live session as silent.
+ * @param text the transcript's JSONL text
  */
 function* records(text: string) {
   for (const line of text.split("\n")) {
     if (!line.trim()) continue;
-    try { yield JSON.parse(line); } catch { /* partial or corrupt line: skip, never fail the file */ }
+    try { yield JSON.parse(line); } catch {
+      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+      // partial or corrupt line: skip, never fail the file
+    }
   }
 }
 
@@ -275,12 +273,8 @@ function* records(text: string) {
  * lines -- and EVERY ONE carries the same `usage` object. Measured on one transcript: 3,314 lines with
  * usage against 1,615 distinct `message.id`s, and cache_read values arriving in identical runs of four.
  *
- * The first version of this file summed every line and reported a 100% cache-read rate over 17 BILLION
- * tokens, which is what a doubled denominator and a doubled numerator look like when they cancel. A
- * number that survives its own arithmetic being wrong is the kind worth distrusting.
- *
- * @param text @param {string} [fallbackSession]
- * @returns
+ * @param text the transcript's JSONL text
+ * @param fallbackSession the session named when no line of the transcript names one
  */
 export function claudeTurns(text: string, fallbackSession: string = "unattributed"): Turn[] {
   const session = sessionOf(text) ?? fallbackSession;
@@ -290,14 +284,16 @@ export function claudeTurns(text: string, fallbackSession: string = "unattribute
 /**
  * One `claude` record as a Turn, or `null` when it is not a billed response or is a repeat.
  *
- * @param record @param {string} session @param {Set<string>} seen
- * @returns
+ * Either id identifies the API call: `requestId` agrees with `message.id` on every line measured.
+ *
+ * @param record one line of the transcript
+ * @param session the session name the turn is reported under
+ * @param seen the response ids already counted in this file, updated in place
  */
 function claudeTurn(record: any, session: string, seen: Set<string>): Turn | null {
   const message = record?.message;
   const usage = message?.usage;
   if (!usage || typeof usage !== "object") return null;
-  // `requestId` agrees with `message.id` on every line measured; either identifies the API call.
   if (alreadyCounted(seen, String(message?.id ?? record?.requestId ?? ""))) return null;
   const timestamp = record?.timestamp;
   return {
@@ -316,10 +312,10 @@ function claudeTurn(record: any, session: string, seen: Set<string>): Turn | nul
 /**
  * The org session a transcript belongs to, from the wake prompt's own words, or `null`.
  *
- * TWO SPELLINGS, THE EARLIER ONE WINS (#4068): a first-contact order says "You are `<session>`", a follow-up opens on
- * `[order:<wake id> session:<session> cause:<cause>]`. A transcript written before the header changed still opens on the
- * old phrase, so both are read; when a text holds both (an order body that quotes the other form) the one that comes
- * FIRST is the delivery's own, because the header is the first thing a delivery writes.
+ * The wake prompt is the only link from a transcript to a session: the working directory names a worktree, which is a row and not an agent. A transcript with no such line is reported as unattributed.
+ *
+ * Both spellings are read, since a transcript written before the header changed still opens on the old phrase; when a text holds both, the one that comes first is the delivery's own, because the header is the first thing a delivery writes.
+ * @param text the transcript's JSONL text
  */
 export function sessionOf(text: string) {
   const found = [/You are `([a-z0-9-]+)`/, /\[(?:order:\S+ )?session:([a-z0-9-]+)[ \]]/]

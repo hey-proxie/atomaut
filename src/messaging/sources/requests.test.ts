@@ -1,12 +1,4 @@
 // @ts-check
-// A CHAIRMAN'S BRIEF, READ AND VALIDATED (a11ign/a11ign#2903 done-when 2). The request source that turned `needs:chairman` rows into alerts is
-// gone (A11-502): only the disabled `messaging:watch` ran it. What stays is `requestEvent`, which `chairman:correct` uses to refuse a brief, so
-// each refusal below sits beside the case where the same brief is accepted.
-//
-// A11-160, step 8: the reader's `issueComments`, `redPulls` and `api` are the code host's operations. The red-pull cases run on the fake code host's open pull requests and their checks; the guard cases hand the reader a code host
-// whose operations run what they build on the `run` they are given, so it is the reader's allowlist that is tried; and the argument lists (that the red read asks for `labels`, the `gh issue view` of the comments) are held
-// beside the operations in `plugins/github/rows/messaging-rows.test.ts`. The connection reads (`issuesLabelled`, `mergedPullsSince`) run on the fake code host's rows (`readRowsSinceAsync`); their pages, the allowlist over each page and the window cut short are held beside the operation.
-
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -61,7 +53,7 @@ describe("the options block (done-when 2)", () => {
     assert.deepEqual(parseChairmanOptions("**BRIEF for the chairman.** Nothing to choose."), { options: [], problem: null });
   });
 
-  for (const [name, body, reason] of /** @type {[string, string, RegExp][]} */ ([
+  for (const [name, body, reason] of ([
     ["an entry with no equals sign", "<!-- chairman-options: A first; B=second -->", /no id/],
     ["an empty id", "<!-- chairman-options: =first -->", /no id/],
     ["an id with a space", "<!-- chairman-options: not an id=first -->", /no id/],
@@ -121,18 +113,31 @@ function assertAlertNotSent(comment: ReturnType<typeof brief>) {
 
 /**
  * One row's newest brief, read as `requestEvent` reads it: the event (none when it is refused), its options and its problem, if any.
+ * @param options one row's number, comments and other fields
+ * @param options.number the row's number, 7 when none is given
+ * @param options.comments the row's comments, when they are given
+ * @param options.more the row's other fields, spread over the defaults
  */
 function observeOne({ number = 7, comments, ...more }: any): { events: Record<string, unknown>[]; options: { id: string; label: string; }[]; problems: string[]; } {
   const { event, options, problem } = requestEvent({ repo: REPO, row: row(number, comments === undefined ? more : { comments, ...more }), now: START });
   return { events: event === null ? [] : [event], options, problems: problem === null ? [] : [problem] };
 }
 
-/** @param number @param {Record<string, unknown>} [more] a labelled row whose newest brief is complete, unless `comments` says otherwise */
+/**
+ * A labelled row whose newest brief is complete, unless `comments` says otherwise.
+ * @param number the row's issue number, used in its title and link
+ * @param more fields spread over the row, such as `comments` or `labels`
+ */
 function row(number: number, more: Record<string, unknown> = {}) {
   return { number, title: `Row ${number} needs a decision`, url: `https://github.com/${REPO}/issues/${number}`, comments: [brief("**ceo — BRIEF for the chairman: decide.**")], ...more };
 }
 
-/** @param body @param {{ lines?: string } & Record<string, unknown>} [more] `lines` replaces the required lines; `""` writes a brief with none */
+/**
+ * @param body the brief's text, before the required lines
+ * @param options the comment's optional fields
+ * @param options.lines replaces the required lines; `""` writes a brief with none
+ * @param options.more the comment's other fields, such as `createdAt`
+ */
 function brief(body: string, { lines = /chairman-options/.test(body) ? OPTION_LINES : LINES, ...more }: { lines?: string; } & Record<string, unknown> = {}) {
   return { body: lines === "" ? body : `${body}\n${lines}`, createdAt: "2026-10-01T18:00:00Z", authorAssociation: "MEMBER", ...more };
 }
@@ -174,7 +179,7 @@ describe("what is quoted from the row", () => {
 });
 
 const LABELS = ["What is happening", "Ask", "Only you because", "Checked", "How long", "Unblocks", "Not the chairman's Claude session because"];
-const without = (/** @type {string} */ label: string, /** @type {string} */ lines: string = LINES) => lines.split("\n").filter((line) => !line.startsWith(`${label}:`)).join("\n");
+const without = (label: string, lines: string = LINES) => lines.split("\n").filter((line) => !line.startsWith(`${label}:`)).join("\n");
 const OPTIONS = "\n<!-- chairman-options: A=switch it on; B=leave it off -->";
 
 describe("a request alert is a brief: it opens with what is happening, carries every line, and ends with the link (a11ign/a11ign#3335, #3412)", () => {
@@ -268,15 +273,14 @@ describe("keys", () => {
   });
 });
 
-// ---- `watch.ts` (done-when 5)
-// These live here because the row's Region names two test files and the acceptance command runs exactly those two; `watch.test.ts` would
-// be their natural home.
-
 const LONDON = { at: "08:00", timezone: "Europe/London" };
 
-/** A reader that throws on EVERY name outside the three reads: the proof that a run is read-only is that nothing else is reachable. */
-function readOnlyFixture(/** @type {Record<string, (query: any) => Promise<any>>} */ reads: Record<string, (query: any) => Promise<any>>) {
-  const touched: string[] = /** @type {string[]} */ ([]);
+/**
+ * A reader that throws on EVERY name outside the three reads: the proof that a run is read-only is that nothing else is reachable.
+ * @param reads the read methods the fixture answers, by name
+ */
+function readOnlyFixture(reads: Record<string, (query: any) => Promise<any>>) {
+  const touched: string[] = ([]);
   const target = Object.fromEntries(Object.entries(reads).map(([name, read]) => [name, async (query: any) => { touched.push(name); return read(query); }]));
   const github = new Proxy(target, {
     get(held, name) {
@@ -284,7 +288,7 @@ function readOnlyFixture(/** @type {Record<string, (query: any) => Promise<any>>
       return Reflect.get(held, name);
     },
   });
-  return { github: /** @type {any} */ (github), touched };
+  return { github: (github), touched };
 }
 
 const goodReads = () => ({
@@ -298,9 +302,9 @@ function watched({ github, startIso = "2026-10-02T09:00:00Z" }: { github: any; s
   let now = Date.parse(startIso);
   const path = freshLedgerPath("watch");
   const provider = createFakeProvider({ capabilities: { edit: false, pin: false } });
-  const logged: string[] = /** @type {string[]} */ ([]);
+  const logged: string[] = ([]);
   const pass = () => runWatch({ github, provider, ledger: createLedger({ path, now: () => now }), now: () => now, repo: REPO, summary: LONDON, log: (line) => logged.push(line) });
-  return { provider, logged, path, pass, advance: (/** @type {number} */ ms: number) => { now += ms; } };
+  return { provider, logged, path, pass, advance: (ms: number) => { now += ms; } };
 }
 
 describe("chairman-watch makes only read calls (done-when 5)", () => {
@@ -330,8 +334,6 @@ describe("chairman-watch makes only read calls (done-when 5)", () => {
     assert.equal(readLedgerLines(rig.path).filter((line) => line.kind === "source-note").length, 0, "and no refusal was noted for it");
   });
 
-  // A11-160, step 8: the reader's `issueComments`, `redPulls`, `api` and the connection reads (`issuesLabelled`, `mergedPullsSince`) are the code host's operations. The argument lists they build, the paging and the allowlist
-  // over every page are held beside them (`plugins/github/rows/messaging-rows.test.ts`); here the reader runs on the fake code host's rows.
   test("issuesLabelled reads the OPEN rows that carry the label, newest created first, at most `limit` of them", async () => {
     const host = createFakeCodeHost();
     const at = (day: number) => `2026-09-${String(day).padStart(2, "0")}T08:00:00Z`;
@@ -378,7 +380,7 @@ describe("chairman-watch makes only read calls (done-when 5)", () => {
 
   test("assertReadOnlyGh refuses every verb that writes, and a list with a flag the readers do not use", () => {
     for (const argv of [
-      ["issue", "list", "-R", REPO, "--label", "ready"], ["pr", "list", "-R", REPO, "--state", "merged", "--search", "merged:>=2026-10-01"], // #5076: search-backed
+      ["issue", "list", "-R", REPO, "--label", "ready"], ["pr", "list", "-R", REPO, "--state", "merged", "--search", "merged:>=2026-10-01"],
       ["issue", "comment", "1", "--body", "x"], ["issue", "edit", "1", "--add-label", "x"], ["issue", "close", "1"], ["pr", "merge", "1"],
       ["pr", "comment", "1"], ["api", "-X", "POST", "repos/a/b/issues"], ["api", "repos/a/b"], ["label", "create", "x"], ["issue", "create"], [],
       ["issue", "list", "--web"], ["pr", "list", "--jq", ".[]"], ["issue", "view", "1", "--web"], ["pr", "view", "1"],
@@ -387,7 +389,6 @@ describe("chairman-watch makes only read calls (done-when 5)", () => {
     assert.doesNotThrow(() => assertReadOnlyGh(["pr", "list", "-R", REPO, "--state", "open", "--json", "number", "--limit", "5"]), "POSITIVE CONTROL");
   });
 
-  /** A code host whose reads of the watch RUN the argument list they build on the `run` they are handed, as the GitHub plugin's do, so the allowlist the reader puts on that `run` is what is tried. */
   function hostThatRuns(build: Record<string, (request: any) => string[]>) {
     const host = createFakeCodeHost();
     const operations = Object.fromEntries(Object.entries(build).map(([name, argv]) => [name, async (request: any) => JSON.parse(await request.run(argv(request)))]));
@@ -408,8 +409,6 @@ describe("chairman-watch makes only read calls (done-when 5)", () => {
 });
 
 describe("the red-PR read decides red through the one decider (#3014, #2956)", () => {
-  // A11-160, step 8: the open pull requests and their checks are the fake code host's world (`rollup` is what GitHub calls `statusCheckRollup`); the argument list that asks for them is held in `messaging-rows.test.ts`.
-  /** The reader over a fake code host holding these open pull requests: `[number, checks, labels]`; `null` checks are a pull request whose rollup is unknown. */
   function readerOver(pulls: [number, any[] | undefined, string[]?][]) {
     const host = createFakeCodeHost();
     for (const [number, rollup, labels = []] of pulls) host.rowsWorld.pulls.set(number, fakeRowPull(number, { rollup, labels }));
@@ -485,7 +484,6 @@ describe("a source that fails is skipped for the tick, and the others run", () =
 });
 
 describe("main", () => {
-  /** @param projectJson @returns {{ root: string, home: string }} */
   function checkout(projectJson: unknown): { root: string; home: string; } {
     const root = mkdtempSync(join(scratch, "root-"));
     mkdirSync(join(root, ".agent-org"));
@@ -493,9 +491,7 @@ describe("main", () => {
     return { root, home: mkdtempSync(join(scratch, "home-")) };
   }
   const ON = { tracker: [{ key: "", repo: REPO }], messaging: { provider: "telegram", tokenFile: "~/.config/agent-org/telegram-token", chairmanFile: "~/.config/agent-org/telegram-chairman" } };
-  // The summary is opt-in (#3410): this is the declaration that asks for the 08:00 London one, for the test that expects both kinds sent.
   const ON_WITH_SUMMARY = { ...ON, messaging: { ...ON.messaging, summary: {} } };
-  /** @returns */
   const quiet = (): { out: string[]; err: string[]; } => ({ out: [], err: [] });
 
   test("no `messaging` key is SILENT and constructs nothing: no reader, no provider, no ledger directory", async () => {

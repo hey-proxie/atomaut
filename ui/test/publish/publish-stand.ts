@@ -1,7 +1,7 @@
-// module: a stand-in instance for the Publish checks -- a machine with a publisher (or without), the run each Run detail board draws, and the Runs page with runs to tick
-//
-// THE OTHER PAGES' STANDS ARE NOT EDITED: these build on `run-detail-stand.ts` and `runs-stand.ts` and put `publish` in the config and the publish run in the queue, the two things the Publish boards read. Used by the component
-// checks (as the client's `fetch`, through `standFetch`) and by the page checks (through Playwright's route), so both see the same instance.
+/**
+ * These build on `run-detail-stand.ts` and `runs-stand.ts` and put `publish` in the config and the publish run in the queue, the two things the Publish boards read.
+ * THE OTHER PAGES' STANDS ARE NOT EDITED.
+ */
 import type { ViewPublish } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import type { PublishWhen } from "../../../src/ticket-mode/board-view/publish-when.ts";
 import type { QueueView } from "../../src/api/types.ts";
@@ -52,23 +52,37 @@ const DETAIL: Readonly<Record<Exclude<Board, "select">, Readonly<{ run?: RunFiel
  */
 export type Machine = Readonly<{ publisher?: boolean; post?: InstanceAnswers["post"]; queueFails?: InstanceAnswers["queueFails"]; publishWhen?: PublishWhen }>;
 
-/** A queue with `publish` as the publish run the board shows. */
+/**
+ * A queue with `publish` as the publish run the board shows.
+ * @param queue the queue the board reads
+ * @param publish the publish run to add, or none
+ */
 const withPublish = (queue: QueueView, publish: PublishRun | undefined): QueueView => ({ ...queue, ...(publish === undefined ? {} : { publish }) }) as unknown as QueueView;
 
 /** The Run detail stand of `board`: the Ready run A11-180 as that board draws it, on a machine with a publisher unless `machine` says none. */
 export function detailOf(board: Exclude<Board, "select">, machine: Machine = {}): Stand {
   const { run, publish } = DETAIL[board];
-  // What the board recorded of the Ready run, and, once it was posted, the publish.
   const log = (runLogOf("ready")?.[RUN_KEY] ?? []).concat(board === "published" ? [{ at: POSTED_AT, kind: "published" as const, link: MESSAGE }] : []);
   return standOf(withPublish(detailQueue([{ ...READY_RUN, ...run }], { [RUN_KEY]: log }), publish), machine);
 }
 
+/**
+ * Both the component checks (through `standFetch`) and the page checks (through Playwright's route) read this stand, so both see the same instance.
+ * @param queue the queue the instance holds
+ * @param machine the machine's config and posts
+ * @param machine.publisher whether the machine has a publisher
+ * @param machine.post the answer to a press of Publish
+ * @param machine.publishWhen when the queue publishes, as the instance sends it
+ */
 function standOf(queue: QueueView, { publisher = true, post, publishWhen }: Machine): Stand {
   const read = publishWhen === undefined ? queue : ({ ...queue, publishWhen } as QueueView);
   return { connections: [PERSONAL], instances: { personal: { config: queueingConfig({ terminal: TERMINAL, publish: publisher } as never), queue: read, ...(post === undefined ? {} : { post }) } } };
 }
 
-/** The Run detail stand of the same run A11-180 out of draft and awaiting only its review: read at its head with its checks green, and approved by no one. */
+/**
+ * The Run detail stand of the same run A11-180 out of draft and awaiting only its review: read at its head with its checks green, and approved by no one.
+ * @param machine the machine's config and posts
+ */
 export function detailAwaitingOf(machine: Machine = {}): Stand {
   const unreviewed = Object.fromEntries(Object.entries(READY_RUN.pullHeads ?? {}).map(([url, head]) => [url, { ...head, approved: false, review: "none" as const }]));
   return standOf(detailQueue([{ ...READY_RUN, pullHeads: unreviewed }], { [RUN_KEY]: runLogOf("ready")?.[RUN_KEY] ?? [] }), machine);
@@ -77,14 +91,18 @@ export function detailAwaitingOf(machine: Machine = {}): Stand {
 /** Run detail's address for the board. */
 export const detailAddress = `/runs/${RUN_KEY}`;
 
-/** The Runs page's stand: the board's runs, A11-32 held by the publish run under way, on a machine with a publisher unless `machine` says none. */
+/**
+ * The Runs page's stand: the board's runs, A11-32 held by the publish run under way, on a machine with a publisher unless `machine` says none.
+ * @param machine the machine's config and posts
+ * @param runs the runs the board draws
+ * @param publish the publish run under way, or none
+ */
 export function selectOf(machine: Machine = {}, runs: readonly RunFields[] = selectRuns(), publish: PublishRun | undefined = underway(["A11-32"])): Stand {
   return standOf(withPublish(queueWith(runs), publish), machine);
 }
 
 /** The runs the Runs publish board draws: three Ready to merge, one Publishing, one Published, with the running and Completed runs round them. */
 export function selectRuns(): RunFields[] {
-  const posted = readyRun({ key: "A11-27", title: "Re-lay the control plane's two timer units from /root/control and give the patch window A11Y_PVE_KEY (live half of a11ign#5506)", repo: "a11ign/control", number: 5801, startedAgo: 2 * HOUR + 8 * MINUTE, published: { link: MESSAGE, at: POSTED_AT } });
   return [
     planning({ key: "A11-184", title: "herdr's claude and codex integrations are installed by onboard and kept current, and herdr's plugins are auto-updated", startedAgo: 5 * MINUTE }),
     working({ key: "A11-181", title: "A run's outcome `partial` reopens a ticket whose pull request said Closes", startedAgo: 23 * MINUTE }),
@@ -92,12 +110,25 @@ export function selectRuns(): RunFields[] {
     readyRun({ key: "A11-30", title: "Renovate opens no PROJECT_REF bump on agent-org: read why and fix it, so agent-org#1267 can proceed", repo: "a11ign/agent-org", number: 1838, startedAgo: 31 * MINUTE }),
     readyRun({ key: "A11-29", title: "Verify The weekly token-cost unit misses a CI-health comment that lands after its last Monday start", repo: "a11ign/a11ign", number: 5812, startedAgo: 44 * MINUTE }),
     readyRun({ key: "A11-32", title: "Run the outsider test for real and record it (a11ign#4425 done-when 6)", repo: "a11ign/a11ign", number: 5809, startedAgo: HOUR + 2 * MINUTE }),
-    posted,
+    postedRun(),
     completed({ key: "A11-179", title: "The board shows Ready to merge for a pull request that is unreviewed and has a red required check", startedAgo: HOUR + 28 * MINUTE, tookMinutes: 47 }),
   ];
 }
 
-/** The Ready to merge run of the Runs board that opens `repo`'s pull request `number`, approved at `head`. */
+function postedRun(): RunFields {
+  return readyRun({ key: "A11-27", title: "Re-lay the control plane's two timer units from /root/control and give the patch window A11Y_PVE_KEY (live half of a11ign#5506)", repo: "a11ign/control", number: 5801, startedAgo: 2 * HOUR + 8 * MINUTE, published: { link: MESSAGE, at: POSTED_AT } });
+}
+
+/**
+ * The Ready to merge run of the Runs board that opens `repo`'s pull request `number`, approved at `head`.
+ * @param fields the run's own fields, with the pull request it opens
+ * @param fields.key the run's ticket key
+ * @param fields.title the ticket's title
+ * @param fields.repo the repository of the pull request, as `owner/name`
+ * @param fields.number the pull request's number in that repository
+ * @param fields.startedAgo how long ago the run started, in milliseconds
+ * @param fields.more the other run fields, such as a published link
+ */
 function readyRun({ key, title, repo, number, startedAgo, ...more }: Readonly<{ key: string; title: string; repo: string; number: number; startedAgo: number }> & RunFields): RunFields {
   const url = pullUrl(repo, number);
   return ready({ key, title, startedAgo, repos: [repo.split("/")[1]], outcome: { kind: "reviewed", prs: [{ repo, url }] }, pullHeads: { [url]: { head: "9c2e1b4a3d70", approved: true, review: "approved", red: [], pending: [] } }, ...more });

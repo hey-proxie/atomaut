@@ -3,8 +3,6 @@ import { REQUEST, STAGES, writerRun, writingConfig, type Stage } from "./new-tic
 import { pageOver, strips, textOf } from "./new-ticket-harness.tsx";
 import { standInTab } from "../../test/fixtures.ts";
 
-// The Request: queued, writing and waiting for you boards: the strip under the Tickets header, one card per request still under way, drawn from `GET /api/writer`. A finished request is a notification (`notifications.test.tsx`).
-
 type UnderWay = Exclude<Stage, "done" | "failed">;
 const UNDER_WAY: readonly UnderWay[] = ["queued", "writing", "waiting"];
 const LABEL: Readonly<Record<UnderWay, string>> = { queued: "Queued", writing: "Writing", waiting: "Waiting for you" };

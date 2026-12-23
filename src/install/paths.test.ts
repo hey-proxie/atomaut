@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every file is in a temporary HOME, and the one child process is `node` running `ticket:remote-info` with an empty environment
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -17,7 +18,6 @@ const files = (entries: Record<string, string>) => (path: string) => entries[pat
 const SYSTEMD_UNIT = join(HOME, ".config", "systemd", "user", "atomaut-instance.service");
 const POINTER = join(HOME, ".atomaut", "host-file");
 
-// A11-68: a shell with no ATOMAUT_HOST finds the host file the services use.
 test("the host file is ATOMAUT_HOST, then onboard's record, then the instance unit's, then ~/.atomaut/host.json", () => {
   const unit = `[Service]\nEnvironment="ATOMAUT_HOST=/srv/from-unit.json"\n`;
   assert.equal(hostFilePath({ ATOMAUT_HOST: "/srv/env.json" }, HOME, files({ [POINTER]: "/srv/pointer.json\n", [SYSTEMD_UNIT]: unit })), "/srv/env.json");
@@ -54,7 +54,10 @@ test("a ticket:* program is handed the resolved host file when ATOMAUT_HOST is u
 });
 
 const BIN = join(dirname(fileURLToPath(import.meta.url)), "..", "bin.ts");
-/** `atomaut ticket:remote-info` as a non-interactive ssh runs it: HOME and nothing else that names atomaut. */
+/**
+ * `atomaut ticket:remote-info` as a non-interactive ssh runs it: HOME and nothing else that names atomaut.
+ * @param home the temporary home folder the program runs in
+ */
 const remoteInfo = (home: string) => spawnSync(process.execPath, [BIN, "ticket:remote-info"], {
   encoding: "utf8", env: { HOME: home, PATH: dirname(process.execPath) }, stdio: ["ignore", "pipe", "pipe"],
 });
@@ -76,7 +79,6 @@ test("ticket:remote-info with an empty environment reads the host file onboard r
   assert.equal(JSON.parse(after.stdout).port, 4999);
 });
 
-// The gh identity: a ticket:* command and a service read GitHub as the account the host file declares for workers.
 test("a ticket:* program gets the workers' GH_CONFIG_DIR the host file declares, unless the caller named one", () => {
   const host = JSON.stringify({ gh: { workers: "/home/agent/workers" } });
   assert.equal(hostGhConfigDir(host), "/home/agent/workers/gh");

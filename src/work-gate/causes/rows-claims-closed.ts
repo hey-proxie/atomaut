@@ -1,4 +1,4 @@
-import { CLAIM_LABEL } from "../../claim-labels.ts";
+import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { homeProjectDeclaration } from "../../project-config.ts";
 import { SESSION_PREFIX } from "../../project-vocabulary.ts";
 import { listingIsComplete, type ListedAgent } from "../../herdr-agents.ts";
@@ -43,7 +43,10 @@ export function readClosedClaimedRows(numbers: number[], run: (args: string[], r
   }
 }
 
-/** The first line of what refused a read (#948): `gh`'s captured stderr, else its exit status or signal, else the error's own message. */
+/**
+ * The first line of what refused a read (#948): `gh`'s captured stderr, else its exit status or signal, else the error's own message.
+ * @param error the thrown value from the refused read
+ */
 function refusalOf(error: unknown): string {
   const { stderr, status, signal, message } = (error ?? {}) as { stderr?: unknown; status?: unknown; signal?: unknown; message?: unknown; };
   const first = (text: unknown) => String(text).trim().split("\n")[0];
@@ -54,7 +57,7 @@ function refusalOf(error: unknown): string {
 }
 
 /** A closed claimed row as `readClosedClaimedRows` returns it; `tracker` is set for a row of a tracker other than the home one (agent-org#757). */
-export type KeyedClosedClaimedRow = import("../../claim-stall.ts").ClosedClaimedRow & { tracker?: { key: string; repo: string; }; };
+export type KeyedClosedClaimedRow = import("../../claims/claim-stall.ts").ClosedClaimedRow & { tracker?: { key: string; repo: string; }; };
 
 /**
  * How many closed rows carrying the claim label one read asks for, and the most `readRowsByLabel` holds (five pages of 100): a read for more would THROW when the label
@@ -69,6 +72,9 @@ type ClosedLabelRow = { number: number; labels: ({ name?: string; } | string)[];
  * #3883: THAT READ, ASKED ONLY WHEN HERDR'S LISTING IS COMPLETE, and handed the listing it is decided from. `null` is NOT ASKED -- the listing is `null` (herdr could not be read),
  * or lacks a standing pane (`listingIsComplete`: a partial listing reads EVERY holder as absent, the live ones included, and the strip would take a working seat's labels). A listing the
  * gate already read for #3535 is REUSED, never read twice, which is why `agents` is a parameter.
+ * @param agents herdr's listing, `null` when herdr could not be read
+ * @param run how commands run, `defaultRun` by default
+ * @param trackers the repositories to ask, `undefined` being the home tracker
  */
 export function closedClaimLabelsWhenListed(agents: ListedAgent[] | null, run: (args: string[], repo?: string) => string = defaultRun, trackers?: readonly (string | undefined)[]): { rows: ClosedLabelRow[] | null; unread: string[]; agents: ListedAgent[]; } | null {
   if (agents === null || !listingIsComplete(agents)) return null;
@@ -124,6 +130,9 @@ const BETWEEN_TURNS = ["idle", "done"];
  * (`holdsClosedRow`: a standing seat's hold ends a day after the close, an idle or done `worker-<n>`'s ten minutes after it, agent-org#745); everything else -- an unlisted
  * holder, a PANELESS one (agent-org#1413: listed, but its pane is gone, so it is ended), a holder past its grace, or no `session:` label at all -- is stripped, by `labelsToStrip` (`answer:*` stays, as it decides). `repo` rides each entry, so the act is in
  * the tracker the row is in.
+ * @param rows the closed rows and their labels, from `readClosedClaimLabelRows`
+ * @param agents herdr's listing of the panes, with each pane's status and whether it is paneless
+ * @param nowMs the time the grace periods are counted from, in milliseconds
  */
 export function closedClaimDebris(rows: ClosedLabelRow[], agents: { label: string; status?: string; paneless?: boolean; }[], nowMs: number = Date.now()): { strip: { number: number; labels: string[]; repo?: string; }[]; kept: { number: number; holders: string[]; repo?: string; }[]; } {
   const strip: { number: number; labels: string[]; repo?: string; }[] = [];
@@ -145,10 +154,14 @@ export function closedClaimDebris(rows: ClosedLabelRow[], agents: { label: strin
  * closed (#3883), and once it is idle or done only for `WORKER_GRACE_MS` after the close: an idle pane is still listed, and the spare teardown ends it only when no open row carries its
  * `session:` label, so a label kept for ever kept the pane and its slot for ever. A missing or unparseable `closedAt` holds (fail toward not stripping a label), and so does a
  * clock reading that puts the close in the future.
+ * @param holder the name of a listed holder, from a `session:` label on the row
+ * @param closedAt the row's close time as an ISO string, or anything else when it is unknown
+ * @param nowMs the time the grace periods are counted from, in milliseconds
+ * @param status herdr's status for the holder's pane, when it has one
  */
 function holdsClosedRow(holder: string, closedAt: unknown, nowMs: number, status?: string) {
   const closedMs = typeof closedAt === "string" ? Date.parse(closedAt) : NaN;
-  if (familyMember(holder) === null) return !(nowMs - closedMs > STANDING_SEAT_GRACE_MS); // agent-org#757: a KEYED instance is a worker pane, not a standing seat
+  if (familyMember(holder) === null) return !(nowMs - closedMs > STANDING_SEAT_GRACE_MS);
   if (status === undefined || !BETWEEN_TURNS.includes(status)) return true;
   return !(nowMs - closedMs > WORKER_GRACE_MS);
 }

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- starts `atomaut mcp` as a child process against a fake board on 127.0.0.1; no real instance, key or network is reached
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -14,6 +15,7 @@ import { serveFakeBoard } from "./fake-board.test.support.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { repoPathKey } from "../plugins/fakes/code-host-repo-path.ts";
 import { mcpRoutes } from "../ticket-mode/mcp-routes.ts";
+import { replyTo } from "./protocol.ts";
 import { boardTools, startRefusal } from "./server.ts";
 import { fakeBoard } from "./fake-board.test.support.ts";
 import { MCP_TOOL_NAMES, OWN_TOOL_NAMES } from "./tool-names.ts";
@@ -28,14 +30,23 @@ function hostOn(port: number): Readonly<{ host: string; key: string }> {
 
 const rpc = (id: number, method: string, params: Record<string, unknown> = {}) => ({ jsonrpc: "2.0", id, method, params });
 
-/** One tool called through `atomaut mcp` against the board `host` names: its result, from a server that exited 0. */
+/**
+ * One tool called through `atomaut mcp` against the board `host` names: its result, from a server that exited 0.
+ * @param host the ATOMAUT_HOST value that names the board
+ * @param name the tool to call
+ * @param args the tool arguments
+ */
 async function callTool(host: string, name: string, args: Record<string, unknown> = {}): Promise<Readonly<{ isError: boolean; content: readonly { text: string }[] }>> {
   const { code, stdout, stderr } = await runMcp(childEnv(host), [rpc(1, "tools/call", { name, arguments: args })]);
   assert.equal(code, 0, stderr);
   return (JSON.parse(stdout.trim()) as { result: { isError: boolean; content: { text: string }[] } }).result;
 }
 
-/** Run `atomaut mcp`, write `lines` to it, close its stdin, and answer what it printed and how it ended. */
+/**
+ * Run `atomaut mcp`, write `lines` to it, close its stdin, and answer what it printed and how it ended.
+ * @param env the environment the server starts with
+ * @param lines the JSON-RPC messages written to its stdin, one per line
+ */
 function runMcp(env: NodeJS.ProcessEnv, lines: readonly unknown[]): Promise<Readonly<{ code: number | null; stdout: string; stderr: string }>> {
   return new Promise((done, fail) => {
     const child = spawn(process.execPath, [BIN, "mcp"], { env, stdio: ["pipe", "pipe", "pipe"] });
@@ -142,7 +153,8 @@ test("HEY-5: the only tool that types into a pane is pane_input, which needs con
 test("A11-504: config and doctor are offered among the read tools and restart_board after the board's actions; restart_board is this server's under any name", () => {
   const names = boardTools(fakeBoard({})).map(({ name }) => name);
   assert.deepEqual(names.slice(names.indexOf("pane"), names.indexOf("pane") + 4), ["pane", "config", "doctor", "answer_session_ask"]);
-  assert.deepEqual(names.slice(names.indexOf("add_decision"), names.indexOf("add_decision") + 3), ["add_decision", "restart_board", "file_ticket"]);
+  assert.deepEqual(names.slice(names.indexOf("add_decision"), names.indexOf("add_decision") + 4), ["add_decision", "start_anyway", "restart_board", "file_ticket"]);
+  assert.ok(OWN_TOOL_NAMES.includes("start_anyway"));
   assert.ok(OWN_TOOL_NAMES.includes("restart_board"));
   assert.ok(!OWN_TOOL_NAMES.includes("config") && !OWN_TOOL_NAMES.includes("doctor"), "generic names are refused only under the atomaut server");
 });
@@ -244,4 +256,14 @@ test("HEY-161: write_tickets is offered after the tracker's tools, needs confirm
   assert.equal(MCP_TOOL_NAMES[MCP_TOOL_NAMES.indexOf("unlink") + 1], "write_tickets");
   assert.ok(OWN_TOOL_NAMES.includes("write_tickets"));
   assert.ok((tools.find(({ name }) => name === "write_tickets")?.inputSchema as { required: string[] }).required.includes("confirm"));
+});
+
+test("HEY-297: every tool refuses an argument it does not know, and sends the board nothing", async () => {
+  const board = fakeBoard({});
+  const tools = boardTools(board);
+  for (const { name } of tools) {
+    const reply = await replyTo(rpc(1, "tools/call", { name, arguments: { nobody_knows_this: 1 } }), tools, { name: "atomaut", version: "test" });
+    assert.match(JSON.stringify(reply), new RegExp(`refused: ${name} does not know nobody_knows_this`), name);
+  }
+  assert.deepEqual(board.calls, []);
 });

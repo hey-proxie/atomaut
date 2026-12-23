@@ -8,7 +8,6 @@
  * finds the ticket when the ledger file is lost; and a pull request whose hand-off ticket is on the queue gets no hand-off at a later head, since that run is already working on its branch.
  */
 import { escapeRegExp } from "../../lib/escape-regexp.ts";
-import { loadSignals } from "../board-signals/store.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { loadLedger, filedToday } from "../board-filing/ledger.ts";
@@ -17,6 +16,8 @@ import { log, messageOf } from "../pool-state.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.ts";
 import { movedRepoOfRepository } from "../repo-holds/owning-board.ts";
 import type { TicketSource } from "../source.ts";
+import { filingRoom } from "../tracker-upkeep/filing-room.ts";
+import { loadUpkeep } from "../tracker-upkeep/state.ts";
 import { noteFiled, noteRefused } from "../tracker-upkeep/sweep.ts";
 import { fileWith, type TrackerWriteDeps } from "../tracker-write-route.ts";
 import type { FailedHandOff } from "./detect.ts";
@@ -40,18 +41,16 @@ type Act = Readonly<{ id: string; read: HandOffRead; found: HandOffCase; since: 
 /** What a search of the tracker for a hand-off line comes to: the key of a ticket that names it, none, or (said) that the tracker could not be asked. */
 type Named = string | null | "unknown";
 
-/** One sweep's hand-offs: the ledger as it stands, the ids of the cases the sweep saw, and whether the tracker is near or at its issue limit. */
+/** One sweep's hand-offs: the ledger as it stands, and the ids of the cases the sweep saw. */
 export class HandOffs {
   private ledger: HandOffLedger;
   private readonly ids = new Set<string>();
   private unseen = false;
   private readonly ctx: PoolContext;
-  private readonly trackerFull: boolean;
 
   private constructor(ctx: PoolContext, ledger: HandOffLedger) {
     this.ctx = ctx;
     this.ledger = ledger;
-    this.trackerFull = loadSignals(ctx.settings.stateDir).some(({ kind }) => kind === "tracker-full");
   }
 
   /**
@@ -129,22 +128,22 @@ export class HandOffs {
     return named === null ? this.file(act) : this.keep(act, named);
   }
 
-  /** Why the board may not file a ticket now, as the start of a card's act, null when it may, or unknown (said) when its own filing ledger cannot be read. */
+  /** Why the board may not file a ticket now, as the start of a card's act, null when it may, or unknown (said) when its own filing records cannot be read. */
   private heldWords(): string | null | "unknown" {
     try {
       return this.heldReason();
     } catch (err) {
-      log(`ticketless: the board's filing ledger cannot be read, so it hands off none (${messageOf(err)})`);
+      log(`ticketless: the board's filing records cannot be read, so it hands off none (${messageOf(err)})`);
       return "unknown";
     }
   }
 
-  /** Why the board may not file a ticket now: the tracker or the queue cannot be written, the tracker is full, or the day's cap is reached. THROWS when the filing ledger cannot be read. */
+  /** Why the board may not file a ticket now: the tracker or the queue cannot be written, the tracker has no room left under its limit, or the day's cap is reached. THROWS when the filing ledger or the upkeep's record cannot be read. */
   private heldReason(): string | null {
     const { source, deps } = this.ctx;
     if (source.createTicket === undefined) return "the board could not file a ticket for it: this instance's tracker cannot file tickets";
     if (deps.queueWritten === undefined || deps.runChoice === undefined) return "the board could not queue a ticket for it: this board cannot queue what it files";
-    if (this.trackerFull) return "the board could not file a ticket for it: the tracker is near or at its issue limit";
+    if (filingRoom(loadUpkeep(this.ctx.settings.stateDir)) === 0) return "the board could not file a ticket for it: the tracker is near or at its issue limit";
     return this.capWords();
   }
 

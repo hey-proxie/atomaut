@@ -113,6 +113,10 @@ function assertSettlesOnThirdRemoval(dir: string): void {
   }
 }
 
+/**
+ * Counts the removals a settle loop makes. The second removal is followed by a `mkdir`, a writer creating the directory again between the removal and the settle check.
+ * @param dir the sandbox directory to remove
+ */
 function removalsUntilSettled(dir: string): number {
   let calls = 0;
   removeUntilSettled(dir, {
@@ -120,7 +124,7 @@ function removalsUntilSettled(dir: string): number {
       calls++;
       if (calls === 1) throw Object.assign(new Error("busy"), { code: "ENOTEMPTY" });
       rmSync(target, { recursive: true, force: true });
-      if (calls === 2) mkdirSync(target); // the writer's mkdir, between the removal and the settle check
+      if (calls === 2) mkdirSync(target);
     },
     attempts: 5,
     pauseMs: 1,

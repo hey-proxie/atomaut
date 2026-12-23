@@ -1,18 +1,11 @@
 // @ts-check
-// #3068: THE COMMAND TABLE -- what `atomaut <command>` runs. DATA, one table, read by `bin.ts` to dispatch and by
-// `acceptance-commands.ts` (a11ign/a11ign#3063) to resolve a project script `atomaut <command>` to the program it runs.
-// So this file is plain ESM with NO top-level await and NO import, which lets `require()` load it synchronously (3063 does).
-//
-// A command is the name a project's `package.json` script used (`pr:open`, `board:settle`, `row-file`), so moving a project from
-// `node packages/agent-org/src/x.mjs` to `pnpm exec agent-org <name>` changes the program's path and nothing else. A program no script named
-// is reachable under its file's name (`merge-guard`), so a workflow can call it the same way. `packaging/bin-commands.test.ts` pins that every
-// program whose header says `// command:` is here or in `INTERNAL` with its reason, and that every entry names a file.
-//
-// NO DEFAULT COMMAND: a name that is not here is REFUSED by name, with this list, never answered by running something.
+/**
+ * This file has NO top-level await and NO import, so `require()` can load it synchronously.
+ */
 
 /**
- * The program a bundled plugin brings, as a path from `src/` (A11-160). It is built, never written as a literal, on purpose (HEY-237): `check:changed` reads a relative path in a string
- * that resolves to a file as an import, and about 990 tests load this table, so a literal here put every plugin program behind each of them.
+ * The program a bundled plugin brings, as a path from `src/`. It is built, never written as a literal: `check:changed` reads a relative path in a string
+ * that resolves to a file as an import, and about 990 tests load this table, so a literal here would put every plugin program behind each of them.
  * @param plugin the plugin's directory name under `plugins/`.
  * @param file the program's file name inside that plugin.
  * @returns the program's path from `src/`.
@@ -21,7 +14,11 @@ function pluginProgram(plugin: string, file: string): string {
   return `../plugins/${plugin}/${file}`;
 }
 
-/** Command name -> the program it runs: under `src/`, or a bundled plugin's (`pluginProgram`, A11-160). */
+/**
+ * Command name -> the program it runs: under `src/`, or a bundled plugin's (`pluginProgram`).
+ * A command takes the name the project's `package.json` script used, so a project moving to `pnpm exec agent-org <name>` changes only the program's path.
+ * A name that is not here is refused by name, never answered by running something.
+ */
 export const COMMANDS = {
   "agent-tool:update": "agent-tool-update.ts",
   "board:document": "board-document.ts",
@@ -37,6 +34,7 @@ export const COMMANDS = {
   "command:check": "install/shell-command-cli.ts",
   "doctor": "install/doctor.ts",
   "dora": "dora.ts",
+  "errors": "mcp/errors-command.ts",
   "fleet:batch-now": "fleet-gated-nightly.ts",
   "herdr-move:transcript": "install/herdr-move-transcript.ts",
   "herdr-upkeep:rows": "install/herdr-upkeep-rows.ts",
@@ -71,7 +69,7 @@ export const COMMANDS = {
   "reading:put": "ticket-mode/readings/put-command.ts",
   "rescue:hunk": "rescue-hunk.ts",
   "row-claim": "row-claim.ts",
-  "session:claim": "session-claim.ts",
+  "session:claim": "claims/session-claim.ts",
   "row-file": "row-file.ts",
   "ruling:record": "ruling-record.ts",
   "spawn:cycles": "wake.ts",
@@ -88,6 +86,7 @@ export const COMMANDS = {
   "ticket:page-reports": "ticket-mode/page-reports-command.ts",
   "ticket:pair": "ticket-mode/pair-command.ts",
   "ticket:pull-now": "ticket-mode/pull-now-command.ts",
+  "ticket:queue-export": "ticket-mode/queue-store/export-command.ts",
   "ticket:remote-info": "ticket-mode/remote-info-command.ts",
   "ticket:review": "ticket-mode/review-command.ts",
   "ticket:review-local": "ticket-mode/local-review-command.ts",
@@ -112,7 +111,6 @@ export const COMMANDS = {
   "worktree:stamp": "worktree-owner.ts",
   "worktree:whose": "worktree-owner.ts",
   "worktrees:prune": "prune-worktrees.ts",
-  // Reachable by file name: no project script has ever named these.
   "acceptance-commands": "acceptance-commands.ts",
   "arm-pr": "arm-pr.ts",
   "auto-arm-sweep": "auto-arm-sweep.ts",
@@ -134,6 +132,7 @@ export const COMMANDS = {
   "outside-trunk": "outside-trunk.ts",
   "owned-path-signoff": "owned-path-signoff.ts",
   "parent-recheck-summary": "parent-recheck-summary.ts",
+  "prune-compile-cache": "compile-cache/command.ts",
   "prune-tmp": "prune-tmp.ts",
   "queue-stalled": "queue-stalled.ts",
   "reconstitution-drill": "reconstitution-drill.ts",
@@ -169,6 +168,6 @@ export const FIXED_ARGS: Readonly<Record<string, readonly string[]>> = {
  */
 export const INTERNAL: Readonly<Record<string, string>> = {
   "branch-inventory.ts": "the pure half of the branch inventory (classification); `branch-inventory-report.ts` runs it",
-  "review-verdict.ts": "the one parser for a review verdict comment, imported by the programs that read verdicts",
+  "review/review-verdict.ts": "the one parser for a review verdict comment, imported by the programs that read verdicts",
   "waiting-condition.ts": "the one reader of \"this row is waiting on something\", imported by the gate",
 };

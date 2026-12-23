@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the tool folder is a temporary directory
-// A11-302: a change counts as installed when the release this instance runs holds its pull request's acceptance file, or, for another repository's, once its own release has had time
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -27,6 +27,29 @@ test("A11-302: the tool's repository is read from its package, and a tool folder
   assert.equal(holdsChange(root, "A11-30"), false, "a ticket whose key only starts the same is another ticket");
   assert.equal(holdsChange(root, "A11-302"), false);
   assert.equal(holdsChange(tmpDir("no-acceptance-"), "A11-301"), false);
+});
+
+test("HEY-317: an acceptance file named with one word and a dash before the key holds that ticket's change, and no other ticket it mentions", () => {
+  const root = toolFolder("a11ign/agent-org", ["admin-a11-481-x.md", "admin-a11-301-x.md", "admin-hey-46-fix-a11-306-after.md"]);
+  assert.equal(holdsChange(root, "A11-481"), true);
+  assert.equal(holdsChange(root, "A11-30"), false, "a ticket whose key only starts the same is another ticket");
+  assert.equal(holdsChange(root, "HEY-46"), true);
+  assert.equal(holdsChange(root, "A11-306"), false, "a ticket only mentioned later in the name");
+});
+
+test("HEY-317: a merge into the tool's own repository is installed when its acceptance file has the dash form", () => {
+  const root = toolFolder("a11ign/agent-org", ["admin-a11-481-x.md"]);
+  assert.equal(isInstalled({ toolRoot: root, now: () => 1, merges: () => [{ url: OWN, at: 0 }] }, "A11-481"), true);
+});
+
+test("HEY-317: a name that starts with the key still holds the change, in any case", () => {
+  const root = toolFolder("a11ign/agent-org", ["A11-7-X.md"]);
+  assert.equal(holdsChange(root, "A11-7"), true);
+});
+
+test("HEY-317: the word before the dash need not be admin", () => {
+  const root = toolFolder("a11ign/agent-org", ["chairman-a11-8-x.md"]);
+  assert.equal(holdsChange(root, "A11-8"), true);
 });
 
 test("A11-302: a change merged into the tool's repository is installed only when the running release holds it; one merged into another repository, once its own release has had an hour", () => {

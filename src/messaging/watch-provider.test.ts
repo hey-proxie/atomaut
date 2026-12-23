@@ -1,12 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: prepareContext -- `main` reaches `requestActions` (buttons only); `converse.ts` loads `prompt-session.ts` and `wake.ts` on first use, which no run here makes
 // @ts-check
-// THE SHIPPED COMPOSITION OF `messaging:watch` CAN SEND (a11ign/a11ign#3164). Every other test of `main` injects its own provider, which is how
-// the real default stayed EMPTY until the `chairman-watch` unit's first firing: it exited 1 with "no implementation of it yet" and the chairman had
-// nothing on Telegram. Here `main` is called with NO `providers` argument, over a real token file and a real chairman file in a temporary home, and
-// only the network is replaced: an injected `fetch` that records what Telegram would have received.
-//
-// POSITIVE CONTROLS: the first test sends, so "the token is in no line" and "nothing was fetched" below are not a run that never reached the provider.
-// The refusals each sit beside it with the SAME fixture but for the one file made wrong, so a refusal that fires on every run is caught by the first test.
 
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -30,16 +24,22 @@ const NOW = Date.parse("2026-10-02T09:00:00Z");
 const scratch = mkdtempSync(join(tmpdir(), "messaging-watch-provider-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
-/** A GitHub reader with one row labelled for the chairman, which the watch no longer turns into a request (A11-502): the summary is what these runs send. */
-const github = /** @type {any} */ ({
-  issuesLabelled: async (/** @type {{ label: string }} */ query: { label: string; }) => (query.label === "needs:chairman"
+/**
+ * A GitHub reader with one row labelled for the chairman, which the watch no longer turns into a request. The summary is the only thing these runs send,
+ * and a release would need the host's own `gh`, because `main` hands `releaseRepos` none to a caller that injects `github`.
+ */
+const github = ({
+  issuesLabelled: async (query: { label: string; }) => (query.label === "needs:chairman"
     ? [{ number: 2885, title: "Row 2885 needs a decision", url: `https://github.com/${REPO}/issues/2885`, comments: [] }] : []),
   issueComments: async () => [],
   mergedPullsSince: async () => [],
   redPulls: async () => [],
 });
 
-/** Runs `main` over a host built with `options`, with a fresh fake Telegram: the Telegram, and what the run returned. */
+/**
+ * Runs `main` over a host built with `options`, with a fresh fake Telegram: the Telegram, and what the run returned.
+ * @param options the arguments for `host`
+ */
 async function runHost(options: Parameters<typeof host>[0]) {
   const world = host(options);
   const telegram = fakeTelegram();
@@ -48,21 +48,23 @@ async function runHost(options: Parameters<typeof host>[0]) {
 }
 
 /**
- * @param world @param {typeof fetch} fetchImpl
- * @param world.root the string
- * @param world.home the string
+ * Runs `main` over the checkout and home, with no `providers` argument, so the shipped registry is used. The clock is 10:00 London on 2026-10-02, past the 08:00 summary time, so a declared summary is due.
+ * @param world the checkout and the home `host` built
+ * @param world.root the checkout's directory
+ * @param world.home the home directory holding the secrets
+ * @param fetchImpl the network, which records what Telegram would have received
  */
 async function run({ root, home }: { root: string; home: string; }, fetchImpl: typeof fetch) {
-  const sink = { out: /** @type {string[]} */ ([]), err: /** @type {string[]} */ ([]) };
+  const sink = { out: ([]), err: ([]) };
   const code = await main({ root, home, env: { GH_CONFIG_DIR: "/x/gh" }, github, fetch: fetchImpl, now: () => NOW, out: (line) => sink.out.push(line), err: (line) => sink.err.push(line) });
   return { code, ...sink, lines: [...sink.out, ...sink.err].join("\n") };
 }
 
 /** A Telegram that answers every `sendMessage`. `requests` is the URLs it received and `bodies` the payloads. */
 function fakeTelegram() {
-  const requests: string[] = /** @type {string[]} */ ([]);
-  const bodies: any[] = /** @type {Record<string, any>[]} */ ([]);
-  const fetchImpl = /** @type {typeof fetch} */ (/** @type {unknown} */ (async (/** @type {string} */ url: string, /** @type {{ body?: string }} */ init: { body?: string; }) => {
+  const requests: string[] = ([]);
+  const bodies: any[] = ([]);
+  const fetchImpl = ((async (url: string, init: { body?: string; }) => {
     requests.push(url);
     bodies.push(JSON.parse(init?.body ?? "{}"));
     return { ok: true, status: 200, headers: new Headers(), json: async () => ({ ok: true, result: { message_id: requests.length } }), text: async () => "" };
@@ -72,18 +74,18 @@ function fakeTelegram() {
 
 /**
  * A checkout whose `messaging` key is on, and a home holding the two files that key names.
- * @param [options]
- *   `summary` is the opt-in key, absent unless given. `announcements` declares `messaging.announcementsFile` and, unless `written` is false, writes that file.
- * @param options.tokenMode the number
- * @param options.paired the boolean
- * @param options.summary `summary` is the opt-in key, absent unless given.
- * @param options.summary.at the string
- * @param options.summary.timezone the string
- * @param options.announcements `announcements` declares `messaging.announcementsFile` and, unless `written` is false, writes that file.
- * @param options.announcements.content the string
- * @param options.announcements.mode the number
- * @param options.announcements.written `announcements` declares `messaging.announcementsFile` and, unless `written` is false, writes that file.
- * @returns
+ * `summary` is the opt-in key, absent unless given. `announcements` declares `messaging.announcementsFile` and, unless `written` is false, writes that file.
+ * @param options the parts of the checkout to change, all optional
+ * @param options.tokenMode the mode of the token file
+ * @param options.paired whether the chairman file is written
+ * @param options.summary the `messaging.summary` key, absent unless given
+ * @param options.summary.at the local time the summary is due
+ * @param options.summary.timezone the timezone that time is in
+ * @param options.announcements the announcements channel file, absent unless given
+ * @param options.announcements.content what the channel file holds
+ * @param options.announcements.mode the mode of the channel file
+ * @param options.announcements.written whether the channel file is written
+ * @returns the checkout's `root` and the `home` holding the secrets
  */
 function host({ tokenMode = OWNER_ONLY, paired = true, summary = undefined, announcements = undefined }: {
     tokenMode?: number; paired?: boolean; summary?: { at?: string; timezone?: string; }; announcements?: { content?: string; mode?: number; written?: boolean; };
@@ -114,7 +116,7 @@ function host({ tokenMode = OWNER_ONLY, paired = true, summary = undefined, anno
 
 describe("main with the registry it SHIPS (no `providers` argument)", () => {
   test("it builds the Telegram provider from the two files and sends: the request goes to /sendMessage, and the token is in no line it writes", async () => {
-    const world = host({ summary: {} }); // the summary is opt-in (#3410), and it is what this fixture sends
+    const world = host({ summary: {} });
     const telegram = fakeTelegram();
     const result = await run(world, telegram.fetchImpl);
     assert.equal(result.code, EXIT.ok, result.lines);
@@ -141,10 +143,6 @@ describe("main with the registry it SHIPS (no `providers` argument)", () => {
   });
 });
 
-// THE ANNOUNCEMENTS CHANNEL IS REACHED BY THE SHIPPED COMPOSITION (a11ign/agent-org#603, found by #4755). `audience.test.ts` proves the provider routes by
-// audience when it is GIVEN the channel's id; `telegramProvider` was the one place that builds it and it never gave it, so every announcement the watcher
-// sent still landed in the chairman's chat after `messaging.announcementsFile` was declared (#4747). The announcement here is the daily summary: a release
-// needs the host's own `gh` (`main` hands `releaseRepos` none to a caller that injected `github`), and the summary is an `announcement` kind all the same.
 describe("main with the registry it SHIPS sends an announcement to the channel when `messaging.announcementsFile` is declared (#603)", () => {
   async function assertRefusedNamingTheFile(announcements: NonNullable<Parameters<typeof host>[0]>["announcements"], label: string): Promise<string[]> {
     const { code, chats, err } = await chatsOf(host({ summary: {}, announcements }));
@@ -154,11 +152,6 @@ describe("main with the registry it SHIPS sends an announcement to the channel w
     return err;
   }
 
-/**
- * @param world @returns {Promise<{ code: number, chats: unknown[], lines: string, err: string[] }>} the `chat_id` of every message sent
- * @param world.root the string
- * @param world.home the string
- */
   async function chatsOf(world: { root: string; home: string; }) {
     const telegram = fakeTelegram();
     const result = await run(world, telegram.fetchImpl);
@@ -189,13 +182,14 @@ describe("main with the registry it SHIPS sends an announcement to the channel w
   });
 });
 
-/** @param home @returns {string[]} the keys of the `summary:` lines in the ledger */
+/**
+ * The keys of the `summary:` lines in the ledger.
+ * @param home the home directory the ledger is in
+ */
 function summaryKeys(home: string): string[] {
   return readLedgerLines(defaultLedgerPath(home)).map((line) => String(line.key)).filter((key) => key.startsWith("summary:"));
 }
 
-// NOW is 10:00 London on 2026-10-02: past 08:00, so a summary that was going to be sent is due. The watch sends no request (A11-502), so the summary is the
-// one thing these runs send, and it is what the first test above declares.
 describe("the daily summary is opt-in: absent means off (#3410, chairman 2026-10-04)", () => {
   test("a config with no `summary` key sends NO summary, though 08:00 London has passed (fails on the code that defaulted to it)", async () => {
     const world = host();

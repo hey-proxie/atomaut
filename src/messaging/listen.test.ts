@@ -1,16 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: clearBeforeOrder -- every consumer here is injected (a recording `converse`, a recording queue port, a recording `answers`); the real queue is never reached, so nothing here clears or prompts a session
 // @ts-check
-// THE LISTENER'S `onForward` (a11ign/a11ign#3064 done-whens 1 to 4): an accepted MESSAGE that is not an answer reaches `converse`, a BUTTON PRESS and a
-// REPLY TO A REQUEST reach `answers` and never `converse`; a queue that cannot load is TOLD to the chairman and ledgered; the unit sets `ATOMAUT_HOST`;
-// and the "no consumer yet" line is gone. (`github-writer.test.ts` drives the real `answers` through the same forwarder against a fixture `gh`.)
-//
-// EVERY ACCEPTED VALUE IS MINTED by the real `createInbound` over a real ledger file (never built by hand), and the consumers are recorders: the real
-// `converse` is its own file's test and queues to the host's real queue, which a test must not do. What is NOT stubbed is this file's own choice:
-// which consumer, what is sent, what is ledgered. `main()` is driven end to end once, over a fake `fetch`, so "the listener passes its default
-// `onForward` to the loop" is a reading of the running program and not of `createForwarder` alone.
-//
-// POSITIVE CONTROL: "never reaches the other" is also what a recorder that records nothing reports, so each routing test first asserts the OWN
-// consumer was called with the very value minted.
 
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -19,7 +9,7 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-// The listener's own imports reach the project's declaration, so it must be findable BEFORE the first import of it, once, for this process.
+/** The listener's own imports read the project's declaration, so it must be findable before the first of them runs. */
 const HOST_FILE = join(homedir(), "repos", "a11y-witness", ".agent-org", "host.json");
 if (!process.env.ATOMAUT_HOST && existsSync(HOST_FILE)) process.env.ATOMAUT_HOST = HOST_FILE;
 
@@ -28,6 +18,10 @@ const { RESTART_NOTE_FILE, RESTARTING_FOR_RELEASE } = await import("./release-wa
 const { createConverse, notReached } = await import("./converse.ts");
 const { createInbound } = await import("./inbound.ts");
 const { createLedger, readLedgerLines } = await import("./ledger.ts");
+const { defaultLedgerPath } = await import("./state.ts");
+const { createVoiceProvider } = await import("../../plugins/voice/index.ts");
+const { voiceSettings } = await import("../../plugins/voice/settings.ts");
+const { realProcesses } = await import("../../plugins/voice/seams.ts");
 const { createFakeProvider } = await import("./fake-provider.ts");
 const { createIntentHandler } = await import("./intent.ts");
 const { checkMessage } = await import("./record.ts");
@@ -44,7 +38,11 @@ const scratch = mkdtempSync(join(tmpdir(), "messaging-listen-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let nextDir = 0;
 
-/** @param id @param {string} text @param {number} [replyTo] */
+/**
+ * @param id the update's id
+ * @param text the words the chairman sent
+ * @param replyTo the message the chairman replied to, when there is one
+ */
 const messageUpdate = (id: number, text: string, replyTo?: number) => ({
   update_id: id,
   message: { message_id: 900 + id, from: { id: CHAIRMAN.userId }, chat: { id: CHAIRMAN.chatId, type: "private" }, text, ...(replyTo === undefined ? {} : { reply_to_message: { message_id: replyTo } }) },
@@ -53,24 +51,29 @@ const pressUpdate = (id: number) => ({
   update_id: id, callback_query: { id: `cbq-${id}`, from: { id: CHAIRMAN.userId }, data: "ans:A", message: { message_id: REQUEST_MESSAGE, chat: { id: CHAIRMAN.chatId, type: "private" } } },
 });
 
-/** @param consumers @param {ReturnType<typeof createFakeProvider>} provider */
+/**
+ * @param consumers the recorders the forwarder routes to
+ * @param provider the fake provider the forwarder's replies go to
+ */
 const forwarderOver = (consumers: ReturnType<typeof recorders>, provider: ReturnType<typeof createFakeProvider>) => createForwarder({
   answers: consumers.answers, converse: consumers.converse, send: (message) => provider.send(message), log: () => {},
 });
 
-/** Recorders for the two consumers. `answers` takes a press and a reply to REQUEST_MESSAGE, as the real one does, and calls the rest not an answer. */
+/**
+ * Recorders for the two consumers. `answers` takes a press and a reply to REQUEST_MESSAGE, as the real one does, and calls the rest not an answer.
+ * The `answers` recorder is a deliberately partial `Answered`, with only the fields the forwarder reads.
+ */
 function recorders() {
-  /** @type {Record<string, any>[]} */ const toConverse: Record<string, any>[] = [];
-  /** @type {Record<string, any>[]} */ const toAnswers: Record<string, any>[] = [];
+  const toConverse: Record<string, any>[] = [];
+  const toAnswers: Record<string, any>[] = [];
   const answers = {
-    /** @param accepted @returns {Promise<any>} a deliberately partial `Answered`: only the fields the forwarder reads */
     answer: async (accepted: Record<string, any>): Promise<any> => {
       toAnswers.push(accepted);
       const takes = accepted.kind === "button" || accepted.replyToMessageId === REQUEST_MESSAGE;
       return takes ? { action: "reply", text: "Recorded on a11ign/a11ign#2885: ceo has it." } : { action: "not-an-answer" };
     },
   };
-  const converse = async (/** @type {Record<string, any>} */ accepted: Record<string, any>) => { toConverse.push(accepted); };
+  const converse = async (accepted: Record<string, any>) => { toConverse.push(accepted); };
   return { toConverse, toAnswers, answers, converse };
 }
 
@@ -133,8 +136,8 @@ describe("a queue that cannot load is told, not dropped (done-when 2)", () => {
   test("the REAL converse, whose roster read throws, leaves no line of its own, so the listener tells the chairman", async () => {
     const { ledger, inbound } = core();
     const provider = createFakeProvider();
-    const send = (/** @type {{ text: string, replyTo?: string }} */ message: { text: string; replyTo?: string; }) => provider.send(message);
-    const queue = /** @type {any} */ ({ promptOrQueue: () => 2, run: () => "", NOT_QUEUED_PREFIX: "NOT PROMPTED, AND NOT QUEUED: ", STANCE: { UNDECLARED: "undeclared" }, EXIT: { OK: 0, REFUSED: 1, QUEUED: 2 }, attributed: (/** @type {string} */ text: string) => text, handoffId: () => "h", readHandoffs: () => [] });
+    const send = (message: { text: string; replyTo?: string; }) => provider.send(message);
+    const queue = ({ promptOrQueue: () => 2, run: () => "", NOT_QUEUED_PREFIX: "NOT PROMPTED, AND NOT QUEUED: ", STANCE: { UNDECLARED: "undeclared" }, EXIT: { OK: 0, REFUSED: 1, QUEUED: 2 }, attributed: (text: string) => text, handoffId: () => "h", readHandoffs: () => [] });
     const converse = createConverse({ chairman: CHAIRMAN, queuePath: join(scratch, "queue"), ledger, send, now: () => 1, agents: () => { throw refusal; }, queue });
     await assert.rejects(tellingWhenUndelivered({ ledger, send, converse: converse.forward })(mint(inbound, messageUpdate(7, "hello"))), /queue could not be reached/);
     assert.equal(provider.sent[0].text, "Got it, looking.", "the acknowledgement went first, before the queue threw");
@@ -159,7 +162,7 @@ describe("a queue that cannot load is told, not dropped (done-when 2)", () => {
     const { ledger, inbound } = core();
     const accepted = mint(inbound, messageUpdate(6, "hello"));
     const forward = tellingWhenUndelivered({ ledger, send: async () => { throw new Error("telegram is down"); }, converse: unqueueable });
-    await assert.rejects(forward(accepted), (error) => /could not be told/.test(/** @type {Error} */ (error).message) && /telegram is down/.test(String(/** @type {Error} */ (error).cause)));
+    await assert.rejects(forward(accepted), (error) => /could not be told/.test((error).message) && /telegram is down/.test(String((error).cause)));
     assert.equal(readLedgerLines(ledger.path).find((entry) => entry.origin === "converse")?.verdict, "refused");
   });
 });
@@ -179,11 +182,15 @@ async function refusedUnsent() {
   return { ledger, accepted, advance: (ms: number) => { at += ms; }, now: () => at, notices: () => readLedgerLines(ledger.path).filter((line) => line.origin === "converse-notice") };
 }
 
-/** @param inbound @param {unknown} update @returns {Readonly<Record<string, any>>} the value the core minted for it */
+/**
+ * @param inbound the core that accepts the update
+ * @param update the chat update as the provider delivers it
+ * @returns the value the core minted for it
+ */
 function mint(inbound: ReturnType<typeof createInbound>, update: unknown): Readonly<Record<string, any>> {
   const handled = inbound.handle(update);
   assert.equal(handled.action, "forward", `the core did not forward ${JSON.stringify(update)}`);
-  return /** @type {any} */ (handled).accepted;
+  return (handled).accepted;
 }
 
 /** A send that fails `failures` times, then answers; `sent` holds what it was asked to send. */
@@ -259,7 +266,6 @@ describe("A11-502: the listener retries on a timer", () => {
     const { send, sent } = flakySend(Number.POSITIVE_INFINITY);
     const controller = new AbortController();
     const stop = startNoticeRetries({ ledger: world.ledger, send, now: world.now, log: () => {}, signal: controller.signal, every: 5 });
-    // Bounded wait on the condition, not a fixed sleep: a loaded runner fires the timer later, never less often in the end.
     for (let waited = 0; sent.length < NOTICE_MAX_TRIES && waited < 400; waited += 1) await new Promise((resolve) => { setTimeout(resolve, 5); });
     controller.abort();
     const atStop = sent.length;
@@ -304,35 +310,35 @@ function installation() {
 }
 
 /** A fetch that serves `updates` to the first getUpdates, stops the listener on the second, and records each sendMessage's text. */
-function telegram(/** @type {unknown[]} */ updates: unknown[]) {
+function telegram(updates: unknown[]) {
   const controller = new AbortController();
-  /** @type {string[]} */ const said: string[] = [];
+  const said: string[] = [];
   let polls = 0;
-  const reply = (/** @type {unknown} */ result: unknown) => ({ ok: true, json: async () => ({ ok: true, result }) });
+  const reply = (result: unknown) => ({ ok: true, json: async () => ({ ok: true, result }) });
   const nextPoll = () => {
     polls += 1;
     if (polls > 1) controller.abort();
     return polls === 1 ? updates : [];
   };
-  const fetch = async (/** @type {string} */ url: string, /** @type {{ body: string }} */ init: { body: string; }) => {
+  const fetch = async (url: string, init: { body: string; }) => {
     if (url.endsWith("/getUpdates")) return reply(nextPoll());
     if (url.endsWith("/sendMessage")) said.push(JSON.parse(init.body).text);
     return reply(url.endsWith("/sendMessage") ? { message_id: 700 + said.length } : true);
   };
-  return { fetch: /** @type {typeof globalThis.fetch} */ (/** @type {unknown} */ (fetch)), signal: controller.signal, said };
+  return { fetch: ((fetch)), signal: controller.signal, said };
 }
 
 /** A GitHub that has no request the chairman's updates could answer, so `answers` calls a plain message not-an-answer and a press unresolvable. */
-const github = /** @type {any} */ ({ readRow: async () => { throw new Error("no row is read for an update that answers nothing"); } });
+const github = ({ readRow: async () => { throw new Error("no row is read for an update that answers nothing"); } });
 const env = { GH_CONFIG_DIR: "/nowhere" };
 
 describe("the default onForward, through main() (done-when 1 and 2, running)", () => {
   test("an accepted message reaches converse, and a press reaches answers (which says so to the chairman) and not converse", async () => {
     const { home, root } = installation();
-    /** @type {string[]} */ const toConverse: string[] = [];
+    const toConverse: string[] = [];
     const wire = telegram([messageUpdate(10, "to ceo"), pressUpdate(11)]);
-    /** @type {string[]} */ const lines: string[] = [];
-    const converse = async (/** @type {Record<string, any>} */ accepted: Record<string, any>) => { toConverse.push(accepted.text); };
+    const lines: string[] = [];
+    const converse = async (accepted: Record<string, any>) => { toConverse.push(accepted.text); };
     const code = await main({ root, home, env, github, converse, fetch: wire.fetch, signal: wire.signal, sleep: async () => {}, err: (line) => lines.push(line) });
     assert.equal(code, EXIT.ok, lines.join("\n"));
     assert.deepEqual(toConverse, ["to ceo"]);
@@ -343,14 +349,13 @@ describe("the default onForward, through main() (done-when 1 and 2, running)", (
 
   test("a11ign/agent-org#513: --help and an unknown flag print and exit before the config is read, a lock is taken or Telegram is asked; a plain run reaches the fake", async () => {
     const { home, root } = installation();
-    /** @type {string[]} */ const requested: string[] = [];
-    const run = async (/** @type {string[]} */ argv: string[]) => {
+    const requested: string[] = [];
+    const run = async (argv: string[]) => {
       requested.length = 0;
-      /** @type {string[]} */ const out: string[] = [];
-      /** @type {string[]} */ const err: string[] = [];
-      // The first request stops the listener, as the helper above does on its second: a run that reaches the fake ends, and one that should not is never asked.
+      const out: string[] = [];
+      const err: string[] = [];
       const controller = new AbortController();
-      const fetch = /** @type {typeof globalThis.fetch} */ (/** @type {unknown} */ (async (/** @type {string} */ url: string) => {
+      const fetch = ((async (url: string) => {
         requested.push(url);
         controller.abort();
         return { ok: true, json: async () => ({ ok: true, result: [] }) };
@@ -359,7 +364,6 @@ describe("the default onForward, through main() (done-when 1 and 2, running)", (
       return { code, out, err, reached: requested.length };
     };
 
-    // The control: the same main, the same root and fetch, with no flag. It must reach the fake, or the cases below could pass over an unwired one.
     const control = await run([]);
     assert.ok(control.reached > 0, `a plain run never reached the fake: ${control.err.join("\n")}`);
 
@@ -390,7 +394,7 @@ describe("the default onForward, through main() (done-when 1 and 2, running)", (
   test("a queue that will not load is told to the chairman through the running listener, and the next update is still handled", async () => {
     const { home, root } = installation();
     const wire = telegram([messageUpdate(20, "first"), pressUpdate(21)]);
-    /** @type {string[]} */ const lines: string[] = [];
+    const lines: string[] = [];
     const converse = async () => { throw new Error("the declaration cannot be read: set ATOMAUT_HOST"); };
     await main({ root, home, env, github, converse, fetch: wire.fetch, signal: wire.signal, sleep: async () => {}, err: (line) => lines.push(line) });
     assert.equal(wire.said[0], notReached());
@@ -410,16 +414,19 @@ const CREDENTIAL_MESSAGES = [
 /** What of the value must appear nowhere afterwards: the whole, and a piece too long to be a coincidence. */
 const FRAGMENTS = [FAKE_VALUE, "zq-fake", "fake-value", GITHUB.slice(0, 20), MIXED, MIXED.slice(4, 14), "abcdefghijkl", "ABCDEFGHIJKLMNOP"];
 
-/** The running loop over real `createInbound`, the real forwarder and the real `converse`, with a recorder at every port that leaves the process. */
-async function run(/** @type {string[]} */ texts: string[]) {
+/**
+ * The running loop over real `createInbound`, the real forwarder and the real `converse`, with a recorder at every port that leaves the process.
+ * @param texts the messages the chairman sends, in order
+ */
+async function run(texts: string[]) {
   const { ledger, inbound, path } = core();
   const queue = recordingQueue();
-  const toAnswers: Record<string,any>[] = /** @type {Record<string, any>[]} */ ([]);
+  const toAnswers: Record<string,any>[] = ([]);
   const provider = createFakeProvider();
   texts.forEach((text, index) => provider.receive(messageUpdate(300 + index, text)));
-  const send = (/** @type {{ text: string, replyTo?: string }} */ message: { text: string; replyTo?: string; }) => provider.send(message);
+  const send = (message: { text: string; replyTo?: string; }) => provider.send(message);
   const conversation = createConverse({ chairman: CHAIRMAN, ledger, send, queue: queue.port, queuePath: "/nowhere/queue.jsonl", agents: () => [{ label: "liaison", status: "idle" }] });
-  const answers = { answer: /** @param accepted @returns {Promise<any>} a deliberately partial `Answered` */ async (accepted: Record<string, any>): Promise<any> => { toAnswers.push(accepted); return { action: "not-an-answer" }; } };
+  const answers = { answer: async (accepted: Record<string, any>): Promise<any> => { toAnswers.push(accepted); return { action: "not-an-answer" }; } };
   const offsets = { path: "/nowhere/offset", read: () => undefined, write: () => {} };
   await provider.listen({ inbound, offsets, chairman: CHAIRMAN, sleep: async () => {}, onForward: createForwarder({ answers, send, converse: async (accepted) => { await conversation.forward(accepted); }, log: () => {} }) });
   return { queue: queue.calls, toAnswers, wire: { sent: provider.sent, deleted: provider.deleted }, ledgerText: readFileSync(path, "utf8") };
@@ -427,14 +434,14 @@ async function run(/** @type {string[]} */ texts: string[]) {
 
 /** The queue port as a recorder: every call is kept, and it says QUEUED as the real one does. */
 function recordingQueue() {
-  /** @type {Record<string, any>[]} */ const calls: Record<string, any>[] = [];
+  const calls: Record<string, any>[] = [];
   return {
     calls,
     port: {
-      EXIT: { OK: 0, REFUSED: 1, QUEUED: 2 }, STANCE: /** @type {const} */ ({ DECISION: "decision", FYI: "fyi", UNDECLARED: "undeclared", ORDER: "order" }), attributed: (/** @type {string} */ text: string) => text,
+      EXIT: { OK: 0, REFUSED: 1, QUEUED: 2 }, STANCE: ({ DECISION: "decision", FYI: "fyi", UNDECLARED: "undeclared", ORDER: "order" }), attributed: (text: string) => text,
       handoffId: () => "handoff/liaison/recorded", readHandoffs: () => [{ id: "handoff/liaison/recorded", session: "liaison", prompt: "" }],
       run: () => "", NOT_QUEUED_PREFIX: "NOT PROMPTED, AND NOT QUEUED: ",
-      promptOrQueue(/** @type {Record<string, any>} */ order: Record<string, any>) { calls.push(order); return 2; },
+      promptOrQueue(order: Record<string, any>) { calls.push(order); return 2; },
     },
   };
 }
@@ -517,12 +524,11 @@ describe("the unit and the source", () => {
 });
 
 describe("a message that can no longer be answered has its keyboard taken off (a11ign/a11ign#3423 done-when 6)", () => {
-  /** @param clear @returns {{ answer: (accepted: unknown) => Promise<any> }} an answers that replies, naming the message to clear */
   const replying = (clear: string | null): { answer: (accepted: unknown) => Promise<any>; } => ({ answer: async () => ({ action: "reply", text: "That was already answered.", clearKeyboard: clear }) });
 
   test("the keyboard comes off BEFORE the reply goes, and the control: with nothing to clear no call is made", async () => {
     const { inbound } = core();
-    const order: unknown = /** @type {string[]} */ ([]);
+    const order: unknown = ([]);
     const forward = createForwarder({
       answers: replying(String(REQUEST_MESSAGE)), converse: async () => {}, log: () => {},
       send: async ({ text }) => { order.push(`send ${text}`); }, clearKeyboard: async (ref) => { order.push(`clear ${ref}`); },
@@ -530,7 +536,7 @@ describe("a message that can no longer be answered has its keyboard taken off (a
     await forward(mint(inbound, pressUpdate(60)));
     assert.deepEqual(order, [`clear ${REQUEST_MESSAGE}`, "send That was already answered."]);
 
-    const quiet: unknown = /** @type {string[]} */ ([]);
+    const quiet: unknown = ([]);
     const none = createForwarder({ answers: replying(null), converse: async () => {}, log: () => {}, send: async () => {}, clearKeyboard: async (ref) => { quiet.push(ref); } });
     await none(mint(inbound, pressUpdate(61)));
     assert.deepEqual(quiet, []);
@@ -538,8 +544,8 @@ describe("a message that can no longer be answered has its keyboard taken off (a
 
   test("a keyboard that cannot be taken off is logged, and the reply still goes", async () => {
     const { inbound } = core();
-    const logged: string[] = /** @type {string[]} */ ([]);
-    const sent: unknown = /** @type {string[]} */ ([]);
+    const logged: string[] = ([]);
+    const sent: unknown = ([]);
     const forward = createForwarder({
       answers: replying("501"), converse: async () => {}, log: (line) => logged.push(line),
       send: async ({ text }) => { sent.push(text); }, clearKeyboard: async () => { throw new Error("message to edit not found"); },
@@ -563,7 +569,6 @@ describe("a message that can no longer be answered has its keyboard taken off (a
 });
 
 describe("(#3646) the walk-through's readers are handed the fleet-watch files and the gate record", () => {
-  /** A project root whose tracker is declared and whose `runs/` holds the two files `fleet-watch` writes, a poll that has just answered for one worker. */
   function projectWithFleet() {
     const root = join(scratch, `walk-root-${nextDir += 1}`);
     mkdirSync(join(root, ".agent-org"), { recursive: true });
@@ -576,11 +581,10 @@ describe("(#3646) the walk-through's readers are handed the fleet-watch files an
   }
 
   test("{{fleet.workers-up}} is read from the project's runs/, and the gate is not 'named no record': its path is the host's", async () => {
-    const lines: unknown = /** @type {string[]} */ ([]);
-    const readers = /** @type {NonNullable<Awaited<ReturnType<typeof verifyingReaders>>>} */ (await verifyingReaders({ root: projectWithFleet(), now: Date.now, err: (line) => lines.push(line) }));
+    const lines: unknown = ([]);
+    const readers = (await verifyingReaders({ root: projectWithFleet(), now: Date.now, err: (line) => lines.push(line) }));
     assert.deepEqual((await readers.fleet()).up, ["worker-a"]);
-    // Whether the host's record exists is the machine's, so either answer passes; only "this host named none" is the defect.
-    const gate = await readers.gate().catch((/** @type {unknown} */ error: unknown) => error);
+    const gate = await readers.gate().catch((error: unknown) => error);
     assert.doesNotMatch(String(gate), /named no work-tick completion record/);
     assert.deepEqual(lines, []);
   });
@@ -720,6 +724,31 @@ describe("HEY-70: a provider with an identity and no chairman file", () => {
     assert.deepEqual(forwarded.map(({ text, from, chatId }) => [text, from, chatId]), [["what is ready?", "voice:room", ROOM_CHAIRMAN.chatId]]);
     assert.equal(readFileSync(join(state, "offset.json"), "utf8"), telegramOffset, "Telegram asked for updates from a voice event id would never be given one again");
     assert.equal(existsSync(join(state, "offset-voice.json")), true);
+  });
+
+  test("HEY-296: with both speech servers down for an hour the listener keeps running, and a notice that was not sent is still tried again", { timeout: 20_000 }, async () => {
+    const { home, root, restorePath } = voiceInstallation();
+    const ledger = createLedger({ path: defaultLedgerPath(home), now: Date.now });
+    const inbound = createInbound({ ledger, chairman: CHAIRMAN });
+    await assert.rejects(tellingWhenUndelivered({ ledger, send: async () => { throw new Error("no speech"); }, converse: queueWillNotLoad })(mint(inbound, messageUpdate(90, "hello"))), /could not be told/);
+    const tries = () => ledger.read().filter((line) => line.origin === "converse-notice").length;
+    const fetch = (async () => { throw new TypeError("fetch failed"); }) as typeof globalThis.fetch;
+    let clock = 0;
+    const controller = new AbortController();
+    const lines: string[] = [];
+    const sleep = async (ms: number) => {
+      clock += ms;
+      await new Promise((resolve) => { setTimeout(resolve, 0); });
+      if (clock > 3_600_000 && tries() > 0) controller.abort();
+    };
+    const provider = createVoiceProvider({
+      settings: voiceSettings({}), fetch, processes: realProcesses, findProgram: () => null, stateDir: join(home, "voice-state"), temporaryDirectory: scratch,
+      now: () => clock, sleep, log: (line) => lines.push(line), program: { binary: process.execPath, pid: process.pid },
+    });
+    const deps = { root, home, env, github, fetch, sleep, provider, signal: controller.signal, err: (line: string) => lines.push(line) };
+    const code = await main(deps).finally(restorePath);
+    assert.equal(code, EXIT.ok, lines.join("\n"));
+    assert.equal(tries(), 1, "the retry at the listener's start");
   });
 
   test("a voice listener whose release `current` no longer names ends at its first quiet moment with a failure, so launchd starts it on the new one, and clears its note", { timeout: 20_000 }, async () => {

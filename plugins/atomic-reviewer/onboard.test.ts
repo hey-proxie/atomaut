@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a temporary CODEX_HOME and temporary clones; nothing reads or writes the real ~/.codex
-//
-// ONBOARD'S `codex trust` STEP (A11-221): it trusts every chosen repository in Codex, leaves what a person set, and never prompts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";

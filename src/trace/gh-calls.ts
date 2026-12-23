@@ -1,18 +1,6 @@
-// a11ign/a11ign#3516 (slice of #3494): THE `gh` CALL LEDGER AS A SOURCE OF THE TRACE STORE. `plugins/github/wrapper/gh` appends one TAB-separated line per call to `gh-calls.tsv` in the calling account's config
-// directory (#3466); `../gh-ledger.ts` parses it and is imported here, never edited. Every call becomes ONE record, `source: "gh-ledger"`, so a row's trace can show the calls and the
-// GraphQL points beside its tokens and dollars. The ledger files are READ, never written.
-//
-// WHY THE STORE MUST READ IT, AND NOT ONLY WHEN A REPORT WANTS IT: the ledger is bounded (2 MiB, the newest half kept past it), so a call older than the bound is GONE. The ingest reads each
-// file incrementally through `ingest-state.ts` (#3526), and a trim reads as a shrink, which is read again from byte 0 and SAID: safe, because a record's id is made of the line and not of
-// where it sits, so a line already held is the same record.
-//
-// THE KEY IS THE SESSION ID ON THE LINE (#3589). `plugins/github/wrapper/gh` writes `CLAUDE_CODE_SESSION_ID` (a Codex session's `CODEX_THREAD_ID`) as the last field of each line, and that is the file name of the session's transcript, which
-// every turn carries (`transcript`). So a call is on the session whose transcript has that name and, through that session's NEXT turn, on a row: exact, however many sessions were waiting on a tool at its second.
-// Before it the key was INFERRED from time (a call from a session's shell that exactly one session's tool window covered), which named 27 of 11,751 calls on this host (measured 2026-10-05, a11ign/agent-org#209): that rule,
-// `toolWindows`, `keyCalls` and `viaShell`, is deleted. A line with no id is a unit or script outside any session, or was written before the wrapper named its session (the ledgers keep 2 MiB, so those age out); it is
-// `unkeyed: "script"` and is never joined by time: a unit's calls on whichever session happened to be waiting would be a guess, and a call must be a measurement or it is unkeyed.
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { callerScript, parseLine } from "../gh-ledger.ts";
+import { callerScript } from "../gh-ledger/top-callers.ts";
+import { parseLine } from "../gh-ledger/parse-ledger.ts";
 import { fingerprint, HEAD_BYTES, planRead } from "./ingest-state.ts";
 import type { FileState, IngestState } from "./ingest-state.ts";
 import { appendToStore } from "./store.ts";
@@ -25,20 +13,27 @@ const ID_HASH_CHARS = 16;
 const NEWLINE = 0x0a;
 const NO_CARRY = { session: null, owner: null, lastAt: null, used: [] };
 const TOP_UNKEYED = 5;
-/** What `keyed` decides, so a record that is keyed again starts from none of it. */
-const PLACEMENT = ["session", "row", "pr", "repo", "rows", "prs", "keyedBy", "unkeyed", "candidates", "viaShell"]; // the last two are the time rule's, which a record of before #3589 still holds
+/**
+ * What `keyed` decides, so a record that is keyed again starts from none of it. The last two fields belong to the retired time rule: a record written before it still carries them, so keying clears them.
+ */
+const PLACEMENT = ["session", "row", "pr", "repo", "rows", "prs", "keyedBy", "unkeyed", "candidates", "viaShell"];
 
 export type GhCallsReport = { read: number; unchanged: number; absent: string[]; failed: string[]; calls: number; skippedLines: number; heldBack: number; bytes: number; reread: string[];
   added: number; rekeyed: number; };
 
 /**
  * Ingest the ledgers, and key. The new calls are appended to the open store as ONE batch together with the calls already in it that are still unkeyed and could be: one that names a session (its next turn
- * may have been ingested since: a message is held back for five minutes), and one the time rule left as `ambiguous` or `no-turn` before #3589, which is now `script`. A call keyed once is not asked again. The state returned is to be saved AFTER the append. A ledger that cannot be
- * read is listed, never skipped quietly; one that is absent (an account that never called) is listed apart.
+ * may have been ingested since: a message is held back for five minutes). A call keyed once is not asked again. The state returned is to be saved AFTER the append. A ledger that cannot be
+ * read is listed, never skipped quietly; one that is absent (an account that never called) is listed apart. The ledgers are written by the gh wrapper in each account's config directory and are only read here.
  *
- * RE-KEYING IS `rekey`'s, NOT EVERY RUN'S (A11-514). A stored call that is keyed now is a SUPERSEDE, and a supersede rewrites the whole store (`rewriteStore`, 1.6 GB on 2026-12-05): done on every
- * five-minute run it was 40 s of the run's 157 s. With `rekey` false the stored unkeyed calls are left as they are and only calls the store does not hold are appended; the next run with `rekey`
- * set finds the unkeyed ones in the store again, so a call is keyed late, never lost.
+ * Re-keying rewrites the whole store (`rewriteStore`), too slow for every five-minute run, so it runs only when `rekey` is set. With `rekey` false the stored unkeyed calls are left as they are: a call is keyed
+ * late, never lost, since the next run with `rekey` set finds the unkeyed ones again.
+ * @param options what to ingest, and where
+ * @param options.ledgers the ledger files to read
+ * @param options.store the open store the calls are appended to
+ * @param options.state the saved ingest state, per ledger file
+ * @param options.now the current time, in milliseconds
+ * @param options.rekey whether stored unkeyed calls are re-keyed now, `true` by default
  */
 export function ingestGhCalls({ ledgers, store, state, now, rekey = true }: { ledgers: string[]; store: ReturnType<typeof openStore>; state: IngestState; now: number; rekey?: boolean; }): { report: GhCallsReport; state: IngestState; } {
   const files = { ...state.files };
@@ -78,7 +73,12 @@ function ingestLedger(asked: Parameters<typeof readLedger>[0], { batch, report }
 
 /**
  * Read one ledger from where the state says to; `null` when nothing is to be read. The file is read whole (it is bounded at 2 MiB) and parsed from the offset, up to the last whole line that is
- * older than `SETTLE_MS`: the lines after it are left for the next run and counted in `heldBack`.
+ * older than `SETTLE_MS`: the lines after it are left for the next run and counted in `heldBack`. Past 2 MiB a ledger keeps only its newest half, so a call older than that is gone: the store must read it on
+ * every run, not only when a report wants it. A trim reads as a shrink and the file is read again from byte 0, which is safe because a record's id is made of its line, not its position.
+ * @param asked the ledger to read, and the state it was last read to
+ * @param asked.file the ledger's path
+ * @param asked.entry the state saved by the last read, if any
+ * @param asked.now the current time, in milliseconds
  */
 function readLedger({ file, entry, now }: { file: string; entry: FileState | undefined; now: number; }) {
   const stat = statSync(file);
@@ -98,11 +98,16 @@ function readLedger({ file, entry, now }: { file: string; entry: FileState | und
   return { text, next, heldBack, reread: plan.reason, bytes: consumed };
 }
 
+/**
+ * Splits the lines into those settled and those held back. A quiet ledger is read again from `settleAt`, the time its newest held line settles.
+ * @param lines the ledger's whole lines, oldest first
+ * @param now the current time, in milliseconds
+ */
 function holdBackUnsettled(lines: string[], now: number) {
   let kept = lines.length;
   while (kept > 0 && timeOfLine(lines[kept - 1]) > now - SETTLE_MS) kept -= 1;
   const heldBack = lines.length - kept;
-  const settleAt = heldBack > 0 ? timeOfLine(lines[lines.length - 1]) + SETTLE_MS : null; // the newest held line, and a quiet ledger is read again from then
+  const settleAt = heldBack > 0 ? timeOfLine(lines[lines.length - 1]) + SETTLE_MS : null;
   return { settled: lines.slice(0, kept), heldBack, settleAt };
 }
 
@@ -114,6 +119,7 @@ function timeOfLine(line: string) {
  * The records of one read of a ledger's lines, not yet keyed, and how many lines were no call (a half line left by a trim or a crash is skipped as `parseLine` skips it, never guessed at). A
  * record's id is made of the line and of how many identical lines (one call, three times, one second) came before it, so three identical calls are three records and a line read again is the
  * record already held.
+ * @param text the ledger's lines, read as one string, one call per line
  */
 export function callsOfLedgerText(text: string): { calls: TraceEvent[]; skipped: number; } {
   const seen: Map<string, number> = new Map();
@@ -144,6 +150,9 @@ function callOf(entry: NonNullable<ReturnType<typeof parseLine>>, line: string, 
 /**
  * Put the keys on records, from the turns among `events`. A call whose line names a session is keyed to that session's next turn and so to its ROW, which `eventsForRow` finds; every other call is `session: "gh-ledger"`
  * with no row and says why (`unkeyed`): `script` for a line with no id, `no-turn` for one whose session has no later turn in `events` (yet).
+ * A call is keyed only by the session id on its line, never by time: a unit's calls on whichever session happened to be waiting would be a guess, and a call must be a measurement or it is unkeyed.
+ * @param calls the calls not yet keyed
+ * @param events the store's events, where the turns are found
  */
 export function keyed(calls: TraceEvent[], events: TraceEvent[]): TraceEvent[] {
   const turns = turnsByTranscript(events);
@@ -156,7 +165,10 @@ export function keyed(calls: TraceEvent[], events: TraceEvent[]): TraceEvent[] {
   });
 }
 
-/** Each transcript's turns, by its id, oldest first: what a call's session id is looked up in. */
+/**
+ * Each transcript's turns, by its id, oldest first: what a call's session id is looked up in.
+ * @param events the store's events, of every kind
+ */
 export function turnsByTranscript(events: TraceEvent[]): Map<string, TraceEvent[]> {
   const byTranscript: Map<string, TraceEvent[]> = new Map();
   for (const event of events) if (event.kind === "turn" && event.transcript) byTranscript.set(event.transcript, [...(byTranscript.get(event.transcript) ?? []), event]);
@@ -168,6 +180,8 @@ export function turnsByTranscript(events: TraceEvent[]): Map<string, TraceEvent[
  * The turn that FOLLOWS a call: the first of `turns` (oldest first) that ended in a later second than the call's. The ledger's time is to the second, so a call logged at 10:00:20 finished at some point in 10:00:20.xxx, and
  * the turn that ISSUED it ended before it began, so it is in that second or earlier: starting from the next second can never pick it. The cost is a following turn that ended inside the same second, which is skipped for
  * the one after it, in the same wake and so on the same row.
+ * @param turns the transcript's turns, oldest first
+ * @param at the call's time, in milliseconds
  */
 function turnAfter(turns: TraceEvent[], at: number) {
   const from = at + MS_PER_SECOND;
@@ -181,7 +195,10 @@ function turnAfter(turns: TraceEvent[], at: number) {
   return turns[low];
 }
 
-/** A call's GraphQL points: what its response carried, else ONE for a call known (`graphql`) or inferred (`graphql?`) to spend that pool: the floor `../gh-ledger.ts` reads it with */
+/**
+ * A call's GraphQL points: what its response carried, else ONE for a call known (`graphql`) or inferred (`graphql?`) to spend that pool: the floor `../gh-ledger.ts` reads it with
+ * @param call the call's record
+ */
 const pointsOf = (call: TraceEvent) => call.cost ?? (call.resource?.startsWith("graphql") ? 1 : 0);
 
 const summaryText = (s: ReturnType<typeof summarize>) => `${s.calls} calls: ${s.graphql} on the GraphQL pool = ${s.points} points (${s.read} read from responses, ${s.floorCalls} calls FLOOR at 1 point each because the response carried no cost; `
@@ -189,6 +206,7 @@ const summaryText = (s: ReturnType<typeof summarize>) => `${s.calls} calls: ${s.
 
 /**
  * The calls' own account of themselves: how many, which pool, and how many points were READ from a response against how many are the floor of one per call whose response carried none.
+ * @param calls the calls to count
  */
 export function summarize(calls: TraceEvent[]) {
   const graphql = calls.filter((call) => call.resource?.startsWith("graphql"));
@@ -225,7 +243,10 @@ function topCallers(unkeyed: TraceEvent[]) {
     .map((top) => `    ${String(top.points).padStart(7)} pts ${String(top.calls).padStart(6)} calls  ${top.caller}`);
 }
 
-/** The earliest call per account the store holds: a ledger is bounded, so a call older than its trim is gone and an absence before it is not "nothing was called". */
+/**
+ * The earliest call per account the store holds: a ledger is bounded, so a call older than its trim is gone and an absence before it is not "nothing was called".
+ * @param everything every event the store holds
+ */
 function heldFromLines(everything: TraceEvent[]) {
   const first: Map<string, number> = new Map();
   for (const call of everything) if (call.kind === "gh_call") first.set(call.account ?? "?", Math.min(first.get(call.account ?? "?") ?? Number.POSITIVE_INFINITY, call.at));
@@ -233,7 +254,10 @@ function heldFromLines(everything: TraceEvent[]) {
   return [...first].sort(([, a], [, b]) => a - b).map(([account, at]) => `  ${account.padEnd(22)} held from ${iso(at)}Z`);
 }
 
-/** The ledger half of the ingest footer. */
+/**
+ * The ledger half of the ingest footer.
+ * @param report the ledger counts of one ingest
+ */
 export function ghIngestLines(report: GhCallsReport) {
   const lines = [`gh ledgers: ${report.read} read (${report.bytes} bytes parsed; ${report.unchanged} unchanged since the last run), ${report.calls} calls, ${report.skippedLines} lines skipped as no call, `
     + `${report.heldBack} lines of the last 2 s held back to the next run, ${report.added} new to the store, ${report.rekeyed} re-keyed or corrected`];

@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the hook's verdict is pure; nothing is run
-// Runs never read the board's log or the host's health through the board (A11-478): the hook refuses the two routes in a Bash command, and board_log by name under any server.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
@@ -9,6 +9,7 @@ const EVERY_CONNECTOR = [/^mcp__.*/];
 
 testEach("a run may not call the board's log or host route from Bash", [
   { name: "the log", command: "curl -s 'http://127.0.0.1:4747/api/board-log?since=1796417700000&kind=fill' -H 'x-ticket-token: k'" },
+  { name: "the monitoring errors", command: "curl -s 'http://127.0.0.1:4747/api/monitoring/errors?since=1' -H 'x-ticket-token: k'" },
   { name: "the log, unquoted", command: "curl -s http://127.0.0.1:4747/api/board-log?since=1 -H x-ticket-token:k" },
   { name: "the host", command: "curl -s http://127.0.0.1:4747/api/host -H 'x-ticket-token: k'" },
   { name: "the host from node", command: "node -e \"fetch('http://localhost:4747/api/host')\"" },
@@ -29,6 +30,7 @@ testEach("a repository's own api/host or api/board-log file is let through: only
   { name: "a commit message that names the route", command: "git commit -m \"feat: add /api/host route\"" },
   { name: "a grep for the route", command: "rg '\"/api/board-log\"' src" },
   { name: "a folder named for it", command: "mkdir -p src/app/api/host" },
+  { name: "the errors command, which a run reads the monitoring store with", command: "atomaut errors --since=2h --unit=atomaut-instance.service" },
 ], ({ command }) => {
   assert.deepEqual(toolVerdict("Bash", { command }), { code: 0, say: [] });
 });

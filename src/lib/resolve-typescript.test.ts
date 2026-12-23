@@ -1,10 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
 /**
- * #3729: A `typescript` THAT LOADS BUT HAS NO JS COMPILER API IS NOT ONE THE TOOL CAN USE.
- *
- * TypeScript 7 is the native compiler; `require("typescript")` returns it without throwing and `ts.ScriptTarget` is `undefined`, so resolving the project's copy
- * FIRST crashed `pr:open` in `acceptance-commands.ts` and the fallback to the tool's own was never taken. The resolver is copied into a scratch tool tree, so
- * the tool's own `node_modules` is the one this test lays out and the project's is another.
+ * `tryResolveTypescript` returns each place's rejection beside its `null`, so a caller that can go on without a parser can name the fallback in its refusal.
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -15,12 +12,21 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const RESOLVER = fileURLToPath(new URL("./resolve-typescript.ts", import.meta.url));
 const WITH_API = "module.exports = { version: VERSION, ScriptTarget: { Latest: 99 }, createSourceFile() {}, forEachChild() {} };";
-const NATIVE_COMPILER = "module.exports = { version: VERSION };";
+/**
+ * TypeScript 7 is the native compiler: `require("typescript")` returns it without throwing and `ts.ScriptTarget` is `undefined`, so resolving the project's copy
+ * first crashed `pr:open` in `acceptance-commands.ts`.
+ */
+const NATIVE_COMPILER ="module.exports = { version: VERSION };";
 
 const scratchDirs: string[] = [];
 after(() => { for (const dir of scratchDirs) rmSync(dir, { recursive: true, force: true }); });
 
-/** A directory whose `node_modules/typescript` is `entry` (a CommonJS body with VERSION in it), reporting `version`. */
+/**
+ * A directory whose `node_modules/typescript` is `entry` (a CommonJS body with VERSION in it), reporting `version`.
+ *
+ * @param version the version the package reports
+ * @param entry the CommonJS body of the package's `index.js`, with VERSION in it
+ */
 function directoryHolding(version: string, entry: string): string {
   const dir = scratch();
   const home = join(dir, "node_modules", "typescript");
@@ -36,6 +42,11 @@ function scratch(): string {
   return dir;
 }
 
+/**
+ * The resolver is copied into a scratch tool tree, so the tool's own `node_modules` is the one this test lays out and the project's is another.
+ *
+ * @param toolTree the scratch folder that stands for the tool
+ */
 async function resolverIn(toolTree: string) {
   mkdirSync(join(toolTree, "lib"), { recursive: true });
   cpSync(RESOLVER, join(toolTree, "lib", "resolve-typescript.ts"));
@@ -53,7 +64,7 @@ test("positive control: the same call against a project WITH the API returns the
   assert.equal(resolve({ from: directoryHolding("5.9.0-project", WITH_API) }).version, "5.9.0-project");
 });
 
-/** Each member the tool calls is required by the type it is used as, so each stub below breaks exactly one. */
+/** Each member the tool calls is required by the type it is used as. */
 const INCOMPLETE = {
   "ScriptTarget as a bare object, so `ScriptTarget.Latest` is undefined": "module.exports = { version: VERSION, ScriptTarget: {}, createSourceFile() {}, forEachChild() {} };",
   "no `createSourceFile`": "module.exports = { version: VERSION, ScriptTarget: { Latest: 99 }, forEachChild() {} };",
@@ -80,7 +91,6 @@ test("when no place has the API, it refuses naming each candidate rejected and w
   });
 });
 
-// #1340: the caller that can go on without a parser gets the reason beside the `null`, so its refusal can name the fallback it came from.
 test("tryResolveTypescript: with no usable typescript anywhere it returns null AND each place's rejection, where resolveTypescript throws", async () => {
   const tool = directoryHolding("7.0.2-tool", NATIVE_COMPILER);
   const project = directoryHolding("7.0.2-project", NATIVE_COMPILER);

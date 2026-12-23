@@ -4,8 +4,6 @@ import { launchBrowser, startSite, type Site } from "../site.ts";
 import { boxOf, drawn, fitOf, hitProblems, openAt, PHONE, TABLET } from "./layout.ts";
 import { CHECK_BOX, expectBottomSheet, expectFullScreen, expectStuckUnderBar, HIT_TARGET, openScreen, OVER_TAB_BAR, PHONE_PADDING, rows, runRows, searchButton, tabBar, TOP_BAR, topBar } from "./screens.ts";
 
-// A11-427: each page's tablet and phone layout, in Chromium over the built site, as the brief's sections lay them out.
-
 /** The tablet's notification panel: its width, how far down it opens (the bar's 57px and 7px under it), and how far it stands from the screen's right edge. */
 const NOTIFICATIONS_WIDTH = 420;
 const NOTIFICATIONS_TOP = 64;
@@ -76,7 +74,6 @@ describe("the search palette at 390px on a touch screen", () => {
 
 describe("New ticket", () => {
   it("is a full-screen sheet at 390px: a body longer than the screen scrolls over a footer pinned to the bottom, Cancel and Write ticket as wide, the cards stacked", async () => {
-    // A short phone, so the body is longer than the screen.
     const short = { width: PHONE.width, height: 560 };
     const { page, context } = await openScreen(browser, site.origin, "new-ticket", short);
     const dialog = page.getByRole("dialog", { name: "New ticket" });
@@ -163,7 +160,6 @@ describe("Settings at 390px", () => {
 
   it("stands the unsaved-changes bar over the tab bar, and opens Review changes as a full-width bottom sheet", async () => {
     const { page, context } = await openScreen(browser, site.origin, "settings");
-    // A key of the host file is staged, not saved as it changes, as the Models defaults are.
     await page.getByLabel("tickets.writer.model", { exact: true }).fill("sonnet");
     const bar = page.getByRole("region", { name: "Unsaved changes" });
     await bar.waitFor();
@@ -171,7 +167,6 @@ describe("Settings at 390px", () => {
     expect(PHONE.height - (box.y + box.height)).toBe(OVER_TAB_BAR);
     await bar.getByRole("button", { name: "Review changes" }).click();
     await expectBottomSheet(page.getByRole("dialog", { name: "Review changes" }));
-    // The unsaved-changes bar, which stands over the tab bar, is under the sheet: every control of the sheet takes its taps.
     expect(await hitProblems(page, "[role=dialog]")).toEqual([]);
     await context.close();
   });

@@ -16,9 +16,21 @@ Adapted from the `code-review` skill in mattpocock/skills (MIT; see LICENSE). Th
 
 Review the three axes separately and report them separately. One axis passing never excuses another failing.
 
+## First: declared gaps
+
+Do this before the three axes, and before you read the diff. A pull request that says what it does not do, and gives a good reason, is the easiest one to approve by mistake.
+
+1. **Search the body.** Run `grep -n -i -E "not |n't|except|only|without|left |unread|no longer"` on the pull request body, and read each hit with the list or table under it, in every section, "Decisions made without a person" included.
+2. **Compare.** For each limit, exception or "does not" found, quote the body's words beside each line of the row's Done-when and Acceptance that speaks of the same behaviour, word for word. A line that says "every", "all" or "any" is contradicted by a single exception.
+3. **Show it.** `## Spec` opens with one line per limit, `the body's words | the row's line, quoted | contradicts / does not`, or "Declared gaps: none" when the search found no limit.
+
+One that contradicts a line is a finding and the verdict is `not convinced`, however well it is explained. Only the row's own Decisions can allow it: a plan's decision, the body's explanation or a reply cannot. That the diff does what the body says is not an answer, and neither are passing tests. The item that line belongs to is `partial` in the item table.
+
+Not findings under this step: a limit that contradicts no line of the row; what a `Partial:` line leaves for a later step; and an After-merge line, which is one that starts "After merge" or stands under such a heading, and so is one no branch can meet before merge, because it needs a published release, a person's own machine, or something else the author cannot reach. An After-merge line is not missing or deferred in the item table: check that the pull request says how and by whom it will be run.
+
 ## Axis 1: Spec. The row is the contract.
 
-1. **Item table.** Make one line per Done-when item and one per Change item: `quoted item | where in the diff | met / partial / missing / deferred`. Every item gets a line.
+1. **Item table.** Make one line per Done-when item, one per Change item and one per Acceptance criterion written in words (an Acceptance command is run, as above): `quoted item | where in the diff | met / partial / missing / deferred`. Quote the line itself, word for word, not a paraphrase. Every item gets a line.
    - An item that is partial, missing, turned into a notice or message instead of the behaviour, or deferred "to a follow-up row" is a **defect in this diff**. Deferring is allowed only when the row itself says so.
    - An item that names a counter, a signal, a flag or a command is met only where the diff WRITES and READS it, not where it merely mentions it.
    - An item that prescribes HOW a test is built (an injected clock, an injected spawn) is met when the test crosses the same boundary through the seam the code really has and the PR says which seam. It is partial only when the behaviour at that boundary has no test that fails; then say what is untested, not that the recipe differs.
@@ -66,6 +78,7 @@ Review the three axes separately and report them separately. One axis passing ne
 
 **Not convinced** when any of these holds:
 - any Spec item is partial, missing or deferred;
+- the body declares a limit that contradicts a Done-when or Acceptance line, and no Decision of the row allows it;
 - there is an unexplained or risky out-of-Region path;
 - a changed behaviour has no test that would fail;
 - there is a correctness defect;
@@ -79,5 +92,5 @@ Otherwise the verdict is **convinced**, with the nits listed. Nits alone never m
 - Give `file:line` for every finding.
 - Do not rerank findings across axes.
 - End with one line naming the worst finding in each axis, or "none".
-- Keep the body under 600 words.
+- Keep the body under 600 words, not counting the quoted contract lines.
 - When the prompt asks for it, finish with one last line, `VERDICT: convinced` or `VERDICT: not convinced`, and nothing after it.

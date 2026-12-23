@@ -2,9 +2,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { UI_ROOT } from "../site.ts";
 
-// PARITY.md (docs/design/atomaut/) lists everything the old board (src/ticket-mode/ui.html, retired by A11-202) did, and where Atomaut does it (A11-220). This holds the file to its own rules: every feature
-// row has a location, a ticket, and a board or its designed captures (no `pattern:` row since A11-446). (Until A11-202 it also held every element id and imported name of ui.html to a row; that was run once, on the last commit that held the file.)
-
 const REPO = join(UI_ROOT, "..");
 const PARITY = join(REPO, "docs", "design", "atomaut", "PARITY.md");
 
@@ -12,7 +9,10 @@ const COLUMNS = ["Feature", "In ui.html", "Atomaut page", "Ticket", "Board or pa
 
 type Row = Readonly<{ cells: readonly string[]; line: number }>;
 
-/** The feature rows of a PARITY.md: the rows of every table whose header begins with Feature. */
+/**
+ * The feature rows of a PARITY.md: the rows of every table whose header begins with Feature.
+ * @param markdown the text of PARITY.md
+ */
 export function featureRows(markdown: string): Row[] {
   const rows: Row[] = [];
   let inFeatures = false;
@@ -31,22 +31,36 @@ export function featureRows(markdown: string): Row[] {
   return rows;
 }
 
-/** A designed row's last cell (A11-446): `designed: ` and one or more Markdown links to its captures, separated by commas. */
+/** A designed row's last cell: `designed: ` and one or more Markdown links to its captures, separated by commas. */
 const DESIGNED = /^designed: \[[^\]]+\]\([^)\s]+\)(, \[[^\]]+\]\([^)\s]+\))*$/;
 
-/** Whether a last cell says where the feature's look comes from: an Atomaut board, or `designed:` and its captures. A `pattern: <words>` cell, a feature kept for drawing later, is refused: A11-446 designed the last of them. */
+/**
+ * Whether a last cell says where the feature's look comes from: an Atomaut board, or `designed:` and its captures. A `pattern: <words>` cell, a feature kept for drawing later, is refused.
+ * @param board the row's last cell
+ */
 const namesWhereItsLookComesFrom = (board: string): boolean => /^Atomaut[A-Za-z]+$/.test(board) || DESIGNED.test(board);
 
-/** The 390px capture beside a 1440px one: the same name with `390x844`. PURE. */
+/**
+ * The 390px capture beside a 1440px one: the same name with `390x844`. PURE.
+ * @param link a capture's link, as written in the row
+ */
 export const phoneCaptureOf = (link: string): string => link.replace(/-1440x900\.png$/, "-390x844.png");
 
-/** The captures a `designed:` last cell links to, as written (relative to PARITY.md). Empty for a board, or for anything else. PURE. */
+/**
+ * The captures a `designed:` last cell links to, as written (relative to PARITY.md). Empty for a board, or for anything else. PURE.
+ * @param board the row's last cell
+ */
 export function capturesOf(board: string): string[] {
   if (!DESIGNED.test(board)) return [];
   return [...board.matchAll(/\]\(([^)\s]+)\)/g)].map((match) => match[1]);
 }
 
-/** What is wrong with a row, naming it, or nothing. */
+/**
+ * What is wrong with a row, naming it, or nothing.
+ * @param row the row to check
+ * @param row.cells its cells, in column order
+ * @param row.line the line it is on in PARITY.md
+ */
 export function problemsOf({ cells, line }: Row): string[] {
   const named = `row at line ${line} (${cells[0] ?? ""})`;
   if (cells.length !== COLUMNS.length) return [`${named} has ${cells.length} cells, not ${COLUMNS.length}`];
@@ -74,7 +88,6 @@ describe("PARITY.md rows", () => {
   });
 });
 
-/** The rows A11-446 designed: the 36 pattern rows of `0d450e9`, and the two rows it added for herdr not opening and the Claude plugins tab. */
 const DESIGNED_BY_A11_446 = 38;
 
 describe("PARITY.md's designed rows (A11-446)", () => {

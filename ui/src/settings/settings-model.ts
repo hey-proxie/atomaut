@@ -1,7 +1,4 @@
-// module: what the Settings pages decide from the instance's view -- which rows a page draws, what a staged edit is, and the words a banner says -- with no React and no browser
-//
-// THE PAGE DRAWS WHAT THE SERVER RETURNS. The page a row is on (`row.page`) comes from `settingsPageOf` in `settings-view.ts`; the words of a refusal, of what is in force and of a
-// dangerous key are the backend's. What is here is only the choosing between them.
+/** No React and no browser. The words of a refusal, of what is in force and of a dangerous key are the backend's: this file only chooses between them. */
 import type { Change, EditFile, SettingsPreview, SettingsRestored, SettingsSaved, SettingsView } from "../api/types.ts";
 import { searchGroups } from "../../../src/ticket-mode/settings-search.ts";
 import { settingsPageOf, type Row, type SettingsPage } from "../../../src/ticket-mode/settings-view.ts";
@@ -16,33 +13,54 @@ export const PAGE_WORDS: Readonly<Record<SettingsPage, string>> = {
 /** The sentence `saveEdit` refuses a save with when the file changed since the page read it (`base`). A node test holds it to the backend's, so the two cannot drift. */
 export const CONFLICT_SENTENCE = "the file changed since you looked: read it again";
 
-/** A refusal that is the conflict, told apart from any other by its sentence: both are the same refusal to the client. */
+/**
+ * A refusal that is the conflict, told apart from any other by its sentence: both are the same refusal to the client.
+ * @param refusal the refusal sentence to test
+ */
 export const isConflict = (refusal: string): boolean => refusal === CONFLICT_SENTENCE;
 
 /** The files a Settings edit changes. `choice.json` is never one: its keys are the Models page's own controls. */
 export const EDIT_FILES: readonly EditFile[] = ["host.json", "project.json"];
 
-/** The rows the page's own controls stand for (the model and effort selects, and Workers at once), which are not drawn again as host-file rows. */
+/**
+ * The rows the page's own controls stand for (the model and effort selects, and Workers at once), which are not drawn again as host-file rows.
+ * @param row the row to test
+ */
 export const isControlRow = (row: Row): boolean => row.file === "choice.json" || row.key === "tickets.max";
 
-/** Every row of the view that a person may edit in place, whatever page it is on: what a staged edit is made from. */
+/**
+ * Every row of the view that a person may edit in place, whatever page it is on: what a staged edit is made from.
+ * @param view the settings view the instance answered with
+ */
 export const editableRows = (view: SettingsView): Row[] => view.groups.flatMap((group) => group.rows).filter((row) => row.editable && row.input !== null && !isControlRow(row));
 
-/** The page a row is on. An instance on an older build sends none, so it is decided here by the same rule. */
+/**
+ * The page a row is on. An instance on an older build sends none, so it is decided here by the same rule.
+ * @param row the row whose page is wanted
+ */
 export const pageOf = (row: Row): SettingsPage => (row.page as SettingsPage | undefined) ?? settingsPageOf(row);
 
 /** One group of rows as a page draws it. */
 export type RowGroup = Readonly<{ group: string; rows: readonly Row[] }>;
 
-/** A setting is set when the file holds it, or it is a provider's line, which every group shows. A default is what the page shows only when asked. */
+/**
+ * A setting is set when the file holds it, or it is a provider's line, which every group shows. A default is what the page shows only when asked.
+ * @param row the setting to test
+ */
 const isSet = (row: Row): boolean => row.state === "enabled" || row.state === "disabled" || row.key.endsWith(".provider");
 
-/** What a search leaves: the rows that match the query, and, with no query, those that matter now (`inUse`) and are set, or all of them while defaults are shown. */
+/**
+ * What a search leaves: the rows that match the query, and, with no query, those that matter now (`inUse`) and are set, or all of them while defaults are shown.
+ * A setting inside a role or routing block brings that block's row along, so the match reads in place.
+ * @param groups the page's groups of rows
+ * @param props the search query and whether defaults are shown
+ * @param props.query the words typed in the search line
+ * @param props.showDefaults whether the defaults are shown
+ */
 export function visibleGroups(groups: readonly RowGroup[], { query, showDefaults }: Readonly<{ query: string; showDefaults: boolean }>): RowGroup[] {
   const searching = query !== "";
   const matching = new Set(searchGroups(groups, query).flatMap((group) => group.rows.map((row) => row.key)));
   const shown = (row: Row): boolean => matching.has(row.key) && (searching || (row.inUse && (showDefaults || isSet(row))));
-  // A setting inside a role or routing block brings that block's row along, so the match reads in place.
   const visible = groups.map(({ group, rows }) => ({ group, rows: rows.filter(shown) }));
   const holders = new Set(visible.flatMap(({ rows }) => rows.map((row) => row.nest)));
   return visible
@@ -50,24 +68,40 @@ export function visibleGroups(groups: readonly RowGroup[], { query, showDefaults
     .filter(({ rows }) => rows.length > 0);
 }
 
-/** What the search line says: nothing without a query, else how many settings match, or that none does. */
+/**
+ * What the search line says: nothing without a query, else how many settings match, or that none does.
+ * @param query the words typed in the search line
+ * @param matching how many settings match
+ */
 export function searchWords(query: string, matching: number): string {
   if (query === "") return "";
   if (matching === 0) return "No setting matches";
   return `${matching} ${matching === 1 ? "setting matches" : "settings match"}`;
 }
 
-/** How many rows a search matches, not counting the rows brought along for context. */
+/**
+ * How many rows a search matches, not counting the rows brought along for context.
+ * @param view the settings view the instance answered with
+ * @param page the page being searched
+ * @param query the words typed in the search line
+ */
 export const matchCount = (view: SettingsView, page: SettingsPage, query: string): number => searchGroups(pageGroups(view, page), query).reduce((count, { rows }) => count + rows.length, 0);
 
-/** The groups of the page's rows, in the view's order, without the rows its controls stand for. A group with no row of this page is left out. */
+/**
+ * The groups of the page's rows, in the view's order, without the rows its controls stand for. A group with no row of this page is left out.
+ * @param view the settings view the instance answered with
+ * @param page the page whose rows are wanted
+ */
 export function pageGroups(view: SettingsView, page: SettingsPage): RowGroup[] {
   return view.groups
     .map(({ group, rows }) => ({ group, rows: rows.filter((row) => pageOf(row) === page && !isControlRow(row)) }))
     .filter(({ rows }) => rows.length > 0);
 }
 
-/** The id a row's draft and staged change are kept under: a key is one file's. */
+/**
+ * The id a row's draft and staged change are kept under: a key is one file's.
+ * @param row the row, by its file and key
+ */
 export const idOf = (row: Pick<Row, "file" | "key">): string => `${row.file}|${row.key}`;
 
 /** What a person has typed, by row id. A row with no entry shows what the file holds. */
@@ -84,6 +118,9 @@ type Read = Readonly<{ change: Change }> | Readonly<{ problem: string }>;
 /**
  * The staged changes: every row whose draft differs from what the file holds. `settled` are the drafts a save has just sent, by id: while a row's draft is still that text it is not staged, though
  * the page has not yet read the file it was saved to. Typing in the row again stages it as any other.
+ * @param rows the rows of the page
+ * @param drafts what has been typed, by row id
+ * @param settled the drafts a save has just sent, by row id
  */
 export function stagingOf(rows: readonly Row[], drafts: Drafts, settled: Drafts): Staging {
   const staged: Staged[] = [];
@@ -101,66 +138,110 @@ function stageRow(row: Row, { drafts, settled }: Readonly<{ drafts: Drafts; sett
   else if (row.file !== "choice.json") staged.push({ id, file: row.file, row, change: read.change, draft });
 }
 
-/** What a draft of a row comes to: the change it makes, or why it does not read. An emptied field, or a switch returned to its default, returns the key to its default (`remove`). */
+/**
+ * What a draft of a row comes to: the change it makes, or why it does not read. An emptied field, or a switch returned to its default, returns the key to its default (`remove`).
+ * @param row the row the draft is for
+ * @param draft the text typed in the row
+ */
 function readDraft(row: Row, draft: string): Read {
   if (row.input === "boolean") return draft === "" ? { change: { key: row.key, remove: true } } : { change: { key: row.key, value: draft === "true" } };
   if (draft.trim() === "" && row.input !== "text") return { change: { key: row.key, remove: true } };
   if (row.input === "number") return Number.isNaN(Number(draft)) ? { problem: `${row.key} needs a number` } : { change: { key: row.key, value: Number(draft) } };
-  if (row.input === "json") {
-    try {
-      return { change: { key: row.key, value: JSON.parse(draft) as unknown } };
-    } catch (error) {
-      return { problem: `${row.key} needs JSON, such as a list or an object: ${error instanceof Error ? error.message : String(error)}` };
-    }
-  }
+  if (row.input === "json") return readJsonDraft(row, draft);
   return draft === "" ? { change: { key: row.key, remove: true } } : { change: { key: row.key, value: draft } };
 }
 
-/** Whether `text` says what the file already holds for the row: the same text, or the same value (`5.0` for `5`, a list laid out another way). */
+function readJsonDraft(row: Row, draft: string): Read {
+  try {
+    return { change: { key: row.key, value: JSON.parse(draft) as unknown } };
+  } catch (error) {
+    return { problem: `${row.key} needs JSON, such as a list or an object: ${error instanceof Error ? error.message : String(error)}` };
+  }
+}
+
+/**
+ * Whether `text` says what the file already holds for the row: the same text, or the same value (`5.0` for `5`, a list laid out another way).
+ * A switch returned to its default (an empty draft) says what the file says once the file holds no value for the key.
+ * @param row the row the text is for
+ * @param text the text typed in the row
+ */
 export function sameAsFile(row: Row, text: string): boolean {
-  // A switch returned to its default (an empty draft) says what the file says once the file holds no value for the key.
   if (row.input === "boolean" && text === "") return row.raw === null;
   const file = baselineOf(row);
   return text === file || JSON.stringify(readDraft(row, text)) === JSON.stringify(readDraft(row, file));
 }
 
-/** The text a row's input shows when nothing has been typed: a switch's `true` or `false` (its default while the file does not hold it), else the file's value as the input takes it. */
+/**
+ * The text a row's input shows when nothing has been typed: a switch's `true` or `false` (its default while the file does not hold it), else the file's value as the input takes it.
+ * @param row the row whose input is shown
+ */
 export function baselineOf(row: Row): string {
   if (row.input === "boolean") return (row.raw ?? row.default) === "true" ? "true" : "false";
   return row.raw ?? "";
 }
 
-/** The staged changes of one file. */
+/**
+ * The staged changes of one file.
+ * @param staged every staged change
+ * @param file the file to keep the changes of
+ */
 export const stagedIn = (staged: readonly Staged[], file: EditFile): Staged[] => staged.filter((entry) => entry.file === file);
 
-/** The files with a staged change, in the order the files are listed. */
+/**
+ * The files with a staged change, in the order the files are listed.
+ * @param staged every staged change
+ */
 export const filesStaged = (staged: readonly Staged[]): EditFile[] => EDIT_FILES.filter((file) => staged.some((entry) => entry.file === file));
 
-/** "2 unsaved changes". */
+/**
+ * "2 unsaved changes".
+ * @param count how many changes are unsaved
+ */
 export const unsavedWords = (count: number): string => `${count} unsaved ${count === 1 ? "change" : "changes"}`;
 
-/** A sentence the backend words in lower case as it starts one: "in force now." read as the first words of a line. */
+/**
+ * A sentence the backend words in lower case as it starts one: "in force now." read as the first words of a line.
+ * @param words the backend's words, in lower case
+ */
 export const sentenceOf = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 
-/** The changes of a preview that a save would make, and so the ones that are confirmed by name when dangerous. */
+/**
+ * The changes of a preview that a save would make, and so the ones that are confirmed by name when dangerous.
+ * @param preview the preview the instance answered with
+ */
 export const dangerousIn = (preview: SettingsPreview): string[] => preview.changes.filter((change) => change.dangerous !== null && change.changed).map((change) => change.key);
 
-/** The file name of a path: the backup's path as the save answers it, shown as the boards show it, `host.json.bak`. */
+/**
+ * The file name of a path: the backup's path as the save answers it, shown as the boards show it, `host.json.bak`.
+ * @param path the path the save answers with
+ */
 export const nameOf = (path: string): string => path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
 
-/** The distinct in-force sentences of the changes a save made, each once, in the order the changes are. */
+/**
+ * The distinct in-force sentences of the changes a save made, each once, in the order the changes are.
+ * @param saved the save the instance answered with
+ */
 export function inForceOfSaved(saved: SettingsSaved): string[] {
   return [...new Set(saved.changes.filter((change) => change.changed).map((change) => sentenceOf(change.inForce)))];
 }
 
-/** What a restore changed, in the words today's page says it: each change as `key: old → new. in force`, or that nothing differed. */
+/**
+ * What a restore changed, in the words today's page says it: each change as `key: old → new. in force`, or that nothing differed.
+ * @param restored the restore the instance answered with
+ */
 export function restoredWords(restored: SettingsRestored): string {
   const changes = restored.changes.map((change) => `${change.key}: ${change.old} → ${change.new}. ${sentenceOf(change.inForce)}`).join(" ");
   return `Restored ${restored.file} from its backup. ${changes === "" ? "Nothing differed." : changes}`;
 }
 
-/** The heading of a banner for a save the readers refuse. */
+/**
+ * The heading of a banner for a save the readers refuse.
+ * @param file the file the save was for
+ */
 export const refusedHeading = (file: EditFile): string => `Not saved. The ${file === "project.json" ? "project" : "host"} file would be refused.`;
 
-/** The sentence a remote instance's files carry in place of an edit: today's, naming the instance as the switcher does. */
+/**
+ * The sentence a remote instance's files carry in place of an edit: today's, naming the instance as the switcher does.
+ * @param label the instance's name, as the switcher shows it
+ */
 export const remoteNote = (label: string): string => `This instance is ${label}. Its files are changed on that machine, so this page offers no edit here.`;

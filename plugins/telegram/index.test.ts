@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- Telegram is a fake `fetch` that answers every method with success; the token and chairman files are made in a scratch folder
-//
-// THE PLUGIN AS CORE USES IT (A11-162): the registry finds it from its manifest, `create` builds the provider from the files the project's `messaging` key resolves to, through the secret
-// helpers core gives it, and the provider passes the messaging contract's suite as the plugin builds it. Its doctor rows are what `messaging:check` checks.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -15,7 +13,10 @@ import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { SecretFileRefusal } from "../../src/messaging/secret.ts";
 import { create, doctorChecks, onboardSteps, pair } from "./index.ts";
 
-/** The deps a telegram test gives the plugin: the fake's, with core's real messaging helpers, which the fake does not hand (they load the messaging files); `over` replaces any seam. */
+/**
+ * The deps a telegram test gives the plugin: the fake's, with core's real messaging helpers, which the fake does not hand (they load the messaging files).
+ * @param over the fields that replace the fake's seams, such as fetch or mode
+ */
 const telegramDeps = (over: Partial<PluginDeps> = {}): PluginDeps => fakePluginDeps({ messaging: messagingHelpers(), ...over });
 
 const TOKEN = "123456789:AAFk3x9Q-test_token_value_ZZ";
@@ -23,7 +24,12 @@ const TOKEN = "123456789:AAFk3x9Q-test_token_value_ZZ";
 const scratch = mkdtempSync(join(tmpdir(), "telegram-plugin-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
-/** A secret file of `text` with `mode`, in the scratch folder. */
+/**
+ * A secret file of `text` with `mode`, in the scratch folder.
+ * @param name the file's name in the scratch folder
+ * @param text what the file holds
+ * @param mode the file's permission bits
+ */
 function secret(name: string, text: string, mode = 0o600): string {
   const path = join(scratch, name);
   writeFileSync(path, text);

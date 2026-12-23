@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the hook's verdict is pure; nothing is run
-// Runs never read, close or arm a pull request through the board (A11-477, A11-506): the hook refuses the three `/api/pulls/` routes in a Bash command, and close_pr by name under any server.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";

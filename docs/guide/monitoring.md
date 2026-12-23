@@ -1,0 +1,210 @@
+# Monitoring: what failed, how often, on which host
+
+A ready-made, self-hosted stack that reads each host's journal and shows the failed units, the repeated errors and each host's load, memory and disk on one dashboard, and what holds the work back on another. Its alerts can be items of the board, and agents read the same list with `atomaut errors`. Nothing leaves your machines. It is optional: atomaut works the same without it ([why it is outside the board](../adr/0027-failures-are-counted-outside-the-board.md)).
+
+| Part | Runs on | Does | Memory limit |
+| --- | --- | --- | --- |
+| Vector 0.64.0 (MPL-2.0), `monitoring-vector.service` | every host | ships the journal, load, processor time, memory, pressure, drives and temperature | 128 MB |
+| VictoriaLogs v1.56.0 (Apache-2.0), in Docker | the store | keeps the lines 30 days, at most 15 GiB | 512 MB |
+| VictoriaMetrics v1.159.0 (Apache-2.0), in Docker | the store | keeps the numbers 30 days | 128 MB |
+| Grafana 13.4.1 (AGPL-3.0), in Docker | the store | the dashboard | 512 MB |
+
+The images are used unmodified, pinned by digest. Grafana also downloads the VictoriaLogs data source 0.36.1 (Apache-2.0) from grafana.com when it first starts; its usage reporting and update checks are off.
+
+VictoriaLogs runs two queries at a time, with four readers each, and a third waits its turn. It does not count all the memory a query takes: given more memory and no such limit, it was killed by ten `atomaut errors` at once. Change its memory (`-memory.allowedBytes` and the container's limit) and these two flags together, in [`compose.yaml`](../../host/monitoring/compose.yaml), and run `src/monitoring/log-store-memory.host.test.ts` as that file says.
+
+**The store** is one host with Docker Compose and disk to spare. **A shipper** is any other host. Every port listens on 127.0.0.1 only: Grafana 3300, VictoriaLogs 9428, VictoriaMetrics 8428. A shipper's lines travel through an SSH tunnel that the store opens to the shipper's own loopback, so nothing is sent in the clear and the store needs no open port. The tunnel ends at two write-only ports of the store's Vector (9429 and 8429): a shipper can add lines and numbers, and can read or delete none. VictoriaLogs and VictoriaMetrics themselves ask for no sign-in, so any user of the store host can read them.
+
+## Install
+
+Each host needs `node` 24, an installed atomaut that has these files, and a user who can read the whole journal (the `adm` or `systemd-journal` group) and keeps user services running after logout (`loginctl enable-linger`). The store also needs Docker with Compose.
+
+Ports 9428 and 8428 must be free on the shipper, and 9429 and 8429 on the store. The installer checks the journal access and the tunnel's login before it installs anything, and fails if a service does not stay up.
+
+Three steps join a shipper to the store. Here the store is `ai-server` and the shipper `agents`, at the address your router gave it.
+
+1. On the store:
+
+   ```bash
+   node ~/.atomaut/tool/current/src/monitoring/install.ts --role=store --tunnel-to=<user>@<address>
+   ```
+
+   It makes the tunnel's key, a file `monitoring-tunnel_ed25519` in this user's `.ssh` folder, if there is none. With no host key of the shipper to pin, or no way in yet, it prints step 2's command with the public key in it and stops.
+
+2. On the shipper, run the printed command:
+
+   ```bash
+   node ~/.atomaut/tool/current/src/monitoring/install.ts --role=shipper --tunnel-key="ssh-ed25519 AAAA..."
+   ```
+
+   It prints one line for `~/.ssh/authorized_keys`, which you paste there, in place of any line that holds the same key (sshd takes the first). The line lets the key open the two ports and run one script, `release-tunnel.sh`, from the addresses of its `from=`: the one the old line had, else the shipper's own /24 network. A `from=` that names the store's one address stops the tunnel when that address changes. It cannot open a connection from the shipper to a port or a Unix socket there. It can still create a Unix socket of its own on the shipper until you [stop that in `sshd`](#stop-the-key-from-creating-unix-sockets). It also prints step 3's command, with the shipper's own host key.
+
+3. On the store, run that command:
+
+   ```bash
+   node ~/.atomaut/tool/current/src/monitoring/install.ts --role=store --tunnel-to=<user>@<address> --host-key="ssh-ed25519 AAAA..."
+   ```
+
+A store that already has a `Host` entry and a pinned key in `known_hosts` for the shipper needs no `--host-key`, and `--tunnel-to=agents` works as it did. The installer never edits `~/.ssh/config` or `authorized_keys`, and it never pins a key it has only scanned.
+
+## Stop the key from creating Unix sockets
+
+No option in `authorized_keys` stops a remote forward to a Unix socket path (`ssh -R /path/x.sock:...`), so the store's key can create a socket file as the shipper's user. Only the shipper's `sshd` settings stop that, and they are root's. The tunnel works without this step.
+
+Run the check below first. If it already prints `allowstreamlocalforwarding no`, do nothing: the key is held, and the command would loosen that user to `local`, because a `Match` block overrides the setting for the whole host.
+
+Step 2 prints the command last. Run it on the shipper as a user with `sudo`, with the shipper's user in place of `<user>`:
+
+```bash
+printf 'Match User <user>\n    AllowStreamLocalForwarding local\n' | sudo tee /etc/ssh/sshd_config.d/60-atomaut-monitoring.conf && sudo sshd -t && sudo systemctl reload ssh
+```
+
+Then this must print `allowstreamlocalforwarding local`:
+
+```bash
+sudo sshd -T -C user=<user>,host=localhost,addr=127.0.0.1 | grep -i allowstreamlocalforwarding
+```
+
+On Fedora and Arch the service is `sshd`, not `ssh`, here and when you undo it. Any other answer means that `/etc/ssh/sshd_config` does not include `sshd_config.d`, or that an earlier `Match` block for this user sets it: among the blocks that match, `sshd` keeps the first value. Sessions that are open keep what they had, so the tunnel is held from its next login.
+
+The setting covers every SSH login of that user, not only the store's key: with no key of theirs can they forward a socket from the shipper any more (a forwarded `gpg-agent`, say). `ssh -A` has a setting of its own and still works, and so does their `ssh -L` to a socket on the shipper. To undo it:
+
+```bash
+sudo rm /etc/ssh/sshd_config.d/60-atomaut-monitoring.conf && sudo systemctl reload ssh
+```
+
+## When the shipper's address changes
+
+Nobody has to do anything. The tunnel has SSH settings and a pinned host key of its own in `~/.local/share/atomaut-monitoring`, so it needs no `~/.ssh/config` entry once installed. Each time it starts it asks the last address that worked, then the one it was installed with, for that host key, and if neither has it, every address of the store's own /24 network (the interface of the default route; about 2 seconds). A shipper outside that network is not found. The old connection can go silent and still hold the two ports on the shipper, so the tunnel's next login ends it first (`release-tunnel.sh`). Lines and numbers arrive again within 5 minutes; in the test it took about 3.
+
+A shipper whose key line still says `command="/bin/true"` gets a tunnel too, but its old connection is not ended: the tunnel then stays down until the shipper's sshd gives that connection up.
+
+Wait about a minute after an install before you look for numbers: the first figures show that late.
+
+The installer first says how many lines of the last 24 hours hold a secret, then installs. `--dry-run` says that and what it would do, and changes nothing. It copies what it runs into `~/.local/share/atomaut-monitoring`, so a later atomaut update changes nothing until you run it again.
+
+Vector reads the journal from the moment it is installed: earlier lines are not loaded. It reads the current boot only, so what a host logs after Vector stops at a shutdown is not sent either.
+
+## Open it
+
+From your own machine:
+
+```bash
+ssh -L 3300:127.0.0.1:3300 ai-server
+```
+
+Then open <http://127.0.0.1:3300> and sign in as `admin` with the password in `~/.local/share/atomaut-monitoring/admin_password` on the store. Your private network's own proxy to the store's 127.0.0.1:3300 works too.
+
+The home page is **Hosts and failures**: the last 24 hours, with a host picker and a "Last 7 days" link.
+
+- **Last line received** turns red after 10 minutes of silence from a host: its shipper or the tunnel stopped.
+- **Units failing now**: one row for each unit whose last failure has no success after it (a `Finished` line, or a `Started` older than 5 minutes), with the last line it wrote.
+- **Units that failed or restarted** and **Top 20 repeated errors**: the unit's name opens its matching lines. Numbers and ids are collapsed, so one error with many ids is one row.
+- A line counts as an error when systemd marks a unit failed, its priority is `err` or worse, or its text says so (`error`, `failed`, `refused`, `not found` and the like).
+- Some lines say "error" and are no failure, and are not counted: a page server's access line (`announcement-emulator-frozen-pages`) with a status under 500; the kernel's AppArmor denial for `who`; anything of a `*-frozen-pages-test-*` unit, which tests make fail; and a prune job's report of what it kept. This is decided on the host that writes the line, so after an update run the install again on every host; lines already stored keep their old mark.
+
+## What holds us back
+
+The dashboard **What holds us back** (linked at the top of Hosts and failures) has one row for each host: processor use beside the job slots in use, queued tickets by reason, runs by state, pressure, the processor's temperature, drive activity and drive space. The board's figures come from the host's own board once a minute, so a host that has no board, or whose board has no `metrics` set, shows none of them. A host with no processor sensor reads "No sensor on this host".
+
+A queued ticket is counted under one reason, the first of these that applies:
+
+| Reason | It means |
+| --- | --- |
+| Queue paused | the queue is paused |
+| Blocked by another ticket | a blocker, shared files or a paused step below it |
+| Held by the board | blockers or plan not read, a session, the CI budget, a held repository, the Claude allowance or login, a failing preflight or a draining update |
+| Short of processor | the load is past the cores, or the run does not fit the free cores |
+| Short of memory | the run does not fit the free memory |
+| Disk under pressure | the host is under disk pressure |
+| All slots taken | every job slot is in use |
+| Starts on the next pass | nothing holds it |
+
+**Is work queued?** reads "Nothing queued" while no ticket is queued.
+
+The figures are `atomaut_slots_used`, `atomaut_slots_total`, `atomaut_runs{state}`, `atomaut_tickets_queued` and `atomaut_tickets_held{reason}`, each with the label `host`. No ticket key or text is sent.
+
+## Alerts
+
+Grafana checks six rules every minute (**Alerting → Alert rules**, folder `Monitoring`). A failure is identified by its host, its unit and its kind: `unit-failed` for a unit systemd marked failed, or, for an error line of the board's instance or watchdog, the line's text with numbers and ids collapsed. A success is a unit's `Finished` line.
+
+| Rule | Fires when | Ends when |
+| --- | --- | --- |
+| Keeps failing | a unit failed 5 times in 3 hours (a board line: 20 times), at least once in the last hour, and for a unit, no success in the last hour | a success, or an hour without a failure |
+| New, and repeats | 5 in the last hour, and none in the 7 days before the last 24 hours | an hour without 5, or a day after it first appeared |
+| Far above its usual rate | 50 in the last hour, and over 10 times the hourly mean of the 7 days before the last 24 hours | the rate falls, or about a day after it rose |
+| Stays failed | a unit's last event is a failure, nothing has started it for 15 minutes, and it either failed twice or more since its last success or its program refused to run (exit status 2), over the last 3 days | a start or a success, or 3 days without a line. The board stops listing a unit an update removed (below) |
+| A host sends no numbers | a host's last load figure is over 10 minutes old: its tunnel, its Vector or the host is down | a new figure, or 7 days after the last one (a host taken away for good) |
+| Should have happened | a unit of [`should-have-run.yaml`](../../host/monitoring/should-have-run.yaml) has no success within its time | a success |
+
+"New" and "far above" stay silent for a host until the store holds more than 8 days of its lines, and "should have happened" for a unit until it holds a line of it older than the unit's time, so a new install raises nothing false. A unit that has run on a host and is then disabled or moved stays listed as "should have happened" until its lines are 30 days old. A service that is not a one-shot logs `Started` and never `Finished`, so its alert ends after an hour without a failure. An alert ends a few minutes after its rule stops holding. No notification is sent: the alerts are read in Grafana, and by the board (below). A line of the board that ends `error=<code>` is counted under that code, whatever its words: the codes are one list in [`error-line.ts`](../../src/ticket-mode/error-line.ts), and such a line also names its `ticket=` and `run=` when it has them.
+
+A unit that `atomaut update` removed can neither start nor succeed again. Where `tickets.monitoring.logs` is set, the board asks the store which units the auto-update service removed in the last 3 days (an update run by hand in a terminal writes no line to the store), and at its next refresh leaves out the "stays failed" item of one that has not failed since. Grafana's own page lists it until its lines are 3 days old. When the store cannot be read, the item stays.
+
+A rule that Grafana cannot run, because the log store refuses its query, say, is not read as "nothing fails". The rule's state is `Error`, and the board lists one item for each such rule: `the monitoring rule "<name>" could not be run, so what it watches for is not seen`. The alerts that rule had firing disappear after a few minutes and return once it runs again. So a list that shows none of them beside such an item does not mean that nothing fails.
+
+To change a threshold or the list, edit the files of [`host/monitoring/`](../../host/monitoring/) and run the store's install again. The rules are proven by a replay of one bad day in a throwaway store, on a host with Docker (about 4 minutes), and "stays failed" by a test of its own (about 3):
+
+```bash
+ATOMAUT_HOST_TESTS=1 node --import ./src/test-host-setup.ts --test src/monitoring/replay.host.test.ts src/monitoring/stays-failed.host.test.ts src/monitoring/silence-rule.test.ts
+```
+
+## On the board
+
+With `logs` set, `needs_attention` also lists the failed units of every other host that ships its journal to the store (HEY-330; see [A service stays failed](troubleshooting.md#a-service-stays-failed)). Each board writes a `units down:` line in its own log at its first refresh, at each change and every 10 minutes, and this board reads the newest one of each host from the last 24 hours. Items of a host that has been silent for 30 minutes say when it last spoke. Both hosts must run a release with this. The store's install need not be run again.
+
+The board reads the stack only when its host file says where it is, and each part is optional:
+
+```json
+"tickets": {
+  "monitoring": {
+    "grafana": "http://127.0.0.1:3300",
+    "tokenFile": "/home/<you>/.local/share/atomaut-monitoring/viewer_token",
+    "logs": "http://127.0.0.1:9428",
+    "metrics": "http://127.0.0.1:8428"
+  }
+}
+```
+
+The store's install makes the token (a Grafana service account `atomaut-board` with the Viewer role, in a mode-600 file it never prints) and says the line to set. Restart the board after you set it.
+
+- `grafana` and `tokenFile`: at each tracker refresh, each failing host, unit and kind is one `failure-repeats` item of `needs_attention`, for the managing agent, gone when its alerts end. **Set these on one board only, the store host's**, or each alert is an item on every board. A Grafana that cannot be read keeps the last items for an hour, then is one item that says so. To make a token by hand, add a Viewer service account under **Administration → Service accounts** and put its token in the file.
+- `logs`: `atomaut errors [--since=1h] [--host=] [--unit=] [--json]`, and the `errors` tool of `atomaut mcp`, list the failed units and repeated errors. A query the store has no memory for is asked again three times before the refusal is said. Agents run the command; they need no port of the store and no password. On the board that has `logs` it answers for every host that ships to the store.
+- Without `logs` (a shipping host, whose tunnel only writes, or a host with no monitoring stack), the same command and tool answer for the board's own host, from its systemd journal, by the rules the store's lines are made with. The first line says so. Nothing crosses a host and no setting is needed. It reads at most 24 hours back, and another `--host` is refused. The board's user must be able to read the whole journal (group `adm` or `systemd-journal`), or the list misses other users' and system units, and its first line says that too. A host with no systemd journal (macOS) is told where to look.
+- `metrics`: the calls the board's own thread made to the tracker, GitHub and herdr in the last hour (not the page's reads, which `/api/health` adds), and how many failed, as `atomaut_calls_last_hour` and `atomaut_call_failures_last_hour`, and once a minute the figures of [What holds us back](#what-holds-us-back). A host that ships to the store needs this setting too. On a shipper, `http://127.0.0.1:8428` is the tunnel's write-only door.
+
+## Secrets
+
+Vector drops the whole line when it matches a pattern of [`secret-patterns.json`](../../host/monitoring/vector/secret-patterns.json), before the line leaves the host, and sends only its time, text, host, unit and kind of event. The dashboard counts the dropped lines. A pattern list cannot know every secret, and it reads one line at a time: of a printed private key it drops the first line and each full line of base64, and a short last line gets through. So scan a host and add what is missing:
+
+```bash
+node ~/.atomaut/tool/current/src/monitoring/scan.ts
+```
+
+It prints counts by unit and pattern, never the text.
+
+Many matches are no secret of yours. A server of saved web pages (`announcement-emulator-frozen-pages`) logs a request line for everything a page asks for, and third parties' public values and parts of URLs in them match `google-api-key`, `telegram-token` and `named-secret`. Those lines are dropped all the same, so they are missing from the dashboard too.
+
+## What it costs
+
+On the store, while the stack runs:
+
+```bash
+node ~/.atomaut/tool/current/src/monitoring/load.ts --minutes=30
+```
+
+It prints the bytes the stack writes per second against the 0.1 MB/s limit, its memory and the size of its volumes. A container that hits its memory limit is killed and restarted. `docker inspect` shows `OOMKilled`, which can read `false` again after the automatic restart, so look at `RestartCount` and the kernel's log (`journalctl -k`) too. Report what it needed before raising a limit.
+
+## Remove it
+
+On the store, then on each shipper:
+
+```bash
+node ~/.atomaut/tool/current/src/monitoring/install.ts --role=store --uninstall
+```
+
+```bash
+node ~/.atomaut/tool/current/src/monitoring/install.ts --role=shipper --uninstall
+```
+
+The stored lines and numbers (the `atomaut-monitoring_*` Docker volumes), the password, Vector's checkpoints and the tunnel's key stay. Remove the key's line from the shipper's `authorized_keys` by hand.

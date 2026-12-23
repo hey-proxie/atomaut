@@ -1,7 +1,3 @@
-// module: the GitHub operations `pr-hold` asks (A11-160, step 9; moved from `src/pr-hold.ts`)
-//
-// `pr-hold` DECIDES: who holds a pull request, whether a take is refused, what is read back to prove a write landed, and what an exit code says. What it asks of GitHub and how it reads the answer is here. Each takes the
-// runner the hold made with its policy (no bound but the runner's, stderr kept to the failure) and THROWS when `gh` refuses, except the two reads whose name says `null`.
 import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
 import type { AutoMergeRead, HoldTargetRead } from "../../../src/plugins/contracts/code-host-rows-pullwork.ts";
 
@@ -25,12 +21,21 @@ function orNull<T>(attempt: () => T): T | null {
   }
 }
 
+/**
+ * Adds or removes the hold label on a pull request. `gh pr edit --add-label` refuses a label the repository does not have, so it is made with the description the hand-made ones carry and added once more; a second `not found` is a fault.
+ * @param change the edit to make
+ * @param change.repo the repository the pull request is in
+ * @param change.number the pull request's number
+ * @param change.label the label to add or remove
+ * @param change.how whether the label is added or removed
+ * @param change.createdWith the description for a label made when it is missing
+ * @param change.run the injected runner that executes `gh`
+ */
 export function editHeldPullLabel({ repo, number, label, how, createdWith, run }: { repo: string; number: number; label: string; how: "add" | "remove"; createdWith?: string; run: RowsRun }): void {
   const edit = () => run(["pr", "edit", String(number), "--repo", repo, `--${how}-label`, label]);
   try {
     edit();
   } catch (error) {
-    // `gh pr edit --add-label` refuses a label the repository does not have (`'hold:worker-x' not found`): make it, with the description the hand-made ones carry, and add it ONCE MORE. A second `not found` is a fault.
     if (how !== "add" || createdWith === undefined || !isLabelNotFound(error, label)) throw error;
     createLabelThenRetry({ repo, label, description: createdWith, run, retry: edit });
   }
@@ -42,22 +47,35 @@ function createLabelThenRetry({ repo, label, description, run, retry }: { repo: 
   retry();
 }
 
-/** Whether `gh` said THIS label does not exist. */
+/**
+ * Whether `gh` said THIS label does not exist.
+ * @param error what the failed run threw
+ * @param label the label the edit asked for
+ */
 function isLabelNotFound(error: unknown, label: string): boolean {
   const stderr = (error as { stderr?: unknown })?.stderr;
   return typeof stderr === "string" && stderr.includes(`'${label}' not found`);
 }
 
+/**
+ * Reads the auto-merge request together with `state`, because a null `autoMergeRequest` means "disarmed" or "merged" and the field alone cannot tell which.
+ * @param pull the pull request to read
+ * @param pull.repo the repository the pull request is in
+ * @param pull.number the pull request's number
+ * @param pull.run the injected runner that executes `gh`
+ */
 export function autoMergeOfHeldPull({ repo, number, run }: { repo: string; number: number; run: RowsRun }): AutoMergeRead | null {
   try {
-    // `state` ALONGSIDE `autoMergeRequest`, because a null `autoMergeRequest` means "disarmed" or "merged" and the field cannot tell you which.
     return JSON.parse(run(["pr", "view", String(number), "--repo", repo, "--json", "autoMergeRequest,state"]));
   } catch {
     return null;
   }
 }
 
-/** `--repo <repo>` for a pull request of a repository other than the checkout's, else nothing (the calls of the first repository never carried it). */
+/**
+ * `--repo <repo>` for a pull request of a repository other than the checkout's, else nothing (the calls of the first repository never carried it).
+ * @param repo the repository the pull request is in, or none for the checkout's
+ */
 const aimedAt = (repo: string | undefined): string[] => (repo === undefined ? [] : ["--repo", repo]);
 
 export const autoMergeRequestOfHeldPull = ({ number, repo, run }: { number: number; repo?: string; run: RowsRun }): AutoMergeRead =>

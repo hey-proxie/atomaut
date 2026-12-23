@@ -1,35 +1,21 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: org-retro -- the last 24 hours of the org, as numbers, for `ceo`'s daily retrospective (#2938).
-//
-// CHAIRMAN, 2026-10-01: "why isn't the agent org self healing and doing the boy scout rule? ... surely the ceo should be
-// optimising?" The record (#2841, #2842, #2845, #2847, #2853, #2882/#2912) is six rows, each closing the exact instance the
-// chairman's session found. THE ORG FIXES WHAT IT IS TOLD ABOUT AND DOES NOT LOOK. Nothing woke `ceo` to look at the org: it ran
-// only when the gate named a cause, and no cause measured the org's own health.
-//
-// SO OPTIMISING IS A SCHEDULED DUTY, AND THE SCHEDULE IS A GATE CAUSE, NOT A CRON (`org-routing-and-timers.md`: a wall-clock
-// event is the one legitimate timer, and the tick was never the defect, the tick being a model turn was). `org-retrospective`
-// is offered to `ceo` once per UTC date with these numbers ALREADY COMPUTED: no model reads a log, and `ceo` is woken with the
-// answer in its prompt rather than to go and look.
-//
-// THE REPORT HAS A YESTERDAY (#2955): the gate's offer appends one `{date, numbers}` line to `org-retro-readings.jsonl`, and the next report prints,
-// per number, the previous reading, the delta and `better | worse | same | no baseline | unknown`. `NUMBERS` is the ONE table that says what each number
-// is and which way is better, so a number the report prints with no direction cannot be written (and a fixture that has one goes red).
-//
-// A LEAF, RELATIVE IMPORTS ONLY, like `repeating-lines.ts`: `work-gate.ts` imports it and runs before any `pnpm install`/build.
-//
-// EVERY READ CAN BE REFUSED, AND A REFUSED READ IS `unknown`, NEVER 0 (#1286). A retrospective that printed "0 red PRs" because
-// the PR list could not be read would be the org's own health reported as good by an absence, which is the defect it exists to find.
+/**
+ * A LEAF with relative imports only: `work-gate.ts` imports this file and runs before any `pnpm install` or build.
+ * A refused read is `unknown`, never 0: a list that could not be read would report the org's health as good by absence.
+ */
 import { appendFileSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { stateEntryPath } from "./host-config.ts";
 import { ACCOUNT_LIMIT_LOG } from "./account-limit.ts";
-import { READY_LABEL } from "./claim-labels.ts";
+import { READY_LABEL } from "./claims/claim-labels.ts";
 import { ledgerLine as handFixLine } from "./hand-fix-ledger.ts";
 import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
 import { FAILURE_LEDGER_FILE, recordFailures } from "./failure-ledger.ts";
-import { IDLE_CLAIM_INCIDENT_MINUTES, incidentEvents, incidentSummary } from "./idle-claim-incident.ts";
+import { IDLE_CLAIM_INCIDENT_MINUTES, incidentEvents, incidentSummary } from "./claims/idle-claim-incident.ts";
 import { safetyCheckDenialEvents, safetyCheckDenialSummary } from "./safety-check-denial-incident.ts";
 import { INERT_OPTION_MINUTES, inertOptionEvents, inertOptionSummary } from "./inert-option-incident.ts";
 import { MERGED_ROW_OPEN_MINUTES, mergedRowOpenEvents, mergedRowOpenSummary } from "./merged-row-open-incident.ts";
@@ -82,6 +68,10 @@ export const DORA_CACHE_FILE = "dora-reading.json";
  * THE DORA READING FOR `now`'s UTC DATE, read once. Measured 2026-10-03: two repositories took 40 seconds through the real readers, and `retrospectiveTick`
  * runs inside the work gate on every tick until the offer is delivered. One file, overwritten daily; a cache that cannot be read or written is a cache miss and never an error.
  * ONLY THE GATE'S TICK KEEPS IT (`retrospectiveTick`): a manual `org-retro` run writes nothing, which a test pins.
+ * @param given the day's inputs, as one object
+ * @param given.stateDir the state directory the cache file is kept in
+ * @param given.now the time of this tick, in epoch ms
+ * @param given.read reads the DORA reading for a time, `readDeclaredDora` by default
  */
 export function cachedDora({ stateDir, now, read = readDeclaredDora }: { stateDir: string; now: number; read?: (now: number) => ReturnType<typeof readDora> | null; }) {
   const path = join(stateDir, DORA_CACHE_FILE);
@@ -114,21 +104,20 @@ export const RETRO_CLASSES_FILE = "retro-read-classes.json";
 export type ClassPending = { stopped: string; read: number; of: number; elapsedMs: number; /** Set when the class stopped INSIDE itself: the items it read of all it reached. */ files?: { read: number; of: number; }; };
 
 /**
- * THE GATE'S WHOLE CONTACT WITH THIS FILE: the retrospective's order if today's is still owed, and the untiered-ready sweep's if it is (`untieredSweepTick`; it is read on EVERY tick,
- * because two consecutive ticks is its condition and the retrospective is read once a day). NEVER THROWS: a broken
+ * THE GATE'S WHOLE CONTACT WITH THIS FILE: the retrospective's order if today's is still owed, and the untiered-ready sweep's if it is. NEVER THROWS: a broken
  * report must not stop the orders behind it, and it says so on stderr rather than offering a half-built one. The ledger is read
  * BEFORE the report, so a day already delivered costs one file read and not the day of PR, journal and transcript reads.
  * THE ONLY WRITER OF THE READINGS FILE (`main` below never writes): offering the retrospective IS recording today's reading.
- * A TICK THAT HAS NOT YET READ EVERY DECLARED REPOSITORY offers nothing and says how many it has (#3736): `read` answers `{ doraPending }` and the other reads are not made.
- * @param [seams]
- * @param seams.now the number
- * @param seams.stateDir the string
- * @param seams.log the function
- * @param seams.read A TICK THAT HAS NOT YET READ EVERY DECLARED REPOSITORY offers nothing and says how many it has (#3736): `read` answers `{ doraPending }` and the other reads are not made.
- * @param seams.readLedger the function
- * @param seams.record the record
- * @param seams.readUntiered the function
- * @returns
+ * Optimising the org is a scheduled duty, and the schedule is a gate cause, not a cron: a wall-clock event is the one legitimate timer, and the tick was never the defect, the tick being a model turn was.
+ * The offer carries its numbers already computed, so `ceo` is woken with the answer and does not go and look.
+ * @param seams the gate's seams, all optional
+ * @param seams.now the time of this tick, in epoch ms
+ * @param seams.stateDir the state directory
+ * @param seams.log writes a line to stderr
+ * @param seams.read reads the report's inputs, or says what is still pending
+ * @param seams.readLedger reads the wake ledger's text, `null` when unreadable
+ * @param seams.record files today's reading
+ * @param seams.readUntiered reads the untiered ready rows, `null` when unreadable
  */
 export function retrospectiveTick({ now = Date.now(), stateDir = stateEntryPath(""), log = (line) => process.stderr.write(line),
   read = (where) => readWhenDoraIsRead(where),
@@ -143,13 +132,14 @@ export function retrospectiveTick({ now = Date.now(), stateDir = stateEntryPath(
  * THE ORDER THE GATE HANDS `product-manager` for the untiered-ready sweep (a11ign/agent-org#636): the count of `ready` rows with no tier decision was above zero on two
  * consecutive ticks. It names every row and carries the answer, so the session decides rather than re-derives. A JUDGMENT cause, discriminated on the sorted rows: the same stock is
  * the same `causeKey`, one question, and a stock that changed is a new one.
+ * Its cause is a literal, which `worker-profile.test.ts` finds by scanning for `cause: "<name>"`.
  * @param rows the rows to name, sorted (`untieredOffer`'s)
  */
 export function untieredSweepOrder(rows: UntieredRow[]) {
   const key = untieredSweepKey(rows);
   return {
     session: "product-manager",
-    cause: "ready-rows-untiered", // A LITERAL, for `retrospectiveOrder`'s reason
+    cause: "ready-rows-untiered",
     subject: "ready-rows",
     discriminator: key,
     prompt: `${rows.length} \`${READY_LABEL}\` row(s) have made NO tier decision, and the count has been above zero on two consecutive ticks:\n`
@@ -166,7 +156,11 @@ export function untieredSweepOrder(rows: UntieredRow[]) {
  * THE UNTIERED-READY SWEEP, once per gate tick (a11ign/agent-org#636): the order to `product-manager` when `untieredReadyRows` is `read` with a count above zero on this tick and
  * on the one before. THE PREVIOUS TICK'S COUNT IS KEPT IN THE STATE DIR (`UNTIERED_MEMORY_FILE`), written every tick and rewritten as `null` for an `unknown` one, so an unread
  * tick breaks the run. NEVER THROWS: a refused read offers nothing, and a memory that cannot be kept is a miss (the offer is one tick later), not an error.
- * @returns
+ * It is read on every tick, because two consecutive ticks is its condition, and the retrospective is read once a day.
+ * @param given the gate's seams
+ * @param given.stateDir the state directory, where the previous tick's count is kept
+ * @param given.log writes a line to stderr
+ * @param given.readUntiered reads the untiered ready rows, `null` when unreadable
  */
 function untieredSweepTick({ stateDir, log, readUntiered }: { stateDir: string; log: (line: string) => void; readUntiered: () => ReturnType<typeof untieredReadyRows> | null; }): ReturnType<typeof untieredSweepOrder>[] {
   try {
@@ -181,7 +175,11 @@ function untieredSweepTick({ stateDir, log, readUntiered }: { stateDir: string; 
   }
 }
 
-/** Written to a sibling and renamed, so a tick killed mid-write leaves the readings it had. A cache that cannot be written is a miss, never an error. */
+/**
+ * Written to a sibling and renamed, so a tick killed mid-write leaves the readings it had. A cache that cannot be written is a miss, never an error.
+ * @param path the file to write
+ * @param content the value to keep, as JSON
+ */
 function keepReadings(path: string, content: object) {
   attemptDora(() => {
     writeFileSync(`${path}.tmp`, JSON.stringify(content));
@@ -193,7 +191,13 @@ function keepReadings(path: string, content: object) {
  * repositories it finished, and the next call resumes at the first unread one. Every repository is read at the SAME `now` (the first one's, kept with the readings), so a report
  * assembled over several ticks measures one window. A repository whose read is refused is `unknown` in the cache, never missing from it.
  * `complete` is true only when EVERY declared repository has a reading: there is no partial report to offer.
- * @returns
+ * @param given the day's inputs, as one object
+ * @param given.stateDir the state directory the readings are kept in
+ * @param given.now the time of this tick, in epoch ms
+ * @param given.repositories the declared repositories to read
+ * @param given.readOne reads one repository at a time
+ * @param given.budgetMs the wall this tick may spend before it starts no further repository
+ * @param given.clock the time, in epoch ms
  */
 export function resumableDora({ stateDir, now, repositories = homeProjectDeclaration().dora, readOne = readRepository, budgetMs = DORA_TICK_BUDGET_MS, clock = Date.now }: { stateDir: string; now: number; repositories?: Parameters<typeof readRepository>[0]["repository"][]; readOne?: typeof readRepository; budgetMs?: number; clock?: () => number; }): { complete: true; report: ReturnType<typeof doraReport>; } | { complete: false; read: number; of: number; readThisTick: number; elapsedMs: number; } {
   const path = join(stateDir, DORA_CACHE_FILE);
@@ -246,6 +250,10 @@ export function readWhenDoraIsRead(where: { now: number; stateDir: string; memor
  * read, so the next tick reads it again, and the memory answers the items this tick already read. Each class's fields are kept in the day's file as they are read, so the next tick resumes at the first unread one; the
  * memory's used keys are kept with them, so the state entry keeps the marks the earlier ticks read. The full report is offered only when EVERY class is read: until then the answer is
  * `{ classPending }`. `budgetMs` and `clock` are the seams a test supplies.
+ * @param where the state directory, the time and the memory the classes read from
+ * @param options the budget and clock seams
+ * @param options.budgetMs the wall, in ms, this tick may spend before it starts no further class
+ * @param options.clock the time, in epoch ms
  */
 export function readRetroClasses(where: Parameters<typeof retroClasses>[0], { budgetMs = RETRO_TICK_BUDGET_MS, clock = Date.now }: { budgetMs?: number; clock?: () => number; } = {}): Parameters<typeof buildReport>[0] | { classPending: ClassPending; } {
   const memory = where.memory ?? freshRetroReads();
@@ -283,14 +291,21 @@ export function readRetroClasses(where: Parameters<typeof retroClasses>[0], { bu
   return Object.assign({}, ...classes.map((cls) => kept.classes[cls.name])) as Parameters<typeof buildReport>[0];
 }
 
-/** The classes read so far for `date`, and the memory keys they used. A file that cannot be read, or is for another date, is an empty day. */
+/**
+ * The classes read so far for `date`, and the memory keys they used. A file that cannot be read, or is for another date, is an empty day.
+ * @param path the day's classes file
+ * @param date the UTC date the classes must be for
+ */
 function keptClasses(path: string, date: string): { classes: Record<string, any>; used: string[]; } {
   const kept = attemptDora(() => JSON.parse(readFileSync(path, "utf8")));
   const usable = kept?.date === date && kept.classes !== null && typeof kept.classes === "object" && Array.isArray(kept.used);
   return usable ? { classes: kept.classes, used: kept.used } : { classes: {}, used: [] };
 }
 
-/** Writes what THIS tick has used so far, and nothing else: a repository or file no longer read is dropped, so the state entry is bounded by the window. Only the daily pass calls it (through `keep`). */
+/** Writes what THIS tick has used so far, and nothing else: a repository or file no longer read is dropped, so the state entry is bounded by the window. Only the daily pass calls it (through `keep`).
+ * @param stateDir the state directory the reads file is kept in
+ * @param memory the reads this tick has made
+ */
 export function keepRetroReads(stateDir: string, memory: RetroReads) {
   const usedOnly = <T>(entries: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(entries).filter(([key]) => memory.used.has(key)));
   keepReadings(join(stateDir, RETRO_READS_FILE), { marks: usedOnly(memory.marks), contents: usedOnly(memory.contents) });
@@ -300,12 +315,17 @@ export function keepRetroReads(stateDir: string, memory: RetroReads) {
  * APPENDS TODAY'S READING, ONCE PER UTC DATE: the offer repeats every tick until the wake delivers it, and the first reading of the date is the one
  * kept. A readings file that is `unreadable` (the disk would not let us read it, or nothing in it parses) is left alone rather than appended to blind: a valid line added to
  * corrupt content would make the file read as a baseline and mask the corruption (reviewer, #2985).
- * @returns
+ * The next report reads its line as the previous reading.
+ * @param given the reading to keep
+ * @param given.stateDir the state directory the readings file is kept in
+ * @param given.date the UTC date of the reading
+ * @param given.numbers the report's numbers, by name
+ * @param given.mergedRepositories the repositories the merged count covers
  */
 export function recordReading({ stateDir, date, numbers, mergedRepositories }: { stateDir: string; date: string; numbers: Record<string, number | null>; mergedRepositories?: string[]; }): "recorded" | "already recorded" | "not recorded" {
   const path = join(stateDir, READINGS_FILE);
   const existing = readReadings(path);
-  if (existing.status === "unreadable") return "not recorded"; // an I/O error or a file where no line reads: appending would turn corruption into a baseline
+  if (existing.status === "unreadable") return "not recorded";
   if (existing.entries.some((e) => e.date === date)) return "already recorded";
   const lead = existing.text === "" || existing.text.endsWith("\n") ? "" : "\n";
   appendFileSync(path, `${lead}${JSON.stringify({ date, numbers, mergedRepositories })}\n`);
@@ -313,13 +333,14 @@ export function recordReading({ stateDir, date, numbers, mergedRepositories }: {
 }
 
 /**
- * The order the gate hands `ceo`. A JUDGMENT cause, discriminated on the UTC date.
- * @param date @param {string} reportText
+ * The order the gate hands `ceo`. A JUDGMENT cause, discriminated on the UTC date. Its cause is a literal: `worker-profile.test.ts` finds every cause the gate can emit by scanning for `cause: "<name>"`.
+ * @param date the UTC date the retrospective is for
+ * @param reportText the rendered report, as `renderReport` makes it
  */
 export function retrospectiveOrder(date: string, reportText: string) {
   return {
     session: "ceo",
-    cause: "org-retrospective", // A LITERAL: `worker-profile.test.ts` finds every cause the gate can emit by scanning for `cause: "<name>"`
+    cause: "org-retrospective",
     subject: "org",
     discriminator: date,
     prompt: `THE DAILY RETROSPECTIVE for ${date} (UTC). Optimising the org is your scheduled duty, not a thing the chairman has to ask for. `
@@ -337,7 +358,16 @@ export function retrospectiveKey(date: string): string {
   return `ceo/${RETRO_CAUSE}/${date}`;
 }
 
-/** The daily retrospective's half of `retrospectiveTick`. */
+/**
+ * The daily retrospective's half of `retrospectiveTick`. It keeps the memory after the build, so a tick that fails keeps the memory it started with. `recordFailures` never throws and skips an event already logged, so an episode seen on two dates is one line.
+ * @param given the gate's seams for the daily pass
+ * @param given.now the time of this tick, in epoch ms
+ * @param given.stateDir the state directory
+ * @param given.log writes a line to stderr
+ * @param given.read reads the report's inputs, or says what is still pending
+ * @param given.readLedger reads the wake ledger's text, `null` when unreadable
+ * @param given.record files today's reading
+ */
 function dailyRetrospective({ now, stateDir, log, read, readLedger, record }: {
         now: number; stateDir: string; log: (line: string) => void; read: (where: Parameters<typeof retroClasses>[0]) => Parameters<typeof buildReport>[0] | { doraPending: Extract<ReturnType<typeof resumableDora>, { complete: false; }>; } | { classPending: ClassPending; };
         readLedger: (stateDir: string) => string | null; record: typeof recordReading;
@@ -359,9 +389,8 @@ function dailyRetrospective({ now, stateDir, log, read, readLedger, record }: {
     }
     log(`${retroReadsLine(memory)}\n`);
     const report = buildReport(inputs, now);
-    keepRetroReads(stateDir, memory); // after the build: a tick that fails keeps the memory it started with
+    keepRetroReads(stateDir, memory);
     const text = renderReport(report);
-    // `recordFailures` never throws and skips an event already logged, so an episode the daily pass sees on two dates is one line (#4642).
     recordFailures({ logPath: join(stateDir, FAILURE_LEDGER_FILE), events: incidentEvents(inputs.idleClaims ?? []), now, report: (line) => log(`${line}\n`) });
     recordFailures({ logPath: join(stateDir, FAILURE_LEDGER_FILE), events: mergedRowOpenEvents(inputs.mergedRowOpen ?? []), now, report: (line) => log(`${line}\n`) });
     recordFailures({ logPath: join(stateDir, FAILURE_LEDGER_FILE), events: inertOptionEvents(inputs.inertOptions?.incidents ?? []), now, report: (line) => log(`${line}\n`) });
@@ -383,6 +412,7 @@ function classPendingLine(classPending: ClassPending): string {
 /**
  * The memory the state entry holds, or an empty one that says it is `unreadable` (a missing file is unreadable too: the first tick reads in full). The
  * returned memory writes itself as it is read (`keep`), so the daily pass's reads are kept whether or not the tick finishes.
+ * @param stateDir the state directory the memory is kept in
  */
 export function readRetroReads(stateDir: string): RetroReads {
   const kept = attemptDora(() => JSON.parse(readFileSync(join(stateDir, RETRO_READS_FILE), "utf8")));
@@ -400,12 +430,13 @@ export function resetRetroTally() {
  * IS TODAY'S RETROSPECTIVE STILL OWED? Answered from the wake ledger, the record of what was DELIVERED, so a retrospective the
  * wake could not deliver (`ceo` busy, a restart) is offered again next tick instead of being lost, and one delivered is never
  * offered a second time on the same UTC date. KEYED ON THE DATE: the same date is the same key for the whole day, so a key on
- * the hour would offer it twenty-four times.
- * @param now @param {string | null} ledger the ledger's text, `null` when unreadable
+ * the hour would offer it twenty-four times. An unreadable ledger is not "not yet": offering blind would repeat the offer on every tick of a bad read.
+ * @param now the time of this tick, in epoch ms
+ * @param ledger the wake ledger's text, `null` when unreadable
  * @returns the date to offer, or `null` when it was already delivered or the ledger cannot say
  */
 export function retrospectiveDue(now: number, ledger: string | null): string | null {
-  if (ledger === null) return null; // CANNOT TELL is not "not yet": offering blind would repeat it every tick of a bad read
+  if (ledger === null) return null;
   const date = utcDate(now);
   const delivered = ledgerEntries(ledger, { since: 0, until: Number.MAX_SAFE_INTEGER })
     .some((entry) => entry.marker === null && entry.key === retrospectiveKey(date));
@@ -438,6 +469,7 @@ function trendLines({ numbers, previous, dora, pause }: ReturnType<typeof buildR
 }
 
 /**
+ * `NUMBERS` is the one table that says what each number is and which way is better, so a number with no declared direction is printed as a defect, not a reading.
  * Each number the report holds against the previous reading. The population is the REPORT's own `numbers`, so a number with no declared direction
  * is found here, in the report, and printed as a defect. `declarations` are the numbers whose direction is decided at run time: the DORA metrics
  * of the repositories the project declares (`dora.ts`'s own table), each of which may be `undefinedToday`.
@@ -550,6 +582,7 @@ function journalDerivedLines(report: ReturnType<typeof buildReport>): string[] {
 }
 
 /**
+ * The hand-fix line is `ledgerLine`'s own text, wording and all: it says the window, the target, the trend and what was left out.
  * @param report @returns {string[]}
  * @param report.tokens the tokens
  * @param report.merged the merged
@@ -557,7 +590,6 @@ function journalDerivedLines(report: ReturnType<typeof buildReport>): string[] {
  * @param report.corrections the corrections
  */
 function spendLines({ tokens, merged, handFixes, corrections }: ReturnType<typeof buildReport>): string[] {
-  // `ledgerLine` IS the line, wording and all: it says the window, the target, the trend and what was left out, and a refused read says UNKNOWN and "not zero".
   const handFix = handFixes === null ? `- HAND FIXES: ${UNKNOWN} (the hand-fix ledger could not be run)` : `- ${handFixLine(handFixes)}`;
   const chairman = `- ${correctionsLine(corrections)}`;
   if (tokens === null) return [`- Tokens per merged PR: ${UNKNOWN} (no transcript could be read)`, handFix, chairman];
@@ -681,6 +713,7 @@ function pauseLine(pause: PauseReading | null): string {
 /**
  * THE RETRO READS LINE (agent-org#1081): the reads a due tick made, by class, with the seconds each class took, and the notes the memory earns: a repository read in
  * full, and a memory that was missing or unreadable. The journal keeps one per due tick, so the cost before and after the memory is in the record.
+ * @param memory the reads the due tick made
  */
 export function retroReadsLine(memory: RetroReads): string {
   const part = (kind: ReadClass, label: string) => `${label} ${RETRO_TALLY[kind].n} in ${(RETRO_TALLY[kind].ms / MS_PER_SECOND).toFixed(1)} s`;
@@ -691,7 +724,12 @@ export function retroReadsLine(memory: RetroReads): string {
   return `RETRO READS: ${part("pages", "pages")}, ${part("lists", "lists")}, ${part("contents", "acceptance contents")}${notes.map((note) => `; ${note}`).join("")}`;
 }
 
-/** A reading that could not be kept must not stop the offer: the report is still true, and tomorrow's comparison says `no baseline` rather than guessing. */
+/**
+ * A reading that could not be kept must not stop the offer: the report is still true, and tomorrow's comparison says `no baseline` rather than guessing.
+ * @param record files a reading, `recordReading` in the gate
+ * @param reading the reading to keep: the date, its numbers and the merged repositories
+ * @param log writes a line to stderr
+ */
 function keepReading(record: typeof recordReading, reading: Parameters<typeof recordReading>[0], log: (line: string) => void) {
   const recorded = attempt(() => {
     if (record(reading) === "not recorded") log(`org-retro: ${READINGS_FILE} could not be read, so today's reading was not recorded.\n`);

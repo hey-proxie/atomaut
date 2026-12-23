@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a temporary CODEX_HOME and temporary clones; nothing reads or writes the real ~/.codex, and `git` runs only in temporary folders
-//
-// CODEX'S TRUST (A11-221): the host file's repositories are trusted before a review starts, an entry that exists is left alone, and a path the host file does not name is never trusted.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
@@ -8,7 +7,10 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { parse as parseToml } from "smol-toml";
 
-/** A parse as plain data: `smol-toml`'s tables have no prototype, which `deepEqual` tells apart from an object literal. */
+/**
+ * A parse as plain data: `smol-toml`'s tables have no prototype, which `deepEqual` tells apart from an object literal.
+ * @param text the TOML text to parse
+ */
 const parse = (text: string): any => JSON.parse(JSON.stringify(parseToml(text)));
 import { tmpDir } from "../../src/lib/tmp-fixture.ts";
 import { canonicalPath, cloneRootOf, codexConfigFile, codexTrustSeam, ensureTrusted, readTrustConfig, trustLevelOf, untrustedHostRepositories } from "./codex-trust.ts";
@@ -205,7 +207,11 @@ test("untrustedHostRepositories names the config when it cannot be parsed, and w
   assert.equal(readFileSync(workstation.file, "utf8"), "[[[");
 });
 
-/** Runs `git` as the plugin's `execAsync` does: a status and the output, as a promise. */
+/**
+ * Runs `git` as the plugin's `execAsync` does: a status and the output, as a promise.
+ * @param file the program to run, `git`
+ * @param args the arguments it is run with
+ */
 const gitExec = async (file: string, args: readonly string[]) => {
   const run = spawnSync(file, [...args], { encoding: "utf8" });
   return { status: run.status, stdout: run.stdout, stderr: run.stderr };

@@ -1,13 +1,5 @@
-// no-token: gh -- the wrapper is RUN here against a stub `gh-real` the test writes (`A11Y_GH_REAL`); no real `gh` starts and nothing reaches the
-// network or any account's config.
-//
-// (#1510) A WHOLE-BOARD LISTING CANNOT DRAIN THE POOL UNPRICED. Four claims, each with its positive control beside it:
-//   a. `gh project item-list` with no `--limit` is refused by the wrapper: exit 1, the message names the helper that reads one row or the whole
-//      board, the stub is never reached and no ledger line is written;
-//   b. with `--limit 50` the call reaches the stub, and its ledger line is priced: resource `graphql` (not `graphql?`) with the pool's counter
-//      after the call, so `settle` reads the points one call cost;
-//   c. `--limit` over 50 (in every spelling), a `--limit` of 0 and a `--limit` with no value are refused the same way;
-//   d. `project item-add` and `issue view` are untouched: they reach the stub with no `GH_DEBUG`, and their lines are what they were.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- the wrapper is RUN here against a stub `gh-real` the test writes (`A11Y_GH_REAL`); no real `gh` starts and nothing reaches the network or any account's config.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -16,7 +8,8 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDir, tmpDirForFile } from "./lib/tmp-fixture.ts";
-import { parseLedger, settle } from "./gh-ledger.ts";
+import { parseLedger } from "./gh-ledger/parse-ledger.ts";
+import { settle } from "./gh-ledger/settle-points.ts";
 
 const WRAPPER_TEXT = readFileSync(fileURLToPath(new URL("../plugins/github/wrapper/gh", import.meta.url)), "utf8");
 const WRAPPER = (() => {
@@ -60,6 +53,11 @@ const debugHead = (used: number) => [
 /**
  * A host with a stub `gh-real`. The stub logs each call (its arguments and the `GH_DEBUG` it was run with) to `calls`; under `GH_DEBUG=api` it prints
  * the debug head `debug` holds to stderr, and otherwise prints `reply` to stderr; it prints `ITEMS` on stdout and exits with `status`.
+ *
+ * @param given the stub's settings, all of them optional
+ * @param given.used the pool's counter the debug head reports as used
+ * @param given.reply the text the stub prints to stderr when it is not run under `GH_DEBUG=api`
+ * @param given.status the exit status the stub returns
  */
 const host = ({ used = 54, reply = "", status = 0 }: { used?: number; reply?: string; status?: number; } = {}) => {
   const root = tmpDir("gh-project-item-list-1510-");
@@ -122,7 +120,6 @@ test("(b) --limit 50 reaches the stub with the debug head, and its line is price
 
 test("(b) the ledger reads the points one --limit 50 call cost: the counter's movement since the reading before it", () => {
   const rig = host({ used: 54 });
-  // a reading of the same pool, 2 points, before the listing (an `api graphql` line, which the wrapper records with its counter)
   const before = ["2026-10-15T20:00:00Z", "a11ign-ai-workers", "graphql", "", "0", "api graphql", "w9", "-", "-", "-", "2", String(RESET)].join("\t");
   writeFileSync(rig.ledger, `${before}\n`);
   const result = rig.run("project", "item-list", "1", "--owner", "a11ign", "--limit", "50");

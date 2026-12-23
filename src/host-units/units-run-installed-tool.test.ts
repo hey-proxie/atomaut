@@ -64,7 +64,7 @@ function acmeHost(root: string, tool: string | null) {
 const launcherTool = (launcher: string): string | undefined => /exec node '(.*)\/src\/bin\.ts'/.exec(launcher)?.[1];
 
 /** The services a host with an `acme-` prefix installs from the tool, other than the work tick, whose own form is asserted separately. */
-const SERVICES = ["worktree-prune.service", "tmp-prune.service", "trace-publish-serve.service", "otel-receiver.service", "kernel-reboot.service"];
+const SERVICES = ["worktree-prune.service", "tmp-prune.service", "compile-cache-prune.service", "trace-publish-serve.service", "otel-receiver.service", "kernel-reboot.service"];
 
 test("HEY-110: a service's WorkingDirectory is the installed tool's current link", () => {
   const { unit, current, installTool } = rig();

@@ -1,11 +1,9 @@
-// Row #2849 (the split, child 5d-0 of #69): the live gate taps its own `decide` call, for the shadow runner (#2846).
-//
-// Every claim below runs the real writer against a real temporary directory, and the controls are in this file:
-// the marker-absent case is only worth anything beside the marker-present one that writes a file, and the pruner is
-// shown removing exactly one of 31. THE ROUND TRIP OF `args` THROUGH `decide` IS IN `shadow-reads-round-trip.test.ts`: it calls
-// `decide`, which reaches `work-gate.ts` and so charges the token-less acceptance job a `token` it would refuse (#827, #2610), and
-// this file is the row's Acceptance, so it imports only `shadow-reads.ts`. #2858 (the Map, Set and Date encoding) follows the same split: what is
-// written and read back is HERE, and `decide`'s answer over the revived arguments is in `shadow-reads-round-trip.test.ts`.
+/**
+ * This file imports only `shadow-reads.ts`, because importing `decide` reaches `work-gate.ts`, which charges the token-less acceptance job a token it would refuse.
+ * The round trip of `args` through `decide` is in `shadow-reads-round-trip.test.ts`.
+ * The test that puts a file where the records directory goes uses a file, because mkdir fails for any user where a chmod does not bind for root.
+ * The directory named like the oldest record makes `unlink` fail (EISDIR) for any user, root included.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -37,7 +35,6 @@ test("marker ABSENT: a tap writes nothing and creates no directory -- and the sa
     const result = tapShadowReads({ args: FIXTURE_ARGS(), orders: [], tick: FIRST_TICK, stateDir: closed, log: quiet });
     assert.deepEqual(result, { recorded: false });
     assert.deepEqual(readdirSync(closed), [], "nothing at all was created, the directory included");
-    // POSITIVE CONTROL: the identical call, marker present, gives a file -- so the emptiness above is not a tap that never writes.
     const written = tapShadowReads({ args: FIXTURE_ARGS(), orders: [], tick: FIRST_TICK, stateDir: open, log: quiet });
     assert.equal(written.recorded, true);
     assert.deepEqual(recordsIn(open), [`${FIRST_TICK}.json`]);
@@ -87,7 +84,6 @@ test("bounded: the thirty-first call leaves 30 files and removes the OLDEST; no 
 test("the pruner, given 31 files, removes exactly one -- the oldest, by NUMBER and not by name (positive control)", () => {
   const dir = closedStateDir();
   try {
-    // 9 digits then 10: a string sort would put "10..." before "9..." and remove the wrong one.
     const ticks = [999_999_999, ...Array.from({ length: KEEP_TICKS }, (_, i) => 1_000_000_000 + i)];
     for (const tick of ticks) writeFileSync(join(dir, `${tick}.json`), "{}");
     const { removed, diagnostics } = pruneShadowReads(dir);
@@ -116,7 +112,6 @@ test("the pruner sweeps temp debris an interrupted write left, and leaves files 
 test("a write that cannot happen returns a diagnostic naming the cause, writes it to the log, and does not throw", () => {
   const dir = openStateDir();
   try {
-    // The records directory is a FILE, so `mkdir` fails whoever runs this -- unlike a chmod, which root ignores.
     writeFileSync(join(dir, SHADOW_READS_DIR), "in the way");
     const lines: string[] = [];
     const result = tapShadowReads({ args: FIXTURE_ARGS(), orders: [], tick: FIRST_TICK, stateDir: dir, log: (line) => lines.push(line) });
@@ -133,7 +128,6 @@ test("a write that cannot happen returns a diagnostic naming the cause, writes i
 test("a record written but a prune that fails: recorded true, the path, AND the diagnostic returned, and the log line (not stderr alone)", () => {
   const dir = openStateDir();
   try {
-    // A DIRECTORY named like the oldest record: `unlink` refuses it (EISDIR) whoever runs this, root included.
     mkdirSync(join(dir, SHADOW_READS_DIR, "1.json"), { recursive: true });
     const lines: string[] = [];
     const result = tapShadowReads({ args: FIXTURE_ARGS(), orders: [], tick: FIRST_TICK, stateDir: dir, keep: 1, log: (line) => lines.push(line) });
@@ -169,7 +163,6 @@ test("an unwritable state directory is a diagnostic as well (skipped honestly wh
   try {
     mkdirSync(join(dir, SHADOW_READS_DIR));
     chmodSync(join(dir, SHADOW_READS_DIR), 0o500);
-    // root ignores the mode bits, and a test that passes for that reason proves nothing -- so say it is skipped.
     if (process.getuid?.() === 0) return context.skip("running as root: mode bits do not bind, the file-in-the-way test above covers the failure");
     const result = tapShadowReads({ args: {}, orders: [], tick: FIRST_TICK, stateDir: dir, log: quiet });
     assert.equal(result.recorded, false);
@@ -180,9 +173,11 @@ test("an unwritable state directory is a diagnostic as well (skipped honestly wh
   }
 });
 
-// --- #2858: a Map, a Set and a Date are tagged on the way out and revived on the way in; anything else non-plain is named
-
-/** Write `args` through the real tap into a fresh open window, and read the file back the way the runner does. */
+/**
+ * Write `args` through the real tap into a fresh open window, and read the file back the way the runner does.
+ * @param args the tick's arguments to write
+ * @param lines the log lines the tap writes, collected here
+ */
 function tapAndRead(args: unknown, lines: string[] = []) {
   const dir = openStateDir();
   try {

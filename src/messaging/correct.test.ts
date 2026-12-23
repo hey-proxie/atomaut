@@ -1,10 +1,4 @@
 // @ts-check
-// `chairman:correct` (a11ign/a11ign#3417 done-when 1, cases 3 to 7). **THREE VERBS AND NOTHING ELSE**, and each writes what it says and no more: `withdraw` the comment, the label and a
-// `withdraw` ledger line with the reason; `reroute` the comment and `answer:product-manager` and NO other label; `re-ask` a brief the watcher's own reader takes as the newest.
-//
-// **POSITIVE CONTROLS, NAMED.** Case 4's "no other label" is read off the row's labels after BOTH writes, so a `reroute` that also removed `needs:chairman` fails it, and case 4's
-// own control is `withdraw`, which the same fake shows DOES remove it. Case 5's "the newest" is `latestBrief` over the old brief and the new comment, and its control is a brief
-// that lacks a line the watcher requires, which `latestBrief` still picks and `requestEvent` refuses (`a brief that would send no alert is not written`).
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -32,7 +26,9 @@ const scratch = mkdtempSync(join(tmpdir(), "messaging-correct-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let nextCase = 0;
 
-/** @param text @returns {string} */
+/**
+ * @param text the text to hash
+ */
 const sha256Of = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
 
 async function assertRefusedUnwritten(order: Parameters<ReturnType<typeof corrector>["correct"]>[0], why: string) {
@@ -71,9 +67,10 @@ async function assertResumedAtSecondStep(as: string, second: string) {
 }
 
 /**
- * @param [ports]
+ * The corrector over a ledger and a GitHub fake, with the clock at NOW.
+ * @param ports the ledger and GitHub fake the corrector runs over
  * @param ports.ledger the ledger
- * @param ports.github the ReturnType
+ * @param ports.github the GitHub fake
  */
 function corrector({ ledger = ledgerWithMessage(), github = fakeGithub() }: { ledger?: import("./record.ts").Ledger; github?: ReturnType<typeof fakeGithub>; } = {}) {
   return { ledger, github, correct: createCorrector({ ledger, github, now: () => NOW, rerouteLabel: REROUTE_LABEL }).correct };
@@ -81,13 +78,13 @@ function corrector({ ledger = ledgerWithMessage(), github = fakeGithub() }: { le
 
 /**
  * A GitHub that is an object: the labels and comments a row holds (an old brief to begin with), every call made, and a step that fails once when named.
- * @param [options]
- * @param options.labels the list of string
- * @param options.failOnce the list of string
+ * @param options the row's starting labels and the steps that fail once
+ * @param options.labels the labels the row starts with
+ * @param options.failOnce the steps that fail once, by name
  */
 function fakeGithub({ labels = [NEEDS, "backlog"], failOnce = [] }: { labels?: string[]; failOnce?: string[]; } = {}) {
   const row = { labels: [...labels], comments: [{ body: OLD_BRIEF, createdAt: new Date(NOW - 1000).toISOString(), authorAssociation: "MEMBER" }] };
-  const [calls, failing] = [/** @type {string[]} */ ([]), new Set(failOnce)];
+  const [calls, failing] = [([]), new Set(failOnce)];
   const attempt = (step: string) => {
     calls.push(step);
     if (failing.delete(step)) throw new Error(`${step} failed`);
@@ -95,15 +92,15 @@ function fakeGithub({ labels = [NEEDS, "backlog"], failOnce = [] }: { labels?: s
   return {
     row, calls,
     async readRow() { return { state: "OPEN", labels: [...row.labels], comments: row.comments }; },
-    async comment(/** @type {any} */ _row: any, /** @type {string} */ body: string) {
+    async comment(_row: any, body: string) {
       attempt("comment");
       row.comments.push({ body, createdAt: new Date(NOW + row.comments.length).toISOString(), authorAssociation: "MEMBER" });
     },
-    async removeLabel(/** @type {any} */ _row: any, /** @type {string} */ label: string) {
+    async removeLabel(_row: any, label: string) {
       attempt("remove-label");
       row.labels = row.labels.filter((name) => name !== label);
     },
-    async addLabel(/** @type {any} */ _row: any, /** @type {string} */ label: string) {
+    async addLabel(_row: any, label: string) {
       attempt("set-answer");
       row.labels.push(label);
     },
@@ -118,7 +115,11 @@ function ledgerWithMessage(): import("./record.ts").Ledger {
   return ledger;
 }
 
-/** @param ledger @param {string} verb */
+/**
+ * The ledger's lines of one direction.
+ * @param ledger the ledger the lines are read from
+ * @param verb the direction to keep
+ */
 const linesOf = (ledger: import("./record.ts").Ledger, verb: string) => ledger.read().filter((line) => line.direction === verb);
 
 describe("chairman:correct", () => {
@@ -189,7 +190,6 @@ describe("chairman:correct", () => {
   });
 
   test("a ref the ledger does not hold, or words it did not hash, are refused by every verb", async () => {
-    /** @type {[string, string | undefined][]} */
     const verbs: [string, string | undefined][] = [["withdraw", "stale"], ["reroute", undefined], ["re-ask", undefined]];
     for (const [as, reason] of verbs) await assertRefusedByRefAndWords(as, reason);
   });

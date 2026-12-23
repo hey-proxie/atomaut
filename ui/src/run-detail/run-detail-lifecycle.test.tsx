@@ -46,7 +46,6 @@ describe("the connection", () => {
   });
 });
 
-// A RUN'S PAGE THE TAB HAS DRAWN, OPENED AGAIN WHILE ITS REMOTE CANNOT BE REACHED (A11-270): the run it last read is drawn under the frame, never the refusal in its place.
 describe("a run's page whose SSH remote drops between two visits", () => {
   const HUNG_UP: Failure = { status: 502, error: "cannot reach personal over SSH: socket hung up" };
   const drawOn = (instance: InstanceAnswers) => render(<RunsApp fetchWith={standFetch({ connections: [PERSONAL], instances: { personal: instance } })} />);
@@ -63,7 +62,6 @@ describe("a run's page whose SSH remote drops between two visits", () => {
   });
 });
 
-// A RUN'S OWN READ (A11-270): the queue the shell polls lists each run without its steps and its log, which the run's page reads from `GET /api/queue/<key>`, so the page draws from the list at once.
 describe("a run's own read", () => {
   const STEPS_HEADING = /What it will do/;
   const wrapped = (answer: (path: string) => Promise<Response> | null) => {

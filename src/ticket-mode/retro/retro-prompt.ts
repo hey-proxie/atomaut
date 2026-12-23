@@ -1,22 +1,23 @@
 // @ts-check
-// module: what the ticket-mode retro asks its model, and how its answer is read (A11-432)
-//
-// THE MODEL CLUSTERS, THE CODE CHECKS. The model is given one repository's items and its lessons so far, and answers with lessons in JSON. Its answer is never trusted as written:
-// a run it cites must be one of the items' runs, a new lesson must cite at least {@link RECURRING_MIN} of them (a lesson is a cause that RECURS, not one run's mistake), and a lesson that
-// re-confirms an old one must name that lesson's id and cite at least one run. Whatever fails a check is dropped, so a lesson on the board always names runs that happened.
 import type { RetroItem } from "./evidence.ts";
 import { type Lesson, LESSON_TEXT_MAX, type Proposal } from "./lessons-store.ts";
 
-/** The fewest runs a new lesson cites. */
+/**
+ * The fewest runs a new lesson cites. A lesson is a cause that recurs, not one run's mistake.
+ */
 export const RECURRING_MIN = 2;
 
 /**
- * What a lesson never asks a worker to do: the steps the worker's brief keeps for the person (`worker-files.ts`). A lesson that asked for one would contradict the brief it is carried in, as
- * the first retro over the board's own runs did ("enable auto-merge ... once it is open and green", A11-432 step 3).
+ * What a lesson never asks a worker to do: the steps the worker's brief keeps for the person (`worker-files.ts`). A lesson that asked for one would contradict the brief it is carried in.
  */
 export const PERSONS_STEPS = "Never write or re-confirm a lesson that asks a worker to merge a pull request, enable auto-merge, mark a pull request ready, request a review, force-push or push to main: those are the person's, and the worker's brief forbids them. A lesson about a pull request that sat unmerged says what the worker should have done to its change, never that it should merge it; merging the base branch into the worker's own branch is the worker's, and a lesson may ask for it.";
 
-/** The prompt for `repo`'s retro: the instruction, its lessons so far and the items, one per line. PURE. */
+/**
+ * The prompt for `repo`'s retro: the instruction, its lessons so far and the items, one per line. PURE.
+ * @param repo the repository whose retro this is
+ * @param lessons the lessons the board holds for the repository so far
+ * @param items what went wrong in the repository's recent runs
+ */
 export function retroPrompt(repo: string, lessons: readonly Lesson[], items: readonly RetroItem[]): string {
   const known = lessons.length === 0 ? "(none yet)" : lessons.map((lesson) => `- ${lesson.id}: ${lesson.text}`).join("\n");
   const read = items.map((item) => `- [${item.run}] (${item.source}) ${item.text}`).join("\n");
@@ -37,7 +38,10 @@ export function retroPrompt(repo: string, lessons: readonly Lesson[], items: rea
   ].join("\n");
 }
 
-/** The text the headless `claude -p --output-format json` run answered: its result's `result`. Null when stdout is not such a result. PURE. */
+/**
+ * The text the headless `claude -p --output-format json` run answered: its result's `result`. Null when stdout is not such a result. PURE.
+ * @param stdout the output of the headless run; its last line is the result
+ */
 export function replyOf(stdout: string): string | null {
   try {
     const result = JSON.parse(stdout.trim().split("\n").pop() ?? "") as { result?: unknown; is_error?: unknown } | null;
@@ -64,7 +68,10 @@ export function proposalsOf(reply: string, runs: ReadonlySet<string>, lessons: r
   return (answer.lessons as unknown[]).map((raw) => proposalOf(raw, runs, ids)).filter((proposal): proposal is Proposal => proposal !== null);
 }
 
-/** The JSON object in a model's reply: the reply itself, or the first `{` to the last `}` when it wrapped it in a code fence or a sentence. Null when there is none. PURE. */
+/**
+ * The JSON object in a model's reply: the reply itself, or the first `{` to the last `}` when it wrapped it in a code fence or a sentence. Null when there is none. PURE.
+ * @param reply the model's reply text
+ */
 export function objectIn(reply: string): unknown {
   const start = reply.indexOf("{");
   const end = reply.lastIndexOf("}");
@@ -76,7 +83,13 @@ export function objectIn(reply: string): unknown {
   }
 }
 
-/** One entry of the model's `lessons`, checked: its known runs, its id when it names an existing lesson, its text on one line; null when it is left with too few runs or no text. PURE. */
+/**
+ * One entry of the model's `lessons`, checked: its known runs, its id when it names an existing lesson, its text on one line; null when it is left with too few runs or no text. PURE.
+ * The model's answer is never trusted as written, so a lesson on the board always names runs that happened.
+ * @param raw one entry of the model's `lessons`, as it was parsed
+ * @param runs the runs the model could cite
+ * @param ids the ids of the existing lessons
+ */
 function proposalOf(raw: unknown, runs: ReadonlySet<string>, ids: ReadonlySet<string>): Proposal | null {
   if (raw === null || typeof raw !== "object") return null;
   const { id, text, runs: cited } = raw as { id?: unknown; text?: unknown; runs?: unknown };

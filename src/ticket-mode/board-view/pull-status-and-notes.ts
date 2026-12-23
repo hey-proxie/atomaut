@@ -4,7 +4,7 @@ import { completedEarly, settledByPulls } from "./pull-settled.ts";
 import { isNotMerging, isReadyToMerge, waitsOnlyOnReview } from "./pull-readiness.ts";
 import { overlapWait, type OverlapWait } from "./overlap-hold.ts";
 import { holdsNote, reservationNote, reservedBy } from "./overlap-reserve.ts";
-import { awaitsNextPass, stepNamed } from "./plan-steps.ts";
+import { awaitsNextPass, passOfRun, stepNamed } from "./plan-steps.ts";
 import { blockerStepOf, isStackFullAt, openPullIn, pushStepWait, stackDepthWait } from "./chained-step.ts";
 import { parsePull } from "./pull-url.ts";
 import { isStoppedFor, neverFinishes, repoOf, sequencedBlockers, stackBlockersOf, ticketWaitEnded, waitEndsIn } from "./waits-on.ts";
@@ -14,35 +14,64 @@ import { DEFAULT_PUBLISH_WHEN, type PublishWhen } from "./publish-when.ts";
 import { blockersFailureNote, retryTime } from "../queue/start-reads.ts";
 import { crashedWait, isCrashedBlocker, isParked, liveRunOf } from "./crashed-blockers.ts";
 
-/** The planner's break of a wait cycle at this blocker of the run (A11-497), or undefined when it broke none here. PURE. */
+/**
+ * The planner's break of a wait cycle at this blocker of the run, or undefined when it broke none here. PURE.
+ * @param entry the run
+ * @param blocker the blocker to look up
+ */
 const brokenAt = (entry: ViewEntry, blocker: Pick<ViewBlocker, "key">): Readonly<{ key: string; reason: string; by?: "decision" }> | undefined => (entry.brokenBlockers ?? []).find(({ key }) => key.toUpperCase() === blocker.key.toUpperCase());
 
-/** Whether the planner broke a wait cycle at this blocker of the run (A11-497): it holds nothing, though the tracker still lists it, unless the run's own worker later waited on that ticket again ({@link isStoppedFor}). PURE. */
+/**
+ * Whether the planner broke a wait cycle at this blocker of the run: it holds nothing, though the tracker still lists it, unless the run's own worker later waited on that ticket again ({@link isStoppedFor}). PURE.
+ * @param entry the run
+ * @param blocker the ticket the run waits on or stacks on
+ */
 const isBroken = (entry: ViewEntry, blocker: Pick<ViewBlocker, "key">): boolean => brokenAt(entry, blocker) !== undefined;
 
-/** Whether the planner said the run waits for this blocker to merge, rather than stacking on it: its key is in the run's `waitMerged`. */
+/**
+ * Whether the planner said the run waits for this blocker to merge, rather than stacking on it: its key is in the run's `waitMerged`.
+ * @param entry the run
+ * @param blocker the ticket the run waits on or stacks on
+ */
 const waitsToMerge = (entry: ViewEntry, blocker: ViewBlocker): boolean => (entry.waitMerged ?? []).includes(blocker.key);
 
-/** Whether a blocker is done: the tracker completed it, or its run on the queue is Completed. */
+/**
+ * Whether a blocker is done: the tracker completed it, or its run on the queue is Completed.
+ * @param blocker the ticket the run waits on or stacks on
+ * @param entries the board's runs
+ */
 function isDone(blocker: ViewBlocker, entries: readonly ViewEntry[]): boolean {
   if (blocker.state === "completed") return true;
   const run = entries.find((e) => e.ticket.key === blocker.key);
   return run !== undefined && run.phase === "finished" && runStatus(run) === "completed";
 }
 
-/** The merged pull requests of a blocker. PURE. */
+/**
+ * The merged pull requests of a blocker. PURE.
+ * @param blocker the ticket the run waits on or stacks on
+ */
 const mergedPullsOf = (blocker: ViewBlocker): string[] => Object.entries(blocker.pulls ?? {}).filter(([, state]) => state === "merged").map(([url]) => url);
 
-/** What a finished run's worker declared remains of its ticket, once its pull requests have merged (the run then reads Needs you, or the board queues the next step in its place), or null. PURE. */
+/**
+ * What a finished run's worker declared remains of its ticket, once its pull requests have merged (the run then reads Needs you, or the board queues the next step in its place), or null. PURE.
+ * @param run the finished run
+ */
 const mergedPartialOf = (run: ViewEntry): string | null => (run.phase === "finished" && settledByPulls(run) === "completed" ? (run.partial ?? null) : null);
 
-/** Whether a merged pull request of a blocker has not had its body read for this run yet (A11-206): what it declared is not known. */
+/**
+ * Whether a merged pull request of a blocker has not had its body read for this run yet: what it declared is not known.
+ * @param entry the run
+ * @param blocker the ticket the run waits on or stacks on
+ */
 const hasUnread = (entry: ViewEntry, blocker: ViewBlocker): boolean => mergedPullsOf(blocker).some((url) => entry.blockersDeclared?.[url] === undefined);
 
 /** The repository a run is planned for (`repoOf` in `view-types-and-filters.ts`, which the overlap hold reads too). */
 export { repoOf };
 
-/** The repository a GitHub pull request is in, or null for a URL that is not one. */
+/**
+ * The repository a GitHub pull request is in, or null for a URL that is not one.
+ * @param url the pull request's URL
+ */
 export const repoOfPull = (url: string): string | null => parsePull(url)?.repo ?? null;
 
 /** A blocker a run starts on top of: its key, the open pull request it stacks on in the run's repository (none when it has none there), that repository, its branch, and the commit the branch is at there (`head`, read by the pool; null when unknown). */
@@ -52,6 +81,8 @@ export type StackBase = Readonly<{ key: string; url: string | null; repo: string
  * The blockers a run starts on top of rather than waits for. A blocker not yet done is one the run can stack on in its repository ({@link stackBaseOf}):
  * the run branches from the blocker's branch, and its pull request, when it opens one, is based on the blocker's branch. A run with no repository
  * stacks on nothing, and a finished run is stacked on nothing any more.
+ * @param entry the run
+ * @param entries the board's runs
  */
 export function stackedOn(entry: ViewEntry, entries: readonly ViewEntry[]): StackBase[] {
   if (entry.phase === "finished") return [];
@@ -67,6 +98,9 @@ export function stackedOn(entry: ViewEntry, entries: readonly ViewEntry[]): Stac
  * (`waitMerged`), when it is canceled or a duplicate (it holds nothing, and its branch is not built on: the run starts on the default branch), when its pull requests have all merged (its work is on the default branch), or when no
  * repository is planned or defaulted for the run. A blocker BETWEEN PLAN STEPS (A11-557, `chained-step.ts`) has merged pull requests for its earlier steps, which do not let it go: its current step's branch is stacked on. Given `entries`, the board's runs,
  * a blocker that is itself stacked on an unmerged pull request is not stacked on either, since a stack is at most two deep. PURE.
+ * @param entry the run
+ * @param blocker the blocker it would stack on
+ * @param entries the board's runs
  */
 export function stackBaseOf(entry: ViewEntry, blocker: ViewBlocker, entries: readonly ViewEntry[] = []): StackBase | null {
   if (!isStackedOn(entry, blocker)) return null;
@@ -100,6 +134,7 @@ const isMergedAway = (blocker: ViewBlocker, entries: readonly ViewEntry[]): bool
  * Whether a blocker's pull requests have merged: at least one has, and none is still open. Linear completes a ticket on a merge only where its
  * team's workflow says so, and not at all for a pull request that says `Refs`, so a run must not wait on the tracker's word alone. A canceled or
  * duplicate blocker is not read by its pull requests: its state alone lets it go ({@link isDoneFor}), and a run is never stacked on it ({@link stackBaseOf}).
+ * @param blocker the ticket the run waits on or stacks on
  */
 function pullsMerged(blocker: ViewBlocker): boolean {
   if (blocker.state === "canceled" || blocker.state === "duplicate") return false;
@@ -110,6 +145,9 @@ function pullsMerged(blocker: ViewBlocker): boolean {
 /**
  * Whether a blocker is done for a run: the tracker completed it, canceled it or marked it a duplicate ({@link waitEndsIn}: the last two will never finish, A11-497), else nothing holds it ({@link holdReason}) and either its
  * run on the queue is Completed ({@link isDone}) or its pull requests have merged ({@link pullsMerged}), whatever its ticket's state says.
+ * @param entry the run
+ * @param blocker the ticket the run waits on or stacks on
+ * @param entries the board's runs
  */
 function isDoneFor(entry: ViewEntry, blocker: ViewBlocker, entries: readonly ViewEntry[]): boolean {
   if (waitEndsIn(blocker.state)) return true;
@@ -119,20 +157,33 @@ function isDoneFor(entry: ViewEntry, blocker: ViewBlocker, entries: readonly Vie
 /**
  * What the board says about a run stacked on its blockers: each with its open pull request, such as "Stacked on NBF-1 #12", and each without one, which
  * is stacked on its branch alone, such as "Stacked on NBF-1 (branch `x`, no pull request yet)".
+ * @param bases the blockers the run stacks on
+ * @param overlap the run's overlap record, when it overlaps one of them
  */
 export const stackNote = (bases: readonly StackBase[], overlap?: OverlapStackRecord): string =>
   `Stacked on ${bases.map((base) => `${stackedOnWords(base)}${overlap?.key === base.key ? ` ${overlapWhy(overlap)}` : ""}`).join(", ")}`;
 
-/** One base as the note names it: with its open pull request, or, without one, its branch alone. PURE. */
+/**
+ * One base as the note names it: with its open pull request, or, without one, its branch alone. PURE.
+ * @param base the base the run stacks on
+ * @param base.key the blocker's key
+ * @param base.url the blocker's open pull request, or null when it has none there
+ * @param base.branch the branch the run builds on
+ */
 const stackedOnWords = ({ key, url, branch }: StackBase): string => (url === null ? `${key} (branch \`${branch}\`, no pull request yet)` : `${key} #${parsePull(url)?.number ?? url}`);
 
-/** Why a run overlaps the run it is stacked on, as the card says it (A11-374): the first file they share, else that it claimed its whole repository. PURE. */
+/**
+ * Why a run overlaps the run it is stacked on, as the card says it: the first file they share, else that it claimed its whole repository. PURE.
+ * @param overlap the overlap record
+ * @param overlap.shared the first file the two runs share, or null when the whole repository is claimed
+ */
 const overlapWhy = ({ shared }: OverlapStackRecord): string => (shared === null ? "(same repository, files not known)" : `(overlaps \`${shared}\`)`);
 
 /**
  * What the card says about each blocker of a queued run that holds nothing because it will never finish (A11-497): "Not waiting on NBF-1: it was canceled, so it will never finish", or "marked a duplicate"; or because the planner broke a wait
  * cycle at it: "Not waiting on NBF-1: the planner broke a wait cycle here (<reason>)"; or because a person's decision ended the wait the board recorded (HEY-248): "Not waiting on NBF-1: a person's decision ended the wait". Null when
  * the run has no such blocker, and for a run that is not queued, whose blockers no longer decide anything. It is no wait, so it is never part of {@link waitNote}, whose words say what holds a run. PURE.
+ * @param entry the run
  */
 export function releasedNote(entry: ViewEntry): string | null {
   if (entry.phase !== "queued") return null;
@@ -140,7 +191,11 @@ export function releasedNote(entry: ViewEntry): string | null {
   return lines.length === 0 ? null : lines.join("; ");
 }
 
-/** What the card says of one blocker that holds nothing although it may not be done: one the planner broke a wait cycle at (A11-497), or one that will never finish. Null for any other. PURE. */
+/**
+ * What the card says of one blocker that holds nothing although it may not be done: one the planner broke a wait cycle at, or one that will never finish. Null for any other. PURE.
+ * @param entry the run
+ * @param blocker the ticket the run waits on or stacks on
+ */
 function releasedLine(entry: ViewEntry, blocker: ViewBlocker): string | null {
   const broken = isStoppedFor(entry, blocker) ? undefined : brokenAt(entry, blocker);
   if (broken?.by === "decision") return `Not waiting on ${blocker.key}: a person's decision ended the wait`;
@@ -155,17 +210,19 @@ const startWaits = ({ sessionWait, fitWait }: ViewEntry): string[] => [sessionWa
 /**
  * What the board says about a queued run held back, or null when none holds it: until its blockers merge, such as "Waits for NBF-1 to merge"; why it
  * cannot stack on one, such as "Waits for NBF-1 to push its branch"; or for a path another run holds, such as "Waits on NBF-1 #12: both touch pool.ts".
+ * Blockers the tracker could not give are listed on this run's note alone, since only this run waits on them.
+ * A blocker whose run crashed is no wait to merge, so it is said as it is, never as a plain wait.
+ * @param entry the run
+ * @param entries the board's runs
  */
 export function waitNote(entry: ViewEntry, entries: readonly ViewEntry[]): string | null {
   const plan = entry.pathsFailure === undefined ? [] : [`Waits: its plan could not be downloaded (${entry.pathsFailure}); the board asks again ${entry.pathsRetryAt === undefined ? "on every pass" : `at ${retryTime(entry.pathsRetryAt)}`}`];
-  // Blockers the tracker could not give, with when the board asks again (A11-364): only this run waits on them.
   const unread = blockersFailureNote(entry);
   if (unread !== null) plan.push(`Waits: ${unread}`);
   plan.push(...startWaits(entry));
   if (entry.repoHold !== undefined) plan.push(entry.repoHold.reason);
   if (entry.ciHold !== undefined && entry.ciHold.released !== true) plan.push(entry.ciHold.reason);
   const waits = waitsOn(entry, entries);
-  // A blocker whose run crashed is no wait to merge: it is said as it is, never as a plain wait (A11-399).
   const crashed = waits.filter((blocker) => isCrashedBlocker(entry, blocker, entries)).map((blocker) => crashedWait(blocker.key));
   const merging = waits.filter((blocker) => waitsToMerge(entry, blocker) && !isCrashedBlocker(entry, blocker, entries)).map((blocker) => {
     const held = holdReason(entry, blocker, entries);
@@ -183,9 +240,12 @@ export function waitNote(entry: ViewEntry, entries: readonly ViewEntry[]): strin
 }
 
 /**
- * Why a blocker that is not done holds a run, as a card says it in brackets after the blocker's key, or null when nothing here holds it (A11-206). In this order: a live run holds, whatever its pull requests did so far ({@link liveRunOf});
+ * Why a blocker that is not done holds a run, as a card says it in brackets after the blocker's key, or null when nothing here holds it. In this order: a live run holds, whatever its pull requests did so far ({@link liveRunOf});
  * a merged pull request that declared itself partial holds ({@link partialMergeOf}); a blocker whose run on the board is Completed holds nothing; and a blocker whose pull requests have merged ({@link pullsMerged}) holds while
- * a body is unread, since it may say `Partial:`. A canceled or duplicate blocker holds nothing: it will never finish (A11-497). The tracker's own word is checked before this. PURE.
+ * a body is unread, since it may say `Partial:`. A canceled or duplicate blocker holds nothing: it will never finish. The tracker's own word is checked before this. PURE.
+ * @param entry the run
+ * @param blocker the ticket the run waits on or stacks on
+ * @param entries the board's runs
  */
 function holdReason(entry: ViewEntry, blocker: ViewBlocker, entries: readonly ViewEntry[]): string | null {
   if (neverFinishes(blocker.state)) return null;
@@ -197,16 +257,22 @@ function holdReason(entry: ViewEntry, blocker: ViewBlocker, entries: readonly Vi
   return hasUnread(entry, blocker) ? "its merged pull requests are not read yet" : null;
 }
 
-/** Why a merged blocker holds for a partial merge, as a card says it: the plan step the `Partial:` words name, else that its last merged pull request is partial. PURE. */
+/**
+ * Why a merged blocker holds for a partial merge, as a card says it: the plan step the `Partial:` words name, else that its last merged pull request is partial. PURE.
+ * @param remains the text of what remains of the ticket
+ */
 function partialWord(remains: string): string {
   const step = stepNamed(remains);
   return step === null ? "its last merged pull request is partial" : `step ${step.step} of ${step.of} merged`;
 }
 
 /**
- * What a blocker's merged pull requests say remains of its ticket, or null when they leave nothing (A11-206). The bodies the run recorded (`blockersDeclared`) say it: some merged pull request declared `Partial:`
+ * What a blocker's merged pull requests say remains of its ticket, or null when they leave nothing. The bodies the run recorded (`blockersDeclared`) say it: some merged pull request declared `Partial:`
  * and none closed the ticket. Neither the blocker's pull requests nor their declarations carry a merge time, so "the last one declared partial" is read as that; in the sequence the brief gives (partial steps, then the
  * one that closes) the two agree. The blocker's own finished run on the board says it too, when its worker declared the pull requests partial and they merged, which needs no body read.
+ * @param entry the run
+ * @param blocker the ticket the run waits on or stacks on
+ * @param entries the board's runs
  */
 function partialMergeOf(entry: ViewEntry, blocker: ViewBlocker, entries: readonly ViewEntry[]): string | null {
   const declared = mergedPullsOf(blocker).flatMap((url) => entry.blockersDeclared?.[url] ?? []);
@@ -216,7 +282,10 @@ function partialMergeOf(entry: ViewEntry, blocker: ViewBlocker, entries: readonl
   return run === undefined ? null : mergedPartialOf(run);
 }
 
-/** The words a blocker's live run is described by on a card: where it is, as {@link runStatus} reads its phase and fields. */
+/**
+ * The words a blocker's live run is described by on a card: where it is, as {@link runStatus} reads its phase and fields.
+ * @param run the blocker's live run
+ */
 function liveWord(run: Omit<ViewEntry, "talkFrom">): string {
   if (run.phase === "finished" || run.waiting) return "waiting on a question";
   if (run.plan) return "planning";
@@ -226,7 +295,10 @@ function liveWord(run: Omit<ViewEntry, "talkFrom">): string {
 
 /**
  * Why a run waits for one blocker it cannot stack on, as {@link waitNote} says it: a blocker that holds for its live run, its partial merge or an unread body says which,
- * such as "Waits for NBF-1 (running)" (A11-206). A blocker whose pull requests merged and are all read holds nothing ({@link isDoneFor}). PURE.
+ * such as "Waits for NBF-1 (running)". A blocker whose pull requests merged and are all read holds nothing ({@link isDoneFor}). PURE.
+ * @param entry the run
+ * @param blocker the ticket the run waits on or stacks on
+ * @param entries the board's runs
  */
 function blockerWait(entry: ViewEntry, blocker: ViewBlocker, entries: readonly ViewEntry[]): string {
   if (isStoppedFor(entry, blocker)) return `Waits for ${blocker.key} to be done: its worker waits on it`;
@@ -246,22 +318,23 @@ function blockerWait(entry: ViewEntry, blocker: ViewBlocker, entries: readonly V
  * That lets go only a blocker nothing more is coming from ({@link holdReason}): one with a live run holds, whatever its pull requests so far did, and so does one whose merged pull request
  * declared itself partial (A11-206). A canceled or duplicate blocker lets go at once: it will never finish, so nothing it promised is worth waiting for, and the card says so ({@link releasedNote}, A11-497). Waiting is not on order: an unblocked run queued later starts first. A blocker the run can
  * be stacked on ({@link stackedOn}) does not hold it back. A run the board stopped for a wait on other tickets is held by each of them until the tracker reads it completed, canceled or a duplicate, whether or not the tracker lists
- * it as a blocker yet, and is never stacked on it ({@link blockersOf}, {@link ticketWaitEnded}, A11-272). A review round on a pull request that is open waits on none of its ticket's other blockers: the pull request exists, and
- * what the round answers (a review, a conflict, a removal from the merge queue) does not need them finished (A11-298, {@link sequencedBlockers}).
+ * it as a blocker yet, and is never stacked on it ({@link blockersOf}, {@link ticketWaitEnded}). A review round on a pull request that is open waits on none of its ticket's other blockers: the pull request exists, and
+ * what the round answers (a review, a conflict, a removal from the merge queue) does not need them finished ({@link sequencedBlockers}).
+ * A planner's round for a wait cycle waits on nothing, so its blockers add no wait and no cycle edge: it decides which blocker its ticket's run stops waiting on.
+ * @param entry the run
+ * @param entries the board's runs
  */
 export function waitsOn(entry: ViewEntry, entries: readonly ViewEntry[]): ViewBlocker[] {
-  // The planner's round for a wait cycle waits on nothing: it is there to decide which blocker its ticket's run stops waiting on, so its blockers add no wait and no cycle edge (A11-497).
   if (entry.cycleRound !== undefined) return [];
   return sequencedBlockers(entry).filter((blocker) => (isStoppedFor(entry, blocker) ? !ticketWaitEnded(blocker.state) : !isBroken(entry, blocker) && !isDoneFor(entry, blocker, entries) && stackBaseOf(entry, blocker, entries) === null));
 }
 
 /**
- * Why a queued run waits for an overlap: the run, its pull request's number when it has one, and every path both touch, such as "Waits for NBF-1 to push its branch: both touch pool.ts, server.ts" (an overlap is stacked on once the other run has a branch,
- * A11-374); or while the run's files are not read yet, or because one of the two claims its whole repository. When every overlap is a directory claim and no file is shared, it adds whose directory to narrow, such as "a folder claim, not a shared file: narrow NBF-1's `src/` in its plan" (A11-212). PURE.
+ * Why a queued run waits for an overlap: the run, its pull request's number when it has one, and every path both touch, such as "Waits for NBF-1 to push its branch: both touch pool.ts, server.ts" (an overlap is stacked on once the other run has a branch); or while the run's files are not read yet, or because one of the two claims its whole repository. When every overlap is a directory claim and no file is shared, it adds whose directory to narrow, such as "a folder claim, not a shared file: narrow NBF-1's `src/` in its plan" A run waits on an overlap only while there is no branch to stack on: the run it overlaps has pushed none, and has no pull request. PURE.
+ * @param overlap the overlap the run waits on
  */
 function overlapNote(overlap: OverlapWait): string {
   const pull = overlap.pull === null ? "" : ` #${overlap.pull}`;
-  // A run waits on an overlap only while there is no branch to stack on (A11-374): the run it overlaps has pushed none, and has no pull request.
   const lead = overlap.unpushed === true ? `Waits for ${overlap.key}${pull} to push its branch` : `Waits on ${overlap.key}${pull}`;
   if (overlap.repoWide !== undefined) return `${lead}: same repository, files not known`;
   if (overlap.path === null) return `${lead}: its changed files are not read yet`;
@@ -273,11 +346,17 @@ function overlapNote(overlap: OverlapWait): string {
 /** The most paths a card's wait line names; a hold over more says how many it leaves out. */
 const MAX_PATHS_NAMED = 5;
 
-/** The paths as the wait line lists them: the first {@link MAX_PATHS_NAMED}, then how many more there are. PURE. */
+/**
+ * The paths as the wait line lists them: the first {@link MAX_PATHS_NAMED}, then how many more there are. PURE.
+ * @param paths the paths the overlap touches
+ */
 const named = (paths: readonly string[]): string =>
   (paths.length <= MAX_PATHS_NAMED ? paths : [...paths.slice(0, MAX_PATHS_NAMED), `and ${paths.length - MAX_PATHS_NAMED} more`]).join(", ");
 
-/** Whose directory claims to narrow, as "A11-196's `ui/test/`, `ui/captures/`" for each run, when every overlap is a directory claim; null when a file is shared for real. PURE. */
+/**
+ * Whose directory claims to narrow, as "A11-196's `ui/test/`, `ui/captures/`" for each run, when every overlap is a directory claim; null when a file is shared for real. PURE.
+ * @param overlaps the overlaps of the wait, each with its path and folder
+ */
 function foldersToNarrow(overlaps: OverlapWait["overlaps"]): string[] | null {
   if (overlaps.some(({ folderOf }) => folderOf === null)) return null;
   const foldersOf = new Map<string, Set<string>>();
@@ -289,7 +368,8 @@ function foldersToNarrow(overlaps: OverlapWait["overlaps"]): string[] | null {
 
 /**
  * The repository a run's row names: the repositories it has made worktrees in, else the one it is planned for, saying whether its planner named it or its
- * project did; else the worker chooses one, which a queued run with no repository says (A11-116). PURE.
+ * project did; else the worker chooses one, which a queued run with no repository says. PURE.
+ * @param entry the run
  */
 export function repoLabel(entry: ViewEntry): string {
   if (entry.repos !== undefined && entry.repos.length > 0) return entry.repos.join(", ");
@@ -301,12 +381,16 @@ export function repoLabel(entry: ViewEntry): string {
 /** The statuses of a run that waits on a review or a merge: the ones a board note (a stale block, a reviewer on a dialog, a reviewer herdr will not start) may turn into Needs you without taking the run's work from it. */
 export const WAITS_ON_REVIEW: ReadonlySet<string> = new Set(["awaiting-review", "not-merging", "ready-to-merge", "published"]);
 
-/** Whether the board left a note on the run that asks a person without changing its work: a reviewer herdr refused twice to start (A11-241), or a pull request approved and green that nothing merges (A11-291). */
-const hasBoardNote = (entry: ViewEntry): boolean => entry.reviewerRefused !== undefined || entry.mergeNote !== undefined;
+/**
+ * Whether the board left a note on the run that asks a person without changing its work: a reviewer herdr refused twice to start, or a pull request approved and green that nothing merges.
+ * @param entry the run
+ */
+export const hasBoardNote = (entry: ViewEntry): boolean => entry.reviewerRefused !== undefined || entry.mergeNote !== undefined;
 
 /**
  * What a run with an open pull request that nobody has merged reads: Awaiting review, except that a pull request approved at its head with green checks that nothing merges for 15 minutes (`NOT_MERGING_MINUTES`) reads
- * "Approved, not merging", since waiting for a review is not what it does (A11-291). A draft is left out: its Approve is what it waits for. Ready to merge is left as it is: Approve and Publish are offered from it.
+ * "Approved, not merging", since waiting for a review is not what it does. A draft is left out: its Approve is what it waits for. Ready to merge is left as it is: Approve and Publish are offered from it.
+ * @param entry the run
  */
 const awaitingReview = (entry: ViewEntry): RunStatus => (isNotMerging(entry) ? "not-merging" : "awaiting-review");
 
@@ -316,22 +400,27 @@ const awaitingReview = (entry: ViewEntry): RunStatus => (isNotMerging(entry) ? "
  * in place of the reason; or, once its agent has sat idle with no newer outcome for `tickets.stallMinutes`, or past the end of its wait, that it has stalled,
  * with that reason. A wait ends its words with when it ends, `, until 16:30` ({@link untilOf}). Null for any other run. A waiting run's status is Waiting ({@link workStatus}), a stalled run's stays In progress:
  * nothing is asked of a person, and a stalled run is only flagged so it is not forgotten.
+ * A wait the worker declared reads as the board last read it, which the poll stored on the note, such as `Waiting on fleet job 123 (4 of 6 pages, about 20 min)`.
+ * `stallReason` is queue.ts's BACKGROUND_GONE when the pane showed no background work; it is read here as text.
+ * @param entry the run
+ * @param now the time the note is read at, in milliseconds, when the wait's length is shown
  */
 export function workingNote(entry: ViewEntry, now?: number): Readonly<{ text: string; stalled: boolean; waiting: boolean }> | null {
   const note = entry.working;
   if (entry.phase !== "running" || note === undefined) return null;
   if (note.stalled === true) {
-    // `stallReason` is queue.ts's BACKGROUND_GONE when the pane showed no background work; this module imports nothing, so it reads the reason as text.
     return { text: `Stalled: ${note.stallReason ?? "idle with no newer outcome"} since it said: ${note.reason}`, stalled: true, waiting: false };
   }
   if (note.waiting !== true) return { text: note.reason, stalled: false, waiting: false };
-  // A wait the worker declared (A11-245) reads as the board last read it, which the poll stored on the note: `Waiting on fleet job 123 (4 of 6 pages, about 20 min)`.
   if (note.waitText !== undefined) return { text: `${note.waitText}${untilOf(note)}`, stalled: false, waiting: true };
   const lasted = now === undefined || note.at === undefined ? "" : ` for ${waitedFor(now - note.at)}`;
   return { text: `Waiting on background work${lasted}: ${note.waitingOn ?? note.reason}${untilOf(note)}`, stalled: false, waiting: true };
 }
 
-/** How long a wait has run, as the board says a duration: `5 min`, `1 h 28 min`. PURE. */
+/**
+ * How long a wait has run, as the board says a duration: `5 min`, `1 h 28 min`. PURE.
+ * @param ms the length of the wait in milliseconds
+ */
 function waitedFor(ms: number): string {
   const minutes = Math.max(0, Math.round(ms / 60_000));
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
@@ -339,31 +428,39 @@ function waitedFor(ms: number): string {
 
 
 /**
- * The line the board shows for a finished run whose reviewer's verdict is not on one of its pull requests (A11-83), or null when every verdict is.
- * The run's status does not change for it: no person is waited on, since the pool starts a fresh reviewer for the head every fifteen minutes until its verdict is posted (A11-485), and the line says when the next one is.
- * Only an open pull request is owed a verdict (A11-488): the pool clears the line only when it watches the run, and it stops watching one whose pull requests have all merged or closed, so the line it last
+ * The line the board shows for a finished run whose reviewer's verdict is not on one of its pull requests, or null when every verdict is.
+ * The run's status does not change for it: no person is waited on, since the pool starts a fresh reviewer for the head every fifteen minutes until its verdict is posted, and the line says when the next one is.
+ * Only an open pull request is owed a verdict: the pool clears the line only when it watches the run, and it stops watching one whose pull requests have all merged or closed, so the line it last
  * recorded would otherwise stay on the run, and the `unrouted-human-wait` signal, which reads this, would list it for good.
+ * @param entry the run
  */
 export function verdictNote(entry: ViewEntry): string | null {
   return entry.phase === "finished" && entry.verdictNotPosted !== undefined && openPulls(entry).length > 0 ? entry.verdictNotPosted : null;
 }
 
 /**
- * The line the board shows for a finished run with a stacked pull request whose base needs saying (A11-106), one per pull request, or null when none does.
+ * The line the board shows for a finished run with a stacked pull request whose base needs saying, one per pull request, or null when none does.
  * The run's status does not change for it: a person reads what is needed, and the sweep clears it once the base is current.
+ * @param entry the run
  */
 export function retargetNote(entry: ViewEntry): string | null {
   const notes = entry.phase === "finished" ? Object.values(entry.retargets ?? {}) : [];
   return notes.length > 0 ? notes.join("; ") : null;
 }
 
-/** The commit a stack note names: its first seven characters, as git's own short form does. PURE. */
+/**
+ * The commit a stack note names: its first seven characters, as git's own short form does. PURE.
+ * @param sha the full commit hash
+ */
 const short = (sha: string): string => sha.slice(0, 7);
 
 /** How many file names a conflict note names before it counts the rest. */
 const CONFLICT_NOTE_FILES = 3;
 
-/** The file names a conflict is in, as the board shows them: the first few, then how many more there are. PURE. */
+/**
+ * The file names a conflict is in, as the board shows them: the first few, then how many more there are. PURE.
+ * @param files the paths of the files in conflict
+ */
 const conflictFiles = (files: readonly string[]): string => {
   const names = files.map((file) => file.slice(file.lastIndexOf("/") + 1));
   const shown = names.slice(0, CONFLICT_NOTE_FILES);
@@ -371,17 +468,18 @@ const conflictFiles = (files: readonly string[]): string => {
 };
 
 /**
- * The line the board shows for a run stacked on a blocker's branch that atomaut keeps current (A11-116, A11-150), or null when there is nothing to say:
+ * The line the board shows for a run stacked on a blocker's branch that atomaut keeps current, or null when there is nothing to say:
  * that a merge of the blocker's branch conflicted and the worker is resolving it, such as "Resolving a conflict with NBF-1 in pool.ts"; that the board's rounds
  * ran out before it was resolved; that the blocker's branch moved and it is merged in when the worker stops; or that it was merged in by atomaut, such as
  * "Merged NBF-1 into the branch by atomaut (abc1234 → def5678)". The run's status does not change for it. PURE.
+ * The conflict note is said only while the run is handed back, since that is when Respond to review starts another round; a parked run at the cap has none to start.
+ * @param entry the run
  */
 export function rebaseNote(entry: ViewEntry): string | null {
   const base = entry.stackBase;
   if (base === undefined) return null;
   if (base.conflict !== undefined) {
     if (base.conflict.capped === undefined) return `Resolving a conflict with ${base.key} in ${conflictFiles(base.conflict.files)}`;
-    // Said only while the run is handed back: that is when Respond to review starts another round. A parked run at the cap has none to start.
     return entry.handedBack === undefined ? null
       : `The board's ${base.conflict.capped} rounds are used up before the merge with ${base.key} was resolved: Respond to review starts another`;
   }
@@ -391,7 +489,11 @@ export function rebaseNote(entry: ViewEntry): string | null {
   return null;
 }
 
-/** How many runs have each status, as the board shows them. */
+/**
+ * How many runs have each status, as the board shows them.
+ * @param entries the board's runs
+ * @param publish the board's publish run, when one is posting
+ */
 export function statusCounts(entries: readonly ViewEntry[], publish?: ViewPublish): Map<RunStatus, number> {
   const counts = new Map<RunStatus, number>(RUN_STATUSES.map(({ status }) => [status, 0]));
   for (const status of entries.map((entry) => shownStatus(entry, publish, entries))) counts.set(status, (counts.get(status) ?? 0) + 1);
@@ -401,6 +503,9 @@ export function statusCounts(entries: readonly ViewEntry[], publish?: ViewPublis
 /**
  * The status the board shows for a run: its {@link runStatus}, except that a run Ready to merge, or Awaiting review out of draft (which a machine that publishes before review posts), is Publishing while the board's `publish` run is
  * posting it. The pool, and what a run offers or is watched for, go by `workStatus`, which still calls that run what it was.
+ * @param entry the run
+ * @param publish the board's publish run, when one is posting
+ * @param entries the board's runs
  */
 export function shownStatus(entry: ViewEntry, publish: ViewPublish | undefined, entries: readonly ViewEntry[] = []): RunStatus {
   const status = runStatus(entry, entries);
@@ -409,16 +514,24 @@ export function shownStatus(entry: ViewEntry, publish: ViewPublish | undefined, 
 }
 
 /**
- * What the board shows of a run's status: {@link workStatus}, except that a run waiting on a review or a merge whose reviewer herdr refused twice to start (`reviewerRefused`, A11-241) reads Needs you, since the board retries on
- * every sweep and only a person can mend what herdr says; so does one with a pull request approved and green that nothing has merged for an hour, or that installs a repository's first merge flow (`mergeNote`, A11-291). It is a NOTE on the run and not a change of its work: whether the board watches the run, offers Approve or Publish, or resumes its worker is decided by
- * `workStatus`, so a refused reviewer does not stop the board answering feedback on the pull request.
+ * What the board shows of a run's status: {@link workStatus}, except that a run waiting on a review or a merge whose reviewer herdr refused twice to start (`reviewerRefused`) reads Needs you, since the board retries on
+ * every sweep and only a person can mend what herdr says; so does one with a pull request approved and green that nothing has merged for an hour, or that installs a repository's first merge flow (`mergeNote`). It is a NOTE on the run and not a change of its work: whether the board watches the run, offers Approve or Publish, or resumes its worker is decided by
+ * `workStatus`, so a refused reviewer does not stop the board answering feedback on the pull request. A run that stopped on a block the reviewer is looking at again (`rereviewing`) reads Awaiting review: a person owes nothing until that review ends.
+ * @param entry the run
+ * @param entries the board's runs
  */
 export function runStatus(entry: ViewEntry, entries: readonly ViewEntry[] = []): RunStatus {
   const status = workStatus(entry, entries);
+  if (status === "needs-you" && entry.rereviewing !== undefined) return "awaiting-review";
   return entry.phase === "finished" && hasBoardNote(entry) && WAITS_ON_REVIEW.has(status) ? "needs-you" : status;
 }
 
-/** The runs a filter shows (every run for `null`), the most recently active first, as GitHub lists its runs. */
+/**
+ * The runs a filter shows (every run for `null`), the most recently active first, as GitHub lists its runs.
+ * @param entries the board's runs
+ * @param filter the status to show, or null for every run
+ * @param publish the board's publish run, when one is posting
+ */
 export function runsShown<T extends ViewEntry>(entries: readonly T[], filter: RunStatus | null, publish?: ViewPublish): T[] {
   const latest = (entry: ViewEntry) => entry.finishedAt ?? entry.startedAt ?? entry.queuedAt ?? 0;
   return entries.filter((entry) => filter === null || shownStatus(entry, publish, entries) === filter).sort((a, b) => latest(b) - latest(a));
@@ -427,7 +540,10 @@ export function runsShown<T extends ViewEntry>(entries: readonly T[], filter: Ru
 /** A parked run ({@link isParked}, defined with the runs a blocker's ticket may still have at work). */
 export { isParked };
 
-/** A talk session that holds its pane: its agent is starting or running in it, or waits there for the person (parked). A queued one holds none yet (A11-171). */
+/**
+ * A talk session that holds its pane: its agent is starting or running in it, or waits there for the person (parked). A queued one holds none yet.
+ * @param entry the run
+ */
 const isTalking = (entry: ViewEntry): boolean => entry.talk === true && entry.phase !== "queued" && (entry.phase !== "finished" || isParked(entry));
 
 /** What a person can do to a run from the board: a verb the board sends to one queued run, `POST /api/queue/<key>/<verb>`. */
@@ -439,6 +555,8 @@ export const START_ANYWAY_TITLE = "Start this run now, beside the run that holds
 /**
  * Whether a queued run may be started anyway: it is Blocked on an overlap with a run that holds a path it shares, or on the reservation of an older run that touches them, and on no ticket that blocks it, nor
  * on its plan's download (a plan that could not be read). PURE.
+ * @param entry the run
+ * @param entries the board's runs
  */
 const startAnywayOffered = (entry: ViewEntry, entries: readonly ViewEntry[]): boolean =>
   entry.phase === "queued" && unblockedByTicket(entry, entries) && heldOnFiles(entry, entries);
@@ -446,17 +564,26 @@ const startAnywayOffered = (entry: ViewEntry, entries: readonly ViewEntry[]): bo
 /** Whether the run `entry` is held on files: by an overlap with a run that holds them, or by the reservation of an older run (A11-556). `entries` is the queue. PURE. */
 const heldOnFiles = (entry: ViewEntry, entries: readonly ViewEntry[]): boolean => overlapWait(entry, entries) !== null || reservedBy(entry, entries) !== null;
 
-/** Whether a queued run waits on no ticket that blocks it, its plan could be read, no session holds it back, and its repository is not held (HEY-109), so an overlap alone may hold it. PURE. */
+/**
+ * Whether a queued run waits on no ticket that blocks it, its plan could be read, no session holds it back, and its repository is not held, so an overlap alone may hold it. PURE.
+ * @param entry the run
+ * @param entries the board's runs
+ */
 const unblockedByTicket = (entry: ViewEntry, entries: readonly ViewEntry[]): boolean =>
   entry.pathsFailure === undefined && blockersFailureNote(entry) === null && entry.sessionWait === undefined && entry.repoHold === undefined && waitsOn(entry, entries).length === 0;
 
-/** Whether a queued run is held back: by a ticket that blocks it, by a path another run holds, by a plan that could not be downloaded, or by a held repository (HEY-109). PURE. */
+/**
+ * Whether a queued run is held back: by a ticket that blocks it, by a path another run holds, by a plan that could not be downloaded, or by a held repository. PURE.
+ * @param entry the run
+ * @param entries the board's runs
+ */
 const queuedHeld = (entry: ViewEntry, entries: readonly ViewEntry[]): boolean =>
   !unblockedByTicket(entry, entries) || heldOnFiles(entry, entries);
 
 /**
- * The note a run started past its overlap keeps on its row, for as long as it is on the board (A11-125): which run it overlapped, and where, such as
+ * The note a run started past its overlap keeps on its row, for as long as it is on the board: which run it overlapped, and where, such as
  * "Started anyway: it overlapped A11-98 #12 on src/pool.ts; a person overrode the wait". Null for a run started any other way. PURE.
+ * @param entry the run
  */
 export function overrideNote(entry: ViewEntry): string | null {
   const override = entry.overlapOverride;
@@ -484,7 +611,10 @@ export const APPLY_EDIT_TITLE = "Write the worker's proposed title and descripti
 /** Why a person presses Discard edit, shown as its tooltip: the proposal is dropped and the ticket is left as it is. */
 export const DISCARD_EDIT_TITLE = "Drop the worker's proposed edit. The ticket is left as it is";
 
-/** Whether a finished run holds a worker's proposed edit to its ticket's text, which a person has not applied or discarded (A11-91). */
+/**
+ * Whether a finished run holds a worker's proposed edit to its ticket's text, which a person has not applied or discarded.
+ * @param entry the run
+ */
 export const hasEdit = (entry: ViewEntry): boolean => entry.outcome?.edit !== undefined;
 
 /**
@@ -492,21 +622,26 @@ export const hasEdit = (entry: ViewEntry): boolean => entry.outcome?.edit !== un
  * and only once it is closed can it be retried. Pull requests are results, and are not retried, and nor is a run that concluded with nothing more
  * to do ({@link CONCLUDED}). Drafts awaiting review offer Approve, which marks them ready. Every other finished run with a pull request still open, that
  * its tracker has not completed or canceled and whose pull requests have not all merged or closed, offers Respond to review, which answers their feedback now:
- * whatever its outcome was, and a parked one too, whose workspace Respond closes first (A11-154). EVERY FINISHED RUN OFFERS DISMISS, last, a parked one
+ * whatever its outcome was, and a parked one too, whose workspace Respond closes first. EVERY FINISHED RUN OFFERS DISMISS, last, a parked one
  * too, so no run stays on the board for ever: it takes the run off the board and closes its workspace if one is open. A run the publish run under
  * way is posting is the exception: `queue.ts`'s `dismiss` keeps it until it has posted, so it is not offered there either.
+ * A talk session offers Talk while it holds its pane: the press finds that pane again rather than opening another.
+ * @param entry the run
+ * @param publish the board's publish run, when one is posting
+ * @param entries the board's runs
  */
 export function runActions(entry: ViewEntry, publish?: ViewPublish, entries: readonly ViewEntry[] = []): RunAction[] {
   if (entry.phase === "queued") return startAnywayOffered(entry, entries) ? ["start-anyway", "remove"] : ["remove"];
-  // A talk session offers Talk while it holds its pane: the press finds that pane again rather than opening another (A11-171).
   if (entry.phase !== "finished") return isTalking(entry) ? ["talk", "stop"] : ["stop"];
   return finishedActions(entry, publish);
 }
 
 /**
  * The actions a finished run offers: dismiss unless the publish run is posting it, edit when it has one, respond and talk as its status and outcome
- * allow -- a parked run closes first and a draft awaiting review approves first, and retry stays while the run has something to say (A11-154, A11-171).
- * `entry` is the finished run and `publish` what the publish run is posting.
+ * allow -- a parked run closes first and a draft awaiting review approves first, and retry stays while the run has something to say.
+ * A session is worth opening for any run that ended with something to say, and for none that concluded or whose pull requests all merged.
+ * @param entry the finished run
+ * @param publish the board's publish run, when one is posting
  */
 function finishedActions(entry: ViewEntry, publish: ViewPublish | undefined): RunAction[] {
   const dismiss: RunAction[] = isBeingPublished(entry, publish) ? [] : ["dismiss"];
@@ -515,21 +650,28 @@ function finishedActions(entry: ViewEntry, publish: ViewPublish | undefined): Ru
   const kind = entry.outcome?.kind;
   const respond: RunAction[] = respondOffered(entry, status) ? ["respond"] : [];
   if (isParked(entry)) return [...(isTalking(entry) ? ["talk" as const] : []), "close", ...respond, ...edit, ...dismiss];
-  // A session is worth opening for any run that ended with something to say, and for none that concluded or whose pull requests all merged.
   const talk: RunAction[] = hasNothingToSay(kind, status) ? [] : ["talk"];
   if (status === "awaiting-review" && kind === "draft-pr") return ["approve", ...talk, ...edit, ...dismiss];
   const done = kind === undefined || RESULT_KINDS.has(kind) || CONCLUDED.has(kind) || status === "completed";
   return [...respond, ...(done ? [] : ["retry" as const]), ...talk, ...edit, ...dismiss];
 }
 
-/** Whether a finished run offers Respond to review: a pull request is open, its tracker and pull requests have not settled it, and it did not conclude or get stopped (A11-154). PURE. */
+/**
+ * Whether a finished run offers Respond to review: a pull request is open, its tracker and pull requests have not settled it, and it did not conclude or get stopped. PURE.
+ * @param entry the finished run
+ * @param status the run's status, as {@link workStatus} reads it
+ */
 function respondOffered(entry: ViewEntry, status: string): boolean {
   const kind = entry.outcome?.kind ?? "";
   const settled = status === "completed" || status === "cancelled";
   return openPulls(entry).length > 0 && !settled && !CONCLUDED.has(kind) && kind !== "stopped";
 }
 
-/** Whether a finished run left nothing to talk about: it has no outcome, was stopped, concluded, or is completed or canceled. PURE. */
+/**
+ * Whether a finished run left nothing to talk about: it has no outcome, was stopped, concluded, or is completed or canceled. PURE.
+ * @param kind the outcome's kind, when it has one
+ * @param status the run's status
+ */
 function hasNothingToSay(kind: string | undefined, status: string): boolean {
   return kind === undefined || kind === "stopped" || CONCLUDED.has(kind) || status === "completed" || status === "cancelled";
 }
@@ -539,10 +681,12 @@ function hasNothingToSay(kind: string | undefined, status: string): boolean {
  * or while it waits on a path another run holds ({@link overlapWait}), or while its plan cannot be downloaded (`pathsFailure`). The
  * tracker's word wins once the run has finished: a ticket it completed is done and one it canceled is cancelled, whatever the run ended in. Then
  * its pull requests, whatever the outcome was: Linear completes a ticket on a merge only where its team's workflow says so, so a run whose pull requests
- * merged is done even while its ticket is still in progress (A11-153), unless its worker declared them partial: then the ticket is not done, and the run needs a person where
- * the board did not queue the next step (A11-168), except between passes of a repeating step, when it is Waiting ({@link awaitsNextPass}). A ticket the tracker completed while the run's work was partial needs a person too, ahead of the tracker's word, unless a person completed it
- * ({@link completedEarly}, A11-178). Before either, the outcome decides, except that a `needs-human` run whose pull request
+ * merged is done even while its ticket is still in progress, unless its worker declared them partial: then the ticket is not done, and the run needs a person where
+ * the board did not queue the next step, except between passes of a repeating step, when it is Waiting ({@link awaitsNextPass}). A ticket the tracker completed while the run's work was partial needs a person too, ahead of the tracker's word, unless a person completed it
+ * ({@link completedEarly}). Before either, the outcome decides, except that a `needs-human` run whose pull request
  * was answered or approved is awaiting its review, not asking ({@link pullAnswer}). It never answers Publishing: that is {@link shownStatus}'s. Ignores `reviewerRefused`: that is {@link runStatus}'s note.
+ * @param entry the run
+ * @param entries the board's runs
  */
 export function workStatus(entry: ViewEntry, entries: readonly ViewEntry[] = []): RunStatus {
   const unfinished = unFinishedStatus(entry, entries);
@@ -556,13 +700,15 @@ export function workStatus(entry: ViewEntry, entries: readonly ViewEntry[] = [])
 
 /**
  * The status of a run that has not finished, or null once it has: queued is held or blocked, and one parked on an allowance, a login hold, a wait, a
- * talk, a plan or a review reads as that, never In progress. `entry` is the run and `entries` the board's runs, for a queued ticket's holder.
+ * talk, a plan or a review reads as that, never In progress.
+ * A talk session is Talking, never Planning, though it carries its planning run's `plan`. One whose agent is blocked on a person still needs them.
+ * A run parked on a wait its worker declared, or on background work, is Waiting and never In progress: nothing is at work in it. A stalled note carries no `waiting`, so it stays In progress, flagged.
+ * A run whose worker is out of Claude allowance is Waiting, never Needs you nor In progress: it waits for the reset, and nothing is asked of a person.
+ * @param entry the run
+ * @param entries the board's runs, for a queued ticket's holder
  */
 function unFinishedStatus(entry: ViewEntry, entries: readonly ViewEntry[]): RunStatus | null {
   if (entry.phase === "queued") return queuedHeld(entry, entries) ? "blocked" : "queued";
-  // A talk session is Talking, never Planning, though it carries its planning run's `plan` (A11-171). One whose agent is blocked on a person still needs them.
-  // A run parked on a wait its worker declared, or on background work, is Waiting and never In progress: nothing is at work in it (A11-272). A stalled note carries no `waiting`, so it stays In progress, flagged.
-  // A run whose worker is out of Claude allowance is Waiting, never Needs you nor In progress: it waits for the reset, and nothing is asked of a person (A11-434).
   if (entry.phase !== "finished" && entry.allowance !== undefined) return "waiting";
   if (entry.phase !== "finished" && entry.loginHeld !== undefined) return "waiting";
   if (entry.phase !== "finished") return entry.waiting ? "needs-you" : isTalking(entry) ? "talking" : entry.working?.waiting === true ? "waiting" : entry.plan ? "planning" : entry.review ? "reviewing" : "working";
@@ -571,44 +717,49 @@ function unFinishedStatus(entry: ViewEntry, entries: readonly ViewEntry[]): RunS
 
 /**
  * The status a finished run's tracker or pull requests decide, or null while they decide none: a ticket completed early or by the tracker, canceled or
- * duplicated, and pull requests that settled the run -- a partial one that merged asks a person or waits for the next pass (A11-168, HEY-140). `entry` is the finished run.
+ * duplicated, and pull requests that settled the run -- a partial one that merged asks a person or waits for the next pass, and a pass of a repeating step whose pull requests all closed
+ * asks a person once the board handed it back at its limit of passes that merged nothing. `entry` is the finished run.
+ * The tracker's integration completed a ticket whose work is partial, and the board could not put it back: a person is asked, ahead of the tracker's word.
+ * A pull request declared partial that merged does not finish the run: the board queued the next step in its place, or, where it could not, a person is asked. A merged pass of a repeating step asks nobody while the run is live.
+ * @param entry the finished run
  */
 function finishedTrackerStatus(entry: ViewEntry): RunStatus | null {
-  // The tracker's integration completed a ticket whose work is partial, and the board could not put it back: a person is asked, ahead of the tracker's word (A11-178).
   if (completedEarly(entry)) return "needs-you";
   if (entry.trackerState === "completed") return "completed";
   if (entry.trackerState === "canceled" || entry.trackerState === "duplicate") return "cancelled";
   const settled = settledByPulls(entry);
-  // A pull request declared partial that merged does not finish the run: the board queued the next step in its place, or, where it could not, a person is asked (A11-168). A merged pass of a repeating step asks nobody while the run is live (HEY-140).
   if (settled === "completed" && entry.partial !== undefined) return awaitsNextPass(entry) ? "waiting" : "needs-you";
+  if (settled === "cancelled" && entry.handedBack !== undefined && passOfRun(entry) !== null) return "needs-you";
   if (settled !== null) return settled;
   return null;
 }
 
 /**
  * The status a finished run parked on a person reads as, or null while it is parked on none: a talk session still holding its pane, a ticket the planner
- * waits on, or a run the board handed back (A11-171, A11-343, A11-154). `entry` is the finished run.
+ * waits on, or a run the board handed back. `entry` is the finished run.
+ * A parked talk session waiting for the person in its terminal is not Talking once settled, whatever pane it still holds.
+ * The planner marked the run as waiting on another ticket: nothing is asked of a person, and a round starts when that ticket's pull request merges.
+ * The board stopped answering a run's red checks or feedback on its own and handed it to a person, whatever the run ended on: Respond starts again.
+ * @param entry the finished run
  */
 function parkedStatus(entry: ViewEntry): RunStatus | null {
-  // A parked talk session waiting for the person in its terminal: settled runs are not Talking, whatever pane they still hold (A11-171).
   if (isTalking(entry)) return "talking";
-  // The planner marked the run as waiting on another ticket (A11-343): nothing is asked of a person, and a round starts when that ticket's pull request merges.
   if (entry.waitingOnTicket !== undefined) return "waiting";
-  // The board stopped answering a run's red checks or feedback on its own and handed it to a person, whatever the run ended on (A11-154): Respond starts again.
   if (entry.handedBack !== undefined) return "needs-you";
   return null;
 }
 
 /**
  * The status a finished run's outcome decides: a draft or ready pull request awaits review or reads Published, a reviewed one is Ready to merge only where
- * it is approved and green at its head, and the rest reads as its outcome says (A11-179). `entry` is the finished run.
+ * it is approved and green at its head, and the rest reads as its outcome says. `entry` is the finished run.
+ * A ready-pr run is never Ready to merge, but a machine that publishes before review posts it, and once posted it reads Published as a reviewed run does.
+ * A reviewed outcome says the worker's feedback round ended, not that GitHub would merge: the pull requests have to be approved at their head and green there.
+ * @param entry the finished run
  */
 function outcomeStatus(entry: ViewEntry): RunStatus {
   const kind = entry.outcome?.kind ?? "";
   if (kind === "draft-pr") return "awaiting-review";
-  // A ready-pr run is never Ready to merge, but a machine that publishes before review posts it, and once posted it reads Published as a reviewed run does.
   if (kind === "ready-pr") return entry.published ? "published" : awaitingReview(entry);
-  // A reviewed outcome says the worker's feedback round ended, not that GitHub would merge: the pull requests have to be approved at their head and green there (A11-179).
   if (kind === "reviewed") return entry.published ? "published" : isReadyToMerge(entry) ? "ready-to-merge" : awaitingReview(entry);
   if (kind === "needs-human" && pullAnswer(entry) !== null) return awaitingReview(entry);
   if (HANDED_BACK.has(kind)) return "needs-you";
@@ -618,13 +769,14 @@ function outcomeStatus(entry: ViewEntry): RunStatus {
 }
 
 /**
- * Whether the board resumes a run's worker when one of its pull requests conflicts with its base (A11-89): a run {@link isWatched} is, and so is a
+ * Whether the board resumes a run's worker when one of its pull requests conflicts with its base: a run {@link isWatched} is, and so is a
  * finished run with a pull request still open that is not a result, concluded or stopped. That is a run parked on a question (`needs-human`), one
  * that ended with no outcome or crashed, or one that handed its ticket back: the worker can clear a conflict itself, so the board does not wait on a
  * person. A run the tracker completed or canceled is left alone, and so is one whose pull requests all merged or closed.
+ * A run the planner marked as waiting on a ticket gets its round when that ticket's pull request merges, not from the feedback it waits out.
+ * @param entry the run
  */
 export function resumesOnConflict(entry: ViewEntry): boolean {
-  // A run the planner marked as waiting on a ticket gets its round when that ticket's pull request merges, not from the feedback it waits out (A11-343).
   if (entry.waitingOnTicket !== undefined) return false;
   if (isWatched(entry)) return true;
   const kind = entry.outcome?.kind ?? "";
@@ -634,9 +786,10 @@ export function resumesOnConflict(entry: ViewEntry): boolean {
 }
 
 /**
- * Whether the board watches a run's pull requests for new feedback: it is Ready to merge or Published, a reviewed run still waiting on its review or its checks (A11-179: it is read again until
+ * Whether the board watches a run's pull requests for new feedback: it is Ready to merge or Published, a reviewed run still waiting on its review or its checks (it is read again until
  * it merges, or it could never become ready), or a ready-pr run waiting for review (opened ready on a machine with `tickets.drafts: false`, with no Approve to come). It holds no workspace, and has a
  * pull request still open. Merged or closed pull requests are never watched.
+ * @param entry the run
  */
 export function isWatched(entry: ViewEntry): boolean {
   const status = workStatus(entry);
@@ -644,12 +797,16 @@ export function isWatched(entry: ViewEntry): boolean {
   return (status === "ready-to-merge" || status === "published" || waitingReady) && !isParked(entry) && openPulls(entry).length > 0;
 }
 
-/** Whether the tracker settled the run's ticket: completed, canceled or marked a duplicate. A ticket it completed while a later step is open still reads Needs you ({@link completedEarly}), so the status alone does not say it. */
+/**
+ * Whether the tracker settled the run's ticket: completed, canceled or marked a duplicate. A ticket it completed while a later step is open still reads Needs you ({@link completedEarly}), so the status alone does not say it.
+ * @param entry the run
+ */
 const trackerSettled = (entry: ViewEntry): boolean => ["completed", "canceled", "duplicate"].includes(entry.trackerState ?? "");
 
 /**
- * Whether the board brings a finished run's open pull requests up to date with their base (A11-293, {@link mergeBaseInto} in `pool-base-merge.ts`): every finished run with a pull request still open, whatever its status, Needs you included, since a
+ * Whether the board brings a finished run's open pull requests up to date with their base ({@link mergeBaseInto} in `pool-base-merge.ts`): every finished run with a pull request still open, whatever its status, Needs you included, since a
  * conflict rots just as well on a run waiting for a person. The runs {@link leftAlone} names are not, as {@link resumesOnConflict} leaves them. Whether a worker is woken for the conflict is that function's.
+ * @param entry the run
  */
 export function mergesBase(entry: ViewEntry): boolean {
   return entry.phase === "finished" && openPulls(entry).length > 0 && !leftAlone(entry);
@@ -666,23 +823,37 @@ export function leftAlone(entry: ViewEntry): boolean {
 /** The fields of the board's publish run that the page reads: its workspace and pane are set once it runs, and dropped when it ends. */
 export type ViewPublish = Readonly<{ keys: readonly string[]; phase: string; failure?: string; workspace?: string; pane?: string }>;
 
-/** Whether the publish run is still to finish: queued, starting or running. */
+/**
+ * Whether the publish run is still to finish: queued, starting or running.
+ * @param publish the board's publish run, when there is one
+ */
 export const isPublishing = (publish: ViewPublish | undefined): boolean => publish !== undefined && publish.phase !== "finished";
 
-/** Whether the publish run still to finish is the one posting this run's pull requests. */
+/**
+ * Whether the publish run still to finish is the one posting this run's pull requests.
+ * @param entry the run
+ * @param publish the board's publish run, when there is one
+ */
 export const isBeingPublished = (entry: ViewEntry, publish: ViewPublish | undefined): boolean =>
   isPublishing(publish) && publish?.keys.includes(entry.ticket.key) === true;
 
 /** The outcomes whose pull requests are out of draft: what a machine that publishes before review can publish while they await review. */
 const OUT_OF_DRAFT: ReadonlySet<string> = new Set(["reviewed", "ready-pr"]);
 
-/** Whether a run is awaiting review on pull requests out of draft: the runs besides Ready to merge that a machine publishing before review posts, and that {@link shownStatus} shows as Publishing meanwhile. */
+/**
+ * Whether a run is awaiting review on pull requests out of draft: the runs besides Ready to merge that a machine publishing before review posts, and that {@link shownStatus} shows as Publishing meanwhile.
+ * @param entry the run
+ * @param status the run's status, as {@link workStatus} reads it
+ */
 const awaitsReviewOutOfDraft = (entry: ViewEntry, status: RunStatus): boolean =>
   (status === "awaiting-review" || status === "not-merging") && OUT_OF_DRAFT.has(entry.outcome?.kind ?? "");
 
 /**
  * Whether a run can be ticked for Publish: its work reaches the point this machine publishes at ({@link reachesPublish}), by default once it is Ready to merge. A published run, a parked one, and one the
  * publish run in progress holds are not. `queuePublish` asks the same, so the board never offers what the server refuses.
+ * @param entry the run
+ * @param publish the board's publish run, when there is one
+ * @param when when this machine publishes
  */
 export const publishable = (entry: ViewEntry, publish?: ViewPublish, when: PublishWhen = DEFAULT_PUBLISH_WHEN): boolean =>
   reachesPublish(entry, when) && !isParked(entry) && !isBeingPublished(entry, publish);
@@ -690,6 +861,8 @@ export const publishable = (entry: ViewEntry, publish?: ViewPublish, when: Publi
 /**
  * Whether a run's work reaches the point this machine publishes at: Ready to merge under either setting, and, under `awaiting-review`, a run out of draft (`reviewed` or `ready-pr`) whose open pull requests
  * were all read and wait on their review and nothing else ({@link waitsOnlyOnReview}). A draft never does: nothing reaches the channel before a person approved it.
+ * @param entry the run
+ * @param when when this machine publishes
  */
 function reachesPublish(entry: ViewEntry, when: PublishWhen): boolean {
   const status = workStatus(entry);
@@ -700,7 +873,10 @@ function reachesPublish(entry: ViewEntry, when: PublishWhen): boolean {
 /** The Publish button's words for `count` ticked runs. */
 export const publishLabel = (count: number): string => `Publish selected (${count})`;
 
-/** What the Board says about the last publish run: that it is under way, or why it failed. Null once it published, and when there is none. */
+/**
+ * What the Board says about the last publish run: that it is under way, or why it failed. Null once it published, and when there is none.
+ * @param publish the board's publish run, when there is one
+ */
 export function publishNote(publish: ViewPublish | undefined): string | null {
   if (publish === undefined) return null;
   const runs = `${publish.keys.length} run${publish.keys.length === 1 ? "" : "s"}`;
@@ -711,6 +887,9 @@ export function publishNote(publish: ViewPublish | undefined): string | null {
 /**
  * The web address of the publish run's terminal, which every run that shows Publishing links on its own row: `terminalLink` with the publish
  * run's workspace and pane in place of the run's own. Null for any other run, and while the publish run has no pane yet.
+ * @param template the host file's `tickets.terminal`, or null when the machine serves no terminal
+ * @param entry the run
+ * @param publish the board's publish run, when there is one
  */
 export const publishTerminalLink = (template: string | null, entry: ViewEntry, publish: ViewPublish | undefined): string | null =>
   shownStatus(entry, publish) === "publishing" ? terminalLink(template, { ...entry, workspace: publish?.workspace, pane: publish?.pane }) : null;
@@ -718,6 +897,8 @@ export const publishTerminalLink = (template: string | null, entry: ViewEntry, p
 /**
  * The web address of a run's live terminal: `template` (the host file's `tickets.terminal`) with the run's `{workspace}`, `{pane}` and `{key}`
  * filled in, each encoded for a URL. Null when the machine serves no terminal or the run holds no pane.
+ * @param template the terminal's address template
+ * @param entry the run
  */
 export function terminalLink(template: string | null, entry: ViewEntry): string | null {
   if (template === null || entry.workspace === undefined || entry.pane === undefined) return null;
@@ -727,26 +908,42 @@ export function terminalLink(template: string | null, entry: ViewEntry): string 
 
 type Choice = Readonly<{ model: string; effort: string }>;
 
-/** The model and effort the tickets queued next run with: the default, with the parts chosen for this batch in its place. */
+/**
+ * The model and effort the tickets queued next run with: the default, with the parts chosen for this batch in its place.
+ * @param defaults the model and effort a batch runs on when it chooses nothing
+ * @param batch the parts this batch chooses
+ */
 export const batchChoice = (defaults: Choice, batch: Partial<Choice>): Choice => ({ ...defaults, ...batch });
 
 /**
  * The parts of `chosen` that differ from the default, which is all a batch keeps. A part chosen equal to the default is dropped, so the batch
  * follows the default there when the default changes.
+ * @param defaults the model and effort a batch runs on when it chooses nothing
+ * @param chosen the model and effort chosen for the batch
  */
 export const batchOverride = (defaults: Choice, chosen: Choice): Partial<Choice> => ({
   ...(chosen.model === defaults.model ? {} : { model: chosen.model }),
   ...(chosen.effort === defaults.effort ? {} : { effort: chosen.effort }),
 });
 
-/** Whether a batch runs on the default, having chosen nothing of its own. */
+/**
+ * Whether a batch runs on the default, having chosen nothing of its own.
+ * @param batch the parts the batch chooses
+ */
 export const isDefaultBatch = (batch: Partial<Choice>): boolean => Object.keys(batch).length === 0;
 
-/** What the Pick footer says beside the batch's model and effort. */
+/**
+ * What the Pick footer says beside the batch's model and effort.
+ * @param defaults the model and effort a batch runs on when it chooses nothing
+ * @param batch the parts the batch chooses
+ */
 export const batchNote = (defaults: Choice, batch: Partial<Choice>): string =>
   isDefaultBatch(batch) ? "The default" : `These tickets only. The default is ${defaults.model} at ${defaults.effort} effort`;
 
-/** What the Board says about how many workers run at once. */
+/**
+ * What the Board says about how many workers run at once.
+ * @param max the most workers that run at once
+ */
 export const workersLabel = (max: number): string => `Up to ${max} worker${max === 1 ? "" : "s"} at once`;
 
 /** The Queue button's words for `count` selected tickets, `planning` of which are planned first. */
@@ -758,5 +955,9 @@ export function queueLabel(count: number, planning = 0): string {
   return `${queue}, planning ${which} first`;
 }
 
-/** How many of `tickets` have no plan of their own, so would be planned first. */
+/**
+ * How many of `tickets` have no plan of their own, so would be planned first.
+ * @param tickets the tickets to count
+ * @param plan the pattern a plan's file name matches
+ */
 export const unplannedCount = (tickets: readonly ViewTicket[], plan: RegExp): number => tickets.filter((t) => !hasPlan(t, plan)).length;

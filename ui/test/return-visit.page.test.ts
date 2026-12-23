@@ -3,9 +3,6 @@ import { serveInstance } from "./instance-routes.ts";
 import { runsStand } from "./runs/runs-stand.ts";
 import { launchBrowser, startSite, type Site } from "./site.ts";
 
-// A PAGE THE TAB HAS DRAWN BEFORE, IN CHROMIUM (A11-270): every route is a page load of its own, served as static HTML whose island is the page's skeleton until it hydrates. A
-// return visit draws the runs the tab kept while every read is still in flight, paints no frame with a skeleton on the way, and hydrates without React throwing its HTML away.
-
 let site: Site;
 let browser: Browser;
 beforeAll(async () => {
@@ -23,7 +20,11 @@ const DRAW_MS = 10_000;
 /** The frames a page has drawn with a skeleton showing, counted from its first, and the errors it has logged. */
 type Seen = Readonly<{ skeletonFrames: () => Promise<number>; errors: string[] }>;
 
-/** Counts every frame of every page of `context` that shows a skeleton a person can see (one with a box, not hidden: the rule of the draw report in `Shell.astro`), and collects the errors `page`'s code throws or logs: a response the stand-in answers with a failure is not one. */
+/**
+ * Counts every frame of every page of `context` that shows a skeleton a person can see (one with a box, not hidden: the rule of the draw report in `Shell.astro`), and collects the errors `page`'s code throws or logs: a response the stand-in answers with a failure is not one.
+ * @param context the browser context whose pages are counted
+ * @param page the page whose errors are collected
+ */
 async function watch(context: BrowserContext, page: Page): Promise<Seen> {
   await context.addInitScript(() => {
     const seen = { frames: 0 };
@@ -44,7 +45,6 @@ describe("a page the tab has drawn before", () => {
   it("draws its last runs while every read is held, with no frame of skeleton and no hydration error", async () => {
     const context = await browser.newContext();
     await serveInstance(context, { stand: runsStand() });
-    // Registered last, so it runs first: once `held`, every call to the instance, the connections list too, is left unanswered.
     const reads = { held: false };
     await context.route(/\/api\//, (route) => (reads.held ? undefined : route.fallback()));
     const page = await context.newPage();

@@ -1,14 +1,4 @@
 // @ts-check
-// module: the outcome rollups (A11-430) -- the runs of a time window added up by model and effort, by repository and by label, each figure with the runs behind it
-//
-// THE FIGURES, each over the runs of its group whose record ends in the window (a run's record is its latest line, `latestOutcomes`, and `at` is when its latest round ended):
-//   COST: every round's and every review's tokens priced at the configured prices (`prices-config.ts`), by the model that spent them. A run with a round or review whose tokens could not be
-//         read, or a model with no price, makes the dollars a FLOOR (`floor: true`), never a figure that looks whole.
-//   ROUNDS PER PULL REQUEST: the rounds of the runs that opened a pull request, over their pull requests. Null when no run of the group opened one.
-//   FIRST-PASS APPROVAL RATE: of the runs the reviewer reviewed, those whose every pull request was approved at its first review. Null when the reviewer reviewed none.
-//   NEEDS-YOU RATE: of the group's runs, those with a round that handed the run to a person.
-// A RUN IS IN EACH OF ITS LABELS' AND REPOSITORIES' GROUPS, so those groups' figures are not to be added up; the model and effort groups split the runs. Every rate says its runs: `runs` is
-// the numerator's, `of` the denominator's, so a figure links to the runs behind it.
 
 import { costAt, type PriceRow } from "./prices.ts";
 import type { ModelTokens } from "./round-tokens.ts";
@@ -17,10 +7,14 @@ import type { OutcomeRecord } from "./outcome-record.ts";
 /** The window the rollups read: runs whose record ends at or after `from` and before `to`, in ms. */
 export type OutcomeWindow = Readonly<{ from: number; to: number }>;
 
-/** Dollars at the configured prices, and whether they are a floor: some tokens behind them are unpriced or unread. */
+/**
+ * Dollars at the configured prices, and whether they are a floor: some tokens behind them are unpriced or unread, so the dollars are a minimum and never a figure that looks whole.
+ */
 export type Dollars = Readonly<{ usd: number; floor: boolean }>;
 
-/** A rate, the runs that make it (`runs`) and the runs it is out of (`of`); `value` is null when `of` is empty. */
+/**
+ * A rate, the runs that make it (`runs`) and the runs it is out of (`of`); `value` is null when `of` is empty. Every rate says its runs, so a figure links to the runs behind it.
+ */
 export type Rate = Readonly<{ value: number | null; runs: readonly string[]; of: readonly string[] }>;
 
 /** One group's figures. `runs` are every run of the group, by run id (`<ticket>@<first start>`). */
@@ -59,13 +53,23 @@ const plus = (a: Dollars, b: Dollars): Dollars => ({ usd: a.usd + b.usd, floor: 
 
 const NO_DOLLARS: Dollars = { usd: 0, floor: false };
 
-/** `dollars`, made a floor when one of the rounds or reviews behind them could not be read. PURE. */
+/**
+ * `dollars`, made a floor when one of the rounds or reviews behind them could not be read. PURE.
+ * @param dollars the dollars priced so far
+ * @param spends the rounds or reviews behind them
+ */
 const flooredByUnread = (dollars: Dollars, spends: readonly Readonly<{ unread?: string }>[]): Dollars =>
   ({ ...dollars, floor: dollars.floor || spends.some(({ unread }) => unread !== undefined) });
 
 const ids = (runs: readonly OutcomeRunView[]): string[] => runs.map(({ run }) => run);
 
-/** The rollups of `records`, each run's latest, over `window`, at `prices`, labelled with what they are priced at. PURE. */
+/**
+ * The rollups of `records`, each run's latest, over `window`, at `prices`, labelled with what they are priced at. PURE.
+ * @param records each run's latest record
+ * @param window the window the runs must end in
+ * @param prices the configured prices
+ * @param pricedAt what the dollars are priced at, as text
+ */
 export function rollupOf(records: readonly OutcomeRecord[], window: OutcomeWindow, prices: readonly PriceRow[], pricedAt: string): OutcomesView {
   const runs = records.filter(({ at }) => at >= window.from && at < window.to).map((record) => runViewOf(record, prices));
   return {
@@ -77,7 +81,11 @@ export function rollupOf(records: readonly OutcomeRecord[], window: OutcomeWindo
   };
 }
 
-/** The groups `keysOf` puts each run in, by key in order of first appearance. PURE. */
+/**
+ * The groups `keysOf` puts each run in, by key in order of first appearance. A run is in each of its labels' and repositories' groups, so those groups' figures are not to be added up; the model and effort groups split the runs. PURE.
+ * @param runs the runs to group
+ * @param keysOf the keys of the groups a run is in
+ */
 function groupsBy(runs: readonly OutcomeRunView[], keysOf: (run: OutcomeRunView) => readonly string[]): OutcomeGroup[] {
   const groups = new Map<string, OutcomeRunView[]>();
   for (const run of runs) {
@@ -87,7 +95,11 @@ function groupsBy(runs: readonly OutcomeRunView[], keysOf: (run: OutcomeRunView)
   return [...groups].map(([key, members]) => groupOf(key, members));
 }
 
-/** One group's figures over its runs. PURE. */
+/**
+ * One group's figures over its runs. PURE.
+ * @param key the group's key
+ * @param runs the group's runs
+ */
 function groupOf(key: string, runs: readonly OutcomeRunView[]): OutcomeGroup {
   const opened = runs.filter(({ prs }) => prs.length > 0);
   const rounds = opened.reduce((sum, { rounds: each }) => sum + each, 0);
@@ -108,7 +120,11 @@ function rateOf(of: readonly OutcomeRunView[], holds: (run: OutcomeRunView) => b
   return { value: of.length === 0 ? null : made.length / of.length, runs: ids(made), of: ids(of) };
 }
 
-/** One run's figures, at `prices`. PURE. */
+/**
+ * One run's figures, at `prices`. PURE.
+ * @param record the run's latest record
+ * @param prices the configured prices
+ */
 export function runViewOf(record: OutcomeRecord, prices: readonly PriceRow[]): OutcomeRunView {
   const reviewerCost = flooredByUnread(priced(prices, record.reviewerTokens ?? {}), record.reviews ?? []);
   const cost = plus(flooredByUnread(priced(prices, record.tokens), record.rounds), reviewerCost);
@@ -128,7 +144,10 @@ function priced(prices: readonly PriceRow[], tokens: ModelTokens): Dollars {
   return { usd, floor };
 }
 
-/** Whether the reviewer approved each of the run's reviewed pull requests at its first review; null when it reviewed none. The queue footer's suggestion (A11-435) counts runs by it too. PURE. */
+/**
+ * Whether the reviewer approved each of the run's reviewed pull requests at its first review; null when it reviewed none. The queue footer's suggestion counts runs by it too. PURE.
+ * @param record the run's latest record
+ */
 export function firstPassOf(record: OutcomeRecord): boolean | null {
   const reviews = record.reviews ?? [];
   if (reviews.length === 0) return null;

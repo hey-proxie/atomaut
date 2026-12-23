@@ -1,15 +1,3 @@
-// module: the onboard profile -- a saved answer file that `onboard --profile` reads, and writes when a person answers its questions (A11-145)
-//
-// A PROFILE IS A SAVED ANSWER FILE (A11-143 Decision 2). It is plain JSON with NO SECRET in it: the Linear key and the reviewer App's key are asked for, or
-// read from where the OS keeps them. It is copyable to another machine, and it is never shipped in this repository: no company's or machine's profile
-// appears here, and the tests use invented names. `--profile <name>` names `<ATOMAUT_HOME>/profiles/<name>.json`; a value with a `/` is a path.
-//
-// Each block of the profile names its provider, as `tickets.providers` does (A11-144), and carries that provider's settings beside it, so onboard copies
-// the block into the host file and the host reader checks it there. What onboard adds is what the profile cannot hold: the key's place, the App's key file.
-//
-// A BLOCK'S PROVIDER IS AN AGENT-ORG PLUGIN OF ITS CONCERN (A11-163): any bundled plugin the registry holds for it, not a fake and not one core is pinned off, plus `none` for a
-// publisher or reviewer. The list is the catalog's, not a list written here, so a plugin that is added to the registry can be named by a profile with no change to this file. A profile
-// keeps schema 1 and its block shape, so one saved before still reads. Messaging is no profile key: it is configured in a project's `project.json`, which a ticket-only laptop has none of.
 import { isAbsolute, join } from "node:path";
 import type { ProviderBlock } from "../plugins/concerns.ts";
 import type { Catalog } from "../plugins/manifest.ts";
@@ -17,6 +5,7 @@ import { defaultCatalog } from "../plugins/registry.ts";
 import { choosable } from "../ticket-mode/providers.ts";
 import { agentOrgHome, type Env } from "./paths.ts";
 
+/** A profile keeps schema 1 and its block shape, so one saved before still reads. */
 export const PROFILE_SCHEMA = 1;
 
 /** A provider's block as the profile holds it: its provider's name, and its settings beside it. */
@@ -28,6 +17,9 @@ export type ReviewerApp = Readonly<{ slug: string; appId: number; installationId
 /** A repository a worker can choose from: its clone's name, its GitHub `owner/repo` (to clone it when it is missing), and where its checkout is. */
 export type ProfileRepo = Readonly<{ name: string; remote?: string; path: string }>;
 
+/**
+ * The answers a person gives, as the profile file holds them. It is plain JSON with no secret in it: the Linear key and the reviewer App's key are asked for, or read from where the OS keeps them. It is copyable to another machine, and it is never shipped in this repository.
+ */
 export type Profile = Readonly<{
   schema: typeof PROFILE_SCHEMA;
   tracker: ProfileBlock;
@@ -45,6 +37,7 @@ export type Profile = Readonly<{
 /** A profile that is not one onboard can use, refused by the field it names. */
 export class ProfileRefusal extends Error {}
 
+/** The keys a profile file may hold. Messaging is no profile key: it is configured in a project's `project.json`, which a ticket-only laptop has none of. */
 const TOP_KEYS = ["schema", "tracker", "codeHost", "publish", "reviewer", "exposure", "conventions", "repos", "notes"] as const;
 const PROFILE_NAME = /^[A-Za-z0-9._-]+$/;
 const PLUGIN = /^[\w.-]+@[\w.-]+$/;
@@ -53,7 +46,12 @@ const REPO_NAME = /^[A-Za-z0-9._-]+$/;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** The profile's path: `<ATOMAUT_HOME>/profiles/<name>.json` for a name, the path itself for one with a `/` (`~` expanded). */
+/**
+ * The profile's path: `<ATOMAUT_HOME>/profiles/<name>.json` for a name, the path itself for one with a `/` (`~` expanded).
+ * @param profile the profile's name, or its path
+ * @param env the environment the agent-org home is read from
+ * @param home the user's home folder
+ */
 export function profilePathOf(profile: string, env: Env, home: string): string {
   if (!profile.includes("/")) {
     if (!PROFILE_NAME.test(profile)) throw new ProfileRefusal(`--profile ${profile}: a profile's name is letters, digits, \`.\`, \`_\` and \`-\`, or a path with a \`/\` in it`);
@@ -64,13 +62,24 @@ export function profilePathOf(profile: string, env: Env, home: string): string {
   return path;
 }
 
-/** The profile's text, as a person can copy it: two-space JSON, with no secret in it. */
+/**
+ * The profile's text, as a person can copy it: two-space JSON, with no secret in it.
+ * @param profile the profile to write
+ */
 export const profileText = (profile: Profile): string => `${JSON.stringify(profile, null, 2)}\n`;
 
-/** The plugins a profile's block may name: the catalog's for the block's concern (`providers.ts` names the same), and `none` where a concern may have no plugin. */
+/**
+ * The plugins a profile's block may name: the catalog's for the block's concern (`providers.ts` names the same), and `none` where a concern may have no plugin. The list is the catalog's, not written here, so a plugin added to the registry can be named by a profile with no change to this file.
+ * @param name the block whose concern is asked
+ * @param catalog the plugins the registry holds
+ */
 const providersOf = (name: ProviderBlock, catalog: Catalog): readonly string[] => choosable(name, catalog);
 
-/** The plugins a question offers for a block, as the question words them: the catalog's, in its order, `none` last. */
+/**
+ * The plugins a question offers for a block, as the question words them: the catalog's, in its order, `none` last.
+ * @param name the block the question is for
+ * @param catalog the plugins the registry holds
+ */
 const choicesOf = (name: ProviderBlock, catalog: Catalog): string => providersOf(name, catalog).join(" or ");
 
 /** The questions onboard asks when a profile is absent, with the answer each takes by default. */
@@ -79,7 +88,11 @@ export type ProfileAnswers = Readonly<{ ask: (question: string) => Promise<strin
 /**
  * The profile a person answers at a terminal: the team whose tickets the Pick view lists, the conventions plugin and its marketplace, the publisher, the
  * reviewer and its GitHub App's identity, the exposure. Each question says its default and takes it on an empty answer. The App's key is NOT asked here:
- * it is a secret, asked for when the host file is written.
+ * it is a secret, asked for when the host file is written. The App is asked for only when a slug is given: the verdict posts through it, and an empty slug leaves that to a later profile.
+ * @param answers the questions' asker
+ * @param answers.ask asks one question, with its default in brackets, and returns the answer
+ * @param repos the repositories the profile lists
+ * @param catalog the plugins the registry holds
  */
 export async function askProfile({ ask }: ProfileAnswers, repos: readonly ProfileRepo[], catalog: Catalog = defaultCatalog()): Promise<Profile> {
   const answer = async (question: string, fallback: string) => {
@@ -92,7 +105,6 @@ export async function askProfile({ ask }: ProfileAnswers, repos: readonly Profil
   const publisher = await answer("Publisher: none", "none");
   if (publisher !== "none") throw new ProfileRefusal("publish: onboard asks only for none; a Slack publisher is written into the profile file by hand, with its run");
   const exposure = await answer(`Exposure: ${choicesOf("exposure", catalog)}`, "local");
-  // The App is asked for only when a slug is given: the verdict posts through it, and an empty slug leaves that to a later profile.
   const slug = reviewer === "atomic" ? await answer("The reviewer's GitHub App slug, as its page on GitHub names it (or an empty line to set it later)", "") : "";
   const reviewerApp = slug === "" ? undefined : {
     slug,
@@ -118,6 +130,8 @@ export async function askProfile({ ask }: ProfileAnswers, repos: readonly Profil
 /**
  * The profile, from its text. Refused by the field it names: an unknown key, a provider that is not one of its concern's, and a repository with no
  * name or path. PURE: the caller reads the file, and names it in the refusal it prints.
+ * @param text the profile's JSON text
+ * @param catalog the plugins the registry holds, by concern
  */
 export function parseProfile(text: string, catalog: Catalog = defaultCatalog()): Profile {
   const parsed = parsedJson(text);
@@ -169,7 +183,11 @@ function block(value: unknown, field: string, providers: readonly string[]): Pro
   return value as ProfileBlock;
 }
 
-/** The code host's block, with its reviewer App checked when it names one. */
+/**
+ * The code host's block, with its reviewer App checked when it names one.
+ * @param value the code host's block as the profile file holds it
+ * @param catalog the plugins the registry holds
+ */
 function codeHostOf(value: unknown, catalog: Catalog): ProfileBlock {
   const checked = block(value, "codeHost", providersOf("codeHost", catalog));
   reviewerAppOf(checked.reviewerApp);
@@ -211,7 +229,8 @@ function notesOf(value: unknown): Profile["notes"] {
 /**
  * The provider blocks a profile names, as the host file holds them, and the two keys that sit beside them: `pick` (under `tickets`) and the reviewer App's
  * identity. A profile's block is copied as it is, so the host reader checks each setting under the name the profile wrote; a plugin's own defaults (a tailscale
- * exposure's ports) are written by that plugin's onboard step (A11-162). PURE.
+ * exposure's ports) are written by that plugin's onboard step. What onboard adds is what the profile cannot hold: the key's place and the App's key file. PURE.
+ * @param profile the profile whose blocks are read
  */
 export function providerBlocksOf(profile: Profile): Readonly<{
   tracker: Record<string, unknown>; codeHost: Record<string, unknown>; publish: Record<string, unknown>; reviewer: Record<string, unknown>; exposure: Record<string, unknown>;

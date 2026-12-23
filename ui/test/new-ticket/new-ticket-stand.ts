@@ -1,4 +1,3 @@
-// module: the stand-in instance of the New ticket page checks -- the Tickets board's instance, as a machine that writes tickets, with the requests the ten boards draw
 import type { ConfigView, WritersView } from "../../src/api/types.ts";
 import { ticketsBoardStand, type InstanceAnswers, type Stand } from "../fixtures.ts";
 
@@ -21,7 +20,11 @@ export const RUNS = {
   failed: run({ phase: "finished", status: "failed", failure: "the writer ended its turn without creating a ticket" }),
 } as const satisfies Record<string, Run>;
 
-/** The writer's choices on the board: Sonnet at high effort, a terminal for Grill, and the repositories and priorities the Manual fields offer. */
+/**
+ * The writer's choices on the board: Sonnet at high effort, a terminal for Grill, and the repositories and priorities the Manual fields offer.
+ * @param config the config the board's instance has
+ * @param fields the config fields that replace the choices above
+ */
 const writing = (config: ConfigView, fields: Partial<ConfigView>): ConfigView => ({
   ...config, terminal: "https://terminal.example/{workspace}/{pane}", repos: ["agent-org", "a11ign"], priorities: ["urgent", "high", "medium", "low", "none"],
   writerDefault: { model: "sonnet", effort: "high" }, writerGrill: true, ...fields,
@@ -40,7 +43,11 @@ export function writingStand({ runs = [], config = {}, post }: Writing = {}): St
   return { ...stand, instances: { personal: instance }, view };
 }
 
-/** A `post` that takes every request: it lists a queued run for the body, and answers with the requests after it. */
+/**
+ * A `post` that takes every request: it lists a queued run for the body, and answers with the requests after it.
+ * @param view the writer's answers, to which each accepted request adds a run
+ * @param view.runs the runs the instance lists
+ */
 export function accepting(view: { runs: Run[] }): NonNullable<InstanceAnswers["post"]> {
   return (path, body) => {
     if (path !== "/api/writer") return { runs: view.runs };
@@ -53,6 +60,8 @@ export function accepting(view: { runs: Run[] }): NonNullable<InstanceAnswers["p
 /**
  * A serving whose instances each answer `/api/writer` with no requests, for a check of the Tickets page that is not about them: the page reads them beside the tickets. An instance
  * is wrapped, not copied, so a getter it has (a read that fails while a link is down) still answers as it is read.
+ * @param given the serving to wrap
+ * @param given.stand the stand whose instances are wrapped
  */
 export function withWriter({ stand, ...serving }: Readonly<{ stand?: Stand; hold?: boolean }>): Readonly<{ stand?: Stand; hold?: boolean }> {
   if (stand === undefined) return serving;

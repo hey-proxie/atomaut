@@ -1,4 +1,4 @@
-// a11ign/a11ign#3515: the trace pages' publisher. Fixtures only: no `gh`, no `trace` child, no host directory; a temp directory is the output and a stub is the renderer.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `readHead` and the renderer are injected; the `gh` seam (`ask`) is a fake GitHub that answers a 304 to the ETag it last gave, so what the publisher SENDS is what the tests read.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -76,7 +76,7 @@ test("a failure to write is an error, not an empty directory (#3515)", async () 
   assert.equal(existsSync(join(blocker, "pages")), false);
 
   const out = join(dir, "pages");
-  const silent = () => { /* returns having written nothing */ };
+  const silent = () => {};
   await assert.rejects(() => run(out, { render: silent }), /3 of 3 pages were not regenerated/, "a renderer that exits cleanly without writing is an error too");
   assert.equal(existsSync(join(out, STAMP_FILE)), false, "and no stamp is written, so the next run retries");
   assert.match(readFileSync(join(out, "index.html"), "utf8"), /Not regenerated/, "the page says which were not regenerated rather than looking complete");
@@ -127,7 +127,11 @@ async function withoutErrorLog(body: () => unknown) {
   }
 }
 
-/** `read` as the publisher gives it, over a fake that answers every path with `reply(path)` and records the paths. */
+/**
+ * `read` as the publisher gives it, over a fake that answers every path with `reply(path)` and records the paths.
+ * The list `since` selects by update time, so it returns a record closed long before `since`; only `closed_at` keeps that record out.
+ * @param reply answers a request path with the items that path holds
+ */
 const reading = (reply: { (): { number: any; closed_at: any; updated_at: string; }[]; (path: any): { number: any; updated_at: string; closed_at: string; }[]; (path: any): { number: any; updated_at: string; closed_at: string; }[]; (path: any): { pull_request?: {}|undefined; number: number; closed_at: string; updated_at: string; }[]; (path: any): { number: any; closed_at: string; updated_at: string; }[]; (): { number: any; closed_at: string; updated_at: string; }[]; (): { items: never[]; }; (arg0: any): any; }) => {
   const asked: any[] = [];
   return { asked, read: (path: any, reduce: (arg0: any) => any) => (asked.push(path), reduce(reply(path))) };
@@ -136,7 +140,6 @@ const reading = (reply: { (): { number: any; closed_at: any; updated_at: string;
 test("recentClosedRows reads the issues LIST for rows closed in the window, newest closing first, drops pull requests and a row only commented on; --recent 0 asks nothing (#3515, #3695)", async () => {
   const since = Date.parse("2026-09-28T12:00:00Z");
   const item = (number: number, closed_at: string|any[], extra = {}) => ({ number, closed_at, updated_at: `${closed_at.slice(0, 10)}T09:00:00Z`, ...extra });
-  // #6 is the record issue: closed a month ago, commented on all day, so the list `since` (by update) returns it and only `closed_at` keeps it out.
   const { asked, read } = reading(() => [item(7, "2026-10-02T00:00:00Z"), item(9, "2026-10-04T00:00:00Z", { pull_request: {} }), item(8, "2026-10-03T00:00:00Z"), item(6, "2026-09-12T04:42:49Z", { updated_at: "2026-10-05T11:59:00Z" }), item(5, "2026-10-01T00:00:00Z")]);
   assert.deepEqual(recentClosedRows("a11ign/a11ign", 4, since, read), [{ row: 8, input: "2026-10-03T09:00:00Z" }, { row: 7, input: "2026-10-02T09:00:00Z" }, { row: 5, input: "2026-10-01T09:00:00Z" }], "newest closing first, each with its updated_at; #9 is a pull request and #6, closed long before `since` and commented on all day, is not returned");
   assert.deepEqual(recentClosedRows("a11ign/a11ign", 2, since, read).map(({ row }) => row), [8, 7], "at most `count`");
@@ -151,8 +154,7 @@ test("recentClosedRows reads the issues LIST for rows closed in the window, newe
 test("recentClosedRows reads newest-UPDATED first and stops once nothing unread can displace the answer; it reads on when something could (#4077)", async () => {
   const since = Date.parse("2026-09-28T12:00:00Z");
   const hours = (n: number) => new Date(Date.parse("2026-10-05T12:00:00Z") - n * 60 * MINUTE).toISOString();
-  // A page of 100 issues, updated newest first, one hour apart; row n is closed 10 minutes before it was last updated.
-  const page = (first: number) => Array.from({ length: 100 }, (_, index) => ({ number: first + index, updated_at: hours(first + index - 1000), closed_at: hours(first + index - 1000 + 1 / 6) }));
+    const page = (first: number) => Array.from({ length: 100 }, (_, index) => ({ number: first + index, updated_at: hours(first + index - 1000), closed_at: hours(first + index - 1000 + 1 / 6) }));
   const first = reading((path: string) => (path.endsWith("page=1") ? page(1000) : page(1100)));
   const rows = recentClosedRows("a11ign/a11ign", 3, since, first.read).map(({ row }) => row);
   assert.deepEqual(rows, [1000, 1001, 1002]);
@@ -185,7 +187,7 @@ function shapedList(next: () => number, since: number) {
     const closed = since - 2 * 24 * 60 * MINUTE + slot * 11 * MINUTE;
     return { number: index + 1, closed_at: new Date(closed).toISOString(), updated_at: new Date(closed + Math.floor(next() * 3) * 7 * 60 * MINUTE + Math.floor(next() * 5) * MINUTE).toISOString(), ...(next() < 0.3 ? { pull_request: {} } : {}) };
   });
-  issues.push({ number: 0, closed_at: "2026-09-12T04:42:49Z", updated_at: new Date(since + 90 * 24 * 60 * MINUTE).toISOString() }); // the record issue: old closing, updated after everything
+  issues.push({ number: 0, closed_at: "2026-09-12T04:42:49Z", updated_at: new Date(since + 90 * 24 * 60 * MINUTE).toISOString() });
   return { issues, served: [...issues].sort((one, other) => Date.parse(other.updated_at) - Date.parse(one.updated_at)) };
 }
 
@@ -216,6 +218,9 @@ const fixture = () => github({ heads: { [repos[0]]: "aaa111111", [repos[1]]: "bb
 /**
  * A fake GitHub: `ask` answers a 304 to the ETag it gave for the CURRENT body and a 200 with a new ETag otherwise, as GitHub does, and records what each request sent. `heads` and `closed` are what it holds and a test changes them.
  * The issues list is served as pages of 100 from `closed[repo]`, whatever `since` says (the publisher filters by the exact time itself).
+ * @param state the fake's contents, which a test changes between runs
+ * @param state.heads the commit each repository's main is at, by repository name
+ * @param state.closed the closed issues of each repository, by repository name
  */
 function github({ heads: held, closed }) {
   const log: { path: any; sent: any; status: number; }[] = [];
@@ -263,7 +268,7 @@ test("a changed input rewrites exactly the pages that read it, and a day later e
   const gh = fixture();
   await go(out, gh, numbered());
   const rowBefore = { 3406: page(out, "row-3406.html"), 3512: page(out, "row-3512.html") };
-  gh.closed[repos[0]][0] = issue(3406, "2026-10-03T00:00:00Z", "2026-10-05T11:00:00Z"); // a comment on #3406 only
+  gh.closed[repos[0]][0] = issue(3406, "2026-10-03T00:00:00Z", "2026-10-05T11:00:00Z");
   gh.log.length = 0;
   const edited = numbered();
   await go(out, gh, edited, T0 + 20 * MINUTE + HOUR);

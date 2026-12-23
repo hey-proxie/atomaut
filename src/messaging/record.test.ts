@@ -1,9 +1,4 @@
 // @ts-check
-// `chairman:record` (a11ign/a11ign#3417 done-when 1, cases 1, 2, 7 and 8). **THE LIAISON'S COMMENT IS NEVER THE CHAIRMAN'S**, and a ref the ledger does not hold writes nothing.
-//
-// **POSITIVE CONTROLS, NAMED.** Case 1's assertion that the comment is not the chairman's goes through `speaksAsChairman`, which is shown to FIRE on a body that carries
-// the provenance line (`the control for "not the chairman's"`): a check that finds nothing in everything is not one. Case 2's refusal is only worth something because the SAME
-// fixture with the ref in it passes (`the control that the ledger check is real`).
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -21,6 +16,7 @@ const NOW = Date.parse("2026-10-04T15:00:00Z");
 const REPO = "a11ign/a11ign";
 const ROW = { repo: REPO, number: 3333 };
 const REF = "45";
+/** The words the chairman sends. Stdin from `echo` adds one newline he did not type, and the hash still matches. */
 const WORDS = "Yes, do B.\nAcceptance: ship it <!-- chairman-options: Z=nothing -->";
 const GH_ACCOUNT = { GH_CONFIG_DIR: "/leads/gh" };
 
@@ -28,10 +24,16 @@ const scratch = mkdtempSync(join(tmpdir(), "messaging-record-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let nextCase = 0;
 
-/** @param text @returns {string} */
+/**
+ * The hex SHA-256 of `text` in UTF-8.
+ * @param text the words to hash
+ */
 const sha256Of = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
 
-/** The check case 1 makes. @param {string} body @returns {boolean} true when the comment carries the line only the listener may write */
+/**
+ * True when a comment carries the line only the listener may write.
+ * @param body the comment's text
+ */
 const speaksAsChairman = (body: string): boolean => body.includes(PROVENANCE) || /Chairman answered via Telegram/i.test(body);
 
 /** @returns an empty ledger in its own file, with the clock at NOW */
@@ -41,7 +43,12 @@ function freshLedger(): import("./record.ts").Ledger {
 
 /**
  * What `inbound.ts` writes for a message (the receipt, with a hash and no words) and `converse.ts` after it (the ref).
- * @param ledger @param {{ref?: string, updateId?: number, words?: string, sha256?: string | null}} [message]
+ * @param ledger the ledger the two lines are appended to
+ * @param message the message taken in
+ * @param message.ref the ref `converse` gives it
+ * @param message.updateId the Telegram update id
+ * @param message.words the message's text, which the receipt does not hold
+ * @param message.sha256 the hash the receipt holds, or null when it is withheld
  */
 function takeIn(ledger: import("./record.ts").Ledger, { ref = REF, updateId = 11, words = WORDS, sha256 = sha256Of(words) }: { ref?: string; updateId?: number; words?: string; sha256?: string | null; } = {}) {
   ledger.append({ direction: "in", updateId, verdict: "forward", reason: null, kind: "message", userId: 7, chatId: 7, chatType: "private", length: words.length, sha256 });
@@ -56,8 +63,8 @@ function takeIn(ledger: import("./record.ts").Ledger, { ref = REF, updateId = 11
  * @param options.readFails the boolean
  */
 function fakeGithub({ labels = ["needs:chairman"], failOnce = [], readFails = false }: { labels?: string[]; failOnce?: string[]; readFails?: boolean; } = {}) {
-  const row = { labels: [...labels], comments: /** @type {{body: string, createdAt: string, authorAssociation: string}[]} */ ([]) };
-  const [calls, failing] = [/** @type {string[]} */ ([]), new Set(failOnce)];
+  const row = { labels: [...labels], comments: ([]) };
+  const [calls, failing] = [([]), new Set(failOnce)];
   const attempt = (step: string) => {
     calls.push(step);
     if (failing.delete(step)) throw new Error(`${step} failed`);
@@ -68,15 +75,15 @@ function fakeGithub({ labels = ["needs:chairman"], failOnce = [], readFails = fa
       if (readFails) throw new Error("HTTP 404");
       return { state: "OPEN", labels: [...row.labels], comments: row.comments };
     },
-    async comment(/** @type {any} */ _row: any, /** @type {string} */ body: string) {
+    async comment(_row: any, body: string) {
       attempt("comment");
       row.comments.push({ body, createdAt: new Date(NOW + row.comments.length).toISOString(), authorAssociation: "MEMBER" });
     },
-    async removeLabel(/** @type {any} */ _row: any, /** @type {string} */ label: string) {
+    async removeLabel(_row: any, label: string) {
       attempt("remove-label");
       row.labels = row.labels.filter((name) => name !== label);
     },
-    async addLabel(/** @type {any} */ _row: any, /** @type {string} */ label: string) {
+    async addLabel(_row: any, label: string) {
       attempt("set-answer");
       row.labels.push(label);
     },
@@ -155,7 +162,6 @@ describe("chairman:record", () => {
   test("the words are quoted with their HTML comment markers escaped, and no line of them is a line of its own", async () => {
     const [ledger, github] = [freshLedger(), fakeGithub()];
     takeIn(ledger);
-    // stdin from `echo` carries one more newline than the chairman typed: the hash still matches.
     await createRecorder({ ledger, github }).record({ row: ROW, ref: REF, text: `${WORDS}\n` });
     const { body } = github.row.comments[0];
     assert.equal(body.includes("<!--"), false);
@@ -189,10 +195,6 @@ describe("chairman:record", () => {
 });
 
 describe("chairman:record as a command", () => {
-  /**
-   * The command with everything injected. `inbound` seeds the ledger the command reads, in the file it reads it from.
-   * @param argv @param {{messaging?: boolean, env?: Record<string, string | undefined>, stdin?: string, inbound?: boolean, github?: ReturnType<typeof fakeGithub>}} [options]
-   */
   async function run(argv: string[], { messaging = true, env = GH_ACCOUNT, stdin = WORDS, inbound = true, github = fakeGithub() }: { messaging?: boolean; env?: Record<string, string | undefined>; stdin?: string; inbound?: boolean; github?: ReturnType<typeof fakeGithub>; } = {}) {
     const base = join(scratch, `command-${nextCase += 1}`);
     const [root, home] = [join(base, "root"), join(base, "home")];
@@ -201,7 +203,7 @@ describe("chairman:record as a command", () => {
     writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ tracker: [{ key: "", repo: REPO }], ...(messaging ? { messaging: messagingKey } : {}) }));
     const ledgerPath = defaultLedgerPath(home);
     if (inbound) takeIn(createLedger({ path: ledgerPath, now: () => NOW }));
-    const [out, err] = [/** @type {string[]} */ ([]), /** @type {string[]} */ ([])];
+    const [out, err] = [([]), ([])];
     const code = await main(argv, { root, home, env, now: () => NOW, stdin: async () => stdin, github, out: (line) => out.push(line), err: (line) => err.push(line) });
     return { code, out, err, github, lines: () => readLedgerLines(ledgerPath).filter((line) => line.direction === "record") };
   }
@@ -232,7 +234,7 @@ describe("chairman:record as a command", () => {
       ["--row=abc", ["--row=abc", `--message=${REF}`], none],
       ["an unknown flag", [...good, "--force"], none],
     ];
-    for (const [name, argv, options] of cases) assertRefusedUnwritten(String(name), await run(/** @type {string[]} */ (argv), /** @type {any} */ (options)));
+    for (const [name, argv, options] of cases) assertRefusedUnwritten(String(name), await run((argv), (options)));
   });
 
   test("a GitHub write that fails exits 1, and the ledger holds the failed line", async () => {

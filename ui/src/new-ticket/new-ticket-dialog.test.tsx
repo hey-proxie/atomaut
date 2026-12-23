@@ -3,8 +3,6 @@ import { OTHER, queueingConfig, ticket } from "../../test/fixtures.ts";
 import { STAGES, writerBoard, writingConfig } from "./new-ticket-fixtures.ts";
 import { dialog, inDialog, openDialog, pageOver, pageWith, standOn, textOf, typeRequest, writeButton } from "./new-ticket-harness.tsx";
 
-// The New ticket, Manual placement and No terminal for Grill boards: the dialog the Tickets page's New ticket button opens.
-
 describe("the dialog", () => {
   it("opens from the header's New ticket, over the page, with the board's words", async () => {
     await pageOver();

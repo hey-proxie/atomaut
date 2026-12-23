@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr is an injected `run` and the roster is a fixture file, so nothing here reaches gh
 /**
  * #4740: A PERSISTENT SEAT IS STARTED WITH THE MODEL, EFFORT AND AUTOCOMPACT ITS ROSTER ENTRY DECLARES.
@@ -17,15 +18,19 @@ import { tmpDirForFile } from "./lib/tmp-fixture.ts";
 const scratch = tmpDirForFile("seat-4740-");
 const BRIEF = ".agent-org/roles/liaison.md";
 const CHECKOUT = "/srv/project-checkout";
-// `listingIsComplete` wants the standing panes in herdr's answer, or it reads the listing as partial and starts nothing
+/** The panes the listing must show, because listingIsComplete reads a listing without them as partial and starts nothing. */
 const STANDING: [string, string][] = [["ceo", "idle"], ["orchestrator", "idle"]];
 
-/** The launcher's argv as it stood before #4740, written out so a change to it cannot also change this. */
+/** The launcher's argv, written out so a change to the launcher cannot also change what these tests expect. */
 const FLAGS_BEFORE = ["--model", "sonnet", "--effort", "medium", "--dangerously-skip-permissions", "--disallowedTools", "AskUserQuestion"];
 
 let rosters = 0;
 
-/** What the start put after the prompt: the flags, the one thing these tests compare. */
+/**
+ * What the start put after the prompt: the flags, the one thing these tests compare.
+ *
+ * @param fields the extra fields the seat's roster entry declares, such as model, effort and autocompact
+ */
 function startedFlags(fields: object): { flags: string[]; lines: string[]; starts: number } {
   const herdr = fakeHerdr(STANDING);
   const lines = startAbsentSeats({ run: herdr.run, env: {}, checkout: CHECKOUT, sessionsPath: rosterWith(fields) });
@@ -34,7 +39,11 @@ function startedFlags(fields: object): { flags: string[]; lines: string[]; start
   return { flags: rest.slice(1), lines, starts: herdr.starts().length };
 }
 
-/** A herdr that remembers what was created, so the start's read-back is a real one. */
+/**
+ * A herdr that remembers what was created, so the start's read-back is a real one.
+ *
+ * @param labels the workspaces the fake starts with, as [label, agent status] pairs
+ */
 function fakeHerdr(labels: [string, string][]) {
   const calls: string[][] = [];
   const live = new Map(labels);
@@ -57,7 +66,11 @@ function fakeHerdr(labels: [string, string][]) {
   return { run, starts };
 }
 
-/** A roster whose one persistent seat, `liaison`, carries `fields`. */
+/**
+ * A roster whose one persistent seat, `liaison`, carries `fields`.
+ *
+ * @param fields the extra fields the liaison's roster entry declares
+ */
 function rosterWith(fields: object): string {
   const path = join(scratch, `sessions-${rosters++}.json`);
   writeFileSync(path, JSON.stringify({ live: [{ name: "ceo", role: "ceo" }, { name: "liaison", role: "liaison", persistent: true, brief: BRIEF, ...fields }] }));
@@ -119,7 +132,6 @@ test("a malformed field is a SEAT NOT STARTED line naming the entry and the fiel
 });
 
 test("THE CHAIRMAN'S PIN: a restarted liaison, absent from herdr, is started on the declared Haiku 5.5 / high", () => {
-  // the liaison is NOT in herdr's listing -- it was restarted -- and the roster declares its model
   const herdr = fakeHerdr(STANDING);
   const lines = startAbsentSeats({ run: herdr.run, env: {}, checkout: CHECKOUT, sessionsPath: rosterWith(HAIKU_FIELDS) });
   assert.equal(herdr.starts().length, 1);

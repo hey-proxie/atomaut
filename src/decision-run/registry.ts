@@ -1,15 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- imports the class modules in a directory it is handed; nothing here spawns a process or reaches the tracker.
-// agent-org#902 (Move 3 option of a11ign/a11ign#4505): THE CLASSES A DECISION RUN CAN SERVE, ONE FILE EACH.
-//
-// A class is a FILE in `src/decision-run/classes/` whose default export is a {@link DecisionClass}, so adding one touches no line another class
-// lives on. `loadClasses(dir)` imports every non-test `*.ts` there and returns them by cause. It REFUSES, naming the file, a module whose default
-// export is not a class, a file that cannot be imported, and a second class for a cause one file already holds: a class that is half-registered
-// would be served by the wrong brief, and a refusal is what the caller's fall-back to the standing seat (`seat-mode.ts`) is for.
-//
-// This row adds no class (`classes/` does not exist yet, and an absent directory is no classes) and no caller.
-//
-// The one `import()` here is of a computed path, which the declaring guards refuse in THEIR import closure (`lib/walk-scope.ts`): no declaring guard
-// imports this file, and one that did would be refused there.
+/**
+ * No declaring guard may import this file: its one `import()` is of a computed path, which the guards refuse in their import closure (`lib/walk-scope.ts`).
+ */
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -25,6 +18,9 @@ export type DecisionAction =
   | Readonly<{ type: "post"; item: ItemRef; kind: string; text: string }>
   | Readonly<{ type: "change"; item: ItemRef; change: StateChange }>;
 
+/**
+ * A class is a file whose default export is a DecisionClass, so adding one touches no line another class lives on.
+ */
 export type DecisionClass = Readonly<{
   /** The wake cause this class serves, as `seats.json` names it. */
   cause: string;
@@ -32,11 +28,23 @@ export type DecisionClass = Readonly<{
   schema: JsonSchema;
   /** The answers the class permits. */
   allowed: readonly string[];
-  /** The question for this order, built from the item as the port reads it. */
+  /**
+   * The question for this order, built from the item as the port reads it.
+   * @param order the gate order being served
+   * @param port the port the item is read through
+   */
   buildQuestion(order: DecisionOrder, port: Pick<TicketPort, "readItem">): BriefQuestion;
-  /** When present, the question that picks the model tier for this order; a class without one runs at the caller's default tier. */
+  /**
+   * The question that picks the model tier for this order; a class without one runs at the caller's default tier.
+   * @param order the gate order being served
+   * @param port the port the item is read through
+   */
   tierQuestion?(order: DecisionOrder, port: Pick<TicketPort, "readItem">): BriefQuestion;
-  /** What a schema-checked answer asks to be done. An answer outside `allowed` is the class's to turn into no action. */
+  /**
+   * What a schema-checked answer asks to be done. An answer outside `allowed` is the class's to turn into no action.
+   * @param answer the answer, checked against the schema
+   * @param order the gate order being served
+   */
   actionsFor(answer: unknown, order: DecisionOrder): readonly DecisionAction[];
 }>;
 
@@ -56,7 +64,8 @@ const isClassFile = (name: string): boolean => name.endsWith(".ts") && !name.end
 
 /**
  * Every class in `dir`, by cause. An absent directory is no classes. Files are imported in name order, so which file a duplicate is reported against
- * is the same on every machine. Throws {@link DecisionClassError} on the first file that cannot be a class.
+ * is the same on every machine. Throws {@link DecisionClassError} on the first file that cannot be a class. A refusal is what the caller's fall-back to the standing seat is for, since a half-registered class would be served by the wrong brief.
+ * @param dir the directory of class files
  */
 export async function loadClasses(dir: string): Promise<ReadonlyMap<string, DecisionClass>> {
   const registry: Registry = { classes: new Map(), fileOf: new Map() };

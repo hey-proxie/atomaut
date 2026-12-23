@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
 /**
  * A11-160, step 9 (pipeline-lane authorship): THE ORDER OF THE TWO READS THAT SAY WHO `gh` AUTHORS AS. The core tests (`src/packaging/pipeline-lane-authorship.test.ts`) seed the login the code host says (or the
@@ -14,7 +15,13 @@ const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers)
 const BOT = "a11ign-workers[bot]";
 const ACCESS_403 = Object.assign(new Error("Command failed: gh api user --jq .login"), { stderr: "gh: Resource not accessible by integration (HTTP 403)\n" });
 
-/** A `gh` that answers as a token would: `api user` and the GraphQL viewer each from its own entry (a function throws), every ask recorded in order. */
+/**
+ * A `gh` that answers as a token would: `api user` and the GraphQL viewer each from its own entry (a function throws), every ask recorded in order.
+ *
+ * @param answers the answer of each read, by its name: the login text, or a function that gives it or throws
+ * @param answers.user the answer of `api user`
+ * @param answers.viewer the answer of the GraphQL viewer read
+ */
 function fakeGh(answers: { user: string | (() => string); viewer: string | (() => string) }) {
   const asked: string[] = [];
   const run: RowsRun = (args) => {

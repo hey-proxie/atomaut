@@ -2,9 +2,6 @@ import { BOARD_FILES, standOf as settingsOf, viewOf } from "../../test/settings/
 import type { SettingsView } from "../api/types.ts";
 import { fireEvent, inputOf, instanceOf, keysShown, pageOn, PERSONAL, posts, reads, rowOf, screen, standOf, waitFor, within } from "./settings-harness.tsx";
 
-// What `ui.html`'s Settings page does that A11-200's pages left off (A11-220): restore a host file's backup at any time, a row's Details, a provider's hint, return a key to its default, and
-// what the Conventions plugin says besides its keys.
-
 const RESTORED = { file: "host.json", changes: [{ key: "tickets.stallMinutes", old: "60", new: "45", changed: true, applies: "board", inForce: "in force after the board restarts: ticket:serve and ticket:ui.", dangerous: null }] };
 const declaresProject = (): SettingsView => ({ ...viewOf(), refusals: [{ file: "project.json", message: "project.json is not valid JSON" }] });
 
@@ -155,7 +152,6 @@ describe("what the Conventions plugin says besides its keys", () => {
   });
 });
 
-// The quiet Reconnecting line of every page (A11-211, PARITY.md): the Settings pages had a skeleton and an error banner but no line for an instance that is restarting.
 describe("the Settings page while the instance restarts", () => {
   it("shows the Reconnecting line and the page's skeleton, with no red, when the first read finds the instance gone", async () => {
     const state = settingsOf({ viewFails: { status: 502, error: "no answer within 30 seconds" } });

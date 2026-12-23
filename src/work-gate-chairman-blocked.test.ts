@@ -1,12 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: `decide` and `chairmanReminderWindow` over in-memory rows and an injected clock; nothing reaches `gh`, `git` or the network
-/**
- * #2989: THE CHAIRMAN-BLOCKED ORDER'S KEY ADVANCES BY THE DAY, NOT BY AN AGE `ceo`'S OWN COMMENTS RESET.
- *
- * The order keyed on `daysSince(oldest updatedAt)`. `ceo` answers it by commenting on the rows, which writes
- * `updatedAt`, so the age read 0 for ever, the key never moved, `wake` re-delivered it to `MAX_DELIVERIES` and the
- * tick then printed `STUCK ceo/chairman-blocked/0` on every run. Every clock below is injected: none of this reads
- * the wall clock, so none of it can pass or fail by the hour it runs.
- */
+/** A delivery at the first emission is held for the TTL, which outlasts the key's last emission. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { decide } from "./work-gate/tick/tick-decisions-and-flags.ts";
@@ -22,10 +16,18 @@ const MIN = 60_000;
 const MIDNIGHT = Date.parse("2026-10-02T00:00:00Z");
 const NUMBERS = [2885, 2887, 2705, 2752];
 
-/** The four rows labelled `needs:chairman`, each last touched at `touchedAt`. */
+/**
+ * The four rows labelled `needs:chairman`. `ceo` answers by commenting on each row, which writes `updatedAt`, so the rows here are freshly touched.
+ * @param touchedAt the time each row was last updated, in milliseconds
+ */
 const rows = (touchedAt: number) => NUMBERS.map((number) =>
   ({ number, title: `row ${number}`, updatedAt: new Date(touchedAt).toISOString() }));
 
+/**
+ * Every clock is injected through `nowMs`, so the test cannot pass or fail by the hour it runs.
+ * @param nowMs the time of the tick, in milliseconds
+ * @param chairmanBlocked the rows the gate reads as blocked on the chairman
+ */
 const orderAt = (nowMs: number, chairmanBlocked: unknown[]) =>
   decide({ prs: [], readyRows: [], chairmanBlocked, nowMs })
     .filter((order: { cause: string }) => order.cause === "chairman-blocked");
@@ -37,7 +39,6 @@ test("the window is exactly the judgment TTL, so one delivery per window and no 
 
 test("(1) POSITIVE CONTROL: ceo commenting on every row does NOT move the key; a day boundary DOES", () => {
   const before = orderAt(MIDNIGHT + MIN, rows(MIDNIGHT - 3 * DAY));
-  // `ceo` answers by commenting on each row, so every `updatedAt` is now: the very write that froze the old age.
   const afterAnswer = orderAt(MIDNIGHT + 30 * MIN, rows(MIDNIGHT + 20 * MIN));
   const nextDay = orderAt(MIDNIGHT + DAY + MIN, rows(MIDNIGHT + 20 * MIN));
   assert.equal(before.length, 1, "the positive control: the order IS emitted in the window, so the others mean something");
@@ -83,14 +84,12 @@ test("six consecutive days of ticks never reach MAX_DELIVERIES: one key a day, e
   const tickEvery = 2 * MIN;
   const emissions = new Map<string, number[]>();
   for (let now = MIDNIGHT; now < MIDNIGHT + 6 * DAY; now += tickEvery) {
-    // Every tick finds the rows freshly commented on: the answer's own write, which froze the old key.
     for (const order of orderAt(now, rows(now))) emissions.set(order.causeKey, [...(emissions.get(order.causeKey) ?? []), now]);
   }
   assert.equal(emissions.size, 6, "six days, six keys: the positive control that ticks DID emit, so the bounds below are not vacuous");
   for (const [key, at] of emissions) {
     const span = at[at.length - 1] - at[0];
     assert.ok(span < JUDGMENT_TTL_MS, `${key} is emitted over ${span / MIN} min, inside one TTL, so wake delivers it ONCE`);
-    // A delivery at the first emission is held for the TTL, which outlasts the key's last emission.
     const deliveries = Math.floor(span / JUDGMENT_TTL_MS) + 1;
     assert.ok(deliveries < MAX_DELIVERIES, `${key}: ${deliveries} delivery(ies) against a cap of ${MAX_DELIVERIES}`);
   }

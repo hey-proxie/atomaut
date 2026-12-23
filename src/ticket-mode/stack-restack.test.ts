@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the decider and the wording of the restack of a stacked pull request, over plain values
 import { test } from "node:test";
 import assert from "node:assert/strict";

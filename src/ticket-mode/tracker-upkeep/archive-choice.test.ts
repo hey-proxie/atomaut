@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure functions over records in memory
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -53,4 +54,22 @@ test("HEY-189: pressed waits pick a canceled ticket at 1.1 days, not a completed
   const waits = archiveWaits({ active: 226, limit: 250 });
   const picked = oldEnough([canceledAfter("A11-1", 1.1), completedAfter("A11-2", 1.9), closed("A11-3", 2.1), canceledAfter("A11-4", 0.9), { ...canceledAfter("A11-5", 1.5), openChildren: 1 }], NOW, waits);
   assert.deepEqual(picked.map(({ key }) => key), ["A11-3", "A11-1"]);
+});
+
+const PRESSED = archiveWaits({ active: 226, limit: 250 });
+const hoursAgo = (key: string, hours: number, openRelated?: number) => ({ ...completedAfter(key, hours / 24), openRelated });
+
+test("HEY-293: while pressed, a ticket done 2 hours ago with no open related ticket is picked; one closed 30 minutes ago, one with an open related ticket and one the tracker cannot say for wait", () => {
+  const picked = oldEnough([hoursAgo("A11-1", 2, 0), hoursAgo("A11-2", 0.5, 0), hoursAgo("A11-3", 2, 1), hoursAgo("A11-4", 2)], NOW, PRESSED);
+  assert.deepEqual(picked.map(({ key }) => key), ["A11-1"]);
+});
+
+test("HEY-293: an open related ticket only delays: after 2 days a done ticket is picked, as one the tracker cannot say for is", () => {
+  const picked = oldEnough([hoursAgo("A11-1", 49, 3), hoursAgo("A11-2", 49)], NOW, PRESSED);
+  assert.deepEqual(picked.map(({ key }) => key), ["A11-1", "A11-2"]);
+});
+
+test("HEY-293: an unpressed tracker waits 7 days whatever is related, and an open sub-issue keeps a ticket that has none", () => {
+  assert.deepEqual(oldEnough([hoursAgo("A11-1", 48, 0)], NOW, archiveWaits({ active: 100, limit: 250 })), []);
+  assert.deepEqual(oldEnough([{ ...hoursAgo("A11-2", 2, 0), openChildren: 1 }], NOW, PRESSED), []);
 });

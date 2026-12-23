@@ -1,16 +1,10 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: the four readings are functions of values handed in, the last-merge readings run on the fake code host's pull requests (A11-160, step 8), and the one process test below puts a stub `gh` on PATH under a scratch HOME; nothing here reaches the real one
 /**
- * `packages/agent-org/src/org-health.ts` and its wiring in `work-gate.ts`, #2936: THE GATE ASKS HOW THE ORG IS DOING, AND WAKES `ceo` WITH THE EVIDENCE
- * WHEN NOTHING LANDS OR A RED PR AGES.
- *
- * THE THRESHOLDS ARE WRITTEN OUT AS 3 HOURS, 120 MINUTES, 75 TICKS AND 60 MINUTES HERE, NEVER AS THE EXPORTED CONSTANTS: a test built from the constant moves
- * with it, so raising N by one would leave it green. The literal is what makes the row's mutation (N + 1) go red, and `the constants are the table's` pins the
- * literals to the exports in ONE place, so the numbers cannot drift from the table posted on the row.
- *
- * POSITIVE CONTROL, REPLAYED FROM THE RECORD: the merges around the 2026-10-01 idle window (#2839 at 2026-09-30T19:02:50Z, then nothing for 12.4 hours until #2844 at
- * 07:25:01Z -- both times measured from `gh pr list --state merged`) with one green PR waiting, and a red PR NO SESSION CAN BE NAMED FOR (the #2880 shape, #2941) that
- * its own account has commented on. Both are OFFERED, through the same entry every "is NOT offered" below goes through. Every clear and every unknown is only worth
- * anything because these two trip.
+ * The thresholds are written as literals in the tests, never as the exported constants: a test built from a constant moves with it, so raising one would leave the test green.
+ * The two positive controls replay the record and must trip, since every clear and unknown here is only worth anything because they do.
+ * The host file is set before the dynamic imports below, because the tools read it when they are imported.
+ * The gate-as-a-process tests leave out the flag-without-a-switch order, since it counts what the project under test has not set.
  */
 import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -23,15 +17,11 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
 import { blankComments } from "../lib/blank-comments.ts";
 
-// --- (#3233) THE PROJECT THIS FILE RUNS AGAINST IS A RECORDED ONE, NOT A11IGN'S CHECKOUT ---
-//
-// The gate decides who owns a PR from the project's roster (`session:worker-7` is an owner only if the roster has that address) and reads its git and its
-// declaration, and `work-gate.ts` run as a process does the same from its working directory. With no `$ATOMAUT_HOST` the layout answers a11ign's live
-// checkout, so a11ign editing its roster or its tree changed this file's verdict (agent-org #77 and #79). The host file is set FIRST and the tool imported AFTER
-// it, dynamically; the project is `fixtures/org-health/project`, copied to a temp directory that is made a git repository with no commit, and it is the
-// working directory of this process and of the gates it spawns, which inherit both.
 const PROJECT_SCRATCH = mkdtempSync(join(tmpdir(), "org-health-project-"));
 after(() => rmSync(PROJECT_SCRATCH, { recursive: true, force: true }));
+/**
+ * The gate reads the project's roster, git and declaration from its working directory, so this copy of the fixture is the working directory of this process and of the gates it spawns. With no `ATOMAUT_HOST` the layout answers a11ign's live checkout, and a change there would change this file's verdict.
+ */
 const PROJECT = join(PROJECT_SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
 const HOST_FILE = join(PROJECT_SCRATCH, "host.json");
@@ -76,10 +66,12 @@ const STALE = { behind: 4, ahead: 0, dirty: ["packages/agent-org/src/work-gate.t
 
 type Order = { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string };
 
-/** The facts every signal reads, every one CLEAR, so a test names only the one it moves. */
+/**
+ * The facts every signal reads, every one CLEAR, so a test names only the one it moves.
+ * @param over the facts the test moves, over the clear ones
+ */
 const quiet = (over: Record<string, unknown> = {}) => ({ now: NOW, lastMergedAt: NOW - HOUR_MS, work: WORK, redPrs: [], refusals: {}, drift: CURRENT, primarySince: null, autoOff: { refusal: null, readAt: NOW }, ...over });
 
-// --- the table's numbers, in one place
 
 test("the constants are the table's: N = 3 h, M = 120 min, 75 ticks, 60 min, and the refused-row threshold sits above `product-manager`'s", () => {
   assert.equal(NO_MERGE_HOURS, 3);
@@ -90,7 +82,6 @@ test("the constants are the table's: N = 3 h, M = 120 min, 75 ticks, 60 min, and
   assert.ok(REFUSED_TICKS > UNCLAIMABLE_AFTER_TICKS, "ceo is told AFTER product-manager has had its window, never before");
 });
 
-// --- 1. no-merge-while-work-exists
 
 test("no-merge: trips at exactly 3 h since the last merge with work waiting, and not one millisecond under", () => {
   const atThreshold = noMergeReading({ now: NOW, lastMergedAt: NOW - 3 * HOUR_MS, work: WORK });
@@ -136,7 +127,6 @@ test("no-merge: a signal that CLEARS stops being offered", () => {
   assert.deepEqual(orgHealthOrders(orgHealthReadings({ ...tripped, work: NO_WORK } as never)), [], "the work was done or withdrawn");
 });
 
-// --- 2. red-pr-unattended
 
 const redPr = (over: Record<string, unknown> = {}) => ({ number: 2901, owner: "worker-2901", redSince: NOW - 120 * MINUTE_MS, ownerCommentAts: [] as number[], ...over });
 
@@ -180,7 +170,6 @@ test("red-pr: ONE order for the set, oldest first and capped at five, keyed on t
   assert.equal(order.discriminator, "red-pr-unattended@2026-10-01T05", "the oldest went red at 03:00 (nine hours before NOW), so it tripped at 05:00");
 });
 
-// --- 3. ready-row-refused
 
 test("refused-row: trips at exactly 75 ticks and not at 74, quoting the refusal and naming the row", () => {
   const seen = (ticks: number) => ({ "2845": { reason: "--worktree=../wt-2845 ALREADY EXISTS, stamped by `worker-9`", ticks } });
@@ -199,7 +188,6 @@ test("refused-row: the counter is READ, not recounted -- the key does not move a
   assert.equal(refusedRowReading({ refusals: null }).status, "unknown");
 });
 
-// --- 4. primary-not-at-main
 
 test("primary: trips at exactly 60 min off origin/main and not one millisecond under; a current primary is clear at any age", () => {
   const since = NOW - 60 * MINUTE_MS;
@@ -228,7 +216,6 @@ test("primary: the age is the OLDEST of the oldest missing commit and the oldest
   assert.equal(primaryStandingSince(null, { root: "/p" }), null);
 });
 
-// --- the last merge, read
 
 test("readLastMergedAt: the latest merged_at, ONE call; a refusal, no merged PR and nonsense are all null -- never a long time ago", () => {
   const { host, calls } = watched();
@@ -243,11 +230,13 @@ test("readLastMergedAt: the latest merged_at, ONE call; a refusal, no merged PR 
   assert.equal(readLastMergedAt(unusedRun, "a11ign/a11ign"), null, "CONTROL: the read that answered above, refused, is unknown");
 });
 
-// --- (#4047) the org's latest merge, across the project and agent-org
 
 const PROJECT_REPO = "a11ign/a11ign";
 const TOOL_REPO = "a11ign/agent-org";
-/** The fake code host in place holding, per repository, one merged pull request merged at the time given; `"null"` is a repository whose newest-updated pull requests merged none, `"refused"` one the host holds nothing of, which is a refused read. */
+/**
+ * The fake code host in place holding, per repository, one merged pull request merged at the time given; `"null"` is a repository whose newest-updated pull requests merged none, `"refused"` one the host holds nothing of, which is a refused read.
+ * @param byRepo each repository's merge time, or `"null"` or `"refused"`
+ */
 function mergesOf(byRepo: Record<string, string>) {
   const { host, calls } = watched();
   for (const [repo, at] of Object.entries(byRepo)) {
@@ -263,7 +252,10 @@ function watched() {
 }
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
 const CLAIMABLE = { greenPrs: 0, claimableRows: 1 };
-/** The reading the tick makes of a last merge `readLatestMerge` found: the facts the gate builds, handed to the same decider. */
+/**
+ * The reading the tick makes of a last merge `readLatestMerge` found: the facts the gate builds, handed to the same decider.
+ * @param last the last merge `readLatestMerge` found, or null
+ */
 const readingOf = (last: { at: number, repo: string } | null) =>
   noMergeReading({ now: NOW, lastMergedAt: last?.at ?? null, lastMergedIn: last?.repo ?? null, work: CLAIMABLE });
 
@@ -311,7 +303,6 @@ test("#4047: the tick's default reads every declared code repository through rea
   assert.match(source, /\.\.\.lastMerge\(lastMergedAt\(\)\)/);
 });
 
-// --- orders and the tick
 
 test("two tripped signals are TWO orders, each carrying the other, and unknowns and clears emit nothing", () => {
   const facts = quiet({ lastMergedAt: NOW - 4 * HOUR_MS, drift: STALE, primarySince: NOW - 5 * HOUR_MS, refusals: null });
@@ -338,7 +329,6 @@ test("the tick SAYS each unknown on stderr and does not say a tripped signal; it
   assert.match(broke.join(""), /org-health: could not run/);
 });
 
-// --- the causes exist and are classified
 
 test("`org-health` is declared once: in CAUSES and JUDGMENT_CAUSES, NOT a START cause, with a profile that is not a refusal", () => {
   assert.ok(CAUSES.includes("org-health"));
@@ -351,16 +341,20 @@ test("`org-health` is declared once: in CAUSES and JUDGMENT_CAUSES, NOT a START 
   assert.ok(GH_READS.unconditional.some((r: string) => r.includes("readLastMergedAt")), "the one new read is counted where reads are counted");
 });
 
-// --- POSITIVE CONTROL, replayed from the record
 
-/** The latest merge of the list as the last-merge reading reads it: the list is the repository's pull requests on the fake code host, the closed unmerged one among them. */
+/**
+ * The latest merge of the list as the last-merge reading reads it: the list is the repository's pull requests on the fake code host, the closed unmerged one among them.
+ * @param list the repository's pull requests, as the fake code host holds them
+ */
 const lastMergedAtOf = (list: { number: number; merged_at: string | null }[]) => {
   const { host } = watched();
   host.rowsWorld.reports.health.foreignPulls.set("a11ign/a11ign", list.map((p) => (p.merged_at === null ? closedPull(p.number) : mergedPull(p.number, p.merged_at))));
   return readLastMergedAt(unusedRun, "a11ign/a11ign");
 };
 
-// The pull requests merged around the idle window, newest-updated first, as the pull request list returned them (2026-10-01), plus one closed unmerged.
+/**
+ * The pull requests merged around the 2026-10-01 idle window, newest-updated first as the list returned them, plus one closed unmerged.
+ */
 const MERGES_AROUND_THE_IDLE_WINDOW = [
   { number: 2844, merged_at: "2026-10-01T07:25:01Z" }, { number: 2843, merged_at: "2026-10-01T07:31:41Z" },
   { number: 2839, merged_at: "2026-09-30T19:02:50Z" }, { number: 2838, merged_at: "2026-09-30T18:10:16Z" }, { number: 2837, merged_at: null },
@@ -410,15 +404,21 @@ test("redPrFacts consumes the orders `pr-checks-failing` gave: a PR whose red th
   assert.deepEqual(redPrFacts(prs, []), [], "no pr-checks-failing order, no listing: the exclusions are the order's, not a second copy here");
 });
 
-// --- #2956: red is decided ONCE (`red-pr.ts`'s `isBrokenRed`), so a hold's red is never offered to ceo
 
 const rollupCheck = (name: string, conclusion: string, completedAt: string) => ({ name, status: "COMPLETED", conclusion, startedAt: completedAt, completedAt });
 const HOLD_RED = [rollupCheck("deliberateRefusals", "FAILURE", "2026-10-01T18:27:00Z"), rollupCheck("gate", "FAILURE", "2026-10-01T18:30:00Z")];
-/** #2883's shape: an OWNED PR (`session:worker-7`) that `ceo` holds, a hold by somebody else WAS no answer from the owner (#2400 clause 1) until #2993, which made it one. */
+/**
+ * An owned PR (`session:worker-7`) that `ceo` holds, with the hold's own red checks.
+ * @param extra the checks added beside the hold's red
+ * @param over the fields that replace the PR's defaults
+ */
 const heldByCeo = (extra: unknown[] = [], over: Record<string, unknown> = {}) => ({ ...redHead, number: 2883, labels: [{ name: "session:worker-7" }, { name: "hold:ceo" }],
   statusCheckRollup: [...HOLD_RED, ...extra], ...over });
 
-/** The facts the gate builds for `org-health`, and whether the signal is OFFERED three hours after the first red. */
+/**
+ * The facts the gate builds for `org-health`, and whether the signal is OFFERED three hours after the first red.
+ * @param pr the pull request, as the gate reads it
+ */
 function offeredFor(pr: object) {
   const prs = withPrOwners([pr], ROWS, () => null);
   const decided = decide({ prs, readyRows: [], openRows: ROWS });
@@ -429,9 +429,6 @@ function offeredFor(pr: object) {
 }
 
 test("#2956/#2993 PRECONDITION: a PR held by `ceo` and owned by a worker is NOT ordered by `pr-checks-failing` while only the hold is red, and IS once a real job is -- org-health's decider is asked on its own", () => {
-  // Before #2993 this asserted `true`: a hold by somebody else was no answer from the owner (#2400 clause 1), so the order still went and the
-  // test below could only prove org-health's decider by contrast. The order now asks `isHeldRed` too, so the contrast is gone and the control
-  // moves to the real red, which must still reach the owner.
   assert.equal(offeredFor(heldByCeo()).ordered, false, "the hold's own red is an answer, whoever placed it");
   assert.equal(offeredFor(heldByCeo([rollupCheck("ts / run", "FAILURE", "2026-10-01T19:00:00Z")])).ordered, true, "a real red under the same hold still orders its owner");
 });
@@ -447,7 +444,6 @@ test("#2956: org-health does NOT offer a held PR whose only red is the hold's; i
   assert.match(ownerless.orders[0].prompt, /#2880 \(red 4 h, NO OWNER\)/, "the #2936 control, unchanged");
 });
 
-// --- #2956: one decider, found from the TREE, with its own positive controls
 
 const ATOMAUT_SRC = fileURLToPath(new URL("../", import.meta.url));
 /** The decider, which defines red and so cannot be asked to import itself -- excluded in CODE, with the reason beside it. */
@@ -475,9 +471,6 @@ const EXEMPT: Record<string, string> = {
   "plugins/fakes/code-host-merge.ts": "the fake code host hands the dispatcher the rollup a test seeded on a pull request (`QueuePull.statusCheckRollup`); it reads no verdict and counts no red PR (A11-160)",
   "work-gate/tick/tick-decisions-and-flags.ts": "hands the newest run per name to the shadow guards' job selectors (`guardSweepJobOf`, `ownedPathsJobOf`, `acceptanceJobOf`); it decides no red count",
 };
-// 3 before a11ign#5152 split `work-gate.ts`: its readers of the rollup were ONE file, which imported the decider for `redPrFacts`; they are four modules now.
-// Fourteen (A11-160 step 5 adds the contract's `QueuePull` type and the fake that serves it, in two files): the readers of the rollup now sit in `work-gate/`, `org-health/` and `org-retro/` files, and four of them read pending or shadow state, not red.
-// Fifteen (A11-160 step 8: the fake code host's messaging reads carry the seeded rollup of an open pull request, a second fake file beside the merge queue's). Sixteen (HEY-91: the reviewer gate's readings moved out of row mode into a file of their own; the same readings, in one more file, and the two they left still read the rollup). Seventeen (HEY-46: the workers' Bash hook names the rollup's field in the commands it refuses; it reads no rollup).
 const EXEMPT_CEILING = 17;
 
 /** What makes a module a reader of red: the rollup itself, a red conclusion spelt out, or the decider's own vocabulary. */
@@ -485,13 +478,20 @@ const READS_RED = /\bstatusCheckRollup\b|["'](?:FAILURE|TIMED_OUT|STARTUP_FAILUR
 /** `brokenChecks` IS the decider (`isBrokenRed` is its `.length > 0`), so importing either is asking `red-pr.ts` rather than re-deciding. */
 const IMPORTS_DECIDER = /import\s*\{[^}]*\b(?:isBrokenRed|brokenChecks)\b[^}]*\}\s*from\s*["'][^"']*red-pr\.ts["']/;
 
-/** `null` when the module is not a reader of red or is on the decider; otherwise WHY it is an offender. */
+/**
+ * `null` when the module is not a reader of red or is on the decider; otherwise WHY it is an offender.
+ * @param file the module's path in the tree
+ * @param source the module's text
+ */
 function redOffence(file: string, source: string): string | null {
   const code = blankComments(source);
   if (!READS_RED.test(code) || IMPORTS_DECIDER.test(code) || file in EXEMPT) return null;
   return `${file} reads red state and neither imports isBrokenRed from red-pr.ts nor is exempt with a reason`;
 }
 
+/**
+ * Every atomaut module outside the tests, with its source. A module split into a directory of its own is in the population through any of its files.
+ */
 function agentOrgModules(): { file: string; source: string }[] {
   const listed = readdirSync(ATOMAUT_SRC, { recursive: true, encoding: "utf8" }).filter((f) => /\.(mjs|ts)$/.test(f) && !f.includes("node_modules"));
   return listed.filter((f) => !/\.test\.(mjs|ts)$/.test(f) && f !== SELF).map((file) => ({ file, source: readFileSync(join(ATOMAUT_SRC, file), "utf8") }));
@@ -500,7 +500,6 @@ function agentOrgModules(): { file: string; source: string }[] {
 test("#2956 ONE DECIDER: every atomaut module that reads red PR state imports `isBrokenRed` or is exempt WITH A REASON; the exemptions only shrink", () => {
   const modules = agentOrgModules();
   const readers = modules.filter((m) => READS_RED.test(blankComments(m.source))).map((m) => m.file);
-  // A module split into a directory of its own (`org-retro.ts` and `org-retro/`) is in the population through any of its files.
   for (const control of ["org-retro.ts", "org-health.ts"]) {
     const stem = control.replace(/\.ts$/, "");
     assert.ok(readers.some((file) => file === control || file.startsWith(`${stem}/`)), `POSITIVE CONTROL: ${control} must be in the scanned population (${readers.join(", ")})`);
@@ -522,14 +521,7 @@ test("#2956 ONE DECIDER, both directions: a fixture module with its own FAILURE 
   assert.match(redOffence("fixture-glob.mjs", afterAGlob) ?? "", /reads red state/, "a block opener inside a line comment hides no code (HEY-81)");
 });
 
-// --- the gate as a process
 
-/**
- * agent-org#1178: THE GATE'S ONE HTTP CALL IS STUBBED, SO THE TEST SAYS THE SAME THING DURING A GITHUB INCIDENT AND OUTSIDE ONE. The gate asks githubstatus.com once a tick, from a child
- * `node -e` that `startGithubStatus()` spawns with no URL argument, so the test has no argument or file to hand it. What reaches that child is the environment: `NODE_OPTIONS=--import=<file>`
- * preloads this stub into the gate and into the worker beneath it, and the stub answers the fetch the way the status page does. A real incident was read from the log at
- * 49942b43 (run 38248349829): the live page said `Actions degraded_performance` and the gate offered its `github-incident` order into an assertion about something else.
- */
 const STATUS_COMPONENTS = (status: string) => ["Actions", "API Requests", "Git Operations"].map((name) => ({ name, status }));
 const STATUS_SUMMARIES = {
   operational: { components: STATUS_COMPONENTS("operational"), incidents: [] },
@@ -539,7 +531,10 @@ const STATUS_SUMMARIES = {
 
 const ordersOf = (ran: ReturnType<typeof gateAsAProcess>) => ran.stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line) as Order);
 
-/** The real gate with a stub `gh` that answers the two list reads with `[]` and REFUSES every other call, no journal, and githubstatus.com answering `status`. */
+/**
+ * The real gate with a stub `gh` that answers the two list reads with `[]` and refuses every other call, no journal, and githubstatus.com answering `status`. The gate's one HTTP call is stubbed because it asks githubstatus.com once a tick from a child `node -e` with no URL argument; `NODE_OPTIONS=--import` preloads the stub into the gate and the worker beneath it, so the test says the same thing during a GitHub incident as outside one.
+ * @param status the githubstatus.com answer the stub gives
+ */
 function gateAsAProcess(status: keyof typeof STATUS_SUMMARIES = "operational") {
   const dir = mkdtempSync(join(tmpdir(), "org-health-gate-"));
   try {
@@ -561,8 +556,6 @@ test("THE GATE AS A PROCESS runs the question: a refused merge read is said on s
   const ran = gateAsAProcess("operational");
   assert.match(ran.stderr, /org-health: no-merge-while-work-exists UNKNOWN -- the last merge could not be read/, ran.stderr);
   assert.match(ran.stderr, /github-status: operational/, "POSITIVE CONTROL: the stub reached the gate's status call, so the live page was not what was read\n" + ran.stderr);
-  // The gate here reads the declarations of whichever project runs the suite, and `flag-without-a-switch` (agent-org#1135) is a count of what THAT project has not set, not a reading of the
-  // refused merge read this test is about: it is left out so the test says the same thing on a project that has set every flag and on one that has not.
   assert.deepEqual(ordersOf(ran).filter((o) => o.cause === "org-health" && o.subject !== SIGNALS.FLAG_WITHOUT_SWITCH), [], "a refusal is not evidence of a stall");
   assert.deepEqual(SIGNALS.NO_MERGE, "no-merge-while-work-exists");
 });
@@ -575,4 +568,3 @@ test("THE GATE AS A PROCESS, agent-org#1178: a GitHub incident IS offered as its
   assert.equal(offered[0].causeKey, "ceo/org-health/github-incident/stubincident01");
 });
 
-// --- 7. THE OUTCOME CLOCK (#3486) replaced #2970's `pr-not-progressing` and its tests, which were this section: they are in `outcome-clock.test.ts` ---

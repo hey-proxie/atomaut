@@ -1,33 +1,33 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- nothing here reaches `gh`, `tailscale`, `systemctl` or GitHub: the fetch is a recorder, the host is a fixture, and the key is generated for the run
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // requires: history
-// (the unit tests import `host-units.ts`, which reads git history to say where an orphaned unit came from)
-//
-// a11ign/a11ign#5197: THE LAST MILE OF THE EVENT FEED. Five things are pinned, each by running the code and not by reading it:
-//   1. THE DECLARATION: `events.tunnel` and `events.publicUrl` read back, are refused BY FIELD NAME, and a host that names neither reads as it always did;
-//   2. THE UNIT: it ships for `tailscale-funnel` only (with the receiver it exposes, even on a `poll` host), and renders the one funnel path and the loopback port; the funnel itself is the
-//      EXPOSURE PLUGIN'S (A11-162): this file asks it for the one path, and a host on `local` is refused by name;
-//   3. THE SECRET: created once at mode 600, never replaced, never in an output or a failure;
-//   4. THE REGISTRATION and THE DELIVERY READ: exactly the call GitHub documents, by an App JWT, and a refusal that does not echo a secret;
-//   5. THE LIVE HOST: when `ATOMAUT_HOST` names the real declaration (the row's Acceptance does), that declaration is flagged and its unit renders.
+/**
+ * The unit tests need git history, which `host-units.ts` reads to say where an orphaned unit came from. The funnel itself is the exposure plugin's: this file asks it for the one path.
+ * `LIVE` is read before `./packaging/host-units-project.ts` is imported, because that import replaces `$ATOMAUT_HOST` with its fixture's, and the modules that resolve their project from that variable are dynamic imports after it, for the same reason.
+ */
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { Fetch } from "./event-tunnel.ts";
 import { withoutKeys } from "./lib/without-keys.ts";
 
-// THE LIVE DECLARATION'S PATH IS READ FIRST, because `host-units-project.ts` replaces `$ATOMAUT_HOST` with its fixture's when it is imported; the tool is imported after it, and so are
-// the modules that resolve their project from that variable, which is why they are dynamic imports and not static ones.
+/**
+ * The host declaration the live reading opens, from `ATOMAUT_HOST`. It is unset in the tool's own CI, which skips only that reading: the other tests always run.
+ */
 const LIVE = process.env.ATOMAUT_HOST;
 const { PROJECT_ROOT } = await import("./packaging/host-units-project.ts");
 const { HOST_OPTIONAL_UNITS, SHIPPED_DIR, TOOL_ENTRIES, shippedUnitText, shippedUnits } = await import("./host-units/shipped-unit-texts-and-declarations.ts");
 const { LONG_RUNNING_TEMPLATES } = await import("./host-config.ts");
-const { hostUnitsInstall, unclassifiedEntries } = await import("./host-units.ts");
-const { HostConfigRefusal, parseHostConfig, renderTemplate, templateValues } = await import("./host-config.ts");
+const { hostUnitsInstall, hostUnitsUpkeep, unclassifiedEntries } = await import("./host-units.ts");
+const { HostConfigRefusal, parseHostConfig, readHostConfig, renderTemplate, templateValues } = await import("./host-config.ts");
 const { tmpDir } = await import("./lib/tmp-fixture.ts");
 const { EventTunnelFailure, READY_POLL_MS, READY_WAIT_MS, SUBSCRIBED_EVENTS, changeFunnel, changeTunnel, declaredTunnel, deliveryLine, ensureSecretFile, main, pathIsServed, recentDeliveries, registerWebhook } = await import("./event-tunnel.ts");
 const { createFakeExposure } = await import("./plugins/fakes/exposure.ts");
+const { TicketSettingsRefusal } = await import("./ticket-mode/settings-refusal.ts");
+const { PluginActivationRefusal } = await import("./plugins/code-host-slot.ts");
 
 const TEMPLATE = "event-tunnel.service.in";
 const UNIT = "a11ign-event-tunnel.service";
@@ -39,7 +39,10 @@ const RECEIVER = { port: 8787, secretPath: SECRET_PATH, tunnel: "tailscale" };
 const FUNNEL = { source: "poll", tunnel: "tailscale-funnel", publicUrl: PUBLIC_URL, receiver: RECEIVER };
 
 const fixtureHostJson = () => JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")) as Record<string, unknown>;
-/** The fixture project's declaration with `events` replaced, so each host says only what the test says. */
+/**
+ * The fixture project's declaration with `events` replaced, so each host says only what the test says.
+ * @param events the events block the host declares, or none to declare no events block
+ */
 const hostWith = (events?: unknown) => {
   const rest = withoutKeys(fixtureHostJson(), "events");
   return parseHostConfig(JSON.stringify(events === undefined ? rest : { ...rest, events }), "event-tunnel test host.json");
@@ -48,8 +51,10 @@ const refusalField = (events: unknown) => {
   try { hostWith(events); } catch (error) { return error instanceof HostConfigRefusal ? error.field : `not a refusal: ${error}`; }
   return "not refused";
 };
-const listed = (events?: unknown) => shippedUnits(SHIPPED_DIR, { projectUnitsDir: null, prefix: UNITS.prefix, declaredKeys: new Set(), host: hostWith(events) });
-const unitText = (name: string, events?: unknown) => shippedUnitText(name, { host: hostWith(events), units: UNITS, projectUnitsDir: null }) ?? "";
+/** The fixture host files name no exposure, which is `local` and ships no tunnel: these hosts reach the internet. */
+const exposureProvider = () => "tailscale";
+const listed = (events?: unknown) => shippedUnits(SHIPPED_DIR, { projectUnitsDir: null, prefix: UNITS.prefix, declaredKeys: new Set(), host: hostWith(events), exposureProvider });
+const unitText = (name: string, events?: unknown) => shippedUnitText(name, { host: hostWith(events), units: UNITS, projectUnitsDir: null, exposureProvider }) ?? "";
 
 test("#5197: `events.tunnel` and `events.publicUrl` read back whole, and a host that names neither reads exactly as it did", () => {
   assert.deepEqual(hostWith(FUNNEL).events, { source: "poll", receiver: RECEIVER, tunnel: "tailscale-funnel", publicUrl: PUBLIC_URL }, "POSITIVE CONTROL: the funnel declaration reads back as written");
@@ -204,8 +209,11 @@ test("#5197: `declaredTunnel` reads the scheduler App, the URL and the secret pa
   assert.throws(() => declaredTunnel({ github: host.github }), /events\.tunnel/);
 });
 
-/** A shipped directory holding the two templates, an installed directory, and a `systemctl` that remembers what it was told. */
-function withHome(body: (home: { install: (events?: unknown) => string[], installedDir: string, calls: string[][], out: string[] }) => void) {
+/**
+ * A shipped directory holding the two templates, an installed directory, and a `systemctl` that remembers what it was told. A removal stops the tunnel first, so its `ExecStop` runs before its file goes.
+ * @param body the test's body, given the home it made
+ */
+function withHome(body: (home: { install: (events?: unknown) => string[], upkeep: (events: unknown, provider: () => string) => void, installedDir: string, calls: string[][], out: string[] }) => void) {
   const root = tmpDir("event-tunnel-5197-");
   const shippedDir = join(root, "host");
   const installedDir = join(root, ".config/systemd/user");
@@ -214,9 +222,13 @@ function withHome(body: (home: { install: (events?: unknown) => string[], instal
   const calls: string[][] = [];
   const out: string[] = [];
   const systemctl = (args: string[]) => { calls.push(args); return ""; };
-  const install = (events?: unknown) => hostUnitsInstall({ shippedDir, installedDir, host: hostWith(events), units: UNITS, projectUnitsDir: null, declaredKeys: new Set(), systemctl: systemctl as never,
+  const install = (events?: unknown) => hostUnitsInstall({ shippedDir, installedDir, host: hostWith(events), units: UNITS, projectUnitsDir: null, declaredKeys: new Set(), exposureProvider, systemctl: systemctl as never,
     git: (() => "") as never, out: (line: string) => { out.push(line); } } as never) as unknown as string[];
-  body({ install, installedDir, calls, out });
+  const upkeep = (events: unknown, provider: () => string) => {
+    hostUnitsUpkeep({ shippedDir, installedDir, host: hostWith(events), units: UNITS, projectUnitsDir: null, declaredKeys: new Set(), exposureProvider: provider, systemctl: systemctl as never,
+      git: (() => "") as never, out: (line: string) => { out.push(line); } } as never);
+  };
+  body({ install, upkeep, installedDir, calls, out });
 }
 
 test("#5197: `host:install` writes and enables both services for the funnel, and `tunnel: none` removes both, stopping the tunnel first", () => {
@@ -225,12 +237,22 @@ test("#5197: `host:install` writes and enables both services for the funnel, and
     assert.deepEqual(install(FUNNEL), [RECEIVER_UNIT, UNIT], "POSITIVE CONTROL: the funnel host installs the receiver and the tunnel");
     assert.equal(readFileSync(join(installedDir, UNIT), "utf8"), unitText(UNIT, FUNNEL), "written as the template renders it");
     assert.deepEqual(calls.filter((call) => call[0] === "enable").map((call) => call.join(" ")).sort(), [`enable --now ${RECEIVER_UNIT}`, `enable --now ${UNIT}`], "the SERVICES are enabled: no timer starts either");
-    // THE REVERT: the one word, and the same install removes both, the tunnel stopped (so its ExecStop runs) before its file goes.
+    assert.deepEqual(calls.filter((call) => call.includes(UNIT)).map((call) => call[0]).filter((verb) => !verb.startsWith("is-")), ["reset-failed", "enable"], "a unit that reached its restart limit is forgotten before it is started (HEY-296)");
     const [callsBefore, outBefore] = [calls.length, out.length];
     install({ ...FUNNEL, tunnel: "none" });
     assert.deepEqual(readdirSync(installedDir), [], "both units are gone");
     assert.ok(out.slice(outBefore).some((line) => line.startsWith(`REMOVED ${UNIT}`)));
     assert.deepEqual(calls.slice(callsBefore).filter((call) => call.includes(UNIT)).slice(0, 1), [["disable", "--now", UNIT]], "stopped before the file was deleted");
+  });
+});
+
+test("HEY-330: an update over an enabled tunnel on a host whose exposure is `local` disables it and removes it", () => {
+  withHome(({ install, upkeep, installedDir, calls }) => {
+    install(FUNNEL);
+    const before = calls.length;
+    upkeep(FUNNEL, () => "local");
+    assert.deepEqual(readdirSync(installedDir).filter((name) => !name.includes(".bak-")), [RECEIVER_UNIT]);
+    assert.ok(calls.slice(before).some((call) => call.join(" ") === `disable --now ${UNIT}`));
   });
 });
 
@@ -245,8 +267,37 @@ test("#5197: the command refuses an unknown subcommand with usage, and a host th
   assert.match(refused.join("\n"), /event-tunnel: /);
   assert.deepEqual(asked, [], "and nothing was sent to GitHub");
   const exposure = createFakeExposure("agents.example.ts.net");
-  assert.equal(await main(["up"], { out: () => undefined, exposure: async () => exposure }), 1, "`up` on a host that declares no funnel refuses, and asks the exposure nothing");
+  assert.equal(await main(["up"], { out: () => undefined, exposure: async () => exposure }), 2, "`up` on a host that declares no funnel refuses, and asks the exposure nothing");
   assert.deepEqual(exposure.calls, []);
+});
+
+/**
+ * `up` run on a host file that holds `events`, with the exposure `exposure` answers, and no wait.
+ * @param events the value of the host's `events` field, or none for no field; a string is written to the file as it is
+ * @param exposure the exposure `up` asks, or a function that throws in its place
+ */
+async function upOn(events: unknown, exposure: ReturnType<typeof createFakeExposure> | (() => never)): Promise<number> {
+  const hostFile = join(tmpDir("tunnel-up-"), "host.json");
+  const host = { ...withoutKeys(fixtureHostJson(), "events"), ...(events === undefined ? {} : { events }) };
+  writeFileSync(hostFile, typeof events === "string" ? events : JSON.stringify(host));
+  return main(["up"], { out: () => undefined, sleep: async () => {}, readHost: () => readHostConfig(hostFile), exposure: async () => (typeof exposure === "function" ? exposure() : exposure) });
+}
+
+test("HEY-296: `up` exits 2, which the unit does not retry, for each setting no retry can mend", async () => {
+  assert.match(unitText(UNIT, FUNNEL), /^RestartPreventExitStatus=2$/m, "systemd does not restart the unit on it");
+  assert.equal(await upOn(FUNNEL, createFakeExposure()), 2, "an exposure that serves on loopback only");
+  assert.equal(await upOn(undefined, createFakeExposure(NAME)), 2, "no `events` field");
+  assert.equal(await upOn({ source: "poll", tunnel: "sideways" }, createFakeExposure(NAME)), 2, "a wrong `events` field");
+  assert.equal(await upOn("{ not json", createFakeExposure(NAME)), 2, "a host file that does not parse");
+  assert.equal(await upOn(FUNNEL, () => { throw new TicketSettingsRefusal("tickets.serve", "must be tailscale"); }), 2, "a host file the exposure's reader refuses");
+});
+
+test("HEY-296: `up` exits 1, which the unit retries, for an exposure that is not ready and for any other failure", async () => {
+  const notReady = { ...createFakeExposure(NAME), readiness: () => "Tailscale is Stopped, not Running" };
+  assert.equal(await upOn(FUNNEL, notReady), 1);
+  assert.equal(await upOn(FUNNEL, () => { throw new Error("the daemon did not answer"); }), 1);
+  assert.equal(await upOn(FUNNEL, () => { throw new PluginActivationRefusal("the exposure plugin did not load this time"); }), 1, "a load failure a restart may mend");
+  assert.equal(await upOn(FUNNEL, () => { throw new PluginActivationRefusal("plugin: wrong contract", { final: true }); }), 2, "a load failure no restart can mend");
 });
 
 const MOUNT = { publicUrl: PUBLIC_URL, port: 8787 };
@@ -327,9 +378,7 @@ test("#5197: the chairman's subscription list is the ten the row names", () => {
   assert.deepEqual([...SUBSCRIBED_EVENTS], ["Pull request", "Pull request review", "Check run", "Check suite", "Workflow run", "Status", "Issues", "Issue comment", "Merge group", "Push"]);
 });
 
-// THE LIVE HOST. `ATOMAUT_HOST` is the declaration the row's Acceptance names; in the tool's own CI it is unset (the other tests use a fixture project), and that is the one reason
-// this test is skipped. The tests above always run, so the skip hides the live reading only, and the Acceptance command is where it is made.
-/** #1650: the fixture's host.json is a recorded copy with no `events` block, so the live reading has nothing to open there. A declaration that cannot be read is NOT skipped: the test runs and reports the parse error. */
+/** The fixture's host.json is a recorded copy with no `events` block, so the live reading has nothing to open there. A declaration that cannot be read is NOT skipped: the test runs and reports the parse error. */
 const DECLARES_FUNNEL = (() => {
   try {
     return LIVE !== undefined && existsSync(LIVE) && parseHostConfig(readFileSync(LIVE, "utf8"), LIVE).events?.tunnel !== undefined;
@@ -352,9 +401,10 @@ test("#5197: the REAL host declaration opens the funnel and its unit renders", {
   assert.doesNotMatch(text, /@@/);
 });
 
-// ---- A11-279: the tunnel starts after its exposure is ready, and a start that fails is started again
-
-/** An exposure that serves the funnel path like the fake, and says it is not ready for its first `notReady` looks. `looks` counts the looks; `order` is what it was asked, in order. */
+/**
+ * An exposure that serves the funnel path like the fake, and says it is not ready for its first `notReady` looks. `looks` counts the looks; `order` is what it was asked, in order.
+ * @param notReady how many looks say the exposure is not ready
+ */
 function readyAfter(notReady: number) {
   const exposure = createFakeExposure(NAME);
   const order: string[] = [];

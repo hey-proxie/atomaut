@@ -1,13 +1,10 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the ticket port is a fake and nothing here spawns `gh`
 /**
- * agent-org#490 (Phase 1 of a11ign/a11ign#4505): THE GATE BOARDS A LABELLED ROW ITSELF AND A MANAGER IS WOKEN ONLY FOR THE UNLABELLED REMAINDER.
- *
- * The row's four named cases are the four tests whose names start with their sentence. The orders are the real ones: `settleOffBoardRows` is given what
- * `readRowsOffBoard` returns and its result goes through `rowOffBoardOrders`, the entry `decide` calls, so what the order names is what the gate would send and not
- * what this file thinks it would.
- *
- * The facts' ages and the grace are written out here (`GRACE`, `OLD`), never taken from `ROW_OFF_BOARD_GRACE_MS`, for the reason the sibling
- * `work-gate-org-health-port.test.ts` writes its standing row out: a test built from the constant moves with it.
+ * The source of `settleOffBoardRows` is read, because a call cannot show a spawn that was not made: the tracker's CLI is named only by the port's adapter (`boardingPortOf`).
+ * A row's comment is recorded after its board write, never before it.
+ * The gate leaves a row with two state labels, or a `parked` label beside one, to the manager: boarding it would strip a label, which is a decision about the row.
+ * An epic is boarded by `row-file --board` at Backlog (#4456), not by the gate.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,20 +15,37 @@ import { workGateSource } from "./lib/work-gate-source.ts";
 
 const HOME = "a11ign/a11ign";
 const NOW = Date.parse("2026-10-10T12:00:00Z");
+/**
+ * The grace is written out here, not taken from `ROW_OFF_BOARD_GRACE_MS`: a test built from that constant moves with it.
+ */
 const GRACE = 5 * 60_000;
 const OLD = NOW - 60 * 60_000;
 
-// --- the facts and the open rows
-
-/** A row `readRowsOffBoard` found with no item on Project 1, old enough to be called off it. */
+/**
+ * A row `readRowsOffBoard` found with no item on Project 1, old enough to be called off it.
+ * @param number the row's number
+ * @param title the row's title
+ * @param createdMs when the row was created, in ms
+ */
 const offBoard = (number: number, title = `row ${number}`, createdMs = OLD): BoardFacts => ({ number, title, createdMs, onBoard: false });
-/** The same row as `readOpenRows` returns it: the labels as `{ name }` and a milestone or `null`. */
+/**
+ * The same row as `readOpenRows` returns it: the labels as `{ name }` and a milestone or `null`.
+ * @param number the row's number
+ * @param labels the label names, as `{ name }` objects
+ * @param milestone the milestone's title, or `null` for none
+ */
 const openRow = (number: number, labels: string[], milestone: string | null = "v1") =>
   ({ number, title: `row ${number}`, labels: labels.map((name) => ({ name })), milestone: milestone === null ? null : { number: 1, title: milestone } });
 
-// --- the fake port
-
-/** One tick: the facts settled through the fake port, and the orders `decide` would make from what is left. */
+/**
+ * One tick: the facts settled through the fake port, and the orders `decide` would make from what is left.
+ * @param facts the facts read this tick, or `null` when the board could not be read
+ * @param openRows the open rows, as `readOpenRows` returns them
+ * @param given the fake port, the environment, and the clock
+ * @param given.port the fake port the writes go through
+ * @param given.env the environment: only the value `off` turns the switch off, and any other value, or none, is the cutover
+ * @param given.now the time of this tick, in ms
+ */
 function tick(facts: BoardFacts[] | null, openRows: any[], { port = fakePort(), env = {}, now = NOW }: { port?: ReturnType<typeof fakePort>; env?: Record<string, string | undefined>; now?: number } = {}) {
   const said: string[] = [];
   const settled = settleOffBoardRows(facts, { openRows, portFor: port.portFor, env, log: (line) => said.push(line), now, scope: HOME });
@@ -62,8 +76,6 @@ function fakePort({ failChange = [], failComment = false }: { failChange?: numbe
   return { portFor, changes, comments, scopesAsked };
 }
 
-// --- the row's Acceptance, one test per named case
-
 test("a ready row off the board is boarded at Ready by the gate and produces no order", () => {
   const { orders, settled, changes, comments, said } = tick([offBoard(4001)], [openRow(4001, ["ready", "lane:any"])]);
   assert.deepEqual(orders, [], "no order");
@@ -71,7 +83,6 @@ test("a ready row off the board is boarded at Ready by the gate and produces no 
   assert.equal(changes.length, 1, "one write");
   assert.deepEqual(changes[0].ref, { tracker: "github", scope: HOME, id: 4001 });
   assert.deepEqual(changes[0].change, { state: "ready" }, "the port's own state, which its adapter writes as the label and as the Ready Status");
-  // recorded on the row, by the gate, with the header the port writes (Move 0), after the write and not before it.
   assert.equal(comments.length, 1);
   assert.equal(comments[0].decision.role, "work-gate");
   assert.equal(comments[0].decision.kind, "row-off-board");
@@ -98,8 +109,6 @@ test("the board write goes through a fake port, not a direct gh spawn", () => {
   const { changes, scopesAsked } = tick([offBoard(4001), offBoard(4002)], [openRow(4001, ["ready"]), openRow(4002, ["backlog"])], { port });
   assert.deepEqual(changes.map((c) => c.change.state), ["ready", "backlog"], "both writes were the fake's");
   assert.ok(scopesAsked.every((scope) => scope === HOME), "asked of the gate's own repository");
-  // THE SOURCE OF THE FUNCTION, because nothing in the call can show a spawn that was not made: it names no spawn, no `gh` runner and no `item-add`.
-  // (`boardingPortOf`, below it, is the adapter's `moveStatus` hook and IS where `item-add` is: the port's adapter is the one place that names the tracker's CLI.)
   const source = workGateSource();
   const start = source.indexOf("export function settleOffBoardRows(");
   const end = source.indexOf("\n}\n", start);
@@ -119,24 +128,19 @@ test("negative control: with the switch off, the ready row produces today's orde
   assert.equal(off.orders.length, 1);
   assert.match(off.orders[0].prompt, /#4001 a ready row/);
   assert.match(off.orders[0].prompt, /THIS ORDER DOES NOT BOARD THE ROW FOR YOU/, "today's text, which the gate stops saying only for the rows it boards");
-  // the control is real: the same tick with the switch unset boards the row and sends nothing.
   const on = tick(facts, rows);
   assert.equal(on.changes.length, 1);
   assert.deepEqual(on.orders, []);
-  // and "off" is the only value that turns it off: an unset or other value is the cutover.
   assert.equal(tick(facts, rows, { env: { [ROW_OFF_BOARD_SWITCH_ENV]: "on" } }).changes.length, 1);
 });
-
-// --- what is not a lookup stays an order
 
 test("every doubt is a wake: a failed write, two state labels, an epic, a parked row and a row not in the open rows are left in the order", () => {
   const facts = [offBoard(4001), offBoard(4002), offBoard(4003), offBoard(4004), offBoard(4005), offBoard(4006)];
   const rows = [
-    openRow(4001, ["ready"]), // the write for this one fails
-    openRow(4002, ["ready", "backlog"]), // two: the port would strip one of them, which is a decision about the row
-    openRow(4003, ["backlog", "epic"]), // boarded by `row-file --board`, at Backlog (#4456)
-    openRow(4004, ["ready", "parked"]), // `parked` beside one: the port would remove it
-    // 4005 is not among the open rows at all: its labels were not read
+    openRow(4001, ["ready"]),
+    openRow(4002, ["ready", "backlog"]),
+    openRow(4003, ["backlog", "epic"]),
+    openRow(4004, ["ready", "parked"]),
     openRow(4006, ["ready"]),
   ];
   const port = fakePort({ failChange: [4001] });
@@ -184,7 +188,6 @@ test("a boarded row that declares no release is asked for the declaration only, 
   assert.match(release.prompt, /#4001 row 4001 \(boarded at Ready\)/);
   assert.doesNotMatch(release.prompt, /#4002|#4003|have NO item on Project/, "the one that declares a release is not named, nor the unlabelled one");
   assert.equal(release.causeKey, "product-manager/row-off-board/boarded/4001");
-  // alone, the release-less boarded row is the whole order, and it does not say the row is off the board.
   const alone = tick([offBoard(4001)], [openRow(4001, ["ready"], null)]);
   assert.equal(alone.orders.length, 1);
   assert.doesNotMatch(alone.orders[0].prompt, /have NO item on Project/);
@@ -194,9 +197,7 @@ test("a boarded row that declares no release is asked for the declaration only, 
 test("the unlabelled remainder keeps its cause key when the rows boarded beside it leave the facts (the review of #685)", () => {
   const unlabelled = offBoard(4002, "no label");
   const rows = [openRow(4001, ["ready"], null), openRow(4002, ["lane:any"])];
-  // tick 1: #4001 is boarded (and declares no release) beside the unlabelled #4002.
   const first = tick([offBoard(4001), unlabelled], rows);
-  // tick 2: #4001 is on the board, so `readRowsOffBoard` no longer returns it. Only #4002 is left.
   const second = tick([unlabelled], rows);
   const keyOfOff = (orders: { causeKey: string; prompt: string; }[]) => orders.filter((o) => /have NO item on Project/.test(o.prompt)).map((o) => o.causeKey);
   assert.deepEqual(keyOfOff(first.orders), ["product-manager/row-off-board/4002"], "keyed on the rows still off the board, not on the ones just boarded");

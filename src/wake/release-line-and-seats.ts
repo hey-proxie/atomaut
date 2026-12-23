@@ -54,9 +54,15 @@ export const CLEAN_CYCLES_TARGET = 20;
  *
  * THE STARTS SHARE THE TICK'S START BUDGET (agent-org#1052, the budget agent-org#1025 put on `deliver`). After a herdr restart every seat reads
  * absent, and each `agent start` may wait its whole 30 s, so N seats would hold the `seats` phase for N x 30 s. A seat whose start would BEGIN with the
- * budget spent is left absent and named `SEATS DEFERRED`; the next tick reads it absent again and starts it, so no queue is kept.
+ * budget spent is left absent and named `SEATS DEFERRED`; the next tick reads it absent again and starts it, so no queue is kept. Only `agent start` itself is timed; the readings and the pane opens around it cost the budget nothing.
  *
  *
+ * @param options the seams the starts use, each optional
+ * @param options.run the runner of herdr's commands, `defaultRun` by default
+ * @param options.env the environment a started seat gets, `spawnEnvironment()` by default
+ * @param options.checkout the project checkout a seat's workspace opens in, `HOME_CHECKOUT` by default
+ * @param options.sessionsPath the roster file, `sessionsFile()` by default
+ * @param options.now the clock, `Date.now` by default
  * @returns one line per seat acted on, deferred or not checked, `[]` when every persistent seat is present
  */
 export function startAbsentSeats({ run = defaultRun, env = spawnEnvironment(), checkout = HOME_CHECKOUT, sessionsPath = sessionsFile(), now = Date.now }: { run?: (args: string[]) => string; env?: Record<string, string>; checkout?: string; sessionsPath?: string | URL; now?: () => number; } = {}): string[] {
@@ -74,7 +80,6 @@ export function startAbsentSeats({ run = defaultRun, env = spawnEnvironment(), c
     return [`SEATS NOT STARTED: ${[...absent].join(", ")} read absent, but herdr's listing does not show the standing panes, so it may be partial; `
       + "a start now could be a second seat under one name."];
   }
-  // agent-org#1052: ONLY `agent start` IS TIMED, so the readings and the pane open around each start cost the budget nothing.
   const starts = startBudgetOf(now);
   const startRun = starts.timed(run);
   const lines: string[] = [];
@@ -95,13 +100,22 @@ export function startAbsentSeats({ run = defaultRun, env = spawnEnvironment(), c
  *
  *
  *
+ * A listing that finds a label absent is never enough on its own, since a second seat under one name is the failure; a second reading narrows the window to the instant of the create but does not close it.
+ *
+ * @param run the runner of herdr's commands
+ * @param entry the roster entry of the seat
+ * @param entry.name the seat's name, which its workspace is labelled with
+ * @param entry.brief the seat's brief file, which its first prompt is read from
+ * @param entry.refusal why the roster refuses the seat, when it does
+ * @param entry.launch the rest of the roster entry, whose fields are the seat's start flags
+ * @param where the environment and the checkout the seat starts in
+ * @param where.env the environment the seat's pane gets
+ * @param where.checkout the project checkout the seat's workspace opens in
  * @returns the line the tick prints
  */
 function startSeat(run: (args: string[]) => string, { name, brief, refusal, ...launch }: PersistentEntry, { env, checkout }: { env: Record<string, string>; checkout: string; }): string {
   if (refusal !== undefined) return `SEAT NOT STARTED ${name}: ${refusal}`;
   if (brief === undefined) return `SEAT NOT STARTED ${name}: its roster entry names no brief, and a seat is started from its brief.`;
-  // A SECOND READING AT THE WRITE: one complete-looking listing finding a label absent is never enough ({@link listingIsComplete}), and a
-  // second seat under one name is the failure. It narrows the window to the instant between this read and the create; it does not close it.
   const again = readAgents(run);
   if (again === null || !listingIsComplete(again)) return `SEAT NOT STARTED ${name}: herdr's listing could not be confirmed at the moment of the start, so it was left for the next tick.`;
   if (again.some((a) => a.label === name)) return `SEAT NOT STARTED ${name}: herdr lists it on a second reading, so it is present and nothing was written.`;
@@ -125,7 +139,7 @@ const SELFTEST_STEP_TIMEOUT_MS = 120_000;
  * the result. `messaging/selftest.ts --tick` DECIDES (a pure function of two tags and a file list, so a quiet tick costs one `git` call and no turn), runs, and prints one JSON line;
  * this step only delivers what that line says is owed to `ceo`. It is the queue's writer because `src/messaging/` may not name the queue, and a RED goes to `ceo`'s queue and NEVER to the chairman.
  *
- * Run as a CHILD so a self-test that throws or hangs costs this step and not the tick. A line that cannot be read says so on every tick, as a seat that cannot be started does.
+ * Run as a CHILD so a self-test that throws or hangs costs this step and not the tick. A quiet tick starts no process: the question is answered from the state file and the tag, since a tick that does nothing is pinned at one node by a test. A line that cannot be read says so on every tick, as a seat that cannot be started does.
  *
  * @param [deps] the child's seams: the spawner, the program, the queue file, the clock and the question
  * @param deps.spawn the spawner of the child, `spawnSync` by default
@@ -137,7 +151,6 @@ const SELFTEST_STEP_TIMEOUT_MS = 120_000;
  */
 export function checkChairmanPath({ spawn = spawnSync, program = commandProgram("messaging:selftest"), queueFile = handoffQueuePath(ledgerPathFrom([])), now = Date.now(),
   ask = () => worthAChild({ state: readSelftestState(selftestPaths(homedir()).state), current: liveToolVersion(), now }) }: { spawn?: typeof spawnSync; program?: string; queueFile?: string; now?: number; ask?: () => ReturnType<typeof worthAChild>; } = {}): string[] {
-  // A QUIET TICK STARTS NO PROCESS (a tick that does nothing is pinned at one `node` by `work-tick-cost.test.ts`): the question is answered from the state file and the tag.
   let asked: ReturnType<typeof worthAChild>;
   try {
     asked = ask();
@@ -199,6 +212,8 @@ export function activeDrain({ cycles, sessions = sessionsFile(), read = readFile
  * not be parsed reads as a failure (`readSpareCycles`), so a corrupt ledger lifts the drain rather than hiding it.
  *
  * A RELEASE LINE (#2470, {@link isReleaseLine}) IS NOT A CYCLE: the newest line that is one decides, so a stall release lifts nothing.
+ *
+ * @param ledger the cycle ledger, oldest first
  */
 export function drainInForce(ledger: Pick<SpareCycle, "clean" | "released">[]): boolean {
   const cycles = ledger.filter((line) => !isReleaseLine(line));
@@ -215,6 +230,8 @@ export function drainInForce(ledger: Pick<SpareCycle, "clean" | "released">[]): 
  * it as the failure it is not fooled by) and carries `released`, and {@link consecutiveClean} and {@link drainInForce} both SKIP it --
  * it neither extends nor resets a run, and it neither lifts the drain nor holds it. A stalled instance is not evidence that
  * one-instance-one-row failed; an instance that leaked a second row or left work behind still is, and still writes the line that says so.
+ *
+ * @param line the ledger line to ask about
  */
 export function isReleaseLine(line: Pick<SpareCycle, "released">): boolean {
   return line.released !== undefined;
@@ -239,7 +256,8 @@ export function drainedRoles(path: string | URL = sessionsFile()): string[] {
  * different statements, and a count that printed `0` for the first would be read by whoever is deciding whether
  * the condition is near. The last line is printed verbatim, so the run length can be checked against it.
  *
- * @param ledger oldest first @param drained the drain `sessions.json` marks
+ * @param ledger oldest first
+ * @param drained the drain `sessions.json` marks
  */
 export function cyclesReport(ledger: SpareCycle[], drained: string[]): { exit: number; stdout: string; stderr: string; } {
   const { run, empty } = consecutiveClean(ledger);
@@ -291,6 +309,9 @@ export function consecutiveClean(ledger: Pick<SpareCycle, "clean" | "rows" | "re
 /**
  * The FIRST tracker's row an order is about, or `null` -- for another tracker's row too, deliberately: its number alone names the wrong
  * row (`multi-board-gate.test.ts` pins `other#7` is not row 7). A caller that can act on a keyed row asks {@link rowRefOfOrder}.
+ *
+ * @param order the order whose cause names the row
+ * @param order.causeKey the cause the order names, ending in the row's number
  */
 export function rowOfOrder(order: { causeKey: string; }): number | null {
   const ref = rowRefOfOrder(order);
@@ -325,15 +346,18 @@ export type RouteKey = number | string;
  * chairman as the pass serving plain orders first. It is written ONCE per cause ({@link sayOnChairmanRow}), through `post`, which is
  * leak-guarded and is the one write here. When the pull request in the way is IN THE MERGE QUEUE ({@link inMergeQueue}) the claim
  * would refuse today and clear by itself, so the answer is a WAIT that names the PR ({@link MERGE_QUEUE_WAIT_PHRASE}), not a refusal.
- * B4 is not bypassed either way: a wait and a refusal both leave the row unstarted.
+ * B4 is not bypassed either way: a wait and a refusal both leave the row unstarted. Open pull requests are read once per tracker, because `Closes #7` in a pull request names the row of the tracker the row lives in. A keyed chairman row is not written on, since `sayOnChairmanRow` and the merge-queue read name the first tracker's issue, and a comment on another repository's row is worse than the journal line it replaces; the refusal is still said there.
  *
+ * @param options the seams the check uses, each optional
+ * @param options.run the runner of GitHub's commands, `defaultGh` by default
+ * @param options.post the writer of a comment on a row, `guardedGh` by default
+ * @param options.repos the repositories the trackers name, when given
+ * @param options.warn where a warning line goes
  * @returns why the claim would refuse, or `null`
  */
 export function spawnClaimability({ run = defaultGh, post = guardedGh, repos,
   warn = (line) => { process.stderr.write(`${line}\n`); } }: { run?: (args: string[]) => string; post?: (args: string[]) => string; warn?: (line: string) => void;
     repos?: readonly { key: string; repo: string; }[]; } = {}): (order: { causeKey: string; startFresh?: boolean; }) => string | null {
-  // ONE READ PER TRACKER, because `closes` in each pull request is read against the tracker the ROW lives in (`trackerRepo`): `Closes #7` in
-  // a pull request is the first tracker's row 7 and not agent-org's, which is the read B4 makes for a keyed row (#4685).
   const openPrsOf = new Map<string, ReturnType<typeof lookupOpenPrFiles>>();
   const readOpenPrs = (trackerRepo?: string) => {
     const at = trackerRepo ?? "";
@@ -348,8 +372,6 @@ export function spawnClaimability({ run = defaultGh, post = guardedGh, repos,
     if (ref === null) return `cannot tell which row "${order.causeKey}" is about, so cannot ask the claim's checks`;
     const repo = ref.key === "" ? undefined : trackerRepositoryOf(ref.key);
     if (repo === null) return `cannot tell which tracker "${ref.key}" is in "${order.causeKey}": the project declares no tracker with that key, so cannot ask the claim's checks (#4685)`;
-    // A KEYED CHAIRMAN ROW IS NOT WRITTEN ON: `sayOnChairmanRow` and the merge-queue read name the first tracker's issue, and a comment on the
-    // wrong repository's row is worse than the journal line it would replace. The refusal is still said, in the journal.
     const chairman = order.startFresh === true && ref.key === "";
     const hold = claimHold(ref, { run, warn, readOpenPrs, chairman, repos, repo });
     if (hold === null) return null;
@@ -364,11 +386,20 @@ type ClaimHold = { reason: string; key: string; waits: boolean; };
 /**
  * The claim's own checks for a row, in the claim's order: #1886's `blockedBy` edge, then B4. `null` when neither would refuse, or could not ask
  * (both fail open, as the claim does). `chairman` is asked for the one read a plain row does not pay: whether the PR in B4's way is in the merge queue.
+ * A keyed row is read in its own tracker, and the refusal says which: the same number in the first tracker is another row.
+ *
+ * @param ref the row to ask about
+ * @param options the seams the checks use, and the row's tracker
+ * @param options.run the runner of GitHub's commands
+ * @param options.warn where a warning line goes
+ * @param options.readOpenPrs the reader of a tracker's open pull requests
+ * @param options.chairman whether the row is the chairman's
+ * @param options.repos the repositories the trackers name, when given
+ * @param options.repo the row's own repository, when it is keyed
  */
 function claimHold(ref: RowRef, { run, warn, readOpenPrs, chairman, repos, repo }: { run: (args: string[]) => string; warn: (line: string) => void; readOpenPrs: (trackerRepo?: string) => ReturnType<typeof lookupOpenPrFiles>; chairman: boolean; repos?: readonly { key: string; repo: string; }[]; repo?: string; }): ClaimHold | null {
   const row = ref.number;
   const name = rowMention(ref);
-  // A KEYED ROW IS READ IN ITS OWN TRACKER, and the refusal says which (#4685): the same number in the first tracker is another row, whose edge and Region are not this one's.
   const where = repo === undefined ? {} : { repo };
   const blocked = blockedByEdgeReason(lookupBlockedByEdge(row, { run, ...where }));
   if (blocked) {
@@ -396,6 +427,10 @@ function claimHold(ref: RowRef, { run, warn, readOpenPrs, chairman, repos, repo 
  * The first open pull request B4 would refuse a row for, and why. The rule is asked ONE pull request at a time: every exclusion in it (own PR,
  * held and waiting, not comparable) is per pull request, so the first refusal of a one-element list is the first refusal of the whole one, and the
  * pull request is known -- which is what a wait needs and the rule's own text does not give back as data.
+ *
+ * @param mine the files the row's Region names
+ * @param openPrs the open pull requests to compare with, each with its files
+ * @param row the row's number
  */
 function firstOverlap(mine: string[], openPrs: NonNullable<ReturnType<typeof lookupOpenPrFiles>>, row: number) {
   for (const pr of openPrs) {
@@ -405,7 +440,12 @@ function firstOverlap(mine: string[], openPrs: NonNullable<ReturnType<typeof loo
   return null;
 }
 
-/** `#N`, or `#N in owner/repo` for a pull request of a repository other than the first: the rule's own `prName`. */
+/**
+ * `#N`, or `#N in owner/repo` for a pull request of a repository other than the first: the rule's own `prName`.
+ *
+ * @param pr the pull request, which names its repository when it is not the first tracker's
+ * @param pr.number the pull request's number
+ */
 function prLabel(pr: { number: number; }): string {
   const { repo } = pr as { repo?: string; };
   return repo === undefined ? `#${pr.number}` : `#${pr.number} in ${repo}`;
@@ -414,6 +454,13 @@ function prLabel(pr: { number: number; }): string {
 /**
  * Is this pull request in the merge queue? `gh pr view --json` has no such field, so it is the GraphQL `mergeQueueEntry`, one read for one pull
  * request. A read that fails says so and answers "no": a refusal is the answer that never hides a row, a wait is the one that excuses it.
+ *
+ * @param pr the pull request to ask about
+ * @param pr.number the pull request's number
+ * @param options the seams the read goes through
+ * @param options.run the runner of GitHub's commands
+ * @param options.warn where a warning line goes
+ * @param options.repos the repositories the trackers name, when given
  */
 function inMergeQueue(pr: { number: number; }, { run, warn, repos }: { run: (args: string[]) => string; warn: (line: string) => void; repos?: readonly { key: string; repo: string; }[]; }): boolean {
   const { repo } = pr as { repo?: string; };
@@ -430,6 +477,13 @@ function inMergeQueue(pr: { number: number; }, { run, warn, repos }: { run: (arg
  * Write a chairman row's claim hold on the row, UNLESS this cause is already there: the marker carries the row and the cause, so a refusal that
  * stands for an hour is one comment, and a NEW cause (the wait ends and the PR is still open) is a second. The row is the state, so the read is the
  * row's comments and nothing is kept in the ledger. A write that fails is SAID and retried by the next tick -- the journal line still stands.
+ *
+ * @param row the chairman row's number
+ * @param hold the claim hold to write on the row
+ * @param options the seams the read and the write go through
+ * @param options.run the runner of GitHub's commands
+ * @param options.post the writer of a comment on the row
+ * @param options.warn where a warning line goes
  */
 function sayOnChairmanRow(row: number, hold: ClaimHold, { run, post, warn }: { run: (args: string[]) => string; post: (args: string[]) => string; warn: (line: string) => void; }) {
   const marker = `<!-- chairman-row-hold:${row}:${hold.key} -->`;
@@ -447,20 +501,22 @@ function sayOnChairmanRow(row: number, hold: ClaimHold, { run, post, warn }: { r
  * #4764 carried `priority:chairman` and five ticks said `UNDELIVERED ... no spawn: the claim of #4764 as worker-4764 did not hold (NOT CLAIMED: overlaps the Region of
  * #4738, a row already claimed ...)`. {@link spawnClaimability} reads OPEN PULL REQUESTS, so it passed; the refusal was the claim's own (B4's second half, a row
  * already `in-progress`), made inside the spawn, and no one was told but the journal. It is not the tick's allowance and not the pool: `startFresh` lifted both.
- * Written ONCE per cause by {@link sayOnChairmanRow}; B4 is not bypassed, the row is only no longer silent.
+ * Written ONCE per cause by {@link sayOnChairmanRow}; B4 is not bypassed, the row is only no longer silent. A keyed row is not written on, for the reason {@link spawnClaimability} gives: the first tracker's issue of that number is another row.
+ *
+ * @param options the seams the write goes through, each optional
+ * @param options.run the runner of GitHub's commands, `defaultGh` by default
+ * @param options.post the writer of a comment on the row, `guardedGh` by default
+ * @param options.warn where a warning line goes
  */
 export function sayClaimRefusal({ run = defaultGh, post = guardedGh, warn = (line) => { process.stderr.write(`${line}\n`); } }: {
   run?: (args: string[]) => string; post?: (args: string[]) => string; warn?: (line: string) => void; } = {}): ClaimRefused {
   return (order, refusal) => {
     const ref = rowRefOfOrder(order);
-    // A KEYED ROW IS NOT WRITTEN ON, for the reason {@link spawnClaimability} gives: the first tracker's issue of that number is another row.
     if (order.startFresh !== true || ref === null || ref.key !== "") return;
     const key = `claim:${createHash("sha256").update(refusal).digest("hex").slice(0, 8)}`;
     sayOnChairmanRow(ref.number, { reason: refusal, waits: false, key }, { run, post, warn });
   };
 }
-
-// --- agent-org#1169: A REBUILT WORKTREE IS NOT HANDED TO ITS WORKER UNTIL `typescript` RESOLVES FROM IT ---
 
 /** The key in `decisions.json` that turns the rebuild check ON. Absent, or any value but `true`, is OFF: a claimed tree is handed over as it is, as before. */
 export const REBUILD_CHECK_SWITCH = "worktree.rebuildCheck";
@@ -468,6 +524,8 @@ export const REBUILD_CHECK_SWITCH = "worktree.rebuildCheck";
 /**
  * Whether the rebuild check is ON. `readSwitches` types its keys as decision uses and this key is not one, so the key is read by name here; the file's
  * contract (booleans only) is what makes that safe.
+ *
+ * @param path the decision switches file, `decisionSwitchesPath(HOME_SETTINGS)` by default
  */
 export function rebuildCheckOn(path: string = decisionSwitchesPath(HOME_SETTINGS)): boolean {
   const switches: Record<string, unknown> = readSwitches(path, { diagnostic: printDiagnostic, state: processState, read: readFileSync });
@@ -478,6 +536,11 @@ export function rebuildCheckOn(path: string = decisionSwitchesPath(HOME_SETTINGS
  * The reason a claimed tree is NOT ready for its worker, or `null` when it is. A tree with no `package.json` has no toolchain to resolve, so it is not refused.
  * `exists` follows links, so a `node_modules` link that resolves nothing reads as absent, and that is the cause named.
  * `install` is what the claim reported doing to the tree (agent-org#1265), so the reason says why the install did not leave one; `no install ran` when it reported none.
+ *
+ * @param tree the claimed tree
+ * @param options the seams the check goes through, each optional
+ * @param options.exists whether a path exists, following links
+ * @param options.install what the claim reported doing to the tree
  */
 export function worktreeToolchainReason(tree: string, { exists = existsSync, install = "no install ran" }: { exists?: (path: string) => boolean; install?: string } = {}): string | null {
   if (!exists(join(tree, "package.json"))) return null;
@@ -488,6 +551,11 @@ export function worktreeToolchainReason(tree: string, { exists = existsSync, ins
 /**
  * A ROW WHOSE WORKTREE IS REFUSED IS WRITTEN ON THE ROW, once per cause, so its owner reads why it was not started instead of finding a silent skip (#1169).
  * A KEYED ROW IS NOT WRITTEN ON, for the reason {@link sayClaimRefusal} gives: {@link rowComments} reads the first tracker's repository.
+ *
+ * @param options the seams the write goes through, each optional
+ * @param options.run the runner of GitHub's commands, `defaultGh` by default
+ * @param options.post the writer of a comment on the row, `guardedGh` by default
+ * @param options.warn where a warning line goes
  */
 export function sayToolchainRefusal({ run = defaultGh, post = guardedGh, warn = (line) => { process.stderr.write(`${line}\n`); } }: {
   run?: (args: string[]) => string; post?: (args: string[]) => string; warn?: (line: string) => void; } = {}): ToolchainGate["refused"] {
@@ -519,6 +587,8 @@ const SLUG_MAX_CHARS = 40;
  * The host's directory layout under one root: the linked worktrees AND the primary checkout beside them
  * (`PRIMARY_CHECKOUT` is `HOME_CHECKOUT`). `--worktrees-dir` moves the whole of it, because the claim's
  * `git fetch` runs IN the primary, which a CI runner does not have at the host's path (`spawnSync git ENOENT`).
+ *
+ * @param root the directory the layout lies under
  */
 export function layoutUnder(root: string) {
   return { worktreesDir: root, primary: join(root, basename(PRIMARY_CHECKOUT)) };
@@ -551,6 +621,21 @@ const CLAIM_NOT_LANDED = Object.freeze([1, 2]);
  *   leftover registry entry for the role BEFORE the claim (see {@link settleAbsentInstance}, #2407). `kept` answers "did a release leave a
  *   worktree for this row" (#2470): the claim then ADOPTS it -- `--adopt=<the released holder>` on the recorded branch and path, creating
  *   nothing -- and `forget` drops the record once it has
+ *
+ * A keyed row is claimed from its own clone, since its launch tree, fetch and worktree belong to the repository its work is in: the first tracker's primary would make a worktree of the wrong one. The kept-tree ledger is keyed by the first tracker's row number, so a keyed row neither reads it nor forgets from it.
+ *
+ * @param options the seams the claim goes through, each with its default
+ * @param options.exec the runner of the claim's commands
+ * @param options.exists whether a path exists, following links
+ * @param options.worktreesDir the directory the linked worktrees are made in
+ * @param options.primary the primary checkout beside them
+ * @param options.cloneOf the clone of a keyed tracker's repository
+ * @param options.settle drops a leftover registry entry for a role before the claim
+ * @param options.kept the tree a release left for a row, if any
+ * @param options.forget drops a kept record once it has been adopted
+ * @param options.readRow the reader of a row's details, for its tier
+ * @param options.switchPath the decision switches file, for the tier
+ * @param options.routes the routes a row's tier is read from
  */
 export function spawnClaimer({ exec = defaultExec, exists = existsSync, worktreesDir = HOST_REPOS,
   primary = PRIMARY_CHECKOUT, cloneOf = keyedClone, settle = () => {}, kept = () => null, forget = () => {}, readRow = readRowForTier, switchPath, routes }: {
@@ -563,14 +648,11 @@ export function spawnClaimer({ exec = defaultExec, exists = existsSync, worktree
       const ref = rowRefOfOrder(order);
       if (ref === null) return { refusal: `cannot tell which row "${order.causeKey}" is about, so cannot claim it` };
       const { key, number: row } = ref;
-      // A KEYED ROW IS CLAIMED FROM ITS OWN CLONE (#4685): the launch tree, the fetch and the worktree the claim creates are of the repository the
-      // row's work is in, as `reviewRepoRootOf` does for a keyed reviewer. The first tracker's primary would make a worktree of the wrong repository.
       const home = key === "" ? { clone: primary } : cloneOf(key);
       if ("refusal" in home) return { refusal: `cannot claim ${rowMention(ref)}: ${home.refusal}` };
       settle(role);
       const launch = launchWorktree(role, { exec, exists, worktreesDir, primary: home.clone });
       if ("refusal" in launch) return launch;
-      // The kept-tree ledger is keyed by the FIRST tracker's row number, so a keyed row neither reads it nor writes it.
       const record = key === "" ? kept(row) : null;
       const left = settleGoneKept(record ?? treeOfClosedPrBranch(order, { exec, primary: home.clone, env }), { exists, exec, primary: home.clone, env, forget: () => { if (key === "") forget(row); } }).left;
       const { claimed, args } = claimTarget({ ref, order, role, launchDir: launch.dir, worktreesDir, left, exists });
@@ -616,6 +698,8 @@ function claimUnheld(pr: UnheldPr): { refusal: string; } {
 /**
  * The line of a command's output that says what happened: `row-claim` prints a board-snapshot notice before its
  * verdict, so the FIRST line names the snapshot and not the refusal.
+ *
+ * @param output what the command printed
  */
 export function verdictLine(output: string) {
   const lines = output.split("\n").map((line) => line.trim()).filter(Boolean);
@@ -626,13 +710,15 @@ export function verdictLine(output: string) {
 /**
  * Release a claim this call made and could not use -- `row-claim decline`, which also removes the worktree it created
  * and refuses by name if that is dirty. NEVER THROWS, and says what remained, like {@link closedNote}.
+ * An adopted tree is never removed by the undo: unlike one this call just made, it holds another instance's work. The gate decides a release (`claim-stall.ts`) and this performs it, since the parts that need a pane, a process or a row are this file's. Decline alone removes the recorded worktree and refuses while it is dirty, so an adopted tree is left in place with `--keep-worktree` and the next instance claims it there.
  *
- *
- *
+ * @param claimed the claim to release
+ * @param role the role the claim was made as
+ * @param env the environment the claim ran under
+ * @param exec the runner of the release's command
  * @returns a clause to append to the refusal being reported
  */
 function releaseClaim(claimed: ClaimedRow, role: string, env: Record<string, string>, exec: Exec): string {
-  // AN ADOPTED TREE IS NEVER REMOVED BY THE UNDO (#2470): unlike one this call just made, it holds another instance's work.
   const name = rowMention({ key: claimed.key ?? "", number: claimed.row });
   const tracker = claimed.key === undefined || claimed.key === "" ? [] : [`--tracker=${claimed.key}`];
   const ran = exec("node", [ROW_CLAIM, "decline", String(claimed.row), `--session=${role}`, ...tracker,
@@ -651,7 +737,14 @@ function releaseClaim(claimed: ClaimedRow, role: string, env: Record<string, str
  * only made for a role no process holds, so nobody is working in it, which is exactly what the "any other linked
  * worktree" the order used to offer could not promise. It is created DETACHED at `origin/main` (no branch to collide
  * with), and an existing one is brought to `origin/main` only when that cannot lose anything: detached and clean. The
- * claim's own stale-rule guard is the backstop for one left behind, and it says so in the refusal.
+ * claim's own stale-rule guard is the backstop for one left behind, and it says so in the refusal. Moving an existing tree is best effort, and its failure is not a refusal: a tree that cannot be moved is still a launch directory.
+ *
+ * @param role the role the tree is launched for
+ * @param options the seams and the layout the launch goes through
+ * @param options.exec the runner of git's commands
+ * @param options.exists whether a path exists, following links
+ * @param options.worktreesDir the directory the linked worktrees are made in
+ * @param options.primary the primary checkout the fetch runs in
  */
 export function launchWorktree(role: string, { exec, exists, worktreesDir, primary }: { exec: Exec; exists: (path: string) => boolean; worktreesDir: string; primary: string; }): { dir: string; } | { refusal: string; } {
   const dir = join(worktreesDir, `role-${role}`);
@@ -664,8 +757,6 @@ export function launchWorktree(role: string, { exec, exists, worktreesDir, prima
   }
   const onBranch = git(["symbolic-ref", "-q", "HEAD"], dir).status === 0;
   const dirty = git(["status", "--porcelain", "--untracked-files=no"], dir).output.trim() !== "";
-  // BEST EFFORT, and its failure is not a refusal: a tree that cannot be moved is still a launch directory, and the
-  // stale-rule guard names the case where it matters.
   if (!onBranch && !dirty) git(["checkout", "--quiet", "--detach", "origin/main"], dir);
   return { dir };
 }
@@ -674,6 +765,8 @@ export function launchWorktree(role: string, { exec, exists, worktreesDir, prima
  * The install outcome the claim reported for its tree (agent-org#1265): the last segment of its STARTED line, which `claimLineFor` writes only when the claim ran
  * an install -- `installed`, `install failed: <first error line>` or `not ready: <what>`. `undefined` when the line names none: an adopted tree, or a tree with no
  * lockfile or with its modules already there. The claim's stdout is the one channel this spawn has to it, because the claim runs as its own process (`ROW_CLAIM`).
+ *
+ * @param output what the claim command printed
  */
 function installOfClaimLine(output: string): string | undefined {
   const started = output.split("\n").find((line) => line.startsWith("STARTED")) ?? "";
@@ -729,7 +822,12 @@ export function routeKeyOf({ key, number }: RowRef): RouteKey {
 
 type RowForTier = { labels: string[]; body: string; title?: string };
 
-/** The title, labels and body of a row, one `gh` read; THROWS when it fails, and {@link tierOfRow} says so. */
+/**
+ * The title, labels and body of a row, one `gh` read; THROWS when it fails, and {@link tierOfRow} says so.
+ *
+ * @param row the row's number
+ * @param key the tracker key the row is in, `""` for the first tracker
+ */
 export function readRowForTier(row: number, key = ""): RowForTier {
   const repo = key === "" ? REPO : trackerRepositoryOf(key);
   if (repo === null) throw new Error(`the project declares no tracker "${key}"`);
@@ -739,6 +837,11 @@ export function readRowForTier(row: number, key = ""): RowForTier {
 /**
  * #1533: THE TWO ONE-SHOT LANES' WRAPPERS, each handed the row readers the tick reads with. A wrapper given no reader converts NO row (it fails closed), which is what the
  * orchestrator's lane did after #1527 until this passed them; `readRow` is a parameter so a test stubs the read, and the tick takes the default.
+ *
+ * @param orders the start orders the lanes take their rows from
+ * @param options the lanes' seams, each optional
+ * @param options.enabled whether the lane is on
+ * @param options.readRow the reader of a row, `readRowForTier` by default
  */
 export function withOneShotLanes<T extends { session: string; cause?: string; causeKey: string; }>(orders: readonly T[], { enabled, readRow = readRowForTier }: {
   enabled?: () => boolean;
@@ -754,6 +857,15 @@ export const ROUTE_AHEAD = 3;
  * #4629: THE ROUTE OF EACH ROW THE TICK MAY START, resolved BEFORE the (synchronous) delivery, keyed by {@link routeKeyOf}. Another tracker's row is routed too (a11ign/agent-org#756):
  * it is read from THAT tracker, filed under its keyed ref and logged under `row-<key>-<n>`, so it neither takes nor gives the route of the first tracker's row of the same number.
  * A row that cannot be read or routed is simply absent, and then {@link tierOfRow} does what it did before. Never throws: the route lowers cost and must not cost a start.
+ *
+ * @param orders the start orders, whose rows are routed
+ * @param options the seams the routes go through
+ * @param options.host the host the provider runs on
+ * @param options.ledgerPath the ledger the decisions are logged in
+ * @param options.readRow the reader of a row, `readRowForTier` by default
+ * @param options.route the router, `routeEngineer` by default
+ * @param options.projectDir the project whose decision switches apply, `HOME_SETTINGS` by default
+ * @param options.switchPath the Haiku trial's switch file
  */
 export async function routesForStarts(orders: readonly { causeKey: string }[], { host, ledgerPath, readRow = readRowForTier, route = routeEngineer, projectDir = HOME_SETTINGS, switchPath }: {
   host: Parameters<typeof routeEngineer>[1]["host"]; ledgerPath: string; readRow?: (row: number, key?: string) => RowForTier; route?: typeof routeEngineer; projectDir?: string; switchPath?: string;
@@ -805,6 +917,18 @@ export const enrichDecisionDeps = ({ host, ledgerPath, projectDir = HOME_SETTING
  * agent-org#1217 (follow-up to #1180): A REQUIRED CHECK RED ON A GITHUB 5xx IS RERUN ONCE, here, through the ticket port. Returns the note the order gains, or `null` for today's route:
  * the flag is off (nothing is read, so OFF is byte for byte), the decider says `owner`, or the red could not be read. `rerun` says the jobs were rerun and the order has nothing left to ask;
  * a refused rerun is `owner` with its reason as the note. Never throws: a rerun that cannot be made leaves the order as the gate wrote it.
+ *
+ * @param red the required check that is red: its repository, pull request number and head
+ * @param red.repo the repository the pull request is in
+ * @param red.number the pull request's number
+ * @param red.head8 the first eight characters of its head
+ * @param failure the check's failure, with its error lines and its reruns so far
+ * @param options the seams and the settings the rerun goes through
+ * @param options.gh the runner of GitHub's commands
+ * @param options.flags the rerun's switch
+ * @param options.flags.enabled whether the rerun is enabled
+ * @param options.ledgerPath the ledger the rerun is recorded in
+ * @param options.now the time now, in epoch milliseconds
  */
 export function rerunRedOnServerError(red: { repo: string; number: number; head8: string }, failure: CiFailure, { gh, flags, ledgerPath, now }: { gh: Gh; flags: { readonly enabled: boolean }; ledgerPath: string; now: number }): { rerun: boolean; note: string } | null {
   if (!flags.enabled) return null;
@@ -833,7 +957,11 @@ export function rerunRedOnServerError(red: { repo: string; number: number; head8
   return { rerun: true, note: "The tick has rerun this check's failed jobs once itself, because the last error in the log was a GitHub 5xx, not your code. Change nothing; if the check is red again at this head, the failure is yours." };
 }
 
-/** The failing assertion(s) a same-head re-fail's order carries, or `null` when the log named none. */
+/**
+ * The failing assertion(s) a same-head re-fail's order carries, or `null` when the log named none.
+ *
+ * @param errorLines the lines of the run's log that failed
+ */
 export function refailNote(errorLines: readonly string[]): string | null {
   const lines = failingAssertionLines(errorLines);
   return lines.length === 0 ? null : `The failing assertion, from this run's log:\n${lines.map((line) => `    ${line}`).join("\n")}`;
@@ -847,6 +975,13 @@ export function refailNote(errorLines: readonly string[]): string | null {
  *
  * ONLY FOR AN ORDER THAT CARRIES `replaces`, and only a tree that is STAMPED (`.a11y-owner`) and READS: an unstamped tree is nobody's to adopt and a tree whose status cannot be read
  * could hold work this would then hide, so each is `null`, and the claim goes on as it did and says its own refusal. `row-claim` still decides (it re-checks the stamp and the branch).
+ *
+ * @param order the order, whose `replaces` names the branches of closed pull requests
+ * @param order.replaces the closed pull requests' branches the order replaces
+ * @param options the seams the git reads go through
+ * @param options.exec the runner of git's commands
+ * @param options.primary the primary checkout the list is read from
+ * @param options.env the environment the reads run under
  */
 function treeOfClosedPrBranch(order: { replaces?: { branch: string; }[]; }, { exec, primary, env }: { exec: Exec; primary: string; env: Record<string, string>; }): KeptClaim | null {
   const wanted = (order.replaces ?? []).map(({ branch }) => branch);
@@ -876,6 +1011,13 @@ function treeOfClosedPrBranch(order: { replaces?: { branch: string; }[]; }, { ex
  *
  *
  *
+ * @param left the kept record, or null when there is none
+ * @param options the seams the check and the drop go through
+ * @param options.exists whether a path exists, following links
+ * @param options.exec the runner of git's commands
+ * @param options.primary the primary checkout the branch is deleted in
+ * @param options.env the environment the git command runs under
+ * @param options.forget drops the kept record
  * @returns `left` is the record still good to adopt; `note` says what a dropped one cost
  */
 export function settleGoneKept(left: KeptClaim | null, { exists, exec, primary, env, forget }: { exists: (path: string) => boolean; exec: Exec; primary: string; env: Record<string, string>; forget: () => void; }): { left: KeptClaim | null; note: string | null; } {
@@ -891,7 +1033,17 @@ export function settleGoneKept(left: KeptClaim | null, { exists, exec, primary, 
  * WHAT THE SPAWNER CLAIMS AND WHERE (#2470): a fresh tree at `../wt-<row>` on `agent/<slug>-<row>`, or -- when a release left one for this
  * row and it is still on disk -- THAT tree, on the branch its work is on, claimed in place with `--adopt=<the holder it was taken from>`.
  * `row-claim` still decides: an adoption of a tree stamped by anyone but that holder is refused there, and the spawn says so.
+ * Worktrees are named `wt-<key>-<n>`, so a claim in another tracker never shares the first tracker's row's directory (ADR 0040, decision 2); `--tracker` tells the claim whose row it is.
  *
+ * @param target the row, its order, the role and the directories the claim goes in
+ * @param target.ref the row the claim is for
+ * @param target.order the order the row came from, whose title makes the branch's slug
+ * @param target.order.title the row's title, when it has one
+ * @param target.role the role the claim is made as
+ * @param target.launchDir the linked worktree the claim is launched from
+ * @param target.worktreesDir the directory the linked worktrees are made in
+ * @param target.left the kept record to adopt, or null
+ * @param target.exists whether a path exists, following links
  * @returns `args` are `row-claim`'s
  */
 function claimTarget({ ref, order, role, launchDir, worktreesDir, left, exists }: {
@@ -899,8 +1051,6 @@ function claimTarget({ ref, order, role, launchDir, worktreesDir, left, exists }
         exists: (path: string) => boolean;
     }): { claimed: ClaimedRow; args: string[]; } {
   const { key, number: row } = ref;
-  // `wt-<key>-<n>` and `...-<key>-<n>`, the names `row-claim`'s `claimNames` writes: a claim in another tracker that named its worktree `wt-<n>`
-  // is refused for sharing the first tracker's row's directory (ADR 0040, decision 2), and `--tracker` is how the claim is told whose row it is.
   const qualified = key === "" ? `${row}` : `${key}-${row}`;
   const adopting = left !== null && exists(left.worktree) ? left : null;
   const branch = adopting?.branch ?? `agent/${slugOf(order.title)}-${qualified}`;
@@ -910,7 +1060,11 @@ function claimTarget({ ref, order, role, launchDir, worktreesDir, left, exists }
     `--worktree=${adopting?.worktree ?? `../wt-${qualified}`}`, ...(adopting === null ? [] : [`--adopt=${adopting.from}`])] };
 }
 
-/** A branch slug from a row title, or `row` when the title has no words in it. */
+/**
+ * A branch slug from a row title, or `row` when the title has no words in it.
+ *
+ * @param title the row's title, when it has one
+ */
 export function slugOf(title: string | undefined) {
   const words = String(title ?? "").toLowerCase().match(/[a-z0-9]+/g) ?? [];
   return words.slice(0, SLUG_WORDS).join("-").slice(0, SLUG_MAX_CHARS).replace(/-$/, "") || "row";
@@ -919,19 +1073,14 @@ export function slugOf(title: string | undefined) {
 /**
  * The host's clone of the repository a tracker KEY names, or why there is none: `host.json`'s `clones` (#2969, {@link reviewCloneOf}), for a key
  * the project DECLARES. A key it does not declare is a refusal and never the primary's checkout, whose `origin` is the wrong repository's.
+ *
+ * @param key the tracker key whose clone is wanted
  */
 export function keyedClone(key: string): { clone: string; } | { refusal: string; } {
   if (trackerRepositoryOf(key) === null) return { refusal: `the project declares no tracker with key \`${key}\`` };
   return reviewCloneOf(key);
 }
 
-// --- #2470: A CLAIM TAKEN BACK, AND THE WORK KEPT
-//
-// THE GATE DECIDES (`claim-stall.ts`) AND THIS PERFORMS, because the parts of a release that need a pane, a process or a row are this
-// file's: ending the holder's workspace (as `endFinishedSpares` ends a finished one), running `row-claim decline` as the holder, and
-// leaving a record the respawn reads. THE RELEASE KEEPS THE WORK (done-when 7): `decline` alone removes the recorded worktree first and
-// refuses while it is dirty, so a stalled tree with 215 uncommitted lines could neither be released nor survive a release. Here the tree
-// is left in place with `--keep-worktree`, and the next instance for the row claims it IN PLACE (`spawnClaimer`, `--adopt`).
 
 /** A tree a release left behind, and whose it was -- what the respawn's claim adopts. */
 export type KeptClaim = { worktree: string, branch: string, from: string, at: number, why: string, dirty: number, unpushed: number, replaces?: boolean };

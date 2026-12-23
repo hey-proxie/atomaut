@@ -1,5 +1,5 @@
-// no-token: VOIDED -- read only as a string, in `new RegExp(VOIDED)` and a template literal, to build a
-// real wake-ledger fixture line; never called or spawned, so this file never reaches `defaultGh`/`guardedGh`.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: VOIDED -- read only as a string, in `new RegExp(VOIDED)` and a template literal, to build a real wake-ledger fixture line; never called or spawned, so this file never reaches `defaultGh`/`guardedGh`.
 /**
  * `shadow-gate.ts` is the rehearsal instrument for ADR 0040 decision 5 (row #2622, child 4 of #69): a
  * read-only runner that feeds a live gate and a candidate gate the SAME reads and diffs their orders, tick
@@ -28,7 +28,11 @@ function copyDir(): string {
   return realpathSync(mkdtempSync(join(tmpdir(), "a11y-shadow-gate-")));
 }
 
-/** An order in `decide()`'s shape, for a fixture tick. */
+/**
+ * An order in `decide()`'s shape, for a fixture tick.
+ * @param causeKey the order's key, also its subject
+ * @param prompt the prompt text, which defaults to the causeKey
+ */
 function order(causeKey: string, prompt = causeKey): { causeKey: string; session: string; cause: string; subject: string; discriminator: string; prompt: string } {
   return { causeKey, session: "worker-1", cause: "fixture", subject: causeKey, discriminator: "d", prompt };
 }
@@ -39,8 +43,6 @@ test("identical gates over a recorded run of ticks produce an empty diff, and th
     { tick: 2, reads: { pr: 11 } },
     { tick: 3, reads: { pr: 12 } },
   ];
-  // POSITIVE CONTROL: more than one tick and at least one order, so an empty run could not have produced
-  // this empty diff by having nothing to compare.
   assert.ok(recordedTicks.length > 1, "the recorded run must hold more than one tick");
   const sameGate = (reads: unknown) => [order(`row-${(reads as { pr: number }).pr}`)];
   const totalOrders = recordedTicks.reduce((n, t) => n + sameGate(t.reads).length, 0);
@@ -63,8 +65,6 @@ test("one perturbed order is reported naming the tick and the order that differs
     { tick: 3, reads: { pr: 12 } },
   ];
   const liveGate = (reads: unknown) => [order(`row-${(reads as { pr: number }).pr}`)];
-  // THE PERTURBED FIXTURE IS THE RECORDED RUN WITH EXACTLY ONE ORDER CHANGED: tick 2's prompt differs,
-  // every other tick's candidate order is byte-identical to the live one.
   const candidateGate = (reads: unknown) => {
     const { pr } = reads as { pr: number };
     return [pr === 11 ? order(`row-${pr}`, "a different prompt") : order(`row-${pr}`)];
@@ -120,9 +120,7 @@ test("a path that resolves to the live state directory by symlink is refused too
       }),
       /REFUSING.*resolves to the live state directory/,
     );
-    // Direct call too, proving the guard itself (not just shadowRun's ordering) catches the symlink case.
     assert.throws(() => refuseLiveStateDir(link, { liveStateDir: live }));
-    // A genuinely unrelated directory is NOT refused.
     const other = copyDir();
     try {
       assert.doesNotThrow(() => refuseLiveStateDir(other, { liveStateDir: live }));
@@ -143,8 +141,6 @@ test("a run writes no state file: a copy holding a real ledger and handoff queue
   queueHandoff(queuePath, { session: "worker-1", prompt: "do the thing", now: 2000 });
   const before = stateSnapshot(dir);
   try {
-    // Gates that ACTUALLY READ the copy, so the "no write" claim is checked against real reads, not a
-    // fixture that never touches the directory it is supposedly rehearsing against.
     const readingGate = (_reads: unknown, stateDir: string) => {
       const ledger = readFileSync(join(stateDir, "wake-ledger"), "utf8");
       return [order(`ledger-bytes-${ledger.length}`)];
@@ -161,22 +157,15 @@ test("a simulated cut-over on a copy with a VOIDED marker and a queued handoff i
   const dir = copyDir();
   const ledgerPath = join(dir, "wake-ledger");
   const queuePath = join(dir, HANDOFF_QUEUE_FILE);
-  // A delivery, then a VOIDED line taking it back (a restart killed it) -- decision 5's marker, written
-  // exactly as `wake.ts`'s `actOnKilledWork` writes it.
   writeFileSync(ledgerPath, ledgerLine(1000, "stalled-row-9") + `${1500}\t${VOIDED}\t${"stalled-row-9"}\t${1000}\n`);
-  // A handoff QUEUED before the cut and not yet delivered -- "in flight" at the moment of the swap.
   const inFlight = queueHandoff(queuePath, { session: "worker-2", prompt: "finish row 9", now: 1200 });
 
-  // POSITIVE CONTROL: the fixtures actually hold what the test claims they hold, read back with the real
-  // formats, before any rehearsal runs.
   assert.match(readFileSync(ledgerPath, "utf8"), new RegExp(VOIDED));
   assert.equal(readHandoffs(queuePath).length, 1, "the handoff must still be queued, not already delivered");
 
   const ticks = [1, 2, 3, 4, 5].map((tick) => ({ tick, reads: { tick } }));
   const cutAtTick = 3;
   const oldGate = (reads: unknown) => [order(`old-tick-${(reads as { tick: number }).tick}`)];
-  // The new gate reads the copy's own queue and reports the in-flight handoff as an order it can now
-  // deliver -- proving the handoff was visible to the gate answering AFTER the cut, not lost by it.
   const newGate = (reads: unknown, stateDir: string) => {
     const queued = readHandoffs(join(stateDir, HANDOFF_QUEUE_FILE));
     const crossing = queued.map((h) => order(h.id));

@@ -1,0 +1,61 @@
+#!/bin/sh
+# Rendered and installed by src/monitoring/install.ts on the store: what monitoring-tunnel.service runs. It finds the shipping host by its pinned host key, so a new address needs nobody, ends the
+# last tunnel's session there, and opens the tunnel. `tunnel.sh check` stops before the tunnel: the installer runs it to prove the way in.
+# The lookup is no security boundary: ssh still checks the pinned key (tunnel.ssh_config), so a wrong answer can only make the login fail.
+set -u
+dir=$(cd "$(dirname "$0")" && pwd)
+
+say() { echo "monitoring tunnel: $*" >&2; }
+
+tunnel_ssh() {
+  host=$1
+  shift
+  ssh -F "$dir/tunnel.ssh_config" -o "HostName=$host" -o "UserKnownHostsFile=\"$dir/tunnel.known_hosts\"" "$@"
+}
+
+setting() { ssh -F "$dir/tunnel.ssh_config" -G tunnel | awk -v name="$1" '$1 == name { print $2; exit }'; }
+
+pinned=$(awk '{ print $2, $3; exit }' "$dir/tunnel.known_hosts")
+port=$(setting port)
+
+# Of the addresses on stdin, the ones that answer with the pinned key.
+with_pinned_key() {
+  ssh-keyscan -T 2 -p "$port" -t ed25519 -f - 2>/dev/null |
+    awk -v key="$pinned" '$2 " " $3 == key { sub(/^\[/, "", $1); sub(/\]:[0-9]+$/, "", $1); print $1 }'
+}
+
+# The first three numbers of the /24 to search: by default the store's own, on the interface of its default route.
+network() {
+  configured='@NETWORK@'
+  if [ -n "$configured" ]; then echo "$configured"; return; fi
+  interface=$(ip -4 route show default | awk '{ for (i = 1; i < NF; i++) if ($i == "dev") { print $(i + 1); exit } }')
+  [ -n "$interface" ] && ip -4 -o addr show dev "$interface" scope global | awk '{ split($4, part, "."); print part[1] "." part[2] "." part[3]; exit }'
+}
+
+find_shipper() {
+  for candidate in "$(cat "$dir/tunnel.address" 2>/dev/null)" "$(setting hostname)"; do
+    if [ -n "$candidate" ] && [ -n "$(echo "$candidate" | with_pinned_key)" ]; then echo "$candidate"; return; fi
+  done
+  prefix=$(network)
+  [ -n "$prefix" ] || return 0
+  say "searching $prefix.0/24 for the pinned host key"
+  awk -v prefix="$prefix" 'BEGIN { for (i = 1; i < 255; i++) print prefix "." i }' | with_pinned_key | head -n 1
+}
+
+address=$(find_shipper)
+if [ -z "$address" ]; then say "no host answers with the pinned key"; exit 1; fi
+
+# A shipper whose key runs release-tunnel.sh answers that it can hold a session; one whose line is older (/bin/true, or no forced command) is given none to run.
+# Only ssh's own status 255 says that the login failed: any other is that of the command the shipper ran.
+answer=$(tunnel_ssh "$address" -n tunnel release)
+if [ $? -eq 255 ]; then say "the login at $address failed"; exit 1; fi
+echo "$address" > "$dir/tunnel.address"
+if [ "${1-}" = check ]; then exit 0; fi
+
+case $answer in
+  *atomaut-monitoring:hold*) session=-n; remote=hold ;;
+  *) session=-N; remote= ;;
+esac
+say "opening the tunnel to $address"
+exec ssh -F "$dir/tunnel.ssh_config" -o "HostName=$address" -o "UserKnownHostsFile=\"$dir/tunnel.known_hosts\"" -o ExitOnForwardFailure=yes $session \
+  -R 127.0.0.1:@LOGS_PORT@:127.0.0.1:@RECEIVE_LOGS_PORT@ -R 127.0.0.1:@METRICS_PORT@:127.0.0.1:@RECEIVE_METRICS_PORT@ tunnel $remote

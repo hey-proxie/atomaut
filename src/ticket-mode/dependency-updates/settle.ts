@@ -1,16 +1,14 @@
 // @ts-check
-// module: reading what each request came to, and queueing the ticket the writer made (A11-255)
-//
-// A run still going is left. One that made a ticket is `filed` and, when it made exactly one and ended well, that ticket is queued as a person's add would queue it. One that made none is `failed`, to be asked again later.
-// A run that made several tickets, or one and a failure, and a ticket the queue refuses, record the refusal's words: the request is asked of the writer again with them, once (A11-498). The one exception is a run a person
-// stopped on the board: its ticket is left unqueued as the person left it, since asking again would undo their stop.
 import { STOPPED_ON_THE_BOARD, writerOf } from "../queue.ts";
 import type { WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket } from "../source.ts";
 import { firstLine, releaseOf, sayOnce, type SweepContext } from "./context.ts";
 import { reaskOf, type Failed, type Filed, type Requested } from "./filed.ts";
 
-/** Read the state of every request: the ones the writer has finished are filed or failed, and a filed ticket not yet queued is queued. */
+/**
+ * Read the state of every request: the ones the writer has finished are filed or failed, and a filed ticket not yet queued is queued.
+ * @param ctx the sweep's context
+ */
 export async function settleRequests(ctx: SweepContext): Promise<void> {
   for (const [key, entry] of Object.entries(ctx.state.tickets)) {
     if (entry.state === "filed" && entry.queue && !entry.queued) await queueFiled(ctx, key, entry);
@@ -18,17 +16,21 @@ export async function settleRequests(ctx: SweepContext): Promise<void> {
   }
 }
 
-/** One request whose run may have ended. */
+/**
+ * One request whose run may have ended. A re-ask whose run is gone keeps its refusal, so it is asked again with the same words and no third time.
+ * A request whose run is not on the board is taken back, since the writer's own search for a duplicate guards against a ticket it made.
+ * @param ctx the sweep's context
+ * @param key the ticket key the request is for
+ * @param entry the request's state
+ */
 async function settleRun(ctx: SweepContext, key: string, entry: Requested): Promise<void> {
   const { deps, state, commit } = ctx;
   const run = writerOf(deps.store.get(), entry.writerRun);
   if (run === undefined && entry.refusal !== undefined) {
-    // A re-ask whose run is gone keeps its refusal, so it is asked again with the same words and is still asked no third time (A11-498).
     state.tickets[key] = failedEntry(ctx, entry, { attempts: entry.attempts, reason: "the run is not on the board" });
     commit();
     deps.log(`dependency updates: the writer run ${entry.writerRun} for ${key} is not on the board, so it is asked again with the refusal later`);
   } else if (run === undefined) {
-    // The run is not on the board (dismissed, or never saved): the request is taken back. The writer's own search for a duplicate is the guard against a ticket it made.
     delete state.tickets[key];
     commit();
     deps.log(`dependency updates: the writer run ${entry.writerRun} for ${key} is not on the board, so the next sweep asks again`);
@@ -40,7 +42,14 @@ async function settleRun(ctx: SweepContext, key: string, entry: Requested): Prom
   }
 }
 
-/** Record how a finished run ended: with no ticket it is failed; with any it is filed, and queued only for exactly one ticket and no failure. Several tickets, or one and a failure, record the refusal, to be asked again with it (A11-498); a run a person stopped is left as they left it. */
+/**
+ * Record how a finished run ended: with no ticket it is failed; with any it is filed, and queued only for exactly one ticket and no failure. Several tickets, or one and a failure, record the refusal, to be asked again with it.
+ * A run a person stopped is left unqueued, since asking again would undo the stop.
+ * @param ctx the sweep's context
+ * @param key the ticket key the request is for
+ * @param entry the request's state
+ * @param run the writer's run that ended
+ */
 function recordEnd(ctx: SweepContext, key: string, entry: Requested, run: WriterRun): void {
   const { deps, state } = ctx;
   if (run.tickets.length === 0) {
@@ -71,7 +80,11 @@ function failedEntry({ deps }: SweepContext, entry: Requested, ended: Readonly<{
   return { state: "failed", ...ended, at: deps.now(), ...(release === null ? {} : { release }), ...reaskOf(entry) };
 }
 
-/** Record that the board cannot queue `ticket`, and why. A first refusal is asked again at the next sweep; a refusal of a re-ask is said once and asked no third time. */
+/**
+ * Record that the board cannot queue `ticket`, and why. A first refusal is asked again at the next sweep; a refusal of a re-ask is said once and asked no third time.
+ * @param ctx the sweep's context
+ * @param refused the request's key, the ticket that cannot be queued, the refusal's words and whether it is a re-ask
+ */
 function refuse(ctx: SweepContext, refused: Readonly<{ key: string; ticket: string; refusal: string; reasked: boolean }>): void {
   const { key, ticket, refusal, reasked } = refused;
   const filed: Filed = { state: "filed", ticket, queue: false, queued: false, refusal, ...(reasked ? { reasked } : {}) };
@@ -83,6 +96,9 @@ function refuse(ctx: SweepContext, refused: Readonly<{ key: string; ticket: stri
 /**
  * Put the ticket the writer made on the queue, as a person's add would. A ticket the tracker cannot be read for yet is tried again next sweep; one the queue refuses records the refusal, to be asked again with it. An add that threw
  * with the ticket on the queue all the same (its save failed) is queued, not refused: asking again would make a second of a ticket that is being worked.
+ * @param ctx the sweep's context
+ * @param key the ticket key the request is for
+ * @param entry the filed ticket
  */
 async function queueFiled(ctx: SweepContext, key: string, entry: Filed): Promise<void> {
   const { deps, state, commit } = ctx;

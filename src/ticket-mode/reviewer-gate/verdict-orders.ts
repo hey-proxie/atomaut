@@ -6,9 +6,9 @@
 
 import { join } from "node:path";
 import { HOME_SETTINGS, settingsFileFromCheckout } from "../../project-config.ts";
-import { newestPerName } from "../../newest-check-run.ts";
-import { equivalentHeads } from "../../review-verdict.ts";
-import { subjectMention } from "../../review-attribution.ts";
+import { newestPerName, withoutSupersededRuns } from "../../newest-check-run.ts";
+import { equivalentHeads } from "../../review/review-verdict.ts";
+import { subjectMention } from "../../review/review-attribution.ts";
 
 export const conclusionOf = (c: any) => String(c?.conclusion ?? c?.state ?? "").toUpperCase();
 
@@ -26,30 +26,28 @@ const REVIEWER_ROLE_FILE = ".agent-org/roles/reviewer.md";
 /** The fields a reviewer reads a pull request by: its head, its reviews and author, the rollup `settledGreenOf` reads, and the body whose `Partial: step N of M` line names the plan step it finishes (A11-175). */
 export const REVIEW_PULL_FIELDS = "headRefOid,reviews,author,isCrossRepository,isDraft,statusCheckRollup,body";
 
-/** The name a rollup entry goes by: a check run's `name`, a commit status's `context`. */
+/**
+ * The name a rollup entry goes by: a check run's `name`, a commit status's `context`.
+ * @param check the rollup entry
+ */
 const checkNameOf = (check: any): string => String(check?.name ?? check?.context ?? "");
 
-const isCancelled = (check: any): boolean => conclusionOf(check) === "CANCELLED";
-
-/** The rollup of a pull request narrowed to the newest run per name, which is the only narrowing a question about its checks may ask of (`checksSettledGreen`), after the cancelled duplicates are set aside ({@link withoutSupersededRuns}). */
+/** The rollup of a pull request narrowed to the newest run per name, which is the only narrowing a question about its checks may ask of (`checksSettledGreen`), after the cancelled duplicates are set aside ({@link withoutSupersededRuns}).
+ * @param pr the pull request
+ */
 const newestChecksOf = (pr: any): any[] => newestPerName(withoutSupersededRuns(Array.isArray(pr?.statusCheckRollup) ? pr.statusCheckRollup : []));
 
-/**
- * The rollup without the cancelled runs a name has another run for (A11-340): a run GitHub cancelled because a later one replaced it is a duplicate, not a failure, and whichever of the two finished last it must not hold a
- * reviewer back from a head whose other run of that name passed. A name whose only run is cancelled keeps it, and so does not settle (a run is known by its `name`, as `newestPerName` knows it); a name's other run still running or failed decides it as before.
+/** The checks `required` names, or every check when it names none: a null list was not read or could not be, and an empty one is a branch that requires nothing, which counts every check as `pull-feedback.ts` does (A11-175).
+ * @param required the names the branch requires, or null when they were not read
  */
-function withoutSupersededRuns(rollup: any[]): any[] {
-  const answered = new Set(rollup.filter((check) => !isCancelled(check)).map((check) => check?.name));
-  return rollup.filter((check) => !isCancelled(check) || typeof check?.name !== "string" || !answered.has(check.name));
-}
-
-/** The checks `required` names, or every check when it names none: a null list was not read or could not be, and an empty one is a branch that requires nothing, which counts every check as `pull-feedback.ts` does (A11-175). */
 const requiredNames = (required: readonly string[] | null): string[] | null => (required === null || required.length === 0 ? null : [...required]);
 
 /**
  * Whether a pull request's checks have settled green, read off its rollup narrowed to the newest run per name (the way `checksSettledGreen` asks). A pending check, or no check at all, is not
  * settled green. With `required`, the names of the checks the branch requires (A11-175), only those count: a required check that has not reported is not settled, and a check outside the list holds
  * nothing, red or running. With no list, or an empty one, every check counts.
+ * @param pr the pull request
+ * @param required the names of the checks the branch requires, or null when they were not read
  */
 export function settledGreenOf(pr: any, required: readonly string[] | null = null): boolean {
   const names = requiredNames(required);
@@ -92,6 +90,8 @@ export function stillRunning(check: any) {
  * `null` required means "unreadable", and that is not the same as "nothing is required" -- the first must
  * consider every check (fail open), the second would consider none and go permanently silent. Keeping
  * them distinct is the whole reason `requiredCheckNames` returns `null` rather than `[]`.
+ * @param rollup the rollup entries to narrow
+ * @param required the names the branch requires, or null when they were not read
  */
 export function blockingChecks(rollup: any[], required: string[] | null) {
   if (required === null) return rollup;
@@ -101,6 +101,8 @@ export function blockingChecks(rollup: any[], required: string[] | null) {
 /**
  * The checks that failed and that the branch does not require (A11-175), by name, once each: what a reviewer is told was left red because it held nothing. Empty with no list of required checks,
  * or an empty one, since then every check counts and none is left out. A check still running is not red.
+ * @param pr the pull request
+ * @param required the names of the checks the branch requires, or null when they were not read
  */
 export function unrequiredRedOf(pr: any, required: readonly string[] | null = null): string[] {
   const names = requiredNames(required);
@@ -112,6 +114,9 @@ export function unrequiredRedOf(pr: any, required: readonly string[] | null = nu
 /**
  * The key a pull request's review orders carry, and the heads a verdict may sit at (#3045). A VERDICT IS VALID FOR A PATCH, NOT A SHA:
  * `key` is the patch id when `withPatchIds` read it and the head otherwise, which is this gate's behaviour before #2176.
+ * @param pr the pull request
+ * @param head the head the reviewer would read
+ * @param wait whether the head's checks have settled or are running again
  */
 export function reviewHeadsOf(pr: any, head: string, wait: "settled" | "running"): ReviewHeads {
   const patch = pr?.patchIds?.[head];
@@ -121,7 +126,15 @@ export function reviewHeadsOf(pr: any, head: string, wait: "settled" | "running"
 /**
  * The wording of the re-review order, TRUE OF WHICHEVER STATE THE PULL REQUEST IS IN (#2176). It used to
  * say "Draft" unconditionally, which is a false statement to a reviewer about the ready pull request this
- * cause now reaches.
+ * cause now reaches. The order does not ask for a comment: the role file forbids one, and the verdict is the review `pr-review-verdict` posts. With `rowReviewSkill` (behind `ROW_REVIEW_SKILL_FLAG`) it names the skill by name, because Codex runs a skill only when the prompt names it, and a `~/.codex/skills/.system/review-agent` also exists.
+ * @param pr the pull request
+ * @param heads the heads the order names
+ * @param heads.head8 the head a reviewer would be reading, first eight characters
+ * @param heads.key the key the order is keyed on: the patch id, or the head
+ * @param heads.all every full head whose patch equals the current head's, current first
+ * @param heads.wait whether the head's checks have settled or are running again
+ * @param options whether the row-review skill is named in the order
+ * @param options.rowReviewSkill whether the order names the row-review skill
  */
 export function awaitingVerdictPrompt(pr: any, { head8, key, all, wait }: ReviewHeads, { rowReviewSkill = false }: { rowReviewSkill?: boolean; } = {}) {
   const state = pr.isDraft ? "Draft" : "Ready (not a draft)";
@@ -131,9 +144,6 @@ export function awaitingVerdictPrompt(pr: any, { head8, key, all, wait }: Review
     ? ` Its patch (\`${key}\`) is the same at ${all.length} heads: a verdict at any of them stands, `
       + "so write yours at the head you actually read and do not re-review work you have already answered."
     : "";
-  // agent-org#1268: THE ORDER NO LONGER SAYS "leave one comment", which the role file forbids ("post no comment": the verdict is the review `pr-review-verdict` posts), and that is
-  // true whatever the flag says. BEHIND `ROW_REVIEW_SKILL_FLAG` the sentence names the skill, by name, because Codex runs one only when the prompt says so and a
-  // `~/.codex/skills/.system/review-agent` also exists. Off, the sentence is the old one with the contradiction removed and nothing else.
   const role = reviewerRoleFile(pr);
   return `${state} ${subjectMention(pr)} at \`${head8}\` ${checks}.${same} `
     + (rowReviewSkill ? `Review it with the \`row-review\` skill, then post the verdict per ${role}.`
@@ -145,6 +155,7 @@ export function awaitingVerdictPrompt(pr: any, { head8, key, all, wait }: Review
  * repository's reviewer works in its own review checkout, which has no `.agent-org/`, so a relative path sent it searching the whole home
  * directory for the file. A keyed pull request therefore names the file under the PROJECT root, where the declaration lives; the project's own
  * keeps the relative path it always had, unless its settings are kept apart from its checkout (HEY-2), when no review checkout holds them either.
+ * @param pr the pull request
  */
 export function reviewerRoleFile(pr: any): string {
   const keyed = pr.repoKey !== undefined && pr.repoKey !== "";

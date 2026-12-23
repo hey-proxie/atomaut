@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure
-// A11-399: where a run's retries stand after a transient crash past the retry cap: it carries a recovery with a back-off that lengthens with the restarts of the last 24 h, and the day's bound.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CRASH_RETRIES, crashRetryAfter, RECOVERY_RESTARTS, RECOVERY_WINDOW_MS, restartFreeAt } from "./crash-retry.ts";

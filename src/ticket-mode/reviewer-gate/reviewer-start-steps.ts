@@ -1,11 +1,11 @@
 // @ts-check
-// module: the pure pieces of a reviewer's start and end, shared by the synchronous forms (`reviewer-gate-sync.ts`, row mode's) and the async ones (`reviewer-start-async.ts`, the reviewer port's) (A11-379)
-//
-// Only what both forms read lives here: the `git` calls that make and remove a review tree, the texts of their refusals, the mint's environment and its refusals. No program is run here. The sequencing of the calls
-// stays in each form, and `reviewer-start-async.test.ts` holds the two to the same calls in the same order and the same answers.
+/**
+ * No program is run here. The sequencing of the calls stays in each form, which `reviewer-start-async.test.ts` holds to the same calls in the same order and the same answers.
+ */
 
 import { firstLine } from "../../herdr-agents.ts";
 import { CHECKOUT_REFUSAL_PREFIX } from "../board-view/pull-review-state.ts";
+import { DEPENDENCIES_REFUSAL_PREFIX } from "./dependencies-refusal.ts";
 import type { LinkResult } from "./review-links.ts";
 import { tokenNeedsRefresh } from "../../app-token-cache.ts";
 import { REVIEWER_TOKEN_REFRESH_SECONDS } from "./reviewer-environment.ts";
@@ -65,15 +65,33 @@ export const reviewDiffRefusal = (pr: number, base: string, err: unknown): { ref
 /** The paths in `output`, what `git diff --name-only -z` printed, in its order. PURE. */
 export const changedPathsOf = (output: string): string[] => output.split("\0").filter((path) => path !== "");
 
-/** The refusal when the tree is not at the head asked for or is not there, else `null`. PURE. */
+/**
+ * The refusal when the tree is not at the head asked for or is not there, else `null`. PURE.
+ * @param checkout the checkout being judged
+ * @param checkout.pr the pull request it is for
+ * @param checkout.path where its tree is
+ * @param checkout.head the head the tree must be at
+ * @param checkout.at the head the tree is at, or empty when it is at none
+ * @param checkout.present says whether the tree is there
+ */
 export function checkoutMismatch({ pr, path, head, at, present }: { pr: number; path: string; head: string; at: string; present: () => boolean; }): { refusal: string; } | null {
   return at !== head || !present() ? { refusal: `${CHECKOUT_REFUSAL_PREFIX}: ${path} is at ${at || "nothing"}, not PR #${pr}'s head ${head}` } : null;
 }
 
-/** The refusal when the checkout of pull request `pr` at `path` could not be made because of `why`. PURE. */
+/**
+ * The refusal when the checkout of pull request `pr` at `path` could not be made because of `why`. PURE.
+ * @param pr the pull request's number
+ * @param path where the checkout was to be made
+ * @param why the reason the checkout could not be made
+ */
 export const checkoutRefusedBecause = (pr: number, path: string, why: string): { refusal: string; } => ({ refusal: `${CHECKOUT_REFUSAL_PREFIX} for PR #${pr} at ${path} (${why})` });
 
-/** The refusal when a git call of the checkout threw. PURE. */
+/**
+ * The refusal when a git call of the checkout threw. PURE.
+ * @param pr the pull request's number
+ * @param path where the checkout was to be made
+ * @param err what the git call threw
+ */
 export const checkoutRefusal = (pr: number, path: string, err: unknown): { refusal: string; } => checkoutRefusedBecause(pr, path, gitReason(err));
 
 /**
@@ -85,33 +103,62 @@ export function gitReason(err: unknown): string {
   return firstLine(lines.find((line) => /^(?:fatal|error):/.test(line)) ?? lines[0] ?? err);
 }
 
-/** What the checkout answers once its dependency step answered `unlinked`: the tree, with the note the step gave, or the refusal naming the step's reason. PURE. */
+/**
+ * What the checkout answers once its dependency step answered `unlinked`: the tree, with the note the step gave, or the refusal naming the step's reason. PURE.
+ * @param checkout the checkout being made
+ * @param checkout.pr the pull request it is for
+ * @param checkout.path where its tree is
+ * @param checkout.head the head the tree is at
+ * @param unlinked what the dependency step answered
+ */
 export function linkedCheckout({ pr, path, head }: { pr: number; path: string; head: string; }, unlinked: LinkResult): { path: string; head: string; note?: string; } | { refusal: string; } {
-  if (typeof unlinked === "string") return { refusal: `no review dependencies for PR #${pr} at ${path} (${unlinked})` };
+  if (typeof unlinked === "string") return { refusal: `${DEPENDENCIES_REFUSAL_PREFIX} for PR #${pr} at ${path} (${unlinked})` };
   return unlinked === null ? { path, head } : { path, head, note: unlinked.note };
 }
 
-/** What every ledger line of one removal says about it. PURE. */
+/**
+ * What every ledger line of one removal says about it. PURE.
+ * @param path the checkout's tree that is removed
+ * @param session the reviewer instance that ended
+ */
 export const removalLine = (path: string, session: string) => ({ path, caller: "wake.ts removeReviewCheckout", reason: `the reviewer instance ${session} ended (#2401)` });
 
 /** Does the token cache in `dir` need a new mint at `now` (ms)? */
 export const tokenIsStale = (dir: string, now: number): boolean => tokenNeedsRefresh({ cacheDir: dir, role: "reviewer", now: now / 1000, marginSeconds: REVIEWER_TOKEN_REFRESH_SECONDS });
 
-/** The mint's whole environment: a PATH and the app's identity, with the scratch directory it writes the token into. The key is named here and nowhere else. PURE. */
+/**
+ * The mint's whole environment: a PATH and the app's identity, with the scratch directory it writes the token into. The key is named here and nowhere else. PURE.
+ * @param app the reviewer app's identity
+ * @param scratch the directory the mint writes the token into
+ */
 export const mintEnvironment = (app: AppIdentity, scratch: string): Record<string, string> => ({ PATH: process.env.PATH ?? "", A11Y_APP_ID: app.appId, A11Y_APP_KEY_PATH: app.keyPath, A11Y_APP_TOKEN_DIR: scratch,
   ...(app.installationId === undefined ? {} : { A11Y_APP_INSTALLATION_ID: app.installationId }) });
 
-/** The refusal when the mint exited non-zero, from what it printed on stderr or why it could not start. PURE. */
+/**
+ * The refusal when the mint exited non-zero, from what it printed on stderr or why it could not start. PURE.
+ * @param reason what the mint printed on stderr, or why it could not start
+ */
 export const mintRefusal = (reason: unknown): string => `the reviewer's app token could not be minted: ${firstLine(reason || "no reason was given")}`;
 
-/** The refusal when the token cache could not be written (a checkout that is a file, a read-only disk). PURE. */
+/**
+ * The refusal when the token cache could not be written (a checkout that is a file, a read-only disk). PURE.
+ * @param dir the token cache's directory
+ * @param cause why the cache could not be written
+ */
 export const tokenCacheRefusal = (dir: string, cause: unknown): string => `the reviewer's token cache at ${dir} could not be refreshed: ${firstLine(cause instanceof Error ? cause.message : String(cause))}`;
 
-/** The refusal when the reviewer's token could not be put in its tree. PURE. */
+/**
+ * The refusal when the reviewer's token could not be put in its tree. PURE.
+ * @param session the reviewer instance whose spawn is refused
+ * @param reason why the token could not be put in its tree
+ */
 export const mintedRefusal = (session: string, reason: string): { refusal: string; } => ({ refusal: `no reviewer spawn for "${session}": ${reason}` });
 
 /** The `git` arguments that list a tree's uncommitted paths, after `-C <tree>`: shared with the async form (`reviewer-start-async.ts`). */
 export const UNCOMMITTED_STATUS = ["status", "--porcelain"];
 
-/** The paths `git status --porcelain` names. PURE. */
+/**
+ * The paths `git status --porcelain` names. PURE.
+ * @param porcelain what `git status --porcelain` printed
+ */
 export const uncommittedPathsIn = (porcelain: string): string[] => porcelain.split("\n").filter((line) => line !== "").map((line) => line.slice(3));

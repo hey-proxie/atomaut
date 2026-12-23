@@ -1,32 +1,23 @@
 // @ts-check
-// module: Linear as a ticket source -- GraphQL over an injected `fetch`, with a personal API key (the Linear plugin's, moved out of core by A11-159)
-//
-// A PERSONAL KEY, NOT AN APP. A Linear agent app is installed by a workspace admin, which a person on a work account cannot do, so ticket mode reads
-// as the person: their key, and by default the open tickets they can see, which the Pick view filters to their own (`tickets.pick` can narrow the list
-// to a team or a project). It writes only what the board hands the tracker, each on a planning run's or a verified outcome's behalf or a person's: the
-// plan's files, attached to the ticket, the ticket's move to the planner's state, a batch's order as "blocks" relations, once a run's pull request
-// merged without closing its ticket or a worker verified its `done` (A11-91), the ticket's move to its completed state with a comment (A11-92), and,
-// once a person applies a worker's proposed edit, the ticket's title and description (A11-91), and, as a run starts, a comment that names the instance holding the ticket
-// (A11-168, ADR A11-168-0001). Workers write nothing, and a new-ticket run files its own
-// ticket through its own tracker tools (A11-135), not through this module. Linear's
-// own GitHub integration links each pull request, because the worker's branch is the ticket's `branchName`.
-//
-// THE KEY NEVER LEAVES THIS MODULE. It is read once, from the macOS Keychain or a file the host file names, and sent only to api.linear.app and uploads.linear.app.
+/**
+ * The key never leaves this module: it is sent only to api.linear.app and uploads.linear.app. Workers write nothing, and a new-ticket run files its own ticket through its own tracker tools, not through this module.
+ */
+import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import type { ServiceCall } from "../../src/plugins/manifest.ts";
 import type { PickScope } from "../../src/ticket-mode/settings.ts";
 import { upkeepOf } from "./archive.ts";
+import { failureOf, logged } from "./call-line.ts";
 import { callLog, describeCounts, type CallLog } from "./call-log.ts";
 import { linearSetup, OPEN } from "./setup.ts";
-import { type LinearCalls, trackerWritesOf } from "./tracker-writes.ts";
-import type { Assignee, AutomaticCompletionUndo, Blocker, People, ScopePage, Keywords, PullState, StateMove, Ticket, TicketLabel, TicketSource, TicketText, TrackerProject, TicketComment, TicketComments, SearchOptions } from "../../src/plugins/contracts/tracker.ts";
+import { linearRunFiling } from "./run-filing.ts";
+import { type Create, type LinearCalls, trackerWritesOf } from "./tracker-writes.ts";
+import type { Assignee, AutomaticCompletionUndo, Blocker, People, ScopePage, Keywords, PullState, StateMove, Ticket, TicketLabel, TicketSource, TicketText, TrackerProject, TicketComment, TicketComments, SearchOptions, TicketMissing } from "../../src/plugins/contracts/tracker.ts";
 
 export const LINEAR_API = "https://api.linear.app/graphql";
 /**
- * The words Linear's GitHub integration reads in a pull request's body: `Closes` completes its ticket on merge, `Refs` only links it. Linear reads any of `closingWords` followed by a key ANYWHERE in the
- * body, a code span or a quoted example included, and completes the ticket on merge whatever else the body says (A11-178): its documented magic words are close, fix, resolve, complete and implement,
- * each with its -s, -d or -ed, and -ing forms.
+ * Linear reads any of `closingWords` followed by a key anywhere in the body, a code span or a quoted example included, and completes the ticket on merge whatever else the body says.
  */
 const KEYWORDS: Keywords = Object.freeze({
   closing: "Closes", nonClosing: "Refs",
@@ -57,7 +48,7 @@ const OPEN_CHILDREN = 'children(first: 50, filter: { state: { type: { nin: ["com
  */
 const LABELS = "labels(first: 50) { nodes { name parent { name } } }";
 const ISSUE_FIELDS = `identifier title description updatedAt url branchName priority state { name position type } team { key } project { name summary: description } assignee { id name } parent { identifier } ${OPEN_CHILDREN} ${ATTACHMENTS} ${LABELS}`;
-/** The words a claim comment starts with: `atomaut: claimed by <claimant>` (A11-168). The tracker is asked only for comments that start with them. */
+/** The words a claim comment starts with: `atomaut: claimed by <claimant>`. The tracker is asked only for comments that start with them. */
 const CLAIM_PREFIX = "atomaut: claimed by ";
 /** A ticket's claim comments with their times: Linear's first page of 50, which a ticket comes nowhere near, since a claim is written only when the claimant changes. */
 const CLAIMS = `comments(first: 50, filter: { body: { startsWith: ${JSON.stringify(CLAIM_PREFIX)} } }) { nodes { body createdAt } }`;
@@ -66,12 +57,13 @@ const FILE_NAME = /^[\w.-]+\.\w{1,8}$/;
 
 type Fetch = typeof fetch;
 
+/**
+ * Children and labels are absent from an answer to a query that did not ask for them, and such a ticket is read as having none.
+ */
 type IssueNode = {
   identifier: string; title: string; description: string | null; updatedAt: string; createdAt?: string; url: string; branchName: string; priority: number;
   state: { name: string; position: number; type: string }; team: { key: string }; project: { name: string; summary: string | null } | null; assignee: Assignee | null; parent: { identifier: string } | null;
-  /** Absent from an answer to a query that did not ask for it: such a ticket is read as having none. */
   children?: { nodes: { identifier: string }[] };
-  /** Absent from an answer to a query that did not ask for them: such a ticket is read as having none. */
   labels?: { nodes: { name: string; parent: { name: string } | null }[] };
 } & Attachments;
 
@@ -80,6 +72,7 @@ type Attachments = { attachments?: { nodes: { url: string; title: string }[] } }
 /**
  * The attachments that are uploads, as Linear lists them beside a ticket's description; a link to elsewhere, such as a pull request, is left out.
  * Anchored at the upload origin, because every download carries the key: a link that only mentions an upload goes somewhere else. PURE.
+ * @param node the ticket's attachments, as Linear lists them
  */
 const uploadsIn = (node: Attachments): { url: string; title: string }[] => (node.attachments?.nodes ?? []).filter(({ url }) => url.startsWith(UPLOAD_ORIGIN));
 
@@ -112,17 +105,22 @@ export type PickQuery = Readonly<{ text: string; variables: Readonly<Record<stri
 const PEOPLE_PAGE = 250;
 
 /**
- * The seams every call to Linear goes through: the key, which goes only to Linear, the `fetch` that sends it (the board gives one that opens a connection for each call, so none can be stale: A11-359), the
- * board's outside client (`outside`), which times, retries, holds off and counts each call (A11-436), the log of attempts kept for doctor, and where a failed attempt is said.
+ * The seams every call to Linear goes through: the key, which goes only to Linear, the `fetch` that sends it (the board gives one that opens a connection for each call, so none can be stale), the board's outside client (`outside`), which times, retries, holds off and counts each call, the log of attempts kept for doctor, and where a failed attempt is said.
  */
 type Client = Readonly<{ key: string; request: Fetch; outside: ServiceCall; calls: CallLog; log: (line: string) => void }>;
 
-/** An error that carries the HTTP `status` the server answered with, as data, so the board tries a 5xx again without reading the message (tracker contract 1.7). */
+/**
+ * An error that carries the HTTP `status` the server answered with, as data, so the board tries a 5xx again without reading the message.
+ * @param message the text of the error
+ * @param status the HTTP status the server answered with
+ */
 const answered = (message: string, status: number): Error => Object.assign(new Error(message), { status });
 
 /**
  * A call made once, with nothing to time, retry or class it: what a source made without the board's client does (onboard's key check, which has its own time, and a process that is not the board). The attempt
  * is still told, so the log doctor reads counts it: a throw as a failed attempt, an answer as a good one.
+ * @param attempt the call to make, given the signal that cuts it
+ * @param options the attempt's options, which hold onAttempt
  */
 const once: ServiceCall = async (attempt, options = {}) => {
   try {
@@ -134,40 +132,61 @@ const once: ServiceCall = async (attempt, options = {}) => {
   }
 };
 
-/** Reports to `onAttempt` that an attempt answered, and passes its `value` on. */
+/**
+ * Reports to `onAttempt` that an attempt answered, and passes its `value` on.
+ * @param value the answer, passed on as it is
+ * @param onAttempt told that the attempt answered
+ */
 function reportAnswered<T>(value: T, onAttempt: NonNullable<Parameters<ServiceCall>[1]>["onAttempt"]): T {
   onAttempt?.({ failed: false, failure: null, kind: null, threw: false, retryInMs: null });
   return value;
 }
 
-/** The reason an attempt that did not answer failed, such as `ECONNRESET`: the code `fetch failed` carries in its cause, the status Linear answered with, or the error's own message. */
+/** The reason an attempt that did not answer failed, of its error `err`: the sentence of a timeout, else the code `fetch failed` carries in its cause, such as `ECONNRESET`, the status Linear answered with, or the error's own message.
+ * @param err the error the attempt failed with
+ */
 const reasonOf = (err: unknown): string => {
   const code = ((err as { cause?: { code?: unknown } } | null)?.cause)?.code;
-  return typeof code === "string" ? code : String((err as Error)?.message ?? err);
+  return typeof code === "string" ? failureOf(err) : String((err as Error)?.message ?? err);
 };
 
+/** A call's address and request, and who is told when an attempt of it may have reached Linear and got no answer. */
+type Sent = Readonly<{ url: string; init: RequestInit; unanswered?: () => void }>;
+
 /**
- * Send one call to Linear through the board's outside client (A11-436), which owns when it is tried again: a call that fails to reach Linear, runs past its time, or is answered with a 429 or a 5xx is tried again
- * on a new connection, and a refusal (a 4xx, an error in a 200) is not. A mutation is tried again too: the board's mutations are each made safe to repeat by the caller that makes them (a state set twice is the
- * same state; a comment that was applied before its answer was lost may be posted twice, which is the lesser harm against a result or an After-merge comment that is never posted). Every attempt is counted
- * in the call log doctor reads (but an error thrown before Linear was asked), and a failed one that is tried again is logged with the rate (A11-359); the board's own figure counts the call once, in the client (A11-345).
+ * Send one call to Linear through the board's outside client, which owns when it is tried again: a call that fails to reach Linear, runs past its time, or is answered with a 429 or a 5xx is tried again on a new connection, and a refusal (a 4xx, an error in a 200) is not. A mutation is tried again too: the board's mutations are each safe to repeat, because a state set twice is the same state and a comment or a ticket is created with an id of its own, which Linear holds once ({@link createOnce}). Every attempt is counted in the call log doctor reads (but an error thrown before Linear was asked), and a failed one that is tried again is logged with the rate; the board's own figure counts the call once, in the client. An error of this process's own (a bad body, a programming error) is not a call that Linear failed, so doctor's rate does not count it.
+ * @param client the Linear client that sends the call
+ * @param sent the call's address and request
+ * @param sent.url the address the call goes to
+ * @param sent.init the request's options, such as its method and body
+ * @param sent.unanswered told of an attempt that got no answer
  */
-const send = (client: Client, url: string, init: RequestInit): Promise<Response> => client.outside((signal) => client.request(url, { ...init, signal }), {
+const send = (client: Client, { url, init, unanswered }: Sent): Promise<Response> => client.outside((signal) => logged({ url, init: { ...init, signal }, request: client.request, log: client.log }), {
   statusOf: (response) => response.status,
   release: (response) => response.arrayBuffer(),
   onAttempt: ({ failed, failure, kind, threw, retryInMs }) => {
-    // An error of this process's own (a bad body, a programming error) is not a call that Linear failed: it is thrown on, and doctor's rate does not count it (A11-359).
     if (threw && kind === "refused") return;
+    if (threw || kind === "server") unanswered?.();
     const counts = client.calls.record(failed);
     if (retryInMs !== null) client.log(`Linear: a call failed (${reasonOf(failure)}), trying again on a new connection in ${retryInMs} ms; ${describeCounts(counts)}`);
   },
 });
 
-/** A GraphQL call: `text` and its `variables` posted to Linear with the key. */
-const post = (client: Client, text: string, variables: Record<string, unknown>): Promise<Response> => send(client, LINEAR_API, {
-  method: "POST",
-  headers: { "Content-Type": "application/json", Authorization: client.key },
-  body: JSON.stringify({ query: text, variables }),
+/** A GraphQL operation: its text and its variables, and who is told of an attempt that got no answer. */
+type Operation = Readonly<{ text: string; variables: Record<string, unknown>; unanswered?: () => void }>;
+
+/**
+ * A GraphQL call: the operation, its text and variables, posted to Linear with the key of client, telling `unanswered` as {@link send} does. The key is the person's own, not an app's: a Linear agent app is installed by a workspace admin, which a person on a work account cannot do.
+ * @param client the Linear client whose key is sent
+ * @param operation the GraphQL operation
+ * @param operation.text its query text
+ * @param operation.variables its variables
+ * @param operation.unanswered told of an attempt that got no answer
+ */
+const post = (client: Client, { text, variables, unanswered }: Operation): Promise<Response> => send(client, {
+  url: LINEAR_API,
+  init: { method: "POST", headers: { "Content-Type": "application/json", Authorization: client.key }, body: JSON.stringify({ query: text, variables }) },
+  unanswered,
 });
 
 /** A move Linear's history records: when, the states it left and entered, and who made it. A person is its `actor`; an integration is its `botActor`, with no person. */
@@ -187,17 +206,30 @@ const COMMENT_PAGES = 10;
 
 type CommentPage = { nodes: { body: string; createdAt: string; user: { name: string } | null; externalUser: { name: string } | null; botActor: { name: string | null } | null }[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } };
 
-/** Who wrote a comment, as the brief names them. PURE. */
+/** Who wrote a comment, as the brief names them. PURE.
+ * @param comment the comment, as Linear answers it
+ * @param comment.user the person of the workspace who wrote it, if any
+ * @param comment.externalUser the person outside the workspace whose comment an integration synced, if any
+ * @param comment.botActor the integration that wrote it, if any
+ */
 const authorOf = ({ user, externalUser, botActor }: CommentPage["nodes"][number]): string =>
   user?.name ?? (externalUser === null ? null : `${externalUser.name} (outside the workspace)`) ?? (botActor?.name ? `${botActor.name} (integration)` : "an unnamed integration");
 
-/** A page's comments the person or an integration wrote: the board's claim records are left out (contract 1.8). PURE. */
+/** A page's comments the person or an integration wrote: the board's claim records are left out. PURE.
+ * @param page the page of comments, as Linear answers it
+ */
 const commentsOfPage = (page: CommentPage): TicketComment[] =>
   page.nodes.filter(({ body }) => !body.startsWith(CLAIM_PREFIX)).map((node) => ({ author: authorOf(node), createdAt: node.createdAt, body: node.body }));
 
-/** A page of tickets as the board reads it: the tickets, and the cursor of the next page or null. */
+/** A page of tickets as the board reads it: the tickets, and the cursor of the next page or null.
+ * @param issues the page of tickets, as Linear answers it
+ */
 const pageOf = (issues: Connection): ScopePage => ({ tickets: issues.nodes.map(toTicket), next: issues.pageInfo.hasNextPage ? issues.pageInfo.endCursor : null });
 
+/**
+ * Linear's GitHub integration links each pull request to the ticket, because the worker's branch is the ticket's branchName.
+ * @param node the ticket, as Linear answers it
+ */
 function toTicket(node: IssueNode): Ticket {
   return Object.freeze({
     key: node.identifier, title: node.title, description: node.description ?? "", updatedAt: node.updatedAt, ...(node.createdAt === undefined ? {} : { createdAt: node.createdAt }), url: node.url, branch: node.branchName,
@@ -219,25 +251,37 @@ type ProjectNode = { id: string; name: string; completedAt: string | null; cance
 export const SEARCH_RESULTS = 25;
 
 /**
- * The search of the whole workspace's open tickets by words (A11-378): Linear's `searchIssues`, the words passed as a variable. With `closed` (contract 1.10, A11-476) it drops the open filter and asks for
+ * The search of the whole workspace's open tickets by words: Linear's `searchIssues`, the words passed as a variable. With `closed` it drops the open filter and asks for
  * archived tickets too, since Linear archives a closed ticket after a while. PURE.
+ * @param options the search's options, `closed` among them
  */
 export const searchQuery = (options: SearchOptions = {}): string =>
-  `query($term: String!) { searchIssues(term: $term, first: ${SEARCH_RESULTS}${options.closed === true ? ", includeArchived: true" : `, filter: { ${OPEN} }`}) { nodes { ${ISSUE_FIELDS} } } }`;
+  `query($term: String!) { searchIssues(term: $term, first: ${SEARCH_RESULTS}${options.closed === true ? ", includeArchived: true" : `, filter: { ${OPEN} }`}) { nodes { ${ISSUE_FIELDS} createdAt } } }`;
 
 /** The state types of a ticket that is not open, as {@link OPEN} leaves them out. */
 const NOT_OPEN = ["completed", "canceled", "duplicate"];
 
-/** The calls to Linear bound to `client`, as contract 1.10's writes (`tracker-writes.ts`) and 1.11's upkeep (`archive.ts`) make them. */
+/**
+ * The calls to Linear bound to `client`, as `tracker-writes.ts` and `archive.ts` make them.
+ * @param client the Linear client the calls go through
+ */
 const callsOf = (client: Client): LinearCalls => ({
   query: (text, variables) => query(client, text, variables),
   issue: (identifier, fields) => issue(client, identifier, fields),
+  create: (creation) => createOnce(client, creation),
   setState: (identifier, id, stateId, state) => setState(client, identifier, id, stateId, state),
-  noMatchFor,
+  noSuchTicket,
 });
 
-async function query<T>(client: Client, text: string, variables: Record<string, unknown>): Promise<T> {
-  const response = await post(client, text, variables);
+const query = <T>(client: Client, text: string, variables: Record<string, unknown>): Promise<T> => operate<T>(client, { text, variables });
+
+/**
+ * The data of the `operation`'s answer from Linear, asked through `client`. THROWS what Linear answered when it is not data.
+ * @param client the Linear client to ask
+ * @param operation the GraphQL operation to post
+ */
+async function operate<T>(client: Client, operation: Operation): Promise<T> {
+  const response = await post(client, operation);
   const body = await response.json().catch(() => null) as { data?: T; errors?: { message: string }[] } | null;
   if (!response.ok || body === null || body.errors?.length) {
     throw answered(`Linear answered ${response.status}: ${body?.errors?.map((e) => e.message).join("; ") ?? "no JSON"}`, response.status);
@@ -246,8 +290,38 @@ async function query<T>(client: Client, text: string, variables: Record<string, 
 }
 
 /**
+ * Run through `client` a create whose input names its own id -- the mutation `text` with its `variables`, what its answer `made`, and how to `find` the thing by that id -- and answer what it made, or null when Linear did not make it. An attempt that got no answer may have been applied, so a create that then ends in any way but
+ * success, the same id refused as taken included, asks for the thing by that id: found, the create succeeded. A lookup that fails leaves the create's own end.
+ * @param client the Linear client to ask
+ * @param creation the create to run
+ * @param creation.text the mutation text
+ * @param creation.variables its variables
+ * @param creation.made turns the answer into what was made, or null
+ * @param creation.find looks the thing up by its id
+ */
+async function createOnce<T>(client: Client, { text, variables, made, find }: Create<T>): Promise<T | null> {
+  let lost = false;
+  const found = async (): Promise<T | null> => (lost ? find().catch(() => null) : null);
+  const run = async (): Promise<T | null> => made(await operate(client, { text, variables, unanswered: () => { lost = true; } }));
+  return run().then(async (answer) => answer ?? found(), async (err: unknown) => orThrow(await found(), err));
+}
+
+/**
+ * `found`, or a throw of `err` when nothing was.
+ * @param found what the lookup found, or null
+ * @param err the error to throw when nothing was found
+ */
+function orThrow<T>(found: T | null, err: unknown): T {
+  if (found === null) throw err;
+  return found;
+}
+
+/**
  * One ticket's `fields`, or `null` for a string that is no key or a key that matches no ticket, archived ones included. It reads by team and number, so a missing
  * ticket is an empty list: nothing hangs on the wording of an error.
+ * @param client the Linear client to ask
+ * @param identifier the ticket's key
+ * @param fields the fields to read of the ticket
  */
 async function issue<T>(client: Client, identifier: string, fields: string): Promise<T | null> {
   const parts = TICKET_KEY.exec(identifier);
@@ -258,9 +332,28 @@ async function issue<T>(client: Client, identifier: string, fields: string): Pro
   return data.issues.nodes[0] ?? null;
 }
 
+/** `message` as an error that says the ticket does not exist, which the board reads as data (`TicketMissing`).
+ * @param message the text of the error
+ */
+const missingTicket = (message: string): TicketMissing => Object.assign(new Error(message), { ticketMissing: true as const });
+
+/** The error of a by-key lookup of `identifier` that found nothing.
+ * @param identifier the ticket's key
+ */
+const noSuchTicket = (identifier: string): TicketMissing => missingTicket(noMatchFor(identifier));
+
+/** Linear's refusal of a write whose ticket it does not have. A refusal that names another kind of record, such as a workflow state, is not one. */
+const ENTITY_NOT_FOUND = /Entity not found(?!:)|Entity not found: Issue\b/;
+
+/** `error`, marked as a missing ticket when it is Linear's refusal of a write for want of the ticket.
+ * @param error the thing that was thrown
+ */
+const markedIfMissing = (error: unknown): unknown => (error instanceof Error && ENTITY_NOT_FOUND.test(error.message) ? Object.assign(error, { ticketMissing: true as const }) : error);
+
 /**
- * What a by-key lookup that found nothing says (A11-360): the filter it asked with, so a lookup that is wrong shows as the lookup and is not told as a ticket that does not exist.
+ * What a by-key lookup that found nothing says: the filter it asked with, so a lookup that is wrong shows as the lookup and is not told as a ticket that does not exist.
  * Archived tickets are part of the filter: Linear leaves them out of `issues` unless asked, and a closed ticket is archived after a while.
+ * @param identifier the key the lookup asked for
  */
 function noMatchFor(identifier: string): string {
   const parts = TICKET_KEY.exec(identifier);
@@ -268,11 +361,21 @@ function noMatchFor(identifier: string): string {
   return `Linear matched no ticket for ${identifier} (filter: ${filter})`;
 }
 
-/** Set the ticket `id` to the state `stateId`, which is named `state` for the error that says so. */
+/**
+ * Set the ticket `id` to the state `stateId`, which is named `state` for the error that says so.
+ * Linear can answer a mutation it did not carry out with success false and no error, so the answer is read, not assumed.
+ * @param client the Linear client to ask
+ * @param identifier the ticket's key, for the error
+ * @param id the ticket's id
+ * @param stateId the id of the state to move to
+ * @param state the name of that state, for the error
+ */
 async function setState(client: Client, identifier: string, id: string, stateId: string, state: string): Promise<void> {
-  const { issueUpdate }: { issueUpdate: { success: boolean } } = await query(client,
-    "mutation($id: String!, $stateId: String!) { issueUpdate(id: $id, input: { stateId: $stateId }) { success } }", { id, stateId });
-  // Linear can answer a mutation it did not carry out with success false and no error, so the answer is read, not assumed.
+  const { issueUpdate } = await query<{ issueUpdate: { success: boolean } }>(client,
+    "mutation($id: String!, $stateId: String!) { issueUpdate(id: $id, input: { stateId: $stateId }) { success } }", { id, stateId })
+    .catch((err: unknown) => {
+      throw markedIfMissing(err);
+    });
   if (!issueUpdate.success) throw new Error(`Linear did not move ${identifier} to ${state}`);
 }
 
@@ -280,25 +383,39 @@ async function setState(client: Client, identifier: string, id: string, stateId:
 const ROW_CALL_MS = 4_000;
 
 /**
- * The calls to Linear a doctor row makes with `key` over `request` (A11-500): each made once, cut at `cutMs` ({@link ROW_CALL_MS} unless a repair's write says longer), and written to no call log, since doctor's own reads
+ * The calls to Linear a doctor row makes with `key` over `request`: each made once, cut at `cutMs` ({@link ROW_CALL_MS} unless a repair's write says longer), and written to no call log, since doctor's own reads
  * are not the board's calls whose rate the `linear calls` row reports.
+ * @param options the key, the fetch and the cut time
+ * @param options.key the person's Linear key
+ * @param options.request the fetch the calls go through
+ * @param options.cutMs how long each call may take, ROW_CALL_MS by default
  */
 export const rowCalls = ({ key, request, cutMs = ROW_CALL_MS }: Readonly<{ key: string; request: Fetch; cutMs?: number }>): LinearCalls =>
   callsOf({ key, request, outside: (attempt) => attempt(AbortSignal.timeout(cutMs)), log: () => undefined, calls: callLog({ stateDir: "" }) });
 
 /**
  * The Linear source. `fetch` is the transport every call goes through: the board gives one that opens a connection for each call (`src/fresh-fetch.ts`). `outside` is the board's outside client, which times,
- * retries and counts each call (A11-436); a source made without it makes each call once. `stateDir` is where the rate of failed attempts is written for doctor, and `log` is where a failed attempt is said
- * (A11-359). `ticketLabel` is the label `createTicket` gives every ticket it files, null when the block does not set it (A11-476). `now` is a seam for a test.
+ * retries and counts each call; a source made without it makes each call once. `stateDir` is where the rate of failed attempts is written for doctor, and `log` is where a failed attempt is said.
+ * `ticketLabel` is the label `createTicket` gives every ticket it files, null when the block does not set it. `now` is a seam for a test.
+ * @param options the source's settings
+ * @param options.key the person's Linear key
+ * @param options.fetch the transport every call goes through
+ * @param options.outside the board's outside client, or `once` for a call made once
+ * @param options.pick which tickets the Pick view reads
+ * @param options.stateDir where the rate of failed attempts is written
+ * @param options.log where a failed attempt is said
+ * @param options.now the clock
+ * @param options.ticketLabel the label createTicket gives each ticket, or null
  */
 export function linearSource({ key, fetch: request = fetch, outside = once, pick = "assigned", stateDir = "", log = () => undefined, now = Date.now, ticketLabel = null }:
   { key: string; fetch?: Fetch; outside?: ServiceCall; pick?: PickScope; stateDir?: string; log?: (line: string) => void; now?: () => number; ticketLabel?: string | null }): TicketSource {
   const client: Client = { key, request, outside, log, calls: callLog({ stateDir, now }) };
   return {
-    // A person's writes through the board's MCP server (contract 1.10, A11-476) and the upkeep of contract 1.11 (A11-535), beside the words a pull request body is read by.
     keywords: KEYWORDS, ...trackerWritesOf(callsOf(client), { ticketLabel, pick }), ...upkeepOf(callsOf(client)),
 
     setup: linearSetup(callsOf(client), pick),
+
+    runFiling: linearRunFiling(callsOf(client), pick),
 
     async assigned() {
       return assignedTickets(client, pick);
@@ -310,7 +427,6 @@ export function linearSource({ key, fetch: request = fetch, outside = once, pick
 
     labelled: (label) => labelledOf(client, label),
 
-    // The project picker and the search (contract 1.9, A11-378).
     projects: () => projectsOf(client), projectPage: (project, after) => projectPageOf(client, project, after), search: (text, options = {}) => searchOf(client, text, options),
 
     async viewer() {
@@ -394,8 +510,11 @@ export function linearSource({ key, fetch: request = fetch, outside = once, pick
 }
 
 /**
- * The open tickets of the whole workspace that match `text`, whoever holds them and whatever their project (A11-378). A key (`A11-12`) is also read by key, so the ticket it names comes first
- * even where Linear's ranking puts it lower; a closed ticket by that key is left out, as the search leaves closed ones out, unless `closed` asks for closed tickets too (contract 1.10). Empty words find nothing.
+ * The open tickets of the whole workspace that match `text`, whoever holds them and whatever their project. A key (`A11-12`) is also read by key, so the ticket it names comes first
+ * even where Linear's ranking puts it lower; a closed ticket by that key is left out, as the search leaves closed ones out, unless `closed` asks for closed tickets too. Empty words find nothing.
+ * @param client the Linear client
+ * @param text the words to search for
+ * @param options the search's options, `closed` among them
  */
 async function searchOf(client: Client, text: string, options: SearchOptions): Promise<Ticket[]> {
   const term = text.trim();
@@ -409,7 +528,9 @@ async function searchOf(client: Client, text: string, options: SearchOptions): P
   return [toTicket(named), ...found.filter(({ key }) => key !== named.identifier)];
 }
 
-/** The open projects, by name (A11-378): Linear leaves archived ones out of `projects`, and a completed or canceled one is left out here. Read a page at a time. */
+/** The open projects, by name: Linear leaves archived ones out of `projects`, and a completed or canceled one is left out here. Read a page at a time.
+ * @param client the Linear client
+ */
 async function projectsOf(client: Client): Promise<TrackerProject[]> {
   const projects: TrackerProject[] = [];
   let after: string | null = null;
@@ -419,7 +540,11 @@ async function projectsOf(client: Client): Promise<TrackerProject[]> {
   return projects.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Reads with `client` the page of projects `after` the cursor, adds the open ones to `projects`, and answers the next cursor, or null after the last page. */
+/** Reads with `client` the page of projects `after` the cursor, adds the open ones to `projects`, and answers the next cursor, or null after the last page.
+ * @param client the Linear client
+ * @param after the cursor of the page to read, null for the first
+ * @param projects the list the open projects are added to
+ */
 async function collectProjects(client: Client, after: string | null, projects: TrackerProject[]): Promise<string | null> {
   const text = `query($after: String) { projects(first: ${PROJECT_PAGE}, after: $after) { nodes { id name completedAt canceledAt } pageInfo { hasNextPage endCursor } } }`;
   const answer: { projects: { nodes: ProjectNode[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } } = await query(client, text, { after });
@@ -427,7 +552,11 @@ async function collectProjects(client: Client, after: string | null, projects: T
   return answer.projects.pageInfo.hasNextPage ? answer.projects.pageInfo.endCursor : null;
 }
 
-/** One page of the open tickets of the project named `project` (A11-378): the query `tickets.pick` reads a project with, the name passed as a variable. */
+/** One page of the open tickets of the project named `project`: the query `tickets.pick` reads a project with, the name passed as a variable.
+ * @param client the Linear client
+ * @param project the project's name
+ * @param after the cursor of the page to read, null for the first
+ */
 async function projectPageOf(client: Client, project: string, after: string | null): Promise<ScopePage> {
   const list = pickQuery({ project });
   return pageOf(list.page(await query<unknown>(client, list.text, { ...list.variables, after })));
@@ -437,10 +566,11 @@ async function projectPageOf(client: Client, project: string, after: string | nu
  * The query the Pick view's list is read with, for the host file's `tickets.pick`. PURE.
  *
  * With no `tickets.pick`, or `"assigned"`: the key's own open tickets, as the board always asked. Reading every open ticket the key can see
- * (A11-108's first version) is 19 MB and 53 s on a workspace of this size, past the page's 30 s and 8 MB limits, so the Pick view showed nothing. The
+ * is 19 MB and 53 s on a workspace of this size, past the page's 30 s and 8 MB limits, so the Pick view showed nothing. The
  * other people's tickets are read one scope at a time instead (`people()` and `scoped()`).
  * For a team or a project: every open ticket of it, which is bounded, in one `issues` list paged a page at a time, each ticket carrying its assignee
  * so the Pick view can choose the assignee in the page. The team or the project is passed as a variable, never written into the query's text.
+ * @param scope the Pick view's scope: the key's own tickets, a team or a project
  */
 export function pickQuery(scope: PickScope): PickQuery {
   if (scope === "assigned") {
@@ -465,14 +595,14 @@ export function pickQuery(scope: PickScope): PickQuery {
 const NOT_STARTED = '"backlog", "unstarted"';
 
 /**
- * The query the open tickets that carry a label and have not started are read with (contract 1.13, A11-559): the label passed as a variable, never written into the query's text, each ticket with the time it was created. PURE.
+ * The query the open tickets that carry a label and have not started are read with: the label passed as a variable, never written into the query's text, each ticket with the time it was created. PURE.
  */
 export const labelledQuery = (): string =>
   `query($after: String, $label: String!) { issues(first: ${PAGE}, after: $after, filter: { labels: { name: { eqIgnoreCase: $label } }, state: { type: { in: [${NOT_STARTED}] } } }) {
             nodes { ${ISSUE_FIELDS} createdAt } pageInfo { hasNextPage endCursor } } }`;
 
 /**
- * Every open ticket of the workspace that carries `label` and has not started, a page at a time (contract 1.13, A11-559): the source's `labelled`.
+ * Every open ticket of the workspace that carries `label` and has not started, a page at a time: the source's `labelled`.
  * @param client the Linear client
  * @param label the label's name
  * @param after the cursor of the page to read, none for the first
@@ -483,7 +613,11 @@ async function labelledOf(client: Client, label: string, after: string | null = 
   return issues.pageInfo.hasNextPage ? [...tickets, ...(await labelledOf(client, label, issues.pageInfo.endCursor))] : tickets;
 }
 
-/** One page of a scope's tickets, with the cursor of the next. */
+/** One page of a scope's tickets, with the cursor of the next.
+ * @param client the Linear client
+ * @param scope the scope the page is read for
+ * @param after the cursor of the page to read, null for the first
+ */
 async function scopedPage(client: Client, scope: string, after: string | null): Promise<ScopePage> {
   const list = scopedQuery(scope);
   return pageOf((await query<{ issues: Connection }>(client, list.text, { ...list.variables, after })).issues);
@@ -492,6 +626,7 @@ async function scopedPage(client: Client, scope: string, after: string | null): 
 /**
  * The query one scope's page is read with: a person's open tickets, the unassigned ones, or every open one. The person is passed as a variable, never
  * written into the query's text. PURE.
+ * @param scope the person's id, "unassigned", or "anyone"
  */
 export function scopedQuery(scope: string): { text: string; variables: Record<string, string> } {
   const person = scope !== "unassigned" && scope !== "anyone";
@@ -505,6 +640,7 @@ export function scopedQuery(scope: string): { text: string; variables: Record<st
 
 /**
  * Who holds the open tickets: each assignee with the count of their open tickets, and how many have none. Read a page at a time.
+ * @param client the Linear client
  */
 async function peopleOf(client: Client): Promise<People> {
   const held: HeldTickets = new Map();
@@ -518,7 +654,11 @@ async function peopleOf(client: Client): Promise<People> {
 /** How many tickets each assignee holds, by their id; the tickets nobody holds are under null. */
 type HeldTickets = Map<string | null, { assignee: Assignee | null; count: number }>;
 
-/** Reads with `client` the page of open tickets `after` the cursor, counts each into `held`, and answers the next cursor, or null after the last page. */
+/** Reads with `client` the page of open tickets `after` the cursor, counts each into `held`, and answers the next cursor, or null after the last page.
+ * @param client the Linear client
+ * @param after the cursor of the page to read, null for the first
+ * @param held the count of tickets per assignee, which this page adds to
+ */
 async function countPage(client: Client, after: string | null, held: HeldTickets): Promise<string | null> {
   const text = `query($after: String) { issues(first: ${PEOPLE_PAGE}, after: $after, filter: { ${OPEN} }) { nodes { assignee { id name } } pageInfo { hasNextPage endCursor } } }`;
   const { issues }: { issues: { nodes: { assignee: Assignee | null }[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } } = await query(client, text, { after });
@@ -526,13 +666,18 @@ async function countPage(client: Client, after: string | null, held: HeldTickets
   return issues.pageInfo.hasNextPage ? issues.pageInfo.endCursor : null;
 }
 
-/** Counts into `held` one ticket of `assignee`, or of nobody when it is null. */
+/** Counts into `held` one ticket of `assignee`, or of nobody when it is null.
+ * @param held the count of tickets per assignee
+ * @param assignee the ticket's assignee, or null
+ */
 function countTicket(held: HeldTickets, assignee: Assignee | null): void {
   const id = assignee === null ? null : assignee.id;
   held.set(id, { assignee, count: (held.get(id)?.count ?? 0) + 1 });
 }
 
-/** Each person of `held` with how many of the tickets are theirs, how many tickets have none, and how many there are. PURE. */
+/** Each person of `held` with how many of the tickets are theirs, how many tickets have none, and how many there are. PURE.
+ * @param held the count of tickets per assignee
+ */
 function peopleIn(held: HeldTickets): People {
   const people = [...held.values()].flatMap(({ assignee, count }) => (assignee === null ? [] : [{ id: assignee.id, name: assignee.name, count }]));
   const unassigned = held.get(null)?.count ?? 0;
@@ -551,37 +696,54 @@ async function downloadTicket(client: Client, ticket: Ticket, dir: string): Prom
   return paths;
 }
 
-/** Saves the `upload`, fetched by `client`, in `dir` under its download name, and answers the path, or null when Linear's storage refuses it. */
+/** Saves the `upload`, fetched by `client`, in `dir` under its download name, and answers the path, or null when Linear's storage refuses it.
+ * @param client the Linear client
+ * @param upload the upload to save: its address, its attachment title, and its place in the list
+ * @param dir the folder the file is saved in
+ */
 async function downloadUpload(client: Client, upload: Readonly<{ url: string; title: string | null; position: number }>, dir: string): Promise<string | null> {
-  const response = await send(client, upload.url, { headers: { Authorization: client.key } });
+  const response = await send(client, { url: upload.url, init: { headers: { Authorization: client.key } } });
   if (!response.ok) return null;
   const path = join(dir, downloadName(upload.position, upload.url, upload.title, response.headers.get("content-type") ?? ""));
   writeFileSync(path, Buffer.from(await response.arrayBuffer()));
   return path;
 }
 
-/** Every Linear upload a description links to, once each, in the order they appear. PURE. */
+/** Every Linear upload a description links to, once each, in the order they appear. PURE.
+ * @param description the ticket's description text
+ */
 export function uploadLinks(description: string): string[] {
   return [...new Set(description.match(UPLOADS) ?? [])];
 }
 
-/** The name the `position`th download is saved as: its attachment title when that names a file, or else `attachment-<position>` and an extension. PURE. */
+/** The name the `position`th download is saved as: its attachment title when that names a file, or else `attachment-<position>` and an extension. PURE.
+ * @param position the place of the download in the list, from 1
+ * @param link the address of the upload
+ * @param title the attachment's title, or null
+ * @param contentType the response's content type
+ */
 export function downloadName(position: number, link: string, title: string | null, contentType: string): string {
   if (title !== null && FILE_NAME.test(title)) return `attachment-${position}-${title}`;
   const extension = extname(new URL(link).pathname) || (contentType.startsWith("image/") ? `.${contentType.slice(6).split(";")[0]}` : "");
   return `attachment-${position}${extension}`;
 }
 
-/** The uploads attached to a ticket. */
+/** The uploads attached to a ticket.
+ * @param client the Linear client
+ * @param identifier the ticket's key
+ */
 async function attachedUploads(client: Client, identifier: string): Promise<{ url: string; title: string }[]> {
   const found = await issue<Attachments>(client, identifier, ATTACHMENTS);
   return found === null ? [] : uploadsIn(found);
 }
 
-/** Every comment on the ticket, a page at a time, at most {@link COMMENT_PAGES} pages (contract 1.8). Throws for a ticket Linear has none of. */
+/** Every comment on the ticket, a page at a time, at most {@link COMMENT_PAGES} pages. Throws for a ticket Linear has none of.
+ * @param client the Linear client
+ * @param identifier the ticket's key
+ */
 async function commentsOn(client: Client, identifier: string): Promise<TicketComments> {
   const found = await issue<{ id: string; comments: CommentPage }>(client, identifier, `id comments(first: ${PAGE}) { ${COMMENT_FIELDS} }`);
-  if (found === null) throw new Error(noMatchFor(identifier));
+  if (found === null) throw noSuchTicket(identifier);
   const comments = commentsOfPage(found.comments);
   let { pageInfo } = found.comments;
   for (let pages = 1; pageInfo.hasNextPage && pages < COMMENT_PAGES; pages += 1) {
@@ -590,7 +752,11 @@ async function commentsOn(client: Client, identifier: string): Promise<TicketCom
   return { comments, complete: !pageInfo.hasNextPage };
 }
 
-/** Reads with `client` the page of the `ticket`'s comments after its cursor, adds them to `comments`, and answers where that page ends. Throws when the ticket is gone. */
+/** Reads with `client` the page of the `ticket`'s comments after its cursor, adds them to `comments`, and answers where that page ends. Throws when the ticket is gone.
+ * @param client the Linear client
+ * @param ticket the ticket's id, key and the cursor of the page to read
+ * @param comments the list the page's comments are added to
+ */
 async function collectComments(client: Client, ticket: Readonly<{ id: string; identifier: string; after: string | null }>, comments: TicketComment[]): Promise<CommentPage["pageInfo"]> {
   const { issue: next }: { issue: { comments: CommentPage } | null } = await query(client,
     `query($id: String!, $after: String) { issue(id: $id) { comments(first: ${PAGE}, after: $after) { ${COMMENT_FIELDS} } } }`, { id: ticket.id, after: ticket.after });
@@ -599,7 +765,11 @@ async function collectComments(client: Client, ticket: Readonly<{ id: string; id
   return next.comments.pageInfo;
 }
 
-/** `fields` of each ticket `keys` names, by key, in one request per batch, each key an aliased read by team and number as `issue` does it. */
+/** `fields` of each ticket `keys` names, by key, in one request per batch, each key an aliased read by team and number as `issue` does it.
+ * @param client the Linear client
+ * @param keys the keys of the tickets to read
+ * @param fields the fields to read of each ticket
+ */
 async function eachIssue<T>(client: Client, keys: readonly string[], fields: string): Promise<Map<string, T>> {
   const found = new Map<string, T>();
   const parsed = keys.map((key) => [key, TICKET_KEY.exec(key)] as const).filter((pair): pair is readonly [string, RegExpExecArray] => pair[1] !== null);
@@ -607,7 +777,13 @@ async function eachIssue<T>(client: Client, keys: readonly string[], fields: str
   return found;
 }
 
-/** Reads with `client` the `fields` of every ticket of the `batch` in one request, and puts each one Linear has into `found` under its key. */
+/** Reads with `client` the `fields` of every ticket of the `batch` in one request, and puts each one Linear has into `found` under its key.
+ * @param client the Linear client
+ * @param asked the batch of keys to read, and the fields to read of each
+ * @param asked.batch the keys with their parsed team and number
+ * @param asked.fields the fields to read of each ticket
+ * @param found the map each ticket is put into under its key
+ */
 async function collectIssues<T>(client: Client, { batch, fields }: Readonly<{ batch: readonly (readonly [string, RegExpExecArray])[]; fields: string }>, found: Map<string, T>): Promise<void> {
   const params = batch.map((_, slot) => `$t${slot}: String!, $n${slot}: Float!`).join(", ");
   const reads = batch.map((_, slot) => `k${slot}: issues(first: 1, includeArchived: true, filter: { team: { key: { eq: $t${slot} } }, number: { eq: $n${slot} } }) { nodes { ${fields} } }`).join(" ");
@@ -630,6 +806,8 @@ async function claimsOf(client: Client, keys: readonly string[]): Promise<Readon
 /**
  * The claimant the latest claim comment names, or undefined when the ticket has none. The latest is found by its time, not by the order Linear lists them in, and a
  * comment that starts with the words but names no claimant is no claim. PURE.
+ * @param claims the ticket's claim comments, as Linear answers them
+ * @param claims.comments the ticket's comments, each with its body and time
  */
 export function latestClaimant({ comments }: Claims): string | undefined {
   const named = comments.nodes.flatMap(({ body, createdAt }) => {
@@ -639,53 +817,84 @@ export function latestClaimant({ comments }: Claims): string | undefined {
   return named.sort((a, b) => b.at - a.at)[0]?.claimant;
 }
 
-/** Record that `claimant` holds the ticket, unless its latest claim already names them, so nine steps of one ticket make one comment. */
+/** Record that `claimant` holds the ticket, unless its latest claim already names them, so nine steps of one ticket make one comment.
+ * @param client the Linear client
+ * @param identifier the ticket's key
+ * @param claimant the name of the claimant
+ */
 async function claimTicket(client: Client, identifier: string, claimant: string): Promise<void> {
   const found = await issue<{ id: string } & Claims>(client, identifier, `id ${CLAIMS}`);
-  if (found === null) throw new Error(noMatchFor(identifier));
+  if (found === null) throw noSuchTicket(identifier);
   if (latestClaimant(found) === claimant) return;
-  await postComment(client, identifier, found.id, `${CLAIM_PREFIX}${claimant}`);
+  await postComment(client, { identifier, id: found.id }, `${CLAIM_PREFIX}${claimant}`);
 }
 
-/** Post `body` as a comment on the ticket `id`, which is named `identifier` for the error that says so. */
-async function postComment(client: Client, identifier: string, id: string, body: string): Promise<void> {
-  const { commentCreate }: { commentCreate: { success: boolean } } = await query(client,
-    "mutation($issueId: String!, $body: String!) { commentCreate(input: { issueId: $issueId, body: $body }) { success } }", { issueId: id, body });
-  if (!commentCreate.success) throw new Error(`Linear did not post a comment on ${identifier}`);
+/** Post, through `client`, `body` as a comment on the ticket `id`, which is named `identifier` for the error that says so. The comment has an id of its own, so it is posted once however often the call is tried.
+ * @param client the Linear client
+ * @param ticket the ticket's key and id
+ * @param ticket.identifier the ticket's key, for the error
+ * @param ticket.id the ticket's id
+ * @param body the comment's text
+ */
+async function postComment(client: Client, { identifier, id }: Readonly<{ identifier: string; id: string }>, body: string): Promise<void> {
+  const comment = randomUUID();
+  const posted = await createOnce(client, {
+    text: "mutation($id: String!, $issueId: String!, $body: String!) { commentCreate(input: { id: $id, issueId: $issueId, body: $body }) { success } }",
+    variables: { id: comment, issueId: id, body },
+    made: (data) => ((data as { commentCreate: { success: boolean } }).commentCreate.success ? true : null),
+    find: async () => ((await query<{ comment: { id: string } | null }>(client, "query($id: String!) { comment(id: $id) { id } }", { id: comment })).comment === null ? null : true),
+  }).catch((err: unknown) => {
+    throw markedIfMissing(err);
+  });
+  if (posted === null) throw new Error(`Linear did not post a comment on ${identifier}`);
 }
 
-/** Post `body` on the ticket `identifier`, in whatever state it is in (A11-173). */
+/** Post `body` on the ticket `identifier`, in whatever state it is in.
+ * @param client the Linear client
+ * @param identifier the ticket's key
+ * @param body the comment's text
+ */
 async function commentOn(client: Client, identifier: string, body: string): Promise<void> {
   const found = await issue<{ id: string }>(client, identifier, "id");
-  if (found === null) throw new Error(noMatchFor(identifier));
-  await postComment(client, identifier, found.id, body);
+  if (found === null) throw noSuchTicket(identifier);
+  await postComment(client, { identifier, id: found.id }, body);
 }
 
+/**
+ * A ticket already finished is left as it is, with no comment, since whoever finished it has said what they meant.
+ * The move comes first: if the comment then fails, the next refresh finds the ticket completed and does nothing, rather than posting the comment twice.
+ * @param client the Linear client
+ * @param identifier the ticket's key
+ * @param comment the comment to post once the ticket is completed
+ */
 async function completeTicket(client: Client, identifier: string, comment: string): Promise<string | null> {
   const found = await issue<Stateful>(client, identifier, STATEFUL);
-  if (found === null) throw new Error(noMatchFor(identifier));
-  // A ticket already finished is left as it is, and gets no comment: whoever finished it has said what they meant.
+  if (found === null) throw noSuchTicket(identifier);
   if (FINISHED_TYPES.has(found.state.type)) return null;
-  // The completed state Linear lists first by position, when a team has more than one.
   const [target] = found.team.states.nodes.filter(({ type }) => type === "completed").sort((a, b) => a.position - b.position);
   if (target === undefined) return `${identifier}'s team has no completed state, so it stays in ${found.state.name}`;
-  // The move comes first: if the comment then fails, the next refresh finds the ticket completed and does nothing, rather than posting the comment twice.
   await setState(client, identifier, found.id, target.id, target.name);
-  await postComment(client, identifier, found.id, comment);
+  await postComment(client, { identifier, id: found.id }, comment);
   return null;
 }
 
 async function updateTicketTextOf(client: Client, identifier: string, text: Readonly<{ title?: string; description?: string }>): Promise<void> {
   const found = await issue<{ id: string }>(client, identifier, "id");
-  if (found === null) throw new Error(noMatchFor(identifier));
+  if (found === null) throw noSuchTicket(identifier);
   const { issueUpdate }: { issueUpdate: { success: boolean } } = await query(client,
     "mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }", { id: found.id, input: text });
   if (!issueUpdate.success) throw new Error(`Linear did not update the text of ${identifier}`);
 }
 
+/**
+ * The move comes first, as `completeTicket`'s does: a comment that then fails leaves the ticket put back, and the next refresh finds nothing completed to undo.
+ * @param client the Linear client
+ * @param identifier the ticket's key
+ * @param comment the comment to post once the ticket is put back
+ */
 async function undoAutomaticCompletionOf(client: Client, identifier: string, comment: string): Promise<AutomaticCompletionUndo> {
   const found = await issue<Completed>(client, identifier, COMPLETED);
-  if (found === null) throw new Error(noMatchFor(identifier));
+  if (found === null) throw noSuchTicket(identifier);
   if (found.state.type !== "completed") return { reopened: null, by: "none", note: null };
   const { by, from } = completionOf(found.history.nodes, found.state.id);
   if (by === "person") return { reopened: null, by, note: null };
@@ -693,16 +902,17 @@ async function undoAutomaticCompletionOf(client: Client, identifier: string, com
   if (from === null) return { reopened: null, by, note: `Linear's history does not say which state ${identifier} was in before ${found.state.name}` };
   const target = found.team.states.nodes.find(({ id }) => id === from.id);
   if (target === undefined) return { reopened: null, by, note: `${identifier}'s team has no state ${from.name} any more, so it stays in ${found.state.name}` };
-  // The move comes first, as `completeTicket`'s does: a comment that then fails leaves the ticket put back, and the next refresh finds nothing completed to undo.
   await setState(client, identifier, found.id, target.id, target.name);
-  await postComment(client, identifier, found.id, comment);
+  await postComment(client, { identifier, id: found.id }, comment);
   return { reopened: { from: target.name, to: found.state.name }, by, note: null };
 }
 
 /**
- * Who moved a ticket into the state `stateId` it is in now, and the state it left (A11-178): the newest history entry that entered `stateId`. A person's move has an `actor`; the integration's has a
+ * Who moved a ticket into the state `stateId` it is in now, and the state it left: the newest history entry that entered `stateId`. A person's move has an `actor`; the integration's has a
  * `botActor` and no person, which is how Linear records the GitHub integration completing a ticket on merge. A person's move wins even where a bot is named beside it. An entry with neither, or no
  * entry at all, is `unknown`. PURE.
+ * @param history the ticket's move history, as Linear answers it
+ * @param stateId the id of the state the ticket is in now
  */
 export function completionOf(history: readonly HistoryMove[], stateId: string): Readonly<{ by: "integration" | "person" | "unknown"; from: { id: string; name: string } | null }> {
   const [newest] = history.filter(({ toState }) => toState?.id === stateId).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
@@ -711,11 +921,16 @@ export function completionOf(history: readonly HistoryMove[], stateId: string): 
   return { by, from: newest.fromState };
 }
 
+/**
+ * A ticket Linear no longer has has nothing to put back, and must not hold its run on the board for ever.
+ * It is put back only while the ticket is still where the board put it: a person who has moved it since has moved it on, and that is theirs to keep.
+ * @param client the Linear client
+ * @param identifier the ticket's key
+ * @param move the move to put back: the state it left and the state it entered
+ */
 async function restoreStateOf(client: Client, identifier: string, move: StateMove): Promise<string | null> {
   const found = await issue<Stateful>(client, identifier, STATEFUL);
-  // A ticket Linear no longer has has nothing to put back, and must not hold its run on the board for ever.
   if (found === null) return `${noMatchFor(identifier)}, so nothing was put back to ${move.from}`;
-  // Only while the ticket is still where the board put it: a person who has moved it since has moved it on, and that is theirs to keep.
   if (found.state.name !== move.to) return null;
   const target = found.team.states.nodes.find(({ name }) => name === move.from);
   if (target === undefined) return `${identifier}'s team has no state named ${move.from}, so it stays in ${found.state.name}`;
@@ -725,7 +940,7 @@ async function restoreStateOf(client: Client, identifier: string, move: StateMov
 
 async function moveWorking(client: Client, identifier: string, state: string): Promise<Readonly<{ moved: StateMove | null; note: string | null }>> {
   const found = await issue<Stateful>(client, identifier, STATEFUL);
-  if (found === null) throw new Error(noMatchFor(identifier));
+  if (found === null) throw noSuchTicket(identifier);
   return moveTo(client, identifier, found, state, BEFORE_WORK);
 }
 
@@ -733,6 +948,11 @@ async function moveWorking(client: Client, identifier: string, state: string): P
  * Move the ticket to its team's state named `state`, when its state's type is one of `from`. Teams name their states differently, so a team
  * without one of that name keeps the ticket's current state, and the returned note says so. `moved` is the state it moved from, and null when
  * it did not move.
+ * @param client the Linear client
+ * @param identifier the ticket's key
+ * @param found the ticket as read, with its state and its team's states
+ * @param state the name of the state to move to
+ * @param from the state types the ticket may be moved from
  */
 async function moveTo(client: Client, identifier: string, found: Stateful, state: string, from: ReadonlySet<string>): Promise<Readonly<{ moved: StateMove | null; note: string | null }>> {
   if (!from.has(found.state.type)) return { moved: null, note: null };
@@ -743,33 +963,43 @@ async function moveTo(client: Client, identifier: string, found: Stateful, state
 }
 
 /**
- * Delete the ticket's uploads titled `titles` (A11-167). Only an upload is touched, as a plan's file is one, and a pull request link or a person's own upload under another title is left alone.
+ * Delete the ticket's uploads titled `titles`. Only an upload is touched, as a plan's file is one, and a pull request link or a person's own upload under another title is left alone.
  * A title the ticket does not have is skipped, so an attempt that was cut off can be repeated.
+ * @param client the Linear client
+ * @param identifier the ticket's key
+ * @param titles the titles of the uploads to delete
  */
 async function detachPlanOf(client: Client, identifier: string, titles: readonly string[]): Promise<void> {
   const found = await issue<{ attachments: { nodes: { id: string; url: string; title: string }[] } }>(client, identifier, "attachments(first: 50) { nodes { id url title } }");
-  if (found === null) throw new Error(noMatchFor(identifier));
+  if (found === null) throw noSuchTicket(identifier);
   const named = new Set(titles);
   for (const { id, url, title } of found.attachments.nodes) {
     if (url.startsWith(UPLOAD_ORIGIN) && named.has(title)) await deleteAttachment(client, id, `${title} from ${identifier}`);
   }
 }
 
-/** Deletes with `client` the attachment `id`, which `what` names for the error when Linear does not remove it. */
+/** Deletes with `client` the attachment `id`, which `what` names for the error when Linear does not remove it.
+ * @param client the Linear client
+ * @param id the attachment's id
+ * @param what the attachment's name, for the error
+ */
 async function deleteAttachment(client: Client, id: string, what: string): Promise<void> {
   const { attachmentDelete }: { attachmentDelete: { success: boolean } } = await query(client, "mutation($id: String!) { attachmentDelete(id: $id) { success } }", { id });
   if (!attachmentDelete.success) throw new Error(`Linear did not remove ${what}`);
 }
 
-/** Each key's description and `updatedAt`, in the batched requests `stateTypes` uses (A11-167). */
+/** Each key's description, `updatedAt` and priority, in the batched requests `stateTypes` uses.
+ * @param client the Linear client
+ * @param keys the keys of the tickets to read
+ */
 async function textsOf(client: Client, keys: readonly string[]): Promise<ReadonlyMap<string, TicketText>> {
-  const found = await eachIssue<{ description: string | null; updatedAt: string }>(client, keys, "description updatedAt");
-  return new Map([...found].map(([key, node]): [string, TicketText] => [key, { description: node.description ?? "", updatedAt: node.updatedAt }]));
+  const found = await eachIssue<{ description: string | null; updatedAt: string; priority: number }>(client, keys, "description updatedAt priority");
+  return new Map([...found].map(([key, node]): [string, TicketText] => [key, { description: node.description ?? "", updatedAt: node.updatedAt, priority: node.priority }]));
 }
 
 async function attachPlanTo(client: Client, identifier: string, files: readonly string[], state: string | null): Promise<string | null> {
   const found = await issue<Planning>(client, identifier, `${STATEFUL} ${ATTACHMENTS}`);
-  if (found === null) throw new Error(noMatchFor(identifier));
+  if (found === null) throw noSuchTicket(identifier);
   const attached = new Set(uploadsIn(found).map(({ title }) => title));
   for (const path of files) {
     const title = basename(path);
@@ -778,7 +1008,13 @@ async function attachPlanTo(client: Client, identifier: string, files: readonly 
   return state === null ? null : (await moveTo(client, identifier, found, state, BEFORE_PLANNING)).note;
 }
 
-/** Upload the markdown file at `path` and attach it to the ticket `issueId` under `title`. */
+/** Upload the markdown file at `path` and attach it to the ticket `issueId` under `title`.
+ * The file goes to the storage address Linear signed, without the key: the signature is the permission.
+ * @param client the Linear client
+ * @param issueId the ticket's id
+ * @param path the file to upload
+ * @param title the name the attachment gets
+ */
 async function attachFile(client: Client, issueId: string, path: string, title: string): Promise<void> {
   const body = readFileSync(path);
   const { fileUpload }: Upload = await query(client,
@@ -786,9 +1022,8 @@ async function attachFile(client: Client, issueId: string, path: string, title: 
     { contentType: "text/markdown", filename: title, size: body.length });
   if (!fileUpload.success || fileUpload.uploadFile === null) throw new Error(`Linear would not take the upload of ${title}`);
   const { uploadUrl, assetUrl, headers } = fileUpload.uploadFile;
-  // The file goes to the storage address Linear signed, without the key: the signature is the permission.
-  const put = await send(client, uploadUrl, { method: "PUT", body, headers: { "Content-Type": "text/markdown", "Cache-Control": "public, max-age=31536000",
-    ...Object.fromEntries(headers.map(({ key: name, value }) => [name, value])) } });
+  const put = await send(client, { url: uploadUrl, init: { method: "PUT", body, headers: { "Content-Type": "text/markdown", "Cache-Control": "public, max-age=31536000",
+    ...Object.fromEntries(headers.map(({ key: name, value }) => [name, value])) } } });
   if (!put.ok) throw answered(`the upload of ${title} was refused (${put.status})`, put.status);
   const { attachmentCreate }: { attachmentCreate: { success: boolean } } = await query(client,
     "mutation($issueId: String!, $url: String!, $title: String!) { attachmentCreate(input: { issueId: $issueId, url: $url, title: $title }) { success } }",
@@ -796,18 +1031,26 @@ async function attachFile(client: Client, issueId: string, path: string, title: 
   if (!attachmentCreate.success) throw new Error(`Linear did not attach ${title}`);
 }
 
-/** The state of each pull request a ticket links, by URL. Its other links, such as an upload, are left out. PURE. */
+/** The state of each pull request a ticket links, by URL. Its other links, such as an upload, are left out. PURE.
+ * @param node the ticket's links, as read for its pull requests
+ */
 function linkedPulls(node: Attached): Record<string, PullState> {
   return Object.fromEntries(node.attachments.nodes.filter(({ sourceType }) => sourceType === "github").map(({ url, metadata }) => [url, pullState(metadata?.status)]));
 }
 
-/** A pull request's state from Linear's word for it: `merged` and `closed` are final, and anything else, a draft included, is still open. PURE. */
+/** A pull request's state from Linear's word for it: `merged` and `closed` are final, and anything else, a draft included, is still open. PURE.
+ * @param status Linear's word for the pull request's state, or undefined
+ */
 export function pullState(status: string | undefined): PullState {
   return status === "merged" || status === "closed" ? status : "open";
 }
 
+/**
+ * Linear stores "A blocks B" once, on A: B reads its blockers as the inverse relations of type `blocks`.
+ * @param client the Linear client
+ * @param keys the keys of the tickets whose blockers are read
+ */
 async function blockersOf(client: Client, keys: readonly string[]): Promise<ReadonlyMap<string, readonly Blocker[]>> {
-  // Linear stores "A blocks B" once, on A: B reads its blockers as the inverse relations of type `blocks`.
   type Related = { inverseRelations: { nodes: { type: string; issue: { identifier: string; branchName: string; state: { type: string; name: string } } & Attached }[] } };
   const found = await eachIssue<Related>(client, keys, `inverseRelations(includeArchived: true) { nodes { type issue { identifier branchName state { type name } ${ATTACHED_PULLS} } } }`);
   return new Map([...found].map(([key, node]) => [key, node.inverseRelations.nodes.filter(({ type }) => type === "blocks")
@@ -817,7 +1060,9 @@ async function blockersOf(client: Client, keys: readonly string[]): Promise<Read
     })]));
 }
 
-/** The title of each pull request a ticket links, by URL, from the GitHub attachment's title (A11-207). A pull request whose attachment has no title is left out. PURE. */
+/** The title of each pull request a ticket links, by URL, from the GitHub attachment's title. A pull request whose attachment has no title is left out. PURE.
+ * @param node the ticket's links, as read for its pull requests
+ */
 function linkedTitles(node: Attached): Record<string, string> {
   const titled = node.attachments.nodes.flatMap(({ url, sourceType, title }) => (sourceType === "github" && title?.trim() ? [[url, title.trim()] as const] : []));
   return Object.fromEntries(titled);
@@ -826,7 +1071,7 @@ function linkedTitles(node: Attached): Record<string, string> {
 async function addBlockersTo(client: Client, identifier: string, blockerKeys: readonly string[]): Promise<void> {
   type Blocked = { id: string; inverseRelations: { nodes: { type: string; issue: { identifier: string } }[] } };
   const found = await issue<Blocked>(client, identifier, "id inverseRelations(includeArchived: true) { nodes { type issue { identifier } } }");
-  if (found === null) throw new Error(noMatchFor(identifier));
+  if (found === null) throw noSuchTicket(identifier);
   const already = new Set(found.inverseRelations.nodes.filter(({ type }) => type === "blocks").map(({ issue: blocker }) => blocker.identifier));
   const missing = [...new Set(blockerKeys)].filter((key) => !already.has(key));
   if (missing.length === 0) return;
@@ -834,10 +1079,14 @@ async function addBlockersTo(client: Client, identifier: string, blockerKeys: re
   for (const key of missing) await recordBlocker(client, { key, found: ids.get(key) }, { id: found.id, identifier });
 }
 
-/** Records through `client` that the ticket `blocker` names blocks the `blocked` one. Throws when Linear has no such ticket or does not record it. */
+/** Records through `client` that the ticket `blocker` names blocks the `blocked` one. Throws when Linear has no such ticket or does not record it.
+ * "A blocks B" is stored on A, with B as the related issue: the same relation `blockers` reads back from B.
+ * @param client the Linear client
+ * @param blocker the ticket that blocks, by its key and the found id
+ * @param blocked the ticket that is blocked, by its id and key
+ */
 async function recordBlocker(client: Client, blocker: Readonly<{ key: string; found: { id: string } | undefined }>, blocked: Readonly<{ id: string; identifier: string }>): Promise<void> {
-  if (blocker.found === undefined) throw new Error(noMatchFor(blocker.key));
-  // "A blocks B" is stored on A, with B as the related issue: the same relation `blockers` reads back from B.
+  if (blocker.found === undefined) throw noSuchTicket(blocker.key);
   const { issueRelationCreate }: { issueRelationCreate: { success: boolean } } = await query(client,
     "mutation($issueId: String!, $relatedIssueId: String!) { issueRelationCreate(input: { issueId: $issueId, relatedIssueId: $relatedIssueId, type: blocks }) { success } }",
     { issueId: blocker.found.id, relatedIssueId: blocked.id });
@@ -854,7 +1103,10 @@ async function assignedTickets(client: Client, pick: PickScope): Promise<Ticket[
   return tickets;
 }
 
-/** Reads with `client` the page of the `asked` list after its cursor, adds its tickets to `tickets`, and answers the next cursor, or null after the last page. */
+/** Reads with `client` the page of the `asked` list after its cursor, adds its tickets to `tickets`, and answers the next cursor, or null after the last page.
+ * @param client the Linear client
+ * @param asked the list to read, and the cursor of its page
+ */
 async function collectTickets(client: Client, asked: Readonly<{ list: PickQuery; after: string | null }>, tickets: Ticket[]): Promise<string | null> {
   const { list, after } = asked;
   const page = pageOf(list.page(await query<unknown>(client, list.text, { ...list.variables, after })));
@@ -862,7 +1114,9 @@ async function collectTickets(client: Client, asked: Readonly<{ list: PickQuery;
   return page.next;
 }
 
-/** The key's person: their id, and the name Linear has for them, or their email when it has none. */
+/** The key's person: their id, and the name Linear has for them, or their email when it has none.
+ * @param client the Linear client
+ */
 async function me(client: Client): Promise<Assignee> {
   const { viewer }: { viewer: { id: string; name: string | null; email: string | null } } = await query(client, "query { viewer { id name email } }", {});
   return { id: viewer.id, name: viewer.name || viewer.email || "the key's user" };

@@ -15,24 +15,22 @@
  * skipped by name on a shallow clone, and depended on a11ign never rewriting what they named. The guard's
  * behaviour is the tool's; `fixtureHistory` reproduces the two shapes the verdict depends on.
  */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// #827. `trunkRedOrders` takes its facts as an argument and returns the order -- `readTrunkRed`, in
-// `trunk-red.ts`, does the lookups -- and this file calls the first with a fixture. The closure walk reaches
-// `gh` through that module's graph rather than through anything these tests execute.
-//
-// The spawned script runs `git`, not `gh`.
-//
-// Verified against the entry's own code by #827's mechanism, so if `trunkRedOrders` ever starts doing its
-// own lookups this refuses rather than trusting the comment.
+/**
+ * `trunkRedOrders` takes its facts as an argument, so this file calls it with a fixture; `readTrunkRed` does the lookups, and the closure walk reaches `gh` through that module's graph.
+ * The spawned script runs `git`, not `gh`.
+ * The no-token check verifies this against the entry's own code, so if `trunkRedOrders` starts doing its own lookups, the check refuses the file.
+ * `assert.throws` cannot see the exit code, so the C3 test catches the status by hand.
+ * A red run whose only failed job is `trunkGate` is this merge's own, since `trunkRecheck` records `pass` for that job: a question about this merge's own two parents cannot be inherited.
+ * Reverting one `cwd` changes nothing a type or lint check sees, so only a check on the text can catch it; a spawn on the real checkout would fetch into the shared `.git`, and the flag-refusal spawns are pinned too, because a statement's position is the property nothing else notices moving.
+ */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-// #2154: the repository goes through the #2158 helper, so a full `/tmp` reports the HOST as the cause
-// instead of a bare `Disk quota exceeded` from inside `git`.
 import { buildSandbox } from "@hey-proxie/toolchain/lib/sandbox-exhaustion";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import {
@@ -41,7 +39,6 @@ import {
 import { trunkRedOrders } from "../trunk-red.ts";
 import { thrownBy } from "../lib/thrown-by.ts";
 
-// The tool's own script, found from this file.
 const SCRIPT = fileURLToPath(new URL("../trunk-revert-guard.ts", import.meta.url));
 
 
@@ -62,6 +59,8 @@ const MERGES = { incident: "", legit: "" };
  * merge-tree` on the merge's two parents agrees with the result and cannot see it.
  *
  * LEGITIMATE: the branch deletes `RETIRED_PATH` in a commit of its own, then merges.
+ * The script runs `git fetch origin` unconditionally, so the repository needs an `origin` to read, and the repository is its own.
+ * @param root the directory to build the repository in
  */
 function fixtureHistory(root: string): void {
   git(root, "init", "--quiet", "--initial-branch=main");
@@ -84,17 +83,25 @@ function fixtureHistory(root: string): void {
   git(root, "commit", "-q", "-m", "retire the guard, deliberately");
   MERGES.legit = mergeIntoMain(root, "legit", "merge the deliberate deletion");
 
-  // The script runs `git fetch origin` unconditionally, so the repository needs an `origin` to read: itself.
   git(root, "remote", "add", "origin", root);
 }
 
-/** Run `git` in `cwd`, `GIT_*` scrubbed and identity passed per command, so nothing can write config anywhere. */
+/**
+ * Run `git` in `cwd`, `GIT_*` scrubbed and identity passed per command, so nothing can write config anywhere.
+ * @param cwd the directory to run `git` in
+ * @param args the `git` arguments
+ */
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", ["-c", "user.name=Guard Fixture", "-c", "user.email=guard-fixture@example.invalid",
     "-c", "commit.gpgsign=false", ...args], { cwd, encoding: "utf8", stdio: "pipe", env: sandboxGitEnv() }).trim();
 }
 
-/** Checks out `main`, merges `branch` into it with a merge commit, and returns that commit. */
+/**
+ * Checks out `main`, merges `branch` into it with a merge commit, and returns that commit.
+ * @param root the repository to merge in
+ * @param branch the branch to merge into `main`
+ * @param message the merge commit's message
+ */
 function mergeIntoMain(root: string, branch: string, message: string): string {
   git(root, "checkout", "-q", "main");
   git(root, "merge", "--no-ff", "-q", "-m", message, branch);
@@ -106,7 +113,12 @@ function writeFile(root: string, path: string, text = `${path}\n`): void {
   writeFileSync(join(root, path), text);
 }
 
-/** Writes `path`, commits it alone with `message`, on the checked-out branch. */
+/**
+ * Writes `path`, commits it alone with `message`, on the checked-out branch.
+ * @param root the repository to commit in
+ * @param path the file to write, relative to `root`
+ * @param message the commit's message
+ */
 function commitWrittenFile(root: string, path: string, message: string): void {
   writeFile(root, path);
   git(root, "add", "-A");
@@ -124,16 +136,18 @@ function commitWrittenFile(root: string, path: string, message: string): void {
  * drives the fleet, with a lock in the failure mode. #640's class, found by worker-audit from a real
  * collision (#890). Built ONCE for the whole file -- none of these tests writes to it -- and removed in
  * `after()`.
+ * A full `/tmp` makes `buildSandbox` report the host as the cause, instead of a bare `Disk quota exceeded` from inside `git`.
  */
 const FIXTURE = buildSandbox({ prefix: "a11y-revert-guard-" }, fixtureHistory);
 
 after(() => rmSync(FIXTURE, { recursive: true, force: true }));
 
-// Named once, so each spawn's option object below is the only thing between its braces.
+/**
+ * Naming the deleted paths is no remedy on its own, so the refusal also names the restore command. The org never reverts a merge, so the refusal names a forward fix and never `git revert`.
+ */
 const INCIDENT_ARG = `--merge=${MERGES.incident}`;
+/** Both arguments are named, because the #890 test reads each spawn's options up to the first closing brace. */
 const LEGIT_ARG = `--merge=${MERGES.legit}`;
-
-// --- unexplainedDeletions: the pure decision ---
 
 test("unexplainedDeletions: a path no branch commit touched is unexplained", () => {
   const result = unexplainedDeletions({ deletedPaths: ["a.ts"], branchTouchedPaths: new Set() });
@@ -156,8 +170,6 @@ test("unexplainedDeletions: no deleted paths at all reports nothing", () => {
   assert.deepEqual(unexplainedDeletions({ deletedPaths: [], branchTouchedPaths: new Set() }), []);
 });
 
-// --- mergeParents: only a real, two-parent merge has something to check ---
-
 test("mergeParents: a two-parent commit returns both, in order", () => {
   const fakeGit = () => "aaa bbb";
   assert.deepEqual(mergeParents("sha", fakeGit), { p1: "aaa", p2: "bbb" });
@@ -173,8 +185,6 @@ test("mergeParents: a root commit (no parents) also returns null, not a crash", 
   assert.equal(mergeParents("sha", fakeGit), null);
 });
 
-// --- deletedPaths: parses ONLY the D lines, never A/M/R ---
-
 test("deletedPaths: reads D lines and strips the status prefix", () => {
   const fakeGit = () => "D\tone.ts\nM\ttwo.ts\nA\tthree.ts\nD\tfour.ts";
   assert.deepEqual(deletedPaths("p1", "merge", fakeGit), ["one.ts", "four.ts"]);
@@ -184,8 +194,6 @@ test("deletedPaths: no deletions at all is an empty list, not an error", () => {
   const fakeGit = () => "M\tone.ts\nA\ttwo.ts";
   assert.deepEqual(deletedPaths("p1", "merge", fakeGit), []);
 });
-
-// --- branchTouchedPaths: which of the deleted paths a real branch commit mentions ---
 
 test("branchTouchedPaths: a path with a non-empty log is touched", () => {
   const fakeGit = () => "abc123 some commit";
@@ -198,8 +206,6 @@ test("branchTouchedPaths: a path with an empty log is NOT touched", () => {
   const result = branchTouchedPaths("p1", "p2", ["a.ts"], fakeGit);
   assert.deepEqual([...result], []);
 });
-
-// --- ACCEPTANCE: driven live against the two fixture merges ---
 
 test("POSITIVE CONTROL: the fixture really holds the shapes the two verdicts below depend on", () => {
   const inFixture = (args: string[]) => git(FIXTURE, ...args);
@@ -228,9 +234,6 @@ test("ACCEPTANCE (#411, criterion 2): the incident shape is REFUSED, naming the 
   }
   for (const p of INCIDENT_PATHS) assert.ok(out.includes(p), `expected the refusal to name ${p}, got:\n${out}`);
   assert.ok(!out.includes(RETIRED_PATH), "and only the paths the merge deleted");
-  // #655: naming the deleted paths is not a remedy on its own, so a human must be told what to actually DO,
-  // not just what is wrong. #2356: AND THE REMEDY IS A FORWARD FIX -- the org never reverts a merge, so the
-  // message names the restore command and must never hand a reader `git revert`.
   assert.ok(out.includes(`git checkout ${MERGES.incident}^1 -- <path>`),
     `expected the refusal to name the exact recovery command, got:\n${out}`);
   assert.match(out, /NOTHING REVERTS THIS MERGE/,
@@ -244,8 +247,6 @@ test("ACCEPTANCE (#411, criterion 3): a legitimate deletion (the #354 shape) is 
   assert.match(out, /PASS/);
   assert.match(out, /explained by a real commit/, "PASS because the deletion was explained, not because nothing was checked");
 });
-
-// --- the CLI, guarded like every other argv-reading script here ---
 
 test("trunk-revert-guard.ts refuses an unknown flag rather than silently ignoring it", () => {
   const err = thrownBy(() => execFileSync("node", [SCRIPT, "--merge=abc", "--bogus"],
@@ -262,16 +263,7 @@ test("trunk-revert-guard.ts refuses to run without --merge", () => {
   assert.match(String(err.stderr), /need --merge/);
 });
 
-/**
- * C3 ACCEPTANCE, COMPOSED: does the incident shape's guard verdict, once `trunkGate` fails on it, actually
- * produce a FIX-FORWARD ORDER? Neither script's own test suite asks this: this file stops at "REFUSED, naming
- * three paths"; `trunk-revert.test.ts` drives `trunkRedOrders` only against synthetic facts. This is the seam
- * -- proving a REFUSE from the guard is not merely compatible with the order's shape, but genuinely reaches a
- * fixer, with "fix forward" in it and no revert.
- */
 test("C3 ACCEPTANCE, COMPOSED: the incident REFUSAL, once trunkGate fails on it, WAKES A FIXER", () => {
-  // `assert.throws` returns undefined, so the error is caught by hand -- the exit CODE is the subject here
-  // and `throws` alone cannot see it. That is the whole defect in one line.
   let status: number | undefined;
   try {
     execFileSync("node", [SCRIPT, INCIDENT_ARG], { cwd: FIXTURE, stdio: "pipe" });
@@ -283,9 +275,6 @@ test("C3 ACCEPTANCE, COMPOSED: the incident REFUSAL, once trunkGate fails on it,
     + `CANNOT_ASK (${EXIT.CANNOT_ASK}) is an unanswerable question, not a refusal -- reading the second as `
     + "the first is how this test passed while its three siblings failed for 27.8 hours");
 
-  // trunkGate failing on the merge is a red run whose only failed job is `trunkGate`: `trunkRecheck` records
-  // `pass` for it (a question about this merge's own two parents cannot be inherited), and the gate reads
-  // that as THIS MERGE'S OWN and addresses the order to the session that merged it.
   const [order] = trunkRedOrders({
     runId: 1, url: "https://example.test/runs/1", sha: MERGES.incident, failedJobs: ["trunkGate"],
     failingTests: null, recheck: "pass", parentFailingTests: null,
@@ -299,31 +288,11 @@ test("C3 ACCEPTANCE, COMPOSED: the incident REFUSAL, once trunkGate fails on it,
 });
 
 test("C3 ACCEPTANCE, COMPOSED, POSITIVE CONTROL: an ordinary merge's PASS never even reaches trunkRecheck", () => {
-  // The legitimate-deletion shape PASSES, so trunkGate's guard step succeeds and the job does not fail on this
-  // step: there is no order to emit in this branch, which is the point -- the positive control for a wake is
-  // "nobody is woken", not "a different, harmless order is computed".
   const out = execFileSync("node", [SCRIPT, LEGIT_ARG], { cwd: FIXTURE, encoding: "utf8", stdio: "pipe" });
   assert.match(out, /PASS/);
 });
 
-/**
- * THE FIX IS THE `cwd`, SO THE `cwd` IS PINNED.
- *
- * Every spawn in this file runs a script that calls `git fetch origin` unconditionally. Pointed at the
- * real checkout — which is what the old `cwd` did until #890 — that fetch writes remote-tracking refs in
- * the `.git` every worktree shares, so a suite run anywhere could collide with another worktree's fetch.
- * worker-audit found it from a real collision.
- *
- * Reverting one `cwd` is a one-line edit that changes nothing a type or a lint check can see, and the
- * tests pass either way — the clone has the same history. **So the only thing that can catch it is a
- * check on the text.** That is this file's own lesson from `browser-session.mjs`'s comment, applied to
- * this file: a comment saying "the position is the property" is worth nothing unless something reads it.
- */
 test("#890 every spawn runs against the FIXTURE repository, never the real checkout", () => {
-  // INCLUDING THE TWO FLAG-REFUSAL SPAWNS, which today exit before the fetch -- `refuseUnknownFlags` and
-  // the missing-`--merge` check both run first. That is a fact about the script's current statement
-  // ORDER, and this row exists because a statement's position is exactly the property nothing else
-  // notices moving. A uniform `cwd` needs no such reasoning to stay correct.
   const src = readFileSync(fileURLToPath(import.meta.url), "utf8");
   const spawns = [...src.matchAll(/execFileSync\(\s*"node",[^)]*?\{([^}]*)\}/gs)].map((m) => m[1]);
   assert.ok(spawns.length >= 4,

@@ -1,13 +1,4 @@
 // @ts-check
-// module: the loader -- imports the code of the plugins a host enables, and no other (A11-158)
-//
-// ONLY WHAT IS ENABLED IS IMPORTED. A disabled plugin's code is never read to list it or to check its version (the registry reads its manifest data). A built-in is
-// skipped, since core still runs it, and so is a fake, which runs no host. A bundled plugin's entry module is imported by file URL from the checkout (ADR 0001), and
-// its `create(settings, deps)` is called with the block's settings and every runtime helper it may use.
-//
-// IT REFUSES AN UNSUPPORTED CONTRACT MAJOR BY NAME, again: the reader refuses the host file that enables one at start, and this refuses to import its code, so a caller
-// that built its own settings cannot load what the reader would have refused. A failure of one plugin is one refusal of the result, and the others still load: the
-// caller that starts the board throws on any refusal, and doctor says each as a row.
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { attemptAsync, messageOf } from "../lib/attempt.ts";
@@ -53,6 +44,10 @@ export const isPluginModule = (value: unknown): value is PluginModule => typeof 
 /**
  * The entry modules of the bundled plugins the host enables, imported and NOT built: `create` is not called, so nothing is read or asked of the machine. A caller that needs only
  * what a module exports (`atomaut update` asks each for what it `keep`s) uses this, so it does not read a tracker's key for it. A plugin that cannot be imported is a refusal, by name.
+ *
+ * @param providers the host's provider blocks, with what each one enables
+ * @param catalog the plugins the checkout holds
+ * @param importModule imports a module by its file URL; a test passes its own
  */
 export async function importEnabled(providers: Providers, catalog: Catalog, importModule: ImportModule = (url) => import(url)): Promise<Readonly<{
   modules: readonly Readonly<{ plugin: CatalogPlugin; module: PluginModule }>[]; refusals: LoadResult["refusals"];
@@ -81,7 +76,12 @@ function loadRefusalOf(plugin: CatalogPlugin, error: unknown): LoadResult["refus
   return { plugin: plugin.name, concern: plugin.concern, why: messageOf(error), ...(isFinalRefusal(error) ? { final: true as const } : {}) };
 }
 
-/** A bundled plugin's entry module, imported and checked: REFUSES, by name, a contract major this atomaut does not read and a module that is not a plugin's. */
+/**
+ * A bundled plugin's entry module, imported and checked: REFUSES, by name, a contract major this atomaut does not read and a module that is not a plugin's.
+ *
+ * @param plugin the bundled plugin whose entry module is imported
+ * @param importModule imports a module by its file URL; a test passes its own
+ */
 export async function importPlugin(plugin: CatalogPlugin, importModule: ImportModule = (url) => import(url)): Promise<PluginModule> {
   const refusal = refusalOf(plugin);
   if (refusal !== null) throw finalRefusal(refusal);
@@ -91,7 +91,11 @@ export async function importPlugin(plugin: CatalogPlugin, importModule: ImportMo
   return module;
 }
 
-/** The reason a bundled plugin cannot be loaded, or null when it can. */
+/**
+ * The reason a bundled plugin cannot be loaded, or null when it can. The host file's reader refuses an unsupported major at start, so this refuses too: a caller that built its own settings cannot load what the reader would have refused.
+ *
+ * @param plugin the bundled plugin whose contract is read
+ */
 export function refusalOf(plugin: CatalogPlugin): string | null {
   if (!readsConcernContract(plugin.concern, plugin.contract)) return unreadMajorRefusal(plugin.name, plugin.concern, plugin.contract);
   return null;
@@ -100,7 +104,14 @@ export function refusalOf(plugin: CatalogPlugin): string | null {
 /**
  * Load the bundled plugins the host enables: for each block of `providers` that names a plugin and is enabled, import it and call `create`. A disabled block, a
  * block that names `none`, a built-in and a fake are skipped, and their code is not read. `blocks` narrows it to some blocks, for a caller that needs one concern and
- * must not build the others (`ticket:review` needs the code host, and must not read the tracker's key for it).
+ * must not build the others (`ticket:review` needs the code host, and must not read the tracker's key for it). A plugin that fails is one refusal, and the others still load: the caller
+ * that starts the board throws on any refusal, and doctor lists each one.
+ *
+ * @param providers the host's provider blocks, with what each one enables
+ * @param catalog the plugins the checkout holds
+ * @param deps the runtime helpers each plugin is built with
+ * @param importModule imports a module by its file URL; a test passes its own
+ * @param blocks the blocks to load, all of them by default
  */
 export async function loadEnabled(providers: Providers, catalog: Catalog, deps: PluginDeps, importModule: ImportModule = (url) => import(url), blocks: readonly ProviderBlock[] = PROVIDER_BLOCKS): Promise<LoadResult> {
   const loading: Loading = { loaded: [], unbuilt: [], refusals: [] };
@@ -119,14 +130,22 @@ async function loadInto(loading: Loading, { plugin, report }: Enabled, { deps, i
   }
 }
 
-/** The values of a block's settings: a setting the file does not hold is left out. */
+/**
+ * The values of a block's settings: a setting the file does not hold is left out.
+ *
+ * @param report the block's report, with each setting and its value
+ */
 export function settingsOfBlock(report: BlockReport): PluginSettings {
   return Object.fromEntries(Object.entries(report.settings).filter(([, setting]) => setting.value !== undefined).map(([name, setting]) => [name, setting.value]));
 }
 
 /**
- * The deps a plugin of `concern` is given: a tracker and a code host are each given the board's outside client bound to their service (A11-436): their calls are timed, retried, held off by the breaker and
- * counted once there (A11-345, A11-363). Every other plugin gets `deps` as they are.
+ * The deps a plugin of `concern` is given: a tracker and a code host are each given the board's outside client bound to their service: their calls are timed, retried, held off by the breaker and
+ * counted once there. Every other plugin gets `deps` as they are.
+ *
+ * @param concern the concern of the plugin the deps are for
+ * @param deps the deps the plugin is given otherwise
+ * @param client the outside client the calls go through
  */
 export function depsFor(concern: Concern, deps: PluginDeps, client: OutsideClient = outsideClient): PluginDeps {
   const service = SERVICE_OF[concern];
@@ -138,6 +157,12 @@ export function depsFor(concern: Concern, deps: PluginDeps, client: OutsideClien
  * The concern's DEFAULT plugin, loaded for a block that is switched off (the exposure of a host whose block says `enabled: false` serves on loopback only, which is `local`): the
  * default is imported and given the settings the block holds that it declares. It does not look at `enabled`, since the caller asks because the block is off. A default that cannot be
  * loaded is the refusal, by name.
+ *
+ * @param block the provider block whose default is loaded
+ * @param providers the host's provider blocks, with what each one enables
+ * @param catalog the plugins the checkout holds
+ * @param deps the runtime helpers the default is built with
+ * @param importModule imports a module by its file URL; a test passes its own
  */
 export async function loadDefault(block: ProviderBlock, providers: Providers, catalog: Catalog, deps: PluginDeps, importModule: ImportModule = (url) => import(url)): Promise<Readonly<{
   loaded?: LoadedPlugin; refusal?: Refusal;

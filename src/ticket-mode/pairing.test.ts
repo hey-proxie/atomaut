@@ -1,9 +1,13 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: the clock and the random picks are handed in
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createPairing } from "./pairing.ts";
 
-/** A pairing on a clock the test moves, whose codes are the alphabet read in order from `start`. */
+/**
+ * A pairing on a clock the test moves, whose codes are the alphabet read in order from `start`.
+ * @param start the position in the code sequence the first code is read from
+ */
 function pairing(start = 0) {
   let at = 1_000;
   let next = start;

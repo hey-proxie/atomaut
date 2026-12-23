@@ -1,14 +1,16 @@
 // @ts-check
-// module: the GitHub Issues plugin's doctor checks -- the settings are well formed and the token is readable, and a token file is readable by no one else (A11-447)
-//
-// The token is read to prove it is there, and never printed.
+/** The token is read to prove it is there, and never printed. */
 import type { PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
 import { describeSource, type IssuesSettings, issuesSettings, readToken } from "./settings.ts";
 
 const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });
 const failed = (name: string, detail: string, fix: string): PluginCheck => ({ name, ok: false, detail, fix });
 
-/** The block names a repository and a prefix, the token is readable from where it says, and a token file is mode 600. */
+/**
+ * The block names a repository and a prefix, the token is readable from where it says, and a token file is mode 600.
+ * @param settings the plugin's settings from host.json
+ * @param deps the reads and the file mode lookup the check makes
+ */
 export function tokenCheck(settings: PluginSettings, deps: PluginDeps): PluginCheck {
   const read = settingsOrFailure(settings);
   if ("ok" in read) return read;

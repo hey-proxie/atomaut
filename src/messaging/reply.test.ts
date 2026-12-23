@@ -1,15 +1,4 @@
 // @ts-check
-// CONVERSATION OUT (a11ign/a11ign#2910 done-whens 1-5): a reply is sent only as checked facts. Placeholders are re-read at send time and the message ends
-// with the as-of stamp; a reader that throws refuses the send and names the placeholder, in a refusal that is itself sendable; a `#<number>`, a state word
-// or a count outside a placeholder is refused; text after `My read:` is exempt and the same text without the marker is not; the ledger line holds the
-// values it was rendered with.
-//
-// **THE POSITIVE CONTROLS ARE THE POINT OF THE SHAPE.** Every "refused" case asserts the provider's `sent` is still empty, and the cases that expect a
-// send assert it holds exactly what was said: a checker that refuses everything fails the second kind, and one that allows everything fails the first.
-// The rules table at the end runs both sides of every pattern, so a pattern broken either way fails by name.
-//
-// A11-160, step 8: the cases of `createGhReaders` (the real reads) run on the fake code host's world, not on a stubbed `gh`; the paths and argument lists those reads build are held in `plugins/github/rows/messaging-rows.test.ts`.
-
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -36,14 +25,19 @@ let nextLedger = 0;
 
 /**
  * Sends `text` through a fresh harness whose readers are `overrides`, and hands back the provider with what the checker returned.
- * @param overrides @param {string} text
+ * @param overrides the readers that replace the fixture's own
+ * @param text the reply to send
  */
 async function replyOver(overrides: Partial<import("./placeholders.ts").Readers>, text: string) {
   const { reply, provider } = harness(overrides);
-  return { provider, result: /** @type {any} */ (await reply.send(text)) };
+  return { provider, result: (await reply.send(text)) };
 }
 
-/** @param [overrides] @param {{maxText?: number}} [options] */
+/**
+ * @param overrides the readers that replace the fixture's own
+ * @param options the settings of the reply
+ * @param options.maxText the most characters the reply may hold
+ */
 function harness(overrides: Partial<import("./placeholders.ts").Readers> = {}, { maxText }: { maxText?: number; } = {}) {
   const provider = createFakeProvider();
   const ledger = createLedger({ path: join(scratch, `ledger-${nextLedger += 1}.jsonl`), now: () => NOW });
@@ -54,25 +48,24 @@ function harness(overrides: Partial<import("./placeholders.ts").Readers> = {}, {
 
 /**
  * Fixture readers that count their calls. `overrides` replace a reader whole, so a case can make one throw or return nothing.
- * @param [overrides]
+ * They are deliberately partial: fleet, gate and release exist only where a case passes them in `overrides`.
+ * @param overrides the readers that replace the fixture's own
  */
 function fixtureReaders(overrides: Partial<import("./placeholders.ts").Readers> = {}) {
-  /** @type {Record<string, number>} */
   const calls: Record<string, number> = {};
-  const counted = (/** @type {string} */ name: string, /** @type {Function} */ read: Function) => async (/** @type {any[]} */ ...args: any[]) => {
+  const counted = (name: string, read: Function) => async (...args: any[]) => {
     calls[name] = (calls[name] ?? 0) + 1;
     return read(...args);
   };
-  // Deliberately partial: fleet, gate and release exist only where a case passes them in `overrides`.
-  const readers = /** @type {import("./placeholders.ts").Readers} */ ({
-    issue: counted("issue", async (/** @type {number} */ number: number) => ({ number, state: "open", labels: ["ready", "lane:any", "in-progress"] })),
-    pr: counted("pr", async (/** @type {number} */ number: number) => ({ number, state: "merged", review: "APPROVED" })),
+  const readers = ({
+    issue: counted("issue", async (number: number) => ({ number, state: "open", labels: ["ready", "lane:any", "in-progress"] })),
+    pr: counted("pr", async (number: number) => ({ number, state: "merged", review: "APPROVED" })),
     run: counted("run", async () => ({ conclusion: "failure" })),
     ready: counted("ready", async () => ({ count: 7 })),
     lastMerge: counted("lastMerge", async () => ({ at: NOW - (3 * HOUR + 12 * MINUTE) })),
     unit: counted("unit", async () => ({ state: "active" })),
     comment: counted("comment", async () => ({ body: "Ruled: hold.\nUntil Monday.", url: `https://github.com/${REPO}/issues/2910#issuecomment-5` })),
-    ...Object.fromEntries(Object.entries(overrides).map(([name, read]) => [name, counted(name, /** @type {Function} */ (read))])),
+    ...Object.fromEntries(Object.entries(overrides).map(([name, read]) => [name, counted(name, (read))])),
   });
   return { readers, calls };
 }
@@ -142,15 +135,15 @@ describe("done-when 2: a reader that fails REFUSES the send and names the placeh
     const { reply, provider } = harness(failing);
     const result = await reply.send("Status: {{pr:2881.state}}");
     assert.equal(result.outcome, "refused");
-    assert.equal(/** @type {any} */ (result).problems.length, 1);
-    assert.equal(/** @type {any} */ (result).problems[0].placeholder, "{{pr:2881.state}}");
-    assert.match(/** @type {any} */ (result).problems[0].reason, /502/);
+    assert.equal((result).problems.length, 1);
+    assert.equal((result).problems[0].placeholder, "{{pr:2881.state}}");
+    assert.match((result).problems[0].reason, /502/);
     assert.deepEqual(provider.sent, []);
   });
 
   test("the refusal's `sendable` text passes the same checker and says it could not check", async () => {
     const { reply, provider } = harness(failing);
-    const refusal = /** @type {any} */ (await reply.send("Status: {{pr:2881.state}}"));
+    const refusal = (await reply.send("Status: {{pr:2881.state}}"));
     const told = await reply.send(refusal.sendable);
     assert.equal(told.outcome, "sent");
     assert.deepEqual(provider.sent.map((message) => message.text), [`Could not check, so not stated: [pr:2881.state].\n\n${STAMP}`]);
@@ -158,7 +151,7 @@ describe("done-when 2: a reader that fails REFUSES the send and names the placeh
 
   test("EVERY failed placeholder is named, in one refusal, and the ones that read fine are not", async () => {
     const { reply } = harness({ pr: async () => { throw new Error("no"); }, ready: async () => { throw new Error("no"); } });
-    const refusal = /** @type {any} */ (await reply.send("{{pr:1.state}} {{issue:2.state}} {{ready.count}}"));
+    const refusal = (await reply.send("{{pr:1.state}} {{issue:2.state}} {{ready.count}}"));
     assert.deepEqual(refusal.problems.map((problem: any) => problem.placeholder), ["{{pr:1.state}}", "{{ready.count}}"]);
     assert.equal(refusal.sendable, "Could not check, so not stated: {{unchecked:pr:1.state}}, {{unchecked:ready.count}}.");
   });
@@ -170,7 +163,7 @@ describe("done-when 2: a reader that fails REFUSES the send and names the placeh
   test("a reader's reason is redacted: a token in an error message does not reach the caller's refusal", async () => {
     const token = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
     const { reply } = harness({ pr: async () => { throw new Error(`request failed, token=${token}`); } });
-    const refusal = /** @type {any} */ (await reply.send("{{pr:1.state}}"));
+    const refusal = (await reply.send("{{pr:1.state}}"));
     assert.ok(!JSON.stringify(refusal).includes(token));
     assert.match(refusal.problems[0].reason, /redacted/);
   });
@@ -187,7 +180,7 @@ describe("done-when 2: a reader that fails REFUSES the send and names the placeh
 });
 
 async function assertEmptyStateRefused(empty: string | null | undefined) {
-  const { reply, provider } = harness({ pr: async (number) => /** @type {any} */ ({ number, state: empty, review: "x" }) });
+  const { reply, provider } = harness({ pr: async (number) => ({ number, state: empty, review: "x" }) });
   const result = await reply.send("{{pr:1.state}}");
   assert.equal(result.outcome, "refused", `a ${JSON.stringify(empty)} state refuses`);
   assert.deepEqual(provider.sent, []);
@@ -285,7 +278,7 @@ describe("done-when 5: the ledger line carries the values it was rendered with",
   test("a provider that throws: the reply is a `failed` outcome, the line says so with the error REDACTED, and the values are still on it", async () => {
     const { reply, ledger, provider } = harness();
     provider.failNext(new Error("fetch failed for https://api.telegram.org/bot123456:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef/sendMessage"));
-    const result = /** @type {any} */ (await reply.send("{{pr:2881.state}}"));
+    const result = (await reply.send("{{pr:2881.state}}"));
     assert.equal(result.outcome, "failed");
     const [line] = readLedgerLines(ledger.path);
     assert.equal(line.status, "failed");
@@ -295,7 +288,7 @@ describe("done-when 5: the ledger line carries the values it was rendered with",
 
   test("a provider that returns no message ref is a failure, not a send the log claims", async () => {
     const ledger = createLedger({ path: join(scratch, "no-ref.jsonl"), now: () => NOW });
-    const reply = createReply({ send: async () => /** @type {any} */ ({}), ledger, readers: fixtureReaders().readers, now: () => NOW });
+    const reply = createReply({ send: async () => ({}), ledger, readers: fixtureReaders().readers, now: () => NOW });
     assert.equal((await reply.send("{{ready.count}}")).outcome, "failed");
     assert.equal(readLedgerLines(ledger.path)[0].status, "failed");
   });
@@ -337,7 +330,7 @@ describe("the vocabulary is closed", () => {
   for (const [what, text] of REFUSED) {
     test(`${what} is refused before any read: ${text}`, async () => {
       const { reply, provider, calls } = harness();
-      const result = /** @type {any} */ (await reply.send(text));
+      const result = (await reply.send(text));
       assert.equal(result.outcome, "refused");
       assert.ok(result.problems.length > 0);
       assert.deepEqual(calls, {}, "no reader was asked");
@@ -347,7 +340,7 @@ describe("the vocabulary is closed", () => {
 
   test("a refusal for an unknown kind lists the kinds that exist", async () => {
     const { reply } = harness();
-    const result = /** @type {any} */ (await reply.send("{{weather:1.state}}"));
+    const result = (await reply.send("{{weather:1.state}}"));
     assert.match(result.problems[0].reason, /issue, pr, run, ready, open, last-merge, unit, comment/);
   });
 
@@ -361,7 +354,6 @@ describe("the vocabulary is closed", () => {
 });
 
 describe("the free-text rules, each side of each pattern", () => {
-  /** @type {[string, boolean][]} text, whether it is refused */
   const CASES: [string, boolean][] = [
     ["#12", true], ["see #12 for it", true], ["# 12", true],
     ["3 rows", true], ["14:05", true], ["3rd", true], ["a11ign is the org", false], ["the a11y-witness tool", false], ["W3C", false],
@@ -380,19 +372,19 @@ describe("the free-text rules, each side of each pattern", () => {
   }
 
   test("a repeated claim is named once", async () => {
-    const result = /** @type {any} */ (await harness().reply.send("merged merged merged"));
+    const result = (await harness().reply.send("merged merged merged"));
     assert.equal(result.problems.length, 1);
   });
 
   test("an empty or non-string reply is refused", async () => {
     for (const empty of ["", "  \n ", undefined, 7]) {
-      assert.equal((await harness().reply.send(/** @type {any} */ (empty))).outcome, "refused");
+      assert.equal((await harness().reply.send((empty))).outcome, "refused");
     }
   });
 
   test("a message too long once the facts are in is refused, not cut: the stamp and the link are what a cut would lose", async () => {
     const { reply, provider } = harness({}, { maxText: 40 });
-    const result = /** @type {any} */ (await reply.send("{{comment:5.quote}}"));
+    const result = (await reply.send("{{comment:5.quote}}"));
     assert.equal(result.outcome, "refused");
     assert.match(result.problems[0].reason, /over the 40/);
     assert.deepEqual(provider.sent, []);
@@ -400,17 +392,18 @@ describe("the free-text rules, each side of each pattern", () => {
 
   test("prepareReply alone sends nothing and reports the facts and the time", async () => {
     const { readers } = fixtureReaders();
-    const prepared = /** @type {any} */ (await prepareReply("{{pr:1.state}}", { readers, now: () => NOW }));
+    const prepared = (await prepareReply("{{pr:1.state}}", { readers, now: () => NOW }));
     assert.deepEqual([prepared.outcome, prepared.at, prepared.values], ["checked", NOW, { "{{pr:1.state}}": "merged" }]);
   });
 });
 
-// A11-160, step 8: `createGhReaders` reads GitHub through the code host's `restGetAsync` and `pullReviewDecisionAsync`, so these cases run on the fake code host's world (seeded below), and the `gh` they hand the readers is
-// one that fails the case if it is ever run. The paths and argument lists the reads build are held beside the operations (`plugins/github/rows/messaging-rows.test.ts`).
 /** The fake code host in place, its tracker `REPO`; its world is what the readers read. */
 const codeHost = () => messagingHost(REPO).world;
-const systemctlOf = (/** @type {string} */ output: string) => async () => output;
+const systemctlOf = (output: string) => async () => output;
 const noSystemctl = systemctlOf("");
+/**
+ * The `gh` the readers are handed fails the case if it is ever run, so the reads go to the fake code host. The paths and argument lists the reads build are held beside the operations, in `plugins/github/rows/messaging-rows.test.ts`.
+ */
 const readersOver = () => createGhReaders({ gh: noGh, systemctl: noSystemctl, repo: REPO });
 
 describe("createGhReaders: the real reads, over the fake code host and a fake systemctl", () => {
@@ -465,7 +458,6 @@ describe("createGhReaders: the real reads, over the fake code host and a fake sy
   });
 
   test("unit: only `--user show <name> -p ...` is ever asked of systemctl", async () => {
-    /** @type {string[][]} */
     const argvs: string[][] = [];
     const readers = createGhReaders({ gh: noGh, systemctl: async (argv) => { argvs.push(argv); return "ActiveState=active\nLoadState=loaded"; }, repo: REPO });
     await readers.unit("work-tick");
@@ -489,14 +481,14 @@ describe("createGhReaders: the real reads, over the fake code host and a fake sy
 
 /** The row #3542 as GitHub has it: closed, and not a pull request (the pull request read throws, as the real one does for an issue). */
 const closedRow = {
-  issue: async (/** @type {number} */ number: number) => ({ number, state: "closed", labels: [] }),
-  pr: async (/** @type {number} */ number: number) => { throw new Error(`no pull request ${number}`); },
+  issue: async (number: number) => ({ number, state: "closed", labels: [] }),
+  pr: async (number: number) => { throw new Error(`no pull request ${number}`); },
 };
 
 describe("#3565: a refusal reads the row itself and names the fix with its values in, and the corrected text then sends", () => {
   test("(a) '#3542 is closed' is refused with the corrected text, and that text SENDS and says '#3542 is closed'", async () => {
     const { reply, provider } = harness(closedRow);
-    const refused = /** @type {any} */ (await reply.send("#3542 is closed"));
+    const refused = (await reply.send("#3542 is closed"));
     assert.equal(refused.outcome, "refused");
     assert.equal(refused.corrected, "#{{issue:3542.number}} is {{issue:3542.state}}");
     assert.equal(provider.sent.length, 0);
@@ -507,7 +499,7 @@ describe("#3565: a refusal reads the row itself and names the fix with its value
 
   test("(d) the refusal for a bare '#3542' names '#{{issue:3542.number}}' and what the row reads, and not a template with N", async () => {
     const { reply } = harness(closedRow);
-    const refused = /** @type {any} */ (await reply.send("Looking at #3542."));
+    const refused = (await reply.send("Looking at #3542."));
     assert.equal(refused.problems.length, 1);
     assert.match(refused.problems[0].reason, /write #\{\{issue:3542\.number\}\}; it is a row and reads "closed" now/);
     assert.doesNotMatch(refused.problems[0].reason, /:N\./);
@@ -523,8 +515,8 @@ describe("#3565: a refusal reads the row itself and names the fix with its value
   });
 
   test("a pull request is found by the second read: '#2881 is merged' becomes the pr placeholders, because the issue read refuses a pull request", async () => {
-    const { reply, provider } = harness({ issue: async (/** @type {number} */ number: number) => { throw new TypeError(`${number} is a pull request`); } });
-    const refused = /** @type {any} */ (await reply.send("#2881 is merged"));
+    const { reply, provider } = harness({ issue: async (number: number) => { throw new TypeError(`${number} is a pull request`); } });
+    const refused = (await reply.send("#2881 is merged"));
     assert.equal(refused.corrected, "#{{pr:2881.number}} is {{pr:2881.state}}");
     assert.match(refused.problems[0].reason, /it is a pull request and reads "merged" now/);
     assert.equal((await reply.send(refused.corrected)).outcome, "sent");
@@ -554,7 +546,7 @@ describe("#3565: a refusal reads the row itself and names the fix with its value
 
   test("two rows in one text: each '#N' is named with its value, no state is guessed for either, and no corrected text is offered while a state word stands", async () => {
     const { reply } = harness(closedRow);
-    const refused = /** @type {any} */ (await reply.send("#3542 and #2881 are closed"));
+    const refused = (await reply.send("#3542 and #2881 are closed"));
     assert.equal(refused.corrected, undefined);
     assert.match(refused.problems[0].reason, /#\{\{issue:3542\.number\}\}/);
     assert.match(refused.problems[1].reason, /#\{\{issue:2881\.number\}\}/);
@@ -563,7 +555,7 @@ describe("#3565: a refusal reads the row itself and names the fix with its value
 
   test("an opinion under 'My read:' is carried into the corrected text as written", async () => {
     const { reply } = harness(closedRow);
-    const refused = /** @type {any} */ (await reply.send("#3542 is closed.\nMy read: that is fine, and 7 is plenty."));
+    const refused = (await reply.send("#3542 is closed.\nMy read: that is fine, and 7 is plenty."));
     assert.equal(refused.corrected, "#{{issue:3542.number}} is {{issue:3542.state}}.\nMy read: that is fine, and 7 is plenty.");
   });
 

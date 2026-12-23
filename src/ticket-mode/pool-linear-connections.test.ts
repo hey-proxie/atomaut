@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git and the code host are injected; the tracker is the real Linear client over the real fresh-connection fetch, calling a server on the loopback address of this process
-//
-// A11-359, before merge: a Linear whose side closes the first reuse of a socket (as it did, within an hour of each restart) lets the call succeed, and queued runs start while the project read fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -40,7 +39,6 @@ async function linearThatResetsReuse() {
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}/graphql`;
-  /** The transport the board gives the tracker, aimed at this server instead of api.linear.app. */
   const transport = ((input: string | URL | Request, init?: RequestInit) => freshFetch(String(input).replace(LINEAR_API, origin), init)) as typeof fetch;
   return { transport, origin, queries, uses, resets: () => reset, close: () => new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => resolve()); }) };
 }
@@ -62,7 +60,6 @@ test("A11-359: the same Linear resets a call on a pooled connection, so the test
   try {
     const pooled = (input: string | URL | Request, init?: RequestInit) => fetch(String(input).replace(LINEAR_API, linear.origin), init);
     const source = linearSource({ key: "k", fetch: pooled as typeof fetch, ...boardClient(2_000) });
-    // The retry of the client is not the point here: with it, the pooled call is also made good, on a connection the pool opens again. What matters is the reset the board saw.
     for (let call = 0; call < 3; call += 1) await source.blockers!(["NBF-1"]);
     assert.equal(linear.resets() > 0, true, "a socket that was used again was closed by Linear");
   } finally {

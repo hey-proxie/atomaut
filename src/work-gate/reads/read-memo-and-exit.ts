@@ -52,6 +52,8 @@ export const DRAIN_MARKER = stateEntryPath("drain");
  * inside a transient unit cannot.
  *
  * It sits beside the wake ledger deliberately: one directory holds the org's runtime state.
+ * @param path the marker file to look for, the drain marker by default
+ * @param exists tells whether a file is there, `existsSync` by default
  */
 export function draining(path: string = DRAIN_MARKER, exists: (p: string) => boolean = existsSync) {
   return exists(path);
@@ -97,13 +99,18 @@ export const repoNow = () => activeRepo ?? REPO;
  */
 export const GH_READ_TIMEOUT_MS = 30_000;
 
-/** The two words a `gh` call is named by in the ledger and in a line: `pr list`, `api repos/o/r/issues`. A body, a query or a token is never among them. */
+/**
+ * The two words a `gh` call is named by in the ledger and in a line: `pr list`, `api repos/o/r/issues`. A body, a query or a token is never among them.
+ * @param args the call's arguments, as `gh` is given them
+ */
 export const ghCallName = (args: string[]) => args.slice(0, 2).join(" ");
 
 /**
  * `gh`, run to completion or cut at `timeoutMs`. A call that hits the bound is TOLD (naming the subcommand) and then thrown as `execFileSync` throws it
  * (`code: "ETIMEDOUT"`), which is a refusal every reader already turns into `null` for ITS lane and nobody else's: nothing new is thrown. `SIGKILL`, because a
  * `gh` that has hung is not one that answers a polite request.
+ * The code host is asked when the first call is made, not when the runner is built, because the runner is built as this file loads and a program that imports it must ask no host until it reads.
+ * The runner is made again when the code host is another one (a test that substitutes the host, an activation that came after the first read).
  *
  * @param timeoutMs how long a call may run before it is cut
  * @param [how] `stdio: "pipe"` captures `gh`'s stderr on the error instead of inheriting it; `log` is where the cut is told
@@ -111,12 +118,10 @@ export const ghCallName = (args: string[]) => args.slice(0, 2).join(" ");
  * @param how.log where the cut is told
  */
 export const ghWithin = (timeoutMs: number, { stdio, log = (line) => process.stderr.write(line) }: { stdio?: "pipe"; log?: (line: string) => void; } = {}) => {
-  // The code host is asked when the first call is MADE, not when the runner is: `defaultRun` is built as this file loads, and a program that imports it asks no code host until it reads.
   let started: { host: ReturnType<typeof rows>; run: (args: string[], repo?: string) => string } | undefined;
   const launch = (args: string[], repo: string | undefined) => {
     projectRepositoryOrRefuse(repo, REPO);
     const host = rows();
-    // Made again when the code host is another one (a test that substitutes the host, an activation that came after the first read).
     if (started?.host !== host) started = { host, run: rows().gateRun({ timeoutMs, capture: stdio === "pipe" }) };
     return started.run(args, repo);
   };
@@ -166,13 +171,16 @@ export const READ_MEMO_MAX_BYTES = 64 * 1024 * 1024;
 /** `gh` verbs that only read, beside `pr|issue list|view` and `api`, which `readOnlyGh` tells by their flags. A verb that is not named here is a write. */
 const READ_VERBS = new Set(["run list", "run view", "label list", "pr checks", "pr diff", "repo view"]);
 
-/** Is this process the gate (`work-gate.ts`)? The same test `tick.ts` makes (`runningAsGate`) and `work-gate.ts` makes of itself: importing this file is not running a tick. */
+/**
+ * Is this process the gate (`work-gate.ts`)? The same test `tick.ts` makes (`runningAsGate`) and `work-gate.ts` makes of itself: importing this file is not running a tick.
+ * Where the entry point cannot be resolved (`node -e`, a REPL), it is never the gate.
+ */
 export function isGateProcess(): boolean {
   if (process.argv[1] === undefined) return false;
   try {
     return pathToFileURL(realpathSync(process.argv[1])).href === new URL("../../work-gate.ts", import.meta.url).href;
   } catch {
-    return false; // "cannot tell" (`node -e`, a REPL) is never the gate
+    return false;
   }
 }
 
@@ -229,6 +237,7 @@ function rememberRead(key: string, answer: string): void {
  * Does this `gh` call only READ? Anything that cannot be shown to is a write: the cost of a wrong "write" is one repeated read, and of a wrong "read" a stale
  * answer after a change. A GraphQL query is a read and a mutation is not (`graphqlReadOf`); a REST call is a read when it is a GET, and `gh api` makes it a
  * POST by itself when it is given a field or a body without a method.
+ * @param args the `gh` arguments of the call
  */
 export function readOnlyGh(args: string[]): boolean {
   if (graphqlReadOf(args)) return true;
@@ -240,7 +249,10 @@ export function readOnlyGh(args: string[]): boolean {
   return !args.some((arg) => /^(-[fF]|--field|--raw-field|--input)/.test(arg));
 }
 
-/** The `--method` an `api` call names, in any of `--method M`, `--method=M`, `-X M` and `-XM`; `undefined` when it names none. */
+/**
+ * The `--method` an `api` call names, in any of `--method M`, `--method=M`, `-X M` and `-XM`; `undefined` when it names none.
+ * @param args the `gh` arguments of the call
+ */
 function methodOf(args: string[]): string | undefined {
   for (const [at, arg] of args.entries()) {
     if (arg === "--method" || arg === "-X") return args[at + 1];
@@ -291,6 +303,7 @@ const capturedRun = memoised(metered(ghWithin(GH_READ_TIMEOUT_MS, { stdio: "pipe
 
 /**
  * The reader a refusal-handling read asks through: the default one is swapped for the capturing one, and a test's `run` stands for `gh` as it is.
+ * @param run the `gh` stand-in the reader calls, `defaultRun` or a test's own
  */
 export const capturingStderr = (run: (args: string[], repo?: string) => string) => (run === defaultRun ? capturedRun : run);
 
@@ -314,6 +327,7 @@ const openRowsListOf = (args: string[]): OpenRowsList | null => wholeOpenListOf(
 /**
  * @returns what a FIRST PAGE of `ticket-port/rows-by-label.ts`'s read of OPEN rows carrying a label asks, or `null` for any other call -- a later page (`after=`), a closed
  * read, or text that is not that reader's query. `limit` is the page size: a label with more rows than that is not answered from the open list (`answerFromOpenRows`).
+ * @param args the `gh` arguments of the call
  */
 function labelledOpenListOf(args: string[]): OpenRowsList | null {
   if (!isRowsByLabelRead(args) || args.some((arg) => arg.startsWith("after="))) return null;
@@ -323,7 +337,10 @@ function labelledOpenListOf(args: string[]): OpenRowsList | null {
   return asked === null || label === undefined ? null : { label, limit: Number(asked[1]), fields: topLevelFields(asked[2]) };
 }
 
-/** The names a GraphQL selection asks of the row itself, nested selections and their arguments left out: `number labels(first:50){nodes{name}}` is `number`, `labels`. */
+/**
+ * The names a GraphQL selection asks of the row itself, nested selections and their arguments left out: `number labels(first:50){nodes{name}}` is `number`, `labels`.
+ * @param select the GraphQL selection text inside the row's `nodes{...}`
+ */
 function topLevelFields(select: string): string[] {
   const names: string[] = [];
   let depth = 0;
@@ -338,7 +355,10 @@ function topLevelFields(select: string): string[] {
   return word === "" ? names : [...names, word];
 }
 
-/** @returns what `issue list --state open --limit N --json F` asks (the whole open list, which is no search), or `null` for any other call (an extra flag is a different question, and is never folded) */
+/**
+ * @returns what `issue list --state open --limit N --json F` asks (the whole open list, which is no search), or `null` for any other call (an extra flag is a different question, and is never folded)
+ * @param args the `gh` arguments of the call
+ */
 function wholeOpenListOf(args: string[]): OpenRowsList | null {
   const rest = args.slice(4);
   const shaped = args.slice(0, 4).join(" ") === "issue list --state open" && rest.length === 4 && rest[0] === "--limit" && rest[2] === "--json" && /^\d+$/.test(rest[1]);
@@ -353,6 +373,10 @@ function wholeOpenListOf(args: string[]): OpenRowsList | null {
  *
  * Only for `defaultRun` unless a `batch` is handed in: a test's `run` stands for `gh` and must see its calls one at a time, and `batch` is the seam
  * that shows them arriving together.
+ * @param read the reader, run against the `run` it is given
+ * @param run the `gh` stand-in the reader calls, `defaultRun` by default
+ * @param batch the seam that asks the first wave together, `runBatch` for the gate's own `gh` and none otherwise
+ * @param log writes the notes on what could not be batched, to stderr by default
  */
 export function readWithFirstWaveTogether<T>(read: (run: (args: string[], repo?: string) => string) => T, run: (args: string[], repo?: string) => string = defaultRun, batch: typeof runBatch | undefined = run === defaultRun ? runBatch : undefined, log: (line: string) => void = (line) => process.stderr.write(line)): T {
   if (batch === undefined) return read(run);
@@ -396,6 +420,11 @@ export function readWithFirstWaveTogether<T>(read: (run: (args: string[], repo?:
 /**
  * @returns the folded call's answer made from the whole list's, in the CONNECTION's shape the by-label reader parses (`labels` as `{ nodes }`), or `undefined` when that list is
  * not a complete array of rows or the label has more rows than one page of the connection holds (a first page that is not the whole answer is never made here)
+ * @param whole the whole open list, as `gh` printed it
+ * @param options the label, the page size and the fields the folded call asks
+ * @param options.label the label whose rows are wanted
+ * @param options.limit the page size the folded call asked
+ * @param options.fields the fields the folded call asks of each row
  */
 function answerFromOpenRows(whole: string, { label, limit, fields }: OpenRowsList): string | undefined {
   let rows: any;
@@ -432,6 +461,8 @@ export function runBatch(calls: { args: string[]; repo: string | undefined; }[],
  * `send`, without the reads the memo holds and without a read asked twice in the batch: each is sent once and answered to every asker. The batch's answers
  * are kept as `defaultRun`'s are -- except that a batch holding a write forgets instead, because its calls run together and a read beside a write is not
  * known to have come first. The key is the call's own repository, as `runUnmetered` aims it (the callers resolve the ambient one themselves).
+ * @param calls the `gh` calls, each with its args and repository
+ * @param send sends the calls that are not answered from memory, in order, and returns their answers
  */
 function memoisedBatch<A extends { stdout: string; } | { failed: true; stdout: string; }>(calls: { args: string[]; repo: string | undefined; }[], send: (sent: typeof calls) => A[]): A[] {
   const keys = calls.map(({ args, repo }) => (readOnlyGh(args) ? callKey(args, repo) : null));
@@ -464,7 +495,12 @@ function memoisedBatch<A extends { stdout: string; } | { failed: true; stdout: s
   return answers as A[];
 }
 
-/** `runBatch` without the budget: the calls it is handed are sent. */
+/**
+ * `runBatch` without the budget: the calls it is handed are sent.
+ * @param calls the `gh` calls, each with its args and repository
+ * @param env the environment the batch's worker runs in
+ * @param callMs the bound on each call
+ */
 function runUnmetered(calls: { args: string[]; repo: string | undefined; }[], env: NodeJS.ProcessEnv, callMs: number) {
   const answers = [];
   for (let from = 0; from < calls.length; from += BATCH_MAX_CALLS) {
@@ -478,6 +514,11 @@ function runUnmetered(calls: { args: string[]; repo: string | undefined; }[], en
  * A folded call whose list could not answer it (the page came back full, or was refused) is asked as it always was: together with the others like it, in
  * ONE more batch, and never one by one -- those reads were in the first wave before the fold. A single call is left to `run`, which is what a batch of one is.
  * A batch that cannot be made leaves them to `run` too.
+ * @param options the calls still to ask, the batch that asks them, the answers so far, and the log
+ * @param options.calls the calls still to ask, each with its args and repository
+ * @param options.batch the seam that asks a list of calls together
+ * @param options.waiting the answers so far, by call key, filled in as the batch answers
+ * @param options.log writes the note when the batch cannot be made
  */
 function askTogether({ calls, batch, waiting, log }: { calls: { args: string[]; repo: string | undefined }[]; batch: typeof runBatch; waiting: Map<string, unknown>; log: (line: string) => void }): void {
   if (calls.length < 2) return;
@@ -497,6 +538,7 @@ function askTogether({ calls, batch, waiting, log }: { calls: { args: string[]; 
  * `derived` maps a folded call to the call whose answer it is made from. WHEN THE 500 CAME BACK FULL it may have been cut, and a label's rows can lie beyond
  * it, so the folded call is not answered here and is asked as it always was (`readWithFirstWaveTogether` falls through to `run`): the fold is a saving
  * when the list is complete and never a different answer.
+ * @param calls the `gh` calls, each with its args and repository
  */
 function foldIntoOpenRows(calls: { args: string[]; repo: string | undefined }[]): { send: typeof calls; derived: Map<string, { from: string; list: OpenRowsList; call: (typeof calls)[number] }> } {
   const asked = calls.map((call) => ({ key: callKey(call.args, call.repo), repo: call.repo ?? "", list: openRowsListOf(call.args) }));
@@ -542,6 +584,13 @@ export const OPEN_PRS_LIMIT = 100;
  * exits non-zero with empty stdout, so a reader that returns `[]` for it reports "nothing is queued" and
  * the org acts on it. Every caller below must keep the two apart. A refused SECOND read is `null` too: the first page alone is a list that may
  * be cut, which is the one answer a caller cannot tell from a whole one.
+ * @param run how `gh` is run, `defaultRun` by default
+ * @param conditional the conditional reader, on for the gate's own `gh` when the flag is on
+ * @param options the scopes, the memory file and the clock the read uses, one field each below
+ * @param options.home whether the read is of the checkout's own repository
+ * @param options.tickScopesPath the file the tick's scopes are read from
+ * @param options.memoryPath the open list's memory file, the state directory's own when omitted
+ * @param options.nowMs the clock in milliseconds, `Date.now()` by default
  */
 export function readPrs(run: (args: string[]) => string = defaultRun, conditional: ConditionalReads | null = isGhRun(run) ? conditionalFor(undefined) : null, { home = isAmbientRun(run), tickScopesPath = process.env[TICK_SCOPES_ENV], memoryPath, nowMs = Date.now() }: { home?: boolean; tickScopesPath?: string; memoryPath?: string; nowMs?: number; } = {}): any[] | null {
   const scopes = home && tickScopesPath !== undefined ? readTickScopes(tickScopesPath) : null;
@@ -578,59 +627,37 @@ function readPrsWithScopes(pr: ScopesReadPr): any[] | null {
   return whole;
 }
 
-/** @returns the `--json` fields of a pull request: the open list's, and one pull request's alike */
+/**
+ * @returns the `--json` fields of a pull request: the open list's, and one pull request's alike. Every name rides on the same `pr list` call, with no second request.
+ * `reviewDecision` is what GitHub merges on, so a queue read needs it too. `mergeStateStatus` and `mergeable` say whether a pull request conflicts with `main`; GitHub may answer `UNKNOWN`, which `conflictStateOf` reads as unread, never as clean.
+ * `headRefName` names the branch a claimed row asks about, and `title` is the third rung of `ownsPr`. `isCrossRepository` and `headRepository` say whether a pull request comes from a fork, which the reviewer's trust depends on.
+ * `reviews` is read rather than `latestReviews`, because only `reviews` carries the commit each review was posted at. `closingIssuesReferences` is what GitHub will close, `createdAt` is how long a condition has stood, and `updatedAt` is the quiet since a wait began.
+ */
 function prFields(): string {
   return "number,isDraft,headRefOid,baseRefName,statusCheckRollup,author,comments,labels,files,changedFiles,body,"
-      // #2084: `reviewDecision` IS WHAT GITHUB ITSELF MERGES ON, AND NO QUEUE READ HERE TOUCHED IT.
-      // Measured at `468a74f1b`: `git grep -l reviewDecision -- '*.mjs'` returns exactly ONE file, and it
-      // is not a queue read -- `row-claim/own-pr-health-rule.ts` (#2126, merged the same day #2084 was
-      // filed) reads it to answer "may this session claim ANOTHER ROW". That refusal emits no order, wakes
-      // nobody, fires only on `CHANGES_REQUESTED`, and only for the session holding that row. Nothing that
-      // reads the QUEUE touched the field: not this file, not `queue-table.ts`, not `merge-guard.ts`,
-      // not `auto-arm-sweep.ts` -- so #2049 sat green, armed and unmergeable for over seven hours with
-      // every org read calling it healthy. (#2084's own body says the grep returned zero; that was true
-      // when it was filed at 08:5xZ and #2126 landed the same day. The list of readers it names is right.)
-      // It arrives on the `pr list` call this function already makes -- one more name in the `--json`
-      // list, no extra request and no extra pool -- which is the whole reason the blind spot is worth
-      // closing HERE rather than in `queue-table.ts`, whose own header records dropping
-      // `mergeStateStatus` precisely because a GraphQL-only field meant a second, refusable call.
       + "reviewDecision,"
-      // #2470: `headRefName` -- WHICH BRANCH a pull request is on, so a claimed row can be asked "does it have an open
-      // one". One more name on the call already made, like the two above; it is what keeps a row whose author is in
-      // review out of `claim-stalled`, whose subject is the build and not the wait for a verdict.
       + "headRefName,"
-      // #3445: `title`, the third rung of `ownsPr` (a title ending in the row's `owner/repo#n`); `labels` is already above, the fourth.
       + "title,"
-      // #1311: `isCrossRepository` AND `headRepository`, on the same call. The reviewer's trust (`review-trust.ts`) is INSIDE only for a
-      // pull request GitHub says is NOT from a fork, so the flag is the one input the decision cannot do without; `headRepository` names
-      // the fork for the record. Two more names on a request already made, like the ones above.
       + "isCrossRepository,headRepository,"
-      // #2209: `mergeStateStatus` AND `mergeable`, BOTH ON THE SAME CALL, because nothing here read whether
-      // a pull request CONFLICTS with `main`. #2203 went DIRTY when #2205 merged, was green and approved,
-      // and was reported as a credential outage while six Ready rows sat behind it. `gh pr list --json`
-      // offers both names (checked 2026-09-24), so this is two more names on a request already made --
-      // not the second, refusable call `queue-table.ts`'s header records avoiding. GitHub computes them
-      // lazily and may answer `UNKNOWN`; `conflictStateOf` reads that as unread, never as clean.
       + "mergeStateStatus,mergeable,"
-      // #2365: `reviews` AND NOT `latestReviews`, MEASURED 2026-09-24 against `gh` on this host. Both ride on
-      // the `--limit 100` call without tripping GraphQL's node limit (which `commits` does), but
-      // `latestReviews[].commit.oid` comes back the EMPTY STRING and `reviews[].commit.oid` carries the sha the
-      // review was posted at -- and "was this convinced verdict converted into a review AT THIS HEAD" is a
-      // question about exactly that sha. `gh api .../pulls/N/reviews` `commit_id` agrees with it. No second call.
       + "reviews,"
-      // #2823: `closingIssuesReferences` (what GitHub will close) and `createdAt` (how long the condition has stood), on the
-      // same call, so `closesUnresolvedOrders` reads the Closes condition without a second request.
-      // #2996: `updatedAt`, the QUIET SINCE of a wait with no stated reason, on the same call.
       + "closingIssuesReferences,createdAt,updatedAt";
 }
 
-/** The open list read whole: through the conditional reader when it is on, and as `readPrsAsListed` asks it when it is not or it fell back. `null` when refused. */
+/**
+ * The open list read whole: through the conditional reader when it is on, and as `readPrsAsListed` asks it when it is not or it fell back. `null` when refused.
+ * @param run how `gh` is run
+ * @param conditional the conditional reader, or `null` when the flag is off
+ */
 function readPrsWhole(run: (args: string[]) => string, conditional: ConditionalReads | null): any[] | null {
   const answered = conditional === null ? undefined : conditionalPrs({ run, conditional });
   return answered === undefined ? readPrsAsListed(run) : answered;
 }
 
-/** `readPrs` as the gate has always asked it, and what every fallback of the conditional read is: the flag off, a REST read that failed, a list that may be cut. */
+/**
+ * `readPrs` as the gate has always asked it, and what every fallback of the conditional read is: the flag off, a REST read that failed, a list that may be cut.
+ * @param run how `gh` is run
+ */
 function readPrsAsListed(run: (args: string[]) => string): any[] | null {
   try {
     const first = JSON.parse(run(openPrsArgs(OPEN_PRS_FIRST_PAGE)));
@@ -641,7 +668,10 @@ function readPrsAsListed(run: (args: string[]) => string): any[] | null {
   }
 }
 
-/** @returns `gh`'s arguments for the open list, newest `limit` first */
+/**
+ * @returns `gh`'s arguments for the open list, newest `limit` first
+ * @param limit how many pull requests the list asks for
+ */
 function openPrsArgs(limit: number): string[] {
   return rows().openPullListArgs(limit, prFields());
 }
@@ -674,6 +704,7 @@ export type ConditionalReads = { ask: Ask; dir: string; now: number; repo: strin
  * Made through `ghWithin`, the one place this file spawns `gh`, so the read is cut at the same bound and the call-site ratchet (agent-org#826) holds no new spawn;
  * the arguments are the ticket port's (`conditionalGetArgs`), which is where a new call shape goes.
  * `gh` exits 1 on a 304, so a numeric exit status is an ANSWER to parse; a timeout or a failure to start (no status) is thrown as it is.
+ * @param timeoutMs how long the call may run before it is cut
  */
 export const ghAskWithin = (timeoutMs: number): Ask => {
   const run = ghWithin(timeoutMs, { stdio: "pipe" });
@@ -700,6 +731,7 @@ export function useConditionalSource(source: ((repo: string | undefined) => Cond
 /**
  * The conditional reads for `repo` (`undefined` is the ambient one), or `null` when `gate.restConditional` is off: the marker is read WHEN A READ IS MADE, so
  * a tick sees one answer and a change lands on the next.
+ * @param repo the repository, or `undefined` for the checkout's own
  */
 export function conditionalFor(repo: string | undefined): ConditionalReads | null {
   if (conditionalSource !== null) return conditionalSource(repo);
@@ -727,7 +759,11 @@ const said = (cause: unknown) => String((cause as { message?: string; })?.messag
 
 type Listed = { number: number; headRefOid: string; updatedAt: string; };
 
-/** `true` when a kept detail can no longer be trusted: a check still running, or old enough that nothing but time could have changed it. */
+/**
+ * `true` when a kept detail can no longer be trusted: a check still running, or old enough that nothing but time could have changed it.
+ * @param kept the kept pull request, with the time it was read
+ * @param now the clock in milliseconds
+ */
 const stillMoving = (kept: KeptPr, now: number): boolean => now - kept.readAt >= KEPT_READ_MAX_AGE_MS || withChecksPending([kept.pr])[0].checksPending;
 
 const isDetailOf = (kept: KeptPr | undefined): kept is KeptPr =>
@@ -737,6 +773,9 @@ const isDetailOf = (kept: KeptPr | undefined): kept is KeptPr =>
  * The open pull requests, asked of GraphQL only for those that CHANGED. `undefined` is "could not, ask as always"; `null` is REFUSED, never empty (#1286).
  * Reading the changed ones one by one costs a point each, so a list that would cost no more than that is read whole (`listPoints`): below twenty open
  * pull requests that is any change at all, and the saving is the tick on which NOTHING changed.
+ * @param options the run and the conditional reader of the read, one field each below
+ * @param options.run how `gh` is run
+ * @param options.conditional the conditional reader for the repository
  */
 function conditionalPrs({ run, conditional }: { run: (args: string[]) => string; conditional: ConditionalReads; }): any[] | null | undefined {
   try {
@@ -749,7 +788,10 @@ function conditionalPrs({ run, conditional }: { run: (args: string[]) => string;
   }
 }
 
-/** The open pull requests' head and `updatedAt`, from ONE REST page; `null` when the page is full, which may be a cut one. */
+/**
+ * The open pull requests' head and `updatedAt`, from ONE REST page; `null` when the page is full, which may be a cut one.
+ * @param conditional the conditional reader for the repository
+ */
 function listOpenPrs(conditional: ConditionalReads): Listed[] | null {
   let listed: Listed[] = [];
   restPages(conditional, (get) => {
@@ -761,7 +803,14 @@ function listOpenPrs(conditional: ConditionalReads): Listed[] | null {
   return listed.length >= OPEN_PRS_LIMIT ? null : listed;
 }
 
-/** Runs `read` with a conditional GET over the kept validators, and writes them back (and counts the 304s) whether `read` finished or threw. */
+/**
+ * Runs `read` with a conditional GET over the kept validators, and writes them back (and counts the 304s) whether `read` finished or threw.
+ * @param conditional the conditional reader, one field each below
+ * @param conditional.ask asks GitHub for a path, with the validator it holds
+ * @param conditional.dir the state directory the validators are kept in
+ * @param conditional.now the clock in milliseconds
+ * @param read reads the pages through `get`, which returns each page's answer reduced by its own function
+ */
 function restPages({ ask, dir, now }: ConditionalReads, read: (get: (path: string, reduce: (body: any) => any) => any) => void): void {
   const held = readValidators(dir);
   const reader = conditionalGate({ held, ask, now });
@@ -774,6 +823,14 @@ function restPages({ ask, dir, now }: ConditionalReads, read: (get: (path: strin
   }
 }
 
+/**
+ * Asks the views of the pull requests that moved and keeps them. Every view is asked before any is kept, so a rehearsal names them all for the batch; a stand-in view
+ * has no value to keep or to return, so the read answers `[]` and keeps nothing.
+ * @param options the run, the conditional reader and the open pull requests read from the listing
+ * @param options.run how `gh` is run
+ * @param options.conditional the conditional reader for the repository
+ * @param options.listed the open pull requests' number, head and `updatedAt`, from the listing
+ */
 function keptOrAsked({ run, conditional, listed }: { run: (args: string[]) => string; conditional: ConditionalReads; listed: Listed[]; }): any[] | null {
   const { dir, now, repo } = conditional;
   const all = readKept(dir);
@@ -783,22 +840,30 @@ function keptOrAsked({ run, conditional, listed }: { run: (args: string[]) => st
   if (mustRead.size >= listPoints(listed.length)) return readWholeAndKeep({ run, conditional, all });
   const fresh = new Map<number, any>();
   for (const number of mustRead) fresh.set(number, viewPr(number, run));
-  // Every view was asked, so a rehearsal has named them all for the batch; an answer that was a stand-in has no value to keep or to return.
   if ([...fresh.values()].includes(null)) return [];
   const prs = listed.map(({ number }) => fresh.get(number) ?? held[number].pr);
   saveKept(dir, { ...all, [repo]: { ...all[repo], prs: Object.fromEntries(prs.map((pr) => [pr.number, { readAt: fresh.has(pr.number) ? now : held[pr.number].readAt, pr }])) } });
   return withPagedFiles(prs, { run });
 }
 
-/** One pull request's detail, with the fields the open list asks (so a view and a list can never disagree about shape). */
+/**
+ * One pull request's detail, with the fields the open list asks (so a view and a list can never disagree about shape). `gh pr view` answers an object, so a list is a
+ * stand-in (the first wave's `[]`) and reads as no answer.
+ * @param number the pull request's number
+ * @param run how `gh` is run
+ */
 function viewPr(number: number, run: (args: string[]) => string): any {
   const pr = JSON.parse(run(pullViewArgs(number, prFields())));
-  if (Array.isArray(pr)) return null; // `gh pr view` answers an object: a list is a stand-in (the first wave's `[]`), and says so
+  if (Array.isArray(pr)) return null;
   if (pr?.number !== number) throw new Error(`gh pr view ${number} answered something else`);
   return pr;
 }
 
-/** A temporary file and a rename, so a tick killed mid-write leaves the old store and never half of one. */
+/**
+ * A temporary file and a rename, so a tick killed mid-write leaves the old store and never half of one.
+ * @param dir the state directory the store is kept in
+ * @param kept every repository's kept details, to write
+ */
 function saveKept(dir: string, kept: Record<string, KeptRepo>): void {
   const path = join(dir, KEPT_READS_FILE);
   mkdirSync(dir, { recursive: true });
@@ -806,7 +871,10 @@ function saveKept(dir: string, kept: Record<string, KeptRepo>): void {
   renameSync(`${path}.tmp`, path);
 }
 
-/** The kept details. Absent, unreadable or ill-shaped is NONE, said on stderr when it was there: the worst a bad store does is cost the reads it would have saved. */
+/**
+ * The kept details. Absent, unreadable or ill-shaped is NONE, said on stderr when it was there: the worst a bad store does is cost the reads it would have saved.
+ * @param dir the state directory the store is kept in
+ */
 function readKept(dir: string): Record<string, KeptRepo> {
   const path = join(dir, KEPT_READS_FILE);
   if (!existsSync(path)) return {};
@@ -823,6 +891,10 @@ function readKept(dir: string): Record<string, KeptRepo> {
  * The whole list, as always asked, and kept unless it came back EMPTY: it is reached only when the REST listing named pull requests, so an empty answer
  * is a refusal's cousin or the rehearsal's `[]`, and keeping it would erase every detail already held. A partial one is safe to keep, because each kept
  * detail is checked against the listing by number, head and `updatedAt` before it is trusted.
+ * @param options the run, the conditional reader and every repository's kept details, one field each below
+ * @param options.run how `gh` is run
+ * @param options.conditional the conditional reader for the repository
+ * @param options.all every repository's kept details, as `readKept` returned them
  */
 function readWholeAndKeep({ run, conditional: { dir, now, repo }, all }: { run: (args: string[]) => string; conditional: ConditionalReads; all: Record<string, KeptRepo>; }): any[] | null {
   const whole = readPrsAsListed(run);
@@ -835,6 +907,9 @@ function readWholeAndKeep({ run, conditional: { dir, now, repo }, all }: { run: 
 /**
  * The open rows, kept while the REST listing is the one they were read under. Nothing is asked of GraphQL on a tick where no row moved, and a row that
  * moved has the whole list asked again: `blockedBy` and `subIssuesSummary` are GraphQL's alone, so a changed row cannot be read any narrower.
+ * @param options the run and the conditional reader of the read, one field each below
+ * @param options.run how `gh` is run
+ * @param options.conditional the conditional reader for the repository
  */
 export function conditionalOpenRows({ run, conditional }: { run: (args: string[]) => string; conditional: ConditionalReads; }): any[] | null {
   const { dir, now, repo } = conditional;
@@ -856,7 +931,10 @@ export function conditionalOpenRows({ run, conditional }: { run: (args: string[]
   return rows;
 }
 
-/** The open ISSUES' numbers and `updated_at`, read page by page (pull requests, which this list also carries, are left out); `null` when every page was full, which may be a cut one. */
+/**
+ * The open ISSUES' numbers and `updated_at`, read page by page (pull requests, which this list also carries, are left out); `null` when every page was full, which may be a cut one.
+ * @param conditional the conditional reader for the repository
+ */
 function listOpenIssues(conditional: ConditionalReads): { numbers: number[]; signature: string; } | null {
   const stamps: string[] = [];
   let whole = false;
@@ -903,7 +981,14 @@ export const TICK_SCOPES_ENV = "A11Y_TICK_SCOPES_FILE";
 /** A remembered list older than this is read whole again: the reconcile that catches what no event named. */
 export const MAX_UNCHANGED_SECONDS = DEFAULT_RECONCILE_MINUTES * 60;
 
-/** A list that cannot be remembered is said, and the tick still has its list: the next webhook tick then reads whole, which is the safe answer. */
+/**
+ * A list that cannot be remembered is said, and the tick still has its list: the next webhook tick then reads whole, which is the safe answer.
+ * @param options the memory file, the repository, the list and the time it was read, one field each below
+ * @param options.memoryPath the memory file the list is remembered in
+ * @param options.repo the repository the list is of
+ * @param options.prs the open pull requests to remember
+ * @param options.readAtMs the clock in milliseconds at which the list was read
+ */
 function rememberOpenPrs({ memoryPath, repo, prs, readAtMs }: { memoryPath: string; repo: string; prs: any[]; readAtMs: number; }): void {
   try {
     writePrList({ path: memoryPath, repo, prs, readAtMs });
@@ -930,6 +1015,11 @@ const PAGED_FILES_KEPT = 20;
  * NEVER THROWS: a failure here must not turn into a refused `pr list`.
  *
  * `{owner}/{repo}` are `gh api`'s own placeholders, resolved from the `GH_REPO` that `run` is aimed with.
+ * @param prs the open pull requests, each as `gh` listed it
+ * @param options the run, the cache file and the log, one field each below
+ * @param options.run how `gh` is run
+ * @param options.cachePath the file the paged lists are cached in
+ * @param options.log writes the notes on what could not be paged, to stderr by default
  */
 export function withPagedFiles(prs: any[], { run, cachePath = stateEntryPath(PAGED_FILES_CACHE), log = (line) => process.stderr.write(line) }: { run: (args: string[]) => string; cachePath?: string; log?: (line: string) => void; }): any[] {
   const truncated = prs.filter((pr) => Array.isArray(pr?.files) && pr.files.length < Number(pr.changedFiles));
@@ -948,7 +1038,13 @@ export function withPagedFiles(prs: any[], { run, cachePath = stateEntryPath(PAG
   return prs.map((pr) => ((paged.get(pr) ?? null) === null ? pr : { ...pr, files: (paged.get(pr) as string[]).map((path) => ({ path })) }));
 }
 
-/** @returns `null` when the pages could not be read whole */
+/**
+ * @returns `null` when the pages could not be read whole
+ * @param pr the pull request whose files are paged
+ * @param options the run and the log, one field each below
+ * @param options.run how `gh` is run
+ * @param options.log writes the notes on what could not be paged
+ */
 function pageFilesOf(pr: any, { run, log }: { run: (args: string[]) => string; log: (line: string) => void; }): string[] | null {
   const paged = attempt((): string[] | null => {
     const files = rows().pullFileNamesOf({ number: pr.number, run });
@@ -962,7 +1058,11 @@ function pageFilesOf(pr: any, { run, log }: { run: (args: string[]) => string; l
   return null;
 }
 
-/** @returns an absent file is an empty cache; an unreadable one is said aloud and is too */
+/**
+ * @returns an absent file is an empty cache; an unreadable one is said aloud and is too
+ * @param path the cache file
+ * @param log writes the note when the file cannot be read
+ */
 function readPagedFilesCache(path: string, log: (line: string) => void): Record<string, string[]> {
   if (!existsSync(path)) return {};
   try {
@@ -974,7 +1074,12 @@ function readPagedFilesCache(path: string, log: (line: string) => void): Record<
   }
 }
 
-/** Keeps the newest `PAGED_FILES_KEPT` entries (insertion order), and writes through a rename so a tick reading it never sees half a file. */
+/**
+ * Keeps the newest `PAGED_FILES_KEPT` entries (insertion order), and writes through a rename so a tick reading it never sees half a file.
+ * @param path the cache file
+ * @param cache the paged lists, by pull request number and head
+ * @param log writes the note when the file cannot be written
+ */
 function writePagedFilesCache(path: string, cache: Record<string, string[]>, log: (line: string) => void) {
   const written = attempt(() => {
     mkdirSync(dirname(path), { recursive: true });
@@ -1022,141 +1127,51 @@ function writePagedFilesCache(path: string, cache: Record<string, string[]>, log
  * ONE `issue list` per tracker where it sent three or four. A full page falls back to the per-label reads, which is why they stay in this list and the
  * number the test pins stays where it was: the ceiling is what a tick with 500 or more open rows pays. `src/work-gate.test.ts` counts the calls of a
  * fixed fixture, in both shapes.
+ * The claimed rows' comments are not in the unconditional read, because that would carry every comment on every open row through a 32 MB buffer on every tick.
+ * A quiet org pays nothing for the claimed-row read, and a busy one always meets its condition, so the read counts as conditional rather than unconditional.
  */
 export const GH_READS = Object.freeze({
-  // #3674: ONE `pr list` PER CODE REPOSITORY (readPrs, at `OPEN_PRS_FIRST_PAGE`, 1 point each), the primary's here and the others' in `perOtherCodeRepositoryOpenList`.
   unconditional: ["pr list --state open --limit 20 (readPrs)",
-    // #5050: THE THREE LABEL LISTS ARE CONNECTIONS, NOT SEARCHES -- `repository.issues(labels:, states: OPEN)` over `gh api graphql`, charged to the GraphQL points and never to the
-    // search allowance a `gh issue list --label` spends. On a tick whose open list is complete they are made from it and never sent (`foldIntoOpenRows`).
     "api graphql repository.issues(labels: ready, states: OPEN) (readReadyRows)", "api graphql repository.issues(labels: backlog, states: OPEN) (readPromotableRows)",
     "api graphql repository.issues(labels: needs:chairman, states: OPEN) (readChairmanBlocked)", "issue list (all open: answer/blocked labels)",
-    // #2202: TWO SMALL CALLS, because a closed row still owing an answer is invisible to the open read above
-    // and `gh` cannot filter a label PREFIX. The first lists the repo's `answer:` label names, the second
-    // asks for the closed rows carrying any of them -- exact, so no window a row can fall out of silently.
     "label list --search answer: (readClosedAnswerRows)",
     "api graphql repository { a<n>: issues(labels: [<answer label>], states: CLOSED) } (readClosedAnswerRows -- answer-owed on a closed row; one alias per label, since a search's OR is a connection's AND)",
-    // #2641: THE THIRD OF THEM, and the one that moved the count from 9 to 10. A pull request that is no longer open is
-    // not an `issue list` row and not a `readPrs` row, and a stuck cause whose subject is a MERGED one (`trunkRedOrders`)
-    // labels it `answer:ceo` where nothing looked. Same label names as the call above, so no second `label list`.
     "api graphql repository { a<n>: pullRequests(labels: [<answer label>], states: [CLOSED, MERGED]) } (readClosedAnswerRows -- answer-owed on a merged or closed pull request)",
-    // #2356: ONE REST CALL on the core pool -- the newest runs of `trunk.yml` on `main` (readTrunkRed).
     "api actions/workflows/trunk.yml/runs (readTrunkRed -- trunk-red)",
-    // #2075: ONE GRAPHQL CALL PER 100 OPEN ROWS (one, at 50 open), each row carrying ITS OWN `projectItems` -- never the board
-    // listing, which lags minutes behind an add (see `readRowsOffBoard`).
     "api graphql repository.issues(states: OPEN) { projectItems } (readRowsOffBoard -- row-off-board)",
-    // #2936: ONE REST CALL on the core pool -- the 20 newest-updated closed pull requests, of which the latest `merged_at` is the last merge.
     "api repos/{repo}/pulls?state=closed&sort=updated (readLastMergedAt -- org-health's no-merge-while-work-exists)",
-    // #4001: ONE REST CALL on the core pool -- the 30 newest `release.yml` runs on `main` (readReleaseRuns -- org-health's release-run-failed). While the newest verdict is a failure it makes TWO
-    // MORE (that run's jobs, and `.changeset/` on `main`), which are the failure's detail and are not counted here.
-    // agent-org#887: THE SAME CALL FOR EACH OTHER REPOSITORY THE ORG RELEASES (`releaseRepositories`: the project's, then every `dora` entry -- eight today, so eight calls a tick, 240 an hour of the
-    // 5,000 core pool). A failing repository costs ONE MORE (the failed job's log, for its first error line), and the open `incident` list is read while any release verdict is read (the same call
-    // `readFleetBuildIncidents` makes, which `plugins/github/wrapper/gh` answers from disk inside 20 s).
     "api repos/{repo}/actions/workflows/release.yml/runs (readReleaseRuns -- org-health's release-run-failed)",
-    // #4126: ONE REST CALL on the core pool -- the 100 newest-updated closed rows, projected to number, state, close time and labels (readClassRepeat -- org-health's class-repeat). It makes ONE MORE
-    // PER CLASS whose newest instance closed in the last 90 minutes (that class's closed rows, all time), which are the repeat's detail and are not counted here.
     "api repos/{repo}/issues?state=closed (readClassRepeat -- org-health's class-repeat)",
-    // #4405: ONE REST CALL on the core pool -- the open issues labelled `incident` (readFleetBuildIncidents -- org-health's fleet-build-mixed-over-4h), kept when their body carries the fleet-build line.
     "api repos/{repo}/issues?state=open&labels=incident (readFleetBuildIncidents -- org-health's fleet-build-mixed-over-4h)"],
-  // #4128: NOT A PER-TICK READ, so it is in none of these lists. `releaseBehindNow` reads every dora repository at most ONCE AN HOUR (`cachedReleaseBehind`, kept in the state directory) and
-  // judges the kept facts against the clock on every tick. Per hour, per repository: the latest release (the npm registry, or ONE `releases` call), one `commits?path=` call per releasable
-  // path, and TWO calls (`commits/{sha}`, `commits/{sha}/pulls`) per unreleased commit up to 20 -- measured in the pull request that added it.
-  // #3535: ONE GRAPHQL CALL, ONLY WHEN HERDR LISTS AT LEAST ONE `worker-<n>`, for THOSE rows' numbers (one aliased `issue(number: n)` each, state, labels and comments), asked with the
-  // follow-ups' wave (`readOpenRowFollowUps`) so its wall time overlaps theirs. A row CLOSED while it still carries the claim is in none of the open lists above, and the instance
-  // holding it is only ever visible in herdr; an org running no per-row instance pays nothing. NOT the closed `in-progress` list, with their comments: 264 rows today, none a live claim.
-  // #3883: ONE CALL, EVERY TICK THAT HAS A COMPLETE HERDR LISTING (always, on a live org): the CLOSED rows still carrying `in-progress`, `number,labels` only, filtered
-  // server-side, so what comes back is the claim debris and nothing else (the 25 live-seat rows plus whatever a hand close left since the last tick), never 264 rows' comments.
   conditionalOnCompleteHerdrListing: "api graphql repository.issues(labels: in-progress, states: CLOSED) number,labels,closedAt, the newest 500 (readClosedClaimLabelRows, once per declared tracker -- a closed row's claim labels, stripped when the holder is not listed, or is an idle worker past ten minutes)",
   conditionalOnListedWorker: "api repos/<repo>/issues/<n> for each listed worker-<n>, and each worker-<key>-<n> in its own tracker, then issues/<n>/comments, issues/<n>/timeline and pulls/<n> for each CLOSED claimed row (readClosedClaimedRows -- a closed row's claim, over REST: GraphQL's pool can run dry, REST's does not, agent-org#1113)",
-  // #3390: TWO REST CALLS PER ROW LABELLED `needs:chairman` (its `labeled` events, and its comments), and NONE when nothing carries the label.
   conditionalOnChairmanLabelledRow: "api repos/{owner}/{repo}/issues/{n}/events and /comments (withChairmanEventTimes -- chairman-answered)",
-  // #3079: THREE REST CALLS PER NON-PRIMARY CODE REPOSITORY, every tick (agent-org#539; it was one) -- the newest push runs and the newest schedule runs of its `ci.yml` on
-  // `main`, and the jobs of the newest verdict run, which a green run needs for a red `cross-repo` leg -- and three more on a tick that finds it red. None for one declared project, which is why it is not in `unconditional`: that list is the primary's own.
-  // #3674: AND TWO MORE `pr list` PER NON-PRIMARY CODE REPOSITORY -- its open list (`readLanes`) and its merged one (`readElsewherePrs`, paid when any row is claimed). 1 point
-  // each; the primary's own merged list is `conditionalOnClaimedBranches`. A list that FILLS its first page is asked again at `OPEN_PRS_LIMIT` (7 points): `conditionalOnFullOpenPage`.
   perOtherCodeRepositoryOpenList: "pr list --state open --limit 20 (readPrs via readLanes -- per non-primary code repository)",
   perOtherCodeRepositoryMergedList: "pr list --state merged --limit 100 (readMergedPrs via readElsewherePrs -- per non-primary code repository, while a row is claimed)",
   conditionalOnFullOpenPage: "pr list --state open --limit 100 (readPrs -- only for a repository whose first page of OPEN_PRS_FIRST_PAGE came back full)",
   perOtherCodeRepository: "api repos/{repo}/actions/workflows/ci.yml/runs, once for event=push and once for event=schedule, and actions/runs/{id}/jobs of the newest verdict run (readTrunkRed -- trunk-red for a declared code repository)",
-  // ONE call, and it needs no admin (#2331). It used to be two -- the admin-only protection endpoint, then
-  // `branches/main` as the discriminator for its 404 (#2106, #2022) -- and the discriminator's only job
-  // was to explain the admin-only 404, which `branches/main` does not give a non-admin credential. Conditional on a settled-red check.
-  // #3448: AND ON A GREEN DRAFT, which the ready-flip over a red verify stamp needs the required list for (`requiredWhenNeeded`).
-  // #5020: TWO calls when the rulesets give nothing -- `rules/branches/main` first, `branches/main` only then.
   conditionalOnRed: "api rules/branches/main, then branches/main only if that gave no list (requiredCheckNames)",
-  // #2117: ONE MORE CORE READ ON THE SAME RED TICK -- `main`'s tip commit, so the `pr-checks-failing` prompt can
-  // say whether `main` moved after the failing run started. `branches/main` already carries that commit, but
-  // `requiredCheckNames` returns a bare list and four tests pin its shape; a second read costs one call on a tick
-  // that is already paying one, and never touches a healthy tick.
   conditionalOnRedBase: "api commits/main (readBaseTip -- pr-checks-failing's `has main moved`)",
-  // #1969, AND IT IS COUNTED HERE BECAUSE THE LAST ONE WAS NOT. This constant exists because "two `gh`
-  // calls" was repeated for weeks while three readers were added, and a reviewer had to measure the call
-  // sites to find it. The condition is `shouldBeMerging` finding a green, unheld, non-draft PR -- which
-  // on a healthy queue is the COMMON case, so unlike the two above this one is usually paid. It is still
-  // conditional rather than unconditional: a tick with nothing green and unheld makes no call at all.
-  // #3045 (was #2176's commit chain): ONE REST CALL PER PULL REQUEST THE REVIEW QUESTION IS ASKED OF, plus one per older head a review or
-  // verdict names (at most MAX_EVIDENCE_HEADS), on the CORE pool; a pull request whose checks are running adds the commit list. `commits`
-  // cannot ride on `pr list`: GraphQL refuses it.
   conditionalOnUnreviewedGreenPr: "api repos/{repo}/compare/{base}...{head} (withPatchIds -- the patch id), and pulls/{n}/commits while checks run",
-  // a11ign#3199: ONE REST CALL PER COMMIT COMPARED, and only for a pull request with a refusal at an older head whose patch equals the head's
-  // (`refusalHeads`): each such commit, then the head when one of them had a failing check. A pull request with no such refusal pays none.
   conditionalOnEqualPatchRefusal: "api repos/{repo}/commits/{sha}/check-runs (withFailingChecks -- does the refusal still apply)",
-  // #2416: ONE REST CALL PER OPEN PULL REQUEST CARRYING `awaiting-evidence`, and NONE when no open pull
-  // request carries it -- the label's age is not on `pr list`, so the labelled ones are asked and only those.
   conditionalOnAwaitingEvidenceLabel: "api repos/{repo}/issues/{n}/events (readEvidenceLabelledAt -- awaiting-evidence-stale)",
-  // #3384: ONE REST CALL PER CLAIMED ROW ALREADY OVER THE CALL-COUNT THRESHOLD that declares no wait now -- the events say when its last wait was lifted,
-  // so the calls made during the wait are not charged to it. A row at or under the threshold, or waiting, pays none.
   conditionalOnCallCountedRow: "api repos/{repo}/issues/{n}/events (readWaitClearedAt -- row-call-count-signal)",
-  // #3632: ONE REST CALL PER CLAIMED OPEN ROW UPDATED IN THE LAST `ANSWER_GIVEN_WINDOW_MS` (its timeline -- a label's removal writes `updatedAt`),
-  // and NONE when no claimed row moved in that window, nor when herdr says the claimant is not live.
   conditionalOnRecentlyTouchedClaimedRow: "api repos/{repo}/issues/{n}/timeline (readRowTimeline -- answer-given)",
   conditionalOnGreenUnheldPr: "api graphql (open PRs' mergeQueueEntry -- readUnarmed)",
-  // #3019: ONE GRAPHQL CALL PER UNARMED CANDIDATE (the timeline's queue events, readEjections), and for one the queue EJECTED, one REST
-  // call for the failed `merge_group` run and one `run view --log-failed`. A healthy tick has no unarmed candidate and pays none of it.
   conditionalOnUnarmedPr: "api graphql timelineItems (readEjections); api actions/runs?event=merge_group; run view --log-failed (readEjectionRun)",
-  // #2110, AND IT IS ONE CALL FOR THE WHOLE CLAIMED POPULATION RATHER THAN ONE PER ROW. `--label
-  // in-progress` filters server-side, so the page is the claimed rows and nothing else -- 8 of them on
-  // 2026-09-23 against 500 open rows -- and asking every one of them for its comments in a single
-  // `issue list` is what keeps this a bounded read as the org grows. A per-row `issue view` would have
-  // been N calls and would have made the tick's cost a function of how busy the org is, which is the one
-  // property `work:tick` cannot trade away.
-  //
-  // CONDITIONAL, AND HONESTLY SO: the condition is that ANY row is claimed, which a busy org always
-  // satisfies. It is counted as conditional rather than unconditional because a quiet org genuinely pays
-  // nothing, and because the answer is already in hand -- `readOpenRows` has fetched the labels, so
-  // asking costs no call of its own. The comment bodies are NOT added to the unconditional 500-row read:
-  // that would carry every comment on every open row through a 32MB buffer on every tick.
   conditionalOnClaimedRows: "issue list --label in-progress --json number,comments"
     + " (readClaimedRowComments -- claimed-row-amended); plus, only when a row comes back at the 100-comment cap, ONE batched"
     + " api graphql for those rows' last 100 comments (#3821)",
-  // #2470: ONE MORE READ, PAID BY THE SAME CONDITION (some row is claimed) and for the same reason it is one call and not
-  // one per row: the newest merged pull requests, of which the claimed branches' are found by name. It bounds what a
-  // release for a MERGED row can see to the newest 100 -- at this org's rate about a day -- and a merge older than that,
-  // seen only after the gate was down for longer, is missed, not guessed.
   conditionalOnClaimedBranches: "pr list --state merged --limit 100 --json number,headRefName,mergedAt,title,labels"
     + " (readMergedPrs -- claim-stalled's merged release)",
-  // #2286, WIDENED BY #2741: ONE CALL FOR EVERY BLOCKER, paid only when some unclaimed row OR some
-  // claimed one has a cleared blocker to ask about. `gh`'s `blockedBy` nodes carry no closing time, and a
-  // per-blocker read would make the tick's cost a function of how many rows are waiting.
-  // #3892: ONE `pr list --head <branch> --state all` PER BRANCH on `origin` carrying an UNCLAIMED READY row's number -- none for a tick with no such branch,
-  // which is the ordinary tick. `ls-remote` cannot say whether a branch's pull request was closed on purpose, and a bulk `--state closed` page would miss an old one.
   conditionalOnBranchedReadyRows: "pr list --head <branch> --state all --limit 100 --json number,state (readBranchPrs -- a closed-unmerged branch is a replacement, not unshipped work; a full page is refused)",
   conditionalOnClearedRows: "issue list --state closed --limit 100 --search sort:updated-desc --json number,closedAt,updatedAt"
     + " (readRecentlyClosed -- unclaimed-blocker-cleared's and blocker-cleared's backoff)",
-  // #2356: FOUR MORE REST CALLS, paid ONLY by a tick that found `main` red -- the run's jobs, the recheck
-  // job's annotations, `run view --log-failed` for the failing test names, and the merged PR's session.
-  // A healthy `main` pays none of them; a red one is rare and short-lived by the ruling this cause serves.
   conditionalOnRedTrunk: "api runs/{id}/jobs, check-runs/{id}/annotations, run view --log-failed,"
     + " commits/{sha}/pulls (readTrunkRed -- trunk-red)",
-  // agent-org#492: ONE GRAPHQL CALL (`issue(number:)` through the ticket port's `readItem`) PER REPEATING LINE AN OPEN ROW CITES, at most three candidates for a line,
-  // and one more `issue comment` write at a count milestone. A tick with no repeating line, or with one no row cites, pays none (`settleCitedRepeatingLines`).
   conditionalOnCitedRepeatingLine: "api graphql repository.issue(number) (settleCitedRepeatingLines -- repeating-log-line, through the ticket port)",
-  // agent-org#491: ONE `issue comment` WRITE (the ticket port's `postDecision`) PER CHANGE OF THE `overdue` LIST, and no read at all. A tick whose list is what it was at the last write pays none.
   conditionalOnOverdueList: "issue comment (settleOverdueLists -- org-health's overdue list, through the ticket port)",
-  // agent-org#490: PER ROW THE GATE BOARDS, which is a row off Project 1 whose label names a Status (none for a tick with no such row, the ordinary tick): ONE GRAPHQL CALL (the port's
-  // `changeState` reads the row), `project item-add`, a scoped board snapshot read and `project item-edit`, and one `issue comment`. The off-board read above is the same one as before.
   conditionalOnOffBoardRows: "api graphql issue(number), project item-add, project item-edit, issue comment (settleOffBoardRows -- row-off-board, through the ticket port)",
-  // agent-org#488: PER UNARMED PR THE GATE ARMS, which is a green unheld PR nothing armed in a queue that has an armed one (none for the ordinary tick, and none for an
-  // all-unarmed queue, which is a manager's): `arm-pr`'s own reads (`pr view`, the closing rows' blockers, the PR's timeline), `pr merge --auto`, the armed read-back and one `issue comment`.
   conditionalOnUnarmedArm: "pr view, api graphql (blockers, ejection, armed read-back), pr merge --auto, issue comment (settleUnarmedPrs -- pr-green-unarmed, through the code-host port)",
 });
 
@@ -1175,11 +1190,6 @@ export const GH_READS = Object.freeze({
  */
 export const GIT_READS = Object.freeze({
   unconditional: ["git ls-remote --heads origin (readRowBranches -- row-branch-unshipped)"],
-  // #2470: LOCAL, AND SPENDS NO POOL. Per claimed row: `git rev-parse` and `git log` for the newest commit on its branch and
-  // on `origin/<branch>`; `git status`, `git rev-list` only for a row that is quiet or blocked or merged. Plus one
-  // `systemctl --user show herdr.service` for the restart the no-progress clock may not start before.
-  // #2941: LOCAL, ONE CALL AT MOST. `git worktree list --porcelain` plus a `.a11y-owner` read per stamped tree, made only when a
-  // pull request reaches the stamp rung of `ownerOfPr` -- no label, no live row, no live session in its head ref.
   conditionalOnUnownedPr: "git worktree list --porcelain; .a11y-owner per stamped tree (withNamedOwners -- ownerOfPr's stamp rung)",
   conditionalOnClaimedRows: "git rev-parse/log per claimed branch; git status/rev-list per QUIET claimed worktree;"
     + " systemctl --user show herdr.service (claim-stalled)",
@@ -1190,20 +1200,20 @@ export const GIT_READS = Object.freeze({
  * `git-env.ts`'s header records the incident: fifteen commits landed in the wrong checkout because an
  * inherited `GIT_DIR` beat `cwd`. This tick runs under systemd, where the environment is not one a
  * person typed and is therefore not one anybody has looked at.
+ * @param cmd the program to run, `git` for every caller in this file
+ * @param args the program's arguments
  */
 export const defaultSpawn = (cmd: string, args: string[]) => execFileSync(cmd, args, { encoding: "utf8", env: sandboxGitEnv() });
 
-/** `readOpenRows` as the gate has always asked it: ONE `issue list`, whose literal `500` `packaging/work-gate.test.ts` pins. */
+/**
+ * `readOpenRows` as the gate has always asked it: ONE `issue list`, whose literal `500` `packaging/work-gate.test.ts` pins.
+ * The rows are asked once and filtered for each cause, so the read stays one `issue list`; `createdAt` and `subIssuesSummary` ride the same read.
+ * @param run how `gh` is run
+ */
 export function readOpenRowsAsListed(run: (args: string[]) => string): any[] | null {
   try {
-    // ONE READ, SEVERAL CAUSES. `answer-owed` needs the labels and `blocked-without-a-referent` needs
-    // `body` and `blockedBy` as well; asking once and filtering twice keeps the unconditional call
-    // count where `GH_READS` says it is. #4048: `createdAt` RIDES IT TOO, so `stateLabelFindings` can tell a row being filed from one in no state. #4042: `subIssuesSummary` RIDES THIS READ so the epic causes
-    // (`epicRowsOf`) are answered from rows already in hand on every tick, not by a second call.
-    // agent-org#1624: an answer that parses but is not a list is a refusal too (the operation throws it), and it was the one `null` here that said nothing (three silent ticks, 2026-10-15/16).
     return rows().openRowsOf({ limit: OPEN_ROWS_LIMIT, fields: "number,title,labels,body,blockedBy,milestone,updatedAt,subIssuesSummary,createdAt", run });
   } catch (cause) {
-    // agent-org#1401: the refusal is said WITH gh's reason, so the journal names it; a silent `null` left the 19:35:53Z and 19:55:01Z ticks without one.
     process.stderr.write(`NOTE: the open rows could not be read (${said(cause)}); read as refused\n`);
     return null;
   }
@@ -1212,6 +1222,7 @@ export function readOpenRowsAsListed(run: (args: string[]) => string): any[] | n
 /**
  * Each open pull request with `checksPending`: a check of its NEWEST run per name is still running. The idle-claimant reading counts that as a wait
  * (#2999), and it is decided HERE, through `newestPerName` and `stillRunning`, so there is one reader of the rollup and one meaning of "running".
+ * @param prs the open pull requests, each as `gh` listed it
  */
 export function withChecksPending(prs: any[]) {
   return prs.map((pr) => ({ ...pr, checksPending: newestPerName(pr?.statusCheckRollup ?? []).some(stillRunning) }));

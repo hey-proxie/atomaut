@@ -1,14 +1,4 @@
 // @ts-check
-// script: the release's UI asset (A11-191) -- which tag a push released, and the tarball and checksum the board UI's build is shipped as
-//
-//   node scripts/ui-asset.ts released-tag <sha>           the release tag cut on top of <sha>, or nothing
-//   node scripts/ui-asset.ts pack <dist> <tag> <out>      <out>/atomaut-ui-<tag>.tar.gz and <out>/atomaut-ui-<tag>.tar.gz.sha256
-//
-// `release.yml` and `ci.yml` both call `pack`, so the dry run on a pull request is the release's own step. `released-tag` is how the release job learns its tag: the shared per-merge workflow
-// declares no output, so the tag is the `vX.Y.Z` one whose commit's FIRST PARENT is the merge that was pushed ("the release commit, on top of this merge", `release-per-merge.yml`).
-//
-// THE TARBALL IS THE SAME BYTES FOR THE SAME BUILD: the entries are sorted, owner 0, mtime 0, the modes do not depend on the umask, and the gzip header carries no time. Its root holds the build's own files (`index.html` beside
-// `_astro/`), because `install.sh` and `atomaut update` unpack it into `versions/<tag>/ui-build/` as it is.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -23,7 +13,12 @@ export const assetName = (tag: string): string => `atomaut-ui-${tag}.tar.gz`;
 
 const git = (args: string[], cwd: string): string => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
-/** `sha256sum`'s format: the hex digest, two spaces, the file's name. */
+/**
+ * `sha256sum`'s format: the hex digest, two spaces, the file's name.
+ *
+ * @param bytes the file's contents
+ * @param name the file's name, as the checksum line shows it
+ */
 export const checksumLine = (bytes: Uint8Array, name: string): string => `${createHash("sha256").update(bytes).digest("hex")}  ${name}\n`;
 
 function main(args: readonly string[]): void {
@@ -41,6 +36,11 @@ function main(args: readonly string[]): void {
 
 /**
  * Write the tarball of the build at `dist` and its checksum into `out`. REFUSES a `dist` with no `index.html`, which is not a build of the board UI, and a `tag` that is not a release tag or `dry-run`.
+ * Both `release.yml` and `ci.yml` call it, so a pull request's dry run is the release's own step.
+ *
+ * @param dist the build's directory
+ * @param tag the release tag, or `dry-run`
+ * @param out the directory the two files are written into
  * @returns the two files' paths
  */
 export function pack(dist: string, tag: string, out: string): { tarball: string; checksum: string } {
@@ -54,7 +54,12 @@ export function pack(dist: string, tag: string, out: string): { tarball: string;
   return { tarball: file, checksum: `${file}.sha256` };
 }
 
-/** The build at `dist` as a deterministic tar.gz: sorted entries, owner 0, mtime 0, modes 644 and 755 whatever the umask. GNU tar, which a CI runner has. */
+/**
+ * The build at `dist` as a deterministic tar.gz: sorted entries, owner 0, mtime 0, modes 644 and 755 whatever the umask. GNU tar, which a CI runner has.
+ * Its root holds the build's own files, because `install.sh` and `atomaut update` unpack it as it is into `versions/<tag>/ui-build/`.
+ *
+ * @param dist the build's directory
+ */
 function tarball(dist: string): Buffer {
   const tar = execFileSync("tar", ["--sort=name", "--owner=0", "--group=0", "--numeric-owner", "--mtime=@0", "--mode=u=rwX,go=rX", "-cf", "-", "-C", dist, "."], { maxBuffer: 1024 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
   return gzipSync(tar, { level: 9 });
@@ -62,6 +67,9 @@ function tarball(dist: string): Buffer {
 
 /**
  * The tag a push of `sha` released, or null when it released nothing. More than one is refused: the Release these files go to would be a guess.
+ *
+ * @param sha the pushed commit
+ * @param cwd the repository to read
  * @throws when the push released more than one tag
  */
 export function releasedTag(sha: string, cwd: string = process.cwd()): string | null {
@@ -70,7 +78,13 @@ export function releasedTag(sha: string, cwd: string = process.cwd()): string | 
   return tags[0] ?? null;
 }
 
-/** The release tags (`vX.Y.Z`) cut on top of `sha` in the repository at `cwd`: a tag whose commit has `sha` as its first parent. A tag on another parent, or on `sha` itself, is not one. */
+/**
+ * The release tags (`vX.Y.Z`) cut on top of `sha` in the repository at `cwd`: a tag whose commit has `sha` as its first parent. A tag on another parent, or on `sha` itself, is not one.
+ * The shared per-merge workflow declares no output, so the release job learns its tag here.
+ *
+ * @param sha the pushed commit
+ * @param cwd the repository to read
+ */
 export function releasedTags(sha: string, cwd: string = process.cwd()): string[] {
   const full = git(["rev-parse", "--verify", `${sha}^{commit}`], cwd).trim();
   const tagged = git(["rev-list", "--no-walk", "--parents", "--tags=v*"], cwd).split("\n").filter((line) => line !== "");

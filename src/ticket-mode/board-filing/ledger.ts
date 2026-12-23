@@ -11,12 +11,15 @@
  * - `unconfirmed`: the sentence for a finding or a detector item sent to the board that owns a moved repository that got no answer (HEY-138, HEY-217). It may have been filed there, so it is never sent again: it is held for a person. A detector's
  *   entry is dropped once its detector stops seeing the item, a finding's is kept. Absent until there is one.
  * - `quiet`: until when a pass leaves an id alone, after a search found it covered or the tracker refused it, so a lasting duplicate is not searched for at every refresh.
+ * - `compared`: when a held finding was last compared with the tracker's tickets (HEY-265), for the ones still held. Absent until there is one.
+ * - `dropped`: the findings the board dropped because the step they ask for has happened (HEY-265) or their finder's Decisions decline them (HEY-324), with the time, the reason, the title and the run. Kept, as a finding's filing is. Absent until there is one.
+ * - `descent`: by ticket key, the line of each ticket filed for a finding (HEY-324, `descent/`): kept, as a finding's filing is. `descentCheckedAt` is when the tracker was last asked which parked tickets have ended. Absent until there is one.
  * - `perDay`: how many tickets were filed on each UTC date, for the last {@link WINDOW_DAYS} days.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-/** The ledger's file name, the board's to write: a run that names it is refused by the ticket hook. */
+/** The ledger's file name, the board's to write: a run that writes it is refused by the ticket hook. */
 export const FILING_LEDGER_FILE = "board-filing.json";
 
 /** How many days a filed or closed ticket still counts as an item's ticket, and how many days of daily counts are kept. */
@@ -27,6 +30,12 @@ export const WINDOW_MS = WINDOW_DAYS * 24 * 60 * 60 * 1000;
 /** The ticket filed or linked for an id, and when. */
 export type Filed = Readonly<{ key: string; filedAt: number }>;
 
+/** A finding the board dropped: when, why, its title and the run that found it. */
+export type Dropped = Readonly<{ at: number; reason: string; title: string; runKey: string }>;
+
+/** A filed finding's ticket (HEY-324): its line of descent (nearest first), its title, when it was filed, whether the board leaves it in the backlog, whether it keeps today's way (`exempt`), and whether it has `left` its chain's line. */
+export type Descent = Readonly<{ line: readonly string[]; title: string; at: number; parked: boolean; exempt?: true; left?: true }>;
+
 /** The ledger: see the file's comment. */
 export type FilingLedger = Readonly<{
   seen: Readonly<Record<string, number>>;
@@ -34,6 +43,10 @@ export type FilingLedger = Readonly<{
   quiet: Readonly<Record<string, number>>;
   perDay: Readonly<Record<string, number>>;
   unconfirmed?: Readonly<Record<string, string>>;
+  compared?: Readonly<Record<string, number>>;
+  dropped?: Readonly<Record<string, Dropped>>;
+  descent?: Readonly<Record<string, Descent>>;
+  descentCheckedAt?: number;
 }>;
 
 /** A ledger that holds nothing. */
@@ -72,12 +85,20 @@ const isNumberMap = (value: unknown): boolean => isPlainObject(value) && Object.
 const isStringMapOrNone = (value: unknown): boolean => value === undefined || (isPlainObject(value) && Object.values(value).every((each) => typeof each === "string"));
 const isFiledMap = (value: unknown): boolean => isPlainObject(value)
   && Object.values(value).every((each) => isPlainObject(each) && typeof each.key === "string" && typeof each.filedAt === "number" && Number.isFinite(each.filedAt));
+const isDropped = (value: unknown): boolean => isPlainObject(value) && typeof value.at === "number" && [value.reason, value.title, value.runKey].every((each) => typeof each === "string");
+const isDroppedMapOrNone = (value: unknown): boolean => value === undefined || (isPlainObject(value) && Object.values(value).every(isDropped));
+
+const isDescent = (value: unknown): boolean => isPlainObject(value) && Array.isArray(value.line) && value.line.length > 0 && value.line.every((each) => typeof each === "string")
+  && typeof value.title === "string" && typeof value.at === "number" && typeof value.parked === "boolean";
+const isDescentMapOrNone = (value: unknown): boolean => value === undefined || (isPlainObject(value) && Object.values(value).every(isDescent));
 
 /**
  * Whether `value` is what {@link saveLedger} writes. PURE.
  * @param value the parsed file
  */
-const isLedger = (value: unknown): value is FilingLedger => isPlainObject(value) && isNumberMap(value.seen) && isFiledMap(value.filed) && isNumberMap(value.quiet) && isNumberMap(value.perDay) && isStringMapOrNone(value.unconfirmed);
+const isLedger = (value: unknown): value is FilingLedger => isPlainObject(value) && isNumberMap(value.seen) && isFiledMap(value.filed) && isNumberMap(value.quiet) && isNumberMap(value.perDay) && isStringMapOrNone(value.unconfirmed)
+  && (value.compared === undefined || isNumberMap(value.compared)) && isDroppedMapOrNone(value.dropped) && isDescentMapOrNone(value.descent)
+  && (value.descentCheckedAt === undefined || typeof value.descentCheckedAt === "number");
 
 /**
  * The ledger in `stateDir`, or an empty one when there is no file. A file that cannot be read THROWS: read as empty, it would file again what it had filed.
@@ -162,6 +183,39 @@ export const quietedUntil = (ledger: FilingLedger, id: string, until: number): F
  * @param words what was said of the send
  */
 export const unconfirmedAs = (ledger: FilingLedger, id: string, words: string): FilingLedger => ({ ...ledger, unconfirmed: { ...ledger.unconfirmed, [id]: words } });
+
+/**
+ * `ledger` with the finding `id` dropped. PURE.
+ * @param ledger the ledger as the pass holds it
+ * @param id the finding's id
+ * @param dropped when, why, and what it was
+ */
+export const withDropped = (ledger: FilingLedger, id: string, dropped: Dropped): FilingLedger => ({ ...ledger, dropped: { ...ledger.dropped, [id]: dropped } });
+
+/**
+ * `ledger` with the line of the ticket `key`. PURE.
+ * @param ledger the ledger as the pass holds it
+ * @param key the filed ticket
+ * @param descent its line, and how it stands
+ */
+export const withDescent = (ledger: FilingLedger, key: string, descent: Descent): FilingLedger => ({ ...ledger, descent: { ...ledger.descent, [key]: descent } });
+
+/**
+ * `ledger` with the held finding `id` compared with the tracker at `at`. PURE.
+ * @param ledger the ledger as the pass holds it
+ * @param id the finding's id
+ * @param at the time (ms)
+ */
+export const comparedAt = (ledger: FilingLedger, id: string, at: number): FilingLedger => ({ ...ledger, compared: { ...ledger.compared, [id]: at } });
+
+/**
+ * `ledger` with the times of comparison of the ids in `held` only. PURE.
+ * @param ledger the ledger as the pass holds it
+ * @param held the ids the pass holds
+ */
+export function comparedOnly(ledger: FilingLedger, held: ReadonlySet<string>): FilingLedger {
+  return ledger.compared === undefined ? ledger : { ...ledger, compared: Object.fromEntries(Object.entries(ledger.compared).filter(([id]) => held.has(id))) };
+}
 
 /**
  * How many tickets were filed on the UTC day of `now`. PURE.

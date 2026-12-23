@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a scratch host file and a stand-in for the outgoing plugin: no plugin module is imported and no program runs
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -12,7 +13,10 @@ import { defaultCatalog } from "./registry.ts";
 const BLOCKS = { tracker: { provider: "linear", enabled: true }, codeHost: { provider: "github", enabled: true }, exposure: { provider: "tailscale", port: 5000 } };
 const STALE = "the file changed since you looked: read it again";
 
-/** A scratch host file with `blocks`, the deps that act on it, and the `base` the page would send for it now. */
+/**
+ * A scratch host file with `blocks`, the deps that act on it, and the `base` the page would send for it now.
+ * @param providers the providers the host file's tickets hold
+ */
 async function opened(providers: Record<string, unknown> = BLOCKS) {
   const dir = tmpDir("page-actions-");
   const hostPath = join(dir, "host.json");

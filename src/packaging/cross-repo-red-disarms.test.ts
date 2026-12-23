@@ -1,18 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every read and write goes through the fake code host's world (lab#81 and its seat in the merge queue); nothing here reaches GitHub
-//
-// A11-160 (step 5): `runArmPr` is driven on the fake code host. Its WRITES change a seat that the next read reports: the disarm clears the auto-merge request, and the dequeue takes the PR out of the queue. A write
-// that does not change the seat (`disableIgnored`) is how the test shows the outcome is read back, not the exit code. (The arguments those writes send, and the command a person runs to dequeue by hand, are the GitHub plugin's:
-// `plugins/github/rows/arming.test.ts`.)
-
 /**
- * agent-org#1278: A `cross-repo-red` REFUSAL DISARMS THE PULL REQUEST IT REFUSES. The disarm is judged from the PR's state after each
- * write, and the comment's first line says what that state is. Three PR states are driven through `runArmPr`:
- * - auto-merge enabled and not queued -> disarmed;
- * - in the merge queue -> dequeued, then read back out of the queue -> disarmed, reported `already in the queue`;
- * - already merged -> nothing to disarm, reported `already merged`, and no write is sent.
- *
- * The third state is a merge that lands between `runArmPr`'s own read (still OPEN) and the disarm's first read. A PR that is
- * merged before `runArmPr` reads it never reaches the refusal at all: `settledReason` returns first.
+ * A PR merged before `runArmPr` reads it never reaches the refusal: `settledReason` returns first.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -26,8 +15,19 @@ afterEach(() => forgetActivation());
 type Seat = { armed: boolean; queued: boolean; merged: boolean };
 type Options = { disableIgnored?: boolean; dequeueRefused?: boolean; body?: string; seeded?: string[]; mergesBeforeTheDisarmReads?: boolean };
 
+/**
+ * `runArmPr` reads the PR as OPEN, then the disarm reads its seat: a merge landing between them is the third state, so `merged` is flipped when the seat is first read.
+ * The outcome is read back from the seat, never taken from the exit code of the write.
+ *
+ * @param seat the PR's starting state: auto-merge armed, queued and merged flags
+ * @param options the switches a test sets
+ * @param options.disableIgnored whether the disarm write is sent but has no effect
+ * @param options.dequeueRefused whether the dequeue is refused
+ * @param options.body the PR body
+ * @param options.seeded the comments already on the PR
+ * @param options.mergesBeforeTheDisarmReads whether the PR merges before the disarm reads its seat
+ */
 function drive(seat: Seat, { disableIgnored = false, dequeueRefused = false, body = BODY, seeded = [], mergesBeforeTheDisarmReads = false }: Options = {}) {
-  // `runArmPr` reads the PR as OPEN, then the disarm reads its seat: a merge landing between them is the third state, so `merged` is flipped when the seat is first read.
   const { host, world, pull } = labWorld({ body, comments: seeded, seat: mergesBeforeTheDisarmReads ? { ...seat, merged: false } : seat });
   const rows = host.rows!;
   const disableWrites: string[] = [];
@@ -42,7 +42,6 @@ function drive(seat: Seat, { disableIgnored = false, dequeueRefused = false, bod
     log: (line: string) => said.push(line), error: (line: string) => said.push(line), lanes: { lanes: [] } });
   const queued = () => !(world.queue.entries instanceof Error) && world.queue.entries.some((entry) => entry.pull === 81);
   const comments = pull.comments.slice(seeded.length);
-  // The first line of the refusal comment after its marker: the line that says whether the PR is disarmed.
   const lead = comments.length ? comments[0].split("\n")[1] : null;
   return { code, said: said.join("\n"), armed: pull.armed, queued: queued(), disableWrites, dequeues: world.queue.dequeued, armCalls: world.calls.filter((c) => c.startsWith("armPullAuto ")), comments, allComments: pull.comments, lead };
 }
@@ -102,7 +101,6 @@ test("#1278 (6) the disarm runs on a cross-repo-red verdict ONLY: a declared PR 
   assert.equal(out.armCalls.length, 1, "the declared PR arms, so it is armed as usual");
 });
 
-// The refusal made before this change: its marker comment says "Not armed" and nothing about the disarm.
 const BEFORE_THIS_CHANGE = `${crossRepoRedMarker(FILES)}\n**Not armed: a red leg.** Nothing about the disarm.`;
 
 test("#1278 (7) a PR already refused BEFORE this change (its marker, no disarm line) is disarmed, and the disarm's outcome is posted on a new comment", () => {

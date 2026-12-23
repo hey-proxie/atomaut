@@ -1,0 +1,30 @@
+[Unit]
+# THE CLOCK'S PROGRAM FOR NODE'S SHARED COMPILE CACHE (HEY-320). Node never removes an entry, and every worktree and release adds entries nothing reads again. A process of its own, so the
+# board's loop never waits on it.
+Description=a11ign: keep Node's compile cache within its limit, in small niced batches (prune-compile-cache --timer)
+
+[Service]
+Type=oneshot
+
+WorkingDirectory=@@checkout@@
+
+# A unit gets no login shell's PATH or HOME. PATH is also where the program looks for installed Nodes.
+Environment=PATH=@@binDir@@:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=HOME=@@home@@
+
+# THE CACHE THE PROGRAM LIMITS, and where its own node process writes.
+Environment=NODE_COMPILE_CACHE=%h/.cache/node-compile-cache
+
+# Every shipped service names an account (#3643), though this program reaches no `gh`.
+Environment=GH_CONFIG_DIR=@@workersDir@@/gh
+
+# The disk only when nothing else wants it.
+Nice=19
+IOSchedulingClass=idle
+
+ExecStart=%h/.local/bin/node packages/agent-org/src/compile-cache/command.ts --timer
+
+# The program stops itself after 40 minutes; this is the backstop for one that does not.
+TimeoutStartSec=45min
+
+# NO `[Install]`: the timer is the only thing that starts this.

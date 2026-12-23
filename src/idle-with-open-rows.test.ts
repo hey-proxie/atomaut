@@ -1,13 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` call is a fake `run` or a seam; the host is a recorded fixture project, and nothing here reaches GitHub, a runner or the fleet.
 /**
- * a11ign/a11ign#3943: IDLE IS A SIGNAL. No engineer holds a row and open rows exist that are not date-held: the tick says so to `ceo`, naming each row and why it is not being built.
- *
- * WHAT HAPPENED (the chairman's reading, 2026-10-07): every agent sat idle while 31 open rows went unoffered and nothing said so. Each fact was a correct answer (15 `ready`, 8 of them
- * date-held, 7 behind named rows; 16 `backlog`; 5 `parked`) and the sum was visible to nobody.
- *
- * POSITIVE CONTROLS: every "no finding" below has beside it a case in the same builder that DOES find, and the file ends with a count that at least two cases produce a non-empty list, so an
- * empty-population pass cannot satisfy it. MUTATIONS, each run by hand and recorded on the row: `heldByEngineer` never true (the engineer-holds and unnamed-claim cases go red), always
- * true (every finding case goes red), `isDateHeld` never true (the 8-date-held case goes red), the gate's `shelved` ignored (the B4 case goes red and `READY_UNOFFERED` swallows it).
+ * The idle signal: no engineer holds a row and open rows exist that are not date-held, so the tick names each row and why it is not being built.
+ * ATOMAUT_HOST is set before the tool is imported, so the tool's imports stay dynamic and after that assignment.
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,18 +13,21 @@ import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 
-// The project is a recorded one, as `state-label-exactly-one.test.ts`: the host file is set FIRST and the tool imported AFTER it, dynamically.
 const SCRATCH = mkdtempSync(join(tmpdir(), "idle-with-open-rows-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
+/**
+ * The recorded project, a git repository: a row with a Region is compared against the checkout's own files (`git ls-files`).
+ */
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./packaging/fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
-// A row with a Region is compared against the checkout's own files (`git ls-files`), so the recorded project is a repository.
 execFileSync("git", ["init", "-q", PROJECT], { env: sandboxGitEnv() });
 const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
-// A RECORDING `gh`: first on PATH, it logs every call and fails it, so a call the tick makes is COUNTED whatever seam it goes through (`defaultRun` is `execFileSync("gh", ...)`).
+/**
+ * The fake `gh` on PATH logs every call and fails it, so a call the tick makes is counted whatever seam makes it.
+ */
 const GH_LOG = join(SCRATCH, "gh-calls.log");
 mkdirSync(join(SCRATCH, "fakebin"));
 writeFileSync(join(SCRATCH, "fakebin", "gh"), `#!/bin/sh\necho "$@" >> "${GH_LOG}"\nexit 1\n`);
@@ -45,7 +43,10 @@ const { orgHealthNow, engineerSeats } = await import("./work-gate/org-health.ts"
 const NOW = Date.parse("2026-10-07T07:00:00Z");
 const ENGINEERS = ["worker-3905", "worker-3943"];
 const FUTURE = "Not-before: 2026-10-20";
-const TEMPLATE = "## Region\n```\nsrc/x.mjs\n```\n## Acceptance\nrun it\n## Open-check\ndone\n"; // the sections the gate requires before it offers a row
+/**
+ * The sections the gate requires before it offers a row.
+ */
+const TEMPLATE = "## Region\n```\nsrc/x.mjs\n```\n## Acceptance\nrun it\n## Open-check\ndone\n";
 const row = (number: number, labels: string[], more: Record<string, unknown> = {}) => ({ number, labels: labels.map((name) => ({ name })), body: "", ...more });
 const read = (openRows: unknown[], extra: Record<string, unknown> = {}) => idleWithOpenRowsReading({ now: NOW, engineers: ENGINEERS, openRows: openRows as never, ...extra });
 const findings = (openRows: unknown[], extra: Record<string, unknown> = {}) => {
@@ -66,7 +67,6 @@ test("idle with 8 date-held ready rows: NO finding, dateHeld 8, and the signal i
   const result = read(held);
   assert.deepEqual(result, { kind: "idle", findings: [], dateHeld: 8 });
   assert.equal(idleWithOpenRowsSignal({ idle: result }).status, "clear");
-  // the control: the same rows with the dates in the PAST are findings, so the exclusion is the date's and not the shape's
   const lapsed = held.map((r) => ({ ...r, body: "Not-before: 2026-10-01" }));
   assert.equal(counted(findings(lapsed)).length, 8);
   assert.deepEqual(findings(lapsed).map((f) => f.split(":")[1]), Array(8).fill("READY_UNOFFERED"));
@@ -94,7 +94,6 @@ test("one engineer holding a row is null, and so is a claim naming NO session (a
   assert.equal(read([...stock, row(4, ["session:worker-3943"])]), null);
   assert.equal(read([...stock, row(5, ["in-progress"])]), null, "an unnamed holder is not an idle org");
   assert.equal(idleWithOpenRowsSignal({ idle: read([...stock, row(3, ["in-progress", "session:worker-3905"])]) }).status, "clear");
-  // the control: `orchestrator` holding a lab row is a lead, so the org is still idle, and the claimed row is not stock
   assert.deepEqual(counted(findings([...stock, row(6, ["in-progress", "session:orchestrator"])])), ["1:BACKLOG", "2:READY_UNOFFERED"]);
 });
 
@@ -126,7 +125,6 @@ test("a refused read is UNREAD and never an idle org: the signal says unknown an
   const roster = idleWithOpenRowsReading({ now: NOW, engineers: null, openRows: [row(1, ["backlog"])] as never });
   assert.equal(roster?.kind, "unread");
   assert.equal(idleWithOpenRowsSignal({ idle: roster }).status, "unknown");
-  // the control: the same open rows with a readable roster DO find, so "unread" is the refusal's and not the rows'
   assert.equal(counted(findings([row(1, ["backlog"])])).length, 1);
 });
 
@@ -145,8 +143,6 @@ test("the line groups by reason with counts first, and a standing set is ONE ord
   assert.equal(oneRow.discriminator, threeRows.discriminator);
   assert.notEqual(oneRow.discriminator, idleWithOpenRowsSignal({ idle: read([row(1, ["backlog"]), row(4, ["parked"])]) }).discriminator, "a new KIND of reason is a new order");
 });
-
-// --- the tick: the same SIGNALS table and escalation, and no call of its own
 
 const decideArgs = (readyRows: unknown[], openRows: unknown[]) => ({ prs: [], required: [], readyRows, prFiles: new Map(), rowBranches: [], openRows, primaryDrift: null, claimRefusals: [] });
 function tick(openRowsRead: unknown[] | null, { readyRows = [] as unknown[], prsRead = [] as unknown[] | null } = {}) {
@@ -174,7 +170,6 @@ test("the tick's gate shelving reaches the reading, and a refused pull-request r
 });
 
 test("the signal makes no call of its own: the recorded calls are the same whether the org is idle or not, and the leaf imports no process module", () => {
-  // the recorder's own control: a `Waiting-for:` on an item the lists do not hold IS read, so a call made by the tick shows in the log
   const waiting = row(2, ["ready"], { body: `${TEMPLATE}Waiting-for: closed #4999` });
   const rows = [row(1, ["backlog"]), waiting];
   const idle = tick(rows, { readyRows: [waiting] });

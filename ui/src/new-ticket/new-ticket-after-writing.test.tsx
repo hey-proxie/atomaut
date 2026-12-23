@@ -5,8 +5,6 @@ import { writerRun, writingConfig } from "./new-ticket-fixtures.ts";
 import { inDialog, openDialog, pageOver, sent, standOn, pageWith, strips, textOf, typeRequest } from "./new-ticket-harness.tsx";
 import { writerBoard } from "./new-ticket-fixtures.ts";
 
-// Queue after writing (A11-420): the "After writing" row, the Queue pill and "Write and queue" in the dialog, and the run card of a request that will queue its tickets.
-
 const QUEUE_DEFAULTS = { model: "sonnet", effort: "high", planModel: "opus", planEffort: "low", writerModel: "", writerEffort: "" };
 const afterWriting = () => inDialog().getByRole("radiogroup", { name: "After writing" });
 const choice = (name: "Keep in backlog" | "Queue them") => within(afterWriting()).getByRole("radio", { name }) as HTMLButtonElement;
@@ -14,7 +12,11 @@ const submit = () => inDialog().getByRole("button", { name: /^(Write ticket|Writ
 const queuePill = () => inDialog().queryByRole("link", { name: /^Queue: / });
 const explanation = () => textOf(afterWriting().closest(".nt-placement")?.querySelector(".nt-auto-text") ?? null);
 
-/** The page over a board with the given config and queue, its dialog open. */
+/**
+ * The page over a board with the given config and queue, its dialog open.
+ * @param config the board's config, with the saved queue defaults
+ * @param queue the queue's view, with any entries or paused flag it sets
+ */
 async function dialogOver(config = writingConfig({ choice: QUEUE_DEFAULTS }), queue: Partial<QueueView> = {}) {
   const page = await pageOver([], { queue: { entries: [], paused: false, ...queue } as unknown as QueueView }, config);
   openDialog();

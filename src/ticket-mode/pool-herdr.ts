@@ -1,19 +1,19 @@
 // @ts-check
-// module: the herdr seam -- the calls the pool makes to herdr and their defaults, herdr's server command, and the names its runs are given
-//
-// THE POOL'S ASYNC herdr CALLS GO THROUGH THE BOARD'S OUTSIDE CLIENT (A11-436 step 3, `outside-client.ts`), as Linear's and `gh`'s do: one timeout, the one rule for which failures are transient, a breaker, and one counted
-// call. Unlike theirs, each herdr call is made once ({@link herdrThroughClient} says why).
-// The synchronous `defaultHerdr` makes its call once (a retry's wait would hold the loop) and is counted by `herdrRun`; the probe of whether the server is up is asked directly ({@link defaultHerdrProbe}).
 
 import { herdrAgentName, herdrAnswer, herdrRefusal, herdrRun } from "../herdr-agents.ts";
 import { spawn } from "node:child_process";
-import { serviceState, unitFor, type ServiceDeps } from "../install/service.ts";
+import { hasOldUnit, oldUnitNames, serviceState, unitFor, type ServiceDeps, type Unit } from "../install/service.ts";
 import type { ExecOptions, ExecResult } from "../plugins/manifest.ts";
 import { realExecAsync } from "../plugins/real-seams.ts";
 import { outsideClient, type OutsideClient } from "./outside-client.ts";
 
 export type Herdr =(args: string[], timeoutMs?: number) => string;
 
+/**
+ * herdr called synchronously: it makes its call once, since a retry's wait would hold the loop, and is counted by `herdrRun`.
+ * @param args herdr's arguments
+ * @param timeoutMs how long the call may run, in ms
+ */
 export const defaultHerdr: Herdr = (args, timeoutMs = 30_000) => herdrRun(args, timeoutMs);
 
 /** How long the board thread waits for one asynchronous herdr call, in ms: the cut the synchronous call has always had. The wait holds no loop (A11-282). */
@@ -38,6 +38,10 @@ export type ExecAsync = (file: string, args: readonly string[], options: ExecOpt
  *
  * EVERY herdr CALL IS MADE ONCE: herdr is this host's own server, and a herdr that does not answer within a call's 30 s does not answer 200 ms later. Tried again, a hung herdr's listing would hold the pass four
  * times as long (about two minutes) before the pool reads the run as unknown and reads again on its next pass, which every caller of a herdr read already does.
+ * @param options the board's outside client, how a call runs, and whether a refusal is said
+ * @param options.outside the client the calls go through
+ * @param options.exec how a herdr call runs
+ * @param options.echo whether a refusal is said on this process's stderr
  */
 export function herdrThroughClient({ outside = outsideClient, exec = realExecAsync, echo = true }: { outside?: OutsideClient; exec?: ExecAsync; echo?: boolean } = {}): HerdrAsync {
   return async (args, timeoutMs) => {
@@ -60,6 +64,8 @@ export const defaultHerdrCall: HerdrAsync = herdrThroughClient();
  * herdr asked directly, outside the board's client: the listing that says whether the session's server is up (`ensureSession`). It must say what herdr answers now, while herdr's breaker may be open from the
  * failures that made the board ask, and its tries while a server starts must not open the breaker for the rest of the pool. It is not counted in the figure either: up to twenty refusals of a server that is
  * starting are the board waiting for it, not herdr failing calls.
+ * @param args herdr's arguments
+ * @param timeoutMs how long the listing may take, in ms
  */
 export const defaultHerdrProbe: HerdrAsync = async (args, timeoutMs) => herdrAnswer(args, await realExecAsync("herdr", args, { timeoutMs, countedByCaller: true }));
 
@@ -69,10 +75,14 @@ export const defaultWait = (ms: number): Promise<void> => new Promise((resolve) 
  * The command that starts a session's headless herdr server directly. It is the way of a machine whose herdr has no service of its own (someone running `ticket:serve` by hand): a machine that
  * runs the services starts herdr's UNIT instead (`herdrServiceOf`, A11-169), because a server the instance spawns lives in the instance's cgroup or in a transient scope the instance made, and carries
  * the instance's working directory, which is a version folder an update prunes. PURE.
+ * @param session the session whose server the command starts
  */
 export const herdrServerCommand = (session: string): { file: string; args: string[] } => ({ file: "herdr", args: ["--session", session, "server"] });
 
-/** Start a session's headless herdr server directly, detached so it outlives this process. Only for a machine with no herdr service. */
+/**
+ * Start a session's headless herdr server directly, detached so it outlives this process. Only for a machine with no herdr service.
+ * @param session the session whose server starts
+ */
 export const defaultStartServer = (session: string): void => {
   const { file, args } = herdrServerCommand(session);
   spawn(file, args, { detached: true, stdio: "ignore" }).unref();
@@ -81,16 +91,28 @@ export const defaultStartServer = (session: string): void => {
 /** The herdr service of this machine, when it has one registered: the instance starts the unit and never spawns the server itself. */
 export type HerdrService = Readonly<{ registered: () => boolean; start: () => void }>;
 
-/** This machine's herdr service: registered when its unit file exists, started with `start` (never a restart: a restart ends every pane). */
+/**
+ * This machine's herdr service: registered when its unit file exists, started with `start` (never a restart: a restart ends every pane). While live runs hold herdr in its old-named unit, that one is it (HEY-280):
+ * without it the instance would spawn a server in its own cgroup, which its next restart ends.
+ * @param services the machine's service-manager dependencies
+ */
 export function herdrServiceOf(services: ServiceDeps): HerdrService {
   return {
-    registered: () => serviceState("herdr", services) !== "not-registered",
+    registered: () => hasOldUnit("herdr", services) || serviceState("herdr", services) !== "not-registered",
     start: () => {
-      const unit = unitFor("herdr", services);
-      if (unit.manager === "launchd") must(services.run("launchctl", ["kickstart", `gui/${services.uid}/${unit.id}`]), `launchctl kickstart ${unit.id}`);
-      else must(services.run("systemctl", ["--user", "start", unit.id]), `systemctl --user start ${unit.id}`);
+      const { manager, id } = herdrUnitOf(services);
+      if (manager === "launchd") must(services.run("launchctl", ["kickstart", `gui/${services.uid}/${id}`]), `launchctl kickstart ${id}`);
+      else must(services.run("systemctl", ["--user", "start", id]), `systemctl --user start ${id}`);
     },
   };
+}
+
+/** The service manager and the name of the unit that runs herdr on the machine `services` is: the new one, or the old one while only that stands. */
+function herdrUnitOf(services: ServiceDeps): Pick<Unit, "manager" | "id"> {
+  const { manager, id, path } = unitFor("herdr", services);
+  if (services.exists(path) || !hasOldUnit("herdr", services)) return { manager, id };
+  const old = oldUnitNames("herdr");
+  return { manager, id: manager === "launchd" ? old.launchd : old.systemd };
 }
 
 const must = (result: { status: number | null; stdout: string; stderr: string }, what: string): void => {
@@ -100,6 +122,7 @@ const must = (result: { status: number | null; stdout: string; stderr: string },
 /**
  * A ticket's name in herdr, for its workspace and its agent: herdr refuses an agent name that is not a lowercase letter followed by up to 31
  * lowercase letters, digits, `-` or `_` (measured 2026-10-13, `invalid_agent_name` for `SMOKE-1`), and a tracker's keys are upper case. {@link herdrAgentName} makes it, shortening a long one with a hash (A11-241).
+ * @param key the ticket's key, such as `A11-1`
  */
 export const herdrName = (key: string): string => herdrAgentName(`t-${key}`);
 

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every port, `claude` and `decide` call is an injected stub; nothing here reaches a tracker or a model.
 /**
  * agent-org#908: THE `row-call-count-signal` CLASS.
@@ -6,6 +7,9 @@
  * answer yields exactly its declared actions; the module loads as a class through the registry, and the role excerpt is under its byte cap.
  * NEGATIVE CONTROL, each its own case: an answer outside `allowed` yields no action; an item that no longer carries the claim yields none (the gap is
  * gone); the tier question with no provider configured answers Haiku, and with a low-confidence pick answers Sonnet.
+ * The posted text keeps its marker and count, since the doubling guard reads them back. A split is never recorded as an assessment, so a split not yet made does not silence the signal.
+ * The registry imports the file by URL, so the class instance is its own: compare what it serves, not identity. An order whose key names no single row is no item at all.
+ * The tier tests run through `serveOrdersByRun`, so the thresholds are `tierFor`'s own. A provider never reached falls back to Haiku, as no provider does.
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -53,12 +57,10 @@ test("POSITIVE CONTROL: each allowed answer yields exactly its declared actions"
   const item = { tracker: ROW_TRACKER, scope: ROW_SCOPE, id: 4242 };
   const one = cls.actionsFor({ answer: "one-unit", text: "One module, one command." }, ORDER);
   assert.deepEqual(one, [{ type: "post", item, kind: "decision", text: formatRowCallCountAssessment({ calls: 143, split: false, note: "One module, one command." }) }]);
-  // The posted text is what the doubling guard reads back: marker and count survive.
   assert.equal(rowCallCountAssessedCalls([{ body: (one[0] as { text: string }).text }]), 143);
   const owed = [{ type: "change", item, change: { addFlags: ["answer-owed:product-manager"] } }];
   assert.deepEqual(cls.actionsFor({ answer: "split", text: "Two deliverables." }, ORDER), [{ type: "post", item, kind: "decision", text: "split: Two deliverables." }, ...owed]);
   assert.deepEqual(cls.actionsFor({ answer: "escalate", text: "Cannot tell." }, ORDER), [{ type: "post", item, kind: "decision", text: "escalate: Cannot tell." }, ...owed]);
-  // A `split` is never recorded as an assessment: no marker, so the signal is not silenced by a split not yet made.
   assert.equal(rowCallCountAssessedCalls([{ body: (cls.actionsFor({ answer: "split", text: "x" }, ORDER)[0] as { text: string }).text }]), null);
 });
 
@@ -68,7 +70,6 @@ test("POSITIVE CONTROL: the reason is capped, the count is read from the prompt,
   assert.equal(callsNamedIn(ORDER), 143);
   assert.equal(whyNotClass(cls), null);
   const classes = await loadClasses(CLASSES_DIR);
-  // The registry imports the file by URL, so the instance is its own: compare what it serves, not identity.
   assert.ok(classes.has("row-call-count-signal"), "the registry serves this cause");
   assert.deepEqual([...(classes.get("row-call-count-signal")?.allowed ?? [])], [...cls.allowed]);
 });
@@ -91,7 +92,6 @@ test("NEGATIVE CONTROL: an item that is no longer a claim, or cannot be read, yi
     assert.throws(() => cls.buildQuestion(ORDER, portOf(itemOf({ state }))), GapGoneError, String(state));
   }
   assert.throws(() => cls.buildQuestion(ORDER, portOf(null)), GapGoneError);
-  // An order whose key names no single row is no item at all.
   assert.throws(() => cls.buildQuestion({ ...ORDER, causeKey: "product-manager/row-call-count-signal/1,2" }, portOf(itemOf())), GapGoneError);
   assert.deepEqual(cls.actionsFor({ answer: "one-unit", text: "x" }, { ...ORDER, causeKey: "product-manager/row-call-count-signal/1,2" }), []);
 });
@@ -102,8 +102,6 @@ test("NEGATIVE CONTROL: a prompt naming no count posts the reason alone, which s
   assert.equal(post.text, "One unit.");
   assert.equal(rowCallCountAssessedCalls([{ body: post.text }]), null);
 });
-
-// --- the tier question, through `serveOrdersByRun` so the thresholds are `tierFor`'s own
 
 async function tierOf(order: ServeOrder, decide?: NonNullable<Parameters<typeof serveOrdersByRun>[1]["decide"]>): Promise<{ tier: string | undefined; asked: string[] }> {
   const projectDir = fresh();
@@ -124,7 +122,6 @@ async function tierOf(order: ServeOrder, decide?: NonNullable<Parameters<typeof 
 test("NEGATIVE CONTROL: with no provider configured the tier is Haiku, and the class is served by a run at all", async () => {
   const none = await tierOf(ORDER);
   assert.equal(none.tier, "haiku");
-  // A provider that was never reached (the answer fell back with nothing asked) is the same.
   const unreached = await tierOf(ORDER, async () => ({ use: "model-routing", via: "jev", fellBack: true, answers: { tier: { value: "haiku", fellBack: true } } }));
   assert.equal(unreached.tier, "haiku");
   assert.deepEqual(unreached.asked, ['["tier"]']);

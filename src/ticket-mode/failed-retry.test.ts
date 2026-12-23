@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker and the clock are all injected; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -331,4 +332,12 @@ function publishingRun(over: Partial<PublishRun> = {}) {
 test("A11-494: retryPublish keeps the run and its pull requests, and drops what its last start and end recorded", () => {
   const failed: PublishRun = { id: "p1", keys: [KEY], prs: [], phase: "finished", queuedAt: 1, startedAt: 2, finishedAt: 3, lastTerminal: { workspace: "w", pane: "p" }, failure: "gone", checks: ["c1"] };
   assert.deepEqual(retryPublish({ ...emptyQueue(1), publish: failed }, 9).publish, { id: "p1", keys: [KEY], prs: [], phase: "queued", queuedAt: 9, checks: ["c1"], retried: { failure: "gone", at: 9 } });
+});
+
+test("HEY-289: a publish run caught by a restart still says why it failed in the board's log, under its code", async () => {
+  const written: string[] = [];
+  const write = process.stderr.write;
+  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  await lostPublish({}).finally(() => { process.stderr.write = write; });
+  assert.ok(written.includes("ticket:serve: the publish run failed (the pool restarted while it was running) error=publish-run-failed run=p1\n"), written.join(""));
 });

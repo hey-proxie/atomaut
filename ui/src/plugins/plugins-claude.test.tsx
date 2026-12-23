@@ -98,7 +98,6 @@ describe("adding a Claude plugin", () => {
     const settings = pluginsSettings();
     const stand = plugins(a11ign());
     const { fetchWith } = await tabOver({ plugins: stand, settings });
-    // The file changes after the page read it: the preview is made of the file as it is now.
     settings.base = "base-2";
     fireEvent.change(screen.getByLabelText("Plugin to add, as name@marketplace"), { target: { value: "other@market" } });
     fireEvent.click(screen.getByRole("button", { name: "Add Claude plugin" }));

@@ -1,27 +1,16 @@
-// no-token: gh -- this file imports only `claimedRowSession`/`rowCallCountSignals`/`rowCallCountOrders`/formatter
-// from `work-gate.ts`, three pure functions that never call or spawn `gh`; `claudeTurns` from
-// `token-audit.ts` and `CLAIM_RECORD_MARKER` from `claim-labels.ts` are pure, leaf modules for the same
-// reason. The token charge belongs to the rest of `work-gate.ts`'s exports, which this test never reaches.
-// #2691: the chairman's token-efficiency reading (#928) asks for a LIVE signal, read from the transcripts
-// the org already writes, naming a claimed row whose session has passed ~100 calls -- a split CANDIDATE
-// for `product-manager`'s judgement, never an automatic split. The read reuses `token-audit.ts`'s own
-// `claudeTurns`/`transcriptFiles`/`summarise` (the same three `split-baseline.mjs` already imports) rather
-// than a second transcript parser.
-// #2710: the count is now WINDOWED to calls made while a row was actually held -- from its own claim
-// record's `createdAt` up to whichever comes first, now or the same session's NEXT claim -- rather than
-// the claiming session's whole lifetime. A STANDING seat (`ceo`, `orchestrator`, `product-manager`) holds
-// several rows in sequence or at once; without the window, every row it holds reports the identical
-// lifetime total, which is the live defect this file's newest cases pin.
-//
-// Every case is run against a fixture with the fault PRESENT and one without it, so a checker that finds
-// nothing to check cannot pass (the emptiness's positive control).
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- this file imports only `claimedRowSession`/`rowCallCountSignals`/`rowCallCountOrders`/formatter from `work-gate.ts`, three pure functions that never call or spawn `gh`; `claudeTurns` from `token-audit.ts` and `CLAIM_RECORD_MARKER` from `claim-labels.ts` are pure, leaf modules for the same reason. The token charge belongs to the rest of `work-gate.ts`'s exports, which this test never reaches.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { claudeTurns } from "../token-audit.ts";
 import { claimedRowSession, rowCallCountSignals, rowCallCountOrders, ROW_CALL_COUNT_SPLIT_THRESHOLD, ROW_CALL_COUNT_ASSESSED_MARKER, formatRowCallCountAssessment, rowCallCountAssessedCalls } from "../work-gate/row-call-count-orders.ts";
-import { CLAIM_RECORD_MARKER } from "../claim-labels.ts";
+import { CLAIM_RECORD_MARKER } from "../claims/claim-labels.ts";
 
-/** A transcript naming `session` (via the wake prompt's own words), one call per given timestamp. */
+/**
+ * A transcript naming `session` (via the wake prompt's own words), one call per given timestamp.
+ * @param session the org session the wake prompt names
+ * @param timestamps the time of each call, one entry per call
+ */
 function transcriptOf(session: string, timestamps: string[]) {
   const wake = JSON.stringify({ type: "user", message: { role: "user",
     content: `You are \`${session}\`, an org session in this repository.` } });
@@ -29,30 +18,48 @@ function transcriptOf(session: string, timestamps: string[]) {
   return [wake, ...calls].join("\n");
 }
 
-/** One usage line, with a unique `id` so `claudeTurns`'s dedup (`message.id`) counts it once. */
+/**
+ * One usage line, with a unique `id` so `claudeTurns`'s dedup (`message.id`) counts it once.
+ * @param id the message id, unique to this call
+ * @param ts the call's timestamp
+ */
 function callLine(id: string, ts: string) {
   return JSON.stringify({ timestamp: ts, message: { id, model: "m", usage: {
     input_tokens: 1, cache_read_input_tokens: 1, cache_creation_input_tokens: 1, output_tokens: 1,
   } } });
 }
 
-/** `n` distinct calls, all at the same instant -- close enough for a case that only counts them. */
+/**
+ * `n` distinct calls, all at the same instant -- close enough for a case that only counts them.
+ * @param n how many calls to make
+ * @param ts the instant the calls share
+ */
 const sameInstant = (n: number, ts = "2026-09-27T10:00:00Z") => Array.from({ length: n }, () => ts);
 
 const rowFixture = (number: number, session: string) =>
   ({ number, labels: [{ name: "in-progress" }, { name: `session:${session}` }] });
 
 /** The claim-record comment `row-claim.ts` posts on a claim, minimal but real enough for `claimRecordOf`
- * (`claim-stall.ts`) to read: the marker, and "-- claimed by `<session>`" on the same body. */
+ * (`claim-stall.ts`) to read: the marker, and "-- claimed by `<session>`" on the same body.
+ * @param session the session that claimed the row
+ * @param at when the claim was made
+ */
 const claimRecordComment = (session: string, at: string) =>
   ({ body: `${CLAIM_RECORD_MARKER}\n**Claim record** -- claimed by \`${session}\`.`, createdAt: at });
 
-/** The comment `product-manager` posts for a "not split" verdict, carrying the count it was made at. */
+/**
+ * The comment `product-manager` posts for a "not split" verdict, carrying the count it was made at.
+ * @param calls the call count the verdict was made at
+ * @param at when the comment was posted
+ */
 const assessmentComment = (calls: number, at: string) =>
   ({ body: `${ROW_CALL_COUNT_ASSESSED_MARKER}\nOne unit, not split. calls=${calls}`, createdAt: at });
 
-/** `readClaimedRowComments`'s own shape (`{ number, comments }[]`) -- one entry per row, its claim record
- * comment among them, exactly what the gate hands `rowCallCountSignals` today. */
+/**
+ * `readClaimedRowComments`'s own shape (`{ number, comments }[]`) -- one entry per row, its claim record
+ * comment among them, exactly what the gate hands `rowCallCountSignals` today.
+ * @param entries one `{ row, session, at }` per claimed row
+ */
 const claimedComments = (...entries: { row: number, session: string, at: string }[]) =>
   entries.map(({ row, session, at }) => ({ number: row, comments: [claimRecordComment(session, at)] }));
 
@@ -118,13 +125,10 @@ test("#2710: calls made before the row's own claim are never charged to it", () 
 });
 
 test("#2710: a standing seat holding two rows at once gets two DIFFERENT counts, never the same total on both", () => {
-  // The live shape (row body, 2026-09-27): one session (here `orchestrator`, matching the real incident)
-  // claims row A, accumulates calls past the threshold, THEN claims row B while still holding A, and makes
-  // a few more calls. Today's code (pre-#2710) reports the SAME combined session total on both rows.
   const aClaimedAt = "2026-09-27T12:00:00Z";
-  const beforeBClaimed = "2026-09-27T12:30:00Z"; // after A's claim, before B's
+  const beforeBClaimed = "2026-09-27T12:30:00Z";
   const bClaimedAt = "2026-09-27T13:00:00Z";
-  const afterBClaimed = "2026-09-27T13:30:00Z"; // after B's claim too
+  const afterBClaimed = "2026-09-27T13:30:00Z";
 
   const pastThreshold = sameInstant(ROW_CALL_COUNT_SPLIT_THRESHOLD + 50, beforeBClaimed);
   const fewMoreAfterB = sameInstant(ROW_CALL_COUNT_SPLIT_THRESHOLD + 5, afterBClaimed);
@@ -155,7 +159,6 @@ test("rowCallCountOrders: empty signals emit nothing, and the order addresses pr
 });
 
 test("#2721: the causeKey is keyed on the SET of rows over threshold, never the count", () => {
-  // Every order is read first, then each is compared: the comparisons are the assertions, the reads are only arrangement.
   const first = rowCallCountOrders([{ row: 501, session: "worker-501", calls: 112 }])[0];
   const climbed = rowCallCountOrders([{ row: 501, session: "worker-501", calls: 130 }])[0];
   const twoRows = rowCallCountOrders([
@@ -214,7 +217,6 @@ test("#2762: the verdict formatter round-trips through rowCallCountAssessedCalls
 });
 
 test("#2762: positive control -- the hand-typed prose posted on #1756/#2623 reads back as null", () => {
-  // The shape of the verdicts posted before the writer existed: English only, no marker, no `calls=N`.
   const handTyped = [
     "product-manager, 2026-09-28: re-audited at 141 calls. One unit, not split. Region is one file.",
     "Not split -- calls: 173, single unit, no seam to cut along.",

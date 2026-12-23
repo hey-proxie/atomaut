@@ -1,12 +1,16 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the pull requests are the snapshot fixture's: no network, and no `gh`
-// A11-255: the open pull requests the dependency bot opened, as the code host reads them (A11-365: from the repository's snapshot)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { openDependencyPulls } from "./dependency-pulls.ts";
 import { snapshotsOf } from "./pull-snapshot-fixture.ts";
 
 const HEAD = "a".repeat(40);
-/** An open pull request as the snapshot holds it: GraphQL's shape, where a bot is typed `Bot` and named without a prefix. */
+/**
+ * An open pull request as the snapshot holds it: GraphQL's shape, where a bot is typed `Bot` and named without a prefix.
+ * @param number the pull request's number
+ * @param over the fields that differ from the bot's usual pull request
+ */
 const listed = (number: number, over: Record<string, unknown> = {}) => ({ number, state: "OPEN", title: "deps: bump @x/y from 1.4.0 to 2.0.0", headRefName: "dependabot/npm_and_yarn/x/y-2.0.0", headRefOid: HEAD, url: `https://github.com/o/r/pull/${number}`, body: "notes", author: { login: "dependabot", __typename: "Bot" }, ...over });
 
 test("A11-255: each pull request is read with its address, number, title, branch, head and body, authored as dependabot[bot]", async () => {

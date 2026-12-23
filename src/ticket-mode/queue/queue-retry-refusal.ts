@@ -1,14 +1,15 @@
 // @ts-check
-// module: why a run cannot be retried (A11-355) -- PURE
-//
-// Only a finished run is retried (HEY-225: one whose partial pull requests merged is queued instead, and the refusal says so), and not one whose outcome is its result (its pull requests would only be made again), nor one that concluded with nothing more to do (`checked`), nor a parked run until its workspace is closed:
-// a second workspace would take the same herdr name. `retry` acts on none of them, and a caller that answers a person says why instead of answering as if the retry had been made (it answered 200 over an unchanged run).
 import { CONCLUDED, RESULT_KINDS } from "../board-view/view-types-and-filters.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import type { Entry } from "./queue-entries-and-outcomes.ts";
 import { queueToContinue } from "./queue-next-step.ts";
 
-/** Why `entry` cannot be retried, or null when it can. PURE. */
+/**
+ * Why `entry` cannot be retried, or null when it can. PURE.
+ * A run whose result is its pull requests would only make them again. A parked run keeps its workspace, because a second one would take the same herdr name.
+ * A caller reports this reason instead of a retry that did not happen.
+ * @param entry the queued run to retry
+ */
 export function retryRefusal(entry: Entry): string | null {
   const { key } = entry.ticket;
   const kind = entry.outcome?.kind ?? "";

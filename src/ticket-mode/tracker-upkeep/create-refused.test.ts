@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the tracker is the fake in memory, the board answers in process, and its state is a temporary directory; nothing is spawned and no network is reached
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -7,7 +8,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { type BoardSignal, boardSignalsPath } from "../board-signals/store.ts";
+import { type BoardSignal, boardSignalsPath, setSignals } from "../board-signals/store.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings.ts";
 import type { TicketSource } from "../source.ts";
@@ -53,6 +54,18 @@ test("A11-535: a create refused for another reason writes no signal, and a ticke
   refusing.words = "";
   assert.equal((await board.api("POST", FILING, FILE))[0], 200);
   assert.deepEqual(await signals(), [], "the tracker takes tickets again");
+});
+
+test("HEY-273: a refused create, and a ticket filed after it, keep the checked runs' items", async () => {
+  const filer = createFakeTracker();
+  const refusing = { words: "usage limit exceeded" };
+  const { board, signals, dir } = boardFiling((input) => (refusing.words === "" ? filer.createTicket!(input) : Promise.reject(new Error(refusing.words))));
+  setSignals(dir, "tracker-upkeep", [{ kind: "needs-you", key: "A11-9", target: "checked-run:A11-9", reason: "r", since: NOW, act: "a" }]);
+  await board.api("POST", FILING, FILE);
+  assert.deepEqual((await signals()).map(({ kind }) => kind), ["tracker-full", "needs-you"]);
+  refusing.words = "";
+  await board.api("POST", FILING, FILE);
+  assert.deepEqual((await signals()).map(({ target }) => target), ["checked-run:A11-9"]);
 });
 
 test("A11-535: a record that cannot be written leaves the tracker's answer as it was, and says so in it", async () => {

@@ -13,6 +13,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
+import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../../lib/session-bus.ts";
 import { ticketStateDirOf } from "../jobserver/ticket-state-dir.ts";
 import { liveMachine, type Lock, type ProcessMachine } from "./machine.ts";
 import { lastLines, moveLogAside } from "./output-log.ts";
@@ -204,13 +205,15 @@ async function launch(deps: ProcessDeps, key: string, { dir, spec }: Startable):
 
 /**
  * The `systemd-run` arguments that start `unit` at `now` for the process `spec` in `dir`, with the variables `env` has. `Restart=no`, because the supervisor holds the tries. It has no `PartOf` and is not in the runs' slice: it outlives herdr and the run, and
- * the board counts it as a service outside the runs. A variable is passed by name, so no value is on a command line. PURE.
+ * the board counts it as a service outside the runs. A variable is passed by name, so no value is on a command line. The one exception is the session bus (HEY-294), switched off with its
+ * value unless the caller passed its own: a unit inherits no pane's environment, so its browser would leave it. PURE.
  */
 export function unitArguments(unit: string, { dir, spec }: Startable, { now, env }: Readonly<{ now: number; env: NodeJS.ProcessEnv }>): string[] {
   const seconds = Math.ceil((spec.deadline - now + BACKSTOP_MS) / MS_PER_SECOND);
   const properties = ["Restart=no", `RuntimeMaxSec=${seconds}`, "KillMode=control-group", "TimeoutStopSec=10", "CollectMode=inactive-or-failed", "OOMPolicy=continue", "OOMScoreAdjust=500"];
   const names = [...new Set([...PASSED_ENV.filter((name) => env[name] !== undefined), ...spec.env])];
-  return ["--quiet", `--unit=${unit}`, "--service-type=exec", ...properties.map((each) => `--property=${each}`), ...names.map((name) => `--setenv=${name}`), "--", process.execPath, SUPERVISOR, dir];
+  const bus = spec.env.includes(SESSION_BUS_ENV) ? [] : [`--setenv=${SESSION_BUS_ENV}=${NO_SESSION_BUS}`];
+  return ["--quiet", `--unit=${unit}`, "--service-type=exec", ...properties.map((each) => `--property=${each}`), ...names.map((name) => `--setenv=${name}`), ...bus, "--", process.execPath, SUPERVISOR, dir];
 }
 
 /** Wait until the process `spec` in `dir`, of the ticket `key`, answers on what it declares, say over `deps` how it is, and answer the exit code: it is an error only when it failed. */

@@ -1,10 +1,14 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the queue in memory, and the script run on a fixture through a pipe
-// A11-272: the After-merge check of the ticket, as a function of the queue and as a command that can be run on a branch's fixture before merge
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { openQueueFiles } from "../queue-store/files.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { emptyQueue } from "../queue.ts";
 import { waitStateProblems } from "./wait-state.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 
@@ -13,9 +17,7 @@ const SCRIPT = join(fileURLToPath(new URL("../../..", import.meta.url)), "script
 const entry = (key: string, over: Record<string, unknown> = {}) => ({ ticket: { key }, phase: "queued", ...over }) as unknown as ViewEntry;
 const parked = (key: string, waits: Record<string, unknown>[], over: Record<string, unknown> = {}) => entry(key, { phase: "running", working: { reason: "w", at: 1, waiting: true, waits }, ...over });
 
-/** The board of 2026-10-25 before the fix: A11-231 running and parked on A11-229, which is held behind its files. */
 const DEADLOCK = [parked("A11-231", [{ kind: "ticket", key: "A11-229" }], { paths: FILES }), entry("A11-229", { paths: FILES })];
-/** The same board after it: A11-231 queued behind A11-229, which runs. */
 const HEALED = [entry("A11-231", { stoppedForBlocker: { at: 1, keys: ["A11-229"] }, paths: FILES }), entry("A11-229", { phase: "running", paths: FILES })];
 
 const run = (entries: unknown) => spawnSync(process.execPath, [SCRIPT], { input: JSON.stringify(entries), encoding: "utf8" });
@@ -25,6 +27,13 @@ test("A11-272: a run running and parked on a ticket wait, and the cycle it makes
     "A11-231 is running and waits on ticket A11-229: the board should have queued it behind A11-229",
     "Wait cycle A11-229 → A11-231 → A11-229: A11-229 is held behind A11-231's files; A11-231's worker waits on A11-229.",
   ]);
+});
+
+test("HEY-274: the script reads a board's own `queue.json` whole, though its state is in the database beside it", () => {
+  const path = join(tmpDir("wait-state-"), "queue.json");
+  openQueueFiles({ path, max: 1, log: assert.fail }).save({ ...emptyQueue(1), entries: DEADLOCK as unknown as Queue["entries"] });
+  const ran = spawnSync(process.execPath, [SCRIPT, path], { encoding: "utf8" });
+  assert.deepEqual([ran.status, ran.stdout.includes("A11-231 is running and waits on ticket A11-229")], [1, true]);
 });
 
 test("A11-272: a healed board, a run parked on a fleet job, and a queued ticket held by a run that does not wait on it report nothing", () => {

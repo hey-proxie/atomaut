@@ -1,9 +1,4 @@
 // @ts-check
-// module: the in-memory code host's operations for the classes section (A11-160, step 9)
-//
-// THEY ACT ON THE WORLD A TEST SEEDS (`FakeRowsWorld`) and ignore the `run` their caller hands them. A row is the world's row, a merged pull request is the world's pull request, and a comment is a comment of a row of the
-// world. What the CI facts of a red pull request read beyond them (the check that is red and its log, the runs on `main`, the steps of a job, the files and the state of a pull request of another repository) is
-// {@link FakeClasses}, in the contract's shapes and not GitHub's JSON. An entry that is an `Error` is a read that throws it; a read of something the test did not seed throws, as GitHub's "not found" does.
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { CommentBodyRead, CommitLoginRead, RecentRunRead, RedCheckRead, RowsClasses } from "../contracts/code-host-rows-classes.ts";
 import type { FakeRow, FakeRowsWorld } from "./code-host-rows.ts";
@@ -54,6 +49,12 @@ const answer = <T>(found: T | Error): T => {
   return found;
 };
 
+/**
+ * Throws for a value the test did not seed, as GitHub's "not found" does.
+ *
+ * @param found the seeded value, or undefined when the test seeded none
+ * @param what what the value is, for the message
+ */
 const seeded = <T>(found: T | undefined, what: string): T => {
   if (found === undefined) throw new Error(`the fake holds no ${what}`);
   return found;
@@ -61,14 +62,30 @@ const seeded = <T>(found: T | undefined, what: string): T => {
 
 const iso = (world: FakeRowsWorld): string => new Date(world.now()).toISOString();
 
-/** When a row last changed, for the listings that sort by it. */
+/**
+ * When a row last changed, for the listings that sort by it.
+ *
+ * @param row the row whose last change is read
+ */
 const updatedOf = (row: FakeRow): number => Date.parse(row.updatedAt ?? row.closedAt ?? row.createdAt);
 
-/** The closed rows of the world that carry `label` (any, when none is named), newest-updated first, `perPage` of them: the listing narrows to the label BEFORE it pages. */
+/**
+ * The listing narrows to the label before it pages.
+ *
+ * @param world the fake's world, whose closed rows are listed
+ * @param perPage how many rows the listing holds
+ * @param label the label the rows carry, or null for any row
+ */
 const closedRowsOf = (world: FakeRowsWorld, perPage: number, label: string | null = null): FakeRow[] =>
   [...world.rows.values()].filter((row) => row.state === "CLOSED" && (label === null || row.labels.includes(label))).sort((a, b) => updatedOf(b) - updatedOf(a)).slice(0, perPage);
 
-/** Records the read in the world's calls, so a test finds the bound its caller asked for, then makes it. */
+/**
+ * Records the read in the world's calls, so a test finds the bound its caller asked for, then makes it.
+ *
+ * @param world the fake's world, whose calls it records in
+ * @param line the call's name and details, as a test reads it
+ * @param read the read that answers the call
+ */
 const noted = <T>(world: FakeRowsWorld, line: string, read: () => T): T => {
   world.calls.push(line);
   return read();
@@ -83,8 +100,14 @@ export function classesOperations(world: FakeRowsWorld): Pick<CodeHostRows, keyo
 }
 
 function commentOperations(world: FakeRowsWorld): Pick<CodeHostRows, "postMarkedIssueComment" | "commentBodyOf" | "commentOnCheckoutRowByInput"> {
-  const { classes } = world.tail;
-  const commentIn = (id: number) => seeded(commentsOf(world).find((comment) => comment.id === id), `comment ${id}`);
+  return {
+    ...postMarkedIssueCommentOperation(world),
+    ...commentBodyOperation(world),
+    ...commentOnCheckoutRowOperation(world),
+  };
+}
+
+function postMarkedIssueCommentOperation(world: FakeRowsWorld): Pick<CodeHostRows, "postMarkedIssueComment"> {
   return {
     postMarkedIssueComment: ({ repo, issue, marker, day, text }) => {
       const row = rowIn(world, repo, issue);
@@ -93,7 +116,20 @@ function commentOperations(world: FakeRowsWorld): Pick<CodeHostRows, "postMarked
       row.comments.push({ id, body: `${marker}\n${text}`, createdAt: iso(world) });
       return { posted: true, ref: String(id) };
     },
+  };
+}
+
+function commentBodyOperation(world: FakeRowsWorld): Pick<CodeHostRows, "commentBodyOf"> {
+  const { classes } = world.tail;
+  const commentIn = (id: number) => seeded(commentsOf(world).find((comment) => comment.id === id), `comment ${id}`);
+  return {
     commentBodyOf: ({ id }) => answer(classes.commentReads.get(id) ?? { kind: "body", body: commentIn(id).body } as CommentBodyRead),
+  };
+}
+
+function commentOnCheckoutRowOperation(world: FakeRowsWorld): Pick<CodeHostRows, "commentOnCheckoutRowByInput"> {
+  const { classes } = world.tail;
+  return {
     commentOnCheckoutRowByInput: ({ number, body, cwd }) => {
       rowIn(world, world.repo, Number(number)).comments.push({ id: world.takeCommentId(), body, createdAt: iso(world) });
       classes.checkoutComments.push({ number: String(number), body, cwd });
@@ -110,7 +146,17 @@ function mainOperations(world: FakeRowsWorld): Pick<CodeHostRows, "mainCommitLog
 }
 
 function rowListOperations(world: FakeRowsWorld): Pick<CodeHostRows, "closedClassRowsOf" | "closedRowsTitledOf" | "labelledRowsOf" | "openRowsCarryingLabel"> {
-  const closedAtOf = (row: FakeRow): number | null => (row.closedAt === null ? null : Date.parse(row.closedAt));
+  return {
+    ...closedClassRowsOperation(world),
+    ...closedRowsTitledOperation(world),
+    ...labelledRowsOperation(world),
+    ...openRowsCarryingLabelOperation(world),
+  };
+}
+
+const closedAtOf = (row: FakeRow): number | null => (row.closedAt === null ? null : Date.parse(row.closedAt));
+
+function closedClassRowsOperation(world: FakeRowsWorld): Pick<CodeHostRows, "closedClassRowsOf"> {
   const { classes } = world.tail;
   return {
     closedClassRowsOf: ({ classLabel, perPage }) => noted(world, `closedClassRowsOf ${classLabel ?? "-"}`, () => {
@@ -119,13 +165,29 @@ function rowListOperations(world: FakeRowsWorld): Pick<CodeHostRows, "closedClas
       return closedRowsOf(world, perPage, classLabel)
         .map((row) => ({ number: row.number, title: row.title, closedAt: closedAtOf(row), labels: [...row.labels] }));
     }),
+  };
+}
+
+function closedRowsTitledOperation(world: FakeRowsWorld): Pick<CodeHostRows, "closedRowsTitledOf"> {
+  const { classes } = world.tail;
+  return {
     closedRowsTitledOf: ({ perPage }) => noted(world, "closedRowsTitledOf", () => {
       classes.onClosedRowsRead?.("titled-rows", null);
       if (classes.notAListing.includes("titled-rows")) return null;
       return closedRowsOf(world, perPage).map((row) => ({ number: row.number, title: row.title, labels: [...row.labels] }));
     }),
+  };
+}
+
+function labelledRowsOperation(world: FakeRowsWorld): Pick<CodeHostRows, "labelledRowsOf"> {
+  return {
     labelledRowsOf: ({ label }) => noted(world, `labelledRowsOf ${label}`, () => (["OPEN", "CLOSED"] as const).flatMap((state) => [...world.rows.values()].filter((row) => row.state === state && row.labels.includes(label)).sort((a, b) => b.number - a.number))
       .map((row) => ({ number: row.number, title: row.title, state: row.state, closedAt: row.closedAt }))),
+  };
+}
+
+function openRowsCarryingLabelOperation(world: FakeRowsWorld): Pick<CodeHostRows, "openRowsCarryingLabel"> {
+  return {
     openRowsCarryingLabel: ({ label, limit }) => noted(world, `openRowsCarryingLabel ${label} limit=${limit}`, () => [...world.rows.values()].filter((row) => row.state === "OPEN" && row.labels.includes(label)).sort((a, b) => b.number - a.number).slice(0, limit)
       .map((row) => ({ number: row.number, comments: row.comments.map((comment) => ({ body: comment.body })) }))),
   };
@@ -145,14 +207,28 @@ function incidentOperations(world: FakeRowsWorld): Pick<CodeHostRows, "sharedFai
 }
 
 function ciOperations(world: FakeRowsWorld): Pick<CodeHostRows, "redCheckOf" | "recentRunsOf" | "jobOfCheckUrl" | "jobFailedStepOf" | "jobLogTextOf" | "changedFilesPageOf" | "pullMergedAtOf" | "openPullBehindBy" | "updatePullBranch"> {
+  return {
+    ...checkRunOperations(world),
+    ...jobOperations(world),
+    ...pullReadOperations(world),
+    ...pullBranchOperations(world),
+  };
+}
+
+function checkRunOperations(world: FakeRowsWorld): Pick<CodeHostRows, "redCheckOf" | "recentRunsOf"> {
   const { classes } = world.tail;
-  const refreshPull = (repo: string, number: number): FakeRefreshPull => answer(seeded(classes.refreshPulls.get(`${repo}#${number}`), `pull request ${repo}#${number}`));
   return {
     redCheckOf: ({ repo, number, head8 }) => {
       const found = answer(seeded(classes.failingChecksOf.get(`${repo}#${number}`), `pull request ${repo}#${number}`));
       return found.headSha.startsWith(head8) ? found.read : null;
     },
     recentRunsOf: ({ kind, limit }) => answer(kind === "on-main" ? classes.recentRuns.onMain : classes.recentRuns.failingForPullRequests).slice(0, limit),
+  };
+}
+
+function jobOperations(world: FakeRowsWorld): Pick<CodeHostRows, "jobOfCheckUrl" | "jobFailedStepOf" | "jobLogTextOf"> {
+  const { classes } = world.tail;
+  return {
     jobOfCheckUrl: (detailsUrl) => {
       const ids = RUN_AND_JOB.exec(detailsUrl);
       const repo = REPOSITORY_OF_ADDRESS.exec(detailsUrl)?.[1];
@@ -160,17 +236,33 @@ function ciOperations(world: FakeRowsWorld): Pick<CodeHostRows, "redCheckOf" | "
     },
     jobFailedStepOf: ({ jobId }) => answer(seeded(classes.jobs.get(String(jobId)), `job ${jobId}`)).failedStep,
     jobLogTextOf: ({ jobId }) => answer(seeded(classes.jobs.get(String(jobId)), `job ${jobId}`)).log,
+  };
+}
+
+function pullReadOperations(world: FakeRowsWorld): Pick<CodeHostRows, "changedFilesPageOf" | "pullMergedAtOf" | "openPullBehindBy"> {
+  const { classes } = world.tail;
+  return {
     changedFilesPageOf: ({ repo, number, perPage }) => answer(seeded(classes.pullFiles.get(`${repo}#${number}`), `files of pull request ${repo}#${number}`))?.slice(0, perPage) ?? null,
-    pullMergedAtOf: ({ repo, number }) => refreshPull(repo, number).mergedAt,
+    pullMergedAtOf: ({ repo, number }) => refreshPullOf(classes, repo, number).mergedAt,
     openPullBehindBy: ({ repo, number }) => {
-      const pull = refreshPull(repo, number);
+      const pull = refreshPullOf(classes, repo, number);
       return pull.open ? pull.behindBy : null;
     },
+  };
+}
+
+function pullBranchOperations(world: FakeRowsWorld): Pick<CodeHostRows, "updatePullBranch"> {
+  const { classes } = world.tail;
+  return {
     updatePullBranch: ({ repo, number }) => {
-      const pull = refreshPull(repo, number);
+      const pull = refreshPullOf(classes, repo, number);
       if (pull.updateRefusal !== null) throw new Error(pull.updateRefusal);
       pull.behindBy = 0;
       classes.branchUpdates.push(`${repo}#${number}`);
     },
   };
+}
+
+function refreshPullOf(classes: FakeClasses, repo: string, number: number): FakeRefreshPull {
+  return answer(seeded(classes.refreshPulls.get(`${repo}#${number}`), `pull request ${repo}#${number}`));
 }

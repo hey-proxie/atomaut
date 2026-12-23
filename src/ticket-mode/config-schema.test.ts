@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- reads the schema and runs the readers on a fixture; the readers' own reads are recorded, so no file outside the test is read
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -17,7 +18,9 @@ import { ceoOneShotEnabled } from "../ceo-one-shot.ts";
 import { orchestratorOneShotEnabled } from "../orchestrator-one-shot.ts";
 import { parseEmergencyPriorityOption } from "../work-gate/causes/rows-offer.ts";
 
-/** A host file with every key the readers accept, each with a value the readers accept. `_note` is prose, which no reader reads. */
+/**
+ * A host file with every key the readers accept, each with a value the readers accept. `_note` is prose, which no reader reads. The named provider blocks each hold a setting in the place its old key holds, with the same value, so the drift test reads both: each new key has an entry and each alias one, and the aliases still parse beside their blocks.
+ */
 const HOST = {
   schema: 1,
   _note: "prose",
@@ -83,8 +86,6 @@ const HOST = {
     prices: [{ prefix: "claude-opus-5-5", input: 4, output: 20, cacheRead: 0.2, maxPrompt: 200000 }, { model: "gpt-5.6-luna", input: 0.2, output: 1.2, cacheRead: 0.02 }],
     serve: "tailscale",
     servePorts: { ui: 9443, terminal: 9444 },
-    // The named provider blocks (A11-144), each setting in the place its old key holds, with the same value: the drift test reads both, so each new key
-    // has an entry and each alias one, and the aliases still parse beside their blocks.
     providers: {
       tracker: { provider: "linear", key: { path: "/home/a/.config/linear.key" }, connectors: ["^mcp__linear__(get|list)_"], workingState: "In Progress", plannedState: "Planned", takenStates: ["In Progress", "Planned"] },
       codeHost: {
@@ -128,16 +129,16 @@ const NOT_A_KEY = new Set([...Object.getOwnPropertyNames(Object.prototype), ...O
 /** A tracker block that names GitHub Issues (A11-447), whose settings only its plugin reads. */
 const GITHUB_ISSUES_TRACKER = { provider: "github-issues", repo: "acme/tracker", prefix: "GH", token: { path: "/home/a/.config/github-issues.token" } };
 
+/**
+ * The keys the host file's readers read. The ticket block's reader takes the parsed object, so it is recorded here rather than through `JSON.parse`. The tracker's key is the Linear plugin's to read: core hands the block's value over, and the plugin's own reader is what asks it for `keychain` and `path`. The GitHub Issues tracker's own settings are its plugin's to read, from a block that names it.
+ */
 function hostReads(): Set<string> {
   const reads = new Set<string>();
   const text = JSON.stringify(HOST);
   const quiet = { path: "/host.json", log: () => {} };
   readsOf(reads, () => parseHostConfig(text, "host.json"));
-  // The ticket block's reader takes the parsed object, so it is recorded here rather than through `JSON.parse`.
   parseTicketSettings(recording(HOST, "", reads) as typeof HOST, "/home/a");
-  // The tracker's key is the Linear plugin's to read (A11-159): core hands the block's value over, and the plugin's own reader is what asks it for `keychain` and `path`.
   keySource(recording(HOST.tickets.providers.tracker.key, "tickets.providers.tracker.key", reads));
-  // A11-447: the GitHub Issues tracker's own settings are its plugin's to read, from a block that names it.
   issuesSettings(recording(GITHUB_ISSUES_TRACKER, "tickets.providers.tracker", reads) as typeof GITHUB_ISSUES_TRACKER);
   fallbackOf(recording({ fallbackModel: "a-model" }, "tickets.providers.reviewer", reads) as { fallbackModel: string });
   readsOf(reads, () => haikuBriefEnabled({ ...quiet, read: () => text }));
@@ -150,6 +151,10 @@ function hostReads(): Set<string> {
 /**
  * `value`, wrapped so that each key a reader asks of it is recorded under its path: `tickets.deny[].pattern`, `clones.nbl-ui-netbox`. A key the
  * object does not hold is recorded all the same, because the reader asked for it. The reader sees the same value, so nothing is validated differently.
+ *
+ * @param value the parsed value a reader is handed
+ * @param path the path of `value` in the file, empty for the whole file
+ * @param into the set the keys read are added to
  */
 function recording(value: unknown, path: string, into: Set<string>): unknown {
   if (typeof value !== "object" || value === null) return value;
@@ -174,7 +179,13 @@ function recording(value: unknown, path: string, into: Set<string>): unknown {
   });
 }
 
-/** Runs `run` with every `JSON.parse` in it handing back a recording value, and returns what was read. */
+/**
+ * Runs `run` with every `JSON.parse` in it handing back a recording value, and returns what was read.
+ *
+ * @param into the set the keys read are added to
+ * @param run the reader to run
+ * @param path the path the parsed value sits at in the file, empty for the whole file
+ */
 function readsOf(into: Set<string>, run: () => void, path = ""): void {
   const parse = JSON.parse;
   JSON.parse = ((text: string) => recording(parse(text), path, into)) as typeof JSON.parse;
@@ -194,14 +205,23 @@ function projectReads(): Set<string> {
   return reads;
 }
 
-/** A schema key as a pattern that matches a read path: `<name>` and `<role>` stand for one key, `[]` for one list element. */
+/**
+ * A schema key as a pattern that matches a read path: `<name>` and `<role>` stand for one key, `[]` for one list element.
+ *
+ * @param key the schema key, as config-schema.ts writes it
+ */
 const pattern = (key: string) => new RegExp(`^${key.replace(/[.[\]/]/g, "\\$&").replace(/<[a-z]+>/g, "[^.\\[\\]]+")}$`);
 
 const entriesOf = (file: SchemaEntry["file"]) => SCHEMA.filter((entry) => entry.file === file);
 /** Every alternative shape a key takes, which a fixture need not read all at once. */
 const ALTERNATIVES = new Set(SCHEMA.flatMap((entry) => entry.also ?? []));
 
-/** Asserts a file's readers and its schema describe the same keys, both ways. */
+/**
+ * Asserts a file's readers and its schema describe the same keys, both ways.
+ *
+ * @param file the file whose keys are compared
+ * @param reads the keys its readers read
+ */
 function assertDescribes(file: SchemaEntry["file"], reads: Set<string>) {
   const described = entriesOf(file).map((entry) => pattern(entry.key));
   const unread = [...reads].filter((read) => !read.startsWith("_") && !described.some((re) => re.test(read))).sort();
@@ -255,7 +275,7 @@ test("A11-132: every editable entry says when a change is in force, every entry 
   const dangerous = editable.flatMap((entry) => (entry.edit.editable && entry.edit.dangerous !== undefined ? [`${entry.file} ${entry.key}`] : []));
   assert.deepEqual(dangerous.sort(), [
     "host.json binDir", "host.json clones.<name>", "host.json events.receiver.port", "host.json events.receiver.secretPath", "host.json home",
-    "host.json primary", "host.json projects", "host.json stateDir", "host.json tickets.connectors", "host.json tickets.deny", "host.json tickets.drafts",
+    "host.json mode", "host.json primary", "host.json projects", "host.json stateDir", "host.json tickets.connectors", "host.json tickets.deny", "host.json tickets.drafts",
     "host.json tickets.plugins", "host.json tickets.preflight", "host.json tickets.providers.codeHost.identity.<role>.keyPath",
     "host.json tickets.providers.codeHost.identity.<role>.mode", "host.json tickets.providers.exposure.port", "host.json tickets.providers.exposure.tailnetPorts",
     "host.json tickets.providers.exposure.uiPort", "host.json tickets.providers.publish.connectors", "host.json tickets.providers.publish.run",
@@ -271,7 +291,6 @@ test("A11-132: every editable entry says when a change is in force, every entry 
 test("A11-132: a key that is only shown is never editable as a secret's contents: the secret keys are the path keys, and the keychain is not editable", () => {
   const secrets = SCHEMA.filter((entry) => entry.secret !== undefined);
   for (const entry of secrets) {
-    // An alias is shown, not changed: its new key is the editable path (A11-144).
     if (entry.secret === "path") assert.equal(entry.edit.editable, entry.aliasOf === undefined, `${entry.key} is editable as a path, unless it is an alias`);
     if (entry.secret === "keychain") assert.equal(entry.edit.editable, false, `${entry.key} is not editable`);
   }

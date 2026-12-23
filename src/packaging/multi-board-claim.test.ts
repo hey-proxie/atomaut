@@ -1,17 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` call in this file is an injected seam over canned answers, and the two CLIs run in-process
-/**
- * #2617 (child 3b of #69): THE CLAIM RULES, B4 AND `pr-open` READ EVERY REPOSITORY THE PROJECT DECLARES.
- *
- * One fixture per claim the row makes, each with the control that shows it is not passing by refusing (or accepting) everything:
- *   1. B4 across two code repositories: an overlap that lives ONLY in the second is REFUSED, naming the repository and the pull request;
- *      the same claim with only the first declared PASSES.
- *   2. A Region path with a repository prefix is that key's path, and a bare path is the first repository's -- in BOTH directions, so a
- *      reader that ignored the prefix (or the bareness) fails one of the two.
- *   3. A failed read of the second repository is INCONCLUSIVE, said aloud with the repository's name, and never printed as "no overlap".
- *   4. The same row number in two trackers is two worktree names and two `session:` labels, and the first tracker's are today's, byte for byte.
- *   5. The merge-blocking parser and `pr-open` ACCEPT `Closes a11ign/a11ign#7` and REFUSE the malformed cross-repository forms.
- * And the cost the row's closing comment reports: how many `gh` calls a claim's reads spend per declared repository.
- */
 import { afterEach, test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { parseProjectDeclaration } from "../project-config.ts";
@@ -28,7 +16,6 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowPull } from "../plugins/fakes/code-host-rows.ts";
 
-// The code host is the fake one (A11-160, step 9): what `pr-open` asks of it is a named operation of its rows, and a fake answers `fake-...` argument lists that name the step.
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 
 const FIRST = { key: "", repo: "a11ign/a11ign" };
@@ -36,7 +23,11 @@ const SECOND = { key: "nvda-worker", repo: "a11ign/nvda-worker" };
 const BOTH = [FIRST, SECOND];
 const NO_ROOT_FILES = new Set<string>();
 
-/** A declaration read through the REAL reader, so the grammar the fixtures rely on is the one the tool enforces. */
+/**
+ * A declaration read through the REAL reader, so the grammar the fixtures rely on is the one the tool enforces.
+ * @param tracker the tracker entries of the declaration
+ * @param code the code repository entries of the declaration
+ */
 const declaration = (tracker: object[], code: object[]) => parseProjectDeclaration(JSON.stringify({ schema: 1, tracker, code }));
 const TWO_TRACKERS = declaration(
   [{ key: "", repo: "a11ign/a11ign", board: { owner: "a11ign", number: 1 } },
@@ -44,10 +35,18 @@ const TWO_TRACKERS = declaration(
   [FIRST, { key: "agent-org", repo: "a11ign/agent-org" }],
 );
 
-/** A Region in the fenced shape `region-paths.ts` reads, so the prefix goes through the real extractor. */
+/**
+ * A Region in the fenced shape `region-paths.ts` reads, so the prefix goes through the real extractor.
+ * @param lines the Region entries, one per line
+ */
 const regionBody = (...lines: string[]) => `## What it is\n\nx\n\n## Region\n\n\`\`\`\n${lines.join("\n")}\n\`\`\`\n\n## Acceptance\n\nx\n`;
 
-/** An open pull request as `gh pr list --json number,changedFiles,files,body,labels` answers. */
+/**
+ * An open pull request as `gh pr list --json number,changedFiles,files,body,labels` answers.
+ * @param number the pull request's number
+ * @param files the paths the pull request changes
+ * @param body the pull request's body, empty unless a test gives one
+ */
 const ghPr = (number: number, files: string[], body = "") => ({ number, changedFiles: files.length, files: files.map((path) => ({ path })), body, labels: [] });
 
 const eligibility = (fake: ReturnType<typeof fakeWorld>, repos: typeof BOTH) => {
@@ -56,8 +55,15 @@ const eligibility = (fake: ReturnType<typeof fakeWorld>, repos: typeof BOTH) => 
 };
 
 /**
- * The fake code host holding what the claim reads (A11-160, step 7): the asking row in its tracker's repository, and the open pull requests of each repository (the first's are the world's own, another's are the rules'
- * `otherRepos`). A repository in `failing` cannot have its pull requests listed. `calls` are the operations asked, by repository, as the old stub's `gh` argument lists were.
+ * The fake code host holding what the claim reads: the asking row in its tracker's repository, and the open pull requests of each repository (the first's are the world's own, another's are the rules' `otherRepos`).
+ * A repository in `failing` cannot have its pull requests listed.
+ * @param spec the fake world to build
+ * @param spec.region the asking row's body, with its Region
+ * @param spec.prs the open pull requests of each repository, keyed by repository
+ * @param spec.failing the repositories whose pull requests cannot be listed
+ * @param spec.row the asking row
+ * @param spec.row.repo the repository the asking row lives in
+ * @param spec.row.number the asking row's number
  */
 function fakeWorld({ region, prs, failing = [], row = { repo: FIRST.repo, number: 2617 } }: { region: string; prs: Record<string, object[]>; failing?: string[]; row?: { repo: string; number: number } }) {
   const host = createFakeCodeHost();
@@ -77,8 +83,6 @@ function fakeWorld({ region, prs, failing = [], row = { repo: FIRST.repo, number
 }
 
 afterEach(() => forgetActivation());
-
-// --- 1. B4 reads the SECOND repository
 
 test("#2617 done-when 1: a claim whose Region overlaps a file changed by an open pull request in the SECOND repository is REFUSED, naming the "
   + "repository and the pull request", () => {
@@ -103,8 +107,6 @@ test("#2617: the first repository's pull requests keep their number as their who
   const reason = eligibility(fake, BOTH);
   assert.match(reason ?? "", /^overlaps #406, which already touches: packages\/agent-org\/src\/row-claim\.ts\./);
 });
-
-// --- 2. a repository prefix is that key's path; a bare path is the first's
 
 test("#2617 done-when 1b: `nvda-worker:src/x.ts` is read as the second repository's path and a bare path as the first's, by the real extractor", () => {
   const entries = declaredRegionFiles(regionBody("nvda-worker:src/x.ts", "nvda-worker:src/lib/", "packages/agent-org/src/row-claim.ts"),
@@ -152,14 +154,11 @@ test("#2617: an entry read from the FIRST repository carries no `repo` or `repoK
   substituteCodeHost(fakeWorld({ region: "", prs: { [FIRST.repo]: [ghPr(1, ["a.mjs"])], [SECOND.repo]: [ghPr(2, ["b.ts"])] } }).host);
   const prs = lookupOpenPrFiles({ log: () => {}, repos: BOTH }) ?? [];
   assert.equal(prs.length, 2, "control: both were read");
-  // `branch` is there because the pull requests this world holds carry a head branch; it is the listing's own field, not a locator.
   assert.deepEqual(Object.keys(prs[0]).sort(), ["branch", "changedFiles", "closes", "files", "held", "number"], "the first's shape is what it always was");
   assert.ok(!("repo" in prs[0]) && !("repoKey" in prs[0]), "and names no repository: it is the claim's own");
   assert.equal((prs[1] as { repo?: string }).repo, SECOND.repo);
   assert.equal((prs[1] as { repoKey?: string }).repoKey, SECOND.key);
 });
-
-// --- 3. a failed read of the second repository is INCONCLUSIVE
 
 test("#2617 done-when 1c: a failed read of the SECOND repository is INCONCLUSIVE -- null, named aloud with the repository, never `no overlap`", () => {
   const said: string[] = [];
@@ -189,8 +188,6 @@ test("#2617: a failure of the FIRST repository is INCONCLUSIVE too, and says whi
   assert.match(said[0], /could not read a11ign\/a11ign's open pull requests/);
 });
 
-// --- the cost: how many `gh` calls a claim's reads spend per declared repository
-
 test("#2617 done-when 5: B4's reads cost ONE `gh pr list` per declared code repository, and the rest of a claim's reads do not grow with it", () => {
   const spent = (repos: typeof BOTH) => {
     const fake = fakeWorld({ region: regionBody("scripts/x.mjs"), prs: { [FIRST.repo]: [ghPr(1, ["scripts/y.mjs"])], [SECOND.repo]: [ghPr(2, ["src/y.ts"])] } });
@@ -209,8 +206,6 @@ test("#2617 done-when 5: B4's reads cost ONE `gh pr list` per declared code repo
   lookupMyRegionFiles(2617, { repo: FIRST.repo });
   assert.equal(region.calls.length, 1, "the Region read is one call whatever the repositories");
 });
-
-// --- 4. the same row number in two trackers
 
 test("#2617 done-when 3: the same row number in two trackers is two worktree names and two `session:` labels, and the first tracker's are today's", () => {
   const first = claimNames({ key: "", number: 7 });
@@ -262,12 +257,10 @@ test("#2617: a row of another tracker is read from THAT tracker -- the same numb
   assert.deepEqual([...new Set(rowReads)], ["a11ign/agent-org"], "every row read went to the tracker the claim named");
 });
 
-// --- 5. the merge-blocking parser and pr-open accept `Closes owner/repo#N`
-
 const ACCEPTANCE = "## Acceptance\n\n```bash\nnode -e \"process.exit(0)\"\n```\n";
 
-// agent-org#519: the body is no longer an acceptance source, so the Acceptance these two drivers run is the file their diff adds, read back as `ACCEPTANCE`.
 const ACCEPTANCE_FILE = ".acceptance/agent~x.md";
+/** The body is no longer an acceptance source, so the Acceptance these two drivers run is the file their diff adds, read back as `ACCEPTANCE`. */
 const acceptanceFileSeams = { diff: { ok: true as const, files: [ACCEPTANCE_FILE], added: [ACCEPTANCE_FILE] }, readFile: () => ACCEPTANCE };
 
 test("#2617 done-when 2: the merge-blocking parser ACCEPTS `Closes a11ign/a11ign#7`, and the accepted form is one its own extractor returns", () => {
@@ -314,7 +307,6 @@ test("#2617 done-when 2: `pr-open` reads the Region of a qualified row from THAT
   const out: string[] = [];
   const code = main(["create", "--repo", SECOND.repo, "--body", `${ACCEPTANCE}\nCloses a11ign/a11ign#7\n`], {
     run: (args: string[]) => { sent.push(args); },
-    // only the `--diff-filter=A` read names the file, so the Region's own diff (`1 changed path(s)`, `1 inside`) is what it was
     git: (args: string[]) => (args[0] === "diff" ? (args.includes("--diff-filter=A") ? ACCEPTANCE_FILE : "src/x.ts") : args.includes("--abbrev-ref") ? "agent/x" : "deadbeef"),
     prHead: () => ({ ref: "agent/x", oid: "deadbeef" }),
     runAcceptance: () => 0,
@@ -360,8 +352,6 @@ test("#2617: a layer pull request that declares it closes the ASKING row is that
   assert.match(eligibility(stranger, BOTH) ?? "", /overlaps #4 in a11ign\/nvda-worker/,
     "control: a bare `Closes #2617` in the layer repository is ITS #2617, so it is a stranger and still refuses");
 });
-
-// --- a11ign/a11ign#4737: a claim IN the second tracker reads that tracker's rows and pull requests, and its refusals name the repository
 
 const KEYED = { key: "agent-org", repo: "a11ign/agent-org" };
 

@@ -18,6 +18,7 @@
         "type": "text naming {prs} and {dir}",
         "absent": "unset",
         "default": null,
+        "placeholder": "<your instruction, naming {prs} and {dir}>",
         "explanation": "The publish run's instruction, with {prs} filled in with the ticked runs' open pull requests, one per line, and {dir} with its folder. NBL's: Run the post-pr-to-slack skill on these pull requests, all in one go: {prs}. Then write {dir}/published.json, with its Slack send tool in tickets.providers.publish.connectors.",
         "breaks": "Without both placeholders it is refused by name.",
         "edit": {

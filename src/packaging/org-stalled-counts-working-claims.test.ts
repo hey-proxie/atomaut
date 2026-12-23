@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every read here is an injected seam; `deadMansSwitch` is handed its rows and herdr's listing, and reaches neither `gh` nor `herdr`
 /**
  * #4205: AN ORG WHOSE CLAIMED ROWS HAVE WORKING SESSIONS IS NOT STALLED.
@@ -8,6 +9,7 @@
  *
  * EVERY CASE CALLS `deadMansSwitch`, THE FUNCTION THE TICK CALLS, never a copy of its decision, and each "no order" is read against a control that DOES order: the same
  * rows with the sessions idle, absent or unreadable.
+ * The wiring test reads the source, because `main` is not exported and exits the process.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -19,6 +21,10 @@ type Order = { cause: string; discriminator: string; prompt: string; causeKey: s
 
 const claimed = (number: number) => ({ number, labels: ["in-progress", "started", `session:worker-${number}`].map((name) => ({ name })) });
 const unclaimed = (number: number) => ({ number, labels: [{ name: "ready" }] });
+/**
+ * A row carrying the `blocked` label; a label is not a wait, so the count still reaches the row.
+ * @param number the row's number, which is also its label's session number
+ */
 const blocked = (number: number) => ({ number, labels: [{ name: "blocked" }] });
 const waiting = (number: number) => ({ number, labels: [{ name: "in-progress" }, { name: `session:worker-${number}` }], body: "Not-before: 2099-01-01" });
 
@@ -71,7 +77,6 @@ test("only the sessions that read `working` are left out; the rest of the claims
 });
 
 test("an unclaimed row, a `blocked` row and a waiting row are counted exactly as before", () => {
-  // `blocked` carries a label, not a wait, so as before it is reachable by the count; a waiting row is not reachable and a working session does not change that.
   const agents = sessionsAre("working", [400, 301]);
   const { orders } = tick([unclaimed(500), blocked(300), waiting(400), claimed(301)], agents);
   assert.equal(orders[0].discriminator, "2", "unclaimed + blocked; the working claim is out, the waiting row was never in");
@@ -91,10 +96,6 @@ test("a refused open-rows read stays refused whatever the listing says (#1286)",
   assert.match(log.join(""), /CANNOT ASK whether the org is stalled/);
 });
 
-/**
- * THE WIRING, PINNED -- `main` is not exported and exits the process, so this reads the source: the listing the switch is handed must be the one the follow-ups' wave
- * already read (`readOpenRowFollowUps`), so the fix adds no `herdr` spawn and no `gh` call per tick (#4205).
- */
 test("main hands the switch the listing the follow-ups already read, and makes no new herdr call for it", () => {
   const source = workGateSource();
   const call = [...source.matchAll(/deadMansSwitch\(\{[^}]*\}\)/g)].map(([text]) => text).find((c) => /agents:/.test(c)) ?? "";

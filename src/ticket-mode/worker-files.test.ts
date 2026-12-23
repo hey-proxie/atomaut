@@ -1,4 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure builders
+/** The README's example instruction is the one a host file starts from, so it is held to the same rule as the built-in one. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { END_AT_PUSH } from "./ci-wait.ts";
@@ -13,6 +15,7 @@ import { CONFLICT_LINE, batchPlanBriefText, briefText, conflictLine, conflictsIn
 import type { Blocker, Ticket } from "./source.ts";
 import { ticketReadOf } from "./ticket-read.ts";
 import { diffText } from "./brief-ticket-text.ts";
+import { connectorsText } from "./brief-common.ts";
 import { FAKE_TRACKER_WRITING } from "../plugins/fakes/tracker.ts";
 
 const ticket = { key: "NBF-1270", title: "Refresh Data gives no feedback", description: "Clicking does nothing visible.", url: "https://linear.app/x/issue/NBF-1270",
@@ -390,7 +393,6 @@ test("a round a person asked for with Respond to review says so, answers the cur
   assert.equal(brief.includes("the board started this round"), false);
 });
 
-// A11-125: the planner writes its paths once, in `## Paths`, which both the overlap wait and `pr:open` read, so no Region section is asked for.
 test("A11-125: both planner briefs ask for the ## Paths section alone, and name the repositories its prefix may be", () => {
   const plan = planBriefText({ ticket, ticketDir: "/d", planDir: "/d/plan", attachments: [], clones: { a: "/a", b: "/b" }, run: "plan {key} into {dir}" });
   const batch = batchPlanBriefText({ tickets: [{ ticket, attachments: [], parent: null }], runDir: "/d", planDir: "/d/plan", clones: { a: "/a", b: "/b" }, run: "plan {keys} into {dir}" });
@@ -450,7 +452,7 @@ test("a drafts-off brief opens a ready pull request: its command has no --draft,
 test("a worker may end on checked when nothing needs to change, and is told needs-human is only for an item on the escalation list", () => {
   const brief = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
   assert.ok(brief.includes(outcomeExamples(["checked"])), "checked is one of the outcomes, with an example");
-  assert.match(brief, /Write `checked` when you looked at what the ticket asks and nothing needs to change, but the ticket is \*\*not finished\*\*/);
+  assert.match(brief, /Write `checked` when you looked at what the ticket asks and nothing needs to change, but you cannot write `done`/);
   assert.match(brief, /the ticket is only a parent whose work is all in its child tickets \(name them, so the person queues them\)/);
   assert.match(brief, /Write `needs-human` only for an item on the escalation list, with its id in `escalation`/);
 });
@@ -463,7 +465,8 @@ test("A11-91: the worker's brief says when to write done and when checked, lists
   assert.match(brief, /A prediction is not evidence/, "done: a prediction never fills evidence");
   assert.match(brief, /Never write `done` for a ticket with open sub-issues, which complete it, and never after you opened a pull request/, "done: never for a parent, nor after a pull request");
   for (const [pattern, why] of [
-    [/Write `checked` when you looked at what the ticket asks and nothing needs to change, but the ticket is \*\*not finished\*\*/, "checked: the ticket is not finished"],
+    [/Write `checked` when you looked at what the ticket asks and nothing needs to change, but you cannot write `done`/, "checked: not done"],
+    [/say whether the ticket is finished.*"finished": true.*"finished": false.*"left".*"who"/, "HEY-273: checked says whether the ticket is finished"],
     [/a Done-when item is not verifiable by you, or the ticket is only a parent whose work is all in its child tickets/, "checked: why it is not finished"],
     [/"edit": \{ "title": "<the title it should have>", "description": "<the whole description it should have>", "why": "<what is wrong, and what shows it>" \}/, "the edit field"],
     [/A ticket's own title or description may be what is wrong/, "when to propose an edit"],
@@ -534,7 +537,6 @@ test("A11-85: the brief says how to wait on a process started detached: a Monito
   assert.match(brief, /A `working` with no declared events and no shell, Monitor or background agent running is refused: nothing will wake you\./);
 });
 
-// A11-82: a pull request that conflicts with its base is merged first, and a planner says where its work lands and what paths it touches.
 const conflicted = `New feedback reached your pull requests after your last round, so the board started this round to answer it.`;
 const conflictFeedback = `${conflictLine("https://github.com/x/nbl-ui-netbox/pull/806", "main")}`;
 
@@ -552,8 +554,6 @@ test("A11-82: a round whose feedback names a conflict merges the base in first, 
 });
 
 test("A11-82: a conflict-free feedback round has no merge step, and a Respond to review round keeps the brief it had", () => {
-  // A11-89: every round says how to merge a CONFLICTING base in, in its "When no check has started" section; what this test pins is the numbered
-  // merge step the feedback names, which only a conflict in the feedback adds.
   const plain = review("New review feedback on https://github.com/x/nbl-ui-netbox/pull/806, the newest from alice.");
   assert.equal(/^1\. The text above says a pull request conflicts/m.test(plain), false, "nothing conflicts, so no merge step leads the feedback steps");
   assert.match(plain, /^1\. Read that feedback/m);
@@ -562,7 +562,6 @@ test("A11-82: a conflict-free feedback round has no merge step, and a Respond to
   assert.match(asked, /^1\. Read that feedback/m);
 });
 
-// A11-125: a Respond to review round on a run the board handed back at its cap for a conflict merges the base in first, as a feedback round does.
 const MERGE_STEP = "1. The text above says a pull request conflicts with its base branch. Merge the base branch into your branch before anything else: `git fetch`, then `git merge origin/<base>` in the worktree of each such pull request. Never rebase, and never force-push. Resolve each conflict keeping both changes' intent, run the repository's own tests, typecheck and lint, and push. Say in your reply on that pull request which files conflicted and how each was resolved.";
 test("A11-125: a Respond to review round on a run handed back for a conflict names the conflict it answers, and merges the base in first", () => {
   const handedBack = `The pull requests keep getting feedback: the board answered 3 rounds on its own and stopped. Respond to review starts another. The latest: ${conflictFeedback}`;
@@ -613,7 +612,7 @@ test("A11-89: every review round tells the worker, when no check has started, to
   }
 });
 
-// A11-306: a worker ends its round at the push; the board wakes the run on a red required check and on review feedback.
+/** The patterns of a wait on CI that a brief must not contain: the board watches the checks and wakes the run on a red required check, so the round ends at the push. */
 const WAITS_ON_CI = [/Wait at most/, /--interval/, /gh pr checks <url> --watch/, /If one fails, fix it, push, and wait again/, /Wait for each one's checks/, /sleep \d+; gh (run|pr)/];
 
 test("A11-306: the first-run brief says: push, write the outcome, end, and do not wait on CI", () => {
@@ -728,21 +727,23 @@ test("A11-82: both planner briefs tell the planner the ## Paths section, and a b
   assert.equal(plan.includes("order.json"), false, "a ticket planned alone writes no order");
 });
 
-/*
- * A new-ticket run's brief (A11-94, A11-135): the instruction, the request quoted, the choices as requirements and where each lands, the team, the
- * read-only tracker and the two tools a run files with, and what the run writes last. Both modes run the create-ticket skill in full (A11-135).
- */
-
 const WRITER = { run: "Run the a11ign:create-ticket skill for this request: {request}.", clones: { "nbl-ui-netbox": "/r/netbox" } };
-/** The brief a run of `mode` is given, for the request "x" with nothing else chosen and the team `A11` on the Pick view. */
+/**
+ * The brief a run of `mode` is given, for the request "x" with nothing else chosen.
+ * @param mode quick or grill, the mode the board gives the run
+ * @param pickTeam the team the Pick view lists, `A11` unless the test says otherwise
+ */
 const briefIn = (mode: TicketWriterMode, pickTeam: string | null = "A11") => writerBriefText({ writing: FAKE_TRACKER_WRITING, ...WRITER, request: "x", mode, placement: "auto", form: {}, dir: "/d", pickTeam });
-/** Each pattern is in the text: a brief is checked as one list of what it must say. */
+/**
+ * Each pattern is in the text: a brief is checked as one list of what it must say.
+ * @param text the brief to check
+ * @param patterns the patterns the text must each match
+ */
 const assertSaysEach = (text: string, patterns: readonly RegExp[]): void => {
   for (const pattern of patterns) assert.match(text, pattern);
 };
 
 test("A11-135: the brief tells a run to run the create-ticket skill in full, in both modes, and forbids no step of it", () => {
-  // The README's example instruction is the one a host file starts from, so it is held to the same rule as the built-in one.
   const readme = "Run the a11ign:create-ticket skill, {mode}, for this request: {request}. Make the ticket and attach its plan.";
   for (const mode of ["quick", "grill"] as const) {
     for (const run of [WRITER.run, readme]) {
@@ -816,7 +817,10 @@ test("A11-199: a manual brief with none of the five set says so, and leaves each
 /** The brief of a request filed with the run's `team` on a machine whose Pick view lists `pickTeam`, for the request "x". */
 const teamBrief = (team: string | null, pickTeam: string | null) =>
   writerBriefText({ writing: FAKE_TRACKER_WRITING, ...WRITER, request: "x", mode: "quick", placement: "auto", form: {}, dir: "/d", team, pickTeam });
-/** The Team bullet of a brief: the line `- **Team:**` and the four numbered steps under it. */
+/**
+ * The Team bullet of a brief: the line `- **Team:**` and the four numbered steps under it.
+ * @param brief the brief text the writer builds
+ */
 const teamRuleOf = (brief: string): string => /- \*\*Team:\*\*[^\n]*\n(?: {2}\d\. [^\n]*\n?)+/.exec(brief)![0];
 
 const STEP_1_NONE = /1\. \*\*The request's own team:\*\* the request sets no team of its own, so the team of the parent ticket the form names, if it names one\. A parent you choose yourself under Auto placement takes its team in the same way\./;
@@ -865,7 +869,7 @@ test("A11-199: the team rule says a parent the writer chooses under Auto sets th
 
 test("A11-135: the brief keeps the duplicate check under Possible duplicates, and reads the tracker with read-only tools", () => {
   assertSaysEach(briefIn("quick"), [
-    /read-only Fake tools \(`get`, `list`, `search`, `extract`\)/,
+    /read-only Fake tools, for an open ticket/,
     /Name each one under "Possible duplicates" in the description, with the reason/,
     /Auto placement: choose the project, repository, goal, priority and parent from the request, as the skill's Steps 7 and 8 say\./,
   ]);
@@ -1008,10 +1012,10 @@ test("A11-168: the brief of a next step lists the merged steps and their pull re
 test("A11-168: every brief tells the worker to begin a numbered plan's Partial line and partial outcome with step N of M, and the last step's pull request to close the ticket", () => {
   const brief = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
   assert.ok(brief.includes("When the plan has numbered steps, the `Partial:` line begins `step <N> of <M>`, and the last step's pull request names the ticket `Closes NBF-1270` and has no `Partial:` line."));
+  assert.ok(brief.includes("has no `Partial:` line. When a step takes more than one pull request, each one but the one that finishes it names in its `Partial:` line the last step finished (`step 0 of <M>` before any is) and also has a line `Part-of: step <K> of <M>` naming the step it is part of, so the reviewer judges it against that step."), "HEY-323");
   assert.ok(brief.includes("When the plan has numbered steps, `partial` begins `step <N> of <M>`: the board queues step N + 1 when that pull request merges."));
 });
 
-// A11-167: every brief carries the ticket text as read at start, with its updatedAt.
 const READ = ticketReadOf({ description: ticket.description, updatedAt: "2026-10-21T09:30:00.000Z" }, Date.UTC(2026, 9, 21, 12, 0, 0));
 const READ_LINE = "Read from the tracker at 2026-10-21T12:00:00.000Z; the ticket was last updated 2026-10-21T09:30:00.000Z.";
 const REVIEWED_PR = [{ repo: "nbl-ui-netbox", url: "https://github.com/netboxlabs/nbl-ui-netbox/pull/806" }];
@@ -1155,7 +1159,6 @@ test("A11-173: a counted step's brief says the board counted it and asks for ste
   assert.equal(named.includes("counted"), false, "a step the declaration named says nothing of counting");
 });
 
-// A11-175: a plan delivered in steps gives each step its own section and paths, which the board holds for a run on that step and quotes to a reviewer.
 test("A11-175: both planner briefs tell the planner to give each step of a numbered plan a `### Step <N> of <M>` section that ends with that step's own paths, and keep ## Paths complete", () => {
   const plan = planBriefText({ ticket, ticketDir: "/d", planDir: "/d/plan", attachments: [], clones, run: "plan {key} into {dir}" });
   const batch = batchPlanBriefText({ tickets: [{ ticket, attachments: [], parent: null }], runDir: "/d", planDir: "/d/plan", clones, run: "plan {keys} into {dir}" });
@@ -1235,4 +1238,30 @@ test("HEY-248: the brief of a run let go from a wait on another ticket names the
     /Read the ticket's Decisions before you go on/, /Do not declare a wait on A11-794, A11-800 again unless the Decisions still require that ticket to be done/];
   for (const brief of [work, round]) for (const part of said) assert.match(brief, part);
   assert.doesNotMatch(briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "wt", prOpenCommand: "pr" }), /A wait you declared has ended/);
+});
+
+const RENAMED = { mcp__fake__CreateTicket: { as: "mcp__fake__create_ticket" }, mcp__fake__Upload: { as: "mcp__fake__prepare_upload" }, mcp__fake__Read: { as: "mcp__fake__get_ticket" }, mcp__fake__Comment: { as: "mcp__fake__save_comment", only: { "target.type": ["Issue"] } } };
+
+test("HEY-285: a creation under a new name is recorded too", () => {
+  const settings = workerSettings({ model: "sonnet", ticketDir: "/d", readDirs: [], hook: { node: "node", bin: "bin" }, writer: FAKE_TRACKER_WRITING, renamed: RENAMED }) as any;
+  assert.equal(settings.hooks.PostToolUse[0].matcher, "mcp__fake__create_ticket|mcp__fake__CreateTicket");
+});
+
+test("HEY-285: a new-ticket brief names both forms of each tool it grants, and that the new ones take UUIDs", () => {
+  const request = { run: "{request}", request: "x", mode: "quick" as const, placement: "auto" as const, form: {}, clones: {}, dir: "/d", pickTeam: "A11", writing: FAKE_TRACKER_WRITING };
+  const text = writerBriefText({ ...request, renamed: RENAMED });
+  assert.match(text, /create the ticket with `mcp__fake__create_ticket` or `mcp__fake__CreateTicket`, with no `id`/);
+  assert.match(text, /`mcp__fake__prepare_upload` or `mcp__fake__Upload` and `mcp__fake__attach_upload`/);
+  assert.match(text, /take UUIDs for `project`, `parent` and `issue`/);
+  assert.match(text, /`relationships` with `isBlockedBy` and `isRelatedTo` only/);
+  assert.doesNotMatch(text, /`get`, `list`, `search`, `extract`/);
+  assert.doesNotMatch(writerBriefText({ ...request, renamed: {} }), /UUID/);
+});
+
+test("HEY-285: the connectors section names the new tools the machine's patterns let through, and no filing tool", () => {
+  const text = connectorsText(["^mcp__fake__(get|list)_", "^mcp__fake__save_comment$"], RENAMED);
+  assert.match(text, /new names are let through too: `mcp__fake__Read`, `mcp__fake__Comment` \(only with `target\.type` Issue\)\./);
+  assert.match(connectorsText(["^mcp__linear__(get|list)_", "^mcp__linear__save_issue$"]), /`mcp__linear__RetrieveEntities`/);
+  assert.doesNotMatch(connectorsText(["^mcp__linear__"]), /CreateIssue|PrepareFileUpload/);
+  assert.doesNotMatch(connectorsText(["^mcp__slack__"], RENAMED), /renamed/);
 });

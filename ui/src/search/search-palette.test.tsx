@@ -6,8 +6,6 @@ import {
   A11_298, A11_301, A11_312, actionsOf, input, keysListed, optionOf, options, palette, press, pressCmdK, pressCtrlK, pressShifted, readyRun, running, searchFor, searching, shellOn, type,
 } from "./search-harness.tsx";
 
-// A11-387: the "Search tickets" palette, from every page of the shell.
-
 const button = () => screen.getByRole("button", { name: "Search tickets" });
 const scopeLine = () => palette().querySelector(".search-scope")?.textContent ?? "";
 const listbox = () => within(palette()).getByRole("listbox");

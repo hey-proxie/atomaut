@@ -1,0 +1,39 @@
+// @ts-check
+/**
+ * `atomaut mcp`'s `errors` (HEY-289): the failed units and repeated errors of the monitoring store, or of the board's own host where it has no store, through the board's
+ * `GET /api/monitoring/errors`. A run's own way to the same list is `atomaut errors`.
+ * @module
+ */
+import { type ErrorsRead, errorsText } from "../ticket-mode/failure-alerts/errors.ts";
+import { type Args, DETAIL_SCHEMA, objectSchema, optionalText, timeArg, timeSchema, wantsDetail } from "./args.ts";
+import type { BoardClient } from "./board-client.ts";
+import { CONCISE_BYTES, detailText, fitLines } from "./cap.ts";
+import type { Tool, ToolAnswer } from "./protocol.ts";
+import { type ReadDeps, readTool } from "./read-tools.ts";
+
+const HOUR_MS = 3_600_000;
+
+/** The errors tool, over `deps`. */
+export function errorTools(deps: ReadDeps): Tool[] {
+  return [
+    readTool(deps, { name: "errors", title: "Failures", inputSchema: objectSchema({ since: timeSchema("only lines after this; 1h when not given, at most 30 days back, or 24 hours on a board with no monitoring store"),
+      host: { type: "string", description: "only this host" }, unit: { type: "string", description: "only this unit, such as atomaut-instance.service" }, detail: DETAIL_SCHEMA }),
+    description: "The units that failed or restarted and the errors that repeat, with counts. On the store host's board: on every host that ships its journal to the monitoring store, what its dashboard shows "
+      + "(docs/guide/monitoring.md). On a board with no store: on its own host only, from its journal, and the first line says so. detail: true answers JSON." }, errors),
+  ];
+}
+
+async function errors(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
+  const now = deps.now();
+  const sinceMs = timeArg(args, "since", now) ?? now - HOUR_MS;
+  const read = await askErrors(deps.board, { sinceMs, host: optionalText(args, "host"), unit: optionalText(args, "unit") });
+  if (wantsDetail(args)) return { text: detailText(read) };
+  const [head = "", ...lines] = errorsText(read).split("\n");
+  return { text: lines.length === 0 ? head : fitLines(head, lines, CONCISE_BYTES) };
+}
+
+/** The list since `sinceMs`, of `host` and `unit` when given, as `board` answers it. */
+export async function askErrors(board: BoardClient, { sinceMs, host, unit }: Readonly<{ sinceMs: number; host?: string; unit?: string }>): Promise<ErrorsRead> {
+  const query = new URLSearchParams({ since: String(sinceMs), ...(host === undefined ? {} : { host }), ...(unit === undefined ? {} : { unit }) });
+  return (await board.read(`/api/monitoring/errors?${query}`)) as ErrorsRead;
+}

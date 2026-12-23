@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `gh` is never reached: every read is handed a fake `run`, and the one test of `runBatch` puts a stub `gh` first on PATH.
 /**
  * a11ign/a11ign#3566, slice 2: THE GATE'S PER-REPOSITORY READS WAIT TOGETHER, NOT ONE AFTER THE OTHER.
@@ -11,6 +12,7 @@
  *   - `runBatch` itself overlaps real child processes, and replays a failure with the status and stderr `execFileSync` would have thrown.
  *
  * THE POPULATION IS THE DECLARATION'S: one list per other declared code repository, so a third repository is covered the day it is declared.
+ * A read asked only after a non-empty answer is never rehearsed, because the rehearsal's `[]` never reaches it.
  */
 import { after, afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -31,13 +33,12 @@ import { askingRunFirst, standIn } from "./plugins/fakes/waves.test.support.ts";
 import { trunkRunsKey } from "./plugins/fakes/code-host-queue.ts";
 import { trunkOfCodeRepository } from "./trunk-red.ts";
 
-// The reads are the fake code host's (A11-160, step 9): the open list is asked with the arguments the code host builds (the fake's are a stand-in, `fake-open-pull-list`), the merged lists and the trunk's runs
-// make one stand-in call each to the `run` they are handed (`waves.test.support.ts`), and every other read is the world's own. What this file counts and orders is the executor's: which calls go out together,
-// aimed where, and what a refusal does to a lane.
+/**
+ * The fake code host the reads are served by. A repository whose workflow the world does not hold answers 404 and is then never asked again, so each one is given a workflow with no run yet.
+ */
 let host = createFakeCodeHost();
 beforeEach(() => {
   host = askingRunFirst(createFakeCodeHost(), { newestMergedPulls: () => standIn("newestMergedPulls"), trunkRunsOf: (request) => standIn("trunkRunsOf", request.repo, request.workflow, request.eventFilter) });
-  // each repository's workflow exists and has no run yet: an answer, which is what the rehearsal's empty answer stands for (a repository the world holds no workflow of answers 404, is marked as having none and is not asked again)
   for (const { key, code } of OTHER_CODE) {
     const source = trunkOfCodeRepository(key, code!.repo);
     for (const filter of source.eventFilters.length === 0 ? [null] : source.eventFilters) host.rowsWorld.tail.queue.trunkRuns.set(trunkRunsKey(code!.repo, source.workflow, filter), []);
@@ -47,10 +48,10 @@ beforeEach(() => {
 afterEach(() => forgetActivation());
 const OPEN_LIST = "fake-open-pull-list";
 
-// agent-org#1147: THE STATE DIRECTORY IS THIS FILE'S OWN. `readTrunkRed` keeps a repository's "has no such workflow" marker in the host's state directory and does not ask
-// again for a day, so on a host that had met one 404 the `main` read below made 14 calls where this file counts 16, and the test passed in CI and nowhere the host had run.
-// `A11IGN_SHADOW_STATE_DIR` wins over `$HOME` and over a declared `stateDir`, so no host's markers reach this file and none of its `present` markers reaches the host.
-const STATE = tmpDirForFile("other-scopes-state-");
+/**
+ * The state directory is this file's own, because `readTrunkRed` remembers a missing workflow for a day: a host's markers would change the call count this file checks.
+ */
+const STATE =tmpDirForFile("other-scopes-state-");
 writeFileSync(join(STATE, SHADOW_COPY_MARKER), "");
 const SHADOW_BEFORE = process.env[SHADOW_STATE_DIR_ENV];
 process.env[SHADOW_STATE_DIR_ENV] = STATE;
@@ -70,7 +71,11 @@ const prOf = (repo: string) => ({ number: repo.length, isDraft: false, headRefOi
 const OTHER_READ = "fake:other";
 const failingRepo = (repo: string) => (call: Call) => call.repo === repo && call.args[0] === OPEN_LIST;
 
-/** The `run` the gate hands its readers: one call at a time, noted, and refusing the calls `refuse` names the way `execFileSync` throws. */
+/**
+ * The `run` the gate hands its readers: one call at a time, noted, and refusing the calls `refuse` names the way `execFileSync` throws.
+ * @param seen the calls made so far, in order; each call is appended here
+ * @param refuse whether a call is refused
+ */
 function sequentialRun(seen: Call[], refuse: (call: Call) => boolean = () => false) {
   return (args: string[], repo?: string) => {
     seen.push({ args, repo });
@@ -78,13 +83,22 @@ function sequentialRun(seen: Call[], refuse: (call: Call) => boolean = () => fal
     return answerOf({ args, repo });
   };
 }
-/** What the runner answers per call: the open list is one pull request named for its repository, so a lane that reads another repository's answer is visible; anything else is empty. */
+/**
+ * What the runner answers per call: the open list is one pull request named for its repository, so a lane that reads another repository's answer is visible; anything else is empty.
+ * @param call the call as the reader made it
+ * @param call.args the arguments of the `gh` call
+ * @param call.repo the repository the call is aimed at
+ */
 function answerOf({ args, repo }: Call): string {
   if (args[0] === OPEN_LIST) return JSON.stringify([prOf(repo ?? "primary")]);
   return "[]";
 }
 
-/** A batch that answers as `answerOf` does and notes every call it was handed, one entry per BATCH. */
+/**
+ * A batch that answers as `answerOf` does and notes every call it was handed, one entry per BATCH.
+ * @param batches every batch handed in, one entry per batch
+ * @param refuse whether a call is refused
+ */
 function fakeBatch(batches: Call[][], refuse: (call: Call) => boolean = () => false) {
   return (calls: Call[]): Answer[] => {
     batches.push(calls);
@@ -171,7 +185,6 @@ test("a call the rehearsal did not foresee runs on its own, and an answer is han
   const through: Call[] = [];
   const batches: Call[][] = [];
   const asked = [OPEN_LIST, OTHER_READ].map((kind) => ({ args: [kind], repo: kind }));
-  // `later` is asked only after a non-empty answer, as the widened page is after a full first one: the rehearsal's `[]` never reaches it.
   const read = (run: (args: string[], repo?: string) => string) => {
     const first = asked.map(({ args, repo }) => run(args, repo));
     return [...first, run([OPEN_LIST], asked[0].repo), first[0] === "[]" ? "[]" : run(["fake:later"], asked[0].repo)];
@@ -196,11 +209,10 @@ test("a batch that fails, or a reader that throws on the rehearsal, falls back t
 });
 
 test("`runBatch` starts its calls together, answers in order, aims by GH_REPO, and reports a failure with its status and stderr", () => {
-  forgetActivation(); // a process test: the batch is the GitHub plugin's, over a stub `gh` that only logs and counts
+  forgetActivation();
   const dir = mkdtempSync(join(tmpdir(), "batch-"));
   try {
     const log = join(dir, "log");
-    // The stub holds each call open for half a second: calls that waited for one another would log a `start` after an `end`.
     writeFileSync(join(dir, "gh"), `#!/bin/sh\necho "start $1" >> ${log}\nsleep 0.5\necho "end $1" >> ${log}\n`
       + `if [ "$1" = bad ]; then echo "boom" >&2; exit 3; fi\necho "$1:\${GH_REPO:-none}"\n`);
     chmodSync(join(dir, "gh"), 0o755);

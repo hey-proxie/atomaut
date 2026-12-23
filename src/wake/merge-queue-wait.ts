@@ -3,7 +3,7 @@ import { loadavg, availableParallelism } from "node:os";
 import { dirname, join } from "node:path";
 import { transcriptCounts } from "../engineer-escalation.ts";
 import { ANSWER_PREFIX } from "../waiting-condition.ts";
-import { subjectMention } from "../review-attribution.ts";
+import { subjectMention } from "../review/review-attribution.ts";
 import { homeProjectDeclaration } from "../project-config.ts";
 import { REPO } from "../project-identity.ts";
 import { rows } from "../plugins/rows.ts";
@@ -40,7 +40,10 @@ const MERGE_QUEUE_WAIT_REFUSAL = new RegExp(String.raw`^(\S+): .*; no spawn: (#\
  */
 const START_BUDGET_REFUSAL = new RegExp(String.raw`^(\S+): .*; (${START_BUDGET_DEFERRED}[^;]*)$`);
 
-/** How many of a tick's refusals are start-budget deferrals ({@link START_BUDGET_REFUSAL}): the number the tick's log names. */
+/**
+ * How many of a tick's refusals are start-budget deferrals ({@link START_BUDGET_REFUSAL}): the number the tick's log names.
+ * @param refused the tick's refusal lines, each `<causeKey>: <reason>`.
+ */
 export function startBudgetDeferrals(refused: readonly string[]): number {
   return refused.filter((line) => START_BUDGET_REFUSAL.test(line)).length;
 }
@@ -52,6 +55,7 @@ export function startBudgetDeferrals(refused: readonly string[]): number {
  * this file first saw it. A key no longer deferred is DROPPED, so an order that was delivered and later deferred again starts a new wait rather
  * than inheriting the old one. A missing file is no history; an unreadable or malformed one is NOT (`endedRuns`' rule): a wrong age would either
  * hide a stuck order or accuse a healthy one.
+ * A span that ended is appended to the durable log first, and a caller with no ledger keeps no log, since it cannot say the order was delivered.
  *
  * @param path the deferral history file the ages are remembered in
  * @param keys the causeKeys deferred THIS tick
@@ -66,7 +70,6 @@ export function deferralAges(path: string, keys: string[], now: number, { read =
   const since = readDeferralHistory(path, read);
   const kept = new Map(keys.map((key) => [key, since.get(key) ?? now]));
   mkdirSync(dirname(path), { recursive: true });
-  // #3510: a span that ENDED is appended to the durable log first (see `recordEndedDeferrals`); a caller with no ledger has no way to say `delivered`, so it keeps no log.
   if (ledgerPath) recordEndedDeferrals({ logPath: `${dirname(path)}/${DEFERRAL_LOG_FILE}`, previous: since, current: kept, deliveries: () => readLedgerDeliveries(ledgerPath, read), now });
   write(path, [...kept].map(([key, at]) => `${key}\t${at}\n`).join(""));
   return new Map(keys.map((key) => [key, now - (kept.get(key) as number)]));
@@ -75,6 +78,8 @@ export function deferralAges(path: string, keys: string[], now: number, { read =
 /**
  * The file {@link deferralAges} keeps, read and not written: each causeKey to the epoch ms it was FIRST deferred. A missing file is no history; a malformed
  * one THROWS, for the reason {@link deferralAges} gives.
+ * @param path the file the history is read from.
+ * @param read the reader, `readFileSync` by default.
  */
 export function readDeferralHistory(path: string, read: typeof readFileSync = readFileSync): Map<string, number> {
   const since: Map<string, number> = new Map();
@@ -102,6 +107,13 @@ export function readDeferralHistory(path: string, read: typeof readFileSync = re
  *
  * A QUEUE COUNTS ONLY FOR A STANDING SEAT (`standing`): a spawned instance mid-turn on its row for an hour is working, and its inbox is read when it finishes.
  * A standing seat is never between tasks while it works, which is what makes its oldest queued order a stall and not a wait (#3448: `ceo` held three, oldest 28 min).
+ *
+ * @param given what the stall signal reads from the tick.
+ * @param given.deferredSince each deferred causeKey to the epoch ms it was first deferred.
+ * @param given.emitted the causeKeys the gate emitted this tick.
+ * @param given.backlog the handoff backlog, by session.
+ * @param given.standing the sessions that are standing seats.
+ * @param given.now the current time, epoch ms.
  */
 export function stalledOrdersOf({ deferredSince, emitted, backlog, standing, now }: { deferredSince: Map<string, number>; emitted: Set<string>; backlog: ReturnType<typeof handoffBacklog>; standing: Set<string>; now: number; }): import("../org-health/overdue-readings.ts").StalledOrder[] {
   const deferred = [...deferredSince]
@@ -210,6 +222,7 @@ export function splitRefusals(refused: string[]): { busy: { key: string; reason:
  * {@link fileRepositoryRow}'s own look for an open one when the ledger could not be written), and it is the only
  * half that works for the `trunk-<key>-<sha8>` subject, which names no pull request at all.
  *
+ * @param causeKey the cause key, `<session>/<cause>/<subject>/...`.
  *  @returns the row to label, or `null` when the key names none
  */
 export function stuckRowOf(causeKey: string): number | null {
@@ -226,6 +239,7 @@ const STUCK_SUBJECT = /\/(?:(?:row|pr|epic)-(?:([a-z][\w-]*)#)?(\d+)|trunk-([a-z
 /**
  * What a cause key's subject names: the primary's row (`repoKey` empty), a pull request of a keyed repository, or a keyed
  * repository's red with no pull request. `null` when it names none.
+ * @param causeKey the cause key whose subject is read.
  */
 export function stuckSubjectOf(causeKey: string): { repoKey: string; number: number | null; sha8: string | null; } | null {
   const match = STUCK_SUBJECT.exec(String(causeKey ?? ""));
@@ -270,6 +284,17 @@ export const ESCALATION_LABEL = `${ANSWER_PREFIX}ceo`;
  *
  * AND A CLEARED CAUSE IS ASKED AGAIN, ONCE ({@link reaskCleared}): an `ALREADY ESCALATED` key whose label was removed an hour ago and is still true.
  * A FILED row has no number here: its answer closes it ({@link closeAnsweredRow}, #622) and the closed row is what {@link reaskFiledRow} reads (#656).
+ *
+ * @param stuck the stuck causes' lines, one per stuck cause.
+ * @param run the seam `gh` calls run through, `guardedGh` by default.
+ * @param log the seam each line is said through, stderr by default.
+ * @param given the seams and the memory the escalations use.
+ * @param given.escalated the cause keys already escalated.
+ * @param given.record writes a cause key down as escalated.
+ * @param given.unavailable the reason a session cannot answer now, or `null`.
+ * @param given.repoOf the repository a keyed subject names, or `null`.
+ * @param given.ask the asker that posts the question, or `null` to opt out.
+ * @param given.boardOf the board a filed row is put on, or `null`.
  */
 export function escalateStuck(stuck: string[], run: (args: string[]) => string = guardedGh, log: (line: string) => void = (line) => process.stderr.write(line),
   { escalated = new Set(), record = () => {}, unavailable = () => null, repoOf = codeRepositoryOf, ask = null, boardOf = primaryBoard }: {
@@ -408,6 +433,12 @@ type EscalationTarget = { ref: string; row: number | null; title: string | null;
  *
  * `row` is the primary's row number when the escalation is a LABEL on it, and `null` when it is a filed row (which carries its own body).
  * `title` is a filed row's title, the key {@link fileRepositoryRow} and {@link closeAnsweredRow} both find it by, and `null` for a label.
+ *
+ * A keyed epic is no red, and its label cannot be set from the primary's tracker, so it is not escalated.
+ * @param key the cause key, whose subject is read from it.
+ * @param given the seams the target is found through.
+ * @param given.repoOf the repository a keyed subject names, or `null`.
+ * @param given.boardOf the board a filed row is put on, or `null`.
  */
 function escalationTargetOf(key: string, { repoOf, boardOf }: { repoOf: (repoKey: string) => string | null; boardOf: () => Board | null; }): EscalationTarget | null {
   const subject = stuckSubjectOf(key);
@@ -416,7 +447,6 @@ function escalationTargetOf(key: string, { repoOf, boardOf }: { repoOf: (repoKey
     const row = (subject.number as number);
     return { ref: `#${row}`, row, title: null, place: (run) => { rows().addLabelToRow({ number: row, label: ESCALATION_LABEL, run }); return row; } };
   }
-  // A keyed EPIC is not a red: the row filed below says `main` is red, which it is not, and its label cannot be set from the primary's tracker.
   if (/\/epic-/.test(key)) return null;
   const repo = repoOf(subject.repoKey);
   if (repo === null) return null;
@@ -424,7 +454,10 @@ function escalationTargetOf(key: string, { repoOf, boardOf }: { repoOf: (repoKey
   return { ref, row: null, title: stuckRowWording({ ref, repo, key }).title, place: (run) => fileRepositoryRow({ ref, repo, key, board: boardOf() }, run) };
 }
 
-/** The cause kind a key carries: `<session>/<cause>/<subject>/...`, the segment `stuckSubjectOf` splits around. */
+/**
+ * The cause kind a key carries: `<session>/<cause>/<subject>/...`, the segment `stuckSubjectOf` splits around.
+ * @param key the cause key.
+ */
 const causeKindOf = (key: string) => key.split("/")[1] ?? "";
 
 /**
@@ -432,6 +465,10 @@ const causeKindOf = (key: string) => key.split("/")[1] ?? "";
  * `trunk-red` cause says `main` is red. A `pr-checks-failing` cause is a pull request that may be waiting on something, so the question
  * it asks is that, not whether trunk is red (`ceo` spent a read proving a lab `main` green for a title that said otherwise); any other
  * kind is worded by its own name. The title is the dedupe key, so each kind keeps its own.
+ * @param given the row's subject, its repository and its cause key.
+ * @param given.ref the subject the row is about, as it is mentioned.
+ * @param given.repo the repository the cause is in.
+ * @param given.key the cause key, whose kind words the row.
  */
 function stuckRowWording({ ref, repo, key }: { ref: string; repo: string; key: string; }): { title: string; body: string; } {
   const kind = causeKindOf(key);
@@ -481,6 +518,12 @@ const FILED_STUCK_ROW_LABELS = [ESCALATION_LABEL, PARKED_LABEL, OUT_OF_RELEASE_L
  * after it. Born with only `answer:ceo` it had no state label, no declaration and no board item, so `row-off-board` and
  * `row-without-exactly-one-state` fired on it within 20 minutes (#4716) and cost `product-manager` two wakes.
  *
+ * @param given the row's subject, its repository, its cause key and the board it goes on.
+ * @param given.ref the subject the row is about, as it is mentioned.
+ * @param given.repo the repository the cause is in.
+ * @param given.key the cause key.
+ * @param given.board the board the row is put on, or `null` when none is declared.
+ * @param run the seam `gh` calls run through.
  * @returns the row's number, or `null` when `gh` printed none (so nothing could be boarded)
  */
 function fileRepositoryRow({ ref, repo, key, board }: { ref: string; repo: string; key: string; board: Board | null; }, run: (args: string[]) => string): number | null {
@@ -501,6 +544,11 @@ function fileRepositoryRow({ ref, repo, key, board }: { ref: string; repo: strin
  * Status is a card nobody can place). It throws, naming the row FIRST because `escalateStuck` cuts the line it logs at 90 characters, because a row
  * filed and left off the board is the defect this exists to end and the next tick's title dedupe will find it and write nothing: the failure is
  * read once, here, in the tick log.
+ * @param given the row's URL and number.
+ * @param given.url the row's URL on the code host.
+ * @param given.number the row's number, named first in the error.
+ * @param board the board the row is put on, or `null` when none is declared.
+ * @param run the seam `gh` calls run through.
  */
 function boardFiledRow({ url, number }: { url: string; number: number; }, board: Board | null, run: (args: string[]) => string): void {
   if (board === null) throw new Error(`#${number} filed but OFF THE BOARD: no board declared`);
@@ -525,6 +573,12 @@ function boardFiledRow({ url, number }: { url: string; number: number; }, board:
  * `--limit 100` reads the open `parked` rows of the tracker (5 when this was written); a row past it is not found and stays open, as before.
  * FAILS LOUD and is retried next tick: a `gh` refusal is a `COULD NOT CLOSE` line, never a throw into the tick.
  *
+ * @param given the filed row's title and the cause key it asked about.
+ * @param given.title the title the filed row was given.
+ * @param given.key the cause key it asked about.
+ * @param seams the seams `gh` and the log go through.
+ * @param seams.run the seam `gh` calls run through.
+ * @param seams.log the seam a line is said through.
  * @returns the rows it closed
  */
 function closeAnsweredRow({ title, key }: { title: string; key: string; }, { run, log }: { run: (args: string[]) => string; log: (line: string) => void; }): number[] {
@@ -560,6 +614,14 @@ const TITLED_READ_NEWEST = 200;
  *
  * FAILS LOUD and is retried next tick: a `gh` refusal is a `COULD NOT ASK AGAIN` line, never a throw into the tick.
  *
+ * @param given the filed row's title and cause key, and where the row lands.
+ * @param given.title the title the row is matched by.
+ * @param given.key the cause key it asks about.
+ * @param given.place places the row, returning its number or `null`.
+ * @param seams the seams `gh` and the log go through, and the asker.
+ * @param seams.run the seam `gh` calls run through.
+ * @param seams.log the seam a line is said through.
+ * @param seams.ask the asker that posts the question.
  * @returns the number of the row it filed, or `null` when it filed none
  */
 function reaskFiledRow({ title, key, place }: { title: string; key: string; place: (run: (args: string[]) => string) => number | null; },
@@ -586,6 +648,8 @@ function reaskFiledRow({ title, key, place }: { title: string; key: string; plac
  * closed parked ones; an OPEN row of the title is any open parked one, or one of the newest open rows (it may have left `parked`). A title older than
  * both windows is not seen, which for the closed side means "not asked again" and for the open side a duplicate: the price of no search, said here.
  * A read that fails THROWS, so the caller reports it and never takes it for "no row".
+ * @param title the title every row is matched by.
+ * @param run the seam `gh` calls run through.
  */
 function rowsTitled(title: string, run: (args: string[]) => string): { number: number; title: string; state: string; closedAt: string | null; }[] {
   const closed = readRowsByLabel({ label: PARKED_LABEL, state: "CLOSED", select: "number title closedAt", newest: TITLED_READ_NEWEST, run });
@@ -597,12 +661,21 @@ function rowsTitled(title: string, run: (args: string[]) => string): { number: n
     .filter((row) => row.title === title);
 }
 
-/** The comment the once-more row carries: which row asked before, and that this is the last time the tick asks about this key. */
+/**
+ * The comment the once-more row carries: which row asked before, and that this is the last time the tick asks about this key.
+ * @param given the cause key, the row that asked before, and the time since it was closed.
+ * @param given.key the cause key.
+ * @param given.closed the number of the row that asked before.
+ * @param given.elapsedMs the time since that row was closed, in ms.
+ */
 const filedReaskComment = ({ key, closed, elapsedMs }: { key: string; closed: number; elapsedMs: number; }) => `${reaskMarker(key)}\n**Asked once more.** `
   + `#${closed} asked about the cause \`${key}\` and was closed ${Math.round(elapsedMs / 60_000)} minutes ago; the cause is still true. `
   + `Removing \`${ESCALATION_LABEL}\` is the answer, and the tick does not file this cause a third time.\n`;
 
-/** The comment a filed stuck-cause row is closed with: which cause it asked about, and what happens if that cause is still true. */
+/**
+ * The comment a filed stuck-cause row is closed with: which cause it asked about, and what happens if that cause is still true.
+ * @param key the cause key the row asked about.
+ */
 const answeredComment = (key: string) => `**Answered: \`${ESCALATION_LABEL}\` was removed, so the tick closes this row.** It asked about the cause \`${key}\`. `
   + "Removing the label is the answer, and a row that waits on nothing is not left open. If the cause is still true "
   + `${REASK_AFTER_MS / 60_000} minutes after this, the tick files the row once more; after that it stays quiet until its key changes.\n`;
@@ -615,18 +688,29 @@ export type Asker = { post: (row: number, body: string) => void, stateOf: (sessi
 /** How long a cleared cause that is still true waits before it is asked about once more (#3874). */
 export const REASK_AFTER_MS = 60 * 60_000;
 
-/** The session a cause key opens with; `engineers` is the pool and is no session. */
+/**
+ * The session a cause key opens with; `engineers` is the pool and is no session.
+ * @param key the cause key.
+ */
 const sessionOfKey = (key: string) => key.split("/")[0];
 
-/** The comment's marker for a cause's re-ask: its presence on the row is how "once" is read back, with no ledger line. */
+/**
+ * The comment's marker for a cause's re-ask: its presence on the row is how "once" is read back, with no ledger line.
+ * @param key the cause key.
+ */
 const reaskMarker = (key: string) => `<!-- stuck-reask: ${key} -->`;
 
-/** The first escalation's marker: with {@link commentAwaitsLabel}, how a retry after a failed label knows the question is already on the row. */
+/**
+ * The first escalation's marker: with {@link commentAwaitsLabel}, how a retry after a failed label knows the question is already on the row.
+ * @param key the cause key.
+ */
 const escalationMarker = (key: string) => `<!-- stuck-escalation: ${key} -->`;
 
 /**
  * The target session's state as herdr reports it, read the way {@link notReadyWhy} reads an agent, or why it could not be read. Never throws: the
  * state is context in a comment and its absence must not stop the escalation.
+ * @param session the session's name, such as `ceo`.
+ * @param run the seam the agent is read through, `defaultRun` by default.
  */
 export function sessionStateOf(session: string, run: (args: string[]) => string = defaultRun) {
   if (session === "engineers") return "a pool, not a session";
@@ -642,6 +726,12 @@ export function sessionStateOf(session: string, run: (args: string[]) => string 
  * bare, which means a label that then FAILS leaves a comment and no ledger record, and the next tick retries: without this it posted the same question again
  * every tick the label kept failing. The row is the state, so the retry reads it: a marker comment newer than the label's last event is a question
  * that was written and not yet labelled, and only the label is owed.
+ * @param given the row and the cause key the question is about.
+ * @param given.row the row the question goes on.
+ * @param given.key the cause key.
+ * @param seams the seams `gh` and the asker go through.
+ * @param seams.run the seam `gh` calls run through.
+ * @param seams.ask the asker that posts the question.
  */
 function askOnce({ row, key }: { row: number; key: string; }, { run, ask }: { run: (args: string[]) => string; ask: Asker; }) {
   const waiting = commentAwaitsLabel(rowComments(row, escalationMarker(key), run), lastLabelEvent(row, run));
@@ -663,6 +753,8 @@ function escalationComment(key: string, state: string) {
 
 /**
  * Is there a marked comment written after the label's last event (or with no label event at all)? That is a question posted whose label never landed.
+ * @param comments the row's comments, each with its time and whether it is marked.
+ * @param last the label's last event, or `null` when it never had one.
  */
 const commentAwaitsLabel = (comments: { at: number; marked: boolean; }[], last: { at: number; } | null) => comments.some((c) => c.marked && (last === null || c.at > last.at));
 
@@ -674,6 +766,13 @@ const commentAwaitsLabel = (comments: { at: number; marked: boolean; }[], last: 
  * first says it is due. FAILS LOUD and is retried next tick. A comment that lands before a label that does not is retried as the LABEL alone
  * ({@link commentAwaitsLabel}: the marker is newer than the removal), never a second comment.
  *
+ * @param given the row and the cause key.
+ * @param given.row the row the cause is asked on.
+ * @param given.key the cause key.
+ * @param seams the seams `gh`, the log and the asker go through.
+ * @param seams.run the seam `gh` calls run through.
+ * @param seams.log the seam a line is said through.
+ * @param seams.ask the asker that posts the question.
  * @returns whether the cause was asked again
  */
 function reaskCleared({ row, key }: { row: number; key: string; }, { run, log, ask }: { run: (args: string[]) => string; log: (line: string) => void; ask: Asker; }): boolean {
@@ -696,6 +795,8 @@ function reaskCleared({ row, key }: { row: number; key: string; }, { run, log, a
 
 /**
  * When the escalation label last came off the row and who took it off, or `null` when its last event is not a removal (it is on the row, or never was).
+ * @param row the row's number.
+ * @param run the seam `gh` calls run through.
  */
 function labelRemoval(row: number, run: (args: string[]) => string): { at: number; by: string; } | null {
   const last = lastLabelEvent(row, run);
@@ -704,6 +805,8 @@ function labelRemoval(row: number, run: (args: string[]) => string): { at: numbe
 
 /**
  * The escalation label's last event on the row, `null` when it never had one.
+ * @param row the row's number.
+ * @param run the seam `gh` calls run through.
  */
 function lastLabelEvent(row: number, run: (args: string[]) => string): { event: string; at: number; by: string; } | null {
   return rows().lastLabelEventOf({ number: row, label: ESCALATION_LABEL, run });
@@ -711,6 +814,9 @@ function lastLabelEvent(row: number, run: (args: string[]) => string): { event: 
 
 /**
  * Every comment on the row as `{ id, login, at, marked }`, `marked` being "carries `marker`".
+ * @param row the row's number.
+ * @param marker the text a comment must carry to be marked.
+ * @param run the seam `gh` calls run through.
  */
 export function rowComments(row: number, marker: string, run: (args: string[]) => string): { id: number; login: string; at: number; marked: boolean; }[] {
   return rows().markedCommentsOf({ number: row, marker, run });
@@ -718,6 +824,15 @@ export function rowComments(row: number, marker: string, run: (args: string[]) =
 
 /**
  * The re-ask: elapsed time, who removed the label and the comment they most likely answered with (their last before the removal), by id.
+ * @param given the facts of the re-ask: the cause, who removed the label and when, and the answer it followed.
+ * @param given.key the cause key.
+ * @param given.removed when the label came off, and who took it off.
+ * @param given.removed.at when the label came off, epoch ms.
+ * @param given.removed.by the login that took it off.
+ * @param given.answer the comment they most likely answered with, if any.
+ * @param given.answer.id the id of that comment.
+ * @param given.elapsedMs the time since the label came off, in ms.
+ * @param given.state the addressed session's state now.
  */
 function reaskComment({ key, removed, answer, elapsedMs, state }: { key: string; removed: { at: number; by: string; }; answer?: { id: number; }; elapsedMs: number; state: string; }) {
   const earlier = answer === undefined ? `no comment of theirs came before it` : `their earlier answer is comment ${answer.id}`;
@@ -730,6 +845,8 @@ function reaskComment({ key, removed, answer, elapsedMs, state }: { key: string;
 /**
  * Why the session a cause was addressed to cannot answer now, or `null`. A key opens with that session; `engineers` is
  * the pool and names none.
+ * @param key the cause key.
+ * @param unavailable the reason the session is out of allowance, or `null`.
  */
 function outageOf(key: string, unavailable: (label: string) => string | null): string | null {
   const session = key.split("/")[0];
@@ -739,6 +856,10 @@ function outageOf(key: string, unavailable: (label: string) => string | null): s
 /**
  * Write down that `key` was escalated. A ledger that cannot be written (ENOSPC took the host's tools for three hours
  * on 2026-09-25) means the next tick labels again, so that is said rather than swallowed.
+ * @param key the cause key that was escalated.
+ * @param ref the row's ref, as the log names it.
+ * @param record writes the key down as escalated.
+ * @param log the seam a line is said through.
  */
 function recordEscalation(key: string, ref: string, record: (key: string) => void, log: (line: string) => void) {
   const recorded = attempt(() => record(key));
@@ -751,6 +872,11 @@ function recordEscalation(key: string, ref: string, record: (key: string) => voi
 /**
  * #4630: THE SAME NEWEST TRANSCRIPT, READ FOR HOW MANY TURNS AND COMPACTIONS A SESSION HAS HAD ({@link transcriptCounts}); `null` when no transcript names it. A count a
  * transcript could not give is `null` inside the answer, never zero: the escalation treats a figure it could not read as one that has not reached its cap.
+ * @param label the session's label.
+ * @param root the directory the transcripts are under, `~/.claude/projects` by default.
+ * @param reader the seam the transcript is read through.
+ * @param reader.readText reads a transcript file's text.
+ * @param reader.readHead reads the first lines of a transcript file.
  */
 export function instanceCounts(label: string, root: string = join(process.env.HOME ?? "", ".claude", "projects"), reader: { readText: (file: string) => string; readHead: (file: string) => string; } = TRANSCRIPT_READER): { turns: number | null; compactions: number | null; } | null {
   return newestTranscriptRead(label, root, reader, transcriptCounts);
@@ -759,6 +885,12 @@ export function instanceCounts(label: string, root: string = join(process.env.HO
 /**
  * {@link prepareContext} in the shape #2483 gave its callers, which the tests that pin that behaviour still read: `sent` is "cleared",
  * so a compacted or kept seat reads the same to every caller that only asks whether to send the first-contact preamble.
+ * @param run the seam `gh` calls run through.
+ * @param label the session the context is prepared for.
+ * @param sleep the wait between reads, in ms, when one is given.
+ * @param contextRoot the directory the context is read from.
+ * @param sessions the roster file.
+ * @param clock the clock the wait is measured on.
  */
 export function clearBeforeOrder(run: (args: string[]) => string, label: string, sleep?: (ms: number) => void, contextRoot?: string, sessions: string | URL = sessionsFile(), clock: OrderClock = NO_CLOCK): { sent: boolean; refusal: string | null; } {
   const { action, refusal } = prepareContext(run, label, { sleep, contextRoot, sessions, clock });
@@ -771,7 +903,10 @@ export function clearBeforeOrder(run: (args: string[]) => string, label: string,
  */
 export const HOST_LOAD_ENV = "A11Y_HOST_LOAD";
 
-/** @returns what the tick reads of this host: the production seam `deliver` is handed (#3560). */
+/**
+ * @param env the environment, where a test may name the load.
+ * @returns what the tick reads of this host: the production seam `deliver` is handed (#3560).
+ */
 export function readHostLoad(env: Record<string, string | undefined> = process.env): HostLoad {
   const named = Number(env[HOST_LOAD_ENV]);
   return { load: env[HOST_LOAD_ENV] ? named : loadavg()[0], cores: availableParallelism() };
@@ -794,6 +929,11 @@ export function claimOrdersPath(ledgerPath: string) {
  * that is seen. NUL bytes are PADDING, not content: a power loss or an fs crash can leave a run of them before an entry that was written whole (#1065), so
  * they are stripped before the line is parsed, and a line that is only padding is skipped without a warning. A missing file is an empty record; any other
  * read failure propagates.
+ * @param path the claim-orders file.
+ * @param given the seams the file is read, appended and warned through.
+ * @param given.read reads the file, `readFileSync` by default.
+ * @param given.append appends a line to the file, `appendFileSync` by default.
+ * @param given.warn says a line that was skipped.
  */
 export function claimOrdersIn(path: string, { read = readFileSync, append = appendFileSync, warn = (line) => process.stderr.write(line) }: { read?: typeof readFileSync; append?: typeof appendFileSync; warn?: (line: string) => void; } = {}): ClaimOrders {
   const counts: Map<string, number> = new Map();
@@ -828,6 +968,7 @@ export function spareRoles(path: string | URL = roleBriefPath("sessions.json").a
 }
 
 /**
+ * @param path the roster file.
  *
  * @returns the spare roles the file marks:
  *   the addresses it names, and the families it declares
@@ -896,6 +1037,14 @@ export const SPARE_CLAIM_BOUND_MS = 30 * 60 * 1000;
  *
  * AN INSTANCE THAT NEVER CLAIMS IS ENDED TOO, and RECORDED AS A FAILURE rather than silently: it holds a role's
  * address and does nothing with it. The verdict says `failed`; the caller writes the line.
+ * @param given the seat's facts: its herdr status, the spare instance, the rows it holds now, and the clock.
+ * @param given.status the seat's herdr status.
+ * @param given.instance the spare instance, with the rows it ever held and when it was spawned.
+ * @param given.held the numbers of the open rows it holds now.
+ * @param given.now the current time, epoch ms.
+ * @param given.claimBoundMs how long it may sit without claiming its first row.
+ * @param given.paneless whether herdr says its pane is gone.
+ * @param given.rowsClosed whether every row it held is read closed.
  */
 export function spareDecision({ status, instance, held, now, claimBoundMs = SPARE_CLAIM_BOUND_MS, paneless = false, rowsClosed = false }: { status: string; instance: SpareInstance; held: number[]; now: number; claimBoundMs?: number; paneless?: boolean; rowsClosed?: boolean; }): { end: false; why: string; } | { end: true; failed?: string; } {
   if (paneless) {
@@ -923,11 +1072,16 @@ export type SpareWorktree = { path: string, clean: boolean | "unknown", merge: "
  * a counter that rounds "could not tell" up to "clean" reaches 20 by not looking.
  *
  * NO WORKTREE FOUND IS CLEAN: nothing was left. It is the caller's job to look under the row's own name.
+ *
+ * An instance that ended holding more than one row is a failed cycle, so a leak resets the run (and lifts the drain) instead of quietly carrying on.
+ * @param given the cycle's facts: the engineer role, the rows it held, the rows still labelled with it, and its worktrees.
+ * @param given.role the engineer role.
+ * @param given.rows the rows the instance held, with their state.
+ * @param given.held the numbers of the rows still labelled with its session.
+ * @param given.worktrees the worktrees it made.
  */
 export function cycleVerdict({ role, rows, held, worktrees }: { role: string; rows: { number: number; state: string; }[]; held: number[]; worktrees: SpareWorktree[]; }): { clean: boolean; why: string; } {
   const problems: string[] = [];
-  // #2407: ONE INSTANCE, ONE ROW. An instance that ended holding more than one is a failed cycle, so a leak is a line
-  // that resets the run (and lifts the drain) instead of a count that quietly carries on.
   if (rows.length > 1) problems.push(`held ${rows.length} rows (${rows.map((r) => `#${r.number}`).join(", ")}): one instance, one row (#2407)`);
   for (const row of rows) {
     if (row.state !== "CLOSED") problems.push(`#${row.number} is ${row.state.toLowerCase()}, not closed`);
@@ -949,6 +1103,8 @@ export function cycleVerdict({ role, rows, held, worktrees }: { role: string; ro
  * Every cause delivery on the ledger, oldest first, as `{ at, key, session }` -- with a VOIDED delivery taken back. The session is the
  * RECORDED RECIPIENT when there is one (a pool order's key names `engineers`), else the key's first segment: the addressee the delivery
  * went to, which is who a restart may have killed it for.
+ * @param path the ledger file.
+ * @param read the reader, `readFileSync` by default.
  */
 export function readLedgerDeliveries(path: string, read: typeof readFileSync = readFileSync): { at: number; key: string; session: string; }[] {
   const raw = readTextOrNull(path, read);
@@ -968,13 +1124,22 @@ export function readLedgerDeliveries(path: string, read: typeof readFileSync = r
   return kept;
 }
 
-/** Take the VOIDED delivery (matched by key and time) out of a delivery list. */
+/**
+ * Take the VOIDED delivery (matched by key and time) out of a delivery list.
+ * @param kept the delivery list the VOIDED one is taken out of.
+ * @param key the key of the VOIDED delivery.
+ * @param at the time of the VOIDED delivery.
+ */
 function removeVoided(kept: { at: number; key: string; }[], key: string, at: number) {
   const index = kept.map((d) => d.key === key && d.at === at).lastIndexOf(true);
   if (index !== -1) kept.splice(index, 1);
 }
 
-/** A file's text, `null` when it does not exist -- and a THROW for any other failure: an unreadable file is not an empty one. */
+/**
+ * A file's text, `null` when it does not exist -- and a THROW for any other failure: an unreadable file is not an empty one.
+ * @param path the file to read.
+ * @param read the reader, `readFileSync` by default.
+ */
 export function readTextOrNull(path: string, read: typeof readFileSync) {
   try {
     return String(read(path, "utf8"));

@@ -22,9 +22,9 @@ export type RowContext = Readonly<{
   planUniverse: readonly TicketView[];
   /** True while the instance cannot be reached: the rows are the last known ones, and nothing on them can be picked, queued or grilled. */
   paused: boolean;
-  /** The list is the tab's kept copy (A11-270): the buttons that write wait for the instance's own answer, and the rows are drawn as they are. */
+  /** The list is the tab's kept copy: the buttons that write wait for the instance's own answer, and the rows are drawn as they are. */
   held: boolean;
-  /** Each listed ticket's readiness score (A11-443), empty while the feature is off; and why "Improve with the writer" is disabled on this machine, or null when it is not. */
+  /** Each listed ticket's readiness score, empty while the feature is off; and why "Improve with the writer" is disabled on this machine, or null when it is not. */
   readiness: ReadinessScores;
   improveReason: string | null;
   pick: (keys: readonly string[]) => void;
@@ -35,20 +35,32 @@ export type RowContext = Readonly<{
   improve: (ticket: TicketView, view: Extract<ReadinessView, { state: "scored" }>) => void;
 }>;
 
-/** The indent of a row under a parent: how many steps in it is, which the stylesheet turns into space. */
+/**
+ * The indent of a row under a parent: how many steps in it is, which the stylesheet turns into space.
+ * @param depth how many steps the row is indented under its parent
+ */
 const indent = (depth: number): CSSProperties => ({ "--depth": depth }) as CSSProperties;
 
 const TAKEN_TITLE = "Another instance holds this ticket: its claim in the tracker names that instance, not this one";
 
 const goalsOf = (ticket: TicketView): string[] => (ticket.labels ?? []).filter(({ group }) => group === "Goal").map(({ name }) => name);
 
-/** How many tickets are under a parent in the list: "3 tickets under it". */
+/**
+ * How many tickets are under a parent in the list: "3 tickets under it".
+ * @param node the parent whose tickets are counted
+ */
 const underIt = (node: TicketNode<TicketView>): string => {
   const count = ticketCount(node.children);
   return `${count} ticket${count === 1 ? "" : "s"} under it`;
 };
 
-/** A ticket of the tree and, while it is open, the tickets under it, each indented a step further. */
+/**
+ * A ticket of the tree and, while it is open, the tickets under it, each indented a step further.
+ * @param props the row's settings
+ * @param props.node the ticket and the tickets under it
+ * @param props.depth how many steps the ticket is indented under its parent
+ * @param props.context what the row needs of the page
+ */
 export function TicketTree({ node, depth, context }: Readonly<{ node: TicketNode<TicketView>; depth: number; context: RowContext }>) {
   if (node.children.length === 0) return <LeafRow ticket={node.ticket} depth={depth} context={context} />;
   return (
@@ -59,41 +71,81 @@ export function TicketTree({ node, depth, context }: Readonly<{ node: TicketNode
   );
 }
 
-/** A parent with tickets under it in the list: it folds them away, its checkbox picks them rather than itself, and one that is not the person's says so. */
+/**
+ * A parent with tickets under it in the list: it folds them away, its checkbox picks them rather than itself, and one that is not the person's says so.
+ * @param props the row's settings
+ * @param props.node the parent and the tickets under it
+ * @param props.depth how many steps the parent is indented under its own parent
+ * @param props.context what the row needs of the page
+ */
 function ParentRow({ node, depth, context }: Readonly<{ node: TicketNode<TicketView>; depth: number; context: RowContext }>) {
-  const { ticket } = node;
-  const open = context.openParents.has(ticket.key);
+  return (
+    <div className="row row-parent" style={indent(depth)} data-key={node.ticket.key}>
+      <ParentFold node={node} context={context} />
+      <ParentCheck node={node} context={context} />
+      <ParentLine node={node} />
+      <RowTail ticket={node.ticket} depth={depth} context={context} />
+    </div>
+  );
+}
+
+function ParentFold({ node, context }: Readonly<{ node: TicketNode<TicketView>; context: RowContext }>) {
+  const open = context.openParents.has(node.ticket.key);
+  return (
+    <button type="button" className="fold-button" aria-label={`${open ? "Collapse" : "Expand"} ${node.ticket.key}`} aria-expanded={open} onClick={() => context.toggleParent(node.ticket.key)}>
+      <FoldChevron open={open} />
+    </button>
+  );
+}
+
+function ParentCheck({ node, context }: Readonly<{ node: TicketNode<TicketView>; context: RowContext }>) {
   const tick = parentTick(node, context.selected, context.queue?.entries ?? []);
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (box.current !== null) box.current.indeterminate = tick.indeterminate;
   }, [tick.indeterminate]);
   return (
-    <div className="row row-parent" style={indent(depth)} data-key={ticket.key}>
-      <button type="button" className="fold-button" aria-label={`${open ? "Collapse" : "Expand"} ${ticket.key}`} aria-expanded={open} onClick={() => context.toggleParent(ticket.key)}>
-        <FoldChevron open={open} />
-      </button>
-      <label className="row-check">
-        <input ref={box} type="checkbox" aria-label={`Select the tickets under ${ticket.key}`} checked={tick.checked} disabled={tick.keys.length === 0 || context.paused} onChange={(event) => (event.target.checked ? context.pick(tick.keys) : context.unpick(tick.keys))} />
-      </label>
+    <label className="row-check">
+      <input ref={box} type="checkbox" aria-label={`Select the tickets under ${node.ticket.key}`} checked={tick.checked} disabled={tick.keys.length === 0 || context.paused} onChange={(event) => (event.target.checked ? context.pick(tick.keys) : context.unpick(tick.keys))} />
+    </label>
+  );
+}
+
+function ParentLine({ node }: Readonly<{ node: TicketNode<TicketView> }>) {
+  const { ticket } = node;
+  return (
+    <>
       <span className="row-key">{ticket.key}</span>
       <Title ticket={ticket} />
       <LabelTags ticket={ticket} />
       <span className="row-note">{underIt(node)}</span>
       {node.context === true ? <span className="row-note">Not in this view</span> : null}
-      <RowTail ticket={ticket} depth={depth} context={context} />
-    </div>
+    </>
   );
 }
 
-/** What follows a row's title: the parent's sub-issues, the open decision, the goal, the note, the owner and the project. */
+/**
+ * What follows a row's title: the parent's sub-issues, the open decision, the goal, the note, the owner and the project.
+ * @param props the row's settings
+ * @param props.ticket the ticket the row is for
+ * @param props.depth how many steps the row is indented under its parent
+ * @param props.context what the row needs of the page
+ */
 function RowTail({ ticket, depth, context }: Readonly<{ ticket: TicketView; depth: number; context: RowContext }>) {
-  const note = standingOf(ticket, context.queue);
   return (
     <>
       <ChildrenOf ticket={ticket} context={context} />
       <Decision ticket={ticket} context={context} />
       {ticket.needsDecision === undefined ? goalsOf(ticket).map((goal) => <span key={goal} className="pill-tag">{goal}</span>) : null}
+      <RowStatus ticket={ticket} depth={depth} context={context} />
+    </>
+  );
+}
+
+function RowStatus({ ticket, depth, context }: Readonly<{ ticket: TicketView; depth: number; context: RowContext }>) {
+  const note = standingOf(ticket, context.queue);
+  return (
+    <>
       {depth > 0 ? <span className="row-note">{ticket.status}</span> : null}
       {note === null ? null : <span className="row-note" {...(ticket.taken === undefined ? {} : { title: TAKEN_TITLE })}>{note}</span>}
       {context.showsOwner ? <span className="pill-tag">{ownerName(ticket)}</span> : null}
@@ -102,14 +154,23 @@ function RowTail({ ticket, depth, context }: Readonly<{ ticket: TicketView; dept
   );
 }
 
-/** The note a row carries when its ticket is on the queue or another instance holds it. */
+/**
+ * The note a row carries when its ticket is on the queue or another instance holds it.
+ * @param ticket the ticket the row is for
+ * @param queue the queue the page draws, or null
+ */
 function standingOf(ticket: TicketView, queue: QueueView | null): string | null {
   const run = queue?.entries.find((entry) => entry.ticket.key === ticket.key);
   if (run !== undefined) return `On the queue: ${run.phase}`;
   return ticket.taken === undefined ? null : `Taken: ${ticket.taken}`;
 }
 
-/** The Queue its children button of a parent, and how many open sub-issues it has. */
+/**
+ * The Queue its children button of a parent, and how many open sub-issues it has.
+ * @param props the row's settings
+ * @param props.ticket the ticket the row is for
+ * @param props.context what the row needs of the page
+ */
 function ChildrenOf({ ticket, context }: Readonly<{ ticket: TicketView; context: RowContext }>) {
   if (!isParentTicket(ticket)) return null;
   return (
@@ -120,7 +181,12 @@ function ChildrenOf({ ticket, context }: Readonly<{ ticket: TicketView; context:
   );
 }
 
-/** The Needs a decision pill and its Grill button, which a ticket with an open decision shows in place of its goal. */
+/**
+ * The Needs a decision pill and its Grill button, which a ticket with an open decision shows in place of its goal.
+ * @param props the row's settings
+ * @param props.ticket the ticket the row is for
+ * @param props.context what the row needs of the page
+ */
 function Decision({ ticket, context }: Readonly<{ ticket: TicketView; context: RowContext }>) {
   if (ticket.needsDecision === undefined) return null;
   return (
@@ -131,7 +197,11 @@ function Decision({ ticket, context }: Readonly<{ ticket: TicketView; context: R
   );
 }
 
-/** The labels a ticket carries in a group, as small tags after its title, each titled with its group. The Goal group's is the goal pill's already, and the board's row with an open decision draws the decision in place of it. */
+/**
+ * The labels a ticket carries in a group, as small tags after its title, each titled with its group. The Goal group's is the goal pill's already, and the board's row with an open decision draws the decision in place of it.
+ * @param props the labels' settings
+ * @param props.ticket the ticket whose labels are drawn
+ */
 function LabelTags({ ticket }: Readonly<{ ticket: TicketView }>) {
   return (
     <>
@@ -147,29 +217,55 @@ function Title({ ticket }: Readonly<{ ticket: TicketView }>) {
   );
 }
 
-/** A ticket with nothing under it in the list: its checkbox picks it, unless a parent, the queue, a decision or another instance holds it back. */
+/**
+ * A ticket with nothing under it in the list: its checkbox picks it, unless a parent, the queue, a decision or another instance holds it back.
+ * @param props the row's settings
+ * @param props.ticket the ticket the row is for
+ * @param props.depth how many steps the row is indented under its parent
+ * @param props.context what the row needs of the page
+ */
 function LeafRow({ ticket, depth, context }: Readonly<{ ticket: TicketView; depth: number; context: RowContext }>) {
   const onQueue = context.queue?.entries.some((entry) => entry.ticket.key === ticket.key) === true;
-  const free = selectable(ticket, context.queue?.entries ?? []);
   const picked = context.selected.has(ticket.key);
-  const reason = isParentTicket(ticket) ? "A parent is not queued: queue its children" : undefined;
   return (
     <div className={`row${onQueue ? " row-dim" : ""}${picked ? " row-picked" : ""}`} style={indent(depth)} data-key={ticket.key}>
-      <label className="row-check">
-        <input type="checkbox" aria-label={`Select ${ticket.key}`} checked={picked} disabled={!free || context.paused} {...(reason === undefined ? {} : { title: reason })} onChange={(event) => (event.target.checked ? context.pick([ticket.key]) : context.unpick([ticket.key]))} />
-      </label>
-      <PriorityMark priority={ticket.priority} />
-      <span className="row-key">{ticket.key}</span>
-      {isParentTicket(ticket) ? null : <PlanMark ticket={ticket} context={context} />}
-      <Title ticket={ticket} />
-      <LabelTags ticket={ticket} />
+      <LeafCheck ticket={ticket} context={context} />
+      <LeafBody ticket={ticket} context={context} />
       <Readiness ticket={ticket} context={context} />
       <RowTail ticket={ticket} depth={depth} context={context} />
     </div>
   );
 }
 
-/** The mark of a ticket with no plan of its own, muted when its parent's plan covers it. Nothing when it has a plan, or the board looks for none. */
+function LeafCheck({ ticket, context }: Readonly<{ ticket: TicketView; context: RowContext }>) {
+  const free = selectable(ticket, context.queue?.entries ?? []);
+  const picked = context.selected.has(ticket.key);
+  const reason = isParentTicket(ticket) ? "A parent is not queued: queue its children" : undefined;
+  return (
+    <label className="row-check">
+      <input type="checkbox" aria-label={`Select ${ticket.key}`} checked={picked} disabled={!free || context.paused} {...(reason === undefined ? {} : { title: reason })} onChange={(event) => (event.target.checked ? context.pick([ticket.key]) : context.unpick([ticket.key]))} />
+    </label>
+  );
+}
+
+function LeafBody({ ticket, context }: Readonly<{ ticket: TicketView; context: RowContext }>) {
+  return (
+    <>
+      <PriorityMark priority={ticket.priority} />
+      <span className="row-key">{ticket.key}</span>
+      {isParentTicket(ticket) ? null : <PlanMark ticket={ticket} context={context} />}
+      <Title ticket={ticket} />
+      <LabelTags ticket={ticket} />
+    </>
+  );
+}
+
+/**
+ * The mark of a ticket with no plan of its own, muted when its parent's plan covers it. Nothing when it has a plan, or the board looks for none.
+ * @param props the mark's settings
+ * @param props.ticket the ticket the mark is for
+ * @param props.context what the row needs of the page
+ */
 function PlanMark({ ticket, context }: Readonly<{ ticket: TicketView; context: RowContext }>) {
   const missing = context.plan === null ? null : missingPlan(ticket, context.plan, context.planUniverse);
   if (missing === null) return null;
@@ -177,14 +273,22 @@ function PlanMark({ ticket, context }: Readonly<{ ticket: TicketView; context: R
 }
 
 /**
- * A ticket's readiness score (A11-443): its pill, titled with its reasons. A low one also shows its reasons and "Improve with the writer". Nothing while it is being scored, when it could not be,
+ * A ticket's readiness score: its pill, titled with its reasons. A low one also shows its reasons and "Improve with the writer". Nothing while it is being scored, when it could not be,
  * or while the feature is off.
+ * @param props the row's settings
+ * @param props.ticket the ticket the score is for
+ * @param props.context what the row needs of the page
  */
 function Readiness({ ticket, context }: Readonly<{ ticket: TicketView; context: RowContext }>) {
   const view = context.readiness.get(ticket.key);
   if (view?.state !== "scored") return null;
   const title = readinessTitle(view);
   if (!view.low) return <span className="pill-tag readiness" title={title}>{readinessLabel(view)}</span>;
+  return <LowReadiness ticket={ticket} view={view} context={context} />;
+}
+
+function LowReadiness({ ticket, view, context }: Readonly<{ ticket: TicketView; view: Extract<ReadinessView, { state: "scored" }>; context: RowContext }>) {
+  const title = readinessTitle(view);
   return (
     <>
       <span className="pill-tag pill-tag-warn readiness" title={title}>{readinessLabel(view)}</span>

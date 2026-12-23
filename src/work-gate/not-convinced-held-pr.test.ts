@@ -1,15 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: `decide` and `withClosingRowOwners` over in-memory rows and pull requests; nothing reaches `gh`, `git` or the network
-/**
- * agent-org#1466: A PULL REQUEST HELD ON A DECLARED WAIT GETS NO NOT CONVINCED REWORK ORDER, FOR AS LONG AS THE HOLD OR THE WAIT STANDS.
- *
- * THE READING, 2026-10-15: a11ign#5496 carried `hold:orchestrator` and `Waiting-for: closed a11ign/agent-org#1426`, and its reviewer had returned NOT CONVINCED at
- * the head. The order builder read no hold, so the verdict was re-ordered every tick until `MAX_DELIVERIES` (6) escalated it to `ceo`, for a wait that was a field
- * the tick already read. `failingChecksOrder` has excused a held or waiting PR since #2376 and #4606; this is the same exemption on the verdict path.
- *
- * THE POSITIVE CONTROL is the first test: the SAME pull request with no hold and no wait is ordered, so an empty result in the held cases is a reading of a wired
- * dispatch and not of a fixture that never reaches it. Each negative differs from that control by ONE fact. The ENDINGS are asserted as well: the hold removed, the
- * edge closed, and a new head each bring the order back on the next tick. A convinced verdict on a held pull request is not a rework and is left as it was.
- */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { decide } from "./tick/tick-decisions-and-flags.ts";
@@ -22,7 +12,11 @@ const NEW_HEAD = "9d1c2e7a00000000";
 const GREEN = [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-10-15T10:00:00Z" }];
 const NOT_CONVINCED = [{ author: { login: "reviewer-2880" }, createdAt: "2026-10-15T10:30:00Z", body: "Re-read of `24b0e94f` -- **not convinced**." }];
 const CONVINCED = [{ author: { login: "reviewer-2880" }, createdAt: "2026-10-15T10:30:00Z", body: "Re-read of `24b0e94f` -- **convinced**." }];
-/** A NOT CONVINCED verdict on `sha`: a verdict is about one head, so a new head needs its own. */
+/**
+ * A NOT CONVINCED verdict on `sha`: a verdict is about one head, so a new head needs its own.
+ *
+ * @param sha the head commit the verdict is about
+ */
 const verdictAt = (sha: string) => [{ author: { login: "reviewer-2880" }, createdAt: "2026-10-15T10:30:00Z", body: `Re-read of \`${sha.slice(0, 8)}\` -- **not convinced**.` }];
 
 const row = (number: number, ...labels: string[]) => ({ number, labels: labels.map((name) => ({ name })) });
@@ -31,14 +25,23 @@ const OPEN_ROWS = [claimed(2875, "worker-2875")];
 /** The org's own identities, passed in so the reading does not depend on the host the test runs on: the pull request is authored by one of them, so it is INSIDE, not review-only. */
 const DECLARED = { exact: ["worker-bot"], pattern: [] };
 
-/** The pull request a `session:` label or a closed row names; `over` changes one fact at a time. */
+/**
+ * The pull request a `session:` label or a closed row names; `over` replaces any of its fields.
+ *
+ * @param over the fields that differ from the default pull request
+ */
 const pr = (over: Fixture = {}): Fixture => ({
   number: 2880, headRefOid: HEAD, isDraft: false, statusCheckRollup: GREEN, headRefName: "agent/an-unnamed-branch",
   isCrossRepository: false, author: { login: "worker-bot" },
   labels: [], closingIssuesReferences: [{ number: 2875 }], comments: NOT_CONVINCED, ...over,
 });
 
-/** The verdict orders a tick builds for these pull requests, through the same wiring `main` uses. */
+/**
+ * The verdict orders a tick builds for these pull requests, through the same wiring `main` uses.
+ *
+ * @param prs the pull requests, in the shape `gh` gives them
+ * @param openRows the open rows, each with the session that holds it
+ */
 function verdictOrders(prs: Fixture[], openRows: Fixture[] = OPEN_ROWS): Fixture[] {
   return decide({ prs: withClosingRowOwners(prs, openRows), readyRows: [], openRows, identities: DECLARED }).filter((order: Fixture) => order.cause === "verdict-not-convinced");
 }
@@ -85,7 +88,6 @@ test("a stamp with no head, or no edges at all, excuses nothing", () => {
 });
 
 test("a CONVINCED verdict on a held pull request is left as it was: the hold changes nothing for it", () => {
-  // The same pull request with the hold and without it: whatever the gate says about a convinced verdict, it says the same either way.
   const held = verdictOrders([pr({ comments: CONVINCED, labels: [{ name: "hold:orchestrator" }] })]);
   const unheld = verdictOrders([pr({ comments: CONVINCED })]);
   assert.deepEqual(held, unheld);

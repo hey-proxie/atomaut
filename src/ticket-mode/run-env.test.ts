@@ -1,10 +1,13 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr and /proc are injected; nothing is spawned and no process is read
-// A11-279: a run's environment is read back from its pane's Claude process (herdr's `pane process-info`, then `/proc/<pid>/environ`), and compared with what the board sets at start
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { claudePidOf, livePaneEnv, lostKeys, parseEnviron, runEnvOf } from "./run-env.ts";
 
-/** What `herdr pane process-info` answers for a pane whose foreground is `processes`. */
+/**
+ * What `herdr pane process-info` answers for a pane whose foreground is `processes`.
+ * @param processes the processes in the pane's foreground
+ */
 const infoOf = (processes: readonly Record<string, unknown>[]): string => JSON.stringify({ id: "cli:pane:process_info", result: { process_info: { foreground_processes: processes, pane_id: "w1:p1" }, type: "pane_process_info" } });
 
 test("A11-279: claudePidOf names the foreground claude process, and nothing for a pane without one or an answer that is not herdr's", () => {
@@ -46,5 +49,7 @@ test("A11-279: lostKeys never counts TMPDIR: a run started before runs had a pri
   assert.equal(wanted.TMPDIR, "/base/run-t-A11-1");
   assert.deepEqual(lostKeys(wanted, { ATOMAUT_TICKET: "A11-1", ATOMAUT_TICKET_BRANCH: "a11-1", ATOMAUT_TICKET_HOST: "/h.json" }), []);
   assert.deepEqual(lostKeys(wanted, { ...wanted, TMPDIR: "/tmp/other" }), []);
+  assert.equal(wanted.NODE_COMPILE_CACHE, "/base/run-t-A11-1/node-compile-cache", "HEY-320: the run's compile cache is inside its TMPDIR");
+  assert.deepEqual(lostKeys(wanted, { ...wanted, NODE_COMPILE_CACHE: "/home/x/.cache/node-compile-cache" }), [], "HEY-320: nor is the cache, which a run started before it holds otherwise");
   assert.deepEqual(lostKeys(wanted, {}), ["ATOMAUT_TICKET", "ATOMAUT_TICKET_BRANCH", "ATOMAUT_TICKET_HOST"]);
 });

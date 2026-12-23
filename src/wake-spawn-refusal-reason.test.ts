@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `herdr` and `git` call here is an injected seam; the one real process is `node`, run to produce a genuine `execFileSync` failure
 /**
  * `packages/agent-org/src/wake.ts`, #3032: A `herdr agent start` THAT HERDR REFUSES IS REFUSED WITH HERDR'S REASON.
@@ -16,16 +17,20 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { deliver } from "./wake/fyi-queue.ts";
-import { INSIDE } from "./review-trust.ts";
+import { INSIDE } from "./review/review-trust.ts";
 
 const REASON = "unknown model \"gpt-5.6-luna\" for kind codex";
 const agents = (spec: Record<string, string>) => Object.entries(spec).map(([label, status]) => ({ label, status }));
 const ROSTER: string[] = [];
 
-/** The error `execFileSync` throws when a child exits non-zero having written `stderr`, as `defaultRun` would. */
+/**
+ * The error `execFileSync` throws when a child exits non-zero having written `stderr`, as `defaultRun` would.
+ * The reason travels in the environment, so it is not in the argv Node echoes, as herdr's is not.
+ * @param stderr what the child writes to its stderr before it exits
+ * @param argv the arguments the failing command is run with, which Node echoes first in its error message
+ */
 function failedCommand(stderr: string, argv: string[] = ["--session", "org", "agent", "start"]) {
   try {
-    // The reason travels in the ENVIRONMENT, so it is not in the argv Node echoes -- as herdr's is not.
     execFileSync(process.execPath, ["-e", "process.stderr.write(process.env.REASON); process.exit(3)", "--", ...argv],
       { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, REASON: stderr } });
   } catch (err) {

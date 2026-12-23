@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-// A11-438, step 2: `node scripts/replay-auto-answer.ts` replays the past Needs-you questions a person answered through the answerer, and stores the score. The logic is `src/ticket-mode/auto-answer-replay.ts`; the
-// real model calls live here.
-//
-// THE SET IS THE HOST'S, NOT THE REPOSITORY'S. atomaut is public and the questions, answers and tickets are the organisation's own, so the set is read from `<stateDir>/evals/auto-answer/answered.json` (or `--set`),
-// the full result is written beside it, and only the public result (`publicResultOf`: keys, outcomes, confidence, agreement and the score) is written to `evals/auto-answer/result.json` in this checkout.
-//
-// OFFLINE BUT FOR THE MODEL. The set holds each question's sources as they stood before the person answered, so nothing reads the tracker, the code host or a run. The answerer and the judge are
-// `claude -p` with no tools and no MCP server, in an empty folder of their own, as the board asks the answerer (`askClaude`). The run stops before a question once the tokens spent reach `tickets.evalTokenCap`
-// (A11-429: evals have a token cap in config), and the result says it was capped. The answerer's threshold and model are the host file's (`tickets.autoAnswerThreshold`, `tickets.autoAnswerModel`); `--threshold`, `--model` and `--judge` override them and the judge's model.
 import { execFile, execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,7 +11,11 @@ import { tokensOfResult } from "../src/run-eval/worker.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
-/** The value after `--name` on the command line, or `fallback`. */
+/**
+ * The value after `--name` on the command line, or `fallback`.
+ * @param name the option's name, without the dashes
+ * @param fallback the value when the option is not given
+ */
 const option = (name: string, fallback: string): string => {
   const at = process.argv.indexOf(`--${name}`);
   return at === -1 ? fallback : process.argv[at + 1] ?? fallback;
@@ -29,7 +24,12 @@ const option = (name: string, fallback: string): string => {
 
 let spentTokens = 0;
 
-/** Ask `model` through `claude -p`, as `askClaude` does, and add the tokens it reports to {@link spentTokens}. */
+/**
+ * Ask `model` through `claude -p`, as `askClaude` does, and add the tokens it reports to {@link spentTokens}.
+ * It runs with no tools and no MCP server, in an empty folder of its own: the set holds the sources as they stood before the person answered, so nothing may read the tracker, the code host or a run.
+ * @param prompt the text sent on stdin
+ * @param model the model to ask
+ */
 const claude = (prompt: string, model: string): Promise<string> => new Promise((resolve, reject) => {
   const child = execFile("claude", ["-p", "--model", model, "--output-format", "json", "--strict-mcp-config", "--no-session-persistence", "--tools", ""],
     { cwd: mkdtempSync(join(tmpdir(), "auto-answer-replay-")), timeout: ANSWER_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
@@ -42,12 +42,18 @@ const claude = (prompt: string, model: string): Promise<string> => new Promise((
 
 const settings = readTicketSettings();
 const { model: liveModel = "haiku", threshold: liveThreshold = 1 } = settings.autoAnswer ?? {};
+/**
+ * The set is the host's, not the repository's: atomaut is public, and the questions, answers and tickets are the organisation's own, so only the public result is written into this checkout.
+ */
 const setFile = option("set", join(settings.stateDir, "evals", "auto-answer", "answered.json"));
 const cases = JSON.parse(readFileSync(setFile, "utf8")) as ReplayCase[];
 const model = option("model", liveModel);
 const judgeModel = option("judge", "sonnet");
 const threshold = Number(option("threshold", String(liveThreshold)));
 if (!(threshold > 0 && threshold <= 1)) throw new Error(`--threshold must be a number above 0 and at most 1, not ${option("threshold", "")}`);
+/**
+ * Evals have a token cap in config, so a run stops before a question once the tokens spent reach it.
+ */
 const cap = settings.evalTokenCap;
 
 const judge = async (question: string, personAnswer: string, autoAnswer: string) => {

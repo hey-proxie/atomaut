@@ -1,11 +1,4 @@
 // @ts-check
-// module: the pre-PR review inside a worker eval (A11-440, step 2 of 2) -- the stand-in that runs `ticket:review-local`'s own logic offline, and the tokens each review spent
-//
-// WITH `tickets.localReview` ON, the eval's brief asks the worker to run `eval-review-local` (`sandbox.ts`) where a board's brief names `atomaut ticket:review-local`. The stand-in runs
-// `runLocalReview` itself, the same prompt, reviewer, record and exit codes, against the eval's ticket folder, so the worker reads what a real one would. Only the reviewer's tokens are added:
-// each review appends `started` to the record's `local-review-tokens.log` before it asks, and its tokens after, or `?` when the reviewer's output did not say or it could not run. A review
-// killed before it answered (the worker's command timed out) leaves a `started` with nothing after it, and its tokens are unknown, never 0. So the cost of the pre-PR review can be set
-// against the feedback rounds it saves (`pre-review-bar.ts`).
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,7 +12,9 @@ export const EVAL_REVIEW_LOCAL_SCRIPT = fileURLToPath(new URL("../../scripts/eva
 /**
  * The stand-in's program and its first arguments: the eval's own script under `node`, given `hostFile`, the eval's host file. agent-org's modules read the host file as they load
  * (`HOME_CHECKOUT`), and the worker's environment names one that does not exist, so without it the script cannot start. It is the eval's code, not the worker's: the worker can only start
- * it, with `--base`, and the worker's own environment still names no host file. PURE.
+ * it, with `--base`, and the worker's own environment still names no host file. It runs `runLocalReview` itself, so the worker reads what a real review would. PURE.
+ * @param hostFile the eval's host file, which the script reads as it loads
+ * @param node the node binary that runs the script
  */
 export const reviewerProgram = (hostFile: string, node: string = process.execPath): string[] => ["/usr/bin/env", `${HOST_ENV}=${hostFile}`, node, EVAL_REVIEW_LOCAL_SCRIPT];
 
@@ -29,7 +24,11 @@ export const LOCAL_REVIEW_TOKENS_FILE = "local-review-tokens.log";
 const UNKNOWN = "?";
 const STARTED = "started";
 
-/** The reviewer `runLocalReview` is handed: `review`, with each call's tokens appended to the record, `?` when unknown or when it threw (which it still throws). */
+/**
+ * The reviewer `runLocalReview` is handed: `review`, with each call's tokens appended to the record, `?` when unknown or when it threw (which it still throws).
+ * @param record the eval's record folder, which holds the tokens log
+ * @param review the real reviewer, whose tokens are counted
+ */
 export function countingReview(record: string, review: (ask: ReviewAsk) => Promise<CountedReview>): (ask: ReviewAsk) => Promise<string> {
   const log = join(record, LOCAL_REVIEW_TOKENS_FILE);
   return async (ask) => {
@@ -44,7 +43,11 @@ export function countingReview(record: string, review: (ask: ReviewAsk) => Promi
 /** The pre-PR reviews of one ticket: how many ran, and their tokens added up, null when any one's is unknown. */
 export type LocalReviews = Readonly<{ count: number; tokens: number | null }>;
 
-/** The pre-PR reviews the record holds: none when the worker ran none (or the key was off). The tokens are unknown when one review's are, or one never answered. */
+/**
+ * The pre-PR reviews the record holds: none when the worker ran none (or the key was off). The tokens are unknown when one review's are, or one never answered.
+ * A review killed before it answered leaves a started line with nothing after it, so its tokens stay unknown, never 0. The cost is set against the feedback rounds it saves (`pre-review-bar.ts`).
+ * @param record the eval's record folder, which holds the tokens log
+ */
 export function localReviewsOf(record: string): LocalReviews {
   const log = join(record, LOCAL_REVIEW_TOKENS_FILE);
   const lines = existsSync(log) ? readFileSync(log, "utf8").split("\n").filter((line) => line.trim() !== "") : [];

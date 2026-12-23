@@ -7,8 +7,6 @@ import { ShellProvider } from "../shell/ShellProvider.tsx";
 import { TicketsPage } from "./TicketsPage.tsx";
 import { bar, keysShown, textOf } from "./tickets-harness.tsx";
 
-// A11-387: a ticket opened from the "Search tickets" palette arrives on the Tickets page ticked and ready to queue, with the banner that says why the view moved.
-
 const FLEET = [ticket({ key: "A11-40", project: "screenreader-fleet" }), ticket({ key: "A11-41", project: "screenreader-fleet", assignee: OTHER })];
 const AGENT_ORG = [A11_312, ticket({ key: "A11-300", project: "agent-org", assignee: VIEWER })];
 
@@ -22,7 +20,10 @@ const pressedScope = () => within(assignee()).getAllByRole("button").filter((but
 const banner = () => document.querySelector<HTMLElement>(".from-search-banner");
 const ticked = (key: string) => (screen.getByLabelText(`Select ${key}`) as HTMLInputElement).checked;
 
-/** On screenreader-fleet, scope Mine: where the person searches from. */
+/**
+ * On screenreader-fleet, scope Mine: where the person searches from.
+ * @param instance the instance the Tickets page reads, by default one with a project picker.
+ */
 async function onFleetMine(instance: InstanceAnswers = byProject()) {
   localStorage.setItem("ticket-mode.project", JSON.stringify(["screenreader-fleet"]));
   history.replaceState(null, "", "/tickets");
@@ -35,7 +36,6 @@ async function onFleetMine(instance: InstanceAnswers = byProject()) {
 
 /** The Tickets page in the shell over `instance`; resolves once the list is drawn. */
 async function ticketsOn(instance: InstanceAnswers) {
-  // The Backlog section open, as the board draws it.
   localStorage.setItem("ticket-mode.open", JSON.stringify(["Backlog"]));
   const view = render(
     <ShellProvider fetchWith={standFetch(standOf(instance))}>
@@ -46,7 +46,10 @@ async function ticketsOn(instance: InstanceAnswers) {
   return view;
 }
 
-/** An instance that reads a project at a time and searches, with screenreader-fleet and agent-org to pick. */
+/**
+ * An instance that reads a project at a time and searches, with screenreader-fleet and agent-org to pick.
+ * @param more answers that replace the defaults this function sets.
+ */
 function byProject(more: InstanceAnswers = {}): InstanceAnswers {
   return searching(() => [A11_312], [], {
     config: queueingConfig({ projects: true, search: true, scopes: false } as never), tickets: [FLEET[0]],

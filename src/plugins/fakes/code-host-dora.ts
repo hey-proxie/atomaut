@@ -1,8 +1,4 @@
 // @ts-check
-// module: the in-memory code host's operations for the DORA reader (A11-160, step 8)
-//
-// THEY ACT ON THE FACTS A TEST SEEDS in `world.reports.dora` and ignore the `run` the reader hands them: the commits a tag names, the releases of a repository, whether issues are enabled, the pages of a comparison and the merge
-// of a pull request. A repository or a ref the world holds nothing for is a refused read, never an empty one: "could not ask" is not "no release".
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { FakeRowsWorld } from "./code-host-rows.ts";
 
@@ -24,6 +20,11 @@ export type FakeDora = {
 
 export const emptyDora = (): FakeDora => ({ commits: new Map(), releases: new Map(), issuesEnabled: new Map(), ranges: new Map(), merges: new Map(), unreadable: new Map() });
 
+/**
+ * Returns what the world holds for `what`. A repository or a ref the world holds nothing for is a refused read, never an empty one: "could not ask" is not "no release".
+ * @param held what the world holds, or undefined when it holds none
+ * @param what the thing asked for, named in the refusal
+ */
 const seeded = <T>(held: T | undefined, what: string): T => {
   if (held === undefined) throw new Error(`the fake holds no ${what}`);
   return held;
@@ -31,22 +32,34 @@ const seeded = <T>(held: T | undefined, what: string): T => {
 
 type Operations = Pick<CodeHostRows, "commitAndParentsTextOf" | "releasesOf" | "hasIssuesEnabled" | "compareRangeOf" | "pullMergeOf">;
 
+const throwIfUnreadable = (dora: FakeDora, repo: string): void => {
+  const refusal = dora.unreadable.get(repo);
+  if (refusal !== undefined) throw refusal;
+};
+
+const commitTextOf = (dora: FakeDora, repo: string, ref: string): string => {
+  throwIfUnreadable(dora, repo);
+  const commit = seeded(dora.commits.get(`${repo}@${ref}`), `commit ${repo}@${ref}`);
+  return `${commit.sha} ${commit.parents.join(",")}\n`;
+};
+
+const releasesIn = (dora: FakeDora, repo: string) => (throwIfUnreadable(dora, repo), structuredClone(seeded(dora.releases.get(repo), `releases of ${repo}`)));
+
+const issuesEnabledIn = (dora: FakeDora, repo: string): boolean => (throwIfUnreadable(dora, repo), dora.issuesEnabled.get(repo) ?? true);
+
+const rangeIn = (dora: FakeDora, repo: string, span: string) =>
+  (throwIfUnreadable(dora, repo), structuredClone(seeded(dora.ranges.get(`${repo}@${span}`), `comparison ${repo}@${span}`)));
+
+const mergeIn = (dora: FakeDora, repo: string, number: number) =>
+  (throwIfUnreadable(dora, repo), structuredClone(seeded(dora.merges.get(`${repo}#${number}`), `merge of ${repo}#${number}`)));
+
 export function doraOperations(world: FakeRowsWorld): Operations {
   const dora = world.reports.dora;
-  /** A repository the world marks unreadable refuses every read, before it answers anything. */
-  const readable = (repo: string): void => {
-    const refusal = dora.unreadable.get(repo);
-    if (refusal !== undefined) throw refusal;
-  };
   return {
-    commitAndParentsTextOf: ({ repo, ref }) => {
-      readable(repo);
-      const commit = seeded(dora.commits.get(`${repo}@${ref}`), `commit ${repo}@${ref}`);
-      return `${commit.sha} ${commit.parents.join(",")}\n`;
-    },
-    releasesOf: ({ repo }) => (readable(repo), structuredClone(seeded(dora.releases.get(repo), `releases of ${repo}`))),
-    hasIssuesEnabled: ({ repo }) => (readable(repo), dora.issuesEnabled.get(repo) ?? true),
-    compareRangeOf: ({ repo, base, head }) => (readable(repo), structuredClone(seeded(dora.ranges.get(`${repo}@${base}...${head}`), `comparison ${repo}@${base}...${head}`))),
-    pullMergeOf: ({ repo, number }) => (readable(repo), structuredClone(seeded(dora.merges.get(`${repo}#${number}`), `merge of ${repo}#${number}`))),
+    commitAndParentsTextOf: ({ repo, ref }) => commitTextOf(dora, repo, ref),
+    releasesOf: ({ repo }) => releasesIn(dora, repo),
+    hasIssuesEnabled: ({ repo }) => issuesEnabledIn(dora, repo),
+    compareRangeOf: ({ repo, base, head }) => rangeIn(dora, repo, `${base}...${head}`),
+    pullMergeOf: ({ repo, number }) => mergeIn(dora, repo, number),
   };
 }

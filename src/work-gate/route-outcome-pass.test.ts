@@ -1,6 +1,7 @@
-// agent-org#752: the host-side pass that writes a closed routed row's outcome. A temp directory and injected reads only: no network, no key, no `gh`, no real trace store.
-// EVERY CLAIM HAS ITS NEGATIVE CONTROL: the row that is written beside the row for which nothing is, a failed read beside the same rig with a healthy one, and the second tick beside the first.
-// The routed rows are routed by the REAL `routeEngineer`, so the route line the pass looks for is the one production writes, and the escalation line is the real `escalationLogLine`.
+/**
+ * Uses a temp directory and injected reads only, so it needs no network, no key, no `gh` and no real trace store.
+ */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here calls `gh`; every read is injected
 import assert from "node:assert/strict";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -21,7 +22,16 @@ const REPO = "a11ign/a11ign";
 const NOW = 9_000;
 const closedWith = (number: number, pr: number | null = number + 100_000, closedAt = 5_000): ClosedRow => ({ number, haiku: false, closedAt, pr: pr === null ? null : { repo: REPO, number: pr } });
 
-/** What the store holds of a pull request, as `github-events.ts` writes it: ids carry the repository and the number, `source` is `github`. */
+/**
+ * What the store holds of a pull request, as `github-events.ts` writes it: ids carry the repository and the number, `source` is `github`.
+ *
+ * @param pr the pull request's number
+ * @param options what the pull request did
+ * @param options.merged whether it was merged, `false` by default
+ * @param options.rejections how many `CHANGES_REQUESTED` reviews it has
+ * @param options.approvals how many `APPROVED` reviews it has
+ * @param options.closed whether it was closed, and by default the same as `merged`
+ */
 function pullEvents(pr: number, { merged = false, rejections = 0, approvals = 0, closed = merged }: { merged?: boolean; rejections?: number; approvals?: number; closed?: boolean }): TraceEvent[] {
   const event = (kind: string, key: string, extra: object = {}) => ({ id: `gh:${REPO}#${pr}:${kind}:${key}`, kind, source: "github", at: 1, session: "", pr, repo: REPO, ...extra }) as unknown as TraceEvent;
   return [
@@ -35,7 +45,16 @@ const compaction = (row: number, n: number): TraceEvent => ({ id: `compaction-${
 
 type Rig = Awaited<ReturnType<typeof rig>>;
 
-/** A host with a decision log holding the production route lines of `routed`; `closed` is what GitHub says has closed, `store` is what the trace store holds. */
+/**
+ * A host with a decision log holding the production route lines of the routed rows. The routes are written by the real `routeEngineer`, so the route line is the one production writes, and the escalation line is the real `escalationLogLine`.
+ *
+ * @param options what the host holds
+ * @param options.routed the numbers of the rows routed onto it
+ * @param options.closed what GitHub says has closed
+ * @param options.store what the trace store holds
+ * @param options.listed whether the herdr is listed on the host
+ * @param options.on whether the model-routing switch is on
+ */
 async function rig({ routed, closed = [], store = [], listed = true, on = true }: { routed: readonly number[]; closed?: ClosedRow[]; store?: TraceEvent[]; listed?: boolean; on?: boolean }) {
   const dir = tmpDir("route-outcome-pass-");
   const logPath = join(dir, "decisions");
@@ -67,8 +86,6 @@ async function rig({ routed, closed = [], store = [], listed = true, on = true }
   return { dir, logPath, said, calls, input, run: () => routeOutcomePass(input()), text, outcomesOf, asked, answerClosed, answerStore };
 }
 
-// --- the write, and the four strings it can write ---
-
 test("a closed routed row with a merged first-pass pull request writes `merged-first-pass` (positive control)", async () => {
   const pass = await rig({ routed: [4999], closed: [closedWith(4999, 7)], store: [...pullEvents(7, { merged: true, approvals: 2 }), compaction(4999, 1)] });
   const result = pass.run();
@@ -99,8 +116,6 @@ test("another repository's pull request of the same number is not this row's (co
   pass.run();
   assert.deepEqual(pass.outcomesOf(4999), ["merged-first-pass"], "the other repository's two rejections are not counted");
 });
-
-// --- what it writes nothing for ---
 
 test("a closed row with no decision line writes nothing, and exactly one line is appended (control: the routed row beside it does write)", async () => {
   const pass = await rig({ routed: [4999], closed: [closedWith(4999, 7), closedWith(5000, 8)], store: [...pullEvents(7, { merged: true }), ...pullEvents(8, { merged: true })] });
@@ -155,8 +170,6 @@ test("one row's unreadable pull request does not hold the row beside it, and the
   assert.deepEqual(pass.run().written, [{ row: 7, outcome: "not-first-pass" }]);
 });
 
-// --- once per row, and when the pass is not asked ---
-
 test("the second tick writes nothing and asks for nothing (control: the first wrote)", async () => {
   const pass = await rig({ routed: [21, 22], closed: [closedWith(21, 121), closedWith(22, 122)], store: [...pullEvents(121, { merged: true }), ...pullEvents(122, { merged: true })] });
   assert.equal(pass.run().written.length, 2, "the control: the first tick");
@@ -203,8 +216,6 @@ test("a tick writes for at most ROWS_PER_TICK rows, and the rest are written by 
   assert.deepEqual(numbers.filter((n) => pass.outcomesOf(n).length !== 1), [], "every row has exactly one outcome");
 });
 
-// --- what bounds the reads ---
-
 test("a row closed longer ago than GRACE_MS and still undecided does not ask for the store, but is decided with a read a newer row asks for (control: a fresh row asks)", async () => {
   const stale = closedWith(7, 107, NOW - GRACE_MS - 1);
   const pass = await rig({ routed: [7], closed: [stale], store: [] });
@@ -225,8 +236,6 @@ test("a routing older than HORIZON_MS is not looked for a closing (control: a re
   assert.deepEqual(pass.asked(), [0, 0], "the closed rows were not read for it");
   assert.equal(pass.run().written.length, 1, "the control: the same log, a clock inside the horizon");
 });
-
-// --- the store reader ---
 
 test("readStoreFor returns the events of the named pull requests and every compaction, as `readStore` would, and holds nothing else (positive control)", () => {
   const dir = tmpDir("route-outcome-store-");
@@ -260,8 +269,6 @@ test("readStoreFor reads around a damaged line it does not need, and refuses one
   writeFileSync(path, `{"id":"gh:${REPO}#7:merged:9","kind":"mer\n${good}\n`);
   assert.throws(() => readStoreFor(path, [`gh:${REPO}#7:`]), SyntaxError, "a damaged line of a wanted pull request is reported, never read around");
 });
-
-// --- the gate calls it ---
 
 test("the gate calls the pass once per tick, beside the closed-row strip and behind its listing condition (positive control: the call is matched; negative: a comment is not)", () => {
   const source = workGateSource();

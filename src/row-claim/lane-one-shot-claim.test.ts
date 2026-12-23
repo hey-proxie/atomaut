@@ -1,6 +1,7 @@
-// #947 (`ceo`'s ruling B): a one-shot seat carrying a lane owner's brief is let through that owner's lane for the ONE row a
-// record of its spawn names, and for nothing else. Every case runs the real `laneReason` (and, for the claim path, the real
-// `decideClaim`) against a stated roster.
+/**
+ * A one-shot seat is let through a lane owner's lane for the one row its spawn record names, and for nothing else.
+ */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: LIVE_SESSIONS
 import { test } from "node:test";
 import assert from "node:assert/strict";

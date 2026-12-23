@@ -7,7 +7,7 @@
  */
 import type { NewStateType, TrackerSetup } from "../../src/plugins/contracts/tracker.ts";
 import type { PickScope } from "../../src/ticket-mode/settings.ts";
-import { type LinearCalls, type Team, teamKeyed, teamOfWorkspace } from "./tracker-writes.ts";
+import { createIssueOnce, type LinearCalls, type Team, teamKeyed, teamOfWorkspace } from "./tracker-writes.ts";
 
 /** Linear requires a colour of a new state: its own grey for work not started, and its yellow for work under way. */
 const STATE_COLOURS: Readonly<Record<NewStateType, string>> = Object.freeze({ unstarted: "#e2e2e2", started: "#f2c94c" });
@@ -16,9 +16,10 @@ const STATE_COLOURS: Readonly<Record<NewStateType, string>> = Object.freeze({ un
 export type LinearSetup = TrackerSetup & Readonly<{ filingTeam: () => Promise<string> }>;
 
 type Query = Pick<LinearCalls, "query">;
+type Creating = Pick<LinearCalls, "query" | "create">;
 
 /** {@link LinearSetup} over `calls`, filing in the team `pick` names. A team's id is read once and kept. */
-export function linearSetup(calls: Query, pick: PickScope = "assigned"): LinearSetup {
+export function linearSetup(calls: Creating, pick: PickScope = "assigned"): LinearSetup {
   const { idOf, remember } = teamIds(calls);
   return {
     filingTeam: async () => remember(await teamOfWorkspace(calls, pick)).key,
@@ -76,9 +77,9 @@ async function createLabel(calls: Query, input: Readonly<{ teamId: string; name:
   if (!issueLabelCreate.success) throw new Error(`Linear did not create the label ${input.name}`);
 }
 
-async function createEpic(calls: Query, input: Readonly<{ teamId: string; title: string; description: string }>): Promise<Readonly<{ key: string }>> {
-  const { issueCreate }: { issueCreate: { success: boolean; issue: { identifier: string } | null } } = await calls.query(
-    "mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { identifier } } }", { input });
-  if (!issueCreate.success || issueCreate.issue === null) throw new Error(`Linear did not create the epic "${input.title}"`);
-  return { key: issueCreate.issue.identifier };
+/** Files the epic `input` describes through `calls`, once (HEY-272). */
+async function createEpic(calls: Creating, input: Readonly<{ teamId: string; title: string; description: string }>): Promise<Readonly<{ key: string }>> {
+  const epic = await createIssueOnce<{ identifier: string }>(calls, input, "identifier");
+  if (epic === null) throw new Error(`Linear did not create the epic "${input.title}"`);
+  return { key: epic.identifier };
 }

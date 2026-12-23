@@ -1,9 +1,4 @@
 // @ts-check
-// module: the machinery every concern's contract suite shares (A11-158), written as `runProviderConformance` (messaging) already is
-//
-// A SUITE IS A TABLE OF CHECKS RUN AGAINST ONE IMPLEMENTATION, AND IT REPORTS EVERY FAILURE, not the first. A check that does not apply (an optional operation the
-// implementation does not have) is `skipped` WITH its reason and never counted as a pass, and an implementation's own test asserts which checks ran, so a suite
-// that skipped everything is not green. A suite resolves `{ passed, skipped }` only when nothing failed, and throws a `ConformanceError` listing each failure otherwise.
 import { ConformanceError } from "../../messaging/provider-contract.ts";
 import type { Concern } from "../concerns.ts";
 
@@ -31,30 +26,42 @@ export function expect(condition: unknown, message: string): asserts condition {
 export const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 export const isString = (value: unknown): value is string => typeof value === "string";
 
-/** Whether `value` is a function: every contract object is checked for the operations it must have before any of them is called. */
+/**
+ * Whether `value` is a function: every contract object is checked for the operations it must have before any of them is called.
+ * @param subject the value whose operations are checked
+ * @param names the operations it must have
+ */
 export const hasFunctions = (subject: unknown, names: readonly string[]): boolean => isObject(subject) && names.every((name) => typeof subject[name] === "function");
 
 /**
  * Run `always` (every check) and then `conditional` (each only where it applies) against `subject`, after `shape`, which must hold or nothing else is run.
+ * A check that does not apply is skipped with its reason and never counted as a pass, so a suite that skipped everything is not green.
+ * @param concern the concern the suite checks
+ * @param subject the implementation the checks run against
+ * @param tables the shape check, the always checks and the conditional checks
  * @throws ContractError listing each failed check
  */
 export async function runChecks<Subject>(concern: Concern, subject: Subject, tables: Readonly<{
   shape: Run<Subject>; always: Readonly<Record<string, Run<Subject>>>; conditional?: Readonly<Record<string, Conditional<Subject>>>;
 }>): Promise<ConformanceResult> {
-  const failures: { check: string; message: string }[] = [];
-  const passed: string[] = [];
-  const skipped: Skipped[] = [];
-  if (!(await attempt("shape", () => tables.shape(subject), failures))) throw new ContractError(concern, failures, passed, skipped);
-  passed.push("shape");
+  const tally: Tally = { failures: [], passed: [], skipped: [] };
+  if (!(await attempt("shape", () => tables.shape(subject), tally.failures))) throw new ContractError(concern, tally.failures, tally.passed, tally.skipped);
+  tally.passed.push("shape");
+  await runEveryCheck({ subject, tables, tally });
+  if (tally.failures.length > 0) throw new ContractError(concern, tally.failures, tally.passed, tally.skipped);
+  return { passed: tally.passed, skipped: tally.skipped };
+}
+
+type Tally = { failures: { check: string; message: string }[]; passed: string[]; skipped: Skipped[] };
+
+async function runEveryCheck<Subject>({ subject, tables, tally }: Readonly<{ subject: Subject; tables: Readonly<{ always: Readonly<Record<string, Run<Subject>>>; conditional?: Readonly<Record<string, Conditional<Subject>>> }>; tally: Tally }>): Promise<void> {
   for (const [check, run] of Object.entries(tables.always)) {
-    if (await attempt(check, () => run(subject), failures)) passed.push(check);
+    if (await attempt(check, () => run(subject), tally.failures)) tally.passed.push(check);
   }
   for (const [check, { applies, reason, run }] of Object.entries(tables.conditional ?? {})) {
-    if (!applies(subject)) skipped.push({ check, reason });
-    else if (await attempt(check, () => run(subject), failures)) passed.push(check);
+    if (!applies(subject)) tally.skipped.push({ check, reason });
+    else if (await attempt(check, () => run(subject), tally.failures)) tally.passed.push(check);
   }
-  if (failures.length > 0) throw new ContractError(concern, failures, passed, skipped);
-  return { passed, skipped };
 }
 
 async function attempt(check: string, run: () => unknown, failures: { check: string; message: string }[]): Promise<boolean> {

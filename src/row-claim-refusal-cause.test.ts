@@ -1,15 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the read is the fake code host's, failing with what a real `sh` child stands in for `gh` threw; no GitHub call is made.
-/**
- * `src/row-claim.ts`, agent-org#1246 (a11ign/a11ign#5282, class `claim-refused`): a refused issue read records WHY `gh` failed, on the refusal's first line and so in the
- * failure ledger line. Before this, every refused read read "could not read issue #N" with the cause on the second line, which the ledger never kept.
- *
- * POSITIVE CONTROL: a child process writes gh's rate-limit text to stderr and exits 1, through the same `execFileSync` shape `defaultRun` uses, and both the refusal's
- * first line and the ledger line carry "rate limit".
- * NEGATIVE CONTROL: with gh silent, the refusal and the ledger line read exactly as they did before this change, and carry no "gh said".
- *
- * MUTATIONS, each run by hand and the file restored byte-identical from a copy: the cause removed (the POSITIVE CONTROL tests go red, the NEGATIVE CONTROL stays green);
- * the cause added with stderr empty (the NEGATIVE CONTROL goes red).
- */
 import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -27,12 +17,19 @@ const NOW = Date.UTC(2026, 9, 12, 22, 0);
 const REPO = "a11ign/agent-org";
 const RATE = "GraphQL: API rate limit already exceeded";
 
-/** A `run` that does what `defaultRun` does when `gh` fails: `execFileSync` throws, carrying the child's stderr. `sh` stands in for `gh`. The text comes in by environment, not argv: argv is echoed into the error's "Command failed:" line, and that would make the control pass without the change. */
+/**
+ * A `run` that does what `defaultRun` does when `gh` fails: `execFileSync` throws, carrying the child's stderr, with `sh` standing in for `gh`.
+ * The text comes in by environment, not argv: argv is echoed into the error's "Command failed:" line, so the text must come in by environment to keep a silent `gh` silent.
+ * @param stderr the text the stand-in writes to its stderr before it fails
+ */
 const ghThatRefuses = (stderr: string) => (): string => execFileSync("sh",
   ["-c", '[ -n "$GH_STDERR" ] && printf \'%s\\n\' "$GH_STDERR" >&2; exit 1'],
   { encoding: "utf8", env: { ...process.env, GH_STDERR: stderr } });
 
-/** The message a refused read throws, which is the refusal the claim prints: the code host's read fails with what the child threw (A11-160, step 7: the read is the code host's, the words are the claim's). */
+/**
+ * The message a refused read throws, which is the refusal the claim prints: the code host's read fails with what the child threw, and the claim words the refusal.
+ * @param run the stand-in `gh`, which throws when it fails
+ */
 function refusalOf(run: () => string): string {
   const host = createFakeCodeHost();
   host.rowsWorld.repo = REPO;
@@ -46,7 +43,10 @@ function refusalOf(run: () => string): string {
   assert.fail("a refused read must throw, not guess");
 }
 
-/** The error `gh` would have thrown: the failed child's, with its stderr. */
+/**
+ * The error `gh` would have thrown: the failed child's, with its stderr.
+ * @param run the call to make, which is expected to throw
+ */
 function thrownBy(run: () => string): unknown {
   try {
     run();
@@ -56,7 +56,10 @@ function thrownBy(run: () => string): unknown {
   return assert.fail("the stand-in for gh must fail");
 }
 
-/** A ledger path of the test's own, so each test reads back only the line it wrote. */
+/**
+ * A ledger path of the test's own, so each test reads back only the line it wrote.
+ * @param name the test's own name for its ledger file
+ */
 const ledgerFor = (name: string): string => join(SCRATCH, `${name}.ledger`);
 
 test("POSITIVE CONTROL: a refused read says what gh said, on the refusal's first line", () => {

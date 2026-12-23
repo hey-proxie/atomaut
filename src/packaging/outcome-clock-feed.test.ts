@@ -1,16 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the gate runs as a process with a stub `gh` on PATH under a scratch HOME; nothing here reaches the real one
 /**
- * THE ROW CLOCK IS FED (#3486, slice 2). `outcome-clock.test.ts` proves the clock on facts handed to it; THIS file proves the tick hands it the facts. The
- * gate's `orgHealthNow({ ... })` call used to omit `claimedComments`, so production clocked PRs and was silent about every claimed row -- and every test of the
- * clock still passed, because each of them called the clock directly. So these tests run THE GATE (`work-gate.ts` as a process), whose own `orgHealthNow`
- * call is the thing under test, against a stub `gh` that answers the three reads the row clock depends on: the open PRs, the open rows, and the claimed rows'
- * comments.
- *
- * THE BOUND IS WRITTEN OUT AS 135 MINUTES, NEVER AS `OVERDUE_ROW_MINUTES`, for the reason `outcome-clock.test.ts` gives. The fixtures sit two minutes either
- * side of it, so a gate that takes a few seconds to run cannot move one across.
- *
- * POSITIVE CONTROL: "a claimed row past the bound is named" is the non-empty case that "just under is not named" and "nothing is claimed" are read against, and
- * the first is RED against the call as it stood (the mutation is in the PR).
+ * The host file is set first and the tool imported after it; org-health.test.ts explains the recorded project this runs against.
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -22,7 +13,6 @@ import { join } from "node:path";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { connectionOf, type FakeRow } from "./rows-by-label-fixtures.ts";
 
-// The project this file runs against is the recorded one `org-health.test.ts` explains (#3233): the host file is set FIRST and the tool imported AFTER it.
 const PROJECT_SCRATCH = mkdtempSync(join(tmpdir(), "outcome-clock-feed-project-"));
 after(() => rmSync(PROJECT_SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(PROJECT_SCRATCH, "project");
@@ -41,7 +31,9 @@ const { claimRecordComment } = await import("../row-claim.ts");
 const GATE_ENTRY = fileURLToPath(new URL("../work-gate.ts", import.meta.url));
 const STUB_MODE = 0o755;
 const MINUTE_MS = 60_000;
+/** The bound is written out as 135 minutes, never as OVERDUE_ROW_MINUTES, for the reason outcome-clock.test.ts gives. This fixture sits two minutes past it, so a gate that takes a few seconds to run cannot move it across. */
 const OVER_ROW_BOUND_MS = 137 * MINUTE_MS;
+/** This fixture sits two minutes under the bound, so a gate that takes a few seconds to run cannot move it across. */
 const UNDER_ROW_BOUND_MS = 133 * MINUTE_MS;
 const iso = (ms: number) => new Date(ms).toISOString();
 const label = (...names: string[]) => names.map((name) => ({ name }));
@@ -50,16 +42,21 @@ const BOT = { login: "a11ign-ai-workers" };
 type Order = { session: string; cause: string; subject: string; discriminator: string; prompt: string };
 type Row = { number: number; labels: { name: string }[] };
 
-/** A claim record as the REAL writer words it, so the reader is tested against the writer and not a copy of it. */
+/**
+ * A claim record as the REAL writer words it, so the reader is tested against the writer and not a copy of it.
+ * @param session the worker's session name
+ * @param at when the claim was made, in milliseconds since the epoch
+ */
 const claimComment = (session: string, at: number) => ({ body: claimRecordComment({ session, branch: `agent/x-${session}`, worktree: `../wt-${session}`, nothing: null }),
   createdAt: iso(at), author: BOT });
 const claimedRow = (number: number): Row => ({ number, labels: label("in-progress", `session:worker-${number}`) });
 
 /**
- * Run the gate against these reads and return what it offered for the clock and what it said on stderr. `claimed: "refused"` makes the claimed-rows read
- * fail the way an exhausted API pool does. #5050: the claimed rows are a CONNECTION read (`issues(states:OPEN,labels:[$label])` over `gh api graphql`, with
- * `label=in-progress`), no longer `issue list --label in-progress`, which `gh` sent as a SEARCH. The stub answers that one before the generic by-label case
- * (which says "no rows" to any other label or state, as the old `issue list` fallback did) and before the open-rows read.
+ * Run the gate against these reads and return what it offered for the clock and what it said on stderr. The stub answers the claimed-rows read before the generic by-label case, which says "no rows" to any other label or state, and before the open-rows read.
+ * @param options what the stub `gh` answers
+ * @param options.prs the open pull requests
+ * @param options.rows the open rows
+ * @param options.claimed the claimed rows with their comments, or "refused" to make that read fail the way an exhausted API pool does
  */
 function gate({ prs = [], rows = [], claimed = [] }: { prs?: Record<string, unknown>[]; rows?: Row[]; claimed?: Record<string, unknown>[] | "refused" }) {
   const dir = mkdtempSync(join(tmpdir(), "outcome-clock-feed-gate-"));

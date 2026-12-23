@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the shell runs only the text of install.sh's own heredoc; nothing is installed
-/**
- * THE SHIM'S TEXT IS ONE TEXT (A11-285): `launcherText` and `install.sh`'s `write_launcher` heredoc write the same bytes, so `onboard`, `command:check --fix` and `install.sh` never write two shims.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -13,7 +11,12 @@ import { launcherText, shimTextFor, writeLauncher } from "./launcher.ts";
 
 const INSTALL_SH = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "install.sh");
 
-/** What `write_launcher`'s heredoc writes for these two variables: the heredoc is cut out of install.sh and run by `sh`. */
+/**
+ * What `write_launcher`'s heredoc writes for these two variables: the heredoc is cut out of install.sh and run by `sh`.
+ * install.sh must write the same bytes as launcherText, so onboard, command:check --fix and install.sh never write two shims.
+ * @param agentOrgHome the ATOMAUT_HOME the heredoc is run with
+ * @param current the CURRENT path the heredoc is run with
+ */
 function heredocOutput(agentOrgHome: string, current: string): string {
   const script = readFileSync(INSTALL_SH, "utf8");
   const body = /cat >"\$TEMPORARY" <<EOF\n([\s\S]*?)\nEOF\n/.exec(script)?.[1];

@@ -84,7 +84,6 @@ describe("the empty state", () => {
 
 describe("the paused state", () => {
   it("says Workers paused and Nothing queued will start, draws the list and the rail, and Start workers posts /api/paused", async () => {
-    // The instance holds what it was last told, as the real one does: the queue read after the press says started.
     let paused = true;
     const instance: InstanceAnswers = { config: queueingConfig(), get queue() { return queueWith(boardRuns(), { paused }); }, post: () => { paused = false; return queueWith(boardRuns(), { paused }); } };
     const { fetchWith } = await pageOn({ connections: [PERSONAL], instances: { personal: instance } });
@@ -158,7 +157,6 @@ describe("the error state", () => {
 describe("the page while an SSH instance cannot be reached or an answer fails", () => {
   const DOWN = { status: 502, error: "cannot reach personal: ssh: timed out" };
 
-  /** The page over an SSH instance whose queue read fails once `link.down` is set; a press on a row is answered, and the read after it is what finds the instance down. */
   function sshPage(): { down: boolean } {
     const link = { down: false };
     const instance: InstanceAnswers = { config: queueingConfig(), queue: queueWith(boardRuns()), get queueFails() { return link.down ? DOWN : undefined; }, post: () => queueWith(boardRuns()) };

@@ -1,7 +1,7 @@
 import type { FedTrouble, Wait, Woke } from "../wait-on/wait-types.ts";
 import type { QueueHead } from "../board-view/queue-head.ts";
 import type { CancelledStop } from "../board-view/cancelled-rerun-words.ts";
-import { openPulls, type AfterMergeLine, type CheckHead, type PullHead, type StackBaseRecord } from "../board-view/view-types-and-filters.ts";
+import { openPulls, type AfterMergeLine, type CheckHead, type PullHead, type StackBaseRecord, type WaitOn } from "../board-view/view-types-and-filters.ts";
 import type { OverlapStackRecord } from "../board-view/overlap-stack.ts";
 import { isBeingPublished, isParked } from "../board-view/pull-status-and-notes.ts";
 import type { MergedStep, StepBase } from "../board-view/plan-steps.ts";
@@ -20,6 +20,7 @@ import { retryRefusal } from "./queue-retry-refusal.ts";
 import { withDecisionsRound } from "./queue-decisions-place.ts";
 import type { CrashRetry } from "../crash-retry.ts";
 import type { Standoff } from "./standoff-types.ts";
+import type { ApprovedPull } from "./run-log.ts";
 import type { FindingRounds } from "./queue-finding-rounds.ts";
 import type { CapRound, TicketWait } from "./queue-cap.ts";
 import type { BrokenBlocker, CycleRound } from "./queue-cycle.ts";
@@ -44,35 +45,22 @@ export type PullRequest = Readonly<{ repo: string; url: string }>;
  */
 export type ProposedEdit = Readonly<{ title?: string; description?: string; why: string; base?: Readonly<{ title: string; description: string }> }>;
 
-/** How a finished run ended. A worker writes the first eight; the pool decides the rest. */
+/**
+ * How a finished run ended. A worker writes the first eight; the pool decides the rest.
+ * A `draft-pr` names what remains of the ticket after its pull request in `partial`, when the worker declared it partial: the pull request then links the ticket and leaves it open, so the board does not complete it on a merge.
+ * A `ready-pr` is what a worker writes when it opened its pull requests ready for review on a machine with `tickets.drafts: false`, so there is nothing to approve.
+ * A `checked` run found nothing to change; nothing is asked of a person, so the run is not Needs you, and it is not retried: a second worker would check the same thing again. `finished` says whether anything is left to do on the ticket: the board closes a finished one, and lists `left`, which `who` acts on, for one that is not. All three are absent from a run that did not say.
+ * A `done` run verified every Done-when item of a ticket that needs no code or pull request, and `evidence` says, per item, what it ran or read and what it showed. The board completes the ticket on the tracker, posts the reason and the evidence on it, and the run is Completed.
+ * On `needs-human`, `unreadable` is set when the worker's outcome file failed its contract, so the reason names the field and the run is read again once the file changes; it is optional, so a queue stored before it still reads. `escalation` is the id of the escalation-list item the stop names. `refused` is set only as the file is read, on a kind the board cannot end the run on, with the refusal's words: the pool sends it back to the worker once and records the outcome without it.
+ */
 export type Outcome =
-  /**
-   * `partial` is what remains of the ticket after this pull request, when the worker declared it partial: the pull request then links the ticket
-   * and leaves it open, so the board does not complete it on a merge (A11-92).
-   */
   | Readonly<{ kind: "draft-pr"; prs: readonly PullRequest[]; partial?: string }>
-  /** A worker opened its pull requests ready for review, on a machine with `tickets.drafts: false`: there is nothing to approve. */
   | Readonly<{ kind: "ready-pr"; prs: readonly PullRequest[]; partial?: string }>
-  /** A review run marked its pull requests ready, answered their review and left their checks passing. */
   | Readonly<{ kind: "reviewed"; prs: readonly PullRequest[] }>
   | Readonly<{ kind: "planned" }>
-  /**
-   * The worker checked what the ticket asks and found nothing to change, and the ticket is not finished: the reason says what it checked and what it
-   * found. Nothing is asked of a person, so the run is not Needs you, and it is not retried: a second worker would check the same thing again. The
-   * ticket stays open.
-   */
-  | Readonly<{ kind: "checked"; reason: string; edit?: ProposedEdit }>
-  /**
-   * The worker verified every Done-when item of a ticket that needs no code or pull request, and `evidence` says, per item, what it ran or read and
-   * what it showed (A11-91). The board completes the ticket on the tracker, posts the reason and the evidence on it, and the run is Completed.
-   */
+  | Readonly<{ kind: "checked"; reason: string; edit?: ProposedEdit; finished?: boolean; left?: string; who?: string }>
   | Readonly<{ kind: "done"; reason: string; evidence: readonly string[]; edit?: ProposedEdit }>
   | Readonly<{ kind: "wrong-repo"; where: string }>
-  /**
-   * `unreadable` is set when the worker's outcome file failed its contract, so the reason names the field and the run is read again once the file
-   * changes (A11-118). Optional, so a queue stored before it still reads. `escalation` is the id of the escalation-list item the stop names (A11-257). `refused` is set only as the file is read, on a kind the
-   * board cannot end the run on, with the refusal's words: the pool sends it back to the worker once and records the outcome without it (A11-489).
-   */
   | Readonly<{ kind: "needs-human"; reason: string; edit?: ProposedEdit; unreadable?: true; escalation?: string; refused?: string }>
   | Readonly<{ kind: "no-outcome" }>
   | Readonly<{ kind: "crashed"; reason: string }>
@@ -136,6 +124,9 @@ export const BACKGROUND_GONE_MS = 3 * 60_000;
 export type Background = "live" | "none" | "over" | null;
 
 export type Phase = "queued" | "starting" | "running" | "finished";
+
+/** What a queued run records of its wait on files, all dropped when the wait ends. */
+export const WAIT_FIELDS = ["overlapSince", "reservedSince", "waitedPaths", "waitedUnnamed"] as const;
 
 /** A Claude Code safety prompt the pool declined on a run: see {@link Entry.declined}. */
 type Declined = Readonly<{ command: string; warning: string; agent?: string; at: number; count: number; told: boolean }>;
@@ -209,6 +200,8 @@ export type Entry = Readonly<{
   waitMerged?: readonly string[];
   phase: Phase;
   queuedAt: number;
+  /** When the board stopped this run at work and queued it again (HEY-276): it starts before the runs of its priority that were only waiting. It counts while it is the entry's `queuedAt`, so a later queueing for another reason ends it. */
+  interruptedAt?: number;
   startedAt?: number;
   finishedAt?: number;
   /** The herdr workspace the run's agent is in, while it has one. A finished run that still has one is parked: see {@link park}. */
@@ -251,7 +244,7 @@ export type Entry = Readonly<{
    */
   movedFrom?: StateMove;
   /**
-   * The ticket that this queued run's ticket was filed as on the board that owns its moved repository (HEY-138), written as soon as that board answers: a move whose later steps failed is finished from it, and files nothing a second time.
+   * The ticket that this run's ticket was filed as on the board that owns its repository (HEY-138, HEY-318), written as soon as that board answers: a move whose later steps failed is finished from it, and files nothing a second time.
    * `progress` names the steps that then closed the ticket here, and the state the state step left it in, so that none of them is done twice.
    */
   refiled?: Readonly<{ key: string; url: string; board: string; repo: string; movedTo: string; progress?: Readonly<{ done: readonly string[]; state?: string }> }>;
@@ -341,6 +334,8 @@ export type Entry = Readonly<{
   regionPaths?: readonly string[];
   /** The files its repositories declare generated, as `<repo>:<path>` (A11-558), stamped on the run by each pass from the board's last read of the declarations; see `ViewEntry`. */
   generated?: readonly string[];
+  /** The board's `tickets.neverHold` entries (HEY-319), stamped on the run by each pass; see `ViewEntry`. */
+  neverHold?: readonly string[];
   /** The run this one was started stacked on because their files overlap (A11-374); see `OverlapStackRecord`. */
   overlapStack?: OverlapStackRecord;
   /** The commit this run's own branch is at on the remote of its repository, once the board read it pushed (A11-374); see `ViewEntry`. */
@@ -437,7 +432,7 @@ export type Entry = Readonly<{
    */
   sessionWait?: string;
   /** Set on a queued run that does not fit the host now (HEY-143): why it waits, in full and in a few words. Every pass asks again. */
-  fitWait?: Readonly<{ wait: string; brief: string }>;
+  fitWait?: Readonly<{ wait: string; brief: string; on?: WaitOn }>;
   /** Set on a review round or talk session started after the board closed the leftover of an earlier session beside it: what it closed. Dropped when the run ends. */
   sessionNote?: string;
   /** The Claude session the run's worker used, saved when the run ended, so a review run can resume the worker that wrote the code. */
@@ -450,6 +445,12 @@ export type Entry = Readonly<{
   asked?: boolean;
   /** Set on a review round that answers a change of the ticket's Decisions, one the board started for it (A11-305) or one already waiting when they changed (HEY-135): it makes the pull requests meet the new lines, or replies quoting why they already do, and it waits ahead of the queued runs. See {@link decisionsRound}. */
   decisions?: boolean;
+  /** The first line of the Decisions a round already queued gained (HEY-305): no `round` event names it, so a round dropped unstarted says it from here. */
+  decisionsAsked?: string;
+  /** Set on a queued review round while the pool's last look has every open pull request of it approved (HEY-325): the round goes ahead of the new tickets of its priority (`approvedRoundsAhead`). */
+  approvedPulls?: true;
+  /** Set on a finished run whose Decisions round ended with no worker, because the reviewer approved these heads after reading the decision (HEY-325): the card says so. A round of the run drops it. */
+  decisionsSettled?: Readonly<{ pulls: readonly ApprovedPull[] }>;
   /**
    * Set on a finished run whose ticket's Decisions gained lines that no round has answered yet (A11-305): when the board noticed, and the lines. The first-merge-flow card waits while it is set, since the pull request is about to change. A round
    * of the run drops it (a round is built from the fields it names), and so does a ticket whose Decisions read as the run was briefed with again.
@@ -477,6 +478,10 @@ export type Entry = Readonly<{
   overlapSince?: number;
   /** Set on a queued run once it has waited on overlap for `tickets.overlapReserveMinutes` (A11-556): when. From then on it holds a reservation on its files, which holds back the newer queued runs that overlap them (`reservedBy`). */
   reservedSince?: number;
+  /** Set beside `overlapSince` (HEY-297): the repository-prefixed paths of its claim the run has waited on in this wait, a list that only grows. Its reservation covers these alone (`reservedBy`). */
+  waitedPaths?: readonly string[];
+  /** Set beside `overlapSince` while a wait of the run names no file (a repository-wide claim, or a pull request whose files are unread): its reservation then covers its whole claim (HEY-297). */
+  waitedUnnamed?: true;
   /** How many rounds the board has started on its own since a person last approved: at most {@link MAX_FEEDBACK_ROUNDS}. */
   rounds?: number;
   /** The rounds the board started on each blocking finding of its reviews since a person last approved or asked (HEY-83, `queue-finding-rounds.ts`). Carried through every round; a person's Approve and Respond to review drop it, as they do `rounds`. */
@@ -694,7 +699,14 @@ export type WriterRun = Readonly<{
   afterWriting?: AfterWriting;
   /** The failed run this one is the board's one automatic retry of (A11-494): its id, and why it failed. A run with it is not retried again. */
   retryOf?: Readonly<{ id: string; failure: string }>;
-  /** Who asked, when an agent did (HEY-161): `mcp` for the `write_tickets` tool, a ticket's key for a run's `writer-request.json`. Such a request counts against `tickets.filing.dailyCap` and is held while the tracker is full. Absent on a person's request, which is never capped. */
+  /** The board queued this failed run again (HEY-285): its retry speaks for the request, even once the retry is dismissed. */
+  retried?: true;
+  /** A person's session asked this failed request again without it counting against the daily cap (HEY-285): a request asked for this way gets no second one. */
+  capFree?: true;
+  /**
+   * Who asked, when no person did (HEY-161): `mcp` for the `write_tickets` tool, a ticket's key for a run's `writer-request.json`, `board` for a request the board makes itself (HEY-284). An agent's request counts against
+   * `tickets.filing.dailyCap` and is held while the tracker is full, which its own route decides before it is queued. Absent on a person's request, which is never capped and takes the next free slot at once.
+   */
   agent?: string;
 }>;
 
@@ -707,7 +719,10 @@ export const MAX_WRITER_RUNS = 3;
  */
 export type WriterStatus = "queued" | "writing" | "waiting" | "done" | "failed";
 
-/** The status of a writer run, from its phase, its wait and its failure. PURE. */
+/**
+ * The status of a writer run, from its phase, its wait and its failure. PURE.
+ * @param run the writer run to read
+ */
 export function writerStatus(run: WriterRun): WriterStatus {
   if (run.failure !== undefined) return "failed";
   if (run.phase === "queued") return "queued";
@@ -741,6 +756,8 @@ export type ChildOrder = Readonly<{ keys: readonly string[]; note: string | null
  * nothing here, because the queue holds a run back on it anyway (`board-view.ts`'s `waitsOn`). Among children free to go, identifier order
  * decides, so the same relations always give the same order. Where the tracker gives no order at all, or its relations go round in a cycle,
  * the rest go in identifier order and the note says so, so the person is never told an order is the tracker's when it is not.
+ * @param children the parent's open sub-issues, by key
+ * @param blockers each child's blockers, or null when the tracker cannot say
  */
 export function childOrder(children: readonly string[], blockers: ReadonlyMap<string, readonly Pick<Blocker, "key">[]> | null): ChildOrder {
   const keys = [...new Set(children)].sort(byIdentifier);
@@ -761,7 +778,11 @@ export function childOrder(children: readonly string[], blockers: ReadonlyMap<st
   return { keys: ordered, note: null };
 }
 
-/** Two tracker keys in identifier order: by team, then by number as a number, so `A11-9` comes before `A11-10`. PURE. */
+/**
+ * Two tracker keys in identifier order: by team, then by number as a number, so `A11-9` comes before `A11-10`. PURE.
+ * @param left the first key
+ * @param right the second key
+ */
 export function byIdentifier(left: string, right: string): number {
   const [, teamLeft = left, numberLeft = "0"] = /^(.*)-(\d+)$/.exec(left) ?? [];
   const [, teamRight = right, numberRight = "0"] = /^(.*)-(\d+)$/.exec(right) ?? [];
@@ -773,6 +794,11 @@ export function byIdentifier(left: string, right: string): number {
  * planned, on its model and effort, before it is worked. With `planFirst.batch`, the ones added are batched in runs of up to
  * {@link PLAN_BATCH_MAX}, in queue order, and a run of one is no batch. A parent is refused, whole, before anything is added: see
  * {@link refuseParents}.
+ * @param queue the queue the tickets are added to
+ * @param tickets the tickets to add, in order
+ * @param choice the model and effort the tickets are queued on
+ * @param now the clock the tickets are queued at
+ * @param planFirst which tickets are planned first, or null for none
  */
 export function enqueue(queue: Queue, tickets: readonly Ticket[], choice: RunChoice, now: number, planFirst: PlanFirst | null = null): Queue {
   refuseParents(tickets.filter((ticket) => find(queue, ticket.key) === undefined));
@@ -794,6 +820,7 @@ export function enqueue(queue: Queue, tickets: readonly Ticket[], choice: RunCho
  * and ends in Needs you with nothing done; one was queued, planned and run twice before this rule (A11-76). The board hides a parent's checkbox,
  * but the page is not the only caller of the API, so the queue holds the rule itself. The reason names each parent, how many sub-issues it has
  * open, and what to do instead. A ticket whose sub-issues are all done or canceled has none open and is queued as any other. PURE.
+ * @param tickets the tickets about to be queued
  */
 export function refuseParents(tickets: readonly Ticket[]): void {
   const parents = tickets.filter((ticket) => (ticket.children?.length ?? 0) > 0);
@@ -802,7 +829,11 @@ export function refuseParents(tickets: readonly Ticket[]): void {
   throw new Error(`${named.join("; ")}: a parent is not queued, because it has nothing of its own to build. Queue its children instead`);
 }
 
-/** The ticket is planned on its own, without the rest of its batch. */
+/**
+ * The ticket is planned on its own, without the rest of its batch.
+ * @param queue the queue holding the ticket
+ * @param key the ticket to take out of its batch
+ */
 export function leaveBatch(queue: Queue, key: string): Queue {
   return replace(queue, key, ({ batch: _left, ...entry }) => entry);
 }
@@ -811,14 +842,23 @@ export function replace(queue: Queue, key: string, change: (entry: Entry) => Ent
   return { ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === key ? change(entry) : entry)) };
 }
 
-/** Change a queued entry's model or effort. An entry that has started keeps what it started with. */
+/**
+ * Change a queued entry's model or effort. An entry that has started keeps what it started with.
+ * @param queue the queue holding the entry
+ * @param key the ticket whose entry changes
+ * @param choice the model and effort to set, each where given
+ */
 export function amend(queue: Queue, key: string, choice: Partial<RunChoice>): Queue {
   return replace(queue, key, (entry) => (entry.phase === "queued" ? { ...entry, ...choice } : entry));
 }
 
-/** Take a queued entry off. A live or finished one stays: stop the first, and the second is a record. */
+/**
+ * Take a queued entry off. A live or finished one stays: stop the first, and the second is a record. A queued talk session is not a run of its own: taking it off puts back the finished run it replaced, with its outcome and pull requests, and logs nothing: the run was not removed.
+ * @param queue the queue holding the entry
+ * @param key the ticket whose entry is taken off
+ * @param now the clock the removal is logged at
+ */
 export function remove(queue: Queue, key: string, now?: number): Queue {
-  // A queued talk session is not a run of its own: taking it off puts back the finished run it replaced, with its outcome and pull requests, and logs nothing: the run was not removed.
   const entry = find(queue, key);
   const removed = { ...queue, entries: queue.entries.flatMap((each): Entry[] => (each.ticket.key !== key || each.phase !== "queued" ? [each] : each.talkFrom ? [{ ...each.talkFrom }] : [])) };
   return entry?.phase === "queued" && entry.talkFrom === undefined ? logEvent(removed, key, now, { kind: "removed", ...planKept(entry) }) : removed;
@@ -839,22 +879,34 @@ function planRemoved(queue: Queue, key: string): Pick<Entry, "steps" | "planStep
 /**
  * The board moved the ticket out of `move.from` as a run started. The first move is the one kept: a run that starts a ticket already started
  * moves nothing, and so records nothing, and must not replace or clear what a run recorded.
+ * @param queue the queue holding the ticket
+ * @param key the ticket that started
+ * @param move the state the board moved the ticket out of
  */
 export function recordMove(queue: Queue, key: string, move: StateMove): Queue {
   return replace(queue, key, (entry) => (entry.movedFrom === undefined ? { ...entry, movedFrom: move } : entry));
 }
 
-/** The board has put the ticket back, or left it where a person put it: its record is no longer needed. */
+/**
+ * The board has put the ticket back, or left it where a person put it: its record is no longer needed.
+ * @param queue the queue holding the ticket
+ * @param key the ticket whose record is cleared
+ */
 export function clearMove(queue: Queue, key: string): Queue {
   return replace(queue, key, ({ movedFrom: _restored, ...entry }) => entry);
 }
 
-/** The edit a finished run's worker proposed to its ticket's text, or undefined when it proposed none (A11-91). PURE. */
+/**
+ * The edit a finished run's worker proposed to its ticket's text, or undefined when it proposed none. PURE.
+ * @param entry the entry to read
+ */
 export const proposedEdit = (entry: Entry): ProposedEdit | undefined => (entry.outcome !== undefined && "edit" in entry.outcome ? entry.outcome.edit : undefined);
 
 /**
  * The run's proposed edit to its ticket's text is dropped: a person applied it, or discarded it. The run's outcome stays as the worker wrote it.
  * A run with no proposal is left as it is.
+ * @param queue the queue holding the run
+ * @param key the ticket whose proposal is dropped
  */
 export function clearEdit(queue: Queue, key: string): Queue {
   return replace(queue, key, (entry) => {
@@ -869,6 +921,9 @@ export function clearEdit(queue: Queue, key: string): Queue {
  * worktrees and its pull requests are left as they are, and the ticket can be queued again. A queued run is Remove's and a live one is Stop's, so
  * neither is touched, and nor is a parked one: its workspace is closed first (the pool's `dismiss` does both), so no herdr workspace is left open
  * with no run on the board to close it. A run the publish run under way is posting stays until it has posted.
+ * @param queue the queue holding the run
+ * @param key the ticket to take off the board
+ * @param now the clock the removal is logged at
  */
 export function dismiss(queue: Queue, key: string, now?: number): Queue {
   const entry = find(queue, key);
@@ -880,12 +935,16 @@ export function dismiss(queue: Queue, key: string, now?: number): Queue {
 /**
  * Put a finished entry back at the end of the queue, or, when it is a Decisions round, ahead of the queued runs again ({@link withDecisionsRound}). A draft pull request is not retried: it is the result. Nor is a run that concluded with
  * nothing more to do (`checked`), nor a parked run, until its workspace is closed: a second workspace would take the same herdr name.
+ * A planner's round for a wait cycle that ended undecided gives back the queued run it replaced: that run, not the round, is what goes on the queue again.
+ * @param queue the queue holding the run
+ * @param key the ticket whose run is retried
+ * @param now the clock the retried run is queued at
+ * @param why the reason for the requeue
  */
 export function retry(queue: Queue, key: string, now: number, why: RequeueWhy = "retry"): Queue {
   const entry = find(queue, key);
   if (entry === undefined || retryRefusal(entry) !== null) return queue;
-  // The planner's round for a wait cycle that ended undecided gives back the queued run it replaced (A11-497): that run, not the round, is what goes on the queue again.
-  if (entry.cycleRound !== undefined) return logEvent({ ...queue, entries: [...queue.entries.filter((e) => e.ticket.key !== key), { ...withoutKeys(entry.cycleRound.before, "overlapSince", "reservedSince"), queuedAt: now }] }, key, now, { kind: "requeued", why });
+  if (entry.cycleRound !== undefined) return logEvent({ ...queue, entries: [...queue.entries.filter((e) => e.ticket.key !== key), { ...withoutKeys(entry.cycleRound.before, ...WAIT_FIELDS), queuedAt: now }] }, key, now, { kind: "requeued", why });
   const round = resumedRound(entry);
   const retried = retriedEntry({ entry, round, now, why });
   const entries = retried.decisions === true ? withDecisionsRound(queue.entries, retried) : [...queue.entries.filter((e) => e.ticket.key !== key), retried];
@@ -906,7 +965,8 @@ function resumedRound(entry: Entry) {
 
 /**
  * The record of the board's move is carried over too: a retried run finds its ticket already started, and would move nothing to record again. So are the plan
- * steps already merged: a fresh worker for a step that crashed is still on that step (A11-168).
+ * steps already merged: a fresh worker for a step that crashed is still on that step (A11-168). And so is its `continues` (HEY-301): one for a pass of a
+ * repeating step is still that pass, and one for what remains of a merged partial run (HEY-225) is still told to build only that.
  * @param options the entry being retried, its resumed round, the clock and the reason
  * @param options.entry the finished entry being retried
  * @param options.round the round the resumed worker keeps, as `resumedRound` built it
@@ -914,15 +974,18 @@ function resumedRound(entry: Entry) {
  * @param options.why the reason for the requeue
  */
 function retriedEntry({ entry, round, now, why }: { entry: Entry; round: ReturnType<typeof resumedRound>; now: number; why: RequeueWhy; }): Entry {
-  const { ticket, repos, model, effort, plan, plannedWith, planned, movedFrom, steps, stepBase, brokenBlockers, review, fallbacks } = entry;
-  return { ticket, repos, model, effort, ...(plan ? { plan } : {}), ...(plannedWith ? { plannedWith } : {}), ...(planned ? { planned } : {}), ...(movedFrom ? { movedFrom } : {}), ...(steps ? { steps } : {}), ...(stepBase ? { stepBase: { ...stepBase, started: true } } : {}),
+  const { ticket, repos, model, effort, plan, plannedWith, planned, movedFrom, steps, continues, stepBase, brokenBlockers, review, fallbacks } = entry;
+  return { ticket, repos, model, effort, ...(plan ? { plan } : {}), ...(plannedWith ? { plannedWith } : {}), ...(planned ? { planned } : {}), ...(movedFrom ? { movedFrom } : {}), ...(steps ? { steps } : {}), ...(continues ? { continues } : {}), ...(stepBase ? { stepBase: { ...stepBase, started: true } } : {}),
     ...(brokenBlockers ? { brokenBlockers } : {}), ...(review ? { review, ...round } : {}), ...boardsFallbacks(fallbacks, why), phase: "queued", queuedAt: now };
 }
 
 /** The `fallbacks` a requeue for `why` keeps (A11-490): every requeue the board makes keeps them, and a person's Retry starts the ticket with none. PURE. */
 const boardsFallbacks = (fallbacks: Entry["fallbacks"], why: RequeueWhy): Pick<Entry, "fallbacks"> => (fallbacks !== undefined && why !== "retry" ? { fallbacks } : {});
 
-/** A finished run a person can start a review round of: it holds no workspace, the tracker has not settled it, and a pull request is open. */
+/**
+ * A finished run a person can start a review round of: it holds no workspace, the tracker has not settled it, and a pull request is open.
+ * @param entry the entry to check
+ */
 export const reviewable = (entry: Entry): boolean =>
   entry.phase === "finished" && !isParked(entry) && !SETTLED.has(entry.trackerState ?? "") && openPulls(entry).length > 0;
 
@@ -944,13 +1007,14 @@ const roundOfItsOwn = ({ cycleRound, capRound, plannerRead }: Entry) => ({ ...(c
 /**
  * A talk session for `entry`'s finished run, queued at `now`: the same ticket, session, batch and pull requests, so the run ends as the first one did. The run it
  * replaces is kept as `talkFrom`, and goes back on the board if the session cannot start. PURE.
+ * The session resumes the run's own settings, which name the version folder it was prepared with: the pin goes with it. The pull requests the finished run listed stay with the session as its `review`, so they stay linked while its agent waits for a person.
+ * @param entry the finished run a talk session is for
+ * @param now the clock the session is queued at
  */
 export function talkRound(entry: Entry, now: number): Entry {
   const before = withoutKeys(entry, "talkFrom");
   const { ticket, repos, model, effort, plan, planned, session, batch, published, overlapOverride, toolRoot, toolVersion, pluginCopy } = entry;
-  // The session resumes the run's own settings, which name the version folder it was prepared with: the pin goes with it (A11-169).
   const pin = { ...(toolRoot !== undefined ? { toolRoot } : {}), ...(toolVersion !== undefined ? { toolVersion } : {}), ...(pluginCopy !== undefined ? { pluginCopy } : {}) };
-  // The pull requests the finished run listed stay with the session as its `review`, so they stay linked while its agent waits for a person.
   const review = entry.review ?? (entry.outcome && "prs" in entry.outcome ? entry.outcome.prs : undefined);
   return { ticket, repos, model, effort, ...(plan ? { plan } : {}), ...(planned ? { planned } : {}), ...(session ? { session } : {}), ...(batch ? { batch } : {}),
     ...(review ? { review } : {}), ...(published ? { published } : {}), ...(overlapOverride ? { overlapOverride } : {}), ...carriedFields(entry), ...pin,
@@ -1008,5 +1072,8 @@ export type Continues = Readonly<{ prs: readonly string[]; remains: string }>;
 /** The tracker states a finished run can end in, after which its ticket is not read again. */
 export const SETTLED = new Set(["completed", "canceled", "duplicate"]);
 
-/** Whether a writer run holds a worker slot: it is starting or running. */
+/**
+ * Whether a writer run holds a worker slot: it is starting or running.
+ * @param run the writer run to check
+ */
 export const writerLive = (run: WriterRun): boolean => run.phase === "starting" || run.phase === "running";
