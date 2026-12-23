@@ -38,7 +38,7 @@ import { boardPullsOf } from "./kept-pulls.ts";
 import { pullsOf } from "./board-view/view-types-and-filters.ts";
 import { pullLabel } from "./board-view/pull-label.ts";
 import { parsePull, repositorySlugOf, samePull } from "./board-view/pull-url.ts";
-import { type Wait, waitKept } from "./host-pressure/pool-fit.ts";
+import { holdingClaim, type Wait, waitKept } from "./host-pressure/pool-fit.ts";
 import { ticketRunKeys } from "./host-pressure/run-keys.ts";
 import { runUnitName } from "./run-scope/scope.ts";
 import { herdrStartRefusalReason } from "../herdr-agents.ts";
@@ -834,7 +834,7 @@ async function startWith(ctx: PoolContext, reviewer: ReviewerPort, url: string, 
   const { recordedBefore, earlierLook } = recordedStartOf(ctx, { url, head, kind, adopted });
   reviewerDropped.delete(dropped);
   rememberReviewers(ctx);
-  const started = adopted ? null : await reviewer.start({ pr: url, head }, kind.brief, ...howOf(ctx, url, key));
+  const started = adopted ? null : await holdingClaim(ctx, reviewLabel(url), () => reviewer.start({ pr: url, head }, kind.brief, ...howOf(ctx, url, key)));
   const refusal = started !== null && "refusal" in started ? started.refusal : null;
   // Counted before the memory is written, so a restart keeps the count; the card follows it at the end of the look (A11-241).
   const counted = kind.counts && countStartRefusal(ctx, key, refusal);
@@ -908,12 +908,12 @@ function refusedStartOf(ctx: PoolContext, { url, head, kind, started, recordedBe
   if (earlierLook === undefined) looks.delete(key);
   else looks.set(key, earlierLook);
   rememberReviewers(ctx);
-  if (!refusedHeads.has(dropped)) { refusedHeads.add(dropped); log(errorLine(`${started.refusal}${nextTryOf({ unclaimed: started.unclaimed, recordedBefore })}`, { code: "reviewer-start-failed", ticket: heldBy(ctx, url)?.ticket.key })); }
+  if (!refusedHeads.has(dropped)) { refusedHeads.add(dropped); log(errorLine(`${started.refusal}${nextTryOf({ unclaimed: started.unclaimed, restarts: kind.restarts })}`, { code: "reviewer-start-failed", ticket: heldBy(ctx, url)?.ticket.key })); }
   return { refusal: started.refusal, tookOver: null, ...withUnclaimed(started.unclaimed) };
 }
 
-/** When a refused start is tried again, for the log (HEY-337): said of a claim that could not be made (`unclaimed`) on a head this start un-records (none `recordedBefore`), which the next sweep therefore starts. PURE. */
-const nextTryOf = ({ unclaimed, recordedBefore }: Readonly<{ unclaimed?: string; recordedBefore: boolean }>): string => (unclaimed === undefined || recordedBefore ? "" : NEXT_TRY_WORDS);
+/** When a refused start is tried again, for the log (HEY-337): said of a claim that could not be made (`unclaimed`), except for a fresh reviewer for an ended one (`restarts`), whose next try has a time of its own. PURE. */
+const nextTryOf = ({ unclaimed, restarts }: Readonly<{ unclaimed?: string; restarts?: true }>): string => (unclaimed === undefined || restarts === true ? "" : NEXT_TRY_WORDS);
 
 /** The look of a start of `kind` at `at` that stands in for none, with the `decisions` known of its brief. It keeps the lines of the ticket's Decisions that summoned a re-review, so that one that stays not convinced after them can be shown to the planner (A11-290). PURE. */
 function freshLook(at: number, kind: StartKind, decisions: Pick<Look, "decisions" | "plan">): Look {
@@ -1184,6 +1184,25 @@ async function rereviewFor(ctx: PoolContext, reviewer: ReviewerPort, url: string
   const { block, answered } = reviewToAnswer(look, state);
   if (answered === null || !await rereviewable(ctx, reviewer, url, state, look)) return null;
   const on = { ctx, reviewer, url, state };
+  return oneRoundAtATime(ctx, url, () => answerReview(on, { look, block, answered }));
+}
+
+/**
+ * Runs `answer`, which may spend a round of the run that holds `url`, after any other answering a pull request of the same run: a sweep goes on while a claim waits (HEY-337), and the round is counted only once
+ * the reviewer has started, so two at once would both take the last one.
+ * @param ctx the pool
+ * @param url the pull request answered
+ * @param answer what reads the run's rounds, starts and counts
+ */
+function oneRoundAtATime<T>(ctx: PoolContext, url: string, answer: () => Promise<T>): Promise<T> {
+  const held = heldBy(ctx, url);
+  return held === undefined ? answer() : oneLookAtATime(ctx, `rounds of ${held.ticket.key}`, answer);
+}
+
+/** Starts the re-review that what answered the review `answered` of the head of `on` asks for, when something did and its run has a round for it; `look` is the head's last and `block` the standing one. */
+async function answerReview(on: ReviewedHead, { look, block, answered }: Readonly<{ look: Look | undefined; block: Review | null; answered: Review }>): Promise<StartAnswer | null> {
+  const { ctx, url, state } = on;
+  const { head } = state;
   const held = heldBy(ctx, url);
   const owed = owesAnswer(look, block);
   const fromPerson = personAnsweredSince(on, held, { answered, look, block });
@@ -1344,10 +1363,11 @@ function forgetAttempts(ctx: PoolContext, key: string): void {
   if (ctx.reviewerReposts.delete(key)) rememberReviewers(ctx);
 }
 
-/** Keep in `ctx` the `brief` of a re-review that `replaces` a retired reviewer of `url`, and is no cycle's `fresh` one, while the host has no room for it, and forget it once the start for the head of `state` is started or refused; `skipped` is why it was not tried (HEY-143). */
-function keepOwed({ ctx, url, state, replaces, fresh }: ReviewedHead, brief: ReviewBrief, { skipped }: StartAnswer): void {
+/** Keep in `ctx` the `brief` of a re-review that `replaces` a retired reviewer of `url`, and is no cycle's `fresh` one, while the host has no room for it (`skipped`, HEY-143) or its claim cannot be made (a `refusal` with `unclaimed`, HEY-337), and forget it once the start for the head of `state` is started or refused for anything else. */
+function keepOwed({ ctx, url, state, replaces, fresh }: ReviewedHead, brief: ReviewBrief, { skipped, refusal, unclaimed }: StartAnswer): void {
   const key = `${url}@${state.head}`;
-  if (skipped !== "fit") ctx.fit.owed.delete(key);
+  const unmade = refusal !== null && unclaimed !== undefined;
+  if (skipped !== "fit" && !unmade) ctx.fit.owed.delete(key);
   else if (replaces === true && fresh === undefined) ctx.fit.owed.set(key, brief);
 }
 

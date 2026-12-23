@@ -9,17 +9,22 @@ import { join } from "node:path";
 import { setImmediate as turn } from "node:timers/promises";
 import { tmpDir } from "../../src/lib/tmp-fixture.ts";
 import { REPO } from "../../src/project-identity.ts";
-import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port.ts";
+import { loadReviewerGate, REVIEWER_LOGIN } from "../../src/ticket-mode/reviewer-port.ts";
 import { newPoolContext } from "../../src/ticket-mode/pool-context.ts";
-import { reviewNewHeads, startGreenReviewers, startGreenReviewersOf } from "../../src/ticket-mode/pool-reviewers.ts";
+import { rereviewOnAsk, reviewNewHeads, startGreenReviewers, startGreenReviewersOf } from "../../src/ticket-mode/pool-reviewers.ts";
 import { claimWaitsHeardBy, goingOnWhileClaimsWait, REVIEW_SWEEP_MS } from "../../src/ticket-mode/claim-retry.ts";
 import { FEEDBACK_MS } from "../../src/ticket-mode/server.ts";
 import { parseTicketSettings } from "../../src/ticket-mode/settings.ts";
 import { emptyQueue } from "../../src/ticket-mode/queue.ts";
 import { createFakeTracker } from "../../src/plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
-import { reviewerOver } from "../../src/plugins/fakes/reviewer.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
+import { createFakeReviewer, reviewerOver } from "../../src/plugins/fakes/reviewer.ts";
+import { poolFixture } from "../../src/ticket-mode/pool-fixture.ts";
+import { MAX_FEEDBACK_ROUNDS } from "../../src/ticket-mode/queue/queue-transitions.ts";
+import type { Outcome } from "../../src/ticket-mode/queue/queue-entries-and-outcomes.ts";
+import type { HostView } from "../../src/ticket-mode/host-pressure/admission.ts";
+import { FLOOR, GB, hostSample } from "../../src/ticket-mode/host-pressure/samples.test.support.ts";
 import { atomicReviewerPort } from "./port.ts";
 import { answeredReviewDiff } from "./review-diff.test.support.ts";
 
@@ -29,6 +34,8 @@ const SLOW = 7;
 const NEXT = 8;
 const headOf = (number: number): string => `h${number}`;
 const NOW = Date.UTC(2026, 11, 23, 9);
+/** The GB over the host's floor that one reviewer fits in and two do not. */
+const ROOM_FOR_ONE = 4;
 
 /** A herdr that lists each label in `running` as a working agent. */
 const herdrOf = (running: Set<string>) => (args: string[]): string => {
@@ -38,7 +45,7 @@ const herdrOf = (running: Set<string>) => (args: string[]): string => {
 };
 
 /** One pool over the real port, with the claim on `SLOW`'s head hidden and the port's waits held until `letGo`. */
-async function slowClaimPool() {
+async function slowClaimPool({ hostView }: { hostView?: () => HostView } = {}) {
   await loadReviewerGate();
   const hidden = new Set([headOf(SLOW)]);
   const github = githubOf(hidden);
@@ -59,7 +66,7 @@ async function slowClaimPool() {
       return { label: order.session, workspace: `w-${order.session}`, profile: { kind: "codex", model: "m", effort: "e" } };
     },
   });
-  const pool = newPoolContext({ get: () => emptyQueue(1), set: () => {} }, { settings, source: createFakeTracker(), codeHost: github.host, hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr, now: () => NOW, reviewer: reviewerOver(port), reviewerSeen: seen, reviewerHeads: heads });
+  const pool = newPoolContext({ get: () => emptyQueue(1), set: () => {} }, { settings, source: createFakeTracker(), codeHost: github.host, hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr, now: () => NOW, reviewer: reviewerOver(port), reviewerSeen: seen, reviewerHeads: heads, hostView });
   const letGo = (): void => { hidden.clear(); held.resolve(); };
   return { pool, port, spawns, hidden, letGo };
 }
@@ -117,6 +124,101 @@ for (const [name, sweep] of Object.entries(SWEEPS)) {
     assert.deepEqual(spawns, [`reviewer-${NEXT}`, `reviewer-${SLOW}`], "one reviewer each");
   });
 }
+
+/** A host with `free` GB over its floor, sampled after every claim this pool makes, with something under way. */
+const hostAfterClaims = (free: number): HostView => ({
+  sample: hostSample({ at: NOW + 1, availableBytes: free * GB + FLOOR }), state: { state: "calm", why: "nothing stalls", quiet: 0 }, peaks: {},
+  ledger: [{ id: "l", unit: null, name: "shell", jobs: 0, memoryBytes: 0, pid: 1, at: 0, baselineBytes: 0 }],
+});
+
+test("HEY-337: a reviewer whose claim waits keeps its room on the host, so the next is not admitted into it", async () => {
+  const { pool, spawns, letGo } = await slowClaimPool({ hostView: () => hostAfterClaims(ROOM_FOR_ONE) });
+  const running = watched(reviewNewHeads(pool));
+  await until(() => pool.fit.waits.size === 1, "the second pull request is asked about while the first waits");
+  letGo();
+  await running.done;
+  assert.deepEqual(spawns, [`reviewer-${SLOW}`], "one fits");
+});
+
+/** A finished run NBF-1 with one round left, holding two blocked pull requests that are both answered, over a reviewer whose re-review of the first waits for its claim until `held` opens. */
+async function twoAnsweredPulls() {
+  await loadReviewerGate();
+  const made = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => NOW });
+  const host = createFakeCodeHost("worker-bot");
+  const urls = [SLOW, NEXT].map((number) => host.seedPull(REPO, number, { head: headOf(number), body: "Closes NBF-1\n", settled: true, trust: "inside" }).url);
+  const reviewer = createFakeReviewer();
+  await reviewer.load();
+  const held = gate();
+  const waiting = { on: false };
+  const start: typeof reviewer.start = async (ref, brief, how) => {
+    if (waiting.on && ref.pr === urls[0]) { how?.claimWaits?.(); await held.promise; }
+    return reviewer.start(ref, brief, how);
+  };
+  const queue = made.store.get();
+  const outcome = { kind: "ready-pr", prs: urls.map((url) => ({ repo: "nbl-ui-netbox", url })) } as Outcome;
+  made.store.set({ ...queue, entries: [{ ...queue.entries[0]!, phase: "finished", finishedAt: 0, rounds: MAX_FEEDBACK_ROUNDS - 1, outcome }] });
+  const pool = made.restart({ codeHost: host, reviewer: { ...reviewer, start } });
+  await pool.reviewNewHeads();
+  for (const url of urls) {
+    reviewer.wrote({ pr: url, head: host.pullAt(url)!.head }, null);
+    host.pullAt(url)!.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: host.pullAt(url)!.head, at: NOW + 1 }];
+  }
+  await pool.reviewNewHeads();
+  for (const url of urls) host.pullAt(url)!.replies = [{ author: "worker-bot", at: NOW + 2, url: `${url}#c`, text: "This is not a defect in this diff." }];
+  waiting.on = true;
+  return { pool, reviewer, urls, held, rounds: () => made.store.get().entries[0]!.rounds };
+}
+
+test("HEY-337: two pull requests of one run do not both take its last re-review round while the first claim waits", async () => {
+  const { pool, reviewer, urls, held, rounds } = await twoAnsweredPulls();
+  const running = watched(pool.reviewNewHeads());
+  for (let turns = 0; turns < 200; turns += 1) await turn();
+  held.resolve();
+  await running.done;
+  assert.deepEqual(reviewer.started.slice(2).map(({ pr }) => pr), [urls[0]]);
+  assert.equal(rounds(), MAX_FEEDBACK_ROUNDS);
+});
+
+/** One blocked pull request no run holds, over a reviewer whose next start is refused for its claim once `refuse.next` is set. */
+async function refusableReviewer() {
+  await loadReviewerGate();
+  const made = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => NOW });
+  const host = createFakeCodeHost("worker-bot");
+  const { url } = host.seedPull(REPO, SLOW, { head: headOf(SLOW), settled: true, trust: "inside" });
+  const reviewer = createFakeReviewer();
+  await reviewer.load();
+  const refuse = { next: false };
+  const start: typeof reviewer.start = async (ref, brief, how) => {
+    if (!refuse.next) return reviewer.start(ref, brief, how);
+    refuse.next = false;
+    return { refusal: "its claim could not be made", unclaimed: "not on the head" };
+  };
+  const context = newPoolContext(made.store, { settings: made.settings, source: createFakeTracker(), codeHost: host, hook: { node: "n", bin: "b" }, reviewer: { ...reviewer, start }, herdr: made.herdr.run, now: () => NOW });
+  return { context, host, reviewer, url, refuse, ref: { pr: url, head: headOf(SLOW) } };
+}
+
+test("HEY-337: a re-review asked by hand whose claim cannot be made is started by the next sweep, as the log says", async () => {
+  const { context, host, reviewer, url, refuse } = await refusableReviewer();
+  host.pullAt(url)!.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: headOf(SLOW), at: NOW }];
+  refuse.next = true;
+  const lines = await logged(async () => { await rereviewOnAsk({ ctx: context, reviewer: context.reviewer!, url, state: (await host.readReviewState(url))! }); });
+  assert.match(lines.join(""), /could not be made; the next review sweep tries again/);
+  assert.deepEqual(reviewer.started, []);
+  await reviewNewHeads(context);
+  assert.deepEqual(reviewer.started.map(({ pr }) => pr), [url]);
+});
+
+test("HEY-337: a refused fresh reviewer for an ended one is not said to be tried on the next sweep", async () => {
+  const { context, reviewer, refuse, ref } = await refusableReviewer();
+  await reviewNewHeads(context);
+  reviewer.wrote(ref, null);
+  await reviewNewHeads(context);
+  reviewer.wrote(ref, null);
+  refuse.next = true;
+  const lines = await logged(() => reviewNewHeads(context));
+  assert.match(lines.join(""), /its claim could not be made/);
+  assert.doesNotMatch(lines.join(""), /the next review sweep/);
+});
 
 test("HEY-337: a second sweep does not stand behind a look whose claim is waiting", async () => {
   const { pool, spawns, letGo } = await slowClaimPool();

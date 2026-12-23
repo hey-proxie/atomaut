@@ -6,6 +6,8 @@
  * @module
  */
 
+import { log, messageOf } from "./pool-state.ts";
+
 /** How often the sweep of open pull requests looks again. A test holds it equal to the server's `FEEDBACK_MS`. */
 export const REVIEW_SWEEP_MS = 180_000;
 
@@ -33,21 +35,14 @@ export type TakeLook = (url: string, look: () => Promise<void>) => Promise<void>
  * Runs a sweep of `pool`, whose looks are each made through `take`, and settles only once every look it left behind has ended.
  * @param pool the pool sweeping
  * @param sweep the sweep itself
- * @throws what a look or the sweep threw; a look left behind is reported after the others have ended
+ * @throws the sweep's failure, else the first of a look left behind, once all have ended; any further one is logged
  */
 export async function goingOnWhileClaimsWait(pool: object, sweep: (take: TakeLook) => Promise<void>): Promise<void> {
   const left: Promise<Ended>[] = [];
-  await thenWaitFor(left, () => sweep(takeLookOf(pool, left)));
-  (await Promise.all(left)).forEach(throwFailure);
-}
-
-/** Runs `sweep`, and waits for the looks it left in `left` whether it returned or threw. */
-async function thenWaitFor(left: readonly Promise<Ended>[], sweep: () => Promise<void>): Promise<void> {
-  try {
-    await sweep();
-  } finally {
-    await Promise.all(left);
-  }
+  const swept = await endOf(() => sweep(takeLookOf(pool, left)));
+  const [first, ...others] = [swept, ...await Promise.all(left)].filter((ended) => ended.failed);
+  for (const { error } of others) log(`a sweep of open pull requests also failed: ${messageOf(error)}`);
+  if (first !== undefined) throw first.error;
 }
 
 /** The `take` of one sweep of `pool`, which puts the looks it leaves behind in `left`. */
