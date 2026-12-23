@@ -399,6 +399,7 @@ test("the plan for a leaf change lists the tests it will run and why, the lint s
   assert.match(lines[1], /^lint: 1 changed file, cache node_modules\/\.cache\/eslint\/[0-9a-f]{16}$/);
   assert.deepEqual(lines.slice(2), [
     "typecheck: the whole program (tsc --noEmit, incremental in node_modules/.cache/tsc)",
+    "changesets: every file in .changeset/ names this package",
     "tests: 2 of 3: the tests that import or name a changed file (2)",
     "  src/deep.test.ts: reaches leaf in src/leaf.ts (changed)",
     "  src/direct.test.ts: reaches leaf in src/leaf.ts (changed)",
