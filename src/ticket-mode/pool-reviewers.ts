@@ -63,6 +63,7 @@ import { attempt } from "../lib/attempt.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 import { startsOnFallback } from "./reviewer-stall/record.ts";
 import { acceptanceRoundLine, blockedFrom, blockedLine, couldNotRun, REVIEW_BLOCKED_PREFIX } from "./review-blocks/block.ts";
+import { errorLine } from "./error-line.ts";
 
 /**
  * The attempts the pool makes to post a reviewer's verdict that is not on its pull request, per head (A11-83): a re-post of the verdict file, or the
@@ -892,7 +893,7 @@ function refusedStartOf(ctx: PoolContext, { url, head, kind, started, recordedBe
   if (earlierLook === undefined) looks.delete(key);
   else looks.set(key, earlierLook);
   rememberReviewers(ctx);
-  if (!refusedHeads.has(dropped)) { refusedHeads.add(dropped); log(started.refusal); }
+  if (!refusedHeads.has(dropped)) { refusedHeads.add(dropped); log(errorLine(started.refusal, { code: "reviewer-start-failed", ticket: heldBy(ctx, url)?.ticket.key })); }
   return { refusal: started.refusal, tookOver: null, ...withUnclaimed(started.unclaimed) };
 }
 

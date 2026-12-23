@@ -351,7 +351,7 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "victorialogs"
           },
-          "expr": "host:in($host) level:=error | copy _msg kind | collapse_nums at kind prettify | stats by (host, unit, kind) count() total, any(_msg) example | first 20 by (total desc)",
+          "expr": "host:in($host) level:=error | copy _msg kind | collapse_nums at kind prettify | extract_regexp \" error=(?P<code>[a-z][a-z-]*)( ticket=[A-Za-z0-9_-]+)?( run=[^ ]+)?$\" from _msg | format if (code:*) \"error=<code>\" as kind | stats by (host, unit, kind) count() total, any(_msg) example | first 20 by (total desc)",
           "queryType": "instant"
         }
       ],

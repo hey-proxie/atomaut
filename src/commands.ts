@@ -37,6 +37,7 @@ export const COMMANDS = {
   "command:check": "install/shell-command-cli.ts",
   "doctor": "install/doctor.ts",
   "dora": "dora.ts",
+  "errors": "mcp/errors-command.ts",
   "fleet:batch-now": "fleet-gated-nightly.ts",
   "herdr-move:transcript": "install/herdr-move-transcript.ts",
   "herdr-upkeep:rows": "install/herdr-upkeep-rows.ts",

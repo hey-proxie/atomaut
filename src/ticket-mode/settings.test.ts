@@ -73,7 +73,7 @@ test("the `tickets` block and `stateDir` override the defaults", () => {
     stallTimeoutHours: { run: 3, pull: 3 },
     filing: { afterHours: 6, dailyCap: 10 },
     idleFill: { enabled: true, perDay: 10 },
-    operator: { enabled: true, runsPerDay: 24, actionsPerRun: 8, model: "haiku", maxBudgetUsd: 0.5 },
+    monitoring: null, operator: { enabled: true, runsPerDay: 24, actionsPerRun: 8, model: "haiku", maxBudgetUsd: 0.5 },
     suggestMinSample: 20,
     evalTokenCap: 300_000_000,
     ciBudgetMinutes: 300,

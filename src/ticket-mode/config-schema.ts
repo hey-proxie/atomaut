@@ -34,6 +34,7 @@ import { FLEET_COMMAND_ROWS } from "./config-schema-fleet.ts";
 import { IDLE_FILL_ROWS } from "./config-schema-idle-fill.ts";
 import { INSTALLED_UNIT_ROWS } from "./config-schema-installed-units.ts";
 import { MESSAGING_ROWS } from "./config-schema-messaging.ts";
+import { MONITORING_ROWS } from "./config-schema-monitoring.ts";
 import { OPERATOR_ROWS } from "./config-schema-operator.ts";
 import { TRACKER_ROWS } from "./config-schema-tracker.ts";
 
@@ -295,7 +296,7 @@ export const SCHEMA: readonly SchemaEntry[] = [
     explanation: "The hours a detector item must have been listed with no ticket naming its target before the board files one for it.", breaks: "Not a number above 0 is refused by name.", edit: { editable: false, why: "an object is changed as a whole: edit tickets.filing" } },
   { key: "tickets.filing.dailyCap", file: HOST, group: "Workers", type: "whole number of tickets, 0 or more", absent: "default", default: "10",
     explanation: "The most tickets the board and the workers file together per UTC day. A candidate past it is listed by needs_attention as filing-held, and is filed on a later day if it still holds, the most serious and then the oldest first.", breaks: "Not a whole number of 0 or more is refused by name. 0 files nothing.", edit: { editable: false, why: "an object is changed as a whole: edit tickets.filing" } },
-  ...FLEET_COMMAND_ROWS, ...IDLE_FILL_ROWS, ...OPERATOR_ROWS, ...MESSAGING_ROWS,
+  ...FLEET_COMMAND_ROWS, ...IDLE_FILL_ROWS, ...OPERATOR_ROWS, ...MESSAGING_ROWS, ...MONITORING_ROWS,
   { key: "tickets.suggestMinSample", file: HOST, group: "Workers", type: "whole number of runs, 1 or more", absent: "default", default: "20",
     explanation: "How many past runs of one model and effort, on tickets with the same label in the same repository, the queue footer needs before it suggests that model and effort for the selected tickets. The suggestion says its first-pass rate and its sample size, and only advises: the run starts on the model and effort the person queues. A run is read from the outcome log, and counts once the reviewer has reviewed it: it passed first time when each of its pull requests was approved at its first review, as the Outcomes view counts it.", breaks: "Not a whole number of 1 or more refuses the board's start, naming the setting. Too low suggests from a handful of runs.", edit: { editable: true, input: "number", applies: "board" } },
   { key: "tickets.evalTokenCap", file: HOST, group: "Workers", type: "whole number of tokens, 1 or more", absent: "default", default: "300000000",

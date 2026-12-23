@@ -66,6 +66,31 @@ test("HEY-301: canceling the ticket stops a queued pass, and Done alone does not
   assert.equal((await startedAfter("Done")).store.get().entries.length, 1);
 });
 
+test("HEY-301: the brief of a crashed pass that a person retries is the pass's brief", async () => {
+  const made = world();
+  mergedPass(made);
+  made.store.set({ ...made.store.get(), entries: [{ ...run(made), outcome: { kind: "no-outcome" } }] });
+  await made.pool.retry!("NBF-1");
+  await made.pool.tick();
+  const brief = readFileSync(join(ticketDir(made.settings, "NBF-1"), "brief.md"), "utf8");
+  for (const said of ["pass 2 of step 3", `- ${EARLIER}`, "Do ONE pass only"]) assert.ok(brief.includes(said), `the brief says: ${said}`);
+});
+
+test("HEY-301: a crashed run for what remains, retried, is dropped for a Canceled ticket and not for a Done one", async () => {
+  assert.deepEqual((await retriedRemainderStartedAfter("Canceled")).store.get().entries, []);
+  assert.equal((await retriedRemainderStartedAfter("Done")).store.get().entries.length, 1);
+});
+
+/** The world whose crashed run for what remains a person retried, with its ticket then moved to the state named `state`, after one tick. */
+async function retriedRemainderStartedAfter(state: "Canceled" | "Done"): Promise<World> {
+  const made = world();
+  made.store.set({ ...made.store.get(), entries: [{ ...run(made), phase: "finished", finishedAt: 100, outcome: { kind: "no-outcome" }, continues: { prs: [EARLIER], remains: "the docs remain" } }] });
+  await made.pool.retry!("NBF-1");
+  await made.tracker.setState!("NBF-1", state);
+  await made.pool.tick();
+  return made;
+}
+
 /** The world whose next pass is queued, with its ticket then moved to the state named `state`, after one tick. */
 async function startedAfter(state: "Canceled" | "Done"): Promise<World> {
   const made = world();

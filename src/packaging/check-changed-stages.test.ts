@@ -9,7 +9,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { main } from "../../scripts/check-changed.ts";
 import { CHECK_LOG, describeRun, failedStages, recordRun, runStages, type Stage } from "../../scripts/check-stages.ts";
@@ -163,7 +163,7 @@ test("a run that executes appends one line of nine tab-separated fields to check
   const root = repository();
   const { printed, answer } = await capture(() => main([], root, { record: { dir: slotDir, label: "ticket HEY-1 · check:changed (x)" } }));
   assert.equal(answer, 0);
-  assert.match(printed, /check:changed: passed in \d+ s \(lint 0 s, typecheck \d+ s, tests 0 s\)/);
+  assert.match(printed, /check:changed: passed in \d+ s \(lint 0 s, typecheck \d+ s, changesets 0 s, tests 0 s\)/);
   const lines = readFileSync(join(slotDir, CHECK_LOG), "utf8").trimEnd().split("\n");
   assert.equal(lines.length, 1);
   const fields = lines[0].split("\t");
@@ -181,6 +181,21 @@ test("a failed run is recorded as failed, with its exit code unchanged", async (
   const { answer } = await capture(() => main([], repository(1), { record: { dir: slotDir, label: "l" } }));
   assert.equal(answer, 1);
   assert.equal(readFileSync(join(slotDir, CHECK_LOG), "utf8").trimEnd().split("\t").at(-1), "failed");
+});
+
+test("a changeset that names another package fails the run, which says the right name, and the last line names `changesets`", async () => {
+  const root = repository();
+  mkdirSync(join(root, ".changeset"));
+  writeFileSync(join(root, ".changeset", "one.md"), "---\nagent-org: patch\n---\n");
+  const { printed, answer } = await capture(() => main([], root));
+  assert.equal(answer, 1);
+  assert.match(printed, /== changesets ==[^]*names "agent-org", which is not a package of this workspace: write "fixture"/);
+  assert.match(printed, /check:changed: FAILED: changesets in /);
+});
+
+test("the plan says the changesets are checked", async () => {
+  const { printed } = await capture(() => main(["--plan"], repository()));
+  assert.match(printed, /^changesets: every file in \.changeset\/ names this package$/m);
 });
 
 test("a --plan run runs nothing and appends nothing", async () => {

@@ -499,7 +499,7 @@ request ends the ticket as any `Closes` does. The board reads the merged pull re
 | `checked`, `finished: false`, and `left` names `step <S> of <M>` for its own S, with S below M | queues step S+1 |
 | Any other `checked`, or every pull request closed unmerged | queues pass N+1, or asks a person at the limit |
 
-A `needs-human`, a `no-outcome`, a crash and a parked workspace are answered as for any run. The sweep leaves a pass with **no progress** (one that merged nothing) alone when it is a review, talk or planning run.
+A `needs-human`, a `no-outcome`, a crash and a parked workspace are answered as for any run. A retry, a person's or the board's own, keeps the run's place in the loop: it is the same pass, with the same brief, and it starts no new one towards the limit. The sweep leaves a pass with **no progress** (one that merged nothing) alone when it is a review, talk or planning run.
 
 **The limit.** After three passes in a row with nothing merged the board queues nothing: the run reads Needs you, and `needs_attention` lists it. The count is read from the run log, and a merge or a person's `queue` starts it again. `queue` on a finished pass starts the next pass, at the limit too. To stop a loop, cancel the ticket or remove the queued run.
 

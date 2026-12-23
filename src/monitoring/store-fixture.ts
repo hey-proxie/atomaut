@@ -29,6 +29,8 @@ export interface Alert {
 }
 
 export interface Store {
+  dir: string;
+  metrics: string;
   logs: string;
   grafana: string;
   authorization: string;
@@ -49,7 +51,7 @@ export async function startStore(): Promise<Store> {
   isStarted = true;
   composeUp(dir, { MONITORING_GRAFANA_PORT: String(grafana), MONITORING_LOGS_PORT: String(logs), MONITORING_METRICS_PORT: String(metrics) });
   const password = readFileSync(join(dir, "admin_password"), "utf8");
-  const store = { logs: `http://127.0.0.1:${logs}`, grafana: `http://127.0.0.1:${grafana}`, authorization: `Basic ${Buffer.from(`admin:${password}`).toString("base64")}` };
+  const store = { dir, metrics: `http://127.0.0.1:${metrics}`, logs: `http://127.0.0.1:${logs}`, grafana: `http://127.0.0.1:${grafana}`, authorization: `Basic ${Buffer.from(`admin:${password}`).toString("base64")}` };
   await until("the store answers", async () => (await fetch(`${store.grafana}/api/health`)).ok && (await fetch(`${store.logs}/health`)).ok);
   return store;
 }
@@ -77,7 +79,7 @@ function freePort(): Promise<number> {
   });
 }
 
-async function until(what: string, holds: () => Promise<boolean>): Promise<void> {
+export async function until(what: string, holds: () => Promise<boolean>): Promise<void> {
   const deadline = Date.now() + WAIT_MS;
   while (!(await holds().catch(() => false))) {
     if (Date.now() > deadline) throw new Error(`not in ${WAIT_MS / 60_000} minutes: ${what}`);

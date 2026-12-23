@@ -14,8 +14,9 @@ import { pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { MONITORING_DIR, secretPatterns } from "./journal.ts";
-import { receiveConfig, removedRules, serviceText, shouldHaveRun, shouldHaveRunRules, vectorConfig } from "./render.ts";
+import { INGEST_PORTS, receiveConfig, removedRules, serviceText, shouldHaveRun, shouldHaveRunRules, vectorConfig } from "./render.ts";
 import { scanJournal } from "./scan.ts";
+import { makeViewerToken, viewerTokenFile } from "./viewer-token.ts";
 
 export const PROJECT = "atomaut-monitoring";
 export const VECTOR_VERSION = "0.64.0";
@@ -27,6 +28,7 @@ const VECTOR_ARCHIVES: Partial<Record<NodeJS.Architecture, { target: string; sha
 };
 
 const SETTLE_MS = 10_000;
+const GRAFANA_URL = "http://127.0.0.1:3300";
 const USAGE = "usage: node src/monitoring/install.ts --role=store|shipper [--tunnel-to=<ssh target>] [--dry-run] [--uninstall]";
 /** An ssh target as `ssh` takes one, with nothing that could be read as an option or split the unit's command line. */
 const SSH_TARGET = /^[A-Za-z0-9_][A-Za-z0-9_.@-]*$/;
@@ -55,6 +57,8 @@ export interface Seams {
   readsWholeJournal(): boolean;
   /** Waits long enough for a service that cannot run to have stopped. */
   settle(): Promise<void>;
+  /** Leaves in `dir` the Viewer token the board reads the alerts with. */
+  viewerToken(dir: string): Promise<void>;
   /** What a scan of this host's journal found, as `scan.ts` words it. */
   scan(): Promise<string>;
   say(line: string): void;
@@ -87,6 +91,22 @@ export async function install(options: Options, place: Place, seams: Seams): Pro
   replaceServices(options, place, seams);
   await checkStillRunning(options, seams);
   sayInstalled(options, place, seams);
+  if (options.role === "store") await offerAlertsToBoard(place, seams);
+}
+
+/** The token of the store in `place` is made last and its failure ends nothing: the stack runs without it, and only the board's items need it. `seams` makes it and says what came of it. */
+async function offerAlertsToBoard(place: Place, seams: Seams): Promise<void> {
+  try {
+    await seams.viewerToken(place.dir).then(() => sayBoardSetting(place, seams));
+  } catch (error) {
+    seams.say(`No Viewer token for the board was made (${(error as Error).message}): docs/guide/monitoring.md says how to make one.`);
+  }
+}
+
+/** Say, through `seams`, the `tickets.monitoring` that reads the store of `place`. */
+function sayBoardSetting(place: Place, seams: Seams): void {
+  const setting = JSON.stringify({ grafana: GRAFANA_URL, tokenFile: viewerTokenFile(place.dir), logs: `http://127.0.0.1:${INGEST_PORTS.logs}`, metrics: `http://127.0.0.1:${INGEST_PORTS.metrics}` });
+  seams.say(`For alerts as items of the board and for \`atomaut errors\`, set this host's tickets.monitoring to ${setting} and restart the board.`);
 }
 
 /** Refuses, before anything is written, what would install and then ship nothing or half: a journal `seams` cannot read whole, or a tunnel that `options` asks for and has no way in. */
@@ -204,7 +224,7 @@ function enableAndRestart(unit: Unit, seams: Seams): void {
 
 function sayInstalled(options: Options, place: Place, seams: Seams): void {
   seams.say(`Installed. Running: ${unitsOf(options).join(", ")} (systemctl --user status <name>)`);
-  if (options.role === "store") seams.say(`Grafana: http://127.0.0.1:3300, user admin, password in ${place.dir}/admin_password`);
+  if (options.role === "store") seams.say(`Grafana: ${GRAFANA_URL}, user admin, password in ${place.dir}/admin_password`);
 }
 
 function liveSeams(): Seams {
@@ -213,6 +233,7 @@ function liveSeams(): Seams {
     fetchVector: (path) => fetchVector(path),
     readsWholeJournal: () => process.getuid?.() === 0 || /(^|\s)(adm|systemd-journal)(\s|$)/.test(execFileSync("id", ["-nG"], { encoding: "utf8" }).trim()),
     settle: () => sleep(SETTLE_MS),
+    viewerToken: (dir) => makeViewerToken(dir, GRAFANA_URL),
     scan: async () => (await scanJournal("-24h")).report(),
     say: (line) => console.log(line),
     uid: process.getuid?.() ?? 0,

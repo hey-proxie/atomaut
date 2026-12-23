@@ -19,6 +19,7 @@ import type { Holding, PassState } from "./pass-state.ts";
 import { type Filing, type HeldPending, membersOf, type Pending, type PendingDetector, type PendingFinding, type PendingGroup, type PendingRequest, severityField } from "./pending.ts";
 import { coveringOf, foundTooComment } from "./same-defect.ts";
 import { type AgentQueue, queueAsked } from "./writer-requests.ts";
+import { errorLine } from "../error-line.ts";
 
 /** How long a held group is left before it is compared with the tracker again, and the most held groups one pass compares. */
 const COMPARE_EVERY_MS = 24 * 60 * 60 * 1000;
@@ -165,7 +166,7 @@ async function commentOnce(state: PassState, group: TicketGroup, key: string): P
     if (!(await isSaidOn(state, key, group.first))) await state.ctx.source.comment!(key, foundTooComment(withAlso(state, group)));
     return true;
   } catch (err) {
-    state.say(`board filing: ${group.first.id} could not be commented on ${key}: ${messageOf(err)}`);
+    state.say(errorLine(`board filing: ${group.first.id} could not be commented on ${key}: ${messageOf(err)}`, { code: "tracker-comment-failed", ticket: key }));
     return false;
   }
 }

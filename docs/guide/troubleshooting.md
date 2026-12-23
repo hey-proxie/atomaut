@@ -52,7 +52,7 @@ systemctl --user start <unit>
 
 `atomaut start`, `atomaut reload`, `atomaut update` and the host's unit install clear the count themselves.
 
-Where the monitoring store is installed (`docs/guide/monitoring.md`), Grafana's **Stays failed** alert names the host and the unit: it failed twice or more, or refused to run, and nothing has started it for 15 minutes. It ends when the unit starts or succeeds, and after 3 days for a unit that was removed. Run the store's install again after an update, so that the rule is loaded.
+Where the monitoring store is installed (`docs/guide/monitoring.md`), Grafana's **Stays failed** alert, which the board configured to read it also lists in `needs_attention`, names the host and the unit: it failed twice or more, or refused to run, and nothing has started it for 15 minutes. It ends when the unit starts or succeeds, and after 3 days for a unit that was removed. Run the store's install again after an update, so that the rule is loaded.
 
 ## A review is blocked
 

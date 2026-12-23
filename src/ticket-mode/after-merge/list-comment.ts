@@ -12,6 +12,7 @@ import type { PoolContext } from "../pool-context.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { namedOwner, recordsOfListed, runnerPhrase, type ChecksFile } from "./checks.ts";
 import { seedListedChecks } from "./sweep.ts";
+import { errorLine } from "../error-line.ts";
 
 /**
  * List the After-merge checks of each Completed run of `ctx` whose pull requests merged (A11-173): the ticket's After-merge lines, with who each names, are recorded on the run, which the board's
@@ -60,7 +61,7 @@ async function releaseOnFailure(ctx: PoolContext, key: string, comment: string):
     if ((await postOnTicket(boardGuard(ctx.settings.stateDir, ctx.now), key, post)) === GONE) update(ctx, (queue) => markAfterMergeUnposted(queue, key));
   } catch (err) {
     update(ctx, (queue) => markAfterMergeUnposted(queue, key));
-    log(`${key}: its After-merge checks could not be posted as a comment, and are tried again at the next refresh: ${messageOf(err)}`);
+    log(errorLine(`${key}: its After-merge checks could not be posted as a comment, and are tried again at the next refresh: ${messageOf(err)}`, { code: "tracker-comment-failed", ticket: key }));
   }
 }
 
