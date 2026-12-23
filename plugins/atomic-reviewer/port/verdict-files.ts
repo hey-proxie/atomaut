@@ -1,0 +1,105 @@
+/**
+ * Finds a reviewer's verdict file in its checkout, by what the file says of itself: the newest file for a pull request at a head, and the verdict word a file opens with.
+ */
+import { closeSync, openSync, readdirSync, readSync, statSync } from "node:fs";
+import { join } from "node:path";
+import type { ReviewerBoard } from "../../../src/plugins/manifest.ts";
+import { boardOf, type Context } from "./port-context.ts";
+
+/** The pull request and head a verdict file must be for, and the board's reader of verdict lines. */
+type WantedVerdict = { number: number; head: string; verdict: ReviewerBoard["verdict"] };
+
+/**
+ * THE VERDICT FILE A REVIEWER WROTE FOR `head` (A11-83). The role file asks the reviewer to write its verdict to a file and post it through the door, and names no path, so the file is found by
+ * what it says: the newest file, at the checkout's top or one folder down, whose first line is the verdict line for pull request `number` at `head` (`headMatches`, a prefix either way). Null
+ * when there is none. `tree` is the checkout searched, and `wanted` names the pull request, the head and the board's verdict reader.
+ * @param tree the checkout searched
+ * @param wanted the pull request and head the file must be for, and the board's verdict reader
+ */
+export function verdictFileIn(tree: string, wanted: WantedVerdict): string | null {
+  let found: VerdictFile | null = null;
+  for (const path of [...filesIn(tree), ...foldersIn(tree).flatMap(filesIn)]) found = newerOf(found, verdictFileOf(path, wanted));
+  return found?.path ?? null;
+}
+
+/** The verdicts the door posts (`pr-review-verdict.sh`), each the word the parser reads. */
+const DOOR_WORDS = ["convinced", "not-convinced", "needs-decision"] as const;
+type DoorWord = (typeof DOOR_WORDS)[number];
+
+/** `verdict` as the door's word, or null when the door posts no such verdict. */
+const doorWordOf = (verdict: string): DoorWord | null => DOOR_WORDS.find((word) => word === verdict) ?? null;
+
+/** A verdict file and when it was last written, in milliseconds. */
+type VerdictFile = { path: string; at: number };
+
+/** The verdict file at `path` for pull request `number` at `head`, read through `verdict`, or null when it is not one, or has been removed since it was listed (not a file to post). */
+function verdictFileOf(path: string, { number, head, verdict }: WantedVerdict): VerdictFile | null {
+  const line = firstLineOfFile(path);
+  if (line === null || !line.startsWith(`**Review of #${number} at `)) return null;
+  const read = verdict.reviewVerdict(line);
+  if (doorWordOf(read.verdict) === null || !verdict.headMatches(read.head, head)) return null;
+  const at = modifiedAt(path);
+  return at === null ? null : { path, at };
+}
+
+/** The newer of the verdict files `known` and `candidate`, either of which may be null: `known` when they are as new. */
+function newerOf(known: VerdictFile | null, candidate: VerdictFile | null): VerdictFile | null {
+  if (candidate === null) return known;
+  return known === null || candidate.at > known.at ? candidate : known;
+}
+
+/** When the file at `path` was last modified, in milliseconds, or null when it cannot be read. */
+function modifiedAt(path: string): number | null {
+  try {
+    return statSync(path).mtimeMs;
+  } catch {
+    return null;
+  }
+}
+
+/** The first line of the file at `path`, read from its first 512 bytes, or null when it cannot be read. */
+function firstLineOfFile(path: string): string | null {
+  let fd: number | null = null;
+  try {
+    fd = openSync(path, "r");
+    return firstLineOfDescriptor(fd);
+  } catch {
+    return null;
+  } finally {
+    if (fd !== null) closeSync(fd);
+  }
+}
+
+/** The first line of the open file `fd`, read from its first 512 bytes. */
+function firstLineOfDescriptor(fd: number): string {
+  const buffer = Buffer.alloc(512);
+  return buffer.subarray(0, readSync(fd, buffer, 0, buffer.length, 0)).toString("utf8").split("\n", 1)[0];
+}
+
+/** The files directly in `dir`, by path, and none when it cannot be listed. */
+function filesIn(dir: string): string[] {
+  try {
+    return readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => join(dir, entry.name));
+  } catch {
+    return [];
+  }
+}
+
+/** The folders directly in `dir` a reviewer's files may be in: not dot-folders, and not `node_modules`. */
+function foldersIn(dir: string): string[] {
+  try {
+    return readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory() && !entry.name.startsWith(".") && entry.name !== "node_modules")
+      .map((entry) => join(dir, entry.name));
+  } catch {
+    return [];
+  }
+}
+
+/** The verdict word of a verdict file whose opener is a verdict for `head`, and null for any other file (A11-83). `context` is the port's, and `file` the verdict file's path. */
+export function verdictWordOf(context: Context, file: string, head: string): DoorWord | null {
+  const line = firstLineOfFile(file);
+  if (line === null) return null;
+  const { verdict } = boardOf(context);
+  const read = verdict.reviewVerdict(line);
+  return verdict.headMatches(read.head, head) ? doorWordOf(read.verdict) : null;
+}

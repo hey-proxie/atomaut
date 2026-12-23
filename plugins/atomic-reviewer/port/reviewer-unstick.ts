@@ -1,0 +1,103 @@
+/**
+ * How the port gets a seat's reviewer moving again: answering the trust dialog that blocks it, and continuing a reviewer by interrupting its turn when it is working and telling it to go on.
+ */
+import type { PromptAnswer, ReviewerDialog, ReviewerRef } from "../../../src/plugins/contracts/reviewer.ts";
+import type { ReviewerBoard } from "../../../src/plugins/manifest.ts";
+import { answerDialog, readPaneDialog, type PaneDialog } from "../reviewer-dialog.ts";
+import { listedOf, readPane } from "./herdr-reads.ts";
+import { BLOCKED_STATUS, forgetIdle, isSeatWorking } from "./reviewer-status.ts";
+import { seatOf } from "./seats.ts";
+import { boardOf, sleepOf, type Context, type Seat } from "./port-context.ts";
+
+/** What the reviewer a stalled one is continued with is told (HEY-260). */
+export const CONTINUE_WORDS = "Continue the review of this head from where you stopped, in the same checkout. Run a long command so that it prints progress while it runs. Post your verdict through the door as you were first asked.";
+
+/** How long a continue waits for the interrupted turn to stop, and how often it looks. */
+const INTERRUPT_WAIT_MS = 10_000;
+const INTERRUPT_LOOK_MS = 1000;
+
+/**
+ * Looks at the pane of a seat's reviewer when herdr lists it `blocked` (A11-221, contract 1.6), and answers Codex's trust dialog for a repository the host file names (`answerDialog`). Any other dialog is `stuck`, with its
+ * first line, and nothing is pressed. Null when the reviewer is not blocked (its pane is left unread) or its pane shows no dialog; `unread` when herdr cannot be asked or the pane cannot be read, which says nothing of a dialog.
+ * `context` is the port's, and `pr` and `head` name the reviewer's pull request and head.
+ */
+export async function unblockReviewer(context: Context, { pr, head }: ReviewerRef): Promise<ReviewerDialog | null> {
+  const seat = seatOf(context, pr);
+  const board = boardOf(context);
+  if ("refusal" in seat || board.heads.get(seat.label) !== head) return null;
+  const agents = await listedOf(context);
+  if (agents === null) return { unread: `herdr did not list the ${board.session} session` };
+  if (!agents.some((agent) => agent.label === seat.label && agent.status === BLOCKED_STATUS)) return null;
+  const pane = await readPane(board, seat.label);
+  if (typeof pane !== "string") return pane;
+  const seen = readPaneDialog(pane, board.herdr.readDialogLines);
+  return seen === null ? null : answerSeenDialog(context, { board, label: seat.label, head, seen });
+}
+
+/**
+ * Answers the dialog `seen` in the pane of the seat `label` at `head`, pressing through `board`, and counts the answer in `context` when a key was tried. An answer is counted when a key was tried, so a press
+ * herdr keeps refusing does not go on for ever. `context` is the port's, `board` the board the press goes through, `label` the seat's label, `head` the head the reviewer was started for, and `seen` the dialog read from the pane.
+ */
+async function answerSeenDialog(context: Context, { board, label, head, seen }: { board: ReviewerBoard; label: string; head: string; seen: PaneDialog }): Promise<ReviewerDialog> {
+  const key = `${label}@${head}`;
+  const answers = context.trustAnswers.get(key) ?? 0;
+  const codex = context.seams.codexTrust;
+  let pressed = false;
+  const answer = await answerDialog({ seen, answers,
+    ensure: codex?.ensure ?? (() => ({ kind: "refused", file: "", reason: "the port is given no Codex trust to ask" })),
+    press: () => { pressed = true; return pressEnter(board, label); } });
+  if (pressed) context.trustAnswers.set(key, answers + 1);
+  return answer;
+}
+
+/**
+ * Sends `enter` to the seat's agent, which answers the dialog's selected option: whether herdr took it. `board` is the board the press goes through, and `label` the seat's.
+ */
+async function pressEnter(board: ReviewerBoard, label: string): Promise<boolean> {
+  try {
+    await board.runAsync(["--session", board.session, "agent", "send-keys", board.herdr.agentName(label), "enter"]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function continueHeld(context: Context, seat: Seat, pr: string): Promise<PromptAnswer> {
+  const working = await isSeatWorking(context, seat.label);
+  if (working === null) return { refusal: `no continue for ${pr}: herdr did not list the ${boardOf(context).session} session` };
+  const failed = await interruptAndPrompt(context, seat.label, working ? "interrupts" : "prompts");
+  if (failed !== null) return { refusal: `no continue for ${pr}: ${failed}` };
+  forgetIdle(context, seat.label);
+  return { prompted: true };
+}
+
+/** Sends the seat `label`, through `context`, an Escape when `turn` is `interrupts`, then the continue message: null, or why herdr would not take one. */
+function interruptAndPrompt(context: Context, label: string, turn: "interrupts" | "prompts"): Promise<string | null> {
+  return interruptThenPrompt(context, label, turn).then(() => null, (err: unknown) => boardOf(context).herdr.firstLine(err));
+}
+
+async function interruptThenPrompt(context: Context, label: string, turn: "interrupts" | "prompts"): Promise<void> {
+  if (turn === "interrupts") await interrupt(context, label);
+  await toAgent(context, label, ["prompt", CONTINUE_WORDS]);
+}
+
+/** Sends keys or words to the seat `label`'s agent through `context`, as herdr's `agent` `verb` with `what`. */
+function toAgent(context: Context, label: string, [verb, what]: readonly [string, string]): Promise<string> {
+  const { session, runAsync, herdr } = boardOf(context);
+  return runAsync(["--session", session, "agent", verb, herdr.agentName(label), what]);
+}
+
+/** Interrupts the turn of the seat `label` through `context`, and waits for it to stop. */
+async function interrupt(context: Context, label: string): Promise<void> {
+  await toAgent(context, label, ["send-keys", "esc"]);
+  await turnStopped(context, label);
+}
+
+/** Waits, up to {@link INTERRUPT_WAIT_MS}, for herdr to stop saying, through `context`, that the seat `label` is working. A turn that goes on is prompted all the same: Codex queues the message. */
+async function turnStopped(context: Context, label: string): Promise<void> {
+  const sleep = sleepOf(context);
+  for (let waited = 0; waited < INTERRUPT_WAIT_MS; waited += INTERRUPT_LOOK_MS) {
+    await sleep(INTERRUPT_LOOK_MS);
+    if (await isSeatWorking(context, label) === false) return;
+  }
+}
