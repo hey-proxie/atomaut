@@ -32,8 +32,34 @@ function main() {
     process.stderr.write("rescue:hunk needs --from=<branch> and --file=<path>.\n");
     process.exit(2);
   }
-  const apply = process.argv.includes("--apply");
+  rescueFile({ from, file, apply: process.argv.includes("--apply") });
+}
 
+/**
+ * Reports the rescue of `file` from `from`, and writes the merged copy only when `apply` says so.
+ * @param args the branch, the file and whether to write it
+ * @param args.from the branch the change is rescued from
+ * @param args.file the file to rescue
+ * @param args.apply whether the merged copy is written
+ */
+function rescueFile({ from, file, apply }: { from: string; file: string; apply: boolean; }): void {
+  const { branchRef, baseSha, texts } = readRescueSources(from, file);
+  process.stdout.write(`\n  rescue:hunk  ${file}\n  from ${branchRef}   base ${baseSha.slice(0, 12)}\n\n`);
+  reportGained(texts);
+  const { merged, conflicts } = mergeAndShow(texts);
+  const verdict = decide({ conflicts, reason: process.env.A11Y_RESCUE_REASON });
+  process.stdout.write(`  ${verdict.apply ? "OK" : "REFUSING"} — ${verdict.why}\n`);
+  if (!verdict.apply) process.exit(1);
+  if (apply) writeMerged(file, merged);
+  else process.stdout.write("  (report only; pass --apply to write the file)\n");
+}
+
+/**
+ * The branch's ref, its merge base with main, and the file at the base, on main and on the branch.
+ * @param from the branch the change is rescued from
+ * @param file the file to rescue
+ */
+function readRescueSources(from: string, file: string) {
   const branchRef = from.startsWith("origin/") ? from : `origin/${from}`;
   const baseSha = git(["merge-base", "origin/main", branchRef]).trim();
   const texts = {
@@ -41,23 +67,44 @@ function main() {
     main: git(["show", `origin/main:${file}`]),
     branch: git(["show", `${branchRef}:${file}`]),
   };
+  return { branchRef, baseSha, texts };
+}
 
-  process.stdout.write(`\n  rescue:hunk  ${file}\n  from ${branchRef}   base ${baseSha.slice(0, 12)}\n\n`);
-
+/**
+ * Prints the lines main gained in the file since the base, up to `GAINED_SHOWN` of them.
+ * @param texts the file at the common base, on main, and on the branch
+ * @param texts.base the file at the common base
+ * @param texts.main the file on main
+ * @param texts.branch the file on the branch
+ */
+function reportGained(texts: { base: string; main: string; branch: string; }): void {
   const gained = linesGained(texts.base, texts.main);
   process.stdout.write(`  main has gained ${gained.length} line(s) in this file since the base`
     + `${gained.length ? ":" : "."}\n`);
   for (const line of gained.slice(0, GAINED_SHOWN)) process.stdout.write(`    + ${line.slice(0, GAINED_LINE_WIDTH)}\n`);
   if (gained.length > GAINED_SHOWN) process.stdout.write(`    ... and ${gained.length - GAINED_SHOWN} more\n`);
   process.stdout.write("\n");
+}
 
-  const { merged, conflicts } = mergeThreeWay(texts);
-  for (const region of conflictRegions(merged)) process.stdout.write(`${region}\n\n`);
+/**
+ * Merges the three copies and prints each conflicted region.
+ * @param texts the file at the common base, on main, and on the branch
+ * @param texts.base the file at the common base
+ * @param texts.main the file on main
+ * @param texts.branch the file on the branch
+ */
+function mergeAndShow(texts: { base: string; main: string; branch: string; }): { merged: string; conflicts: number; } {
+  const result = mergeThreeWay(texts);
+  for (const region of conflictRegions(result.merged)) process.stdout.write(`${region}\n\n`);
+  return result;
+}
 
-  const verdict = decide({ conflicts, reason: process.env.A11Y_RESCUE_REASON });
-  process.stdout.write(`  ${verdict.apply ? "OK" : "REFUSING"} — ${verdict.why}\n`);
-  if (!verdict.apply) process.exit(1);
-  if (!apply) { process.stdout.write("  (report only; pass --apply to write the file)\n"); return; }
+/**
+ * Writes the merged copy over `file`, and says so.
+ * @param file the file to rescue
+ * @param merged the merged text
+ */
+function writeMerged(file: string, merged: string): void {
   writeFileSync(file, merged);
   process.stdout.write(`  wrote ${file}\n`);
 }
@@ -87,12 +134,24 @@ export function linesGained(before: string, after: string): string[] {
 export function mergeThreeWay({ base, main, branch }: { base: string; main: string; branch: string; }): { merged: string; conflicts: number; } {
   const dir = mkdtempSync(join(tmpdir(), "rescue-hunk-"));
   try {
-    const paths = { base: join(dir, "base"), main: join(dir, "main"), branch: join(dir, "branch") };
-    writeFileSync(paths.base, base); writeFileSync(paths.main, main); writeFileSync(paths.branch, branch);
-    return mergeFile(paths);
+    return mergeCopiesIn(dir, { base, main, branch });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+/**
+ * Writes the three copies into `dir` and merges them there.
+ * @param dir the directory the copies are written to
+ * @param texts the file at the common base, on main, and on the branch
+ * @param texts.base the file at the common base
+ * @param texts.main the file on main
+ * @param texts.branch the file on the branch
+ */
+function mergeCopiesIn(dir: string, texts: { base: string; main: string; branch: string; }): { merged: string; conflicts: number; } {
+  const paths = { base: join(dir, "base"), main: join(dir, "main"), branch: join(dir, "branch") };
+  writeFileSync(paths.base, texts.base); writeFileSync(paths.main, texts.main); writeFileSync(paths.branch, texts.branch);
+  return mergeFile(paths);
 }
 
 /**
@@ -111,10 +170,18 @@ function mergeFile(paths: { base: string; main: string; branch: string; }): { me
       { encoding: "utf8", env: sandboxGitEnv() });
     return { merged, conflicts: 0 };
   } catch (error) {
-    const status = (error as { status?: number, stdout?: string }).status ?? GIT_ERROR_STATUS;
-    if (status >= GIT_ERROR_STATUS) throw error;
-    return { merged: (error as { stdout: string }).stdout, conflicts: status };
+    return mergeOfFailedStatus(error);
   }
+}
+
+/**
+ * The merge `git merge-file` left behind when it exited with the conflict count, or the error itself when git failed.
+ * @param error what `git merge-file` threw
+ */
+function mergeOfFailedStatus(error: unknown): { merged: string; conflicts: number; } {
+  const status = (error as { status?: number, stdout?: string }).status ?? GIT_ERROR_STATUS;
+  if (status >= GIT_ERROR_STATUS) throw error;
+  return { merged: (error as { stdout: string }).stdout, conflicts: status };
 }
 
 function git(args: string[]) {

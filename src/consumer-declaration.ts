@@ -42,36 +42,58 @@ export function parseConsumerDeclarations(text: string): ConsumerDeclarations {
   const declarations: ConsumerDeclaration[] = [];
   const errors: ConsumerDeclarationError[] = [];
   (text ?? "").split(/\r?\n/).forEach((raw, index) => {
-    const match = LINE.exec(raw);
-    if (match === null) return;
-    const line = index + 1;
-    const written = raw.trim();
-    const body = match[1].trim();
-    const fail = (reason: string) => { errors.push({ line, text: written, reason }); };
-    if (body === "none" || /^none\s+--/.test(body)) {
-      if (!NONE_WITH_REASON.test(body)) fail("`none` states there is no consumer declaration and must say why: `none -- <reason>`");
-      return;
-    }
-    const equals = body.indexOf("=");
-    if (equals === -1) return fail("expected `<owner/repo>:<path> <key>=<value>`; there is no `=`");
-    const head = body.slice(0, equals).trim().split(/\s+/);
-    if (head.length !== 2) return fail("expected `<owner/repo>:<path> <key>=<value>`: one target, one space, one key, then `=`");
-    const [target, key] = head;
-    const value = body.slice(equals + 1).trim();
-    const colon = target.indexOf(":");
-    if (colon === -1) return fail("expected `<owner/repo>:<path>` before the key; there is no `:`");
-    const repo = target.slice(0, colon);
-    const path = target.slice(colon + 1);
-    if (!REPO.test(repo)) return fail(`\`${repo}\` is not an \`owner/repo\``);
-    const isUnsafePath = path === "" || !PATH.test(path) || path.startsWith("/") || path.split("/").some((part) => part === "" || part === "." || part === "..");
-    if (isUnsafePath) {
-      return fail(`\`${path}\` is not a file path relative to the repository's root (letters, digits, \`_ . - /\`; no \`..\`)`);
-    }
-    if (key.split(".").some((segment) => !KEY_SEGMENT.test(segment))) return fail(`\`${key}\` is not a dotted key path (segments of letters, digits, \`_\` and \`-\`)`);
-    if (value === "") return fail(`\`${key}=\` names no value`);
-    declarations.push({ repo, path, key, value, line, text: written });
+    const read = readDeclarationLine(raw, index + 1);
+    if (read === null) return;
+    if ("reason" in read) errors.push(read); else declarations.push(read);
   });
   return { declarations, errors };
+}
+
+type LineAt = Pick<ConsumerDeclarationError, "line" | "text">;
+type DeclarationFields = Pick<ConsumerDeclaration, "repo" | "path" | "key" | "value">;
+
+function readDeclarationLine(raw: string, line: number): ConsumerDeclaration | ConsumerDeclarationError | null {
+  const match = LINE.exec(raw);
+  if (match === null) return null;
+  const at = { line, text: raw.trim() };
+  const body = match[1].trim();
+  if (body === "none" || /^none\s+--/.test(body)) {
+    return NONE_WITH_REASON.test(body) ? null : declarationError(at, "`none` states there is no consumer declaration and must say why: `none -- <reason>`");
+  }
+  return readDeclarationBody(body, at);
+}
+
+function readDeclarationBody(body: string, at: LineAt): ConsumerDeclaration | ConsumerDeclarationError {
+  const equals = body.indexOf("=");
+  if (equals === -1) return declarationError(at, "expected `<owner/repo>:<path> <key>=<value>`; there is no `=`");
+  const head = body.slice(0, equals).trim().split(/\s+/);
+  if (head.length !== 2) return declarationError(at, "expected `<owner/repo>:<path> <key>=<value>`: one target, one space, one key, then `=`");
+  const [target, key] = head;
+  return readTarget({ target, key, value: body.slice(equals + 1).trim() }, at);
+}
+
+function readTarget(parts: { target: string, key: string, value: string }, at: LineAt): ConsumerDeclaration | ConsumerDeclarationError {
+  const colon = parts.target.indexOf(":");
+  if (colon === -1) return declarationError(at, "expected `<owner/repo>:<path>` before the key; there is no `:`");
+  return checkDeclaration({ repo: parts.target.slice(0, colon), path: parts.target.slice(colon + 1), key: parts.key, value: parts.value }, at);
+}
+
+function checkDeclaration(fields: DeclarationFields, at: LineAt): ConsumerDeclaration | ConsumerDeclarationError {
+  const { repo, path, key, value } = fields;
+  if (!REPO.test(repo)) return declarationError(at, `\`${repo}\` is not an \`owner/repo\``);
+  if (!isSafePath(path)) return declarationError(at, `\`${path}\` is not a file path relative to the repository's root (letters, digits, \`_ . - /\`; no \`..\`)`);
+  if (key.split(".").some((segment) => !KEY_SEGMENT.test(segment))) return declarationError(at, `\`${key}\` is not a dotted key path (segments of letters, digits, \`_\` and \`-\`)`);
+  if (value === "") return declarationError(at, `\`${key}=\` names no value`);
+  return { repo, path, key, value, line: at.line, text: at.text };
+}
+
+function isSafePath(path: string): boolean {
+  if (path === "" || !PATH.test(path) || path.startsWith("/")) return false;
+  return path.split("/").every((part) => part !== "" && part !== "." && part !== "..");
+}
+
+function declarationError(at: LineAt, reason: string): ConsumerDeclarationError {
+  return { line: at.line, text: at.text, reason };
 }
 
 /**
@@ -81,11 +103,14 @@ export function parseConsumerDeclarations(text: string): ConsumerDeclarations {
 export function valueAtKey(json: unknown, key: string): { found: true, value: unknown } | { found: false } {
   let current: unknown = json;
   for (const segment of key.split(".")) {
-    const isMissingSegment = typeof current !== "object" || current === null || Array.isArray(current) || !Object.hasOwn(current, segment);
-    if (isMissingSegment) return { found: false };
+    if (isMissingSegment(current, segment)) return { found: false };
     current = (current as Record<string, unknown>)[segment];
   }
   return { found: true, value: current };
+}
+
+function isMissingSegment(current: unknown, segment: string): boolean {
+  return typeof current !== "object" || current === null || Array.isArray(current) || !Object.hasOwn(current, segment);
 }
 
 /**

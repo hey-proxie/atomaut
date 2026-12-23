@@ -17,6 +17,39 @@ const ATTESTED = "8fa93b1c6ba9d9ccfabe8c39eadc6318c4fd5449";
 const PROVENANCE = "https://slsa.dev/provenance/v1";
 const PUBLISH_ATTESTATION = "https://github.com/npm/attestation/tree/main/specs/publish/v0.1";
 
+function assertKeepsGitHead(repository: Any): void {
+  const { calls, commits } = readers({});
+  const releases = npmReleasesFrom({ document: registryDocument({ gitHead: GIT_HEAD }), repository, since: SINCE, commits });
+  assert.deepEqual(releases.map((release: Any) => [release.id, release.commit]), [["0.1.0", GIT_HEAD]], repository.repo);
+  assert.deepEqual(calls, { tag: [], attestation: [] }, `${repository.repo}: nothing asked for`);
+}
+
+function assertTakesAttestedCommit(repository: Any): void {
+  const { calls, commits } = readers({ attestations: { "0.1.0": attestationsFor(ATTESTED) } });
+  const releases = npmReleasesFrom({ document: registryDocument({}), repository, since: SINCE, commits });
+  assert.deepEqual(releases.map((release: Any) => [release.id, release.commit]), [["0.1.0", ATTESTED]], repository.repo);
+  assert.deepEqual(calls.attestation, [`${repository.release.package}@0.1.0`], `${repository.repo}: the cost is ONE attestation request for the one release`);
+}
+
+function assertLeadTimeUnknown(repository: Any): void {
+  const { commits } = readers({});
+  const releases = npmReleasesFrom({ document: registryDocument({}), repository, since: SINCE, commits });
+  assert.equal(releases[0].commit, null, repository.repo);
+  const reading = measureRepository(repository, world(releases, repository), NOW) as Any;
+  assert.equal(reading.leadTime, null);
+  assert.equal(reading.reasons.leadTime, "ancestry of #13 could not be read");
+}
+
+function assertLeadTimeNumber(repository: Any): void {
+  const { commits } = readers({ attestations: { "0.1.0": attestationsFor(ATTESTED) } });
+  const releases = npmReleasesFrom({ document: registryDocument({}), repository, since: SINCE, commits });
+  const reading = measureRepository(repository, world(releases, repository), NOW) as Any;
+  assert.equal(reading.status, "read");
+  assert.equal(reading.leadTime.changes, 1);
+  assert.ok(Math.abs(reading.leadTime.medianMinutes - 97.697) < 0.001, `merge 08:00:00Z to publish 09:37:41.806Z is 97.697 minutes, read ${reading.leadTime.medianMinutes}`);
+  assert.equal(reading.reasons.leadTime, undefined, "lead time has no reason to give; this world has no promotions reader, so only the channel readings (#3949) are `unknown`");
+}
+
 const envelope = (statement: object) => ({ bundle: { dsseEnvelope: { payload: Buffer.from(JSON.stringify(statement)).toString("base64") } } });
 /**
  * The registry's attestations document for one version: the publish attestation (which names no commit) beside the provenance one, as read for `documents@0.1.0`.
@@ -72,21 +105,11 @@ test("the population is derived from the declaration and holds the three reposit
 });
 
 test("(1) CONTROL: a version with a gitHead keeps it, and no tag and no attestation is asked for", () => {
-  for (const repository of npmEntries()) {
-    const { calls, commits } = readers({});
-    const releases = npmReleasesFrom({ document: registryDocument({ gitHead: GIT_HEAD }), repository, since: SINCE, commits });
-    assert.deepEqual(releases.map((release: Any) => [release.id, release.commit]), [["0.1.0", GIT_HEAD]], repository.repo);
-    assert.deepEqual(calls, { tag: [], attestation: [] }, `${repository.repo}: nothing asked for`);
-  }
+  for (const repository of npmEntries()) assertKeepsGitHead(repository);
 });
 
 test("(2) a version with no gitHead and no tag takes its commit from the attestation", () => {
-  for (const repository of npmEntries()) {
-    const { calls, commits } = readers({ attestations: { "0.1.0": attestationsFor(ATTESTED) } });
-    const releases = npmReleasesFrom({ document: registryDocument({}), repository, since: SINCE, commits });
-    assert.deepEqual(releases.map((release: Any) => [release.id, release.commit]), [["0.1.0", ATTESTED]], repository.repo);
-    assert.deepEqual(calls.attestation, [`${repository.release.package}@0.1.0`], `${repository.repo}: the cost is ONE attestation request for the one release`);
-  }
+  for (const repository of npmEntries()) assertTakesAttestedCommit(repository);
 });
 
 test("(2b) a tag that resolves wins, and the attestation is not asked for", { skip: SKIP_FIXTURE }, () => {
@@ -98,26 +121,11 @@ test("(2b) a tag that resolves wins, and the attestation is not asked for", { sk
 });
 
 test("(3) NEITHER: a version whose attestation cannot be read has no commit, and Lead time is unknown, never false", () => {
-  for (const repository of npmEntries()) {
-    const { commits } = readers({});
-    const releases = npmReleasesFrom({ document: registryDocument({}), repository, since: SINCE, commits });
-    assert.equal(releases[0].commit, null, repository.repo);
-    const reading = measureRepository(repository, world(releases, repository), NOW) as Any;
-    assert.equal(reading.leadTime, null);
-    assert.equal(reading.reasons.leadTime, "ancestry of #13 could not be read");
-  }
+  for (const repository of npmEntries()) assertLeadTimeUnknown(repository);
 });
 
 test("(4) Lead time prints a number once the commit is placed: the same world as (3) with the attestation readable", () => {
-  for (const repository of npmEntries()) {
-    const { commits } = readers({ attestations: { "0.1.0": attestationsFor(ATTESTED) } });
-    const releases = npmReleasesFrom({ document: registryDocument({}), repository, since: SINCE, commits });
-    const reading = measureRepository(repository, world(releases, repository), NOW) as Any;
-    assert.equal(reading.status, "read");
-    assert.equal(reading.leadTime.changes, 1);
-    assert.ok(Math.abs(reading.leadTime.medianMinutes - 97.697) < 0.001, `merge 08:00:00Z to publish 09:37:41.806Z is 97.697 minutes, read ${reading.leadTime.medianMinutes}`);
-    assert.equal(reading.reasons.leadTime, undefined, "lead time has no reason to give; this world has no promotions reader, so only the channel readings (#3949) are `unknown`");
-  }
+  for (const repository of npmEntries()) assertLeadTimeNumber(repository);
 });
 
 test("(5) a name reservation is not a release for any metric, and is never looked up", { skip: SKIP_FIXTURE }, () => {
