@@ -6,12 +6,12 @@ import { withinTime } from "../install/time-limit.ts";
 
 type StateTypes = ReadonlyMap<string, string | undefined>;
 
-/** The tracker states that say nobody wants a repeating step's next pass: not Done, which the tracker's integration sets on a pass's merge (A11-178). */
+/** The tracker states that say nobody wants a repeating step's next pass, or what remains of a merged partial run: not Done, which the tracker's integration sets on a partial pull request's merge (A11-178). */
 const ABANDONED: ReadonlySet<string> = new Set(["canceled", "duplicate"]);
 
 /**
  * The entries whose ticket is not Done, Canceled or a duplicate (HEY-158). Each other entry is taken off the queue, with the run log's `removed` event and a line in the board's log: starting it would hold a slot and the
- * host's budget for work nobody wants. Talk sessions are not checked, as they resume a finished run at a person's request and start no work. A queued pass of a repeating step is taken off for a Canceled or duplicate ticket only (HEY-301). Nor is another later step of a partial run checked, nor a round on one that holds its next step: the tracker's integration completes a ticket when a step's pull request merges, and the start puts such a ticket back (A11-178, `undoEarlyCompletion`), so its Done is no sign that nobody wants the step. Never throws: a state that cannot be read within `ctx.readMs` says so and
+ * host's budget for work nobody wants. Talk sessions are not checked, as they resume a finished run at a person's request and start no work. A queued pass of a repeating step, and a run for what remains of a merged partial one (HEY-225), are taken off for a Canceled or duplicate ticket only (HEY-301). Nor is another later step of a partial run checked, nor a round on one that holds its next step: the tracker's integration completes a ticket when a step's pull request merges, and the start puts such a ticket back (A11-178, `undoEarlyCompletion`), so its Done is no sign that nobody wants the step. Never throws: a state that cannot be read within `ctx.readMs` says so and
  * keeps every entry, so a tracker outage never holds the board (A11-364). `ctx` is the pool's context and `entries` the queued runs about to start.
  */
 export async function withoutSettled(ctx: PoolContext, entries: readonly Entry[]): Promise<Entry[]> {
@@ -24,11 +24,11 @@ export async function withoutSettled(ctx: PoolContext, entries: readonly Entry[]
   return entries.filter(({ ticket }) => !settled.has(ticket.key));
 }
 
-/** The ticket states that take `entry` off the queue instead of starting it: none for a talk session, a round that holds its next step, a later step of a partial run or a continuation of one (HEY-225), unless it is a pass of a repeating step. PURE. */
+/** The ticket states that take `entry` off the queue instead of starting it: none for a talk session, a round that holds its next step or a later step of a partial run, and {@link ABANDONED} for a pass of a repeating step or a continuation of a partial run (HEY-225). PURE. */
 function droppedIn(entry: Entry): ReadonlySet<string> {
   if (entry.talk === true || entry.afterRound !== undefined) return new Set();
-  if (passOfRun(entry) !== null) return ABANDONED;
-  return (entry.steps ?? []).length === 0 && entry.continues === undefined ? SETTLED : new Set();
+  if (passOfRun(entry) !== null || entry.continues !== undefined) return ABANDONED;
+  return (entry.steps ?? []).length === 0 ? SETTLED : new Set();
 }
 
 /** The state type of each of `keys`, or undefined, after saying why, when the tracker could not tell within `ctx.readMs`; `ctx` is the pool's context. */

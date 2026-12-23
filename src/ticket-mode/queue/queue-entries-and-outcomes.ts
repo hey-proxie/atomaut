@@ -920,7 +920,8 @@ function resumedRound(entry: Entry) {
 
 /**
  * The record of the board's move is carried over too: a retried run finds its ticket already started, and would move nothing to record again. So are the plan
- * steps already merged: a fresh worker for a step that crashed is still on that step (A11-168).
+ * steps already merged: a fresh worker for a step that crashed is still on that step (A11-168). And so is its `continues` (HEY-301): one for a pass of a
+ * repeating step is still that pass, and one for what remains of a merged partial run (HEY-225) is still told to build only that.
  * @param options the entry being retried, its resumed round, the clock and the reason
  * @param options.entry the finished entry being retried
  * @param options.round the round the resumed worker keeps, as `resumedRound` built it
@@ -928,8 +929,8 @@ function resumedRound(entry: Entry) {
  * @param options.why the reason for the requeue
  */
 function retriedEntry({ entry, round, now, why }: { entry: Entry; round: ReturnType<typeof resumedRound>; now: number; why: RequeueWhy; }): Entry {
-  const { ticket, repos, model, effort, plan, plannedWith, planned, movedFrom, steps, stepBase, brokenBlockers, review, fallbacks } = entry;
-  return { ticket, repos, model, effort, ...(plan ? { plan } : {}), ...(plannedWith ? { plannedWith } : {}), ...(planned ? { planned } : {}), ...(movedFrom ? { movedFrom } : {}), ...(steps ? { steps } : {}), ...(stepBase ? { stepBase: { ...stepBase, started: true } } : {}),
+  const { ticket, repos, model, effort, plan, plannedWith, planned, movedFrom, steps, continues, stepBase, brokenBlockers, review, fallbacks } = entry;
+  return { ticket, repos, model, effort, ...(plan ? { plan } : {}), ...(plannedWith ? { plannedWith } : {}), ...(planned ? { planned } : {}), ...(movedFrom ? { movedFrom } : {}), ...(steps ? { steps } : {}), ...(continues ? { continues } : {}), ...(stepBase ? { stepBase: { ...stepBase, started: true } } : {}),
     ...(brokenBlockers ? { brokenBlockers } : {}), ...(review ? { review, ...round } : {}), ...boardsFallbacks(fallbacks, why), phase: "queued", queuedAt: now };
 }
 
