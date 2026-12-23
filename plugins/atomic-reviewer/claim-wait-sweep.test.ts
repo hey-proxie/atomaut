@@ -44,7 +44,7 @@ const herdrOf = (running: Set<string>) => (args: string[]): string => {
   return JSON.stringify({ type: "ok" });
 };
 
-/** One pool over the real port, with the claim on `SLOW`'s head hidden and the port's waits held until `letGo`. */
+/** One pool over the real port, with the claim on `SLOW`'s head hidden and the port's waits held until `letGo`, on the host `hostView` shows when one is given. */
 async function slowClaimPool({ hostView }: { hostView?: () => HostView } = {}) {
   await loadReviewerGate();
   const hidden = new Set([headOf(SLOW)]);
@@ -284,6 +284,18 @@ test("HEY-337: a look left behind that fails is reported once the sweep has wait
   assert.equal(sweep.settled, false);
   held.resolve();
   await assert.rejects(sweep.done, /the look failed/);
+});
+
+test("HEY-337: every failure of a sweep after its first is logged, not lost", async () => {
+  const fail = (what: string) => async (): Promise<void> => { throw new Error(what); };
+  const pool = {};
+  const lines = await logged(async () => {
+    await assert.rejects(goingOnWhileClaimsWait(pool, async (take) => {
+      await take("left", async () => { claimWaitsHeardBy(pool, "left")?.(); await turn(); await fail("the look left behind failed")(); });
+      await fail("the sweep failed")();
+    }), /the sweep failed/);
+  });
+  assert.match(lines.join(""), /also failed: the look left behind failed/);
 });
 
 test("HEY-337: the log's next try is on the server's feedback cadence", () => {
