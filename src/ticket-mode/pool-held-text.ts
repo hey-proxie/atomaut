@@ -23,7 +23,7 @@ function moveCopy(ctx: PoolContext, key: string, text: TrackerText): void {
 }
 
 /** Ticket `key`'s text as the tracker of `ctx` holds it now, through `texts` where the source has it, or undefined when it has no such ticket. */
-async function currentText(ctx: PoolContext, key: string): Promise<TrackerText | undefined> {
+export async function currentText(ctx: PoolContext, key: string): Promise<TrackerText | undefined> {
   const { source } = ctx;
   if (source.texts !== undefined) return (await source.texts([key])).get(key);
   return (await source.read(key)) ?? undefined;

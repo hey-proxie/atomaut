@@ -151,6 +151,15 @@ describe("the Timeline's dropped-round row", () => {
   });
 });
 
+describe("the Timeline's settled-round row", () => {
+  it("says a Decisions round ended without a worker, in grey, with the pull request and head the reviewer approved (HEY-325)", () => {
+    const rows = rowsOf([{ at: NOW - 3 * MINUTE, kind: "round-dropped", cause: "decisions", reason: "use a queue", approved: [{ url: PULL, head: "8b3d0ba9d1b24e3b5828da68e14db3d2540d87f3" }] }]);
+    expect(rows.map(({ text, when, tone }) => [text, when, tone])).toEqual([
+      ["Decisions round ended without a worker: the reviewer read the decision and approved the pull request as it stands", "a11ign/lab #150 at 8b3d0ba · use a queue · 3 min ago", "grey"],
+    ]);
+  });
+});
+
 describe("the Timeline's base-merge rows", () => {
   it("word each base-merge step of a pull request the board brings up to date, and the step queued again after its conflict round (A11-286)", () => {
     const rows = rowsOf([

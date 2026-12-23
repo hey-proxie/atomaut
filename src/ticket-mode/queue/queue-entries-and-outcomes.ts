@@ -20,6 +20,7 @@ import { retryRefusal } from "./queue-retry-refusal.ts";
 import { withDecisionsRound } from "./queue-decisions-place.ts";
 import type { CrashRetry } from "../crash-retry.ts";
 import type { Standoff } from "./standoff-types.ts";
+import type { ApprovedPull } from "./run-log.ts";
 import type { FindingRounds } from "./queue-finding-rounds.ts";
 import type { CapRound, TicketWait } from "./queue-cap.ts";
 import type { BrokenBlocker, CycleRound } from "./queue-cycle.ts";
@@ -460,6 +461,8 @@ export type Entry = Readonly<{
   decisions?: boolean;
   /** The first line of the Decisions a round already queued gained (HEY-305): no `round` event names it, so a round dropped unstarted says it from here. */
   decisionsAsked?: string;
+  /** Set on a finished run whose Decisions round ended with no worker, because the reviewer approved these heads after reading the decision (HEY-325): the card says so. A round of the run drops it. */
+  decisionsSettled?: Readonly<{ pulls: readonly ApprovedPull[] }>;
   /**
    * Set on a finished run whose ticket's Decisions gained lines that no round has answered yet (A11-305): when the board noticed, and the lines. The first-merge-flow card waits while it is set, since the pull request is about to change. A round
    * of the run drops it (a round is built from the fields it names), and so does a ticket whose Decisions read as the run was briefed with again.

@@ -822,7 +822,7 @@ async function startWith(ctx: PoolContext, reviewer: ReviewerPort, url: string, 
   const dropped = kind.droppedKey(key);
   const adopted = kind.adopts && await reviewer.live({ pr: url, head });
   if (!adopted && reviewerWait(ctx, url, head) !== null) return { refusal: null, tookOver: null, skipped: "fit" };
-  const { recordedBefore, earlierLook } = recordedStartOf(ctx, { url, head, kind });
+  const { recordedBefore, earlierLook } = recordedStartOf(ctx, { url, head, kind, adopted });
   reviewerDropped.delete(dropped);
   rememberReviewers(ctx);
   const started = adopted ? null : await reviewer.start({ pr: url, head }, kind.brief, ...(startsOnFallback(ctx.settings.stateDir, key) ? [{ fallback: true as const }] : []));
@@ -840,9 +840,9 @@ async function startWith(ctx: PoolContext, reviewer: ReviewerPort, url: string, 
 /**
  * The look a start of `head` of `url` records in the pool `ctx` before it starts the reviewer, and what an earlier start left: whether the head was recorded before this one,
  * the look that recorded it, and the look this start writes -- the brief's decisions when a run holds the pull request, the lines of the ticket's Decisions
- * that summoned a re-review (A11-290), and the stand-in a `kind` stands in for (HEY-145).
+ * that summoned a re-review (A11-290), and the stand-in a `kind` stands in for (HEY-145). `briefed` is what the reviewer started here reads (HEY-325): an `adopted` one was not started here, so what it read is not known.
  */
-function recordedStartOf(ctx: PoolContext, { url, head, kind }: Readonly<{ url: string; head: string; kind: StartKind }>): Readonly<{ recordedBefore: boolean; earlierLook: Look | undefined }> {
+function recordedStartOf(ctx: PoolContext, { url, head, kind, adopted }: Readonly<{ url: string; head: string; kind: StartKind; adopted: boolean }>): Readonly<{ recordedBefore: boolean; earlierLook: Look | undefined }> {
   const key = `${url}@${head}`;
   const { looks } = ctx.reviewerMemory;
   const recordedBefore = kind.recorded.has(key);
@@ -853,7 +853,7 @@ function recordedStartOf(ctx: PoolContext, { url, head, kind }: Readonly<{ url: 
   // The lines of the ticket's Decisions that summoned this re-review, kept so that a re-review that stays not convinced after them can be shown to the planner (A11-290).
   const decided = (kind.brief.rereview?.decisions ?? []).filter(({ kind: change }) => change === "added").map(({ text }) => text).join("\n");
   const stoodIn = kind.standsIn === true ? earlierLook : undefined;
-  looks.set(key, stoodIn === undefined ? { at: ctx.now(), body: kind.body, ...decisions, ...(decided === "" ? {} : { decided }), ...(kind.brief.rereview === undefined ? {} : { rereview: kind.brief.rereview }) } : standInLook(stoodIn, ctx.now()));
+  looks.set(key, briefedLook(stoodIn === undefined ? { at: ctx.now(), body: kind.body, ...decisions, ...(decided === "" ? {} : { decided }), ...(kind.brief.rereview === undefined ? {} : { rereview: kind.brief.rereview }) } : standInLook(stoodIn, ctx.now()), adopted ? undefined : decisions.decisions));
   return { recordedBefore, earlierLook };
 }
 
@@ -897,8 +897,11 @@ function refusedStartOf(ctx: PoolContext, { url, head, kind, started, recordedBe
   return { refusal: started.refusal, tookOver: null, ...withUnclaimed(started.unclaimed) };
 }
 
+/** `look` with the Decisions its reviewer was started with, `briefed`, where this start knows them (HEY-325). PURE. */
+const briefedLook = (look: Look, briefed: string | undefined): Look => (briefed === undefined ? look : { ...look, briefed });
+
 /** The look of a re-review started at `startedAt` that stands in for the one `look` is of: that one's, so what its brief did not tell is still new (HEY-145), less the question the door would not post. PURE. */
-const standInLook = (look: Look, startedAt: number): Look => ({ ...withoutKeys(look, "asked", "askedAt", "refusedOver"), startedAt });
+const standInLook = (look: Look, startedAt: number): Look => ({ ...withoutKeys(look, "asked", "askedAt", "refusedOver", "briefed"), startedAt });
 
 /** The keys the peaks of a reviewer of `url` on the board of `ctx` are kept under (HEY-143): its ticket's kind when a run holds the pull request, else its repository's. */
 function reviewerKeys(ctx: PoolContext, url: string): string[] {
