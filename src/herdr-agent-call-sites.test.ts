@@ -152,30 +152,47 @@ function madeDir(prefix: string): string {
 test("A11-241: a blocked seat is told the declare-or-decide instruction, and its pane read, by the short name (work-tick's tidyRoster, worker-state's paneOf)", () => {
   const herdr = fakeHerdrOnPath();
   const state = madeDir("long-name-state-");
-  writeFileSync(join(state, SHADOW_COPY_MARKER), "");
-  const shadow = process.env[SHADOW_STATE_DIR_ENV];
-  process.env[SHADOW_STATE_DIR_ENV] = state;
+  const shadow = enterShadowState(state);
   try {
-    tellBlocked({ roster: [{ label: LONG, status: "blocked" }], path: join(state, "told.json"), send: () => {} });
-    assert.ok(herdr.calls().some((line) => line === `--session org agent read ${SHORT} --source recent --lines 40`), herdr.calls().join("\n"));
-    assert.ok(herdr.calls().every((line) => !line.includes(` ${LONG} `)), "no call names the long label");
-    const before = herdr.calls().length;
-    mkdirSync(join(state, "ledger"), { recursive: true });
-    const meter = { phase: (_name: string, f: () => unknown) => f() } as never;
-    try {
-      tidyRoster([{ label: LONG, status: "blocked" }], join(state, "ledger", "l.jsonl"), meter);
-    } catch {
-      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-      // the tear-downs after the tell need a project; only the tell is read
-    }
-    const sent = herdr.calls().slice(before).filter((line) => line.includes("agent prompt"));
-    assert.ok(sent.length > 0 && sent.every((line) => line.startsWith(`--session org agent prompt ${SHORT} `)), herdr.calls().slice(before).join("\n"));
+    assertBlockedSeatIsTold(herdr, state);
+    assertTidyPromptsShortName(herdr, state);
   } finally {
     herdr.restore();
     if (shadow === undefined) delete process.env[SHADOW_STATE_DIR_ENV];
     else process.env[SHADOW_STATE_DIR_ENV] = shadow;
   }
 });
+
+function enterShadowState(state: string): string | undefined {
+  writeFileSync(join(state, SHADOW_COPY_MARKER), "");
+  const shadow = process.env[SHADOW_STATE_DIR_ENV];
+  process.env[SHADOW_STATE_DIR_ENV] = state;
+  return shadow;
+}
+
+function assertBlockedSeatIsTold(herdr: { calls: () => string[] }, state: string): void {
+  tellBlocked({ roster: [{ label: LONG, status: "blocked" }], path: join(state, "told.json"), send: () => {} });
+  assert.ok(herdr.calls().some((line) => line === `--session org agent read ${SHORT} --source recent --lines 40`), herdr.calls().join("\n"));
+  assert.ok(herdr.calls().every((line) => !line.includes(` ${LONG} `)), "no call names the long label");
+}
+
+function assertTidyPromptsShortName(herdr: { calls: () => string[] }, state: string): void {
+  const before = herdr.calls().length;
+  mkdirSync(join(state, "ledger"), { recursive: true });
+  tidyRosterQuietly(join(state, "ledger", "l.jsonl"));
+  const sent = herdr.calls().slice(before).filter((line) => line.includes("agent prompt"));
+  assert.ok(sent.length > 0 && sent.every((line) => line.startsWith(`--session org agent prompt ${SHORT} `)), herdr.calls().slice(before).join("\n"));
+}
+
+function tidyRosterQuietly(ledger: string): void {
+  const meter = { phase: (_name: string, f: () => unknown) => f() } as never;
+  try {
+    tidyRoster([{ label: LONG, status: "blocked" }], ledger, meter);
+  } catch {
+    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // the tear-downs after the tell need a project; only the tell is read
+  }
+}
 
 test("A11-241: the Escape that stops a closed row's instance (performRelease, interruptHolder) is sent by the short name", () => {
   const NOW = Date.parse("2026-10-04T19:33:00Z");
@@ -204,16 +221,25 @@ test("A11-241: the smoke scratch pane's workspace, agent start and agent read us
   const herdr = recorder();
   const created = JSON.stringify({ result: { workspace: { workspace_id: "w1" }, root_pane: { pane_id: "w1:p1" } } });
   const run = (args: string[]): string => (herdr.run(args) && args.includes("create") ? created : "{}");
-  const now = Date.now;
-  Date.now = () => 10 ** 40;
-  try {
-    hostSeams({ home: "/nonexistent", herdr: run }).smoke("worker", ["--model", "x"]);
-  } finally {
-    Date.now = now;
-  }
+  smokeWithFarFutureClock(run);
   const create = herdr.calls.find((args) => args.includes("create"))!;
   const [started] = herdr.named("start");
   assert.match(started, HERDR_AGENT_NAME);
   assert.equal(create[create.indexOf("--label") + 1], started, "the workspace label is the agent's name, as it was");
   assert.deepEqual(herdr.named("read"), [started]);
 });
+
+function smokeWithFarFutureClock(run: (args: string[]) => string): void {
+  const restoreClock = setFarFutureClock();
+  try {
+    hostSeams({ home: "/nonexistent", herdr: run }).smoke("worker", ["--model", "x"]);
+  } finally {
+    restoreClock();
+  }
+}
+
+function setFarFutureClock(): () => void {
+  const now = Date.now;
+  Date.now = () => 10 ** 40;
+  return () => { Date.now = now; };
+}

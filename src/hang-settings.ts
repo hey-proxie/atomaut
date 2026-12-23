@@ -69,15 +69,35 @@ export function hangConfFindings(reads: HostReads): Finding[] {
  * @param reads.readFile the readFile
  */
 function hangDifferences({ readFile }: HostReads): string[] {
+  return [...hangFileDifferences(readFile), ...liveHangDifferences(readFile)];
+}
+
+function hangFileDifferences(readFile: HostReads["readFile"]): string[] {
+  const file = readHangFile(readFile);
+  return typeof file === "string" ? [file] : [...settingDifferences(file), ...unknownKeyDifferences(file)];
+}
+
+/** The settings the file holds as `readFile` gives it, or the phrase for why it could not be read. */
+function readHangFile(readFile: HostReads["readFile"]): Map<string, string> | string {
+  try { return sysctlLines(readFile(HANG_CONF_PATH)); } catch (cause) {
+    return codeOf(cause) === "ENOENT" ? `${HANG_CONF_PATH} does not exist` : `NOT READ: ${HANG_CONF_PATH} (${describe(cause)})`;
+  }
+}
+
+function settingDifferences(file: Map<string, string>): string[] {
   const differs: string[] = [];
-  let file: Map<string, string> | undefined;
-  try { file = sysctlLines(readFile(HANG_CONF_PATH)); } catch (cause) {
-    differs.push(codeOf(cause) === "ENOENT" ? `${HANG_CONF_PATH} does not exist` : `NOT READ: ${HANG_CONF_PATH} (${describe(cause)})`);
-  }
-  if (file !== undefined) {
-    HANG_SETTINGS.forEach(({ key, value }) => { if (file.get(key) !== value) differs.push(`the file has kernel.${key} = ${file.get(key) ?? "(absent)"}, wanted ${value}`); });
-    [...file.keys()].forEach((key) => { if (!HANG_SETTINGS.some((s) => s.key === key)) differs.push(`the file sets kernel.${key}, which it should not hold`); });
-  }
+  HANG_SETTINGS.forEach(({ key, value }) => { if (file.get(key) !== value) differs.push(`the file has kernel.${key} = ${file.get(key) ?? "(absent)"}, wanted ${value}`); });
+  return differs;
+}
+
+function unknownKeyDifferences(file: Map<string, string>): string[] {
+  const differs: string[] = [];
+  [...file.keys()].forEach((key) => { if (!HANG_SETTINGS.some((s) => s.key === key)) differs.push(`the file sets kernel.${key}, which it should not hold`); });
+  return differs;
+}
+
+function liveHangDifferences(readFile: HostReads["readFile"]): string[] {
+  const differs: string[] = [];
   for (const { key, value } of HANG_SETTINGS) {
     try { noteLiveHangValue({ key, value, readFile, differs }); } catch (cause) { differs.push(`NOT READ: /proc/sys/kernel/${key} (${describe(cause)})`); }
   }

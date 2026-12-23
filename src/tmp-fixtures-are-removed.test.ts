@@ -44,11 +44,15 @@ function unremovedReason(source: string): string | undefined {
 function teardownRegions(code: string): string[] {
   const regions: string[] = [];
   for (const match of code.matchAll(TEARDOWN_OPEN)) {
-    const open = match.index + match[0].length - 1;
-    const end = closeOf(code, open);
-    if (end !== undefined) regions.push(code.slice(open, end));
+    const region = teardownRegionAt(code, match.index + match[0].length - 1);
+    if (region !== undefined) regions.push(region);
   }
   return regions;
+}
+
+function teardownRegionAt(code: string, open: number): string | undefined {
+  const end = closeOf(code, open);
+  return end === undefined ? undefined : code.slice(open, end);
 }
 
 /**

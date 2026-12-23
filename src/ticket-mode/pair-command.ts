@@ -54,6 +54,25 @@ export type PairDeps = Readonly<{
   err: (text: string) => void;
 }>;
 
+function runFromCommandLine(): void {
+  refuseUnknownFlags(["--board", "--terminal"], { entry: import.meta.url, command: "atomaut ticket:pair" });
+  if (process.argv.includes("--board") && process.argv.includes("--terminal")) {
+    process.stderr.write("ticket:pair: name --board or --terminal, not both: with neither, both codes are printed\n");
+    process.exit(1);
+  }
+  const mode: PairMode = process.argv.includes("--board") ? "board" : process.argv.includes("--terminal") ? "terminal" : "both";
+  runPairFromCli(mode).then((status) => process.exit(status), (err) => {
+    process.stderr.write(`ticket:pair: ${String((err as Error)?.message ?? err)}\n`);
+    process.exit(1);
+  });
+}
+
+async function runPairFromCli(mode: PairMode): Promise<number> {
+  const settings = readTicketSettings();
+  const active = await activatePlugins(settings.providers, defaultCatalog(), realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), undefined, ["exposure"]);
+  return runPair(mode, settings, defaultPairDeps(settings, active.exposure()));
+}
+
 /**
  * Prints the codes `mode` names, and returns the exit status. A board code that cannot be had is said and does not stop the terminal's; a
  * terminal that cannot pair exits 1 with the fix, after the board's code is printed. With no flag, the terminal's code is printed only when
@@ -64,40 +83,49 @@ export type PairDeps = Readonly<{
  * @param deps what the command reads and runs, and where it writes
  */
 export async function runPair(mode: PairMode, settings: TicketSettings, deps: PairDeps): Promise<number> {
-  let status = 0;
-  if (mode !== "terminal") {
-    try {
-      const { code, minutes } = await deps.board();
-      deps.out(`${code}\n  type it into http://127.0.0.1:${settings.uiPort}/ within ${minutes} minutes. It works once.\n`);
-    } catch (err) {
-      deps.err(`ticket:pair: ${String((err as Error)?.message ?? err)}\n`);
-      status = 1;
-    }
-  }
+  const status = mode === "terminal" ? 0 : await boardCodeStatus(settings, deps);
   if (mode === "board") return status;
   const exposed = await deps.exposed();
   const port = localTerminalPort(settings.terminal, exposed.name);
-  if (port === null) {
-    const why = unservedTerminal(settings, exposed);
-    if (mode === "terminal") {
-      deps.err(`ticket:pair: ${why}\n`);
-      return 1;
-    }
-    if (exposed.ports !== null && why !== null && settings.terminal !== null) deps.out(`${why}\n`);
-    return status;
-  }
+  if (port === null) return unservedStatus({ mode, settings, exposed, deps, status });
   if (mode === "both" && exposed.ports === null) return status;
+  return terminalCodeStatus({ port, settings, exposed, deps, status });
+}
+
+async function boardCodeStatus(settings: TicketSettings, deps: PairDeps): Promise<number> {
+  try {
+    await printBoardCode(settings, deps);
+    return 0;
+  } catch (err) {
+    deps.err(`ticket:pair: ${String((err as Error)?.message ?? err)}\n`);
+    return 1;
+  }
+}
+
+async function printBoardCode(settings: TicketSettings, deps: PairDeps): Promise<void> {
+  const { code, minutes } = await deps.board();
+  deps.out(`${code}\n  type it into http://127.0.0.1:${settings.uiPort}/ within ${minutes} minutes. It works once.\n`);
+}
+
+function unservedStatus({ mode, settings, exposed, deps, status }: { mode: PairMode; settings: TicketSettings; exposed: Exposed; deps: PairDeps; status: number }): number {
+  const why = unservedTerminal(settings, exposed);
+  if (mode === "terminal") return refusedPair(deps, String(why));
+  if (exposed.ports !== null && why !== null && settings.terminal !== null) deps.out(`${why}\n`);
+  return status;
+}
+
+async function terminalCodeStatus({ port, settings, exposed, deps, status }: { port: number; settings: TicketSettings; exposed: Exposed; deps: PairDeps; status: number }): Promise<number> {
   const program = terminalPair(settings, port, deps.terminal());
-  if (typeof program === "string") {
-    deps.err(`ticket:pair: ${program}\n`);
-    return 1;
-  }
-  if ((await deps.run(program)) !== 0) {
-    deps.err("ticket:pair: the worker terminal gave no pairing code: start it with `atomaut start terminal`, then run `atomaut ticket:pair --terminal` again\n");
-    return 1;
-  }
+  if (typeof program === "string") return refusedPair(deps, program);
+  if ((await deps.run(program)) !== 0) return refusedPair(deps, "the worker terminal gave no pairing code: start it with `atomaut start terminal`, then run `atomaut ticket:pair --terminal` again");
   deps.out(`  open ${terminalPage(port, exposed)} within ${TERMINAL_MINUTES} minutes, and enter the code there. It works once.\n`);
   return status;
+}
+
+/** Says through `deps` why no code is printed (`why`), and answers the status the command then ends with. */
+function refusedPair(deps: PairDeps, why: string): number {
+  deps.err(`ticket:pair: ${why}\n`);
+  return 1;
 }
 
 /**
@@ -157,17 +185,16 @@ export function unservedTerminal(settings: TicketSettings, exposed: Exposed): st
 export function defaultPairDeps(settings: TicketSettings, exposure: Exposure): PairDeps {
   return {
     board: () => pairingCode(settings),
-    terminal: () => ({
-      env: process.env,
-      home: homedir(),
-      read: readOrNull,
-      exists: existsSync,
-    }),
+    terminal: thisTerminalDeps,
     run: (program) => runOnThisTerminal(program),
     exposed: exposedBy(exposure),
     out: (text) => process.stdout.write(text),
     err: (text) => process.stderr.write(text),
   };
+}
+
+function thisTerminalDeps(): TerminalDeps {
+  return { env: process.env, home: homedir(), read: readOrNull, exists: existsSync };
 }
 
 /**
@@ -205,30 +232,20 @@ export function exposedBy(exposure: Exposure): () => Promise<Exposed> {
  */
 export async function pairingCode(settings: TicketSettings, request: typeof fetch = fetch): Promise<{ code: string; minutes: number }> {
   const key = readBoardKey(boardKeyPath(settings.stateDir));
-  const url = `http://127.0.0.1:${settings.uiPort}/api/pair-code`;
-  let response: Response;
-  try {
-    response = await request(url, { method: "POST", headers: { "x-ticket-token": key } });
-  } catch {
-    throw new Error(`no board page answers on 127.0.0.1:${settings.uiPort}: start it with atomaut ticket:ui`);
-  }
+  const response = await askPairCode(settings, key, request);
   if (!response.ok) throw new Error(`the server on 127.0.0.1:${settings.uiPort} refused (${response.status}): it may be another machine's, or an older atomaut's`);
   return await response.json() as { code: string; minutes: number };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  refuseUnknownFlags(["--board", "--terminal"], { entry: import.meta.url, command: "atomaut ticket:pair" });
-  if (process.argv.includes("--board") && process.argv.includes("--terminal")) {
-    process.stderr.write("ticket:pair: name --board or --terminal, not both: with neither, both codes are printed\n");
-    process.exit(1);
+async function askPairCode(settings: TicketSettings, key: string, request: typeof fetch): Promise<Response> {
+  const url = `http://127.0.0.1:${settings.uiPort}/api/pair-code`;
+  try {
+    return await request(url, { method: "POST", headers: { "x-ticket-token": key } });
+  } catch {
+    throw new Error(`no board page answers on 127.0.0.1:${settings.uiPort}: start it with atomaut ticket:ui`);
   }
-  const mode: PairMode = process.argv.includes("--board") ? "board" : process.argv.includes("--terminal") ? "terminal" : "both";
-  (async () => {
-    const settings = readTicketSettings();
-    const active = await activatePlugins(settings.providers, defaultCatalog(), realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), undefined, ["exposure"]);
-    return runPair(mode, settings, defaultPairDeps(settings, active.exposure()));
-  })().then((status) => process.exit(status), (err) => {
-    process.stderr.write(`ticket:pair: ${String((err as Error)?.message ?? err)}\n`);
-    process.exit(1);
-  });
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
+  runFromCommandLine();
 }

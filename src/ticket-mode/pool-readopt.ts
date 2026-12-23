@@ -31,27 +31,42 @@ const RESTARTED = "the pool restarted while it was running";
  * @param ctx the pool's context
  */
 export async function reconcile(ctx: PoolContext): Promise<void> {
-  const { store } = ctx;
   const listed = await listedByName(ctx);
   if (listed === null) return;
   const withPane = panesIn(listed);
-  const seen = new Set<string>();
-  for (const entry of store.get().entries.filter(isLive)) {
-    const { name } = runPlace(ctx, entry);
-    if (seen.has(name)) continue;
-    seen.add(name);
-    const members = runMembers(ctx, entry);
-    const agent = withPane(name);
-    if (agent === undefined) requeueOrLose(ctx, members, listed.get(name));
-    else if (entry.phase === "starting") adoptRun(ctx, members, agent);
-  }
-  for (const entry of store.get().entries.filter(isParked)) {
-    if (!listed.has(runPlace(ctx, entry).name)) update(ctx, (queue) => unpark(queue, entry.ticket.key));
-  }
+  reconcileLiveRuns(ctx, listed, withPane);
+  unparkAbsent(ctx, listed);
   reconcilePublish(ctx, withPane, listed);
   reconcileWriters(ctx, withPane, listed);
   await capListed(ctx, withPane);
   await endLeftScopes(ctx);
+}
+
+function reconcileLiveRuns(ctx: PoolContext, listed: ReadonlyMap<string, ListedAgent>, withPane: (name: string) => ListedAgent | undefined): void {
+  const seen = new Set<string>();
+  for (const entry of ctx.store.get().entries.filter(isLive)) {
+    const { name } = runPlace(ctx, entry);
+    if (markSeen(seen, name)) reconcileLiveRun(ctx, entry, { name, listed, withPane });
+  }
+}
+
+function unparkAbsent(ctx: PoolContext, listed: ReadonlyMap<string, ListedAgent>): void {
+  for (const entry of ctx.store.get().entries.filter(isParked)) {
+    if (!listed.has(runPlace(ctx, entry).name)) update(ctx, (queue) => unpark(queue, entry.ticket.key));
+  }
+}
+
+function markSeen(seen: Set<string>, name: string): boolean {
+  if (seen.has(name)) return false;
+  seen.add(name);
+  return true;
+}
+
+function reconcileLiveRun(ctx: PoolContext, entry: Entry, { name, listed, withPane }: { name: string; listed: ReadonlyMap<string, ListedAgent>; withPane: (name: string) => ListedAgent | undefined; }): void {
+  const members = runMembers(ctx, entry);
+  const agent = withPane(name);
+  if (agent === undefined) requeueOrLose(ctx, members, listed.get(name));
+  else if (entry.phase === "starting") adoptRun(ctx, members, agent);
 }
 
 /**
@@ -173,12 +188,13 @@ function reconcilePublish(ctx: PoolContext, withPane: (name: string) => ListedAg
   if (publish === undefined) return;
   const name = publishPlace(ctx, publish).name;
   const agent = withPane(name);
-  if (publish.phase === "starting" && agent !== undefined) {
-    const seat = seatOrLog(agent, "the publish run");
-    if (seat === null) return;
-    return update(ctx, (queue) => markPublishRunning(queue, seat.workspace, seat.pane));
-  }
+  if (publish.phase === "starting" && agent !== undefined) return seatStartingPublish(ctx, agent);
   if (unadoptable(publish.phase, name, listed)) failPublish(ctx);
+}
+
+function seatStartingPublish(ctx: PoolContext, agent: ListedAgent): void {
+  const seat = seatOrLog(agent, "the publish run");
+  if (seat !== null) update(ctx, (queue) => markPublishRunning(queue, seat.workspace, seat.pane));
 }
 
 /** The publish run of the pool `ctx` failed in the restart, and is started again once when it posted nothing (A11-494). */
@@ -195,15 +211,14 @@ function failPublish(ctx: PoolContext): void {
  */
 function reconcileWriters(ctx: PoolContext, withPane: (name: string) => ListedAgent | undefined, listed: ReadonlyMap<string, ListedAgent>): void {
   const { store } = ctx;
-  for (const run of store.get().writers ?? []) {
-    const name = writerPlace(ctx, run).name;
-    const agent = withPane(name);
-    if (run.phase === "starting" && agent !== undefined) {
-      seatStartingWriter(ctx, run.id, agent);
-      continue;
-    }
-    if (unadoptable(run.phase, name, listed)) failWriter(ctx, run);
-  }
+  for (const run of store.get().writers ?? []) reconcileWriter(ctx, run, { withPane, listed });
+}
+
+function reconcileWriter(ctx: PoolContext, run: WriterRun, { withPane, listed }: { withPane: (name: string) => ListedAgent | undefined; listed: ReadonlyMap<string, ListedAgent>; }): void {
+  const name = writerPlace(ctx, run).name;
+  const agent = withPane(name);
+  if (run.phase === "starting" && agent !== undefined) seatStartingWriter(ctx, run.id, agent);
+  else if (unadoptable(run.phase, name, listed)) failWriter(ctx, run);
 }
 
 function seatStartingWriter(ctx: PoolContext, runId: string, agent: ListedAgent): void {
@@ -244,21 +259,24 @@ const crashedWithoutPane = (entry: Entry): boolean => entry.phase === "finished"
  * @param agents the listing the pass reads once
  */
 export function readoptCrashed(ctx: PoolContext, agents: readonly ListedAgent[]): void {
-  const { now, store } = ctx;
+  const { store } = ctx;
   const working = new Map(agents.filter((agent) => agent.status === "working").map((agent) => [agent.label, agent]));
   if (working.size === 0) return;
   const taken = new Set<string>();
-  for (const entry of store.get().entries.filter(crashedWithoutPane)) {
-    const { name } = runPlace(ctx, entry);
-    const agent = working.get(name);
-    const seat = agent === undefined ? null : seatOf(agent);
-    if (taken.has(name) || seat === null) continue;
-    taken.add(name);
-    const members = store.get().entries.filter((e) => crashedWithoutPane(e) && runPlace(ctx, e).name === name);
-    updateEach(ctx, members, (queue, key) => adoptCrashed(queue, key, seat.workspace, seat.pane, now()));
-    log(`${members.map(({ ticket }) => ticket.key).join(", ")}: marked crashed, but its worker is working in ${name}, so the run is running again`);
-    for (const member of members.filter(({ movedFrom }) => movedFrom === undefined)) takeBack(ctx, store.get().entries.find((e) => e.ticket.key === member.ticket.key) ?? member);
-  }
+  for (const entry of store.get().entries.filter(crashedWithoutPane)) readoptCrashedRun(ctx, entry, { working, taken });
+}
+
+function readoptCrashedRun(ctx: PoolContext, entry: Entry, { working, taken }: { working: ReadonlyMap<string, ListedAgent>; taken: Set<string>; }): void {
+  const { now, store } = ctx;
+  const { name } = runPlace(ctx, entry);
+  const agent = working.get(name);
+  const seat = agent === undefined ? null : seatOf(agent);
+  if (taken.has(name) || seat === null) return;
+  taken.add(name);
+  const members = store.get().entries.filter((e) => crashedWithoutPane(e) && runPlace(ctx, e).name === name);
+  updateEach(ctx, members, (queue, key) => adoptCrashed(queue, key, seat.workspace, seat.pane, now()));
+  log(`${members.map(({ ticket }) => ticket.key).join(", ")}: marked crashed, but its worker is working in ${name}, so the run is running again`);
+  for (const member of members.filter(({ movedFrom }) => movedFrom === undefined)) takeBack(ctx, store.get().entries.find((e) => e.ticket.key === member.ticket.key) ?? member);
 }
 
 /** A run that may have a pane: the name herdr lists it under, the unit its scope is named after, and what the log calls it. */

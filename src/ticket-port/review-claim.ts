@@ -126,19 +126,28 @@ export async function claimHead({ instance, now, read, write, wait = delay, cloc
   const listingOfHead = rereview ? listingAfterVerdict : listingOf;
   const first = await listingOfHead(read, "read");
   if ("answer" in first) return first.answer;
-  const claims = claimsIn(first.entries);
-  const live = claims.filter((claim) => now - claim.created < REVIEW_LEASE_MS);
+  const live = claimsIn(first.entries).filter((claim) => now - claim.created < REVIEW_LEASE_MS);
   if (live[0]?.instance === instance) return { outcome: "won", tookOver: null };
   if (live[0] !== undefined) return { outcome: "held", instance: live[0].instance, since: live[0].created };
-  const expired = claims.filter((claim) => now - claim.created >= REVIEW_LEASE_MS && claim.instance !== instance).at(-1);
+  return claimOverFreeHead({ instance, now, read, write, wait, clock, otherSeen, listingOfHead, entries: first.entries });
+}
+
+async function claimOverFreeHead({ instance, now, read, write, wait, clock, otherSeen, listingOfHead, entries }: {
+  instance: string; now: number; read: () => Promise<readonly ClaimEntry[]>; write: (description: string) => Promise<void>; wait: (ms: number) => Promise<void>; clock: () => number; otherSeen: () => number | null; listingOfHead: typeof listingOf; entries: readonly ClaimEntry[];
+}): Promise<ClaimAnswer> {
+  const tookOver = tookOverOf({ entries, instance, now });
   const written = await attempt("write", () => write(claimDescriptionOf({ instance, now })));
   if ("unclaimed" in written) return aloneOrRefused({ refused: written.unclaimed, instance, now, read: () => listingOfHead(read, "write"), otherSeen });
   const back = await readBack({ now, read: () => listingOfHead(read, "readback"), wait, clock });
   if ("answer" in back) return back.answer;
   const { winner } = back;
   if (winner.instance !== instance) return { outcome: "held", instance: winner.instance, since: winner.created };
-  const tookOver = expired === undefined ? null : `took over the claim of ${expired.instance}, ${minutesOf(now - expired.created)} old with no verdict`;
   return { outcome: "won", tookOver };
+}
+
+function tookOverOf({ entries, instance, now }: { entries: readonly ClaimEntry[]; instance: string; now: number }): string | null {
+  const expired = claimsIn(entries).filter((claim) => now - claim.created >= REVIEW_LEASE_MS && claim.instance !== instance).at(-1);
+  return expired === undefined ? null : `took over the claim of ${expired.instance}, ${minutesOf(now - expired.created)} old with no verdict`;
 }
 
 /** The claim that holds the head among `entries` at `now`: the earliest one standing and under the lease, or none. */

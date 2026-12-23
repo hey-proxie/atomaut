@@ -425,6 +425,17 @@ export function renderProvenance(sample: ReturnType<typeof drawTriageSample>, { 
 }
 
 export function parseArgs(argv: string[]): Args {
+  const { flags, causes } = flagsAndCausesOf(argv);
+  const { from, to } = timesOf(flags);
+  validFlags(flags, causes);
+  return {
+    seed: flags.get("seed") ?? "", size: flags.has("size") ? Number(flags.get("size")) : DEFAULT_SIZE, from, to,
+    store: flags.get("store") ?? defaultStore(), json: flags.has("json"),
+    score: flags.get("score") ?? null, labels: flags.get("labels") ?? null, causes, prompt: flags.has("prompt"),
+  };
+}
+
+function flagsAndCausesOf(argv: string[]): { flags: Map<string, string>; causes: string[] } {
   const flags = new Map<string, string>();
   const causes: string[] = [];
   for (let argIndex = 0; argIndex < argv.length; argIndex++) {
@@ -433,13 +444,7 @@ export function parseArgs(argv: string[]): Args {
     else if (name === "cause") causes.push(argv[++argIndex] ?? "");
     else flags.set(name, argv[++argIndex]);
   }
-  const { from, to } = timesOf(flags);
-  validFlags(flags, causes);
-  return {
-    seed: flags.get("seed") ?? "", size: flags.has("size") ? Number(flags.get("size")) : DEFAULT_SIZE, from, to,
-    store: flags.get("store") ?? defaultStore(), json: flags.has("json"),
-    score: flags.get("score") ?? null, labels: flags.get("labels") ?? null, causes, prompt: flags.has("prompt"),
-  };
+  return { flags, causes };
 }
 
 /**

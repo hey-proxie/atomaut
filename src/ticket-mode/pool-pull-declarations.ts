@@ -1,5 +1,5 @@
 // @ts-check
-import { DEFAULT_KEYWORDS } from "./source.ts";
+import { DEFAULT_KEYWORDS, type Keywords } from "./source.ts";
 import { declarationOf } from "./ticket-references.ts";
 import { declarationsDue, declare, mergedPullSet, mergedPullUrls, recordDeclared, runPullUrls, type ReadDeclaration } from "./queue/queue-declarations.ts";
 import { pullLabel } from "./board-view/pull-label.ts";
@@ -16,17 +16,21 @@ import type { MergedFindings } from "../plugins/contracts/code-host.ts";
  * @param ctx the pool's context: its code host, its source and its store
  */
 export async function readPullDeclarations(ctx: PoolContext): Promise<void> {
-  const { codeHost, source, store } = ctx;
-  const keywords = source.keywords ?? DEFAULT_KEYWORDS;
-  for (const entry of declarationsDue(store.get())) {
-    const key = entry.ticket.key;
-    const read = codeHost.readMergedFindings === undefined ? [] : await readBodies(entry, codeHost.readMergedFindings.bind(codeHost));
-    if (read === null) continue;
-    const declared = declare(read.map(({ url, body }): ReadDeclaration => ({ url, declaration: declarationOf(body, key, keywords) })), runPullUrls(entry).length, mergedPullSet(entry));
-    update(ctx, (queue) => recordDeclared(queue, key, declared, keywords.closing));
-    const overruled = store.get().entries.find((e) => e.ticket.key === key)?.partialOverruled;
-    if (overruled !== undefined) log(`${key}: ${overruled.urls.map(pullLabel).join(", ")} said ${overruled.pull}, but its outcome said ${overruled.outcome === null ? "nothing remains" : `Partial: ${overruled.outcome}`}; the board followed the pull request`);
+  const keywords = ctx.source.keywords ?? DEFAULT_KEYWORDS;
+  for (const entry of declarationsDue(ctx.store.get())) {
+    await recordDeclarationOf(ctx, entry, keywords);
   }
+}
+
+async function recordDeclarationOf(ctx: PoolContext, entry: Entry, keywords: Keywords): Promise<void> {
+  const { codeHost, store } = ctx;
+  const key = entry.ticket.key;
+  const read = codeHost.readMergedFindings === undefined ? [] : await readBodies(entry, codeHost.readMergedFindings.bind(codeHost));
+  if (read === null) return;
+  const declared = declare(read.map(({ url, body }): ReadDeclaration => ({ url, declaration: declarationOf(body, key, keywords) })), runPullUrls(entry).length, mergedPullSet(entry));
+  update(ctx, (queue) => recordDeclared(queue, key, declared, keywords.closing));
+  const overruled = store.get().entries.find((e) => e.ticket.key === key)?.partialOverruled;
+  if (overruled !== undefined) log(`${key}: ${overruled.urls.map(pullLabel).join(", ")} said ${overruled.pull}, but its outcome said ${overruled.outcome === null ? "nothing remains" : `Partial: ${overruled.outcome}`}; the board followed the pull request`);
 }
 
 /**
@@ -46,11 +50,15 @@ async function readBodies(entry: Entry, readFindings: (url: string) => Promise<M
 
 async function readBody({ entry, url, readFindings }: { entry: Entry; url: string; readFindings: (url: string) => Promise<MergedFindings | null>; }): Promise<{ url: string; body: string } | null> {
   try {
-    const found = await readFindings(url);
-    if (found === null) return null;
-    return { url, body: found.body };
+    return await bodyOfFindings(url, readFindings);
   } catch (err) {
     log(`${entry.ticket.key}: what ${url} declared could not be read, and is asked again at the next refresh: ${messageOf(err)}`);
     return null;
   }
+}
+
+async function bodyOfFindings(url: string, readFindings: (url: string) => Promise<MergedFindings | null>): Promise<{ url: string; body: string } | null> {
+  const found = await readFindings(url);
+  if (found === null) return null;
+  return { url, body: found.body };
 }

@@ -33,10 +33,19 @@ function stubHerdr(body: string): { log: string; calls: () => string[] } {
  */
 async function stderrOf(fn: () => Promise<unknown>): Promise<string> {
   const written: string[] = [];
+  await runCapturingStderr(fn, written);
+  return written.join("");
+}
+
+async function runCapturingStderr(fn: () => Promise<unknown>, written: string[]): Promise<void> {
+  const restore = captureStderr(written);
+  try { await fn().catch(() => undefined); } finally { restore(); }
+}
+
+function captureStderr(written: string[]): () => void {
   const original = process.stderr.write;
   process.stderr.write = ((chunk: unknown) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  try { await fn().catch(() => undefined); } finally { process.stderr.write = original; }
-  return written.join("");
+  return () => { process.stderr.write = original; };
 }
 
 test("herdrRunAsync resolves what herdr printed, called with the arguments it was given", async () => {
@@ -80,11 +89,20 @@ test("herdrRunAsync rejects with no status when herdr outlives its bound", async
 
 test("A11-379: the event loop goes on while herdr answers", async () => {
   stubHerdr("sleep 0.4");
-  let ticks = 0;
-  const timer = setInterval(() => { ticks += 1; }, 20);
-  try { await herdrRunAsync(["x"]); } finally { clearInterval(timer); }
+  const ticks = await countTicksWhile(() => herdrRunAsync(["x"]));
   assert.ok(ticks >= 5, `the loop ran ${ticks} times in the 400 ms herdr took`);
 });
+
+async function countTicksWhile(run: () => Promise<unknown>): Promise<number> {
+  let ticks = 0;
+  await runWithTicker(run, () => { ticks += 1; });
+  return ticks;
+}
+
+async function runWithTicker(run: () => Promise<unknown>, onTick: () => void): Promise<void> {
+  const timer = setInterval(onTick, 20);
+  try { await run(); } finally { clearInterval(timer); }
+}
 
 /**
  * One scripted herdr. Both runners record the calls they make.
@@ -113,13 +131,15 @@ const listing = (...workspaces: { label: string; status: string; id?: string }[]
 function herdrOf(others: { label: string; status: string; id: string }[], { gone = [] as string[], broken = [] as string[] } = {}) {
   return (args: string[]): string => {
     if (args[2] === "workspace" && args[3] === "list") return listing({ label: "ceo", status: "idle", id: "w1" }, { label: "orchestrator", status: "idle", id: "w2" }, ...others);
-    if (args[2] === "pane" && args[3] === "read") {
-      if (gone.includes(args[4])) throw PANE_GONE;
-      if (broken.includes(args[4])) throw new Error("herdr did not answer");
-      return "a screen";
-    }
+    if (args[2] === "pane" && args[3] === "read") return paneReadScreen(args[4], { gone, broken });
     throw new Error(`unexpected herdr call: ${args.join(" ")}`);
   };
+}
+
+function paneReadScreen(pane: string, { gone, broken }: { gone: string[]; broken: string[] }): string {
+  if (gone.includes(pane)) throw PANE_GONE;
+  if (broken.includes(pane)) throw new Error("herdr did not answer");
+  return "a screen";
 }
 
 const READ_CASES: [string, (args: string[]) => string][] = [

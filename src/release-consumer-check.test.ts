@@ -31,6 +31,15 @@ const CONSUMER = process.env["A11IGN_CHECKOUT"];
 
 type Declared = { exports: Record<string, readonly string[]>; data: readonly string[] };
 
+function assertUnreadableShapeRefused() {
+  const root = consumerFixture({ "p.ts": "const DECLARED_EXPORTS = { './x': [name] };\nconst DATA_EXPORTS = [];\n" });
+  try {
+    assert.throws(() => readDeclared(join(root, "p.ts")), /does not evaluate/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
 function readDeclared(file: string = join(ROOT, "src", "public-interface.test.ts")): Declared {
   const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
   return { exports: literalOf(source, "DECLARED_EXPORTS") as Declared["exports"], data: literalOf(source, "DATA_EXPORTS") as string[] };
@@ -103,16 +112,16 @@ function consumerFixture(files: Record<string, string>): string {
  */
 function consumerProblems(uses: readonly Use[], declared: Declared): string[] {
   const problems: string[] = [];
-  for (const use of uses) {
-    const subpath = use.specifier.replace(/^atomaut/, ".");
-    const names = declared.exports[subpath];
-    if (names === undefined && declared.data.includes(subpath)) continue;
-    if (names === undefined) {
-      problems.push(`${use.file}: imports ${use.specifier}, which the declared interface does not name`);
-      continue;
-    }
-    use.names.forEach((name) => { if (!names.includes(name)) problems.push(`${use.file}: takes ${name} from ${use.specifier}, which is not a declared name`); });
-  }
+  for (const use of uses) problems.push(...useProblems(use, declared));
+  return problems;
+}
+
+function useProblems(use: Use, declared: Declared): string[] {
+  const subpath = use.specifier.replace(/^atomaut/, ".");
+  const names = declared.exports[subpath];
+  if (names === undefined) return declared.data.includes(subpath) ? [] : [`${use.file}: imports ${use.specifier}, which the declared interface does not name`];
+  const problems: string[] = [];
+  use.names.forEach((name) => { if (!names.includes(name)) problems.push(`${use.file}: takes ${name} from ${use.specifier}, which is not a declared name`); });
   return problems;
 }
 
@@ -121,14 +130,21 @@ function scan(root: string): { uses: Use[]; filesRead: number } {
   const uses: Use[] = [];
   let filesRead = 0;
   for (const file of filesUnder(root)) {
-    const extension = extname(file);
-    const isSource = SOURCE_EXTENSIONS.has(extension);
-    if (!isSource && !WORKFLOW_EXTENSIONS.has(extension)) continue;
-    filesRead += 1;
-    const text = readFileSync(file, "utf8");
-    uses.push(...(isSource ? usesInSource(file, text) : usesInWorkflow(file, text)));
+    const found = usesOfReadableFile(file);
+    if (found !== undefined) {
+      filesRead += 1;
+      uses.push(...found);
+    }
   }
   return { uses, filesRead };
+}
+
+function usesOfReadableFile(file: string): Use[] | undefined {
+  const extension = extname(file);
+  const isSource = SOURCE_EXTENSIONS.has(extension);
+  if (!isSource && !WORKFLOW_EXTENSIONS.has(extension)) return undefined;
+  const text = readFileSync(file, "utf8");
+  return isSource ? usesInSource(file, text) : usesInWorkflow(file, text);
 }
 
 function* filesUnder(dir: string): Generator<string> {
@@ -182,13 +198,15 @@ function destructuredNames(call: ts.CallExpression): string[] {
  * @param node the import, export or module call
  */
 function boundNames(node: ts.Node): string[] {
-  if (ts.isImportDeclaration(node)) {
-    const clause = node.importClause;
-    const named = clause?.namedBindings !== undefined && ts.isNamedImports(clause.namedBindings) ? clause.namedBindings.elements.map((e) => (e.propertyName ?? e.name).text) : [];
-    return [...(clause?.name === undefined ? [] : ["default"]), ...named];
-  }
+  if (ts.isImportDeclaration(node)) return importedNames(node);
   if (ts.isExportDeclaration(node)) return node.exportClause !== undefined && ts.isNamedExports(node.exportClause) ? node.exportClause.elements.map((e) => (e.propertyName ?? e.name).text) : [];
   return [];
+}
+
+function importedNames(node: ts.ImportDeclaration): string[] {
+  const clause = node.importClause;
+  const named = clause?.namedBindings !== undefined && ts.isNamedImports(clause.namedBindings) ? clause.namedBindings.elements.map((e) => (e.propertyName ?? e.name).text) : [];
+  return [...(clause?.name === undefined ? [] : ["default"]), ...named];
 }
 
 /**
@@ -245,12 +263,7 @@ test("the declared list is READ from public-interface.test.ts, not copied: it ho
   const declared = readDeclared();
   assert.ok(Object.keys(declared.exports).length >= 9, `read ${Object.keys(declared.exports).length} declared subpaths`);
   assert.deepEqual(declared.data, ["./package.json"]);
-  const root = consumerFixture({ "p.ts": "const DECLARED_EXPORTS = { './x': [name] };\nconst DATA_EXPORTS = [];\n" });
-  try {
-    assert.throws(() => readDeclared(join(root, "p.ts")), /does not evaluate/);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  assertUnreadableShapeRefused();
 });
 
 interface Step { name?: string; run?: string; uses?: string; with?: Record<string, unknown>; env?: Record<string, string>; if?: unknown; "continue-on-error"?: unknown }

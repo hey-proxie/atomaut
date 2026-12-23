@@ -38,18 +38,29 @@ export function closedUnderHalfOrders({ prs, trackers, homeRepo, stateDir, state
   prs: readonly any[]; trackers: readonly TrackerRows[]; homeRepo: string; stateDir: string; state: CanaryState; log: (line: string) => void;
 }): BlockingOrder[] {
   if (!machineryFlagOn(state, CLOSED_UNDER_HALF_FLAG)) return [];
+  return recordClosedUnderHalf({ prs, trackers, homeRepo, stateDir, log });
+}
+
+function recordClosedUnderHalf({ prs, trackers, homeRepo, stateDir, log }: Omit<Parameters<typeof closedUnderHalfOrders>[0], "state">): BlockingOrder[] {
   const path = `${stateDir}/${CLOSED_UNDER_HALF_FILE}`;
   try {
-    const told: Record<string, number> = readJsonObject(path).told ?? {};
-    const standing = rowsClosedUnderOpenHalf({ prs, trackers, homeRepo });
-    const key = ({ row, half }: ClosedUnderHalf) => `${row}|${half}`;
-    const fresh = standing.filter((found) => told[key(found)] === undefined);
-    writeJsonObject(path, { told: Object.fromEntries(standing.map((found) => [key(found), told[key(found)] ?? Date.now()])) });
-    return fresh.map((found) => closedUnderHalfOrder(found));
+    return freshClosedUnderHalfOrders({ path, prs, trackers, homeRepo });
   } catch (error) {
     log(`closed-under-half: no order this tick, the record was not kept (${String((error as Error).message).split("\n")[0]}).\n`);
     return [];
   }
+}
+
+function freshClosedUnderHalfOrders({ path, prs, trackers, homeRepo }: Parameters<typeof rowsClosedUnderOpenHalf>[0] & { path: string }): BlockingOrder[] {
+  const told: Record<string, number> = readJsonObject(path).told ?? {};
+  const standing = rowsClosedUnderOpenHalf({ prs, trackers, homeRepo });
+  const fresh = standing.filter((found) => told[closedUnderHalfKey(found)] === undefined);
+  writeJsonObject(path, { told: Object.fromEntries(standing.map((found) => [closedUnderHalfKey(found), told[closedUnderHalfKey(found)] ?? Date.now()])) });
+  return fresh.map((found) => closedUnderHalfOrder(found));
+}
+
+function closedUnderHalfKey({ row, half }: ClosedUnderHalf): string {
+  return `${row}|${half}`;
 }
 
 /**
@@ -81,12 +92,16 @@ export function rowsClosedUnderOpenHalf({ prs, trackers, homeRepo }: { prs: read
   const found = new Map<string, ClosedUnderHalf>();
   for (const pr of prs) {
     if (pr?.isDraft === true || typeof pr?.body !== "string" || !Number.isFinite(Number(pr.number))) continue;
-    const repo = String(pr.repo ?? homeRepo);
-    for (const ref of closedRowsOf(pr.body, repo)) {
-      noteClosedRow({ pr, repo, ref, trackers, homeRepo, found });
-    }
+    noteClosedRowsOfPr({ pr, trackers, homeRepo, found });
   }
   return [...found.values()];
+}
+
+function noteClosedRowsOfPr({ pr, trackers, homeRepo, found }: { pr: Parameters<typeof rowsClosedUnderOpenHalf>[0]["prs"][number]; trackers: readonly TrackerRows[]; homeRepo: string; found: Map<string, ClosedUnderHalf>; }): void {
+  const repo = String(pr.repo ?? homeRepo);
+  for (const ref of closedRowsOf(pr.body, repo)) {
+    noteClosedRow({ pr, repo, ref, trackers, homeRepo, found });
+  }
 }
 
 /**

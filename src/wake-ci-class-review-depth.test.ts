@@ -227,6 +227,13 @@ test("withReviewDepth: an engineer's order is never read, and an unreadable diff
   assert.equal(thrown[0].prompt, REVIEW_ORDER.prompt);
 });
 
+function tickOverFiles(dir: string, files: string[]) {
+  stubs(dir, ghAnswer("pulls/9/files", files.map((filename) => ({ filename })))
+    + ghAnswer("pulls/9", { changed_files: files.length, additions: 3, deletions: 1, title: "a change", body: "Closes: none -- test" }));
+  const ran = tick(dir, REVIEW_ORDER);
+  return { stdout: ran.stdout, stderr: ran.stderr, herdr: readFileSync(join(dir, "herdr-calls"), "utf8") };
+}
+
 /**
  * A herdr that has no workspaces and opens one, as `wake-reviewer-instance.test.ts`'s entry test does.
  * @param dir the directory the stub commands are written into
@@ -258,10 +265,7 @@ test("#4888 THE WAKE ENTRY, review-depth: a reviewer for a pull request that cha
   const run = (files: string[]) => {
     const dir = mkdtempSync(join(tmpdir(), "wake-depth-"));
     try {
-      stubs(dir, ghAnswer("pulls/9/files", files.map((filename) => ({ filename })))
-        + ghAnswer("pulls/9", { changed_files: files.length, additions: 3, deletions: 1, title: "a change", body: "Closes: none -- test" }));
-      const ran = tick(dir, REVIEW_ORDER);
-      return { stdout: ran.stdout, stderr: ran.stderr, herdr: readFileSync(join(dir, "herdr-calls"), "utf8") };
+      return tickOverFiles(dir, files);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -275,18 +279,22 @@ test("#4888 THE WAKE ENTRY, review-depth: a reviewer for a pull request that cha
   assert.doesNotMatch(docs.herdr, /Review depth:/, "no provider and no risky path: the order as the gate wrote it");
 });
 
+function assertSettledRedIsClassified(dir: string): void {
+  stubs(dir, ghAnswer("pulls/77", { head: { sha: SHA, ref: "agent/x-77" } })
+    + ghAnswer("/check-runs", { check_runs: [{ name: "ts", conclusion: "failure", details_url: "https://github.com/a/b/actions/runs/555/job/666" }] })
+    + ghAnswer("actions/runs/555", { name: "CI", run_attempt: 1 })
+    + `  *'actions/jobs/666/logs'*) printf '%s\\n' 'API rate limit exceeded' ;;\n`
+    + ghAnswer("actions/runs?", { workflow_runs: [] }));
+  const ran = tick(dir, RED_ORDER);
+  assert.match(ran.stderr, /wake: worker-4\/pr-checks-failing\/pr-77\/abcdef12 CI failure class: infrastructure -> rerun-after-reset \(rule:/, ran.stderr);
+  const checkless = tick(dir, { ...RED_ORDER, causeKey: "worker-4/pr-checks-failing/pr-77/checkless/abcdef12" });
+  assert.doesNotMatch(checkless.stderr, /CI failure class/, "the control: the same tick with an order that is not a settled red");
+}
+
 test("#4888 THE WAKE ENTRY, ci-failure-class: a settled-red order is classified before delivery and the class and route are in the journal; a checkless one is not read", () => {
   const dir = mkdtempSync(join(tmpdir(), "wake-class-"));
   try {
-    stubs(dir, ghAnswer("pulls/77", { head: { sha: SHA, ref: "agent/x-77" } })
-      + ghAnswer("/check-runs", { check_runs: [{ name: "ts", conclusion: "failure", details_url: "https://github.com/a/b/actions/runs/555/job/666" }] })
-      + ghAnswer("actions/runs/555", { name: "CI", run_attempt: 1 })
-      + `  *'actions/jobs/666/logs'*) printf '%s\\n' 'API rate limit exceeded' ;;\n`
-      + ghAnswer("actions/runs?", { workflow_runs: [] }));
-    const ran = tick(dir, RED_ORDER);
-    assert.match(ran.stderr, /wake: worker-4\/pr-checks-failing\/pr-77\/abcdef12 CI failure class: infrastructure -> rerun-after-reset \(rule:/, ran.stderr);
-    const checkless = tick(dir, { ...RED_ORDER, causeKey: "worker-4/pr-checks-failing/pr-77/checkless/abcdef12" });
-    assert.doesNotMatch(checkless.stderr, /CI failure class/, "the control: the same tick with an order that is not a settled red");
+    assertSettledRedIsClassified(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

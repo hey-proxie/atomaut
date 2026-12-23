@@ -134,12 +134,7 @@ export function windowStartOf(events: TraceEvent[]): number | null {
  * @param options.now the time the report is taken, in milliseconds
  */
 export function reportLines({ closed, events, now }: { closed: ClosedRow[]; events: TraceEvent[]; now: number }): string[] {
-  const priced = repriceEvents(events);
-  const started = firstHaikuStart(closed.filter((row) => row.haiku), priced);
-  const inWindow = closed.filter((row) => started !== null && row.closedAt >= started && row.closedAt <= now);
-  const measured = inWindow.map((row) => measuresOf(row, priced));
-  const haiku = measured.filter((row) => row.haiku);
-  const other = measured.filter((row) => !row.haiku);
+  const { started, inWindow, haiku, other } = windowedMeasuresOf({ closed, events, now });
   const closers = { haiku: closersOf(inWindow.filter((row) => row.haiku)), other: closersOf(inWindow.filter((row) => !row.haiku)) };
   const verdicts = stopRule({ haiku, other, closedInWindow: haiku.length, started, now });
   const verdictText = (v: Verdict): string => `${v.tripped === null ? "UNREADABLE" : v.tripped ? "STOP" : "ok"}  ${v.line}`;
@@ -147,6 +142,14 @@ export function reportLines({ closed, events, now }: { closed: ClosedRow[]; even
     `${HAIKU_TIER_LABEL} rows:`, ...groupLines(summarise(haiku), closers.haiku), ...effortLines(haiku),
     "other rows closed in the same window:", ...groupLines(summarise(other), closers.other), ...effortLines(other),
     "stop rule (STOP: set enabled to false in src/haiku-tier.json; UNREADABLE decides nothing):", ...verdicts.map(verdictText)];
+}
+
+function windowedMeasuresOf({ closed, events, now }: { closed: ClosedRow[]; events: TraceEvent[]; now: number }): { started: number | null; inWindow: ClosedRow[]; haiku: RowMeasures[]; other: RowMeasures[] } {
+  const priced = repriceEvents(events);
+  const started = firstHaikuStart(closed.filter((row) => row.haiku), priced);
+  const inWindow = closed.filter((row) => started !== null && row.closedAt >= started && row.closedAt <= now);
+  const measured = inWindow.map((row) => measuresOf(row, priced));
+  return { started, inWindow, haiku: measured.filter((row) => row.haiku), other: measured.filter((row) => !row.haiku) };
 }
 
 /** One closed row's figures. `events` must already be repriced.
@@ -339,15 +342,17 @@ function groupLines(summary: Summary, closers: { noPr: number; unresolved: numbe
 function effortLines(rows: RowMeasures[]): string[] {
   if (rows.length === 0) return ["  effort: no rows"];
   const efforts = [...new Set(rows.map((row) => row.effort))].sort(byEffortOrder);
-  const groups = efforts.map((effort) => {
-    const group = rows.filter((row) => row.effort === effort);
-    const summary = summarise(group);
-    return `  at ${effort}: ${group.length} rows; first-pass merge ${summary.firstPassRate === null ? "none merged" : rateText(summary.nMerged, summary.firstPassRate)}; `
-      + `review rejections per PR ${summary.meanRejections === null ? "none merged" : `${summary.meanRejections.toFixed(2)} (n=${summary.nMerged})`}; `
-      + `cost per row, median ${summary.medianCostUsd === null ? "no turns held" : `$${summary.medianCostUsd.toFixed(2)} (n=${summary.nCost})`}`;
-  });
+  const groups = efforts.map((effort) => effortLineOf(rows, effort));
   return ["  effort of each row's turns (a row whose turns name none is `unknown`, not `low`):", ...groups,
     `  per row: ${[...rows].sort((a, b) => a.number - b.number).map((row) => `#${row.number} ${row.effort}`).join(", ")}`];
+}
+
+function effortLineOf(rows: RowMeasures[], effort: string): string {
+  const group = rows.filter((row) => row.effort === effort);
+  const summary = summarise(group);
+  return `  at ${effort}: ${group.length} rows; first-pass merge ${summary.firstPassRate === null ? "none merged" : rateText(summary.nMerged, summary.firstPassRate)}; `
+    + `review rejections per PR ${summary.meanRejections === null ? "none merged" : `${summary.meanRejections.toFixed(2)} (n=${summary.nMerged})`}; `
+    + `cost per row, median ${summary.medianCostUsd === null ? "no turns held" : `$${summary.medianCostUsd.toFixed(2)} (n=${summary.nCost})`}`;
 }
 
 /** `low` before `high`, an effort this report has no place for after them (alphabetically), then `mixed` and `unknown` last.

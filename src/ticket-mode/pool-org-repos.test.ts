@@ -33,6 +33,16 @@ const POLL_MS = 5;
 /** How many times the test waits for the reads and passes a move woke: each wait is several turns of the event loop. */
 const SETTLE_TURNS = 20;
 
+async function assertWrongRepoNeedsYou(where: string): Promise<void> {
+  const run = await working();
+  await run.ends(wrongRepo(where));
+  assert.deepEqual(run.calls, [], `${JSON.stringify(where)}: nothing was cloned`);
+  assert.deepEqual([run.entry(KEY).phase, run.entry(KEY).outcome, run.entry(KEY).workspace], ["finished", wrongRepo(where), "w1"], JSON.stringify(where));
+  assert.equal(runStatus(run.entry(KEY)), "needs-you", JSON.stringify(where));
+  assert.equal(run.closes(), 0, "the person can still answer the worker");
+  assert.deepEqual(run.recorded(), run.clones, "the host file is as it was");
+}
+
 /**
  * Each outcome file is dated after the one before, so the board reads the latest. A move lists the organisation and clones, which is real file work: the waits give it turns of the event loop, and then wait for a clone or a start in time, bounded, since turns are not time.
  * @param max how many workers the pool may run at once
@@ -86,10 +96,17 @@ function machine() {
   const calls: string[][] = [];
   const refuses = new Set<string>();
   const cloneState = { delayMs: 0, inFlight: 0 };
+  const waitOutClone = async (): Promise<void> => {
+    try {
+      if (cloneState.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, cloneState.delayMs));
+    } finally {
+      cloneState.inFlight -= 1;
+    }
+  };
   const git: Git = async (cwd, args) => {
     if (args[0] !== "clone") return "";
     cloneState.inFlight += 1;
-    try { if (cloneState.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, cloneState.delayMs)); } finally { cloneState.inFlight -= 1; }
+    await waitOutClone();
     const fullName = /github\.com\/(.+?)\.git$/.exec(args[args.length - 2])![1];
     calls.push([cwd, ...args]);
     if (refuses.has(fullName)) throw new Error(`fatal: repository 'https://github.com/${fullName}.git/' not found`);
@@ -141,15 +158,7 @@ test("a wrong-repo naming an organisation repository the host already has is mov
 });
 
 test("a wrong-repo that names a repository outside the organisation, an archived one, or none in particular still reads Needs you, with the worker's words and its workspace kept", async () => {
-  for (const where of ["other-org/service: a backend service", "acme/old-archive: archived, so not in the listing", "a backend service nobody here owns"]) {
-    const run = await working();
-    await run.ends(wrongRepo(where));
-    assert.deepEqual(run.calls, [], `${JSON.stringify(where)}: nothing was cloned`);
-    assert.deepEqual([run.entry(KEY).phase, run.entry(KEY).outcome, run.entry(KEY).workspace], ["finished", wrongRepo(where), "w1"], JSON.stringify(where));
-    assert.equal(runStatus(run.entry(KEY)), "needs-you", JSON.stringify(where));
-    assert.equal(run.closes(), 0, "the person can still answer the worker");
-    assert.deepEqual(run.recorded(), run.clones, "the host file is as it was");
-  }
+  for (const where of ["other-org/service: a backend service", "acme/old-archive: archived, so not in the listing", "a backend service nobody here owns"]) await assertWrongRepoNeedsYou(where);
 });
 
 test("a wrong-repo whose organisation cannot be listed reads Needs you: the board moves nothing on a guess", async () => {

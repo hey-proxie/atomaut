@@ -185,14 +185,18 @@ test("the executables of a command line: segments, `VAR=` prefixes, builtins ski
 
 test("TBD, etc., as appropriate and handle edge cases are refused WITHOUT a list, naming the field that says them", () => {
   for (const [text, phrase] of [["TBD", "TBD"], ["the callers, etc.", "etc."], ["escape as appropriate", "as appropriate"], ["handle edge cases", "handle edge cases"]] as const) {
-    const result = lintWith("  - wiring the lint into row-file", `  - ${text}`);
-    assert.deepEqual(fieldsOf(result), ["out_of_scope[0]"], text);
-    assert.deepEqual(rulesOf(result), ["vague"], text);
-    assert.ok(result.findings[0].message.includes(phrase), text);
+    assertVagueRefused(text, phrase);
   }
   const inCase = lintWith("when: the lint runs", "when: the lint runs, etc.");
   assert.deepEqual(fieldsOf(inCase), ["tests.cases[0].when"], "the path names the case and the part");
 });
+
+function assertVagueRefused(text: string, phrase: string) {
+  const result = lintWith("  - wiring the lint into row-file", `  - ${text}`);
+  assert.deepEqual(fieldsOf(result), ["out_of_scope[0]"], text);
+  assert.deepEqual(rulesOf(result), ["vague"], text);
+  assert.ok(result.findings[0].message.includes(phrase), text);
+}
 
 test("`handle edge cases` WITH its list is clean (the twin), and `errors:`/`examples:` are verbatim and are not scanned", () => {
   assert.deepEqual(lintWith("  - wiring the lint into row-file", "  - \"handle edge cases: an empty list, a duplicate key, a tab\"").findings, []);
@@ -223,12 +227,16 @@ test("more than one subsystem is refused: a repository boundary, or two top dire
 
 test("an empty `out_of_scope` is refused in each shape of empty, and a non-empty one is clean (the twin)", () => {
   for (const [label, replacement] of [["a missing key", ""], ["an empty list", "out_of_scope: []"], ["a bare key", "out_of_scope:"], ["a blank string", "out_of_scope: \"  \""]] as const) {
-    const result = lintSpec(parsed(GOOD.replace("out_of_scope:\n  - wiring the lint into row-file", replacement)), deps());
-    assert.deepEqual(fieldsOf(result), ["out_of_scope"], label);
-    assert.deepEqual(rulesOf(result), label === "a missing key" ? ["empty-out-of-scope"] : ["empty-out-of-scope"], label);
+    assertEmptyOutOfScopeRefused(label, replacement);
   }
   assert.deepEqual(lintSpec(parsed(GOOD), deps()).findings, []);
 });
+
+function assertEmptyOutOfScopeRefused(label: string, replacement: string) {
+  const result = lintSpec(parsed(GOOD.replace("out_of_scope:\n  - wiring the lint into row-file", replacement)), deps());
+  assert.deepEqual(fieldsOf(result), ["out_of_scope"], label);
+  assert.deepEqual(rulesOf(result), label === "a missing key" ? ["empty-out-of-scope"] : ["empty-out-of-scope"], label);
+}
 
 test("a missing required field names the field: `files`, `tests`, `run`", () => {
   const result = lintSpec(parsed("out_of_scope:\n  - x"), deps());
@@ -283,17 +291,21 @@ testEach("the machine's answers: `bash -n` parses without running, PATH finds no
 test("the checkout's answers: a file under a declared root exists, a missing one does not, a prefix with no root is `null`", () => {
   const dir = mkdtempSync(join(tmpdir(), "spec-lint-"));
   try {
-    mkdirSync(join(dir, "src"));
-    writeFileSync(join(dir, "src", "x.ts"), "");
-    const real = machineDeps({ "": dir, other: dir });
-    assert.equal(real.fileExists("src/x.ts"), true);
-    assert.equal(real.fileExists("other:src/x.ts"), true);
-    assert.equal(real.fileExists("src/gone.ts"), false);
-    assert.equal(real.fileExists("unknown-repo:src/x.ts"), null, "no checkout declared for the prefix: could not tell, which is not absent");
+    assertCheckoutAnswers(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function assertCheckoutAnswers(dir: string) {
+  mkdirSync(join(dir, "src"));
+  writeFileSync(join(dir, "src", "x.ts"), "");
+  const real = machineDeps({ "": dir, other: dir });
+  assert.equal(real.fileExists("src/x.ts"), true);
+  assert.equal(real.fileExists("other:src/x.ts"), true);
+  assert.equal(real.fileExists("src/gone.ts"), false);
+  assert.equal(real.fileExists("unknown-repo:src/x.ts"), null, "no checkout declared for the prefix: could not tell, which is not absent");
+}
 
 test("below the threshold the verdict warns: it labels `spec:review` and wakes product-manager", () => {
   assert.equal(SPEC_REVIEW_THRESHOLD, 3);
@@ -427,9 +439,13 @@ test("`readAll` carries the read into the report's inputs through its seam", () 
         return underspecifiedReading([]);
       },
     });
-    assert.deepEqual(seen, [NOW]);
-    assert.deepEqual(inputs.underspecified, { status: "read", total: 0, byField: {}, overLimit: [] });
+    assertSeamCarriedRead(seen, inputs);
   } finally {
     rmSync(stateDir, { recursive: true, force: true });
   }
 });
+
+function assertSeamCarriedRead(seen: number[], inputs: ReturnType<typeof readAll>) {
+  assert.deepEqual(seen, [NOW]);
+  assert.deepEqual(inputs.underspecified, { status: "read", total: 0, byField: {}, overLimit: [] });
+}

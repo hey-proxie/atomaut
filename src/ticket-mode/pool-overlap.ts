@@ -127,19 +127,25 @@ function isBranchToRead(ctx: PoolContext, entry: Entry): boolean {
  * @param runs the runs whose branches are read
  */
 export async function readPushedHeads(ctx: PoolContext, runs: readonly Entry[]): Promise<void> {
-  const found = await Promise.all(runs.map(async (run) => {
-    const repo = repoOf(run) ?? "";
-    try {
-      const head = await withinTime(ctx.readMs, `the remote's read of ${run.ticket.branch}`, remoteHead(ctx.git, ctx.settings.clones[repo], run.ticket.branch));
-      return head === null ? null : ([run.ticket.key, { repo, head }] as const);
-    } catch (err) {
-      if (!ctx.recordSaid.has(`pushed:${run.ticket.key}`)) log(`${run.ticket.key}: the remote could not say whether ${run.ticket.branch} is pushed: ${messageOf(err)}`);
-      ctx.recordSaid.add(`pushed:${run.ticket.key}`);
-      return null;
-    }
-  }));
+  const found = await Promise.all(runs.map((run) => readPushedHead(ctx, run)));
   const pushed = new Map(found.filter((each) => each !== null));
   if (pushed.size > 0) update(ctx, (queue) => recordPushedHeads(queue, pushed));
+}
+
+async function readPushedHead(ctx: PoolContext, run: Entry) {
+  const repo = repoOf(run) ?? "";
+  try {
+    const head = await withinTime(ctx.readMs, `the remote's read of ${run.ticket.branch}`, remoteHead(ctx.git, ctx.settings.clones[repo], run.ticket.branch));
+    return head === null ? null : ([run.ticket.key, { repo, head }] as const);
+  } catch (err) {
+    notePushedReadFailure(ctx, run, err);
+    return null;
+  }
+}
+
+function notePushedReadFailure(ctx: PoolContext, run: Entry, err: unknown): void {
+  if (!ctx.recordSaid.has(`pushed:${run.ticket.key}`)) log(`${run.ticket.key}: the remote could not say whether ${run.ticket.branch} is pushed: ${messageOf(err)}`);
+  ctx.recordSaid.add(`pushed:${run.ticket.key}`);
 }
 
 /** When the worktrees of the runs at work were last read, by pool: the diffs are not taken on every pass. */
@@ -181,22 +187,31 @@ function isWorktreeToRead(ctx: PoolContext, entry: Entry): boolean {
  * @param runs the runs whose worktrees are read
  */
 export async function readCommittedFiles(ctx: PoolContext, runs: readonly Entry[]): Promise<void> {
-  const found = await Promise.all(runs.map(async (run) => {
-    const repo = repoOf(run) ?? "";
-    try {
-      const { folder } = runPlace(ctx, run);
-      if (!worktreesIn(folder).includes(repo)) return [run.ticket.key, null] as const;
-      const worktree = join(folder, repo);
-      const files = await withinTime(ctx.readMs, `the diff of ${run.ticket.key}'s worktree`, committedFilesOf(ctx.git, worktree, repo));
-      return [run.ticket.key, files] as const;
-    } catch (err) {
-      if (!ctx.recordSaid.has(`worktree:${run.ticket.key}`)) log(`${run.ticket.key}: its worktree's commits could not be read, so it holds its whole repository: ${messageOf(err)}`);
-      ctx.recordSaid.add(`worktree:${run.ticket.key}`);
-      return [run.ticket.key, null] as const;
-    }
-  }));
+  const found = await Promise.all(runs.map((run) => readCommittedFilesOf(ctx, run)));
   const read = new Map(found.filter((each) => each !== null));
   if (read.size > 0) update(ctx, (queue) => recordCommittedFiles(queue, read));
+}
+
+async function readCommittedFilesOf(ctx: PoolContext, run: Entry): Promise<readonly [string, string[] | null]> {
+  const repo = repoOf(run) ?? "";
+  try {
+    return [run.ticket.key, await readWorktreeFiles(ctx, run, repo)] as const;
+  } catch (err) {
+    noteWorktreeReadFailure(ctx, run, err);
+    return [run.ticket.key, null] as const;
+  }
+}
+
+async function readWorktreeFiles(ctx: PoolContext, run: Entry, repo: string): Promise<string[] | null> {
+  const { folder } = runPlace(ctx, run);
+  if (!worktreesIn(folder).includes(repo)) return null;
+  const worktree = join(folder, repo);
+  return withinTime(ctx.readMs, `the diff of ${run.ticket.key}'s worktree`, committedFilesOf(ctx.git, worktree, repo));
+}
+
+function noteWorktreeReadFailure(ctx: PoolContext, run: Entry, err: unknown): void {
+  if (!ctx.recordSaid.has(`worktree:${run.ticket.key}`)) log(`${run.ticket.key}: its worktree's commits could not be read, so it holds its whole repository: ${messageOf(err)}`);
+  ctx.recordSaid.add(`worktree:${run.ticket.key}`);
 }
 
 /**

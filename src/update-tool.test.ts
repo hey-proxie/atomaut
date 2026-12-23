@@ -139,43 +139,62 @@ test("#3443 (7): a release commit that is NOT an ancestor of the branch, tagged,
   withGitSandbox((sandbox) => {
     const scratch = realpathSync(mkdtempSync(join(tmpdir(), "update-tool-3443-clone-")));
     try {
-      sandbox.run(["symbolic-ref", "HEAD", "refs/heads/main"]);
-      sandbox.commit("merge one", ["--allow-empty"]);
-      const release = (version: any) => {
-        sandbox.run(["checkout", "-q", "--detach", "main"]);
-        sandbox.commit(`release ${version}`, ["--allow-empty"]);
-        sandbox.run(["tag", version]);
-        sandbox.run(["checkout", "-q", "main"]);
-        return sandbox.run(["rev-parse", `${version}^{commit}`]).trim();
-      };
-      const [tool, project] = [join(scratch, "tool"), join(scratch, "project")];
-      for (const clone of [tool, project]) execFileSync("git", ["clone", "-q", sandbox.dir, clone], { env: sandboxGitEnv(), encoding: "utf8" });
-      const git = gitAt(tool);
-      const projectHead = gitAt(project)(["rev-parse", "HEAD"]);
-      const nine = release("v1.2.9");
-      const ten = release("v1.2.10");
-      sandbox.commit("merge two, unreleased", ["--allow-empty"]);
-
-      git(["fetch", "-q", "origin"]);
-      assert.equal(git(["tag", "--list"]).trim(), "", "POSITIVE CONTROL: a plain `git fetch origin` brings no tag down, the release commits being on no branch");
-      assert.throws(() => git(["cat-file", "-e", `${ten}^{commit}`]), "and the release commit itself is not in the clone");
-
-      assert.equal(updateTool(tool, git), `atomaut v1.2.10 (${ten})`);
-      assert.equal(git(["rev-parse", "HEAD"]).trim(), ten, "the tool is at the newest release, not at origin/main");
-      assert.notEqual(git(["rev-parse", "HEAD"]).trim(), git(["rev-parse", "origin/main"]).trim());
-      assert.equal(liveToolVersion(git), "v1.2.10", "and the reader says so from the checkout");
-
-      assert.equal(updateTool(tool, git, "v1.2.9"), `atomaut v1.2.9 (${nine})`, "pinning the previous tag is the whole rollback");
-      assert.equal(git(["rev-parse", "HEAD"]).trim(), nine);
-      assert.throws(() => updateTool(tool, git, "v1.2.8"), /pins v1\.2\.8/);
-      assert.equal(git(["rev-parse", "HEAD"]).trim(), nine, "an absent pin moved nothing");
-      assert.equal(gitAt(project)(["rev-parse", "HEAD"]), projectHead, "the project checkout beside the tool was never moved");
-      assert.equal(gitAt(project)(["tag", "--list"]).trim(), "", "and never fetched from");
+      assertTaglessCloneFindsRelease({ sandbox, scratch });
     } finally {
       rmSync(scratch, { recursive: true, force: true });
     }
   });
 });
+
+function assertTaglessCloneFindsRelease({ sandbox, scratch }: { sandbox: GitSandbox; scratch: string }): void {
+  cloneBeforeReleases({ sandbox, scratch });
+  const found = releasesOnTheClone({ sandbox, scratch });
+  assertNewestReleaseFound(found);
+  assertRollbackPinsPrevious(found);
+}
+
+function cloneBeforeReleases({ sandbox, scratch }: { sandbox: GitSandbox; scratch: string }): void {
+  sandbox.run(["symbolic-ref", "HEAD", "refs/heads/main"]);
+  sandbox.commit("merge one", ["--allow-empty"]);
+  for (const clone of [join(scratch, "tool"), join(scratch, "project")]) execFileSync("git", ["clone", "-q", sandbox.dir, clone], { env: sandboxGitEnv(), encoding: "utf8" });
+}
+
+function releasesOnTheClone({ sandbox, scratch }: { sandbox: GitSandbox; scratch: string }) {
+  const [tool, project] = [join(scratch, "tool"), join(scratch, "project")];
+  const git = gitAt(tool);
+  const projectHead = gitAt(project)(["rev-parse", "HEAD"]);
+  const nine = releaseOf(sandbox, "v1.2.9");
+  const ten = releaseOf(sandbox, "v1.2.10");
+  sandbox.commit("merge two, unreleased", ["--allow-empty"]);
+  return { tool, project, git, projectHead, nine, ten };
+}
+
+function releaseOf(sandbox: GitSandbox, version: string): string {
+  sandbox.run(["checkout", "-q", "--detach", "main"]);
+  sandbox.commit(`release ${version}`, ["--allow-empty"]);
+  sandbox.run(["tag", version]);
+  sandbox.run(["checkout", "-q", "main"]);
+  return sandbox.run(["rev-parse", `${version}^{commit}`]).trim();
+}
+
+function assertNewestReleaseFound({ tool, git, ten }: ReturnType<typeof releasesOnTheClone>): void {
+  git(["fetch", "-q", "origin"]);
+  assert.equal(git(["tag", "--list"]).trim(), "", "POSITIVE CONTROL: a plain `git fetch origin` brings no tag down, the release commits being on no branch");
+  assert.throws(() => git(["cat-file", "-e", `${ten}^{commit}`]), "and the release commit itself is not in the clone");
+  assert.equal(updateTool(tool, git), `atomaut v1.2.10 (${ten})`);
+  assert.equal(git(["rev-parse", "HEAD"]).trim(), ten, "the tool is at the newest release, not at origin/main");
+  assert.notEqual(git(["rev-parse", "HEAD"]).trim(), git(["rev-parse", "origin/main"]).trim());
+  assert.equal(liveToolVersion(git), "v1.2.10", "and the reader says so from the checkout");
+}
+
+function assertRollbackPinsPrevious({ tool, project, git, projectHead, nine }: ReturnType<typeof releasesOnTheClone>): void {
+  assert.equal(updateTool(tool, git, "v1.2.9"), `atomaut v1.2.9 (${nine})`, "pinning the previous tag is the whole rollback");
+  assert.equal(git(["rev-parse", "HEAD"]).trim(), nine);
+  assert.throws(() => updateTool(tool, git, "v1.2.8"), /pins v1\.2\.8/);
+  assert.equal(git(["rev-parse", "HEAD"]).trim(), nine, "an absent pin moved nothing");
+  assert.equal(gitAt(project)(["rev-parse", "HEAD"]), projectHead, "the project checkout beside the tool was never moved");
+  assert.equal(gitAt(project)(["tag", "--list"]).trim(), "", "and never fetched from");
+}
 
 test("#3443: the listener's journal opens with the atomaut version it loaded, and a project with no `messaging` key still prints its OFF line after it", () => {
   const listener = fileURLToPath(new URL("./messaging/listen.ts", import.meta.url));
@@ -209,30 +228,46 @@ function withDependencyHost(release: (sandbox: GitSandbox) => void, fn: (host: D
   withGitSandbox((sandbox) => {
     const scratch = realpathSync(mkdtempSync(join(tmpdir(), "update-tool-714-")));
     try {
-      sandbox.run(["symbolic-ref", "HEAD", "refs/heads/main"]);
-      writePackage(sandbox.dir, OLD_TOOLCHAIN);
-      writeFile(join(sandbox.dir, "src", "tick.ts"), "// v1.0.0\n");
-      sandbox.run(["add", "."]);
-      sandbox.commit("v1.0.0");
-      sandbox.run(["tag", "v1.0.0"]);
-      const tool = join(scratch, "tool");
-      execFileSync("git", ["clone", "-q", sandbox.dir, tool], { env: sandboxGitEnv(), encoding: "utf8" });
-      release(sandbox);
-      sandbox.run(["add", "-A"]);
-      sandbox.commit("v1.0.1");
-      sandbox.run(["tag", "v1.0.1"]);
-      const git = gitAt(tool);
-      git(["fetch", "--force", "--tags", "--quiet", "origin"]);
-      git(["checkout", "--detach", "refs/tags/v1.0.0", "--quiet"]);
-      writeFile(join(tool, "node_modules", "@hey-proxie", "toolchain", "package.json"), JSON.stringify({ name: "@hey-proxie/toolchain", version: "0.1.2" }));
-      const units = join(scratch, "units");
-      mkdirSync(units);
-      const sha = (tag: string) => git(["rev-parse", `refs/tags/${tag}^{commit}`]).trim();
-      fn({ tool, units, git, v100: sha("v1.0.0"), v101: sha("v1.0.1") });
+      fn(dependencyHostOf({ sandbox, scratch, release }));
     } finally {
       rmSync(scratch, { recursive: true, force: true });
     }
   });
+}
+
+function dependencyHostOf({ sandbox, scratch, release }: { sandbox: GitSandbox; scratch: string; release: (sandbox: GitSandbox) => void }): DependencyHost {
+  return dependencyHostAt({ tool: cloneAfterV100({ sandbox, scratch, release }), scratch });
+}
+
+function dependencyHostAt({ tool, scratch }: { tool: string; scratch: string }): DependencyHost {
+  const git = gitAt(tool);
+  git(["fetch", "--force", "--tags", "--quiet", "origin"]);
+  git(["checkout", "--detach", "refs/tags/v1.0.0", "--quiet"]);
+  writeFile(join(tool, "node_modules", "@hey-proxie", "toolchain", "package.json"), JSON.stringify({ name: "@hey-proxie/toolchain", version: "0.1.2" }));
+  const units = join(scratch, "units");
+  mkdirSync(units);
+  const sha = (tag: string) => git(["rev-parse", `refs/tags/${tag}^{commit}`]).trim();
+  return { tool, units, git, v100: sha("v1.0.0"), v101: sha("v1.0.1") };
+}
+
+function cloneAfterV100({ sandbox, scratch, release }: { sandbox: GitSandbox; scratch: string; release: (sandbox: GitSandbox) => void }): string {
+  commitV100(sandbox);
+  const tool = join(scratch, "tool");
+  execFileSync("git", ["clone", "-q", sandbox.dir, tool], { env: sandboxGitEnv(), encoding: "utf8" });
+  release(sandbox);
+  sandbox.run(["add", "-A"]);
+  sandbox.commit("v1.0.1");
+  sandbox.run(["tag", "v1.0.1"]);
+  return tool;
+}
+
+function commitV100(sandbox: GitSandbox): void {
+  sandbox.run(["symbolic-ref", "HEAD", "refs/heads/main"]);
+  writePackage(sandbox.dir, OLD_TOOLCHAIN);
+  writeFile(join(sandbox.dir, "src", "tick.ts"), "// v1.0.0\n");
+  sandbox.run(["add", "."]);
+  sandbox.commit("v1.0.0");
+  sandbox.run(["tag", "v1.0.0"]);
 }
 
 /**
