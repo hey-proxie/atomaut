@@ -57,7 +57,8 @@ test("HEY-325: a first reviewer still closing after its verdict is not called a 
 async function rereviewingBoard(): Promise<Awaited<ReturnType<typeof blockedBoard>>> {
   const run = await blockedBoard({ later: "## Done-when\n\nThe list sorts by name.\n" });
   await run.pool.reviewNewHeads();
-  run.fixture.store.set({ ...run.fixture.store.get(), entries: [{ ...run.fixture.store.get().entries[0], finishedAt: 60 }] });
+  const queue = run.fixture.store.get();
+  run.fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], finishedAt: 60 }] });
   run.pull.body = "Closes NBF-1\n\nOutside-Region: a.ts -- the sort lives there\n";
   await run.pool.reviewNewHeads();
   assert.equal(run.reviewer.started.length, 2, "the edit started a re-review");

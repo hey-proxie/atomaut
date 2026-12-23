@@ -21,7 +21,7 @@ export const NAMED = "755772d0bbbb";
 export const RULED = "## Done-when\n\nThe list sorts by name.\n\n## Decisions (Ann, 2026-12-22)\n\n* **Decision:** Keep it.\n";
 export const NAMES = `**Review of #11 at \`${NAMED.slice(0, 8)}\`, by reviewer-1: not convinced**`;
 
-export const ASKS = `**Review of #11 at \`${HEAD}\`, by reviewer-1: needs a decision (CI run 41)**\n\nReading 1: hold the plan. Reading 2: accept the departure.\n`;
+const ASKS = `**Review of #11 at \`${HEAD}\`, by reviewer-1: needs a decision (CI run 41)**\n\nReading 1: hold the plan. Reading 2: accept the departure.\n`;
 
 /** A board whose pull request's only review, at {@link HEAD}, is the declared reviewer App's `needs a decision`, on a head whose first reviewer has gone. */
 export async function askedBoard(): Promise<Awaited<ReturnType<typeof board>>> {
@@ -94,7 +94,7 @@ function askersOf({ host, repo, url }: Awaited<ReturnType<typeof seededPull>>, p
  * The repositories a sweep of a pool with `clones` lists, and the one among them that is the clone `nbl-ui-netbox`. Its owner is the declared project's, which differs by the run (HEY-147: a reviewer's run declared another, the sweep
  * never listed the hardcoded one, and a test waited three days for its read). Asked of the gate, so after {@link reviewerPostsAs} has loaded it.
  */
-export async function sweptBy(clones: Readonly<Record<string, string>>) {
+async function sweptBy(clones: Readonly<Record<string, string>>) {
   const listed = reviewedRepositoriesOf(clones, await warmOrigins(clones));
   const repo = listed.find((repository) => repository.endsWith("/nbl-ui-netbox"));
   assert.ok(repo, `the sweep lists no nbl-ui-netbox: ${listed.join(", ")}`);
