@@ -17,7 +17,7 @@ import { stripClosedClaims } from "./work-gate.ts";
 import { dropUnknownHandoffs, UNKNOWN_SESSION_MS } from "./wake/session-endings.ts";
 import { queueHandoff, readHandoffs, HANDOFF_QUEUE_FILE } from "./wake/seat-reset.ts";
 import { WAKEABLE } from "./wake/exit-and-limits.ts";
-import { IDLE_STATUSES } from "./idle-claimant.ts";
+import { IDLE_STATUSES } from "./claims/idle-claimant.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";

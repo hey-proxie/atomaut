@@ -52,7 +52,7 @@ import { PARKED_LABEL, conditionHolds, declaredWaitsOf, isItemWait, waitFieldsOf
 import { machineryFlagOn, type CanaryState } from "./org-health/fleet-build-readings.ts";
 import type { WaitFacts } from "./wait-condition.ts";
 import { notBeforeDate, notBeforeIso } from "./waiting-condition.ts";
-import { CLAIM_LABEL, READY_LABEL } from "./claim-labels.ts";
+import { CLAIM_LABEL, READY_LABEL } from "./claims/claim-labels.ts";
 import { ANSWER_PREFIX, BACKLOG_LABEL, BLOCKED_LABEL, NEEDS_CHAIRMAN_LABEL } from "./project-vocabulary.ts";
 import { REPO } from "./project-identity.ts";
 import { templateFieldsReason } from "./row-claim/template-fields-rule.ts";

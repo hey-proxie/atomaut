@@ -1,4 +1,4 @@
-import { READY_LABEL, CLAIM_LABEL } from "../../claim-labels.ts";
+import { READY_LABEL, CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { ANSWER_PREFIX } from "../../waiting-condition.ts";
 import { subjectMention, subjectRef } from "../../review-attribution.ts";
 import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project-vocabulary.ts";

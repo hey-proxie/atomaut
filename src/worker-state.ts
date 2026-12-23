@@ -17,7 +17,7 @@
 // because `claim-stall.ts` and the gate import this file for the reading and must not pay for them.
 import { mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { claimRecordOf } from "./claim-record.ts";
+import { claimRecordOf } from "./claims/claim-record.ts";
 import { DEFAULT_ANSWERER, MANAGER_SEATS, decidedBy } from "./decided-by.ts";
 import { herdrAgentName, herdrRun } from "./herdr-agents.ts";
 import type { BlockerWriter } from "./ticket-port/port.ts";

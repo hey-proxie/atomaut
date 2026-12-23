@@ -23,12 +23,12 @@
 // the same stock is one question however the tracker lists it.
 //
 // A LEAF: relative imports of leaves only, like `org-retro.ts`, which imports it and runs before any install.
-import { READY_LABEL } from "./claim-labels.ts";
+import { READY_LABEL } from "./claims/claim-labels.ts";
 import { readRowsByLabel } from "./ticket-port/rows-by-label.ts"; // #5076: the ready list is a connection, never a search
 import { asListJson } from "./ticket-port/rows-since.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 import { rows } from "./plugins/rows.ts";
-import { HOLD_LABEL_PREFIX } from "./idle-claimant.ts";
+import { HOLD_LABEL_PREFIX } from "./claims/idle-claimant.ts";
 import { LANE_PREFIX, NEEDS_CHAIRMAN_LABEL } from "./project-vocabulary.ts";
 import { HAIKU_TIER_LABEL } from "./worker-profile.ts";
 

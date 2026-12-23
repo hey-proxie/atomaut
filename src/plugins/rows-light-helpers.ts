@@ -4,7 +4,7 @@
 // How GitHub's rate-limit answers are read (`api-pool.ts`), the claim label and the error a window read throws: three leaves, none of which evaluates the project's declaration, so a program that only
 // reads rows by label (`provider-low-confidence --question`) loads them on a host with no project. `rows.ts` registers them; `rows-helpers.ts` is the other part.
 import { poolFromRateLimitField, poolFromResponse, rawResponse } from "../api-pool.ts";
-import { CLAIM_LABEL } from "../claim-labels.ts";
+import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { WindowCutShort } from "../ticket-port/window-cut-short.ts";
 import type { RowsReadHelpers } from "./contracts/code-host-rows.ts";
 

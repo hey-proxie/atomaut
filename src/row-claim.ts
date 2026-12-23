@@ -86,7 +86,7 @@ import { readChairmanPriority, EMERGENCY_PRIORITY_LABEL, readEmergencyPriority, 
 import { CHAIRMAN_PRIORITY_LABEL } from "./work-gate/vocabulary.ts"; // #3566, slice 4: `wake.ts` above already loads it, and it never loads this file. #4793: and the gate's own reading of whose a chairman row is. #989: and the gate's own verdict on which emergency row is honoured
 import { lookup } from "./merge-guard/lookups.ts";
 import { readJsonObject, cloneOfKey, unmetWaitingFor } from "./claim-stall/stall-causes-and-claim-readings.ts";
-import { writeJsonObject } from "./claim-stall.ts";
+import { writeJsonObject } from "./claims/claim-stall.ts";
 import { inBuildReason, lookupHeldRows, lookupOtherHeldIssues } from "./row-claim/own-pr-health-rule.ts";
 import { resolveBlockedByOverride, blockedByExceptionNote } from "./row-claim/blocked-by-rule.ts";
 import { blockedByEdgeReason, lookupBlockedByEdge } from "./row-claim/blocked-by-edge-rule.ts";
@@ -94,7 +94,7 @@ import { claimedRegionOverlapReason, fileOverlapReason, lookupClaimedRegions, lo
 import { isRowsByLabelRead, readRowsByLabel } from "./ticket-port/rows-by-label.ts"; // #5039: label reads without SEARCH
 import { readSweepWindows, recordOverrunRefusal, sweepFreezeAtClaim, sweepFreezeOf, type SweepRow } from "./sweep-window.ts"; // #4603: a declared sweep freezes its Region for its window
 import { templateFieldsReason, lookupIssueBody } from "./row-claim/template-fields-rule.ts";
-import { scopeHash, claimedScopeOf, CLAIM_RECORD_SCOPE } from "./claim-scope.ts"; // #4759: the leaf the tick compares the record with the live row from
+import { scopeHash, claimedScopeOf, CLAIM_RECORD_SCOPE } from "./claims/claim-scope.ts"; // #4759: the leaf the tick compares the record with the live row from
 import { REPOSITORY as INSTALLED_RULE_REPOSITORY, staleRuleReason } from "./row-claim/stale-rule-guard.ts";
 import { stateEntryPath } from "./host-config.ts";
 import { CLAIM_GUARD_HELD_KIND, CLAIM_REFUSED_KIND, FAILURE_LEDGER_FILE, recordFailure } from "./failure-ledger.ts"; // #972: a refusal is a line of the ledger the storm signal reads
@@ -112,7 +112,7 @@ import { claimRefusal, recordRemoval } from "./worktree-removal.ts";
 
 /** What the worktree-removal log (#2782) names as the asker for this file's two removers. */
 const CALLER = "row-claim.ts";
-import { CLAIM_LABEL, STARTED_LABEL, CLAIM_RECORD_MARKER, STATE_LABELS, stateLabelFindings } from "./claim-labels.ts";
+import { CLAIM_LABEL, STARTED_LABEL, CLAIM_RECORD_MARKER, STATE_LABELS, stateLabelFindings } from "./claims/claim-labels.ts";
 // #2619 (child 3d of #69): the rest of this file's vocabulary -- `blocked`, `answer:`, `session:`.
 import { BLOCKED_LABEL, BACKLOG_LABEL, ANSWER_PREFIX, SESSION_PREFIX } from "./project-vocabulary.ts";
 import { worktreeOwner, stampWorktree, OWNER_FILE } from "./worktree-owner.ts";

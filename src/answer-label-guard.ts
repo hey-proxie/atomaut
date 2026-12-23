@@ -7,7 +7,7 @@
  * The newest comment decides (a question asked and then answered by a later report is no longer owed), and an unreadable newest comment is a REFUSAL, never "allowed".
  * A question is raised ONCE: a label given after the newest comment (cleared by its owner without a comment) is not given again by the next edition day's replay.
  */
-import { CLAIM_RECORD_MARKER } from "./claim-labels.ts";
+import { CLAIM_RECORD_MARKER } from "./claims/claim-labels.ts";
 
 export type AnswerLabelFacts = {
   /** The row's state as the writer read it: `OPEN` or `CLOSED` (any case). */

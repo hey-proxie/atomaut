@@ -16,7 +16,7 @@ import { parseWorktreeList, isWorkingTreeClean, mergeStatus, detachedMergeStatus
 import { worktreeOwner } from "../worktree-owner.ts";
 import { familyMember } from "../arm-pr.ts";
 import { holderWorkAtRisk, workAtRisk, gitRun, KEPT_CLAIMS_FILE, RESTART_STATE_FILE, RESTART_RESEND_WINDOW_MS, readJsonObject, INTERRUPTED_TEXT, INTERRUPTED_SETTLE_MS, THRASH_TEXT } from "../claim-stall/stall-causes-and-claim-readings.ts";
-import { pathExists, statMtime, readHerdrRestart, paneInterrupted, paneThrashed, killedDeliveries, writeJsonObject, mergedPrMention, openPrMentions } from "../claim-stall.ts";
+import { pathExists, statMtime, readHerdrRestart, paneInterrupted, paneThrashed, killedDeliveries, writeJsonObject, mergedPrMention, openPrMentions } from "../claims/claim-stall.ts";
 import { listingIsComplete, firstLine, herdrAgentName, herdrReason } from "../herdr-agents.ts";
 import { EXIT, SESSION_ID, WAKEABLE, defaultGh, engineerEligibility, guardedGh, paneReader, redPullRequestOf, rowMention, transcriptOf, type Enrichable, type SpareInstance } from "./exit-and-limits.ts";
 import { CLAIM_LANDED, ENRICH_AHEAD, ROW_CLAIM, activeDrain, cyclesReport, defaultExec, drainedRoles, enrichDecisionDeps, keyedClone, launchWorktree, refailNote, rerunRedOnServerError, settleGoneKept, type EnrichDeps, type Exec, type KeptClaim, verdictLine } from "./release-line-and-seats.ts";
@@ -385,7 +385,7 @@ export function spareWorktrees({ role, rows, repoRoot, run = defaultGit }: { rol
 export type ReleaseDeps = { run: (args: string[]) => string, exec: Exec, io: import("../claim-stall/stall-causes-and-claim-readings.ts").HostReads, now: number, agents: { label: string, status: string }[], isSpare: (label: string) => boolean, host: { worktreesDir: string, primary: string, exists: (path: string) => boolean }, env: Record<string, string>, gh: (args: string[]) => string, warn: (line: string) => void, cycle: (cycle: SpareCycle) => void, dropInstance: (role: string) => SpareInstance | undefined, keepInstance: (role: string, row: number) => SpareInstance, remember: (row: number, kept: KeptClaim | null) => void,
   /** agent-org#834: the repository a tracker KEY declares, and the host's clone of it -- seams for a keyed request, defaulting to the live declaration and `host.json` */
   trackerRepo?: (key: string) => string | null, cloneOf?: (key: string) => { clone: string } | { refusal: string }, };
-export type ReleaseRequest = import("../claim-stall.ts").ReleaseRequest;
+export type ReleaseRequest = import("../claims/claim-stall.ts").ReleaseRequest;
 
 /** Where a release's row and its tree are: `repo` is the repository the row's number is in, `primary` the checkout its branch and launch worktree are of. */
 type ReleaseSite = { repo: string, primary: string };
@@ -796,7 +796,7 @@ export function escalationMemory(ledgerPath: string, unavailable: (label: string
  * @returns the orders that remain, one line per release that did not land, and the seats
  *   whose workspace a release closed (#3568): herdr's listing was read BEFORE this, so it still shows them, and an order sent to one is refused `agent_not_found`
  */
-export function performReleases<Order extends { causeKey: string, release?: import("../claim-stall.ts").ReleaseRequest }>(orders: Order[], agents: { label: string; status: string; }[], { ledgerPath, hostLayout }: { ledgerPath: string; hostLayout: { worktreesDir: string; primary: string; }; }): { orders: Order[]; failed: string[]; goneSeats: Map<string, string>; } {
+export function performReleases<Order extends { causeKey: string, release?: import("../claims/claim-stall.ts").ReleaseRequest }>(orders: Order[], agents: { label: string; status: string; }[], { ledgerPath, hostLayout }: { ledgerPath: string; hostLayout: { worktreesDir: string; primary: string; }; }): { orders: Order[]; failed: string[]; goneSeats: Map<string, string>; } {
   const requests = orders.flatMap((o) => (o.release === undefined ? [] : [o.release]));
   const goneSeats: Map<string, string> = new Map();
   const lines = performClaimReleases(requests, agents, { ledgerPath, host: hostLayout, goneSeats });

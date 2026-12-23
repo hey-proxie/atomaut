@@ -18,9 +18,9 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { claimRecordComment } from "../row-claim.ts";
-import { CLAIM_LABEL } from "../claim-labels.ts";
+import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { claimFactsFrom, readClaim } from "../claim-stall/stall-causes-and-claim-readings.ts";
-import { claimStalledOrders } from "../claim-stall.ts";
+import { claimStalledOrders } from "../claims/claim-stall.ts";
 import { readClaimedRowComments, ISSUE_LIST_COMMENT_CAP } from "../work-gate/reads.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";

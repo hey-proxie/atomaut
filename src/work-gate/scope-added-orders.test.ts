@@ -12,7 +12,7 @@ import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CLAIM_RECORD_MARKER } from "../claim-labels.ts";
+import { CLAIM_RECORD_MARKER } from "../claims/claim-labels.ts";
 
 // `claim-scope.ts` reaches `region-paths.ts`, which resolves the project it serves at import, and so does `org-health.ts`: the fixture host is set FIRST and everything under test imported
 // AFTER it (the recorded fixture project `node-strips-types.test.ts` uses). It is also why the Acceptance command needs no `ATOMAUT_HOST` of its own.
@@ -24,7 +24,7 @@ const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
-const { CLAIM_RECORD_SCOPE, claimedScopeOf, scopeHash } = await import("../claim-scope.ts");
+const { CLAIM_RECORD_SCOPE, claimedScopeOf, scopeHash } = await import("../claims/claim-scope.ts");
 const { ORG_HEALTH_CLASSES, classAndKeyOf } = await import("./org-health-suppression.ts");
 const { claimedScopesOf, scopeAddedOrders, scopeAddedReadings } = await import("./scope-added-orders.ts");
 const { orgHealthNow } = await import("./org-health.ts");

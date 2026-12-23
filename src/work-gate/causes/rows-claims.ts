@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { READY_LABEL, CLAIM_LABEL } from "../../claim-labels.ts";
+import { READY_LABEL, CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { waitingOn, todayIso, describeWaiting, ANSWER_PREFIX } from "../../waiting-condition.ts";
 import { conditionHolds, declaredWaitsOf, waitItemOf, type WaitFacts } from "../../wait-condition.ts";
 import { subjectIdentity, subjectMention, subjectRef } from "../../review-attribution.ts";
@@ -11,7 +11,7 @@ import { isRepoWideResolutionFault, recentClosesSiblings } from "../../closes-mi
 import { extractClosesDeclaration } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { BLOCKED_LABEL, SESSION_PREFIX } from "../../project-vocabulary.ts";
 import { KEPT_CLAIMS_FILE, readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
-import { writeJsonObject } from "../../claim-stall.ts";
+import { writeJsonObject } from "../../claims/claim-stall.ts";
 import { worktreeOwner } from "../../worktree-owner.ts";
 import { REPO_CHECKOUT, branchesToReplace } from "../reads.ts";
 import { MAX_ROW_ORDERS_PER_TICK, REVIEWER_STATE_DIR, type Yielding, digestOf, isChairmanRow, labelsOf, laneOwnerOf, sessionOf, standingText } from "../vocabulary.ts";

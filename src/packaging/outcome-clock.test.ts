@@ -45,7 +45,7 @@ const { OVERDUE_PR_MINUTES, OVERDUE_ROW_MINUTES, SIGNALS } = await import("../or
 const { overdueReading } = await import("../org-health/overdue-readings.ts");
 const { orgHealthTick } = await import("../org-health/fleet-build-readings.ts");
 const { stallReasonOf, STALL_REASON } = await import("../work-gate/pr-orders/pr-gate-readings.ts");
-const { WAIT_FIELDS } = await import("../idle-claimant.ts");
+const { WAIT_FIELDS } = await import("../claims/idle-claimant.ts");
 const { overdueFacts, claimedRowFacts, orgHealthNow, needsHolderAgents, OVERDUE_IDLE_CLAIM_MINUTES, IDLE_CLAIM_REASON } = await import("../work-gate/org-health.ts");
 const { claimRecordComment } = await import("../row-claim.ts");
 

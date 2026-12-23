@@ -30,7 +30,7 @@ const PRACTICES = readLoadedRules();
 // gate emits and this test goes RED -- the loud direction; the quiet one is a guard that greps the old file for text
 // now in the new module and passes by absence, which is why the control below names a cause that lives ONLY there.
 // a11ign#5152: the gate is a MODULE SET (`work-gate.ts` + `work-gate/**`), read through the helper, so a cause moved between its modules stays in this population.
-const GATE = [workGateSource(), ...["work-gate/pr-orders.ts", "work-gate/lab-job-orders.ts", "trunk-red.ts", "claim-stall.ts",
+const GATE = [workGateSource(), ...["work-gate/pr-orders.ts", "work-gate/lab-job-orders.ts", "trunk-red.ts", "claims/claim-stall.ts",
   "repeating-lines.ts", // #2848: the repeating-line order is built beside the journal reading, not in the gate
   "org-health.ts", // #2936: the org-health order beside its four readings
   "org-retro.ts", // #2938: and the daily retrospective's beside the numbers it carries

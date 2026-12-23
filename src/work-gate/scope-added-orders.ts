@@ -10,8 +10,8 @@
 //
 // A LEAF OF THE GATE: it imports `claim-scope.ts` and `claim-labels.ts` and nothing from `work-gate.ts` (`org-health.ts` does, and is a cycle), so the order cap and the
 // holder reader arrive as arguments. It reads rows the tick already holds (the open rows' bodies, the claimed rows' comments): no call of its own, no model.
-import { CLAIM_LABEL } from "../claim-labels.ts";
-import { claimedScopeOf, scopeHash } from "../claim-scope.ts";
+import { CLAIM_LABEL } from "../claims/claim-labels.ts";
+import { claimedScopeOf, scopeHash } from "../claims/claim-scope.ts";
 
 /** Who hears about a row amended under its holder: `product-manager`, the first reader for rows (routing, chairman 2026-09-14), and not `ceo`. */
 const REPORTED_TO = "product-manager";

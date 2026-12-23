@@ -12,7 +12,7 @@
 // facts twice -- this module does neither: it imports them from their one owner and re-exports them
 // beside the rest of the vocabulary, so a caller who needs all of it can still get all of it from here.
 import { readFileSync } from "node:fs";
-import { CLAIM_LABEL, READY_LABEL, STARTED_LABEL, WAS_READY_LABEL } from "./claim-labels.ts";
+import { CLAIM_LABEL, READY_LABEL, STARTED_LABEL, WAS_READY_LABEL } from "./claims/claim-labels.ts";
 import { HOME_SETTINGS, ProjectDeclarationRefusal, TICKET_ONLY_CHECKOUT } from "./project-config.ts";
 
 export { CLAIM_LABEL, READY_LABEL, STARTED_LABEL, WAS_READY_LABEL };

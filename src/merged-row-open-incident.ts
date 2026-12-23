@@ -9,7 +9,7 @@
 // parser CI and `pr:open` use), so a body is read once and one way; the live read, with its `null` for a population nobody could read, is `org-retro.ts`'s.
 import { closesReferences, extractClosesDeclaration } from "./acceptance-commands/acceptance-report-and-closure.ts";
 import type { FailureEvent } from "./failure-ledger.ts";
-import { ROW_NOT_FINISHABLE } from "./idle-claim-incident.ts";
+import { ROW_NOT_FINISHABLE } from "./claims/idle-claim-incident.ts";
 
 const MINUTE_MS = 60_000;
 const EPIC_LABEL = "epic";

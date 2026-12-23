@@ -20,7 +20,7 @@ import { engineerBrief } from "../wake/session-endings.ts";
 import { engineerBriefAbsolute } from "../wake/pull-request-spawn-orders.ts";
 import { sessionOf } from "../token-audit.ts";
 import { CALM_FINISH_PARAGRAPH } from "../worker-profile.ts";
-import { idleNudgePrompt, WAIT_FIELDS } from "../idle-claimant.ts";
+import { idleNudgePrompt, WAIT_FIELDS } from "../claims/idle-claimant.ts";
 import { staleWaitOrders } from "../work-gate/org-health.ts";
 import { primaryStaleOrders } from "../work-gate/causes/org-health-host-drift.ts";
 import { blockedReferentOrders, answerOrders } from "../work-gate/causes/rows-answers.ts";
@@ -205,7 +205,7 @@ test("#3444 (5) POSITIVE CONTROL: the scan finds a date in an order that has one
 });
 
 /** THE ROW'S OWN ENUMERATION, run over the source (done-when 2): a builder the fixtures above cannot reach is still counted here. */
-const SITE_FILES = ["../work-gate.ts", "../idle-claimant.ts", "../claim-stall.ts", "../wake.ts", "../work-gate/org-health.ts", "../work-gate/pr-orders.ts",
+const SITE_FILES = ["../work-gate.ts", "../claims/idle-claimant.ts", "../claims/claim-stall.ts", "../wake.ts", "../work-gate/org-health.ts", "../work-gate/pr-orders.ts",
   "../work-gate/lab-job-orders.ts", "../work-gate/pr-owners.ts",
   "../ticket-mode/seat-prompt/delivered-text.ts", "../ticket-mode/seat-prompt/handoff-queue.ts"];
 const SITE = /^\s*\+ [`"].*20\d\d-\d\d-\d\d|prompt: [`"].*20\d\d-\d\d-\d\d/;

@@ -6,8 +6,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "./host-config.ts";
-import type { RefFact } from "./wait-condition.ts";
+import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host-config.ts";
+import type { RefFact } from "../wait-condition.ts";
 
 // #1463: the composed control reads the gate's own tick, whose state directory is `REVIEWER_STATE_DIR`, bound when the module that declares it is first
 // imported. So EVERY module of the gate is imported below, AFTER the state directory is set: a static import here would bind the real one first (imports
@@ -16,9 +16,9 @@ const STATE = mkdtempSync(join(tmpdir(), "claim-stall-1463-"));
 after(() => rmSync(STATE, { recursive: true, force: true }));
 writeFileSync(join(STATE, SHADOW_COPY_MARKER), "");
 process.env[SHADOW_STATE_DIR_ENV] = STATE;
-const { unmetWaitingFor } = await import("./claim-stall/stall-causes-and-claim-readings.ts");
-const { closedClaimsNow } = await import("./work-gate/claim-stall-tick.ts");
-const { claimStallsWithFacts, withClosedClaims } = await import("./work-gate/tick.ts");
+const { unmetWaitingFor } = await import("../claim-stall/stall-causes-and-claim-readings.ts");
+const { closedClaimsNow } = await import("../work-gate/claim-stall-tick.ts");
+const { claimStallsWithFacts, withClosedClaims } = await import("../work-gate/tick.ts");
 
 const fact = (state: RefFact["state"]): RefFact => ({ state, labels: [], resolvedAt: null, changedAt: null });
 const body = (line: string) => `## What\n\nx\n\n${line}\n`;

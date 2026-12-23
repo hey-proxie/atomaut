@@ -11,9 +11,9 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { claimReading, WAIT_RELEASE_KINDS, type ClaimFacts, type Reading } from "./claim-stall/stall-causes-and-claim-readings.ts";
+import { claimReading, WAIT_RELEASE_KINDS, type ClaimFacts, type Reading } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { claimStalledOrders } from "./claim-stall.ts";
-import { withoutKeys } from "./lib/without-keys.ts";
+import { withoutKeys } from "../lib/without-keys.ts";
 
 const MIN = 60_000;
 const NOW = Date.parse("2026-10-09T21:00:00Z");

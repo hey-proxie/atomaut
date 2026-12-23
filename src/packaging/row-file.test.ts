@@ -39,7 +39,7 @@ import { boardAndVerify, createIssue, withAcceptanceLane } from "../row-file/roa
 import { boardingFor, issueNumberFromUrl, labelRefusal, labelValuesFromArgv, laneLabelsFor, milestoneRefusal, unverifiedFilingFields, withoutLabels } from "../row-file/title-kind-and-label-refusals.ts";
 import { labelSetForPromotion, promoteArgvRefusal, promoteFromArgv, promoteRefusalReason, promoteRow, promotionLabelsSettled, unverifiedPromotionFields } from "../row-file/roadmap-and-milestone-checks.ts";
 import { filingWarnings, malformedAcceptanceCommandWarning, quotedTestCountWarning, regionClosureWarning } from "../row-file/issue-body-and-region-checks.ts";
-import { CLAIM_LABEL } from "../claim-labels.ts";
+import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { filedByLine } from "../row-claim.ts";
 import { REPO } from "../project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";

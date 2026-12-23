@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ACCOUNT_LIMIT_FLAG, UNREADABLE_RECORD, accountLimitFlag, accountLimitLogPath, nextLimit, pauseRefusal, pausedNow, readAccountLimits, tickAccountLimit,
   writeAccountLimits, ACCOUNT_LIMIT_FILE, type AccountLimit } from "./account-limit.ts";
-import { claimStalledOrders } from "./claim-stall.ts";
+import { claimStalledOrders } from "./claims/claim-stall.ts";
 import { deliver as settlingDeliver } from "./wake/fyi-queue.ts";
 import { freeLimitMenuSeats, limitMenuTick } from "./wake/exit-and-limits.ts";
 import { isLimitMenu, tellBlocked } from "./worker-state.ts";

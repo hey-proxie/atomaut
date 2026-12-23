@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { claimRecordComment } from "./row-claim.ts";
 import { performRelease } from "./wake/ci-class-and-spares.ts";
 import { claimFactsFrom, readClaim, holderWorkAtRisk, workAtRiskInPrRepo, cloneOfKey } from "./claim-stall/stall-causes-and-claim-readings.ts";
-import { claimStalledOrders } from "./claim-stall.ts";
+import { claimStalledOrders } from "./claims/claim-stall.ts";
 
 const CLAIMED_AT = Date.parse("2026-10-04T10:37:40Z");
 const MERGED_AT = "2026-10-04T11:19:39Z";

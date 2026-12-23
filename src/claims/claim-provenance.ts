@@ -27,10 +27,10 @@
 // reported as UNATTRIBUTABLE and named, never skipped -- and it is a real population rather than a
 // synthetic one, because a row claimed by hand (#673's shape: `gh issue edit --add-label` with no
 // `session:` label at all) leaves no event to find.
-import { REPO } from "./project-identity.ts";
-import { SESSION_PREFIX } from "./project-vocabulary.ts";
-import { rows } from "./plugins/rows.ts";
-import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
+import { REPO } from "../project-identity.ts";
+import { SESSION_PREFIX } from "../project-vocabulary.ts";
+import { rows } from "../plugins/rows.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 
 // THE AUDIT'S READS ARE BOUNDED BY MINUTES, NOT SECONDS: the repository's whole event log is 57 pages of `gh api --paginate`, so a bound meant for a single read would turn a complete read into a cut one on some
 // future Tuesday, and a check that dies as its population grows is a check that stops running when it matters most. The process is the code host's (`gateRun`); the bound is the audit's.

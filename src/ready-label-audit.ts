@@ -53,12 +53,12 @@ import { fetchBoardItems, PROJECT_NUMBER } from "./board-snapshot.ts";
 // a sentence that was true, said nothing, and read as the whole answer. `attributionFor` says which of
 // the three states it is instead.
 import { fetchClosedRowEvents, unattributableClosedRows, reportableUnattributable, attributionFor,
-  fetchClosingPullRequest, PROVENANCE_REQUIRED_FROM } from "./claim-provenance.ts";
+  fetchClosingPullRequest, PROVENANCE_REQUIRED_FROM } from "./claims/claim-provenance.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 // `CLAIM_LABEL` from the module the CLAIM PATH itself writes, never the string "in-progress" retyped
 // here: #2008's finding was a predicate that disagreed with the claim path about what a claim means, and
 // a second spelling of the label is how that disagreement gets to happen again silently.
-import { READY_LABEL, WAS_READY_LABEL, CLAIM_LABEL, STATE_LABELS, stateLabelFindings } from "./claim-labels.ts";
+import { READY_LABEL, WAS_READY_LABEL, CLAIM_LABEL, STATE_LABELS, stateLabelFindings } from "./claims/claim-labels.ts";
 import { rows as hostRows } from "./plugins/rows.ts"; // the code host's operations: every GitHub read of this file (A11-160, step 9)
 import type { ListedIssue, ListedIssueField, ListedPullField } from "./plugins/contracts/code-host-rows-audit.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
@@ -1623,7 +1623,7 @@ function provenanceRemedySummary(verdicts: ReturnType<typeof provenanceVerdicts>
  *
  * @param [pr]
  */
-function labellablePr(pr?: import("./claim-provenance.ts").ClosingPr | null) {
+function labellablePr(pr?: import("./claims/claim-provenance.ts").ClosingPr | null) {
   return pr && pr.merged ? pr : null;
 }
 

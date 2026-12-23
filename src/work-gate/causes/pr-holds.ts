@@ -1,6 +1,6 @@
 import { holdersOf, holderOrdersOf } from "../../pr-hold-state.ts";
 import { readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
-import { writeJsonObject } from "../../claim-stall.ts";
+import { writeJsonObject } from "../../claims/claim-stall.ts";
 import { WORKER_STATE_DIR, readDeclarations } from "../../worker-state.ts";
 import { readAgents } from "../../herdr-agents.ts";
 import { REVIEWER_STATE_DIR, labelsOf } from "../vocabulary.ts";

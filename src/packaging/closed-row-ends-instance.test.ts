@@ -26,7 +26,7 @@ import { closedClaimsWhenWorkerListed } from "../work-gate/tick.ts";
 import { readOpenRowFollowUps, stripClosedClaims } from "../work-gate.ts";
 import { GH_READS } from "../work-gate/reads/read-memo-and-exit.ts";
 import { closedClaimLabelsWhenListed, closedClaimDebris, declaredTrackerRepos } from "../work-gate/causes/rows-claims-closed.ts";
-import { labelsToStrip as labelsToStripOfLeaf, stripClaimLabelsVia } from "../claim-label-strip.ts";
+import { labelsToStrip as labelsToStripOfLeaf, stripClaimLabelsVia } from "../claims/claim-label-strip.ts";
 import { labelsToStrip as labelsToStripOfCloser } from "../close-rows-for-merged-pr.ts";
 import { performRelease } from "../wake/ci-class-and-spares.ts";
 import { claimRecordComment } from "../row-claim.ts";
@@ -590,7 +590,7 @@ test("#3883 (8) ONE COPY: the gate strips through the leaf, the close path re-ex
   assert.match(said[1], /^SWEEP: #1 closed but COULD NOT STRIP in-progress -- HTTP 502$/);
   const gate = workGateSource();
   assert.doesNotMatch(gate, /from "\.\/close-rows-for-merged-pr\.ts"/, "its import closure must stay loadable with no roles dir (#2174)");
-  assert.match(gate, /import \{ stripClaimLabelsVia \} from "\.\/claim-label-strip\.ts"/);
+  assert.match(gate, /import \{ stripClaimLabelsVia \} from "\.\/claims\/claim-label-strip\.ts"/);
   assert.match(gate, /const strippedClosedClaims = stripClosedClaims\(closedClaimLabels\)/, "and main acts on what the wave read");
 });
 

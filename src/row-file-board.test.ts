@@ -18,7 +18,7 @@ import { boardArgvRefusal, boardFromArgv, createIssue, ensureLabelsOn, moveTrack
 import { boardRow } from "./row-file.ts";
 import { unverifiedFilingFields } from "./row-file/title-kind-and-label-refusals.ts";
 import { PROJECT_NUMBER } from "./board-snapshot-scope.ts";
-import { CLAIM_LABEL } from "./claim-labels.ts";
+import { CLAIM_LABEL } from "./claims/claim-labels.ts";
 import { connectionOf, readsRowsByLabel } from "./packaging/rows-by-label-fixtures.ts";
 import { REPO } from "./project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";

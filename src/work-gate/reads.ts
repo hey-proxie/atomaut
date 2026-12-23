@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { READY_LABEL, CLAIM_LABEL } from "../claim-labels.ts";
+import { READY_LABEL, CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { waitingOn, todayIso } from "../waiting-condition.ts";
 import { LS_REMOTE_ARGS, rowBranchesInListing } from "../row-claim/row-branch-rule.ts";
 import { homeHostConfig, stateEntryPath } from "../host-config.ts";

@@ -14,12 +14,12 @@ import { REPO_CHECKOUT, systemctlRun, readMergedPrs, readElsewherePrs } from "./
 import { openBlockers } from "./causes/rows-amended.ts";
 import { withChecksPending } from "./reads/read-memo-and-exit.ts";
 import { familyNumber } from "../arm-pr.ts";
-import { CLAIM_LABEL } from "../claim-labels.ts";
+import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { gitRun, readJsonObject, STALL_STATE_FILE, claimFactsFrom, readClaim, readLabelEvents, Unreadable, withRedChecks } from "../claim-stall/stall-causes-and-claim-readings.ts";
-import { pathExists, statMtime, readStallState, writeStallState, writeJsonObject, nextStallState, claimStalledOrders, readHerdrRestart, nudgeDeliveredAt, nudgeKey, closedClaimOrders, restartNotices, recordStalledNudges, AGENT_SESSIONS_FILE } from "../claim-stall.ts";
+import { pathExists, statMtime, readStallState, writeStallState, writeJsonObject, nextStallState, claimStalledOrders, readHerdrRestart, nudgeDeliveredAt, nudgeKey, closedClaimOrders, restartNotices, recordStalledNudges, AGENT_SESSIONS_FILE } from "../claims/claim-stall.ts";
 import { subjectMention, subjectRef } from "../review-attribution.ts";
-import { claimRecordOf } from "../claim-record.ts";
-import { idleClaimantReading, verifiedCloseOrder, type VerifiedCloseOrder } from "../idle-claimant.ts";
+import { claimRecordOf } from "../claims/claim-record.ts";
+import { idleClaimantReading, verifiedCloseOrder, type VerifiedCloseOrder } from "../claims/idle-claimant.ts";
 import { FAILURE_LEDGER_FILE } from "../failure-ledger.ts";
 import { readAgents, readAgentSessions } from "../herdr-agents.ts";
 import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL, SESSION_PREFIX } from "../project-vocabulary.ts";
@@ -100,7 +100,7 @@ type TrackerClaimsRead = { unit: TrackerUnit } & ClaimsRead;
 /** What joins a tracker's key to a row number in a memory slot and an order subject: `agent-org#476`, the spelling `subjectRef` gives a pull request. */
 const SCOPE_MARK = "#";
 
-export const stallOrdersOrNone = (orders: import("../claim-stall.ts").StallOrder[] | undefined) => orders ?? [];
+export const stallOrdersOrNone = (orders: import("../claims/claim-stall.ts").StallOrder[] | undefined) => orders ?? [];
 
 /**
  * `claimStallTick` with its API-facing inputs read HERE, so `main` stays a list of reads: the merged-PR list is paid only when some row is
@@ -184,7 +184,7 @@ export function claimStallTick({ io = LIVE_HOST_READS, repo = REPO_CHECKOUT, now
         trackers?: TrackerClaims[]; labelEventsOf?: LabelEventsOf;
         /** #1183: the facts a body `Waiting-for:` is read against; absent or `null` reads no body wait (the gate's own rule for ready rows). */
         waitFacts?: WaitFacts | null;
-    }): import("../claim-stall.ts").StallOrder[] {
+    }): import("../claims/claim-stall.ts").StallOrder[] {
   try {
     return evaluateClaims({ labelEventsOf: io === LIVE_HOST_READS ? readLabelEvents : undefined, ...inputs, io, repo, now, stateDir, log, read, write });
   } catch (err: any) {
@@ -285,7 +285,7 @@ function mergeStallState(state: { homeUnread: boolean; homeBefore: import("../cl
  * restart memory and the failure ledger) are done by the caller only where one exists, so a tick run on a fixture with the `read`/`write` seams writes
  * nowhere; a failure of either is said and never stops the orders.
  */
-function sessionsAndOrders(tail: { stateDir: string; everyHeld: any[]; agentSessions: Map<string, string> | null | undefined; agents: unknown; homeUnread: boolean; home: ClaimsRead; units: TrackerUnit[]; others: TrackerClaimsRead[]; now: number; wakeLedger: () => string; }): { orders: import("../claim-stall.ts").StallOrder[]; ackedAfter: Record<string, string>; sessionsPath: string; kept: boolean } {
+function sessionsAndOrders(tail: { stateDir: string; everyHeld: any[]; agentSessions: Map<string, string> | null | undefined; agents: unknown; homeUnread: boolean; home: ClaimsRead; units: TrackerUnit[]; others: TrackerClaimsRead[]; now: number; wakeLedger: () => string; }): { orders: import("../claims/claim-stall.ts").StallOrder[]; ackedAfter: Record<string, string>; sessionsPath: string; kept: boolean } {
   const kept = existsSync(tail.stateDir); const sessionsPath = `${tail.stateDir}/${AGENT_SESSIONS_FILE}`;
   const sessions = agentSessionsFor(tail.everyHeld, tail.agentSessions, tail.agents);
   const acked = kept ? readAckedSessions(sessionsPath) : {};
@@ -308,8 +308,8 @@ function unaskedSlots(source: Record<string, unknown>, kept: Record<string, unkn
 }
 
 /** What each declared tracker in `told`'s rows was told and ordered this tick: the orders, namespaced by the tracker's key, and the acked-session entries they leave behind, scoped by the key. */
-function trackerTold(told: { units: TrackerUnit[]; others: TrackerClaimsRead[]; sessions: Map<string, string> | null; acked: Record<string, string>; now: number; wakeLedger: () => string; }): { orders: import("../claim-stall.ts").StallOrder[]; ackedAfter: Record<string, string> } {
-  const orders: import("../claim-stall.ts").StallOrder[] = []; const ackedAfter: Record<string, string> = {};
+function trackerTold(told: { units: TrackerUnit[]; others: TrackerClaimsRead[]; sessions: Map<string, string> | null; acked: Record<string, string>; now: number; wakeLedger: () => string; }): { orders: import("../claims/claim-stall.ts").StallOrder[]; ackedAfter: Record<string, string> } {
+  const orders: import("../claims/claim-stall.ts").StallOrder[] = []; const ackedAfter: Record<string, string> = {};
   for (const unit of told.units) {
     const { key, repo: trackerRepo } = unit.tracker; const prefix = `${key}#`;
     const mine = told.others.find((o) => o.unit === unit);
@@ -349,12 +349,12 @@ function readClaims({ held, byRow, openPrs, mergedPrs, elsewhere, io, repo, now,
         waitFacts: WaitFacts | null;
         /** the machinery flags the canary is still watching at this tick (`canaryWatching`), `null` when its file could not be read */
         watching: ReadonlySet<string> | null;
-    }): { readings: { facts: import("../claim-stall/stall-causes-and-claim-readings.ts").ClaimFacts; reading: import("../claim-stall/stall-causes-and-claim-readings.ts").Reading; }[]; skipped: Map<number, string>; closes: import("../claim-stall.ts").StallOrder[]; } {
+    }): { readings: { facts: import("../claim-stall/stall-causes-and-claim-readings.ts").ClaimFacts; reading: import("../claim-stall/stall-causes-and-claim-readings.ts").Reading; }[]; skipped: Map<number, string>; closes: import("../claims/claim-stall.ts").StallOrder[]; } {
   const readings: { facts: import("../claim-stall/stall-causes-and-claim-readings.ts").ClaimFacts; reading: import("../claim-stall/stall-causes-and-claim-readings.ts").Reading; }[] = [];
   // the rows whose facts could not be built, with the reason `claimFactsFrom` gave (#3451)
   const skipped: Map<number, string> = new Map();
   // (agent-org#1536) the rows whose holder is idle since its own VERIFIED note, ordered closed to `product-manager` (`verifiedCloseOf`)
-  const closes: import("../claim-stall.ts").StallOrder[] = [];
+  const closes: import("../claims/claim-stall.ts").StallOrder[] = [];
   // another tracker's lines name its rows as `agent-org#476` and say which tracker they are of; the home tracker's are as they were
   const where = key === "" ? "" : `[${key}] `;
   const mention = (row: number) => subjectMention({ repoKey: key, number: row });
@@ -419,7 +419,7 @@ function rememberedFor({ entry, session, row, ledger, key }: { entry: import("..
  * (agent-org#1536) THE ORDER a {@link VerifiedCloseOrder} becomes: a prompt to `product-manager` (the reader that closes rows the claimant read as done), naming the
  * note and how long it has stood, so the close is checkable by whoever reads it. `discriminator` is the note, so a new note is a new order and the same one is not repeated.
  */
-function verifiedCloseOrderOf(close: VerifiedCloseOrder, { session, subject, now }: { session: string; subject: string; now: number; }): import("../claim-stall.ts").StallOrder {
+function verifiedCloseOrderOf(close: VerifiedCloseOrder, { session, subject, now }: { session: string; subject: string; now: number; }): import("../claims/claim-stall.ts").StallOrder {
   const minutes = Math.floor((now - close.verifiedAt) / 60_000);
   return { session: close.to, cause: "verified-close", subject, discriminator: close.note, causeKey: `verified-close:${close.row}`,
     prompt: `${subject} IS CLAIMED BY ${session}, WHICH WROTE "VERIFIED" (OR ITS DONE-WHEN ITEMS AS MET) ON IT ${minutes} MINUTES AGO AT ${close.note}, AND HAS BEEN IDLE SINCE. `
@@ -577,7 +577,7 @@ function commentsByRow(claimedComments: any[] | null): Map<number, any[]> {
  * names a row as `#747`, which the holder's `gh` reads in the repository of its own checkout). A RELEASE carries the tracker's key (agent-org#834), so the
  * performer reads, comments on and declines the row in that tracker and not the home one's of the same number.
  */
-function namespacedOrder(order: import("../claim-stall.ts").StallOrder, key: string, repo: string): import("../claim-stall.ts").StallOrder {
+function namespacedOrder(order: import("../claims/claim-stall.ts").StallOrder, key: string, repo: string): import("../claims/claim-stall.ts").StallOrder {
   const row = /^row-(\d+)$/.exec(order.subject)?.[1];
   if (row === undefined) return order;
   const ref = subjectRef(key, Number(row));
@@ -670,9 +670,9 @@ function trackerUnits(trackers: TrackerClaims[], log: (line: string) => void) {
  * per-row instance) and yields nothing, and `{ rows: null }` is said as unread by `closedClaimOrders`, never read as "no closed claim".
  * The per-row instance is `worker-<n>`, the roster's own family (`familyNumber`): a standing seat is released and never interrupted by this cause.
  */
-export function closedClaimsNow(closed: { rows: import("../claim-stall.ts").ClosedClaimedRow[] | null; agents: { label: string; status: string; }[] | null; } | null, { repo = REPO_CHECKOUT, isInstance = (session) => familyNumber(session) !== null,
+export function closedClaimsNow(closed: { rows: import("../claims/claim-stall.ts").ClosedClaimedRow[] | null; agents: { label: string; status: string; }[] | null; } | null, { repo = REPO_CHECKOUT, isInstance = (session) => familyNumber(session) !== null,
   log = (line) => process.stderr.write(line), trackerRepo, stateDir, read = (path) => readJsonObject(path), write = (path, lines) => writeJsonObject(path, lines) }: { repo?: string; isInstance?: (session: string) => boolean; log?: (line: string) => void; trackerRepo?: string;
-  stateDir?: string; read?: (path: string) => ClosedLines; write?: (path: string, lines: ClosedLines) => void; } = {}): import("../claim-stall.ts").StallOrder[] {
+  stateDir?: string; read?: (path: string) => ClosedLines; write?: (path: string, lines: ClosedLines) => void; } = {}): import("../claims/claim-stall.ts").StallOrder[] {
   if (closed === null) return [];
   // #1463: the own-pull-request line is said once per stand, and the memory of it lives in its own file beside the stall memory. Without a `stateDir` there is
   // no memory, so the line is said each time asked (the fixtures that pass none keep their old behaviour). A tracker's entries are its own: another tracker's

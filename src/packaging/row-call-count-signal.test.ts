@@ -19,7 +19,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { claudeTurns } from "../token-audit.ts";
 import { claimedRowSession, rowCallCountSignals, rowCallCountOrders, ROW_CALL_COUNT_SPLIT_THRESHOLD, ROW_CALL_COUNT_ASSESSED_MARKER, formatRowCallCountAssessment, rowCallCountAssessedCalls } from "../work-gate/row-call-count-orders.ts";
-import { CLAIM_RECORD_MARKER } from "../claim-labels.ts";
+import { CLAIM_RECORD_MARKER } from "../claims/claim-labels.ts";
 
 /** A transcript naming `session` (via the wake prompt's own words), one call per given timestamp. */
 function transcriptOf(session: string, timestamps: string[]) {

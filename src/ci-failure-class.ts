@@ -9,7 +9,7 @@
 //
 // THE CALLER IS `wake.ts` (#4888), NOT THE GATE: `work-gate.ts` is synchronous end to end and a provider call is not, so the gate's order is classified at the one async seam the tick has,
 // beside `routesForStarts`, just before delivery. {@link readCiFailure} reads the facts there; they are CODE's reading of GitHub (REST, the core pool) and never the provider's.
-import { CLAIM_LABEL } from "./claim-labels.ts";
+import { CLAIM_LABEL } from "./claims/claim-labels.ts";
 import { REPO } from "./project-identity.ts"; // #2616: the project's repository comes from its declaration, never a literal
 import { PROJECT_NUMBER, PROJECT_OWNER } from "./board-snapshot-scope.ts"; // #5405: the incident row is boarded on the home board when it is filed
 import { BACKLOG_LABEL, OUT_OF_RELEASE_LABEL } from "./project-vocabulary.ts";

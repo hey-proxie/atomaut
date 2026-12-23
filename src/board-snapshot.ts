@@ -55,7 +55,7 @@ import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { REPO } from "./project-identity.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 import { rows } from "./plugins/rows.ts";
-import { READY_LABEL } from "./claim-labels.ts";
+import { READY_LABEL } from "./claims/claim-labels.ts";
 import { readRowsByLabel } from "./ticket-port/rows-by-label.ts"; // #5076: the ready list is a connection, never a search
 // #1275: the scoped half, PURE OF `gh` -- see that file's header. The constants live there and are re-exported above,
 // because a constant that file imported from here would carry this file's `token` into its closure.

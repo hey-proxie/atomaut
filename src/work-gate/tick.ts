@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { READY_LABEL, CLAIM_LABEL } from "../claim-labels.ts";
+import { READY_LABEL, CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { todayIso } from "../waiting-condition.ts";
 import { subjectRef } from "../review-attribution.ts";
 import { REPEAT_TICKS, normaliseLine, type RepeatingGroup } from "../repeating-lines.ts";
@@ -17,7 +17,7 @@ import { githubTicketAdapter, TRACKER } from "../ticket-port/github-adapter.ts";
 import { rows } from "../plugins/rows.ts";
 import { recordIgnoredChairmanLabels } from "../failure-recorders.ts";
 import { readJsonObject } from "../claim-stall/stall-causes-and-claim-readings.ts";
-import { writeJsonObject } from "../claim-stall.ts";
+import { writeJsonObject } from "../claims/claim-stall.ts";
 import { ownerOfPr } from "./pr-orders/pr-gate-readings.ts";
 import { classAndKeyOf as orgHealthClassAndKey } from "./org-health-suppression.ts";
 import { TABLE_ROW as STANDING_ROW } from "../board-truth-audit.ts";
@@ -126,7 +126,7 @@ function splitClosedClaimsByTracker(read: ReturnType<typeof closedClaimsWhenWork
  * tracker's key (agent-org#834), which is how `performRelease` reads, comments on and declines the row in THAT tracker; its subject and delivery key are spelled as the stall
  * pass spells another tracker's row (`agent-org#730`), so the two passes' orders for one row are one entry in the ledger.
  */
-function keyedClosedClaimOrders(keyed: ReturnType<typeof splitClosedClaimsByTracker>["keyed"]): import("../claim-stall.ts").StallOrder[] {
+function keyedClosedClaimOrders(keyed: ReturnType<typeof splitClosedClaimsByTracker>["keyed"]): import("../claims/claim-stall.ts").StallOrder[] {
   return [...keyed].flatMap(([key, { repo, rows, agents }]) => closedClaimsNow({ rows, agents }, { trackerRepo: repo, stateDir: REVIEWER_STATE_DIR, isInstance: (session) => familyMember(session) !== null })
     .map((order) => {
       const row = /^row-(\d+)$/.exec(order.subject)?.[1];

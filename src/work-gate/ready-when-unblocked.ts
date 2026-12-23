@@ -13,7 +13,7 @@
 //
 // A LEAF AT LOAD TIME, like `unpark-satisfied.ts`: no import of `work-gate.ts` (which imports this), so the clearings and the not-startable list are passed in.
 import { ANSWER_PREFIX, BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL } from "../project-vocabulary.ts";
-import { CLAIM_LABEL, READY_LABEL } from "../claim-labels.ts";
+import { CLAIM_LABEL, READY_LABEL } from "../claims/claim-labels.ts";
 import { REPO } from "../project-identity.ts";
 import { githubIo, ineligibility, mergedClosersOf, PARKED } from "../unpark-satisfied.ts";
 import { waitingOn } from "../waiting-condition.ts";

@@ -13,7 +13,7 @@
 // from the state (no longer `ready`), the body and any flag the item does show; the apply's staleness check (any event newer than the read) is what covers the rest.
 import type { ItemRef, TicketFlag } from "../../ticket-port/port.ts";
 import { homeProjectDeclaration } from "../../project-config.ts";
-import { READY_LABEL } from "../../claim-labels.ts";
+import { READY_LABEL } from "../../claims/claim-labels.ts";
 import { hasTierDecision } from "../../untiered-ready-rows.ts";
 import { HAIKU_TIER_LABEL } from "../../worker-profile.ts";
 import type { BriefQuestion } from "../brief.ts";

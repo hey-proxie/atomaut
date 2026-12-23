@@ -34,7 +34,7 @@ import { REPO } from "./project-identity.ts";
 import { HOME_CHECKOUT } from "./project-config.ts";
 // A LEAF module with no imports of its own (#804), so this cannot form a cycle -- the same property that
 // let `close-rows-for-merged-pr.ts` import it under the no-`pnpm install` constraint.
-import { READY_LABEL } from "./claim-labels.ts";
+import { READY_LABEL } from "./claims/claim-labels.ts";
 import { asListJson, readRowsSince, sincePageSize } from "./ticket-port/rows-since.ts"; // #5076: the PR windows are connections, never a search
 // The gate predicates live in `board-gates.ts` (#429), a module with no process in it, so a test of the
 // selection runs where a test of this file cannot. Re-exported: no importer of this file changes.

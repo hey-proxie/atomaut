@@ -12,7 +12,7 @@
 // recurring defect -- three copies of four literals is worse than the two-file cycle it was solving. THIS
 // is the actual fix: a LEAF module, no imports of its own, so nothing depending on it can form a cycle
 // through it. `row-claim.ts` and `ready-label-audit.ts` now RE-EXPORT from here rather than declaring
-// their own copies (keeping every existing `import { X } from "./row-claim.ts"` call site working
+// their own copies (keeping every existing `import { X } from "../row-claim.ts"` call site working
 // unchanged), and `close-rows-for-merged-pr.ts` imports directly -- a leaf import, safe under the
 // identical no-`pnpm install` constraint that made the local duplicates seem necessary in the first place.
 export const READY_LABEL = "ready";

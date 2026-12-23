@@ -1,5 +1,5 @@
-// module: the GitHub plugin's rows for the claim's clock, the provenance audit, the reachability check, the duplicate-row check and the label strip (A11-160, step 7; moved from `src/claim-stall/`, `src/claim-provenance.ts`,
-// `src/row-reachability.ts`, `src/duplicate-row.ts` and `src/claim-label-strip.ts`)
+// module: the GitHub plugin's rows for the claim's clock, the provenance audit, the reachability check, the duplicate-row check and the label strip (A11-160, step 7; moved from `src/claim-stall/`, `src/claims/claim-provenance.ts`,
+// `src/row-reachability.ts`, `src/duplicate-row.ts` and `src/claims/claim-label-strip.ts`)
 //
 // Each operation builds the argument list its caller built and reads GitHub's answer as the caller did, and THROWS when `gh` refuses: what a caller does with a refusal (a `null` clock, "no PR", "refusing to report")
 // stays in core. `run` is the caller's executor where it has one; absent, the code host runs `gh` itself.

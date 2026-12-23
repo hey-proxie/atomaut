@@ -3,7 +3,7 @@ import { machineryFlagOn, type CanaryState } from "../../org-health/fleet-build-
 import type { BlockingOrder } from "../../blocking-impact.ts";
 import { closedRowsOf } from "../../merge-guard.ts";
 import { readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
-import { writeJsonObject } from "../../claim-stall.ts";
+import { writeJsonObject } from "../../claims/claim-stall.ts";
 import { OPEN_ROWS_LIMIT } from "../reads/read-memo-and-exit.ts";
 
 // a11ign#5125 (REOPENED 2026-10-11): A ROW CLOSED UNDER AN OPEN HALF OF ITSELF IS SAID TO `product-manager`, ONCE, NAMING THE HALF.

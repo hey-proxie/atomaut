@@ -10,12 +10,12 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { claimStallTick } from "./work-gate/claim-stall-tick.ts";
-import { claimRecordComment } from "./row-claim.ts";
-import { ledgerLine } from "./wake/session-endings.ts";
+import { claimStallTick } from "../work-gate/claim-stall-tick.ts";
+import { claimRecordComment } from "../row-claim.ts";
+import { ledgerLine } from "../wake/session-endings.ts";
 import { AGENT_SESSIONS_FILE, restartNoticeKey, restartNotices } from "./claim-stall.ts";
-import { type ClaimFacts, type Reading } from "./claim-stall/stall-causes-and-claim-readings.ts";
-import { readAgentSessions } from "./herdr-agents.ts";
+import { type ClaimFacts, type Reading } from "../claim-stall/stall-causes-and-claim-readings.ts";
+import { readAgentSessions } from "../herdr-agents.ts";
 
 const MIN = 60_000;
 const T0 = Date.parse("2026-10-10T09:00:00Z");

@@ -14,7 +14,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { writeJsonObject } from "./claim-stall.ts";
+import { writeJsonObject } from "./claims/claim-stall.ts";
 import { BOARD_TRUTH_PAIR_FLAG } from "./org-health/board-truth-and-access-readings.ts";
 import { CANARY_STATE_FILE } from "./org-health/claim-and-tick-readings.ts";
 import { STANDARD_MACHINERY_SIGNALS, emptyCanaryState, machineryFlagOn, parseCanaryState, type CanaryState, type FlagRecord } from "./org-health/fleet-build-readings.ts";

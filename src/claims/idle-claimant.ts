@@ -15,12 +15,12 @@
 // A WAIT IS A FIELD, OR IT IS NOT A WAIT (`.claude/rules/waiting-conditions.md`). WAIT_FIELDS below is the whole list, and a kind is
 // only in it when something the gate already reads can prove it: the row kinds are `waiting-condition.ts`'s own (the gate asks it
 // through `declaredWait`, never a second copy), the pull-request kinds are facts on the `pr list` payload and the herdr listing.
-import { listingIsComplete } from "./herdr-agents.ts";
+import { listingIsComplete } from "../herdr-agents.ts";
 import { CLAIM_LABEL } from "./claim-labels.ts";
-import { ANSWER_PREFIX, NEEDS_CHAIRMAN_LABEL } from "./project-vocabulary.ts";
-import { reviewerSeat, subjectMention } from "./review-attribution.ts";
-import { DEFAULT_ANSWERER, decidedBy } from "./decided-by.ts";
-import type { DeclarationReading } from "./worker-state.ts";
+import { ANSWER_PREFIX, NEEDS_CHAIRMAN_LABEL } from "../project-vocabulary.ts";
+import { reviewerSeat, subjectMention } from "../review-attribution.ts";
+import { DEFAULT_ANSWERER, decidedBy } from "../decided-by.ts";
+import type { DeclarationReading } from "../worker-state.ts";
 
 const MINUTE_MS = 60_000;
 

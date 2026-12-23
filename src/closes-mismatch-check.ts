@@ -79,8 +79,8 @@ import { parseConsumerDeclarations, valueAtKey, valueMatches, CONSUMER_DECLARATI
 import { REPO } from "./project-identity.ts";
 import { gh, lookup, lookupClosingIssues, lookupRecentClosesPrs } from "./merge-guard/lookups.ts";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { claimRecordOf, type RowComment } from "./claim-record.ts";
-import { CLAIM_LABEL } from "./claim-labels.ts";
+import { claimRecordOf, type RowComment } from "./claims/claim-record.ts";
+import { CLAIM_LABEL } from "./claims/claim-labels.ts";
 import { homeProjectDeclaration } from "./project-config.ts";
 import { rows } from "./plugins/rows.ts";
 

@@ -13,10 +13,10 @@ import { test } from "node:test";
 import { claimStallTick } from "./work-gate/claim-stall-tick.ts";
 import type { TrackerClaims } from "./work-gate/claim-stall-tick.ts";
 import { claimRecordComment } from "./row-claim.ts";
-import { CLAIMED_WORKER_STALLED } from "./claim-stall.ts";
+import { CLAIMED_WORKER_STALLED } from "./claims/claim-stall.ts";
 import { STALL_INTERVAL_MS } from "./claim-stall/stall-causes-and-claim-readings.ts";
 import { FAILURE_LEDGER_FILE, parseFailureLedger } from "./failure-ledger.ts";
-import { IDLE_CLAIMANT_MINUTES, STOPPED_CLAIMANT_MINUTES } from "./idle-claimant.ts";
+import { IDLE_CLAIMANT_MINUTES, STOPPED_CLAIMANT_MINUTES } from "./claims/idle-claimant.ts";
 import { ledgerLine } from "./wake/session-endings.ts";
 import { WORKER_STATE_DIR } from "./worker-state.ts";
 

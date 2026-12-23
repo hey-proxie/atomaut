@@ -17,7 +17,7 @@ import {
   claimsFromEvents, describeClaims, unattributableClosedRows, parseEventLines, labelEventsByIssue,
   parseClosedRows, claimsWithNoEvent, fetchClosedRowEvents, PROVENANCE_REQUIRED_FROM,
   reportableUnattributable, attributionFor, closingPrFromResponse, ARM_LABELS_FROM, fetchClosingPullRequest,
-} from "../claim-provenance.ts";
+} from "../claims/claim-provenance.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";

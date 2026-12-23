@@ -83,7 +83,7 @@ import { gh, lookup } from "../merge-guard/lookups.ts";
 import { rows } from "../plugins/rows.ts";
 import { holdersOf } from "../pr-hold-state.ts";
 import { declaredRegionFiles, extractRegionSection, regionCovers, regionCoversIn, splitRegionEntry } from "../region-paths.ts";
-import { CLAIM_LABEL } from "../claim-labels.ts";
+import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import type { OpenPullFiles } from "../plugins/contracts/code-host-rows-facts.ts";
 import { readClaimedRows } from "../ticket-port/rows-by-label.ts";
 import { isAcceptancePath } from "../acceptance-file.ts";

@@ -9,7 +9,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ACCOUNT_LIMIT_FLAG } from "./account-limit.ts";
-import { restartNotices } from "./claim-stall.ts";
+import { restartNotices } from "./claims/claim-stall.ts";
 import { type ClaimFacts, type Reading } from "./claim-stall/stall-causes-and-claim-readings.ts";
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "./host-config.ts";
 import { herdrAgentName, HERDR_AGENT_NAME } from "./herdr-agents.ts";
