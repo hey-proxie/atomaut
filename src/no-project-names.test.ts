@@ -23,10 +23,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { declareWalkScope } from "./lib/walk-scope.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
+import { withoutTestSupport } from "./lib/test-support-files.ts";
 
 export const WALK_SCOPE = ["src"];
 await declareWalkScope(import.meta.url);
@@ -45,26 +46,11 @@ const OWN_SRC = process.env.GITHUB_WORKSPACE ? join(process.env.GITHUB_WORKSPACE
 const trackedFiles = (): string[] => execFileSync("git", ["ls-tree", "-r", "-z", "--name-only", "HEAD"], { cwd: OWN_SRC, encoding: "utf8", env: sandboxGitEnv() })
   .split("\0").filter(Boolean);
 
-/** Whether `rel`, a path under `src`, is named as a fixture or a fake that sits beside the tests it was split out of. */
-const isTestSupport = (rel: string): boolean => /(?:-(?:fixture|fake|fixtures)|\/fixture|\.test\.support)\.ts$/.test(rel);
-
-/** The paths under `src` that `text`, the source of the file `rel`, imports, statically or not. */
-const importsOf = (rel: string, text: string): string[] => [...text.matchAll(/(?:from|import)\s*\(?\s*"(\.[^"]+)"/g)].map(([, path]) => join(dirname(rel), path));
-
 /** Every tracked file under `src`, excluding the test files, the fixtures, and the test support files no product file reaches. */
 const sourceFiles = (): string[] => {
   const files = trackedFiles().filter((rel) => !rel.endsWith(".test.ts") && !rel.endsWith(".test.mjs") && !rel.startsWith(`${FIXTURES}/`));
-  return reachedFrom(files.filter((rel) => !isTestSupport(rel)), new Set(files.filter(isTestSupport)));
+  return withoutTestSupport(files.map((rel) => join(SRC, rel))).map((path) => relative(SRC, path));
 };
-
-/** `product` and every one of `support` it imports, directly or through another: what the tool can load of them. */
-function reachedFrom(product: string[], support: ReadonlySet<string>): string[] {
-  const reached = new Set(product);
-  for (const rel of reached) {
-    importsOf(rel, readFileSync(join(SRC, rel), "utf8")).filter((path) => support.has(path)).forEach((path) => reached.add(path));
-  }
-  return [...reached];
-}
 
 /** The lines of `text` that name the project, as `line: text`. */
 const namingLines = (text: string): string[] => text.split("\n")

@@ -1,260 +1,51 @@
 // @ts-check
-// module: the tracker contract, version 1.14 -- ticket mode's `TicketSource`, and what a new-ticket run needs of the tracker (A11-158, A11-159)
-//
-// A TYPE FILE, WITH TWO CONSTANTS: it imports nothing, so a plugin that implements it reaches no file of core. `TicketSource` is what the Linear plugin's `linearSource`
-// implements (`plugins/linear/linear.ts`), and NOT `TicketPort` of `src/ticket-port/port.ts`, which is the row-mode gate's tracker of GitHub issues.
-// `src/ticket-mode/source.ts` re-exports every name here, so no caller changed when the contract moved.
-//
-// 1.1 (A11-159) ADDS `TrackerWriting`, which a tracker plugin declares in its manifest (`agentOrg.tooling.writer`): the tools a new-ticket run files with, what the hook refuses of
-// them, how a created ticket's key is read from a tool's answer, the priority numbers and the tools the writer reads duplicates with. It is manifest data and not code, because the
-// PreToolUse hook is a process started for every tool call and must not import a plugin to answer one (the hook reads it from the registry).
-//
-// 1.8 ADDS the optional `readComments`: every comment on a ticket, with its author and time, so a planner and a worker plan from the ticket's discussion and not its description alone. A comment can
-// correct or supersede the description, and a worker briefed without them re-raised a theory a later comment had ruled out. It is optional, so a 1.7 tracker still passes: the brief then says the board
-// could not give the comments, and points at the ticket.
-// 1.10 (A11-476) ADDS the optional `createTicket`, `setState` and `link`, and an optional `closed` to `search`: a person's session files a ticket, moves one to any state of its team, relates two (blocks,
-// related, duplicate) and finds a closed ticket, all through `atomaut mcp` and the board's routes, never a tracker client of its own. Each is optional, so a 1.9 tracker still passes: the board's route
-// refuses that write with a sentence naming the tracker, and its search reads open tickets only, as it did.
-// 1.9 (A11-378) ADDS the optional `projects`, `projectPage` and `search`: the Pick view is narrowed to one project a person picks, and reads only that project's open tickets, a page at a time,
-// instead of the whole workspace's for Anyone; and a person finds any open ticket of the workspace by key or by words, whoever holds it and whatever its project. All three are optional, so a
-// 1.8 tracker still passes: its Pick view lists as it did, with no project picker and no search beyond the list.
-//
-// 1.7 (A11-216) ADDS a documented property of the error `attachPlan` throws: its `status`, the HTTP status the tracker answered with. The board tries a plan attach again, with a wait, when it failed on the network (`fetch`'s own
-// `TypeError("fetch failed")`, a timeout, a reset) or the tracker answered 5xx, and hands a person any other failure at once. Nothing in a type changes and the property is optional, so a 1.6 tracker still passes: its 5xx reads
-// as a refusal, as it did.
-//
-// 1.6 (A11-207) ADDS the optional `titles` of a `Blocker`: the title of each pull request it links, by address, so the brief of a ticket that waits on it can list every pull request with its state, title and address. It is optional, so a
-// 1.5 tracker still passes: the brief then takes the title the board read from the merged pull request, and otherwise says the tracker gave none.
-//
-// 1.5 (A11-178) ADDS the optional `undoAutomaticCompletion` and the optional `closingWords` of `Keywords`. A tracker's own integration can complete a ticket the moment a pull request merges, partial or not, because it reads a closing
-// word anywhere in the body: `undoAutomaticCompletion` puts such a ticket back, and leaves a person's completion alone, so the board can queue the next plan step of a partial pull request. `closingWords` is every word the tracker
-// completes a ticket by in a body, so the `closes` report refuses a partial body that carries one next to its ticket's key. Both are optional, so a 1.4 tracker still passes: a source without the first leaves a completed partial run for a
-// person, whom the board flags, and one without the second is read by `[closing]` alone.
-//
-// 1.4 (A11-173) ADDS the optional `comment`: the board posts a comment on a ticket without moving it, for the After-merge checks of a ticket the tracker completed itself, where `complete` leaves the ticket and its comment alone. It is optional, so
-// a 1.3 tracker still passes: a source without it gets the checks recorded on the board, and the board's log says the comment was not posted.
-//
-// 1.3 (A11-167) ADDS the optional `updatedAt` of a `Ticket`, and the optional `texts` and `detachPlan`: the board checks the description of every queued and running ticket in one request, and detaches a plan whose
-// description has changed before the ticket is planned again (ADR 0005). All three are optional, so a 1.2 tracker still passes: a source without `texts` never marks a plan stale, and one without
-// `detachPlan` cannot re-plan.
-//
-// 1.2 (A11-168) ADDS the optional `claim` and `claims`: an instance records in the tracker that it started a ticket, and reads whose claim a ticket carries, so "another instance holds this ticket"
-// is told apart from "this instance ran it" (ADR A11-168-0001). Both are optional, so a 1.1 tracker still passes: a source without them has no claim to read, and no ticket is taken on its word.
-
 /**
- * An error a tracker throws because the ticket does not exist (HEY-272): the board tries such a write a few times and then writes on the ticket no more. It is a structural type, because a plugin reaches no file of core,
- * and optional: a tracker that never marks an error is tried again as before. Core reads the marker and never the message.
+ * module: the tracker contract, version 1.14 -- ticket mode's `TicketSource`, and what a new-ticket run needs of the tracker (A11-158, A11-159)
+ *
+ * A TYPE FILE, WITH TWO CONSTANTS: it imports only `tracker-records.ts`, which imports nothing, so a plugin that implements it reaches no file of core. `TicketSource` is what the Linear plugin's `linearSource`
+ * implements (`plugins/linear/linear.ts`), and NOT `TicketPort` of `src/ticket-port/port.ts`, which is the row-mode gate's tracker of GitHub issues.
+ * `src/ticket-mode/source.ts` re-exports every name here, so no caller changed when the contract moved.
+ *
+ * 1.1 (A11-159) ADDS `TrackerWriting`, which a tracker plugin declares in its manifest (`agentOrg.tooling.writer`): the tools a new-ticket run files with, what the hook refuses of
+ * them, how a created ticket's key is read from a tool's answer, the priority numbers and the tools the writer reads duplicates with. It is manifest data and not code, because the
+ * PreToolUse hook is a process started for every tool call and must not import a plugin to answer one (the hook reads it from the registry).
+ *
+ * 1.8 ADDS the optional `readComments`: every comment on a ticket, with its author and time, so a planner and a worker plan from the ticket's discussion and not its description alone. A comment can
+ * correct or supersede the description, and a worker briefed without them re-raised a theory a later comment had ruled out. It is optional, so a 1.7 tracker still passes: the brief then says the board
+ * could not give the comments, and points at the ticket.
+ * 1.10 (A11-476) ADDS the optional `createTicket`, `setState` and `link`, and an optional `closed` to `search`: a person's session files a ticket, moves one to any state of its team, relates two (blocks,
+ * related, duplicate) and finds a closed ticket, all through `atomaut mcp` and the board's routes, never a tracker client of its own. Each is optional, so a 1.9 tracker still passes: the board's route
+ * refuses that write with a sentence naming the tracker, and its search reads open tickets only, as it did.
+ * 1.9 (A11-378) ADDS the optional `projects`, `projectPage` and `search`: the Pick view is narrowed to one project a person picks, and reads only that project's open tickets, a page at a time,
+ * instead of the whole workspace's for Anyone; and a person finds any open ticket of the workspace by key or by words, whoever holds it and whatever its project. All three are optional, so a
+ * 1.8 tracker still passes: its Pick view lists as it did, with no project picker and no search beyond the list.
+ *
+ * 1.7 (A11-216) ADDS a documented property of the error `attachPlan` throws: its `status`, the HTTP status the tracker answered with. The board tries a plan attach again, with a wait, when it failed on the network (`fetch`'s own
+ * `TypeError("fetch failed")`, a timeout, a reset) or the tracker answered 5xx, and hands a person any other failure at once. Nothing in a type changes and the property is optional, so a 1.6 tracker still passes: its 5xx reads
+ * as a refusal, as it did.
+ *
+ * 1.6 (A11-207) ADDS the optional `titles` of a `Blocker`: the title of each pull request it links, by address, so the brief of a ticket that waits on it can list every pull request with its state, title and address. It is optional, so a
+ * 1.5 tracker still passes: the brief then takes the title the board read from the merged pull request, and otherwise says the tracker gave none.
+ *
+ * 1.5 (A11-178) ADDS the optional `undoAutomaticCompletion` and the optional `closingWords` of `Keywords`. A tracker's own integration can complete a ticket the moment a pull request merges, partial or not, because it reads a closing
+ * word anywhere in the body: `undoAutomaticCompletion` puts such a ticket back, and leaves a person's completion alone, so the board can queue the next plan step of a partial pull request. `closingWords` is every word the tracker
+ * completes a ticket by in a body, so the `closes` report refuses a partial body that carries one next to its ticket's key. Both are optional, so a 1.4 tracker still passes: a source without the first leaves a completed partial run for a
+ * person, whom the board flags, and one without the second is read by `[closing]` alone.
+ *
+ * 1.4 (A11-173) ADDS the optional `comment`: the board posts a comment on a ticket without moving it, for the After-merge checks of a ticket the tracker completed itself, where `complete` leaves the ticket and its comment alone. It is optional, so
+ * a 1.3 tracker still passes: a source without it gets the checks recorded on the board, and the board's log says the comment was not posted.
+ *
+ * 1.3 (A11-167) ADDS the optional `updatedAt` of a `Ticket`, and the optional `texts` and `detachPlan`: the board checks the description of every queued and running ticket in one request, and detaches a plan whose
+ * description has changed before the ticket is planned again (ADR 0005). All three are optional, so a 1.2 tracker still passes: a source without `texts` never marks a plan stale, and one without
+ * `detachPlan` cannot re-plan.
+ *
+ * 1.2 (A11-168) ADDS the optional `claim` and `claims`: an instance records in the tracker that it started a ticket, and reads whose claim a ticket carries, so "another instance holds this ticket"
+ * is told apart from "this instance ran it" (ADR A11-168-0001). Both are optional, so a 1.1 tracker still passes: a source without them has no claim to read, and no ticket is taken on its word.
  */
-export type TicketMissing = Error & Readonly<{ ticketMissing: true }>;
 
-/**
- * A label on a ticket, and the GROUP it belongs to: the label above it, where the tracker nests labels, or `null` for a label that stands alone.
- * Linear calls a group a parent label, and keeps its child labels exclusive, so a ticket has at most one label of each group; the board relies
- * on nothing of that, and filters a ticket with two as having both.
- */
-export type TicketLabel = Readonly<{ name: string; group: string | null }>;
-
-/** One ticket as the board shows it and a worker is briefed with it. */
-export type Ticket = Readonly<{
-  /** The tracker's identifier, e.g. `NBF-1270`. */
-  key: string;
-  title: string;
-  /** Markdown, as the tracker stores it. */
-  description: string;
-  url: string;
-  /** The branch the tracker links a pull request by. */
-  branch: string;
-  /**
-   * When the tracker last changed the ticket, as an ISO time (A11-167). A brief says which version of the ticket it carries by it. The tracker moves it on every state move and attachment, so it
-   * is shown and never compared: a changed description is told by its hash (`ticket-read.ts`). Absent from a ticket stored on the queue before it was read, and from a source that does not read it.
-   */
-  updatedAt?: string;
-  /**
-   * When the tracker created the ticket, as an ISO time (contract 1.13, A11-559): the board fills idle slots oldest first within a priority. Absent from a ticket stored on the queue before it was read, and from a source that does not read it.
-   */
-  createdAt?: string;
-  /** The status's name and its position in the team's workflow, for grouping the board the way the tracker does. */
-  status: string;
-  /** The state's type as the tracker names it, such as `started` for In Progress: absent from a source that does not read it (A11-144). */
-  statusType?: string;
-  statusOrder: number;
-  team: string;
-  project: string | null;
-  /** 0 is none, 1 is the most urgent. */
-  priority: number;
-  /** The key of the ticket this one is part of, whose plan may bind it, or `null`. */
-  parent: string | null;
-  /**
-   * The summary of its project as the tracker holds it, where a repository's address is written (`github.com/<owner>/<repo>`, see `project-repo.ts`).
-   * Absent from a ticket stored on the queue before it was read, and from a source that does not read projects, which leaves every run to name its own.
-   */
-  projectSummary?: string | null;
-  /**
-   * The keys of its sub-issues that are still open: not completed, canceled or a duplicate. A ticket with one is a PARENT, an epic with nothing
-   * of its own to build, so it is never queued itself: the board offers to queue these instead (A11-76). Read in the same request as the
-   * ticket, never one request per ticket. Once every sub-issue is done or canceled it is empty, and the ticket is an ordinary one again. Absent
-   * from a ticket stored on the queue before they were read, and from a source that does not read them, which leaves every ticket ordinary.
-   */
-  children?: readonly string[];
-  /**
-   * The names of the files uploaded to it, as the tracker titles them. A link to elsewhere, such as a pull request, is not one. Absent from a
-   * ticket stored on the queue before they were read, and from a source that does not read them.
-   */
-  uploads?: readonly string[];
-  /**
-   * Its labels, each with its group, for the Pick view's label filters. Read in the same request as the ticket, never one request per ticket.
-   * Absent from a ticket stored on the queue before they were read, and from a source that does not read them, which leaves the Pick view with
-   * no label rows: a tracker without labels needs nothing here.
-   */
-  labels?: readonly TicketLabel[];
-  /**
-   * The person the ticket is assigned to, or `null` for a ticket nobody has been given. The Pick view's Assignee filter reads it. Absent from a
-   * ticket stored on the queue before it was read, and from a source that does not read assignees, which leaves the Pick view with no Assignee row.
-   */
-  assignee?: Assignee | null;
-}>;
-
-/** A person in the tracker, as a ticket names them: the id that tells two people with one name apart, and the name shown. */
-export type Assignee = Readonly<{ id: string; name: string }>;
-
-/**
- * A ticket's description and when the tracker last changed the ticket, as `texts` gives them (A11-167). `priority` (HEY-312) is the ticket's, numbered as `Ticket.priority` is (0 is none, 1 the most urgent): the board moves a run that is not
- * finished to it, so a queued run keeps its place by what the ticket says now. A tracker that leaves it out changes nothing: the run keeps the priority it was queued with.
- */
-export type TicketText = Readonly<{ description: string; updatedAt: string; priority?: number }>;
-
-/** One comment on a ticket (contract 1.8): the name of whoever wrote it, when, as an ISO time, and its markdown as the tracker stores it. */
-export type TicketComment = Readonly<{ author: string; createdAt: string; body: string }>;
-
-/** A ticket's comments as `readComments` gives them (contract 1.8): `complete` is false when the tracker holds more than the source read, so a reader says some are missing. */
-export type TicketComments = Readonly<{ comments: readonly TicketComment[]; complete: boolean }>;
-
-/** A pull request's state as the tracker last saw it. A draft, or one in review, is `open`. */
-export type PullState = "open" | "merged" | "closed";
-
-/**
- * The words a tracker reads in a pull request's body to link it to a ticket: `closing`, which completes the ticket when the pull request merges,
- * and `nonClosing`, which only links it. Linear reads `Closes` as the first and `Refs` as the second.
- * `closingWords` (contract 1.5, A11-178) is every word the tracker completes a ticket by when it finds one, followed by a key, ANYWHERE in the body: a code span, a fence or a quoted example
- * included. A tracker that declares keywords without `closingWords` is read as `[closing]`; one that declares no keywords is read by {@link DEFAULT_KEYWORDS}.
- */
-export type Keywords = Readonly<{ closing: string; nonClosing: string; closingWords?: readonly string[] }>;
-
-/** What the tracker's integration completes a ticket by (A11-178): close, fix, resolve, complete and implement, each with its -s, -d or -ed, and -ing forms. */
-const CLOSING_WORDS: readonly string[] = Object.freeze([
-  "close", "closes", "closed", "closing", "fix", "fixes", "fixed", "fixing", "resolve", "resolves", "resolved", "resolving",
-  "complete", "completes", "completed", "completing", "implement", "implements", "implemented", "implementing",
-]);
-
-/** The words a tracker reads in a pull request's body when it declares none: `Closes` completes the ticket on merge and `Refs` only links it, and the closing words are Linear's documented set. */
-export const DEFAULT_KEYWORDS: Keywords = Object.freeze({ closing: "Closes", nonClosing: "Refs", closingWords: CLOSING_WORDS });
-
-/** The priorities a ticket writer's form may name, most urgent first. */
-export const PRIORITIES = ["urgent", "high", "medium", "low", "none"] as const;
-export type Priority = (typeof PRIORITIES)[number];
-
-/**
- * What a new-ticket run needs of the tracker (contract 1.1), declared by the plugin as manifest data (`agentOrg.tooling.writer`):
- * - `label`: how the tracker is named in the brief and in doctor's words, such as `Linear`;
- * - `createTool` and `attachTools`: the tool names a new-ticket run is granted, to file one ticket and attach its plan. No other tool of the tracker is granted;
- * - `filingTools`: a regular expression, anchored at both ends, over every tool name that files or attaches on any server of the tracker. A build worker is refused each by name;
- * - `refusedInputs`: an input the creation tool may not be called with, and the rest of the refusal's sentence (`<tool> <refusal>`);
- * - `attachTicketInput`: the input of an attach tool that names the ticket, which must be one the run created;
- * - `createdKey`: how a creation's answer names the ticket's key: the JSON field that wraps the ticket, if any, and the fields tried in order;
- * - `priorities`: the tracker's number for each priority the form names;
- * - `readTools`: the tool names a connector pattern must let through for the writer to check duplicates;
- * - `briefNote`: one sentence the brief adds about which server's tools to use.
- */
-export type TrackerWriting = Readonly<{
-  label: string;
-  createTool: string;
-  attachTools: readonly string[];
-  filingTools: string;
-  refusedInputs: readonly Readonly<{ input: string; refusal: string }>[];
-  attachTicketInput: string;
-  createdKey: Readonly<{ wrapper: string | null; fields: readonly string[] }>;
-  priorities: Readonly<Record<Priority, number>>;
-  readTools: readonly string[];
-  briefNote: string;
-}>;
-
-/**
- * One ticket a new-ticket run wrote for the board to file (contract 1.15, HEY-285): its text, its priority, the team its request or its parent sets (null leaves it to the tracker: `tickets.pick`, else the workspace's only team),
- * the project and labels by name, and the key of an EXISTING parent. A parent filed by the same run is given to {@link RunFiling.create} instead.
- */
-export type RunTicket = Readonly<{ title: string; description: string; priority: Priority; team: string | null; parent: string | null; project: string | null; labels: readonly string[] }>;
-
-/** A {@link RunTicket} whose every name the tracker found: its team's key, and what `create` needs, which only the tracker reads. */
-export type ResolvedRunTicket = Readonly<{ team: string; input: Readonly<Record<string, unknown>> }>;
-
-/**
- * The filing of a new-ticket run's tickets by the board (contract 1.15, HEY-285), so that a run needs no write tool of the tracker. Apart from {@link TicketSource.createTicket}, which adds the instance's ticket label: the idle
- * fill starts work on a ticket with that label, and a writer's ticket must not start by itself, so `create` gives only the labels the ticket names.
- */
-export type RunFiling = Readonly<{
-  /** Find every name `ticket` uses, creating nothing. THROWS a sentence naming the team, project, label or parent the tracker has none of. */
-  resolve(ticket: RunTicket): Promise<ResolvedRunTicket>;
-  /**
-   * File `ticket` under the UUID `at.id`, as a child of the ticket whose UUID is `at.parentId` when the run filed its parent. A ticket already filed under that id is answered and not filed again, so a board that restarted
-   * part way repeats the call. THROWS when the tracker refuses.
-   * @param ticket the ticket with its names found
-   * @param at the id to file it under, and its parent's
-   */
-  create(ticket: ResolvedRunTicket, at: Readonly<{ id: string; parentId: string | null }>): Promise<Readonly<{ key: string; url: string }>>;
-}>;
-
-/**
- * A ticket that blocks another, as the tracker last saw it: its state's type and name, the branch it links pull requests by, and the state of each
- * pull request it links, by URL. `branch` is absent from a blocker read before it was recorded. `head` is the commit that branch is at on the remote
- * of the repository the blocked run works in, which the pool reads (`git ls-remote`): absent when the branch is not pushed there, and it is what
- * makes a blocker stackable, since a pull request is not needed for that. `titles` (contract 1.6, A11-207) are the titles of the pull requests it links, by URL; a pull request the tracker has no title for is left out.
- */
-export type Blocker = Readonly<{ key: string; state: string; status: string; branch?: string; head?: string; pulls: Readonly<Record<string, PullState>>; titles?: Readonly<Record<string, string>> }>;
-
-/**
- * A state move the board made on a ticket, by the state NAMES the tracker shows: the state the ticket was in before, and the one it moved it to.
- * The board keeps it on the run, so it can put the ticket back.
- */
-export type StateMove = Readonly<{ from: string; to: string }>;
-
-/**
- * What {@link TicketSource.undoAutomaticCompletion} found and did (A11-178): `by` is who moved the ticket into its completed state, `"integration"` (the tracker's own automation), `"person"`, `"unknown"`
- * (the tracker holds no record of who) or `"none"` (the ticket is not in a completed state). `reopened` is the move back, only ever for the integration, and `note` says why a completion by the
- * integration was not undone, or is null.
- */
-export type AutomaticCompletionUndo = Readonly<{ reopened: StateMove | null; by: "integration" | "person" | "unknown" | "none"; note: string | null }>;
-
-/** Who holds the open tickets: each person with how many, how many nobody holds, and the total. Read with the assignee alone, so it is small. */
-export type People = Readonly<{ people: readonly Readonly<{ id: string; name: string; count: number }>[]; unassigned: number; total: number }>;
-
-/** One page of a scope's tickets, and the cursor of the page after it, or `null` at the end. */
-export type ScopePage = Readonly<{ tickets: readonly Ticket[]; next: string | null }>;
-
-/** What `createTicket` files (contract 1.10): its title, its markdown description, its priority by the form's name, and the key of its parent or null. */
-export type NewTicket = Readonly<{ title: string; description: string; priority: Priority; parent: string | null }>;
-
-/** A ticket `createTicket` filed (contract 1.10): its key, its address, the team it was filed in and the label it was given. */
-export type FiledTicket = Readonly<{ key: string; url: string; team: string; label: string }>;
-
-/** How `link` relates two tickets (contract 1.10): `blocks` (the first blocks the second), `related`, or `duplicate` (the first is a duplicate of the second). */
-export const LINK_KINDS = ["blocks", "related", "duplicate"] as const;
-export type LinkKind = (typeof LINK_KINDS)[number];
-
-/** What `search` reads beyond its words (contract 1.10): `closed` includes completed, canceled and duplicate tickets. */
-export type SearchOptions = Readonly<{ closed?: boolean }>;
-
-/** A project the Pick view can be narrowed to (1.8): the tracker's id for it, and the name a ticket carries as its `project`. */
-export type TrackerProject = Readonly<{ id: string; name: string }>;
-
-/** The tickets the tracker counts against its plan's limit, and that limit, or null when its plan has none (contract 1.11). */
-export type ActiveCount = Readonly<{ active: number; limit: number | null }>;
-
-/**
- * A closed ticket the tracker has not archived (contract 1.11): its key, when it closed (ms), and how many of its sub-issues are still open. `canceled` (HEY-189, optional) is true for a ticket canceled rather than
- * completed; a tracker that leaves it out has every closed ticket read as completed. `openRelated` (HEY-293, optional) is how many open tickets that are not archived are related to it by any relation, in either
- * direction; a tracker that leaves it out cannot say, and the board then waits its full time before archiving. A tracker may stop counting either kind early, but answers 0 only when there is none.
- */
-export type ClosedTicket = Readonly<{ key: string; closedAt: number; openChildren: number; canceled?: boolean; openRelated?: number }>;
+import type { Ticket, Assignee, TicketText, TicketComments, PullState, Keywords, RunFiling, Blocker, StateMove, AutomaticCompletionUndo, People, ScopePage, NewTicket, FiledTicket, LinkKind, SearchOptions, TrackerProject, ActiveCount, ClosedTicket } from "./tracker-records.ts";
+export type { TicketMissing, TicketLabel, Ticket, Assignee, TicketText, TicketComment, TicketComments, PullState, Keywords, Priority, TrackerWriting, RunTicket, ResolvedRunTicket, RunFiling, Blocker, StateMove, AutomaticCompletionUndo, People, ScopePage, NewTicket, FiledTicket, LinkKind, SearchOptions, TrackerProject, ActiveCount, ClosedTicket } from "./tracker-records.ts";
+export { DEFAULT_KEYWORDS, PRIORITIES, LINK_KINDS } from "./tracker-records.ts";
 
 /** The type of a state {@link TrackerSetup.createState} makes: one for work not started, such as a planned state, or one for work under way. */
 export type NewStateType = "unstarted" | "started";
@@ -309,6 +100,8 @@ export interface TicketSource {
   /**
    * One page of the open tickets of a scope the Assignee row can choose: a person's id, `"unassigned"`, or `"anyone"`, each page starting after the cursor
    * the page before it gave (`null` for the first). Paged because Anyone and Unassigned can hold thousands. Throws when the tracker cannot be asked.
+   * @param scope a person's id, `unassigned`, or `anyone`
+   * @param after the cursor the page before gave, or `null` for the first
    */
   scoped?(scope: string, after: string | null): Promise<ScopePage>;
   /**
@@ -319,27 +112,36 @@ export interface TicketSource {
   /**
    * One page of the open tickets of the project named `project`, as a ticket's `project` names it, starting after the cursor the page before it gave (`null` for the first) (1.8). Throws when the
    * tracker cannot be asked.
+   * @param project the project, as a ticket's `project` names it
+   * @param after the cursor the page before gave, or `null` for the first
    */
   projectPage?(project: string, after: string | null): Promise<ScopePage>;
   /**
    * The open tickets of the whole workspace that match `text`, by key or by words, whoever holds them and whatever their project, best first (1.8, A11-378). A bounded first page: a search is read,
    * not paged through. Empty words find nothing. With `closed: true` (contract 1.10) completed, canceled and duplicate tickets are found too. Throws when the tracker cannot be asked.
+   * @param text the key or the words to search for
+   * @param options what the search reads beyond its words
    */
   search?(text: string, options?: SearchOptions): Promise<readonly Ticket[]>;
   /**
    * File a new ticket (contract 1.10, A11-476), for a person's session through `atomaut mcp`; a run never reaches it. The team is the parent's, else the team `tickets.pick` names, else the workspace's only team;
    * with none of those it throws a sentence that names `tickets.pick.team`. The ticket is given the instance's ticket label (the tracker block's `ticketLabel` setting): when that is unset, or the team has no label of
    * that name, it throws a sentence that names the setting, and files nothing. Throws when the tracker refuses.
+   * @param input the ticket to file
    */
   createTicket?(input: NewTicket): Promise<FiledTicket>;
   /**
    * Move the ticket to the state named `state` of its own team, whatever state it is in (contract 1.10, A11-476). A name the team has no state of throws a sentence that lists the team's state names. A ticket already in
    * that state answers `{ from: state, to: state }` and nothing is written. Throws for a ticket the tracker has none of, and when the tracker refuses.
+   * @param key the ticket's key
    */
   setState?(key: string, state: string): Promise<StateMove>;
   /**
    * Relate `key` to `other` (contract 1.10, A11-476): `blocks` records that `key` blocks `other` (the direction {@link addBlockers} writes), `related` that they are related, and `duplicate` that `key` is a duplicate
    * of `other`. A relation the tracker already has answers `added: false` and writes nothing. Throws for a key the tracker has none of, and when the tracker refuses.
+   * @param key the ticket that is related to `other`
+   * @param other the ticket it is related to
+   * @param kind how the two tickets are related
    */
   link?(key: string, other: string, kind: LinkKind): Promise<Readonly<{ added: boolean }>>;
   /**
@@ -353,33 +155,42 @@ export interface TicketSource {
    * tracker cannot be asked.
    */
   labelled?(label: string): Promise<readonly Ticket[]>;
-  /** One ticket by key, or `null` when the tracker has none by that key. Throws when the tracker cannot be asked. */
+  /**
+   * One ticket by key, or `null` when the tracker has none by that key. Throws when the tracker cannot be asked.
+   *
+   * @param key the ticket's key
+   */
   read(key: string): Promise<Ticket | null>;
   /**
    * Fetch the files the ticket's description links to, and the files attached to it, into `dir`, returning their paths. Short-lived links make this
    * a step of preparing a worker.
+   * @param ticket the ticket whose files are fetched
    */
   download(ticket: Ticket, dir: string): Promise<readonly string[]>;
   /**
    * Each key's state TYPE in the tracker (`completed`, `canceled`, `started`, ...), for the keys the tracker knows. A ticket completed or canceled
    * settles its run, whatever the run ended in. A source without it never settles a run from its ticket. Throws when the tracker cannot be asked.
+   * @param keys the keys to read
    */
   stateTypes?(keys: readonly string[]): Promise<ReadonlyMap<string, string>>;
   /**
    * The state of every pull request each key's ticket links, by key and then by the pull request's URL. A merged pull request can sit on a
    * ticket that is still in progress, because Linear completes a ticket on a merge only where its team's workflow says so. A source without it
    * leaves a run to its ticket's state. Throws when the tracker cannot be asked.
+   * @param keys the keys to read
    */
   pullStates?(keys: readonly string[]): Promise<ReadonlyMap<string, Readonly<Record<string, PullState>>>>;
   /**
    * The tickets that block each key's ticket, by key, as the tracker records "blocked by". A key the tracker has no ticket for is left out. A
    * source without it never holds a queued run back. Throws when the tracker cannot be asked.
+   * @param keys the keys to read
    */
   blockers?(keys: readonly string[]): Promise<ReadonlyMap<string, readonly Blocker[]>>;
   /**
    * The summary of each key's project, as the tracker holds it now, for the keys whose ticket has a project. A repository is named there, so a
    * queued run's repository is read from it (`project-repo.ts`). A key with no project is left out. A source without it leaves each run to the
    * summary its ticket was queued with. Throws when the tracker cannot be asked.
+   * @param keys the keys to read
    */
   projectSummaries?(keys: readonly string[]): Promise<ReadonlyMap<string, string | null>>;
   /**
@@ -391,12 +202,15 @@ export interface TicketSource {
    * A thrown error may carry the HTTP `status` the tracker answered with (contract 1.7). The board tries the attach again, after a wait and from the same files, when it failed on the network (`fetch`'s own
    * `TypeError("fetch failed")`, a timeout, a reset) or carries a 5xx `status`, so a tracker throws those unchanged; any other error is a refusal and goes to a person at once. The board never reads the
    * message to tell them apart.
+   * @param key the ticket's key
+   * @param files the planning run's files, each named by its file name
    */
   attachPlan?(key: string, files: readonly string[], state: string | null): Promise<string | null>;
   /**
    * The description, `updatedAt` and priority of each key's ticket as the tracker holds them now, for the keys it has a ticket for, in one request however many keys: the board checks every queued and
    * running ticket on each refresh. A key the tracker has no ticket for is left out. A source without it never marks a plan stale and never tells a running worker of a change (A11-167).
    * Throws when the tracker cannot be asked.
+   * @param keys the keys to read
    */
   texts?(keys: readonly string[]): Promise<ReadonlyMap<string, TicketText>>;
   /**
@@ -410,6 +224,7 @@ export interface TicketSource {
    * Remove the ticket's attachments titled `titles`, which a re-plan does before the planner is asked to plan the ticket again: the planning skill refuses a ticket that already has a plan
    * (A11-167). A title the ticket does not have is not an error, so an attempt that was cut off can be repeated, and an attachment under any other title is left alone. A source without it
    * cannot re-plan, and the board then keeps the plan it has. Throws when the tracker refuses.
+   * @param key the ticket's key
    */
   detachPlan?(key: string, titles: readonly string[]): Promise<void>;
   /**
@@ -417,12 +232,15 @@ export interface TicketSource {
    * finished, is left where it is, and `moved` is null. When it moves, `moved` is the state it was in and the one it is in now, so the board can
    * put it back. A team with no state of that name keeps the ticket's state, and the returned note says so; the note is null otherwise. A source
    * without it moves nothing. Throws when the tracker refuses.
+   * @param key the ticket's key
    */
   moveToWorkingState?(key: string, state: string): Promise<Readonly<{ moved: StateMove | null; note: string | null }>>;
   /**
    * Put a ticket the board moved back in the state it was in, `move.from`, but only while it is still in `move.to`: a person who has moved it
    * since has moved it on, and it is left alone. A team that no longer has the state `move.from` keeps the ticket's state, and the returned note
    * says so; the note is null otherwise. A source without it cannot undo a move. Throws when the tracker refuses.
+   * @param key the ticket's key
+   * @param move the move to undo
    */
   restoreState?(key: string, move: StateMove): Promise<string | null>;
   /**
@@ -431,6 +249,7 @@ export interface TicketSource {
    * neither it can tell. For the integration it moves the ticket back to the state it was in before that move and posts `comment`, and answers `reopened` with the move. For a person it changes
    * nothing and posts nothing. A ticket that is not completed answers `by: "none"`. The move back happens only if the ticket is in the state the integration put it in when the tracker reads it, as
    * {@link restoreState}'s does. A source without it cannot undo one. Throws when the tracker refuses or cannot be asked.
+   * @param key the ticket's key
    */
   undoAutomaticCompletion?(key: string, comment: string): Promise<AutomaticCompletionUndo>;
   /**
@@ -449,28 +268,34 @@ export interface TicketSource {
    * completed, canceled or a duplicate is left alone, with no comment, so a call that races the tracker's own completion does nothing. A team with no
    * completed state keeps the ticket where it is, and the returned note says so; it is null otherwise. A source without it leaves completion to the
    * tracker. Throws when the tracker refuses.
+   * @param key the ticket's key
    */
   complete?(key: string, comment: string): Promise<string | null>;
   /**
    * Post `body` as a comment on the ticket, whatever state it is in, and change nothing else (A11-173). One call posts one comment. Used for the After-merge checks of a ticket
    * the tracker completed itself, which {@link complete} leaves alone with no comment. A source without it posts none. Throws when the tracker refuses.
+   * @param key the ticket's key
    */
   comment?(key: string, body: string): Promise<void>;
   /**
    * Write a ticket's title and description, the fields given and no others, once a person has applied a worker's proposed edit to it (A11-91). A
    * source without it cannot apply one. Throws when the tracker refuses.
+   * @param key the ticket's key
+   * @param text the title and description to write
    */
   updateTicketText?(key: string, text: Readonly<{ title?: string; description?: string }>): Promise<void>;
   /**
    * Record in the tracker that `claimant` holds the ticket, as a run starts on it (A11-168). The claimant is the instance's name (`claimantOf(settings)`). Nothing is
    * written when the ticket's latest claim already names this claimant, so a ticket worked in nine steps carries one claim. Throws when the tracker refuses. A source
    * without it records no claim, and the board's log says so once a run's claim fails.
+   * @param key the ticket's key
    */
   claim?(key: string, claimant: string): Promise<void>;
   /**
    * The claimant each key's LATEST claim names, for the keys that carry one: a key with no claim is left out. A ticket is taken by another instance only when its latest claim
    * names someone else, so a ticket moved to In Progress by hand has none and is not taken (A11-168). Throws when the tracker cannot be asked, which a caller never reads as
    * "no claim".
+   * @param keys the keys to read
    */
   claims?(keys: readonly string[]): Promise<ReadonlyMap<string, string>>;
   /**

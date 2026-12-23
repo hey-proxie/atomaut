@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { withoutTestSupport } from "../lib/test-support-files.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const PLUGINS = join(REPO, "plugins");
@@ -148,7 +149,7 @@ const walk = (dir: string): string[] => readdirSync(dir, { recursive: true, with
   .map((entry) => join(entry.parentPath, entry.name)).filter((path) => !path.split(sep).includes("node_modules")).sort();
 
 test("core imports no plugin's code, names no Linear endpoint or MCP tool, no tailnet host, no Telegram endpoint and no Slack skill, tool or host, and runs no tailscale: not a file of src/ or scripts/", () => {
-  const files = [...walk(join(REPO, "src")), ...walk(join(REPO, "scripts"))];
+  const files = withoutTestSupport([...walk(join(REPO, "src")), ...walk(join(REPO, "scripts"))]);
   assert.ok(files.some((file) => file.endsWith(join("ticket-mode", "server.ts"))) && files.some((file) => file.endsWith(join("plugins", "registry.ts"))), "the walk sees core: an empty walk would pass for the wrong reason");
   const findings = files.flatMap((file) => coreFindings(file, readFileSync(file, "utf8")).map((finding) => `${relative(REPO, file)} ${finding}`));
   assert.deepEqual(findings, []);
