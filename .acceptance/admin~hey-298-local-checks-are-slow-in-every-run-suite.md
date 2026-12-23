@@ -1,4 +1,4 @@
-`check:changed` follows the declarations a change touches, not the files (HEY-298, step 1 of 3). The median selection falls from 51.1% to 19.9% on the 50 merges up to `ae6cfc9c0`. On the 50 merges up to `f2d450ea3`, `main` when this was opened, it is 21.2%: **over the ticket's 20%, so step 1 is not finished on that criterion.** The 50 before those are at 16.8%.
+`check:changed` follows the declarations a change touches, not the files (HEY-298, step 1 of 3). The median selection falls from 51.1% to 19.9% on the 50 merges up to `ae6cfc9c0`. On the 50 merges up to `443882e94`, `main` when this was opened, it is 21.5%: **over the ticket's 20%, so step 1 is not finished on that criterion.** The 50 before those are at 16.8%.
 
 Test files that failed in a `ci.yml` run of those changes (pull request, merge queue, `main`):
 
@@ -12,8 +12,8 @@ Runs 51187342553 and 51139203423 failed in the leak scan and run 50942503395 in 
 Acceptance:
 ```bash
 node --import ./src/test-host-setup.ts --test src/packaging/check-changed*.test.ts src/packaging/selection-*.test.ts
-node scripts/selection-bench.ts --merges 50 --base f2d450ea3 | tail -2
-node scripts/selection-bench.ts --must-select <(echo "df4175c11b5f2d7be8d364e771a7aa2085b3f296 src/packaging/live-default-seams.test.ts") --base f2d450ea3
+node scripts/selection-bench.ts --merges 50 --base 443882e94 | tail -2
+node scripts/selection-bench.ts --must-select <(echo "df4175c11b5f2d7be8d364e771a7aa2085b3f296 src/packaging/live-default-seams.test.ts") --base 443882e94
 ```
 
 Mutation: in `planChecksIn` pass no `declarations` to `selectTests`, and the cases in `check-changed-declarations.test.ts` that go through it fail while the median goes back to file-level selection.
