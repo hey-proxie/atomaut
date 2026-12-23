@@ -37,12 +37,15 @@ export function isInstalled(reads: InstalledReads, key: string): boolean {
   });
 }
 
-/** Whether the tool folder holds the acceptance file of a pull request of ticket `key`: a file of `.acceptance/` named by a branch that starts with the ticket's key, in lower case. */
+/**
+ * Whether the tool folder holds the acceptance file of a pull request of ticket `key`: a file of `.acceptance/` named `<key>-…`, `…~<key>-…` or `<word>-<key>-…` (a branch such as `admin/<key>-…` written with a dash for its `/`), in any case.
+ * A key later in a name does not count: names mention other tickets.
+ */
 export function holdsChange(toolRoot: string, key: string): boolean {
   const dir = join(toolRoot, ".acceptance");
   if (!existsSync(dir)) return false;
-  const wanted = key.toLowerCase();
-  return readdirSync(dir).some((name) => name.toLowerCase().startsWith(`${wanted}-`) || name.toLowerCase().includes(`~${wanted}-`));
+  const named = new RegExp(`(?:^(?:[^~-]+-)?|~)${key.toLowerCase()}-`);
+  return readdirSync(dir).some((name) => named.test(name.toLowerCase()));
 }
 
 /** The repository (`owner/name`) the tool was installed from, read from the `repository` of its `package.json`, or null when it names none. */
