@@ -10,6 +10,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { attempt } from "../../lib/attempt.ts";
 import { RUN_SCOPE } from "../host-memory/reading.ts";
+import { type DiskBytes, hostDiskBytes, liveDiskSeams } from "./host-disk.ts";
 
 /** One process of a run: who it is (pid and start time, which tell it from a process that reused the pid), its parent, its command line, what it has moved on the disk and used of the CPU, and the scope it is in. */
 export type RunProcess = Readonly<{
@@ -21,6 +22,8 @@ export type RunProcess = Readonly<{
   /** The command line as the kernel keeps it, each argument whole (HEY-246). */
   argv: readonly string[];
   diskBytes: number;
+  /** What of {@link RunProcess.diskBytes} was read (HEY-326). Both counts hold those of the children the process has reaped. */
+  readBytes: number;
   cpuTicks: number;
   scope: string;
   /** The run the scope belongs to (its unit). */
@@ -40,11 +43,11 @@ export type ProcSeams = Readonly<{
 const BUDGET_SCOPE = /^agent-org-run-[^-]+-cmd-/;
 
 /**
- * The reads of the pressure watch on this machine: the processes of the scopes it names, in the slice `sliceDir` gives (none when the slice has no directory), and a process's start time.
+ * The reads of the pressure watch on this machine: the processes of the scopes it names, in the slice `sliceDir` gives (none when the slice has no directory), a process's start time, and what the host's physical disks have moved.
  *
  * @param sliceDir where the runs' slice is, or null when it has no directory
  */
-export function liveProcessReads(sliceDir: () => Promise<string | null>): Readonly<{ processes: (scopes: readonly string[]) => Promise<RunProcess[]>; startOf: (pid: number) => Promise<number | null> }> {
+export function liveProcessReads(sliceDir: () => Promise<string | null>): Readonly<{ processes: (scopes: readonly string[]) => Promise<RunProcess[]>; startOf: (pid: number) => Promise<number | null>; hostDisk: () => Promise<DiskBytes | null> }> {
   const seams = liveProcSeams();
   return {
     processes: async (scopes) => {
@@ -52,6 +55,7 @@ export function liveProcessReads(sliceDir: () => Promise<string | null>): Readon
       return dir === null ? [] : readRunProcesses(seams, dir, scopes);
     },
     startOf: (pid) => startTimeOf(seams, pid),
+    hostDisk: () => hostDiskBytes(liveDiskSeams()),
   };
 }
 
@@ -115,10 +119,10 @@ async function processOf(seams: ProcSeams, pid: number, where: Pick<RunProcess, 
   const [stat, io, cmdline] = await Promise.all([seams.read(join(dir, "stat")), seams.read(join(dir, "io")), seams.read(join(dir, "cmdline")).catch(() => "")]).catch(() => [null, null, null]);
   if (stat === null || io === null) return null;
   const parsed = parseStat(stat);
-  const disk = parseIo(io);
+  const disk = ioBytesOf(io);
   if (parsed === null || disk === null) return null;
   const command = (cmdline ?? "").replace(/\0+$/, "").replaceAll("\0", " ").trim();
-  return { pid, ppid: parsed.ppid, started: parsed.started, command: command === "" ? parsed.comm : command, argv: argvOf(cmdline ?? ""), diskBytes: disk, cpuTicks: parsed.cpuTicks, ...where };
+  return { pid, ppid: parsed.ppid, started: parsed.started, command: command === "" ? parsed.comm : command, argv: argvOf(cmdline ?? ""), diskBytes: disk.read + disk.written, readBytes: disk.read, cpuTicks: parsed.cpuTicks, ...where };
 }
 
 /**

@@ -138,7 +138,7 @@ export function tellRun(ctx: PoolContext, unit: string, text: string): Promise<v
   const entry = entryOfUnit(ctx, unit);
   if (entry?.phase !== "running") return Promise.resolve();
   const { key } = entry.ticket;
-  return tellFromBoard(ctx, key, text).then(() => {}, (err: unknown) => log(`host pressure: ${key}'s worker was not told that its run was frozen (${messageOf(err).split("\n")[0]})`));
+  return tellFromBoard(ctx, key, text).then(() => {}, (err: unknown) => log(`host pressure: ${key}'s worker was not told what the board saw its run do (${messageOf(err).split("\n")[0]})`));
 }
 
 /** The entry whose run is scoped under `unit` on the board of `ctx`, a live one before any other. */

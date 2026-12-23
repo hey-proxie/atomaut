@@ -4,7 +4,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
-import { busyUsec, diskTotals, readUsage, type UsageSeams } from "./usage.ts";
+import { diskTotals } from "../host-pressure/host-disk.ts";
+import { busyUsec, readUsage, type UsageSeams } from "./usage.ts";
 
 const io = (read: number, written: number): string => `rchar: 9\nwchar: 9\nread_bytes: ${read}\nwrite_bytes: ${written}\ncancelled_write_bytes: 0\n`;
 

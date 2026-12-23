@@ -51,3 +51,10 @@ test("HEY-261: every brief's section says a server that outlives the session is 
   const work = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones: { "agent-org": "/work/agent-org" }, worktreeCommand: "w", prOpenCommand: "pr:open" });
   assert.ok(work.includes(line), "the worker brief says it");
 });
+
+test("HEY-326: the searches line, one line of the worker brief, keeps a search to the worktree or one repository's git commands, never the clones' folder or the home folder", () => {
+  assert.ok(!SEARCHES_LINE.includes("\n"), "one line");
+  for (const said of [/search inside your own worktree, never the folder that holds the clones, the worktree root or your home/, /use `git grep` or `git ls-files` in that one repository/, /stalls the host's disk, .*stop it and search a narrower folder/]) assert.match(SEARCHES_LINE, said);
+  const work = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones: { "agent-org": "/work/agent-org" }, worktreeCommand: "w", prOpenCommand: "pr:open" });
+  assert.ok(work.includes(SEARCHES_LINE), "the worker brief says it");
+});
