@@ -74,6 +74,12 @@ test("HEY-160: a confirmed release posts the id and answers the board's sentence
   assert.deepEqual({ text, isError, calls }, { text: sentence, isError: undefined, calls: [{ method: "POST", path: "/api/filings/release", body: { id: ID } }] });
 });
 
+test("HEY-327: filing_dismiss and its ids name detector items, and release and merge do not", () => {
+  const tools = filingTools({ board: {} as never });
+  const named = tools.filter(({ description, inputSchema }) => /detector item/.test(description + JSON.stringify(inputSchema))).map(({ name }) => name);
+  assert.deepEqual(named, ["filing_dismiss"]);
+});
+
 test("HEY-160: a confirmed dismissal posts the id and the reason and answers the board's sentence", async () => {
   const { text, calls } = await call("filing_dismiss", { id: ID, reason: "pnpm 12 is fixed on the host", confirm: true }, { "POST /api/filings/dismiss": { sentence: "dismissed it", group: group() } });
   assert.equal(text, "dismissed it");

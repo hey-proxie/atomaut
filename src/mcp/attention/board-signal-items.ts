@@ -1,11 +1,21 @@
 // @ts-check
 /** `needs_attention`'s items from the board's signals (A11-533): each signal a source on the board's side wrote (`board-signals/store.ts`) is one item, in its own words. PURE. */
+import { candidatesOf } from "../../ticket-mode/board-filing/detectors.ts";
 import type { BoardSignal } from "../../ticket-mode/board-signals/store.ts";
 import type { AttentionItem } from "../needs-attention.ts";
 
-/** One item for each of `signals`, as the board's source wrote it; none when the signals are unread (null). PURE. */
+/** One item for each of `signals`, as the board's source wrote it, and for one the board would file, how to dismiss it (HEY-327); none when the signals are unread (null). PURE. */
 export const boardSignalItems = (signals: readonly BoardSignal[] | null): AttentionItem[] =>
-  (signals ?? []).map(({ kind, key, reason, since, act, target }) => ({ kind, key, reason, since, act, ...(target === undefined ? {} : { target }) }));
+  (signals ?? []).map((signal) => {
+    const { kind, key, reason, since, target } = signal;
+    return { kind, key, reason, since, act: actOf(signal), ...(target === undefined ? {} : { target }) };
+  });
+
+/** What acts on `signal`: its source's words, and the dismissal of the detector item it is, by the whole id, when it is one. PURE. */
+function actOf(signal: BoardSignal): string {
+  const [item] = candidatesOf([signal]);
+  return item === undefined ? signal.act : `${signal.act}; filing_dismiss(id: "${item.id}", reason: "…", confirm: true) drops it`;
+}
 
 /** The signals that are the cause of a hold on every queued run: the host's expired Claude login (HEY-120), the memory pressure a run is frozen for (HEY-143), and the run whose command holds the disk or CPU while starts wait (HEY-159). */
 const HOLD_SIGNALS: ReadonlySet<string> = new Set(["claude-login", "run-frozen", "pressure-cause"]);
