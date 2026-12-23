@@ -40,6 +40,11 @@ describe("the Timeline's rows", () => {
     expect(rows.map(({ text, when }) => [text, when])).toEqual([["Queued", "40 min ago · opus/high"], ["Queued by the board to fill an idle slot", "50 min ago · sonnet/high"]]);
   });
 
+  it("say why the board queued a run (HEY-324)", () => {
+    const rows = rowsOf((["unblocked", "operator", "something-new"] as const).map((reason, at) => ({ at: NOW - (30 - at) * MINUTE, kind: "queued", model: "opus", effort: "high", planFirst: false, by: "board", reason }) as never), { phase: "queued" });
+    expect(rows.map(({ text }) => text)).toEqual(["Queued by the board", "Queued by the operator run", "Queued by the board: its blockers are done"]);
+  });
+
   it("word every other kind of event, and a failed run in red", () => {
     const rows = rowsOf([
       { at: NOW - 9 * MINUTE, kind: "round", cause: "checks", reason: "lint is red" },

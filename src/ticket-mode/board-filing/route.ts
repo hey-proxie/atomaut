@@ -10,9 +10,11 @@
 import { loadSignals } from "../board-signals/store.ts";
 import { filingRoom, reserveOf } from "../tracker-upkeep/filing-room.ts";
 import { loadUpkeep, type TrackerUpkeep } from "../tracker-upkeep/state.ts";
+import { type Chain, chainsOf } from "./descent/chains.ts";
 import { inDrainOrder } from "./drain-order.ts";
 import { type Dropped, type FilingLedger, loadLedger } from "./ledger.ts";
 import { groupHeld, groupOf, type HeldEntry, type HeldGroup, loadHeld } from "./held.ts";
+import { declinedIn } from "./descent/declined.ts";
 import { type FilingMarks, isMarked, isTicketKey, loadMarks, saveMarks, releasedIds, withDismissed, withMerged, withReleased } from "./marks.ts";
 
 /** The fewest characters of a prefix that names a held id. */
@@ -32,14 +34,14 @@ export type FilingState = (typeof FILING_STATES)[number];
 /** A group of filings as the routes answer it, with the state of its marks: held, released at a time, or dismissed at a time for a reason. */
 export type FilingGroupView = HeldGroup & Readonly<{ state: "held" | "released" | "dismissed"; at?: number; reason?: string }>;
 
-/** What `GET /api/filings` answers: the board's clock, the state asked, and the groups in it. */
-export type FilingsView = Readonly<{ at: number; state: FilingState; groups: readonly FilingGroupView[] }>;
+/** What `GET /api/filings` answers: the board's clock, the state asked, the groups in it, and the chains of parked findings (HEY-324), absent when there is none. */
+export type FilingsView = Readonly<{ at: number; state: FilingState; groups: readonly FilingGroupView[]; chains?: readonly Chain[] }>;
 
 /** What an action answers: its sentence in the board's words, and the group it acted on. */
 export type FilingActionView = Readonly<{ sentence: string; group: FilingGroupView; groups?: readonly FilingGroupView[] }>;
 
-/** What the routes need of the board: where its state is, and its clock. */
-export type FilingsBoard = Readonly<{ stateDir: string; now: () => number }>;
+/** What the routes need of the board: where its state is, its clock, and the keys that are or have been on it. */
+export type FilingsBoard = Readonly<{ stateDir: string; now: () => number; onBoard?: () => ReadonlySet<string> }>;
 
 /** A request to the routes: its method and path, its JSON and its query. */
 export type FilingsRequest = Readonly<{ method: string; path: string; body?: unknown; query?: URLSearchParams }>;
@@ -81,7 +83,8 @@ function act(board: FilingsBoard, path: string, body: Body): Answer | undefined 
  */
 function list(board: FilingsBoard, state: string): Answer {
   if (!(FILING_STATES as readonly string[]).includes(state)) return refuse(400, `state must be one of ${FILING_STATES.join(", ")}`);
-  return [200, { at: board.now(), state: state as FilingState, groups: groupsIn(readAll(board.stateDir), state as FilingState) } satisfies FilingsView];
+  const chains = chainsOf(loadLedger(board.stateDir), board.onBoard?.() ?? new Set());
+  return [200, { at: board.now(), state: state as FilingState, groups: groupsIn(readAll(board.stateDir), state as FilingState), ...(chains.length === 0 ? {} : { chains }) } satisfies FilingsView];
 }
 
 /**
@@ -147,7 +150,7 @@ function entryOf(entries: readonly HeldEntry[], id: string): HeldEntry {
  * @param body the request's JSON: `id`, or `ids`
  */
 function release(board: FilingsBoard, body: Body): Answer {
-  const { marks, held } = readAll(board.stateDir);
+  const { marks, held } = releasableIn(board.stateDir);
   const named = namedGroups(held, body);
   if ("refusal" in named) return named.refusal;
   const moved = named.groups.find(({ group }) => group.why === "moved");
@@ -157,6 +160,16 @@ function release(board: FilingsBoard, body: Body): Answer {
   saveMarks(board.stateDir, named.groups.reduce((next, each) => withMerged(withReleased(next, each.id, at), othersOf(each), each.id), marks));
   const limitOf = limitHoldOf(board, upkeep);
   return answerFor(named.groups.map((each) => ({ sentence: releasedWords(each, limitOf(each.id)), group: { ...each.group, id: each.id, state: "released", at } })));
+}
+
+/**
+ * What a release can name in `stateDir`, and the person's marks: the filings that wait, and those a decision dropped that are not released yet (HEY-324).
+ * @param stateDir the board's state directory
+ */
+function releasableIn(stateDir: string): Readonly<{ marks: FilingMarks; held: readonly HeldEntry[] }> {
+  const { marks, held, dropped } = readAll(stateDir);
+  const unreleased = declinedIn(dropped).filter(([id]) => !(id in marks.released));
+  return { marks, held: [...held, ...unreleased.map(([id, { title, runKey }]): HeldEntry => ({ id, title, runKey, why: "cap", escalation: null, since: null }))] };
 }
 
 /**

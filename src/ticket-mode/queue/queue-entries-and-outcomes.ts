@@ -347,6 +347,8 @@ export type Entry = Readonly<{
   regionPaths?: readonly string[];
   /** The files its repositories declare generated, as `<repo>:<path>` (A11-558), stamped on the run by each pass from the board's last read of the declarations; see `ViewEntry`. */
   generated?: readonly string[];
+  /** The board's `tickets.neverHold` entries (HEY-319), stamped on the run by each pass; see `ViewEntry`. */
+  neverHold?: readonly string[];
   /** The run this one was started stacked on because their files overlap (A11-374); see `OverlapStackRecord`. */
   overlapStack?: OverlapStackRecord;
   /** The commit this run's own branch is at on the remote of its repository, once the board read it pushed (A11-374); see `ViewEntry`. */

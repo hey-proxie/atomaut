@@ -9,6 +9,7 @@
 // overlap wait sequences them. What the check cannot know is which files a planner will write in a folder, so it names the other ticket's paths and the narrower form to use, and invents no path.
 import { SCAFFOLD_DIRS } from "../scaffold-dirs.ts";
 import type { Order } from "./batch-order.ts";
+import { otherTicketFolder, type OtherTicketFolder } from "./board-view/other-ticket-folder.ts";
 import { parsePaths } from "./overlap.ts";
 import { stepPathsOf } from "./plan-step-sections.ts";
 
@@ -65,8 +66,19 @@ function within(folder: string, held: string): boolean {
   return repo === heldRepo && inHeld.startsWith(inFolder);
 }
 
-/** The paths a plan's text claims: every `## Paths` bullet and every step section's bullets, each once. PURE. */
-export function planClaimPaths(plan: string): string[] {
+/** The paths the `plan` of the ticket `key` claims: those its text names, without any in another ticket's folder, whose claim holds nothing (HEY-319). PURE. */
+export function planClaimPaths(plan: string, key: string): string[] {
+  return namedPaths(plan).filter((path) => otherTicketFolder(key, path) === null);
+}
+
+/** Each folder of another ticket that the `plan` of the ticket `key` names a path in, once, in the plan's order (HEY-319). PURE. */
+export function otherTicketFolders(plan: string, key: string): OtherTicketFolder[] {
+  const found = namedPaths(plan).flatMap((path) => otherTicketFolder(key, path) ?? []);
+  return [...new Map(found.map((each) => [each.folder, each])).values()];
+}
+
+/** The paths a `plan`'s text names: every `## Paths` bullet and every step section's bullets, each once. PURE. */
+function namedPaths(plan: string): string[] {
   return [...new Set([...parsePaths(plan), ...Object.values(stepPathsOf(plan)).flat()])];
 }
 
@@ -151,9 +163,27 @@ export function parseClaimsGiven(text: string): HeldClaim[] | null {
   }
 }
 
-/** What the stop hook says to a planner whose plan claims folders other tickets write into: each ticket's plan folder and the folders it should narrow, that this is the one automatic retry, and that the outcome file is written again last. */
-export function claimsRetryAsk(misses: readonly Readonly<{ key: string; planDir: string; folders: readonly FolderClaimMiss[] }>[], outcome: string): string {
-  const where = misses.map(({ key, planDir, folders }) => `${key} (plan in ${planDir}): ${folderClaimAsk(folders)}`).join("\n");
-  return `the plan claims a folder that other queued or running tickets also write into:\n${where}\nNarrow each claim in the plan file's \`## Paths\` section (and in its step sections), then write ${outcome} again as the last thing you do. `
-    + "This is the one automatic retry: a plan that still claims such a folder goes to a person.";
+/** What one ticket's plan claims that the stop hook asks its planner to change: folders other tickets write into, and other tickets' own folders (HEY-319). */
+export type ClaimsMiss = Readonly<{ key: string; planDir: string; folders: readonly FolderClaimMiss[]; others: readonly OtherTicketFolder[] }>;
+
+/** What the stop hook says to a planner whose plan claims what it should not: for each of `misses` its plan folder and what to change, that this is the one automatic retry, and that the file `outcome` is written again last. */
+export function claimsRetryAsk(misses: readonly ClaimsMiss[], outcome: string): string {
+  const asks = [sharedFoldersAsk(misses), otherFoldersAsk(misses)].filter((ask) => ask !== null);
+  return `${asks.join("\n\n")}\nThis is the one automatic retry: change the plan file, then write ${outcome} again as the last thing you do.`;
 }
+
+/** The part of the retry that asks for a narrower claim of folders other tickets write into, or null when the plans of `misses` claim none. */
+function sharedFoldersAsk(misses: readonly ClaimsMiss[]): string | null {
+  const lines = misses.filter(({ folders }) => folders.length > 0).map(({ key, planDir, folders }) => `${key} (plan in ${planDir}): ${folderClaimAsk(folders)}`);
+  return lines.length === 0 ? null : `the plan claims a folder that other queued or running tickets also write into:\n${lines.join("\n")}\nNarrow each claim in the plan file's \`## Paths\` section (and in its step sections). A plan that still claims such a folder goes to a person.`;
+}
+
+/** The part of the retry that names other tickets' own folders (HEY-319), or null when the plans of `misses` claim none. */
+function otherFoldersAsk(misses: readonly ClaimsMiss[]): string | null {
+  const lines = misses.filter(({ others }) => others.length > 0).map(({ key, planDir, others }) => `${key} (plan in ${planDir}): ${others.map(otherFolderAsk).join(" ")}`);
+  return lines.length === 0 ? null : `the plan claims another ticket's own folder:\n${lines.join("\n")}`;
+}
+
+/** The words for one other ticket's `folder` a plan claims, of the key `ticket`. */
+const otherFolderAsk = ({ folder, ticket }: OtherTicketFolder): string =>
+  `${quote(folder)} is ${ticket}'s own folder, so this claim holds nothing. Remove it from \`## Paths\` and the step sections, or claim a folder of this ticket's own instead.`;

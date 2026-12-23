@@ -16,7 +16,7 @@ export const HOLD_DESCRIPTION = "Held by the board: a round is due, a person hol
 const HOLD_COLOR = "d93f0b";
 
 /** The conclusions of a run, a job and a step that are a failure: a timeout is one, and a cancelled or skipped job is not. */
-const FAILED: ReadonlySet<unknown> = new Set(["failure", "timed_out"]);
+export const FAILED: ReadonlySet<unknown> = new Set(["failure", "timed_out"]);
 
 /** What GitHub's REST answer for a label that is not there says. */
 const NOT_THERE = /HTTP 404|Not Found|does not exist/i;
@@ -25,7 +25,7 @@ const NOT_THERE = /HTTP 404|Not Found|does not exist/i;
 const PER_PAGE = 100;
 
 /** The `gh` arguments that read the jobs of run `runId` of `repo`. */
-const jobsArgs = (repo: string, runId: number): string[] => ["api", `repos/${repo}/actions/runs/${runId}/jobs?filter=latest&per_page=${PER_PAGE}`];
+export const jobsArgs = (repo: string, runId: number): string[] => ["api", `repos/${repo}/actions/runs/${runId}/jobs?filter=latest&per_page=${PER_PAGE}`];
 
 /** The `gh` arguments that read the runs of the merge group at `groupCommit` of `repo`. */
 const groupRunsArgs = (repo: string, groupCommit: string): string[] => ["api", `repos/${repo}/actions/runs?event=merge_group&head_sha=${groupCommit}&per_page=${PER_PAGE}`];
@@ -77,7 +77,7 @@ function groupOf(url: string, groupCommit: string): string | null {
 }
 
 /** The jobs of `run` that failed, with the first step of each that failed, from the text `gh` printed for the run's jobs. THROWS for an answer that lists no jobs. */
-function failedJobsIn(repo: string, run: { id: number }, text: string): QueueFailureJob[] {
+export function failedJobsIn(repo: string, run: { id: number }, text: string): QueueFailureJob[] {
   const jobs: unknown = JSON.parse(text).jobs;
   if (!Array.isArray(jobs)) throw new Error("the jobs of a run did not answer");
   return jobs.filter((job) => FAILED.has(job?.conclusion) && typeof job.name === "string" && Number.isInteger(job.id)).map((job) => {

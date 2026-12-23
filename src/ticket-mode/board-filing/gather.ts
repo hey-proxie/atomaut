@@ -2,7 +2,7 @@
 /**
  * What a filing pass finds unsettled (HEY-265): the detector items that are due, the findings and writer requests of the runs on the queue, and those of runs that left it, as long as the last pass held them. What the daily cap does not
  * govern is settled here and not answered: a finding in an escalation item's area is held for a person before any other rule, a moved repository's goes to the board that owns it, one that names a ticket is related to that ticket, and one
- * whose step has happened is dropped.
+ * whose step has happened is dropped. A run that left the queue is also read when a person released a finding of it that a decision dropped (HEY-324).
  */
 import { join } from "node:path";
 import { toolPinOf } from "../pool-pin.ts";
@@ -11,6 +11,9 @@ import { reposOfEntry } from "../repo-holds/holds.ts";
 import { type MovedRepo, movedRepoOf } from "../repo-holds/owning-board.ts";
 import { ticketDir } from "../ticket-paths.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
+import { declinedIn } from "./descent/declined.ts";
+import { isExempt } from "./descent/exempt.ts";
+import { foundByLine } from "./descent/line.ts";
 import { type Candidate, decisionOf, descriptionOf, titleOf } from "./detectors.ts";
 import { type Finding, findingHash, FOUND_FILE, readFindings, writtenAt } from "./found.ts";
 import { happenedWords } from "./happened-step.ts";
@@ -88,18 +91,23 @@ function sendIfMoved(state: PassState, item: PendingDetector): Promise<boolean> 
 function runsOf(state: PassState): Run[] {
   const { entries } = state.ctx.store.get();
   const queued = new Set(entries.map(({ ticket }) => ticket.key));
-  const left = state.marked.lastHeld.flatMap(({ id, runKey }) => (runKey === null || queued.has(runKey) || state.isDone(id) ? [] : [runKey]));
+  const waiting = [...state.marked.lastHeld, ...releasedDrops(state)];
+  const left = waiting.flatMap(({ id, runKey }) => (runKey === null || queued.has(runKey) || state.isDone(id) ? [] : [runKey]));
   const runOf = (key: string, entry?: Entry): Run => ({ key, entry, dir: ticketDir(state.ctx.settings, key) });
   return [...entries.map((entry) => runOf(entry.ticket.key, entry)), ...[...new Set(left)].map((key) => runOf(key))];
 }
 
+/** The findings a decision dropped that a person has released since, as `state` has them (HEY-324): their runs' files are read again, whether or not the run is on the queue. */
+const releasedDrops = (state: PassState): readonly Readonly<{ id: string; runKey: string }>[] =>
+  declinedIn(state.ledger.dropped ?? {}).filter(([id]) => state.marked.released.has(id)).map(([id, { runKey }]) => ({ id, runKey }));
+
 /**
- * Whether the filing `id` of `run` is still to be settled: of a run that left the queue, only what the last pass held is.
+ * Whether the filing `id` of `run` is still to be settled: of a run that left the queue, only what the last pass held or a person released from the dropped is.
  * @param state the pass
  * @param run a run on the queue, or one that left it with something held
  * @param id the filing's id
  */
-const isOpen = (state: PassState, run: Run, id: string): boolean => !state.isDone(id) && (run.entry !== undefined || lastHeldAs(state, id) !== undefined);
+const isOpen = (state: PassState, run: Run, id: string): boolean => !state.isDone(id) && (run.entry !== undefined || lastHeldAs(state, id) !== undefined || releasedDrops(state).some((each) => each.id === id));
 
 /**
  * The entry of `id` in the last pass's held filings, if it was held.
@@ -169,7 +177,7 @@ function holdAgain(state: PassState, entry: HeldEntry, act: string): void {
  */
 function findingOf(state: PassState, run: Run, found: Finding): PendingFinding {
   const id = `${FOUND_PREFIX}${run.key}:${findingHash(found.title)}`;
-  return { kind: "finding", id, title: found.title, runKey: run.key, since: sinceOf(state, id, join(run.dir, FOUND_FILE)), released: state.marked.released.has(id), filing: filingOfFinding(run.key, found), ...severityField(found.severity) };
+  return { kind: "finding", id, title: found.title, runKey: run.key, since: sinceOf(state, id, join(run.dir, FOUND_FILE)), released: state.marked.released.has(id), filing: filingOfFinding(run.key, found), exempt: isExempt(found), ...severityField(found.severity) };
 }
 
 /**
@@ -179,7 +187,7 @@ function findingOf(state: PassState, run: Run, found: Finding): PendingFinding {
  */
 function filingOfFinding(runKey: string, found: Finding): Filing {
   const severity = found.severity === undefined ? "" : `Severity: ${found.severity}\n\n`;
-  return { title: found.title, description: `${found.description}\n\n${severity}Found by ${runKey}'s worker outside its ticket's Region.\n`, who: `${runKey}'s worker`, decision: `filed by ${runKey}'s worker: found outside its Region` };
+  return { title: found.title, description: `${found.description}\n\n${severity}${foundByLine(runKey)}\n`, who: `${runKey}'s worker`, decision: `filed by ${runKey}'s worker: found outside its Region` };
 }
 
 /** A finding as its run wrote it, and as the pass would file it. */

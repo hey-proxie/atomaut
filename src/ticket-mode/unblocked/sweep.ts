@@ -7,11 +7,13 @@
  *   - a ticket filed for this board (it carries the instance's ticket label, in Backlog or Todo) that the pass SAW BLOCKED and now sees with every blocker done is QUEUED, on the saved choice and planned first, as a person's Queue does it, unless
  *     a person parked it (`do not queue`, taken off the queue by hand, left to a person by its last run, held by another instance). It is logged `queued by=board reason=unblocked`;
  *   - a ticket with every blocker done that is neither queued nor running for more than 15 minutes is an `unblocked-idle` signal of `needs_attention`, with why.
+ * A finding the filing pass parked (HEY-324) is neither queued nor listed here: its chain's line lists it.
  * The tracker is asked at most every five minutes (`labelled`, one paged read, then `blockers`, one batch read), and at once when a pull request merged since. The idle fill's daily cap and idle-slot rule do not apply: the ticket waited on its blockers only.
  *
  * The pass also lists the blockers of queued tickets that nobody is working on (`dead-blockers/sweep.ts`, HEY-263), under the same source. The two halves fail apart: the one that fails keeps its last list.
  */
 import { attemptAsync } from "../../lib/attempt.ts";
+import { findingKeys, parkedKeys } from "../board-filing/descent/chains.ts";
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
 import { DEAD_BLOCKER_TARGET } from "../dead-blockers/detect.ts";
 import { syncDeadBlockers } from "../dead-blockers/sweep.ts";
@@ -138,7 +140,7 @@ async function heldBy(ctx: PoolContext, tickets: readonly Ticket[]): Promise<Rea
  * @param key the ticket's key
  */
 async function queueOne(ctx: PoolContext, memory: Memory, key: string): Promise<void> {
-  if (parkedBecause(ctx, memory, key) !== null) return;
+  if (parkedKeys(ctx.settings.stateDir).has(key) || parkedBecause(ctx, memory, key) !== null) return;
   const asked = await attemptAsync(() => askQueue(ctx, key));
   const refusal = asked.ok ? asked.value : firstLine(asked.error);
   if (refusal === null) markQueued(ctx, memory, key);
@@ -164,7 +166,7 @@ async function askQueue(ctx: PoolContext, key: string): Promise<string | null> {
  * @param key the ticket's key
  */
 function markQueued(ctx: PoolContext, memory: Memory, key: string): void {
-  ctx.store.set(markQueuedBy(ctx.store.get(), [key], UNBLOCKED_ORIGIN));
+  ctx.store.set(markQueuedBy(ctx.store.get(), [key], { ...UNBLOCKED_ORIGIN, findings: findingKeys(ctx.settings.stateDir, ctx.store.get().entries) }));
   memory.refused.delete(key);
   remember(memory, { seen: queued(memory.seen, key) });
   log(`${key}: queued by=${UNBLOCKED_ORIGIN.by} reason=${UNBLOCKED_ORIGIN.reason}: its blockers ${blockerKeys(memory, key)} are all done`);
@@ -188,7 +190,8 @@ function refuse(memory: Memory, key: string, sentence: string): void {
  */
 function signalsOf(ctx: PoolContext, memory: Memory): BoardSignal[] {
   const queue = ctx.store.get();
-  const waiting = idleTooLong(memory.seen, ctx.now()).filter(({ key }) => find(queue, key) === undefined);
+  const parked = parkedKeys(ctx.settings.stateDir);
+  const waiting = idleTooLong(memory.seen, ctx.now()).filter(({ key }) => find(queue, key) === undefined && !parked.has(key));
   return waiting.map(({ key, since }) => ({ kind: "unblocked-idle", key, since, target: key, reason: reasonOf(ctx, memory, { key, since }), act: `queue(keys: ["${key}"]) starts it; leave it if it was parked on purpose` }));
 }
 

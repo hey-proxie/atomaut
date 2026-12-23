@@ -33,7 +33,7 @@ export type HeldGroup = Readonly<{ id: string; title: string; members: readonly 
 export type Likeness = Readonly<{ sharedTokens: number; similarity: number }>;
 
 /** What joins two held titles. A constant, not a setting: tuned on the 51 titles a host held on 2026-12-17 (`held.test.ts`). */
-const HELD_LIKENESS: Likeness = { sharedTokens: 3, similarity: 0.45 };
+export const HELD_LIKENESS: Likeness = { sharedTokens: 3, similarity: 0.45 };
 
 /** The words no title is told apart by. */
 const STOP_WORDS: ReadonlySet<string> = new Set([

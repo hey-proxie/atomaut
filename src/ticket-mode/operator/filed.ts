@@ -3,12 +3,14 @@
  * The operator run's one item of its own (A11-555): `filed-unqueued`, a ticket the board or a worker filed in the last 7 days (A11-554's ledger, `board-filing.json`) that is still open, and is not on the board. A11-554's
  * filer queues nothing it files ("the operator run or a person queues it"), so this item is how the operator finds them; its action is `queue` on the saved choice.
  *
+ * A PARKED FINDING (HEY-324, `board-filing/descent/`) is not offered: the chairman's list names its chain instead.
+ *
  * IT LIVES HERE, NOT IN `needs-attention.ts`, which another ticket holds: the chairman's `needs_attention` does not list it.
  *
  * "OPEN" IS THE TRACKER'S SEARCH, WHICH READS OPEN TICKETS ONLY (`GET /api/search`), by the ticket's key. A key the search does not find, or finds held by another instance, is not offered, and is not searched for again for {@link RECHECK_MS}, so
  * the 70 or so tickets a week the filer may file are not searched for at every sweep turn.
  */
-import { loadLedger, WINDOW_MS, WRITER_REQUEST_PREFIX } from "../board-filing/ledger.ts";
+import { type FilingLedger, loadLedger, WINDOW_MS, WRITER_REQUEST_PREFIX } from "../board-filing/ledger.ts";
 import { readSearch } from "../../mcp/board-reads.ts";
 import type { BoardClient } from "../../mcp/board-client.ts";
 import { firstLine } from "../decision-route.ts";
@@ -60,7 +62,7 @@ const isTicketFiling = (id: string): boolean => !id.startsWith(WRITER_REQUEST_PR
 /** The tickets the filing ledger in `stateDir` records within 7 days of `now` that are not in `onBoard`, oldest first, each once; or why the ledger could not be read. */
 function recentFilings({ stateDir, now, onBoard }: FiledReads): Readonly<{ filings: Filing[] }> | Readonly<{ failure: string }> {
   try {
-    const entries = Object.entries(loadLedger(stateDir).filed).filter(([id, { key, filedAt }]) => isTicketFiling(id) && now - filedAt < WINDOW_MS && !onBoard.has(key)).map(([, entry]) => entry);
+    const entries = queueable(loadLedger(stateDir), { now, onBoard });
     return { filings: [...new Map(entries.sort((a, b) => a.filedAt - b.filedAt).map((entry) => [entry.key, entry])).values()] };
   } catch (error) {
     return { failure: `the filing ledger could not be read: ${firstLine(error)}` };
@@ -75,4 +77,11 @@ async function openTicket(board: BoardClient, key: string): Promise<Readonly<{ o
   } catch (error) {
     return { failure: `the tracker's search failed: ${firstLine(error)}` };
   }
+}
+
+/** The filings of `ledger` within 7 days of `now` that are not in `onBoard` and were not parked. PURE. */
+function queueable(ledger: FilingLedger, { now, onBoard }: Readonly<{ now: number; onBoard: ReadonlySet<string> }>): Filing[] {
+  const { filed, descent = {} } = ledger;
+  const isOpenToQueue = ([id, { key, filedAt }]: [string, Filing]): boolean => isTicketFiling(id) && now - filedAt < WINDOW_MS && !onBoard.has(key) && descent[key]?.parked !== true;
+  return Object.entries(filed).filter(isOpenToQueue).map(([, entry]) => entry);
 }

@@ -53,6 +53,7 @@ test("the `tickets` block and `stateDir` override the defaults", () => {
     dependencyEpic: null,
     toolRepository: null,
     connectors: [],
+    neverHold: [],
     publish: null,
     drafts: true,
     designTools: false,

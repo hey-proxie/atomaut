@@ -14,7 +14,7 @@ type Base = Drainable & Readonly<{ id: string; title: string }>;
 /** A detector item that is due, with the target a covering ticket names. */
 export type PendingDetector = Base & Readonly<{ kind: "detector"; runKey: null; target: string; filing: Filing }>;
 /** A worker's finding. */
-export type PendingFinding = Base & Readonly<{ kind: "finding"; runKey: string; filing: Filing }>;
+export type PendingFinding = Base & Readonly<{ kind: "finding"; runKey: string; filing: Filing; exempt: boolean }>;
 /** A run's request to the ticket writer. */
 export type PendingRequest = Base & Readonly<{ kind: "request"; runKey: string; asked: Asked }>;
 export type Pending = PendingDetector | PendingFinding | PendingRequest;

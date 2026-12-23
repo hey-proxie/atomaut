@@ -88,7 +88,8 @@ import { boardKeyPath } from "./board-key.ts";
 import { isBoardMcpTool } from "../mcp/tool-names.ts";
 import type { Wait } from "./wait-on/wait-types.ts";
 import { checkOutcome, isStale } from "./outcome.ts";
-import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, claimsRetryAsk, folderClaimMisses, parseClaimsGiven, planClaimPaths, siblingClaims } from "./path-claims.ts";
+import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, claimsRetryAsk, folderClaimMisses, otherTicketFolders, parseClaimsGiven, planClaimPaths, siblingClaims } from "./path-claims.ts";
+import type { OtherTicketFolder } from "./board-view/other-ticket-folder.ts";
 import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
 import { checkGate } from "./check-gate.ts";
 import { ciWaitRefusal } from "./ci-wait.ts";
@@ -822,7 +823,7 @@ function retryDue(outcomeText: string, io: StopIo, { given, retried }: Readonly<
 }
 
 /**
- * The one automatic retry of a plan that claims a folder other tickets write into (A11-212): a `planned` outcome, a brief that listed the paths other tickets hold, no retry made yet,
+ * The one automatic retry of a plan that claims a folder other tickets write into (A11-212) or another ticket's own folder (HEY-319): a `planned` outcome, a brief that listed the paths other tickets hold, no retry made yet,
  * and a plan folder, without a question, whose paths fail the check the board's settle step applies (`path-claims.ts`). For a batch the tickets are also checked against each other, unless the batch's `order.json` orders
  * them. The mark is written, the outcome is marked stale, and the stop is refused with the folders and the narrower forms. Null when the stop stands; a result allowing the stop, out loud, when the list cannot be read, since the
  * board's own check is the backstop.
@@ -837,12 +838,13 @@ function claimsRetry(ticketDir: string, { text, mtime }: OutcomeRead, io: StopIo
     const plans = planClaims(ticketDir, io);
     if (plans === null) return { code: 0, say: [`ticket:hook: the list of this run's plan folders beside ${given} is missing or is not a list, so the plan was not checked and the stop is ALLOWED.`] };
     const order = batchOrder(plans, io);
-    const misses = plans.flatMap(({ key, planDir, paths }) => {
+    const misses = plans.flatMap(({ key, planDir, paths, others }) => {
       const folders = folderClaimMisses(paths, [...held, ...siblingClaims(key, plans, order)]);
-      return folders.length === 0 ? [] : [{ key, planDir, folders }];
+      return folders.length === 0 && others.length === 0 ? [] : [{ key, planDir, folders, others }];
     });
     if (misses.length === 0) return null;
-    io.write(retried, `${JSON.stringify({ at: Date.now(), folders: misses.flatMap(({ folders }) => folders.map(({ folder }) => folder)) })}\n`);
+    const asked = misses.flatMap(({ folders, others }) => [...folders, ...others].map(({ folder }) => folder));
+    io.write(retried, `${JSON.stringify({ at: Date.now(), folders: asked })}\n`);
     // The `planned` outcome stays on disk while the planner narrows its plan, so it is marked stale: the board reads a run that is idle with an outcome as over, and must not settle the plan that was just refused.
     io.write(join(ticketDir, STALE_OUTCOME_FILE), `${mtime}\n`);
     return refuse(claimsRetryAsk(misses, join(ticketDir, OUTCOME_FILE)));
@@ -864,12 +866,13 @@ function batchOrder(plans: readonly Readonly<{ key: string; planDir: string }>[]
  * The plans of a planning run, by ticket: each ticket's plan folder and the paths its plan claims, from the list the brief wrote beside the outcome (it names every ticket of the run and its plan folder).
  * A ticket with a question, or with no plan file, claims none. Null when the list is missing or is not one.
  */
-function planClaims(ticketDir: string, io: StopIo): { key: string; planDir: string; paths: string[] }[] | null {
+function planClaims(ticketDir: string, io: StopIo): { key: string; planDir: string; paths: string[]; others: OtherTicketFolder[] }[] | null {
   const listed = join(ticketDir, FINDINGS_GIVEN_FILE);
   const rows = io.exists(listed) ? parseFindingsGiven(io.read(listed)) : null;
   return rows === null ? null : rows.map(({ key, planDir }) => {
     const names = io.exists(join(planDir, QUESTION_FILE)) ? [] : io.planNames(planDir);
-    return { key, planDir, paths: names.flatMap((name) => planClaimPaths(io.read(join(planDir, name)))) };
+    const texts = names.map((name) => io.read(join(planDir, name)));
+    return { key, planDir, paths: texts.flatMap((text) => planClaimPaths(text, key)), others: texts.flatMap((text) => otherTicketFolders(text, key)) };
   });
 }
 
