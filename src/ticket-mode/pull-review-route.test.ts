@@ -9,23 +9,13 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { test } from "node:test";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
-import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { testEach } from "../lib/test-each.ts";
 import { boardLogOf } from "./board-log-capture.ts";
-import { poolFixture } from "./pool-fixture.ts";
-import { APP_LOGIN, reviewerPostsAs } from "./pool-standoff-fixture.ts";
-import type { PoolDeps } from "./pool.ts";
+import { askedBoard, blockedBoard, board, copyMoved, HEAD, NAMED, NAMES, type Said, SHA } from "./pull-review-route-fixture.ts";
 import { pullRoute } from "./pull-route.ts";
-import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
-import { ticketTextRead } from "./queue/queue-held-text.ts";
 import { QUIET_MS } from "./reviewer-stall/decide.ts";
-import { readReviewerMemory, REVIEWER_LOGIN, reviewedRepositoriesOf, reviewerMemoryPath, warmOrigins, writeReviewerMemory } from "./reviewer-port.ts";
+import { REVIEWER_LOGIN, writeReviewerMemory } from "./reviewer-port.ts";
 import { sessionAnswersPath } from "./session-answers.ts";
-
-const HEAD = "h1";
-
-type Said = Readonly<{ said?: string; error?: string }>;
 
 /**
  * Moves the pull request on while its reviewer is retired.
@@ -41,40 +31,6 @@ function moveDuringRetire(run: Awaited<ReturnType<typeof board>>, now: Readonly<
       return retire(url);
     },
   });
-}
-
-/** A pool whose reviewer is a fake, with the finished run NBF-1 holding pull request 11, at {@link HEAD} and green; `deps` replaces parts of the pool's, and `login` is the account the reviewer posts as. */
-async function board(deps: Partial<PoolDeps> = {}, login: string = REVIEWER_LOGIN) {
-  await reviewerPostsAs(login);
-  const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, descriptions: { "NBF-1": "## Done-when\n\nThe list sorts by name.\n" } });
-  const host = createFakeCodeHost("worker-bot");
-  const { listed, repo } = await sweptBy(fixture.settings.clones);
-  const { url } = host.seedPull(repo, 11, { head: HEAD, body: "Closes NBF-1\n", settled: true, trust: "inside" });
-  const reviewer = createFakeReviewer();
-  await reviewer.load();
-  const queue = fixture.store.get();
-  const outcome = { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as Outcome;
-  fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: 15, outcome }] });
-  const restart = () => fixture.restart({ codeHost: host, reviewer, ...deps });
-  const pool = restart();
-  const file = reviewerMemoryPath(fixture.settings.stateDir);
-  const memory = () => readReviewerMemory(file).memory;
-  const routes = { source: {} as never, now: () => 100, codeHost: host, repositories: async () => [repo] };
-  const postTo = async (over: Parameters<typeof pullRoute>[0], body: Record<string, unknown>) => (await pullRoute(over, "POST", "/api/pulls/review", body, new URLSearchParams())) as [number, Said];
-  const post = (body: Record<string, unknown>) => postTo({ ...routes, review: pool.review }, body);
-  const ask = (more: Record<string, unknown> = {}) => post({ pull: url, confirm: true, ...more });
-  return { fixture, host, reviewer, pool, url, repo, listed, pull: host.pullAt(url)!, memory, file, post, postWithoutReview: (body: Record<string, unknown>) => postTo(routes, body), ask, restartBoard: restart, ref: { pr: url, head: HEAD } };
-}
-
-/**
- * The repositories a sweep of a pool with `clones` lists, and the one among them that is the clone `nbl-ui-netbox`. Its owner is the declared project's, which differs by the run (HEY-147: a reviewer's run declared another, the sweep
- * never listed the hardcoded one, and a test waited three days for its read). Asked of the gate, so after {@link reviewerPostsAs} has loaded it.
- */
-async function sweptBy(clones: Readonly<Record<string, string>>) {
-  const listed = reviewedRepositoriesOf(clones, await warmOrigins(clones));
-  const repo = listed.find((repository) => repository.endsWith("/nbl-ui-netbox"));
-  assert.ok(repo, `the sweep lists no nbl-ui-netbox: ${listed.join(", ")}`);
-  return { listed, repo };
 }
 
 test("HEY-5: a review starts the reviewer at the pull request's head, told what a sweep tells it, and records url@head", async () => {
@@ -225,39 +181,6 @@ test("HEY-5: a review asked while a sweep is about to start the head waits for i
   assert.equal(run.reviewer.started.length, 1);
   assert.match((await asked)[1].said ?? "", /^a reviewer is already on /);
 });
-
-const SHA = "8a0b74f5aaaa";
-const NAMED = "755772d0bbbb";
-const RULED = "## Done-when\n\nThe list sorts by name.\n\n## Decisions (Ann, 2026-12-22)\n\n* **Decision:** Keep it.\n";
-const NAMES = `**Review of #11 at \`${NAMED.slice(0, 8)}\`, by reviewer-1: not convinced**`;
-
-/** A board whose block at {@link HEAD} was answered by editing the description, with the sweep's re-review of it live. */
-async function rereviewingBoard(): Promise<Awaited<ReturnType<typeof blockedBoard>>> {
-  const run = await blockedBoard({ later: "## Done-when\n\nThe list sorts by name.\n" });
-  await run.pool.reviewNewHeads();
-  run.fixture.store.set({ ...run.fixture.store.get(), entries: [{ ...run.fixture.store.get().entries[0], finishedAt: 60 }] });
-  run.pull.body = "Closes NBF-1\n\nOutside-Region: a.ts -- the sort lives there\n";
-  await run.pool.reviewNewHeads();
-  assert.equal(run.reviewer.started.length, 2, "the edit started a re-review");
-  return run;
-}
-
-/** A board whose reviewer was started at `briefed` and ended, then blocked `head` with `body` as the review; `later` is the ticket the tracker holds after the block. */
-async function blockedBoard({ head = HEAD, briefed = head, body = "", later = RULED }: Readonly<{ head?: string; briefed?: string; body?: string; later?: string }> = {}) {
-  const tracker = createFakeTracker([fakeTicket("NBF-1", { description: "## Done-when\n\nThe list sorts by name.\n" })]);
-  const run = await board({ source: tracker });
-  run.pull.head = briefed;
-  await run.ask();
-  run.reviewer.wrote({ pr: run.url, head: briefed }, null);
-  await run.reviewer.close({ pr: run.url, head: briefed });
-  run.pull.head = head;
-  run.pull.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: head, at: 50, body }];
-  await tracker.updateTicketText!("NBF-1", { description: later });
-  return Object.assign(run, { tracker });
-}
-
-/** The copy the run of `run` holds of its ticket, moved on as the sweep of a blocked pull request moves it. */
-const copyMoved = (run: Awaited<ReturnType<typeof board>>) => run.fixture.store.set(ticketTextRead(run.fixture.store.get(), "NBF-1", { description: RULED }));
 
 test("HEY-207: without restart, a block whose ticket's Decisions changed since says restart re-reads them; with it, the head is re-reviewed with them and no round is counted", async () => {
   const run = await blockedBoard();
@@ -411,18 +334,6 @@ test("HEY-5: a head that stops being green during the retire is not started, and
   assert.equal(run.reviewer.started.length, 1);
 });
 
-const ASKS = `**Review of #11 at \`${HEAD}\`, by reviewer-1: needs a decision (CI run 41)**\n\nReading 1: hold the plan. Reading 2: accept the departure.\n`;
-
-/** A board whose pull request's only review, at {@link HEAD}, is the declared reviewer App's `needs a decision`, on a head whose first reviewer has gone. */
-async function askedBoard(): Promise<Awaited<ReturnType<typeof board>>> {
-  const run = await board({}, APP_LOGIN);
-  await run.ask();
-  run.reviewer.wrote(run.ref, null);
-  await run.reviewer.close(run.ref);
-  run.pull.reviews = [{ author: APP_LOGIN, state: "COMMENTED", commit: HEAD, at: 50, body: ASKS }];
-  return run;
-}
-
 test("HEY-100: restart on a head whose only review is needs-a-decision retires the reviewer and starts a re-review of it", async () => {
   const run = await askedBoard();
   const [status, { said }] = await run.ask({ restart: true });
@@ -464,37 +375,4 @@ test("HEY-100: a head that moves while the needs-a-decision reviewer is retired 
   const [, { said }] = await run.ask({ restart: true });
   assert.match(said ?? "", /^restarted: started fake-reviewer-2 for .+ at h2;/);
   assert.equal(run.reviewer.briefs.at(-1)?.rereview, undefined);
-});
-
-testEach("HEY-325: a block being re-reviewed says so, with or without restart, and nothing is started or retired", [{ name: "start", restart: false }, { name: "restart", restart: true }], async ({ restart }) => {
-  const run = await rereviewingBoard();
-  assert.deepEqual(await run.ask({ restart }), [200, { said: `a re-review of ${run.url} at ${HEAD} is under way, so nothing is started` }]);
-  assert.deepEqual([run.reviewer.started.length, run.reviewer.retired], [2, []]);
-});
-
-test("HEY-325: once the re-review has ended, the block reads as already reviewed again", async () => {
-  const run = await rereviewingBoard();
-  run.reviewer.wrote(run.ref, null);
-  await run.reviewer.close(run.ref);
-  assert.equal((await run.ask())[1].said, `already reviewed at ${HEAD}: changes requested, so nothing is started for ${run.url}`);
-});
-
-test("HEY-325: a block being re-reviewed whose Decisions changed since names restart, which would start another", async () => {
-  const run = await rereviewingBoard();
-  await run.tracker.updateTicketText!("NBF-1", { description: RULED });
-  assert.equal((await run.ask())[1].said, `a re-review of ${run.url} at ${HEAD} is under way, so nothing is started; if it is stuck, restart: true retires it and starts another`);
-});
-
-test("HEY-325: a request for a decision being re-reviewed says so without restart", async () => {
-  const run = await askedBoard();
-  await run.ask({ restart: true });
-  assert.deepEqual((await run.ask())[1], { said: `a re-review of ${run.url} at ${HEAD} is under way, so nothing is started; if it is stuck, restart: true retires it and starts another` });
-  assert.equal(run.reviewer.started.length, 2);
-});
-
-test("HEY-325: a first reviewer still closing after its verdict is not called a re-review", async () => {
-  const run = await board();
-  await run.ask();
-  run.pull.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: 50 }];
-  assert.equal((await run.ask())[1].said, `already reviewed at ${HEAD}: changes requested, so nothing is started for ${run.url}`);
 });

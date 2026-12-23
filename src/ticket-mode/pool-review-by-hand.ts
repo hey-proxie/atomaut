@@ -29,7 +29,7 @@ import { adoptRememberedReviewers, decisionsSinceReview, forgetPull, isReviewBlo
 import { log } from "./pool-state.ts";
 import { attempt, messageOf } from "../lib/attempt.ts";
 import { isStalled, writeStall } from "./reviewer-stall/record.ts";
-import { answerableReview, earlierBlock, reviewPostedAt, reviewVerdict, reviewWordAt, standingBlock, type ReviewerPort, type ReviewState, startedWords } from "./reviewer-port.ts";
+import { answerableReview, earlierBlock, reviewPostedAt, reviewPostedSince, reviewVerdict, reviewWordAt, standingBlock, startOfLook, type ReviewerPort, type ReviewState, startedWords } from "./reviewer-port.ts";
 
 /** What a person is told of their ask, when the board did not refuse it. */
 export type HandReview = Readonly<{ said: string }>;
@@ -126,22 +126,31 @@ async function reviewNow(ask: Ask, { restart }: Readonly<{ restart: boolean }>):
  * @param reviewed why the head owes no review
  */
 async function answerAsked(ask: Ask, state: ReviewState, reviewed: string): Promise<HandReview> {
-  const underWay = await rereviewUnderWayWords(ask, state.head, { restartable: true });
+  const underWay = await rereviewUnderWayWords(ask, state, { restartable: true });
   return { said: underWay ?? `${reviewed}; restart: true starts a re-review that reads the ticket's Decisions` };
 }
 
 /**
- * What an ask that starts nothing answers while a re-review of the head is under way, or null when none is: a reviewer live for a head no re-review was started on is the first one, still closing.
+ * What an ask that starts nothing answers while a re-review of the head is under way, or null when none is: a reviewer live for a head no re-review was started on is the first one, still closing, and one that has posted
+ * since it started has finished.
  *
  * @param ask the pool, reviewer and pull request
- * @param head the pull request's head
- * @param how what a restart would do
- * @param how.restartable true when `restart: true` would retire the reviewer and start another
+ * @param state what the code host says of it
+ * @param how what a restart would do, going by the review
+ * @param how.restartable true when `restart: true` would start another reviewer, if the head's checks let it
  */
-async function rereviewUnderWayWords(ask: Ask, head: string, { restartable }: Readonly<{ restartable: boolean }>): Promise<string | null> {
+async function rereviewUnderWayWords(ask: Ask, state: ReviewState, { restartable }: Readonly<{ restartable: boolean }>): Promise<string | null> {
   const { ctx, reviewer, url } = ask;
-  if (!ctx.reviewerRereviewed.has(`${url}@${head}`) || !await reviewer.live({ pr: url, head })) return null;
-  return `a re-review of ${url} at ${shortOf(head)} is under way, so nothing is started${restartable ? `; ${STUCK_ADVICE}` : ""}`;
+  const { head } = state;
+  if (!ctx.reviewerRereviewed.has(`${url}@${head}`) || hasRereviewPosted(ask, state) || !await reviewer.live({ pr: url, head })) return null;
+  const advice = restartable && await isStartable(ctx, state) ? `; ${STUCK_ADVICE}` : "";
+  return `a re-review of ${url} at ${shortOf(head)} is under way, so nothing is started${advice}`;
+}
+
+/** Whether the re-review of `head` has posted its review, among `reviews`: one posted since the reviewer of the head's look was started, as the pool `ctx` remembers it for `url`. */
+function hasRereviewPosted({ ctx, url }: Ask, { reviews, head }: ReviewState): boolean {
+  const look = ctx.reviewerMemory.looks.get(`${url}@${head}`);
+  return look !== undefined && reviewPostedSince(reviews, head, startOfLook(look));
 }
 
 /** What each answer to a blocked head adds to its sentence, by what is known of the ticket's Decisions since its review. */
@@ -159,7 +168,7 @@ async function answerBlocked(ask: Ask, state: ReviewState, { restart }: Readonly
   if (restart && isReviewBlocked(ask.ctx, ask.url, state.head)) return restartRereview({ ...ask, summoned: ask.ctx.reviewerMemory.looks.get(`${ask.url}@${state.head}`)?.rereview }, state);
   const since = await decisionsSinceReview(ask.ctx, ask.url, state);
   if (since !== "unchanged" && restart) return restartRereview(ask, state);
-  const underWay = await rereviewUnderWayWords(ask, state.head, { restartable: since !== "unchanged" || isReviewBlocked(ask.ctx, ask.url, state.head) });
+  const underWay = await rereviewUnderWayWords(ask, state, { restartable: since !== "unchanged" || isReviewBlocked(ask.ctx, ask.url, state.head) });
   if (underWay !== null) return { said: underWay };
   const named = namedCommitOf(standingBlock(state.reviews, state.head));
   const elsewhere = named === null || state.head.startsWith(named) ? "" : ` (the review names ${named})`;
