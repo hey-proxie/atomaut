@@ -29,7 +29,7 @@ export async function textsFollowingPriorities(ctx: PoolContext, read: NonNullab
 async function readTexts(read: NonNullable<TicketSource["texts"]>, keys: readonly string[], watched: readonly string[]): Promise<ReadonlyMap<string, TicketText>> {
   const all = await attemptAsync(() => read(keys));
   if (all.ok) return all.value;
-  if (keys.length === new Set(watched).size) throw all.error;
+  if (keys.length === watched.length) throw all.error;
   log(`the tickets of every unfinished run could not be read, so only the watched runs' are asked for until the next refresh: ${messageOf(all.error)}`);
   return watched.length === 0 ? new Map() : read(watched);
 }
