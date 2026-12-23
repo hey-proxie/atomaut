@@ -25,36 +25,17 @@ import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "./lib/git-env.ts";
-import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
-import { REPO } from "./project-identity.ts";
-import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import { fakeRow, type FakeRow } from "./plugins/fakes/code-host-rows.ts";
-import { parseProjectDeclaration } from "./project-config.ts";
+import { forgetActivation } from "./plugins/active.ts";
 import { PROJECT_NUMBER, PROJECT_OWNER } from "./board-snapshot.ts";
 import { CLAIM_RECORD_MARKER } from "./claims/claim-labels.ts";
 import {
   NO_BOARD_DECLARED, claimCloneFor, claimLineFor, claimRecordComment, claimRow, claimWithWorktree, declineRow, dispatchRow, latestCheckFor,
-  moveProjectStatus, recordCheck, recordConflict, scopeHash, claimRecordFrom, trackerClaimRefusal, labelSetForClaim, type Tracker,
+  moveProjectStatus, recordCheck, recordConflict, trackerClaimRefusal, labelSetForClaim, type Tracker,
 } from "./row-claim.ts";
-
+import {
+  BODY, CLAIM_DEPS, FIRST_REPO, ROW, SECOND_BOARD, SECOND_REPO, SESSION, TRACKER, TWO_TRACKERS, fakeGithub, heldKeyedRow, noGh,
+} from "./row-claim/two-tracker-fake.ts";
 const here = dirname(fileURLToPath(import.meta.url));
-
-const FIRST_REPO = REPO;
-const SECOND_REPO = "a11ign/agent-org";
-const SECOND_BOARD = PROJECT_NUMBER + 1;
-const TWO_TRACKERS = parseProjectDeclaration(JSON.stringify({
-  schema: 1,
-  tracker: [
-    { key: "", repo: FIRST_REPO, board: { owner: PROJECT_OWNER, number: PROJECT_NUMBER } },
-    { key: "agent-org", repo: SECOND_REPO, board: { owner: PROJECT_OWNER, number: SECOND_BOARD } },
-  ],
-  code: [{ key: "", repo: FIRST_REPO }, { key: "agent-org", repo: SECOND_REPO }],
-}));
-const TRACKER: Tracker = { key: "agent-org", repo: SECOND_REPO, board: { owner: PROJECT_OWNER, number: SECOND_BOARD } };
-
-const ROW = 575;
-const SESSION = "worker-agent-org-575";
-const BODY = "## Region\n\nNo file declared here.\n\n## Acceptance\n\n```bash\ntrue\n```\n\n## Open-check\n\nTRUE ALREADY\n";
 
 test("POSITIVE: a claim and a decline in a declared keyed tracker, named as ADR 0040 decision 2 names them, are not refused", () => {
   assert.equal(trackerClaimRefusal({ mode: "claim", key: "agent-org", number: ROW, session: SESSION, worktree: "../wt-agent-org-575" }, TWO_TRACKERS), null);
@@ -86,93 +67,6 @@ test("the first tracker's claim is never refused for its names -- every claim wr
     assert.equal(trackerClaimRefusal({ mode, key: "", number: ROW, session: "worker-575", worktree: "../wt-575" }, TWO_TRACKERS), null, mode);
   }
 });
-
-type Seen = { op: string; repo: string | null };
-
-/** The code host operations that WRITE a row, and so whose repository a keyed claim must get right. */
-const ROW_WRITES = ["setRowLabels", "editRowLabels", "ensureLabelIn", "postRowComment"];
-/** The operations that READ a row: whose repository a keyed claim must get right too. */
-const ROW_READS = ["readRestRow", "readRestComments", "blockedByOf", "bodyAndLabelsOf"];
-
-/**
- * `run` for a claim whose `gh` is the code host's: it is for `git` and the board snapshot only, so a `gh` through it is a loud mistake, and a claim handed it makes no batch of its own.
- * @param cmd the program the claim tried to run through `run`
- */
-const noGh = (cmd: string): string => {
-  throw new Error(`a claim reached \`${cmd}\` through its run: GitHub is the code host's`);
-};
-
-const CLAIM_DEPS = { run: noGh as never, drained: [], instance: { spare: false, rows: [] }, persistent: false };
-
-/**
- * The fake, with the claim record a claim of SESSION leaves in the keyed tracker's repository, so a decline has a claim to release.
- * @param seed the labels and bodies the fake starts with, as `fakeGithub` takes them
- */
-function heldKeyedRow(seed: Parameters<typeof fakeGithub>[0]) {
-  const record = claimRecordComment({ session: SESSION, branch: "agent/x-agent-org-575", worktree: "../wt-agent-org-575" });
-  const gh = fakeGithub(seed);
-  gh.second().say(record);
-  return gh;
-}
-
-/**
- * Two repositories that BOTH have an issue 575, so a write that went to the wrong one is a write to a real, wrong issue: the first tracker's is the fake code host's own repository (A11-160, step 7), the second's is
- * a foreign one. The fake's `rows` are watched: every operation that reads or writes a row is noted with the repository it was aimed at, and a Status move is kept whole (owner, board and address), since the fake
- * would put it on the home row of the same number.
- * A pull request of the tracker's repository is `merged #1055` once it has merged.
- * @param seed what the two rows start with
- * @param seed.first the labels of the first tracker's row
- * @param seed.second the labels of the keyed tracker's row
- * @param seed.bodies the bodies of the two rows
- * @param seed.bodies.first the first tracker's row body
- * @param seed.bodies.second the keyed tracker's row body
- * @param seed.referenced whether the referenced pull request #1055 is open or closed
- */
-function fakeGithub(seed: { first?: string[], second?: string[], bodies?: { first?: string, second?: string }, referenced?: "open" | "closed" } = {}) {
-  const host = createFakeCodeHost();
-  const world = host.rowsWorld;
-  world.repo = FIRST_REPO;
-  const row = (labels: string[], body: string) => fakeRow(world, ROW, { title: "A row", labels, body, onBoard: true });
-  world.rows.set(ROW, row(seed.first ?? ["ready"], seed.bodies?.first ?? BODY));
-  world.foreignRows.set(`${SECOND_REPO}#${ROW}`, row(seed.second ?? ["ready"], seed.bodies?.second ?? BODY));
-  if (seed.referenced !== undefined) {
-    const merged = seed.referenced === "closed";
-    world.rules.otherRepos.set(SECOND_REPO, new Map([[1055, { number: 1055, body: "", headRefName: "agent/x-1055", labels: [], isDraft: false, armed: false, merged, mergedAt: merged ? "2026-10-09T00:00:00Z" : null,
-      createdAt: "2026-10-08T00:00:00Z", comments: [] }]]));
-  }
-  const seen: Seen[] = [];
-  const moves: { owner: string; projectNumber: number; url: string; status: string }[] = [];
-  const watched = Object.fromEntries(Object.entries(host.rows!).map(([name, member]) => {
-    if (typeof member !== "function") return [name, member];
-    return [name, (...args: unknown[]) => {
-      const request = (args[0] ?? {}) as { repo?: string };
-      if (name === "setProjectStatus") {
-        const refusal = world.failures.get(name);
-        if (refusal !== undefined) throw refusal;
-        moves.push({ owner: (args[0] as any).owner, projectNumber: (args[0] as any).projectNumber, url: (args[0] as any).url, status: (args[0] as any).status });
-        return undefined;
-      }
-      if (ROW_WRITES.includes(name) || ROW_READS.includes(name)) seen.push({ op: name, repo: request.repo ?? null });
-      return (member as (...given: unknown[]) => unknown).apply(host.rows, args);
-    }];
-  }));
-  substituteCodeHost({ ...host, rows: watched as unknown as typeof host.rows });
-  const view = (held: FakeRow) => ({
-    get labels() { return held.labels; },
-    get state() { return held.state; },
-    get comments() { return held.comments.map((comment) => comment.body); },
-    say: (body: string) => { held.comments.push({ id: world.nextCommentId++, body, createdAt: new Date(world.now()).toISOString() }); },
-  });
-  const first = () => view(world.rows.get(ROW)!);
-  const second = () => view(world.foreignRows.get(`${SECOND_REPO}#${ROW}`)!);
-  return {
-    world, moves, first, second,
-    get writes(): Seen[] { return seen.filter((call) => ROW_WRITES.includes(call.op)); },
-    get reads(): Seen[] { return seen.filter((call) => ROW_READS.includes(call.op)); },
-    forget: (key: string) => world.foreignRows.delete(key),
-  };
-}
-
 afterEach(() => forgetActivation());
 
 test("PRECONDITION: the two trackers really are two repositories and two boards, so every assertion below can tell them apart", () => {
@@ -357,9 +251,7 @@ test("a tracker that declares NO board is claimed with its labels alone: no `gh 
 });
 
 test("the conflict log keeps a keyed row's `check` and `conflict` under the tracker's key, so row 575 of two trackers is two rows -- and the first tracker's line is the line it was", () => {
-  const dir = mkdtempSync(resolve(tmpdir(), "row-claim-log-"));
-  const log = resolve(dir, "log.jsonl");
-  try {
+  withLogFile((log) => {
     recordCheck(log, { issueNumber: ROW, claimed: false, started: false, sessions: [], reachability: null });
     recordCheck(log, { issueNumber: ROW, tracker: "agent-org", claimed: true, started: true, sessions: [SESSION], reachability: null });
     assert.deepEqual(latestCheckFor(log, ROW, "agent-org")?.sessions, [SESSION], "the keyed row's own verdict");
@@ -370,12 +262,19 @@ test("the conflict log keeps a keyed row's `check` and `conflict` under the trac
     const lines = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line));
     assert.equal(lines[2].tracker, "agent-org");
     assert.equal("tracker" in lines[3], false, "the first tracker's conflict line carries no tracker key, as before");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  });
 });
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
+
+function withTwoCheckouts(run: (fx: ReturnType<typeof twoCheckouts>) => void): void {
+  const fx = twoCheckouts();
+  try {
+    run(fx);
+  } finally {
+    rmSync(fx.dir, { recursive: true, force: true });
+  }
+}
 
 /**
  * Two repositories, each with its own bare origin holding `main`: the keyed one (`agent-org`) and the first tracker's checkout the process runs in.
@@ -399,9 +298,35 @@ function twoCheckouts() {
   return { dir, keyed: make("agent-org"), primary: make("a11y-witness", "agent/someone-elses-575") };
 }
 
-test("a keyed claim's worktree is made FROM THE TRACKER'S CLONE, not from the directory the process runs in, and #2014's row-branch rule asks THAT origin", () => {
-  const fx = twoCheckouts();
+function errorFrom(run: () => void): Error | null {
   try {
+    run();
+    return null;
+  } catch (error) {
+    return error as Error;
+  }
+}
+
+function withPostFailureCleared(gh: ReturnType<typeof fakeGithub>, run: () => unknown): unknown {
+  try {
+    return run();
+  } finally {
+    gh.world.failures.delete("postRowComment");
+  }
+}
+
+function withLogFile(run: (log: string) => void): void {
+  const dir = mkdtempSync(resolve(tmpdir(), "row-claim-log-"));
+  const log = resolve(dir, "log.jsonl");
+  try {
+    run(log);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("a keyed claim's worktree is made FROM THE TRACKER'S CLONE, not from the directory the process runs in, and #2014's row-branch rule asks THAT origin", () => {
+  withTwoCheckouts((fx) => {
     const inPrimary = (cmd: string, args: string[]) => {
       if (cmd !== "git") throw new Error(`no ${cmd} here`);
       return execFileSync("git", args, { cwd: fx.primary, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
@@ -423,9 +348,7 @@ test("a keyed claim's worktree is made FROM THE TRACKER'S CLONE, not from the di
     assert.match(git(fx.keyed, "branch", "--list", "agent/x-agent-org-575"), /agent\/x-agent-org-575/);
     assert.doesNotMatch(git(fx.primary, "worktree", "list", "--porcelain"), /wt-agent-org-575/, "and not of the checkout the process ran in");
     assert.equal(git(fx.primary, "branch", "--list", "agent/x-agent-org-575").trim(), "", "whose branch list never saw the name");
-  } finally {
-    rmSync(fx.dir, { recursive: true, force: true });
-  }
+  });
 });
 
 test("`claimCloneFor`: a keyed claim that makes a tree needs `clones.<key>` and is REFUSED BEFORE ANY WRITE without it; the first tracker and a tree-less claim need none", () => {
@@ -439,25 +362,17 @@ test("`claimCloneFor`: a keyed claim that makes a tree needs `clones.<key>` and 
 });
 
 test("a keyed claim that throws AFTER its labels landed is undone in the same call: the labels taken back, the tree and branch removed, and the error says so", () => {
-  const fx = twoCheckouts();
-  try {
+  withTwoCheckouts((fx) => {
     const gh = fakeGithub();
     const run = (cmd: string, args: string[]) => (cmd === "git" ? git(fx.keyed, ...args.filter((a, at) => !(a === "-C" || args[at - 1] === "-C"))) : noGh(cmd));
     const claim = ((issueNumber: number, mySession: string, deps: object) => {
       gh.world.failures.set("postRowComment", new Error("HTTP 502 posting the claim record"));
-      try {
-        return claimRow(issueNumber, mySession, { ...deps, ...CLAIM_DEPS } as never);
-      } finally {
-        gh.world.failures.delete("postRowComment");
-      }
+      return withPostFailureCleared(gh, () => claimRow(issueNumber, mySession, { ...deps, ...CLAIM_DEPS } as never));
     }) as never;
-    let thrown: Error | null = null;
-    try {
+    const thrown = errorFrom(() => {
       claimWithWorktree(ROW, SESSION, { branch: "agent/x-agent-org-575", worktree: "../wt-agent-org-575", run, claim, stamp: () => {},
         claimDeps: { tracker: TRACKER }, clone: fx.keyed });
-    } catch (error) {
-      thrown = error as Error;
-    }
+    });
     assert.ok(thrown, "the failure is still raised");
     assert.match(thrown.message, /HTTP 502 posting the claim record/, "the original failure is kept");
     assert.match(thrown.message, /UNDONE IN THE SAME CALL/);
@@ -467,132 +382,19 @@ test("a keyed claim that throws AFTER its labels landed is undone in the same ca
     assert.deepEqual(gh.first().labels, ["ready"], "and the first tracker's was never touched");
     assert.equal(git(fx.keyed, "branch", "--list", "agent/x-agent-org-575").trim(), "", "the branch is gone");
     assert.doesNotMatch(git(fx.keyed, "worktree", "list", "--porcelain"), /wt-agent-org-575/, "and so is the tree");
-  } finally {
-    rmSync(fx.dir, { recursive: true, force: true });
-  }
+  });
 });
 
 test("CONTROL: the first tracker's claim that throws leaves what it made for `decline`, exactly as before -- the rollback is the keyed claim's alone", () => {
-  const fx = twoCheckouts();
-  try {
+  withTwoCheckouts((fx) => {
     const run = (cmd: string, args: string[]) => git(fx.keyed, ...(cmd === "git" ? args : []));
     const claim = (() => { throw Object.assign(new Error("boom"), { landed: ["labels"] }); }) as never;
     assert.throws(() => claimWithWorktree(ROW, "worker-575", { branch: "agent/x-575", worktree: resolve(fx.dir, "wt-575"), run: run as never, claim, stamp: () => {} }),
       (error: Error) => /boom/.test(error.message) && !/UNDONE/.test(error.message));
     assert.match(git(fx.keyed, "worktree", "list", "--porcelain"), /wt-575/, "the tree is still there");
-  } finally {
-    rmSync(fx.dir, { recursive: true, force: true });
-  }
+  });
 });
 
-/** A row the way the template writes one: prose, a fenced Region, an Acceptance command, and sections the hash must never read. */
-const SCOPED = [
-  "## What it is", "", "Prose the hash does not read.", "",
-  "## Region", "", "```", "atomaut:src/row-claim.ts", "atomaut:src/row-claim.test.ts", "```", "",
-  "## Acceptance", "", "```bash", "npx rstest run src/row-claim.test.ts", "```", "",
-  "## Done-when", "", "1. merged", "",
-  "## Open-check", "", "```", "true", "```", "",
-].join("\n");
-const withReplaced = (from: string, to: string, body = SCOPED) => {
-  assert.ok(body.includes(from), `the fixture carries ${JSON.stringify(from)}`);
-  return body.replace(from, to);
-};
-
-test("`scopeHash`: the same two sections give the same hash, however the whitespace and line endings fall -- the positive control for the rest", () => {
-  const hash = scopeHash(SCOPED);
-  assert.match(hash, /^[0-9a-f]{12}$/, "a short hex hash");
-  assert.equal(scopeHash(SCOPED), hash, "and it is deterministic");
-  assert.equal(scopeHash(SCOPED.replace(/\n/g, "\r\n")), hash, "CRLF is the same row");
-  assert.equal(scopeHash(withReplaced("npx rstest run src/row-claim.test.ts", "  npx   rstest  run  src/row-claim.test.ts  ")), hash, "runs of spaces are the same Acceptance");
-  assert.equal(scopeHash(SCOPED.replace(/\n\n/g, "\n\n\n")), hash, "blank lines are not scope");
-});
-
-test("`scopeHash`: a Region that gained a path is a different hash, and so is an Acceptance that changed", () => {
-  const hash = scopeHash(SCOPED);
-  const widened = withReplaced("atomaut:src/row-claim.test.ts\n", "atomaut:src/row-claim.test.ts\natomaut:src/work-gate.ts\n");
-  assert.notEqual(scopeHash(widened), hash, "a path added to the Region");
-  assert.notEqual(scopeHash(withReplaced("npx rstest run src/row-claim.test.ts", "npx rstest run src/row-claim.test.ts src/work-gate.test.ts")), hash, "an Acceptance that changed");
-  assert.notEqual(scopeHash(withReplaced("```bash\nnpx", "```bash\ncd /home/agent/repos/agent-org && npx")), hash, "an Acceptance that gained a command prefix");
-});
-
-test("`scopeHash`: prose outside the two sections is not scope -- the same hash", () => {
-  const hash = scopeHash(SCOPED);
-  assert.equal(scopeHash(withReplaced("Prose the hash does not read.", "A different paragraph entirely.")), hash, "the introduction");
-  assert.equal(scopeHash(withReplaced("1. merged", "1. merged, and the board edition re-read")), hash, "Done-when");
-  assert.equal(scopeHash(`${SCOPED}\n## Tier\n\nRouter decides.\n\nFiled-by: product-manager\n`), hash, "a section added after the two");
-  assert.equal(scopeHash(withReplaced("```\ntrue\n```", "```\nfalse\n```")), hash, "Open-check, which is not Acceptance");
-});
-
-test("`scopeHash`: a NARROWING is a different hash too -- it reports the change and does not say which way it went", () => {
-  const widened = withReplaced("atomaut:src/row-claim.test.ts\n", "atomaut:src/row-claim.test.ts\natomaut:src/work-gate.ts\n");
-  const narrowed = withReplaced("atomaut:src/row-claim.test.ts\n", "");
-  assert.notEqual(scopeHash(narrowed), scopeHash(SCOPED), "a path taken out of the Region");
-  assert.notEqual(scopeHash(narrowed), scopeHash(widened), "and the two directions are not one hash");
-});
-
-test("`scopeHash`: a section that is ABSENT is not an empty one", () => {
-  const withoutAcceptance = SCOPED.replace(/## Acceptance[\s\S]*?(?=## Done-when)/, "");
-  const emptyAcceptance = SCOPED.replace(/## Acceptance[\s\S]*?(?=## Done-when)/, "## Acceptance\n\n");
-  assert.ok(!/## Acceptance/.test(withoutAcceptance) && /## Acceptance/.test(emptyAcceptance), "the fixtures are what they say");
-  assert.notEqual(scopeHash(withoutAcceptance), scopeHash(emptyAcceptance));
-  assert.notEqual(scopeHash(withoutAcceptance), scopeHash(SCOPED));
-});
-
-test("the claim comment carries `Claimed-scope:` and `claimRecordFrom` reads it back; a release carries none", () => {
-  const hash = scopeHash(SCOPED);
-  const claim = claimRecordComment({ session: "worker-1", branch: "agent/x-1", worktree: "../wt-1", scope: hash });
-  assert.match(claim, new RegExp(`^Claimed-scope: ${hash}$`, "m"));
-  assert.deepEqual(claimRecordFrom([claim]), { branch: "agent/x-1", worktree: "../wt-1", recorded: true, scope: hash });
-  const release = claimRecordComment({ session: "worker-1", released: true, scope: hash });
-  assert.doesNotMatch(release, /Claimed-scope/, "a release writes the marker with no field lines");
-  assert.equal(claimRecordFrom([claim, release]).scope, null, "NEWEST wins, so a released row has no remembered scope");
-  assert.match(claimRecordComment({ session: "worker-1", scope: hash }), /No branch or worktree is recorded/, "the scope line is not mistaken for a recorded git object");
-});
-
-test("a record with no `Claimed-scope:` line -- every one written before this row -- reads `scope: null` and its other fields are what they were", () => {
-  const legacy = [CLAIM_RECORD_MARKER, "**Claim record** -- claimed by `worker-4739`.", "", "Claimed-branch: agent/scope-added-to-a-4739", "Claimed-worktree: ../wt-4739", "",
-    "The branch and worktree live here rather than in a `branch:`/`worktree:` label because GitHub caps a label name at 50 characters and an ordinary absolute path does not fit (#987)."].join("\n");
-  assert.deepEqual(claimRecordFrom([legacy]), { branch: "agent/scope-added-to-a-4739", worktree: "../wt-4739", recorded: true, scope: null });
-  assert.deepEqual(claimRecordFrom([]), { branch: null, worktree: null, recorded: false, scope: null });
-  assert.equal(claimRecordComment({ session: "worker-1", branch: "agent/x-1", worktree: "../wt-1" }), claimRecordComment({ session: "worker-1", branch: "agent/x-1", worktree: "../wt-1", scope: null }),
-    "a caller that passes no scope writes the comment it always wrote");
-});
-
-test("`claim` posts the hash of the row it just READ: the same body and a changed body read back as the same hash and a different one", () => {
-  const claimed = (body: string) => {
-    const gh = fakeGithub({ bodies: { first: body } });
-    const result = claimRow(ROW, "worker-575", { ...CLAIM_DEPS, branch: "agent/x-575", worktree: "../wt-575", moveStatus: () => ({ moved: true as const }) });
-    assert.equal(result.claimed, true);
-    assert.equal(gh.first().comments.length, 1);
-    return claimRecordFrom(gh.first().comments);
-  };
-  const body = `${BODY}\n## Tier\n\nRouter decides.\n`;
-  const first = claimed(BODY);
-  assert.equal(first.scope, scopeHash(BODY), "the record carries the hash of the row's own body");
-  assert.equal(claimed(body).scope, first.scope, "prose after the sections is the same claim");
-  assert.notEqual(claimed(BODY.replace("No file declared here.", "No file declared here, or here.")).scope, first.scope, "a Region that read differently is another");
-  assert.equal(first.branch, "agent/x-575", "and the branch is still recorded beside it");
-});
-
-test("a KEYED tracker's claim hashes the TRACKER'S row, not the first tracker's issue of the same number", () => {
-  const trackerBody = BODY.replace("No file declared here.", "No file declared here, said the other tracker.");
-  const gh = fakeGithub({ bodies: { second: trackerBody } });
-  const result = claimRow(ROW, SESSION, { tracker: TRACKER, ...CLAIM_DEPS, branch: "agent/x-agent-org-575", worktree: "../wt-agent-org-575" });
-  assert.equal(result.claimed, true);
-  assert.equal(claimRecordFrom(gh.second().comments).scope, scopeHash(trackerBody));
-  assert.notEqual(scopeHash(trackerBody), scopeHash(BODY), "PRECONDITION: the two trackers' bodies hash differently, so the assertion above can tell them apart");
-  assert.deepEqual(gh.first().comments, [], "and the first tracker's issue is untouched");
-});
-
-test("a body that cannot be read leaves the line OUT rather than hashing nothing, and the claim goes on as it did", () => {
-  const gh = fakeGithub();
-  gh.world.failures.set("bodyAndLabelsOf", Object.assign(new Error("Command failed: gh issue view -- HTTP 502"), { status: 1, stdout: "", stderr: "502" }));
-  const result = claimRow(ROW, "worker-575", { ...CLAIM_DEPS, branch: "agent/x-575", worktree: "../wt-575", moveStatus: () => ({ moved: true as const }) });
-  assert.equal(result.claimed, true);
-  const record = gh.first().comments[0];
-  assert.doesNotMatch(record, /Claimed-scope/);
-  assert.equal(claimRecordFrom([record]).scope, null, "`null` is could-not-read, never a hash of an empty body");
-});
 
 /**
  * The fake, with the referenced item #1055 of the tracker's repository in `state`.

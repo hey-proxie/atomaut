@@ -2,19 +2,13 @@
 // no-token: gh -- `main` is handed `run`, `git`, `runAcceptance`, `readFile` and `rowBody` as seams, and a ticket's source is a fake; nothing reaches `gh` or the tracker
 import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { acceptanceFileForBranch } from "../acceptance-file.ts";
+import { KEY, BRANCH, FOLDER, TREE, CHANGED, ACCEPTANCE_FILE, ACCEPTANCE, BODY, ticket, gitFor, open } from "./pr-open-ticket-fixture.ts";
 import { QUEUED_EXIT as EXIT_QUEUED } from "../gh-ledger/retry-queue.ts";
 import { REPO } from "../project-identity.ts";
-import { declaredRegionFiles } from "../region-paths.ts";
 import { parseTicketSettings } from "./settings.ts";
-import { DEFAULT_KEYWORDS, type Ticket, type TicketSource } from "./source.ts";
+import { DEFAULT_KEYWORDS, type TicketSource } from "./source.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import { preReviewReport, readTicketContext, ticketBodyReports, ticketClosesReport, treeKeyUnder, type TicketContext } from "./pr-open-ticket.ts";
-import { READY_FILE } from "./worker-files.ts";
-import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE } from "./local-review-record.ts";
+import { preReviewReport, readTicketContext, ticketBodyReports, ticketClosesReport, treeKeyUnder } from "./pr-open-ticket.ts";
 import { declarationOf } from "./ticket-references.ts";
 import { CI_BODY_REPORTS } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { main, runFromCli, EXIT_NOTHING_SENT, sendToGitHub } from "../pr-open.ts";
@@ -23,66 +17,6 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
-
-const KEY = "A11-74";
-const BRANCH = "admin/a11-74-propen-works-in-ticket-mode-it-reads-the-ticket-through-the";
-const FOLDER = "/work/.tickets/A11-74";
-const TREE = `${FOLDER}/agent-org`;
-const REGION = "## Region\n\n```\nsrc/x.ts\n```\n";
-const CHANGED = "src/x.ts";
-const ACCEPTANCE_FILE = acceptanceFileForBranch(BRANCH);
-const ACCEPTANCE = "## Acceptance\n\nnode -e \"process.exit(0)\"\n";
-/** A body a ticket worker would send: it names its ticket with `Closes`, which completes it, and carries the Mutation line the checks expect. */
-const BODY = `Closes ${KEY}\n\nMutation: none -- these tests drive the ticket checks\n`;
-
-/**
- * The run a test starts from: a ready machine (`tickets.drafts: false`), so a create needs no `--draft`, and a test of drafts says otherwise.
- * @param over the fields a test changes from the default run
- */
-const ticket = (over: Partial<TicketContext> = {}): TicketContext => ({
-  key: KEY, branch: BRANCH, folder: FOLDER, treeKey: "agent-org", regionText: REGION, regionFrom: "the ticket's `## Region`", readyRun: true, prReview: null,
-  hasChangesets: false, keywords: DEFAULT_KEYWORDS, ...over,
-});
-
-/**
- * `git` in a ticket's tree: the diff's files and the added ones, the tree's root, and its checked-out branch.
- * @param given the git answers to set, each one optional
- * @param given.branch the branch the tree has checked out
- * @param given.top the tree's root folder
- * @param given.files the paths the diff changes
- * @param given.added the paths the diff adds
- */
-const gitFor = ({ branch = BRANCH, top = TREE, files = [CHANGED], added = [ACCEPTANCE_FILE] }: { branch?: string; top?: string; files?: string[]; added?: string[]; } = {}) =>
-  (args: string[]): string => {
-    if (args[0] === "diff") return (args.includes("--diff-filter=A") ? added : files).join("\0");
-    if (args[0] === "remote") return `https://github.com/${REPO}.git`;
-    if (args.includes("--abbrev-ref")) return branch;
-    if (args.includes("--show-toplevel")) return top;
-    return "abc1234";
-  };
-
-/**
- * The `git` of {@link gitFor} that also reads `origin/HEAD` as `originHead`.
- * @param originHead the ref `origin/HEAD` names, such as `origin/develop`
- */
-const gitWithOriginHead = (originHead: string) => (args: string[]): string => (args[0] === "symbolic-ref" ? originHead : gitFor()(args));
-
-/**
- * `main` in a ticket run, with the seams a test drives, and what it sent and said. `main` reaches the fake code host, whose argument lists start with `fake-` and name the step.
- * @param args the arguments after `create`
- * @param over the seams a test replaces
- */
-function open(args: string[], over: Partial<Parameters<typeof main>[1]> = {}) {
-  const sent: string[][] = [];
-  const said: string[] = [];
-  const refused: string[] = [];
-  const code = main(["create", ...args], {
-    ticket: ticket(), git: gitFor(), run: (argv) => { sent.push(argv); }, runAcceptance: () => 0, readFile: () => ACCEPTANCE,
-    rootFiles: new Set<string>(), lanes: { lanes: [] }, login: () => "a11ign-ai-workers",
-    out: (line) => { said.push(line); }, err: (line) => { refused.push(line); }, ...over,
-  });
-  return { code, sent, said: said.join(""), refused: refused.join("") };
-}
 
 test("A11-74: a ticket run's pull request is checked and sent once, its checks printed, and nothing is armed or labelled", () => {
   const result = open(["--body", BODY, "--title", "fix: the thing"]);
@@ -137,12 +71,7 @@ test("A11-74: a body that declares no ticket, closes another, or closes none is 
     ["Closes A11-31", "names a ticket other than A11-74"],
     ["Fixes the thing", "names no ticket"],
   ];
-  for (const [line, why] of cases) {
-    const result = open(["--body", `${line}\n\nMutation: none -- x\n`, "--title", "t"]);
-    assert.equal(result.code, EXIT_NOTHING_SENT, line);
-    assert.match(result.said + result.refused, new RegExp(why.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), line);
-    assert.equal(result.sent.length, 0, `${line}: nothing sent`);
-  }
+  for (const [line, why] of cases) assertBodyRefused(line, why);
 
   const elsewhere = open(["--body", BODY, "--title", "t"], { git: gitFor({ branch: "main" }) });
   assert.equal(elsewhere.code, EXIT_NOTHING_SENT);
@@ -216,11 +145,7 @@ test("A11-74: a worker's markdown around its ticket's key, or a note after it, s
 const QUOTING_BODY = (example: string): string => `Refs ${KEY}\n\nPartial: step 1 of 3\n\nThe tests read the grammar, for example ${example}.\n`;
 
 test("A11-178: a partial body that carries a closing word next to its own key anywhere is refused, whatever the word, case, markdown or quoting, because the tracker completes the ticket on merge", () => {
-  for (const example of ["`Closes A11-74`", "closes A11-74", "CLOSES A11-74", "Closes: A11-74", "**Fixes** A11-74", "implements `A11-74`", "resolved (A11-74)", "completing A11-74", "close \"A11-74\"", "Fixes A11-74, A11-74"]) {
-    const report = ticketClosesReport(QUOTING_BODY(example), KEY, DEFAULT_KEYWORDS);
-    assert.equal(report.ok, false, example);
-    assert.match(report.lines.join("\n"), /the body has a `Partial:` line, but line `The tests read the grammar.*` reads as a closing word followed by A11-74/, example);
-  }
+  for (const example of ["`Closes A11-74`", "closes A11-74", "CLOSES A11-74", "Closes: A11-74", "**Fixes** A11-74", "implements `A11-74`", "resolved (A11-74)", "completing A11-74", "close \"A11-74\"", "Fixes A11-74, A11-74"]) assertQuotingRefused(example);
   const fenced = ticketClosesReport(`Refs ${KEY}\nPartial: step 1 of 3\n\n\`\`\`\ngit commit -m "fixes ${KEY}"\n\`\`\`\n`, KEY, DEFAULT_KEYWORDS);
   assert.equal(fenced.ok, false, "a fence is read as the tracker reads it");
   assert.match(fenced.lines.join("\n"), /line `git commit -m "fixes A11-74"` reads as a closing word followed by A11-74/);
@@ -229,11 +154,7 @@ test("A11-178: a partial body that carries a closing word next to its own key an
 });
 
 test("A11-178: a body that names another ticket after a closing word anywhere is refused, partial or not, and the line it found is in the refusal", () => {
-  for (const body of [`Closes ${KEY}\n\nThis also fixes A11-31 on the way.\n`, `Refs ${KEY}\nPartial: later\n\nSee \`resolves A11-31\`.\n`, `Closes ${KEY}\n\nFixes A11-31, ${KEY}\n`]) {
-    const report = ticketClosesReport(body, KEY, DEFAULT_KEYWORDS);
-    assert.equal(report.ok, false, body);
-    assert.match(report.lines.join("\n"), /reads as a closing word followed by .*A11-31, which is not A11-74\. The tracker completes the ticket a closing word names when the pull request merges, wherever in the body it is/, body);
-  }
+  for (const body of [`Closes ${KEY}\n\nThis also fixes A11-31 on the way.\n`, `Refs ${KEY}\nPartial: later\n\nSee \`resolves A11-31\`.\n`, `Closes ${KEY}\n\nFixes A11-31, ${KEY}\n`]) assertOtherTicketRefused(body);
 });
 
 test("A11-178: bodies that carry no closing word beside a key are as they were: a partial Refs body, a complete Closes body, and the closing keyword described in words", () => {
@@ -324,102 +245,28 @@ test("A11-74: a repository with changesets needs a changeset in the diff or a no
 });
 
 /**
- * A host file in `dir` that names the plan files of a ticket, and the settings it reads from it.
- * @param dir the folder the host file is written in
+ * Asserts that a body naming no ticket of its own, or another one, is refused and sends nothing.
+ * @param line the first line of the body
+ * @param why the words the refusal must say
  */
-function planHost(dir: string): () => ReturnType<typeof parseTicketSettings> {
-  const host = join(dir, "host.json");
-  writeFileSync(host, JSON.stringify({ clones: { "agent-org": TREE }, stateDir: join(dir, "state"), tickets: { worktreeRoot: "/work/.tickets", linearKey: { path: "/keys/linear" },
-    plan: "-plan-[^/]*\\.md$" } }));
-  return () => parseTicketSettings(JSON.parse(readFileSync(host, "utf8")));
+function assertBodyRefused(line: string, why: string): void {
+  const result = open(["--body", `${line}\n\nMutation: none -- x\n`, "--title", "t"]);
+  assert.equal(result.code, EXIT_NOTHING_SENT, line);
+  assert.match(result.said + result.refused, new RegExp(why.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), line);
+  assert.equal(result.sent.length, 0, `${line}: nothing sent`);
 }
 
-test("A11-74: a ticket that cannot be read refuses the create, and its Region is the description with the plan files attached to it", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "pr-open-ticket-test-"));
-  try {
-    const host = join(dir, "host.json");
-    writeFileSync(host, JSON.stringify({ clones: { "agent-org": TREE }, stateDir: join(dir, "state"), tickets: { worktreeRoot: "/work/.tickets", linearKey: { path: "/keys/linear" },
-      plan: "-plan-[^/]*\\.md$" } }));
-    const settings = () => parseTicketSettings(JSON.parse(readFileSync(host, "utf8")));
-    const description: Ticket = { key: KEY, title: "t", description: "Fix the thing.", url: "https://linear.app/x", branch: BRANCH, status: "Todo", statusOrder: 0,
-      team: "A11", project: null, priority: 3, parent: null };
-    const planned = (files: Record<string, string>, extra: Partial<TicketSource> = {}): TicketSource => {
-      const tracker = createFakeTracker([description]);
-      for (const [name, text] of Object.entries(files)) tracker.attach(KEY, name, text);
-      return { ...tracker, ...extra };
-    };
-    const env = { ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_BRANCH: BRANCH };
+function assertQuotingRefused(example: string): void {
+  const report = ticketClosesReport(QUOTING_BODY(example), KEY, DEFAULT_KEYWORDS);
+  assert.equal(report.ok, false, example);
+  assert.match(report.lines.join("\n"), /the body has a `Partial:` line, but line `The tests read the grammar.*` reads as a closing word followed by A11-74/, example);
+}
 
-    const read = await readTicketContext(env, { settings, git: gitFor(), exists: () => false,
-      source: () => planned({ [`attachment-1-${KEY}-0001-plan-x.md`]: `${REGION.replace("src/x.ts", "src/plan.ts")}`, "attachment-2-notes.md": "## Region\n\n```\nsrc/notes.ts\n```\n" }) });
-    assert.match(read.regionText, /Fix the thing\./);
-    assert.match(read.regionText, /src\/plan\.ts/, "a plan file's Region is read");
-    assert.doesNotMatch(read.regionText, /src\/notes\.ts/, "a file that is not a plan is ignored");
-    assert.equal(read.treeKey, "agent-org");
-    assert.equal(read.readyRun, false);
-
-    await assert.rejects(readTicketContext(env, { settings, git: gitFor(), source: () => planned({}, { read: async () => null }) }),
-      /the tracker has no ticket A11-74/, "a ticket the tracker does not have refuses");
-    await assert.rejects(readTicketContext(env, { settings, git: gitFor(), source: () => planned({}, { read: async () => { throw new Error("Linear answered 500"); } }) }),
-      /Linear answered 500/, "a tracker that cannot be asked refuses");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("A11-125: a plan with only a Paths section is the Region pr:open checks, read before the ticket's own, and a plan with both sections is read from Paths alone", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "pr-open-ticket-paths-"));
-  try {
-    const settings = planHost(dir);
-    const description: Ticket = { key: KEY, title: "t", description: "Fix the thing.\n\n## Region\n\n```\nagent-org:src/from-description.ts\n```", url: "https://linear.app/x", branch: BRANCH,
-      status: "Todo", statusOrder: 0, team: "A11", project: null, priority: 3, parent: null };
-    const planned = (files: Record<string, string>): TicketSource => {
-      const tracker = createFakeTracker([description]);
-      for (const [name, text] of Object.entries(files)) tracker.attach(KEY, name, text);
-      return tracker;
-    };
-    const env = { ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_BRANCH: BRANCH };
-    const pathsPlan = "## Paths\n\n- `agent-org:src/from-paths.ts`\n";
-    const both = `${pathsPlan}\n## Region\n\n\`\`\`\nagent-org:src/from-region.ts\n\`\`\`\n`;
-
-    const paths = await readTicketContext(env, { settings, git: gitFor(), exists: () => false, source: () => planned({ [`attachment-1-${KEY}-0001-plan-x.md`]: pathsPlan }) });
-    assert.equal(declaredRegionFiles(paths.regionText, { rootFiles: new Set() })?.includes("agent-org:src/from-paths.ts"), true, "the plan's Paths is the Region");
-    assert.equal(paths.regionFrom, "the plan's `## Paths`");
-    assert.equal(declaredRegionFiles(paths.regionText, { rootFiles: new Set() })?.includes("agent-org:src/from-description.ts"), false, "the description's Region is not the one read");
-
-    const bothRead = await readTicketContext(env, { settings, git: gitFor(), exists: () => false, source: () => planned({ [`attachment-1-${KEY}-0001-plan-x.md`]: both }) });
-    assert.deepEqual(declaredRegionFiles(bothRead.regionText, { rootFiles: new Set() }), ["agent-org:src/from-paths.ts"], "a plan with both sections is read from Paths alone");
-
-    const noPaths = await readTicketContext(env, { settings, git: gitFor(), exists: () => false, source: () => planned({}) });
-    assert.deepEqual(declaredRegionFiles(noPaths.regionText, { rootFiles: new Set() }), ["agent-org:src/from-description.ts"], "a ticket with no Paths anywhere is read as before");
-    assert.equal(noPaths.regionFrom, "the ticket's `## Region`");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("A11-125: pr:open's pass line says which section the Region came from", () => {
-  const result = open(["--body", BODY, "--title", "fix: the thing"], { ticket: ticket({ regionText: "## Region\n\n```\nagent-org:src/x.ts\n```\n", regionFrom: "the plan's `## Paths`" }) });
-  assert.equal(result.code, 0, result.refused);
-  assert.match(result.said, /REGION: 1 changed path\(s\) against A11-74's Region .* 1 inside.* The Region is read from the plan's `## Paths`\./);
-});
-
-test("A11-74: the run's folder and drafts setting come from the host file named by ATOMAUT_TICKET_HOST, and the ready mark beside its outcome", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "pr-open-ticket-host-"));
-  try {
-    const host = join(dir, "host.json");
-    writeFileSync(host, JSON.stringify({ clones: { "agent-org": TREE }, stateDir: join(dir, "state"), tickets: { worktreeRoot: "/wt", linearKey: { path: "/keys/linear" } } }));
-    const tracker: TicketSource = createFakeTracker();
-    const env = { ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_BRANCH: BRANCH, ATOMAUT_TICKET_HOST: host };
-    const onReadyMark = (path: string) => path === join(dir, "state", "tickets", KEY, READY_FILE);
-    const placed = await readTicketContext(env, { git: gitFor(), source: () => ({ ...tracker, read: async () => ({ key: KEY, title: "t", description: "", url: "", branch: BRANCH, status: "", statusOrder: 0, team: "A11", project: null, priority: 3, parent: null }), download: async () => [] }), exists: onReadyMark });
-    assert.equal(placed.folder, `/wt/${KEY}`, "the worktrees are made under the host file's worktreeRoot");
-    assert.equal(placed.readyRun, true, "the ready mark beside the run's outcome file is the drafts setting");
-    assert.equal(placed.hasChangesets, false);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+function assertOtherTicketRefused(body: string): void {
+  const report = ticketClosesReport(body, KEY, DEFAULT_KEYWORDS);
+  assert.equal(report.ok, false, body);
+  assert.match(report.lines.join("\n"), /reads as a closing word followed by .*A11-31, which is not A11-74\. The tracker completes the ticket a closing word names when the pull request merges, wherever in the body it is/, body);
+}
 
 const SKILL = "a11ign:clean-code-review";
 
@@ -500,81 +347,4 @@ test("A11-74 control: a GitHub-row create with Closes #N still reads its row's R
   assert.equal(code, 0);
   assert.ok(sent.some((argv) => argv[0] === "fake-arm" && argv.includes("agent/x")), "the ready row create is armed to merge");
   assert.ok(sent.some((argv) => argv[0] === "fake-label" && argv.includes("session:ceo")), "and labelled with its session");
-});
-
-/**
- * A local review recorded at `head` with `verdict`, as `ticket:review-local` writes one.
- * @param head the commit the review was of
- * @param verdict the reviewer's verdict: convinced, not convinced, or null when none was given
- */
-const localReviewAt = (head: string, verdict: "convinced" | "not convinced" | null = "convinced") => ({ record: { head, base: "origin/main", verdict, at: "2026-11-14T00:00:00.000Z", review: "/r.md" } });
-
-test("HEY-184: a ticket run's pull request is based on the default branch: another base is refused, with what to do, and nothing is sent", () => {
-  const stacked = open(["--body", BODY, "--base", "admin/a11-1-lower"]);
-  assert.equal(stacked.code, EXIT_NOTHING_SENT);
-  assert.deepEqual(stacked.sent, [], "nothing reached GitHub");
-  assert.match(stacked.refused, /based on the default branch `main`, not `admin\/a11-1-lower`/);
-  assert.match(stacked.refused, /git fetch origin && git rebase origin\/main/, "it says to rebase onto the default branch");
-  assert.match(stacked.refused, /"waitingOn": \[\{ "pullRequest": "<url>" \}\]/, "and to wait on the pull request the work needs");
-  const inline = open(["--body", BODY, "--base=admin/a11-1-lower"]);
-  assert.equal(inline.code, EXIT_NOTHING_SENT, "the `--base=` spelling too");
-  const short = open(["--body", BODY, "-B", "admin/a11-1-lower"]);
-  assert.equal(short.code, EXIT_NOTHING_SENT, "and `-B`");
-  const editRefused: string[] = [];
-  const edit = main(["edit", "7", "--body", BODY, "--base", "admin/a11-1-lower"], { ticket: ticket(), git: gitFor(), prHead: () => ({ ref: BRANCH, oid: "abc1234" }), run: () => undefined, out: () => undefined, err: (line) => { editRefused.push(line); }, login: () => "a11ign-ai-workers" });
-  assert.equal(edit, EXIT_NOTHING_SENT, "an edit that moves a pull request onto another branch is refused as well");
-  assert.match(editRefused.join(""), /based on the default branch `main`/);
-});
-
-test("HEY-184: the default branch is the one origin/HEAD names, and a create with no base, or with that base, is sent", () => {
-  assert.equal(open(["--body", BODY, "--base", "main"]).code, 0, "POSITIVE CONTROL: --base main");
-  assert.equal(open(["--body", BODY]).code, 0, "no --base");
-  const develop = (base: string[]) => open(["--body", BODY, ...base], { git: gitWithOriginHead("origin/develop") });
-  assert.equal(develop(["--base", "develop"]).code, 0, "a repository whose default branch is develop opens on it");
-  const onMain = develop(["--base", "main"]);
-  assert.equal(onMain.code, EXIT_NOTHING_SENT, "and main is then another branch");
-  assert.match(onMain.refused, /default branch `develop`, not `main`/);
-});
-
-test("A11-440: with the local review on, a create with no review, or a review of an earlier commit, is refused and nothing is sent", () => {
-  const none = open(["--body", BODY], { ticket: ticket({ localReview: { record: null } }) });
-  assert.equal(none.code, EXIT_NOTHING_SENT);
-  assert.deepEqual(none.sent, [], "nothing reached GitHub");
-  assert.match(none.refused, /no review of this tree ran for A11-74\. Run `atomaut ticket:review-local`/);
-  const otherBase = open(["--body", BODY, "--base", "admin/a11-1-lower"], { ticket: ticket({ localReview: localReviewAt("abc1234") }) });
-  assert.equal(otherBase.code, EXIT_NOTHING_SENT, "a create stacked on another branch is refused, whatever was reviewed (HEY-184)");
-  assert.match(otherBase.refused, /based on the default branch `main`, not `admin\/a11-1-lower`/);
-  const stale = open(["--body", BODY], { ticket: ticket({ localReview: localReviewAt("0123456789") }) });
-  assert.equal(stale.code, EXIT_NOTHING_SENT);
-  assert.match(stale.refused, /last local review of this tree was at 01234567, and it is now at abc1234/);
-});
-
-test("A11-440: a create reviewed at its current commit is sent and says so; one not convinced is refused even with a ## Local review section; a run with the review off is not checked", () => {
-  const convinced = open(["--body", BODY], { ticket: ticket({ localReview: localReviewAt("abc1234") }) });
-  assert.equal(convinced.code, 0, convinced.refused);
-  assert.equal(convinced.sent.length, 1);
-  assert.match(convinced.said, /LOCAL-REVIEW: convinced at abc1234/);
-  const blocked = open(["--body", BODY], { ticket: ticket({ localReview: localReviewAt("abc1234", "not convinced") }) });
-  assert.equal(blocked.code, EXIT_NOTHING_SENT);
-  const answered = open(["--body", `${BODY}\n## Local review\n\nFinding 1 is wrong: the case is tested in x.test.ts.\n`], { ticket: ticket({ localReview: localReviewAt("abc1234", "not convinced") }) });
-  assert.equal(answered.code, EXIT_NOTHING_SENT);
-  assert.deepEqual(answered.sent, []);
-  const down = open(["--body", `${BODY}\n## Local review\n\nCodex could not run on this host.\n`], { ticket: ticket({ localReview: localReviewAt("abc1234", null) }) });
-  assert.equal(down.code, 0, down.refused);
-  const off = open(["--body", BODY]);
-  assert.equal(off.code, 0, off.refused);
-  assert.doesNotMatch(off.said, /LOCAL-REVIEW/, "POSITIVE CONTROL: off, nothing is said");
-});
-
-test("A11-440: the run's context carries the local review only when the pool marked the run, with the record of this tree and not another's", async () => {
-  const tracker: TicketSource = createFakeTracker([fakeTicket(KEY, { title: "t", description: "", url: "", branch: BRANCH, status: "", statusOrder: 0, team: "A11", priority: 3 })]);
-  const env = { ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_BRANCH: BRANCH };
-  const settings = () => parseTicketSettings({ clones: { "agent-org": TREE }, stateDir: "/state" });
-  const runDir = join("/state", "tickets", KEY);
-  const records = JSON.stringify({ [TREE]: localReviewAt("abc1234").record, "/elsewhere": localReviewAt("ffff").record });
-  const context = ({ marked }: { marked: boolean }, read: (path: string) => string) => readTicketContext(env, { settings, source: () => tracker, git: gitFor(),
-    exists: (path) => marked && path === join(runDir, LOCAL_REVIEW_FILE), read });
-  assert.equal((await context({ marked: false }, () => records)).localReview, undefined, "unmarked: off");
-  assert.equal((await context({ marked: true }, (path) => { assert.equal(path, join(runDir, LOCAL_REVIEW_RECORD_FILE)); return records; })).localReview?.record?.head, "abc1234");
-  assert.deepEqual((await context({ marked: true }, () => { throw new Error("ENOENT"); })).localReview, { record: null }, "marked with no record: a review is owed");
 });
