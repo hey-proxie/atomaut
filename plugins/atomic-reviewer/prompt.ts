@@ -1,4 +1,5 @@
 // @ts-check
+import type { AfterMergeNaming } from "../../src/plugins/contracts/after-merge-naming.ts";
 import type { Review } from "../../src/plugins/contracts/code-host.ts";
 import type { ReviewDiff } from "../../src/plugins/manifest.ts";
 import type { ReviewBodyLine, ReviewBrief, ReviewClosing, ReviewerReply, ReviewStep } from "../../src/plugins/contracts/reviewer.ts";
@@ -10,13 +11,15 @@ import { SEARCH_RULE } from "./search-rule.ts";
 /** What ends the sentence that gives the closing word (HEY-140): the word is worked out by the board, and a person's or the plan's decision on it outranks it. */
 export const CLOSING_DEFERS = "The ticket's Decisions, and then the plan's decisions, come before this word: where one says how this pull request names its ticket, follow it, and do not raise this word against it.";
 
+const AFTER_MERGE_NAMING: AfterMergeNaming = "names how that line will be run and by whom";
+
 /**
  * What the reviewer is told about a Done-when line the ticket puts under "After merge".
  * Every prompt carries it, the first review's, the reprompt's and the re-review's: a rule only in the re-review brief would leave every first review to block on a Done-when line no branch can meet.
  * It agrees with the reviewer's role file, which allows a deferral only where the row itself says so: an "After merge" part is the ticket itself saying so.
  */
 export const POST_MERGE_RULE = "A Done-when line under the ticket's \"After merge\" part is not a merge condition: do not block the pull request on it. "
-  + "Check instead that the pull request names how that line will be run and by whom. A pull request that names neither has a defect, and that line names it.";
+  + `Check instead that the pull request ${AFTER_MERGE_NAMING}. A pull request that names neither has a defect, and that line names it.`;
 
 /**
  * What the reviewer is told about a Done-when line the ticket puts under "Before merge" that no branch can meet before merge (A11-275): it is treated as an After-merge line, said so in the review, and not blocked on.
