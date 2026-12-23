@@ -83,6 +83,20 @@ test("HEY-326: a second run that goes on stalling the disk is told in its turn",
   assert.deepEqual(host.told.map(({ unit }) => unit), [FIRST, SECOND]);
 });
 
+test("HEY-326: a run that starts to read late in a long stretch is told within two spans of 20 s", async () => {
+  const host = rig();
+  await host.looks(120, () => host.writeOutside(500 * MB));
+  await host.looks(9, () => host.readBy(13, 100 * MB));
+  assert.deepEqual(host.told.map(({ unit }) => unit), [FIRST]);
+});
+
+test("HEY-326: a run that was told and goes on reading does not hide a second run that reads after it", async () => {
+  const host = rig();
+  await host.looks(60, () => host.readBy(13, 100 * MB));
+  await host.looks(9, () => host.readBy(23, 100 * MB));
+  assert.deepEqual(host.told.map(({ unit }) => unit), [FIRST, SECOND]);
+});
+
 test("HEY-326: one quiet look does not end a stretch, and a command told of is not told of again in a later one", async () => {
   const host = rig();
   const grow = (): void => host.readBy(13, 100 * MB);

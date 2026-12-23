@@ -4,10 +4,11 @@
  * each look, and stopping a command stays that watch's.
  *
  * A STRETCH is the looks at a disk that is pressed (io full at the mark), memory not pressing and the stall not the board's own, whether or not a start waits. It ends after the quiet looks in a row that end a hold. Its first look is
- * the baseline. From the first look at least 20 s later, the run whose processes read the most since is told, when that is at least half of all the host's physical disks read AND wrote in that time, and at least 1 MB/s. Held against
+ * a baseline. At the first look at least 20 s after a baseline, the run whose processes read the most since is told, when that is at least half of all the host's physical disks read AND wrote in that time, and at least 1 MB/s, and
+ * that look is the next baseline, so a search that starts late in a long stretch is measured on its own 20 s. Held against
  * the disks, not against the other runs, so a host pressed from outside the runs names none; with the disks unread, nobody is named either.
  *
- * TOLD ONCE: a run gets one notice in a stretch, and a command (pid and start time) one in all. After a notice the tallies and the 20 s start again, so a second run that goes on stalling the disk can be named.
+ * TOLD ONCE: a run gets one notice in a stretch, and a command (pid and start time) one in all.
  *
  * AN AGENT THAT WAITS ON A FOREGROUND COMMAND may read the message only when that command ends.
  */
@@ -39,7 +40,7 @@ export type NoticeSeams = Readonly<{
 /** When the notice is due, and the marks of a pressed disk. */
 export type NoticeOptions = Readonly<{ noticeAfterMs: number; ioFullAtLeast: number; quietLooks: number }>;
 
-/** What one stretch keeps: the tallies of what was read since its baseline, what the disks had moved then (null when unread), and the runs told in it. */
+/** What one stretch keeps: the tallies of what was read since its last baseline, what the disks had moved then (null when unread), and the runs told in it. */
 type Stretch = { hold: Hold; disk: number | null; quiet: number; readonly told: Set<string> };
 
 /** A run found to stall the disk: its unit, what it read, the command that read it (null when no one command that runs and may be stopped did), the disks' traffic and the time. */
@@ -104,16 +105,21 @@ export class ReadNotice {
     return disk === null ? null : disk.read + disk.written;
   }
 
-  /** Tell the run that stalls the disk at `now` in `stretch`, going by `processes`, if one does and it has not been told, then take this look as the next baseline. */
+  /** Tell the run that stalls the disk at `now` in `stretch`, going by `processes`, if one does, then take this look as the next baseline, told or not: what was read before it no longer counts. */
   async #look(stretch: Stretch, processes: readonly RunProcess[], now: number): Promise<void> {
     const found = await this.#find(stretch, processes, now);
-    if (found === null || stretch.told.has(found.unit)) return;
+    if (found !== null) this.#tellOnce(stretch.told, found);
+    this.#stretch = await this.#begin(now, processes, stretch.told);
+  }
+
+  /** Tell the run of `found`, unless it is among `told` this stretch or its command was ever told of. */
+  #tellOnce(told: Set<string>, found: Finding): void {
+    if (told.has(found.unit)) return;
     const command = found.command === null ? null : keyOf(found.command);
     if (command !== null && this.#toldCommands.has(command)) return;
-    stretch.told.add(found.unit);
+    told.add(found.unit);
     if (command !== null) this.#toldCommands.add(command);
     this.#tell(found);
-    this.#stretch = await this.#begin(now, processes, stretch.told);
   }
 
   /** The run of `processes` that stalls the disk in `stretch` at `now`, or null. A frozen run is left out: it waits on the board. */
