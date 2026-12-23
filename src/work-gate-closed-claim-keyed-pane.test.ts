@@ -49,7 +49,7 @@ const record = (session: string) => ({ body: claimRecordComment({ session, branc
 
 /** One row of a tracker's world: `state` decides whether it comes back as a closed claim, and its labels and comments carry `session`. `repo` is the tracker it is of (absent: the home one). */
 type IssueRow = { number: number; state: "OPEN" | "CLOSED"; session: string; repo?: string; };
-const issueRow = (number: number, state: IssueRow["state"], session: string, repo?: string): IssueRow => ({ number, state, session, repo });
+const issueRow = ({ number, state, session, repo }: { number: number; state: IssueRow["state"]; session: string; repo?: string }): IssueRow => ({ number, state, session, repo });
 
 /** What the closed-claim read asked of the code host: the tracker it was aimed at (`undefined`: the home one) and the row numbers. */
 type Asked = { aim: string | undefined; numbers: number[] };
@@ -81,12 +81,7 @@ function ordersOf(agents: Agent[], rows: IssueRow[], { log = () => {}, ...option
 function trackers(rows: IssueRow[], { refuse = [], unasked = false }: { refuse?: (string | undefined)[]; unasked?: boolean } = {}) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
-  for (const { number, state, session, repo } of rows) {
-    const { body, created_at: createdAt, user } = record(session);
-    const row = fakeRow(world, number, { state, closedAt: state === "CLOSED" ? "2026-10-10T19:49:39Z" : null, labels: ["in-progress", "started", `session:${session}`], comments: [{ id: world.nextCommentId++, body, createdAt, author: user.login }] });
-    if (repo === undefined) world.rows.set(number, row);
-    else world.foreignRows.set(`${repo}#${number}`, row);
-  }
+  for (const row of rows) seedTrackerRow(world, () => world.nextCommentId++, row);
   const asked: Asked[] = [];
   const read = host.rows!.closedClaimedRowsOf;
   host.rows!.closedClaimedRowsOf = (request) => {
@@ -100,12 +95,19 @@ function trackers(rows: IssueRow[], { refuse = [], unasked = false }: { refuse?:
   return { asked, run };
 }
 
+function seedTrackerRow(world: Parameters<typeof fakeRow>[0], nextId: () => number, { number, state, session, repo }: IssueRow) {
+  const { body, created_at: createdAt, user } = record(session);
+  const row = fakeRow(world, number, { state, closedAt: state === "CLOSED" ? "2026-10-10T19:49:39Z" : null, labels: ["in-progress", "started", `session:${session}`], comments: [{ id: nextId(), body, createdAt, author: user.login }] });
+  if (repo === undefined) world.rows.set(number, row);
+  else world.foreignRows.set(`${repo}#${number}`, row);
+}
+
 test("positive control: the fixture project DECLARES agent-org, so a keyed pane names a row and not a stranger", () => {
   assert.equal(homeProjectDeclaration().tracker.find((t) => t.key === "agent-org")?.repo, AGENT_ORG);
 });
 
 test("agent-org#757 (1): a CLOSED row held by worker-agent-org-<n> yields the release, in ITS tracker, and the interrupt when the pane is mid-turn", () => {
-  const { orders, asked } = ordersOf([{ label: KEYED, status: "working" }], [issueRow(730, "CLOSED", KEYED, AGENT_ORG)]);
+  const { orders, asked } = ordersOf([{ label: KEYED, status: "working" }], [issueRow({ number: 730, state: "CLOSED", session: KEYED, repo: AGENT_ORG })]);
   assert.deepEqual(asked, [{ aim: AGENT_ORG, numbers: [730] }],
     "ONE read, for the one tracker the listed pane is of: agent-org's repository, for agent-org's row 730 -- the home tracker's 730 is a different row");
   assert.equal(orders.length, 1);
@@ -119,18 +121,18 @@ test("agent-org#757 (1): a CLOSED row held by worker-agent-org-<n> yields the re
 });
 
 test("agent-org#757 (1) an IDLE keyed pane on a closed row is released and NOT interrupted (there is nothing to interrupt)", () => {
-  const { orders } = ordersOf([{ label: KEYED, status: "idle" }], [issueRow(730, "CLOSED", KEYED, AGENT_ORG)]);
+  const { orders } = ordersOf([{ label: KEYED, status: "idle" }], [issueRow({ number: 730, state: "CLOSED", session: KEYED, repo: AGENT_ORG })]);
   assert.deepEqual(orders.map((o) => [o.release?.row, o.release?.tracker, o.release?.why, o.release?.interrupt]), [[730, "agent-org", "closed", undefined]]);
 });
 
 test("agent-org#757 (1) CONTROL: the SAME keyed pane whose row is still OPEN yields nothing", () => {
-  const { orders, asked } = ordersOf([{ label: KEYED, status: "working" }], [issueRow(730, "OPEN", KEYED, AGENT_ORG)]);
+  const { orders, asked } = ordersOf([{ label: KEYED, status: "working" }], [issueRow({ number: 730, state: "OPEN", session: KEYED, repo: AGENT_ORG })]);
   assert.deepEqual(asked.map((read) => read.aim), [AGENT_ORG], "the read IS made: the row is asked about, and found open");
   assert.deepEqual(orders, []);
 });
 
 test("agent-org#757 (2) the existing path: worker-4877 on a CLOSED home row still yields the release, with no tracker key", () => {
-  const { orders, asked } = ordersOf([{ label: BARE, status: "working" }], [issueRow(4877, "CLOSED", BARE)]);
+  const { orders, asked } = ordersOf([{ label: BARE, status: "working" }], [issueRow({ number: 4877, state: "CLOSED", session: BARE })]);
   assert.deepEqual(asked, [{ aim: undefined, numbers: [4877] }], "the home tracker's read is made exactly as it always was: no repository aimed");
   assert.deepEqual(orders.map((o) => [o.session, o.release?.row, o.release?.tracker, o.release?.why, o.release?.interrupt, o.subject]),
     [[BARE, 4877, undefined, "closed", true, "row-4877"]]);
@@ -138,14 +140,14 @@ test("agent-org#757 (2) the existing path: worker-4877 on a CLOSED home row stil
 
 test("agent-org#757 (1) both spellings of ONE number are two rows: each is asked of its own tracker, and neither answers for the other", () => {
   const { orders, asked } = ordersOf([{ label: "worker-730", status: "working" }, { label: KEYED, status: "idle" }],
-    [issueRow(730, "CLOSED", KEYED, AGENT_ORG), issueRow(730, "OPEN", "worker-730")]);
+    [issueRow({ number: 730, state: "CLOSED", session: KEYED, repo: AGENT_ORG }), issueRow({ number: 730, state: "OPEN", session: "worker-730" })]);
   assert.deepEqual(asked, [{ aim: undefined, numbers: [730] }, { aim: AGENT_ORG, numbers: [730] }]);
   assert.deepEqual(orders.map((o) => [o.session, o.release?.tracker]), [[KEYED, "agent-org"]], "only agent-org's 730 is closed");
 });
 
 test("agent-org#757 (1) one tracker's refused read is said, and does NOT hold the other tracker's closed row", () => {
   const log: string[] = [];
-  const rows = [issueRow(4877, "CLOSED", BARE)];
+  const rows = [issueRow({ number: 4877, state: "CLOSED", session: BARE })];
   const { orders, read } = ordersOf([{ label: BARE, status: "idle" }, { label: KEYED, status: "idle" }], rows, { refuse: [AGENT_ORG], log: (line) => log.push(line) });
   assert.deepEqual(orders.map((o) => o.release?.row), [4877]);
   assert.notEqual(read?.rows, null, "partly read is not 'unread'");
@@ -163,7 +165,7 @@ test("agent-org#757 (3) a keyed label naming a tracker the project does NOT decl
   assert.deepEqual(orders, []);
   assert.equal(log.length, 1);
   assert.match(log[0], /worker-capture-2407 names tracker `capture`, which the project does not declare/);
-  const declaredRead = ordersOf([{ label: "worker-agent-org-2407", status: "working" }], [issueRow(2407, "OPEN", "worker-agent-org-2407", AGENT_ORG)]);
+  const declaredRead = ordersOf([{ label: "worker-agent-org-2407", status: "working" }], [issueRow({ number: 2407, state: "OPEN", session: "worker-agent-org-2407", repo: AGENT_ORG })]);
   assert.deepEqual(declaredRead.asked.map((read) => read.aim), [AGENT_ORG]);
 });
 
@@ -175,7 +177,7 @@ test("agent-org#757 a listing with no instance at all asks nothing, as before", 
 
 test("agent-org#757 the read is made in the follow-ups' wave, so a keyed pane's closed row is among the follow-ups' reads", () => {
   const open = [{ number: 41, title: "open row", labels: [{ name: "ready" }], body: "", blockedBy: { nodes: [] }, updatedAt: "2026-10-06T05:00:00Z" }];
-  const { run, asked } = trackers([issueRow(730, "CLOSED", KEYED, AGENT_ORG)]);
+  const { run, asked } = trackers([issueRow({ number: 730, state: "CLOSED", session: KEYED, repo: AGENT_ORG })]);
   const got = readOpenRowFollowUps(open, run as never, undefined as never, () => [{ label: KEYED, status: "idle" }]) as unknown as
     { closedClaims: ReturnType<typeof closedClaimsWhenWorkerListed> };
   assert.deepEqual(got.closedClaims?.rows?.map((r) => [r.number, r.tracker?.key]), [[730, "agent-org"]]);

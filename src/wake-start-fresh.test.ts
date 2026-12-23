@@ -152,11 +152,7 @@ function github({ regions, prs, queued = [] }: { regions: Record<number, string[
   for (const [row, files] of Object.entries(regions)) {
     world.rows.set(Number(row), fakeRow(world, Number(row), { body: `## Region\n\n\`\`\`\n${files.join("\n")}\n\`\`\`\n\n## Acceptance\n` }));
   }
-  for (const { number, repo, files } of prs) {
-    const open = world.rules.otherRepos.get(repo) ?? new Map<number, FakeRowPull>();
-    open.set(number, { number, body: "", headRefName: `agent/pr-${number}`, labels: [], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: new Date(world.now()).toISOString(), comments: [], files });
-    world.rules.otherRepos.set(repo, open);
-  }
+  for (const pr of prs) seedOpenPull(world, pr);
   world.queue.entries = queued.map((pull, position) => ({ state: "QUEUED", enqueuedAt: new Date(world.now()).toISOString(), position, headSha: null, pull, pullId: null }));
   const queueReads: number[] = [];
   const rowsOf = host.rows as NonNullable<typeof host.rows>;
@@ -165,6 +161,12 @@ function github({ regions, prs, queued = [] }: { regions: Record<number, string[
   substituteCodeHost(host);
   const comments = () => [...world.rows.values()].flatMap((row) => row.comments.map((comment) => ({ row: row.number, body: comment.body })));
   return { world, host, queueReads, posted: () => comments().map(({ row, body }) => `${row}: ${body}`), commentedRows: () => [...new Set(comments().map(({ row }) => row))] };
+}
+
+function seedOpenPull(world: FakeRowsWorld, { number, repo, files }: OpenPr) {
+  const open = world.rules.otherRepos.get(repo) ?? new Map<number, FakeRowPull>();
+  open.set(number, { number, body: "", headRefName: `agent/pr-${number}`, labels: [], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: new Date(world.now()).toISOString(), comments: [], files });
+  world.rules.otherRepos.set(repo, open);
 }
 
 const claimable = () => spawnClaimability({ repos: REPOS, warn: () => {} });

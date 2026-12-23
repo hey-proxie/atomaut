@@ -54,7 +54,7 @@ const CLEAR = githubIncidentOf({ status: 200, body: summary("operational", { inc
 const NEVER_STARTED = { conclusion: "cancelled", runner_name: "", steps: 0 };
 const RAN = { conclusion: "failure", runner_name: "GitHub Actions 1000051907", steps: 12 };
 
-const hold = (orders: Order[], incident: Incident, answers: Record<string, unknown>, extra: Record<string, unknown> = {}, asked: string[] = []) => {
+const hold = ({ orders, incident, answers, extra = {}, asked = [] }: { orders: Order[]; incident: Incident; answers: Record<string, unknown>; extra?: Record<string, unknown>; asked?: string[] }) => {
   const world = hostHolding(answers);
   const held = holdForGithubIncident(orders, incident, { prs: seen, nowMs: NOW, ...extra }) as { orders: Order[], held: { subject: string, session: string, why: string }[] };
   asked.push(...world.calls.filter((call) => call.startsWith("actionsJobOf ")).map((call) => call.slice("actionsJobOf ".length)));
@@ -69,14 +69,21 @@ function hostHolding(answers: Record<string, unknown>) {
   const host = createFakeCodeHost();
   const { gate } = host.rowsWorld;
   for (const [path, answer] of Object.entries(answers)) {
-    const job = /^actions\/jobs\/(\d+)$/.exec(path)?.[1];
-    const runJobs = /^actions\/runs\/(\d+)\/jobs$/.exec(path)?.[1];
-    if (job !== undefined) gate.actionsJobs.set(job, answer as FakeJob);
-    else if (runJobs !== undefined) gate.mergeGroupJobs.set(Number(runJobs), answer as FakeJob[]);
-    else if (path === "actions/runs?event=merge_group") gate.mergeGroupRuns = answer as typeof gate.mergeGroupRuns;
+    const reply = replyKindOf(path);
+    if (reply.kind === "job") gate.actionsJobs.set(reply.id, answer as FakeJob);
+    else if (reply.kind === "runJobs") gate.mergeGroupJobs.set(Number(reply.id), answer as FakeJob[]);
+    else if (reply.kind === "runs") gate.mergeGroupRuns = answer as typeof gate.mergeGroupRuns;
   }
   substituteCodeHost(host);
   return host.rowsWorld;
+}
+
+function replyKindOf(path: string): { kind: "job" | "runJobs" | "runs" | "other"; id: string } {
+  const job = /^actions\/jobs\/(\d+)$/.exec(path)?.[1];
+  if (job !== undefined) return { kind: "job", id: job };
+  const runJobs = /^actions\/runs\/(\d+)\/jobs$/.exec(path)?.[1];
+  if (runJobs !== undefined) return { kind: "runJobs", id: runJobs };
+  return { kind: path === "actions/runs?event=merge_group" ? "runs" : "other", id: "" };
 }
 
 const cancelledRed = () => prOf({ statusCheckRollup: [check("gate", { conclusion: "CANCELLED", detailsUrl: `${RUN}/job/111` })] });
@@ -95,7 +102,7 @@ test("control: without an incident each fixture IS an order -- or every hold bel
 
 test("DONE-WHEN 1: under an incident a job cancelled with no steps, a check that timed out unstarted and a PR queued past its bound send NO order, and ONE signal names the incident", () => {
   const orders = ordersOf(cancelledRed(), timedOutRed(), queuedPastBound());
-  const { orders: kept, held } = hold(orders, INCIDENT, JOBS);
+  const { orders: kept, held } = hold({ orders, incident: INCIDENT, answers: JOBS });
   assert.deepEqual(kept, []);
   assert.deepEqual(held.map((h) => h.subject).sort(), ["pr-3709", "pr-3710", "pr-3711"]);
   const signals = githubIncidentOrder(INCIDENT, held) as Order[];
@@ -116,7 +123,7 @@ test("DONE-WHEN 1: a merge-queue ejection whose only failing job has an empty st
     "actions/runs?event=merge_group": [{ id: 37369397990, head_branch: "gh-readonly-queue/main/pr-3-2e3cae9ca091", created_at: "2026-10-05T20:23:10Z" }],
     "actions/runs/37369397990/jobs": [NEVER_STARTED],
   };
-  const { orders: kept, held } = hold(orders, INCIDENT, answers, { prs: [ejectedPr()] });
+  const { orders: kept, held } = hold({ orders, incident: INCIDENT, answers: answers, extra: { prs: [ejectedPr()] } });
   assert.deepEqual(kept, []);
   assert.equal(held.length, 1);
 });
@@ -125,7 +132,7 @@ test("DONE-WHEN 2: under the SAME incident a check that RAN and failed still goe
   const ranRed = prOf({ statusCheckRollup: [check("gate", { conclusion: "FAILURE", detailsUrl: `${RUN}/job/444` })] });
   const orders = ordersOf(ranRed);
   assert.equal(orders.length, 1);
-  const { orders: kept, held } = hold(orders, INCIDENT, { "actions/jobs/444": RAN });
+  const { orders: kept, held } = hold({ orders, incident: INCIDENT, answers: { "actions/jobs/444": RAN } });
   assert.deepEqual(kept, orders);
   assert.deepEqual(held, []);
 });
@@ -135,43 +142,45 @@ test("DONE-WHEN 2: a red made of an unstarted job AND one that ran goes out -- e
     check("ts / run", { conclusion: "FAILURE", detailsUrl: `${RUN}/job/444` })] });
   const orders = ordersOf(mixed);
   assert.equal(orders.length, 1);
-  assert.deepEqual(hold(orders, INCIDENT, { ...JOBS, "actions/jobs/444": RAN }).orders, orders);
+  assert.deepEqual(hold({ orders, incident: INCIDENT, answers: { ...JOBS, "actions/jobs/444": RAN } }).orders, orders);
 });
 
 test("DONE-WHEN 6: a failure the gate cannot classify is NOT held -- an unreadable job, a check with no job link, an ejection with no run, a check that is running", () => {
   const unreadable = ordersOf(cancelledRed());
-  assert.deepEqual(hold(unreadable, INCIDENT, {}).orders, unreadable, "the job read was refused");
+  assert.deepEqual(hold({ orders: unreadable, incident: INCIDENT, answers: {} }).orders, unreadable, "the job read was refused");
   const noLink = ordersOf(prOf({ statusCheckRollup: [check("gate", { conclusion: "CANCELLED", detailsUrl: "https://example.com/status/1" })] }));
   assert.equal(noLink.length, 1);
-  assert.deepEqual(hold(noLink, INCIDENT, JOBS).orders, noLink, "not an Actions job: nothing to read steps from");
+  assert.deepEqual(hold({ orders: noLink, incident: INCIDENT, answers: JOBS }).orders, noLink, "not an Actions job: nothing to read steps from");
   const ejected = ordersOf(ejectedPr()).filter((o) => o.cause === "pr-checks-failing");
-  assert.deepEqual(hold(ejected, INCIDENT, { "actions/runs?event=merge_group": [] }, { prs: [ejectedPr()] }).orders, ejected, "no run found for the ejection");
+  assert.deepEqual(hold({ orders: ejected, incident: INCIDENT, answers: { "actions/runs?event=merge_group": [] }, extra: { prs: [ejectedPr()] } }).orders, ejected, "no run found for the ejection");
   const hanging = ordersOf(prOf({ statusCheckRollup: [check("gate", { status: "IN_PROGRESS", conclusion: "", startedAt: ago(75), completedAt: null })] }));
   assert.equal(hanging.length, 1, "control: a hung check is an order");
-  assert.deepEqual(hold(hanging, INCIDENT, {}).orders, hanging, "IN_PROGRESS ran: a hang is the owner's");
+  assert.deepEqual(hold({ orders: hanging, incident: INCIDENT, answers: {} }).orders, hanging, "IN_PROGRESS ran: a hang is the owner's");
 });
 
 test("a job that never started needs both: steps AND no runner -- a cancelled job that had a runner ran something", () => {
   const orders = ordersOf(cancelledRed());
-  assert.deepEqual(hold(orders, INCIDENT, { "actions/jobs/111": { conclusion: "cancelled", runner_name: "GitHub Actions 1", steps: 0 } }).orders, orders);
-  assert.deepEqual(hold(orders, INCIDENT, { "actions/jobs/111": { conclusion: "cancelled", runner_name: "", steps: 3 } }).orders, orders);
+  assert.deepEqual(hold({ orders, incident: INCIDENT, answers: { "actions/jobs/111": { conclusion: "cancelled", runner_name: "GitHub Actions 1", steps: 0 } } }).orders, orders);
+  assert.deepEqual(hold({ orders, incident: INCIDENT, answers: { "actions/jobs/111": { conclusion: "cancelled", runner_name: "", steps: 3 } } }).orders, orders);
 });
 
 test("only the three orders of the row are touched: another cause under the incident goes out unchanged", () => {
   const other = [{ session: "ceo", cause: "answer-owed", subject: "row-7", discriminator: "7", prompt: "x", causeKey: "ceo/answer-owed/row-7" }];
-  assert.deepEqual(hold(other as Order[], INCIDENT, {}).orders, other);
+  assert.deepEqual(hold({ orders: other as Order[], incident: INCIDENT, answers: {} }).orders, other);
 });
+
+function assertUnreadingHoldsNothing(envelope: unknown, orders: Order[]) {
+  const reading = githubIncidentOf(envelope as never);
+  assert.equal((reading as { state: string }).state, "unknown", JSON.stringify(envelope));
+  assert.deepEqual(hold({ orders, incident: reading, answers: JOBS }).orders, orders);
+  assert.deepEqual(githubIncidentOrder(reading, []), []);
+}
 
 test("DONE-WHEN 3: a fetch that timed out, returned non-JSON, an HTTP error or a status the gate does not know is UNKNOWN: no signal, nothing held", () => {
   const unreadings = [{ error: "TimeoutError" }, { status: 200, body: "<html>bad gateway</html>" }, { status: 503, body: summary() },
     { status: 200, body: summary("on_fire") }, { status: 200, body: JSON.stringify({ components: [] }) }, { status: 200, body: "null" }, null, undefined];
   const orders = ordersOf(cancelledRed());
-  for (const envelope of unreadings) {
-    const reading = githubIncidentOf(envelope as never);
-    assert.equal((reading as { state: string }).state, "unknown", JSON.stringify(envelope));
-    assert.deepEqual(hold(orders, reading, JOBS).orders, orders);
-    assert.deepEqual(githubIncidentOrder(reading, []), []);
-  }
+  for (const envelope of unreadings) assertUnreadingHoldsNothing(envelope, orders);
   assert.equal((INCIDENT as { state: string }).state, "incident", "control: the same parser does read an incident");
 });
 
@@ -187,10 +196,10 @@ test("a degraded component beside an unknown status is still an incident; any of
 
 test("DONE-WHEN 4: it clears itself -- the next reading with every component operational delivers what was held, with no label or file to remove", () => {
   const orders = ordersOf(cancelledRed(), queuedPastBound());
-  const during = hold(orders, INCIDENT, JOBS);
+  const during = hold({ orders, incident: INCIDENT, answers: JOBS });
   assert.deepEqual(during.orders, [], "tick 1, inside the incident");
   const calls: string[] = [];
-  const after = hold(orders, CLEAR, JOBS, {}, calls);
+  const after = hold({ orders, incident: CLEAR, answers: JOBS, extra: {}, asked: calls });
   assert.deepEqual(after.orders, orders, "tick 2, the first after it clears: the held orders go out, whole");
   assert.deepEqual(after.held, []);
   assert.deepEqual(calls, [], "and clearing costs no call: the same status reading is the whole of it");
@@ -202,7 +211,7 @@ test("a held order is classified once per job per tick, however many orders name
   const twin = prOf({ number: 3712, headRefOid: "6666abcd00000000" });
   const orders = ordersOf(cancelledRed(), { ...twin, statusCheckRollup: cancelledRed().statusCheckRollup });
   assert.equal(orders.length, 2);
-  hold(orders, INCIDENT, JOBS, {}, calls);
+  hold({ orders, incident: INCIDENT, answers: JOBS, extra: {}, asked: calls });
   assert.deepEqual(calls, ["111"], "one read of job 111, though two orders name it");
 });
 
@@ -218,51 +227,63 @@ const serve = (body: string, delayMs = 0) => new Promise<{ url: string, stop: ()
   child.stdout.once("data", (port) => done({ url: `http://127.0.0.1:${String(port).trim()}/summary.json`, stop: () => child.kill() }));
 });
 
-test("DONE-WHEN 5: the bound is 3 s, and a status page that takes longer starts WITHOUT delaying the first read and reads UNKNOWN at its bound", async () => {
+function assertSlowPageReadsUnknown({ url, dir }: { url: string; dir: string }) {
   assert.equal(GITHUB_STATUS_TIMEOUT_MS, 3000);
+  const began = performance.now();
+  const status = startGithubStatus({ url, timeoutMs: 300, file: join(dir, "status.json") });
+  const firstRead = performance.now() - began;
+  assert.ok(firstRead < 250, `starting the fetch took ${Math.round(firstRead)} ms; it must not wait for the page`);
+  const reading = status.settle() as { state: string, wallMs?: number };
+  assert.equal(reading.state, "unknown", "no answer by the bound is unknown, never a hold");
+  assert.ok(performance.now() - began < 1500, "and it did not wait for the 2 s answer");
+}
+
+test("DONE-WHEN 5: the bound is 3 s, and a status page that takes longer starts WITHOUT delaying the first read and reads UNKNOWN at its bound", async () => {
   const { url, stop } = await serve(summary(), 2000);
   const dir = mkdtempSync(join(tmpdir(), "github-incident-"));
   try {
-    const began = performance.now();
-    const status = startGithubStatus({ url, timeoutMs: 300, file: join(dir, "status.json") });
-    const firstRead = performance.now() - began;
-    assert.ok(firstRead < 250, `starting the fetch took ${Math.round(firstRead)} ms; it must not wait for the page`);
-    const reading = status.settle() as { state: string, wallMs?: number };
-    assert.equal(reading.state, "unknown", "no answer by the bound is unknown, never a hold");
-    assert.ok(performance.now() - began < 1500, "and it did not wait for the 2 s answer");
+    assertSlowPageReadsUnknown({ url, dir });
   } finally {
     stop();
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
+function assertFastPageRead({ url, dir }: { url: string; dir: string }) {
+  const status = startGithubStatus({ url, timeoutMs: 3000, file: join(dir, "status.json") });
+  const reading = status.settle() as { state: string, name?: string, wallMs?: number };
+  assert.equal(reading.state, "incident");
+  assert.equal(reading.name, "Incident with Actions");
+  assert.equal(typeof reading.wallMs, "number");
+  assert.ok((reading.wallMs ?? Infinity) < 1000, `the call took ${reading.wallMs} ms`);
+}
+
 test("a fast status page is read by the child while the gate does its own reads, and the wall of the call comes back as a number", async () => {
   const { url, stop } = await serve(summary());
   const dir = mkdtempSync(join(tmpdir(), "github-incident-"));
   try {
-    const status = startGithubStatus({ url, timeoutMs: 3000, file: join(dir, "status.json") });
-    const reading = status.settle() as { state: string, name?: string, wallMs?: number };
-    assert.equal(reading.state, "incident");
-    assert.equal(reading.name, "Incident with Actions");
-    assert.equal(typeof reading.wallMs, "number");
-    assert.ok((reading.wallMs ?? Infinity) < 1000, `the call took ${reading.wallMs} ms`);
+    assertFastPageRead({ url, dir });
   } finally {
     stop();
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function assertStaleReadingNeverStands({ url, stop, file }: { url: string; stop: () => void; file: string }) {
+  const first = startGithubStatus({ url, timeoutMs: 3000, file });
+  assert.equal((first.settle() as { state: string }).state, "clear");
+  const stale = readFileSync(file, "utf8");
+  stop();
+  const second = startGithubStatus({ url: "http://127.0.0.1:1/unreachable", timeoutMs: 300, file });
+  assert.equal((second.settle() as { state: string }).state, "unknown", `an old answer (${stale.slice(0, 30)}...) must not stand in for a refused one`);
+}
 
 test("a reading left by an EARLIER tick is never this tick's: the file is matched to the tick that asked for it", async () => {
   const { url, stop } = await serve(summary("operational", { incidents: [] }));
   const dir = mkdtempSync(join(tmpdir(), "github-incident-"));
   const file = join(dir, "status.json");
   try {
-    const first = startGithubStatus({ url, timeoutMs: 3000, file });
-    assert.equal((first.settle() as { state: string }).state, "clear");
-    const stale = readFileSync(file, "utf8");
-    stop();
-    const second = startGithubStatus({ url: "http://127.0.0.1:1/unreachable", timeoutMs: 300, file });
-    assert.equal((second.settle() as { state: string }).state, "unknown", `an old answer (${stale.slice(0, 30)}...) must not stand in for a refused one`);
+    assertStaleReadingNeverStands({ url, stop, file });
   } finally {
     stop();
     rmSync(dir, { recursive: true, force: true });
