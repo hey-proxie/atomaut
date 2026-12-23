@@ -30,13 +30,17 @@ test("#3266: the limit is half an hour, measured: the first round number above t
   assert.equal(CAPACITY_WAIT_LIMIT_MS, 30 * MINUTE);
 });
 
+function assertDeferredWithAge(refusal: string) {
+  const report = refusalReport([refusal], at(7));
+  assert.equal(report.summary, null, refusal);
+  assert.deepEqual(report.undelivered, [], refusal);
+  assert.deepEqual(report.deferred.length, 1, "POSITIVE: the DEFERRED line is present, not merely absent from the count");
+  assert.match(report.deferred[0], /^engineers\/ready-row-unclaimed\/3254: no engineer is idle .*\(waiting 7 min; retried next tick\)$/);
+}
+
 test("#3266 DONE-WHEN 1: a ready row refused ONLY because every seat is `working` or holds its one row is DEFERRED with its age, and is not counted", () => {
   for (const refusal of [ALL_WORKING, ALLOWED, THROTTLED]) {
-    const report = refusalReport([refusal], at(7));
-    assert.equal(report.summary, null, refusal);
-    assert.deepEqual(report.undelivered, [], refusal);
-    assert.deepEqual(report.deferred.length, 1, "POSITIVE: the DEFERRED line is present, not merely absent from the count");
-    assert.match(report.deferred[0], /^engineers\/ready-row-unclaimed\/3254: no engineer is idle .*\(waiting 7 min; retried next tick\)$/);
+    assertDeferredWithAge(refusal);
   }
 });
 
@@ -47,6 +51,13 @@ test("#3266 DONE-WHEN 2: past 30 minutes a capacity wait is `nowhere to go` afte
   assert.match(over.undelivered[0], /^engineers\/ready-row-unclaimed\/3254: no engineer is idle and allowed to claim .*\(deferred 31 min, over the 30-minute limit for a free engineer seat\)$/);
   assert.deepEqual(over.deferred, []);
 });
+
+function assertStaysFault(refusal: string) {
+  const report = refusalReport([refusal], at(0));
+  assert.deepEqual(report.undelivered, [refusal], refusal);
+  assert.match(report.summary ?? "", /^1 order\(s\) had nowhere to go\./, refusal);
+  assert.deepEqual(report.deferred, [], refusal);
+}
 
 test("#3266 DONE-WHEN 3: a refusal with an idle, drained, skipped, absent or blocked seat in it stays a fault", () => {
   const faulty = [
@@ -59,10 +70,7 @@ test("#3266 DONE-WHEN 3: a refusal with an idle, drained, skipped, absent or blo
     `${KEY}: no engineer is idle ()`,
   ];
   for (const refusal of faulty) {
-    const report = refusalReport([refusal], at(0));
-    assert.deepEqual(report.undelivered, [refusal], refusal);
-    assert.match(report.summary ?? "", /^1 order\(s\) had nowhere to go\./, refusal);
-    assert.deepEqual(report.deferred, [], refusal);
+    assertStaysFault(refusal);
   }
 });
 

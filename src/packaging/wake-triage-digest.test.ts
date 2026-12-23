@@ -22,28 +22,32 @@ const HELD_PROMPT = "the held org-health reading";
 function tick(ageMs: number) {
   const dir = mkdtempSync(join(tmpdir(), "triage-tick-"));
   try {
-    const state = join(dir, "state");
-    mkdirSync(state);
-    const ledger = join(state, "ledger");
-    const at = Date.now() - ageMs;
-    const asked = { at, causeKey: "product-manager/org-health/1", session: "product-manager", triage: { route: "digest", via: "jev", confidence: 0.97 }, held: true };
-    writeFileSync(join(state, "triage-digest"), `${JSON.stringify({ asked, prompt: HELD_PROMPT })}\n`);
-    const log = join(dir, "calls");
-    const herdr = join(dir, "herdr");
-    const workspaces = JSON.stringify({ result: { workspaces: [{ label: "product-manager", agent_status: "idle" }] } });
-    writeFileSync(herdr, `#!/bin/sh\necho "$*" >> '${log}'\ncase "$*" in *"workspace list"*) echo '${workspaces}';; esac\n`);
-    chmodSync(herdr, STUB_MODE);
-    const git = join(dir, "git");
-    writeFileSync(git, "#!/bin/sh\nexit 1\n");
-    chmodSync(git, STUB_MODE);
-    const res = spawnSync(process.execPath, [WAKE, `--ledger=${ledger}`], {
-      input: "", encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH}`, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir() },
-    });
-    const read = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : "");
-    return { status: res.status, err: res.stderr, calls: read(log), ledger: read(ledger), digest: read(join(state, "triage-digest")) };
+    return runTickIn(dir, ageMs);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function runTickIn(dir: string, ageMs: number) {
+  const state = join(dir, "state");
+  mkdirSync(state);
+  const ledger = join(state, "ledger");
+  const at = Date.now() - ageMs;
+  const asked = { at, causeKey: "product-manager/org-health/1", session: "product-manager", triage: { route: "digest", via: "jev", confidence: 0.97 }, held: true };
+  writeFileSync(join(state, "triage-digest"), `${JSON.stringify({ asked, prompt: HELD_PROMPT })}\n`);
+  const log = join(dir, "calls");
+  const herdr = join(dir, "herdr");
+  const workspaces = JSON.stringify({ result: { workspaces: [{ label: "product-manager", agent_status: "idle" }] } });
+  writeFileSync(herdr, `#!/bin/sh\necho "$*" >> '${log}'\ncase "$*" in *"workspace list"*) echo '${workspaces}';; esac\n`);
+  chmodSync(herdr, STUB_MODE);
+  const git = join(dir, "git");
+  writeFileSync(git, "#!/bin/sh\nexit 1\n");
+  chmodSync(git, STUB_MODE);
+  const res = spawnSync(process.execPath, [WAKE, `--ledger=${ledger}`], {
+    input: "", encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH}`, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir() },
+  });
+  const read = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : "");
+  return { status: res.status, err: res.stderr, calls: read(log), ledger: read(ledger), digest: read(join(state, "triage-digest")) };
 }
 
 test("#4385 a quiet tick flushes an item held an hour: the seat is prompted with it, the ledger and the log retire it", () => {
