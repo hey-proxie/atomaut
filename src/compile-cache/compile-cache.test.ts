@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, lutimesSync, mkdirSync, opendirSync, readdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { cacheRootOf, DOOMED_PREFIX } from "./cache-root.ts";
 import { isResting, runCommand, TIMER_RUN_MS, type CommandDeps } from "./command.ts";
@@ -297,6 +297,26 @@ test("a run writes its status though another run's half-written file is in the w
   timer(at);
   assert.equal(status(at).complete, true);
 });
+
+test("a folder that is only counted comes after the folders whose limit this run keeps", () => {
+  const opened: string[] = [];
+  const at = host({ openDir: (path) => inNameOrder(path, opened) });
+  folder(at.root, UNUSED, { entries: { a: 30 } });
+  folder(at.root, USED, { entries: { b: 30 } });
+  timer(at);
+  assert.deepEqual(opened.slice(1), [USED, UNUSED]);
+  opened.length = 0;
+  runCommand(["--allow-clearing"], at.deps);
+  timer(at);
+  assert.deepEqual(opened.slice(1), [DOOMED_PREFIX + UNUSED, USED]);
+});
+
+/** A directory stream of `path` in name order, which notes the folder in `opened`. */
+function inNameOrder(path: string, opened: string[]): ReturnType<NonNullable<CommandDeps["openDir"]>> {
+  opened.push(basename(path));
+  const entries = readdirSync(path, { withFileTypes: true }).toSorted((left, right) => left.name.localeCompare(right.name));
+  return { readSync: () => entries.shift() ?? null, closeSync: () => {} };
+}
 
 test("a service link that leads nowhere does not stop the search for Nodes", () => {
   const home = tmpDirForFile("compile-cache-dangling-");

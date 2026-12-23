@@ -3,6 +3,7 @@
  * One pass over the compile cache: what goes, what stays and what waits, read as a stream and removed one `unlink` at a time (HEY-320).
  * @module
  */
+import { type Stats } from "node:fs";
 import { join } from "node:path";
 import { takeByAge } from "./aged-folder.ts";
 import { cacheFolderOf, rootRefusal, statOrNull, type CacheFolder } from "./cache-root.ts";
@@ -24,12 +25,28 @@ export function sweep(options: SweepOptions): Tally {
   return pass.tally;
 }
 
-/** Every version folder of the `pass` in turn, the doomed first: a removal this program began is finished before anything new starts. */
+/** Every version folder of the `pass` in turn, in the order of {@link turnOf}. */
 function takeFolders(pass: Pass): void {
-  const folders = versionFolders(pass).sort((left, right) => Number(right.doomed) - Number(left.doomed));
+  const folders = versionFolders(pass).map((folder) => ({ folder, turn: turnOf(pass, folder) })).sort((left, right) => left.turn - right.turn).map(({ folder }) => folder);
   for (const folder of folders) {
     if (goesOn(pass)) takeFolder(pass, folder);
   }
+}
+
+/**
+ * When the `folder` is taken in the `pass`. A doomed one first: a removal this program began is finished before anything new starts. One of the pile that waits, which is only counted, goes last:
+ * counting millions of entries must not use up the time in which the other folders are kept within the limit.
+ */
+function turnOf(pass: Pass, folder: CacheFolder): number {
+  const info = statOrNull(join(pass.options.root, folder.name));
+  if (info !== null && isOnlyCounted(pass, folder, info)) return 2;
+  return folder.doomed ? 0 : 1;
+}
+
+/** Whether the `folder`, with its `info`, goes whole but waits in this `pass` for the permission. */
+function isOnlyCounted(pass: Pass, folder: CacheFolder, info: Stats): boolean {
+  const goesWhole = folder.doomed || isUnused(pass, folder, info.mtimeMs);
+  return goesWhole && info.birthtimeMs < pass.options.pileBefore && !pass.options.mayClearPile();
 }
 
 /** The version folders under the root of the `pass`, which holds a handful of folders, so this list is small. A link is never a version folder. */
