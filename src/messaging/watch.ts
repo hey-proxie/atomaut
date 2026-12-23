@@ -7,13 +7,14 @@ import { promisify } from "node:util";
 
 import { MessagingConfigRefusal, type MessagingOn, PROJECT_FILE, readMessagingConfig } from "./config.ts";
 import { REFUSE_ASKING_ANNOUNCEMENTS_FLAG, createMessenger } from "./core.ts";
-import { createLedger, describeError } from "./ledger.ts";
+import { createLedger, describeError, redact } from "./ledger.ts";
 import type { Readers } from "./placeholders.ts";
 import { accountIsDeclared, defaultLedgerPath, trackerRepo } from "./state.ts";
 import { SecretFileRefusal } from "./secret.ts";
 import { type ProviderFactory, pluginProviders } from "./plugin.ts";
 import { observeEmergencyUses } from "./sources/emergency-priority.ts";
 import { observeIncidents } from "./sources/incidents.ts";
+import type { Observation } from "./sources/stall.ts";
 import { createReaders } from "./sources/readers.ts";
 import { observeMilestones, readMilestonesFile, seenMilestoneKeys } from "./sources/milestones.ts";
 import { observeReleases, seenKeys } from "./sources/releases.ts";
@@ -34,7 +35,7 @@ import { sincePageSize, type SinceRead } from "../ticket-port/rows-since.ts";
 const execFileAsync = promisify(execFile);
 const GH_TIMEOUT_MS = 60_000;
 const GH_MAX_BUFFER = 64_000_000;
-const IDLE_ACTIONS = new Set(["duplicate", "held", "already-cleared", "resolved-before-sent"]);
+const IDLE_ACTIONS = new Set(["duplicate", "held", "already-cleared", "resolved-before-sent", "abandoned"]);
 const EXIT = Object.freeze({ ok: 0, failed: 1, refused: 2 });
 
 /** The only methods a reader has. A fixture reader that throws on every OTHER name is how the tests prove the run is read-only. */
@@ -66,7 +67,9 @@ export type SourceContext = {
   history: Record<string, any>[]; releaseRepos: readonly string[]; milestonesPath: string | null;
   watchReaders: Readers | undefined;
 };
-export type Source = { name: string; observe: (context: SourceContext) => Promise<{ events: Record<string, unknown>[]; notes: Note[] }> };
+/** `unanswered` holds what should have answered and did not, which fails the run; the note that says why is in `notes`. */
+type Observed = { events: Record<string, unknown>[]; notes: Note[]; unanswered?: string[] };
+export type Source = { name: string; observe: (context: SourceContext) => Promise<Observed> };
 
 const SUMMARY: Source = {
   name: "summary",
@@ -83,14 +86,25 @@ const SUMMARY: Source = {
  */
 const FLEET_STATE_MAX_AGE_MS = 130 * 60_000;
 
-function observed({ events, cannotAsk }: { events: Record<string, unknown>[]; cannotAsk: { source: string; reason: string; }[]; }): { events: Record<string, unknown>[]; notes: Note[]; } {
-  return { events, notes: cannotAsk.map(({ source, reason }) => ({ reason: `cannot-ask ${source}: ${reason}` })) };
+/**
+ * As {@link observed}, for a source whose failure to ask fails the run: all of it but a backlog still being read.
+ * @param observation what the source read
+ */
+function required(observation: Observation): Observed {
+  return { ...observed(observation), unanswered: observation.cannotAsk.filter(({ progressing }) => !progressing).map(({ source }) => source) };
 }
+
+function observed({ events, cannotAsk, notApplicable = [] }: Observation): { events: Record<string, unknown>[]; notes: Note[]; } {
+  const asked = cannotAsk.map(({ source, reason }) => ({ reason: `cannot-ask ${source}: ${reason}` }));
+  const absent = notApplicable.map(({ source, reason }) => ({ key: `not-applicable:${source}`, reason: `not applicable: ${reason}` }));
+  return { events, notes: [...asked, ...absent] };
+}
+
 
 const INCIDENTS: Source = {
   name: "incidents",
   async observe({ now, readers }) {
-    return observed(await observeIncidents({ now: () => now, readers, config: { fleetStateMaxAgeMs: FLEET_STATE_MAX_AGE_MS }, log: () => {} }));
+    return required(await observeIncidents({ now: () => now, readers, config: { fleetStateMaxAgeMs: FLEET_STATE_MAX_AGE_MS }, log: () => {} }));
   },
 };
 
@@ -103,7 +117,8 @@ export const RELEASES: Source = {
     const { events, notes, cannotAsk } = await observeReleases({
       repos: releaseRepos, listReleases: (repo) => github.api(`repos/${repo}/releases?per_page=${RELEASES_PER_PAGE}`), seen: seenKeys(history), log: () => {},
     });
-    return { events, notes: [...notes, ...observed({ events: [], cannotAsk }).notes] };
+    const asked = required({ events, cannotAsk });
+    return { ...asked, notes: [...notes, ...asked.notes] };
   },
 };
 
@@ -357,9 +372,9 @@ function refusalToStart({ config, env, github, providers }: { config: MessagingO
   return null;
 }
 
-function exitCodeOf({ decisions, failures }: { decisions: { action: string; }[]; failures: string[]; }): number {
+export function exitCodeOf({ decisions, failures, unanswered }: { decisions: { action: string; }[]; failures: string[]; unanswered: string[]; }): number {
   const refused = decisions.some(({ action }) => action === "failed" || action === "invalid");
-  return failures.length > 0 || refused ? EXIT.failed : EXIT.ok;
+  return failures.length > 0 || unanswered.length > 0 || refused ? EXIT.failed : EXIT.ok;
 }
 
 /**
@@ -417,9 +432,9 @@ export async function runWatch({
         summary: { at: string; timezone: string; } | null; releaseRepos?: readonly string[]; milestonesPath?: string | null;
         watchReaders?: Readers; log?: (line: string) => void; sources?: readonly Source[];
         coreConfig?: object; refusesAskingAnnouncements?: boolean; failureLogPath?: string | null;
-    }): Promise<{ decisions: { key: string; action: string; }[]; failures: string[]; }> {
+    }): Promise<{ decisions: { key: string; action: string; }[]; failures: string[]; unanswered: string[]; }> {
   const history = ledger.read();
-  const { events, notes, failures } = await gather({ github, repo, now: now(), summary, readers: readers ?? {}, history, releaseRepos, milestonesPath, watchReaders }, sources);
+  const { events, notes, failures, unanswered } = await gather({ github, repo, now: now(), summary, readers: readers ?? {}, history, releaseRepos, milestonesPath, watchReaders }, sources);
   recordNotes({ notes, ledger, history, log });
   const onMisuse = (event: FailureEvent) => { if (failureLogPath !== null) recordFailures({ logPath: failureLogPath, events: [event], now: now(), report: log }); };
   const messenger = createMessenger({
@@ -427,7 +442,7 @@ export async function runWatch({
   });
   const decisions = await messenger.tick(events);
   for (const failure of failures) log(failure);
-  return { decisions, failures };
+  return { decisions, failures, unanswered };
 }
 
 /**
@@ -475,12 +490,12 @@ function recordNotes({ notes, ledger, history, log }: { notes: Note[]; ledger: R
 }
 
 /**
- * Whether this exact note about this key is already on the record
+ * Whether this exact note about this key is already on the record, as the ledger writes it: a long path part is redacted there
  * @param history the ledger lines read at the start of the pass
  * @param note the note being checked
  */
 function alreadyNoted(history: Record<string, any>[], note: Note): boolean {
-  return history.some((line) => line.status === "invalid" && line.kind === "source-note" && line.key === note.key && line.error === note.reason);
+  return history.some((line) => line.status === "invalid" && line.kind === "source-note" && line.key === note.key && line.error === redact(note.reason));
 }
 
 /**
@@ -489,7 +504,7 @@ function alreadyNoted(history: Record<string, any>[], note: Note): boolean {
  * @param sources the sources to ask, in order
  */
 async function gather(context: SourceContext, sources: readonly Source[]): Promise<Gathered> {
-  const gathered: Gathered = { events: [], notes: [], failures: [] };
+  const gathered: Gathered = { events: [], notes: [], failures: [], unanswered: [] };
   for (const source of sources) {
     try {
       await observeInto(gathered, source, context);
@@ -500,12 +515,13 @@ async function gather(context: SourceContext, sources: readonly Source[]): Promi
   return gathered;
 }
 
-type Gathered = { events: Record<string, unknown>[]; notes: Note[]; failures: string[]; };
+type Gathered = { events: Record<string, unknown>[]; notes: Note[]; failures: string[]; unanswered: string[]; };
 
-async function observeInto({ events, notes }: Gathered, source: Source, context: SourceContext) {
+async function observeInto({ events, notes, unanswered }: Gathered, source: Source, context: SourceContext) {
   const observed = await source.observe(context);
   events.push(...observed.events);
   notes.push(...observed.notes);
+  unanswered.push(...observed.unanswered ?? []);
 }
 
 /**

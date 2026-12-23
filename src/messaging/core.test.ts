@@ -680,3 +680,61 @@ describe("HEY-68: a spoken provider is sent what can be said", () => {
     assert.deepEqual([run.lines()[0].status, run.lines()[0].interrupted], ["sent", true]);
   });
 });
+
+describe("HEY-340: a release message that keeps failing is given up, and said once", () => {
+  const release = () => ({ key: "release:example/project@v1.0.0", kind: "release", severity: "info", firstSeenAt: START, text: "project 1.0.0 is out", links: [] });
+  const TICK = 5 * MINUTE;
+
+  async function failing(run: ReturnType<typeof harness>, events: () => unknown[], ticks: number) {
+    const actions: string[] = [];
+    for (let tick = 0; tick < ticks; tick += 1) actions.push(await failOnce(run, events()));
+    return actions;
+  }
+
+  async function failOnce(run: ReturnType<typeof harness>, events: unknown[]) {
+    run.provider.failNext(new Error("neither ffplay nor afplay is on PATH"));
+    const [decision] = await run.tick(events);
+    run.clock.advance(TICK);
+    return decision.action;
+  }
+
+  test("the 20th failure is the last send; then one given-up line, and nothing on later ticks or after a restart", async () => {
+    const run = harness();
+
+    const actions = await failing(run, () => [release()], 20);
+    assert.deepEqual(new Set(actions), new Set(["failed"]));
+    const [given] = await run.tick([release()]);
+    assert.equal(given.action, "given up after 20 failed tries (Error: neither ffplay nor afplay is on PATH)");
+    run.restart();
+    const [after] = await run.tick([release()]);
+
+    assert.equal(after.action, "abandoned");
+    assert.equal(run.lines().filter((line) => line.status === "given-up").length, 1);
+    assert.equal(run.lines().length, 21);
+  });
+
+  test("a release that is only deferred is given up 24 hours after the first deferral", async () => {
+    const run = harness();
+    createLedger({ path: run.path, now: () => START }).append({ key: release().key, status: "deferred", provider: "fake" });
+    run.restart();
+
+    const [early] = await tickAt(run, START + 24 * HOUR - MINUTE, [release()]);
+    assert.equal(early.action, "sent", "POSITIVE CONTROL: before 24 hours it is still sent");
+
+    const other = harness();
+    createLedger({ path: other.path, now: () => START }).append({ key: release().key, status: "deferred", provider: "fake" });
+    other.restart();
+    const [late] = await tickAt(other, START + 24 * HOUR, [release()]);
+    assert.equal(late.action, "given up after 0 failed tries");
+    assert.equal(other.provider.sent.length, 0);
+  });
+
+  test("an incident that fails 30 times is still tried", async () => {
+    const run = harness({ config: { kinds: { incident: { holdDownMs: 0 } } } });
+    const incident = () => ({ key: "incident:trunk-red", kind: "incident", severity: "critical", firstSeenAt: START, text: "main is red", links: [] });
+
+    const actions = await failing(run, () => [incident()], 30);
+
+    assert.deepEqual(new Set(actions), new Set(["failed"]));
+  });
+});

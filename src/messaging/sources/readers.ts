@@ -3,6 +3,8 @@ import { dirname, join } from "node:path";
 
 import { readCompletion } from "../../lib/tick-completion.ts";
 import { readLedgerLines } from "../ledger.ts";
+import { ifTheProjectHasIt, ifTheRepositoryHasIt } from "./absent.ts";
+import { stillReading } from "./stall.ts";
 
 const MERGED_PULLS_WINDOW = 30;
 const TRUNK_RUNS_WINDOW = 20;
@@ -205,8 +207,8 @@ export function createReaders({ github, repo, stateDir, fleetStatePath, unit, sy
     readTrunkRuns: () => readTrunkRuns({ github, repo }),
     readCiRuns: () => readCiRuns({ github, repo, stateDir }),
     readGateUnit: () => readGateUnit({ unit, systemctl, recordPath: completionPath }),
-    readFleetState: () => readFleetState({ path: fleetStatePath }),
-    readFleetDrift: () => readFleetDrift({ path: fleetDriftPath }),
+    readFleetState: () => ifTheProjectHasIt(fleetStatePath, () => readFleetState({ path: fleetStatePath })),
+    readFleetDrift: () => ifTheProjectHasIt(fleetDriftPath, () => readFleetDrift({ path: fleetDriftPath })),
     readFixRow: (key: string) => readFixRow({ github, repo, key }),
     readEpisodeStart: (key: string) => readEpisodeStart({ ledgerPath, key }),
     ...(failureLedgerPath === undefined ? {} : { readFailureLedger: () => readFailureLedgerText(failureLedgerPath) }),
@@ -398,7 +400,7 @@ export async function readCiRuns({ github, repo, stateDir }: Repo & { stateDir: 
   const runs = asArray(body?.workflow_runs, "workflow_runs");
   const { known, unreadCount } = await readRunAnnotations({ github, repo, runs, stateDir });
   if (unreadCount > ANNOTATION_READS_PER_RUN) {
-    throw new RangeError(`${unreadCount - ANNOTATION_READS_PER_RUN} failed run(s) have no annotations read yet (${ANNOTATION_READS_PER_RUN} are read per run)`);
+    throw stillReading(`${unreadCount - ANNOTATION_READS_PER_RUN} failed run(s) have no annotations read yet (${ANNOTATION_READS_PER_RUN} are read per run)`);
   }
   return runs.map((run) => ({ ...run, annotations: (known[run.id] ?? []).map((message: string) => ({ message })) }));
 }
@@ -472,9 +474,10 @@ function replaceFile(path: string, text: string) {
 }
 
 export async function readTrunkRuns({ github, repo, workflow = "trunk.yml" }: Repo & { workflow?: string; }): Promise<Record<string, any>[]> {
-  const body = await github.api(`repos/${repo}/actions/workflows/${workflow}/runs?branch=main&per_page=${TRUNK_RUNS_WINDOW}`);
+  const body = await ifTheRepositoryHasIt({ github, repo, workflow }, () => github.api(`repos/${repo}/actions/workflows/${workflow}/runs?branch=main&per_page=${TRUNK_RUNS_WINDOW}`));
   return asArray(body?.workflow_runs, "workflow_runs");
 }
+
 
 /**
  * The newest merge into `main`, by the pull request's own `merged_at`. NOT the newest commit: `main` carries "Merge origin/main into <branch>"
