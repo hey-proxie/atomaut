@@ -18,14 +18,14 @@ const MANIFEST = { name: "fixture", type: "module", dependencies: { dep: "file:.
 const git = (cwd: string, args: string[]) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
 /** A machine whose `repo-a` holds a package with one dependency, a folder of its own, and a lockfile. `manifest` is what is committed after the lockfile was made. */
-function machine(manifest: object = MANIFEST) {
+function machine(manifest: object = MANIFEST, scripts: Record<string, string> = {}) {
   const scratch = realpathSync(tmpDir("worktree-ready-"));
   const remote = join(scratch, "remote");
   git(scratch, ["init", "-q", "-b", "main", remote]);
   write(remote, {
     ".gitignore": "node_modules/\n",
     "package.json": JSON.stringify(MANIFEST),
-    "dep/package.json": JSON.stringify({ name: "dep", version: "1.0.0", type: "module", main: "index.js" }),
+    "dep/package.json": JSON.stringify({ name: "dep", version: "1.0.0", type: "module", main: "index.js", scripts }),
     "dep/index.js": "export const answer = 42;\n",
     "check.js": 'import { answer } from "dep";\nprocess.stdout.write(String(answer));\n',
   });
@@ -55,6 +55,20 @@ test("a new worktree's first run loads its dependencies", { timeout: PNPM_TIMEOU
   assert.match(made.out, /Work and commit only there\.\ndependencies installed$/);
   const run = loads(path);
   assert.equal(run.stdout, "42", run.stderr);
+});
+
+test("a dependency whose build script is not approved is installed, the script is not run, and the line says so", { timeout: PNPM_TIMEOUT_MS }, async () => {
+  const { settings, path, env } = machine(MANIFEST, { postinstall: "node -e \"require('node:fs').writeFileSync('built', '')\"" });
+  const made = await main(["repo-a"], env, { settings: () => settings });
+  assert.match(made.out, /\ndependencies installed( \(pnpm ran no build script of a package that is not approved\))?$/);
+  assert.equal(loads(path).stdout, "42");
+  assert.equal(existsSync(join(path, "node_modules", "dep", "built")), false);
+  assert.equal(git(path, ["status", "--porcelain"]), "");
+});
+
+test("the line for a passed install says when a build script was not run", async () => {
+  const held = stubbed([{ ok: true, output: "Ignored build scripts: onnxruntime-node@1.31.1" }]);
+  assert.equal(await installDependencies(held.worktree, held), "dependencies installed (pnpm ran no build script of a package that is not approved)");
 });
 
 test("a failed install leaves a worktree, exits 0 and says why", { timeout: PNPM_TIMEOUT_MS }, async () => {
@@ -88,10 +102,10 @@ function stubbed(results: PnpmResult[]) {
 test("the store is tried first, the registry only when it fails, and both inside one budget", async () => {
   const held = stubbed([{ ok: true, output: "" }]);
   assert.equal(await installDependencies(held.worktree, held), "dependencies installed");
-  assert.deepEqual(held.asked.map((call) => call.args), ["install --frozen-lockfile --offline"]);
+  assert.deepEqual(held.asked.map((call) => call.args), ["install --frozen-lockfile --config.strict-dep-builds=false --offline"]);
   const fetched = stubbed([{ ok: false, output: "ERR_PNPM_NO_OFFLINE_TARBALL  missing" }, { ok: true, output: "" }]);
   assert.equal(await installDependencies(fetched.worktree, fetched), "dependencies installed");
-  assert.deepEqual(fetched.asked.map((call) => call.args), ["install --frozen-lockfile --offline", "install --frozen-lockfile"]);
+  assert.deepEqual(fetched.asked.map((call) => call.args), ["install --frozen-lockfile --config.strict-dep-builds=false --offline", "install --frozen-lockfile --config.strict-dep-builds=false"]);
   assert.ok(fetched.asked.every((call) => call.timeoutMs <= 90_000), JSON.stringify(fetched.asked));
 });
 

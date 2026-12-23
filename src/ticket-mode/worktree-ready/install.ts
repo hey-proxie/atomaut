@@ -16,6 +16,9 @@ import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
 export const INSTALL_BUDGET_MS = 90_000;
 
 const INSTALL = ["install", "--frozen-lockfile"] as const;
+/** pnpm 11 and later fail an install that leaves an unapproved build script unrun, with the packages in place. No script runs either way; this only takes the failure away. */
+const UNBUILT_IS_NO_FAILURE = "--config.strict-dep-builds=false";
+const UNBUILT = /Ignored build scripts|awaiting approval/;
 const OUTPUT_LIMIT = 64 * 1024;
 
 type PnpmChild = ChildProcessByStdio<null, Readable, Readable>;
@@ -39,9 +42,14 @@ export async function installDependencies(worktree: string, { run = runPnpm, bud
   const deadline = Date.now() + budgetMs;
   const attempt = (args: string[]): Promise<PnpmResult> => run(args, worktree, Math.max(deadline - Date.now(), 1))
     .catch((error: unknown) => ({ ok: false, output: messageOf(error) }));
-  const offline = await attempt([...INSTALL, "--offline"]);
-  const last = offline.ok || Date.now() >= deadline ? offline : await attempt([...INSTALL]);
-  return last.ok ? "dependencies installed" : `dependencies not installed: ${firstError(last.output)}. Run pnpm ${INSTALL.join(" ")} there.`;
+  const offline = await attempt([...INSTALL, UNBUILT_IS_NO_FAILURE, "--offline"]);
+  const last = offline.ok || Date.now() >= deadline ? offline : await attempt([...INSTALL, UNBUILT_IS_NO_FAILURE]);
+  return last.ok ? installedLine(last.output) : `dependencies not installed: ${firstError(last.output)}. Run pnpm ${INSTALL.join(" ")} there.`;
+}
+
+/** The line for an install that passed, which says when `output` shows that a build script was not run. PURE. */
+function installedLine(output: string): string {
+  return UNBUILT.test(output) ? "dependencies installed (pnpm ran no build script of a package that is not approved)" : "dependencies installed";
 }
 
 /** The first line of `output` that names an error, else its last line, without a closing full stop. PURE. */
