@@ -1,13 +1,4 @@
 // @ts-check
-// module: a run whose worker hit the Claude allowance -- read from its transcript or its limit menu, and held as Waiting: allowance, never crashed (A11-434)
-//
-// A WORKER OUT OF ALLOWANCE IS NOT A WORKER THAT STOPPED. Claude Code ends the turn with `You've hit your weekly limit · resets 2pm (Europe/London)` as the
-// session's own reply, and often puts its limit menu on the pane. Before this, the board read the first as an agent idle with no outcome and ended the run
-// `no-outcome` (Failed), and the second as a dialog for a person (Needs you). Neither is true: the run waits for the reset.
-//
-// THE TRANSCRIPT FIRST: it is the only place the message has a time, so a short-form reset (`resets 2pm`) is fixed to the right day. The pane is read only for
-// an agent herdr reads `blocked`, which is what the limit menu makes it, and only when the transcript has not said it. Both are read without holding the loop.
-// A message said before the run started is not this run's: a round that resumes a session which ended on the limit has not been refused yet.
 import { open, stat } from "node:fs/promises";
 import { LIMIT_UNREADABLE_HOLD_MS, TRANSCRIPT_TAIL_BYTES, lastSaidInTail, spentIn, spentOnPane, type SpentAllowance } from "../account-limit-message.ts";
 import { replace, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
@@ -25,7 +16,11 @@ export type AllowanceHold = NonNullable<Entry["allowance"]>;
 /** The two lines of Claude Code's limit menu that say it is the limit menu, not another dialog (captured 2026-10-14, Claude Code 2.1.299). */
 const MENU_LINES = [/stop and wait for limit to reset/i, /switch to usage credits/i];
 
-/** Whether a pane shows Claude Code's limit menu. PURE. */
+/**
+ * Whether a pane shows Claude Code's limit menu. PURE.
+ *
+ * @param pane the pane's visible text
+ */
 export const showsLimitMenu = (pane: string): boolean => MENU_LINES.every((line) => line.test(pane));
 
 /** What a hold read from a limit menu whose message has scrolled away says it was refused with. */
@@ -61,7 +56,14 @@ const memories = new WeakMap<PoolContext, TranscriptMemory>();
  * What a running run's worker's allowance is, on the status herdr reads for it (`seen`). A working agent is clear, and nothing is read for it. The transcript decides first; a
  * `blocked` agent whose transcript has not said it has its pane read for the limit menu, and a pane read that shows another dialog is clear. So does a `blocked` agent whose
  * transcript's reset has passed: the message is then the last one said, not what holds the agent now, and a dialog on its pane is a person's to see, not hidden behind the
- * hold (A11-434). It is judged on the message's own reset, not on the hold, so a hold dropped for the dialog is not taken again from the same message on the next pass.
+ * hold. It is judged on the message's own reset, not on the hold, so a hold dropped for the dialog is not taken again from the same message on the next pass.
+ * A worker out of allowance is not a worker that stopped: Claude Code ends its turn with the limit message as the session's own reply, and often shows the limit menu on the pane, so the run waits for the reset.
+ * The transcript is read first because it is the only place the message has a time, so a short-form reset is fixed to the right day; both reads run without holding the loop.
+ *
+ * @param ctx the pool's context, which reads the transcripts and the panes
+ * @param entry the run's entry on the queue
+ * @param place where the run's agent is in herdr
+ * @param seen the agent's status as herdr reads it, such as `working`, `blocked` or `idle`
  */
 export async function readAllowance(ctx: PoolContext, entry: Entry, place: RunPlace, seen: string): Promise<AllowanceRead> {
   if (seen === "working") return CLEAR;
@@ -71,7 +73,13 @@ export async function readAllowance(ctx: PoolContext, entry: Entry, place: RunPl
   return shown.state === "unknown" ? said : shown;
 }
 
-/** What the run's pane says of its allowance: spent on the limit menu, or clear. A pane that cannot be read is unknown. */
+/**
+ * What the run's pane says of its allowance: spent on the limit menu, or clear. A pane that cannot be read is unknown.
+ *
+ * @param ctx the pool's context, which reads the pane
+ * @param entry the run's entry on the queue
+ * @param place where the run's agent is in herdr
+ */
 async function paneAllowance(ctx: PoolContext, entry: Entry, place: RunPlace): Promise<AllowanceRead> {
   try {
     const pane = await ctx.herdrCall(["--session", ctx.settings.herdrSession, "agent", "read", await agentTargetAsync(ctx, place), "--source", "visible"], HERDR_CALL_MS);
@@ -86,6 +94,10 @@ async function paneAllowance(ctx: PoolContext, entry: Entry, place: RunPlace): P
  * The allowance a pane shows spent, or null: the message on a line of its own above the limit menu, with its reset fixed from `now`. A pane has no time, so the same short-form
  * message read again after its reset would name the next day's: a message the run is already held on keeps the reset it was held with. A menu whose message has scrolled away is
  * still the limit: it is held {@link LIMIT_UNREADABLE_HOLD_MS} from `now`, or for as long as the hold already recorded says. PURE.
+ *
+ * @param pane the pane's visible text
+ * @param now the clock, in milliseconds
+ * @param held the hold the run already has, if any
  */
 export function spentOnLimitMenu(pane: string, now: number, held?: AllowanceHold): SpentAllowance | null {
   if (!showsLimitMenu(pane)) return null;
@@ -96,7 +108,10 @@ export function spentOnLimitMenu(pane: string, now: number, held?: AllowanceHold
 
 /**
  * What the run's transcript says of its allowance. A limit said before the run started is not this run's, so it reads clear. One that cannot be found or read, or whose tail holds no entry that
- * can be read, is unknown: it neither starts a hold nor drops one.
+ * can be read, is unknown: it neither starts a hold nor drops one. A round that resumes a session which ended on the limit has not been refused yet.
+ *
+ * @param ctx the pool's context, which finds the transcript
+ * @param entry the run's entry on the queue
  */
 async function transcriptAllowance(ctx: PoolContext, entry: Entry): Promise<AllowanceRead> {
   try {
@@ -110,7 +125,12 @@ async function transcriptAllowance(ctx: PoolContext, entry: Entry): Promise<Allo
   }
 }
 
-/** What the end of a transcript says: its last conversation entry, with the allowance it said was spent, or null when there is none to read. Read again only when the file changed. */
+/**
+ * What the end of a transcript says: its last conversation entry, with the allowance it said was spent, or null when there is none to read. Read again only when the file changed.
+ *
+ * @param ctx the pool's context, which keeps what was last read
+ * @param path the transcript's file
+ */
 async function readTranscript(ctx: PoolContext, path: string): Promise<TranscriptRead> {
   const { size, mtimeMs } = await stat(path);
   const { reads } = memoryOf(ctx);
@@ -131,7 +151,13 @@ async function readTranscript(ctx: PoolContext, path: string): Promise<Transcrip
   return read;
 }
 
-/** Remember `value` under `key`, forgetting the oldest entry past {@link REMEMBERED}. */
+/**
+ * Remember `value` under `key`, forgetting the oldest entry past {@link REMEMBERED}.
+ *
+ * @param map the map to remember in
+ * @param key the key the value is kept under
+ * @param value the value to keep
+ */
 export function remember<V>(map: Map<string, V>, key: string, value: V): void {
   map.delete(key);
   map.set(key, value);
@@ -144,7 +170,11 @@ function memoryOf(ctx: PoolContext): TranscriptMemory {
   return held;
 }
 
-/** The transcript of the run's Claude session, or null when herdr names none or Claude Code has not written one yet. A session not found is looked for again after {@link MISS_RETRY_MS}. */
+/** The transcript of the run's Claude session, or null when herdr names none or Claude Code has not written one yet. A session not found is looked for again after {@link MISS_RETRY_MS}.
+ *
+ * @param ctx the pool's context, which names each run's session
+ * @param entry the run's entry on the queue
+ */
 export function transcriptOf(ctx: PoolContext, entry: Entry): string | null {
   const id = entry.workspace === undefined ? undefined : ctx.claudeSessions.get(entry.workspace);
   if (id === undefined) return null;
@@ -159,7 +189,12 @@ export function transcriptOf(ctx: PoolContext, entry: Entry): string | null {
   return found;
 }
 
-/** Whether a read of the transcript says the allowance is spent, with its reset not yet passed by {@link ALLOWANCE_GRACE_MS}. PURE. */
+/**
+ * Whether a read of the transcript says the allowance is spent, with its reset not yet passed by {@link ALLOWANCE_GRACE_MS}. PURE.
+ *
+ * @param said what the transcript read says of the allowance
+ * @param now the clock, in milliseconds
+ */
 const saidStillSpent = (said: AllowanceRead, now: number): boolean => said.state === "spent" && stillSpent(said.spent.until, now);
 
 /** Whether holding `entry` on `spent` would change it: a run already held on the same message and reset, with no dialog marked, is left as it is, so a pass writes nothing for it. PURE. */
@@ -169,11 +204,21 @@ export const holdChanges = (entry: Entry, spent: SpentAllowance): boolean =>
 /**
  * Hold the run `key` as Waiting: allowance, until the reset `spent` names, from `now` or from when it was first held. A run held on the allowance is not
  * waiting on a person, so a dialog it was marked waiting on (the limit menu) is cleared. PURE.
+ *
+ * @param queue the board's queue, which holds the run
+ * @param key the ticket key of the run to hold
+ * @param spent the message and the reset the run is held until
+ * @param now the clock, in milliseconds, which dates a new hold
  */
 export const holdAllowance = (queue: Queue, key: string, spent: SpentAllowance, now: number): Queue =>
   replace(queue, key, ({ prompt: _menu, ...entry }) => ({ ...entry, waiting: false, allowance: { until: spent.until, text: spent.text, since: entry.allowance?.since ?? now } }));
 
-/** The run `key` is no longer out of allowance: its hold is dropped. PURE. */
+/**
+ * The run `key` is no longer out of allowance: its hold is dropped. PURE.
+ *
+ * @param queue the board's queue, which holds the run
+ * @param key the ticket key of the run whose hold is dropped
+ */
 export const releaseAllowance = (queue: Queue, key: string): Queue =>
   replace(queue, key, ({ allowance: _held, ...entry }) => entry);
 
@@ -188,9 +233,14 @@ export const ALLOWANCE_RETRY_MS = 15 * 60_000;
 const resumes = new WeakMap<PoolContext, Map<string, number>>();
 
 /**
- * Resume a run held on the allowance once its reset has passed (A11-434): its limit menu is cancelled, and it is told to carry on. Its hold stays until its agent is read working or its transcript
+ * Resume a run held on the allowance once its reset has passed: its limit menu is cancelled, and it is told to carry on. Its hold stays until its agent is read working or its transcript
  * clear, so a run refused again is held again on what it was refused with. A run with a person at its terminal (a talk session) is theirs to resume, and a run on a dialog other than the limit menu
  * is left to the watch. The time is recorded before herdr is asked, so a pass that overlaps this one does not tell the run twice; a run that ended or was stopped while its pane was read is not told.
+ *
+ * @param ctx the pool's context, which sends the prompt
+ * @param entry the run's entry on the queue
+ * @param place where the run's agent is in herdr
+ * @param seen the agent's status as herdr reads it
  */
 export async function resumeAfterReset(ctx: PoolContext, entry: Entry, place: RunPlace, seen: string): Promise<void> {
   const now = ctx.now();
@@ -212,13 +262,24 @@ function resumesOf(ctx: PoolContext): Map<string, number> {
 /**
  * Whether a held run is due to be told its allowance is back at `now`: its reset has passed by {@link ALLOWANCE_GRACE_MS}, no person is at its terminal, its agent is not working, and the board did not tell it within
  * {@link ALLOWANCE_RETRY_MS} (`last`). PURE.
+ *
+ * @param entry the run's entry on the queue
+ * @param hold the allowance the run is held on
+ * @param seen the agent's status as herdr reads it
+ * @param now the clock, in milliseconds
+ * @param last when the board last told the run, in milliseconds, if it has
  */
 function dueForResume(entry: Entry, hold: AllowanceHold, seen: string, now: number, last: number | undefined): boolean {
   if (entry.talk === true || seen === "working" || stillSpent(hold.until, now)) return false;
   return last === undefined || now - last >= ALLOWANCE_RETRY_MS;
 }
 
-/** Cancel the limit menu on a run's pane, as its own `Esc to cancel` line says, so a prompt reaches the agent. False when the pane shows no limit menu, or herdr would not take the key. */
+/**
+ * Cancel the limit menu on a run's pane, as its own `Esc to cancel` line says, so a prompt reaches the agent. False when the pane shows no limit menu, or herdr would not take the key.
+ *
+ * @param ctx the pool's context, which reads and sends keys to the pane
+ * @param place where the run's agent is in herdr
+ */
 async function cancelLimitMenu(ctx: PoolContext, place: RunPlace): Promise<boolean> {
   const screen = await readScreen(ctx, place);
   if (screen === null || !showsLimitMenu(screen)) return false;

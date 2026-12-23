@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure view over a queue a test writes out
-// A11-261: a run's CI as the page is sent it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";

@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a pool over fakes with an injected clock; nothing is spawned
-//
-// A11-213: a pull request that has sat CHANGES_REQUESTED with no new push and no run for more than 30 minutes is flagged Needs you, from the watch's own reads.
-// A11-352: but only when the board cannot start the round that answers it. A run the board watches gets that round, as Respond would start it, and a person is not asked.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -27,11 +25,21 @@ const ENDED_NOTE = "a11ign/control #132 has sat changes requested at `abcd1234` 
 const DRAFT = { kind: "draft-pr", prs: PRS } as const;
 const REVIEWED = { kind: "reviewed", prs: PRS } as const;
 
-/** A finished run whose pull request was first read blocked `minutes` before `NOW`. It ended on a DRAFT, which the board does not answer on its own (Approve does), so a block that has stood is a note. */
+/**
+ * A finished run whose pull request was first read blocked `minutes` before `NOW`. It ended on a DRAFT, which the board does not answer on its own (Approve does), so a block that has stood is a note.
+ *
+ * @param minutes how long before `NOW` the pull request was first read blocked
+ * @param over the run's fields that differ from the finished draft
+ */
 const NOW = 10_000_000_000;
 const blockedFor = (minutes: number, over: Partial<ViewEntry> = {}): ViewEntry =>
   ({ ticket: { key: "A11-203" }, phase: "finished", outcome: DRAFT, pullHeads: { [PR]: { ...BLOCKED, blockedSince: NOW - minutes * MINUTE } }, ...over });
-/** The same block on a run that ended `reviewed`: the board watches it, so it answers the block itself. */
+/**
+ * The same block on a run that ended `reviewed`: the board watches it, so it answers the block itself.
+ *
+ * @param minutes how long before `NOW` the pull request was first read blocked
+ * @param over the run's fields that differ from the reviewed run
+ */
 const watchedBlockedFor = (minutes: number, over: Partial<ViewEntry> = {}): ViewEntry => blockedFor(minutes, { outcome: REVIEWED, ...over });
 
 test("A11-213: a pull request blocked for 31 minutes is noted, naming it and the head, and one blocked for 29 or exactly 30 is not", () => {
@@ -78,7 +86,11 @@ test("A11-213: the stamp is set when a head is first read blocked, kept across r
   assert.equal("blockedSince" in stampedBlocks({ [PR]: { head: "h", approved: false } }, undefined, 1)[PR], false, "a head whose review was not read is not a block");
 });
 
-/** A queue of one finished run, the way `recordStaleBlock` is applied to it. */
+/**
+ * A queue of one finished run, the way `recordStaleBlock` is applied to it.
+ *
+ * @param outcome how the run ended, reviewed by default
+ */
 const finishedQueue = (outcome: Entry["outcome"] = { kind: "reviewed", prs: PRS }): Queue => {
   const queue = enqueue(emptyQueue(1), [{ key: "A11-203", title: "t", description: "", url: "u", branch: "b", status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 0 } as Ticket], { model: "sonnet", effort: "high" }, 0);
   return finish(queue, "A11-203", outcome!, 100);
@@ -110,7 +122,6 @@ test("A11-213: a run that already reads Needs you for its own reason keeps its w
   assert.equal(handedBackOf(recordStaleBlock(published, "A11-203", NOTE)), NOTE, "a published run waits on a merge, and is flagged");
 });
 
-// The pool: its watch reads the pull request, stamps the block from its own clock, and sets the run's handedBack once the block is stale.
 /** The blocked pool of a draft, watched at the first read and again at 31 minutes, when the pull request is flagged: the board cannot start a round for a draft. */
 async function flaggedPool() {
   const made = blockedPool();
@@ -120,7 +131,13 @@ async function flaggedPool() {
   return made;
 }
 
-/** A finished run over a blocked pull request. A `paused` queue starts nothing, so a round the watch queues stays queued for the test to read. */
+/**
+ * A finished run over a blocked pull request. A `paused` queue starts nothing, so a round the watch queues stays queued for the test to read.
+ *
+ * @param outcome how the run ended, a draft by default
+ * @param options the options the run is made with
+ * @param options.paused whether the queue is paused, so that it starts nothing
+ */
 function blockedPool(outcome: Entry["outcome"] = DRAFT, { paused = false }: { paused?: boolean } = {}) {
   const clock = { now: NOW };
   const host = createFakeCodeHost("worker-bot");
@@ -150,7 +167,6 @@ test("A11-213: the watch flags a pull request blocked for 31 minutes as Needs yo
   clock.now = NOW + 45 * MINUTE;
   await pool.watchFeedback();
   assert.equal(JSON.stringify(entry()), written, "a later watch finds the same state and rewrites nothing");
-  // A push moves the head: the block is not the same block, and the flag goes.
   const pull = host.pullAt(PR)!;
   pull.head = "feedc0de0000";
   pull.feedback = {};
@@ -165,7 +181,6 @@ test("A11-340: a head nobody reviewed is not read, logged or flagged as changes 
   await pool.watchFeedback();
   const verdicts = () => logOf(store.get(), "A11-203").filter((event) => event.kind === "verdict");
   assert.deepEqual(verdicts().map((event) => event.kind === "verdict" && [event.head, event.review]), [["abcd1234ef56", "changes-requested"]], "the head the reviewer blocked is logged once");
-  // The worker pushes: GitHub's decision stays CHANGES_REQUESTED, and no review sits at the new head.
   const pull = host.pullAt(PR)!;
   pull.head = "8b3d0ba9aaaa";
   pull.feedback = { reviewDecision: "changes-requested", verdictAtHead: null };
@@ -217,8 +232,6 @@ test("A11-213: a round the same watch starts is not lost to the flag: new feedba
   assert.equal(entry().handedBack, undefined);
   await roundStarted();
 });
-
-// --- A11-352: the board answers a block that has stood, and asks a person only when it cannot
 
 test("A11-352: a block that has stood on a run the board watches is answered by a round and gives no note; one that has not stood, a parked run and a settled pull request are left alone", () => {
   const stood = watchedBlockedFor(31);
@@ -299,14 +312,12 @@ test("A11-352: the board asks for each head once: a worker that answers without 
   await pool.watchFeedback();
   assert.deepEqual([entry().phase, entry().rounds, entry().blockAsked], ["queued", 1, { [PR]: BLOCKED.head }]);
   await roundStarted();
-  // The round ends with a reply and no push: the run finishes again, the pull request still blocked at the same head.
   store.set(finish(store.get(), "A11-203", REVIEWED, clock.now));
   await pool.watchFeedback();
   clock.now += 31 * MINUTE;
   await pool.watchFeedback();
   assert.deepEqual([entry().phase, entry().rounds], ["finished", 1], "no second round for the head");
   assert.equal(entry().handedBack, "a11ign/control #132 has sat changes requested at `abcd1234` for more than 30 minutes, with no new push and no run: the board already asked the worker to answer it at this head, which has not moved: a person decides");
-  // A push is a new head, blocked again: the board asks for that head too, and the note goes.
   host.pullAt(PR)!.head = "feedc0de0000";
   await pool.watchFeedback();
   clock.now += 31 * MINUTE;
@@ -333,8 +344,6 @@ test("A11-213: recordPullHeads keeps the stamp it is given", () => {
   const queue = recordPullHeads(finishedQueue(), "A11-203", { [PR]: { ...BLOCKED, blockedSince: 42 } });
   assert.equal(queue.entries[0].pullHeads?.[PR]?.blockedSince, 42);
 });
-
-// --- A11-290: a block that is a stand-off waits for both routes, and says what each came to
 
 const STANDOFF = { url: PR, head: BLOCKED.head, reasons: "**Review of #132 at `abcd1234`, by reviewer-1: not convinced**\n\nThe bundle is still 340 KB.", reply: "Plan cannot be met: 200 KB is below the entry point.", stage: "done" };
 

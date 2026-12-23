@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
-// module: the feedback watch acts on a run as the queue holds it after its reads, not as it was when they began (A11-356) -- the code host's reads take time
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MINUTE, settled, standoffRun } from "./pool-standoff-fixture.ts";
@@ -32,14 +32,21 @@ test("A11-356: a run that is no longer finished when its reviewer has been looke
   await settled();
 });
 
-/** A finished run over a pull request that is behind its base, with nothing else to answer: the watch brings it up to date. */
+/**
+ * A finished run over a pull request that is behind its base, with nothing else to answer: the watch brings it up to date.
+ * @param during what runs once the watch has read the reviewer's state
+ */
 async function behindRun(during: (run: Awaited<ReturnType<typeof standoffRun>>) => void) {
   const run = await runWithFeedback(during, "readReviewState");
   run.pull.feedback = { behind: true };
   return run;
 }
 
-/** A finished run over a pull request that has new review feedback, on a paused queue so a round the watch queues stays queued for the test to read. `during` runs while the feedback is being read. */
+/**
+ * A finished run over a pull request that has new review feedback, on a paused queue so a round the watch queues stays queued for the test to read. `during` runs while the feedback is being read.
+ * @param during what runs once the read named by `reading` has answered
+ * @param reading the host read the watch makes, which `during` follows
+ */
 async function runWithFeedback(during: (run: Awaited<ReturnType<typeof standoffRun>>) => void, reading: "readPullFeedback" | "readReviewState" = "readPullFeedback") {
   const run = await standoffRun();
   run.pull.feedback = { authors: ["alice"], feedbackAt: 35 * MINUTE };

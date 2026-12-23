@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure builders over text; nothing is read or spawned
-// A11-509: every brief's "Commands that stall an unattended run" says in one line that commands are checked as bash, names the zsh-only forms, and reads a file list with `xargs` or
-// a `while read` loop, never `mapfile`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BOTH_SHELLS_LINE, SEARCHES_LINE, STALLING_COMMANDS } from "./brief-common.ts";

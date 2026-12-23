@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the outcomes and tool results are handed in as JSON text and files in a temporary folder; nothing here spawns anything
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -35,7 +36,6 @@ test("A11-135: a needs-human outcome gives its reason, and keeps any ticket it m
 
 test("A11-135: a creation's key is read from the result the tracker's tool returned, in any of its shapes", () => {
   assert.equal(keyOf({ identifier: "A11-140", title: "x" }), "A11-140");
-  // Linear's own MCP answers with the key as `id`, as its get_issue does.
   assert.equal(keyOf({ id: "A11-135", title: "x", url: "https://linear.app/x" }), "A11-135");
   assert.equal(keyOf([{ type: "text", text: JSON.stringify({ issue: { identifier: "A11-141" } }) }]), "A11-141");
   assert.equal(keyOf({ content: [{ type: "text", text: JSON.stringify({ id: "A11-142" }) }] }), "A11-142");

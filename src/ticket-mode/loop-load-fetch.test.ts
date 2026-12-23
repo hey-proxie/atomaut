@@ -1,12 +1,12 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the script runs in a child of this Node with the preload and asks api.linear.app, which the preload answers from 127.0.0.1 itself: nothing leaves this machine
-// A11-282: the network of the load script's throwaway instance. The tracker's `freshFetch` (`src/fresh-fetch.ts`) opens its connection with `node:https` and never saw the suite's offline `fetch`, so the instance's tracker reads went to the
-// internet with a placeholder key, and the script timed that round trip (300 ms) instead of the instance. The preload refuses at once, from this machine.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** The preload must refuse node:https as well: freshFetch connects with it, and the suite's offline fetch does not cover it. */
 const PRELOAD = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "scripts", "loop-load-fetch.ts");
 /** What the child prints: the status and body of the tracker's own transport, of the global `fetch`, and of a loopback server the preload must leave alone. */
 const PROGRAM = `

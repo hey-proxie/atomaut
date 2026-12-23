@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, the tracker, the code host and the clock are all injected; nothing is spawned
-//
-// A11-347: A11-253 sat In Progress for 15 hours with all ten of its pull requests merged and no run, and held A11-254 and A11-256 the whole time. A ticket that holds queued runs back, is In Progress and has no run is
-// completed by the board when its pull requests all merged and one of them closes it, and queued on the saved choice when work remains. Every test runs the real pool and the real sweep over the contract's in-memory
-// tracker and code host.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { poolFixture } from "./pool-fixture.ts";
@@ -19,10 +16,16 @@ const IDLE = "NBF-1";
 const DEPENDENT = "NBF-2";
 const pull = (n: number): string => `https://github.com/a11ign/agent-org/pull/${n}`;
 
-/** The blockers and the merged pull requests' bodies are read, as the board's refresh does before its sweep. */
+/**
+ * The blockers and the merged pull requests' bodies are read, as the board's refresh does before its sweep.
+ * @param made the world a test built with {@link world}
+ */
 const refreshed = async (made: ReturnType<typeof world>): Promise<void> => { await made.pool.refreshTracker(); };
 
-/** NBF-1 In Progress in the tracker with no run, NBF-2 queued behind it, and the sweep the board runs over them, with the saved choice a test can change. */
+/**
+ * NBF-1 In Progress in the tracker with no run, NBF-2 queued behind it, and the sweep the board runs over them, with the saved choice a test can change.
+ * @param pulls the pull requests of NBF-1, by number, with each one's state and body
+ */
 function world(pulls: Readonly<Record<number, { state: PullState; body: string }>>) {
   const tracker = createFakeTracker([fakeTicket(IDLE, { status: "In Progress", statusType: "started" }), fakeTicket(DEPENDENT)]);
   void tracker.addBlockers?.(DEPENDENT, [IDLE]);

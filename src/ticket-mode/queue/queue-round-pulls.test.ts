@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- queues built with the board's own transitions
-// A11-298: a queued review round whose pull request merged or closed holds nothing, and a round left with no open pull request is dropped
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { overlapWait } from "../board-view/overlap-hold.ts";
@@ -18,7 +18,12 @@ const SIBLING_PULL = `https://github.com/a11ign/${REPO}/pull/19`;
 const KEY = "A11-232";
 const NOW = 1_000_000;
 
-/** `KEY` finished on `urls` and queued again as a review round on them, as the watch queues one for feedback. `more` is set on the finished run first. */
+/**
+ * `KEY` finished on `urls` and queued again as a review round on them, as the watch queues one for feedback.
+ * @param urls the pull request urls the round answers
+ * @param more fields set on the finished run before it is queued again
+ * @param partial the remaining steps of the run, when it was partial
+ */
 function roundOn(urls: readonly string[], more: Partial<Entry> = {}, partial?: string): Queue {
   const prs = urls.map((url) => ({ repo: REPO, url }));
   const finished = finishedWith(KEY, { kind: "ready-pr", prs, ...(partial === undefined ? {} : { partial }) }, NOW - 100);
@@ -82,7 +87,10 @@ test("A11-298: a round whose pull requests are all open, or a run that is no que
   assert.equal(settleRoundPulls(finished, KEY, { [MIDDLEWARE_PULL]: "merged" }, NOW), finished, "a finished run's pull requests are the tracker sweep's");
 });
 
-/** The kinds of `KEY`'s log in `queue`, in order, with a dropped round's cause and reason. */
+/**
+ * The kinds of `KEY`'s log in `queue`, in order, with a dropped round's cause and reason.
+ * @param queue the queue to read `KEY`'s log from
+ */
 const trail = (queue: Queue) => logOf(queue, KEY).map((event) => (event.kind === "round-dropped" ? [event.kind, event.cause, event.reason] : event.kind));
 
 test("HEY-196: a Decisions round whose pull requests all merge is logged as dropped, with the cause and reason that queued it, before it finishes", () => {

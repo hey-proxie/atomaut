@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the code host and the tracker are the contracts' in-memory fakes; nothing reaches GitHub or Linear
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -15,7 +16,11 @@ function world() {
   return { host, tracker, pulls: pullWorld(host, tracker) };
 }
 
-/** What the tracker links on `key`, as the board reads it. */
+/**
+ * What the tracker links on `key`, as the board reads it.
+ * @param tracker the fake tracker the board reads
+ * @param key the ticket's key
+ */
 const linked = async (tracker: ReturnType<typeof createFakeTracker>, key: string) => (await tracker.pullStates!([key])).get(key);
 
 test("the code host a scenario seeds with a cancelled check and a removal from the merge queue is the fake that passes the code host contract suite, reading back what was seeded", async () => {

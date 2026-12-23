@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- no socket is opened; the response is a stand-in that records what it is given
-// A11-270: an answer of 4 KB or more is gzipped for a client that takes gzip, and every other answer is sent as it always was
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { ServerResponse } from "node:http";

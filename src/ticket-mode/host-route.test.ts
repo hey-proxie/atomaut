@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the load, cores, service states and update status are stand-ins; no systemctl or launchctl runs
-// A11-478: `GET /api/host` answers the host's load against its cores, every atomaut service's state, and the update status file; a service whose state throws is `unknown`, and the others are still read
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

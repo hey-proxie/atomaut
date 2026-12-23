@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the hook's verdict is pure; nothing is run
-// Runs never write the tracker through the board (A11-476): the hook refuses the `/api/tracker/` routes in a Bash command, and the tracker tools of the board's MCP server by name.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { testEach } from "../lib/test-each.ts";

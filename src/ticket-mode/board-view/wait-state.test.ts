@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the queue in memory, and the script run on a fixture through a pipe
-// A11-272: the After-merge check of the ticket, as a function of the queue and as a command that can be run on a branch's fixture before merge
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -17,9 +17,7 @@ const SCRIPT = join(fileURLToPath(new URL("../../..", import.meta.url)), "script
 const entry = (key: string, over: Record<string, unknown> = {}) => ({ ticket: { key }, phase: "queued", ...over }) as unknown as ViewEntry;
 const parked = (key: string, waits: Record<string, unknown>[], over: Record<string, unknown> = {}) => entry(key, { phase: "running", working: { reason: "w", at: 1, waiting: true, waits }, ...over });
 
-/** The board of 2026-10-25 before the fix: A11-231 running and parked on A11-229, which is held behind its files. */
 const DEADLOCK = [parked("A11-231", [{ kind: "ticket", key: "A11-229" }], { paths: FILES }), entry("A11-229", { paths: FILES })];
-/** The same board after it: A11-231 queued behind A11-229, which runs. */
 const HEALED = [entry("A11-231", { stoppedForBlocker: { at: 1, keys: ["A11-229"] }, paths: FILES }), entry("A11-229", { phase: "running", paths: FILES })];
 
 const run = (entries: unknown) => spawnSync(process.execPath, [SCRIPT], { input: JSON.stringify(entries), encoding: "utf8" });

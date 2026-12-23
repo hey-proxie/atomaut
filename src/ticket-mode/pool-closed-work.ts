@@ -1,9 +1,4 @@
-// module: the board notices a pull request it holds closed without merging, lists the work it still held, keeps it, and posts it on the ticket (A11-249)
-//
-// THE SWEEP RUNS WITH THE TRACKER'S OWN (`refreshTracker`), over EVERY run that holds a pull request, in any phase: a pull request can be closed while its run is still running (A11-229's was). One request asks the tracker where
-// the pull requests of those tickets stand. For each one it names closed, the code host's compare says what the pull request held that its base does not: the commits and the files. That list is written under the ticket's own
-// folder (`closed-pulls/<owner>-<repo>-<n>.md` and `.json`), where the next run's brief will read it (step 2 of A11-249), and posted on the ticket. The comment is posted AFTER the record is written and marked `posted` last, so a comment that fails is
-// posted again at the next refresh and never makes a second record. A pull request the code host cannot read is asked about again at the next refresh, and nothing is written for it. Nothing here deletes a branch.
+/** Nothing here deletes a branch. */
 import { boardGuard } from "./missing-tickets/board.ts";
 import { GONE, isGone, postOnTicket } from "./missing-tickets/post.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -22,7 +17,12 @@ import { errorLine } from "./error-line.ts";
 /** The most closed pull requests one refresh reads and posts: each is a read of the code host and a comment, so a long backlog is worked through over several refreshes. */
 const MAX_PER_REFRESH = 10;
 
-/** The `.json` and the `.md` of the pull request at `url` on ticket `key`. */
+/**
+ * The `.json` and the `.md` of the pull request at `url` on ticket `key`. The next run's brief reads these two files from the ticket's folder.
+ * @param ctx the pool's context, whose settings give the ticket's folder
+ * @param key the ticket's key
+ * @param url the pull request's address
+ */
 const filesOf = (ctx: PoolContext, key: string, url: string): { json: string; md: string } => {
   const base = join(ticketDir(ctx.settings, key), CLOSED_PULLS_DIR, recordName(url));
   return { json: `${base}.json`, md: `${base}.md` };
@@ -31,7 +31,11 @@ const filesOf = (ctx: PoolContext, key: string, url: string): { json: string; md
 /** A pull request a run holds that has no posted record yet, with its ticket's key and the record it has, if any. */
 type Held = Readonly<{ key: string; url: string; record: ClosedWorkRecord | null; known: PullState | undefined }>;
 
-/** Whether the run's own record of a pull request's state says it merged, or its ticket is finished in the tracker (no next run is made for it): there is nothing left to notice. PURE. */
+/**
+ * Whether the run's own record of a pull request's state says it merged, or its ticket is finished in the tracker (no next run is made for it): there is nothing left to notice. PURE.
+ * @param entry the run that holds the pull request
+ * @param url the pull request's address
+ */
 const settled = (entry: Entry, url: string): boolean => entry.pullStates?.[url] === "merged" || SETTLED.has(entry.trackerState ?? "");
 
 /** The pull requests whose unreadable work the pool has already said so of, so a pull request that stays unreadable (a base branch that was deleted) is said once and not at every refresh. */
@@ -42,7 +46,8 @@ const sweeping = new WeakSet<PoolContext>();
 
 /**
  * List, keep and post the work of each pull request the board holds that was closed without merging. A record whose comment did not post gets the comment again, with no tracker read and no second record. A code host
- * that reads no closed work lists nothing. Never throws: a refresh goes on past it.
+ * that reads no closed work lists nothing. Never throws: a refresh goes on past it. It covers every run that holds a pull request in any phase, since a pull request can be closed while its run is still running.
+ * @param ctx the pool's context, which gives the code host, the store and the board's state folder
  */
 export async function recordClosedWork(ctx: PoolContext): Promise<void> {
   if (ctx.codeHost.readClosedWork === undefined || sweeping.has(ctx)) return;
@@ -62,6 +67,8 @@ export async function recordClosedWork(ctx: PoolContext): Promise<void> {
 /**
  * Which of `held` are closed. A run's own record of its pull requests' states, which this refresh's ordinary read made for the finished runs, is used as it stands; only the pull requests it holds no state for (a run
  * that is still running) are asked of the tracker, for all their tickets in one request. A tracker that cannot be asked says none of those.
+ * @param ctx the pool's context, which gives the tracker to ask
+ * @param held the pull requests the sweep holds that have no posted record
  */
 async function closedAmong(ctx: PoolContext, held: readonly Held[]): Promise<Held[]> {
   const unknown = held.filter(({ known }) => known === undefined);
@@ -70,13 +77,19 @@ async function closedAmong(ctx: PoolContext, held: readonly Held[]): Promise<Hel
     try {
       states = await ctx.source.pullStates([...new Set(unknown.map(({ key }) => key))]);
     } catch (err) {
-      void err; // the tracker could not be asked: the next refresh asks again
+      void err;
     }
   }
   return held.filter(({ key, url, known }) => (known ?? states.get(key)?.[url]) === "closed");
 }
 
-/** Post a record's comment, and mark the record posted once it is. A refusal is said, and the comment is posted again at the next refresh. */
+/**
+ * Post a record's comment, and mark the record posted once it is. A refusal is said, and the comment is posted again at the next refresh.
+ * The comment posts after the record is written, and the record is marked posted last, so a comment that fails never makes a second record.
+ * @param ctx the pool's context, which gives the code host and the ticket's comment
+ * @param held the pull request, with its ticket's key
+ * @param record the record whose comment is posted
+ */
 async function post(ctx: PoolContext, held: Held, record: ClosedWorkRecord): Promise<void> {
   if (ctx.source.comment === undefined) return;
   try {
@@ -89,7 +102,14 @@ async function post(ctx: PoolContext, held: Held, record: ClosedWorkRecord): Pro
   writeRecord(ctx, held, { ...record, posted: true });
 }
 
-/** Write a record and its list: the list first, so a record is never there without the list a brief names. */
+/**
+ * Write a record and its list: the list first, so a record is never there without the list a brief names.
+ * @param ctx the pool's context, whose settings give the ticket's folder
+ * @param pull the pull request held, with its ticket
+ * @param pull.key the ticket's key
+ * @param pull.url the pull request's address
+ * @param record the record to write
+ */
 function writeRecord(ctx: PoolContext, { key, url }: Held, record: ClosedWorkRecord): void {
   const { json, md } = filesOf(ctx, key, url);
   mkdirSync(join(ticketDir(ctx.settings, key), CLOSED_PULLS_DIR), { recursive: true });
@@ -97,7 +117,11 @@ function writeRecord(ctx: PoolContext, { key, url }: Held, record: ClosedWorkRec
   writeFileSync(json, `${JSON.stringify(record, null, 2)}\n`);
 }
 
-/** Read what a closed pull request held, keep it, and post it. A read the code host cannot make writes nothing. */
+/**
+ * Read what a closed pull request held, keep it, and post it. A read the code host cannot make writes nothing.
+ * @param ctx the pool's context, which gives the code host and the ticket's folder
+ * @param held the closed pull request, with its ticket's key
+ */
 async function keepClosedWork(ctx: PoolContext, held: Held): Promise<void> {
   const { key, url } = held;
   const work = await readWork(ctx, key, url);
@@ -109,7 +133,12 @@ async function keepClosedWork(ctx: PoolContext, held: Held): Promise<void> {
   await post(ctx, held, made);
 }
 
-/** What the code host reads of a closed pull request, or null for "could not ask": said once for each pull request, and asked again at the next refresh. */
+/**
+ * What the code host reads of a closed pull request, or null for "could not ask": said once for each pull request, and asked again at the next refresh.
+ * @param ctx the pool's context, which gives the code host
+ * @param key the ticket's key, for the log line
+ * @param url the closed pull request's address
+ */
 async function readWork(ctx: PoolContext, key: string, url: string): Promise<ClosedWork | null> {
   let work: ClosedWork | null = null;
   let why = "the code host did not answer";
@@ -128,7 +157,10 @@ async function readWork(ctx: PoolContext, key: string, url: string): Promise<Clo
   return work;
 }
 
-/** The pull requests the queue holds that the sweep still has to deal with: each once, though two runs of a ticket may name it. */
+/**
+ * The pull requests the queue holds that the sweep still has to deal with: each once, though two runs of a ticket may name it.
+ * @param ctx the pool's context, whose store lists the runs
+ */
 function heldPulls(ctx: PoolContext): Held[] {
   const seen = new Set<string>();
   return ctx.store.get().entries.flatMap((entry) => pullsOf(entry).flatMap(({ url }): Held[] => {
@@ -141,13 +173,16 @@ function heldPulls(ctx: PoolContext): Held[] {
   }));
 }
 
-/** The record at `path`, or null when none is there or it cannot be read: an unreadable record is asked about again, as one that was never written. */
+/**
+ * The record at `path`, or null when none is there or it cannot be read: an unreadable record is asked about again, as one that was never written, and is rewritten from the code host's own read.
+ * @param path the record's `.json` file
+ */
 function readRecord(path: string): ClosedWorkRecord | null {
   try {
     const found = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
     return isClosedWorkRecord(found) ? found : null;
   } catch (error) {
-    void error; // a record that does not parse is rewritten from the code host's own read
+    void error;
     return null;
   }
 }

@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the record is a file in a temporary folder; nothing is spawned
-// A11-358: a record of the pull requests a run opened that cannot be read whole says so, and is never read as "the run opened none"
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";

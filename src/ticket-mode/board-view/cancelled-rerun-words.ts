@@ -1,7 +1,5 @@
 // @ts-check
-// module: what the board says of a cancelled run it reran, and of the stop when it was cancelled again and again (A11-342, A11-403) -- PURE
-//
-// ONE WORDING FOR THE LOG, THE TIMELINE AND THE CARD, as `base-merge-words.ts` is.
+/** The log, the timeline and the card read one wording from this file, as base-merge-words.ts does for its own lines. */
 import { pullLabel } from "./pull-label.ts";
 
 /** The characters of a head the line names, as GitHub's own short form does. */
@@ -19,6 +17,12 @@ export type CancelledStop = Readonly<{ head: string; note: string }>;
 /**
  * The board's line for the rerun of the cancelled runs that blocked a pull request at a head: "a11ign/announcement-emulator #32 is blocked behind a cancelled run of gate at 8b3d0ba9: reran it", or, when the code host would not,
  * "...: could not rerun it (run 40438392613 cannot be rerun)", or, once the head's third cancelled run was read, "...: cancelled 3 times, the board has stopped rerunning it; a new push or a rerun clears it". PURE.
+ * @param rerun the cancelled runs the line is worded for
+ * @param rerun.url the pull request the runs blocked
+ * @param rerun.head the head commit they blocked it at
+ * @param rerun.checks the required checks they were runs of
+ * @param rerun.refused why the code host would not rerun them, in its first line, when it would not
+ * @param rerun.stopped true when the board has stopped rerunning them
  */
 export function cancelledRerunWords({ url, head, checks, refused, stopped }: CancelledRerun): string {
   const of = checks.length === 0 ? "a required check" : checks.join(", ");

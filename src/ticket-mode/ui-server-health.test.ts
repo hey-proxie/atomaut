@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the page's service and the instance are real handlers on 127.0.0.1, with the tracker, the code host, the pool and the loop readings injected; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";

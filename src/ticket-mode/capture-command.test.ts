@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the children, the browser, the ports and the pairing are stand-ins; the throwaway directory, host file and output are real, in temporary folders
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -33,6 +34,10 @@ type Harness = Readonly<{ deps: CaptureDeps; dir: string; outDir: string; spawne
 /**
  * The capture's dependencies. The throwaway directory is a fresh temporary folder, which the capture removes; the board's key is written where the UI would
  * write it, so the pairing reads it. `start` makes each child, and `over` replaces any dependency.
+ * The host file is removed when the capture ends, so `spawn` keeps the instance's copy when the instance starts.
+ *
+ * @param over the dependencies to replace, each by its name
+ * @param start makes each child the capture starts
  */
 function harness(over: Partial<CaptureDeps> = {}, start: () => Child = () => childThat()): Harness {
   const dir = tmpDir("capture-tmp-");
@@ -53,7 +58,6 @@ function harness(over: Partial<CaptureDeps> = {}, start: () => Child = () => chi
     freePort: async () => { port += 1; return port; },
     spawn: (file, args, env) => {
       spawned.push({ file, args, env });
-      // The host file is removed when the capture ends, so the instance's is kept as it is when the instance starts.
       if (args.includes("ticket:serve")) hosts.push(readFileSync(env.ATOMAUT_HOST, "utf8"));
       if (args.includes("ticket:ui")) boardKey(boardKeyPath(join(dir, "state")));
       const running = start();

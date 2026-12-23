@@ -1,4 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the tool folder is a temporary directory and the process check is injected
+/**
+ * The tool folder test replaces the process check, as the test runner refuses `process.kill`.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
@@ -11,7 +15,10 @@ import { parseTicketSettings } from "./settings.ts";
 import { memoryDrain } from "./pool-fixture.ts";
 import { nextVersion, toolFolderReads, type UpdateReads } from "./update-next.ts";
 
-/** An update that holds its lock (process 4242, running) and is building `v0.280.0`, from an instance on `v0.273.0`; each field can be replaced. */
+/**
+ * An update that holds its lock (process 4242, running) and is building `v0.280.0`, from an instance on `v0.273.0`; each field can be replaced.
+ * @param over the fields to replace, each one of the defaults
+ */
 const reads = (over: Partial<UpdateReads> = {}): UpdateReads => ({ lockHolder: () => 4242, alive: (pid) => pid === 4242, building: () => ["v0.280.0"], current: () => "v0.273.0", ...over });
 
 test("A11-217: while the update holds its lock and builds a folder, the target is that folder", () => {
@@ -45,7 +52,6 @@ test("A11-217: an install with no current link and nothing building has no targe
 
 test("A11-217: the tool folder's reads: the lock's process, the .partial folders and the link current", () => {
   const tool = tmpDir("update-next-");
-  // The test runner refuses `process.kill`, so the process check is the one seam replaced.
   const read = { ...toolFolderReads(tool), alive: () => true };
   assert.deepEqual([read.lockHolder(), read.building(), read.current()], [null, [], null], "a tool folder that is not laid says nothing");
   mkdirSync(join(tool, "versions", "v0.280.0.partial"), { recursive: true });
@@ -63,7 +69,10 @@ test("A11-217: the tool folder's reads: the lock's process, the .partial folders
   assert.equal(read.lockHolder(), null, "a lock that holds no process id names no one");
 });
 
-/** A board over a throwaway state folder, told the version it runs and, through `next`, where an update is moving it. */
+/**
+ * A board over a throwaway state folder, told the version it runs and, through `next`, where an update is moving it.
+ * @param next where an update is moving the instance: the version it names, none, or a read that throws
+ */
 function boardWith(next: (() => string | null) | undefined) {
   const dir = tmpDir("ticket-next-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: dir });

@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker and the clock are all injected for the pool test; the rest is pure text
-// A11-277, A11-302: a plan's `## After-merge checks` section names each check's runner (board, agent or person), and the plan check refuses a line the section leaves out and any use of the session
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
@@ -21,7 +21,10 @@ const OWNED = "Chairman session: the next stacked step merges with no person.";
 const RELEASE_LINE = "A real `atomaut update` installs the UI build.";
 const TICKET = ["Fix it.", "", "## Done-when", "", "### Before merge", "", "* The tests pass.", `* ${RELEASE_LINE}`, "", "### After merge", "", `* ${OWNERLESS}`, `* ${OWNED}`, ""].join("\n");
 
-/** A plan whose `## After-merge checks` section holds `bullets`. */
+/**
+ * A plan whose `## After-merge checks` section holds `bullets`.
+ * @param bullets the section's bullet lines, as the plan writes them
+ */
 const planWith = (bullets: string): string => `# Plan\n\n## Approach\n\nDo it.\n\n${AFTER_MERGE_CHECKS_HEADING}\n\n${bullets}\n\n## Paths\n\n- \`atomaut:src/a.ts\`\n`;
 const NO_SECTION = "# Plan\n\n## Approach\n\nDo it.\n\n## Paths\n\n- `atomaut:src/a.ts`\n";
 const BOARD_MAJOR = `- \`${OWNERLESS}\`\n  - Runner: board\n  - Observe: \`sweep-ticket a11ign/atomaut:typescript\`\n  - Evidence: the ticket the dependency sweep filed for the next TypeScript major`;
@@ -68,7 +71,6 @@ const REFUSED: readonly (readonly [bullets: string, says: RegExp])[] = [
   [`- \`${OWNED}\`\n  - Runner: agent\n  - Evidence: what was seen,\n    and where`, /needs its evidence on one line$/],
   [`- \`${OWNED}\`\n  - Runner: agent\n  - Evidence: ${"x".repeat(201)}`, /gives evidence of 201 characters, more than 200: shorten it to one line of at most 200$/],
   [`- ${OWNED}\n  - Runner: agent\n  - Evidence: x`, /its bullet ".*" is not `` - `<the After-merge line>` ``$/],
-  // A11-302: the person's session is no runner, and no field may name the chairman's session.
   [`- \`${OWNED}\`\n  - Runner: session\n  - Evidence: x`, /has the runner "session", which is no runner: the person's session runs no check\. Use `board` \(with `Observe:`\) for what the board can see, `agent` for a verifier run after release, or `person` with an `Escalation:` item$/],
   [`- \`${OWNED}\`\n  - Runner: Session\n  - Evidence: x`, /has the runner "Session", which is no runner/],
   [`- \`${OWNED}\`\n  - Runner: Chairman session\n  - Evidence: x`, /names the chairman's session in its runner, which runs no check: the org verifies its own work, so give the line the runner `board` or `agent`$/],
@@ -141,7 +143,10 @@ const fake = createFakeTracker();
 const reasonOf = (outcome: Outcome | undefined): string => (outcome?.kind === "needs-human" ? outcome.reason : "");
 const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
 
-/** A planner for A11-277 whose ticket is {@link TICKET} ends on the plan `text`: what the board did with it. */
+/**
+ * A planner for A11-277 whose ticket is {@link TICKET} ends on the plan `text`: what the board did with it.
+ * @param text the plan file the planner writes
+ */
 async function settledPlan(text: string) {
   const attached: string[] = [];
   const source: TicketSource = { assigned: fake.assigned, read: fake.read, keywords: fake.keywords, download: fake.download, attachPlan: async (key) => { attached.push(key); return null; } };

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the poller over stub seams and a clock a test sets
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -8,7 +9,10 @@ import { POLL_EVERY_MS, UNREADABLE_SAID_AFTER, judgedWait, pollWhenDue, type Wai
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 const note = (over: Partial<WorkingNote> = {}): WorkingNote => ({ reason: "r", at: 1000, waits: [{ kind: "fleetJob", id: "fj-1" }, { kind: "fleetJob", id: "fj-2" }], ...over });
 
-/** Seams whose fleet status answers per job, counting each ask. */
+/**
+ * Seams whose fleet status answers per job, counting each ask.
+ * @param states the fleet state each job id answers with
+ */
 function seams(states: Record<string, string>) {
   const asked: string[] = [];
   const stubs: WaitSeams = { codeHost: {} as WaitSeams["codeHost"], source: {}, fleetJobStatus: async (id) => { asked.push(id); return JSON.stringify({ state: states[id] }); } };

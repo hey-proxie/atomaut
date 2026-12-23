@@ -1,10 +1,5 @@
 // @ts-check
-// module: the decisions a ticket still holds open, and whether its screen's behaviour is grilled -- what a Grill has to settle, and what a plan must say instead (A11-134, A11-257)
-//
-// A TICKET WITH AN OPEN DECISION IS QUEUED, AND ITS PLANNER SETTLES IT (A11-257). Before, a ticket whose Acceptance, Done-when or Open-check still asked a person to decide something, or a screen ticket with no grilled
-// behaviour, was held until its Grill wrote the answers into it. Now the planner decides every question that is not on the escalation list (`escalation.ts`), taking the option it would have recommended, and a screen's plan says so
-// with `**Behaviour:** settled by the planner` (`missingBehaviour`). The Grill stays as a person's own choice. It records its answers with two markers, which this module reads: `**Decisions:** settled` settles every open line,
-// and `**Behaviour:** settled` records a screen's behaviour pass. The browser page never imports this.
+/** The browser page never imports this. */
 
 import type { Ticket } from "./source.ts";
 
@@ -29,11 +24,17 @@ const SCREEN_LINE = /^\s*\*\*Screen:\*\*\s*yes\s*$/m;
 /** One line of a document that is not a heading, with the name of the section it is in, lowercased. */
 type SectionLine = Readonly<{ section: string; line: string }>;
 
-/** Whether the ticket changes a screen: it has a `ui` label, or its description has the `**Screen:** yes` line. PURE. */
+/**
+ * Whether the ticket changes a screen: it has a `ui` label, or its description has the `**Screen:** yes` line. PURE.
+ * @param ticket the ticket, with its labels and its description
+ */
 export const changesScreen = (ticket: Pick<Ticket, "description" | "labels">): boolean =>
   (ticket.labels ?? []).some((label) => label.name === "ui") || SCREEN_LINE.test(ticket.description);
 
-/** Whether a screen ticket's behaviour is still to be grilled: it changes a screen, and no `**Behaviour:** settled` line records the grill. PURE. */
+/**
+ * Whether a screen ticket's behaviour is still to be grilled: it changes a screen, and no `**Behaviour:** settled` line records the grill. PURE.
+ * @param ticket the ticket, with its labels and its description
+ */
 export const behaviourOpen = (ticket: Pick<Ticket, "description" | "labels">): boolean => changesScreen(ticket) && !BEHAVIOUR_LINE.test(ticket.description);
 
 /** The line a plan carries for a screen ticket whose behaviour no Grill settled (A11-257): the planner settled it, and the decisions follow, each with its reason. */
@@ -44,19 +45,28 @@ const BEHAVIOUR_BY_PLANNER_LINE = /^\s*(?:[-*>]\s+)?\*\*Behaviour:\*\*\s*settled
 /**
  * Why a plan is refused for a screen's behaviour, or null (A11-257). A ticket that changes a screen and has no `**Behaviour:** settled` line has had no Grill, and there is no behaviour grill to wait for: the planner settles what the person sees,
  * what each control does and the empty and failed states, and says so with the line {@link BEHAVIOUR_BY_PLANNER}. A plan without it, in all of its `plans` files, is refused. A ticket that does not change a screen, or one whose behaviour was grilled, needs no such line. PURE.
+ * @param plans the texts of the plan files
+ * @param ticket the ticket the plans are for, with its labels and its description
  */
 export function missingBehaviour(plans: readonly string[], ticket: Pick<Ticket, "description" | "labels">): string | null {
   if (!behaviourOpen(ticket) || plans.some((plan) => BEHAVIOUR_BY_PLANNER_LINE.test(plan))) return null;
   return `the ticket changes a screen and has no \`${BEHAVIOUR_MARK}\` line, so the plan must settle its behaviour: add the line \`${BEHAVIOUR_BY_PLANNER}\`, followed by each decision with its reason (what the person sees, what each control does, and the empty and failed states)`;
 }
 
-/** The sections of a Grill's `decisions.md` the ticket needs: `Decisions` while an open line stands, `Behaviour` while the screen's behaviour is open. PURE. */
+/**
+ * The sections of a Grill's `decisions.md` the ticket needs: `Decisions` while an open line stands, `Behaviour` while the screen's behaviour is open. PURE.
+ * @param ticket the ticket, with its labels and its description
+ */
 export function sectionsNeeded(ticket: Pick<Ticket, "description" | "labels">): string[] {
   return [openDecisionOf(ticket.description) === null ? null : "Decisions", behaviourOpen(ticket) ? "Behaviour" : null]
     .filter((section): section is string => section !== null);
 }
 
-/** The first line of a checked section that leaves a decision open, with its section's name, or null. A `**Decisions:** settled` line settles them all. PURE. */
+/**
+ * The first line of a checked section that leaves a decision open, with its section's name, or null. A `**Decisions:** settled` line settles them all. PURE.
+ * Now the planner decides every question that is not on the escalation list (`escalation.ts`), taking the option it would have recommended. The Grill stays as a person's own choice.
+ * @param description the ticket's description
+ */
 export function openDecisionOf(description: string): Readonly<{ section: string; line: string }> | null {
   if (DECISIONS_LINE.test(description)) return null;
   return sectionLines(description, (name) => CHECKED.has(name)).find(({ line }) => OPEN_PHRASE.test(line.replace(QUOTED, ""))) ?? null;
@@ -86,13 +96,14 @@ function lineOf(raw: string, open: OpenSection | null, tracked: (name: string) =
   const name = heading[2].replace(/:$/, "").trim().toLowerCase();
   const closed = open !== null && level <= open.level ? null : open;
   if (closed === null) return { open: tracked(name) ? { name, level } : null, line: null };
-  // A sub-heading of an open section is one of its lines: a numbered item such as `### 4. Decide whether ...` is one.
   return { open: closed, line: { section: closed.name, line: raw.trim() } };
 }
 
 /**
  * The description once a Grill's answers are written into it: the old text, a blank line, the answers as `decisions.md` holds them, then the marker of
  * each section they hold. The open lines stay as they were: the markers settle them. PURE.
+ * @param description the ticket's description as it stands
+ * @param decisions the Grill's answers, as its `decisions.md` holds them
  */
 export function settledDescription(description: string, decisions: string): string {
   const marks = [

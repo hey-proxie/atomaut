@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
-// module: a reviewer stopped on a dialog it cannot answer gets one fresh reviewer for its head (A11-496), and the second time reaches the board as Needs you (A11-221)
-//
-// Built on `pool-fixture.ts`: a pool over the in-memory code host and reviewer, with the one run NBF-1 finished and holding the pull request. The reviewer is started for the head and then shows a dialog (`showing`).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -24,7 +22,10 @@ const NOW = 1_000_000;
 const STUCK_TEXT = `${STUCK}\nTrust and continue\nDon't trust`;
 const NOTE = `the reviewer of ${REPO} #1 stopped on a dialog it cannot answer: "${STUCK}": a person answers it in herdr`;
 
-/** The reviewer shows the dialog the port cannot answer, the pool looks at it (its first look starts one fresh reviewer, A11-496, and the look in the watch finds it stuck again) and watches the run, and the run carries the note. */
+/**
+ * The reviewer shows the dialog the port cannot answer, the pool looks at it (its first look starts one fresh reviewer, A11-496, and the look in the watch finds it stuck again) and watches the run, and the run carries the note.
+ * @param made the run `reviewedRun` made: its reviewer, pool, pull request reference and entry
+ */
 async function stopAndWatch(made: Pick<Awaited<ReturnType<typeof reviewedRun>>, "reviewer" | "pool" | "ref" | "entry">): Promise<void> {
   await lookAt(made, { stuck: STUCK });
   assert.equal(made.entry().handedBack, NOTE);
@@ -52,7 +53,14 @@ function finishedRun(reviewerOf: Reviewer) {
   return { fixture, host, url, pool: fixture.restart({ codeHost: host, reviewer: reviewerOf }) };
 }
 
-/** The reviewer shows `dialog`, and the pool looks at the pull request and watches the run. */
+/**
+ * The reviewer shows `dialog`, and the pool looks at the pull request and watches the run.
+ * @param made the run `reviewedRun` made: its reviewer, pool and pull request reference
+ * @param made.reviewer the fake reviewer the run has
+ * @param made.pool the pool the run is in
+ * @param made.ref the pull request and the head the reviewer looks at
+ * @param dialog the dialog the reviewer shows, or null for none
+ */
 async function lookAt({ reviewer, pool, ref }: Pick<Awaited<ReturnType<typeof reviewedRun>>, "reviewer" | "pool" | "ref">, dialog: ReviewerDialog): Promise<void> {
   reviewer.showing(ref, dialog);
   await pool.reviewNewHeads();

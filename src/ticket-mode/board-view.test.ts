@@ -1,3 +1,5 @@
+/** A review run that ended needs-human keeps its pull requests in `review`, as `pullsOf` reads them for an outcome that is not a result. */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure functions, and a fake storage
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -51,7 +53,7 @@ test("the search narrows within the chosen projects, matching key, title or proj
   assert.deepEqual(keys(visibleTickets(TICKETS, { projects: new Set(["Billing"]), search: "racks" })), [], "a search outside the chosen projects finds nothing");
 });
 
-// The NBL host file's pattern: create-ticket names a plan `<KEY>-0001-plan-<slug>.md`.
+/** Matches a plan file, which create-ticket names `<KEY>-0001-plan-<slug>.md`. */
 const PLAN = /-plan-[^/]*\.md$/;
 const planned = (ticket: ViewTicket, ...uploads: string[]): ViewTicket => ({ ...ticket, uploads });
 const PLANNED = [
@@ -71,7 +73,6 @@ test("the plan filter keeps the tickets with a plan, or those without, within th
   assert.deepEqual(keys(visibleTickets(PLANNED)), ["NBF-1", "NBF-2", "NBF-3"]);
 });
 
-// An epic with a plan, over a ticket with one and a ticket without; and an epic with none over a ticket without.
 const EPICS = [
   planned(viewTicket("E-1", "Backlog", 0, 2, null), "E-1-0001-plan-epic.md"),
   { ...planned(viewTicket("E-2", "Backlog", 0, 2, null), "E-2-0001-plan-part.md"), parent: "E-1" },
@@ -423,7 +424,11 @@ test("a review run shows as Reviewing while it works, and its reviewed pull requ
   assert.equal(runStatus({ ...reviewed, pullStates: { [url]: "merged" } }), "completed");
 });
 
-/** A reviewed run (A11-177's) on one open pull request, which the watch read as `head`: the card's status, its reason line and its outcome. */
+/**
+ * A reviewed run on one open pull request: the card's status, its reason line and its outcome.
+ * @param head what the watch read at the pull request's head, or null when it read none
+ * @param fields the run's other fields, over the default
+ */
 function reviewedRun(head: Partial<PullHead> | null, fields: Partial<ViewEntry> = {}) {
   const url = "https://github.com/a11ign/a11ign/pull/5717";
   const entry = run({ outcome: { kind: "reviewed", prs: [{ repo: "a11ign", url }] }, pullStates: { [url]: "open" }, ...(head === null ? {} : { pullHeads: { [url]: { ...GREEN_HEAD, head: "58848c34a1b2", ...head } } }), ...fields });
@@ -697,7 +702,6 @@ test("A11-116: a run's row names the repository it works in, from its worktrees,
   assert.equal(repoLabel({ ticket: { key: "A" }, phase: "finished" }), "choosing a repo");
 });
 
-// A11-125: a queued run whose plan could not be downloaded is Blocked and says why, and is only removed, as any queued run is.
 test("A11-125: a queued run whose plan could not be downloaded is Blocked, says why, and offers only Remove", () => {
   const stuck = run({ ticket: { key: "NBF-9" }, phase: "queued", pathsFailure: "the attachment link is gone" });
   assert.equal(runStatus(stuck, [stuck]), "blocked");
@@ -708,7 +712,6 @@ test("A11-125: a queued run whose plan could not be downloaded is Blocked, says 
   assert.equal(waitNote(free, [free]), null);
 });
 
-// A11-125: a queued run Blocked on an overlap, and on no ticket, is offered Start anyway; a run started past its overlap says so on its row.
 test("A11-125: a queued run Blocked on an overlap is offered Start anyway beside Remove, and says what it overlapped once started anyway", () => {
   const holder = run({ ticket: { key: "NBF-1" }, phase: "running", paths: ["nbl-ui-netbox:src/pool.ts"] });
   const waiting = run({ ticket: { key: "NBF-2" }, phase: "queued", paths: ["nbl-ui-netbox:src/"] });
@@ -1050,7 +1053,6 @@ test("A11-245: a run that declared a wait reads exactly what the board last read
   assert.deepEqual(workingNote(run({ reason: "woken, nothing newer yet", at: 1000, waitText: text })), { text: "woken, nothing newer yet", stalled: false, waiting: false }, "a note that is not waiting reads as its reason, whatever text it holds");
 });
 
-// A11-82: a queued run waits on a path another run holds in its repository.
 const pulled = (url: string, repo = "agent-org") => ({ url, repo });
 const holderOf = (key: string, patch: Partial<ViewEntry>): ViewEntry => ({ ticket: { key }, phase: "running", ...patch } as ViewEntry);
 const waitingOn = (paths: string[], patch: Partial<ViewEntry> = {}): ViewEntry => ({ ticket: { key: "APP-2" }, phase: "queued", paths, ...patch } as ViewEntry);
@@ -1193,10 +1195,6 @@ test("a run's terminal opens the page's worker link for its connection, with the
   assert.equal(terminalOpenHref({ name: "my box", kind: "ssh" }, plain).startsWith("/c/my%20box/terminal?link="), true);
 });
 
-/*
- * New tickets (A11-94, A11-124): the form and a run's controls, as the page draws them.
- */
-
 test("a new-ticket request needs its text, and grill needs a terminal; the body carries only the choices made", () => {
   assert.deepEqual(boardView.writerStart({ request: "  ", mode: "quick" }, { grill: true }), { enabled: false, reason: "Write what the ticket is for, in plain words" });
   assert.deepEqual(boardView.writerStart({ request: "x", mode: "grill" }, { grill: false }), { enabled: false, reason: "Grill needs a terminal: name tickets.terminal in the host file" });
@@ -1241,7 +1239,10 @@ test("a run shows its status in the words the board uses, and the request's mode
 
 
 
-/** A listed ticket with only the fields the Pick view reads, for the goal and project lists. */
+/**
+ * A listed ticket with only the fields the Pick view reads, for the goal and project lists.
+ * @param key the ticket's key, which is its title too
+ */
 function ticketOf(key: string) {
   return { key, title: key, status: "Backlog", statusOrder: 0, priority: 0, project: null };
 }
@@ -1313,7 +1314,6 @@ test("A11-119: a verdict on the current head says so before a verdict on an earl
 });
 
 test("A11-119: a run row names the review state of each open pull request the pool has read, and no other", () => {
-  // A review run that ended needs-human keeps its pull requests in `review`, as `pullsOf` reads them for an outcome that is not a result.
   const entry = { outcome: { kind: "needs-human" }, review: [{ url: "https://github.com/a11ign/control/pull/119" }, { url: "https://github.com/a11ign/control/pull/120" }],
     pullStates: { "https://github.com/a11ign/control/pull/120": "merged" } } as unknown as Parameters<typeof reviewLinesOf>[0];
   assert.deepEqual(reviewLinesOf(entry, { "https://github.com/a11ign/control/pull/119": "awaiting review at 91bf0677", "https://github.com/a11ign/control/pull/120": "approved at 1" }),
@@ -1354,7 +1354,10 @@ test("A11-149: a reviewer that took over an expired claim says so while it works
 });
 
 const OPEN_PR = { repo: "agent-org", url: "https://github.com/a11ign/agent-org/pull/1802" };
-/** A finished run whose pull request is open: a result kind lists it in its outcome, and any other kind (a round that ended needs-human or crashed) keeps it as the round's `review`. */
+/**
+ * A finished run whose pull request is open: a result kind lists it in its outcome, and any other kind (a round that ended needs-human or crashed) keeps it as the round's `review`.
+ * @param fields the run's other fields, which override the open pull request
+ */
 const withOpenPull = (fields: Partial<ViewEntry>): ViewEntry => run({ pullStates: { [OPEN_PR.url]: "open" }, review: [OPEN_PR], ...fields });
 
 test("A11-154: a blocker lets go once its pull requests have merged, whatever state its ticket is in, and a canceled one at once (A11-497)", () => {
@@ -1382,7 +1385,11 @@ const FLEET_PULL = "https://github.com/a11ign/screenreader-fleet/pull/71";
 const CONTROL_PULL = "https://github.com/a11ign/control/pull/130";
 /** A11-183 as the tracker gave it to A11-204 on 2026-10-24: In Progress, one pull request merged, its branch pushed. */
 const A183 = { key: "A11-183", state: "started", status: "In Progress", branch: "a11-183-edge-pin", head: "c".repeat(40), pulls: { [FLEET_PULL]: "merged" } };
-/** A11-204, queued behind A11-183 in the fleet repository, with A11-183's merged pull request read as declaring nothing. */
+/**
+ * A11-204, queued behind A11-183 in the fleet repository, with A11-183's merged pull request read as declaring nothing.
+ * @param fields the run's own fields, over the queued run
+ * @param blocker the ticket it waits on, as the board read it: A11-183 by default
+ */
 const behind183 = (fields: Partial<ViewEntry> = {}, blocker: object = A183) =>
   run({ ticket: { key: "A11-204" }, phase: "queued", plannedRepo: "screenreader-fleet", blockers: [blocker as never], blockersDeclared: { [FLEET_PULL]: { kind: "none" } }, ...fields });
 const blockerRun = (fields: Partial<ViewEntry>): ViewEntry => run({ ticket: { key: "A11-183" }, ...fields });
@@ -1567,7 +1574,6 @@ test("A11-154: a parked run the board handed back keeps its question one click a
   assert.equal(checkNote(run({ checkHeads: note, pullStates: { [OPEN_PR.url]: "merged" }, review: [OPEN_PR] })), null, "a merged pull request has no checks to say anything of");
 });
 
-// A11-161: what the board says when the reviewer is off and when the publisher is. The words are the ticket's, exactly.
 test("A11-161: the words the board says of a reviewer that is off, and of a machine where people review, are the ticket's exactly", () => {
   assert.equal(REVIEWER_OFF_BANNER, "Reviews are required and the reviewer is off");
   assert.equal(REVIEWER_OFF_LINE, "waiting on the reviewer (off)");
@@ -1647,7 +1653,10 @@ test("A11-168: a merged partial run is dismissed, not retried, and a closed unme
 const FROM_TEXT = "# Problem\n\nThe replay drops pages.\n\n## Done-when\n\n* it replays";
 const TO_TEXT = "# Problem\n\nThe replay drops pages.\n\n## Done-when\n\n* it replays\n* it handles the cookie dialog";
 const CHANGE = { at: Date.UTC(2026, 9, 21, 14, 5), from: FROM_TEXT, to: TO_TEXT };
-/** The time of day the board words, in the viewer's zone, as the line says it. */
+/**
+ * The time of day the board words, in the viewer's zone, as the line says it.
+ * @param ms the time, in milliseconds since the epoch
+ */
 const clock = (ms: number): string => `${String(new Date(ms).getHours()).padStart(2, "0")}:${String(new Date(ms).getMinutes()).padStart(2, "0")}`;
 
 test("A11-167: a queued run whose plan is stale says the ticket changed since the plan and that it re-plans first, with the change its What changed link opens", () => {
@@ -1808,12 +1817,13 @@ test("A11-302: the person's list shows no board or agent check, however old, and
   assert.deepEqual(ticketChecks(file, "A11-999"), []);
 });
 
-// A11-175: a run on one step of a multi-step plan holds that step's paths and its open pull requests' files, not the whole plan's. A11-160 (step 3 of 9) held every path its nine steps name, so A11-173 and
-// A11-174 sat Blocked on pool-settle.ts and safety-prompt.ts, which its open pull request does not touch.
 const STEP_PULL = "https://github.com/a11ign/agent-org/pull/1824";
 const PLAN_PATHS = ["agent-org:src/", "agent-org:plugins/", "agent-org:data/gh-call-baseline.json"];
 const STEP_3_FILES = ["plugins/github/reviews.ts", "src/ticket-mode/reviewer-port.ts"];
-/** A11-160 as it stood: finished on step 3 with its pull request open, its plan's paths the whole nine steps'. */
+/**
+ * A11-160 as it stood: finished on step 3 with its pull request open, its plan's paths the whole nine steps'.
+ * @param patch the fields that change this run from how it stood
+ */
 const stepThree = (patch: Partial<ViewEntry> = {}) => holderOf("A11-160", { phase: "finished", paths: PLAN_PATHS, partial: "step 3 of 9: reviews, checks and the verdict door", outcome: { kind: "ready-pr", prs: [pulled(STEP_PULL)] },
   pullFiles: { [STEP_PULL]: STEP_3_FILES }, ...patch });
 

@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the code host, the reviewer and the clock are injected fakes; nothing is spawned
-// A11-306: a worker ends its round at the push and the board does what the worker waited for. A red required check after the run ended starts a round, a green head with no review stays watched and gets
-// its reviewer within 2 minutes of its checks going green, and the watch logs how long after the checks were first read green the reviewer started.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -28,7 +27,11 @@ const SUITE_LOG = stamped(["not ok 3 - the push is the end of the round", "Asser
 /** Lets what the pool started and did not wait for (the round a watch queued and the tick it kicked) finish. */
 const settled = async (): Promise<void> => { for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve)); };
 
-/** The full sweep `later` ms after the host stopped refusing to start a reviewer: the lines it logged. */
+/**
+ * The full sweep `later` ms after the host stopped refusing to start a reviewer: the lines it logged.
+ * @param run the run from `refusedAtFirstLook`
+ * @param later how many milliseconds after the refusal the sweep runs
+ */
 async function sweptAfterRefusal(run: Awaited<ReturnType<typeof refusedAtFirstLook>>, later: number): Promise<string[]> {
   run.reviewer.refuseWith(null);
   run.advance(later);
@@ -58,6 +61,10 @@ async function refusedAtFirstLook() {
 
 /**
  * NBF-1 as the board holds it once its worker pushed and ended: finished, `ready-pr`, holding pull request 1 at `HEAD`, which is open with `settled` checks and the feedback `feedback`. The reviewer is on, and the clock is `clock.ms`.
+ * @param given how the run is built
+ * @param given.settled whether the head's checks are settled
+ * @param given.feedback the feedback the host gives the pull request
+ * @param given.withRun whether the queue holds the run
  */
 async function endedRun({ settled: green = true, feedback = {}, withRun = true }: { settled?: boolean; feedback?: Partial<PullFeedback>; withRun?: boolean } = {}) {
   await loadReviewerGate();
@@ -140,7 +147,6 @@ test("A11-306: the reviewer starts within 2 minutes of the required checks going
   for (const greenAfter of [0, 1, 30 * SECOND, 59 * SECOND, 60 * SECOND, 61 * SECOND, 90 * SECOND, 119 * SECOND, 5 * MINUTE + 17 * SECOND]) {
     const run = await endedRun({ settled: false, withRun: false });
     let startedAt: number | null = null;
-    // The server's sweep of green heads, on its cadence, for as long as it takes: the head's checks go green `greenAfter` ms into it.
     const sweep = async (): Promise<void> => {
       for (run.clock.ms = 0; startedAt === null && run.clock.ms <= 20 * MINUTE; run.clock.ms += REVIEW_START_MS) {
         run.pull.settled = run.clock.ms >= greenAfter;

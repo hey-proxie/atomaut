@@ -1,5 +1,4 @@
 // @ts-check
-// module: the deciding agent's brief for a stand-off round (A11-290, A11-553)
 import type { PullRequest } from "./queue/queue-entries-and-outcomes.ts";
 import type { Ticket } from "./source.ts";
 import type { TicketRead } from "./ticket-read.ts";
@@ -18,10 +17,24 @@ const amendText = ({ takesPlans, pathsDir, planDir }: Readonly<{ takesPlans: boo
     : "This machine attaches no plans, so you cannot amend one: decide `upheld`, or `overridden` when the review is a defect, and never `amended`.";
 
 /**
- * The DECIDING AGENT's round for a STAND-OFF (A11-290, A11-553), as markdown. Either a re-review stayed not convinced at an unchanged head and the worker's reply disputes a decision of the plan or the ticket, or the worker answered a block that stood past the limit
+ * The DECIDING AGENT's round for a STAND-OFF, as markdown. Either a re-review stayed not convinced at an unchanged head and the worker's reply disputes a decision of the plan or the ticket, or the worker answered a block that stood past the limit
  * with a reply and no push. The round starts as the deciding agent, with the review, the reply and the re-review (`feedback`), checks the facts itself with read-only `gh`, and DECIDES: it amends a decision of the plan (the reviewer then re-reviews bound by the amendment), upholds the
  * decision and the review (the worker then acts on the reviewer's reasons), or overrides a review that is a defect (the reviewer re-reviews bound by the Decision the board writes). The board writes the decision into the ticket's Decisions, refuses an override of a security finding or a
  * test failure, and records it as upheld. A decision under a person's heading is a person's: contradicting one is the `contradicts` item. `takesPlans` false says the tracker attaches no plans, so the brief tells the agent not to amend; `connectors` and `read` are as the worker's brief has them.
+ *
+ * @param given the round's facts, as the caller has them
+ * @param given.ticket the ticket the round is for
+ * @param given.folder the folder the code worktrees are under
+ * @param given.ticketDir the ticket's folder, where the decision and the outcome files are written
+ * @param given.planDir the folder an amended plan is copied into
+ * @param given.pathsDir the folder the plan's files were downloaded to
+ * @param given.planNames the names of the plan's files
+ * @param given.prs the pull requests of the ticket
+ * @param given.feedback the review, the worker's reply and the re-review, as text
+ * @param given.notes what is known about this machine, or none
+ * @param given.connectors the connectors the agent may use
+ * @param given.read the ticket as it was read, when it was read
+ * @param given.takesPlans whether the tracker attaches plans, true by default
  */
 export function standoffPlanBriefText({ ticket, folder, ticketDir, planDir, pathsDir, planNames, prs, feedback, notes, connectors = [], read, takesPlans = true }: {
   ticket: Ticket; folder: string; ticketDir: string; planDir: string; pathsDir: string; planNames: readonly string[]; prs: readonly PullRequest[]; feedback: string;

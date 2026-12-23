@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, the tracker, the code host and the clock are all injected; the checkouts are scratch folders each holding a `.git/config`; nothing is spawned
-// A11-355: a repository of the organisation that the host has not cloned is cloned on demand -- for a plan, for a worker's `wrong-repo`, for Retry, and by the board's own sweep
 import { createSettledPool } from "./pool-settled-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -33,6 +33,10 @@ const POLL_MS = 5;
 /** How many times the test waits for the reads and passes a move woke: each wait is several turns of the event loop. */
 const SETTLE_TURNS = 20;
 
+/**
+ * Each outcome file is dated after the one before, so the board reads the latest. A move lists the organisation and clones, which is real file work: the waits give it turns of the event loop, and then wait for a clone or a start in time, bounded, since turns are not time.
+ * @param max how many workers the pool may run at once
+ */
 async function working(max = 1) {
   const workstation = machine();
   const made = poolFixture({ keys: [KEY], max, clones: workstation.clones });
@@ -42,7 +46,6 @@ async function working(max = 1) {
   await pool.tick();
   const dir = ticketDir(made.settings, KEY);
   let written = Date.now() + 1000;
-  /** The worker ends on `outcome` (its file dated after every earlier one) and the board settles it. */
   const ends = async (outcome: Outcome) => {
     const file = join(dir, "outcome.json");
     writeFileSync(file, JSON.stringify(outcome));
@@ -50,17 +53,14 @@ async function working(max = 1) {
     utimesSync(file, new Date(written), new Date(written));
     made.status.set(herdrName(KEY), "idle");
     await pool.tick();
-    // The move lists the organisation and clones beside the pass (A11-282 made the listing asynchronous too), and a clone is real file work: give it turns of the event loop, not one wait.
     for (let turn = 0; turn < SETTLE_TURNS; turn += 1) await settled();
     await moveFinished();
     await settled();
   };
-  /** Turns are not time: a clone that waits on the machine finishes when it finishes, and a run the move queued again is `starting` until its worker is up. Wait both out, bounded. */
   const moveFinished = async () => {
     const busy = () => workstation.cloneState.inFlight > 0 || made.entry(KEY).phase === "starting";
     for (const deadline = Date.now() + START_BUDGET_MS; busy() && Date.now() < deadline;) await new Promise((resolve) => setTimeout(resolve, POLL_MS));
   };
-  /** The queued run starts again, and its worker is up. */
   const starts = async () => {
     await pool.tick();
     await settled();
@@ -260,8 +260,6 @@ test("a sweep and a worker that name the same repository together clone it once"
   assert.equal(run.calls.filter((call) => call[3].endsWith("acme/corpus.git")).length, 1);
 });
 
-// A PLANNER'S CHOICE
-
 const DESCRIPTION = ["Fix it.", "", "## Done-when", "", "### Before merge", "", "* The tests pass.", ""].join("\n");
 const START = Date.now() + 3_600_000;
 const plan = `# Plan\n\n## Approach\n\nDo it.\n\n## Paths\n\n- \`corpus:src/a.ts\`\n`;
@@ -283,7 +281,6 @@ async function planning() {
   store.set(pauseQueue(store.get()));
   const dir = batchDir(settings, "b0-0");
   let written = Date.now() + 1000;
-  /** The planner writes a plan for each ticket and `order` (repository by key), and ends `planned`; the board settles it. */
   const writes = async (order: Record<string, string>) => {
     for (const key of keys) {
       mkdirSync(join(dir, "plan", key), { recursive: true });
@@ -369,7 +366,6 @@ test("A11-282: a run stopped while the organisation is listed for its wrong-repo
     const run = await working();
     const repositories = run.codeHost.repositories!;
     const listed = repositories.readRepositories.bind(repositories);
-    // The code host lists beside the pass now: a person's Stop can land while it answers.
     repositories.readRepositories = (owner) => { if (stopsIt) run.pool.stop(KEY); return listed(owner); };
     await run.ends(wrongRepo("acme/corpus: the backups code lives there, not in this repository"));
     return { cloned: run.calls.length, plannedRepo: run.entry(KEY).plannedRepo, phase: run.entry(KEY).phase };

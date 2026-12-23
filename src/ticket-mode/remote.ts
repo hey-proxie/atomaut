@@ -1,27 +1,4 @@
 // @ts-check
-// module: the SSH tunnel to another machine's instance -- read its key once per connection, and hold the connection open
-//
-// THE PAGE'S SERVICE OPENS THE CONNECTION ITSELF. For an ssh connection it runs `ssh <target> atomaut ticket:remote-info`, which prints the
-// remote instance's port, key and terminal address, then `ssh -N` forwarding a Unix socket here to that instance's port, and a free port on this machine's
-// 127.0.0.1 to its terminal service when it serves one. Both run with BatchMode and no TTY, so a prompt for a password fails rather than
-// hangs, and with no connection sharing, agent or X11 forwarding, so the person's ssh config cannot keep a forward alive past `stop`. A tunnel
-// that drops is opened again, slower each time it fails, up to every 5 seconds, until the service closes. `remote-proxy.ts` passes the page's
-// calls through it.
-//
-// A DEAD TUNNEL IS NOTICED BY THE FIRST REQUEST THAT FAILS ON IT (A11-270). ssh's keepalive takes up to 45 seconds to end a tunnel whose link
-// is gone, and every request in that time would fail. `restart` opens it again at once. Each open after the first reuses the info the last
-// good one read, so it is one ssh handshake, not a node start on the remote: the info is read again after `forget` (the remote refused the
-// key), when an open with the kept info fails, and on a second restart with no answer between. A third gets no restart until a request is
-// `answered` again. A request that finds the tunnel down waits up to 3 seconds for a retry due within them, rather than be answered the old
-// reason during a reconnect that takes under one.
-//
-// THE INSTANCE'S FORWARD IS A SOCKET IN A DIRECTORY ONLY THIS USER CAN ENTER, NOT A PORT. A port picked free and then bound by ssh seconds later
-// can be taken first by another process, which would then be sent the key. The terminal's forward is a port, because the browser opens it.
-//
-// THE REMOTE KEY STAYS IN THIS PROCESS'S MEMORY. It is never on a command line (ssh carries it back on stdout), never in a log line or an
-// answer to the page. A reason that came from the remote is cut of anything shaped like a key before it is shown.
-//
-// The process runner is injected, so the tests drive every path with a fake that records argv and plays the tunnel up, down or failing.
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { connect, createServer } from "node:net";
@@ -46,7 +23,10 @@ export type Runner = Readonly<{
   listening(path: string): Promise<boolean>;
 }>;
 
-/** What `ticket:remote-info` prints: the remote instance's port, its key, and its terminal address template or null. */
+/**
+ * What `ticket:remote-info` prints: the remote instance's port, its key, and its terminal address template or null.
+ * The remote key stays in this process's memory: it is never on a command line, in a log line, or in an answer to the page.
+ */
 export type RemoteInfo = Readonly<{ port: number; key: string; terminal: string | null }>;
 
 /** An open tunnel to a remote instance: what it answers as, the socket here that reaches it, and the port here that reaches its terminal. */
@@ -55,6 +35,10 @@ export type Link = RemoteInfo & Readonly<{ socket: string; terminalLocal: number
 /** A remote that cannot be reached now, and why, in words a person can act on. */
 export class Unreachable extends Error {}
 
+/**
+ * The options every ssh call of this module gets. Both run with BatchMode and no TTY, so a password prompt fails rather than hangs.
+ * With no connection sharing, agent or X11 forwarding, the person's ssh config cannot keep a forward alive past `stop`.
+ */
 const SSH_OPTIONS = ["-T", "-a", "-x", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ControlMaster=no", "-o", "ControlPath=none"];
 const INFO_OPTIONS = [...SSH_OPTIONS, "-o", "ClearAllForwardings=yes"];
 const TUNNEL_OPTIONS = ["-N", ...SSH_OPTIONS, "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3",
@@ -81,6 +65,8 @@ const WEB_ADDRESS = /^https?:\/\//i;
 /**
  * The terminal address the page is given for a remote: one on the remote's loopback moved to `local`, the port here that the tunnel forwards
  * to it. One on the remote's loopback with no tunnel, or one that is not an http address, is null, so the page shows no link.
+ * @param template the terminal address the remote gives
+ * @param local the port here that the tunnel forwards the terminal to, or null when there is no tunnel
  */
 export function localTerminal(template: string | null, local: number | null): string | null {
   if (template === null || !WEB_ADDRESS.test(template)) return null;
@@ -89,7 +75,10 @@ export function localTerminal(template: string | null, local: number | null): st
   return template.replace(LOOPBACK_ORIGIN, (_, scheme: string) => `${scheme}://127.0.0.1:${local}`);
 }
 
-/** The remote port a terminal address serves on when it is on the remote's own loopback, and so needs a tunnel. Null otherwise. */
+/**
+ * The remote port a terminal address serves on when it is on the remote's own loopback, and so needs a tunnel. Null otherwise.
+ * @param template the terminal address, or null
+ */
 export function terminalPort(template: string | null): number | null {
   const match = template === null ? null : LOOPBACK_ORIGIN.exec(template);
   if (match === null) return null;
@@ -129,7 +118,11 @@ type Shared = Readonly<{
   closing: () => boolean;
 }>;
 
-/** The tunnels to `connections`, each opened the first time it is reached and held open until `close`. */
+/**
+ * The tunnels to `connections`, each opened the first time it is reached and held open until `close`.
+ * @param connections the ssh connections, each with a tunnel
+ * @param options the runner, log, timers and clock the tunnels use, each defaulted when not given
+ */
 export function createRemotes(connections: readonly SshConnection[], options: Options = {}) {
   const live = new Set<Tunnel>();
   let closed = false;
@@ -143,7 +136,6 @@ export function createRemotes(connections: readonly SshConnection[], options: Op
     closing: () => closed,
   };
   const byName = new Map(connections.map((connection) => [connection.name, createRemote(connection, shared)]));
-  /** `name`'s remote. THROWS `Unreachable` for a name that is no ssh connection, and once the service is closing. */
   const remote = (name: string) => {
     const found = byName.get(name);
     if (found === undefined) throw new Unreachable(`no ssh connection ${name}`);
@@ -152,24 +144,15 @@ export function createRemotes(connections: readonly SshConnection[], options: Op
   };
 
   return {
-    /** Whether `name` is a remote connection. */
     has: (name: string): boolean => byName.has(name),
-    /** The open tunnel to `name`, opened now when it has none. THROWS `Unreachable` with the reason when it cannot be reached. */
     reach: async (name: string): Promise<Link> => remote(name).reach(),
-    /**
-     * Open `name`'s tunnel again now, with no wait: a request through the tunnel at `socket` failed, so it is dead although ssh has not ended
-     * yet. A tunnel opened since that request is the one answered, and one opening is waited for. THROWS `Unreachable` when it cannot be opened.
-     */
     restart: async (name: string, socket: string): Promise<Link> => remote(name).restart(socket),
-    /** A request through `name`'s tunnel at `socket` was answered: the tunnel works, so it may be restarted again when it is found dead. */
     answered(name: string, socket: string): void {
       byName.get(name)?.answered(socket);
     },
-    /** Close `name`'s tunnel, so the next request reads its key again: the remote refused the one held. */
     forget(name: string): void {
       byName.get(name)?.forget();
     },
-    /** Close every tunnel, opening or open, and open none again. */
     close(): void {
       closed = true;
       for (const tunnel of live) tunnel.stop();
@@ -178,19 +161,23 @@ export function createRemotes(connections: readonly SshConnection[], options: Op
   };
 }
 
-/** The tunnel to `connection`: opened the first time it is reached, opened again when it drops or a request finds it dead, until `close`. */
+/**
+ * The tunnel to `connection`: opened the first time it is reached, opened again when it drops or a request finds it dead, until `close`.
+ * ssh's keepalive takes up to 45 seconds to end a tunnel whose link is gone, and every request in that time would fail, so a request that finds its tunnel dead restarts it at once.
+ * Each open after the first reuses the info the last good tunnel read, so it is one ssh handshake, not a node start on the remote; the info is read again after `forget` (the remote refused the key), when an open with the kept info fails, and on a second restart with no answer between.
+ * A third restart gets none until a request is answered through the tunnel again, and a request that finds the tunnel down waits up to 3 seconds for a retry due within that time, rather than be answered the old reason during a reconnect that takes under one.
+ * Connecting before the old tunnel is halted keeps its exit from marking the remote down.
+ * @param connection the ssh connection the tunnel is to
+ * @param shared what every remote's tunnel shares
+ */
 function createRemote(connection: SshConnection, shared: Shared) {
   const { runner, log, schedule, now, upMs, live, closing } = shared;
   const { name } = connection;
   let state: State = { kind: "idle" };
-  /** How many opens in a row have failed. */
   let failures = 0;
-  /** The info as the last good tunnel read it, so the next open needs no `ticket:remote-info`. */
   let kept: RemoteInfo | undefined;
-  /** How many restarts since a request was last answered through the tunnel. */
   let unanswered = 0;
 
-  /** Mark the remote down for `reason`, and try again later, later each time it fails in a row. The log says so once per run of failures. */
   function down(reason: string): void {
     failures += 1;
     const delay = Math.min(LAST_RETRY_MS, FIRST_RETRY_MS * 2 ** (failures - 1));
@@ -199,7 +186,6 @@ function createRemote(connection: SshConnection, shared: Shared) {
     state = { kind: "down", reason, due: now() + delay, cancel: schedule(retry, delay) };
   }
 
-  /** Hold `tunnel` as the one up, and mark the remote down when it drops while it still is. */
   function opened(link: Link, tunnel: Tunnel): Link {
     if (closing()) throw stopAsClosing(tunnel);
     failures = 0;
@@ -213,7 +199,6 @@ function createRemote(connection: SshConnection, shared: Shared) {
     return link;
   }
 
-  /** The open tunnel, opened now when there is none, or when the retry it waits for is due within `REACH_WAIT_MS`. */
   function reach(): Promise<Link> {
     if (state.kind === "up") return Promise.resolve(state.link);
     if (state.kind === "connecting") return state.pending;
@@ -229,7 +214,6 @@ function createRemote(connection: SshConnection, shared: Shared) {
   function connect(): Promise<Link> {
     const pending = open(connection, { runner, upMs, live, closing, kept }).then(({ link, tunnel }) => opened(link, tunnel), (err: unknown) => {
       const reason = err instanceof Unreachable ? err.message : redact(String((err as Error)?.message ?? err));
-      // The remote's port or key may have changed since the info was kept, so the next open reads it again.
       kept = undefined;
       if (!closing()) down(reason);
       throw new Unreachable(reason);
@@ -240,45 +224,49 @@ function createRemote(connection: SshConnection, shared: Shared) {
 
   return {
     reach,
-    /** Open the tunnel again now, unless the one at `socket`, which a request found dead, has been replaced already, or restarting has not helped. */
     restart(socket: string): Promise<Link> {
       const was = state;
       if (was.kind === "connecting") return was.pending;
       if (was.kind === "up" && was.link.socket !== socket) return Promise.resolve(was.link);
       if (unanswered >= MOST_RESTARTS) return reach();
       unanswered += 1;
-      // A restart that did not help: the remote's port or key may have changed, so this one reads them again.
       if (unanswered > 1) kept = undefined;
       log(`ticket:ui: a request to ${name} over SSH failed on its tunnel: opening it again`);
-      // Connecting first, so the stopped tunnel's exit finds it no longer the one up and does not mark the remote down.
       const reopened = connect();
       halt(was);
       return reopened;
     },
-    /** A request through the tunnel at `socket` was answered, so it works, and a request that fails on it later may restart it again. */
     answered: (socket: string): void => { if (state.kind === "up" && state.link.socket === socket) unanswered = 0; },
-    /** Close the tunnel and drop the kept info, so the next request reads the key again. */
     forget(): void {
       kept = undefined;
       halt(state);
       if (state.kind !== "connecting") state = { kind: "idle" };
     },
-    /** Stop the tunnel, or cancel the retry that is waiting. */
     halt: (): void => halt(state),
   };
 }
 
-/** `text` with anything shaped like a key or a token cut out, kept to one short line. */
+/**
+ * `text` with anything shaped like a key or a token cut out, kept to one short line.
+ * A reason that came from the remote is cut of anything shaped like a key before it is shown. It cuts 32 or more hex digits (a board key), or a run of 32 or more with a digit in it (a token), and never a word such as ssh's `channel_setup_fwd_listener_tcpip`.
+ * @param text the text to cut
+ */
 export function redact(text: string): string {
   const line = text.split("\n").map((part) => part.trim()).filter((part) => part !== "").at(-1) ?? "";
-  // 32 or more hex digits (a board key), or a run of 32 or more with a digit in it (a token). Never a word such as ssh's
-  // `channel_setup_fwd_listener_tcpip`.
   return line.replace(/[0-9a-fA-F]{32,}|(?=[A-Za-z_-]*[0-9])[0-9A-Za-z_-]{32,}/g, "[redacted]").slice(0, REASON_CHARS);
 }
 
 /**
  * Read `connection`'s info, or use `kept`, the info of its last good tunnel, then open its tunnel and wait for the socket to listen. `live` holds
  * every tunnel still running, and `closing` tells whether `close` has run.
+ * The terminal's forward is a port, because the browser opens it. Listening is read before the exit, so a listener that answered from a tunnel that has since ended is not taken as open.
+ * @param connection the ssh connection whose tunnel is opened
+ * @param options the runner, the time the tunnel has to open, the tunnels still running, whether the service is closing, and the kept info
+ * @param options.runner the runner that runs ssh and checks the socket
+ * @param options.upMs how long the tunnel has to open, in ms
+ * @param options.live the tunnels still running
+ * @param options.closing tells whether the service is closing
+ * @param options.kept the info of the last good tunnel, or undefined
  */
 async function open(connection: SshConnection, { runner, upMs, live, closing, kept }: OpenOptions): Promise<{ link: Link; tunnel: Tunnel }> {
   const info = kept ?? await readInfo(connection, runner);
@@ -295,7 +283,6 @@ async function open(connection: SshConnection, { runner, upMs, live, closing, ke
   });
   if (closing()) tunnel.stop();
   for (const deadline = Date.now() + upMs; ; await new Promise((done) => setTimeout(done, PROBE_MS))) {
-    // Listening is read before the exit, so a listener that answered from a tunnel that has since ended is not taken as open.
     const listening = await runner.listening(socket.path);
     if (ended.exit !== null) throw new Unreachable(redact(ended.exit.stderr) || `ssh exited ${ended.exit.code}`);
     if (listening) return { link: { ...info, socket: socket.path, terminalLocal }, tunnel };
@@ -306,14 +293,21 @@ async function open(connection: SshConnection, { runner, upMs, live, closing, ke
   }
 }
 
-/** Read `connection`'s port, key and terminal over ssh. THROWS `Unreachable` with why it cannot. */
+/**
+ * Read `connection`'s port, key and terminal over ssh. THROWS `Unreachable` with why it cannot.
+ * @param connection the ssh connection to read
+ * @param runner the runner that runs ssh
+ */
 async function readInfo(connection: SshConnection, runner: Runner): Promise<RemoteInfo> {
   const read = await runner.run(infoArgv(connection), INFO_MS);
   if (read.code !== 0) throw new Unreachable(infoFailure(read));
   return parseRemoteInfo(read.stdout);
 }
 
-/** The argv that reads the remote instance's port, key and terminal. The key comes back on stdout, never goes out on argv. */
+/**
+ * The argv that reads the remote instance's port, key and terminal. The key comes back on stdout, never goes out on argv.
+ * @param connection the ssh connection to read
+ */
 export function infoArgv(connection: SshConnection): string[] {
   return ["ssh", ...INFO_OPTIONS, "--", connection.ssh, `${connection.agentOrg} ticket:remote-info`];
 }
@@ -321,6 +315,7 @@ export function infoArgv(connection: SshConnection): string[] {
 /**
  * What `ticket:remote-info` printed, read from its last line, so a login message a shell prints first is passed over. A terminal that is not
  * an http address is dropped. THROWS a reason that never quotes the output, which holds the key.
+ * @param stdout what the remote's `ticket:remote-info` printed
  */
 export function parseRemoteInfo(stdout: string): RemoteInfo {
   let value: unknown;
@@ -335,7 +330,10 @@ export function parseRemoteInfo(stdout: string): RemoteInfo {
   return { port: port as number, key, terminal: typeof terminal === "string" && WEB_ADDRESS.test(terminal) ? terminal : null };
 }
 
-/** Why reading the remote's info failed, from how `ssh` ended. */
+/**
+ * Why reading the remote's info failed, from how `ssh` ended.
+ * @param exit how the ssh process ended
+ */
 function infoFailure(exit: Exit): string {
   if (exit.code === null) return "ssh did not answer in time";
   if (exit.code === 127) return "atomaut is not on the PATH of a non-interactive shell there: set agentOrg in the connection to its full path";
@@ -343,7 +341,13 @@ function infoFailure(exit: Exit): string {
   return said === "" ? `ssh exited ${exit.code}` : said;
 }
 
-/** The argv of the tunnel: `socket` here to the remote instance, and `terminal`'s local port to its terminal service when it has one. */
+/**
+ * The argv of the tunnel: `socket` here to the remote instance, and `terminal`'s local port to its terminal service when it has one.
+ * @param connection the ssh connection the tunnel goes through
+ * @param socket the path of the Unix socket here that forwards to the instance
+ * @param remote the port the instance serves on
+ * @param terminal the local and remote ports of the terminal service, or null when it has none
+ */
 export function tunnelArgv(connection: SshConnection, socket: string, remote: number, terminal: Readonly<{ local: number; remote: number }> | null): string[] {
   const forwards = [`${socket}:127.0.0.1:${remote}`, ...(terminal === null ? [] : [`127.0.0.1:${terminal.local}:127.0.0.1:${terminal.remote}`])];
   return ["ssh", ...TUNNEL_OPTIONS, ...forwards.flatMap((forward) => ["-L", forward]), "--", connection.ssh];
@@ -361,7 +365,12 @@ function stopAsClosing(tunnel: Tunnel): Unreachable {
   return new Unreachable("the service is closing");
 }
 
-/** `pending`, or the old `reason` once `REACH_WAIT_MS` has passed without it: a request waits for a reconnect that is close, not for a slow one. */
+/**
+ * `pending`, or the old `reason` once `REACH_WAIT_MS` has passed without it: a request waits for a reconnect that is close, not for a slow one.
+ * @param schedule runs a function after a delay, and returns what cancels it
+ * @param pending the reconnect a request waits for
+ * @param reason the reason to give when the wait runs out
+ */
 function within(schedule: Shared["schedule"], pending: Promise<Link>, reason: string): Promise<Link> {
   return new Promise((done, fail) => {
     const cancel = schedule(() => fail(new Unreachable(reason)), REACH_WAIT_MS);
@@ -371,7 +380,11 @@ function within(schedule: Shared["schedule"], pending: Promise<Link>, reason: st
 
 export type Remotes = ReturnType<typeof createRemotes>;
 
-/** The runner that runs real processes. */
+/**
+ * The runner that runs real processes. The forward is a socket in a directory only this user can enter, not a port: a port picked free can be taken by another process before ssh binds it, and that process would be sent the key.
+ * The directory is made with mode 700 and ssh's StreamLocalBindMask sets the socket's own mode, and a socket's path is cut at 104 bytes on macOS, so a long TMPDIR gives way to /tmp.
+ * A process that ignores the kill, or one whose child holds the pipes open, still ends the wait.
+ */
 export function processRunner(): Runner {
   const TAIL = 4096;
   const launch = (argv: readonly string[]) => spawn(argv[0], argv.slice(1), { stdio: ["ignore", "pipe", "pipe"] });
@@ -383,7 +396,6 @@ export function processRunner(): Runner {
       const finish = (exit: Exit & { stdout: string }) => { clearTimeout(timer); done(exit); };
       child.stdout.on("data", (chunk: Buffer) => { if (stdout.length < INFO_BYTES) stdout += chunk.toString("utf8"); });
       child.stderr.on("data", (chunk: Buffer) => { stderr = (stderr + chunk.toString("utf8")).slice(-TAIL); });
-      // A process that ignores the kill, or one whose child holds the pipes open, still ends the wait.
       const timer = setTimeout(() => { child.kill("SIGKILL"); done({ code: null, stdout: "", stderr }); }, timeoutMs);
       child.on("error", (err) => finish({ code: 127, stdout: "", stderr: err.message }));
       child.on("close", (code) => finish({ code, stdout, stderr }));
@@ -408,8 +420,6 @@ export function processRunner(): Runner {
       });
     }),
     privateSocket() {
-      // mkdtemp makes the directory with mode 700. The socket's own mode is set by ssh's StreamLocalBindMask. A socket's path is cut at 104
-      // bytes on macOS, so a long TMPDIR gives way to /tmp.
       const base = join(tmpdir(), "agent-org-tunnel-XXXXXX", "board.sock").length <= SOCKET_PATH_BYTES ? tmpdir() : "/tmp";
       const dir = mkdtempSync(join(base, "agent-org-tunnel-"));
       return { path: join(dir, "board.sock"), remove: () => rmSync(dir, { recursive: true, force: true }) };

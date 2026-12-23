@@ -1,4 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- real git, in repositories this file builds in its own temporary directories; nothing reaches a network remote
+/**
+ * The no-identity merge test runs git with no global identity or system config, as a CI runner or the instance's service may have.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -11,7 +15,11 @@ import { defaultGit, type Git } from "./worktree.ts";
 import { afterConflictCleared, afterMerge, conflictFeedback, mergedIn, mergeBaseIn, mergeDue, parseRemoteHead, protectStack, readStackBase, releaseStack, remoteHead, stackBaseIn, stackRef, writeStackBase } from "./stack-rebase.ts";
 import { conflictsIn } from "./worker-files.ts";
 
-/** Real git with every `GIT_*` scrubbed, synchronous for the test's own setup. */
+/**
+ * Real git with every `GIT_*` scrubbed, synchronous for the test's own setup.
+ * @param cwd the directory git runs in
+ * @param args the git arguments
+ */
 const gitSync = (cwd: string, args: string[]) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"];
 const commit = (cwd: string, file: string, text: string, message: string) => {
@@ -21,7 +29,11 @@ const commit = (cwd: string, file: string, text: string, message: string) => {
   return gitSync(cwd, ["rev-parse", "HEAD"]);
 };
 
-/** The blocker's branch moves: `text` is committed to its `blocker.txt` on `seed`, and pushed. Returns the new head. */
+/**
+ * The blocker's branch moves: `text` is committed to its `blocker.txt` on `seed`, and pushed. Returns the new head.
+ * @param seed the clone that holds the blocker's branch
+ * @param text the content of `blocker.txt` in the new commit
+ */
 const moveBlocker = (seed: string, text: string) => {
   const head = commit(seed, "blocker.txt", text, "blocker: review fix");
   gitSync(seed, ["push", "-q", "origin", "blocker"]);
@@ -31,6 +43,8 @@ const moveBlocker = (seed: string, text: string) => {
 /**
  * The run's own edit to `blocker.txt`, pushed, and the blocker's edit to the same line after it: a merge of the blocker's branch into the run conflicts.
  * Returns the blocker's head.
+ * @param worktree the run's worktree
+ * @param seed the clone that moves the blocker's branch
  */
 const conflictingEdits = (worktree: string, seed: string) => {
   commit(worktree, "blocker.txt", "ours\n", "ticket: edits the blocker's file");
@@ -149,7 +163,11 @@ test("A11-150: a push the remote refuses puts the run's branch back where it was
   assert.equal(gitSync(worktree, ["rev-parse", "HEAD"]), before, "the branch is put back where it was");
 });
 
-/** Push a commit to the run's branch from another clone, after the worktree was made: someone else moving the branch. Its sha. */
+/**
+ * Push a commit to the run's branch from another clone, after the worktree was made: someone else moving the branch. Its sha.
+ * @param root the temporary directory the test works in
+ * @param origin the bare origin both clones share
+ */
 function pushFromElsewhere(root: string, origin: string): string {
   const other = join(root, "other");
   gitSync(root, ["clone", "-q", origin, other]);
@@ -217,7 +235,6 @@ test("A11-150: a conflict a worker's round resolved by hand is cleared once its 
   const record = { key: "NBF-1", repo: "agent-org", branch: "blocker", sha: base.sha, conflict: { head, files: ["blocker.txt"] } };
   assert.equal((await mergeBaseIn({ git: defaultGit, worktree, own: "ticket", base })).ok, false);
   assert.equal(await mergedIn({ git: defaultGit, worktree, head }), false, "the head is not in the branch yet");
-  // The worker's round merges the base in itself, keeps both changes, and pushes.
   assert.throws(() => gitSync(worktree, [...IDENTITY, "merge", "--no-edit", "origin/blocker"]), "its own merge conflicts too");
   writeFileSync(join(worktree, "blocker.txt"), "both\n");
   gitSync(worktree, ["add", "blocker.txt"]);
@@ -230,7 +247,6 @@ test("A11-150: a conflict a worker's round resolved by hand is cleared once its 
 test("A11-150: a merge with no git identity of its own is committed as the run's own last commit was", async () => {
   const { seed, worktree, base } = stackedWorktree();
   moveBlocker(seed, "one\ntwo\n");
-  // No global identity and no system config: the machine a CI runner or the instance's service may be.
   const home = tmpDir("stack-merge-no-identity-");
   const bare: Git = async (cwd, args) => execFileSync("git", args, {
     cwd, env: sandboxGitEnv({ HOME: home, XDG_CONFIG_HOME: home, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" }), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
@@ -253,7 +269,6 @@ test("A11-116: a stacked branch is read from its remote, and its base is kept re
 });
 
 test("A11-150: no source says a person resolves a stacked branch's conflict", () => {
-  // The phrase is built from parts, so this file does not match its own search.
   const phrase = ["a person", "resolves it"].join(" ");
   const src = fileURLToPath(new URL("../", import.meta.url));
   assert.equal(spawnSync("grep", ["-rl", phrase, src], { encoding: "utf8" }).stdout, "", "no file under src/ says it");

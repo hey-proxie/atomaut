@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the gate runs an injected executor; the real one is driven with `true`, `false`, `echo` and `sleep`, never `gh` or the tracker
 import { test } from "node:test";
 import assert from "node:assert/strict";

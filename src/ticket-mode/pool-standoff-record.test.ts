@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
-// module: a re-review that the verdict door refuses is never lost (A11-290) -- its verdict and reasons are in the run's log and on the pull request
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { verdictAtHead, verdictBearers } from "../review/review-verdict.ts";
@@ -35,7 +35,6 @@ test("A11-290: the result is recorded once, however many sweeps follow, and the 
     await pool.reviewNewHeads();
   }
   assert.equal(host.comments.posted.length, 1, "one comment for one re-review");
-  // The host now shows the comment as a reply of the board's own account, which starts a re-review for any other text.
   pull.replies = [...pull.replies, { author: "worker-bot", at: clock.ms, url: `${url}#c`, text: host.comments.posted[0].comment }];
   await pool.reviewNewHeads();
   assert.equal(reviewer.started.length, 2, "the record answers nothing");

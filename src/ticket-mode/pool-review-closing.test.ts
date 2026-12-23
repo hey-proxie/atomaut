@@ -1,8 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host, the reviewer and the clock are injected fakes; nothing is spawned
-// module: the reviewer is told which word names the ticket, `Refs` or `Closes`, from the run's other pull requests (A11-274) -- the last of a run's pull requests to merge says Closes, and every other says Refs
-//
-// A11-253's step was nine pull requests in nine repositories, held by one run. The reviewer approved eight with `Refs A11-253` and blocked the last, a11ign.github.io#3, for the same word, because it could not see the
-// siblings. The brief now carries the word, worked out from the states the run last read (`pullStates`), else the host's.
+/**
+ * The reviewer's brief carries the closing word because a reviewer cannot see a run's sibling pull requests.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -21,7 +21,11 @@ const [FIRST, SECOND, THIRD] = URLS;
 const LAST_STEP = "Refs A11-253\n\nPartial: step 2 of 2\n";
 const LAST_PULL = "Closes A11-253\n";
 
-/** A context whose one run, A11-253, holds the three pull requests the host has seeded (every one open, or as `states` says), with the run's own reads of their states in `pullStates` when given. */
+/**
+ * A context whose one run, A11-253, holds the three pull requests the host has seeded (every one open, or as `states` says), with the run's own reads of their states in `pullStates` when given.
+ * @param states the state of each seeded pull request by its address, open when not given
+ * @param pullStates the states the run last read of its pull requests, when it read them
+ */
 function holdingThree(states: Partial<Record<string, "open" | "merged" | "closed">> = {}, pullStates?: Entry["pullStates"]) {
   const host = createFakeCodeHost("worker-bot");
   REPOS.forEach((repo, at) => host.seedPull(repo, 1, { state: states[URLS[at]] ?? "open" }));
@@ -30,7 +34,11 @@ function holdingThree(states: Partial<Record<string, "open" | "merged" | "closed
   return { ctx, host };
 }
 
-/** `ctx` with its one run, of ticket `key`, holding the first pull request only. */
+/**
+ * `ctx` with its one run, of ticket `key`, holding the first pull request only.
+ * @param ctx the context to copy
+ * @param key the ticket key of the run
+ */
 const holdingOnlyFirst = (ctx: PoolContext, key: string): PoolContext =>
   ({ ...ctx, store: { get: () => ({ entries: [{ ticket: { key, description: "" }, review: [{ repo: "a11ign/one", url: FIRST }] }] }) } }) as unknown as PoolContext;
 

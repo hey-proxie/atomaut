@@ -1,13 +1,4 @@
 // @ts-check
-// module: what a ticket-mode worker is given -- its brief, and the settings file that holds its rules -- built as pure functions
-//
-// THE RULES LIVE IN A FILE, NOT ONLY IN FLAGS. herdr restores a session after its own restart as a bare `claude --resume`, which keeps none of the
-// flags the pool started it with (`host-units.ts` records the shape). So the permission mode, the model and both hooks are written to the ticket
-// folder's `.claude/settings.local.json`, which a resumed session reads again. The flags repeat them for the first start.
-//
-// THE WORKER CHOOSES THE REPOSITORY AND FINDS ITS COMMANDS. It starts in the ticket's own folder beside the person's repositories, reads the ticket,
-// decides where the work lands, and makes a worktree there with `ticket:worktree`. Each repository's `CLAUDE.md`/`AGENTS.md` names how to install,
-// test and typecheck it, which is where any engineer looks, so nothing about a repository is declared here or in the host file.
 import { join } from "node:path";
 import type { StackBase } from "./board-view/pull-status-and-notes.ts";
 import { neverFinishes } from "./board-view/waits-on.ts";
@@ -96,7 +87,10 @@ export const PROTECTED_FILE = "protected-paths.json";
 
 /** The host's programs a worker may not write, by name in its bin directory: the routing `gh` and the launcher `atomaut`. Their writers are the host's (`host:install`). */
 export const PROTECTED_PROGRAMS = ["gh", "atomaut"] as const;
-/** The bin directory the installer uses when `host.json` names none. */
+/**
+ * The bin directory the installer uses when `host.json` names none.
+ * @param home the user's home directory, which the default bin directory is under
+ */
 export const defaultBinDir = (home: string): string => join(home, ".local", "bin");
 /** The paths of the host's protected programs in `binDir`. */
 export const protectedPaths = (binDir: string): string[] => PROTECTED_PROGRAMS.map((name) => join(binDir, name));
@@ -124,6 +118,9 @@ export const TALK_FILE = "talk-run";
  * The tracker tools a new-ticket run may call to file its ticket and attach its plan, which the board grants by name in the writer's mark beside the
  * outcome file (A11-135): the tracker plugin's create tool and attach tools (`TrackerWriting`). Creation only: `hook.ts` refuses any call with an input the plugin
  * names (an `id`, a relation that writes on another ticket) and an attachment to a ticket the run did not create. A build worker is granted none of them.
+ * @param tools the tracker plugin's writing tools, by their names
+ * @param tools.createTool the tool that creates a ticket
+ * @param tools.attachTools the tools that attach a file to a ticket
  */
 export const writerTools = ({ createTool, attachTools }: Pick<TrackerWriting, "createTool" | "attachTools">): readonly string[] => Object.freeze([createTool, ...attachTools]);
 /**
@@ -238,7 +235,6 @@ export const ORDER_FILE = "order.json";
  * that names one is a read. A command the reader cannot follow is matched as text as well (`unread-commands.ts`).
  */
 export const PLANNING_DENY: readonly DenyRule[] = Object.freeze([
-  // git's subcommand, after any -C/-c/--option: a word only searched for, as in `git grep add`, is not one.
   { pattern: "\\bgit(?:\\s+-[Cc]\\s+\\S+|\\s+-[\\w-]+(?:=\\S+)?)*\\s+(?:commit|push|checkout|switch|worktree|add|reset|restore|stash|merge|rebase|cherry-pick|am|apply|rm|mv|clean|tag)\\b",
     reason: "a planning run changes no repository: it reads them, and writes its plan's files and nothing else", readsCalls: true },
   { pattern: "\\bgh\\s+pr\\s+(?:create|edit|ready|merge|close|comment|review)\\b", reason: "a planning run opens and changes no pull request: a worker does, once the plan is attached", readsCalls: true },
@@ -252,21 +248,39 @@ export type ParentTicket = Readonly<{ ticket: Ticket; attachments: readonly stri
 const STACK_OPENED_AS_DRAFT = "`gh pr create --draft`";
 const STACK_OPENED_READY = "`gh pr create`, ready";
 
-/** One stacked base as the brief lists it: its pull request when it has one, or its pushed branch when it has none yet (A11-116). PURE. */
+/**
+ * One stacked base as the brief lists it: its pull request when it has one, or its pushed branch when it has none yet. PURE.
+ * @param base one blocker the run is stacked on
+ * @param base.key the blocker's ticket key
+ * @param base.url the blocker's pull request, or null when it has none yet
+ * @param base.repo the repository its branch is pushed in
+ * @param base.branch the branch the run builds on
+ */
 const stackLine = ({ key, url, repo, branch }: StackBase): string => (url === null
   ? `- ${key}: its branch \`${branch}\` is pushed in \`${repo}\`; there is no pull request yet`
   : `- ${key}: ${url}, on branch \`${branch}\``);
 
-/** The host file's `tickets.planner.run` with the tickets it plans, comma-separated, and the folder their plans go in filled in. */
+/**
+ * The host file's `tickets.planner.run` with the tickets it plans, comma-separated, and the folder their plans go in filled in.
+ * @param run the host file's `tickets.planner.run` text, with its placeholders
+ * @param keys the keys of the tickets the planner plans
+ * @param dir the folder the plans go in
+ */
 const plannerInstruction = (run: string, keys: readonly string[], dir: string): string =>
   run.replaceAll("{keys}", keys.join(", ")).replaceAll("{key}", keys.join(", ")).replaceAll("{dir}", dir);
 
-/** The \`clones\` keys, each quoted, for a brief that asks for one of them by name. */
+/**
+ * The `clones` keys, each quoted, for a brief that asks for one of them by name.
+ * @param clones the host file's clones: each repository's key and its checkout path
+ */
 const cloneNames = (clones: Readonly<Record<string, string>>): string => Object.keys(clones).map((name) => `\`${name}\``).join(", ");
 
 /**
  * What a planner is told of a ticket's repository: its project's, from the address in the project's summary (`project-repo.ts`), which is the default for
- * its `repo` unless the work belongs in another repository. A project naming none leaves the choice to the planner (A11-116). PURE.
+ * its `repo` unless the work belongs in another repository. A project naming none leaves the choice to the planner. PURE.
+ * @param ticket the ticket whose project names the repository
+ * @param clones the host file's clones: each repository's key and its checkout path
+ * @param uncloned the organisation's repositories with no clone on this machine
  */
 const projectRepoLine = (ticket: Ticket, clones: Readonly<Record<string, string>>, uncloned: readonly string[] = []): string => {
   const repo = repoOfProject(ticket.projectSummary, [...Object.keys(clones), ...uncloned]);
@@ -281,6 +295,7 @@ export const reposText = (clones: Readonly<Record<string, string>>): string => O
 /**
  * The organisation's live repositories this machine has no clone of (A11-355), for a planner to choose from beside the clones: the board clones one when a plan names it, so a ticket whose work belongs in a repository nobody cloned is planned
  * into it. Empty when there are none, or the organisation could not be listed. PURE.
+ * @param uncloned the names of the organisation's repositories with no clone on this machine
  */
 const unclonedText = (uncloned: readonly string[]): string => (uncloned.length === 0 ? "" : `
 
@@ -291,6 +306,8 @@ ${uncloned.map((name) => `- \`${name}\``).join("\n")}`);
 /**
  * The feedback line for a pull request that conflicts with its base, as `pool.ts` writes it into a round's feedback. `CONFLICT_LINE` finds it there,
  * so a round whose feedback names a conflict is briefed to merge the base in first.
+ * @param url the pull request's address
+ * @param base the base branch it conflicts with, or null when it is not known
  */
 export const conflictLine = (url: string, base: string | null): string => `${url} conflicts with its base branch ${base ?? "unknown"}.`;
 
@@ -299,7 +316,10 @@ export const CONFLICT_LINE = /conflicts with its base branch/;
 /** One conflict sentence, as `conflictLine` writes it: the pull request's address, then its base branch. */
 const CONFLICT_SENTENCE = /\S+ conflicts with its base branch \S+\./g;
 
-/** The conflict lines a text names, one per line, or null when it names none. PURE. */
+/**
+ * The conflict lines a text names, one per line, or null when it names none. PURE.
+ * @param text the feedback text to search
+ */
 export function conflictsIn(text: string): string | null {
   const found = text.match(CONFLICT_SENTENCE);
   return found === null ? null : found.join("\n");
@@ -308,12 +328,31 @@ export function conflictsIn(text: string): string | null {
 
 /**
  * The planning run's brief, as markdown: plan the ticket with this machine's planner, change no code, and leave the plan's files in `planDir`
- * for the board to attach. `run` is the host file's `tickets.planner.run`, with the ticket and the folder filled in. `replaced` is why the board replaced the run's planner with this fresh one (A11-490), when it did.
+ * for the board to attach. `run` is the host file's `tickets.planner.run`, with the ticket and the folder filled in. `replaced` is why the board replaced the run's planner with this fresh one, when it did.
+ * @param brief the planning run's inputs, as one object
+ * @param brief.ticket the ticket to plan
+ * @param brief.ticketDir the ticket's own folder, where the outcome file goes
+ * @param brief.planDir the folder the plan's files go in
+ * @param brief.attachments the paths of the ticket's downloaded files
+ * @param brief.parent the parent ticket and its files, or null for a ticket with no parent
+ * @param brief.clones the host file's clones: each repository's key and its checkout path
+ * @param brief.uncloned the organisation's repositories with no clone on this machine
+ * @param brief.run the host file's planner command, with the ticket and the folder filled in
+ * @param brief.notes the host file's notes on how this machine works
+ * @param brief.connectors the connector tools the run may call
+ * @param brief.read the ticket as it was read, when it was read
+ * @param brief.comments the ticket's comments, when they were read
+ * @param brief.blockers the tickets the ticket waited on
+ * @param brief.findings the saved files of what the blockers' merged pull requests found
+ * @param brief.closed the closed work the plan keeps out of its scope
+ * @param brief.claims the paths other tickets hold
+ * @param brief.replan the replan the board asked for, when it did
+ * @param brief.lessons the lessons of the repository the ticket is planned for, read as the run starts while tickets.lessons is on; none otherwise
+ * @param brief.replaced why the board replaced the planner with this fresh one, when it did
  */
 export function planBriefText({ ticket, ticketDir, planDir, attachments, parent = null, clones, uncloned = [], run, notes, connectors = [], read, comments, blockers = [], findings = [], closed = [], claims = [], replan, replaced, lessons = [] }: {
   ticket: Ticket; ticketDir: string; planDir: string; attachments: readonly string[]; parent?: ParentTicket | null;
   clones: Readonly<Record<string, string>>; uncloned?: readonly string[]; run: string; notes?: string; connectors?: readonly string[]; read?: TicketRead; comments?: CommentsRead; blockers?: readonly Blocker[]; findings?: readonly Finding[]; closed?: readonly KeptClosedWork[]; claims?: readonly HeldClaim[]; replan?: Replan;
-  /** The lessons of the repository the ticket is planned for (A11-432), read as the run starts while `tickets.lessons` is on; none otherwise. */
   lessons?: readonly RepoLessons[];
   replaced?: string;
 }): string {
@@ -382,7 +421,10 @@ Write \`planned\` only when the plan's files are in \`${planDir}\`. A person may
 `;
 }
 
-/** A ticket's downloaded files as a list, with the order to read them first, or "None.". */
+/**
+ * A ticket's downloaded files as a list, with the order to read them first, or "None.".
+ * @param attachments the paths of the downloaded files
+ */
 function filesText(attachments: readonly string[]): string {
   if (attachments.length === 0) return "None.";
   return `Read every file here before you start. A plan among them is the agreed approach, so follow it.\n\n${attachments.map((path) => `- \`${path}\``).join("\n")}`;
@@ -391,6 +433,7 @@ function filesText(attachments: readonly string[]): string {
 /**
  * The parent's section of the brief, or nothing for a ticket with no parent. Its description is quoted, so its own headings, such as its acceptance
  * criteria for every part, cannot read as the worker's.
+ * @param parent the parent ticket and its downloaded files, or null for a ticket with no parent
  */
 function parentText(parent: ParentTicket | null): string {
   if (parent === null) return "";
@@ -412,7 +455,13 @@ ${filesText(attachments)}
 `;
 }
 
-/** The section that carries a ticket's comments (`ticket-comments.ts`), or nothing for a caller that read none. PURE. */
+/**
+ * The section that carries a ticket's comments (`ticket-comments.ts`), or nothing for a caller that read none. PURE.
+ * @param comments the comments the ticket was read with, or undefined for a caller that read none
+ * @param ticket the ticket the comments are on
+ * @param audience who the section is written for: the plan, or the pull request
+ * @param heading the section's own heading, when it has one
+ */
 function ticketCommentsText(comments: CommentsRead | undefined, ticket: Ticket, audience: "plan" | "pull request", heading?: string): string {
   return comments === undefined ? "" : commentsText(comments, { url: ticket.url, audience, heading });
 }
@@ -424,10 +473,20 @@ export type BatchTicket = Readonly<{ ticket: Ticket; attachments: readonly strin
  * A batch planning run's brief, as markdown: plan every ticket in `tickets` in one run, change no code, and leave a folder of plan files (or a
  * question) per ticket, and the batch's order, in `planDir`. `runDir` holds the run's outcome file. `run` is the host file's
  * `tickets.planner.run`, with the tickets and the folder filled in.
+ * @param brief the batch's inputs, as one object
+ * @param brief.tickets the tickets the batch plans, each with its files and its parent
+ * @param brief.runDir the folder that holds the run's outcome file
+ * @param brief.planDir the folder the batch's plans and order go in
+ * @param brief.clones the host file's clones: each repository's key and its checkout path
+ * @param brief.uncloned the organisation's repositories with no clone on this machine
+ * @param brief.run the host file's planner command, with the tickets and the folder filled in
+ * @param brief.notes the host file's notes on how this machine works
+ * @param brief.connectors the connector tools the run may call
+ * @param brief.claims the paths other tickets hold
+ * @param brief.lessons the lessons of the repositories the batch's tickets are planned for, read as the run starts while tickets.lessons is on; none otherwise
  */
 export function batchPlanBriefText({ tickets, runDir, planDir, clones, uncloned = [], run, notes, connectors = [], claims = [], lessons = [] }: {
   tickets: readonly BatchTicket[]; runDir: string; planDir: string; clones: Readonly<Record<string, string>>; uncloned?: readonly string[]; run: string; notes?: string; connectors?: readonly string[]; claims?: readonly HeldClaim[];
-  /** The lessons of the repositories the batch's tickets are planned for (A11-432), read as the run starts while `tickets.lessons` is on; none otherwise. */
   lessons?: readonly RepoLessons[];
 }): string {
   const keys = tickets.map(({ ticket }) => ticket.key);
@@ -488,7 +547,20 @@ Write \`planned\` once every ticket has its plan files or its \`${QUESTION_FILE}
 `;
 }
 
-/** One ticket's section of a batch's brief. Its description is quoted, as a parent's is, so its headings cannot read as the brief's. */
+/**
+ * One ticket's section of a batch's brief. Its description is quoted, as a parent's is, so its headings cannot read as the brief's.
+ * @param member one ticket of the batch, with its files, its parent and what was read of it
+ * @param member.ticket the ticket
+ * @param member.attachments the paths of the ticket's downloaded files
+ * @param member.parent the parent ticket and its files, or null
+ * @param member.read the ticket as it was read, when it was read
+ * @param member.comments the ticket's comments, when they were read
+ * @param member.blockers the tickets the ticket waited on
+ * @param member.findings the saved files of what the blockers' merged pull requests found
+ * @param member.closed the closed work the plan keeps out of its scope
+ * @param clones the host file's clones: each repository's key and its checkout path
+ * @param uncloned the organisation's repositories with no clone on this machine
+ */
 function batchTicketText({ ticket, attachments, parent, read, comments, blockers = [], findings = [], closed = [] }: BatchTicket, clones: Readonly<Record<string, string>>, uncloned: readonly string[]): string {
   const parentPart = parent === null ? "" : `
 ### ${ticket.key} is part of ${parent.ticket.key}: ${parent.ticket.title}
@@ -522,6 +594,8 @@ const BATCH_CLAIMS_BULLET = `- **The tickets of this batch are held against each
 /**
  * The brief's section on the paths other tickets hold and how to plan beside them (A11-212): the list, printed from the same array the board writes to the run's claims file, and the rules that keep tickets side by side.
  * `extra` is a bullet added after the rules. PURE.
+ * @param claims the paths other tickets hold
+ * @param extra a bullet added after the rules, or nothing
  */
 function claimsSection(claims: readonly HeldClaim[], extra = ""): string {
   return `## Paths other tickets hold
@@ -562,6 +636,43 @@ const DESIGN_CHECK_DONE = "7. If a design gate asks for a design check, do it: r
  * `numberedSteps` is true when the run's plan numbers its steps, which has the worker write the step it is on in its outcome file (A11-219).
  * `localReviewCommand` is the command that runs the reviewer on the worker's local diff (`ticket:review-local`), given when the machine has `tickets.localReview: true` (A11-440); absent, the brief asks for no such review.
  * `replaced` is why the board replaced the run's agent with this fresh one (A11-490), when it did: the brief opens with it, and with where the earlier agent's work is. `released` lists the tickets the run no longer waits on (HEY-248): the brief says which, and what ended each wait.
+ * The worker chooses the repository and finds its commands itself: each repository's CLAUDE.md or AGENTS.md names how to install, test and typecheck it, so nothing about a repository is declared in the code or the host file.
+ * @param brief the run's inputs, as one object
+ * @param brief.ticket the ticket the worker works on
+ * @param brief.folder the ticket's own folder, where the worker starts
+ * @param brief.ticketDir the ticket's folder on the board, where the outcome file goes
+ * @param brief.attachments the paths of the ticket's downloaded files
+ * @param brief.parent the parent ticket and its files, or null for a ticket with no parent
+ * @param brief.blockers the tickets this one waited on
+ * @param brief.stackedOn the blockers whose branches this run is stacked on
+ * @param brief.overlapStack the run this one is stacked on for the files they share, when it is
+ * @param brief.steps the plan steps already merged
+ * @param brief.continues what merged and what remains, for a run a person queued for what is left of a merged partial run
+ * @param brief.stepBase the open pull request of the step before this run's, when the run is stacked on it
+ * @param brief.clones the host file's clones: each repository's key and its checkout path
+ * @param brief.worktreeCommand the command that makes a worktree, short of the repository's name
+ * @param brief.prOpenCommand the command that opens a pull request
+ * @param brief.notes the host file's notes on how this machine's workers behave
+ * @param brief.connectors the connector tools the run may call
+ * @param brief.planned whether the plan was written by an unattended planning run, not agreed with a person
+ * @param brief.drafts whether the run opens its pull requests as drafts
+ * @param brief.designTools whether the run does the design check, rather than declining it
+ * @param brief.capture whether the run captures the pages its change alters
+ * @param brief.prReview the pre-PR review skill the run runs before a push, or null for none
+ * @param brief.keywords the two words the tracker reads a pull request's body by
+ * @param brief.repo the repository the plan names for the work, or null
+ * @param brief.read the ticket as it was read, when it was read
+ * @param brief.comments the ticket's comments, when they were read
+ * @param brief.findings the saved files of what the blockers' merged pull requests found
+ * @param brief.closed the closed work the brief keeps out of its scope
+ * @param brief.numberedSteps whether the plan numbers its steps
+ * @param brief.opened the pull requests the run opened earlier
+ * @param brief.held why the run is held back, when it is
+ * @param brief.released the waits the board let the run go from
+ * @param brief.lost when the board found the run lost in a restart and queued it again, the section that says its worktree holds the earlier run's work
+ * @param brief.replaced why the board replaced the run's agent with this fresh one, when it did
+ * @param brief.localReviewCommand the command that runs the reviewer on the worker's local diff, when the machine has one
+ * @param brief.lessons the lessons of the run's repositories, read as it starts while tickets.lessons is on; none otherwise
  */
 export function briefText({ ticket, folder, ticketDir, attachments, parent = null, blockers = [], stackedOn = [], overlapStack, steps = [], continues, stepBase, clones, worktreeCommand, prOpenCommand, notes,
   connectors = [], planned = false, drafts = true, designTools = false, capture = false, prReview = null, keywords = DEFAULT_KEYWORDS, repo = null, read, comments, findings = [], closed = [], numberedSteps = false, opened = [], held, released = [], lost, replaced, localReviewCommand, lessons = [] }: {
@@ -569,11 +680,9 @@ export function briefText({ ticket, folder, ticketDir, attachments, parent = nul
   stackedOn?: readonly StackBase[]; overlapStack?: OverlapStackRecord; steps?: readonly MergedStep[]; continues?: Continues; stepBase?: StepBase; clones: Readonly<Record<string, string>>; worktreeCommand: string; prOpenCommand: string; notes?: string;
   connectors?: readonly string[]; planned?: boolean; drafts?: boolean; designTools?: boolean; capture?: boolean; prReview?: string | null; keywords?: Keywords; repo?: string | null;
   read?: TicketRead; comments?: CommentsRead; findings?: readonly Finding[]; closed?: readonly KeptClosedWork[]; numberedSteps?: boolean; opened?: readonly OpenedPull[]; held?: string; released?: readonly ReleasedWait[];
-  /** When the board found the run lost in a restart and queued it again (A11-279), for the section that says its worktree holds the earlier run's work. */
   lost?: number;
   replaced?: string;
   localReviewCommand?: string;
-  /** The lessons of the run's repositories (A11-432), read as it starts while `tickets.lessons` is on; none otherwise. */
   lessons?: readonly RepoLessons[];
 }): string {
   const stacked = new Set(stackedOn.map(({ key }) => key));
@@ -660,7 +769,14 @@ A person may answer you here after a \`needs-human\` or \`wrong-repo\` outcome. 
 `;
 }
 
-/** Step 6 of the brief for a worker that opens its pull requests ready for review (`tickets.drafts: false`). */
+/**
+ * Step 6 of the brief for a worker that opens its pull requests ready for review (`tickets.drafts: false`).
+ * @param ticket the ticket the pull request completes or part-completes
+ * @param prOpenCommand the command that opens a pull request
+ * @param prReview the pre-PR review skill the worker runs before the pull request, or null for none
+ * @param keywords the two words the tracker reads a pull request's body by
+ * @param read the ticket as it was read, when it was read
+ */
 function readyPullRequestStep(ticket: Ticket, prOpenCommand: string, prReview: string | null, keywords: Keywords, read: TicketRead | undefined): string {
   return openPullRequestStep(`ONE READY pull request per repository you changed: write its body to a file, then run \`${prOpenCommand} create --title "<type>(<scope>): <what changed>" --body-file <file>\`.`, ticket, prReview, keywords, read);
 }
@@ -669,18 +785,29 @@ function readyPullRequestStep(ticket: Ticket, prOpenCommand: string, prReview: s
  * Step 6 of the brief: how the worker opens its pull requests, as a draft (the default) or ready for review (`tickets.drafts: false`). The command is
  * `pr:open`, which checks the body and the diff against the ticket before it sends anything (A11-74); `gh pr create` is not used. The body names the
  * ticket with the tracker's closing keyword when the pull request completes it, and with its non-closing one, plus a `Partial:` line, when it is partial
- * (A11-92): the tracker closes a ticket on a merge only for the first.
+ * (A11-92): the tracker closes a ticket on a merge only for the first. A reviewer reads the pull request and not this brief, so the body says which version of the ticket the work was done against.
+ * @param opening the command line the step opens the pull request with, in words
+ * @param ticket the ticket the pull request completes or part-completes
+ * @param prReview the pre-PR review skill the worker runs before the pull request, or null for none
+ * @param keywords the two words the tracker reads a pull request's body by
+ * @param read the ticket as it was read, when it was read
  */
 function openPullRequestStep(opening: string, ticket: Ticket, prReview: string | null, keywords: Keywords, read: TicketRead | undefined): string {
   const { closing, nonClosing } = keywords;
-  // A reviewer reads the pull request and not this brief, so the body says which version of the ticket the work was done against (A11-167).
   const updatedAt = read?.updatedAt ?? null;
   const workedAgainst = updatedAt === null ? "" : ` It carries the line \`Worked against the ticket as updated ${updatedAt}\`, so a reviewer can tell which text the work was done against.`;
   const reviewLine = prReview === null ? "" : `carries the line \`Pre-PR review: ${prReview} ran on the whole diff; it changed: <what, or nothing>\`, `;
   return `6. Push the branch and open ${opening} The body links ${ticket.url}, and names the ticket \`${closing} ${ticket.key}\` when this pull request completes it (its done-when is fully met), so the tracker closes the ticket when it merges. When the pull request is partial and leaves part of the ticket to do, it names the ticket \`${nonClosing} ${ticket.key}\` instead, with a \`Partial: <what remains>\` line, and the ticket stays open; a pull request that completes the ticket is never written with \`${nonClosing}\`. The tracker also completes the ticket on merge when it reads any of ${closingWordsOf(keywords).map((word) => `\`${word}\``).join(", ")} followed by a ticket key ANYWHERE in the body, code spans and quoted examples included, whatever else the body says: a partial body never writes one next to the ticket's key, even to quote it, and describes the example in words instead ("the closing keyword followed by the key"). \`Partial:\` is for build work a later run of this ticket does, a plan step. An After-merge line of the ticket's Done-when is not partial: the board completes the ticket when the pull requests merge and lists those lines, so a pull request that leaves only After-merge lines names the ticket \`${closing} ${ticket.key}\`. When your pull requests finish the ticket together (two repositories, say), each names the ticket \`${nonClosing} ${ticket.key}\`, because one \`${closing}\` would complete the ticket on the first merge, and each \`Partial:\` line names the run's other pull requests; your outcome then has no \`partial\`, and the board completes the ticket once all of them have merged. When the plan has numbered steps, the \`Partial:\` line begins \`step <N> of <M>\`, and the last step's pull request names the ticket \`${closing} ${ticket.key}\` and has no \`Partial:\` line. When a step takes more than one pull request, each one but the one that finishes it names in its \`Partial:\` line the last step finished (\`step 0 of <M>\` before any is) and also has a line \`Part-of: step <K> of <M>\` naming the step it is part of, so the reviewer judges it against that step. A pull request that names the ticket with \`${nonClosing}\` also carries the line \`Closes: none — step <N> of <M> of ${ticket.key}; <what closes it>\` (its first word is the code host's own, whatever the tracker's words are), so that a repository whose CI reads a row declaration (a pull request number, or \`Closes: none — <reason>\`) accepts it; pull requests that finish the ticket together each carry \`Closes: none — ${ticket.key} completes when <the other pull requests> merge\`. The last step's pull request carries no \`Closes: none\` line. The key goes after \`none\`, never straight after a closing word. The body says what changed and how you verified it, ${reviewLine}and, when the change is visible, shows it: take screenshots with what this machine provides (see "On this machine" when there is such a section), or else end the body with "Screenshot pending". It carries an \`Outside-Region: <path> — <reason>\` line for each path outside the plan's \`## Paths\` (or its \`## Region\`, in a plan written before \`## Paths\`), and either a changeset or a \`no-release: <reason>\` line. A pull request that needs another repository's unmerged one says so in its body. If \`pr:open\` refuses, fix what it names and run it again. Exit code 3 means the pull request exists: do not run it again, and run only the step its message names.${workedAgainst}`;
 }
 
-/** Step 6 of the brief for a worker that opens its pull requests as drafts, the default. */
+/**
+ * Step 6 of the brief for a worker that opens its pull requests as drafts, the default.
+ * @param ticket the ticket the pull request completes or part-completes
+ * @param prOpenCommand the command that opens a pull request
+ * @param prReview the pre-PR review skill the worker runs before the pull request, or null for none
+ * @param keywords the two words the tracker reads a pull request's body by
+ * @param read the ticket as it was read, when it was read
+ */
 function draftPullRequestStep(ticket: Ticket, prOpenCommand: string, prReview: string | null, keywords: Keywords, read: TicketRead | undefined): string {
   return openPullRequestStep(`ONE DRAFT pull request per repository you changed: write its body to a file, then run \`${prOpenCommand} create --draft --title "<type>(<scope>): <what changed>" --body-file <file>\`.`, ticket, prReview, keywords, read);
 }
@@ -689,6 +816,7 @@ function draftPullRequestStep(ticket: Ticket, prOpenCommand: string, prReview: s
  * Step 5a of the brief on a machine with `tickets.capture: true`, before step 6 opens the pull request: a change that alters a page of the board is captured, and the
  * image is shown there, so the worker does not end `needs-human` to ask a person to look (A11-151). The image is committed under `.acceptance/`, which the
  * board ignores, and linked by its commit's sha, which exists once it is committed.
+ * @param ticketDir the ticket's own folder, where the captures go
  */
 function captureStep(ticketDir: string): string {
   return `5a. If your change alters what a page of the board looks like, capture each such page before you open the pull request in step 6: run \`atomaut ticket:capture <route> --size 1280x800 --out ${ticketDir}/captures/\`, where <route> is the board's route to the page, such as \`/settings/models\` for the Settings page or \`/tickets\` for the board. The command prints the PNG's path, or names what stopped it: fix what it names and run it again. Commit each PNG as \`.acceptance/captures/<name>.png\` on your branch, and link it in the pull request body as \`![<name>](https://github.com/<owner>/<repo>/blob/<head sha>/.acceptance/captures/<name>.png?raw=true)\`, with the sha of the commit that adds it. If step 5 names a review skill, run it again after this commit, as step 5 says of any commit. Do not end \`needs-human\` to ask a person to look at the page: the capture is that check.`;
@@ -697,13 +825,18 @@ function captureStep(ticketDir: string): string {
 /**
  * Step 5 of the brief, the commit. With the machine's pre-PR review skill named, the review runs after the commit, on the whole diff, before a push or a
  * pull request, and again after each commit of a fix: the hook gates a push on a review since the last commit, so this is the order it allows (A11-86).
+ * @param prReview the pre-PR review skill the machine names, or null for none
  */
 function commitStep(prReview: string | null): string {
   if (prReview === null) return "5. Commit with a conventional commit message.";
   return `5. Commit with a conventional commit message. Then, BEFORE you push or open a pull request, review your whole diff: call the Skill tool with \`${prReview}\` on \`git diff <the repository's default branch>...HEAD\` and anything uncommitted. Fix every finding, re-run the repository's tests, typecheck and lint, and commit the fixes. The hook refuses a push or a pull request until the skill has run since your last commit, so after you commit fixes run it again. Stop when a run finds nothing to change.`;
 }
 
-/** What a worker is told about a plan a planning run wrote, which no person agreed: nothing when a person's plan, or none, is all it has. */
+/**
+ * What a worker is told about a plan a planning run wrote, which no person agreed: nothing when a person's plan, or none, is all it has.
+ * @param given the brief's flags
+ * @param given.planned whether the plan was written by an unattended planning run
+ */
 function plannedText({ planned }: { planned: boolean; }): string {
   if (!planned) return "";
   return "Your plan was written by an unattended planning run, not agreed with a person. Put each decision it says it made without a person in your pull request body, under the heading \"Decisions made without a person\", so the reviewer checks each one against the code.\n\n";
@@ -731,6 +864,8 @@ What remains, as the last run declared: ${continues.remains}. Build only that. I
 /**
  * The section naming the plan steps already merged, or nothing for a run that is not a later step (A11-168). The board queued this run when a `Partial` pull request of the
  * ticket merged: its worktree is the earlier step's branch, whose pull request is merged, so the worker brings the default branch into it and opens a NEW pull request. A run stacked on the open pull request of the step before it (`stack`, A11-557) is given {@link stackedStepText} instead.
+ * @param steps the plan steps already merged
+ * @param stack the stacked base the run builds on, when it is stacked, with the command and the opening text the brief gives
  */
 function stepsText(steps: readonly MergedStep[], stack: Readonly<{ base: StepBase | undefined; worktreeCommand: string; opening: string }>): string {
   const last = steps.at(-1);
@@ -755,6 +890,10 @@ ${counting}`;
  * The section naming the blockers this run is stacked on, or nothing for a run stacked on none. Each has its branch pushed in the repository where the run's
  * plan puts its work (A11-116), and an open pull request there when it has one: the worker branches from the branch, and bases its own pull request on it,
  * with or without that one. The branch is the tracker's, which a person may not have used, so the worker checks it.
+ * @param bases the blockers the run is stacked on, each with its branch
+ * @param worktreeCommand the command that makes a worktree, short of the repository's name
+ * @param opening the pull request step's opening words, for a draft or a ready pull request
+ * @param overlap the run this one is stacked on for the files they share, when it is
  */
 function stackText(bases: readonly StackBase[], worktreeCommand: string, opening: string, overlap?: OverlapStackRecord): string {
   const [first] = bases;
@@ -780,6 +919,7 @@ ${overlapText(overlap)}`;
 /**
  * What the brief says when the run is stacked on a run whose files overlap its own and not on a blocker (A11-374): that run does not block this ticket, the board stacked this one on it so the two do not conflict when they merge, and the other runs it overlaps
  * that it could have stacked on instead, with their branches, which the worker brings in only if its work needs them. PURE.
+ * @param overlap the run this one is stacked on for the files they share, or undefined for none
  */
 function overlapText(overlap: OverlapStackRecord | undefined): string {
   if (overlap === undefined) return "";
@@ -792,6 +932,8 @@ function overlapText(overlap: OverlapStackRecord | undefined): string {
  * The section naming the tickets that blocked this one, or nothing for a ticket that had none. A blocker's merge can come minutes before the
  * release it feeds, such as a package version, so the worker checks the release is out rather than finding it missing. A blocker that will never
  * finish (canceled, a duplicate) was not waited for (A11-497): it is named apart, so the worker does not rely on its work.
+ * @param blockers the tickets this one waited on
+ * @param findings the saved files of what the blockers' merged pull requests found
  */
 function blockersText(blockers: readonly Blocker[], findings: readonly Finding[] = []): string {
   if (blockers.length === 0) return "";
@@ -849,6 +991,26 @@ const replacedText = (why: string | undefined): string => (why === undefined ? "
  * names, which each round runs on its whole diff before it pushes, or null for none. `decisions` is set on a round the board started because the ticket's Decisions changed (A11-305). Whatever started a round, a brief opens with the lines of the Decisions that differ
  * from the text `previous` holds, when they do. `standoff` is set on the worker's round for a stand-off (A11-290): the re-review stayed not convinced at an unchanged head, and `feedback` carries its reasons. `replaced` is why
  * the board replaced the run's agent with this fresh one (A11-490), when it did: the brief opens with it. `released` lists the tickets the run no longer waits on (HEY-248): the brief says which, and what ended each wait.
+ * @param brief the review run's inputs, as one object
+ * @param brief.ticket the ticket the pull requests belong to
+ * @param brief.folder the ticket's own folder, where the worker's worktrees are
+ * @param brief.ticketDir the ticket's folder on the board, where the outcome file goes
+ * @param brief.prs the pull requests to review, each with its repository
+ * @param brief.notes the host file's notes on how this machine works
+ * @param brief.reviewNotes the host file's notes on how this machine's pull requests are checked and reviewed
+ * @param brief.connectors the connector tools the run may call
+ * @param brief.resumed whether the worker wrote these pull requests itself, in this conversation
+ * @param brief.feedback the new feedback this round answers, when it answers any
+ * @param brief.asked whether a person asked for this round
+ * @param brief.decisions whether the round was started because the ticket's Decisions changed
+ * @param brief.standoff whether this round is a stand-off round
+ * @param brief.conflict the conflict lines the board handed the run back for, when it did
+ * @param brief.prReview the pre-PR review skill the round runs before its push, or null for none
+ * @param brief.read the ticket as it was read, when it was read
+ * @param brief.previous the ticket as the round before this one read it, when that is known
+ * @param brief.held why the run is held back, when it is
+ * @param brief.released the waits the board let the run go from
+ * @param brief.replaced why the board replaced the run's agent with this fresh one, when it did
  */
 export function reviewBriefText({ ticket, folder, ticketDir, prs, notes, reviewNotes, connectors = [], resumed, feedback, asked = false, decisions = false, standoff = false, conflict, prReview = null, read, previous, held, released = [], replaced }: {
   ticket: Ticket; folder: string; ticketDir: string; prs: readonly PullRequest[]; notes?: string; reviewNotes?: string;
@@ -938,6 +1100,8 @@ function machineNotes(reviewNotes: string | undefined, notes: string | undefined
 /**
  * The review round's section on a ticket that changed since the round before it read it: when each text was read and last updated, the lines that differ, and the text the round read before (A11-167). Nothing
  * when the description is the same, or when the round before it is not known.
+ * @param previous the ticket as the round before this one read it, or undefined when that is not known
+ * @param read the ticket as this round read it, or undefined when it was not read
  */
 function changedText(previous: TicketRead | undefined, read: TicketRead | undefined): string {
   if (previous === undefined || read === undefined || previous.hash === read.hash) return "";
@@ -994,13 +1158,19 @@ const DECISIONS_REVIEWED = "The ticket's Decisions changed since your last round
 /**
  * The round the board started because the ticket's Decisions changed (A11-305), with no feedback to answer and nothing for a person to have asked: it makes each pull request meet the new lines, or says, quoting them, why it already does. The pull requests are
  * ready already, so it marks none ready; it is the feedback round's steps with the check against the Decisions first.
+ * @param who the worker line, saying which conversation the worker is
+ * @param prReview the pre-PR review skill the round runs before its push, or null for none
  */
 function decisionsRound(who: string, prReview: string | null): Round {
   const first = "Read the new lines of the ticket's Decisions in the first section (when there is none, the Decisions in the ticket below), and check each pull request against them: its diff, its description and its tests. A decision a pull request does not meet is work: change the code with a test that fails without the change. A decision it already meets needs no change, but your final message must quote the new lines and say why.";
   return answerRound(who, "The ticket's Decisions changed after your last round, so the board started this round. No new feedback reached the pull requests: the changed Decisions are what you answer.", null, prReview, first, "decisions round");
 }
 
-/** The round a person started by approving the draft pull requests: mark them ready, answer what is on them, and end at the push (A11-306). */
+/**
+ * The round a person started by approving the draft pull requests: mark them ready, answer what is on them, and end at the push.
+ * @param who the worker line, saying which conversation the worker is
+ * @param prReview the pre-PR review skill the round runs before its push, or null for none
+ */
 function approvedRound(who: string, prReview: string | null): Round {
   return {
     title: "review round",
@@ -1026,6 +1196,7 @@ const MERGE_FIRST = "The text above says a pull request conflicts with its base 
 /**
  * The commit-and-push step of a round. With the machine's pre-PR review skill named, the round reviews the whole diff after its last commit and before
  * it pushes, as step 5 of the brief does, so the hook's gate on a push is met (A11-86).
+ * @param prReview the pre-PR review skill the round runs before its push, or null for none
  */
 function roundPushStep(prReview: string | null): string {
   if (prReview === null) return "Commit with a conventional commit message, and push. Never force-push.";
@@ -1036,6 +1207,12 @@ function roundPushStep(prReview: string | null): string {
  * A round that answers the feedback on pull requests that are ready already: one the board started on new feedback, or one a person asked for.
  * `why` says which, and what started it. `merge` is the step that merges a conflicting base in first, or null for a round with no conflict.
  * `prReview` is the skill the machine's review runs before the round's push, or null.
+ * @param who the worker line, saying which conversation the worker is
+ * @param why what started the round, quoted or stated in words
+ * @param merge the step that merges a conflicting base in first, or null for a round with no conflict
+ * @param prReview the pre-PR review skill the round runs before its push, or null for none
+ * @param check the step that checks the Decisions first, or null for none
+ * @param title the round's title in the brief, such as "feedback round"
  */
 function answerRound(who: string, why: string, merge: string | null, prReview: string | null, check: string | null = null, title = "feedback round"): Round {
   const [first, ...rest] = why.split("\n\n");
@@ -1059,6 +1236,9 @@ function answerRound(who: string, why: string, merge: string | null, prReview: s
  * The worker's round for a STAND-OFF (A11-290): the reviewer re-reviewed the head after the worker's reply and is still not convinced, and the planner has upheld the decision the reply disputed, or the reply disputed none. The worker must
  * meet the re-reviewer's reasons with a change: a push, or a change to the measurement or the evidence the description holds. A second reply with no change at the same head is refused by the Stop hook (`standoff-round.json`), so the only other way out is a
  * stop that names an item of the escalation list.
+ * @param who the worker line, saying which conversation the worker is
+ * @param feedback the stand-off's reasons, which the round answers
+ * @param prReview the pre-PR review skill the round runs before its push, or null for none
  */
 function standoffWorkerRound(who: string, feedback: string, prReview: string | null): Round {
   const items = [
@@ -1080,6 +1260,10 @@ function standoffWorkerRound(who: string, feedback: string, prReview: string | n
  * A round a person asked for. When the board handed the run back at its round cap for a conflict (`conflict`), the round says so. When its merge of the
  * blocker's branch conflicted before it started (`feedback`, A11-150), the round says that. Either way it merges the base in first, as a feedback round does;
  * any other asked round keeps the brief it had, with no merge step.
+ * @param who the worker line, saying which conversation the worker is
+ * @param conflict the conflict lines the board handed the run back for, when it did
+ * @param feedback the merge conflict of the blocker's branch the round answers, when there is one
+ * @param prReview the pre-PR review skill the round runs before its push, or null for none
  */
 function askedRound(who: string, conflict: string | undefined, feedback: string | undefined, prReview: string | null): Round {
   const asked = "A person asked you to answer the current feedback on your pull requests: their reviews, comments and failing checks.";
@@ -1095,6 +1279,15 @@ export type HookCommand = Readonly<{ node: string; bin: string }>;
  * The ticket folder's `.claude/settings.local.json`. `readDirs` are the person's repositories, which the worker reads but never changes.
  * `plugins` are enabled here because a worker starts in the ticket's folder, where no project settings of the person's apply. A new-ticket run
  * (`writer`, the tracker's create tool, under its old name and any `renamed` one) also records each ticket it creates, as the creation returns (`ticket:hook post-tool-use`), so the board can check its outcome. Any other run records, the same way, the pull request a Bash command of its own opens.
+ * The rules live in this file, not only in flags: a session herdr restores after its own restart runs as a bare `claude --resume`, which keeps none of the flags, so the permission mode, the model and both hooks are read from this file again; the flags repeat them for the first start.
+ * @param given the settings' inputs, as one object
+ * @param given.model the model the worker runs on
+ * @param given.ticketDir the ticket's own folder, where the settings file is written
+ * @param given.readDirs the person's repositories, which the worker reads but never changes
+ * @param given.hook the hook command the settings file names
+ * @param given.plugins the plugins enabled for the worker
+ * @param given.writer the tracker's create tool, for a new-ticket run, or null for any other run
+ * @param given.renamed the tracker's tool names, under their old and new names
  */
 export function workerSettings({ model, ticketDir, readDirs, hook, plugins = [], writer = null, renamed = trackerRenamedTools() }: {
   model: string; ticketDir: string; readDirs: readonly string[]; hook: HookCommand; plugins?: readonly string[]; writer?: Pick<TrackerWriting, "createTool"> | null;
@@ -1109,7 +1302,6 @@ export function workerSettings({ model, ticketDir, readDirs, hook, plugins = [],
     hooks: {
       Stop: [{ hooks: [command("stop")] }],
       PreToolUse: [{ matcher: "*", hooks: [command("pre-tool-use")] }],
-      // A new-ticket run records each ticket it creates; every other run records the pull request a command of its own opens (A11-358).
       PostToolUse: [{ matcher: writer === null ? "Bash" : [writer.createTool, ...newNamesOf(writer.createTool, renamed)].join("|"), hooks: [command("post-tool-use")] }],
     },
   };
@@ -1118,6 +1310,13 @@ export function workerSettings({ model, ticketDir, readDirs, hook, plugins = [],
 /**
  * The flags after the first prompt. `resume` is a Claude session to continue, the worker's own conversation, rather than a new one. `hostFile` is the host file the run is handed.
  * `--disallowedTools` is last, so a list never swallows a flag after it (`wake.ts`'s seat flags say why).
+ * @param given the flags' inputs, as one object
+ * @param given.name the run's name
+ * @param given.model the model the worker runs on
+ * @param given.effort the effort level the worker runs at
+ * @param given.addDirs the directories the worker may add
+ * @param given.resume the Claude session to continue, or undefined for a new one
+ * @param given.hostFile the host file the run is handed, when it is
  */
 export function workerFlags({ name, model, effort, addDirs, resume, hostFile }: { name: string; model: string; effort: string; addDirs: readonly string[]; resume?: string; hostFile?: string | undefined }): string[] {
   return [...(resume ? ["--resume", resume] : []), "--model", model, "--effort", effort, "--name", name, ...addDirs.flatMap((dir) => ["--add-dir", dir]),
@@ -1130,7 +1329,11 @@ export function workerFlags({ name, model, effort, addDirs, resume, hostFile }: 
  */
 const hostFileSettings = (hostFile: string | undefined): string[] => (hostFile === undefined ? [] : ["--settings", JSON.stringify({ env: { [HOST_FILE_ENV]: hostFile } })]);
 
-/** The first prompt of a new-ticket run: a pointer to its brief. */
+/**
+ * The first prompt of a new-ticket run: a pointer to its brief.
+ * @param dir the run's folder, which holds its brief
+ * @param mode the board's mode for the run, which decides whether the first message is a question
+ */
 export function writerPrompt(dir: string, mode: WriterMode = "quick"): string {
   const first = mode === "grill" ? " Your first message to me is your first question." : "";
   return `Read ${dir}/${BRIEF_FILE} and follow it.${first}`;
@@ -1139,12 +1342,16 @@ export function writerPrompt(dir: string, mode: WriterMode = "quick"): string {
 /**
  * The first prompt of a talk session, which resumes a finished run's own session when a person opens it from the board. The agent is attended again: it says where it stands,
  * waits, and hands the ticket back as `needs-human` meanwhile, which keeps its terminal open (the stop hook refuses a stop with no outcome).
+ * @param ticketDir the ticket's own folder, where the outcome file goes
  */
 export function talkPrompt(ticketDir: string): string {
   return `A person has opened this session to talk to you. You are no longer unattended: answer them, and ask them any question you need. Say in one or two sentences where you stand, then wait for what they write, and do no work until they do. Your stop is refused until an outcome file exists, so while you wait write a \`needs-human\` outcome in ${ticketDir}/${OUTCOME_FILE} whose reason is "waiting for the person in the terminal". Once the work they ask for is done, write the real outcome, as your brief says. ${TICKET_DECISIONS} ${RELAY_DECISION}`;
 }
 
-/** The first prompt: a pointer to the brief, short enough that no quoting or argument limit can cut it. */
+/**
+ * The first prompt: a pointer to the brief, short enough that no quoting or argument limit can cut it.
+ * @param ticketDir the ticket's own folder, which holds the brief
+ */
 export function firstPrompt(ticketDir: string): string {
   return `Read ${ticketDir}/${BRIEF_FILE} and follow it.`;
 }
@@ -1159,12 +1366,19 @@ const ROUND_CAUSES: Readonly<Record<RoundCause, string>> = {
   decisions: "This ticket's Decisions changed.",
 };
 
-/** A review run's first prompt, which a resumed worker reads after its own earlier turns. */
+/**
+ * A review run's first prompt, which a resumed worker reads after its own earlier turns.
+ * @param ticketDir the ticket's own folder, which holds the brief
+ * @param cause why the round started
+ */
 export function reviewPrompt(ticketDir: string, cause: RoundCause = "approved"): string {
   return `${ROUND_CAUSES[cause]} Read ${ticketDir}/${BRIEF_FILE} and follow it.`;
 }
 
-/** The request, quoted line by line, so a request that names a command or a path reads as the person's words, not as instructions to this run. */
+/**
+ * The request, quoted line by line, so a request that names a command or a path reads as the person's words, not as instructions to this run.
+ * @param request the person's request, as they wrote it
+ */
 export const requestQuoted = (request: string): string => request.split("\n").map((line) => `> ${line}`).join("\n");
 
 /** What each mode asks of the run, which the brief's `## The mode` section says. */
@@ -1191,6 +1405,9 @@ const AUTO_TEXT = "Auto placement: choose the project, repository, goal, priorit
 /**
  * The form's choices as the brief's requirements (A11-199). An `auto` request names none, and the writer makes all five. A `manual` request lists each
  * choice the person made, as a requirement, and leaves the rest to the writer. PURE.
+ * @param placement whether the person chose the placement manually, or the writer chooses it all
+ * @param form the choices the person made on the form
+ * @param priorities the tracker's priority numbers, by name
  */
 export const formText = (placement: Placement, form: WriterForm, priorities: TrackerWriting["priorities"]): string => {
   if (placement === "auto") return AUTO_TEXT;
@@ -1206,7 +1423,10 @@ export const formText = (placement: Placement, form: WriterForm, priorities: Tra
   return `Manual placement:\n${lines.join("\n")}\n\nThese are requirements. Use them as given: you set each one on the ticket you file.${rest}`;
 };
 
-/** The priorities as the brief lists them for the writer to choose from: each name with the tracker's number, most urgent first. PURE. */
+/**
+ * The priorities as the brief lists them for the writer to choose from: each name with the tracker's number, most urgent first. PURE.
+ * @param priorities the tracker's priority numbers, by name
+ */
 const priorityChoices = (priorities: TrackerWriting["priorities"]): string => PRIORITIES.map((name) => `${name} ${priorities[name]}`).join(", ");
 
 /**
@@ -1214,17 +1434,27 @@ const priorityChoices = (priorities: TrackerWriting["priorities"]): string => PR
  * filled in, the choices the form made and where each lands, the team, the repositories it may read, and the outcome it writes last. The run runs the
  * create-ticket skill in full, in the mode the board chose, and files its own ticket and plan through the tracker's tools (`writerTools`).
  * Its one prohibition is an update to a ticket it did not create. It names both forms of each granted tool that `renamed` lists. With `boardFiles` the board files what the run writes (HEY-285). PURE.
+ * @param given the new-ticket run's inputs, as one object
+ * @param given.run the host file's writer command, with the request and the folder filled in
+ * @param given.request the person's request, as they wrote it
+ * @param given.mode the board's mode for the run
+ * @param given.placement whether the person chose the placement manually, or the writer chooses it all
+ * @param given.form the choices the person made on the form
+ * @param given.clones the host file's clones: each repository's key and its checkout path
+ * @param given.dir the run's folder, which holds its outcome file
+ * @param given.team the team the board set on this request, or null: the first team the brief's Team rule takes
+ * @param given.pickTeam the team `tickets.pick` lists, or null: the configured tracker team, the second the Team rule takes
+ * @param given.ticket the ticket a Grill run grills, read as it is now; a Grill run's brief is the grill of that ticket and files nothing
+ * @param given.writing what the tracker plugin files a ticket with: its tools, its priority numbers and what to call it
+ * @param given.renamed the tracker's tool names, under their old and new names
+ * @param given.boardFiles whether the board files what the run writes
  */
 export function writerBriefText({ run, request, mode, placement, form, clones, dir, team = null, pickTeam, ticket, writing, renamed = trackerRenamedTools(), boardFiles = false }: {
   run: string; request: string; mode: TicketWriterMode; placement: Placement; form: WriterForm; clones: Readonly<Record<string, string>>; dir: string;
-  /** What the tracker plugin files a ticket with: its tools, its priority numbers and what to call it. */
   writing: TrackerWriting;
   renamed?: RenamedTools;
-  /** The team the board set on this request (`WriterRun.team`), or null: the first team the brief's Team rule takes (A11-267). */
   team?: string | null;
-  /** The team `tickets.pick` lists, or null: the configured tracker team, the second the Team rule takes. */
   pickTeam: string | null;
-  /** The ticket a Grill run grills, read as it is now. A Grill run's brief is the grill of that ticket, and files nothing (A11-134). */
   ticket?: Ticket;
   boardFiles?: boolean;
 }): string {
@@ -1307,6 +1537,10 @@ const renamedRelationsText = (writing: TrackerWriting, renamed: RenamedTools): s
  * The Team line of a new-ticket brief (A11-267): ONE ordered rule, in the same words for every run, so two runs of the same request cannot decide differently. The teams it names are the only part that varies, and they come from the
  * request and the host, never from the run: the request's own team (the board's, set on a request it makes itself), else the team the parent the form names is in, then the configured tracker team (`tickets.pick`), then the workspace's only
  * team, which the run reads with the tracker's read-only tools (the create-ticket skill's own unattended rule), and needs-human only when none is left. PURE.
+ * @param given the team inputs, as one object
+ * @param given.team the team the board set on the request, or null
+ * @param given.pickTeam the team `tickets.pick` lists, or null
+ * @param given.writing what the tracker plugin files a ticket with, and its read-only label
  */
 function teamRule({ team, pickTeam, writing }: Readonly<{ team: string | null; pickTeam: string | null; writing: TrackerWriting }>): string {
   const requested = team === null
@@ -1324,6 +1558,9 @@ function teamRule({ team, pickTeam, writing }: Readonly<{ team: string | null; p
  * A Grill run's brief (A11-134): the grill of one existing ticket, which the board holds back until its open decisions are settled. The run asks the person,
  * in its terminal, each open line and, for a screen, its behaviour, and writes the answers to `decisions.md` in its folder. The board writes them into the
  * ticket when the run ends `decided`. The run files nothing and changes nothing in the tracker.
+ * @param given the grill's inputs, as one object
+ * @param given.ticket the ticket the grill is on
+ * @param given.dir the run's folder, which holds its decisions file and its outcome file
  */
 function grillBriefText({ ticket, dir }: { ticket: Ticket; dir: string }): string {
   const open = openDecisionOf(ticket.description);

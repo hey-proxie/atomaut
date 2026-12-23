@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr, git and the clock are all injected; the one process spawned is a node that loads the gate over a host file of the test's own
 import { createSettledPool } from "./pool-settled-fixture.ts";
 import { test } from "node:test";
@@ -49,7 +50,12 @@ function fakePort() {
   return { port, starts };
 }
 
-/** NBF-1 run to a ready pull request: its worker wrote a `ready-pr` outcome and ended, with its transcript where a round would resume it. */
+/**
+ * NBF-1 run to a ready pull request: its worker wrote a `ready-pr` outcome and ended, with its transcript where a round would resume it.
+ * @param github the fake code host the run's pull request is on
+ * @param port the reviewer port the run is given
+ * @param tickets the tickets the run's queue holds, by key, when not the default
+ */
 async function readyPrRun(github: ReturnType<typeof ghFor>, port: ReviewerPort, tickets?: Record<string, unknown>) {
   await loadReviewerGate();
   const made = setup(github, port, tickets);

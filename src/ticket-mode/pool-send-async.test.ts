@@ -1,5 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr is injected; nothing is spawned
-// A11-282: a prompt to a run's agent is asked of herdr without holding the loop. It reaches the same pane, answers null when herdr took it and herdr's reason when it did not, and a run with no pane is found by herdr's listing.
+/**
+ * A prompt to a run's agent is asked of herdr without holding the board's loop.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { poolFixture } from "./pool-fixture.ts";
@@ -10,7 +13,10 @@ import type { PoolDeps } from "./pool-context.ts";
 const NEVER_USED = { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] };
 const LISTING = JSON.stringify({ result: { workspaces: [{ label: "t-nbf-1", workspace_id: "w7", agent_status: "idle" }] } });
 
-/** A context whose herdr, synchronous or asynchronous, is the given function, recording every call each was asked. */
+/**
+ * A context whose herdr, synchronous or asynchronous, is the given function, recording every call each was asked.
+ * @param answer what herdr answers to an asynchronous call, given its arguments
+ */
 function contextOver(answer: (args: string[]) => Promise<string>) {
   const made = poolFixture();
   const sync: string[][] = [];

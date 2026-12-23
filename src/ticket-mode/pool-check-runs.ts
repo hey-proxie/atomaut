@@ -1,11 +1,4 @@
 // @ts-check
-// module: the runs the board starts for its After-merge checks (A11-302) -- the verifier run of an `agent` check, the one-time migration pass, and the follow-up a failed check of the org's is filed with
-//
-// A VERIFIER RUN IS A WRITER RUN THAT FILES NO TICKET. The board has one kind of short, unattended run of its own (`WriterRun`: a brief, a mark for the hook, an outcome file, a time limit), so the verifier and the migration pass are
-// two modes of it (`verify`, `migrate`) rather than a second copy of that machinery. They run on Sonnet with their own time limit (`after-merge/verify.ts`), are not counted as new-ticket requests, and are not listed as such.
-//
-// THE SWEEP QUEUES THEM, THE RUN CLOSES THE CHECK. `queueCheckRuns` runs at the end of each tracker refresh: it gives an `agent` check whose change is installed to a verifier run, settles a check whose run ended without a result, gives
-// a pass to the checks still on the retired session runner, the oldest waiting check first, and records why an `agent` check has no run. A finished run closes its check through `POST /api/after-merge/<KEY>/<n>` (`route.ts`), the route a person's close uses, so one set of rules governs every close.
 import { isToBeAdopted } from "./after-merge/adopted.ts";
 import { afterMergeRoute } from "./after-merge/route.ts";
 import { closeCheck, decideFollowUp, followUpText, isUnmigrated, type CheckRecord, type ChecksFile } from "./after-merge/checks.ts";
@@ -25,10 +18,15 @@ import { MAX_WRITER_RUNS, type WriterRun } from "./queue/queue-entries-and-outco
 import { isTicketWriter } from "./queue/writer-modes.ts";
 import { PLACES_KEPT_FOR_PEOPLE } from "./dependency-updates/request.ts";
 
-/** Who asked, on a new-ticket request the board makes itself: it waits its turn as an agent's does, and is not taken for a person's (HEY-284). */
+/** Who asked, on a new-ticket request the board makes itself: it waits its turn as an agent's does, and is not taken for a person's. */
 const BOARD_ASKS = "board";
 
-/** The brief of a check run, read from the checks as they stand when it starts. THROWS when the checks it is for are gone or already settled, which fails the run with that reason. */
+/**
+ * The brief of a check run, read from the checks as they stand when it starts. THROWS when the checks it is for are gone or already settled, which fails the run with that reason.
+ * @param ctx the pool's context
+ * @param run the check run to brief
+ * @param dir the directory the run works in
+ */
 export function checkRunBrief(ctx: PoolContext, run: WriterRun, dir: string): string {
   const file = loadChecks(afterMergeChecksPath(ctx.settings.stateDir));
   const ids = run.checks ?? [];
@@ -45,6 +43,9 @@ export function checkRunBrief(ctx: PoolContext, run: WriterRun, dir: string): st
 /**
  * A check run's outcome, read once its agent is idle (A11-302). A verifier run's `passed`, `failed` or `superseded` closes its check, and its `cannot-run-here` parks it (A11-361) and its `read-again` sets a new `dueAt` (HEY-220); a migration pass's answers rewrite the checks it was given (`applyMigration`). An outcome the contract
  * refuses, or a run that could not decide (`needs-human`), ends the run failed with that reason: the sweep then tries the check again, or settles it without the run.
+ * @param ctx the pool's context
+ * @param run the check run that ended
+ * @param text the final output of its agent, the outcome it wrote
  */
 export async function finishCheckRun(ctx: PoolContext, run: WriterRun, text: string): Promise<void> {
   const { finishing, now, settings } = ctx;
@@ -75,14 +76,22 @@ function closeVerifiedCheck(ctx: PoolContext, run: WriterRun, verdict: VerifyOut
   if (id !== undefined) closeVerified(ctx, id, verdict);
 }
 
-/** Close a check run's workspace, and forget its run. */
+/**
+ * Close a check run's workspace, and forget its run.
+ * @param ctx the pool's context
+ * @param run the check run to close
+ */
 function closeCheckRun(ctx: PoolContext, run: WriterRun): void {
   const { name } = writerPlace(ctx, run);
   if (run.workspace) closeWorkspaceLater(ctx, run.workspace);
   forgetRun(ctx, name);
 }
 
-/** Close a check a verifier run decided, through the route a person's close uses. A refusal (the check was closed meanwhile) is logged and changes nothing. A `cannot-run-here` closes nothing: the check is parked on what it needs (A11-361). A `read-again` closes nothing either: the check is due again later (HEY-220). */
+/** Close a check a verifier run decided, through the route a person's close uses, so one set of rules governs every close. A refusal (the check was closed meanwhile) is logged and changes nothing. A `cannot-run-here` closes nothing: the check is parked on what it needs. A `read-again` closes nothing either: the check is due again later.
+ * @param ctx the pool's context
+ * @param id the check's id in the checks file
+ * @param verdict the outcome the verifier run gave
+ */
 function closeVerified(ctx: PoolContext, id: string, verdict: VerifyOutcome): void {
   if (verdict.kind === "cannot-run-here") {
     changeChecks(afterMergeChecksPath(ctx.settings.stateDir), (file) => parkCheck(file, id, verdict.needs, verdict.evidence));
@@ -96,22 +105,39 @@ function closeVerified(ctx: PoolContext, id: string, verdict: VerifyOutcome): vo
   if (status !== 200) log(`the verifier run for ${id} could not close it: ${JSON.stringify(body)}`);
 }
 
-/** The entries of a migration pass that answer a check the pass was given: an entry for any other check is ignored, so a pass cannot rewrite what it was not asked. PURE. */
+/**
+ * The entries of a migration pass that answer a check the pass was given: an entry for any other check is ignored, so a pass cannot rewrite what it was not asked. PURE.
+ * @param run the migration pass
+ * @param entries the answers the pass wrote
+ */
 const answered = (run: WriterRun, entries: readonly MigrationEntry[]): MigrationEntry[] => entries.filter(({ id }) => run.checks?.includes(id) === true);
 
-// --- QUEUEING ---
 
-/** The unfinished check runs of the queue. */
+/**
+ * The unfinished check runs of the queue.
+ * @param ctx the pool's context
+ */
 const unfinishedCheckRuns = (ctx: PoolContext): WriterRun[] => (ctx.store.get().writers ?? []).filter((run) => isCheckRun(run.mode) && run.phase !== "finished");
 
-/** The file with the verifier of check `id` recorded as `verifier`: the run queued for it and the tries so far, or no run (`run: null`) once the one it had ended with no result, so another may be given the check. PURE. */
+/** The file with the verifier of check `id` recorded as `verifier`: the run queued for it and the tries so far, or no run (`run: null`) once the one it had ended with no result, so another may be given the check. PURE.
+ * @param file the checks file
+ * @param id the check's id
+ * @param verifier the verifier record to set on the check
+ */
 const withVerifier = (file: ChecksFile, id: string, verifier: CheckRecord["verifier"]): ChecksFile =>
   ({ checks: { ...file.checks, [id]: { ...file.checks[id], verifier } } });
 
-/** Whether a check is parked on a capability and stays so: no runner has it, or one has it and the check has used all its tries (a run there that cannot run it either must not be queued for ever). */
+/** Whether a check is parked on a capability and stays so: no runner has it, or one has it and the check has used all its tries (a run there that cannot run it either must not be queued for ever).
+ * @param check the check to read
+ */
 const waitsOnCapability = (check: CheckRecord): boolean => check.needs !== undefined && (check.needs.routedTo === undefined || (check.verifier?.tries ?? 0) >= MAX_RUN_TRIES);
 
-/** The file with the checks closed failed before their window could end opened again, the checks parked on a capability routed to a runner that has it, and each check with a delay due that long after its change is installed. PURE. */
+/**
+ * The file with the checks closed failed before their window could end opened again, the checks parked on a capability routed to a runner that has it, and each check with a delay due that long after its change is installed. PURE.
+ * @param file the checks file
+ * @param installed says whether a check's change is installed on this host
+ * @param now the current time, in milliseconds
+ */
 const scheduled = (file: ChecksFile, installed: (check: CheckRecord) => boolean, now: number): ChecksFile => scheduleWindows(routeParked(reopenClosedTooSoon(file)), installed, now);
 
 /**
@@ -122,6 +148,8 @@ const scheduled = (file: ChecksFile, installed: (check: CheckRecord) => boolean,
  *
  * A check about a delay after release is scheduled first (A11-361): it is due that long after its change is installed, and is given to no run before (`window.ts`); a check closed failed before its window could end is opened again and
  * scheduled; a check parked on what this host lacks is routed to a runner that has it.
+ * @param ctx the pool's context
+ * @param installed says whether a check's change is installed on this host
  */
 export function queueCheckRuns(ctx: PoolContext, installed: (check: CheckRecord) => boolean): void {
   const path = afterMergeChecksPath(ctx.settings.stateDir);
@@ -133,7 +161,11 @@ export function queueCheckRuns(ctx: PoolContext, installed: (check: CheckRecord)
   dismissOldCheckRuns(ctx);
 }
 
-/** The `file` with each check's `waitingFor` as {@link whyNoRun} reads it at `now`, by what `installed` says, and none where it gives none. Returns `file` itself when none changes. */
+/** The `file` with each check's `waitingFor` as {@link whyNoRun} reads it at `now`, by what `installed` says, and none where it gives none. Returns `file` itself when none changes.
+ * @param file the checks file
+ * @param installed says whether a check's change is installed on this host
+ * @param now the current time, in milliseconds
+ */
 function withWhyNoRun(file: ChecksFile, installed: (check: CheckRecord) => boolean, now: number): ChecksFile {
   const changed = Object.values(file.checks).flatMap((check) => {
     const reason = whyNoRun(check, installed, now);
@@ -147,6 +179,9 @@ function withWhyNoRun(file: ChecksFile, installed: (check: CheckRecord) => boole
  * Why no run holds `check` at `now`: no place is free for it (`run`: it is ready for one), or `installed` says its change is not installed (`release`). Undefined for a check a run holds, one that is no open `agent` check, and one that waits on what its
  * own fields say: a capability no runner has, or a window that has not ended. A delay is counted from the installed release (`window.ts`), so a change not installed yet is the reason even
  * for a check that has one.
+ * @param check the check to read
+ * @param installed says whether a check's change is installed on this host
+ * @param now the current time, in milliseconds
  */
 function whyNoRun(check: CheckRecord, installed: (check: CheckRecord) => boolean, now: number): CheckRecord["waitingFor"] {
   if (!wantsARun(check)) return undefined;
@@ -154,13 +189,19 @@ function whyNoRun(check: CheckRecord, installed: (check: CheckRecord) => boolean
   return awaitsWindow(check, now) ? undefined : "run";
 }
 
-/** Whether `check` is an open `agent` check that no run holds, that waits on no capability, and that the board is not about to take on itself (HEY-42). */
+/** Whether `check` is an open `agent` check that no run holds, that waits on no capability, and that the board is not about to take on itself (HEY-42).
+ * @param check the check to read
+ */
 const wantsARun = (check: CheckRecord): boolean => check.state === "open" && check.runner === "agent" && (check.verifier?.run ?? null) === null && !waitsOnCapability(check) && !isToBeAdopted(check);
 
 /** A check run ready to be queued: the listing of the oldest check it carries, and what queues it. */
 type ReadyRun = Readonly<{ listedAt: number; queue: () => void }>;
 
-/** Queue the runs of `ready` on `ctx`, the one with the check listed longest ago first, while a place is free. Runs as old as each other keep the order they are given in, which is their checks' order. */
+/**
+ * Queue the runs of `ready` on `ctx`, the one with the check listed longest ago first, while a place is free. Runs as old as each other keep the order they are given in, which is their checks' order.
+ * @param ctx the pool's context
+ * @param ready the runs to queue, each with the listing time of its oldest check
+ */
 function queueOldestFirst(ctx: PoolContext, ready: readonly ReadyRun[]): void {
   for (const run of [...ready].sort((a, b) => a.listedAt - b.listedAt)) {
     if (unfinishedCheckRuns(ctx).length >= MAX_BOARD_CHECK_RUNS) return;
@@ -168,7 +209,12 @@ function queueOldestFirst(ctx: PoolContext, ready: readonly ReadyRun[]): void {
   }
 }
 
-/** A verifier run for each check of the file at `path` that is ready for one: by `installed` and the clock of `ctx`, {@link whyNoRun} says it waits only for a place. */
+/**
+ * A verifier run for each check of the file at `path` that is ready for one: by `installed` and the clock of `ctx`, {@link whyNoRun} says it waits only for a place.
+ * @param ctx the pool's context
+ * @param path the path of the checks file
+ * @param installed says whether a check's change is installed on this host
+ */
 function verifierRuns(ctx: PoolContext, path: string, installed: (check: CheckRecord) => boolean): ReadyRun[] {
   const ready = Object.values(loadChecks(path).checks).filter((check) => whyNoRun(check, installed, ctx.now()) === "run");
   return ready.map((check) => ({ listedAt: check.listedAt, queue: () => {
@@ -177,7 +223,11 @@ function verifierRuns(ctx: PoolContext, path: string, installed: (check: CheckRe
   } }));
 }
 
-/** Queue one check run, or log why not. Returns whether it was queued. */
+/**
+ * Queue one check run, or log why not. Returns whether it was queued.
+ * @param ctx the pool's context
+ * @param run the run to queue: its id, request, mode and checks
+ */
 function queueRun(ctx: PoolContext, run: Pick<WriterRun, "id" | "request" | "mode" | "checks">): boolean {
   try {
     update(ctx, (queue) => queueWriter(queue, { ...run, placement: "auto", form: {}, model: VERIFIER_MODEL, effort: VERIFIER_EFFORT }, ctx.now()));
@@ -188,7 +238,11 @@ function queueRun(ctx: PoolContext, run: Pick<WriterRun, "id" | "request" | "mod
   }
 }
 
-/** A run id no other run on the board holds: the prefix, the time and the first counter that is free. */
+/**
+ * A run id no other run on the board holds: the prefix, the time and the first counter that is free.
+ * @param ctx the pool's context
+ * @param prefix the letter the id starts with, which tells the kind of run
+ */
 function freshId(ctx: PoolContext, prefix: string): string {
   const taken = new Set((ctx.store.get().writers ?? []).map(({ id }) => id));
   for (let counter = 0; ; counter += 1) {
@@ -197,41 +251,69 @@ function freshId(ctx: PoolContext, prefix: string): string {
   }
 }
 
-/** Give an agent each check of the file at `path` whose migration passes are spent: it queues no run on `ctx`, so it waits for no place. */
+/**
+ * Give an agent each check of the file at `path` whose migration passes are spent: it queues no run on `ctx`, so it waits for no place.
+ * @param ctx the pool's context
+ * @param path the path of the checks file
+ */
 function handOverSpentMigrations(ctx: PoolContext, path: string): void {
   const spent = idleUnmigrated(ctx, path).filter(migrationSpent).map(({ id }) => id);
   if (spent.length > 0) changeChecks(path, (file) => giveToAgent(file, spent, ctx.now()));
 }
 
-/** The checks of the file at `path` still on the retired runner that no migration pass of `ctx` holds, oldest first. */
+/**
+ * The checks of the file at `path` still on the retired runner that no migration pass of `ctx` holds, oldest first.
+ * @param ctx the pool's context
+ * @param path the path of the checks file
+ */
 function idleUnmigrated(ctx: PoolContext, path: string): CheckRecord[] {
   const inFlight = new Set(unfinishedCheckRuns(ctx).filter((run) => run.mode === "migrate").flatMap((run) => run.checks ?? []));
   return unmigratedChecks(loadChecks(path)).filter((check) => !inFlight.has(check.id));
 }
 
-/** Whether {@link MAX_RUN_TRIES} migration passes have been queued for `check`. */
+/**
+ * Whether {@link MAX_RUN_TRIES} migration passes have been queued for `check`.
+ * @param check the check to read
+ */
 const migrationSpent = (check: CheckRecord): boolean => (check.migrating?.tries ?? 0) >= MAX_RUN_TRIES;
 
-/** A migration pass of `ctx` for each {@link MIGRATION_BATCH} of the checks of the file at `path` still on the retired runner, which re-reads them. */
+/**
+ * A migration pass of `ctx` for each {@link MIGRATION_BATCH} of the checks of the file at `path` still on the retired runner, which re-reads them.
+ * @param ctx the pool's context
+ * @param path the path of the checks file
+ */
 function migrationRuns(ctx: PoolContext, path: string): ReadyRun[] {
   const waiting = idleUnmigrated(ctx, path).filter((check) => !migrationSpent(check));
   const batches = Array.from({ length: Math.ceil(waiting.length / MIGRATION_BATCH) }, (_, n) => waiting.slice(n * MIGRATION_BATCH, (n + 1) * MIGRATION_BATCH));
   return batches.map((batch) => ({ listedAt: batch[0].listedAt, queue: () => queueMigrationPass(ctx, path, batch.map(({ id }) => id)) }));
 }
 
-/** Queue one migration pass on `ctx` over the checks `batch`, and count it on each in the file at `path`. */
+/**
+ * Queue one migration pass on `ctx` over the checks `batch`, and count it on each in the file at `path`.
+ * @param ctx the pool's context
+ * @param path the path of the checks file
+ * @param batch the ids of the checks the pass re-reads
+ */
 function queueMigrationPass(ctx: PoolContext, path: string, batch: string[]): void {
   if (queueRun(ctx, { id: freshId(ctx, "c"), request: migrationRequest(batch), mode: "migrate", checks: batch })) changeChecks(path, (file) => withMigrationTry(file, batch));
 }
 
-/** The `file` with one more migration pass counted on each check of `batch` it still holds. PURE. */
+/**
+ * The `file` with one more migration pass counted on each check of `batch` it still holds. PURE.
+ * @param file the checks file
+ * @param batch the ids of the checks the pass re-reads
+ */
 function withMigrationTry(file: ChecksFile, batch: readonly string[]): ChecksFile {
   const tried = batch.flatMap((id) => (file.checks[id] === undefined ? [] : [file.checks[id]]))
     .map((check) => [check.id, { ...check, migrating: { tries: (check.migrating?.tries ?? 0) + 1 } }]);
   return { checks: { ...file.checks, ...Object.fromEntries(tried) } };
 }
 
-/** A verifier run that ended with no result: the check is given to another run, and after {@link MAX_RUN_TRIES} runs it is closed failed, saying how the last ended. */
+/**
+ * A verifier run that ended with no result: the check is given to another run, and after {@link MAX_RUN_TRIES} runs it is closed failed, saying how the last ended.
+ * @param ctx the pool's context
+ * @param path the path of the checks file
+ */
 function settleEndedVerifiers(ctx: PoolContext, path: string): void {
   const live = (id: string): boolean => unfinishedCheckRuns(ctx).some((run) => run.id === id);
   const ended = Object.values(loadChecks(path).checks).filter((check) => check.state === "open" && check.runner === "agent" && check.verifier?.run !== undefined && check.verifier.run !== null && !live(check.verifier.run));
@@ -242,13 +324,20 @@ function settleEndedVerifiers(ctx: PoolContext, path: string): void {
   }
 }
 
-/** What a verifier run that ended without closing its check is told as: its failure, or that it was gone. */
+/**
+ * What a verifier run that ended without closing its check is told as: its failure, or that it was gone.
+ * @param ctx the pool's context
+ * @param check the check whose verifier run ended
+ */
 function endedWith(ctx: PoolContext, check: CheckRecord): string {
   const run = (ctx.store.get().writers ?? []).find((each) => each.id === check.verifier?.run);
   return run?.failure ?? (run === undefined ? "its run is no longer on the board" : "it wrote no result");
 }
 
-/** Whether the verifier run of `check` ended for the board's own reasons, which are no try of the check's: it never got an agent, an update stopped it, or the pool restarted under it. */
+/** Whether the verifier run of `check` ended for the board's own reasons, which are no try of the check's: it never got an agent, an update stopped it, or the pool restarted under it.
+ * @param ctx the pool's context
+ * @param check the check whose verifier run ended
+ */
 function boardEnded(ctx: PoolContext, check: CheckRecord): boolean {
   const run = (ctx.store.get().writers ?? []).find((each) => each.id === check.verifier?.run);
   return run !== undefined && (run.workspace === undefined || /^(stopped for the update|the pool restarted)/.test(run.failure ?? ""));
@@ -257,25 +346,39 @@ function boardEnded(ctx: PoolContext, check: CheckRecord): boolean {
 /** How long a finished check run stays on the queue before the sweep dismisses it: its result is on its check, and the board keeps no list of them. */
 export const CHECK_RUN_KEPT_MS = 24 * 60 * 60_000;
 
-/** Dismiss the finished check runs kept for {@link CHECK_RUN_KEPT_MS} that no open check still reads its ending from. */
+/**
+ * Dismiss the finished check runs kept for {@link CHECK_RUN_KEPT_MS} that no open check still reads its ending from.
+ * @param ctx the pool's context
+ */
 function dismissOldCheckRuns(ctx: PoolContext): void {
   const wanted = new Set(Object.values(loadChecks(afterMergeChecksPath(ctx.settings.stateDir)).checks).flatMap((check) => (check.state === "open" && check.verifier?.run !== undefined && check.verifier.run !== null ? [check.verifier.run] : [])));
   const old = (ctx.store.get().writers ?? []).filter((run) => isCheckRun(run.mode) && run.phase === "finished" && ctx.now() - (run.finishedAt ?? ctx.now()) > CHECK_RUN_KEPT_MS && !wanted.has(run.id));
   for (const run of old) update(ctx, (queue) => dismissWriter(queue, run.id));
 }
 
-/** The file with `check` closed failed by the board, with `why` as its evidence. PURE. */
+/**
+ * The file with `check` closed failed by the board, with `why` as its evidence. PURE.
+ * @param file the checks file
+ * @param check the check to close
+ * @param why how its verifier run ended
+ * @param now the current time, in milliseconds
+ */
 function closeResult(file: ChecksFile, check: CheckRecord, why: string, now: number): ChecksFile {
   const closed = closeCheck(file, check.id, { result: "failed", evidence: `the verifier run ended without a result after ${check.verifier?.tries ?? 0} tries: ${why}`.slice(0, 300), by: "board" }, now);
   return closed.ok ? closed.file : file;
 }
 
-/** How many new-ticket requests are unfinished: the places the follow-ups share with the people's requests. */
+/**
+ * How many new-ticket requests are unfinished: the places the follow-ups share with the people's requests.
+ * @param ctx the pool's context
+ */
 const unfinishedTicketRequests = (ctx: PoolContext): number => (ctx.store.get().writers ?? []).filter((run) => isTicketWriter(run) && run.phase !== "finished").length;
 
 /**
  * File the follow-up of each failed check of the org's whose follow-up is undecided (A11-302): the board is the runner, so it decides, as a person did on the page. A follow-up is a quick ticket-writer request with the text a person's would have
  * (`followUpText`); the check records the request that was queued. A machine with no `tickets.writer` files none, and says so once; the check stays failed with its follow-up undecided on the ticket's Run detail.
+ * @param ctx the pool's context
+ * @param said the keys already reported this sweep, so each is logged once
  */
 export function fileFollowUps(ctx: PoolContext, said: Set<string>): void {
   const path = afterMergeChecksPath(ctx.settings.stateDir);
@@ -310,6 +413,8 @@ function sayOnce(said: Set<string>, key: string, message: string): void {
 /**
  * File the one ticket of each capability a check could not run for (A11-361): a verifier run ended `cannot-run-here` naming what this host lacks, and no runner has it. The ticket is a quick ticket-writer request, filed once for the capability
  * however many checks need it; every check parked on it records the request, so the next sweep files nothing more. A machine with no `tickets.writer` files none, and says so once; the checks stay parked.
+ * @param ctx the pool's context
+ * @param said the keys already reported this sweep, so each is logged once
  */
 export function fileCapabilityRequests(ctx: PoolContext, said: Set<string>): void {
   const path = afterMergeChecksPath(ctx.settings.stateDir);

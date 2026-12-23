@@ -1,9 +1,7 @@
 // @ts-check
-// module: the board's own log lines for a person (A11-478) -- `GET /api/board-log?since=<epoch ms>&kind=<kind>`
-//
-// READ ONLY. `atomaut mcp`'s `board_log` reads here; the route answers `readBoardLog` (`board-log.ts`), which reads the instance's and the watchdog's lines from the journal or the launchd log files. A `since` that is
-// not a time, or more than {@link MAX_BACK_MS} back, and a kind that is not one of `LOG_KINDS`, are refused with a 400, so one call never reads the whole journal; a log that cannot be read is a 502 that names the
-// command, never an empty log. The ticket hook refuses this path to every run (`BOARD_HOST_ROUTE_REFUSAL`), as it does every route in `mcp-routes.ts`.
+/**
+ * This route is read only, and the ticket hook refuses it to every run (`BOARD_HOST_ROUTE_REFUSAL`), as it does every route in `mcp-routes.ts`.
+ */
 import { isLogKind, LOG_KINDS } from "./board-log-kinds.ts";
 import { type BoardLogAsk, type BoardLogRead, LogReadFailure, readBoardLog } from "./board-log.ts";
 
@@ -17,7 +15,15 @@ type Answer = [number, unknown];
 
 const refuse = (status: number, error: string): Answer => [status, { error }];
 
-/** `GET /api/board-log`: the board's own log lines after `since`, of `kind` when named, newest last. Undefined for any other request. */
+/**
+ * `GET /api/board-log`: the board's own log lines after `since`, of `kind` when named, newest last. Undefined for any other request.
+ * A log that cannot be read is a 502 that names the command, never an empty log.
+ * @param deps the board's clock and the log reader
+ * @param method the request's method, which must be `GET`
+ * @param path the request's path, which must be `/api/board-log`
+ * @param _body the request's body, which this route does not read
+ * @param query the request's query, with `since` and `kind`
+ */
 export async function boardLogRoute(deps: BoardLogRouteDeps, method: string, path: string, _body: unknown, query: URLSearchParams): Promise<Answer | undefined> {
   if (method !== "GET" || path !== "/api/board-log") return undefined;
   const named = logAskOf(query, deps.now());
@@ -30,7 +36,12 @@ export async function boardLogRoute(deps: BoardLogRouteDeps, method: string, pat
   }
 }
 
-/** The ask `query` names at `now`, or why it names none. PURE. */
+/**
+ * The ask `query` names at `now`, or why it names none. PURE.
+ * A `since` that is not a time, or more than 7 days back, and a kind that is not one of `LOG_KINDS`, are refused with a 400, so one call never reads the whole journal.
+ * @param query the request's query, with `since` and `kind`
+ * @param now the board's clock, in milliseconds
+ */
 export function logAskOf(query: URLSearchParams, now: number): Readonly<{ ask: BoardLogAsk }> | Readonly<{ error: string }> {
   const since = query.get("since");
   const kind = query.get("kind");

@@ -1,5 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, the clock, the serve check and the host's reads are injected; the pool is driven over fakes and nothing is read of the machine
-// A11-279: the board names what is wrong with the host (/tmp over its limit, a soft lockup this boot, a serve it could not put back, the hang settings drifting), with when it began, and clears each alert when its condition clears
+/**
+ * Refused serves are asked again every fifth check (pool-exposure.ts), so the pass that finds them back is that far on.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { poolFixture } from "./pool-fixture.ts";
@@ -118,7 +121,6 @@ test("A11-279: a serve the board could not put back and a port another entry hol
     ["serve:terminal", "The terminal serve on port 9444 is held by another entry, which the board leaves alone: port 9444 already serves http://127.0.0.1:9999 on the tailnet."],
   ]);
   run.host.serves = [{ service: "ui", state: "reapplied", port: 9443 }, { service: "terminal", state: "present", port: 9444 }];
-  // Refused serves are asked again every fifth check (pool-exposure.ts), so the pass that finds them back is that far on.
   await run.advance(25_000 * 5);
   assert.deepEqual(run.pool.hostAlerts(), [], "cleared in the pass that found the serves in place");
 });

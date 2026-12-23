@@ -1,16 +1,4 @@
-// a11ign/agent-org A11-174, A11-209: READING A RUNNING AGENT'S PANE FOR A CLAUDE CODE PERMISSION OR CONFIRMATION PROMPT, so the pool can answer it No on an unattended run and say so.
-//
-// Claude Code asks a person before some commands even with permissions bypassed (an `rm` on a path built from a variable that could be empty, A11-160), and nobody answers on an unattended
-// run. Two results for a dialog; a pane that shows none gives neither, unless it ends as a dangerous `rm`'s prompt does:
-//   - a SAFETY PROMPT: a dialog whose question starts `Do you want to` and that offers a `No` choice, with the command it asks about and its warning line, and, for a subagent's,
-//     the subagent's name. Older Claude Code drew `No ... (esc)`; 2.1.310 draws a bare `No`, which counts only in a tool's ruled box (A11-209), or at the foot of a dangerous `rm`'s prompt read by its text (HEY-139);
-//   - a TRUST PROMPT: Claude Code asking whether a directory is trusted ("Is this a directory you created or one you trust?", A11-468), with the directory when the pane shows it. Its first
-//     line is the sentence the card shows, "Claude Code is asking to trust <dir>: answer it in the terminal". It is never answered here: trusting a directory is a person's call;
-//   - an UNRECOGNISED PROMPT: any other dialog, with its first line and its text. Nothing is pressed in it: the pool restarts the agent once (`pool-dialog-restart.ts`, A11-496), then leaves it for a person.
-// The two start dialogs ("Is this a project you created or one you trust?", "Allow external CLAUDE.md file imports?") have another shape, and their No means exit: the pool answers them Yes
-// first (`pool-start.ts`) and they are never read as safety prompts here. A start trust dialog the pool does not answer (not its own folder, or out of answers) reads as a trust prompt.
-//
-// PURE, and a leaf: the dialog reader it builds on (`pane-dialog-read.ts`) imports nothing.
+/** PURE, and a leaf: the dialog reader it builds on imports nothing. */
 import { isFrame, paneLines, readDialogLines } from "../pane-dialog-read.ts";
 
 /** The longest command quoted: a pasted script is cut. */
@@ -23,7 +11,7 @@ export const DIALOG_TEXT_CHARS = 1000;
 const QUESTION = /^Do you want to\b/;
 /** The choice older Claude Code draws for No: `No, and tell Claude what to do differently (esc)`. */
 const NO_CHOICE_ESC = /^No\b.*\(esc\)$/i;
-/** The choice Claude Code 2.1.310 draws for No: exactly `No`. It is a safety prompt's only inside a tool's ruled box, because the start dialogs' No means exit (`No, exit`). */
+/** The choice Claude Code 2.1.310 draws for No: exactly `No`. It is a safety prompt's only inside a tool's ruled box, because the start dialogs' No means exit (`No, exit`). The start dialogs, which the pool answers Yes first (`pool-start.ts`), are never read as safety prompts here. */
 const NO_CHOICE = /^No$/i;
 /**
  * The heading of the box a tool asks about: `Bash command`, `Edit file`. The command is under it. A subagent's tool call adds ` · from the <name> agent`, and `<name>` is kept.
@@ -57,13 +45,16 @@ const COMMAND_HEADING = /^Bash command\b/i;
 
 /**
  * The question of every Claude Code trust dialog: the start dialog's ("a project", "is" in 2.1.336) and the one `--add-dir` and `/cd` raise since 2.1.326 ("a directory"). It starts its
- * line, after only the dialog's own lead-in: a command, a description or an agent's output that quotes it does not.
+ * line, after only the dialog's own lead-in: a command, a description or an agent's output that quotes it does not. A start trust dialog the pool does not answer (not its own folder, or out of answers) reads as a trust prompt.
  */
 const TRUST_QUESTION = /^(?:This session hasn't worked here before\.\s+|Quick safety check:\s+)?is this a (?:project|directory) you created or one you trust\?/i;
 /** The heading the directory is drawn under, on its own line or the next: `--add-dir`'s, `/cd`'s, and the one for a session that moved. */
 const NEW_DIRECTORY = /^(?:Adding a new directory|Moving to a new directory|Now in a new directory):\s*(.*)$/;
 
-/** What a pane's dialog is. An `unrecognised` one carries its `text` (A11-496): its own lines above the question, the question and the choices, cut to {@link DIALOG_TEXT_CHARS}, for the board's log. */
+/**
+ * What a pane's dialog is. An `unrecognised` one carries its `text` (A11-496): its own lines above the question, the question and the choices, cut to {@link DIALOG_TEXT_CHARS}, for the board's log. A `trust` prompt is never answered here:
+ * trusting a directory is a person's call. An `unrecognised` prompt is not pressed either: the pool restarts the agent once (`pool-dialog-restart.ts`, A11-496), then leaves it for a person.
+ */
 export type PanePrompt =
   | { kind: "safety"; command: string; warning: string; firstLine: string; agent?: string }
   | { kind: "trust"; dir: string | null; firstLine: string }
@@ -80,11 +71,16 @@ type Block = { lines: string[]; ruled: boolean };
 /** The lines of a dialog wrapped in more than four paragraph lines are not all in its paragraph: they are the lines above it, back to the rule Claude Code draws on top of a dialog. */
 const BOX_LINES = 12;
 
-/** The sentence the card shows for a trust prompt (A11-468). PURE. */
+/**
+ * The sentence the card shows for a trust prompt (A11-468). PURE.
+ * @param dir the directory the dialog names, or null when it names none
+ */
 export const trustSentence = (dir: string | null): string => `Claude Code is asking to trust ${dir ?? "a directory"}: answer it in the terminal`;
 
 /**
- * What a running agent's pane shows, or null when it shows no prompt (or could not be read): the dialog on it, and for a dangerous `rm` also the prompt its fixed text shows. PURE. @param {string | null} pane
+ * What a running agent's pane shows, or null when it shows no prompt (or could not be read): the dialog on it, and for a dangerous `rm` also the prompt its fixed text shows. Claude Code asks a person before some commands even with permissions bypassed,
+ * and nobody answers on an unattended run, so the pool answers No to a safety prompt. PURE.
+ * @param pane the agent's pane text, or null when it could not be read
  */
 export function readSafetyPrompt(pane: string | null): PanePrompt | null {
   if (pane === null) return null;
@@ -93,7 +89,10 @@ export function readSafetyPrompt(pane: string | null): PanePrompt | null {
   return promptByText(pane) ?? read;
 }
 
-/** What the dialog reader makes of the text `pane`, or null when it finds no dialog on it. PURE. */
+/**
+ * What the dialog reader makes of the text `pane`, or null when it finds no dialog on it. PURE.
+ * @param pane the agent's pane text
+ */
 function dialogPrompt(pane: string): PanePrompt | null {
   const read = readDialogLines(pane);
   if (read === null) return null;
@@ -112,6 +111,7 @@ function dialogPrompt(pane: string): PanePrompt | null {
 /**
  * A dangerous `rm` prompt in the text `pane` that the dialog reader could not read, by its fixed text (HEY-139): the warning, then the question, its two choices and the key hint at the foot of the
  * pane, however the box above them is drawn. A question menu, or output that quotes a prompt, does not end that way. The command is the one under the tool heading, or "" when none is on screen. PURE.
+ * @param pane the agent's pane text
  */
 function promptByText(pane: string): PanePrompt | null {
   const lines = paneLines(pane).map((line) => line.trim());
@@ -124,19 +124,28 @@ function promptByText(pane: string): PanePrompt | null {
   return { kind: "safety", command, warning, firstLine: lines[asked], ...(agent === undefined ? {} : { agent }) };
 }
 
-/** Whether `under`, the lines below a question, are its `Yes` and `No` choices and the key hint, and nothing else. PURE. */
+/**
+ * Whether `under`, the lines below a question, are its `Yes` and `No` choices and the key hint, and nothing else. PURE.
+ * @param under the lines below the question
+ */
 function isMenuAtFoot(under: readonly string[]): boolean {
   const [yes = "", no = "", ...hint] = under.filter((line) => line !== "" && !isFrame(line) && !RULE.test(line));
   return FOOT_YES.test(yes) && FOOT_NO.test(no) && isKeyHint(hint);
 }
 
-/** Whether `lines` are one key hint that offers Esc, as a narrow pane may wrap it. PURE. */
+/**
+ * Whether `lines` are one key hint that offers Esc, as a narrow pane may wrap it. PURE.
+ * @param lines the lines to test
+ */
 function isKeyHint(lines: readonly string[]): boolean {
   const hint = lines.join(" ");
   return lines.length <= HINT_LINES && KEY_HINT_START.test(hint) && CANCEL_HINT.test(hint) && !OUTPUT_MARK.test(hint);
 }
 
-/** The dangerous-`rm` warning that ends the lines `above` the question: the whole of their last block, since a pane wraps it. Undefined when that block is not one. PURE. */
+/**
+ * The dangerous-`rm` warning that ends the lines `above` the question: the whole of their last block, since a pane wraps it. Undefined when that block is not one. PURE.
+ * @param above the lines above the question
+ */
 function rmWarning(above: readonly string[]): string | undefined {
   const last = blocksOf(above.filter((line) => !AUTO_DENY_NOTICE.test(line))).at(-1);
   const text = squeeze(last?.lines ?? [], COMMAND_CHARS);
@@ -146,6 +155,7 @@ function rmWarning(above: readonly string[]): string | undefined {
 /**
  * The dialog's own lines above its paragraph: those under the last frame line, or the last {@link BOX_LINES} when none is on screen. Never the agent's output above the dialog, which may
  * quote any question. PURE.
+ * @param above the lines above the dialog's paragraph
  */
 function dialogBox(above: readonly string[]): readonly string[] {
   const top = above.findLastIndex((line) => isFrame(line));
@@ -156,6 +166,8 @@ function dialogBox(above: readonly string[]): readonly string[] {
  * The command and the warning of a prompt, and the subagent that raised it, from the lines `above` the question and the lines of its paragraph before it, `preface`. The command is the block under the
  * tool's heading, and the warning is the text between it and the question: the blocks after the command, and `preface`. A pane whose heading is not on screen has no command to name: the block nearest the question stands for it,
  * with no warning. `boxed` is whether the heading is the top of a box drawn with a dashed rule under it, which is what makes a bare `No` a safety prompt's.
+ * @param above the lines above the question
+ * @param preface the lines of the question's paragraph before it
  */
 function whatIsAsked(above: readonly string[], preface: readonly string[]): { command: string; warning: string; agent?: string; boxed: boolean } {
   const blocks = blocksOf(above);
@@ -172,6 +184,7 @@ type ToolBox = { command: string; after: string[]; boxed: boolean; agent?: strin
 /**
  * The box under the last tool heading among `blocks`, or null when no heading is on screen. 2.1.310 puts a description under the heading, closed by a dashed rule, and the command between two
  * rules: then the description is not the command, and what lies between the rules is: every block of it for a Bash command, which may hold blank lines (HEY-139). One rule only closes the command itself.
+ * @param blocks the blocks of the lines above the question
  */
 function toolBox(blocks: readonly Block[]): ToolBox | null {
   const heading = blocks.findLastIndex((block) => TOOL_HEADING.test(block.lines[0]));
@@ -186,17 +199,23 @@ function toolBox(blocks: readonly Block[]): ToolBox | null {
   return { command: squeeze(command, COMMAND_CHARS), after: blocks.slice(last + 1).flatMap((block) => block.lines), boxed, ...(agent === undefined ? {} : { agent }) };
 }
 
-/** Which of `blocks` the second dashed rule of the box headed at `heading` closes: the end of its command. -1 when the box has not both rules. PURE. */
+/**
+ * Which of `blocks` the second dashed rule of the box headed at `heading` closes: the end of its command. -1 when the box has not both rules. PURE.
+ * @param blocks the blocks of the lines above the question
+ * @param heading the index of the tool heading's block
+ */
 function closingRule(blocks: readonly Block[], heading: number): number {
   if (!blocks[heading].ruled) return -1;
   const reach = COMMAND_HEADING.test(blocks[heading].lines[0]) ? blocks.length : heading + 2;
   return blocks.slice(0, reach).findIndex((block, at) => at > heading && block.ruled);
 }
 
-/** The lines above the question in blocks, nearest the question last. */
+/**
+ * The lines above the question in blocks, nearest the question last. The block a dashed rule here would close is the last one with lines, while at most one blank line has followed it.
+ * @param above the lines above the question
+ */
 function blocksOf(above: readonly string[]): Block[] {
   const blocks: Block[] = [{ lines: [], ruled: false }];
-  /** The block a dashed rule here would close: the last one with lines, while at most one blank line has followed it. */
   let open: Block | undefined;
   let blanks = 0;
   for (const line of above) {
@@ -209,7 +228,10 @@ function blocksOf(above: readonly string[]): Block[] {
   return blocks.filter((block) => block.lines.length > 0);
 }
 
-/** A trust prompt, when the dialog's own lines ask Claude Code's trust question, with the directory they name. Null for any other dialog. PURE. */
+/**
+ * A trust prompt, when the dialog's own lines ask Claude Code's trust question, with the directory they name. Null for any other dialog. PURE.
+ * @param box the dialog's own lines
+ */
 function trustPrompt(box: readonly string[]): PanePrompt | null {
   if (!box.some((line) => TRUST_QUESTION.test(line))) return null;
   const dir = askedDir(box);
@@ -219,6 +241,7 @@ function trustPrompt(box: readonly string[]): PanePrompt | null {
 /**
  * The directory a trust dialog names: the text after its heading, or the lines under it, joined, since a pane wraps a long path. A path holds no space here, so the first line that does
  * (the question) ends it, as does a blank line after it. Null when the pane shows no heading or nothing under it. PURE.
+ * @param lines the dialog's own lines
  */
 function askedDir(lines: readonly string[]): string | null {
   const heading = lines.findLastIndex((line) => NEW_DIRECTORY.test(line));
@@ -240,12 +263,19 @@ const PARSE_ADVICE = "Claude Code could not parse the command, so rewrite it in 
   + "read a file list with `xargs -d '\\n' cmd < file` or a `while IFS= read -r` loop, run it again that way, and carry on.";
 const SUBAGENT_ADVICE = "Subagents follow the same rules on an unattended run: tell your subagent, or run the command yourself, guarded.";
 
-/** How the message names the main agent's own command. PURE. */
+/**
+ * How the message names the main agent's own command. PURE.
+ * @param command the main agent's command, or an empty string when none is on screen
+ */
 const ownCommand = (command: string): string => (command === "" ? "your last command" : `your command \`${command}\``);
 
 /**
  * The one message that tells the agent what was refused and why. A rewrite in plain bash for the parse warning, guard advice for the empty-variable warning, an explicit guarded path for the unresolvable-target one, and "another way"
  * for any other prompt. PURE. The warning is quoted when there is one, and the command is named. A subagent's prompt names the subagent and says it follows the same rules (A11-209).
+ * @param given the command, its warning, and the subagent that ran it when one did
+ * @param given.command the command the prompt asked about
+ * @param given.warning the warning the prompt gave, or an empty string
+ * @param given.agent the subagent that ran the command, when one did
  */
 export function declineMessage({ command, warning, agent }: { command: string; warning: string; agent?: string }): string {
   const named = agent === undefined ? ownCommand(command) : subagentCommand(command, agent);
@@ -253,7 +283,11 @@ export function declineMessage({ command, warning, agent }: { command: string; w
   return `The board answered No to a Claude Code safety prompt on ${named}${why} Nobody answers prompts on an unattended run. ${adviceFor(warning)}${agent === undefined ? "" : ` ${SUBAGENT_ADVICE}`}`;
 }
 
-/** How the message names a command one of the main agent's subagents ran. PURE. */
+/**
+ * How the message names a command one of the main agent's subagents ran. PURE.
+ * @param command the command, or an empty string when none is on screen
+ * @param agent the subagent's name
+ */
 function subagentCommand(command: string, agent: string): string {
   const ranBy = `your \`${agent}\` subagent ran`;
   return command === "" ? `the last command ${ranBy}` : `the command \`${command}\` that ${ranBy}`;
@@ -262,6 +296,7 @@ function subagentCommand(command: string, agent: string): string {
 /**
  * The advice for the warning: rewrite in plain bash a command that could not be parsed, guard a path that could be empty, name an explicit path where one cannot be resolved, and "another
  * way" for any other prompt. PURE.
+ * @param warning the warning the prompt gave
  */
 function adviceFor(warning: string): string {
   if (PARSE_WARNING.test(warning)) return PARSE_ADVICE;

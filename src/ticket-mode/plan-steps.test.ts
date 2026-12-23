@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure: the declarations are given here, and nothing is read
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -32,13 +33,11 @@ test("A11-168: the line names the last merged step and the next, queued until it
 });
 
 test("A11-173: a declaration naming step N without of M, or no step at all, takes the plan's size from the record or the plan and queues the step after; a plan with no remaining step stops", () => {
-  // A11-160's line: "step 2 of the plan", in a nine-step plan whose record is empty (the run started before the record existed).
   assert.deepEqual(afterPartialMerge("step 2 of the plan (identity). Steps 3 to 9 remain", [], 9), { next: { step: 3, of: 9, counted: true } }, "the first step the declaration names, counted against the plan's size");
   assert.deepEqual(afterPartialMerge("step 2 of the plan (identity). Steps 3 to 9 remain", [{ step: 1, of: 9 }]), { next: { step: 3, of: 9, counted: true } }, "the size is the record's when the record has one, with no plan read");
   assert.deepEqual(afterPartialMerge("the identity work", [{ step: 1, of: 9 }, { step: 2, of: 9 }], 9), { next: { step: 4, of: 9, counted: true } }, "no step named: the first the record does not show as merged finished");
   assert.deepEqual(afterPartialMerge("the identity work", [], 9), { next: { step: 2, of: 9, counted: true } }, "an empty record: step 1 finished");
   assert.deepEqual(afterPartialMerge("step 3 of 9", [], 4), { next: { step: 4, of: 9 } }, "a declaration that names step N of M is read as before, not counted, whatever the plan holds");
-  // Only a plan with no remaining step stops.
   assert.deepEqual(afterPartialMerge("the docs", [], 0), { stalled: "Partial merged: the docs. It names no step, and the plan has no numbered steps, so nothing was queued: close the ticket, and file what remains as its own ticket, starting from: \"the docs\"" }, "a plan with no numbered steps: the remainder is its own ticket, not a run of finished work again (A11-181)");
   assert.deepEqual(afterPartialMerge("the docs", []), { stalled: "Partial merged: the docs. It names no step, so nothing was queued: queue it to start what remains" }, "a plan not counted (yet) stops as before");
   assert.deepEqual(afterPartialMerge("the docs", [{ step: 8, of: 9 }], 9), { stalled: "Partial merged: the docs. The board counted it as step 9 of 9, the last, with Partial: the last step closes the ticket" }, "the step counted is the plan's last");
@@ -55,7 +54,6 @@ test("A11-173: a step the board counted says so in the queued and running lines,
   assert.equal(stepQueuedLine([{ step: 2, of: 9 }]), "step 2 of 9 merged; step 3 queued");
 });
 
-// A11-175: the step a pull request finishes is read from its body's `Partial:` line, and the step a run is on from its declaration, its merged steps and its plan.
 test("A11-175: partialStepOf reads the step from the body's Partial: line, in any case and under any markdown decoration, and nothing from a body without one", () => {
   const body = (line: string) => `Refs A11-160\n\n## What changed\n\n- the reviewer's calls move\n\n${line}\n\nOutside-Region: README.md — docs\n`;
   assert.deepEqual(partialStepOf(body("Partial: step 3 of 9: reviews, checks and the verdict door. Steps 4 to 9 remain.")), { step: 3, of: 9 });

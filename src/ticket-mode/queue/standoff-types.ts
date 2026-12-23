@@ -1,5 +1,4 @@
 // @ts-check
-// module: what a run records of a stand-off (A11-290) -- the types, apart from the entry that holds it
 
 /**
  * What the deciding agent decided about a stand-off (A11-290, A11-553): it `amended` the disputed decision in the plan, `upheld` the decision and the review's reasons, or `overridden` the review's block as a reviewer defect, and why. The board

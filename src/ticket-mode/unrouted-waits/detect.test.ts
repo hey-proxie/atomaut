@@ -1,5 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure reads of an in-memory queue
-// A11-461: the waits on a person that name no item of the escalation list, and the thirty minutes after which one is the signal `unrouted-human-wait`
+/**
+ * A verdict line recorded by an older board stays on a run after its pull requests merge, because the pool watches no run with nothing open.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyQueue } from "../queue.ts";
@@ -42,7 +45,6 @@ test("A11-485: a \"verdict not posted\" run whose head has a retry scheduled is 
 });
 
 test("A11-488: a \"verdict not posted\" run whose pull requests have all merged or closed owes no verdict: neither the signal nor the card says it, while one still open keeps it", () => {
-  // As the board held A11-430, A11-452, A11-455 and A11-463 on 2026-12-05: the line a board from before A11-485 recorded, kept after the pull request merged, since the pool watches no run with nothing open.
   const line = "verdict not posted: the reviewer ended without writing a verdict file";
   const OTHER = "https://github.com/a11ign/agent-org/pull/2091";
   const run = (pullStates: Record<string, string>) => ({ ticket: { key: "A11-10" }, phase: "finished", outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url: PULL }, { repo: "agent-org", url: OTHER }] }, pullStates, verdictNotPosted: line });
@@ -60,12 +62,18 @@ test("A11-461: a run working with a wait on the person's session is a wait from 
   assert.deepEqual(cases, [{ kind: "session-wait", id: "session-wait:A11-11", ticket: "A11-11", what: "A11-11 waits on the person's session", why: run.ask, since: NOW - 40 * MIN }]);
 });
 
-/** What the sweep fires for `queue`, whose asks nobody has answered, read as the board reads them (`board.ts`). */
+/**
+ * What the sweep fires for `queue`, whose asks nobody has answered, read as the board reads them (`board.ts`).
+ * @param queue the queue whose asks nobody has answered
+ */
 function firedFor(queue: Queue): string[] {
   return firingWaits(unroutedWaits(queue, unansweredRuns(queue, { answers: [] })), {}, NOW).map(({ id }) => id);
 }
 
-/** A queue holding the run A11-508, working since 12:08:25 on a wait on the person's session that names `escalation` (none when undefined), as the board held it on 2026-12-05. */
+/**
+ * A queue holding the run A11-508, working since 12:08:25 on a wait on the person's session that names `escalation`.
+ * @param escalation the escalation item the wait's ask names, or none when undefined
+ */
 function waitingOnSession(escalation: string | undefined): Queue {
   const ticket = { key: "A11-508", title: "A11-508", description: "", url: "https://linear.app/a11ign/issue/A11-508", branch: "a11-508", status: "In Progress", statusOrder: 0, team: "A11", project: null, priority: 0 } as Ticket;
   const queued = enqueue(emptyQueue(2), [ticket], { model: "sonnet", effort: "high" }, 0, null);
@@ -123,7 +131,6 @@ test("A11-486: a queued ticket held for 35 min by the files of an In progress ru
 });
 
 test("A11-510: a queued ticket held 35 min by the files of a run with no pushed branch that is Waiting on background work it declared is no wait: the pool wakes its worker", () => {
-  // As the board held A11-508, A11-497, A11-498 and A11-501 behind A11-491 on 2026-12-05.
   const parked = { ticket: { key: "A11-14" }, phase: "running", working: { kind: "working", reason: "comparing test files", waiting: true, waitingOn: "base-vs-branch test comparison", at: NOW - 40 * MIN, until: NOW + 30 * MIN }, paths: ["atomaut:src/a.ts"] };
   const cases = only([waiterOnA11_14, parked]);
   assert.deepEqual(cases, []);
@@ -131,7 +138,6 @@ test("A11-510: a queued ticket held 35 min by the files of a run with no pushed 
 });
 
 test("A11-516: A11-503 queued more than thirty minutes behind the files of A11-501, whose run has no pushed branch and waits on background work it declared, does not fire on a board that runs A11-510's fix", () => {
-  // As the board held A11-503 behind A11-501 on 2026-12-05 from 11:04:48 UTC, read at 11:40 with A11-501's wait until 14:30.
   const at = Date.parse("2026-12-05T11:40:00Z");
   const a11_503 = { ticket: { key: "A11-503" }, phase: "queued", paths: ["atomaut:src/a.ts"], waitSince: { on: "A11-501", since: Date.parse("2026-12-05T11:04:48Z") } };
   const a11_501 = { ticket: { key: "A11-501" }, phase: "running", paths: ["atomaut:src/a.ts"],
@@ -156,18 +162,25 @@ test("A11-510: a queued ticket held 35 min by the files of a run with no pushed 
     ["A11-14's run holds the files and has no pushed branch: A11-14 is Waiting on A11-9, so it cannot move by itself"], "and so is one the planner marked as waiting on that ticket");
 });
 
-/** A11-493, queued 41 min on the files of A11-508, whose run has no pushed branch and is `holder`, as the board held them on 2026-12-05 from 12:11:44 UTC. */
+/**
+ * A11-493, queued 41 min on the files of A11-508, whose run has no pushed branch and is `holder`.
+ * @param holder the fields of A11-508's run, merged over its entry
+ */
 function heldBehindA11_508(holder: object): Queue {
   const waiter = { ticket: { key: "A11-493", url: "https://linear.app/a11ign/issue/A11-493" }, phase: "queued", paths: ["atomaut:src/a.ts"], waitSince: { on: "A11-508", since: NOW - 41 * MIN } };
   return queueOf(waiter, { ticket: { key: "A11-508", url: "https://linear.app/a11ign/issue/A11-508" }, paths: ["atomaut:src/a.ts"], ...holder });
 }
 
-/** A11-508 working on a wait on the person's session that names `escalation` (none when undefined), declared 41 minutes ago with `until` a day ahead. */
+/**
+ * A11-508 working on a wait on the person's session that names `escalation`, declared 41 minutes ago with `until` a day ahead.
+ * @param escalation the escalation item the wait's ask names, or none when undefined
+ */
 const onSessionAsk = (escalation: string | undefined): object => ({ phase: "running", working: { kind: "working", reason: "needs the host's crontab", waiting: true, at: NOW - 41 * MIN, until: NOW + 24 * 60 * MIN,
   waits: [{ kind: "session", ask: "On the agents host run `crontab -l` and quote it", ...(escalation === undefined ? {} : { escalation }) }] } });
 
 /**
- * A11-508 as a Needs-you card for a stop that names `escalation` (none when undefined), finished 41 minutes ago: a round on its open pull request whose branch the board has not read pushed, so it still holds its files.
+ * A11-508 as a Needs-you card for a stop that names `escalation`, finished 41 minutes ago: a round on its open pull request whose branch the board has not read pushed, so it still holds its files.
+ * @param escalation the escalation item the stop names, or none when undefined
  */
 const onNeedsYou = (escalation: string | undefined): object => ({ phase: "finished", finishedAt: NOW - 41 * MIN, review: [{ repo: "agent-org", url: PULL }], pullStates: { [PULL]: "open" },
   outcome: { kind: "needs-human", reason: "the crontab is the chairman's", ...(escalation === undefined ? {} : { escalation }) } });

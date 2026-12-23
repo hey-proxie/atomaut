@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker and the clock are injected; the board is driven without a socket
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -17,7 +18,11 @@ import { markStarting } from "./queue/queue-transitions.ts";
 import { recordToolPin, requeueForUpdate } from "./queue/queue-pins.ts";
 import type { DrainRecord } from "../install/update-drain.ts";
 
-/** 2026-10-21 at `hour:minute` in the viewer's zone, as the banner words a time of day. */
+/**
+ * 2026-10-21 at `hour:minute` in the viewer's zone, as the banner words a time of day.
+ * @param hour the hour of the day, from 0 to 23
+ * @param minute the minute of the hour
+ */
 const at = (hour: number, minute: number): number => new Date(2026, 9, 21, hour, minute).getTime();
 const record = (over: Partial<DrainRecord> = {}): DrainRecord => ({ target: "v0.280.0", since: new Date(at(12, 30)).toISOString(), deadline: new Date(at(14, 30)).toISOString(), stopped: [], ...over });
 /** A publish run that has had its one automatic retry (A11-494), so a stop for the update is its end. */
@@ -94,7 +99,6 @@ test("A11-169: at the deadline each live run is stopped and re-queued, the updat
   assert.deepEqual(updates, ["started"], "a later pass stops nothing and starts nothing more");
   assert.equal(starts(made.herdr.calls).length, 2, "and no round starts while the record stands");
 
-  // The update applied: the record is gone, and the instance that restarted on the new version starts the rounds.
   drain.current = { kind: "none" };
   mkdirSync(join(made.root, "transcripts", "p"), { recursive: true });
   writeFileSync(join(made.root, "transcripts", "p", "session-t-nbf-1.jsonl"), "{}\n");

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the outcome log and the host file are scratch files; nothing reads a tracker, GitHub or a transcript
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -17,7 +18,12 @@ const OPUS = "claude-opus-5-5";
 const SONNET = "claude-sonnet-5-5";
 const MILLION = 1_000_000;
 
-/** `input` million input tokens and `output` million output tokens of `model`. */
+/**
+ * Token counts of one model, in millions.
+ * @param model the model's id
+ * @param input millions of input tokens
+ * @param output millions of output tokens
+ */
 const spent = (model: string, input: number, output: number) => ({ [model]: { input: input * MILLION, output: output * MILLION, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 } });
 const round = (at: number, outcome: string, tokens?: ReturnType<typeof spent>): OutcomeRound => ({ startedAt: at - 1, endedAt: at, outcome, ...(tokens === undefined ? { unread: "missing" } : { tokens }) });
 const review = (pr: string, verdict: string, at: number, tokens?: ReturnType<typeof spent>): OutcomeReview => ({ pr, head: `h${at}`, verdict, posted: at, at, ...(tokens === undefined ? { unread: "missing" } : { tokens }) });
@@ -28,23 +34,21 @@ const record = ({ ticket, model, effort, labels, prs, rounds, reviews }: Run): O
 
 /** Three runs on opus/high and one on sonnet/medium in atomaut this week, and one opus run of three weeks ago. */
 const WEEK: readonly OutcomeRecord[] = [
-  // opus/high, one pull request, approved at its first review, one round: $4 + $20 of Claude, $0.02 + $0.12 of the reviewer (gpt-5.6-luna is priced only up to a 272K prompt).
   record({ ticket: "A11-1", model: "opus", effort: "high", labels: ["Feature"], prs: ["pr/1"], rounds: [round(NOW - DAY, "ready-pr", spent(OPUS, 1, 1))],
     reviews: [review("pr/1", "convinced", NOW - DAY + 1, spent("gpt-5.6-luna", 0.1, 0.1))] }),
-  // opus/high, one pull request, blocked first and approved on the re-review: three rounds, one of which asked a person.
   record({ ticket: "A11-2", model: "opus", effort: "high", labels: ["Bug"], prs: ["pr/2"],
     rounds: [round(NOW - 3 * DAY, "needs-human", spent(OPUS, 1, 0)), round(NOW - 2 * DAY, "ready-pr", spent(OPUS, 1, 0)), round(NOW - DAY, "ready-pr", spent(OPUS, 1, 0))],
     reviews: [review("pr/2", "not-convinced", NOW - 2 * DAY + 1, spent("gpt-5.6-luna", 0.1, 0)), review("pr/2", "convinced", NOW - DAY + 1, spent("gpt-5.6-luna", 0.1, 0))] }),
-  // opus/high, a plan: no pull request and no review.
   record({ ticket: "A11-3", model: "opus", effort: "high", labels: [], prs: [], rounds: [round(NOW - 4 * DAY, "planned", spent(OPUS, 1, 0))] }),
-  // sonnet/medium, two pull requests, one round whose transcript could not be read: its dollars are a floor.
   record({ ticket: "A11-4", model: "sonnet", effort: "medium", labels: ["Bug"], prs: ["pr/4a", "pr/4b"], rounds: [round(NOW - 5 * DAY, "ready-pr", spent(SONNET, 1, 0)), round(NOW - 4 * DAY, "ready-pr")],
     reviews: [review("pr/4a", "convinced", NOW - 4 * DAY + 1, spent("gpt-5.6-luna", 0.1, 0))] }),
-  // Three weeks ago: outside the window.
   record({ ticket: "A11-5", model: "opus", effort: "high", labels: ["Bug"], prs: ["pr/5"], rounds: [round(NOW - 21 * DAY, "ready-pr", spent(OPUS, 9, 9))] }),
 ];
 
-/** Dollars to the cent, so a sum of floats compares. */
+/**
+ * Dollars to the cent, so a sum of floats compares.
+ * @param usd a dollar amount
+ */
 const cents = (usd: number): number => Math.round(usd * 100);
 
 const LAST_WEEK = { from: NOW - 7 * DAY, to: NOW };
@@ -87,7 +91,10 @@ test("A11-430: the prices default to the trace's published table, and a row the 
   assert.throws(() => pricesOf([{ model: "m", input: 1, output: 1, cacheRead: 1, maxPrompt: 0.5 }]), /`tickets.prices\[0\].maxPrompt`/);
 });
 
-/** A state folder with the week's log and a host file naming `prices`, or none. */
+/**
+ * A state folder with the week's log and a host file naming `prices`, or none.
+ * @param prices the `tickets.prices` list the host file names, or none for the default prices
+ */
 function board(prices?: unknown) {
   const stateDir = tmpDir("outcomes-route-");
   for (const each of WEEK) appendOutcome(outcomesPath(stateDir), each);

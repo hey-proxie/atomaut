@@ -1,23 +1,5 @@
 // @ts-check
-// module: every session the board starts gets a private TMPDIR, and the board removes it once the session holds no workspace (A11-279, A11-303)
-//
-// A11-303: A SESSION IS NOT ONLY A TICKET'S RUN. The reviewers the board starts had no `TMPDIR` and refilled `/tmp` at ~440 entries an hour, so `openPane` (`herdr-agents.ts`) gives every pane the board opens one, named by the pane's
-// label (`session-tmp.ts`). A session that is not a queue entry is held while herdr lists its workspace in the board's session, and removed once it does not; herdr that cannot be listed removes nothing of the kind. The sweep also clears
-// the legacy entries earlier runs left in `/tmp` itself (`legacy-tmp.ts`), within the same budget.
-//
-// WHY. On 2026-10-25 a 26 s soft lockup in `ext4_readdir` took the agents host down while the shared `/tmp` held ~19,600 entries, nearly all of them left by tests a worker ran. A worker's session now starts with
-// `TMPDIR=<base>/run-t-<run>`, so whatever its tests and tools write with `os.tmpdir()` lands in a directory only that run uses, and goes with it. `<base>` is `privateBase()` (`A11Y_PRIVATE_TMP_BASE`, else
-// `~/.cache/atomaut/tmp`), the one atomaut's own test runs use (`private-tmp.ts`).
-//
-// THE NAME IS AN INTERFACE. `run-t-<run>` starts with `run-`, which is what `private-tmp.ts`'s `requirePrivate` accepts (so no removal here can leave the base) and what #3849's user tmpfiles rule ages out after a day (the
-// backstop for a directory this module never got to remove). The name holds the run's id and nothing random, so the directory a re-seated run is started with is the one it was started with (the environment is rebuilt,
-// not remembered), and a short path keeps Unix socket paths under their limit.
-//
-// A RUN HOLDS ITS DIRECTORY WHILE IT HOLDS A WORKSPACE. A parked run (it ended `needs-human`) still has its agent open for a person to answer, and that agent still has this directory as its `TMPDIR`, so the sweep
-// keeps it, as `queue-pins.ts` keeps a tool version: a run is held when it is live or has a workspace. The sweep removes one entry per call and at most {@link MAX_REMOVALS_PER_PASS} per pass, never one recursive `rm`:
-// the incident was a large directory operation, and a leaver with thousands of entries is taken down over a few passes. A directory modified within {@link SWEEP_GRACE_MS} is left, since a run being started has made it
-// before its workspace is recorded. The sweep also touches (and, if gone, makes again) the directory of each run it holds, on every pass: the user tmpfiles rule ages `run-*` out after a day and another instance on the same
-// base skips only what was modified in the last minutes, and neither knows the queue.
+/** The run directory's name starts with `run-`, so no removal here can leave the base, and the user tmpfiles rule ages it out after a day as a backstop for a directory this module never removed. The name holds the run's id and nothing random, so a re-seated run gets the directory it was started with, and it stays short so Unix socket paths stay under their limit. */
 import { lstatSync, readdirSync, unlinkSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { readAgentsAsync } from "../herdr-agents.ts";
@@ -33,7 +15,9 @@ import { HERDR_CALL_MS } from "./pool-herdr.ts";
 
 export { makeRunTmp, RUN_TMP_PREFIX, runTmpDir, runTmpName } from "../session-tmp.ts";
 
-/** The most entries one pass of the sweep removes. */
+/**
+ * The most entries one pass of the sweep removes. Removal is never one recursive `rm`, since a large directory operation is what took the host down, so a directory with thousands of entries goes over a few passes.
+ */
 export const MAX_REMOVALS_PER_PASS = 500;
 
 /** How long a directory must have gone unmodified before the sweep takes it: a run being started has made its directory and not yet recorded its workspace. */
@@ -42,6 +26,9 @@ export const SWEEP_GRACE_MS = 10 * 60_000;
 /**
  * `env` with its private `TMPDIR` made before the run's shell exists. A directory that cannot be made leaves the run on the shared `/tmp`, said in the log, and `env` without a `TMPDIR` or a cache in it: the run is not refused for it.
  * An `env` that names no `TMPDIR` (the pool gives runs none) is returned as it is.
+ * @param ctx the pool's context
+ * @param env the environment the run's shell is given
+ * @param runId the run's id, for the log
  */
 export function withRunTmpMade(ctx: PoolContext, env: Record<string, string>, runId: string): Record<string, string> {
   const dir = env.TMPDIR;
@@ -52,7 +39,10 @@ export function withRunTmpMade(ctx: PoolContext, env: Record<string, string>, ru
   return withoutKeys(env, "TMPDIR", "NODE_COMPILE_CACHE");
 }
 
-/** The names of the run directories of every run in the queue, held or not: a directory with one of these names is a run's, and is known to be over when the run holds nothing. PURE. */
+/**
+ * The names of the run directories of every run in the queue, held or not: a directory with one of these names is a run's, and is known to be over when the run holds nothing. PURE.
+ * @param ctx the pool's context, whose queue is read
+ */
 const queuedNames = (ctx: PoolContext): Set<string> => new Set(ctx.store.get().entries.map((entry) => runTmpName(entry.batch ?? entry.ticket.key)));
 
 /** What is known of a directory no held run owns: its queue run is over or its session is gone (`ended`), its session is listed (`listed`), or herdr could not be asked and so nothing is known (`unknown`). */
@@ -61,16 +51,21 @@ type Fate = "ended" | "listed" | "unknown";
 /**
  * Remove the run directories no held run or listed session owns, within {@link MAX_REMOVALS_PER_PASS} entries, and then the legacy entries in `/tmp` with what is left of them (`legacy-tmp.ts`). Does nothing for a run
  * directory when the pool gives runs no private directory (`ctx.runTmpBase` unset: every test, and an instance started without one), and nothing in `/tmp` when it names none. A directory that cannot be read or removed
- * is said, and tried at the next pass. Never throws.
+ * is said, and tried at the next pass. Never throws. A pool with no private base has no run directory to list herdr for, so its pass takes no turn of the event loop for this.
+ * @param ctx the pool's context
  */
 export function sweepRunTmp(ctx: PoolContext): Promise<void> | void {
   const budget = new Budget(MAX_REMOVALS_PER_PASS);
-  // A pool with no private base has no run directory to list herdr for: its pass takes no turn of the event loop for this (A11-282).
   if (ctx.runTmpBase === undefined) return sweepLegacyTmp(ctx, budget);
   return sweepRunDirs(ctx, ctx.runTmpBase, budget).then(() => sweepLegacyTmp(ctx, budget));
 }
 
-/** The run directories under the base nobody holds any more, removed within `budget`. */
+/**
+ * The run directories under the base nobody holds any more, removed within `budget`. herdr is asked once a pass, and only when a directory is there that no queue entry owns. The queue is read again after the answer: it moved while herdr listed.
+ * @param ctx the pool's context
+ * @param base the directory the run directories are under
+ * @param budget the removals this pass may still make
+ */
 async function sweepRunDirs(ctx: PoolContext, base: string, budget: Budget): Promise<void> {
   let names: string[];
   try {
@@ -79,7 +74,6 @@ async function sweepRunDirs(ctx: PoolContext, base: string, budget: Budget): Pro
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") log(`the private temp directories under ${base} could not be listed: ${(err as Error).message.split("\n")[0]}`);
     return;
   }
-  // herdr is asked once a pass, and only when a directory is there that no queue entry owns. The queue is read again after the answer: it moved while herdr listed.
   const sessions = names.some((name) => !queuedNames(ctx).has(name)) ? await liveSessionNames(ctx) : null;
   const held = heldNames(ctx);
   for (const name of held) keepHeld(ctx, base, name);
@@ -101,17 +95,20 @@ function noteRemovalFailure({ err, base, name }: { err: unknown; base: string; n
   if ((err as NodeJS.ErrnoException).code !== "ENOENT") log(`the private temp directory ${join(base, name)} of a run that has ended could not be removed: ${(err as Error).message.split("\n")[0]}`);
 }
 
-/** The names of the run directories the runs the board holds own. PURE. */
+/**
+ * The names of the run directories the runs the board holds own: a run is held while it is live or has a workspace, since a parked run still has its agent open with this directory as its `TMPDIR`. PURE.
+ * @param ctx the pool's context, whose queue is read
+ */
 function heldNames(ctx: PoolContext): Set<string> {
   return new Set(ctx.store.get().entries.filter((entry) => isLive(entry) || entry.workspace !== undefined).map((entry) => runTmpName(entry.batch ?? entry.ticket.key)));
 }
 
 /**
  * The names of the directories of the sessions herdr lists in the board's session (A11-303): a reviewer, a new-ticket run or a publish run is no queue entry, and its workspace is what says it is still there. Null when herdr
- * could not be listed, which says nothing of what is there, so no directory is taken for it.
+ * could not be listed, which says nothing of what is there, so no directory is taken for it. Asked without holding the loop (A11-282): the sweep runs every pass, and a synchronous listing held the board thread for as long as herdr took.
+ * @param ctx the pool's context, which asks herdr
  */
 async function liveSessionNames(ctx: PoolContext): Promise<Set<string> | null> {
-  // Asked without holding the loop (A11-282): the sweep runs every pass, and a synchronous listing held the board thread for as long as herdr took.
   const agents = await readAgentsAsync((args) => ctx.herdrCall(args, HERDR_CALL_MS), { session: ctx.settings.herdrSession, say: () => {} });
   return agents === null ? null : new Set(agents.map((agent) => runTmpName(agent.label)));
 }
@@ -120,6 +117,9 @@ async function liveSessionNames(ctx: PoolContext): Promise<Set<string> | null> {
  * Make sure a held run's directory exists and is fresh. Two other janitors read the directory's age and know nothing of the queue: the user tmpfiles rule (`a11ign-tmp.tmpfiles.conf.in`, `mM:1d`) removes a directory
  * nothing has written in for a day, and another instance's sweep on the same base skips only a directory modified within {@link SWEEP_GRACE_MS}. A parked run answered the next morning, or a worker on a long CI wait, would
  * otherwise lose the `TMPDIR` its agent holds. A directory that is gone is made again (a run started before this change has none, and gets an unused one that the sweep removes with the run's end).
+ * @param ctx the pool's context, for its clock
+ * @param base the directory the run directories are under
+ * @param name the run directory's name under `base`
  */
 function keepHeld(ctx: PoolContext, base: string, name: string): void {
   const dir = join(base, name);
@@ -133,7 +133,13 @@ function keepHeld(ctx: PoolContext, base: string, name: string): void {
   }
 }
 
-/** Remove `name` under `base` if it is not a real directory (a symlink is removed as itself, never followed), or take its contents within the budget. A directory modified inside the grace is left. */
+/**
+ * Remove `name` under `base` if it is not a real directory (a symlink is removed as itself, never followed), or take its contents within the budget. A directory modified inside the grace is left. One entry is removed per call.
+ * @param ctx the pool's context, for its clock
+ * @param base the directory the run directories are under
+ * @param name the run directory's name under `base`
+ * @param budget the removals this pass may still make
+ */
 function removeEnded(ctx: PoolContext, base: string, name: string, budget: Budget): void {
   const dir = join(base, name);
   const info = lstatSync(dir);
@@ -145,7 +151,12 @@ function removeEnded(ctx: PoolContext, base: string, name: string, budget: Budge
   }
 }
 
-/** The fate of the directory `name`: a queue entry that holds nothing is over without asking herdr; any other name is a session, and herdr's listing says whether it is still there. */
+/**
+ * The fate of the directory `name`: a queue entry that holds nothing is over without asking herdr; any other name is a session, and herdr's listing says whether it is still there. PURE.
+ * @param name the directory's name
+ * @param queued the names of the run directories of the queue's entries
+ * @param listed the names herdr lists in the board's session, or null when it could not be listed
+ */
 function fateOf(name: string, queued: ReadonlySet<string>, listed: ReadonlySet<string> | null): Fate {
   if (queued.has(name)) return "ended";
   if (listed === null) return "unknown";

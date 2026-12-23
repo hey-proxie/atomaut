@@ -1,18 +1,7 @@
 // @ts-check
-// module: the answerer's offline test (A11-438, step 2) -- past Needs-you questions a person already answered, replayed through the answerer, scored against the person's answer
-//
-// THE KEY TURNS ON BY EVIDENCE ONLY. `tickets.autoAnswer` is on by default only when the replay of the checked-in set (`evals/auto-answer/result.json`) agrees with the person on at least {@link AGREEMENT_BAR} of the
-// questions it answers, on at least {@link MIN_ANSWERED} of them. The default in `settings.ts` is tied to the stored result by a test, so the two cannot drift apart.
-//
-// THE SET AND ITS ANSWERS STAY ON THE HOST. atomaut is public, and the past questions, the person's answers and the tickets' text are the organisation's own: the set and the full result (each answer and the
-// judge's reason) are kept in `<stateDir>/evals/auto-answer/`, and only {@link publicResultOf} (ticket keys, what came of each, how sure, whether it agreed, and the score) is checked in.
-//
-// THE REPLAY ASKS AS THE BOARD DOES. Each case goes through the same gate ({@link isAnswerableItem}), the same prompt ({@link answerPrompt}) and the same decision at the threshold ({@link decide}) as a live run.
-// Its sources are the ones the answerer would have read when the question was asked: the person's answer is taken out of them, so the replay never scores a copy of the answer it is checking against.
-// A second model, the judge, says whether the automatic answer agrees with the person's: whether a worker told it would do the same thing. Its reason is kept on each case, so a reviewer can check every verdict.
 import { answerPrompt, decide, firstLine, isAnswerableItem, objectIn, percent, type Answerer, type Decided, type Source } from "./auto-answer.ts";
 
-/** The share of answered questions the answerer must agree with the person on before the key may be on by default (A11-429's bar for F1). */
+/** The share of answered questions the answerer must agree with the person on before the key may be on by default. */
 export const AGREEMENT_BAR = 0.95;
 
 /**
@@ -21,10 +10,12 @@ export const AGREEMENT_BAR = 0.95;
  */
 export const MIN_ANSWERED = 20;
 
-/** One past question: the ticket it was asked on, when, the question as the run wrote it, the item it named, the person's answer, and the sources the answerer would have read then. */
+/**
+ * One past question: the ticket it was asked on, when, the question as the run wrote it, the item it named, the person's answer, and the sources the answerer would have read then. The person's answer is taken out of the sources, so the replay never scores a copy of the answer it is checking against.
+ */
 export type ReplayCase = Readonly<{ ticket: string; askedAt: string; question: string; escalation?: string; personAnswer: string; sources: readonly Source[] }>;
 
-/** What the judge said: whether the automatic answer agrees with the person's, and why. */
+/** What the judge said: whether the automatic answer agrees with the person's, and why. The reason is kept on each case, so a reviewer can check every verdict. */
 export type Judgement = Readonly<{ agrees: boolean; why: string }>;
 
 /** What the judge is asked with: the question, the person's answer and the automatic one. Throws when it cannot be asked. */
@@ -39,13 +30,20 @@ export type CaseResult = Readonly<{ ticket: string; askedAt: string }> & (
 /** The replay's score: how many cases there were, how many the answerer tried and answered, how many of those agreed, and whether that meets the bar. */
 export type ReplayScore = Readonly<{ cases: number; tried: number; answered: number; agreed: number; agreement: number | null; meetsBar: boolean }>;
 
-/** Whether `agreed` of `answered` questions turn the key on: agreement at or above {@link AGREEMENT_BAR}, on at least {@link MIN_ANSWERED} answered. PURE. */
+/**
+ * Whether `agreed` of `answered` questions turn the key on: agreement at or above {@link AGREEMENT_BAR}, on at least {@link MIN_ANSWERED} answered. PURE. The key is on by default only when a replay of the checked-in set meets this, and a test ties the default in `settings.ts` to the stored result, so the two cannot drift apart.
+ * @param answered how many questions the answerer answered
+ * @param agreed how many of those the person agreed with
+ */
 export const meetsBar = (answered: number, agreed: number): boolean => answered >= MIN_ANSWERED && agreed / answered >= AGREEMENT_BAR;
 
 /** What the score reads of one case. */
 type Scored = Readonly<{ result: CaseResult["result"]; agrees?: boolean }>;
 
-/** The score of a replay's results. PURE. */
+/**
+ * The score of a replay's results. PURE.
+ * @param results what each replayed case came to
+ */
 export function scoreOf(results: readonly Scored[]): ReplayScore {
   const answered = results.filter((each) => each.result === "answered");
   const agreed = answered.filter((each) => each.agrees === true).length;
@@ -59,16 +57,31 @@ export function scoreOf(results: readonly Scored[]): ReplayScore {
   };
 }
 
-/** A share as a percentage to one decimal, `94.7%`, without a trailing `.0`: whole percentages round 94.7% up to the bar it misses. PURE. */
+/**
+ * A share as a percentage to one decimal, `94.7%`, without a trailing `.0`: whole percentages round 94.7% up to the bar it misses. PURE.
+ * @param share the share, from 0 to 1
+ */
 const exact = (share: number): string => `${Number((share * 100).toFixed(1))}%`;
 
-/** A gap between two shares in percentage points, to one decimal. PURE. */
+/**
+ * A gap between two shares in percentage points, to one decimal. PURE.
+ * @param share the gap between two shares, so 0.05 is five points
+ */
 const points = (share: number): string => {
   const gap = Number((share * 100).toFixed(1));
   return `${gap} ${gap === 1 ? "point" : "points"}`;
 };
 
-/** The score in one line, for the pull request and the docs: the agreement and the sample, and by how much it misses the bar when it does. PURE. */
+/**
+ * The score in one line, for the pull request and the docs: the agreement and the sample, and by how much it misses the bar when it does. PURE.
+ * @param score the replay's score
+ * @param score.cases how many past questions there were
+ * @param score.tried how many the answerer tried
+ * @param score.answered how many it answered
+ * @param score.agreed how many of those the person agreed with
+ * @param score.agreement the share agreed, or null when none was answered
+ * @param score.meetsBar whether the score meets the bar
+ */
 export function verdictOf({ cases, tried, answered, agreed, agreement, meetsBar: met }: ReplayScore): string {
   const sample = `${answered} answered of ${tried} tried, from ${cases} past questions`;
   if (agreement === null) return `No agreement to read: the answerer answered none of ${tried} tried, from ${cases} past questions. The key stays off: the bar needs ${MIN_ANSWERED} answered at ${percent(AGREEMENT_BAR)}.`;
@@ -84,7 +97,12 @@ export function verdictOf({ cases, tried, answered, agreed, agreement, meetsBar:
 /** What the replay asks with: the answerer and its model, the judge, and the threshold. */
 export type ReplayDeps = Readonly<{ ask: Answerer; model: string; judge: Judge; threshold: number }>;
 
-/** Replay every case, one after another, and stop before one when `spent()` says the token cap is reached: the cases not replayed are left out, and the caller says so. */
+/**
+ * Replay every case, one after another, and stop before one when `spent()` says the token cap is reached: the cases not replayed are left out, and the caller says so.
+ * @param cases the past questions to replay
+ * @param deps what the replay asks with
+ * @param spent says whether the token cap is reached
+ */
 export async function replay(cases: readonly ReplayCase[], deps: ReplayDeps, spent: () => boolean = () => false): Promise<readonly CaseResult[]> {
   const results: CaseResult[] = [];
   for (const each of cases) {
@@ -94,7 +112,15 @@ export async function replay(cases: readonly ReplayCase[], deps: ReplayDeps, spe
   return results;
 }
 
-/** Replay one case: the live gate, the live prompt and the live decision, then the judge on an answer. A judge that cannot be asked counts the answer as not agreeing: an unchecked answer is never a pass. */
+/**
+ * Replay one case: the live gate, the live prompt and the live decision, then the judge on an answer. A judge that cannot be asked counts the answer as not agreeing: an unchecked answer is never a pass.
+ * @param each the past question to replay
+ * @param deps what the replay asks with
+ * @param deps.ask the answerer
+ * @param deps.model the answerer's model
+ * @param deps.judge the judge of the answer
+ * @param deps.threshold the confidence the answerer must reach to answer
+ */
 export async function replayCase(each: ReplayCase, { ask, model, judge, threshold }: ReplayDeps): Promise<CaseResult> {
   const { ticket, askedAt, question, escalation, personAnswer, sources } = each;
   if (!isAnswerableItem(escalation)) return { ticket, askedAt, result: "not-tried", why: `it names ${escalation}, which always reaches a person` };
@@ -109,7 +135,15 @@ export async function replayCase(each: ReplayCase, { ask, model, judge, threshol
   }
 }
 
-/** What the answerer decides on `question` from `sources` at the threshold, as on a live run: parked, saying why, when it cannot be asked. */
+/**
+ * What the answerer decides on `question` from `sources` at the threshold, as on a live run: parked, saying why, when it cannot be asked.
+ * @param question the question as the run wrote it
+ * @param sources what the answerer reads
+ * @param deps what it asks with
+ * @param deps.ask the answerer
+ * @param deps.model the answerer's model
+ * @param deps.threshold the confidence the answerer must reach to answer
+ */
 async function answered(question: string, sources: readonly Source[], { ask, model, threshold }: Omit<ReplayDeps, "judge">): Promise<Decided> {
   try {
     return decide(await ask(answerPrompt(question, sources), model), sources, threshold);
@@ -118,7 +152,12 @@ async function answered(question: string, sources: readonly Source[], { ask, mod
   }
 }
 
-/** The judge's prompt: the question, both answers, and the one JSON object it answers with. PURE. */
+/**
+ * The judge's prompt: the question, both answers, and the one JSON object it answers with. PURE.
+ * @param question the question as the run wrote it
+ * @param personAnswer the answer the person gave
+ * @param autoAnswer the answer the answerer gave
+ */
 export function judgePrompt(question: string, personAnswer: string, autoAnswer: string): string {
   return [
     "An unattended software worker asked a person the question below. The person answered it. Separately, an automatic answerer answered it too.",
@@ -131,7 +170,10 @@ export function judgePrompt(question: string, personAnswer: string, autoAnswer: 
   ].join("\n");
 }
 
-/** The judge's reply read, or null when it is not the object its prompt asks for. PURE. */
+/**
+ * The judge's reply read, or null when it is not the object its prompt asks for. PURE.
+ * @param text the judge's reply
+ */
 export function judgementOf(text: string): Judgement | null {
   const read = objectIn(text) as { agrees?: unknown; why?: unknown } | null;
   if (read === null || typeof read !== "object") return null;
@@ -148,7 +190,10 @@ export type PublicCase = Readonly<{ ticket: string; askedAt: string; result: Cas
 /** The result as it is checked in to the public repository: the full one without any text from the tickets, the answers or the judge. */
 export type PublicResult = Omit<ReplayResult, "results"> & Readonly<{ results: readonly PublicCase[] }>;
 
-/** `result` with every question, answer and reason taken out ({@link PublicCase}). PURE. */
+/**
+ * `result` with every question, answer and reason taken out ({@link PublicCase}). PURE. The full result stays on the host, under `<stateDir>/evals/auto-answer/`, because atomaut is public and the questions, answers and ticket text are the organisation's own.
+ * @param result the full replay result
+ */
 export function publicResultOf(result: ReplayResult): PublicResult {
   const results = result.results.map((each): PublicCase => {
     const { ticket, askedAt } = each;

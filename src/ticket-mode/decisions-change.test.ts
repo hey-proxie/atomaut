@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure builders and the hook's judgment over files in a temporary folder; nothing is spawned
-// module: a change to a ticket's Decisions reaches the worker's round and holds its `reviewed` (A11-305) -- the lines that changed, the brief's first section, the Stop hook's refusal
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
@@ -20,7 +20,10 @@ const ticket = { key: "A11-291", title: "Merge bot", description: AFTER, url: "h
 const reads = (before: string, after: string) => ({ previous: ticketReadOf({ description: before }, 1), read: ticketReadOf({ description: after, updatedAt: "2026-10-26T21:30:00.000Z" }, 2) });
 const brief = (extra: Partial<Parameters<typeof reviewBriefText>[0]> = {}, text = reads(BEFORE, AFTER)) =>
   reviewBriefText({ ticket, folder: "/f", ticketDir: "/d", prs: [{ repo: "plugin", url: URL }], resumed: true, ...text, ...extra });
-/** The first `## ` heading of a brief: its first section. */
+/**
+ * The first `## ` heading of a brief: its first section.
+ * @param text the brief's full text
+ */
 const firstSection = (text: string): string => text.split("\n").find((line) => line.startsWith("## ")) ?? "";
 
 test("A11-305: a new Decisions entry is the added lines, a taken-out one the removed, and a change outside the Decisions is none", () => {
@@ -103,7 +106,12 @@ test("A11-305: the quote is found through quote marks, backticks, list marks and
   assert.equal(saysWhy([NEW_LINE], `> ${NEW_LINE.slice(2)}\nThe pull request already installs the merge bot and removes the ruleset step, in src/bot.ts.`), true);
 });
 
-/** A round the board left its mark for: the new lines and the head each pull request had. */
+/**
+ * A round the board left its mark for: the new lines and the head each pull request had.
+ * @param outcome the outcome the round's record holds, reviewed by default
+ * @param heads the head each pull request had at the round, by its URL
+ * @param added the Decisions lines the round added
+ */
 function decisionsRound(outcome: object = { kind: "reviewed" }, heads: Record<string, string | null> = { [URL]: "h1" }, added: string[] = [NEW_LINE]) {
   const dir = tmpDir("ticket-hook-decisions-");
   writeFileSync(join(dir, "outcome.json"), JSON.stringify(outcome));

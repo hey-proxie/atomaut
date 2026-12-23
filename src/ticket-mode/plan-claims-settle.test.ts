@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, the tracker and the clock are all injected; nothing is spawned
 import { createSettledPool } from "./pool-settled-fixture.ts";
 import { test } from "node:test";
@@ -51,7 +52,6 @@ async function planning({ spent = false, held: heldPlan = HELD_PLAN }: { spent?:
   store.set(pauseQueue(store.get()));
   const dir = ticketDir(settings, "A11-212");
   const entry = (key: string) => queue.entries.find((e) => e.ticket.key === key)!;
-  /** The planner writes `plan` and ends on planned; the board settles it. */
   const end = async (plan: string) => {
     writeFileSync(join(dir, "plan", "A11-212-0001-plan-settings.md"), plan);
     writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "planned" }));
@@ -59,7 +59,6 @@ async function planning({ spent = false, held: heldPlan = HELD_PLAN }: { spent?:
     await pool.tick();
     await settled();
   };
-  /** The board's words the planner was sent back with (A11-484), from the file the board writes for it; empty when none was sent. */
   const sentBack = (): string => {
     const file = join(dir, "plan-refused-1.md");
     return existsSync(file) ? (/^The board's words: (.*)$/m.exec(readFileSync(file, "utf8"))?.[1] ?? "") : "";

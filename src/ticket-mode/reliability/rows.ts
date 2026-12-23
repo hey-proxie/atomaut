@@ -1,21 +1,24 @@
 // @ts-check
-// module: the open board-reliability tickets with their current figures, as `doctor` lists them (A11-366). PURE
-//
-// ONE ROW A TICKET THAT IS NOT YET HELD. A held ticket's window closed clean and it is no longer the board's concern. A row is a warning when the ticket's figure is at its threshold now, when the board owes a reopen, or when the
-// ticket names no figure at all; the exit code is the same, as every board row's is.
 import type { HealthFigures } from "../health-figures.ts";
 import { breaches, FIGURE_NAMES, readFigure, sayReading, saySpec } from "./figures.ts";
 import { owesReopen, type Watch } from "./watch.ts";
 
-/** One row of the list: the ticket, what it says, and the fix for a warning. */
+/** One row of the list: the ticket, what it says, and the fix for a warning. A warning sets doctor's exit code, as every board row's warning does. */
 export type ReliabilityRow = Readonly<{ name: string; detail: string; warning: boolean; fix: string | null }>;
 
 const iso = (ms: number): string => new Date(ms).toISOString();
 
-/** Whether a watch is listed: not held, and not a backfilled ticket this board has never seen closed (another board's tickets are not on this one's tracker). */
+/**
+ * Whether a watch is listed: not held, and not a backfilled ticket this board has never seen closed (another board's tickets are not on this one's tracker).
+ * @param watch the watch to list or not
+ */
 const listed = (watch: Watch): boolean => watch.state !== "held" && !(watch.origin === "backfill" && watch.closedAt === undefined && watch.reopens === 0);
 
-/** The rows for the reliability tickets not yet held, and each one's current reading from `figures` (null when the board serves none). PURE. */
+/**
+ * The rows for the reliability tickets not yet held, and each one's current reading from `figures` (null when the board serves none). PURE.
+ * @param watches the watches of the reliability tickets
+ * @param figures the health figures the board serves, or null when it serves none
+ */
 export function reliabilityRows(watches: readonly Watch[], figures: HealthFigures | null): readonly ReliabilityRow[] {
   return watches.filter(listed).sort((a, b) => a.key.localeCompare(b.key)).map((watch): ReliabilityRow => {
     const name = `reliability ${watch.key}`;
@@ -31,7 +34,10 @@ export function reliabilityRows(watches: readonly Watch[], figures: HealthFigure
   });
 }
 
-/** Where a watch stands, in words. */
+/**
+ * Where a watch stands, in words.
+ * @param watch the watch whose standing is said
+ */
 function standing(watch: Watch): string {
   const end = watch.spec !== null && watch.began !== undefined ? `, the window ends ${iso(watch.began + watch.spec.windowMs)}` : "";
   switch (watch.state) {

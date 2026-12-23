@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, the clock and the transcripts are fakes in a temporary folder; the pool is driven over them and nothing is spawned
-// module: the runs the allowance tests drive (A11-434): live ticket runs on a clock the test moves, each with a Claude transcript the test writes to
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { poolFixture } from "./pool-fixture.ts";
@@ -33,7 +33,10 @@ export async function refusedIdle() {
   return run;
 }
 
-/** NBF-1 started and seen working, alone on a board of one slot. */
+/**
+ * NBF-1 started and seen working, alone on a board of one slot. `garble` writes a transcript tail that nothing can read:
+ * a line cut or half-written, with no whole entry after the last one the board read.
+ */
 export async function liveRun() {
   const runs = await liveRuns(["NBF-1"], 1);
   return {
@@ -41,7 +44,6 @@ export async function liveRun() {
     name: herdrName("NBF-1"),
     say: (role: Role, text: string, at?: number) => runs.say("NBF-1", role, text, at),
     status: (value: string) => runs.status("NBF-1", value),
-    /** The transcript's tail as nothing can read it: a line cut or half-written, with no whole entry after the last one the board read. */
     garble: (text: string) => runs.write("NBF-1", text),
   };
 }
@@ -76,7 +78,6 @@ export async function liveRuns(keys: readonly string[], max: number) {
     say(key, "assistant", "Reading the brief.");
   }
   const advance = async (ms: number) => { clock += ms; await made.pool.tick(); await new Promise<void>((resolve) => { setImmediate(resolve); }); };
-  /** The prompts and keys the board sent to the agents, in order. */
   const prompts = () => made.herdr.calls.filter((args) => args[3] === "prompt" || args[3] === "send-keys");
   const status = (key: string, value: string) => made.status.set(herdrName(key), value);
   return { ...made, say, write, status, advance, prompts, now: () => clock, set: (at: number) => { clock = at; } };

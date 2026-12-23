@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure readers over facts in memory
-// A11-277: the board closes the After-merge checks it can observe by itself, each with its evidence, and only on the event its spec names
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Entry as DependencyEntry } from "../dependency-updates/filed.ts";
@@ -12,19 +12,34 @@ import { withoutKeys } from "../../lib/without-keys.ts";
 const LISTED = 10_000;
 const PULL = "https://github.com/a11ign/lab/pull/12";
 
-/** An open board check watching for `spec` from {@link LISTED}, with the dependency sweep's filed keys then, when given. */
+/**
+ * An open board check watching for `spec` from {@link LISTED}, with the dependency sweep's filed keys then, when given.
+ * @param spec what the check watches for
+ * @param filed the dependency sweep's filed keys when the check was listed
+ */
 const watching = (spec: ObserveSpec, filed?: readonly string[]): CheckRecord => ({
   id: "A11-260#1", key: "A11-260", url: null, line: "the check", owner: null, runner: "board", observe: { spec, from: LISTED, ...(filed === undefined ? {} : { filed }) }, listedAt: LISTED, state: "open",
 });
 
-/** Facts with nothing in them but what `over` gives. */
+/**
+ * Facts with nothing in them but what `over` gives.
+ * @param over the facts to set
+ */
 const facts = (over: Partial<ObserveFacts> = {}): ObserveFacts => ({ dependencyTickets: {}, queue: { entries: [] }, reviewOn: () => null, ...over });
 const filedTicket = (ticket: string): DependencyEntry => ({ state: "filed", ticket, queue: true, queued: true });
 const runLog = (logs: Record<string, readonly RunEvent[]>): Pick<Queue, "entries" | "runLog"> => ({ entries: [], runLog: logs });
-/** A `wake` event of a run's log: a finished fleet job's prompt, taken by herdr after the board began to watch, unless `over` says otherwise. */
+/**
+ * A `wake` event of a run's log: a finished fleet job's prompt, taken by herdr after the board began to watch, unless `over` says otherwise.
+ * @param over the fields that differ from the default event
+ */
 const wakeEvent = (over: Partial<Extract<RunEvent, { kind: "wake" }>> = {}): RunEvent => ({ kind: "wake", at: LISTED + 5, why: "finished", wait: "fleetJob fj-1", accepted: true, ...over });
 const merged = (url: string, at: number): RunEvent => ({ kind: "merged", url, at });
-/** A queue whose one run is ticket `key`, its worker woken at `at` for `why` on a fleet job wait. */
+/**
+ * A queue whose one run is ticket `key`, its worker woken at `at` for `why` on a fleet job wait.
+ * @param key the ticket of the one run
+ * @param at when the worker was woken
+ * @param why why the worker was woken
+ */
 const woken = (key: string, at: number, why: "finished" | "failed" | "late" = "finished") => ({
   entries: [{ ticket: { key }, working: { reason: "waiting", at: 0, waits: [{ kind: "fleetJob", id: "fj-1" }], ended: [{ kind: "fleetJob", id: "fj-1" }], woke: { at, why } } }],
 }) as unknown as Pick<Queue, "entries" | "runLog">;

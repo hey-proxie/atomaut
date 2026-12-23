@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure functions over a run's record
-//
-// A11-258: which pull requests a needs-human run is about, when the board lets its parked workspace go, and what its card says once its blocker merged.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { blockerClearedLine, isMergedBlocker, isReleasable, namedBlockers, namedPulls } from "./blocker-cleared.ts";

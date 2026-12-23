@@ -1,13 +1,7 @@
 // @ts-check
-// module: whether the plugins a worker runs with are installed where its session will find them
-//
-// A PLUGIN INSTALLED FOR ONE FOLDER IS NOT A WORKER'S. Claude Code installs a plugin for the user, or for one project folder, and a worker starts in
-// its ticket's own folder, which is a project of its own. The worker's settings enable each plugin by name, but only an install for the user, or
-// for that very folder, gives the session a plugin to enable. Measured 2026-10-14: with the plugin installed for the folder above, `claude plugin
-// list` run in a ticket's folder reported it enabled, while the worker's session loaded none of its skills. So this reads the install record.
-//
-// ONE PATH FOR TWO READERS. `unreachablePlugins` is the run-start check, and `pluginStates` is what the Settings page shows of the same record. Both
-// read `reachability`, so the page and the check cannot disagree about whether a session loads a plugin.
+/**
+ * The Settings page and the run-start check both read `reachability` through `pluginStates`, so they cannot disagree about whether a session loads a plugin.
+ */
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -28,19 +22,28 @@ export type PluginInstall = Readonly<{ scope: "user" | "project"; projectPath: s
  */
 export type PluginState = Readonly<{ plugin: string; installs: readonly PluginInstall[]; loads: boolean | null; why: string | null; installPath: string | null }>;
 
-/** A plugin the record cannot tell about: no installs known, whether it loads unknown, and nothing to say. */
+/**
+ * A plugin the record cannot tell about: no installs known, whether it loads unknown, and nothing to say.
+ * @param wanted the plugins asked for
+ */
 const unknownStates = (wanted: readonly string[]): PluginState[] => wanted.map((plugin) => ({ plugin, installs: [], loads: null, why: null, installPath: null }));
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 type RecordOptions = { read?: (path: string) => string; exists?: (path: string) => boolean; record?: string };
 
-/** The sentence that names the fix for each plugin that a session would not get. */
+/**
+ * The sentence that names the fix for each plugin that a session would not get.
+ * @param plugins the state of each plugin
+ */
 const unreachableOf = (plugins: readonly PluginState[]): string[] => plugins.flatMap(({ loads, why }) => (loads === false && why !== null ? [why] : []));
 
 /**
  * Why a session in `folder` would not get each plugin in `wanted` that it would not, one sentence each, naming the fix. Empty when every one is
  * reachable, and when the record cannot be read: an unreadable record is no reason to refuse a run.
+ * @param wanted the plugins the run needs
+ * @param folder the folder the session starts in
+ * @param options how the record is read and checked
  */
 export function unreachablePlugins(wanted: readonly string[], folder: string, options: RecordOptions = {}): string[] {
   return unreachableOf(pluginStates(wanted, folder, options).plugins);
@@ -49,6 +52,12 @@ export function unreachablePlugins(wanted: readonly string[], folder: string, op
 /**
  * Each plugin in `wanted`, as a session in `folder` would get it. `readable` is false when the record cannot be read: every plugin is then `loads: null`,
  * and the page says it was not checked. PURE apart from the reads the options name.
+ * @param wanted the plugins asked for
+ * @param folder the folder the session starts in
+ * @param options how the record is read and checked
+ * @param options.read reads the record's text from a path
+ * @param options.exists tells whether a path exists
+ * @param options.record the path of Claude Code's install record
  */
 export function pluginStates(wanted: readonly string[], folder: string,
   { read = (path: string) => readFileSync(path, "utf8"), exists = existsSync, record = INSTALLED_PLUGINS }: RecordOptions = {}): { readable: boolean; plugins: PluginState[] } {
@@ -64,7 +73,10 @@ export function pluginStates(wanted: readonly string[], folder: string,
   return { readable: true, plugins: wanted.map((plugin) => ({ plugin, installs: installsOf(installs[plugin]), ...reachability(plugin, installs[plugin], { folder, exists }) })) };
 }
 
-/** Each plugin's raw installs from the record's text, or null for a record this cannot read, which proves nothing either way. PURE. */
+/**
+ * Each plugin's raw installs from the record's text, or null for a record this cannot read, which proves nothing either way. PURE.
+ * @param text the record's text
+ */
 function installsIn(text: string): Readonly<Record<string, unknown>> | null {
   try {
     const record: unknown = JSON.parse(text);
@@ -74,7 +86,10 @@ function installsIn(text: string): Readonly<Record<string, unknown>> | null {
   }
 }
 
-/** The installs of a plugin's raw entry, as the page names them. Only an entry of the known shape has any. */
+/**
+ * The installs of a plugin's raw entry, as the page names them. Only an entry of the known shape has any.
+ * @param raw the plugin's raw entry from the record
+ */
 function installsOf(raw: unknown): PluginInstall[] {
   if (!Array.isArray(raw) || !raw.every(isObject)) return [];
   return (raw as Install[]).map(({ scope, projectPath }) => ({
@@ -83,7 +98,14 @@ function installsOf(raw: unknown): PluginInstall[] {
   }));
 }
 
-/** Whether a session in `folder` gets `plugin`, the sentence that names the fix when it does not, and the files it loads from. PURE, given the plugin's raw entry. */
+/**
+ * Whether a session in `folder` gets `plugin`, the sentence that names the fix when it does not, and the files it loads from. PURE, given the plugin's raw entry.
+ * A worker runs in its ticket's own folder, which is a project of its own, so an install for another folder does not reach it: only an install for the user, or for that very folder, gives the session a plugin to enable.
+ * `claude plugin list` in a ticket's folder can report a plugin enabled that the session never loads, so this reads the install record instead.
+ * @param plugin the plugin's name
+ * @param raw the plugin's raw entry from the record
+ * @param where the folder the session starts in, and the check that a path exists
+ */
 function reachability(plugin: string, raw: unknown, where: Readonly<{ folder: string; exists: (path: string) => boolean }>): Pick<PluginState, "loads" | "why" | "installPath"> {
   const { folder, exists } = where;
   const userInstall = `install it for every folder with \`claude plugin install ${plugin} --scope user\`.`;
@@ -126,6 +148,11 @@ export type PluginProblems = Readonly<{
 /**
  * The plugins a session in `folder` would get, and what is wrong with them against the host's keys. A contract row is read only for a plugin the
  * session loads: one it does not load already has its fix sentence. The same answer for the page and for a run start, so they cannot disagree.
+ * @param request what the session needs: the plugins it wants, its folder and the host's facts
+ * @param request.wanted the plugins the session asks for
+ * @param request.folder the folder the session starts in
+ * @param request.host the host's facts the contracts are checked against
+ * @param options how the record is read and the host is checked
  */
 export function pluginProblems({ wanted, folder, host }: Readonly<{ wanted: readonly string[]; folder: string; host: HostFacts }>, options: ProblemOptions = {}): PluginProblems {
   const states = pluginStates(wanted, folder, options);
@@ -136,7 +163,14 @@ export function pluginProblems({ wanted, folder, host }: Readonly<{ wanted: read
   return { states, unreachable: unreachableOf(states.plugins), rows: [...new Map(rows.map((row) => [row.why, row])).values()], contracts };
 }
 
-/** The rows of one installed plugin's contract: none for no contract, and one row for a contract that is present and cannot be read. */
+/**
+ * The rows of one installed plugin's contract: none for no contract, and one row for a contract that is present and cannot be read.
+ * @param installed one installed plugin, with its contract as read
+ * @param installed.entry the plugin's name, as its entry names it
+ * @param installed.read what reading the plugin's contract gave
+ * @param host the host's facts the contract is checked against
+ * @param options how the release and the path are checked
+ */
 function contractRowsOf({ entry, read }: Readonly<{ entry: string; read: ContractRead }>, host: HostFacts, options: ProblemOptions): ContractRow[] {
   if (read.kind === "none") return [];
   if (read.kind === "malformed") return [{ plugin: entry, kind: "contract-malformed", why: `${entry}'s atomaut contract is malformed: ${read.why}. Fix it in the plugin's .claude-plugin/plugin.json.` }];

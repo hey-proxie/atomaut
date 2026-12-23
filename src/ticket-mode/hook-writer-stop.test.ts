@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the hook decides on the text of an outcome file in a temporary folder; nothing is spawned
-//
-// A11-267: the Stop hook judges a new-ticket run by the writer's contract, the one the board reads its outcome with (`parseWriterOutcome`), so a writer that filed its ticket can end on `created`. A ticket worker's contract
-// (`OUTCOME_KINDS`) has no `created`, and a run without the writer's mark is still held to it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -11,7 +9,13 @@ import { MAX_STOP_REFUSALS, stopVerdict } from "./hook.ts";
 import { OUTCOME_KINDS } from "./outcome.ts";
 import { WRITER_FILE } from "./worker-files.ts";
 
-/** A run's folder holding `outcome`, and the writer's mark when the run is a new-ticket run. */
+/**
+ * A run's folder holding `outcome`, and the writer's mark when the run is a new-ticket run.
+ * @param outcome the outcome the run ends with, written as its outcome file
+ * @param given the run's writer flag and mode
+ * @param given.writer whether the run is a new-ticket run that carries the writer's mark
+ * @param given.mode the mode the writer's mark names, "quick" when none is given
+ */
 function runWith(outcome: object, { writer, mode = "quick" }: Readonly<{ writer: boolean; mode?: string }>): string {
   const dir = tmpDir("ticket-hook-writer-");
   writeFileSync(join(dir, "outcome.json"), JSON.stringify(outcome));

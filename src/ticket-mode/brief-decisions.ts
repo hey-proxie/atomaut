@@ -1,5 +1,4 @@
 // @ts-check
-// module: what the briefs say of a ticket's Decisions (A11-250) -- the rules a worker, a talk session and a planner are given, kept in one place so the board's messages quote the same words
 
 /**
  * What a worker does with the decisions a person gave (A11-250). A person's answer reaches a ticket only through the board, which writes it into the ticket's `## Decisions` section, so that section is what a run

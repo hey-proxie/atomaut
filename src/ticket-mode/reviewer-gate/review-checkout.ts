@@ -19,7 +19,10 @@ export const REPO_ROOT = HOME_CHECKOUT;
  * The private ref pull request `pr`'s head is fetched into. NOT `FETCH_HEAD`: that file is shared by every session
  * that fetches in this checkout, and another fetch between ours and the read would hand the reviewer some other
  * pull request's commit.
- * ANOTHER REPOSITORY'S pull request 7 is a different ref, so removing one instance's never deletes the other's (#2618).
+ * ANOTHER REPOSITORY'S pull request 7 is a different ref, so removing one instance's never deletes the other's.
+ *
+ * @param pr the number of the pull request
+ * @param key the repository's key, or empty for the project's own repository
  */
 export const reviewRef = (pr: number, key: string = "") => (key === "" ? `refs/review/pr-${pr}` : `refs/review/${key}/pr-${pr}`);
 
@@ -35,7 +38,12 @@ export const reviewRefsOf = (pr: number, key: string = ""): string[] => [reviewR
 /** `record` is #2827's removal log, a seam so a test can read the line or refuse it */
 export type CheckoutDeps = {git?: (cmd: string, args: string[], opts?: object) => string, exists?: (path: string) => boolean, root?: string, repoRoot?: string, link?: (args: {path: string, repoRoot: string}) => LinkResult, record?: typeof recordRemoval};
 
-/** Where `session`'s tree is fetched from and into, without the dependency step (`reviewer-start-async.ts` brings its own): `baseRef` is where its base branch is fetched into (A11-375). */
+/**
+ * Where `session`'s tree is fetched from and into, without the dependency step (`reviewer-start-async.ts` brings its own): `baseRef` is where its base branch is fetched into.
+ *
+ * @param session the reviewer's session, whose tree this locates
+ * @param given the repository root to use, or undefined to find the one the session's review tree is made in
+ */
 export function reviewTreeLocation(session: string, given: string | undefined): { repoRoot: string; ref: (pr: number) => string; baseRef: (pr: number) => string; } | { refusal: string; } {
   const where = given === undefined ? reviewRepoRootOf(session) : { repoRoot: given };
   if ("refusal" in where) return where;
@@ -63,9 +71,11 @@ export function reviewRepoRootOf(session: string): { repoRoot: string; } | { ref
 }
 
 /**
- * #2969: WHERE A DECLARED KEY'S CLONE LIVES, from `host.json`'s `clones`, or why it cannot be said. The reading moved to `claim-stall/stall-causes-and-claim-readings.ts`'s
- * {@link cloneOfKey} (#3453: the merged release reads the same clones and that file cannot import this one); a clone is still never defaulted
+ * Where a declared key's clone lives, from `host.json`'s `clones`, or why it cannot be said. A clone is never defaulted
  * to the primary's checkout, whose `origin` would put the wrong repository's pull request in front of a reviewer.
+ *
+ * @param key the repository key a clone is wanted for
+ * @param from the source the clones are read from, passed on to {@link cloneOfKey}
  */
 export function reviewCloneOf(key: string, from?: Parameters<typeof cloneOfKey>[1]): { clone: string; } | { refusal: string; } {
   return cloneOfKey(key, from);

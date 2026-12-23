@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, the answerer's model and the clock are all injected; nothing is spawned
 import { test } from "node:test";
 import { mkdirSync } from "node:fs";
@@ -9,7 +10,6 @@ import { interventionsView } from "./queue/interventions.ts";
 import { logOf } from "./queue/run-log.ts";
 import { decisionsOf } from "./ticket-decisions.ts";
 
-// A11-438: a question whose answer is already written down is answered before the run is parked for a person.
 const QUESTION = "Which repository does this change belong in: atomaut or a11y-witness?";
 /** The question as the worker writes it: it names no item of the escalation list, so the board marks it off the list. */
 const ASKED = { kind: "needs-human", reason: QUESTION };
@@ -18,7 +18,14 @@ const PARENT = { key: "NBF-0", description: "Epic: every child of this epic land
 const ON = { autoAnswer: true };
 const SURE = JSON.stringify({ answer: "agent-org", confidence: 0.97, sources: ["the parent ticket NBF-0"] });
 
-/** A run of NBF-1, with `reply` as the model's, that ends on `outcome` and is let settle. */
+/**
+ * A run of NBF-1, with `reply` as the model's, that ends on `outcome` and is let settle.
+ * @param reply what the model answers with: text, or an error it throws
+ * @param options how the run is set up and how it ends
+ * @param options.tickets the tickets' settings, which switch automatic answers on or off
+ * @param options.outcome the question the run ends on
+ * @param options.beforeSettle what is done to the fixture before the answer settles
+ */
 async function asking(reply: string | Error, { tickets = ON as Readonly<Record<string, unknown>>, outcome = ASKED as Record<string, unknown>, beforeSettle = (_made: ReturnType<typeof answerFixture>) => {} } = {}) {
   const model = answering(reply);
   const made = answerFixture({ parent: PARENT, tickets, answerer: model.answerer });

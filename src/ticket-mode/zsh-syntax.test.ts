@@ -1,11 +1,11 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the hook decides on text; nothing is run
-// A11-509: a worker's Bash command in zsh-only syntax is refused by the Bash hook, naming a form bash and zsh both run, because Claude Code cannot parse it and stops on a safety prompt.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BOTH_SHELLS, zshSyntaxRefusal } from "./zsh-syntax.ts";
 import { toolVerdict } from "./hook.ts";
 
-/** The A11-502 command, as its transcript has it, with the run's elided middle filled in. */
+/** A worker's command as its transcript has it, with the elided middle filled in. */
 const A11_502 = 'FILES=(${(f)"$(cat $SP/otherfails.txt)"}); node_modules/.bin/rstest run $FILES';
 
 test("A11-509: each zsh-only form is refused, naming the form and the bash form to write instead", () => {

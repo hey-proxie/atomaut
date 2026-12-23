@@ -1,10 +1,7 @@
 // @ts-check
-// The board's key, kept in a file only its owner can read, for the scripts on this machine that drive the board.
-//
-// THE KEY NEVER GOES IN A URL, AND NEVER TO A BROWSER. A URL lands in browser history, in a shared screen and in a log, and a browser sends its
-// cookies for 127.0.0.1 to every port there. A browser pairs with a one-time code instead (`pairing.ts`) and holds a session of its own
-// (`browser-sessions.ts`). Anyone who can read the file can already act as its owner, so a file another user owns, or one whose mode is wider
-// than 600, is refused rather than used.
+/**
+ * The key never goes in a URL, and never to a browser: a URL lands in browser history, in a shared screen and in a log, and a browser sends its cookies for 127.0.0.1 to every port there. A browser pairs with a one-time code instead (`pairing.ts`) and holds a session of its own (`browser-sessions.ts`).
+ */
 import { randomBytes } from "node:crypto";
 import { closeSync, fstatSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -12,7 +9,10 @@ import { dirname, join } from "node:path";
 const KEY_BYTES = 24;
 const KEY_SHAPE = new RegExp(`^[0-9a-f]{${KEY_BYTES * 2}}$`);
 
-/** Where the board's key lives under the host's state directory. */
+/**
+ * Where the board's key lives under the host's state directory.
+ * @param stateDir the host's state directory
+ */
 export function boardKeyPath(stateDir: string): string {
   return join(stateDir, "tickets", "board.key");
 }
@@ -36,7 +36,12 @@ export function boardKey(path: string): string {
   return readBoardKey(path);
 }
 
-/** The key in `path`. REFUSES a missing file, a file a user other than `owner` owns or can read, and one that is not a key. */
+/**
+ * The key in `path`. REFUSES a missing file, a file a user other than `owner` owns or can read, and one that is not a key. Anyone who can read the file can already act as its owner, so a file another user owns, or one whose mode is wider than 600, is refused rather than used.
+ * @param path the key file under the state folder
+ * @param owner the user id the file must belong to
+ * @param remedies what to tell the person about a missing file, and about a file that is someone else's or holds no key
+ */
 export function readBoardKey(path: string, owner: number | undefined = process.getuid?.(), remedies: KeyRemedies = OWN_KEY): string {
   let fd: number;
   try {

@@ -1,6 +1,3 @@
-// A leaf of ticket mode, run by no command: what a running run's `working` note says at a moment, for a run that waits (A11-236, A11-245). PURE over the note, the time and the latest judged reading. A wait is DECLARED (the outcome listed
-// the events: the board reads them and wakes the worker) or UNDECLARED (the worker's own shell or Monitor holds it, and the board only watches its bound). Inside its deadline a run is waiting, whatever the idle clock says; at the deadline the
-// board prompts the worker ONCE (`woke`, written before the prompt is sent), and only a worker that stays idle for the grace after that is Stalled.
 import type { WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { type Judged } from "./wait-verdict.ts";
 import { pendingText } from "./wait-text.ts";
@@ -16,15 +13,24 @@ export const MAX_WAKE_TRIES = 3;
 /** The start of the stall reason of a run idle past the end of its wait: the deadline and what it waited on follow. */
 const WAITED_PAST = "waited past";
 
-/** Whether herdr has refused the wake prompt {@link MAX_WAKE_TRIES} times: the board stops offering it. */
+/**
+ * Whether herdr has refused the wake prompt {@link MAX_WAKE_TRIES} times: the board stops offering it.
+ * @param note the run's working note
+ */
 const refusedTooOften = (note: WorkingNote): boolean => (note.wakeTries ?? 0) >= MAX_WAKE_TRIES;
 
-/** The note of a run whose wake prompt herdr keeps refusing: stalled, with the refusal as the reason. */
+/**
+ * The note of a run whose wake prompt herdr keeps refusing: stalled, with the refusal as the reason.
+ * @param note the run's working note
+ */
 const unwakeable = (note: WorkingNote): WorkingNote => ({ ...note, stalled: true, stallReason: `could not wake the worker: ${note.wakeRefusal ?? "its prompt was refused"}` });
 
 /**
  * The note of an idle run that waits on background work it holds itself (A11-236): its pane shows live work, or its outcome names a job. Inside the wait it is `waiting`. Past the deadline the worker is
  * prompted once (`woke` is set, and the pool sends the prompt), and the run is stalled only when it stays idle for `stallMs` after that, with the reason naming the job. PURE.
+ * @param note the run's working note
+ * @param now the time of this pass
+ * @param stallMs how long an idle run may stay idle after its prompt before it is stalled
  */
 export function undeclaredMark(note: WorkingNote, now: number, stallMs: number): WorkingNote {
   const rest = unmarked(note);
@@ -34,31 +40,53 @@ export function undeclaredMark(note: WorkingNote, now: number, stallMs: number):
   return afterWake(rest, now, stallMs);
 }
 
-/** The note of an idle run once its worker has been prompted for a wait: stalled when it has stayed idle for `stallMs` since, with the reason a late prompt gives, and otherwise neither waiting nor stalled. */
+/**
+ * The note of an idle run once its worker has been prompted for a wait: stalled when it has stayed idle for `stallMs` since, with the reason a late prompt gives, and otherwise neither waiting nor stalled.
+ * @param note the run's working note
+ * @param now the time of this pass
+ * @param stallMs how long an idle run may stay idle after its prompt before it is stalled
+ */
 function afterWake(note: WorkingNote, now: number, stallMs: number): WorkingNote {
   const late = note.woke?.why === "late";
   if (now - (note.idleSince ?? now) < stallMs) return note;
   return { ...note, stalled: true, ...(late ? { stallReason: waitedPastReason(note) } : {}) };
 }
 
-/** The stall reason of a run that stayed idle past the end of its wait, naming what it waited on. PURE. */
+/**
+ * The stall reason of a run that stayed idle past the end of its wait, naming what it waited on. PURE.
+ * @param note the run's working note
+ */
 function waitedPastReason(note: WorkingNote): string {
   const deadline = new Date(deadlineOf(note)).toISOString();
   const on = waitedOn(note);
   return on === null ? `${WAITED_PAST} ${deadline} with its background work still running` : `${WAITED_PAST} ${deadline} on ${on}`;
 }
 
-/** What a note's wait was on, in words: the declared items still pending when the worker was woken late, else the job it named, else nothing in particular. */
+/**
+ * What a note's wait was on, in words: the declared items still pending when the worker was woken late, else the job it named, else nothing in particular.
+ * @param note the run's working note
+ */
 function waitedOn(note: WorkingNote): string | null {
   return note.woke?.on ?? note.waitingOn ?? null;
 }
 
-/** The note without the marks a pass recomputes: whether it waits, and whether it is stalled and why. */
+/**
+ * The note without the marks a pass recomputes: whether it waits, and whether it is stalled and why.
+ * @param given the run's working note
+ * @param given.waiting whether it waits, which a pass recomputes
+ * @param given.stalled whether it is stalled, which a pass recomputes
+ * @param given.stallReason why it is stalled, which a pass recomputes
+ * @param given.rest the rest of the note, kept as it is
+ */
 function unmarked({ waiting: _waiting, stalled: _stalled, stallReason: _why, ...rest }: WorkingNote): WorkingNote {
   return rest;
 }
 
-/** The items of a wait that are not yet over, by the verdict's own list of the ones that are: what a late prompt says is still pending. PURE. */
+/**
+ * The items of a wait that are not yet over, by the verdict's own list of the ones that are: what a late prompt says is still pending. PURE.
+ * @param waits the items the wait declared
+ * @param ended the items that are over
+ */
 const pendingOf = (waits: readonly Wait[], ended: readonly Wait[]): string => waits.filter((wait) => !ended.some((over) => waitKey(over) === waitKey(wait))).map(subjectOf).join("; ");
 
 /**
@@ -66,6 +94,10 @@ const pendingOf = (waits: readonly Wait[], ended: readonly Wait[]): string => wa
  * the worker one prompt: `woke` is set here, and the pool sends the prompt and sets nothing twice. Until then the run is waiting, with the card's line for what was last read. A run whose prompt herdr refused
  * {@link MAX_WAKE_TRIES} times is stalled with the refusal. A note marked a repeat (see {@link repeatOf}) is read once: if what it declares is over already it is stalled and woken for nothing, and if not (a CI
  * run rerun under the same ID, a pull request pushed again) it is an ordinary wait. PURE.
+ * @param note the run's working note
+ * @param now the time of this pass
+ * @param stallMs how long an idle run may stay idle after its prompt before it is stalled
+ * @param judged the latest reading of the declared wait, or null when none has been read
  */
 export function declaredMark(note: WorkingNote, now: number, stallMs: number, judged: Judged | null): WorkingNote {
   const rest = unmarked(note);
@@ -77,18 +109,29 @@ export function declaredMark(note: WorkingNote, now: number, stallMs: number, ju
   return { ...rest, waiting: true, waitText: judged?.text ?? rest.waitText ?? pendingText(rest.waits ?? []) };
 }
 
-/** The first prompt a declared wait earns, from what was last read of it: its end (every item finished, or one failed), its deadline passing with items still pending, or null while it is still waiting. PURE. */
+/**
+ * The first prompt a declared wait earns, from what was last read of it: its end (every item finished, or one failed), its deadline passing with items still pending, or null while it is still waiting.
+ * A reading taken before the deadline says nothing of what is pending at it, so the next poll's is waited for. PURE.
+ * @param note the run's working note
+ * @param now the time of this pass
+ * @param judged the latest reading of the declared wait, or null when none has been read
+ */
 function firstWake(note: WorkingNote, now: number, judged: Judged | null): Pick<WorkingNote, "woke" | "ended" | "stuckTold"> | null {
   if (judged === null) return null;
   const { verdict } = judged;
   if (verdict.outcome === "failed" && verdict.stuck !== undefined) return { woke: { at: now, why: "failed", stuck: verdict.stuck }, ended: verdict.ended, stuckTold: [...new Set([...(note.stuckTold ?? []), ...verdict.stuck])] };
   if (verdict.outcome !== "pending") return { woke: { at: now, why: verdict.outcome }, ended: verdict.ended };
   const deadline = deadlineOf(note);
-  // A reading taken before the deadline says nothing of what is pending at it: the next poll's is waited for.
   return now >= deadline && judged.readAt >= deadline ? { woke: { at: now, why: "late", on: pendingOf(note.waits ?? [], verdict.ended) } } : null;
 }
 
-/** A repeat note before its first reading is waiting; once read, it is stalled for re-declaring what had ended, or, if that is not over, the ordinary wait it is. PURE. */
+/**
+ * A repeat note before its first reading is waiting; once read, it is stalled for re-declaring what had ended, or, if that is not over, the ordinary wait it is. PURE.
+ * @param note the repeat note
+ * @param now the time of this pass
+ * @param stallMs how long an idle run may stay idle after its prompt before it is stalled
+ * @param judged the latest reading of the declared wait, or null when none has been read
+ */
 function repeatMark(note: WorkingNote, now: number, stallMs: number, judged: Judged | null): WorkingNote {
   const fresh = withoutKeys(note, "repeat", "woke");
   if (judged === null) return { ...note, waiting: true, waitText: pendingText(note.waits ?? []) };
@@ -103,10 +146,17 @@ function repeatMark(note: WorkingNote, now: number, stallMs: number, judged: Jud
  */
 const isStillGoing = (verdict: Judged["verdict"]): boolean => verdict.outcome === "pending" || (verdict.outcome === "failed" && verdict.stuck !== undefined);
 
-/** Whether a note's wake told the worker that items had ended (it finished or failed), and not only that the deadline passed. */
+/**
+ * Whether a note's wake told the worker that items had ended (it finished or failed), and not only that the deadline passed.
+ * @param note the run's working note, when it has one
+ */
 const toldEnded = (note: WorkingNote | undefined): boolean => note?.woke !== undefined && note.woke.why !== "late";
 
-/** What a note's `woke` and `ended` become on a worker's NEW `working` outcome that declares `waits`: a repeat of the wait it was just told had ended (every item among them) is marked, so the board wakes nothing for it. PURE. */
+/**
+ * What a note's `woke` and `ended` become on a worker's NEW `working` outcome that declares `waits`: a repeat of the wait it was just told had ended (every item among them) is marked, so the board wakes nothing for it. PURE.
+ * @param earlier the note before the new outcome, when there is one
+ * @param waits the items the new outcome declares
+ */
 export function repeatOf(earlier: WorkingNote | undefined, waits: readonly Wait[] | undefined): Pick<WorkingNote, "repeat" | "ended" | "woke"> {
   const told = earlier?.ended;
   if (waits === undefined || told === undefined || !toldEnded(earlier)) return {};
@@ -114,7 +164,12 @@ export function repeatOf(earlier: WorkingNote | undefined, waits: readonly Wait[
   return waits.every((wait) => keys.has(waitKey(wait))) ? { repeat: true, ended: told, woke: earlier?.woke } : {};
 }
 
-/** The note after herdr refused the wake prompt: the wake is not recorded as sent, the try is counted and the refusal kept, so the next pass sends it again until {@link MAX_WAKE_TRIES}. PURE. */
+/**
+ * The note after herdr refused the wake prompt: the wake is not recorded as sent, the try is counted and the refusal kept, so the next pass sends it again until {@link MAX_WAKE_TRIES}. PURE.
+ * @param note the run's working note
+ * @param refusal what herdr said when it refused the prompt
+ * @param woke the wake prompt that was refused
+ */
 export function wakeRefused(note: WorkingNote, refusal: string, woke: Woke): WorkingNote {
   if (note.woke?.at !== woke.at) return note;
   const rest = withoutKeys(note, "woke");
