@@ -46,6 +46,7 @@ import { closedWorkLines, closedWorkOf } from "./closed-work-account.ts";
 import { ticketDir } from "./ticket-paths.ts";
 import { contractOf } from "./done-when.ts";
 import { partialLineOf, partialStepOf } from "./board-view/plan-steps.ts";
+import { judgedStepOf } from "./judged-step.ts";
 import { closingWordOf, leavesTicketOpen, type Sibling } from "./closing-word.ts";
 import { decisionsOf, hasDecisionsSection, unsupportedClaims } from "./ticket-decisions.ts";
 import { isPlanUnreadable, planDecisions, planStepSection } from "./pool-ticket-text.ts";
@@ -57,7 +58,7 @@ import { reviewVerdict as verdictOfText } from "../review-verdict.ts";
 import { isRereviewComment, asksNothingOfReviewer } from "./standoff-words.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
 import type { Reply, Review } from "../plugins/contracts/code-host.ts";
-import type { ReviewBlock, ReviewBodyLine, ReviewBrief, ReviewClosing, ReviewerDialog, ReviewerRef, ReviewerReply } from "../plugins/contracts/reviewer.ts";
+import type { ReviewBlock, ReviewBodyLine, ReviewBrief, ReviewClosing, ReviewerDialog, ReviewerRef, ReviewerReply, ReviewStep } from "../plugins/contracts/reviewer.ts";
 import type { PullState } from "./source.ts";
 import { attempt } from "../lib/attempt.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
@@ -159,7 +160,7 @@ const firstReviewKind = async (ctx: PoolContext, url: string, state: ReviewState
 /**
  * What the pool tells a reviewer of the ticket behind `url` (A11-156): the Done-when and Acceptance (HEY-302) of the run that holds the pull request, since the reviewer cannot read the tracker, and the ticket's explicit decisions (A11-213), which bind the reviewer ahead of its general rules. Null when no run holds
  * it (one a person opened, or a run since removed) or its ticket has no such section: the reviewer is then told the pull request is the only copy of the contract it has.
- * A pull request whose body says `Partial: step N of M` also carries the step (A11-175), with the plan's section for it when the run that holds the pull request has a plan file with one, else null.
+ * A pull request whose body says `Partial: step N of M` also carries the step it is judged against (A11-175, `judged-step.ts`, HEY-323), with the plan's section for it when the run that holds the pull request has a plan file with one, else null.
  * It carries the word it names its ticket with (`closing`, A11-274) when its run holds other pull requests, its body names a step, or its `Partial:` line leaves the ticket to do (HEY-140).
  * The ticket is read from the tracker first (HEY-207), so the brief holds what the ticket says now.
  */
@@ -167,7 +168,7 @@ export async function briefOf(ctx: PoolContext, url: string, state: ReviewState)
   const holder = heldBy(ctx, url);
   if (holder !== undefined) await refreshTicketText(ctx, holder.ticket.key);
   const held = heldBy(ctx, url);
-  const step = partialStepOf(bodyOf(state));
+  const step = reviewStepOf(ctx, held, { url, body: bodyOf(state) });
   const decisions = decisionsOf(held?.ticket.description);
   // The plan's decisions bind the reviewer beside the ticket's (A11-257, contract 1.8), with the escalation list that is the one thing they cannot override.
   const planned = held === undefined ? null : planDecisions(ctx, held.ticket.key);
@@ -181,9 +182,15 @@ export async function briefOf(ctx: PoolContext, url: string, state: ReviewState)
     ...(decisions === null ? {} : { decisions }),
     ...(planned === null ? {} : { planDecisions: planned, escalation: escalationList() }),
     ...(closedWork === null ? {} : { closedWork }),
-    ...(step === null ? {} : { step: { ...step, section: held === undefined ? null : planStepSection(ctx, held.ticket.key, step.step) } }),
+    ...(step === null ? {} : { step }),
     ...(closing === null ? {} : { closing }),
   };
+}
+
+/** The step the pull request `pull` is judged against, from its address, its body and the run `held` that holds it, with the plan's section for it read through `ctx`, or null when there is none to judge. */
+function reviewStepOf(ctx: PoolContext, held: Entry | undefined, pull: Readonly<{ url: string; body: string }>): ReviewStep | null {
+  const step = judgedStepOf(pull.body, held?.steps ?? [], pull.url);
+  return step === null ? null : { ...step, section: held === undefined ? null : planStepSection(ctx, held.ticket.key, step.step) };
 }
 
 /**

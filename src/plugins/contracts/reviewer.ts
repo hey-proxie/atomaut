@@ -1,5 +1,5 @@
 // @ts-check
-// module: the reviewer contract, version 2.5 -- `ReviewerPort`, moved as it was, with the two calls the pool makes before it starts one (A11-158)
+// module: the reviewer contract, version 2.5 -- `ReviewerPort`, moved as it was, with the two calls the pool makes before it starts one (A11-158). HEY-323 added the OPTIONAL `ReviewStep.part` and `ReviewStep.merged` with no version change: the only reviewer that reads them ships in this repository, and one that ignores them still reads the right `step`
 //
 // 2.0 (A11-379): every call of the port that spawns a program ANSWERS A PROMISE, where it answered the value, which is a MAJOR change: `start`, `live`, `settled`, `close`, `retire`, `listedPulls`, `repostVerdict`, `reprompt` and `unblock`. A reviewer
 // start held the board's loop about nine times, about 10 s in all, because its `herdr`, `git`, install, token mint and claim calls were synchronous spawns on the board's thread. A promise resolves to what the call answered before, and the port runs its programs
@@ -57,8 +57,8 @@ export type ReviewBodyLine = Readonly<{ kind: "removed" | "added"; text: string 
  * opened, or a run since removed): then the pull request body is the only copy of the contract the reviewer has. `rereview` is present when the head already has this reviewer's review that asked for
  * changes and something has answered it with no new commit (A11-235): a trusted account has replied to it, or the pull request description changed since the reviewer's last look (`body`, contract 1.5, the changed lines;
  * absent when it did not change). `replies` may then be empty. It is present too when a person asked by hand for a `needs a decision` head to be read again (HEY-100), and then nothing may have answered. The reviewer reads the answer and still reviews the whole diff, and its approval names the standing review.
- * `step` is present when the pull request's body says `Partial: step N of M` (A11-175): the pull request is one step of the ticket's plan, `section` is that step's text of the plan, or null when the pool
- * could not find it. The reviewer holds the pull request to that step, and the ticket's Done-when is for the last step.
+ * `step` is present when the pull request's body has a `Partial:` line and a step can be worked out (A11-175, HEY-323): the pull request is that step of the ticket's plan, or a `part` of it, `section` is that step's text of the plan, or null when
+ * the pool could not find it. The reviewer holds the pull request to that step, and the ticket's Done-when is for the last step, or for a `part` for the pull request that closes the ticket.
  * `decisions` is present when the ticket states explicit decisions (A11-213), as the ticket words them, and absent when the pool holds no ticket or it states none: they override a general direction the reviewer holds.
  * `planDecisions` (contract 1.8, A11-257) is the decisions the ticket's plan records, as the plan words them, absent when it records none: they bind the reviewer like `decisions`, which win where they differ. `escalation` (contract 1.8) is the escalation
  * list, present whenever `planDecisions` is: a decision that falls on one of its items does not bind.
@@ -72,8 +72,11 @@ export type ReviewBodyLine = Readonly<{ kind: "removed" | "added"; text: string 
  */
 export type ReviewBrief = Readonly<{ doneWhen: string | null; decisions?: string; planDecisions?: string; escalation?: string; closedWork?: string; step?: ReviewStep; closing?: ReviewClosing; approvalOnlyRed?: true; rereview?: Readonly<{ replies: readonly ReviewerReply[]; body?: readonly ReviewBodyLine[]; decisions?: readonly ReviewBodyLine[]; planDecisions?: readonly ReviewBodyLine[]; unsupported?: readonly string[]; askedDecision?: true }> }>;
 
-/** The plan step a pull request finishes: step `step` of `of`, and the plan's text for it, or null when the pool found none. */
-export type ReviewStep = Readonly<{ step: number; of: number; section: string | null }>;
+/**
+ * The plan step a pull request is judged against: step `step` of `of`, and the plan's text for it, or null when the pool found none. `part` (HEY-323) is set when the pull request is one part of that step and its `Partial:` line names another,
+ * and `merged` is the steps already delivered with their pull requests, absent when there are none.
+ */
+export type ReviewStep = Readonly<{ step: number; of: number; section: string | null; part?: true; merged?: readonly Readonly<{ step: number; prs: readonly string[] }>[] }>;
 
 /**
  * The word a pull request names its ticket `key` with (contract 1.11, A11-274): `refs` while it is not the last to merge or its `Partial:` line says the ticket is not done (HEY-140), else `closes`. `open` is the run's other pull requests still open, and `merged` the ones merged, by url.

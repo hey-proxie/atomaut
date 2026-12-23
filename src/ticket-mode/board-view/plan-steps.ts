@@ -56,8 +56,12 @@ const REPEAT_WORDS = /\bpass\s+(\d+)\s+of\s+step\s+(\d+)\s+\(repeats\)/i;
 /** A pass of a repeating step: which pass, of which step of the plan. */
 export type RepeatingStep = Readonly<{ pass: number; step: number }>;
 
-/** A body's `Partial:` line, as `pr:open` reads it (`pr-open-ticket.ts`): optionally a list bullet and bold, and the words after it. */
-const PARTIAL_LINE = /^\s*(?:[-*]\s+)?(?:\*\*|__)?Partial:(?:\*\*|__)?[ \t]*(\S.*)$/m;
+/** A body's line that declares `label` with a colon, as `pr:open` reads `Partial:` (`pr-open-ticket.ts`): optionally a list bullet and bold, and the words after it. */
+const declarationLine = (label: string): RegExp => new RegExp(String.raw`^\s*(?:[-*]\s+)?(?:\*\*|__)?${label}:(?:\*\*|__)?[ \t]*(\S.*)$`, "m");
+
+const PARTIAL_LINE = declarationLine("Partial");
+
+const PART_OF_LINE = declarationLine("Part-of");
 
 /**
  * The step a pull request's body says it finishes: the first `step <N> of <M>` on its `Partial:` line, or null when the body has no such line or the line names no step (A11-175). A body with no
@@ -70,6 +74,12 @@ export function partialStepOf(body: string): PlanStep | null {
 
 /** The words of the `Partial:` line in `body`, or null when it has none. PURE. */
 export const partialLineOf = (body: string): string | null => PARTIAL_LINE.exec(body)?.[1] ?? null;
+
+/** The step the `Part-of: step K of M` line of `body` says the pull request is part of (HEY-323), or null when it has no such line or the line names no possible step. PURE. */
+export function partOfStepOf(body: string): PlanStep | null {
+  const declared = PART_OF_LINE.exec(body)?.[1];
+  return declared === undefined ? null : stepNamed(declared);
+}
 
 /**
  * The step a `partial` declaration names: the first `step <N> of <M>` in it, any case, or null when it names none or names an impossible one (a step 0, or one past the
