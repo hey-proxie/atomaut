@@ -1,13 +1,4 @@
 // @ts-check
-// THE REAL READERS, AGAINST RECORDED OUTPUT (a11ign/a11ign#3008, row 5b of 13). Each of the seven is handed what GitHub's REST API (the fake code host's world, which holds
-// the documents a case seeds: A11-160, step 9), `systemctl show` or a file held when it was recorded and must give the value its source expects; each is also handed a failing call and must THROW, which is what the source
-// turns into `cannot-ask`. The done-whens run through the real core and the in-memory provider on a clock the test owns.
-//
-// POSITIVE CONTROLS, because "no event" is what a source that never fires reports too: a green `main`, a single idle sample and an idle fleet with an
-// EMPTY queue each sit beside the fixture that differs in one field and DOES produce an event.
-//
-// The recordings are trimmed to the fields a reader uses. They were taken from the live API on 2026-10-02 (shapes only: every name, number and
-// host below is invented, and no private address is in this file).
 
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
@@ -27,10 +18,13 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { githubOverWorld, type RestDocuments } from "../github-over-world.test.support.ts";
 
+/**
+ * A failing call must throw, since the source turns that throw into `cannot-ask`.
+ */
 const REPO = "example/project";
 const MINUTE = 60_000;
 const NOW = Date.parse("2026-10-02T12:00:00Z");
-const iso = (/** @type {number} */ ms: number) => new Date(ms).toISOString();
+const iso = (ms: number) => new Date(ms).toISOString();
 
 const scratch = mkdtempSync(join(tmpdir(), "messaging-readers-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -42,38 +36,41 @@ const freshDirectory = () => mkdtempSync(join(scratch, `d${(directories += 1)}-`
  * The `github` the readers read through is the REAL reader of the watch over the fake code host's world (`githubOverWorld`): the documents a case holds are SEEDED by the exact path the reader builds (the paths are the
  * constants below, so a reader that asks for another path is a 404 here), a path seeded with an `Error` is a read GitHub refuses, and `calls` is every path the code host was asked for. How `gh api <path>` is built and
  * parsed is the plugin's (`plugins/github/rows/messaging-rows.test.ts`).
+ * @param documents the documents the code host answers with, by path
  */
 const fakeGithub = (documents: RestDocuments = {}) => githubOverWorld(documents);
 
 /** A code host that refuses every read, whatever the path (the world's `failures`). */
 const failingGithub = () => githubOverWorld({}, (world) => world.failures.set("restGetAsync", DOWN));
 
-// The paths the readers ask for, each as `repos/<repo>/<tail>` (the recordings below are what GitHub answers for them).
-const onRepo = (/** @type {string} */ tail: string) => `repos/${REPO}/${tail}`;
+const onRepo = (tail: string) => `repos/${REPO}/${tail}`;
 const PULLS = onRepo("pulls?state=closed&base=main&sort=updated&direction=desc&per_page=30");
 const TRUNK_RUNS = onRepo("actions/workflows/trunk.yml/runs?branch=main&per_page=20");
 const CI_RUNS = onRepo("actions/runs?status=completed&per_page=20");
 const WAITING = onRepo("issues?labels=ready&state=open&per_page=100");
 const INCIDENTS = onRepo("issues?labels=incident&state=open&per_page=100");
-const jobsPath = (/** @type {number} */ id: number) => onRepo(`actions/runs/${id}/jobs?per_page=100`);
-const annotationsPath = (/** @type {number} */ job: number) => onRepo(`check-runs/${job}/annotations?per_page=100`);
-const commentsPath = (/** @type {number} */ number: number, /** @type {number} */ page: number) => onRepo(`issues/${number}/comments?per_page=100&page=${page}`);
+const jobsPath = (id: number) => onRepo(`actions/runs/${id}/jobs?per_page=100`);
+const annotationsPath = (job: number) => onRepo(`check-runs/${job}/annotations?per_page=100`);
+const commentsPath = (number: number, page: number) => onRepo(`issues/${number}/comments?per_page=100&page=${page}`);
 
 const DOWN = new Error("HTTP 502: Bad Gateway");
 
-// ---- recordings
 
-const closedPulls = (/** @type {(string | null)[]} */ ...mergedAt: (string | null)[]) => mergedAt.map((merged_at, index) => ({ number: 900 - index, merged_at, updated_at: merged_at ?? "2026-10-01T00:00:00Z" }));
+/**
+ * The recordings are trimmed to the fields a reader uses, and every name, number and host in them is invented, so no private address is in this file.
+ * @param mergedAt the merge time of each closed pull request, `null` for one closed unmerged
+ */
+const closedPulls = (...mergedAt: (string | null)[]) => mergedAt.map((merged_at, index) => ({ number: 900 - index, merged_at, updated_at: merged_at ?? "2026-10-01T00:00:00Z" }));
 
-const trunkRun = (/** @type {Record<string, unknown>} */ more: Record<string, unknown>) => ({
+const trunkRun = (more: Record<string, unknown>) => ({
   id: 1, name: "trunk", status: "completed", conclusion: "success", head_sha: "0123456789abcdef0123456789abcdef01234567", created_at: iso(NOW - 40 * MINUTE),
   updated_at: iso(NOW - 31 * MINUTE), html_url: "https://github.example/example/project/actions/runs/1", event: "push", ...more,
 });
 
-const systemdShow = (/** @type {Record<string, string>} */ properties: Record<string, string>) => Object.entries(properties).map(([key, value]) => `${key}=${value}`).join("\n") + "\n";
-const seconds = (/** @type {number} */ ms: number) => `@${Math.floor(ms / 1000)}`;
+const systemdShow = (properties: Record<string, string>) => Object.entries(properties).map(([key, value]) => `${key}=${value}`).join("\n") + "\n";
+const seconds = (ms: number) => `@${Math.floor(ms / 1000)}`;
 
-const waitingRow = (/** @type {number} */ number: number, /** @type {string[]} */ labels: string[] = ["ready", "lane:any"]) => ({ number, labels: labels.map((name) => ({ name })) });
+const waitingRow = (number: number, labels: string[] = ["ready", "lane:any"]) => ({ number, labels: labels.map((name) => ({ name })) });
 
 function mirrorWithDifference(change: Record<string, unknown>) {
   const mirror = mirrorOf([["a11y-worker-5", "Windows", "1", "2"]]);
@@ -101,7 +98,10 @@ async function linesLoggedByWatch(fleetStatePath: string): Promise<string[]> {
   return logged;
 }
 
-/** Every read answering as a healthy host would; `more` replaces routes. @param {Partial<{ merged: string | null, trunk: unknown, waiting: unknown, ci: unknown }>} [more] */
+/**
+ * Every read answering as a healthy host would; `more` replaces routes.
+ * @param more the answers that replace the healthy ones: `merged`, `trunk`, `waiting` or `ci`
+ */
 function healthy(more: Partial<{ merged: string | null; trunk: unknown; waiting: unknown; ci: unknown; }> = {}) {
   return fakeGithub({
     [PULLS]: closedPulls(more.merged === undefined ? iso(NOW - 10 * MINUTE) : more.merged),
@@ -113,16 +113,16 @@ function healthy(more: Partial<{ merged: string | null; trunk: unknown; waiting:
 
 
 /**
- * @param input `completedAt` is the tick record's time, `null` for none
- * @param input.github the github
- * @param input.stateDir the string
- * @param input.unitText the string or Error
- * @param input.fleetStatePath the string
- * @param input.fleetDriftPath the string
- * @param input.completedAt `completedAt` is the tick record's time, `null` for none
+ * @param input the options the readers are built from
+ * @param input.github the code host the readers read through
+ * @param input.stateDir the folder the readers keep their files in
+ * @param input.unitText the text `systemctl show` gives, or the `Error` it throws
+ * @param input.fleetStatePath the fleet-watch state file
+ * @param input.fleetDriftPath the fleet drift mirror file
+ * @param input.completedAt the tick record's time, `null` for none
  */
 function readersFor({ github, stateDir = freshDirectory(), unitText, fleetStatePath = join(stateDir, "fleet.json"), fleetDriftPath = join(stateDir, "fleet-drift-mirror.json"), completedAt = NOW - MINUTE }: { github: any; stateDir?: string; unitText?: string | Error; fleetStatePath?: string; fleetDriftPath?: string; completedAt?: number | null; }) {
-  const systemctlCalls: string[][] = /** @type {string[][]} */ ([]);
+  const systemctlCalls: string[][] = ([]);
   const text = unitText ?? systemdShow({ ActiveState: "activating", StateChangeTimestamp: seconds(NOW - 1000), InactiveEnterTimestamp: seconds(NOW - 60_000) });
   const completionPath = join(stateDir, COMPLETION_FILE);
   if (completedAt !== null) writeCompletion(completionPath, { at: completedAt, exit: 0 });
@@ -134,19 +134,22 @@ function readersFor({ github, stateDir = freshDirectory(), unitText, fleetStateP
     writeFileSync(fleetStatePath, "{}\n");
     utimesSync(fleetStatePath, NOW / 1000, NOW / 1000);
   }
-  // A mirror of a quiet record, so a test about another reader does not see this one fail to ask.
   if (!existsSync(fleetDriftPath)) writeFileSync(fleetDriftPath, JSON.stringify(mirrorOf([])));
   return { readers, stateDir, systemctlCalls };
 }
 
-/** `fleet-watch`'s mirror of control's hourly record: `{ readAt, record }`. `differences` is a list of [box, field, has, wants]. */
+/**
+ * `fleet-watch`'s mirror of control's hourly record: `{ readAt, record }`. `differences` is a list of [box, field, has, wants]. Every field the reading depends on, missing or mistyped: a default (a count of 0, a list of none) would read as a clean fleet and clear an open incident.
+ * @param differences the differences from the expected values, each as `[box, field, has, wants]`
+ * @param record the fields of the record that replace the defaults
+ * @param readAt when the mirror was read
+ */
 function mirrorOf(differences: [string, string, string | null, string][], record: Record<string, unknown> = {}, readAt: number = NOW - 5 * MINUTE) {
   return { readAt, record: { checkedAt: iso(NOW - 10 * MINUTE), firstSeenAt: differences.length === 0 ? null : iso(NOW - 3 * 60 * MINUTE), expected: { Windows: "26300.9711" }, unreadable: null,
     reachable: 14, total: 15, unreachable: ["a11y-worker-6"], freeze: null, carryLost: [],
     differences: differences.map(([box, field, has, wants]) => ({ box, field, has, wants, carried: false })), ...record } };
 }
 
-// ---- readLastMerge
 
 describe("readLastMerge", () => {
   test("is the newest merged_at, ignoring a closed-unmerged pull request that was updated more recently", async () => {
@@ -162,7 +165,6 @@ describe("readLastMerge", () => {
   });
 });
 
-// ---- readWaitingRows
 
 describe("readWaitingRows (the `ready` placeholder's count)", () => {
   test("a ready row with no hold is waiting; a held, blocked or answer-awaiting row and a pull request are not", async () => {
@@ -178,7 +180,6 @@ describe("readWaitingRows (the `ready` placeholder's count)", () => {
   });
 });
 
-// ---- readTrunkRuns
 
 describe("readTrunkRuns", () => {
   test("is the workflow's runs on main, as the source reads them", async () => {
@@ -196,7 +197,7 @@ describe("readTrunkRuns", () => {
   test("DONE-WHEN 2 through the real core: a red main at 29 minutes sends nothing and at 31 sends ONE, and a green main sends nothing", async () => {
     const redSince = NOW - 30 * MINUTE;
     const red = [trunkRun({ id: 5, conclusion: "failure", updated_at: iso(redSince) }), trunkRun({ id: 4, updated_at: iso(redSince - 20 * MINUTE) })];
-    for (const [minutes, trunk, expected] of /** @type {[number, unknown[], number][]} */ ([[29, red, 0], [31, red, 1], [31, [trunkRun({ id: 6, updated_at: iso(redSince) })], 0]])) {
+    for (const [minutes, trunk, expected] of ([[29, red, 0], [31, red, 1], [31, [trunkRun({ id: 6, updated_at: iso(redSince) })], 0]])) {
       await assertRedMainMessages({ redSince, minutes, trunk, expected });
     }
   });
@@ -217,12 +218,10 @@ async function assertRedMainMessages({ redSince, minutes, trunk, expected }: { r
   assert.equal(provider.sent.filter((message) => /main is red/.test(message.text)).length, 1, "a second pass sends nothing more");
 }
 
-// ---- readCiRuns
 
 describe("readCiRuns", () => {
-  const failedRun = (/** @type {number} */ id: number, /** @type {string} */ name: string) => ({ ...trunkRun({ id, name, conclusion: "failure", updated_at: iso(NOW - id * MINUTE) }) });
-  /** The documents of a repository whose completed runs are `runs`: each has a successful job and a failed one (5002), which carries the one annotation. */
-  const routes = (/** @type {Record<string, any>[]} */ runs: Record<string, any>[], /** @type {string} */ message: string = "Error: Resource not accessible by integration") => /** @type {RestDocuments} */ ({
+  const failedRun = (id: number, name: string) => ({ ...trunkRun({ id, name, conclusion: "failure", updated_at: iso(NOW - id * MINUTE) }) });
+  const routes = (runs: Record<string, any>[], message: string = "Error: Resource not accessible by integration") => ({
     [CI_RUNS]: { workflow_runs: runs },
     ...Object.fromEntries(runs.map((run) => [jobsPath(run.id), { jobs: [{ id: 5001, conclusion: "success" }, { id: 5002, conclusion: "failure" }] }])),
     [annotationsPath(5002)]: [{ message, annotation_level: "failure" }],
@@ -238,7 +237,7 @@ describe("readCiRuns", () => {
   });
 
   test("through the source: a permission annotation is one incident:ci-permission event, and the same run with a different annotation is none", async () => {
-    for (const [message, expected] of /** @type {[string, number][]} */ ([["Error: Resource not accessible by integration", 1], ["Error: process exited with code 1", 0]])) {
+    for (const [message, expected] of ([["Error: Resource not accessible by integration", 1], ["Error: process exited with code 1", 0]])) {
       const runs = await readCiRuns({ github: fakeGithub(routes([failedRun(3, "deploy")], message)), repo: REPO, stateDir: freshDirectory() });
       assert.equal(ciPermissionEvents(runs, NOW).filter((event) => event.resolved === false).length, expected, message);
     }
@@ -269,12 +268,11 @@ describe("readCiRuns", () => {
   });
 });
 
-// ---- readGateUnit
 
 describe("readGateUnit", () => {
   const RAN = 1790950909;
   const COMPLETED = (RAN - 120) * 1000;
-  const recordIn = (/** @type {number | null} */ at: number | null, exit = 0) => {
+  const recordIn = (at: number | null, exit = 0) => {
     const path = join(freshDirectory(), COMPLETION_FILE);
     if (at !== null) writeCompletion(path, { at, exit });
     return path;
@@ -284,8 +282,8 @@ describe("readGateUnit", () => {
     writeFileSync(path, content);
     return path;
   };
-  const ask = (/** @type {string | Error} */ text: string | Error, { unit = "example-work-tick.service", recordPath = recordIn(COMPLETED) } = {}) => {
-    const calls: string[][] = /** @type {string[][]} */ ([]);
+  const ask = (text: string | Error, { unit = "example-work-tick.service", recordPath = recordIn(COMPLETED) } = {}) => {
+    const calls: string[][] = ([]);
     const read = readGateUnit({ unit, recordPath, systemctl: async (argv) => { calls.push(argv); if (text instanceof Error) throw text; return text; } });
     return { read, calls };
   };
@@ -317,7 +315,7 @@ describe("readGateUnit", () => {
   test("an ABSENT or UNREADABLE completion record is a thrown TypeError, never a clean reading", async () => {
     const running = systemdShow({ ActiveState: "inactive", StateChangeTimestamp: `@${RAN}`, InactiveEnterTimestamp: `@${RAN}` });
     await assert.rejects(ask(running, { recordPath: recordIn(null) }).read, (error) => error instanceof TypeError && /no work-tick completion record/.test(error.message));
-    for (const [content, why] of /** @type {[string, RegExp][]} */ ([["not json", /is not JSON/], ["{}", /numeric `at`/], ['{"at":"soon","exit":0}', /numeric `at`/], ['{"at":1}', /integer `exit`/]])) {
+    for (const [content, why] of ([["not json", /is not JSON/], ["{}", /numeric `at`/], ['{"at":"soon","exit":0}', /numeric `at`/], ['{"at":1}', /integer `exit`/]])) {
       await assert.rejects(ask(running, { recordPath: recordHolding(content) }).read, (error) => error instanceof TypeError && why.test(error.message), content);
     }
   });
@@ -340,7 +338,7 @@ describe("readGateUnit", () => {
   });
 
   test("through the source: no record at all is cannot-ask for that kind and NO event, not an all-clear", async () => {
-    const lines = /** @type {string[]} */ ([]);
+    const lines = ([]);
     const { readers } = readersFor({ github: healthy(), completedAt: null });
     const { events, cannotAsk } = await observeIncidents({ now: () => NOW, readers, log: (line) => lines.push(line) });
     assert.equal(events.filter((event) => event.key === "incident:gate-crash").length, 0);
@@ -349,12 +347,16 @@ describe("readGateUnit", () => {
   });
 });
 
-// ---- readFixRow
 
-/** What `issues?labels=incident&state=open` answers: the REST listing WITH bodies, which returns pull requests too. */
-const fixRowIssue = (/** @type {number} */ number: number, /** @type {string | null} */ key: string | null, /** @type {Record<string, unknown>} */ more: Record<string, unknown> = {}) =>
+/**
+ * What `issues?labels=incident&state=open` answers: the REST listing WITH bodies, which returns pull requests too.
+ * @param number the number of the issue or pull request
+ * @param key the incident key its body names, or `null` for a body that names none
+ * @param more the fields that replace or extend the defaults
+ */
+const fixRowIssue = (number: number, key: string | null, more: Record<string, unknown> = {}) =>
   ({ number, labels: [{ name: "incident" }], body: key === null ? "no marker here" : `## What\n\nIncident: ${key}\n\nmore`, comments: 0, ...more });
-const commentOf = (/** @type {string} */ login: string, /** @type {string} */ at: string, /** @type {string} */ body: string) => ({ user: { login }, created_at: at, body });
+const commentOf = (login: string, at: string, body: string) => ({ user: { login }, created_at: at, body });
 
 const KEY = "incident:trunk-red";
 
@@ -460,15 +462,14 @@ describe("readFixRow", () => {
   });
 });
 
-// ---- readEpisodeStart
 
 describe("readEpisodeStart", () => {
-  const ledgerOf = (/** @type {Record<string, unknown>[]} */ ...lines: Record<string, unknown>[]) => {
+  const ledgerOf = (...lines: Record<string, unknown>[]) => {
     const path = join(freshDirectory(), "ledger.jsonl");
     writeFileSync(path, lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
     return path;
   };
-  const line = (/** @type {string} */ ts: string, /** @type {string} */ kind: string, /** @type {string} */ status: string = "sent", /** @type {string} */ key: string = KEY) => ({ key, kind, status, ts });
+  const line = (ts: string, kind: string, status: string = "sent", key: string = KEY) => ({ key, kind, status, ts });
 
   test("is when the chairman was first told of the open episode, not the later update or reminder", () => {
     const ledgerPath = ledgerOf(line("2026-10-04T10:00:00Z", "first"), line("2026-10-04T11:00:00Z", "reminder"), line("2026-10-04T11:30:00Z", "update"));
@@ -496,10 +497,9 @@ describe("readEpisodeStart", () => {
   });
 });
 
-// ---- readFleetState
 
 describe("readFleetState", () => {
-  const stateFile = (/** @type {unknown} */ content: unknown, /** @type {number} */ writtenAt: number = NOW) => {
+  const stateFile = (content: unknown, writtenAt: number = NOW) => {
     const path = join(freshDirectory(), "fleet-watch-state.json");
     writeFileSync(path, typeof content === "string" ? content : JSON.stringify(content));
     utimesSync(path, writtenAt / 1000, writtenAt / 1000);
@@ -532,10 +532,9 @@ describe("readFleetState", () => {
   });
 });
 
-// ---- readFleetDrift
 
 describe("readFleetDrift", () => {
-  const mirrorFile = (/** @type {unknown} */ content: unknown) => {
+  const mirrorFile = (content: unknown) => {
     const path = join(freshDirectory(), "fleet-drift-mirror.json");
     writeFileSync(path, typeof content === "string" ? content : JSON.stringify(content));
     return path;
@@ -570,13 +569,12 @@ describe("readFleetDrift", () => {
 });
 
 describe("readFleetDrift: a record that is not whole is not a reading", () => {
-  const mirrorFile = (/** @type {unknown} */ content: unknown) => {
+  const mirrorFile = (content: unknown) => {
     const path = join(freshDirectory(), "fleet-drift-mirror.json");
     writeFileSync(path, typeof content === "string" ? content : JSON.stringify(content));
     return path;
   };
 
-  // Every field the reading depends on, missing or mistyped: a default (a count of 0, a list of none) would read as a clean fleet and clear an open incident.
   const MALFORMED: [string, Record<string, unknown>][] = [
     ["carryLost is a string", { carryLost: "corrupt" }], ["carryLost is missing", { carryLost: undefined }], ["carryLost holds a non-name", { carryLost: ["a11y-worker-9", 7] }],
     ["unreadable is missing", { unreadable: undefined }], ["unreadable is a boolean", { unreadable: true }], ["unreadable is an object", { unreadable: { code: "ENOENT" } }],
@@ -633,7 +631,6 @@ describe("readFleetDrift: a record that is not whole is not a reading", () => {
 });
 
 
-// ---- the allowlist, the account's calls, and `main`
 
 describe("the read-only gh allowlist covers `gh api`", () => {
   const READS = [
@@ -659,8 +656,6 @@ describe("the read-only gh allowlist covers `gh api`", () => {
     }
   });
 
-  // A11-160, step 8: the reader's `api` is the code host's `restGetAsync`. What GitHub's `gh api <path>` is (the argument list, the parsing) is held beside the operation (`plugins/github/rows/messaging-rows.test.ts`); here the
-  // reader returns the code host's document, and the allowlist is the reader's own guard on the `run` the operation is handed.
   test("the real reader's `api` asks the code host for the document at the path and returns it", async () => {
     const host = createFakeCodeHost();
     host.rowsWorld.reports.messaging.rest.set(READS[3], { workflow_runs: [] });
@@ -707,7 +702,7 @@ describe("what one run costs and what `main` does with the readers", () => {
 
   test("runWatch without readers does not ask the host sources, and with them it does (and a missing reader is cannot-ask, not a crash)", async () => {
     const ask = async (readers: any) => {
-      const logged: string[] = /** @type {string[]} */ ([]);
+      const logged: string[] = ([]);
       const reads = { issuesLabelled: async () => [], issueComments: async () => [], mergedPullsSince: async () => [], redPulls: async () => [] };
       const ledger = createLedger({ path: join(freshDirectory(), "ledger.jsonl"), now: () => NOW });
       const result = await runWatch({ github: reads, provider: createFakeProvider(), ledger, now: () => NOW, repo: REPO, readers, summary: { at: "23:59", timezone: "UTC" }, log: (line) => logged.push(line) });
@@ -726,23 +721,18 @@ describe("what one run costs and what `main` does with the readers", () => {
     writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({
       tracker: [{ key: "", repo: REPO }], messaging: { provider: "telegram", tokenFile: "~/.config/agent-org/t", chairmanFile: "~/.config/agent-org/c" },
     }));
-    const err: string[] = /** @type {string[]} */ ([]);
+    const err: string[] = ([]);
     const reads = { issuesLabelled: async () => [], issueComments: async () => [], mergedPullsSince: async () => [], redPulls: async () => [] };
     const code = await main({ root, home: freshDirectory(), env: { GH_CONFIG_DIR: "/x/gh" }, github: reads, now: () => NOW, providers: { telegram: () => createFakeProvider() }, out: () => {}, err: (line) => err.push(line) });
     assert.equal(code, 0);
     assert.deepEqual(err.filter((line) => /cannot-ask|work-tick unit/.test(line)), []);
-    const asked: string[] = /** @type {string[]} */ ([]);
+    const asked: string[] = ([]);
     await main({ root, home: freshDirectory(), env: { GH_CONFIG_DIR: "/x/gh" }, github: reads, readers: {}, now: () => NOW, providers: { telegram: () => createFakeProvider() }, out: () => {}, err: (line) => asked.push(line) });
     assert.ok(asked.some((line) => /cannot-ask incident:trunk-red/.test(line)), "POSITIVE CONTROL: with readers handed over the host sources ARE asked");
   });
 });
 
-// ---- the liaison's checked facts (a11ign/a11ign#3420)
 describe("readFleetRoster: who fleet-watch last saw answer, by name, from the two files it writes", () => {
-  /**
-   * Both files, written at `wroteAt`. `workers` is name -> how long before the write the worker last ANSWERED (0 = the last poll); `notReady` is the state file.
-   * @param workers @param {Record<string, number>} [notReady] @param {{ wroteAt?: number, stateWroteAt?: number }} [times]
-   */
   function fleetFiles(workers: Record<string, number>, notReady: Record<string, number> = {}, { wroteAt = NOW - 10 * MINUTE, stateWroteAt = wroteAt }: { wroteAt?: number; stateWroteAt?: number; } = {}) {
     const directory = freshDirectory();
     const statePath = join(directory, "fleet-watch-state.json");

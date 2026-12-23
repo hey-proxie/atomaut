@@ -1,10 +1,4 @@
 // @ts-check
-// THE INCIDENT SOURCES, AGAINST FIXTURES (a11ign/a11ign#2904 done-whens 1, 4 and 5). Each runs the real core and the in-memory provider
-// on a clock the test owns, so the 30-minute hold-down is the CORE's and the `firstSeenAt` each source derives is what is on trial.
-//
-// POSITIVE CONTROLS, because "nothing was sent" is also what a source that never fires reports: every kind below has a fixture that
-// produces its event and one, differing in a single field, that does not; the green-main fixture is asserted to send NOTHING, and the
-// red one to send exactly once.
 
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -21,7 +15,7 @@ import { TICK_INTERVAL_MS } from "./stall.ts";
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const NOW = Date.parse("2026-10-02T12:00:00Z");
-const iso = (/** @type {number} */ ms: number) => new Date(ms).toISOString();
+const iso = (ms: number) => new Date(ms).toISOString();
 
 const scratch = mkdtempSync(join(tmpdir(), "messaging-incidents-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -32,17 +26,21 @@ function messenger() {
   const provider = createFakeProvider();
   const ledger = createLedger({ path: join(scratch, `ledger-${ledgers += 1}.jsonl`), now: () => at });
   const core = createMessenger({ provider, ledger, now: () => at });
-  return { provider, set: (/** @type {number} */ ms: number) => { at = ms; }, tick: (/** @type {unknown[]} */ events: unknown[]) => core.tick(events) };
+  return { provider, set: (ms: number) => { at = ms; }, tick: (events: unknown[]) => core.tick(events) };
 }
 
-/** @param conclusion @param {number} concluded @param {Record<string, unknown>} [more] */
+/**
+ * A `trunk.yml` run on `main`, concluded at the given time.
+ * @param conclusion the run's conclusion, such as `success` or `failure`
+ * @param concluded when the run concluded, in ms
+ * @param more fields to add to the run
+ */
 const trunkRun = (conclusion: string, concluded: number, more: Record<string, unknown> = {}) => ({
   status: "completed", conclusion, head_sha: "abcdef0123456789", html_url: `https://example.test/runs/${concluded}`,
   created_at: iso(concluded - 20 * MINUTE), updated_at: iso(concluded), ...more,
 });
 
 describe("trunk red, held down for 30 minutes (done-when 1)", () => {
-  /** A messenger over `main` that went red at `NOW`, observed `minutes` later. @param {number[]} minutes */
   async function observedAfter(...minutes: number[]) {
     const run = messenger();
     const red = [trunkRun("failure", NOW), trunkRun("success", NOW - HOUR)];
@@ -101,7 +99,7 @@ describe("trunk red, held down for 30 minutes (done-when 1)", () => {
 
 const config = DEFAULT_INCIDENT_CONFIG;
 const fresh = NOW - MINUTE;
-const reading = (/** @type {Record<string, unknown>} */ more: Record<string, unknown>) => /** @type {any} */ ({ failed: false, lastRunAt: fresh, lastRecordAt: fresh, ...more });
+const reading = (more: Record<string, unknown>) => ({ failed: false, lastRunAt: fresh, lastRecordAt: fresh, ...more });
 
 describe("the gate crashing (done-when 5)", () => {
   test("a failed unit produces the event, dated from its failure", () => {
@@ -128,14 +126,12 @@ describe("the gate crashing (done-when 5)", () => {
     assert.throws(() => gateCrashEvents(reading({ failed: true }), NOW, config), /failedAt/);
     assert.throws(() => gateCrashEvents(reading({ lastRecordAt: undefined }), NOW, config), /lastRecordAt/);
     assert.throws(() => gateCrashEvents(reading({ lastRunAt: undefined }), NOW, config), /lastRunAt/);
-    assert.throws(() => gateCrashEvents(/** @type {any} */ ({ lastRunAt: fresh, lastRecordAt: fresh }), NOW, config), /failed/);
+    assert.throws(() => gateCrashEvents(({ lastRunAt: fresh, lastRecordAt: fresh }), NOW, config), /failed/);
   });
 
 });
 
 describe("the gate crashing (done-when 5)", () => {
-  // THE 2026-10-02 OUTAGE (#3040): 63 ticks, each started and each died at import. The unit's own timestamp advanced on every one, so `lastRunAt` is
-  // always fresh, and nothing ever wrote a completion record, so `lastRecordAt` stays at the last good tick.
   const TICKS = 63;
   const CRASH_START_MS = 1000;
   const OBSERVE_MS = 2000;
@@ -186,7 +182,7 @@ describe("the gate crashing (done-when 5)", () => {
   });
 
   test("held down 30 minutes by the core: sends at 31, not at 29", async () => {
-    const failedFromNow = (/** @type {number} */ at: number) => reading({ failed: true, failedAt: NOW, lastRunAt: at - MINUTE, lastRecordAt: at - MINUTE });
+    const failedFromNow = (at: number) => reading({ failed: true, failedAt: NOW, lastRunAt: at - MINUTE, lastRecordAt: at - MINUTE });
     const run = messenger();
     run.set(NOW + 29 * MINUTE);
     await run.tick(gateCrashEvents(failedFromNow(NOW + 29 * MINUTE), NOW + 29 * MINUTE, DEFAULT_INCIDENT_CONFIG));
@@ -217,9 +213,9 @@ describe("the fleet down, from the state fleet-watch writes (done-when 5)", () =
   });
 
   test("a state that is not name-to-time cannot be read", () => {
-    assert.throws(() => fleetDownEvents({ state: /** @type {any} */ ([1]) }, NOW, config), /object/);
+    assert.throws(() => fleetDownEvents({ state: ([1]) }, NOW, config), /object/);
     assert.throws(() => fleetDownEvents({ state: { "worker-a": "soon" } }, NOW, config), /state\.worker-a/);
-    assert.throws(() => fleetDownEvents(/** @type {any} */ (null), NOW, config), /object/);
+    assert.throws(() => fleetDownEvents((null), NOW, config), /object/);
   });
 
   test("a list of more than five workers says how many more rather than naming them all", () => {
@@ -228,7 +224,11 @@ describe("the fleet down, from the state fleet-watch writes (done-when 5)", () =
   });
 });
 
-/** A mirrored hourly drift record as `readFleetDrift` hands it over: `differences` is a list of [box, field, has, wants]. */
+/**
+ * A mirrored hourly drift record as `readFleetDrift` hands it over.
+ * @param differences the differences, each a list of [box, field, has, wants]
+ * @param more fields that replace the defaults
+ */
 const driftReading = (differences: [string, string, string | null, string][], more: Record<string, unknown> = {}) => ({
   readAt: NOW - 5 * MINUTE, checkedAt: NOW - 10 * MINUTE, firstSeenAt: differences.length === 0 ? null : NOW - 3 * HOUR, unreadable: false, reachable: 14, total: 15, carryLost: [],
   differences: differences.map(([box, field, has, wants]) => ({ box, field, has, wants, carried: false })), ...more,
@@ -300,7 +300,7 @@ describe("a box off the pins manifest, from control's hourly record (A11-205)", 
 
   test("a failure with no start, and a reading that is not one, cannot be read", () => {
     assert.throws(() => fleetDriftEvents(driftReading([["a11y-worker-5", "Edge", "1", "2"]], { firstSeenAt: null }), NOW, config), /no time it began/);
-    assert.throws(() => fleetDriftEvents(/** @type {any} */ (null), NOW, config), /list of differences/);
+    assert.throws(() => fleetDriftEvents((null), NOW, config), /list of differences/);
   });
 
 });
@@ -326,7 +326,6 @@ describe("a box off the pins manifest: what a clear claims, and how old a readin
 
   test("through the core: open for 29 minutes sends nothing, 31 sends ONE message that names the box, and the clear sends ONE", async () => {
     const run = messenger();
-    /** The hourly look, `minutes` after the drift began: the mirror and the record are fresh at that moment. */
     const lookAt = async (minutes: number, differences: [string, string, string | null, string][]) => {
       run.set(NOW + minutes * MINUTE);
       const reading = driftReading(differences, { firstSeenAt: differences.length === 0 ? null : NOW, readAt: NOW + minutes * MINUTE, checkedAt: NOW + minutes * MINUTE });
@@ -346,7 +345,6 @@ describe("a box off the pins manifest: what a clear claims, and how old a readin
 });
 
 describe("CI permission failures (done-when 5)", () => {
-  /** @param name @param {number} concluded @param {string[]} messages */
   const ciRun = (name: string, concluded: number, messages: string[]) => ({
     name, status: "completed", conclusion: "failure", html_url: `https://example.test/${name}/${concluded}`,
     created_at: iso(concluded - 5 * MINUTE), updated_at: iso(concluded), annotations: messages.map((message) => ({ message })),
@@ -404,7 +402,7 @@ describe("a reader that cannot read yields cannot-ask and NO event (done-when 4)
   };
 
   test("POSITIVE CONTROL: with every read working all five incidents come back, unresolved", async () => {
-    const lines: string[] = /** @type {string[]} */ ([]);
+    const lines: string[] = ([]);
     const seen = await observeIncidents({ now: () => NOW, log: (line) => lines.push(line), readers: good });
     assert.deepEqual(seen.events.map((event) => event.key).sort(), ["incident:ci-permission", "incident:fleet-down", "incident:fleet-drift", "incident:gate-crash", "incident:trunk-red"]);
     assert.ok(seen.events.every((event) => event.resolved === false));
@@ -413,7 +411,7 @@ describe("a reader that cannot read yields cannot-ask and NO event (done-when 4)
 
   for (const name of Object.keys(good)) {
     test(`${name} throwing: that kind has no event (not even a resolved one), one cannot-ask line, and the others still answer`, async () => {
-      const lines: string[] = /** @type {string[]} */ ([]);
+      const lines: string[] = ([]);
       const readers = { ...good, [name]: () => { throw new Error("gh: HTTP 502"); } };
       const seen = await observeIncidents({ now: () => NOW, log: (line) => lines.push(line), readers });
       assert.equal(seen.events.length, 4);
@@ -455,20 +453,20 @@ const IMPACTS = {
   "incident:ci-permission": "Impact: Pull requests waiting on the named workflows cannot get a passing check.",
   "incident:fleet-drift": "Impact: A box off the pins manifest is out of capture until it reads as the manifest again.",
 };
-const comment = (/** @type {string} */ text: string, /** @type {number} */ at: number = NOW - 25 * MINUTE) => ({ author: "a11ign-ai-workers", at, text });
-const observeWith = (/** @type {Record<string, unknown>} */ more: Record<string, unknown>) => observeIncidents({ now: () => NOW, log: () => {}, readers: { ...unresolved, ...more } });
-const lineOf = (/** @type {Record<string, unknown>} */ event: Record<string, unknown>, /** @type {string} */ name: string) => String(event.text).split("\n").find((line) => line.startsWith(`${name}:`));
+const comment = (text: string, at: number = NOW - 25 * MINUTE) => ({ author: "a11ign-ai-workers", at, text });
+const observeWith = (more: Record<string, unknown>) => observeIncidents({ now: () => NOW, log: () => {}, readers: { ...unresolved, ...more } });
+const lineOf = (event: Record<string, unknown>, name: string) => String(event.text).split("\n").find((line) => line.startsWith(`${name}:`));
 
 describe("a sent incident says what it MEANS and what is being DONE (a11ign/a11ign#3424, #3419)", () => {
   test("(1) each of the five kinds carries its Impact line from the table", async () => {
     const { events } = await observeWith({ readFixRow: () => null });
     assert.equal(events.length, 5);
-    for (const event of events) assert.equal(lineOf(event, "Impact"), IMPACTS[/** @type {keyof typeof IMPACTS} */ (String(event.key))], String(event.key));
+    for (const event of events) assert.equal(lineOf(event, "Impact"), IMPACTS[(String(event.key))], String(event.key));
   });
 
   test("(2) with an open row and an org comment, Being done quotes the comment with its age, asked once per kind by the event's own key", async () => {
-    const asked: string[] = /** @type {string[]} */ ([]);
-    const { events } = await observeWith({ readFixRow: (/** @type {string} */ key: string) => { asked.push(key); return { number: 3500, comment: comment("re-running trunk on a fix") }; } });
+    const asked: string[] = ([]);
+    const { events } = await observeWith({ readFixRow: (key: string) => { asked.push(key); return { number: 3500, comment: comment("re-running trunk on a fix") }; } });
     for (const event of events) assert.equal(lineOf(event, "Being done"), 'Being done: row #3500, a11ign-ai-workers 25m ago: "re-running trunk on a fix".');
     assert.deepEqual(asked.sort(), Object.keys(IMPACTS).sort());
   });
@@ -493,8 +491,8 @@ describe("a sent incident says what it MEANS and what is being DONE (a11ign/a11i
   });
 
   test("(4) the cleared message carries how long it lasted, read from when the chairman was told, and asked for by key", async () => {
-    const asked: string[] = /** @type {string[]} */ ([]);
-    const { events } = await observeIncidents({ now: () => NOW, log: () => {}, readers: { ...green, readEpisodeStart: (/** @type {string} */ key: string) => { asked.push(key); return NOW - 90 * MINUTE; } } });
+    const asked: string[] = ([]);
+    const { events } = await observeIncidents({ now: () => NOW, log: () => {}, readers: { ...green, readEpisodeStart: (key: string) => { asked.push(key); return NOW - 90 * MINUTE; } } });
     assert.ok(events.every((event) => event.resolved === true), "positive control: all five are resolved events");
     for (const event of events) assert.match(String(event.text), /\nLasted: at least 1h 30m \(counted from the message that told you\)\.$/);
     assert.deepEqual(asked.sort(), Object.keys(IMPACTS).sort());
@@ -516,13 +514,13 @@ describe("a sent incident says what it MEANS and what is being DONE (a11ign/a11i
   });
 
   test("(4) a duration nobody could read is `not known`, never a short one, and the cleared message is still sent", async () => {
-    const lines: string[] = /** @type {string[]} */ ([]);
+    const lines: string[] = ([]);
     for (const readers of [{}, { readEpisodeStart: () => null }, { readEpisodeStart: () => { throw new Error("ledger: EACCES"); } }]) await assertLastedNotKnown(readers, lines);
     assert.match(lines[0], /^cannot-ask episode-start incident:[a-z-]+: .*EACCES/);
   });
 
   test("(5) a row read that fails says `I could not read it`, and the incident is still sent through the core", async () => {
-    const lines: string[] = /** @type {string[]} */ ([]);
+    const lines: string[] = ([]);
     const { events, cannotAsk } = await observeIncidents({ now: () => NOW, log: (line) => lines.push(line), readers: { ...unresolved, readFixRow: () => { throw new Error("gh: HTTP 502"); } } });
     assert.equal(events.length, 5);
     for (const event of events) assert.equal(lineOf(event, "Being done"), "Being done: I could not read it.");

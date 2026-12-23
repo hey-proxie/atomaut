@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no `gh` is run: the failure ledger's text and the row are fixtures, and the messenger is the fake provider
 /**
  * #5032, change 4: the chairman is told, once, each time the gate honours `priority:emergency`, with the row, the incident and `ceo`'s reason.
@@ -28,7 +29,13 @@ async function withDir(body: (dir: string) => Promise<void>): Promise<void> {
   try { await body(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
-/** The gate's own recorder writes the line, and the text comes back from the file it wrote. */
+/**
+ * The gate's own recorder writes the line, and the text comes back from the file it wrote.
+ * @param dir the state directory the gate writes its ledger into
+ * @param options the uses and misuses to record, all optional
+ * @param options.honoured the uses the gate honoured, each with its number and incident
+ * @param options.ignored the misuses the gate turned away, each with its actor and reason
+ */
 function ledgerAfter(dir: string, { honoured = [{ number: 300, incident: INCIDENT }], ignored = [] as { number: number; actor: string | null; why: string; }[] } = {}): string {
   recordEmergencyPriority({ ignored, honoured, repo: REPO, stateDir: dir, now: T0 });
   return readFileSync(join(dir, FAILURE_LEDGER_FILE), "utf8");

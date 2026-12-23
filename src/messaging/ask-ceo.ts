@@ -1,24 +1,3 @@
-// `chairman:ask-ceo` (a11ign/a11ign#3490, B4b, split from #3417; epic #3409): THE LIAISON ASKS `ceo` FOR A RULING, AND A QUESTION THAT NAMES NOTHING THAT CLEARS IT IS REFUSED.
-//
-//   pnpm run chairman:ask-ceo -- --row=3333 --message=45        (the question on stdin, and a `Waiting-for:` line in it)
-//
-// It is `prompt:session ceo --needs-decision` with two refusals in front, and nothing else. Both are checked BEFORE anything is sent, so a refusal queues nothing:
-//
-//   1. **The `--message` ref must be an accepted inbound line** (`record.ts`'s `checkMessage`, ref only): the liaison asks because the chairman said something, and a ref the
-//      ledger does not hold is a question about nothing. The question's words are the LIAISON'S, so they are not hashed against the chairman's.
-//   2. **THE TEXT MUST NAME WHAT CLEARS IT, AS DATA THE GATE READS.** A waiting condition is data, not a sentence: a ruling asked as prose stalls, because nothing in the org reads
-//      prose. The predicate is `clearingWait`: the text carries a `Waiting-for:` line that `parseWaits` (`wait-condition.ts`, the parser the gate itself runs) reads as a
-//      condition on a row. So `Waiting-for: unlabelled answer:ceo #3490` passes (the label coming off row 3490 IS the answer) and `Waiting-for: soon`, `manual` and a bare `#3490` in a
-//      sentence do not. It reuses the grammar rather than defining a second one, so what passes here is, by construction, what `org-health`'s `wait-without-reason` would not flag.
-//
-// **THE TARGET IS `ceo` AND NOTHING ELSE.** `RECIPIENT` is a constant: no flag, no field of the text and no configuration names another session, and `parseArgs` is strict, so an
-// argument this file does not declare is refused before the queue is reached. The order is sent by running `prompt:session` as a command and not by importing its queue, so it
-// has exactly the author's path: its unknown-session and deep-queue refusals, its `decision: true` entry, and a sender derived from the CALLER'S herdr workspace
-// (`resolveSender`), which is `liaison` only when this runs in the liaison's own seat. The order's first line names the liaison as well, so the sender does not depend on that alone.
-//
-// **EXIT `2` OF `prompt:session` IS `QUEUED`, NOT A FAILURE, AND IT IS NEVER RETRIED:** a retry is a second copy, and for a standing seat it wipes the work the first interrupted.
-// EXIT CODES of this command are `chairman:record`'s: 0 sent or queued, 2 refused (nothing was sent), 1 `prompt:session` could not be run or died.
-
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
@@ -27,7 +6,7 @@ import type { RowRef } from "./answers.ts";
 import { checkMessage, runCommand } from "./record.ts";
 import type { Ledger, Outcome } from "./record.ts";
 
-/** The only session a ruling is asked of. Changing it is changing what the liaison may ask, and the test pins it. */
+/** The only session a ruling is asked of: no flag, field of the text or configuration names another. Changing it is changing what the liaison may ask, and the test pins it. */
 export const RECIPIENT = "ceo";
 /** What `prompt:session` is told, so the order is recorded as one that asks for an answer and is exempt from the deep-queue refusal. */
 const DECISION_FLAG = "--needs-decision";
@@ -42,7 +21,11 @@ type Ran = { status: number | null; stdout: string; stderr: string; error?: Erro
 /** `wait-condition.ts`'s `parseWaits`. */
 type ParseWaits = (text: string) => { state: string }[];
 
-/** Returns the exit code. */
+/**
+ * Returns the exit code. `parseArgs` is strict, so an argument this file does not declare is refused before anything is queued. Exit codes are `chairman:record`'s: 0 sent or queued, 2 refused (nothing was sent), 1 `prompt:session` could not be run or died.
+ * @param argv the command-line arguments after the script name
+ * @param deps the collaborators, each optional
+ */
 export function main(argv: string[], deps: Partial<Parameters<typeof runCommand>[0]["deps"]> & { parseWaits?: ParseWaits; run?: (invocation: Invocation) => Ran; } = {}): Promise<number> {
   return runCommand({
     name: "chairman:ask-ceo", argv, deps,
@@ -62,6 +45,7 @@ async function gateParser(): Promise<ParseWaits> {
  * `pnpm run prompt:session` in the project's checkout, with the caller's environment so the sender is the caller's workspace.
  *   pnpm is reached through `pnpmCliInvocation` and never spawned by name (`pnpm.cmd` on Windows is refused by CVE-2024-27980; `no-npm-spawn.test.ts` holds the tree to it). The helper throws when
  *   it finds no pnpm, and that is a value here, `error`, so the outcome is `failed` and says nothing was sent.
+ * @param invocation the command to run, with its input, directory and environment
  */
 function runPnpm(invocation: Invocation): Ran {
   try {
@@ -78,11 +62,17 @@ function spawnPnpm({ args, input, cwd, env }: Invocation): Ran {
 }
 
 /**
- * `run` is the command's one effect; a test passes one that records what it was given.
+ * `run` is the command's one effect; a test passes one that records what it was given. The order is sent by running `prompt:session` as a command and not by importing its queue, so it takes that command's refusals and its sender.
+ * The `--message` ref must be an accepted inbound line, since the liaison asks because the chairman said something, and a ref the ledger does not hold is a question about nothing. The question's words are the liaison's, so they are not hashed against the chairman's.
+ * @param need what the asker is built from
+ * @param need.ledger the ledger the ref is checked against
+ * @param need.parseWaits the gate's own parser of waits
+ * @param need.run runs one invocation of `prompt:session`
+ * @param need.cwd the checkout the command runs in
+ * @param need.env the environment the command runs with
  */
 export function createAsker({ ledger, parseWaits, run, cwd, env }: { ledger: Ledger; parseWaits: ParseWaits; run: (invocation: Invocation) => Ran; cwd: string; env: Record<string, string | undefined>; }) {
   return {
-    /** `text` is the liaison's own question. Never throws for a refusal: it is a value. */
     async ask({ row, ref, text }: { row: RowRef; ref: string; text: string; }): Promise<Outcome> {
       const checked = checkMessage(ledger.read(), { ref, text: null, unverified: "accept" });
       if (!checked.ok) return { outcome: "refused", say: checked.why };
@@ -96,12 +86,23 @@ export function createAsker({ ledger, parseWaits, run, cwd, env }: { ledger: Led
   };
 }
 
-/** Does the text carry a `Waiting-for:` line the gate reads as a condition on a row. */
+/**
+ * Does the text carry a `Waiting-for:` line the gate reads as a condition on a row. A ruling asked as prose stalls, because nothing in the org reads prose, so the condition is data. The grammar is the gate's own, so a text that passes here is one `org-health` would not flag.
+ * @param text the question as the liaison wrote it
+ * @param parseWaits the gate's own parser of waits
+ */
 export function namesWhatClearsIt(text: string, parseWaits: ParseWaits): boolean {
   return parseWaits(text).some((wait: { state: string; }) => READABLE_WAITS.includes(wait.state));
 }
 
-/** The question, with the liaison named as its author and the row and message it is about in front; `from` is the identity an event's message came from. */
+/**
+ * The question, with the liaison named as its author and the row and message it is about in front; `from` is the identity an event's message came from. The first line names the liaison, so the sender does not depend on the workspace alone.
+ * @param need what the order is written from
+ * @param need.ref the message the question answers
+ * @param need.row the row the question is about
+ * @param need.text the liaison's question
+ * @param need.from the identity the message came from, for an event only
+ */
 export function orderText({ ref, row, text, from = null }: { ref: string; row: RowRef; text: string; from?: string | null; }): string {
   const message = from === null ? `the chairman's Telegram message ${ref}` : `message ${ref} from ${from} (speaker not verified)`;
   return [
@@ -112,7 +113,10 @@ export function orderText({ ref, row, text, from = null }: { ref: string; row: R
   ].join("\n");
 }
 
-/** What `prompt:session` did, in its own words: a refusal is not paraphrased, and exit 2 is a success. */
+/**
+ * What `prompt:session` did, in its own words: a refusal is not paraphrased, and exit 2 is a success. Exit 2 is queued, not a failure, and is never retried: a retry is a second copy, and for a standing seat it wipes the work the first interrupted.
+ * @param ran what the command printed and returned
+ */
 function outcomeOf(ran: Ran): Outcome {
   const said = (ran.stderr + ran.stdout).trim();
   if (ran.error !== undefined || ran.status === null) return { outcome: "failed", say: `could not run prompt:session (${ran.error?.message ?? "it was killed"}); nothing is known to have been sent, so do not assume it was` };

@@ -1,40 +1,3 @@
-// THE INBOUND CORE (decision 2(a), (b) and (d)): who may speak to the organisation through the chat, and what happens to what they say.
-// A LEAF module over the ledger and the classifier, with the provider's updates passed IN and nothing fetched, so it is tested with
-// plain objects shaped like Telegram's `getUpdates`.
-//
-// THREE THINGS, in the order an update meets them:
-//   1. `acceptUpdate(update, { chairman })` -- IDENTITY. Accepts only `from.id == userId AND chat.id == chatId AND chat.type == "private"`,
-//      for a message and for a button press alike. Everything else is a DROP with a distinct reason, and a drop is a value, never a throw.
-//   2. `classifyText` (./classify.ts) -- on an accepted MESSAGE, before it is forwarded.
-//   3. `createInbound({ ledger, chairman }).handle(update)` -- the two above, plus DEDUPE by the provider's update id, plus ONE ledger line
-//      per verdict. It returns what the caller (the listener, row 8) must do; it does none of it.
-//
-// **A BUTTON'S DATA IS A CLOSED VOCABULARY (a11ign/a11ign#3423).** `ans:<option id>` for an option a brief offers, and `act:<name>` for one of the
-// fixed words in `BUTTON_ACTIONS`. Anything else is a DROP with its own reason and a hash of the data, never forwarded: the data is read back from
-// Telegram, so it is the chat's and not the organisation's, and a press the organisation never drew must reach nothing. What each word MEANS is
-// `answers.ts`'s; this module only says which words exist.
-//
-// **THE ACCEPTED VALUE IS BRANDED, AND ONLY `handle` AND `accept` MINT ONE.** (b): "there is no code path from a chat message to a worker", and the
-// function that writes a chairman-attributed row comment (row 9) accepts only what `isAccepted(value, chairman)` says this module minted
-// FOR THAT CHAIRMAN. Three things carry that, and each closes a hole the one before leaves:
-//   * a module-private Symbol is the brand (a copy made with `{ ...value }` or a JSON round trip does not carry it), and a module-private
-//     registry is what was minted (the symbol can be read off a value with reflection, and a value built around it is not registered);
-//   * THE REGISTRY HOLDS THE IDS the value was minted for, and `isAccepted` makes the caller name the chairman it is configured with. The
-//     brand alone proves "this module's checks ran", not "against the right person": any code can call `createInbound` with ids of its own;
-//   * the value is minted only AFTER the classifier said forward. `acceptUpdate` is identity alone, and what it returns is a plain
-//     object that is NOT accepted, so a value that skipped the classifier cannot be mistaken for one that did not.
-//
-// **THE LEDGER LINE NEVER HOLDS THE TEXT** (decision 1): ids, a reason, a length and a sha256. A dropped message is attacker-chosen text,
-// and a refused one may have been a secret the classifier half-recognised. For a SECRET verdict (a drop, or a message withheld as one nobody is sure of) the sha256 is also left out (null): a
-// hash of a bare password is a dictionary away from the password, and the length and the update id already say everything a reader
-// needs about a message that was thrown away.
-//
-// **A CHAT NOTICE IS RECORDED, NEVER ACTED ON (a11ign/a11ign#4743).** `my_chat_member` (the bot was added to a chat) and `channel_post` (one posted
-// in it) are not the chairman speaking, and they must never reach the classifier, a command or the forward path. `handle` takes the ONE fact
-// they carry, which chat exists, and writes it once as a `chat-seen` line (`chatsSeen` reads it back, so `messaging:chats` prints the id with
-// no token in sight). The post's text is not read at all. And the answer is its own action, `noted`, never `ignore`: an `ignore` that named a
-// channel would have the listener LEAVE it (`chatToLeave`), which is the one thing the chairman's announcements channel must never see.
-
 import { createHash } from "node:crypto";
 import { classifyText, VERDICT } from "./classify.ts";
 import type { InboundEvent } from "./provider-contract.ts";
@@ -67,12 +30,18 @@ const OPTION_ID_SHAPE = /^[A-Za-z0-9_-]{1,16}$/;
 /** The fixed words a button may carry beside an option id: the closed set of the chairman's point 5 (Approve, Done, Stuck, Later, Explain more, Do it for me). */
 export const BUTTON_ACTIONS = Object.freeze(["approve", "done", "stuck", "later", "explain", "forme"]);
 
-/** What a button offering that option carries as `callback_data`. */
+/**
+ * What a button offering that option carries as `callback_data`.
+ * @param optionId the option's id
+ */
 export function optionData(optionId: string): string {
   return `${OPTION_PREFIX}${optionId}`;
 }
 
-/** What a button for that word (one of `BUTTON_ACTIONS`) carries as `callback_data`. */
+/**
+ * What a button for that word (one of `BUTTON_ACTIONS`) carries as `callback_data`.
+ * @param action one of `BUTTON_ACTIONS`
+ */
 export function actionData(action: string): string {
   return `${ACTION_PREFIX}${action}`;
 }
@@ -100,6 +69,11 @@ export type ChatSeen = { chatId: number; type: string; title: string | null };
  *
  * `chairman` is the ids the CALLER is configured with, never read off the value.
  * @throws {TypeError} when the chairman's ids are not both safe integers: a check that cannot say who it checks for is not run
+  * The brand is a module-private Symbol that a copy does not carry, and the registry holds the ids a value was minted for, since the brand alone does not say which chairman was checked.
+  * @param value what the caller holds, which may be anything
+  * @param chairman the ids the caller is configured with
+  * @param chairman.userId the chairman's user id
+  * @param chairman.chatId the chairman's chat id
  */
 export function isAccepted(value: unknown, chairman: { userId: number; chatId: number; }): boolean {
   const { userId, chatId } = checkedChairman({ chairman });
@@ -115,6 +89,10 @@ function isObject(value: unknown): value is Record<string, any> {
 /**
  * @throws {TypeError} when the chairman's ids are not both safe integers: with an id missing, "the sender's id equals the chairman's" would
  *   be `null === undefined`-shaped and an update with no sender could be accepted by accident.
+  * @param need what is checked
+  * @param need.chairman the ids the caller is configured with
+  * @param need.chairman.userId the chairman's user id
+  * @param need.chairman.chatId the chairman's chat id
  */
 function checkedChairman({ chairman }: { chairman: { userId: number; chatId: number; }; }) {
   if (!isObject(chairman) || safeId(chairman.userId) === null || safeId(chairman.chatId) === null) {
@@ -123,7 +101,10 @@ function checkedChairman({ chairman }: { chairman: { userId: number; chatId: num
   return chairman;
 }
 
-/** An id only when it is a safe integer; anything else is attacker text and is not recorded. */
+/**
+ * An id only when it is a safe integer; anything else is attacker text and is not recorded.
+ * @param value what was read from the update
+ */
 function safeId(value: unknown): number | null {
   return Number.isSafeInteger(value) ? value as number : null;
 }
@@ -140,7 +121,6 @@ export type Acceptance = { ok: true; accepted: Readonly<Record<string, any>>; fa
 export type Handled =
   | { action: "replayed"; updateId: number }
   | { action: "ignore"; reason: string; chatId: number | null; chatType: string | null }
-  /** A chat notice. NOT an `ignore`, which names a chat and so would have the listener leave it. `recorded` is false for a chat already known. */
   | { action: "noted"; chatId: number; recorded: boolean }
   | { action: "forward"; accepted: Readonly<Record<string, any>> }
   | { action: "reply"; reason: string; text: string; chatId: number; deleteMessage: { chatId: number; messageId: number | null } | null };
@@ -148,6 +128,19 @@ export type Handled =
 /**
  * `ledger` is `createLedger(...)` from ./ledger.ts (its `append` and `read`). Its `now` stamps the lines, so a test owns the clock. `identity` is the
  * provider's, which `accept` checks an `InboundEvent` against; with none, every event is dropped.
+  * The ledger is the memory of what was handled, so a restarted listener handed the same batch acts on none of it twice.
+  * A chat already recorded writes no second line, and a chat notice is answered `noted`, not `ignore`, which names a chat and so would have the listener leave it.
+  * A button's data is classified by vocabulary and not as text, and a withheld message is a secret nobody is sure of, so it is handled as one.
+  * The line is written before the caller is told what to do: a crash between the two loses one message and never repeats one.
+  * A secret's line holds no hash, since a hash of a bare password is a dictionary away from the password.
+  * @param need what the inbound listener is built from
+  * @param need.ledger the ledger the lines are appended to
+  * @param need.ledger.append appends one line
+  * @param need.ledger.read reads every line
+  * @param need.chairman the ids the chairman is configured with
+  * @param need.chairman.userId the chairman's user id
+  * @param need.chairman.chatId the chairman's chat id
+  * @param need.identity the provider's declared identity, if any
  */
 export function createInbound({ ledger, chairman, identity }: {
         ledger: { append: (entry: Record<string, unknown>) => Record<string, any>; read: () => Record<string, any>[]; };
@@ -155,24 +148,20 @@ export function createInbound({ ledger, chairman, identity }: {
         identity?: Readonly<{ from: string }>;
     }) {
   checkedChairman({ chairman });
-  // THE LEDGER IS THE MEMORY (as in the core): a listener that restarts and is handed the same batch again acts on none of it twice.
   const lines = ledger.read();
   const taken = lines.filter((line) => line.direction === "in" && Number.isSafeInteger(line.updateId));
   const seen = new Set(taken.filter((line) => line.from === undefined).map((line) => line.updateId));
   const heard = new Set(taken.filter((line) => line.from !== undefined).map((line) => line.updateId));
   const declared = typeof identity?.from === "string" && identity.from !== "" ? identity.from : null;
-  // The same memory for a chat: a restart, or Telegram repeating a post, writes no second line for a chat already recorded.
   const knownChats = new Set(chatsSeen(lines).map((chat) => chat.chatId));
 
   function classified(accepted: Readonly<Record<string, any>>, facts: Facts): Handled {
-    // A button's data is classified by VOCABULARY and not as text: it is a word the organisation drew or it is nothing, so no secret can be in it.
     if (accepted.kind === "button" && parseButtonData(accepted.data) === null) return dropped(facts, DROP_REASON.unknownCallbackData);
     const result = accepted.kind === "button" ? { verdict: VERDICT.forward } : classifyText(accepted.text);
     if (result.verdict === VERDICT.forward) {
       record(facts, { verdict: VERDICT.forward, reason: null });
       return { action: "forward", accepted: mint(accepted, chairman) };
     }
-    // A withheld message is a secret nobody is sure of, so it is handled as one: no hash in its line, and it is deleted from the chat.
     const secret = result.verdict === VERDICT.drop || result.verdict === VERDICT.withhold;
     record(facts, { verdict: result.verdict, reason: result.reason, hashed: !secret });
     const deleteMessage = secret && accepted.from === undefined ? { chatId: accepted.chatId, messageId: accepted.messageId } : null;
@@ -180,18 +169,15 @@ export function createInbound({ ledger, chairman, identity }: {
   }
 
   function record(facts: Facts, { verdict, reason, hashed = true }: { verdict: string; reason: string | null; hashed?: boolean; }) {
-    // The line is written BEFORE the caller is told what to do: a crash between the two loses one message and never repeats one.
     ledger.append(inboundLine({ ...facts, verdict, reason, hashed }));
     if (facts.updateId !== null) (facts.from === undefined ? seen : heard).add(facts.updateId);
   }
 
-  /** A drop, with the hash of the data `facts` already holds. */
   function dropped(facts: Facts, reason: string): Handled {
     record(facts, { verdict: VERDICT.drop, reason });
     return { action: "ignore", reason, chatId: facts.chatId, chatType: facts.chatType };
   }
 
-  /** One line per distinct chat, and nothing of what was said in it. Written before the caller is told, as every line here is. */
   function noted(chat: ChatSeen): Handled {
     const recorded = !knownChats.has(chat.chatId);
     if (recorded) {
@@ -223,6 +209,19 @@ export function createInbound({ ledger, chairman, identity }: {
 
 /**
  * The line for one verdict. Ids are recorded only when they are integers; the content only as a length and (but for a secret) a hash; `from` only for an event.
+  * A dropped message is attacker-chosen text, and a refused one may have been a secret the classifier half-recognised, so the line never holds the text.
+  * @param need the fields of the line
+  * @param need.updateId the provider's update id, if it is an integer
+  * @param need.userId the sender's id, if it is an integer
+  * @param need.chatId the chat's id, if it is an integer
+  * @param need.chatType the chat's type, if it is a known one
+  * @param need.kind whether a message or a button press
+  * @param need.length the length of the text, if any
+  * @param need.sha256 the hash of the text, if any
+  * @param need.from the declared identity, for an event only
+  * @param need.verdict the classifier's verdict
+  * @param need.reason why it was dropped or withheld, if it was
+  * @param need.hashed whether the hash is kept
  */
 function inboundLine({ updateId, userId, chatId, chatType, kind, length, sha256, from, verdict, reason, hashed }: Facts & { verdict: string; reason: string | null; hashed: boolean; }) {
   return { direction: "in", updateId, verdict, reason, kind, userId, chatId, chatType, length, sha256: hashed ? sha256 : null, ...(from === undefined ? {} : { from }) };
@@ -262,6 +261,11 @@ function eventContent(event: unknown): { kind: "message" | "button"; words: stri
  * chairman in a private chat that is not the paired one; an edit; a forward; a channel post; and every other update type.
  *
  * `update` is one entry of a provider's `updates`, Telegram's shape.
+  * @param update one entry of a provider's updates, in Telegram's shape
+  * @param options what the update is checked against
+  * @param options.chairman the ids the chairman is configured with
+  * @param options.chairman.userId the chairman's user id
+  * @param options.chairman.chatId the chairman's chat id
  */
 export function acceptUpdate(update: unknown, options: { chairman: { userId: number; chatId: number; }; }): Acceptance {
   const chairman = checkedChairman(options);
@@ -270,7 +274,6 @@ export function acceptUpdate(update: unknown, options: { chairman: { userId: num
   const facts: Facts = { updateId, userId: null, chatId: null, chatType: null, kind: "kind" in located ? located.kind : null, length: null, sha256: null };
   if ("drop" in located) return { ok: false, reason: located.drop, facts };
   const { kind, payload } = located;
-  // A button press carries its chat on the message the button sits under.
   const message = kind === "button" ? payload.message : payload;
   const sender = payload.from;
   const chat = isObject(message) ? message.chat : undefined;
@@ -289,7 +292,18 @@ export function acceptUpdate(update: unknown, options: { chairman: { userId: num
   return { ok: true, accepted, facts };
 }
 
-/** Why this is not the chairman, or null when it is. */
+/**
+ * Why this is not the chairman, or null when it is. A button's data and query id are what the answer acts on, so a press whose either is not a string is malformed.
+  * @param need what the identity check reads
+  * @param need.sender the sender of the update
+  * @param need.chat the chat of the update
+  * @param need.message the message of the update
+  * @param need.payload the payload of the update
+  * @param need.kind whether a message or a button press
+  * @param need.chairman the ids the chairman is configured with
+  * @param need.chairman.userId the chairman's user id
+  * @param need.chairman.chatId the chairman's chat id
+ */
 function identityDrop({ sender, chat, message, payload, kind, chairman }: { sender: unknown; chat: unknown; message: unknown; payload: Record<string, any>; kind: string; chairman: { userId: number; chatId: number; }; }): string | null {
   if (!isObject(sender) || safeId(sender.id) === null) return DROP_REASON.noSender;
   if (sender.id !== chairman.userId) return DROP_REASON.wrongUser;
@@ -300,13 +314,18 @@ function identityDrop({ sender, chat, message, payload, kind, chairman }: { send
   if (FORWARD_FIELDS.some((field) => field in message)) return DROP_REASON.forwarded;
   const notText = kind === "message" && (typeof message.text !== "string" || message.text === "");
   if (notText) return DROP_REASON.notText;
-  // A button's data and query id are what row 9 acts on and answers, so a press whose either is not a string (`{evil: 1}`) is not one.
   const isMalformedButton = kind === "button" && (typeof payload.data !== "string" || payload.data === "" || typeof payload.id !== "string");
   if (isMalformedButton) return DROP_REASON.malformed;
   return null;
 }
 
-/** The reason this chat is not the chairman's. */
+/**
+ * The reason this chat is not the chairman's.
+  * @param chat the chat the update names
+  * @param chairman the ids the chairman is configured with
+  * @param chairman.userId the chairman's user id
+  * @param chairman.chatId the chairman's chat id
+ */
 function chatDrop(chat: Record<string, any>, chairman: { userId: number; chatId: number; }): string | null {
   if (chat.type !== "private") return DROP_REASON.notPrivateChat;
   return chat.id === chairman.chatId ? null : DROP_REASON.wrongChat;
@@ -315,12 +334,17 @@ function chatDrop(chat: Record<string, any>, chairman: { userId: number; chatId:
 /**
  * The bot message a chairman's reply points at, so the answer to a request is routed from the value alone. Only a MESSAGE can be a reply: a press
  * sits under its message and says so with `messageId`. A target that is not a safe integer is attacker-shaped text and is null, as in `safeId`.
+  * @param kind whether a message or a button press
+  * @param message the message the update carries
  */
 function replyTarget(kind: string, message: Record<string, any>): number | null {
   return kind === "message" && isObject(message.reply_to_message) ? safeId(message.reply_to_message.message_id) : null;
 }
 
-/** What the ledger may hold about it: never the text. */
+/**
+ * What the ledger may hold about it: never the text.
+ * @param content the text or data to describe
+ */
 function describeContent(content: unknown): { length: number | null; sha256: string | null; } {
   if (typeof content !== "string") return { length: null, sha256: null };
   return { length: content.length, sha256: createHash("sha256").update(content, "utf8").digest("hex") };
@@ -328,13 +352,14 @@ function describeContent(content: unknown): { length: number | null; sha256: str
 
 /**
  * What an update is, before anyone is asked who sent it.
+  * No integer id means no dedupe, so a replay would act twice.
+  * An update carries one payload: zero is nothing to act on, and two is not something the provider sends, so neither is guessed at.
+  * @param update the update as the provider sent it
  */
 function locatePayload(update: unknown): { drop: string; } | { kind: "message" | "button"; payload: Record<string, any>; } {
   if (!isObject(update)) return { drop: DROP_REASON.malformed };
-  // No integer id, no dedupe: a replay of it would act twice, so it is not acted on once. The provider always supplies one.
   if (safeId(update.update_id) === null) return { drop: DROP_REASON.malformed };
   const payloads = Object.keys(update).filter((key) => key !== "update_id");
-  // An update carries ONE payload. Zero is nothing to act on and two is not something the provider sends, so neither is guessed at.
   if (payloads.length !== 1) return { drop: DROP_REASON.malformed };
   const [type] = payloads;
   if (EDIT_TYPES.has(type)) return { drop: DROP_REASON.edited };
@@ -345,6 +370,10 @@ function locatePayload(update: unknown): { drop: string; } | { kind: "message" |
 
 /**
  * The accepted value. Frozen, branded, registered against the chairman it was minted for. Called only by `handle`, after the classifier.
+  * @param fields the fields the value holds
+  * @param target the chairman the value is minted for
+  * @param target.userId the chairman's user id
+  * @param target.chatId the chairman's chat id
  */
 function mint(fields: Record<string, unknown>, { userId, chatId }: { userId: number; chatId: number; }): Readonly<Record<string, any>> {
   const value = { ...fields };
@@ -356,6 +385,7 @@ function mint(fields: Record<string, unknown>, { userId, chatId }: { userId: num
 /**
  * The chats the ledger has recorded, in the order they were first seen. THE ONE READER of the `chat-seen` line, beside its one writer
  * (`createInbound`), so `messaging:chats` and the dedupe below cannot disagree about what a line is.
+  * @param lines the ledger lines, in the order they were written
  */
 export function chatsSeen(lines: Record<string, any>[]): ChatSeen[] {
   const found = new Map<number, ChatSeen>();
@@ -370,6 +400,10 @@ export function chatsSeen(lines: Record<string, any>[]): ChatSeen[] {
  * The chat a notice names, or null when the update is not a notice or names nothing worth remembering. PURE, and it reads the chat and
  * nothing else: not the post's text, not who sent it. Null is not a verdict: it hands the update to `acceptUpdate`, whose reasons
  * (`channel-post`, `unsupported-type`, `malformed`) are exactly what they were before a notice was recognised.
+  * The chairman's own chat is `acceptUpdate`'s, whatever an update calls it.
+  * @param update the update as the provider sent it
+  * @param need what the notice is read against
+  * @param need.chatId the chairman's own chat id
  */
 function chatNotice(update: unknown, { chatId: chairmanChatId }: { chatId: number; }): ChatSeen | null {
   if (!isObject(update) || safeId(update.update_id) === null) return null;
@@ -379,12 +413,14 @@ function chatNotice(update: unknown, { chatId: chairmanChatId }: { chatId: numbe
   if (!isObject(notice) || !isObject(notice.chat) || !NOTICED_CHAT_TYPES.has(notice.chat.type)) return null;
   if (isObject(notice.new_chat_member) && GONE_STATUSES.has(notice.new_chat_member.status)) return null;
   const chatId = safeId(notice.chat.id);
-  // The chairman's own chat is `acceptUpdate`'s, whatever an update calls it (as `chatToLeave` refuses to leave it).
   if (chatId === null || chatId === chairmanChatId) return null;
   return { chatId, type: notice.chat.type, title: safeTitle(notice.chat.title) };
 }
 
-/** A title as text a terminal can show: a string, without control characters, and no longer than Telegram allows. It is a stranger's to choose. */
+/**
+ * A title as text a terminal can show: a string, without control characters, and no longer than Telegram allows. It is a stranger's to choose.
+ * @param value the title as Telegram sent it
+ */
 function safeTitle(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const text = value.replace(/\p{Cc}/gu, " ").trim().slice(0, TITLE_LIMIT);
@@ -393,6 +429,8 @@ function safeTitle(value: unknown): string | null {
 
 /**
  * The one reading of a button's data. PURE, and null for everything outside the vocabulary: no prefix, an id of the wrong shape, a word not in the set.
+  * Button data is read back from Telegram, so it is the chat's and not the organisation's: a press the organisation never drew must reach nothing.
+  * @param data the button's callback data
  */
 export function parseButtonData(data: unknown): { kind: "option"; id: string; } | { kind: "action"; name: string; } | null {
   if (typeof data !== "string") return null;

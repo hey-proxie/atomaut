@@ -1,11 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: recordHandReroutes -- every tick here is handed the hand-fix recorder's marker as just run, so it reads nothing; the subject is the audit call, not that recorder (a11ign/agent-org#620)
 // @ts-check
-// THE WORK TICK RUNS THE MESSAGING AUDIT (a11ign/agent-org#620, follow-up to a11ign/a11ign#4746, #928): `auditMessaging` was exported and tested and nothing called it, so the
-// detector filed no incident until a tick ran it. Every case here goes through `recordTickFailures` itself, the function the tick calls, over a scratch `home` (whose messaging
-// ledger is read) and a scratch `stateDir` (where `failure-ledger` and the cursor are written), so what is read is what the tick writes and not a call this file made.
-//
-// POSITIVE CONTROLS: the flagged announcement has a twin with the same text stated, and the no-ledger host has a twin whose ledger holds the same line. The control the row names, the
-// call removed, is run by hand and pasted in the pull request: every "flagged" below turns red.
 
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -27,19 +22,25 @@ let nextDir = 0;
 
 type Line = Record<string, any>;
 
-/** A scratch host: `home` is where the messaging ledger would be, `stateDir` is the tick's own state. */
+/**
+ * A scratch host: `home` is where the messaging ledger would be, `stateDir` is the tick's own state.
+ * The hand-fix recorder reads `gh`; the marker makes it think it ran a moment ago, so it makes no read here.
+ */
 function host() {
   const dir = join(scratch, `host-${nextDir += 1}`);
   const stateDir = join(dir, "state");
   mkdirSync(stateDir, { recursive: true });
-  // The hand-fix recorder reads `gh`; the marker makes it think it ran a moment ago, so it makes no read here.
   writeFileSync(join(stateDir, `${FAILURE_LEDGER_FILE}-hand-read`), String(START));
   return { home: join(dir, "home"), stateDir, said: [] as string[] };
 }
 
 type Host = ReturnType<typeof host>;
 
-/** One tick's recorders, as the work gate calls them, with the audit's output captured. */
+/**
+ * One tick's recorders, as the work gate calls them, with the audit's output captured. Only a pass that flags something prints a count line.
+ * @param on the scratch host the tick runs on
+ * @param now the time of the tick, in milliseconds
+ */
 function tick(on: Host, now: number) {
   recordTickFailures({ trunkRed: null, keyedTrunkReds: [], prs: [], stateDir: on.stateDir, now, ownerOf: () => ({ source: "label" }), homeRepo: "a11ign/a11ign", home: on.home, say: (line) => on.said.push(line) });
 }
@@ -111,7 +112,7 @@ describe("the tick audits the messaging ledger", () => {
   test("the count line goes to stderr with the other recorders' lines, never to stdout, which is the tick's orders", () => {
     const on = host();
     tick(on, START);
-    appendToLedger(on, [announcement({ text: "Ready to ship?" })]); // only a flagged pass prints (agent-org#699), so this one has something to say
+    appendToLedger(on, [announcement({ text: "Ready to ship?" })]);
     const { out, err } = capturedStreams(() => {
       recordTickFailures({ trunkRed: null, keyedTrunkReds: [], prs: [], stateDir: on.stateDir, now: START + HOUR, ownerOf: () => ({ source: "label" }), homeRepo: "a11ign/a11ign", home: on.home });
     });

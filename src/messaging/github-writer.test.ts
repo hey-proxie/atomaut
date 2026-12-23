@@ -1,13 +1,4 @@
 // @ts-check
-// THE GITHUB WRITER AND THE WIRING (a11ign/a11ign#3062 done-whens 2 and 3): `createGithubWriter` over the fake code host's rows, and a stream of updates through the REAL inbound core, the real answers, the real writer and
-// `listen.ts`'s forwarder, with the in-memory provider's listen loop. Nothing here reaches a network or runs `gh`.
-//
-// A11-160, step 8: the writer's four calls are the code host's operations now (`readRowAsync`, `commentOnRowAsync`, `removeLabelAsync`, `addLabelAsync`), and these cases run on the fake code host's world: the row, its labels
-// and its comments (with the author association of each) are SEEDED, and what the writer is held to is what it returns and what it leaves in the row. The argument lists, `--paginate` and the 404 that says `Label does not exist`
-// are GitHub's words and are held beside the operations (`plugins/github/rows/messaging-rows.test.ts`, moved from this file).
-//
-// POSITIVE CONTROLS: "resolves when the label is absent" is also what a writer that swallows every failure reports, so the same call with a REFUSED removal is asserted to throw; "pages past 100" is also what a reader that was
-// only ever given one page reports, so the world holds 250 comments and the newest brief is the 250th.
 
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -31,7 +22,7 @@ import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
 const REPO = "a11ign/a11ign";
 const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });
 const ANSWER_LABEL = "answer:ceo";
-const brief = (/** @type {string} */ question: string) => `**Brief for the chairman**\n${question}\n<!-- chairman-options: A=publish now; B=hold -->`;
+const brief = (question: string) => `**Brief for the chairman**\n${question}\n<!-- chairman-options: A=publish now; B=hold -->`;
 
 const scratch = mkdtempSync(join(tmpdir(), "messaging-github-writer-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -106,7 +97,6 @@ const ASK_A = { message: 501, row: 2885 };
 const ASK_B = { message: 601, row: 2886 };
 
 /** The chairman's press under bot message 501, a reply to bot message 601, and a message that replies to nothing. */
-/** @type {any[]} */
 const updates: any[] = [
   { update_id: 1, callback_query: { id: "cbq-1", from: { id: CHAIRMAN.userId }, data: buttonData("A"), message: { message_id: ASK_A.message, chat: { id: CHAIRMAN.chatId, type: "private" } } } },
   { update_id: 2, message: { message_id: 902, from: { id: CHAIRMAN.userId }, chat: { id: CHAIRMAN.chatId, type: "private" }, text: "hold it until Monday", reply_to_message: { message_id: ASK_B.message } } },
@@ -117,12 +107,11 @@ const updates: any[] = [
  * @param stream the list
  * @param [consumer] what takes what is not an answer: a recorder unless a test passes the real one
  * @returns what happened, in order
+ * The forwarder's converse port reports nothing, so the wrapper drops what the real converse reports.
  */
 async function listen(stream: any[], consumer: (parts: { ledger: any; say: (text: string) => void; }) => (accepted: Readonly<Record<string, any>>) => Promise<unknown> | void = ({ say }) => (accepted) => say(`converse ${accepted.text}`)): Promise<{ events: string[]; rows: Map<number, any>; }> {
   const host = world(Object.fromEntries([ASK_A, ASK_B].map(({ row }) => [row, { labels: ["ready", NEEDS_CHAIRMAN], comments: [{ ...manyComments(1)[0], body: brief(`Ask ${row}`) }] }])));
-  /** @type {string[]} */
   const events: string[] = [];
-  // Only the writes are events: the reads are the answer's own business and the order of the WRITES is the design.
   for (const [operation, say] of [["commentOnRowAsync", ({ number }: any) => `row ${number} comment`], ["removeLabelAsync", ({ number, label }: any) => `row ${number} remove ${label}`],
     ["addLabelAsync", ({ number, label }: any) => `row ${number} add ${label}`]] as const) {
     const done = host.rows![operation].bind(host.rows);
@@ -138,9 +127,8 @@ async function listen(stream: any[], consumer: (parts: { ledger: any; say: (text
     ledger.append(deliveryLine({ key: `request:${REPO}#${row}`, provider: "fake", status: STATUS.sent, providerMessageId: String(message), kind: "request", stateHash: "h" }));
   }
   const answers = createAnswers({ ledger, github: writer, chairman: CHAIRMAN, answerLabel: ANSWER_LABEL, now });
-  const send = async (/** @type {{text: string}} */ { text }: { text: string; }) => { events.push(`send ${text}`); return { messageRef: "1" }; };
+  const send = async ({ text }: { text: string; }) => { events.push(`send ${text}`); return { messageRef: "1" }; };
   const consume = consumer({ ledger, say: (text) => events.push(text) });
-  // The forwarder's converse port reports nothing, and the real `converse` reports an outcome: the wrapper drops it, as the forwarder does.
   const onForward = createForwarder({ answers, send, converse: async (accepted) => { await consume(accepted); }, log: (line) => events.push(`log ${line}`) });
   const provider = createFakeProvider();
   stream.forEach((update) => provider.receive(update));
@@ -179,14 +167,12 @@ describe("a stream of updates through the listener's wiring (done-when 3)", () =
     assert.match(rows.get(2886).comments.at(-1).body, /> hold it until Monday/, "the reply wrote the chairman's words, quoted");
   });
 
-  // THE LIAISON IS MID-TURN HERE ON PURPOSE (a11ign/a11ign#3536). `converse` types into an IDLE seat (`promptOrQueue`), and this test drives the REAL port, whose herdr is the host's: an idle
-  // roster entry named `liaison` would be a live prompt to the real liaison seat from every run of this suite. A working one is queued, to this test's temp file, and herdr is never called.
   const LIAISON_MID_TURN = [{ label: "liaison", status: "working" }];
 
   test("with row 10's real `converse` taking the pass-through, the plain message is queued for the liaison and the chairman is told so", async () => {
     const queuePath = join(scratch, `queue-${Math.random().toString(36).slice(2)}`);
     const { events } = await listen(updates, ({ ledger, say }) => {
-      const send = async (/** @type {{text: string}} */ { text }: { text: string; }) => { say(`send ${text}`); return { messageRef: "2" }; };
+      const send = async ({ text }: { text: string; }) => { say(`send ${text}`); return { messageRef: "2" }; };
       return createConverse({ chairman: CHAIRMAN, queuePath, ledger, send, agents: () => LIAISON_MID_TURN }).forward;
     });
     assert.deepEqual(events.filter((event) => event.startsWith("send Recorded")), ["send Recorded on a11ign/a11ign#2885: ceo has it.", "send Recorded on a11ign/a11ign#2886: ceo has it."]);
@@ -206,7 +192,6 @@ describe("a stream of updates through the listener's wiring (done-when 3)", () =
   });
 
   test("a GitHub failure is said to the chairman and the forwarder does not throw; nothing is passed through", async () => {
-    /** @type {string[]} */
     const events: string[] = [];
     const failing = { async answer() { throw new Error("gh api: HTTP 503"); } };
     const forward = createForwarder({ answers: failing, send: async ({ text }) => { events.push(`send ${text}`); }, converse: () => { events.push("converse"); }, log: (line) => events.push(`log ${line}`) });

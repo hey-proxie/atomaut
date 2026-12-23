@@ -1,27 +1,3 @@
-// THE PROVIDER-FREE CORE (a11ign/a11ign#2899, decision 1): what to say to the chairman, and when NOT to. A LEAF module -- it imports
-// nothing from the tool and reads no project checkout -- with the clock, the ledger and the provider all INJECTED.
-//
-// THE LIFECYCLE: observed -> (hold-down: an incident waits 30 minutes, unresolved) -> sent -> (resolved: ONE "cleared" message,
-// and only if the original was sent). A request is sent at once. REMINDERS: at most 3, 24 hours apart, and then silence until the
-// event's declared `state` changes (the measured defect: a `needs:chairman` row asked 19 times in a day).
-//
-// **THE PLAN IS A PURE FUNCTION, THE DELIVERY IS THE ONLY EFFECT.** `planNotification` decides from (event, what the ledger says
-// about its key, now, config) and touches nothing, so every number in the design is exercised against a clock a test owns. The
-// messenger around it asks the rate limiter, calls the provider and writes ONE ledger line per attempt.
-//
-// **EVERY KIND DECLARES WHO IT IS FOR (a11ign/a11ign#4742).** `audience` is `ask` (needs the chairman: a request) or `announcement`
-// (told to him, asks nothing: the rest), and the plan carries it so the provider can route. A kind with NO audience is refused at send,
-// with a line naming the kind, and is never defaulted: a default would put a message in the chairman's ask list or in a channel nobody
-// answers, and the first sign would be a missing ask.
-//
-// **AN ASK KEEPS A RECORD, AND IS TICKED IN PLACE (a11ign/a11ign#4745, `asks.ts`).** Where the provider can edit AND pin, an ask is never reminded by
-// message and its resolution EDITS the message it was sent as (`<TICK> <outcome> — <first line>`, `TICK` being the check mark) instead of sending a "cleared" one, and one pinned
-// message lists what is still open. Where it cannot, every ask is reminded and cleared by message exactly as above: an ask that is neither ticked
-// nor listed is visible only through its reminders. An ask names a row (or its kind declares why it has none), or it is refused at send.
-//
-// WHAT THE CORE NEVER DOES: invent a message the ledger does not hold. A held-down or duplicate observation writes no line (it is not
-// an attempt, and 100 ticks must not write 100 lines); a deferral, a failure and a digest overflow each write one.
-
 import { HALF, announcementAsks, excerptOf, refusalEventOf } from "./audit.ts";
 import { askFields, createAsks, firstLineOf, refusalFor } from "./asks.ts";
 import type { FailureEvent } from "../failure-ledger.ts";
@@ -46,19 +22,17 @@ const DIGEST_ENTRY_LIMIT = 200;
  */
 export const REFUSE_ASKING_ANNOUNCEMENTS_FLAG = "messaging.refuseAskingAnnouncements";
 
+/**
+ * A request needs the chairman and is a row's, so it is an ask that is refused without a row; everything else is told to him and asks nothing.
+ * The summary is the only silent message, since there are no quiet hours, and a release, milestone or watch is news, so it is not silent.
+ */
 export const DEFAULT_CONFIG = Object.freeze({
   kinds: Object.freeze({
-    // `audience`: a request NEEDS the chairman, so it is an ask; everything else is told to him and asks nothing.
-    // `rowLess`: why an ask of this kind may name no row (#4745). A request is a row's, so it has none to give and is refused without one.
     request: Object.freeze({ holdDownMs: 0, remind: true, silent: false, audience: AUDIENCE.ask, rowLess: null as string | null }),
     incident: Object.freeze({ holdDownMs: 30 * MINUTE_MS, remind: true, silent: false, audience: AUDIENCE.announcement, rowLess: null as string | null }),
-    // No quiet hours: the summary is the only silent message (decision 1).
     summary: Object.freeze({ holdDownMs: 0, remind: false, silent: true, audience: AUDIENCE.announcement, rowLess: null as string | null }),
-    // A release is told once and never reminded or cleared: it is a fact that happened, not a condition that stands. Not silent: it is news.
     release: Object.freeze({ holdDownMs: 0, remind: false, silent: false, audience: AUDIENCE.announcement, rowLess: null as string | null }),
-    // A milestone is told once and never reminded or cleared: it is a declared moment that happened, not a condition that stands. Not silent: it is news.
     milestone: Object.freeze({ holdDownMs: 0, remind: false, silent: false, audience: AUDIENCE.announcement, rowLess: null as string | null }),
-    // A watched thing changing state is told once per change and never reminded or cleared: the chairman asked to be told when it moves, and the watch ends with the thing.
     watch: Object.freeze({ holdDownMs: 0, remind: false, silent: false, audience: AUDIENCE.announcement, rowLess: null as string | null }),
   }),
   reminders: Object.freeze({ max: 3, everyMs: 24 * HOUR_MS }),
@@ -88,6 +62,14 @@ type Effects = {
 
 /**
  * `now` returns epoch milliseconds. Nothing else in the core reads the clock, the filesystem path or the network.
+ * The hourly cap survives a restart, since the hour's allowance is what the ledger says went out. An event still open after a refusal is asked again on the next tick, and one held text is one line because the refusals already written are read back.
+ * @param options the provider, ledger, clock and overrides the messenger is built from
+ * @param options.provider the messaging provider, with its capabilities
+ * @param options.ledger the delivery ledger
+ * @param options.now the clock, in epoch milliseconds
+ * @param options.config overrides for the default kinds, reminders and rate
+ * @param options.refusesAskingAnnouncements whether an announcement that asks is refused
+ * @param options.onMisuse called with each refusal, for the failure ledger
  */
 export function createMessenger({ provider, ledger, now, config: overrides, refusesAskingAnnouncements = false, onMisuse = () => {} }: {
   provider: any; ledger: ReturnType<typeof createLedger>; now: () => number; config?: Parameters<typeof resolveConfig>[0];
@@ -97,7 +79,6 @@ export function createMessenger({ provider, ledger, now, config: overrides, refu
   const maxText = provider.capabilities.maxText;
   const history = ledger.read();
   const state = foldLedger(history);
-  // The event is still open after a refusal, so the next tick asks again: the refusals already written are read back, and one held text is one line.
   const refusedBefore = new Set(history.filter((line) => line.misuse === HALF.question).map((line) => `${line.key}\t${line.stateHash}`));
   const asks = createAsks({
     provider, history, now, noteDelivered: () => limiter.noteDelivered(), append: (fields) => record(fields),
@@ -108,7 +89,6 @@ export function createMessenger({ provider, ledger, now, config: overrides, refu
     now, ratePerSecond: provider.capabilities.ratePerSecond, burst: config.rate.burst,
     hourlyCap: config.rate.hourlyCap, windowMs: config.rate.windowMs,
   });
-  // The hourly cap survives a restart: the hour's allowance is what the LEDGER says went out, not a counter that resets to zero.
   for (const at of deliveredTimestamps(history)) limiter.noteDelivered(at);
 
   const record = (fields: Record<string, unknown>): Record<string, any> => {
@@ -120,16 +100,12 @@ export function createMessenger({ provider, ledger, now, config: overrides, refu
   const ctx: Effects = { provider, limiter, record, state, asks, config, now, maxText, refusedBefore, refusesAskingAnnouncements, onMisuse };
 
   return {
-    /**
-     * One observation pass: everything the watcher currently sees, in one call. Safe to call every tick, and from a fresh process.
-     */
     async tick(events: unknown[]): Promise<Decision[]> {
       const decisions = await flushDigest(ctx);
       for (const raw of events) {
         const read = readEvent(raw);
         decisions.push("event" in read ? await observeOne(ctx, read.event) : recordInvalid(ctx, raw, read.error));
       }
-      // After every event, so the list is written ONCE for the pass and from the set the pass left (#4745).
       decisions.push(...await asks.syncList());
       return decisions;
     },
@@ -152,14 +128,15 @@ function recordInvalid({ record }: Effects, raw: unknown, error: unknown): Decis
   return { key: key ?? "", action: "invalid" };
 }
 
-/** Returns the ONE digest line, once the hour has room for it. */
+/**
+ * Returns the ONE digest line, once the hour has room for it. The digest is one message over both audiences, so it goes to the chairman's chat, where every message could always go: splitting it by audience would change the ledger.
+ * @param ctx the messenger's effects
+ */
 async function flushDigest(ctx: Effects): Promise<Decision[]> {
   const { state, limiter, now, maxText } = ctx;
   const held = [...state.entries()].filter(([, entry]) => entry.pending).map(([key, entry]) => ({ key, ...entry.pending }));
   if (held.length === 0 || !limiter.hasHourlyRoom()) return [];
   const key = `${DIGEST_KEY_PREFIX}${new Date(now()).toISOString()}`;
-  // The digest is ONE message over both audiences (the ledger's `pending` does not hold which each entry was for), so it goes where
-  // every message could always go: the chairman's chat. Splitting it by audience is a ledger change, which this row's Region excludes.
   const message = inFormFor(ctx.provider.capabilities, { text: composeDigest(held as Parameters<typeof composeDigest>[0], maxText), silent: false, audience: AUDIENCE.ask });
   const { status } = await attemptSend(ctx, key, message, { kind: "digest", covers: held.map((entry) => entry.key), audience: AUDIENCE.ask });
   return [{ key, action: status === STATUS.sent ? "digest-sent" : `digest-${status}` }];
@@ -168,6 +145,8 @@ async function flushDigest(ctx: Effects): Promise<Decision[]> {
 /**
  * The ONE digest line for everything the hourly cap held back. When the entries do not all fit in `maxText` the last line says how
  * many more there are; every one of them is still covered by this digest, so none is lost.
+ * @param entries the held-back notifications, in order
+ * @param maxText the longest text the provider takes
  */
 export function composeDigest(entries: { kind: string; text: string; key: string; }[], maxText: number) {
   const head = `${entries.length} notification${entries.length === 1 ? "" : "s"} held back by the hourly cap:`;
@@ -197,7 +176,13 @@ function fit(body: string, maxText: number): string {
   return body.length <= maxText ? body : `${body.slice(0, Math.max(0, maxText - 1))}${ELLIPSIS}`;
 }
 
-/** Asks the rate limiter, then the provider. */
+/**
+ * Asks the rate limiter, then the provider.
+ * @param ctx the messenger's effects
+ * @param key the ledger key the attempt is for
+ * @param message the message to send
+ * @param extra the fields the ledger line carries besides the outcome
+ */
 async function attemptSend(ctx: Effects, key: string, message: Record<string, any>, extra: Record<string, unknown>): Promise<{ status: string; line: Record<string, any>; }> {
   const gate = ctx.limiter.tryAcquire();
   if (!gate.ok) return recordHeldBack(ctx, gate.reason, { key, extra });
@@ -234,6 +219,11 @@ async function sendAndRecord({ provider, limiter, record }: Effects, message: Re
   return { status: STATUS.sent, line: record({ key, status: STATUS.sent, providerMessageId: result.messageRef, silent, ...cut, ...extra }) };
 }
 
+/**
+ * Plans and acts on one observed event. A held or duplicate observation writes no line: it is not an attempt, and repeated ticks must not write one line each.
+ * @param ctx the messenger's effects
+ * @param event the observed event
+ */
 async function observeOne(ctx: Effects, event: MessagingEvent): Promise<Decision> {
   const { state, now, config, record } = ctx;
   const plan = planNotification(event, state.get(event.key), now(), config);
@@ -249,15 +239,25 @@ async function observeOne(ctx: Effects, event: MessagingEvent): Promise<Decision
  * What to do about one observed event. Pure: the same inputs always give the same plan.
  *
  * `record` is what the ledger says about this key. A plan to send carries the audience its kind declared.
+ * @param event the observed event
+ * @param record what the ledger says about its key, if anything
+ * @param nowMs the current time, in epoch milliseconds
+ * @param config the resolved numbers, and whether the provider keeps the asks' record
  */
 export function planNotification(event: MessagingEvent, record: KeyRecord | undefined, nowMs: number, config: Config): Plan {
   const plan = planWhatToDo(event, record, nowMs, config);
   return plan.action === "send" ? { ...plan, audience: config.kinds[event.kind].audience } : plan;
 }
 
+/**
+ * A stale observation of an episode that already ended is not a recurrence, and a new episode waits out its kind's hold-down, so a problem that clears in time is never announced.
+ * @param event the observed event
+ * @param record what the ledger says about its key, if anything
+ * @param nowMs the current time, in epoch milliseconds
+ * @param config the resolved numbers
+ */
 function planWhatToDo(event: MessagingEvent, record: KeyRecord | undefined, nowMs: number, config: Config): Plan {
   const open = record?.open ?? false;
-  // The episode already ended: a stale observation of it (same `firstSeenAt`, or earlier) is not a recurrence.
   const clearedAt = record?.clearedAt ?? null;
   if (!open && clearedAt !== null && event.firstSeenAt <= clearedAt) return { action: "none", why: "already-cleared" };
   if (event.resolved) return planResolution(record, { open });
@@ -269,22 +269,39 @@ function planWhatToDo(event: MessagingEvent, record: KeyRecord | undefined, nowM
   return planReminder(record, policy, nowMs, config);
 }
 
+/**
+ * Resolved before the chairman was told anything, it tells him nothing: that is the point of the hold-down. If only an unsent digest names it, the event is withdrawn, since a cleared for something he never saw would be noise and the digest must stop naming it.
+ * @param record what the ledger says about its key, if anything
+ * @param state whether the event is open, and so was told
+ * @param state.open whether the chairman was told and the episode is still open
+ */
 function planResolution(record: KeyRecord | undefined, { open }: { open: boolean; }): Plan {
-  // Resolved before the chairman was told anything: tell him nothing at all. That is the point of the hold-down.
   if (!open) return { action: "none", why: "resolved-before-sent" };
-  // Told only by a digest that has not gone out yet: a "cleared" for something he never saw would be noise, and the digest must
-  // stop naming it.
   return record?.pending ? { action: "withdraw" } : { action: "send", kind: "cleared" };
 }
 
+/**
+ * A kept ask is listed in the pinned message rather than reminded, since a second message a day would be the growth the list replaces. Otherwise reminders stop at the maximum and then silence lasts until the state changes, and a release, milestone or watch is a fact rather than a condition, so it is told once and never reminded.
+ * @param record what the ledger says about the key, if anything
+ * @param policy the kind's policy
+ * @param policy.remind whether the kind is reminded at all
+ * @param policy.audience who the kind is for, when declared
+ * @param nowMs the current time, in epoch milliseconds
+ * @param config the resolved numbers, and whether the provider keeps the asks' record
+ */
 function planReminder(record: KeyRecord | undefined, policy: { remind: boolean; audience?: string; }, nowMs: number, config: Config): Plan {
-  // A kept ask is LISTED in the pinned message, which is the only reminder it has (#4745): a second message per day would be the growth the list replaces.
   if (config.asksKept === true && policy.audience === AUDIENCE.ask) return { action: "none", why: "listed" };
   if (!record || !policy.remind || record.reminders >= config.reminders.max) return { action: "none", why: "duplicate" };
   if (nowMs - record.lastNotifiedAt < config.reminders.everyMs) return { action: "none", why: "duplicate" };
   return { action: "send", kind: "reminder", reminder: record.reminders + 1 };
 }
 
+/**
+ * Delivers a planned send. An ask names a row, or its kind declares why it has none, or it is refused at send, so a ticked or listed ask has a record to point at.
+ * @param ctx the messenger's effects
+ * @param event the event to deliver
+ * @param plan the send the event was planned as
+ */
 async function deliver(ctx: Effects, event: MessagingEvent, plan: Extract<Plan, { action: "send"; }>): Promise<Decision> {
   const { audience } = plan;
   const { config, provider, refusesAskingAnnouncements } = ctx;
@@ -302,14 +319,20 @@ type SendBound = Readonly<{ ctx: Effects; event: MessagingEvent; plan: Extract<P
 
 type LedgerExtraBound = Readonly<{ ctx: Effects; event: MessagingEvent; plan: Extract<Plan, { action: "send"; }>; told: MessagingEvent; text: string; asked: boolean; }>;
 
+/**
+ * Sends one message for an event. A cleared notice replies under the message it clears, except in the one-way channel, where it stands alone and carries the text saying what it clears. With one destination, an announcement is in the chairman's chat and threads as it always did.
+ * @param options the messenger's effects, the event, its plan, the spoken form of it and its audience
+ * @param options.ctx the messenger's effects
+ * @param options.event the event as observed
+ * @param options.plan the plan the message was made from
+ * @param options.told the event as it is said, which a voice may read differently
+ * @param options.audience who the message is for
+ */
 async function sendMessage({ ctx, event, plan, told, audience }: SendBound): Promise<Decision> {
   const { state, maxText, config, provider } = ctx;
   const policy = config.kinds[event.kind];
   const known = state.get(event.key);
   const text = composeText(told, plan, maxText, config.reminders.max);
-  // A "cleared" notice replies under the message it clears, EXCEPT in the one-way channel (an announcement with a destination of its own):
-  // there the "Cleared: ..." stands alone and carries the text that says what it clears. With one destination the announcement is in the
-  // chairman's chat, as it always was, and threads as it always did.
   const toChannel = audience === AUDIENCE.announcement && (provider.capabilities.destinations ?? 1) >= AUDIENCES.length;
   const repliesUnderOriginal = !toChannel && plan.kind === "cleared" && provider.capabilities.replies && known?.messageRef;
   const message = { text, silent: policy.silent, audience, replyTo: repliesUnderOriginal ? known.messageRef : undefined, ...buttonsFor(event, plan, provider.capabilities) };
@@ -318,11 +341,19 @@ async function sendMessage({ ctx, event, plan, told, audience }: SendBound): Pro
   return { key: event.key, action: status === STATUS.sent ? { first: "sent", update: "updated", reminder: "reminded", cleared: "cleared" }[plan.kind] : status };
 }
 
+/**
+ * The fields a delivery line carries besides its key. The ledger keeps the text AS SENT: what the chairman was shown is the one thing a later reading must not have to rebuild. An ask also keeps its record (`asks.ts`): which ask, which row, and for a clearing the outcome it ended with.
+ * @param options the messenger's effects, the event, its plan, the spoken form, the text sent and whether it asks
+ * @param options.ctx the messenger's effects
+ * @param options.event the event as observed
+ * @param options.plan the plan the message was made from
+ * @param options.told the event as it is said
+ * @param options.text the text as sent
+ * @param options.asked whether the message asks the chairman something
+ */
 function ledgerExtra({ ctx, event, plan, told, text, asked }: LedgerExtraBound) {
   const { asks, config } = ctx;
   const policy = config.kinds[event.kind];
-  // The ledger keeps the text AS SENT: what the chairman was shown is the one thing a later reading must not have to rebuild.
-  // An ask also keeps its record (`asks.ts`): which ask, which row, and for a clearing the outcome it ended with.
   const askRecord = asked ? askFields(asks.state, { key: event.key, kind: plan.kind, rowLess: policy.rowLess }) : {};
   const outcome = plan.kind === "cleared" ? { outcome: firstLineOf(told.text) } : {};
   return { kind: plan.kind, stateHash: stateFingerprint(event), reminder: plan.reminder ?? null, text, audience: plan.audience, ...askRecord, ...outcome };
@@ -339,6 +370,9 @@ function spokenEvent(event: MessagingEvent): MessagingEvent {
 /**
  * A resolved ask is TICKED where it stands and sends nothing (#4745). When it cannot be (no provider edit, no message the ledger knows, or the edit
  * failed and said so on a line), the old "cleared" message is the answer, so a resolved ask is never left unticked AND unannounced.
+ * @param effects the messenger's effects
+ * @param effects.asks the asks kept by the provider
+ * @param event the resolved event to tick
  */
 async function tickInPlace({ asks }: Effects, event: MessagingEvent): Promise<Decision | null> {
   const outcome = firstLineOf(event.text);
@@ -348,6 +382,14 @@ async function tickInPlace({ asks }: Effects, event: MessagingEvent): Promise<De
 /**
  * An announcement that asks is refused with the flag on (agent-org#1222), and the refusal names the remedy: an ask has a row and a record, an announcement has
  * neither. Written ONCE per held text and counted once in the failure ledger, under the kind the audit uses.
+ */
+/**
+ * Refused by the audience guard, with the flag on.
+ * @param effects the messenger's effects
+ * @param effects.refusedBefore the held texts already refused, as key and state
+ * @param effects.record writes one line to the delivery ledger
+ * @param effects.onMisuse called with the refusal, for the failure ledger
+ * @param event the announcement that asks
  */
 function refuseAsking({ refusedBefore, record, onMisuse }: Effects, event: MessagingEvent): Decision {
   const stateHash = stateFingerprint({ state: event.text });
@@ -361,12 +403,23 @@ function refuseAsking({ refusedBefore, record, onMisuse }: Effects, event: Messa
   return { key: event.key, action: "invalid" };
 }
 
-/** Refused BEFORE the rate limiter is asked: a kind that cannot be routed spends none of the hour's allowance. */
+/**
+ * Refused BEFORE the rate limiter is asked: a kind that cannot be routed spends none of the hour's allowance.
+ * @param effects the messenger's effects
+ * @param effects.record writes one line to the delivery ledger
+ * @param event the event refused
+ * @param error why it is refused
+ */
 function refuse({ record }: Effects, event: MessagingEvent, error: string): Decision {
   record({ key: event.key, status: STATUS.invalid, error });
   return { key: event.key, action: "invalid" };
 }
 
+/**
+ * A kind with no audience is refused, never defaulted: a default would put a message in the chairman's ask list or in a channel nobody answers, and the first sign would be a missing ask.
+ * @param ctx the messenger's effects
+ * @param event the event whose kind declares no audience
+ */
 function refuseUndeclared(ctx: Effects, event: MessagingEvent): Decision {
   return refuse(ctx, event, `alert not sent: kind ${JSON.stringify(event.kind)} declares no audience (ask or announcement), and the sender never defaults one`);
 }
@@ -375,6 +428,10 @@ function refuseUndeclared(ctx: Effects, event: MessagingEvent): Decision {
  * The buttons a message carries: the event's own, on a message that still asks something, and only for a provider that draws them. A cleared notice asks
  * nothing, so it carries none: a button under it would answer a request that is already gone. The key is ABSENT (not empty) otherwise, so a provider
  * that never heard of `actions` is handed the message it always was.
+ * @param event the event the message is about
+ * @param plan the plan the message was made from
+ * @param capabilities what the provider draws
+ * @param capabilities.buttons whether the provider draws buttons
  */
 export function buttonsFor(event: MessagingEvent, plan: Extract<Plan, { action: "send"; }>, capabilities: { buttons?: boolean; }): { actions?: { label: string; data: string; }[]; } {
   return plan.kind !== "cleared" && capabilities.buttons === true && event.actions.length > 0 ? { actions: [...event.actions] } : {};
@@ -383,6 +440,10 @@ export function buttonsFor(event: MessagingEvent, plan: Extract<Plan, { action: 
 /**
  * The words sent. The text is shortened to `maxText` BEFORE the provider sees it (a provider refuses over-length text; it does not
  * cut it), and it is the TEXT that gives way, never the links: a message that lost its link lost the one thing to act on.
+ * @param event the event whose text and links are sent
+ * @param plan the plan the text is made for, which sets the prefix
+ * @param maxText the longest text the provider takes
+ * @param reminderMax the most reminders a row gets
  */
 export function composeText(event: MessagingEvent, plan: Extract<Plan, { action: "send"; }>, maxText: number, reminderMax: number) {
   const prefix = plan.kind === "cleared" ? "Cleared: " : plan.kind === "reminder" ? `Reminder ${plan.reminder} of ${reminderMax}: ` : "";
@@ -394,6 +455,10 @@ export function composeText(event: MessagingEvent, plan: Extract<Plan, { action:
 /**
  * All the numbers are config with the design's defaults. A partial override merges per kind, so overriding the incident hold-down
  * does not silently remove the request policy.
+ * @param overrides the config overrides
+ * @param overrides.kinds overrides for each kind's policy, merged per kind
+ * @param overrides.reminders overrides for the reminder limits
+ * @param overrides.rate overrides for the rate limits
  */
 export function resolveConfig(overrides: { kinds?: Record<string, object>; reminders?: object; rate?: object; } = {}) {
   const kinds = Object.fromEntries(Object.entries(DEFAULT_CONFIG.kinds).map(([kind, policy]) =>

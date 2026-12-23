@@ -1,18 +1,3 @@
-// THE SECRET READ BY REFERENCE (a11ign/a11ign#2901; docs/messaging.md decision 1, "Secret by reference only"). A LEAF module.
-//
-// **A REFUSAL NAMES THE PATH, THE MODE AND THE OWNER, AND NEVER ANY CONTENT.** The file's permissions are judged from the open
-// descriptor BEFORE a byte is read, so a refused file is never read at all: there is no content to leak into the message and nothing
-// to scrub from it. `O_NOFOLLOW` and `fstat` on the descriptor (not `lstat` then `open`) leave no gap in which a path is swapped for a
-// symlink to somebody else's file between the check and the read.
-//
-// **THE TOKEN LIVES IN A `Secret`, NOT IN A STRING.** `reveal()` is the one door out; `String(secret)`, `JSON.stringify(secret)` and
-// `util.inspect(secret)` all say `<secret>`, so a token that wanders into a template literal, a log line or a failed assertion's diff
-// does not take its value with it. It is never put in argv, an environment variable or a unit file: a unit names the FILE.
-//
-// **EVERY ERROR THAT CAN QUOTE A URL GOES THROUGH A REDACTOR.** A failed `fetch` quotes the request URL, and Telegram's URL contains
-// `/bot<token>/`. `redactingFetch` wraps a fetch so what it throws has been scrubbed (by the token's own value first, then by the
-// shared token-shape patterns) and carries NO `cause`, because the cause is where the unscrubbed URL would still be.
-
 import { closeSync, constants, fstatSync, openSync, readFileSync } from "node:fs";
 import { inspect } from "node:util";
 
@@ -38,7 +23,10 @@ export class SecretFileRefusal extends Error {
 
 export type Secret = { reveal(): string; scrub(text: string): string; toString(): string; toJSON(): string };
 
-/** The permission bits as four octal digits, `0644`. */
+/**
+ * The permission bits as four octal digits, `0644`.
+ * @param mode a file's mode from fstat, whose type bits are left out
+ */
 const formatMode = (mode: number): string => (mode & MODE_MASK).toString(8).padStart(4, "0");
 
 /** The running user's uid, or -1 where there is none (Windows), which no file is owned by. */
@@ -46,7 +34,10 @@ const runningUid = () => process.getuid?.() ?? -1;
 
 /**
  * Read a secret file, or refuse. The file must be a regular file (not a symlink), owned by the running user, with mode exactly 0600.
- * `uid` is the owner the file must have: the running user's, unless a test stands in for another.
+ * A unit names the file, so the token is never put in argv, an environment variable or a unit file.
+ * @param path the secret file to read
+ * @param options the reader's settings, of which the owner is the one field
+ * @param options.uid the owner the file must have: the running user's, unless a test stands in for another
  */
 export function readSecretFile(path: string, { uid = runningUid() }: { uid?: number; } = {}): Secret {
   const descriptor = openChecked(path, uid);
@@ -60,6 +51,9 @@ export function readSecretFile(path: string, { uid = runningUid() }: { uid?: num
 /**
  * The descriptor of a secret file that has passed every check, or a refusal. The checks run on the descriptor, before any read.
  * Returns an open descriptor the caller must close.
+ * Opening without following links and checking with fstat leaves no gap for a path to be swapped for a symlink in between.
+ * @param path the secret file to open
+ * @param uid the owner the file must have
  */
 function openChecked(path: string, uid: number): number {
   const descriptor = openWithoutFollowing(path);
@@ -102,6 +96,8 @@ function refuseUnsafe(path: string, stats: Stats, uid: number) {
 
 /**
  * The token's text from what the file held. NEVER quotes the content: a file that is wrong is described by its shape.
+ * @param path the secret file, named in a refusal
+ * @param content what the file holds
  */
 function tokenFrom(path: string, content: string): string {
   const token = content.trim();
@@ -110,13 +106,15 @@ function tokenFrom(path: string, content: string): string {
   return token;
 }
 
+/**
+ * Wraps a token so it cannot leak by accident: String, JSON and inspect all show `<secret>`, so a token in a log line or a failed assertion does not take its value with it. An empty value is refused because `scrub` would split between every character.
+ * @param value the token's text
+ */
 export function createSecret(value: string): Secret {
-  // An empty value would make `scrub`'s split cut between every character.
   if (typeof value !== "string" || value === "") throw new TypeError("a secret is a non-empty string");
   const secret = {
     reveal: () => value,
-    /** `text` with this secret's own value removed wherever it appears, then every token-shaped string. */
-    scrub: (text: string) => redact(text.split(value).join(REDACTED)),
+    scrub:(text: string) => redact(text.split(value).join(REDACTED)),
     toString: () => "<secret>",
     toJSON: () => "<secret>",
     [inspect.custom]: () => "<secret>",
@@ -128,6 +126,9 @@ export function createSecret(value: string): Secret {
  * What `readSecretFile` would say about this file's permissions, WITHOUT reading it: `messaging:check` makes no network call and has no
  * business holding the token. `null` means the file would be read.
  * Returns the refusal's message, or null.
+ * @param path the secret file to judge
+ * @param options the reader's settings, of which the owner is the one field
+ * @param options.uid the owner the file must have, the running user's by default
  */
 export function secretFileProblem(path: string, { uid = runningUid() }: { uid?: number; } = {}): string | null {
   try {
@@ -142,6 +143,9 @@ export function secretFileProblem(path: string, { uid = runningUid() }: { uid?: 
 /**
  * A `fetch` whose failures cannot carry the secret. The thrown error holds ONE scrubbed line (the whole `cause` chain flattened, as
  * `describeError` does) and no `cause`: a chained error would keep the original, URL and token intact, one property away.
+ * A failed fetch quotes the request URL, and Telegram's URL carries the token as `/bot<token>/`.
+ * @param fetchImpl the fetch to wrap
+ * @param secret the token whose value is removed from what it throws
  */
 export function redactingFetch<F extends (...args: any[]) => Promise<any>>(fetchImpl: F, secret: Secret): F {
   return (async (...args: Parameters<F>) => {

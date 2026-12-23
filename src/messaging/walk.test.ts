@@ -1,10 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: prepareContext -- the orders port, the readers and the GitHub writer are injected fixtures and nothing here calls it; `listen.ts` only carries it in through the `converse.ts` import (#3581)
 // @ts-check
-// THE WALK-THROUGH (a11ign/a11ign#3425, chairman point 3), through the real path: the real watcher sends the brief's first step, the real `createInbound` mints each press, the real `createAnswers`
-// routes it, and the real `createForwarder` sends what comes back and tells the ledger the new message's ref. The fixtures are the provider, the GitHub writer, the liaison's queue and the readers.
-//
-// POSITIVE CONTROLS: "does NOT advance" is also what a walk that never advances reports, so the first test shows the same walk advancing on a Done whose read shows it, and every refusal below is that
-// walk with ONE thing changed. "Verification is a read, not an echo of Done" is test (2): a reader that returns the wrong value stops the walk, and the same press with the right value moves it.
 
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -28,6 +24,7 @@ const KEY = `request:${REPO}#${ROW}`;
 const FIRST_REF = "701";
 const FIRST_UPDATE = 1;
 
+/** The last line shows the route: the hand steps are refused without it. */
 const BRIEF_HEAD = [
   "**Brief for the chairman**",
   "What is happening: worker-6 is off and the lab cannot use it.",
@@ -37,7 +34,6 @@ const BRIEF_HEAD = [
   "How long: two minutes.",
   "Unblocks: worker-6 is serving on its address again",
   "Not the chairman's Claude session because: it is a machine, not a session.",
-  // The hand steps below are refused without the route shown (a11ign#4405, requests.ts): the play was run and its failure is read here.
   "Ansible tried: patch.yml -l worker-6, failed: https://github.com/a11ign/agent-org/issues/4405#issuecomment-1",
 ];
 const THREE_STEPS = [
@@ -68,24 +64,20 @@ async function harness({ body = BRIEF, readers }: { body?: string; readers?: any
   const now = () => at += 1000;
   const fixture = fixtureReaders();
   const github = fixtureGithub(body);
-  /** @type {{ messageRef: string, text: string, actions: any[] | undefined }[]} */
   const sent: { messageRef: string; text: string; actions: any[] | undefined; }[] = [];
   let refs = Number(FIRST_REF) - 1;
   let failing = false;
   const provider = {
     id: "fake", capabilities: { silent: true, buttons: true, replies: true, conversation: true, maxText: 4096 },
-    async send(/** @type {{ text: string, actions?: any[] }} */ message: { text: string; actions?: any[]; }) {
+    async send(message: { text: string; actions?: any[]; }) {
       if (failing) { failing = false; throw new Error("telegram is down"); }
       refs += 1;
       sent.push({ messageRef: String(refs), text: message.text, actions: message.actions });
       return { messageRef: String(refs), silent: false };
     },
   };
-  /** @type {string[]} */
   const orders: string[] = [];
-  /** @type {string[]} */
   const cleared: string[] = [];
-  /** @type {string[]} */
   const conversation: string[] = [];
   const ledger = () => createLedger({ path, now });
   const build = () => {
@@ -112,20 +104,18 @@ async function harness({ body = BRIEF, readers }: { body?: string; readers?: any
     confirmed: () => readLedgerLines(path).filter((line) => line.direction === "walk" && line.event === "confirmed").map((line) => line.step),
     restart() { listener = build(); },
     failSendOnce() { failing = true; },
-    /** @param name a button word @param {number} messageId @param {number} id */
     async push(name: string, messageId: number, id: number) {
       const handled = listener.inbound.handle(press(id, actionData(name), messageId));
       assert.equal(handled.action, "forward", `the press was not forwarded: ${JSON.stringify(handled)}`);
       await listener.forward(handled.accepted);
     },
-    /** @param id @param {string} text @param {number} replyTo */
     async say(id: number, text: string, replyTo: number) {
       const update = { update_id: id, message: { message_id: 900 + id, from: { id: CHAIRMAN.userId }, chat: { id: CHAIRMAN.chatId, type: "private" }, text, reply_to_message: { message_id: replyTo } } };
       const handled = listener.inbound.handle(update);
       assert.equal(handled.action, "forward");
       await listener.forward(handled.accepted);
     },
-    last: () => /** @type {{ messageRef: string, text: string, actions: any[] | undefined }} */ (sent.at(-1)),
+    last: () => (sent.at(-1)),
   };
 }
 
@@ -134,14 +124,15 @@ function row(body: string = BRIEF): any {
   return { number: ROW, title: "worker-6 is off", url: `https://github.com/${REPO}/issues/${ROW}`, comments: [{ body, createdAt: "2026-10-05T08:00:00Z", authorAssociation: "OWNER" }] };
 }
 
-/** The writer: records each write and applies it to the one row. `failOnce` names a write that throws on its next call. */
-function fixtureGithub(/** @type {string} */ body: string) {
+/**
+ * The writer: records each write and applies it to the one row. `failOnce` names a write that throws on its next call.
+ * @param body the brief text the row holds
+ */
+function fixtureGithub(body: string) {
   const labels = ["ready", NEEDS_CHAIRMAN];
-  /** @type {string[]} */
   const writes: string[] = [];
-  /** @type {Set<string>} */
   const failOnce: Set<string> = new Set();
-  const attempt = (/** @type {string} */ op: string) => {
+  const attempt = (op: string) => {
     if (failOnce.delete(op)) throw new Error(`${op} failed (503)`);
     writes.push(op);
   };
@@ -149,18 +140,18 @@ function fixtureGithub(/** @type {string} */ body: string) {
     labels, writes, failOnce,
     async readRow() { return { state: "OPEN", labels: [...labels], comments: row(body).comments }; },
     async comment() { attempt("comment"); },
-    async removeLabel(/** @type {any} */ _row: any, /** @type {string} */ label: string) { attempt("remove-label"); labels.splice(0, labels.length, ...labels.filter((name) => name !== label)); },
-    async addLabel(/** @type {any} */ _row: any, /** @type {string} */ label: string) { attempt("set-answer"); labels.push(label); },
+    async removeLabel(_row: any, label: string) { attempt("remove-label"); labels.splice(0, labels.length, ...labels.filter((name) => name !== label)); },
+    async addLabel(_row: any, label: string) { attempt("set-answer"); labels.push(label); },
   };
 }
 
 /** The readers: each fact is what the test says it is NOW, and every other kind of read throws, so a verify that read something it did not name fails loudly. */
 function fixtureReaders() {
-  const facts = { unit: /** @type {string | Error} */ ("active"), up: ["worker-6", "worker-2"] };
-  const refuse = (/** @type {string} */ kind: string) => async () => { throw new Error(`the fixture has no reader for ${kind}`); };
+  const facts = { unit: ("active"), up: ["worker-6", "worker-2"] };
+  const refuse = (kind: string) => async () => { throw new Error(`the fixture has no reader for ${kind}`); };
   return {
     facts,
-    readers: /** @type {any} */ ({
+    readers: ({
       issue: refuse("issue"), pr: refuse("pr"), run: refuse("run"), ready: refuse("ready"), lastMerge: refuse("last-merge"), comment: refuse("comment"), gate: refuse("gate"), release: refuse("release"),
       async unit() { if (facts.unit instanceof Error) throw facts.unit; return { state: facts.unit }; },
       async fleet() { return { up: facts.up, down: [], polledAt: Date.parse("2026-10-05T09:55:00Z") }; },
@@ -168,7 +159,12 @@ function fixtureReaders() {
   };
 }
 
-/** @param id @param {string} data @param {number} messageId a button press under bot message `messageId` */
+/**
+ * A button press under bot message `messageId`.
+ * @param id the update id
+ * @param data the button's data, as the press carries it
+ * @param messageId the bot message the button was under
+ */
 function press(id: number, data: string, messageId: number) {
   return { update_id: id, callback_query: { id: `cbq-${id}`, from: { id: CHAIRMAN.userId }, data, message: { message_id: messageId, chat: { id: CHAIRMAN.chatId, type: "private" } } } };
 }
@@ -198,7 +194,7 @@ describe("the brief's steps are read (the walk's input)", () => {
   });
 
   test("one step that cannot be read yields NO steps and a reason, never the steps around it", () => {
-    for (const [why, lines, reason] of /** @type {[string, string[], RegExp][]} */ ([
+    for (const [why, lines, reason] of ([
       ["a Verify that is not a check", ["Steps:", "1. First.", "   Verify: it is on"], /is not "\{\{placeholder\} ?\} is\|contains/],
       ["a Verify that is not in the vocabulary", ["Steps:", "1. First.", "   Verify: {{nothing.here}} is on"], /not a placeholder of the checked-facts vocabulary/],
       ["two Verify lines", ["Steps:", "1. First.", "   Verify: {{ready.count}} is 1", "   Verify: {{ready.count}} is 2"], /two Verify lines/],
@@ -263,7 +259,6 @@ describe("(2) verification is a read, and not an echo of Done", () => {
     assert.deepEqual(rig.confirmed(), [], "the walk did not move");
     assert.equal(walkPosition(rig.lines(), KEY), 1);
     assert.deepEqual(rig.walkLines().map((line) => [line.event, line.step]), [["unseen", 1], ["shown", 1]]);
-    // THE CONTROL: the same press, the same message, the right value, and the walk moves.
     rig.facts.unit = "active";
     await rig.push("done", Number(rig.last().messageRef), FIRST_UPDATE + 1);
     assert.match(rig.last().text, /^That shows, thanks\.\nI read: active\n\nas of \d\d:\d\dZ\n\nStep 2 of 3:/);

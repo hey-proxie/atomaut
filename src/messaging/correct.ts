@@ -1,23 +1,3 @@
-// `chairman:correct` (a11ign/a11ign#3417, B4; epic #3409): WHAT THE CHAIRMAN SAYS IS WRONG ABOUT A ROW, FIXED THROUGH A CLOSED SET OF THREE VERBS AND NOTHING ELSE.
-//
-//   pnpm run chairman:correct -- --row=3333 --message=45 --as=withdraw --reason=already-done      (his words on stdin)
-//   pnpm run chairman:correct -- --row=3333 --message=45 --as=reroute                             (his words on stdin)
-//   pnpm run chairman:correct -- --row=3333 --message=45 --as=re-ask                              (the NEW BRIEF on stdin)
-//
-//   * `withdraw` takes `needs:chairman` off, with a comment giving the reason (`stale`, `wrongly-labelled` or `already-done`) and his words quoted: the row is no longer
-//     asking him. Comment first, label last, so a failed comment leaves the row still asking and never withdrawn-and-silent (`answers.ts`'s order).
-//   * `reroute` sets `answer:product-manager` and no other label. A wrong label, scope or done-when is the product manager's to fix, and **a waiting condition is data,
-//     not a comment**: the comment is the reasoning, the label is what moves the org. `needs:chairman` stays, because whether the ask still stands is that ruling.
-//   * `re-ask` writes a NEW brief, which `latestBrief` reads as the newest, so the watcher sees the ask change and tells the chairman. It is held to the same lines the
-//     watcher requires (`requestEvent`): a brief that would send no alert is refused here, before it is written, and not found out at the next tick.
-//
-// **ANYTHING ELSE IS REFUSED, AND NOTHING IS WRITTEN.** Editing a row's body, Region or Done-when is not a verb: it is `reroute`. There is no verb that closes a row,
-// answers for the chairman or removes any label but `needs:chairman`. Every other rule is `record.ts`'s: the `--message` ref must be an accepted inbound line, his
-// words must be the ones the ledger hashed (a `re-ask`'s stdin is a brief, so only its ref is checked), the comment says it was written by the liaison, and a
-// failure between two steps is resumed by the next call and not repeated.
-//
-// `chairman:ask-ceo` is not here: it is a ruling asked of `ceo` and writes nothing to a row.
-
 import { pathToFileURL } from "node:url";
 
 import type { GithubWriter, RowRef } from "./answers.ts";
@@ -25,7 +5,12 @@ import { alreadyDone, attribution, carryOut, checkMessage, finished, quoted, rea
 import type { Ledger, Outcome } from "./record.ts";
 import { NEEDS_CHAIRMAN, requestEvent, requestKey } from "./sources/requests.ts";
 
-/** The closed set. Pinned by the test: a fourth is a change of what the liaison may do. */
+/**
+ * The closed set, pinned by the test: a fourth verb changes what the liaison may do.
+ * `withdraw` removes its label only after the comment, so a failed comment leaves the row still asking, and a failure between steps is resumed, not repeated.
+ * `re-ask` is held to the watcher's own rules, so a brief that would send no alert is refused before it is written.
+ * No verb closes a row, answers for the chairman or removes another label, and a waiting condition is data, not a comment, so `reroute` keeps `needs:chairman`.
+ */
 export const VERBS = Object.freeze(["withdraw", "reroute", "re-ask"]);
 /** Why a request is withdrawn, as the comment says it. */
 export const WITHDRAW_REASONS = Object.freeze({ stale: "stale", "wrongly-labelled": "wrongly labelled", "already-done": "already done" } as Record<string, string>);
@@ -36,12 +21,25 @@ export const REROUTE_TO = "product-manager";
 type Said = { ref: string; at: string; words: string; text: string; reason: string | undefined; row: RowRef };
 type Plan = { steps: (github: GithubWriter) => [string, () => Promise<void>][]; extra: Record<string, unknown> };
 
-/** An attribution, a sentence of what is being done, then his words quoted. */
+/**
+ * An attribution, a sentence of what is being done, then his words quoted.
+ * @param verb the verb's past-tense name, as the comment's first line gives it
+ * @param said the chairman's message and what it says
+ * @param said.ref the Telegram message reference
+ * @param said.at when the chairman wrote the message
+ * @param said.words his words, quoted in the comment
+ * @param lines the sentence or sentences of what is being done
+ */
 function commentOf(verb: string, { ref, at, words }: Said, lines: string[]): string {
   return [attribution(verb, ref), "", ...lines, "", `Telegram message ${ref}, ${at}, as the chairman wrote it:`, "", quoted(words)].join("\n");
 }
 
-/** A brief, then the attribution line. */
+/**
+ * A brief, then the attribution line.
+ * @param body the new brief, as the chairman's text gives it
+ * @param said the chairman's message the brief answers
+ * @param said.ref the Telegram message reference
+ */
 function reaskComment(body: string, { ref }: Said): string {
   return `${body.trimEnd()}\n\n${attribution("Re-asked", ref)}`;
 }
@@ -69,7 +67,11 @@ const PLANS: Record<string, (said: Said, rerouteLabel: string) => Plan> = {
 /** What each verb is called once it is done, in the words of its comment's first line. */
 const VERB_DONE = Object.freeze({ withdraw: "Withdrawn", reroute: "Rerouted", "re-ask": "Re-asked" } as Record<string, string>);
 
-/** Returns the exit code. */
+/**
+ * Returns the exit code.
+ * @param argv the command-line arguments after the script name
+ * @param deps the runCommand dependencies to override, such as `now` and `rerouteLabel`
+ */
 export function main(argv: string[], deps: Partial<Parameters<typeof runCommand>[0]["deps"]> & { rerouteLabel?: string; } = {}): Promise<number> {
   return runCommand({
     name: "chairman:correct", argv, deps, options: { as: { type: "string" }, reason: { type: "string" } },
@@ -88,9 +90,15 @@ async function vocabularyRerouteLabel(): Promise<string> {
 /**
  * `rerouteLabel` is the label that wakes the product manager: the vocabulary's answer prefix and `REROUTE_TO`, an INPUT and not a literal here, as `answers.ts`'s
  *   `answerLabel` is, because `project-vocabulary.test.ts` refuses a copy in code.
+ * A started correction is finished whether or not its label is still there, since `withdraw`'s second step is what removes it.
+ * Its `correct` never throws for a refusal or a failed write: both come back as values.
+ * @param options the ledger, GitHub writer, clock and reroute label the corrector uses
+ * @param options.ledger the record of what was already written
+ * @param options.github the writer for comments and labels on rows
+ * @param options.now the clock, in epoch milliseconds
+ * @param options.rerouteLabel the label that wakes the product manager
  */
 export function createCorrector({ ledger, github, now, rerouteLabel }: { ledger: Ledger; github: GithubWriter; now: () => number; rerouteLabel: string; }) {
-  /** Why the verb cannot be carried out at all, before the ledger or the row is read. */
   function verbProblem({ as, reason }: { as: string; reason?: string; }): string | null {
     if (!VERBS.includes(as)) return `${JSON.stringify(as)} is not one of ${VERBS.join(", ")}; those are the only corrections, and nothing was written`;
     if (as === "withdraw" && !Object.hasOwn(WITHDRAW_REASONS, reason ?? "")) return `withdraw needs --reason=${Object.keys(WITHDRAW_REASONS).join("|")}; nothing was written`;
@@ -98,7 +106,6 @@ export function createCorrector({ ledger, github, now, rerouteLabel }: { ledger:
   }
 
   return {
-    /** `text` is his words, or for `re-ask` the new brief. Never throws for a refusal or a failed write: both are values. */
     async correct({ row, ref, as, reason, text }: { row: RowRef; ref: string; as: string; reason?: string; text: string; }): Promise<Outcome> {
       const refused = verbProblem({ as, reason });
       if (refused !== null) return { outcome: "refused", say: refused };
@@ -113,14 +120,19 @@ export function createCorrector({ ledger, github, now, rerouteLabel }: { ledger:
       if (steps.every(([name]) => done.has(name))) return alreadyDone({ row, verb: VERB_DONE[as] });
       const read = await readRowOrRefuse(github, row);
       if ("refusal" in read) return { outcome: "refused", say: read.refusal };
-      // A started correction is finished whether or not the label is still there: `withdraw`'s second step is what removed it.
       if (done.size === 0 && !read.labels.includes(NEEDS_CHAIRMAN)) return { outcome: "refused", say: `${row.repo}#${row.number} is not asking the chairman anything now (${read.labels.join(", ") || "no labels"}); nothing was written` };
       return finished({ row, step: await carryOut({ ledger, job, steps, done }), verb: VERB_DONE[as] });
     },
   };
 }
 
-/** Why the watcher would send no alert for this brief, or null when it would. */
+/**
+ * Why the watcher would send no alert for this brief, or null when it would.
+ * @param options the row and the brief
+ * @param options.row the row the brief would be written on
+ * @param options.brief the brief text
+ * @param options.now the clock, in epoch milliseconds
+ */
 function briefProblem({ row, brief, now }: { row: RowRef; brief: string; now: number; }): string | null {
   const comments = [{ body: brief, createdAt: new Date(now).toISOString(), authorAssociation: "MEMBER" }];
   const { event, problem } = requestEvent({ repo: row.repo, row: { number: row.number, title: "", url: "", comments }, now });

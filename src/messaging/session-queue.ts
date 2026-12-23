@@ -1,31 +1,3 @@
-// `chairman:queue` (a11ign/a11ign#3427, D1 of epic #3409; chairman point 4): "CAN YOU DO IT FOR ME?" -- A QUEUE FOR THE CHAIRMAN'S OWN SESSION, WRITTEN ONLY AFTER HIS OK IN CHAT.
-//
-//   pnpm run chairman:queue -- add --message=45 --what=... --why=... --result-wanted=...   (the chairman's OK, as he wrote it, on stdin)
-//   pnpm run chairman:queue -- list | take <id> | done <id> --result=<one line> [--hand-fix] | status
-//
-// **THERE IS NO EXECUTOR, AND THAT IS THE DESIGN.** Some acts the chairman's Claude session can do with his OK (admin writes, UniFi, switch reads, control-plane reads) and an org agent
-// must never be given the credential for. So the org writes the ask here and a HUMAN'S SESSION reads it: nothing in this repository reads the queue file but this command, and
-// `session-queue.test.mjs` scans `src/messaging/` for a module that touches the file and also spawns a process. The file's mode is 0600 and no credential, and no directory a
-// credential lives in, is named by this module.
-//
-// **THE FILE HOLDS ONE KIND OF LINE: THE ASK.** `{ id, askedAt, approvedByMessage, what, why, resultWanted }`, a CLOSED schema (`ASK_FIELDS`), appended by `add` and never edited.
-// What happened to an ask (`take`, `done`), and when the chairman's session last read the queue, are `direction: "queue"` lines in the DELIVERY LEDGER, with no `key`, so the
-// ledger's fold never takes one for a notification. That keeps "is it open" a fold over lines and not a rewrite of a file the chairman's session is reading.
-//
-// **AN ASK NEEDS HIS OK, VERIFIED AS `chairman:record`'s IS.** `--message` is either (a) a message the ledger took in from him, with his words on stdin hashed and compared with the
-// receipt's, or (b) the bot message a `forme` ("Do it for me") press sat under, which is `answers.ts`'s line (`direction: "answer", step: "forme"`, `via: "button"`, one per message; a press is not an
-// answer, so it leaves the row's label alone). **ONE OK IS ONE ASK**: a ref that already has an ask is refused, so an OK for one act cannot be replayed into a second.
-// HONEST LIMIT, as `record.ts`'s: an agent with a shell can append to the ledger or the file with no check at all. This makes an ask DETECTABLE against his chat, never impossible.
-//
-// **`what`, `why` AND `resultWanted` PASS THE CLASSIFIER'S SECRET SCAN** (`classifyText`, the one the chat passes): an ask carrying a credential shape is refused and the file is
-// unchanged. Only a secret verdict refuses here; the classifier's deletion and spending refusals are about what the CHAT may pass on, and the chairman's own session may be asked
-// to do either with his OK.
-//
-// **WHETHER HIS SESSION IS RUNNING IS NOT OBSERVABLE FROM HERE.** What is: `list` and `take` write `lastRead`, so `status` can say `never read` or `not read since <time>`, which is the
-// only honest answer. `done` is told to the chairman by the liaison; `--hand-fix` counts into `messaging:measure` (hand-fixes by the chairman's session).
-//
-// EXIT CODES, as `chairman:watch`'s: 0 done, 2 refused (usage, config, an OK that does not verify, a secret shape, an id it does not know; NOTHING was written), 1 a failure.
-
 import { randomBytes } from "node:crypto";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -77,6 +49,8 @@ const USAGE = "usage: chairman:queue add --message=<ref> --what=... --why=... --
 /**
  * Only `add` needs messaging switched on: it is the org's side. The chairman's session runs the rest on the same host and needs no declaration.
  * Returns the exit code.
+ * @param argv the command-line arguments after the script's name
+ * @param deps overrides for the defaults: working directory, environment, home, clock, stdin and the two output lines
  */
 export async function main(argv: string[], deps: Partial<ReturnType<typeof DEFAULT_DEPS>> = {}): Promise<number> {
   const resolved = { ...DEFAULT_DEPS(), ...deps };
@@ -108,6 +82,17 @@ function reportError(error: unknown, err: (line: string) => void): number {
   return exitCodeFor(error);
 }
 
+/**
+ * Asks are written here and never run: some acts need a credential the org agent must never be given, so the chairman's session reads this queue and acts.
+ * An agent with a shell can append to the ledger or the queue with no check at all, so an ask is detectable against his chat and never impossible.
+ * @param options the queue file, the ledger it reads and writes, the clock and the id maker
+ * @param options.path the queue file
+ * @param options.ledger the delivery ledger, to append to and read back
+ * @param options.now the clock, in milliseconds
+ * @param options.newId makes the id of a new ask
+ * @param options.ledger.append adds one entry to the delivery ledger
+ * @param options.ledger.read returns every line of the delivery ledger
+ */
 export function createSessionQueue({ path, ledger, now, newId = () => `q-${randomBytes(ID_BYTES).toString("hex")}` }: { path: string; ledger: { append: (entry: Record<string, unknown>) => Record<string, any>; read: () => Record<string, any>[]; }; now: () => number; newId?: () => string; }) {
   function find(id: string): { ask: Ask; taken: boolean; done: Record<string, any> | null; } | null {
     const ask = readAsks(path).find((candidate) => candidate.id === id);
@@ -127,7 +112,6 @@ export function createSessionQueue({ path, ledger, now, newId = () => `q-${rando
       return { outcome: "done", say: `queued ${ask.id} for the chairman's session. Nothing here acts on it; his session reads it.` };
     },
 
-    /** The open asks, oldest first, as lines; writes `lastRead`. */
     list(): string[] {
       ledger.append({ direction: QUEUE_DIRECTION, op: "read", via: "list" });
       const seen = outcomes(ledger.read());
@@ -135,7 +119,6 @@ export function createSessionQueue({ path, ledger, now, newId = () => `q-${rando
       return open.length === 0 ? ["nothing is open"] : open.map((ask) => `${ask.id}\t${seen.get(ask.id)?.taken ? "taken" : "open"}\t${ask.askedAt}\tapproved by message ${ask.approvedByMessage}\twhat: ${ask.what}\twhy: ${ask.why}\tresult wanted: ${ask.resultWanted}`);
     },
 
-    /** Writes `lastRead` first, whatever the id. */
     take(id: string): { outcome: "done" | "refused"; say: string; } {
       ledger.append({ direction: QUEUE_DIRECTION, op: "read", via: "take" });
       const found = find(id);
@@ -161,7 +144,10 @@ export function createSessionQueue({ path, ledger, now, newId = () => `q-${rando
   };
 }
 
-/** What has happened to each ask, folded from the ledger. */
+/**
+ * What has happened to each ask, folded from the ledger. Take and done are ledger lines with no key, so the notification fold never reads them, and the queue file is never rewritten while the chairman's session reads it.
+ * @param lines the ledger lines, queue lines among them
+ */
 function outcomes(lines: Record<string, any>[]): Map<string, { taken: boolean; done: Record<string, any> | null; }> {
   const folded = new Map();
   for (const line of lines.filter((candidate) => candidate.direction === QUEUE_DIRECTION && typeof candidate.id === "string")) {
@@ -177,6 +163,9 @@ function stateAfter(state: { taken: boolean; done: Record<string, any> | null; }
 
 /**
  * The liaison's status line. It never says the session is up, because that is not observable: it says what the file and the ledger show.
+ * @param input the asks and the ledger lines the status is read from
+ * @param input.asks every ask in the queue file
+ * @param input.lines the delivery ledger lines
  */
 export function statusLine({ asks, lines }: { asks: Ask[]; lines: Record<string, any>[]; }): string {
   const seen = outcomes(lines);
@@ -187,19 +176,33 @@ export function statusLine({ asks, lines }: { asks: Ask[]; lines: Record<string,
   return open.some((ask) => Date.parse(ask.askedAt) > Date.parse(read)) ? `${count}; not read since ${read}` : `${count}; last read ${read}`;
 }
 
-/** When the chairman's session last ran `list` or `take`, or null if it never has. */
+/**
+ * When the chairman's session last ran `list` or `take`, or null if it never has.
+ * @param lines the delivery ledger lines
+ */
 export function lastRead(lines: Record<string, any>[]): string | null {
   const reads = lines.filter((line) => line.direction === QUEUE_DIRECTION && line.op === "read");
   return reads.length === 0 ? null : reads[reads.length - 1].ts;
 }
 
-/** The field's refusal, or null when its text is one the classifier would pass on as not a secret. */
+/**
+ * The field's refusal, or null when its text is one the classifier would pass on as not a secret. Only a secret verdict refuses here: the classifier's deletion and spending verdicts are about what the chat may pass on, and the chairman's own session may do either with his OK.
+ * @param text the text of one field
+ */
 function secretProblem(text: string): string | null {
   const verdict = classifyText(text);
   return verdict.verdict === VERDICT.drop || verdict.verdict === VERDICT.withhold ? "it holds something shaped like a credential, so nothing was written; ask without it" : null;
 }
 
-/** Why the ask is refused, or null. */
+/**
+ * Why the ask is refused, or null. A ref that already has an ask is refused, so one OK cannot be replayed into a second ask.
+ * @param input what the ask is checked against
+ * @param input.lines the delivery ledger lines
+ * @param input.asks the asks already in the queue file
+ * @param input.fields the ask's what, why and result-wanted text
+ * @param input.ref the message ref of the chairman's OK
+ * @param input.words the chairman's own words from stdin, or null
+ */
 function refusalOf({ lines, asks, fields, ref, words }: { lines: Record<string, any>[]; asks: Ask[]; fields: Record<string, string>; ref: string; words: string | null; }): string | null {
   for (const name of TEXT_FIELDS) {
     const problem = fieldProblem(name, fields[name]);
@@ -218,7 +221,11 @@ function fieldProblem(name: string, value: string): string | null {
 }
 
 /**
- * Is `ref` the chairman's OK? A press is a ledger line; a message needs his words. `lines` is the delivery ledger.
+ * Is `ref` the chairman's OK? A press is a ledger line; a message needs his words. A press is not an answer, so it leaves the row's label alone.
+ * @param lines the delivery ledger lines
+ * @param check the OK being checked
+ * @param check.ref the message ref the OK names
+ * @param check.words the chairman's own words from stdin, or null
  */
 export function verifyApproval(lines: Record<string, any>[], { ref, words }: { ref: string; words: string | null; }): { ok: true; } | { ok: false; why: string; } {
   const hasButtonAnswer = lines.some((line) => line.direction === "answer" && line.step === FORME_STEP && line.via === "button" && line.messageRef === ref);
@@ -226,7 +233,9 @@ export function verifyApproval(lines: Record<string, any>[], { ref, words }: { r
   return checkMessage(lines, { ref, text: words ?? "" });
 }
 
-/** Why the file, or the directory it sits in, is not private to its owner, or null: a queue anyone can read is not the chairman's. A loose directory is refused and not repaired: it is shared with the ledger and is not this module's to re-mode. */
+/** Why the file, or the directory it sits in, is not private to its owner, or null: a queue anyone can read is not the chairman's. A loose directory is refused and not repaired: it is shared with the ledger and is not this module's to re-mode.
+ * @param path the queue file
+ */
 function modeProblem(path: string): string | null {
   const directory = dirname(path);
   if (existsSync(directory)) {
@@ -238,7 +247,10 @@ function modeProblem(path: string): string | null {
   return (mode & GROUP_AND_OTHER) === 0 ? null : `${path} has mode ${mode.toString(8)}, not 600, so nothing was written`;
 }
 
-/** Every ask, oldest first; none when there is no file. A line that is not an ask is a refusal and not a skip: a queue read past its own damage lies. */
+/**
+ * Every ask, oldest first; none when there is no file. A line that is not an ask is a refusal and not a skip: a queue read past its own damage lies.
+ * @param path the queue file
+ */
 export function readAsks(path: string): Ask[] {
   if (!existsSync(path)) return [];
   return readFileSync(path, "utf8").split("\n").flatMap((text, index) => (text.trim() === "" ? [] : [askFrom(text, `queue ${path}: line ${index + 1}`)]));
@@ -258,7 +270,10 @@ function jsonFrom(text: string, where: string): unknown {
   }
 }
 
-/** Whether a parsed line is exactly the closed schema, every field a string. */
+/**
+ * Whether a parsed line is exactly the closed schema, every field a string.
+ * @param line the parsed JSON value to test
+ */
 function isAsk(line: unknown): line is Ask {
   if (line === null || typeof line !== "object") return false;
   const keys = Object.keys(line);
@@ -287,7 +302,10 @@ function exitCodeFor(error: Error): number {
   return isUsage || error instanceof Refusal || error instanceof MessagingConfigRefusal ? EXIT.refused : EXIT.failed;
 }
 
-/** Where the queue lives: beside the delivery log, in the same 0700 directory. */
+/**
+ * Where the queue lives: beside the delivery log, in the same 0700 directory. No directory a credential lives in is named here.
+ * @param home the home directory the queue is under
+ */
 export function defaultQueuePath(home: string): string {
   return join(home, ".local", "state", "atomaut", "messaging", QUEUE_FILE);
 }

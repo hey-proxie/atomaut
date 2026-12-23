@@ -1,25 +1,13 @@
-// A CHAIRMAN'S BRIEF, READ AND VALIDATED (a11ign/a11ign#2903). A LEAF module: it imports nothing from the tool but the project declaration.
-//
-// **THE REQUEST SOURCE IS GONE (A11-502).** This file used to read every `needs:chairman` row and turn it into a request event for
-// `messaging:watch`. Only that watch sent requests, its timer is disabled on the agents host, and ticket mode labels no row `needs:chairman`.
-// A brief it refused ("alert not sent") left the row labelled and told nobody. What stays is the brief itself: `requestEvent` and its refusal
-// reasons validate a brief for `chairman:correct` (`correct.ts`), and the parsers serve the listener's answers and walks.
-//
-// **THE TEXT IS QUOTED FROM A PUBLIC REPOSITORY, SO ONLY AN ORG ACCOUNT'S BRIEF IS QUOTED.** Anyone can comment on a public issue and write
-// "BRIEF for the chairman" at the top of it, and the line would arrive on the chairman's phone beside a real request. A brief counts only
-// when `authorAssociation` is OWNER, MEMBER or COLLABORATOR, which a commenter cannot claim for themselves.
-
-// **A BRIEF WITH A `Steps:` LIST IS A PROCEDURE, AND IS WALKED (a11ign/a11ign#3425, chairman point 3).** Its numbered items are sent one at a time (`walk.ts`), each optionally followed by
-// `Verify: {{placeholder}} is|contains <value>`, the read that decides whether the step happened. This file only READS the list: the first message carries the brief and the step the ledger says
-// is current (`position`, which the watcher reads from the ledger and this leaf is handed), and the position is NOT in the event's `state`, so a step advancing is never an "update" of the ask.
-
 import { parsePlaceholders } from "../placeholders.ts";
 import { homeProjectDeclaration } from "../../project-config.ts";
 
 export const NEEDS_CHAIRMAN = "needs:chairman";
 
 const BRIEF_MARKER = /brief for the chairman/i;
-const TRUSTED_ASSOCIATIONS = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+/**
+ * Only an org account's brief is quoted, because the repository is public and a commenter can write "BRIEF for the chairman" too. A commenter cannot claim OWNER, MEMBER or COLLABORATOR for themselves.
+ */
+const TRUSTED_ASSOCIATIONS =new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 const OPTIONS_BLOCK = /<!--\s*chairman-options:([\s\S]*?)-->/g;
 const OPTION_ID = /^[A-Za-z0-9_-]{1,16}$/;
 const MAX_OPTION_LABEL = 64;
@@ -45,8 +33,10 @@ const NOT_HIS_CLAUDE = "Not the chairman's Claude session because";
  * never required: a brief that names no act draws no button, because a press would OK an act nobody stated. Its label is the button's words so a reader of the brief sees what the button says.
  */
 const ACT_LABEL = "Do it for me";
+/**
+ * None of these hints may contain `chairman-options`, so a grep for it finds only an options-block problem.
+ */
 const MISSING_HINTS = new Map([
-  // None of these hints may contain the words `chairman-options`: a grep for them must find only an options-block problem (#3344).
   ["Recommend", "a brief that offers options must say which one it recommends"],
   ["Trade-off", "a brief that offers options must say what choosing the recommendation costs"],
   [NOT_HIS_CLAUDE, "a brief that offers no choice is a request for him alone, so it must say why his own Claude session cannot do it"],
@@ -86,7 +76,10 @@ export type Verify = { read: string; compare: "is" | "contains"; expected: strin
 export type Step = { text: string; verify: Verify | null };
 export type Walk = { steps: Step[]; unblocks: string };
 
-/** Returns null for any key that is not a request's */
+/**
+ * Returns null for any key that is not a request's
+ * @param key the ledger key to read, such as `request:owner/repo#12`
+ */
 export function parseRequestKey(key: string): { repo: string; number: number; } | null {
   const match = KEY_PATTERN.exec(key);
   return match ? { repo: match[1], number: Number(match[2]) } : null;
@@ -99,14 +92,21 @@ export function parseRequestKey(key: string): { repo: string; number: number; } 
  *
  * **A PROCEDURE BRIEF IS A PROCEDURE, NOT A CHOICE**: a brief with both a `Steps:` list and an options block is refused, and so is a `Steps:` list that cannot be read (`steps:` names it).
  * `position` is the step the walk is on (1-based), which only a procedure brief uses
- * Returns: `act` is the act the brief names for "Do it for me", or null; the event's text carries it, so the OK a press gives is for something he read.
+ * A malformed options block still means a choice was meant, so it is held to the options lines.
+ * A procedure has its own keyboard (Done, Stuck), so an act named beside one draws nothing.
+ * The request policy has no hold-down, so the time serves only the core's "already cleared" guard. A row that regains the label is a new episode, so a later time is right.
+ * Returns:`act` is the act the brief names for "Do it for me", or null; the event's text carries it, so the OK a press gives is for something he read.
+ * @param input the arguments of the request, read from one row
+ * @param input.repo the repository the row is in, as `owner/name`
+ * @param input.row the row, with its number, title, link and comments
+ * @param input.now the time the tick runs at, in milliseconds
+ * @param input.position the step the walk is on, 1 when none is given
  */
 export function requestEvent({ repo, row, now, position = 1 }: { repo: string; row: RequestRow; now: number; position?: number; }): { event: Record<string, unknown> | null; options: ChairmanOption[]; walk: Walk | null; act: string | null; problem: string | null; } {
   const brief = latestBrief(row.comments);
   if (brief === null) return { event: null, options: [], walk: null, act: null, problem: refusalReason(null, []) };
   const { options, problem } = parseChairmanOptions(brief.body);
   const { walk, problem: stepsProblem } = readWalk(brief.body);
-  // A malformed block still means the author meant to offer a choice, so it is held to the options lines, and its own problem is still reported.
   const offersOptions = options.length > 0 || problem !== null;
   const { lines, missing } = readBriefLines(brief.body, offersOptions ? requiredOptionLabels() : requiredPlainLabels());
   if (missing.length > 0) return { event: null, options: [], walk: null, act: null, problem: refusalReason(brief, missing) };
@@ -114,17 +114,13 @@ export function requestEvent({ repo, row, now, position = 1 }: { repo: string; r
   if (refused !== null) return { event: null, options: [], walk: null, act: null, problem: `alert not sent: ${refused}` };
   const handAct = handActProblem(brief.body, walk);
   if (handAct !== null) return { event: null, options: [], walk: null, act: null, problem: handAct };
-  // A procedure has its own keyboard (Done, Stuck), so an act named beside one draws nothing and is not shown as if it did.
   const act = walk === null ? parseChairmanAct(brief.body) : null;
   return {
     event: {
       key: requestKey(repo, row.number),
       kind: "request",
       severity: "warning",
-      // The moment this tick saw it. The request policy has no hold-down, so the only use of the time is the core's "already cleared"
-      // guard, and for that a later time is the right one: a row that regains the label is a NEW episode.
       firstSeenAt: now,
-      // The row's number and title are NOT here and not in the link's label: the brief opens the message, and the link is its last line.
       text: [...lines, ...(act === null ? [] : [`${ACT_LABEL}: ${act}`]), ...walkLine(walk, position)].join("\n"),
       links: [row.url],
       resolved: false,
@@ -137,7 +133,11 @@ export function requestEvent({ repo, row, now, position = 1 }: { repo: string; r
   };
 }
 
-/** Returns why no alert is sent, in words the log can show on its own */
+/**
+ * Returns why no alert is sent, in words the log can show on its own
+ * @param brief the newest org brief, or null when there is none
+ * @param missing the labels the brief lacks
+ */
 function refusalReason(brief: RowComment | null, missing: string[]): string {
   if (brief === null) return `alert not sent: the row has no brief for the chairman from an org account, so nothing says what he is to do`;
   const hints = missing.flatMap((label) => MISSING_HINTS.get(label) ?? []);
@@ -154,15 +154,20 @@ function handActProblem(body: string, walk: Walk | null): string | null {
   return `alert not sent: the brief sends him to a worker by hand and shows no Ansible route. The fleet is managed through Ansible (${homeProjectDeclaration().tracker[0].repo}#4405), so no person presses anything on a worker: name the run and its failure on a line "${ANSIBLE_LABEL}: <playbook> -l <worker>, failed: <log path or comment url>", or file an Ansible row instead`;
 }
 
-/** Returns one line, no markup that a plain-text message would show literally, and no control characters */
+/**
+ * Returns one line, no markup that a plain-text message would show literally, and no control characters
+ * @param text the text to flatten, as the brief wrote it
+ */
 function plainLine(text: string): string {
   const flat = text.replace(/[\u0000-\u001f\u007f‪-‮⁦-⁩]/g, " ").replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim();
   return flat.length <= MAX_QUOTED_LINE ? flat : `${flat.slice(0, MAX_QUOTED_LINE - 1)}${ELLIPSIS}`;
 }
 
+/**
+ * Returns the pattern of a brief line with this label. It uses `[ \t]` and not `\s`, so a bare `Ask:` never takes the next line as its text.
+ * @param label the label as the brief spells it
+ */
 function briefLinePattern(label: string): RegExp {
-  // A line of the brief, optionally a list item or quoted, the label optionally bold: `**Ask:** x`, `**Ask**: x`, `- Ask: x`.
-  // `[ \t]` and not `\s`, so a bare `Ask:` never takes the next line as its text. An apostrophe in a label is either kind.
   const spelled = label.replace(/'/g, "['\u2019]");
   return new RegExp(`^[ \\t]*(?:[-*>][ \\t]+)?(?:\\*\\*|__)?${spelled}(?:\\*\\*|__)?[ \\t]*:[ \\t]*(?:\\*\\*|__)?[ \\t]*(\\S.*)$`, "im");
 }
@@ -173,6 +178,9 @@ function briefLinePattern(label: string): RegExp {
  * reminder rule exists to end. A re-briefed ask (a new first line or new options) IS a change worth telling them; a label is not.
  *
  * The steps are part of the ask and their POSITION is not: the walk moving on is the ask being worked, not changed.
+ * @param briefLines the ask's lines, as the message carries them
+ * @param options the chairman's buttons
+ * @param walk the procedure, or null for a brief that is not one
  */
 function requestState(briefLines: string[], options: ChairmanOption[], walk: Walk | null): string {
   const steps = walk === null ? [] : walk.steps.map((step, at) => `step ${at + 1}=${step.text}|${step.verify?.read ?? ""}`);
@@ -200,7 +208,10 @@ function briefText(body: string, label: string): string {
   return found === null ? "" : plainLine(found[1]);
 }
 
-/** Returns the newest brief an org account wrote, or null */
+/**
+ * Returns the newest brief an org account wrote, or null
+ * @param comments the row's comments, which may be absent
+ */
 export function latestBrief(comments: RowComment[] | undefined): RowComment | null {
   const briefs = (comments ?? []).filter((comment) =>
     typeof comment?.body === "string" && TRUSTED_ASSOCIATIONS.has(String(comment.authorAssociation)) && BRIEF_MARKER.test(comment.body));
@@ -272,9 +283,11 @@ function continueStep(line: string, steps: Step[]): StepLine {
   return "taken";
 }
 
-/** Returns the `Verify:` line's text read as a check, or why it is not one */
+/**
+ * Returns the `Verify:` line's text read as a check, or why it is not one. Markup around a value is not part of it, as in every other brief line.
+ * @param text the text after `Verify:`
+ */
 function parseVerify(text: string): { verify: Verify | null; problem: string | null; } {
-  // Markup an author wraps a value in (`**`, backticks) is not part of it, as in every other line of a brief.
   const found = VERIFY_BODY.exec(text.replace(/\*\*|__|`/g, "").trim());
   if (found === null) return { verify: null, problem: `"Verify: ${text}" is not "{{placeholder}} is|contains <value>"` };
   const [, read, compare, expected] = found;
@@ -326,7 +339,11 @@ function addOption(options: ChairmanOption[], entry: string): string | null {
   return null;
 }
 
-/** Returns the stable identity of the thing, as the design spells it */
+/**
+ * Returns the stable identity of the thing, as the design spells it
+ * @param repo the repository, as `owner/name`
+ * @param number the issue or pull request number
+ */
 export function requestKey(repo: string, number: number): string {
   return `${KEY_PREFIX}${repo}#${number}`;
 }
@@ -341,7 +358,11 @@ function requiredOptionLabels(): string[] {
   return [...BASE_LABELS, ...OPTION_LABELS];
 }
 
-/** Returns the step the chairman is on, or nothing for a brief that is not a procedure; a finished walk shows its last step */
+/**
+ * Returns the step the chairman is on, or nothing for a brief that is not a procedure; a finished walk shows its last step
+ * @param walk the procedure, or null for a brief that is not one
+ * @param position the step the chairman is on, counted from 1
+ */
 function walkLine(walk: Walk | null, position: number): string[] {
   if (walk === null) return [];
   const total = walk.steps.length;
@@ -349,7 +370,13 @@ function walkLine(walk: Walk | null, position: number): string[] {
   return [stepLine({ position: at, total, text: walk.steps[at - 1].text })];
 }
 
-/** Returns the line the chairman reads for the step he is on */
+/**
+ * Returns the line the chairman reads for the step he is on
+ * @param input the step's place and text
+ * @param input.position the step's number, counted from 1
+ * @param input.total how many steps the procedure has
+ * @param input.text what the step asks
+ */
 export function stepLine({ position, total, text }: { position: number; total: number; text: string; }): string {
   return `Step ${position} of ${total}: ${text}`;
 }

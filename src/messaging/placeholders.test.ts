@@ -1,17 +1,4 @@
 // @ts-check
-// THE LIAISON'S CHECKED FACTS (a11ign/a11ign#3420, B3 of #3409): `{{fleet.workers-up}}`, `{{fleet.workers-down}}`, `{{gate.last-tick.age}}` and
-// `{{release:OWNER/REPO.latest}}` beside the issue, pull request and run ones. The vocabulary grows by readers and by nothing else, so what is pinned here is
-// each new placeholder resolving from a reader and stamped, a reader that fails REFUSING and naming which, a name outside the vocabulary refused, the
-// worker's NAME and never its address, and the list of names (the liaison's brief restates it).
-//
-// **THE POSITIVE CONTROLS:** every "refused" case asserts the provider's `sent` is empty AND the sentence with the same shape and a name that exists is sent
-// (`NAMED_FACTS`), so a checker that refuses everything fails the second and one that accepts everything fails the first. The address control is a real
-// address in both files that must not appear in what was sent.
-//
-// A11-160, step 8: the REAL readers (`createGhReaders`) read GitHub through the code host's `restGetAsync` and `pullReviewDecisionAsync` now, so the cases that run them (4, 6, 7) run on the fake code host's world: the
-// release, the run and the rows a case needs are SEEDED, and what is held is what the reader makes of them and what it asked for. The argument lists those reads build are GitHub's words and are held beside the operations
-// (`plugins/github/rows/messaging-rows.test.ts`, which also runs every reader under the reply command's read-only allowlist).
-
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -42,12 +29,17 @@ const codeHost = () => messagingHost("a11ign/a11ign");
 let directories = 0;
 const freshDirectory = () => mkdtempSync(join(scratch, `d${(directories += 1)}-`));
 
-/** @param name @returns {never} */
+/**
+ * @param name the reader that could not be read
+ */
 function unreadable(name: string): never {
   throw new Error(`${name} could not be read`);
 }
 
-/** Fixture readers for the kinds this row is not about, so only the new ones vary. @param {Partial<import("./placeholders.ts").Readers>} overrides @returns {import("./placeholders.ts").Readers} */
+/**
+ * Fixture readers for the kinds this row is not about, so only the new ones vary.
+ * @param overrides the readers that replace the fixture ones, by kind
+ */
 function fixtureReaders(overrides: Partial<import("./placeholders.ts").Readers>): import("./placeholders.ts").Readers {
   return {
     issue: async (number) => ({ number, state: "open", labels: [] }),
@@ -65,10 +57,14 @@ function fixtureReaders(overrides: Partial<import("./placeholders.ts").Readers>)
   };
 }
 
-/** Sends `text` through a reply over `readers`: what the reply answered, and what the provider received. @param {import("./placeholders.ts").Readers} readers */
+/**
+ * Sends `text` through a reply over `readers`: what the reply answered, and what the provider received.
+ * @param readers the readers that resolve placeholders
+ * @param text the text to send
+ */
 async function sendOver(readers: import("./placeholders.ts").Readers, text: string) {
   const { reply, provider } = replyOver(readers);
-  const result = /** @type {any} */ (await reply.send(text));
+  const result = (await reply.send(text));
   return { result, provider };
 }
 
@@ -97,7 +93,6 @@ describe("(1) each new placeholder resolves from a reader, and the message is st
   });
 
   test("the release is asked for the repository NAMED, once however many fields are used", async () => {
-    /** @type {string[]} */
     const asked: string[] = [];
     const { reply } = replyOver(fixtureReaders({ release: async (repo) => { asked.push(repo); return { tag: "v1.0.0" }; } }));
     await reply.send("{{release:a11ign/agent-org.latest}} and {{release:a11ign/agent-org.latest}}, {{release:a11ign/a11ign.latest}}");
@@ -106,12 +101,12 @@ describe("(1) each new placeholder resolves from a reader, and the message is st
 });
 
 describe("(2) a reader that fails REFUSES the send and names which", () => {
-  for (const [placeholder, reader] of /** @type {[string, "fleet" | "gate" | "release"][]} */ ([
+  for (const [placeholder, reader] of ([
     ["{{fleet.workers-up}}", "fleet"], ["{{fleet.workers-down}}", "fleet"], ["{{gate.last-tick.age}}", "gate"], ["{{release:a11ign/agent-org.latest}}", "release"],
   ])) {
     test(`${placeholder}: the refusal names it and the reason, nothing is sent, and the one failing is the only one named`, async () => {
       const { reply, provider } = replyOver(fixtureReaders({ [reader]: () => unreadable(reader) }));
-      const result = /** @type {any} */ (await reply.send(NAMED_FACTS));
+      const result = (await reply.send(NAMED_FACTS));
       assert.equal(result.outcome, "refused");
       assert.ok(result.problems.some((problem: any) => problem.placeholder === placeholder && new RegExp(`${reader} could not be read`).test(problem.reason)));
       assert.ok(result.problems.every((problem: any) => NAMED_FACTS.includes(problem.placeholder)));
@@ -121,7 +116,7 @@ describe("(2) a reader that fails REFUSES the send and names which", () => {
 
   test("the refusal's own text passes the checker that refused (`unchecked:` takes the new names too)", async () => {
     const { reply, provider } = replyOver(fixtureReaders({ fleet: () => unreadable("fleet") }));
-    const refusal = /** @type {any} */ (await reply.send("{{fleet.workers-up}}"));
+    const refusal = (await reply.send("{{fleet.workers-up}}"));
     assert.match(refusal.sendable, /\{\{unchecked:fleet\.workers-up\}\}/);
     assert.equal((await reply.send(refusal.sendable)).outcome, "sent");
     assert.match(provider.sent[0].text, /not stated: \[fleet\.workers-up\]\./);
@@ -129,7 +124,7 @@ describe("(2) a reader that fails REFUSES the send and names which", () => {
 
   test("a host that named no fleet files or no gate record refuses with that, rather than guessing a path", async () => {
     const { reply, provider } = replyOver(createGhReaders({ gh: noGh, systemctl: async () => "", repo: "a11ign/a11ign", now: () => NOW }));
-    const result = /** @type {any} */ (await reply.send("{{fleet.workers-up}} {{gate.last-tick.age}}"));
+    const result = (await reply.send("{{fleet.workers-up}} {{gate.last-tick.age}}"));
     assert.equal(result.outcome, "refused");
     assert.deepEqual(result.problems.map((problem: any) => problem.placeholder), ["{{fleet.workers-up}}", "{{gate.last-tick.age}}"]);
     assert.match(result.problems[0].reason, /named no fleet-watch state files/);
@@ -139,7 +134,7 @@ describe("(2) a reader that fails REFUSES the send and names which", () => {
 });
 
 describe("(3) a placeholder outside the vocabulary is refused; (1)'s success is the control that not everything resolves", () => {
-  for (const [wrong, why] of /** @type {[string, RegExp][]} */ ([
+  for (const [wrong, why] of ([
     ["{{fleet.workers-sideways}}", /"fleet" has no field "workers-sideways"/],
     ["{{fleet:3.workers-up}}", /"fleet" takes no id/],
     ["{{gate.age}}", /"gate" has no field "age"/],
@@ -156,7 +151,7 @@ describe("(3) a placeholder outside the vocabulary is refused; (1)'s success is 
       let asked = 0;
       const count = () => { asked += 1; return unreadable("anything"); };
       const { reply, provider } = replyOver(fixtureReaders({ fleet: count, gate: count, release: count }));
-      const result = /** @type {any} */ (await reply.send(`Checked: ${wrong}`));
+      const result = (await reply.send(`Checked: ${wrong}`));
       assert.equal(result.outcome, "refused");
       assert.match(result.problems[0].reason, why);
       assert.deepEqual([provider.sent, asked], [[], 0]);
@@ -178,14 +173,13 @@ describe("(3) a placeholder outside the vocabulary is refused; (1)'s success is 
 describe("(4) through the REAL readers: the worker's NAME and never its address, and a gate and a release read from where they live", () => {
   const ADDRESS = "host-z.example:8765";
 
-  /** The two files `fleet-watch` writes, naming workers by `<name>  <address>` as the non-ready one really does, written 10 minutes ago. */
   function fleetFiles() {
     const directory = freshDirectory();
     const wroteAt = NOW - 10 * MINUTE;
     const statePath = join(directory, "fleet-watch-state.json");
     const capturesPath = join(directory, "fleet-captures-state.json");
     writeFileSync(statePath, JSON.stringify({ [`worker-b  ${ADDRESS}`]: NOW - 30 * MINUTE }));
-    const stamp = (/** @type {number} */ behind: number) => ({ captures: 0, seenAt: wroteAt - behind, lastRoseAt: null, rises: [] });
+    const stamp = (behind: number) => ({ captures: 0, seenAt: wroteAt - behind, lastRoseAt: null, rises: [] });
     writeFileSync(capturesPath, JSON.stringify({ since: 1, workers: { [`worker-a  ${ADDRESS}`]: stamp(0), [`worker-b  ${ADDRESS}`]: stamp(0), "worker-c": stamp(0), "worker-d": stamp(60 * MINUTE) } }));
     for (const path of [statePath, capturesPath]) utimesSync(path, wroteAt / 1000, wroteAt / 1000);
     return { statePath, capturesPath };
@@ -258,11 +252,6 @@ describe("(5) the list of placeholder names is pinned, because the liaison's bri
 });
 
 describe("(6) a run is read by `.status` while it runs and by its conclusion once it has one", () => {
-/**
- * @param run the REAL run reader over the world's run 7, so what the world holds is what is read
- * @param run.status the string
- * @param run.conclusion the string or literal
- */
   function readerOver(run: { status: string; conclusion: string | null; }) {
     const { world, calls } = codeHost();
     world.reports.messaging.runs.set(7, run);
@@ -270,7 +259,7 @@ describe("(6) a run is read by `.status` while it runs and by its conclusion onc
   }
 
   test("`.status` of a run in progress says where it is; once concluded it says the conclusion, and the same field serves both", async () => {
-    for (const [run, said] of /** @type {const} */ ([
+    for (const [run, said] of ([
       [{ status: "queued", conclusion: null }, "queued"],
       [{ status: "in_progress", conclusion: null }, "in_progress"],
       [{ status: "completed", conclusion: "failure" }, "failure"],
@@ -280,7 +269,7 @@ describe("(6) a run is read by `.status` while it runs and by its conclusion onc
 
   test("`.conclusion` still refuses a run that has not concluded, and says what its status is; `.status` of the same run does not refuse", async () => {
     const running = readerOver({ status: "in_progress", conclusion: null });
-    const refused = /** @type {any} */ (await running.reply.send("{{run:7.conclusion}}"));
+    const refused = (await running.reply.send("{{run:7.conclusion}}"));
     assert.equal(refused.outcome, "refused");
     assert.match(refused.problems[0].reason, /has not concluded \(status in_progress\)/);
     assert.deepEqual(running.provider.sent, []);
@@ -290,7 +279,7 @@ describe("(6) a run is read by `.status` while it runs and by its conclusion onc
 
   test("a run GitHub calls `completed` with no conclusion refuses and does not say \"completed\", which is a status and never a final state", async () => {
     const { reply, provider } = readerOver({ status: "completed", conclusion: null });
-    const refused = /** @type {any} */ (await reply.send("{{run:7.status}}"));
+    const refused = (await reply.send("{{run:7.status}}"));
     assert.equal(refused.outcome, "refused");
     assert.match(refused.problems[0].reason, /the run's status came back empty/);
     assert.deepEqual(provider.sent, []);
@@ -304,7 +293,6 @@ async function assertRunStatusSaid({ reply, provider, calls }: ReturnType<typeof
 }
 
 describe("(7) how many rows are open is a placeholder, so the figure is read and never typed (a11ign/a11ign#3909)", () => {
-  /** @param rows @param {number[]} pulls the numbers of the open rows and of the open pull requests, which the issues endpoint lists together, newest first */
   function readerOver(rows: number[], pulls: number[]) {
     const { world, calls } = codeHost();
     for (const number of rows) world.rows.set(number, fakeRow(world, number));
@@ -358,7 +346,7 @@ type SentOver = Awaited<ReturnType<typeof sendOver>>;
 
 async function assertFigureRefused(readers: Parameters<typeof replyOver>[0], text: string) {
   const { reply, provider } = replyOver(readers);
-  const refused = /** @type {any} */ (await reply.send(text));
+  const refused = (await reply.send(text));
   assert.equal(refused.outcome, "refused", text);
   assert.match(refused.problems[0].reason, /is a number outside a placeholder \(a count of ready rows is \{\{ready\.count\}\}, of open rows \{\{open\.count\}\}/, "the refusal names the road to the fact");
   assert.deepEqual(provider.sent, [], text);

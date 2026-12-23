@@ -1,26 +1,3 @@
-// THE ASKS' RECORD (a11ign/a11ign#4745, row 3 of 5 of #928): AN ASK IS ONE MESSAGE, AND THE MESSAGE FOLLOWS THE ROW. A LEAF module: it imports
-// the ledger's vocabulary and the audience names and nothing else, with the provider, the clock and the ledger writer all INJECTED.
-//
-// **THE CHAIRMAN'S RULE (#928, 2026-10-10): AN UNTICKED MESSAGE IS BY DEFINITION STILL OPEN.** The old lifecycle "cleared" an ask with a SECOND
-// message, so the chat only grew. Here the resolved ask is EDITED in place to `<TICK> <outcome> — <its first line>` and nothing is sent, and one
-// pinned message lists what is still open, rewritten only when the SET changes (an edit that moved nothing is a wasted call, and a ring).
-//
-// **THE LEDGER IS THE RECORD, AS EVERYWHERE IN THIS DIRECTORY.** An ask is `{askId, messageRef, row, state, outcome}` and it is not a second
-// file: `foldAsks` rebuilds it from the lines the core already writes, which carry `askId`, `row` and (when it resolved) `outcome`. A line from
-// before this row has none of them, so the fold DERIVES them (the row from the key, the episode by counting) and an open ask sent last week is
-// ticked and listed like one sent a minute ago.
-//
-// **A RE-LABELLED ROW IS A NEW ASK.** Every `first` send opens an episode, so the ask the chairman ticked stays ticked and the new one is a
-// new message with a new `askId` (`<key>:<episode>`).
-//
-// **EVERY MESSAGE OF AN ASK IS TICKED, NOT THE LATEST.** A changed brief is still sent as a message of its own (an edit would take its buttons
-// away and never ring), so an ask can hold several messages and resolving it ticks each: otherwise the first would stay unticked and read as
-// open for ever, which is the one thing the tick promises it cannot be.
-//
-// WHAT THIS MODULE NEVER DOES: invent a message the ledger does not hold. A provider that cannot both edit and pin keeps NOTHING of this (`kept`
-// is false): its asks are reminded and cleared by message exactly as before, because an ask that is neither ticked nor listed is only visible
-// through its reminders.
-
 import { createHash } from "node:crypto";
 
 import { ASKS_LIST_KIND, STATUS, describeError } from "./ledger.ts";
@@ -44,13 +21,13 @@ const ISO_MINUTE_END = 16;
 const ROW_KEY = /^[a-z]+:([^#\s]+)#(\d+)$/;
 const NO_OPEN_ASKS = "No open asks.";
 /**
- * A11-503: the keys of a kind that is no longer sent. A stall was an ask, and nothing will ever send its clear, so a stall still open on an old ledger is not
+ * The keys of a kind that is no longer sent. A stall was an ask, and nothing will ever send its clear, so a stall still open on an old ledger is not
  * folded as an ask: kept, it would sit in the open-asks list for ever.
  */
 const RETIRED_ASK_KEY = /^stall:/;
 
 export type Message = { ref: string; firstLine: string };
-/** `rowLess` is the reason a kind with no row declared (a stall's, on a ledger from before A11-503), `null` for an ask that belongs to a row. */
+/** `rowLess` is the reason a kind with no row declared (a stall's, on a ledger from before that kind was retired), `null` for an ask that belongs to a row. */
 export type Ask = {
   askId: string; key: string; row: string | null; rowLess: string | null; state: "open" | "resolved"; outcome: string | null;
   /** In the order sent: the first is the ask's own, the rest are changed briefs. Empty for an ask told only by a digest. */
@@ -67,7 +44,14 @@ type Line = Record<string, any>;
 /** What a key's kind says its audience is: what a line written before `audience` existed is classified by. */
 export type AudienceOf = (key: string) => string | undefined;
 
-/** The fields an ask's lines carry: the record `foldAsks` reads and the audit (row 4) checks. Absent for a line that is not an ask's. */
+/**
+ * The fields an ask's lines carry: the record `foldAsks` reads and the audit checks. Absent for a line that is not an ask's.
+ * @param state the asks folded so far
+ * @param options the line's key, its kind and its row-less reason
+ * @param options.key the key the line is written under
+ * @param options.kind the kind of the line
+ * @param options.rowLess the reason the key names no row, or null
+ */
 export function askFields(state: AsksState, { key, kind, rowLess }: { key: string; kind: string; rowLess: string | null; }): Record<string, unknown> {
   const current = state.asks.get(key);
   const episode = (state.episodes.get(key) ?? 0) + 1;
@@ -75,13 +59,21 @@ export function askFields(state: AsksState, { key, kind, rowLess }: { key: strin
   return { askId, row: rowOf(key), rowLess: rowOf(key) === null ? rowLess : null };
 }
 
-/** Returns `repo#number` for a key that names a row, or null: an incident is the whole org's, not one row's */
+/**
+ * Returns `repo#number` for a key that names a row, or null: an incident is the whole org's, not one row's
+ * @param key the line's key
+ */
 export function rowOf(key: string): string | null {
   const match = ROW_KEY.exec(key);
   return match === null ? null : `${match[1]}#${match[2]}`;
 }
 
-/** The reason an ask cannot be sent, or null: an ask belongs to a row, or its kind says why it does not. */
+/**
+ * The reason an ask cannot be sent, or null: an ask belongs to a row, or its kind says why it does not.
+ * @param options the ask's key and its row-less reason
+ * @param options.key the ask's key
+ * @param options.rowLess the reason the key names no row, or null
+ */
 export function refusalFor({ key, rowLess }: { key: string; rowLess: string | null; }): string | null {
   if (rowOf(key) !== null || rowLess !== null) return null;
   return `ask not sent: key ${JSON.stringify(key)} names no row and its kind declares no row-less reason, so it could not be ticked or listed against anything`;
@@ -102,6 +94,15 @@ type AsksEffects = {
 /**
  * The effects, over an injected provider. `append` is the messenger's ledger writer (it applies the line to the messenger's own fold and to
  * `state` here, through `apply`), and `noteDelivered` tells the hourly cap about the one real message this module ever sends: the list.
+ * The list is sent silently and past the rate limiter, because bookkeeping must not ring and a held-back list is a list that lies; a deleted list message is replaced by a fresh one.
+ * This module never invents a message the ledger does not hold. A provider that cannot both edit and pin keeps none of this (`kept` is false): its asks are reminded and cleared by message, because an ask that is neither ticked nor listed is only visible through its reminders.
+ * @param options the provider, the ledger's history and the injected effects
+ * @param options.provider the messaging provider
+ * @param options.history the ledger lines folded at start
+ * @param options.now the clock, in epoch milliseconds
+ * @param options.append writes a ledger line
+ * @param options.noteDelivered tells the hourly cap about a sent message
+ * @param options.audienceOf says which audience a key's kind addresses
  */
 export function createAsks({ provider, history, now, append, noteDelivered, audienceOf }: {
         provider: Provider; history: Line[]; now: () => number; append: (fields: Record<string, unknown>) => Line;
@@ -112,10 +113,6 @@ export function createAsks({ provider, history, now, append, noteDelivered, audi
   const kept = provider.capabilities.edit === true && provider.capabilities.pin === true && provider.capabilities.spoken !== true;
   const effects: AsksEffects = { provider, state, kept, maxText, append };
 
-  /**
-   * The list, once per tick, after every event was handled. It is written when the SET changed and not otherwise, and pinned once, and again
-   * only when its message is a different one. Nothing is sent for an empty list nobody ever had: there is nothing for it to say.
-   */
   async function syncList(): Promise<Decision[]> {
     if (!kept) return [];
     const open = openAsks(state);
@@ -138,7 +135,6 @@ export function createAsks({ provider, history, now, append, noteDelivered, audi
     }
   }
 
-  /** Edits the list in place; when it cannot (the chairman deleted it), says so and sends a fresh one, whose new ref is then pinned. */
   async function rewriteList({ open, fingerprint }: { open: Ask[]; fingerprint: string; }): Promise<Decision> {
     const text = renderList({ open, nowMs: now(), maxText });
     const messageRef = state.list.messageRef;
@@ -167,7 +163,6 @@ export function createAsks({ provider, history, now, append, noteDelivered, audi
     }
   }
 
-  /** Sends `text` silently, because bookkeeping must not ring, and past the rate limiter's refusal on purpose: it is one message, and a held-back list is a list that lies. */
   async function sendSilently(text: string): Promise<string> {
     const result = await provider.send({ text, silent: true, audience: AUDIENCE.ask });
     if (typeof result?.messageRef !== "string" || result.messageRef === "") throw new Error("provider returned no messageRef");
@@ -189,6 +184,14 @@ export function createAsks({ provider, history, now, append, noteDelivered, audi
   };
 }
 
+/**
+ * The resolved ask is recorded as `sent` with `edited`, not a status of its own, because what reads "this key was cleared" (`readEpisodeStart`, the snooze, `measure`) looks for exactly that.
+ * Every message of an ask is ticked, not only the latest, because a changed brief is a message of its own and the first would otherwise read as open for ever.
+ * @param effects the state and ports the asks close over
+ * @param call the key and the outcome of the resolved ask
+ * @param call.key the ask's key
+ * @param call.outcome how the ask was resolved
+ */
 async function tickResolved(effects: AsksEffects, { key, outcome }: { key: string; outcome: string; }): Promise<boolean> {
   const { state, kept, maxText, append } = effects;
   const ask = state.asks.get(key);
@@ -197,16 +200,24 @@ async function tickResolved(effects: AsksEffects, { key, outcome }: { key: strin
   const shown = (message: Message) => tickedText({ outcome, firstLine: message.firstLine, maxText });
   const record = { key, kind: "cleared", edited: true, audience: AUDIENCE.ask, askId: ask.askId, row: ask.row, outcome };
   if (!await editEveryMessage(effects, { messages: ask.messages, shown, record })) return false;
-  // `sent` with `edited`, not a status of its own: what reads "this key was cleared" (`readEpisodeStart`, the snooze, `measure`) looks for exactly that.
   append({ ...record, status: STATUS.sent, providerMessageId: ask.messages[0].ref, editedRefs: ask.messages.map((message) => message.ref), text: shown(ask.messages[0]) });
   return true;
 }
 
 type Edits = { messages: Message[]; shown: (message: Message) => string; record: Record<string, unknown> };
 
+/**
+ * Edits every message of the ask, in order. An edit to what already reads so is a success (`unchanged`), so a retry after a partial failure is safe.
+ * @param effects the provider and the ledger writer
+ * @param effects.provider the messaging provider
+ * @param effects.append writes a ledger line
+ * @param edits the messages, how each reads, and the line to write on failure
+ * @param edits.messages the ask's messages, in the order sent
+ * @param edits.shown renders the text a message is edited to
+ * @param edits.record the fields of the line written on failure
+ */
 async function editEveryMessage({ provider, append }: AsksEffects, { messages, shown, record }: Edits): Promise<boolean> {
   try {
-    // Every message, in order; an edit to what already reads so is a success (`unchanged`), so a retry after a partial failure is safe.
     for (const message of messages) await provider.edit?.({ messageRef: message.ref, text: shown(message), audience: AUDIENCE.ask });
     return true;
   } catch (error) {
@@ -215,7 +226,13 @@ async function editEveryMessage({ provider, append }: AsksEffects, { messages, s
   }
 }
 
-/** `<TICK> <outcome> — <first line>`, cut to `maxText` at the FIRST LINE: the tick and the outcome are what the edit exists to say. */
+/**
+ * `<TICK> <outcome> — <first line>`, cut to `maxText` at the FIRST LINE: the tick and the outcome are what the edit exists to say.
+ * @param options the outcome, the first line and the limit
+ * @param options.outcome how the ask was resolved
+ * @param options.firstLine the first line of the ask's message
+ * @param options.maxText the most characters the message may hold
+ */
 export function tickedText({ outcome, firstLine, maxText }: { outcome: string; firstLine: string; maxText: number; }): string {
   const head = `${TICK} ${fit(outcome, maxText - TICK.length - 1)}`;
   const room = maxText - head.length - OUTCOME_SEPARATOR.length;
@@ -229,6 +246,10 @@ function fit(text: string, max: number): string {
 /**
  * The pinned list. Its header says WHEN it was written, because its ages are only true then (it is rewritten when the set changes, not on a
  * timer). An empty list says so in one line; one too long for `maxText` says how many more there are.
+ * @param options the open asks, the time and the limit
+ * @param options.open the open asks, oldest first
+ * @param options.nowMs the time the list is written, in epoch milliseconds
+ * @param options.maxText the most characters the list may hold
  */
 export function renderList({ open, nowMs, maxText }: { open: Ask[]; nowMs: number; maxText: number; }): string {
   if (open.length === 0) return NO_OPEN_ASKS;
@@ -262,18 +283,29 @@ export function describeAge(ms: number): string {
   return `${Math.floor(ms / DAY_MS)}d`;
 }
 
-/** What the list is about, and nothing that drifts: the age is NOT in it, which is why a quiet tick edits nothing. */
+/**
+ * What the list is about, and nothing that drifts: the age is NOT in it, which is why a quiet tick edits nothing.
+ * @param open the open asks
+ */
 export function listFingerprint(open: Ask[]): string {
   const body = open.map((ask) => `${ask.askId}\n${ask.messages[0]?.firstLine ?? ""}`).join("\n\n");
   return createHash("sha256").update(body).digest("hex").slice(0, FINGERPRINT_LENGTH);
 }
 
-/** The asks still open, oldest first: the order the chairman met them in. */
+/**
+ * The asks still open, oldest first: the order the chairman met them in.
+ * @param state the folded asks
+ */
 export function openAsks(state: AsksState): Ask[] {
   return [...state.asks.values()].filter((ask) => ask.state === "open").sort((left, right) => left.openedAt - right.openedAt);
 }
 
-/** Applies one ledger line. The same function folds history and follows the lines the messenger writes, so the two cannot disagree. */
+/**
+ * Applies one ledger line. The same function folds history and follows the lines the messenger writes, so the two cannot disagree.
+ * @param state the asks folded so far, changed in place
+ * @param line the ledger line to apply
+ * @param audienceOf says which audience a key's kind addresses
+ */
 export function applyAskLine(state: AsksState, line: Line, audienceOf: AudienceOf): void {
   if (line.direction === "in" || typeof line.key !== "string") return;
   if (line.kind === ASKS_LIST_KIND) return applyListLine(state.list, line);
@@ -289,7 +321,10 @@ function applyListLine(list: AsksState["list"], line: Line): void {
   Object.assign(list, listChangedBy(line));
 }
 
-/** What `line`, a line of the pinned list, changes on it: a new message starts it over, an edit changes what it says, a pin names the pinned message. PURE. */
+/**
+ * What `line`, a line of the pinned list, changes on it: a new message starts it over, an edit changes what it says, a pin names the pinned message. PURE.
+ * @param line a ledger line of the pinned list
+ */
 function listChangedBy(line: Line): Partial<AsksState["list"]> {
   if (line.status === STATUS.sent) return { messageRef: line.providerMessageId, pinnedRef: null, fingerprint: line.fingerprint ?? null };
   if (line.status === STATUS.edited) return { fingerprint: line.fingerprint ?? null };
@@ -313,6 +348,11 @@ function resolveEpisode(state: AsksState, line: Line, outcome: string | null): v
   if (ask !== undefined) Object.assign(ask, { state: "resolved", outcome: outcome ?? line.outcome ?? null });
 }
 
+/**
+ * Every `first` send opens an episode, so a row that is labelled again is a new ask with its own message, and the ticked one stays ticked.
+ * @param state the asks folded so far, changed in place
+ * @param line the `first` line that opens the episode
+ */
 function openEpisode(state: AsksState, line: Line): void {
   const episode = (state.episodes.get(line.key) ?? 0) + 1;
   state.episodes.set(line.key, episode);
@@ -329,6 +369,11 @@ function isAskLine(line: Line, audienceOf: AudienceOf): boolean {
   return (line.audience ?? audienceOf(line.key)) === AUDIENCE.ask;
 }
 
+/**
+ * A line from before `askId` and `row` existed has neither, so the fold derives them, and an ask sent before that still ticks and lists like a new one.
+ * @param lines the ledger lines, oldest first
+ * @param audienceOf says which audience a key's kind addresses
+ */
 export function foldAsks(lines: Line[], audienceOf: AudienceOf): AsksState {
   const state = emptyState();
   for (const line of lines) applyAskLine(state, line, audienceOf);

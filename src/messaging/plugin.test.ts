@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the plugin is loaded from this checkout and handed a fake `fetch`, and its token and chairman files are made in a scratch folder
-//
-// THE MESSAGING PLUGIN A PROJECT ENABLES, LOADED FOR THE COMMANDS (A11-162): the name `messaging.provider` gives is looked up in the registry, a name that is no bundled messaging plugin is
-// refused by name, and the provider is built by the plugin from the files the key resolves to.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
