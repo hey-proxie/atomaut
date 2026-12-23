@@ -36,8 +36,9 @@ test("HEY-318: a file that is not the record throws, so nothing is filed again o
   assert.throws(() => moveRecordOf(dir, "X-1"), /is not the board's record of moved tickets/);
 });
 
-test("HEY-318: a run may not name the record in a command", () => {
-  const verdict = toolVerdict("Bash", { command: "cat ~/.local/state/atomaut/moved-tickets.json" });
+test("HEY-318: a run may not write the record in a command, and HEY-332: it may read it", () => {
+  assert.equal(toolVerdict("Bash", { command: "cat ~/.local/state/atomaut/moved-tickets.json" }).code, 0);
+  const verdict = toolVerdict("Bash", { command: "echo '{}' > ~/.local/state/atomaut/moved-tickets.json" });
   assert.equal(verdict.code, 2);
   assert.match(verdict.say[0], /moved-tickets\.json are the board's to write/);
 });

@@ -8,7 +8,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { utcDay } from "./ledger.ts";
 
-/** The log's file name, the board's to write: a run that names it is refused by the ticket hook. */
+/** The log's file name, the board's to write: a run that writes it is refused by the ticket hook. */
 export const AGENT_REQUESTS_FILE = "agent-requests.jsonl";
 
 /**

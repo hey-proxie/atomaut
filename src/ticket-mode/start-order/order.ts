@@ -7,6 +7,7 @@
  */
 import { keysWithStackAbove } from "../board-view/stack-wait.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { isQueuedRound } from "../queue/queue-round-pulls.ts";
 import { runOf } from "../queue/queue-transitions.ts";
 
 /** How long a run waits to count one level higher, and again for each such time after it. */
@@ -42,6 +43,35 @@ export function inStartOrder(entries: readonly Entry[], reading: OrderReading): 
   const levels = groupedBy(sorted, (entry) => levelGroup(leaderOf(entry), reading.now));
   const stacked = keysWithStackAbove(entries);
   return [...levels.values()].flatMap((level) => stackedFirst(level, stacked));
+}
+
+/** Whether `entry` is a queued review round whose pull requests are approved (HEY-325): minutes of work that free a finished change. PURE. */
+export const isApprovedRound = (entry: Entry): boolean => entry.approvedPulls === true && isQueuedRound(entry);
+
+/**
+ * `ordered`, the queued runs in start order, with each approved round ({@link isApprovedRound}) moved to just before the first new ticket of its own filed priority that `couldStart`, when that ticket is ahead of it, by waiting or by a run
+ * stacked on it (HEY-325). A batch is of the highest priority filed among its tickets. The others keep their places, and approved rounds that move past the same ticket keep their order. A ticket that cannot start moves no round, so none passes
+ * a higher priority for a ticket that would not have started. PURE.
+ */
+export function approvedRoundsAhead(ordered: readonly Entry[], couldStart: ReadonlySet<Entry>): Entry[] {
+  const moved = [...ordered];
+  const filed = filedRanks(ordered);
+  const isNewTicketAt = (rank: number) => (entry: Entry): boolean => couldStart.has(entry) && startKindOf(entry) === "first" && filed.get(runOf(entry)) === rank;
+  for (const round of ordered.filter(isApprovedRound)) movePast(moved, round, isNewTicketAt(priorityRank(round.ticket.priority)));
+  return moved;
+}
+
+/** The highest priority filed among the tickets of each run of `entries`, as a {@link priorityRank}, by run. PURE. */
+const filedRanks = (entries: readonly Entry[]): ReadonlyMap<string, number> =>
+  new Map([...groupedBy(entries, runOf)].map(([run, members]) => [run, Math.min(...members.map((member) => priorityRank(member.ticket.priority)))]));
+
+/** Moves `round` in `order` to just before the first entry ahead of it that `isPassed`, when there is one. */
+function movePast(order: Entry[], round: Entry, isPassed: (entry: Entry) => boolean): void {
+  const at = order.indexOf(round);
+  const ahead = order.slice(0, at).findIndex(isPassed);
+  if (ahead === -1) return;
+  order.splice(at, 1);
+  order.splice(ahead, 0, round);
 }
 
 /**

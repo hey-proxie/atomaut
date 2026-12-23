@@ -7,7 +7,7 @@ import { parse } from "yaml";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { fetchVector, install, optionsOf, writeStoreFiles, type Place, type Seams } from "./install.ts";
 import { MONITORING_DIR, secretPatterns } from "./journal.ts";
-import { authorizedKeysLine } from "./tunnel.ts";
+import { authorizedKeysLine, socketBlock } from "./tunnel.ts";
 import { holdsNoSecret, receiveConfig, serviceText, shouldHaveRun, shouldHaveRunRules, vectorConfig } from "./render.ts";
 
 interface Service {
@@ -261,6 +261,18 @@ test("the shipper gets the release script, and prints the authorized_keys line a
   assert.equal(line, `restrict,port-forwarding,permitlisten="127.0.0.1:9428",permitlisten="127.0.0.1:8428",permitopen="127.0.0.1:1",from="192.0.2.0/24",command="${script}" ${STORE_KEY} atomaut-monitoring-tunnel`);
   assert.equal(command, `node ~/.atomaut/tool/current/src/monitoring/install.ts --role=store --tunnel-to=${userInfo().username}@<this host's address> --host-key="${SHIPPER_KEY}"`);
   assert.ok(!existsSync(join(place.sshDir, "authorized_keys")), "printed, never written");
+  const user = userInfo().username;
+  assert.deepEqual(said.join("\n").split("\n").slice(-4), [
+    `To stop this key from creating Unix sockets here, which authorized_keys cannot do, run this as a user with sudo. It applies to every SSH login of ${user}:`,
+    `printf 'Match User ${user}\\n    AllowStreamLocalForwarding local\\n' | sudo tee /etc/ssh/sshd_config.d/60-atomaut-monitoring.conf && sudo sshd -t && sudo systemctl reload ssh`,
+    `Then this must print "allowstreamlocalforwarding local":`,
+    `sudo sshd -T -C user=${user},host=localhost,addr=127.0.0.1 | grep -i allowstreamlocalforwarding`,
+  ]);
+});
+
+test("a user name that sshd or a shell would read as more than one plain name is refused", () => {
+  assert.equal(socketBlock("first.last-2_x"), "Match User first.last-2_x\n    AllowStreamLocalForwarding local\n");
+  for (const user of ["a b", "a'b", 'a"b', "a,b", "a*", "a?", "!a", "-a", "a\nb", ""]) assert.throws(() => socketBlock(user), /user name/, user);
 });
 
 test("the from= of the line that already holds the key stays on the printed line, and authorized_keys is left as it was", async () => {
