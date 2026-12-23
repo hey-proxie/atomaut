@@ -86,7 +86,7 @@ import { SESSION_PREFIX, BLOCKED_LABEL } from "./project-vocabulary.ts";
 // held. The rule was written here and `arm-pr.ts`'s refusal path did not call it, which is the third
 // row of the same shape (#1729, #2004, #2046) -- so it moved out to a module with no imports, and this
 // file is now one of its readers rather than its owner.
-import { armedFromApi, armedReason, ejectionVerdict } from "./pr-armed-state.ts";
+import { armedFromApi, armedReason, ejectionVerdict, personHoldVerdict } from "./pr-armed-state.ts";
 // #3544: THE BLOCKER DECIDER IS `arm-pr`'s, IMPORTED -- a second copy is the one place the two doors could disagree about order.
 import { announceBlocked, armDecision, blockerVerdict, outsideArmOn, runArmPr, EXIT as ARM_EXIT } from "./arm-pr.ts";
 import { delegates, runOrOwn, trimmedRunOrOwn } from "./plugins/rows.ts";
@@ -178,11 +178,25 @@ export function outsideArmPass({ repo, switchesPath, on = outsideArmOn(switchesP
 type ArmOneBound = Readonly<{ repo: string; run: ((ghArgs: string[]) => string) | undefined; log: (line: string) => void; arm: (number: number, say: (line: string) => void) => number; result: OutsideArmResult; pr: OutsideArmPr; verdict: OutsideArmVerdict; }>;
 
 function armOnePull(bound: ArmOneBound): void {
+  if (isKeptDraft(bound)) return;
   const said: string[] = [];
   const sayArm = (line: string) => { said.push(line); bound.log(line); };
   const code = armAndRead(bound, sayArm);
   if (code === null) return;
   settleArm(bound, said, code);
+}
+
+/** HEY-305: asked before the ready write, which `arm-pr` comes after. A draft a person made is left a draft, with no ready or arm call; `bound` is the pull request being armed. */
+function isKeptDraft(bound: ArmOneBound): boolean {
+  if (bound.verdict.act !== "ready-and-arm") return false;
+  const hold = personHoldVerdict({ number: bound.pr.number, repo: bound.repo, run: bound.run });
+  if (hold.kind === "clear") return false;
+  if (hold.kind === "cannot-ask") failArm(bound, hold.why);
+  else {
+    bound.result.left.push({ number: bound.pr.number, why: hold.why });
+    bound.log(`OUTSIDE-ARM: #${bound.pr.number} NOT READIED -- ${hold.why}`);
+  }
+  return true;
 }
 
 function armAndRead(bound: ArmOneBound, sayArm: (line: string) => void): number | null {
@@ -483,7 +497,7 @@ function parityViolationReason({ parityOwner, reviewedBy }: { parityOwner?: stri
  * with no `Cross-repo-red: <row>` line. `prBody` is the PR's body as read; a body that was not read is `cannot-ask`.
  * @returns
  */
-export function refusalBeforeArming({ number, repo, author, prBody, run }: { number: string; repo: string; author: string; prBody: string | null; run?: (ghArgs: string[]) => string; }): { kind: "clear"; } | { kind: "refused" | "ejected" | "cannot-ask"; why: string; } | { kind: "open-blocker"; why: string; blockers: number[]; } | { kind: "cross-repo-red"; why: string; files: string[]; } | { kind: "deliberate"; why: string; } {
+export function refusalBeforeArming({ number, repo, author, prBody, run }: { number: string; repo: string; author: string; prBody: string | null; run?: (ghArgs: string[]) => string; }): { kind: "clear"; } | { kind: "refused" | "ejected" | "held" | "cannot-ask"; why: string; } | { kind: "open-blocker"; why: string; blockers: number[]; } | { kind: "cross-repo-red"; why: string; files: string[]; } | { kind: "deliberate"; why: string; } {
   const runner = runOrOwn(run);
   const authorship = authorshipVerdict({ number, repo, author, run: runner });
   if (authorship.kind !== "clear") return authorship;

@@ -11,7 +11,7 @@
 import type { ApiBudget, Decision, ItemEvent, ItemRef, OpenItemSummary, PortEvent, StateChange, TicketFlag, TicketItem, TicketState } from "../../ticket-port/port.ts";
 import type { Pool } from "../../api-pool.ts";
 import { WindowCutShort } from "../../ticket-port/window-cut-short.ts";
-import type { ApprovalReview, ClosingIssue, CodeHostRows, GithubTicketAdapter, GuardCheckRun, QueueEntry, QueuePull, SinceRead } from "../contracts/code-host-rows.ts";
+import type { ApprovalReview, ClosingIssue, CodeHostRows, GithubTicketAdapter, GuardCheckRun, HoldEvent, QueueEntry, QueuePull, SinceRead } from "../contracts/code-host-rows.ts";
 import { ciOperations, emptyCi, type FakeCi } from "./code-host-ci.ts";
 import { mergeOperations } from "./code-host-merge.ts";
 import { approvedUnqueuedOperations } from "./code-host-approved-unqueued.ts";
@@ -56,6 +56,8 @@ export type FakeRowPull = {
   rollup?: QueuePull["statusCheckRollup"];
   /** When the merge queue ejected it for failed checks with its head unmoved since, or null. */
   ejectedAt?: string | null;
+  /** The events its person's hold is read from (HEY-305); absent: the queue's history carries none. */
+  holdEvents?: HoldEvent[];
   /** Set when the queue's history of the pull request cannot be read: the code host answers `null`, which is never 'not ejected'. */
   ejectionUnread?: boolean;
   /** The rows GitHub resolves it as closing. */

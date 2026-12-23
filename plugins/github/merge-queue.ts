@@ -12,7 +12,7 @@ export const HOLD_LABEL = "hold:board";
 /** GitHub refuses a label description over this many characters (HTTP 422), so the hold label could not be made while the text was longer. */
 export const LABEL_DESCRIPTION_MAX = 100;
 
-export const HOLD_DESCRIPTION = "Held by the board: the merge queue removed it 3 times on one head. Lifted on the next push.";
+export const HOLD_DESCRIPTION = "Held by the board: a round is due, a person holds it, or the queue removed it 3 times.";
 const HOLD_COLOR = "d93f0b";
 
 /** The conclusions of a run, a job and a step that are a failure: a timeout is one, and a cancelled or skipped job is not. */
@@ -126,19 +126,53 @@ const putLabelArgs = (repo: string, number: number): string[] => ["api", "-X", "
 const isHeld = (labels: readonly string[]): boolean => labels.includes(HOLD_LABEL);
 const isLifted = (labels: readonly string[]): boolean => !labels.includes(HOLD_LABEL);
 
-/** Puts {@link HOLD_LABEL} on the pull request at `url` and reads the labels back: true when it is on. THROWS, in GitHub's own first line, for an address that is no pull request and for a call GitHub refuses. */
-export const holdPullRequest = (url: string, gh: Gh): boolean => changedHold(url, (repo, number) => placeHold(repo, number, gh), isHeld, gh);
-
-/** Runs `change` on the labels of the pull request at `url`, then reads them back: true when `asked` says they are as the change meant. THROWS, in GitHub's own first line, for a call GitHub refuses. */
-function changedHold(url: string, change: (repo: string, number: number) => void, asked: (labels: readonly string[]) => boolean, gh: Gh): boolean {
+/**
+ * Holds the pull request at `url` from merging: puts {@link HOLD_LABEL} on it, then turns auto-merge off, then takes it out of the merge queue, and reads all three back (HEY-305). The label goes first so that no arm bot arms it in between.
+ * True when all three are as asked. `gh` runs each call. THROWS, in GitHub's own first line, for an address that is no pull request and for a call GitHub refuses.
+ */
+export function holdPullRequest(url: string, gh: Gh): boolean {
   const { repo, number } = changeOf(url);
   try {
-    change(repo, number);
-    return asked(labelNamesIn(gh(labelsArgs(repo, number))));
+    return holdAndRead(repo, number, gh);
   } catch (err) {
     throw new Error(firstLine(err));
   }
 }
+
+/** The writes of a hold of pull request `number` of `repo`, then its read back, each run by `gh`. */
+function holdAndRead(repo: string, number: number, gh: Gh): boolean {
+  placeHold(repo, number, gh);
+  for (const call of disarmCalls(repo, number, armStateIn(gh(armStateArgs(repo, number))))) gh(call);
+  const labels = labelNamesIn(gh(labelsArgs(repo, number)));
+  const state = armStateIn(gh(armStateArgs(repo, number)));
+  return isHeld(labels) && isDisarmed(state);
+}
+
+/** What says whether a pull request can still merge by itself, and the id it is dequeued by. */
+type ArmState = { id: string; autoMergeRequest?: unknown; mergeQueueEntry?: unknown };
+
+const ARM_STATE_QUERY = "query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){id autoMergeRequest{enabledAt} mergeQueueEntry{state}}}}";
+const DEQUEUE_MUTATION = "mutation($id:ID!){dequeuePullRequest(input:{id:$id}){mergeQueueEntry{state}}}";
+
+const armStateArgs = (repo: string, number: number): string[] => {
+  const [owner, name] = repo.split("/");
+  return ["api", "graphql", "-f", `query=${ARM_STATE_QUERY}`, "-f", `o=${owner}`, "-f", `r=${name}`, "-F", `n=${number}`, "--jq", ".data.repository.pullRequest"];
+};
+
+/** The arm state in the `text` that `gh` printed. THROWS when the answer is not a pull request. */
+function armStateIn(text: string): ArmState {
+  const state = JSON.parse(text) as ArmState | null;
+  if (typeof state?.id !== "string") throw new Error("the pull request did not say whether it is armed");
+  return state;
+}
+
+const isDisarmed = ({ autoMergeRequest, mergeQueueEntry }: ArmState): boolean => !autoMergeRequest && !mergeQueueEntry;
+
+/** The calls that turn off, on pull request `number` of `repo` with node `id`, what is on: its `autoMergeRequest` and its `mergeQueueEntry`. */
+const disarmCalls = (repo: string, number: number, { id, autoMergeRequest, mergeQueueEntry }: ArmState): string[][] => [
+  ...(autoMergeRequest ? [["pr", "merge", String(number), "--disable-auto", "--repo", repo]] : []),
+  ...(mergeQueueEntry ? [["api", "graphql", "-f", `query=${DEQUEUE_MUTATION}`, "-f", `id=${id}`]] : []),
+];
 
 /** The repository (`owner/name`) and number of the pull request at `url`. THROWS for an address that is no pull request. */
 function changeOf(url: string): { repo: string; number: number } {
@@ -167,18 +201,23 @@ function placeHold(repo: string, number: number, gh: Gh): void {
   gh(putLabelArgs(repo, number));
 }
 
-/** {@link holdPullRequest} without holding the process still (A11-395). */
-export const holdPullRequestAsync = (url: string, gh: AsyncGh): Promise<boolean> => changedHoldAsync(url, (repo, number) => placeHoldAsync(repo, number, gh), isHeld, gh);
-
-/** {@link changedHold} without holding the process still (A11-395). */
-async function changedHoldAsync(url: string, change: (repo: string, number: number) => Promise<void>, asked: (labels: readonly string[]) => boolean, gh: AsyncGh): Promise<boolean> {
+/** {@link holdPullRequest} of the pull request at `url` without holding the process still (A11-395), each call run by `gh`. */
+export async function holdPullRequestAsync(url: string, gh: AsyncGh): Promise<boolean> {
   const { repo, number } = changeOf(url);
   try {
-    await change(repo, number);
-    return asked(labelNamesIn(await gh(labelsArgs(repo, number))));
+    return await holdAndReadAsync(repo, number, gh);
   } catch (err) {
     throw new Error(firstLine(err));
   }
+}
+
+/** {@link holdAndRead} without holding the process still: `repo`, `number` and `gh` as there. */
+async function holdAndReadAsync(repo: string, number: number, gh: AsyncGh): Promise<boolean> {
+  await placeHoldAsync(repo, number, gh);
+  for (const call of disarmCalls(repo, number, armStateIn(await gh(armStateArgs(repo, number))))) await gh(call);
+  const labels = labelNamesIn(await gh(labelsArgs(repo, number)));
+  const state = armStateIn(await gh(armStateArgs(repo, number)));
+  return isHeld(labels) && isDisarmed(state);
 }
 
 /** {@link placeHold} without holding the process still (A11-395). */
@@ -187,8 +226,19 @@ async function placeHoldAsync(repo: string, number: number, gh: AsyncGh): Promis
   await gh(putLabelArgs(repo, number));
 }
 
-/** Takes {@link HOLD_LABEL} off the pull request at `url` and reads the labels back: true when it is off, and when it was never on. THROWS as {@link holdPullRequest} does. */
+/** Takes {@link HOLD_LABEL} off the pull request at `url` and reads the labels back: true when it is off, and when it was never on. It arms nothing. THROWS as {@link holdPullRequest} does. */
 export const releasePullRequest = (url: string, gh: Gh): boolean => changedHold(url, (repo, number) => liftHold(repo, number, gh), isLifted, gh);
+
+/** Runs `change` on the labels of the pull request at `url`, then reads them back: true when `asked` says they are as the change meant. THROWS, in GitHub's own first line, for a call GitHub refuses. The release uses it. */
+function changedHold(url: string, change: (repo: string, number: number) => void, asked: (labels: readonly string[]) => boolean, gh: Gh): boolean {
+  const { repo, number } = changeOf(url);
+  try {
+    change(repo, number);
+    return asked(labelNamesIn(gh(labelsArgs(repo, number))));
+  } catch (err) {
+    throw new Error(firstLine(err));
+  }
+}
 
 /** Takes the hold label off, or finds it already gone. */
 function liftHold(repo: string, number: number, gh: Gh): void {
@@ -207,6 +257,17 @@ function isNotThere(err: unknown): boolean {
 
 /** {@link releasePullRequest} without holding the process still (A11-395). */
 export const releasePullRequestAsync = (url: string, gh: AsyncGh): Promise<boolean> => changedHoldAsync(url, (repo, number) => liftHoldAsync(repo, number, gh), isLifted, gh);
+
+/** {@link changedHold} without holding the process still (A11-395). */
+async function changedHoldAsync(url: string, change: (repo: string, number: number) => Promise<void>, asked: (labels: readonly string[]) => boolean, gh: AsyncGh): Promise<boolean> {
+  const { repo, number } = changeOf(url);
+  try {
+    await change(repo, number);
+    return asked(labelNamesIn(await gh(labelsArgs(repo, number))));
+  } catch (err) {
+    throw new Error(firstLine(err));
+  }
+}
 
 /** {@link liftHold} without holding the process still (A11-395). */
 async function liftHoldAsync(repo: string, number: number, gh: AsyncGh): Promise<void> {

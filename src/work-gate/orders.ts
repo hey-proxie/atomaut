@@ -5,6 +5,8 @@ import { BLOCKED_LABEL, SESSION_PREFIX } from "../project-vocabulary.ts";
 import { DRAIN_MARKER, defaultRun } from "./reads/read-memo-and-exit.ts";
 import { labelsOf } from "./vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
+import { personHoldVerdict } from "../pr-armed-state.ts";
+import { repoNow } from "./reads/read-memo-and-exit.ts";
 
 /**
  * How many open rows COULD move, and what is stopping the rest -- derived from the rows THE TICK ALREADY
@@ -296,6 +298,11 @@ export function performActions(orders: any[], run: (args: string[]) => string = 
   for (const order of orders) {
     const { action, ...rest } = order;
     if (!action) { delivered.push(order); continue; }
+    const held = draftHeldBy(action, run);
+    if (held !== null) {
+      log(`HELD pr-${action.pr} (${order.cause}), not marked ready and no session asked to: ${held}\n`);
+      continue;
+    }
     try {
       // A pull request in another repository is ready-flipped THERE: `repo` rides on the action only when it is not the primary's.
       rows().markPullReady({ number: action.pr, repo: action.repo, run });
@@ -308,6 +315,15 @@ export function performActions(orders: any[], run: (args: string[]) => string = 
     }
   }
   return { delivered, performed };
+}
+
+/**
+ * HEY-305: why the draft the ready-flip `action` is for is a draft on purpose, or null when nothing holds it: a `hold:` label, or a person's draft or dequeue, read through `run`. A read that fails holds it too, and the next tick asks again.
+ */
+function draftHeldBy(action: { pr: number; repo?: string; holders?: readonly string[] }, run: (args: string[]) => string): string | null {
+  if (action.holders?.length) return `it carries ${action.holders.join(", ")}`;
+  const hold = personHoldVerdict({ number: action.pr, repo: action.repo ?? repoNow(), run });
+  return hold.kind === "clear" ? null : hold.why;
 }
 
 /**

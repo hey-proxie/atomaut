@@ -104,13 +104,18 @@ test("A11-264: a run that did not fail has no failing job, and a job that timed 
 });
 
 /** A `gh` for the hold: the labels it keeps are what the read-back lists, and each call is recorded. */
-function labelling(over: { refuse?: (args: string[]) => string | null } = {}) {
+function labelling(over: { refuse?: (args: string[]) => string | null; armed?: boolean; queued?: boolean; stays?: boolean } = {}) {
   const labels: string[] = [];
+  const state = { id: "PR_18", autoMergeRequest: over.armed === true ? { enabledAt: "t" } : null, mergeQueueEntry: over.queued === true ? { state: "QUEUED" } : null };
   const calls: string[][] = [];
   const gh = (args: string[]) => {
     calls.push(args);
     const refused = over.refuse?.(args) ?? null;
     if (refused !== null) throw new GhFailure(args, { status: 1, stdout: "", stderr: refused });
+    const stays = over.stays === true;
+    if (args.includes("--disable-auto")) return stays ? "" : ((state.autoMergeRequest = null), "");
+    if (args.some((arg) => arg.includes("dequeuePullRequest"))) return stays ? "{}" : ((state.mergeQueueEntry = null), "{}");
+    if (args[1] === "graphql") return JSON.stringify(state);
     if (args[0] === "api" && args.includes("POST")) labels.push(HOLD_LABEL);
     if (args[0] === "api" && args.includes("DELETE")) labels.splice(0, labels.length);
     return args[0] === "api" && args.length === 2 ? JSON.stringify(labels.map((name) => ({ name }))) : "[]";
@@ -128,11 +133,27 @@ test("A11-264: the hold makes the label first, puts it on the pull request, and 
   assert.deepEqual(calls, [
     ["label", "create", "hold:board", "--force", "--description", calls[0][5], "--color", "d93f0b", "-R", REPO],
     ["api", "-X", "POST", `repos/${REPO}/issues/18/labels`, "-f", "labels[]=hold:board"],
+    calls[2],
     ["api", `repos/${REPO}/issues/18/labels?per_page=100`],
+    calls[2],
   ]);
+  assert.ok(calls[2].includes("n=18") && calls[2].some((arg) => arg.includes("autoMergeRequest")), "the arm state is read before and after");
   assert.equal(calls[0][5], HOLD_DESCRIPTION);
-  assert.match(calls[0][5], /3 times on one head.*Lifted on the next push/);
+  assert.match(calls[0][5], /a round is due, a person holds it, or the queue removed it 3 times/);
   assert.deepEqual(labels, ["hold:board"]);
+});
+
+test("HEY-305: the hold puts the label on first, then turns auto-merge off, then takes the pull request out of the queue", () => {
+  const { gh, calls } = labelling({ armed: true, queued: true });
+  assert.equal(holdPullRequest(URL, gh), true);
+  const what = calls.map((args) => (args.includes("POST") ? "label" : args.includes("--disable-auto") ? "disarm" : args.some((arg) => arg.includes("dequeuePullRequest")) ? "dequeue" : null)).filter((each) => each !== null);
+  assert.deepEqual(what, ["label", "disarm", "dequeue"]);
+  assert.ok(calls.some((args) => args.includes("id=PR_18")), "the dequeue names the pull request by its node id");
+});
+
+test("HEY-305: a hold is not done while the pull request is still armed or queued", () => {
+  assert.equal(holdPullRequest(URL, labelling({ armed: true, stays: true }).gh), false);
+  assert.equal(holdPullRequest(URL, labelling({ queued: true, stays: true }).gh), false);
 });
 
 test("A11-264: lifting the hold deletes the label from the pull request, reads back, and counts a label that is not there as done", async () => {
@@ -150,7 +171,7 @@ test("A11-264: a hold GitHub refuses throws in GitHub's first line, and a label 
   assert.throws(() => holdPullRequest(URL, refused.gh), { message: "gh: Resource not accessible by integration (HTTP 403)" });
   const stuck = labelling({ refuse: (args) => (args.includes("DELETE") ? "gh: Server Error (HTTP 500)\n" : null) });
   assert.throws(() => releasePullRequest(URL, stuck.gh), { message: "gh: Server Error (HTTP 500)" }, "a delete that fails for another reason than a missing label is a refusal");
-  const ignored = (args: string[]) => (args[0] === "api" && args.length === 2 ? "[]" : "[]");
+  const ignored = (args: string[]) => (args[1] === "graphql" ? JSON.stringify({ id: "PR_18", autoMergeRequest: null, mergeQueueEntry: null }) : "[]");
   assert.equal(holdPullRequest(URL, ignored), false, "the POST went through but the label is not on the pull request");
   assert.throws(() => holdPullRequest("https://github.com/a11ign/x/issues/3", labelling().gh), /is not a GitHub pull request address/);
 });

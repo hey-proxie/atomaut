@@ -71,6 +71,7 @@ import { answerChecks, type CheckAnswer } from "./pool-checks.ts";
 import type { RoundOptions } from "./queue/queue-cap.ts";
 import { answerQueue, type QueueAnswer } from "./pool-merge-queue.ts";
 import { keepQueueHeads, recordQueueHeads } from "./queue/queue-merge-queue.ts";
+import { sweepMergeHolds } from "./merge-holds/sweep.ts";
 import { foreignRedsOf, type ForeignReds } from "./pool-foreign-checks.ts";
 import { reseatRuns } from "./pool-reseat.ts";
 import { reconcileExposure } from "./pool-exposure.ts";
@@ -401,7 +402,7 @@ export async function tick(ctx: PoolContext): Promise<void> {
 }
 
 async function passOnce(ctx: PoolContext): Promise<void> {
-  await watch(ctx);
+  await watchAndHold(ctx);
   // A run whose restored pane lost its environment is started again with it, before it is resumed (A11-279).
   const reseating = reseatRuns(ctx);
   if (reseating !== null) await reseating;
@@ -415,6 +416,12 @@ async function passOnce(ctx: PoolContext): Promise<void> {
   // The private temp directories of runs that hold no workspace any more are removed, within a budget of entries a pass (A11-279).
   const sweeping = sweepRunTmp(ctx);
   if (sweeping !== undefined) await sweeping;
+}
+
+/** {@link watch} the runs of `ctx`, then hold the pull requests of a run with a round due from the merge queue, before the fill starts the round (HEY-305). */
+async function watchAndHold(ctx: PoolContext): Promise<void> {
+  await watch(ctx);
+  await sweepMergeHolds(ctx);
 }
 
 async function fillPass(ctx: PoolContext): Promise<void> {

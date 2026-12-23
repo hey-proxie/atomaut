@@ -27,6 +27,9 @@
  */
 export const HOLD_PREFIX = "hold:";
 
+/** The holder of the label the ticket board puts on a pull request (`hold:board`): no session, so no seat is asked about it (HEY-305). */
+export const BOARD_HOLDER = "board";
+
 /**
  * Who is holding this PR, if anybody.
  * @returns

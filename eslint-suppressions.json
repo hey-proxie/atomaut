@@ -687,7 +687,7 @@
       "count": 4
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 32
+      "count": 29
     },
     "max-params": {
       "count": 2
@@ -13364,12 +13364,6 @@
       "count": 8
     },
     "clean-code-book/error-handling-is-one-thing": {
-      "count": 3
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 2
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },

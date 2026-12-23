@@ -503,7 +503,7 @@ function onQueueWatch(pull: QueuePull, known: QueueHead | undefined): QueueStep 
   const { head, queue } = pull.read;
   if (head === null || queue === undefined) return answer(known);
   if (known === undefined || known.head === head) return atHead(pull, known);
-  return known.held === true ? { do: "release", record: known } : atHead(pull, undefined);
+  return known.step === "held" ? { do: "release", record: known } : atHead(pull, undefined);
 }
 
 /**

@@ -281,6 +281,7 @@ function holdLabelCalls(args: readonly string[], labels: string[]): Answer | nul
   const ok = (stdout: string): Answer => ({ status: 0, stdout, stderr: "" });
   const labelPath = `repos/${REPOSITORY}/issues/7/labels`;
   if (args[0] === "label" && args[1] === "create") return args.includes(REPOSITORY) ? ok("") : { status: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)\n" };
+  if (isArmStateRead(args)) return ok(JSON.stringify({ id: "PR_7", autoMergeRequest: null, mergeQueueEntry: null }));
   if (args[0] === "api" && args.includes(`${labelPath}?per_page=100`)) return ok(JSON.stringify(labels.map((name) => ({ name }))));
   if (args[0] === "api" && args.includes("POST") && args.includes(labelPath)) {
     labels.push(...args.filter((arg) => arg.startsWith("labels[]=")).map((arg) => arg.slice("labels[]=".length)));
@@ -290,6 +291,9 @@ function holdLabelCalls(args: readonly string[], labels: string[]): Answer | nul
   if (args[0] === "api" && args.includes("DELETE") && lifted !== undefined) return liftAnswer(labels, lifted, labelPath);
   return null;
 }
+
+/** Whether `args` are the hold's read of whether pull request 7 is armed or queued. */
+const isArmStateRead = (args: readonly string[]): boolean => args.includes("n=7") && args.some((arg) => arg.includes("{id autoMergeRequest"));
 
 /** The answer to the DELETE of the label at `lifted`, a path under `labelPath`: the label is taken out of `labels`, or the answer is that it does not exist. */
 function liftAnswer(labels: string[], lifted: string, labelPath: string): Answer {

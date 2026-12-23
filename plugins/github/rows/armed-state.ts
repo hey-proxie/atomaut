@@ -56,10 +56,19 @@ const QUEUE_AND_PUSH_ITEMS = "[ADDED_TO_MERGE_QUEUE_EVENT,REMOVED_FROM_MERGE_QUE
   + "HEAD_REF_FORCE_PUSHED_EVENT,PULL_REQUEST_COMMIT]";
 const EJECTION_WINDOW = 10;
 
+/** HEY-305: what a person's hold is read from, in a connection of its own: {@link queueEjectionOf} reads every node of the other one that is not a queue event as a push. */
+const HOLD_ITEMS = "[CONVERT_TO_DRAFT_EVENT,READY_FOR_REVIEW_EVENT,ADDED_TO_MERGE_QUEUE_EVENT,REMOVED_FROM_MERGE_QUEUE_EVENT,"
+  + "PULL_REQUEST_COMMIT,HEAD_REF_FORCE_PUSHED_EVENT,PULL_REQUEST_REVIEW]";
+const HOLD_WINDOW = 100;
+
+const HOLD_EVENTS = `holdEvents:timelineItems(last:${HOLD_WINDOW},itemTypes:${HOLD_ITEMS}){nodes{__typename `
+  + "... on ConvertToDraftEvent{createdAt actor{login}} ... on ReadyForReviewEvent{createdAt actor{login}} ... on AddedToMergeQueueEvent{createdAt actor{login}} "
+  + "... on RemovedFromMergeQueueEvent{createdAt reason actor{login}} ... on PullRequestReview{state commit{oid}}}}";
+
 export const EJECTION_QUERY = "query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r)"
-  + `{pullRequest(number:$n){mergeQueueEntry{state} timelineItems(last:${EJECTION_WINDOW},itemTypes:${QUEUE_AND_PUSH_ITEMS})`
+  + `{pullRequest(number:$n){headRefOid mergeQueueEntry{state} timelineItems(last:${EJECTION_WINDOW},itemTypes:${QUEUE_AND_PUSH_ITEMS})`
   + "{nodes{__typename ... on AddedToMergeQueueEvent{createdAt} "
-  + "... on RemovedFromMergeQueueEvent{createdAt reason}}}}}}";
+  + `... on RemovedFromMergeQueueEvent{createdAt reason}}} ${HOLD_EVENTS}}}}`;
 
 const QUEUE_EVENTS = ["AddedToMergeQueueEvent", "RemovedFromMergeQueueEvent"];
 
@@ -72,9 +81,18 @@ export function readQueueEjection({ number, repo, run }: { number: string | numb
  * PURE. Was this pull request ejected from the merge queue for a failed queue run, with its head unmoved since? `null` is "the API did not say" (no `timelineItems.nodes` array), and it is NEVER
  * `{ ejected: false }`: a refused read must send no order, not a false all-clear. A pull request that is IN the queue now is armed, so it is not ejected whatever the history says.
  */
-export function queueEjectionOf(pr: { mergeQueueEntry?: unknown; timelineItems?: { nodes?: unknown } } | null): QueueEjection | null {
+export function queueEjectionOf(pr: PullTimeline | null): QueueEjection | null {
   const nodes: any = pr?.timelineItems?.nodes;
   if (!Array.isArray(nodes)) return null;
+  const events: any = pr?.holdEvents?.nodes;
+  const ejection = ejectionIn(pr, nodes);
+  return Array.isArray(events) && typeof pr?.headRefOid === "string" ? { ...ejection, holdEvents: { head: pr.headRefOid, events } } : ejection;
+}
+
+type PullTimeline = { mergeQueueEntry?: unknown; timelineItems?: { nodes?: unknown }; headRefOid?: unknown; holdEvents?: { nodes?: unknown } };
+
+/** PURE. The ejection alone, from the queue and push events `nodes` of `pr`. */
+function ejectionIn(pr: PullTimeline | null, nodes: any[]): QueueEjection {
   const notEjected = { ejected: false, removedAt: null };
   if (pr?.mergeQueueEntry !== null && pr?.mergeQueueEntry !== undefined) return notEjected;
   const lastQueueAt = nodes.map((n) => QUEUE_EVENTS.includes(n?.__typename)).lastIndexOf(true);
