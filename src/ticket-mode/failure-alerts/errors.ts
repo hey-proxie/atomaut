@@ -28,12 +28,12 @@ export const isName = (value: string): boolean => /^[A-Za-z0-9_.@:\\-]+$/.test(v
 
 const exact = (field: string, value: string | undefined): string => (value === undefined ? "" : ` ${field}:=${JSON.stringify(value)}`);
 
-/** What the store at `logs` holds for `ask`. The queries run one after the other, so that one read cannot refuse itself. */
-export async function readErrors(logs: string, ask: ErrorsAsk): Promise<ErrorsRead> {
+/** What the store at `logs` holds for `ask`, read within `readMs`. The queries run one after the other, so that one read cannot refuse itself. */
+export async function readErrors(logs: string, ask: ErrorsAsk, readMs: number = READ_MS): Promise<ErrorsRead> {
   const queries = queriesOf(ask);
-  const from = { logs, sinceMs: ask.sinceMs, signal: AbortSignal.timeout(READ_MS) };
-  const failed = await rows(from, queries.failedUnits);
-  const errors = await rows(from, queries.errors);
+  const reading = { logs, sinceMs: ask.sinceMs, signal: AbortSignal.timeout(readMs) };
+  const failed = await rows(reading, queries.failedUnits);
+  const errors = await rows(reading, queries.errors);
   return { since: ask.sinceMs, failedUnits: failed.map(failedUnitOf), errors: errors.map(errorOf) };
 }
 
@@ -52,20 +52,20 @@ const errorOf = ({ host = "", unit = "", kind = "", total, example = "" }: Recor
 type Reading = Readonly<{ logs: string; sinceMs: number; signal: AbortSignal }>;
 
 /**
- * The rows of `query` over the lines since `from` says, in its store. A refusal for want of memory is asked again after each of `waits`. THROWS when the store does not answer, and in one line without the query
+ * The rows of `query` in the store and over the lines that `reading` names. A refusal for want of memory is asked again after each of `waits`. THROWS when the store does not answer, and in one line without the query
  * when it stays short of memory.
  */
-async function rows(from: Reading, query: string, waits: readonly number[] = RETRY_AFTER_MS): Promise<Record<string, string>[]> {
+async function rows(reading: Reading, query: string, waits: readonly number[] = RETRY_AFTER_MS): Promise<Record<string, string>[]> {
   const refused = RETRY_AFTER_MS.length - waits.length;
-  const { response, text } = await asked(from, query).catch((error: unknown) => {
-    throw refused > 0 && from.signal.aborted ? shortOfMemory(refused) : error;
+  const { response, text } = await asked(reading, query).catch((error: unknown) => {
+    throw refused > 0 && reading.signal.aborted ? shortOfMemory(refused) : error;
   });
   if (response.ok) return text.split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as Record<string, string>);
-  if (response.status !== 400 || !text.includes("not enough memory")) throw new Error(`${from.logs} answered ${response.status}: ${text.slice(0, 200)}`);
+  if (response.status !== 400 || !text.includes("not enough memory")) throw new Error(`${reading.logs} answered ${response.status}: ${text.slice(0, 200)}`);
   const [wait, ...left] = waits;
   if (wait === undefined) throw shortOfMemory(refused + 1);
   await sleep(wait);
-  return rows(from, query, left);
+  return rows(reading, query, left);
 }
 
 /** The one line said of a query the store refused `times` times for want of memory. */

@@ -3,7 +3,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { CODE_KIND } from "../ticket-mode/failure-alerts/errors.ts";
+import { CODE_KIND, readErrors } from "../ticket-mode/failure-alerts/errors.ts";
 import { errorsRoute } from "../ticket-mode/errors-route.ts";
 import { BoardRefusal, type BoardClient } from "./board-client.ts";
 import { errorsAnswer, failureText } from "./errors-command.ts";
@@ -92,11 +92,9 @@ test("a lasting refusal is one short line without the query, after four tries", 
   assert.equal(logs.queries.length, 4);
 });
 
-test("a read whose time runs out between tries still says the store is short of memory", async (context) => {
+test("a read whose time runs out between tries still says the store is short of memory", async () => {
   const logs = await store({ refusals: Number.POSITIVE_INFINITY });
-  const timeout = AbortSignal.timeout.bind(AbortSignal);
-  context.mock.method(AbortSignal, "timeout", () => timeout(100));
-  await assert.rejects(errorsAnswer([], boardOver(logs.url), NOW), /short of memory and refused the query once\. Run this again/);
+  await assert.rejects(readErrors(logs.url, { sinceMs: NOW }, 100), /short of memory and refused the query once\. Run this again/);
 });
 
 test("another 400 is not asked again, and an argument's refusal still says the usage", async () => {

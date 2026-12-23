@@ -2,7 +2,7 @@
 // no-token: gh -- it runs only docker compose, on a throwaway project of its own
 /**
  * The log store's memory (HEY-322): a throwaway VictoriaLogs started from the installed compose file, holding a made-up day, is asked every query of the alert rules and the dashboard and ten `atomaut errors`
- * at once, five times. Run with ATOMAUT_HOST_TESTS=1 on a host with Docker: CI has no store. It takes about a minute.
+ * at once, five times. Run with ATOMAUT_HOST_TESTS=1 on a host with Docker: CI has no store. It takes under a minute.
  */
 import { after, test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
