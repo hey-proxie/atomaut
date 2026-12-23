@@ -1159,8 +1159,7 @@ export function reloadService(name: ServiceName, deps: ServiceDeps): void {
     loadLaunchd({ name, unit, deps }, previous);
   } else {
     must(deps.run("systemctl", ["--user", "daemon-reload"]), "systemctl --user daemon-reload");
-    freePort(name, unit, deps);
-    restartUnit(unit.id, deps);
+    freeAndRestart(name, unit, deps);
   }
 }
 
@@ -1174,6 +1173,12 @@ function freePort(name: ServiceName, unit: Unit, deps: ServiceDeps): boolean {
   return freeTerminalPort({ id: unit.id, environment: unitEnvironment(unit, () => unit.text) ?? {} }, { host, uid, run });
 }
 
+/** Restarts the systemd unit of `name`, which is `unit`, on `deps`, its port freed first (`freePort`). REFUSES as `restartUnit` does. */
+function freeAndRestart(name: ServiceName, unit: Unit, deps: ServiceDeps): void {
+  freePort(name, unit, deps);
+  restartUnit(unit.id, deps);
+}
+
 /** Restart the systemd unit `id` through `deps`, its failures forgotten first. REFUSES a restart the manager refuses. */
 function restartUnit(id: string, deps: ServiceDeps): void {
   resetFailed(id, deps);
@@ -1182,16 +1187,22 @@ function restartUnit(id: string, deps: ServiceDeps): void {
 
 /**
  * Restart a registered service, so it loads the tool's `current` version again. Writes no unit: the plist names `<tool>/current`, which an update does not change. On launchd a service that
- * is registered but not loaded is bootstrapped, and one that is not registered is refused. With `onlyWhenFreed`, a systemd unit is restarted only when an older copy of the terminal was just ended.
+ * is registered but not loaded is bootstrapped, and one that is not registered is refused.
  */
-export function restartService(name: ServiceName, deps: ServiceDeps, { onlyWhenFreed = false }: Readonly<{ onlyWhenFreed?: boolean }> = {}): void {
+export function restartService(name: ServiceName, deps: ServiceDeps): void {
   const unit = unitFor(name, deps);
   if (unit.manager === "launchd") {
     const agent = { name, unit, deps };
     if (isLoaded(agent)) launchctlMust(agent, "restart", ["kickstart", "-k", launchdTarget(unit, deps)]);
     else if (deps.exists(unit.path)) bootstrap(agent);
     else throw new ServiceRefusal(`the ${name} service is not registered. \`atomaut start ${name}\` registers and starts it.`);
-  } else if (freePort(name, unit, deps) || !onlyWhenFreed) restartUnit(unit.id, deps);
+  } else freeAndRestart(name, unit, deps);
+}
+
+/** Restarts the terminal on `deps` only when an older copy that held its port was just ended (HEY-296). REFUSES as `restartService` does. */
+export function restartFreedTerminal(deps: ServiceDeps): void {
+  const unit = unitFor("terminal", deps);
+  if (freePort("terminal", unit, deps)) restartUnit(unit.id, deps);
 }
 
 /**

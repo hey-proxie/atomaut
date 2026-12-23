@@ -1,10 +1,10 @@
-Every unit atomaut ships that restarts has a restart limit or says why it is endless, the event tunnel is not shipped where the exposure is `local` and exits 2 for a setting no retry can mend, and a unit that stays failed is an alert (HEY-296, step 3 of 4).
+An older copy of the web terminal that holds the terminal's port is ended before the unit is started or restarted, and once in each update; a program that is not such a copy is named and left alone (HEY-296, step 4 of 4).
 
 History: full
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/packaging/restart-limits.test.ts src/event-tunnel.test.ts src/host-units/unit-asks.test.ts src/install/service.test.ts src/install/update.test.ts src/host-units/long-running-restart.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/install/terminal-holder src/install/service.test.ts
 ```
 
-Mutation: drop a `StartLimitBurst=20` line from a unit template, or `exposureRefusal` from `templateRefusals`, and a test above fails.
+Mutation: drop `replaceOldTerminal` from `tool-migrate.ts`, or a name from `SAME_AS_UNIT` in `terminal-holder/holder.ts`, and a test above fails.

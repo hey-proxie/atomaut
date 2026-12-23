@@ -7,6 +7,7 @@
  * Anything else, or anything that cannot be read, is never signalled: one line says the pid, its program's folder and the condition that failed. No value of its environment is printed.
  * @module
  */
+import { within } from "../herdr-place.ts";
 import type { Run } from "../service.ts";
 
 /** The variables a server must share with the unit, and the only ones read from its environment. */
@@ -100,7 +101,7 @@ function endOrLeave(listening: Target, judging: Judging): boolean {
 
 const named = ({ pid, facts }: Target): string => `pid ${pid} (program folder ${facts.folder ?? "unreadable"})`;
 
-const isInUnit = ({ cgroup }: ProcessFacts, { cgroup: unit }: Judging): boolean => cgroup !== null && unit !== null && unit !== "" && (cgroup === unit || cgroup.startsWith(`${unit}/`));
+const isInUnit = ({ cgroup }: ProcessFacts, { cgroup: unit }: Judging): boolean => cgroup !== null && unit !== null && within(cgroup, unit);
 
 /** Null when `judging` finds the `listening` process not ours, whatever its parent is. Else its parent when that is ours too (the launcher, which could start the server again), else the listener. */
 function topmostOurs(listening: Target, judging: Judging): Target | null {
