@@ -55,4 +55,7 @@ test("HEY-302: the scope rule says a known gap against the acceptance is fixed o
   assert.match(SCOPE_RULE, /If it cannot be fixed, ask before the change goes up: a `working` outcome with a `session` wait and `"escalation": "contradicts"`/);
   assert.match(SCOPE_RULE, /It is never only declared: not at the top of the body, not under "Decisions made without a person", and not because the plan decided it\./);
   assert.match(PLANNER_SCOPE_RULE, /A plan decision never narrows a line of the ticket's Done-when or Acceptance/);
+  assert.match(SCOPE_RULE, /the decision line you propose, to be recorded with `add_decision`/);
+  assert.match(SCOPE_RULE, /In a round whose outcomes include no `working`, end `needs-human`/);
+  assert.match(SCOPE_RULE, /nor is an After-merge line or one no branch can meet before merge\. A behaviour you could not check live is not a gap either/);
 });

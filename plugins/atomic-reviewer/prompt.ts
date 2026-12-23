@@ -134,9 +134,11 @@ export const reviewDiffRule = (base: string): string => "Judge the Region check,
   + "A path that is not on it is not this pull request's: never name it in a Region or Outside-Region finding. "
   + `Do not use this checkout's \`origin/${base}\`, a two-dot diff or the working tree to find the changed files.`;
 
-/** The most of one reply, or of the Done-when, the prompt quotes: a longer text is cut and says so, and the reviewer reads the rest on the pull request. */
+/** The most of one reply, or of a section of the plan, the prompt quotes: a longer text is cut and says so, and the reviewer reads the rest on the pull request. */
 const REPLY_LIMIT = 4000;
-const DONE_WHEN_LIMIT = 8000;
+const PLAN_LIMIT = 8000;
+/** The most of the ticket's contract the prompt quotes: its Done-when and its Acceptance (HEY-302), so twice a section's room, or a long Done-when would cut the Acceptance off. */
+const CONTRACT_LIMIT = 2 * PLAN_LIMIT;
 
 const cut = (text: string, limit: number): string => (text.length > limit ? `${text.slice(0, limit)}\n[cut: ${text.length - limit} more characters on the pull request]` : text);
 const indented = (text: string): string => text.split("\n").map((line) => `  ${line}`).join("\n");
@@ -183,12 +185,12 @@ function newestDecisions(decisions: string): string {
 
 /** The plan's decisions as the plan words them, cut at the Done-when's limit, with the order of authority and the escalation list they cannot override. Nothing when the plan records none. */
 export const planDecisionWords = (planDecisions: string | undefined, escalation: string | undefined): string =>
-  (planDecisions === undefined ? "" : [`The plan's decisions, as the board read them:\n\n${cut(planDecisions, DONE_WHEN_LIMIT)}`, PLAN_DECISION_RULE, ...(escalation === undefined ? [] : [escalation]), PLAN_DEVIATION_RULE].join("\n\n"));
+  (planDecisions === undefined ? "" : [`The plan's decisions, as the board read them:\n\n${cut(planDecisions, PLAN_LIMIT)}`, PLAN_DECISION_RULE, ...(escalation === undefined ? [] : [escalation]), PLAN_DEVIATION_RULE].join("\n\n"));
 
 /** The step a partial pull request finishes (A11-175): which step it is, its section of the plan or the line that says there is none, and the ratchets' direction. */
 const stepWords = ({ step, of, section }: ReviewStep): string => [
   `This pull request is step ${step} of ${of} of its ticket's plan. Review it against that step and not against the whole ticket.`,
-  section === null ? NO_SECTION_LINE : `The plan's section for step ${step}:\n\n${cut(section, DONE_WHEN_LIMIT)}`,
+  section === null ? NO_SECTION_LINE : `The plan's section for step ${step}:\n\n${cut(section, PLAN_LIMIT)}`,
   RATCHET_RULE,
 ].join("\n\n");
 
@@ -235,9 +237,9 @@ function closesWords({ key, merged }: ReviewClosing): string {
  * Done-when is headed as the last step's: the ticket's whole-ticket lines are met by step `of` of `of`, so this step is not blocked on one, unless the step makes it harder to meet.
  */
 function contractWords({ doneWhen, step }: Pick<ReviewBrief, "doneWhen" | "step">): string {
-  if (step === undefined) return doneWhen === null ? NO_TICKET_LINE : `The ticket's Done-when, as the ticket states it:\n\n${cut(doneWhen, DONE_WHEN_LIMIT)}`;
+  if (step === undefined) return doneWhen === null ? NO_TICKET_LINE : `The ticket's Done-when, as the ticket states it:\n\n${cut(doneWhen, CONTRACT_LIMIT)}`;
   const forLast = doneWhen === null ? NO_TICKET_LINE
-    : `The ticket's Done-when, for the last step (step ${step.of} of ${step.of}), as the ticket states it:\n\n${cut(doneWhen, DONE_WHEN_LIMIT)}\n\n`
+    : `The ticket's Done-when, for the last step (step ${step.of} of ${step.of}), as the ticket states it:\n\n${cut(doneWhen, CONTRACT_LIMIT)}\n\n`
       + "Do not block this step on a whole-ticket line that only the last step can meet, unless this step makes that line harder to meet.";
   return `${stepWords(step)}\n\n${forLast}`;
 }

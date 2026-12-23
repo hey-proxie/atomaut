@@ -21,6 +21,8 @@ test("HEY-302: the rule compares each stated limit with the ticket's lines, and 
   assert.match(DECLARED_GAP_RULE, /Only the ticket's own Decisions can allow it: a plan's decision, the body's explanation or a reply cannot\./);
   assert.match(DECLARED_GAP_RULE, /A limit that contradicts no line of the ticket is not a finding/);
   assert.match(DECLARED_GAP_RULE, /quote each acceptance line itself, not a paraphrase/);
+  assert.match(DECLARED_GAP_RULE, /Show the comparison in your review, one line per limit/);
+  assert.match(DECLARED_GAP_RULE, /So is a line of either section that no branch can meet before merge/);
   assert.match(PLAN_DECISION_RULE, /Nor does a plan decision bind where it contradicts a line of the ticket's Done-when or Acceptance, unless the ticket's Decisions allow it/);
 });
 
@@ -30,6 +32,7 @@ test("HEY-302: the row-review skill, which gets no prompt of ours, says the same
   assert.ok(skill.includes(DECLARED_GAP_FINDING), "the same key sentence");
   assert.ok(skill.includes("Quote the line itself, word for word, not a paraphrase."));
   assert.ok(skill.includes("one per Acceptance criterion"));
+  assert.ok(skill.includes("so is one no branch can meet before merge"));
 });
 
 test("HEY-302: the fixture's ticket, which has only an Acceptance section, reaches the reviewer's prompt with its line and the rule", () => {
@@ -37,4 +40,9 @@ test("HEY-302: the fixture's ticket, which has only an Acceptance section, reach
   const words = reviewWords(GATE, { doneWhen: contractOf(row.body) });
   assert.ok(words.includes("still held in every form that is held today"));
   assert.ok(words.includes(DECLARED_GAP_RULE) && !words.includes(NO_TICKET_LINE));
+});
+
+test("HEY-302: a long Done-when does not cut the Acceptance that follows it out of the prompt", () => {
+  const contract = contractOf(`## Done-when\n\n- ${"x".repeat(9000)}\n\n## Acceptance\n\n- every form is still held`);
+  assert.ok(reviewWords(GATE, { doneWhen: contract }).includes("- every form is still held"));
 });
