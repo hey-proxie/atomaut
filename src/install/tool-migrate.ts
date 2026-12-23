@@ -20,6 +20,7 @@ import { repointUnitHomes } from "./unit-home-references.ts";
 import { currentLink, versionNameOf } from "./tool-versions.ts";
 import { writeAtomic } from "./write-atomic.ts";
 import { attempt } from "../lib/attempt.ts";
+import { replaceOldTerminal } from "./terminal-holder/after-update.ts";
 import { hasTicketOnlyShape } from "../ticket-mode/ticket-only-shape.ts";
 import { toolRootsInUse } from "../ticket-mode/queue/queue-pins.ts";
 
@@ -56,6 +57,7 @@ export function migrateInstall({ warn = console.error, ...given }: Install & { w
   const renaming = { ...services, env: { ...envAfter, XPC_SERVICE_NAME: env.XPC_SERVICE_NAME } };
   lines.push(...migrateRenamedUnits(renaming, { names: ALL_BUT_THE_UPDATER, warn }));
   lines.push(...rewriteStaleUnits({ entry: entryAfter, env, services, warn }));
+  replaceOldTerminal(services, warn);
   lines.push(...migrateRenamedUnits(renaming, { names: [UPDATER], warn }));
   lines.push(...removeOldLauncher({ binDir, toolHomes: [dirname(tool), ...Object.values(toolHomePaths(home))], toolRootsInUse: () => versionsHeld(envAfter) }, warn));
   if (versionNameOf(oldRoot) !== null || isOrgHost(hostPathAfter)) return lines;

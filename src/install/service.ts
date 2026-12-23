@@ -54,6 +54,8 @@ import { attempt } from "../lib/attempt.ts";
 import { UPDATES_OFF_TEXT, updatesOffPath } from "./update-safety.ts";
 import { REFUSED_EXIT, REFUSED_EXIT_ENV } from "./refused-exit.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
+import { freeTerminalPort, type PortHost } from "./terminal-holder/holder.ts";
+import { procPortHost } from "./terminal-holder/proc-host.ts";
 
 export { ServiceRefusal };
 
@@ -108,6 +110,8 @@ export type ServiceDeps = Readonly<{
   exposure?: (host: Record<string, unknown>) => Promise<Exposure>;
   /** Waits `ms` milliseconds, synchronously (`reloadService` and `restartService` are, as `update` is): the wait for launchd to finish a bootout. The default blocks the thread; a test passes a no-op. */
   pause?: (ms: number) => void;
+  /** How the server holding the terminal's port is found and ended before the terminal starts (HEY-296). None is read or signalled without it. */
+  portHost?: PortHost;
 }>;
 
 /** A served service that started on loopback, and whose entry on the network was then refused: it runs, and the exposure does not reach it. */
@@ -937,6 +941,7 @@ function installSystemd(name: ServiceName, unit: Unit, deps: ServiceDeps): void 
   must(deps.run("systemctl", ["--user", "enable", unit.id]), `systemctl --user enable ${unit.id}`);
   for (const path of oldUnitFiles(name, deps).toReversed()) deps.run("systemctl", ["--user", "disable", basename(path)]);
   const verb = name === "herdr" ? "start" : "restart";
+  freePort(name, unit, deps);
   resetFailed(unit.id, deps);
   must(deps.run("systemctl", ["--user", verb, unit.id]), `systemctl --user ${verb} ${unit.id}`);
 }
@@ -1154,8 +1159,24 @@ export function reloadService(name: ServiceName, deps: ServiceDeps): void {
     loadLaunchd({ name, unit, deps }, previous);
   } else {
     must(deps.run("systemctl", ["--user", "daemon-reload"]), "systemctl --user daemon-reload");
-    restartUnit(unit.id, deps);
+    freeAndRestart(name, unit, deps);
   }
+}
+
+/**
+ * Before the terminal starts, ends an older copy of it that holds its port (HEY-296, `terminal-holder/`): the port of `unit`, on the machine of `deps`. Nothing on macOS, or when `name` is another service.
+ * @returns whether a copy was ended
+ */
+function freePort(name: ServiceName, unit: Unit, deps: ServiceDeps): boolean {
+  const { portHost: host, uid, run } = deps;
+  if (name !== "terminal" || unit.manager !== "systemd" || host === undefined) return false;
+  return freeTerminalPort({ id: unit.id, environment: unitEnvironment(unit, () => unit.text) ?? {} }, { host, uid, run });
+}
+
+/** Restarts the systemd unit of `name`, which is `unit`, on `deps`, its port freed first (`freePort`). REFUSES as `restartUnit` does. */
+function freeAndRestart(name: ServiceName, unit: Unit, deps: ServiceDeps): void {
+  freePort(name, unit, deps);
+  restartUnit(unit.id, deps);
 }
 
 /** Restart the systemd unit `id` through `deps`, its failures forgotten first. REFUSES a restart the manager refuses. */
@@ -1175,7 +1196,13 @@ export function restartService(name: ServiceName, deps: ServiceDeps): void {
     if (isLoaded(agent)) launchctlMust(agent, "restart", ["kickstart", "-k", launchdTarget(unit, deps)]);
     else if (deps.exists(unit.path)) bootstrap(agent);
     else throw new ServiceRefusal(`the ${name} service is not registered. \`atomaut start ${name}\` registers and starts it.`);
-  } else restartUnit(unit.id, deps);
+  } else freeAndRestart(name, unit, deps);
+}
+
+/** Restarts the terminal on `deps` only when an older copy that held its port was just ended (HEY-296). REFUSES as `restartService` does. */
+export function restartFreedTerminal(deps: ServiceDeps): void {
+  const unit = unitFor("terminal", deps);
+  if (freePort("terminal", unit, deps)) restartUnit(unit.id, deps);
 }
 
 /**
@@ -1407,5 +1434,6 @@ export function defaultServiceDeps(): ServiceDeps {
     platform: process.platform, env: process.env, home: homedir(), uid: userInfo().uid, node: process.execPath, toolRoot: toolEntryOf(TOOL_ROOT),
     run: defaultRun, exists: existsSync, read: readOrNull, write: (path, text) => writeAtomic(path, text, 0o644), commands: COMMANDS,
     user: userInfo().username,
+    portHost: procPortHost(),
   });
 }

@@ -41,7 +41,8 @@ export type PlaceReads = Readonly<{
   jobPid: (label: string) => number | null;
 }>;
 
-const within = (cgroup: string, unit: string): boolean => unit !== "" && (cgroup === unit || cgroup.startsWith(`${unit}/`));
+/** Whether the control group `cgroup` is that of `unit`, or inside it; never for a unit with none (`""`). */
+export const within = (cgroup: string, unit: string): boolean => unit !== "" && (cgroup === unit || cgroup.startsWith(`${unit}/`));
 
 /** How bad a place is for a restart of the instance: the worst of several servers is the one reported. */
 const SEVERITY: Readonly<Record<"unit" | "elsewhere" | "instance", number>> = { unit: 0, elsewhere: 1, instance: 2 };
