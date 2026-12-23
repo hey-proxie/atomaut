@@ -68,26 +68,24 @@ export class QueueDatabase {
 
   /** The database at `path`, which is there. THROWS for one of another version, an empty one included: what it held is not known to be nothing. */
   static open(path: string): QueueDatabase {
-    const db = new DatabaseSync(path, { timeout: BUSY_MS });
-    db.exec("PRAGMA synchronous = NORMAL");
-    return new QueueDatabase(db).#ofThisVersion(path);
+    return new QueueDatabase(openBoardDatabase(path));
   }
 
   /** The database at `path`, to read alone. THROWS when there is none, or it is of another version. */
   static openToRead(path: string): QueueDatabase {
-    return new QueueDatabase(new DatabaseSync(path, { readOnly: true, timeout: BUSY_MS })).#ofThisVersion(path);
+    return new QueueDatabase(ofThisVersion(new DatabaseSync(path, { readOnly: true, timeout: BUSY_MS }), path));
   }
 
   /** The queue as the last commit left it. */
   read(): SavedQueue {
     let queue: SavedQueue = {};
-    this.#inTransaction(() => { queue = this.#queue(); }, "BEGIN");
+    inTransaction(this.#db, () => { queue = this.#queue(); }, "BEGIN");
     return queue;
   }
 
   /** Save `after` in one transaction, writing the rows whose value is not the very one `before` holds: `before` is the queue last saved here, or null when none was. THROWS, with nothing saved, when it cannot. */
   write(before: Queue | null, after: Queue): void {
-    this.#inTransaction(() => this.#writeChanged(before, after));
+    inTransaction(this.#db, () => this.#writeChanged(before, after));
   }
 
   /**
@@ -95,7 +93,7 @@ export class QueueDatabase {
    * `write` does.
    */
   exportTo(write: (saved: SavedQueue) => void): void {
-    this.#inTransaction(() => {
+    inTransaction(this.#db, () => {
       write(this.#queue());
       this.#put("board", EXPORTED, true);
     });
@@ -108,34 +106,15 @@ export class QueueDatabase {
 
   #fill(queue: Queue, check: (saved: SavedQueue) => void): void {
     this.#db.exec("PRAGMA journal_mode = WAL");
-    this.#inTransaction(() => {
+    inTransaction(this.#db, () => {
       this.#db.exec(SCHEMA);
       this.#writeChanged(null, queue);
       check(this.#queue());
     });
   }
 
-  #ofThisVersion(path: string): this {
-    const version = versionOf(this.#db);
-    if (version === SCHEMA_VERSION) return this;
-    this.close();
-    throw new Error(`${path} is a board database of version ${version}, and this release reads version ${SCHEMA_VERSION}`);
-  }
-
   close(): void {
     this.#db.close();
-  }
-
-  /** Do `work` between `begin` and a commit. THROWS what failed, with nothing changed: that is said and not a failing rollback, since a full disk can have rolled the transaction back already. */
-  #inTransaction(work: () => void, begin: "BEGIN" | "BEGIN IMMEDIATE" = "BEGIN IMMEDIATE"): void {
-    const done = attempt(() => {
-      this.#db.exec(begin);
-      work();
-      this.#db.exec("COMMIT");
-    });
-    if (done.ok) return;
-    attempt(() => this.#db.exec("ROLLBACK"));
-    throw done.error;
   }
 
   #queue(): SavedQueue {
@@ -177,6 +156,41 @@ export class QueueDatabase {
   #put(table: Table, key: string, value: unknown): void {
     this.#db.prepare(`INSERT INTO ${table} (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`).run(key, JSON.stringify(value));
   }
+}
+
+/**
+ * The board's database at `path`, which is there, open to write with the board's settings. THROWS, with nothing left open, for one of another version.
+ * @param path the database's file
+ */
+export function openBoardDatabase(path: string): DatabaseSync {
+  const db = new DatabaseSync(path, { timeout: BUSY_MS });
+  db.exec("PRAGMA synchronous = NORMAL");
+  return ofThisVersion(db, path);
+}
+
+/** `db`, opened from `path`, when its tables are of this release's version. THROWS, with `db` closed, when not. */
+function ofThisVersion(db: DatabaseSync, path: string): DatabaseSync {
+  const version = versionOf(db);
+  if (version === SCHEMA_VERSION) return db;
+  db.close();
+  throw new Error(`${path} is a board database of version ${version}, and this release reads version ${SCHEMA_VERSION}`);
+}
+
+/**
+ * Do `work` on `db` between `begin` and a commit. THROWS what failed, with nothing changed: that is said and not a failing rollback, since a full disk can have rolled the transaction back already.
+ * @param db an open database
+ * @param work what to do in the transaction
+ * @param begin how it begins: `BEGIN` for one that only reads
+ */
+export function inTransaction(db: DatabaseSync, work: () => void, begin: "BEGIN" | "BEGIN IMMEDIATE" = "BEGIN IMMEDIATE"): void {
+  const done = attempt(() => {
+    db.exec(begin);
+    work();
+    db.exec("COMMIT");
+  });
+  if (done.ok) return;
+  attempt(() => db.exec("ROLLBACK"));
+  throw done.error;
 }
 
 /** The version of the tables `db` holds, 0 for a database with none yet. */
