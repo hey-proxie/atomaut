@@ -14,6 +14,7 @@ import { type Chain, chainsOf } from "./descent/chains.ts";
 import { inDrainOrder } from "./drain-order.ts";
 import { type Dropped, type FilingLedger, loadLedger } from "./ledger.ts";
 import { groupHeld, groupOf, type HeldEntry, type HeldGroup, loadHeld } from "./held.ts";
+import { declinedIn } from "./descent/declined.ts";
 import { type FilingMarks, isMarked, isTicketKey, loadMarks, saveMarks, releasedIds, withDismissed, withMerged, withReleased } from "./marks.ts";
 
 /** The fewest characters of a prefix that names a held id. */
@@ -162,12 +163,12 @@ function release(board: FilingsBoard, body: Body): Answer {
 }
 
 /**
- * What a release can name in `stateDir`, and the person's marks: the filings that wait, and those the board dropped that are not released yet (HEY-324).
+ * What a release can name in `stateDir`, and the person's marks: the filings that wait, and those a decision dropped that are not released yet (HEY-324).
  * @param stateDir the board's state directory
  */
 function releasableIn(stateDir: string): Readonly<{ marks: FilingMarks; held: readonly HeldEntry[] }> {
   const { marks, held, dropped } = readAll(stateDir);
-  const unreleased = Object.entries(dropped).filter(([id]) => !(id in marks.released));
+  const unreleased = declinedIn(dropped).filter(([id]) => !(id in marks.released));
   return { marks, held: [...held, ...unreleased.map(([id, { title, runKey }]): HeldEntry => ({ id, title, runKey, why: "cap", escalation: null, since: null }))] };
 }
 

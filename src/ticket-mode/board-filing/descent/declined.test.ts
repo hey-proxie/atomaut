@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { filingsRoute, type FilingsView } from "../route.ts";
 import { chainBoard, NO_MORE_DECISION, LAST_TWO } from "./chain.test.support.ts";
 import { decliningSentence } from "./declined.ts";
+import { loadLedger, saveLedger, withDropped } from "../ledger.ts";
 
 const SENTENCE = "No further ticket is wanted for contrived inputs of blankComments that no real source file holds: the two inputs named under 'Found on the path' are accepted as they are.";
 const OTHER = { title: "the doctor misses a full disk", description: "`src/doctor/disk.ts` says nothing." };
@@ -50,4 +51,11 @@ test("HEY-324: a declined finding is released through the route and filed, even 
   const [status] = filingsRoute(board, { method: "POST", path: "/api/filings/release", body: { id: dismissed(made)[0].id } })!;
   assert.equal(status, 200);
   assert.equal((await made.run("HEY-999", [])).length, 1);
+});
+
+test("HEY-324: a finding dropped for another reason is not released", () => {
+  const { stateDir, now } = chainBoard();
+  saveLedger(stateDir, withDropped(loadLedger(stateDir), "done", { at: now(), reason: "the step has happened", title: "Publish it", runKey: "HEY-257" }));
+  const [status] = filingsRoute({ stateDir, now }, { method: "POST", path: "/api/filings/release", body: { id: "done" } })!;
+  assert.equal(status, 404);
 });

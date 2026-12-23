@@ -15,6 +15,7 @@ import { fileWith, LIMIT_REFUSAL, type TrackerWriteDeps } from "../tracker-write
 import type { HoldReason } from "./agent-hold.ts";
 import { type Covering, coveredBy } from "./covering.ts";
 import { withLine } from "./descent/line.ts";
+import { declinedReason } from "./descent/declined.ts";
 import { declineOf, type Placed, type Placement, placementOf, type PlacementReads } from "./descent/placement.ts";
 import { alsoFoundLine, alsoFoundLines } from "./held-pass.ts";
 import { type FilingLedger, withDescent, withDropped, withFiled } from "./ledger.ts";
@@ -142,7 +143,7 @@ async function withoutDeclined(state: PassState, group: TicketGroup): Promise<Ti
   for (const finding of findingsOf(group)) {
     const sentence = await declineOf(readsOf(state), placedOf(finding));
     if (sentence === null) wanted.push(finding);
-    else drop(state, finding, `${finding.runKey}'s Decisions want no more of this kind: "${sentence}"`);
+    else drop(state, finding, declinedReason(finding.runKey!, sentence));
   }
   const [first, ...others] = wanted;
   return first === undefined ? null : { ...group, first, others, released: first.released };

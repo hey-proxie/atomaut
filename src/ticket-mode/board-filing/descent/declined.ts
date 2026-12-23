@@ -41,6 +41,22 @@ const namesIn = (kind: string): string[] => [...[...kind.matchAll(QUOTED_NAME)].
 /** Whether `sentence` says no more tickets are wanted. PURE. */
 const isDeclining = (sentence: string): boolean => DECLINING.some((way) => way.test(sentence));
 
+/** What the reason of a drop by a decision says; no other drop says it, and only such a drop is released. */
+const DECLINED = "Decisions want no more of this kind";
+
+/**
+ * Why a finding of the run of `runKey` is dropped. PURE.
+ * @param runKey the run's ticket key
+ * @param sentence the sentence that declines it
+ */
+export const declinedReason = (runKey: string, sentence: string): string => `${runKey}'s ${DECLINED}: "${sentence}"`;
+
+/**
+ * The findings of `dropped` that a decision dropped, which a release still files. PURE.
+ * @param dropped what the board dropped
+ */
+export const declinedIn = <Drop extends Readonly<{ reason: string }>>(dropped: Readonly<Record<string, Drop>>): [string, Drop][] => Object.entries(dropped).filter(([, { reason }]) => reason.includes(DECLINED));
+
 /**
  * The sentence of the Decisions in `description` that declines `finding`, or null when none does.
  * @param description the description of the ticket whose run found it

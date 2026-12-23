@@ -2,7 +2,7 @@
 /**
  * What a filing pass finds unsettled (HEY-265): the detector items that are due, the findings and writer requests of the runs on the queue, and those of runs that left it, as long as the last pass held them. What the daily cap does not
  * govern is settled here and not answered: a finding in an escalation item's area is held for a person before any other rule, a moved repository's goes to the board that owns it, one that names a ticket is related to that ticket, and one
- * whose step has happened is dropped. A run that left the queue is also read when a person released a finding of it that the board dropped (HEY-324).
+ * whose step has happened is dropped. A run that left the queue is also read when a person released a finding of it that a decision dropped (HEY-324).
  */
 import { join } from "node:path";
 import { toolPinOf } from "../pool-pin.ts";
@@ -11,6 +11,7 @@ import { reposOfEntry } from "../repo-holds/holds.ts";
 import { type MovedRepo, movedRepoOf } from "../repo-holds/owning-board.ts";
 import { ticketDir } from "../ticket-paths.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
+import { declinedIn } from "./descent/declined.ts";
 import { isExempt } from "./descent/exempt.ts";
 import { foundByLine } from "./descent/line.ts";
 import { type Candidate, decisionOf, descriptionOf, titleOf } from "./detectors.ts";
@@ -96,9 +97,9 @@ function runsOf(state: PassState): Run[] {
   return [...entries.map((entry) => runOf(entry.ticket.key, entry)), ...[...new Set(left)].map((key) => runOf(key))];
 }
 
-/** The findings the board dropped that a person has released since, as `state` has them (HEY-324): their runs' files are read again, whether or not the run is on the queue. */
+/** The findings a decision dropped that a person has released since, as `state` has them (HEY-324): their runs' files are read again, whether or not the run is on the queue. */
 const releasedDrops = (state: PassState): readonly Readonly<{ id: string; runKey: string }>[] =>
-  Object.entries(state.ledger.dropped ?? {}).filter(([id]) => state.marked.released.has(id)).map(([id, { runKey }]) => ({ id, runKey }));
+  declinedIn(state.ledger.dropped ?? {}).filter(([id]) => state.marked.released.has(id)).map(([id, { runKey }]) => ({ id, runKey }));
 
 /**
  * Whether the filing `id` of `run` is still to be settled: of a run that left the queue, only what the last pass held or a person released from the dropped is.

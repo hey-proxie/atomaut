@@ -12,7 +12,7 @@
  *   entry is dropped once its detector stops seeing the item, a finding's is kept. Absent until there is one.
  * - `quiet`: until when a pass leaves an id alone, after a search found it covered or the tracker refused it, so a lasting duplicate is not searched for at every refresh.
  * - `compared`: when a held finding was last compared with the tracker's tickets (HEY-265), for the ones still held. Absent until there is one.
- * - `dropped`: the findings the board dropped because the step they ask for has happened (HEY-265), with the time, the reason, the title and the run. Kept, as a finding's filing is. Absent until there is one.
+ * - `dropped`: the findings the board dropped because the step they ask for has happened (HEY-265) or their finder's Decisions decline them (HEY-324), with the time, the reason, the title and the run. Kept, as a finding's filing is. Absent until there is one.
  * - `descent`: by ticket key, the line of each ticket filed for a finding (HEY-324, `descent/`): kept, as a finding's filing is. `descentCheckedAt` is when the tracker was last asked which parked tickets have ended. Absent until there is one.
  * - `perDay`: how many tickets were filed on each UTC date, for the last {@link WINDOW_DAYS} days.
  */
