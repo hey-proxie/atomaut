@@ -32,37 +32,27 @@ export function followOverlaps(ctx: PoolContext): void {
   const { entries } = ctx.store.get();
   // Only a run whose Region was never read: the ticket text the queue holds is the one the run was queued with, and the board's later reads of the tracker (`followTicketTexts`) are newer than it.
   for (const entry of entries) if (entry.regionPaths === undefined && isQueuedOrLive(entry)) noteRegion(ctx, entry.ticket.key, entry.ticket.description);
-  const next = dropSettledOverlapStacks(stampNeverHold(ctx, stampGenerated(ctx, ctx.store.get())));
+  const next = dropSettledOverlapStacks(stampUncontested(ctx, ctx.store.get()));
   if (next !== ctx.store.get()) update(ctx, () => next);
 }
 
 /**
- * Stamp each run of `queue` with the files its repositories declare generated (A11-558), as the board last read them for the pool `ctx` (`generated-files/read.ts`), so the overlap hold, which reads the queue alone, leaves them out of every claim. A run
- * whose list is already the one read is left as it is, so nothing is written when nothing changed. A repository whose declaration is missing, refused or unread has no files, and a run holding a list from before drops it: every file counts then.
+ * Stamp each run of `queue` with the files its repositories declare generated (A11-558), as the board last read them for the pool `ctx` (`generated-files/read.ts`), and with the board's `tickets.neverHold` (HEY-319), so the overlap hold,
+ * which reads the queue alone, leaves both out of every claim. A repository whose declaration is missing, refused or unread has no files, and a run holding a list from before drops it: every file counts then.
  */
-function stampGenerated(ctx: PoolContext, queue: Queue): Queue {
-  const declared = declaredPaths(ctx);
-  const stamped = queue.entries.map((entry) => (sameList(entry.generated ?? [], declared) ? entry : withGenerated(entry, declared)));
+const stampUncontested = (ctx: PoolContext, queue: Queue): Queue =>
+  stampList(stampList(queue, "generated", declaredPaths(ctx)), "neverHold", ctx.settings.neverHold ?? []);
+
+/** `queue` with `list` as each run's `field`. A run whose list is already that one is left as it is, so nothing is written when nothing changed. PURE. */
+function stampList(queue: Queue, field: "generated" | "neverHold", list: readonly string[]): Queue {
+  const stamped = queue.entries.map((entry) => (sameList(entry[field] ?? [], list) ? entry : withList(entry, field, list)));
   return stamped.some((entry, at) => entry !== queue.entries[at]) ? { ...queue, entries: stamped } : queue;
 }
 
-/** Stamp each run of `queue` with the `tickets.neverHold` of the pool `ctx` (HEY-319), as {@link stampGenerated} does the generated files: a run already holding the setting is left as it is, and one holding entries the setting no longer has drops them. */
-function stampNeverHold(ctx: PoolContext, queue: Queue): Queue {
-  const named = ctx.settings.neverHold ?? [];
-  const stamped = queue.entries.map((entry) => (sameList(entry.neverHold ?? [], named) ? entry : withNeverHold(entry, named)));
-  return stamped.some((entry, at) => entry !== queue.entries[at]) ? { ...queue, entries: stamped } : queue;
-}
-
-/** The run `entry` with `named` as its never-hold entries, or without the field when there are none. PURE. */
-function withNeverHold(entry: Entry, named: readonly string[]): Entry {
-  const rest = withoutKeys(entry, "neverHold");
-  return named.length === 0 ? rest : { ...rest, neverHold: named };
-}
-
-/** The run `entry` with `declared` as its generated files, or without the field when there are none. PURE. */
-function withGenerated(entry: Entry, declared: readonly string[]): Entry {
-  const rest = withoutKeys(entry, "generated");
-  return declared.length === 0 ? rest : { ...rest, generated: declared };
+/** The run `entry` with `list` as its `field`, or without the field when the list is empty. PURE. */
+function withList(entry: Entry, field: "generated" | "neverHold", list: readonly string[]): Entry {
+  const rest = withoutKeys(entry, field);
+  return list.length === 0 ? rest : { ...rest, [field]: list };
 }
 
 /** Record the Region of `description` on the run `key`, when it is not the one the run holds. Nothing is written for a run that is gone or holds it already. */
