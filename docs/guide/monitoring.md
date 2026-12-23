@@ -57,21 +57,22 @@ The home page is **Hosts and failures**: the last 24 hours, with a host picker a
 
 ## Alerts
 
-Grafana checks four rules every minute (**Alerting → Alert rules**, folder `Monitoring`). A failure is identified by its host, its unit and its kind: `unit-failed` for a unit systemd marked failed, or, for an error line of the board's instance or watchdog, the line's text with numbers and ids collapsed. A success is a unit's `Finished` line.
+Grafana checks five rules every minute (**Alerting → Alert rules**, folder `Monitoring`). A failure is identified by its host, its unit and its kind: `unit-failed` for a unit systemd marked failed, or, for an error line of the board's instance or watchdog, the line's text with numbers and ids collapsed. A success is a unit's `Finished` line.
 
 | Rule | Fires when | Ends when |
 | --- | --- | --- |
 | Keeps failing | a unit failed 5 times in 3 hours (a board line: 20 times), at least once in the last hour, and for a unit, no success in the last hour | a success, or an hour without a failure |
 | New, and repeats | 5 in the last hour, and none in the 7 days before the last 24 hours | an hour without 5, or a day after it first appeared |
 | Far above its usual rate | 50 in the last hour, and over 10 times the hourly mean of the 7 days before the last 24 hours | the rate falls, or about a day after it rose |
+| Stays failed | a unit's last event is a failure, nothing has started it for 15 minutes, and it either failed twice or more since its last success or its program refused to run (exit status 2), over the last 3 days | a start or a success, or 3 days without a line |
 | Should have happened | a unit of [`should-have-run.yaml`](../../host/monitoring/should-have-run.yaml) has no success within its time | a success |
 
 "New" and "far above" stay silent for a host until the store holds more than 8 days of its lines, and "should have happened" for a unit until it holds a line of it older than the unit's time, so a new install raises nothing false. A unit that has run on a host and is then disabled or moved stays listed as "should have happened" until its lines are 30 days old. A service that is not a one-shot logs `Started` and never `Finished`, so its alert ends after an hour without a failure. An alert ends a few minutes after its rule stops holding. No notification is sent: the alerts are read in Grafana, and by the board (below). A line of the board that ends `error=<code>` is counted under that code, whatever its words: the codes are one list in [`error-line.ts`](../../src/ticket-mode/error-line.ts), and such a line also names its `ticket=` and `run=` when it has them.
 
-To change a threshold or the list, edit the files of [`host/monitoring/`](../../host/monitoring/) and run the store's install again. The rules are proven by a replay of one bad day in a throwaway store, on a host with Docker (about 4 minutes):
+To change a threshold or the list, edit the files of [`host/monitoring/`](../../host/monitoring/) and run the store's install again. The rules are proven by a replay of one bad day in a throwaway store, on a host with Docker (about 4 minutes), and "stays failed" by a test of its own (about 3):
 
 ```bash
-ATOMAUT_HOST_TESTS=1 node --import ./src/test-host-setup.ts --test src/monitoring/replay.host.test.ts
+ATOMAUT_HOST_TESTS=1 node --import ./src/test-host-setup.ts --test src/monitoring/replay.host.test.ts src/monitoring/stays-failed.host.test.ts
 ```
 
 ## On the board

@@ -35,6 +35,16 @@ import { pathToFileURL } from "node:url";
 import type { Exposure } from "./plugins/contracts/exposure.ts";
 import { hostExposure } from "./plugins/host-exposure.ts";
 import { hostFilePath } from "./install/paths.ts";
+import { REFUSED_EXIT } from "./install/refused-exit.ts";
+import { PluginActivationRefusal } from "./plugins/code-host-slot.ts";
+import { TicketSettingsRefusal } from "./ticket-mode/settings-refusal.ts";
+
+/** The errors known by name that say a setting is wrong: this file's own, and the host declaration reader's, whose module is imported only once a command runs. */
+const SETTING_REFUSALS: ReadonlySet<string> = new Set(["EventTunnelRefusal", "HostConfigRefusal"]);
+
+/** Whether `error` says a setting is wrong, so that no retry can succeed: a refusal of a host file's reader, or one the plugin loader calls final. */
+const isSettingRefusal = (error: unknown): boolean =>
+  error instanceof TicketSettingsRefusal || (error instanceof PluginActivationRefusal && error.final) || (error instanceof Error && SETTING_REFUSALS.has(error.name));
 
 /** GitHub's API. */
 const GITHUB_API = "https://api.github.com";
@@ -66,6 +76,13 @@ export class EventTunnelFailure extends Error {
   }
 }
 
+/** A setting no retry can mend, which `why` says. `up` exits {@link REFUSED_EXIT} on it, and the unit's `RestartPreventExitStatus` stops on that (HEY-296). */
+const refusal = (why: string): EventTunnelFailure => Object.assign(new EventTunnelFailure(why), { name: "EventTunnelRefusal" });
+
+/** What `command` exits with after `error`: {@link REFUSED_EXIT} when `up` met a setting no retry can mend, else 1. */
+const exitAfter = (command: string | undefined, error: unknown): number =>
+  command === "up" && isSettingRefusal(error) ? REFUSED_EXIT : 1;
+
 type Call = { fetch: Fetch, app: App, privateKey: string, now: number, apiBase?: string };
 
 const textOrNull = (value: unknown) => (typeof value === "string" && value !== "" ? value : null);
@@ -92,16 +109,18 @@ const realSleep = (ms: number): Promise<void> => new Promise((resolve) => { setT
 
 const realFetch: Fetch = (url, init) => globalThis.fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
 
-export async function main(argv: string[], deps: { out?: (line: string) => unknown, fetch?: Fetch, now?: () => number, exposure?: () => Promise<Exposure>, sleep?: (ms: number) => Promise<void> } = {}): Promise<number> {
-  const { out = (line: string) => process.stdout.write(`${line}\n`), fetch = realFetch, now = () => Math.floor(Date.now() / 1000), exposure = hostExposure, sleep = realSleep } = deps;
+/** This process's host declaration. The reader is imported on first need: a usage line needs none. */
+const homeHost = async (): Promise<unknown> => (await import("./host-config.ts")).homeHostConfig();
+
+export async function main(argv: string[], deps: { out?: (line: string) => unknown, fetch?: Fetch, now?: () => number, exposure?: () => Promise<Exposure>, sleep?: (ms: number) => Promise<void>, readHost?: () => unknown } = {}): Promise<number> {
+  const { out = (line: string) => process.stdout.write(`${line}\n`), fetch = realFetch, now = () => Math.floor(Date.now() / 1000), exposure = hostExposure, sleep = realSleep, readHost = homeHost } = deps;
   const [command] = argv;
   if (!knownCommand(command)) {
     out("usage: node src/event-tunnel.ts <up|down|register|deliveries>");
-    return 2;
+    return REFUSED_EXIT;
   }
   try {
-    const { homeHostConfig } = await import("./host-config.ts");
-    const host = homeHostConfig() as Parameters<typeof declaredTunnel>[0];
+    const host = await readHost() as Parameters<typeof declaredTunnel>[0];
     if (command === "up" || command === "down") {
       const mount = funnelFacts(host);
       await changeTunnel(command, mount, { out, sleep, exposure: await exposure(), env: process.env });
@@ -116,7 +135,7 @@ export async function main(argv: string[], deps: { out?: (line: string) => unkno
     return 0;
   } catch (error) {
     out(error instanceof Error ? error.message : String(error));
-    return 1;
+    return exitAfter(command, error);
   }
 }
 
@@ -147,7 +166,7 @@ export function declaredTunnel(host: { github?: { identity?: Record<string, unkn
 export function funnelFacts(host: Parameters<typeof declaredTunnel>[0]): { publicUrl: string, port: number } {
   const { events } = host;
   if (events?.tunnel !== "tailscale-funnel" || events.publicUrl === undefined || events.receiver === undefined) {
-    throw new EventTunnelFailure("`events.tunnel` is not `tailscale-funnel` with a `publicUrl` and a `receiver`: nothing is exposed to serve");
+    throw refusal("`events.tunnel` is not `tailscale-funnel` with a `publicUrl` and a `receiver`: nothing is exposed to serve");
   }
   return { publicUrl: events.publicUrl, port: events.receiver.port };
 }
@@ -204,7 +223,7 @@ function loopbackOnly(env: NodeJS.ProcessEnv, home: string): EventTunnelFailure 
   const mine = hostFilePath(env, home);
   const instance = hostFilePath({ ...env, ATOMAUT_HOST: undefined }, home);
   const files = mine === instance ? mine : `${mine} and the instance's ${instance}`;
-  return new EventTunnelFailure(`the events tunnel needs an exposure that serves to the internet: ${files} name no exposure but local, which serves on loopback only. Set tickets.providers.exposure.provider to tailscale in the instance's host file`);
+  return refusal(`the events tunnel needs an exposure that serves to the internet: ${files} name no exposure but local, which serves on loopback only. Set tickets.providers.exposure.provider to tailscale in the instance's host file`);
 }
 
 /** The newest deliveries GitHub recorded for the App's webhook: what the log says happened to each, with no payload. */

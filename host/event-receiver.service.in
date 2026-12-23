@@ -13,6 +13,9 @@
 # THE SECRET IS A PATH, NEVER A VALUE: `--secret-file` names the file the host keeps it in, which the program reads at start. Nothing about the secret is in the repository or in this text.
 Description=a11ign: receive GitHub's webhook deliveries on loopback, verify their signature and append them to the event queue (agent-org#980)
 After=network.target
+# 20 starts in an hour, then it stays failed (HEY-296): the store's `stays-failed` alert names it, and `reset-failed` lets it start again.
+StartLimitIntervalSec=3600
+StartLimitBurst=20
 
 [Service]
 Type=simple

@@ -5,11 +5,12 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { COMMANDS } from "../commands.ts";
+import { limitFault, restarts } from "../packaging/restart-limit-fixture.ts";
 import { createFakeExposure } from "../plugins/fakes/exposure.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { addRelease } from "./terminal-release-fixture.ts";
 import { updatesOffPath } from "./update-safety.ts";
-import { activeForMs, areUpdatesOff, main, reapplyServes, registerService, reloadService, runWithin, ServiceRefusal, servicePath, serviceState, serviceStateAsync, startService, stopService, unitFor, unitProblem, type RunResult, type ServiceDeps } from "./service.ts";
+import { activeForMs, areUpdatesOff, main, reapplyServes, registerService, reloadService, restartService, runWithin, SERVICE_NAMES, ServiceRefusal, servicePath, serviceState, serviceStateAsync, startService, stopService, unitFor, unitProblem, type RunResult, type ServiceDeps } from "./service.ts";
 import { TAILSCALE_UNDER_TESTS } from "../plugins/real-seams.ts";
 import { TAILSCALE_MISSING } from "../../plugins/tailscale/tailnet.ts";
 
@@ -113,7 +114,7 @@ test("start writes the unit and enables and starts it; status reads running; sto
   const { deps: serviceDeps, files, calls } = deps("linux", { "systemctl --user": (args) => done(args[1] === "is-active" ? "active\n" : "") });
   await startService("instance", serviceDeps);
   assert.ok(files.has(unitFor("instance", serviceDeps).path));
-  assert.deepEqual(calls, ["systemctl --user daemon-reload", "systemctl --user enable atomaut-instance.service", "systemctl --user restart atomaut-instance.service"]);
+  assert.deepEqual(calls, ["systemctl --user daemon-reload", "systemctl --user enable atomaut-instance.service", "systemctl --user reset-failed atomaut-instance.service", "systemctl --user restart atomaut-instance.service"]);
   assert.equal(serviceState("instance", serviceDeps), "running");
   calls.length = 0;
   await stopService("instance", serviceDeps);
@@ -340,6 +341,19 @@ test("start, stop and status take the terminal by name", async () => {
   assert.match(lines[1], /^terminal: running \(systemd atomaut-terminal.service\)$/);
 });
 
+test("HEY-296: every service unit atomaut writes on Linux that restarts has a limit it can reach, or says why it is endless", () => {
+  const withHerdr = () => {
+    const made = deps("linux");
+    made.files.set("/opt/bin/herdr", "");
+    return made.deps;
+  };
+  const units = SERVICE_NAMES.filter((name) => name !== "listener").map((name) => ({ name, text: unitFor(name, name === "terminal" ? withTerminal("linux").deps : withHerdr()).text }));
+  const restarting = units.filter(({ text }) => restarts(text));
+  assert.deepEqual(restarting.map(({ name }) => name), ["herdr", "instance", "ui", "terminal"], "the daemons: the listener is a macOS service, and on Linux its unit is a template");
+  assert.deepEqual(restarting.flatMap(({ name, text }) => { const fault = limitFault(text); return fault === null ? [] : [`${name}: ${fault}`]; }), []);
+  assert.deepEqual(restarting.filter(({ text }) => text.includes("StartLimitIntervalSec=0")).map(({ name }) => name), ["herdr", "instance"]);
+});
+
 test("A11-184: reloading the terminal writes its unit from the plugin_root installed now and restarts it: on systemd after a daemon-reload, on launchd by booting the agent out and in", () => {
   const moved = (made: ReturnType<typeof withTerminal>) => {
     made.files.set(join(made.home, ".config", "herdr", "plugins.json"), JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root: "/h/plugins/devswha.herdr-web-ui-NEW" }]));
@@ -351,7 +365,10 @@ test("A11-184: reloading the terminal writes its unit from the plugin_root insta
   linux.files.set(unit.path, "old");
   reloadService("terminal", linux.deps);
   assert.match(linux.files.get(unit.path) ?? "", /devswha\.herdr-web-ui-NEW/);
-  assert.deepEqual(linux.calls, ["systemctl --user daemon-reload", "systemctl --user restart atomaut-terminal.service"]);
+  assert.deepEqual(linux.calls, ["systemctl --user daemon-reload", "systemctl --user reset-failed atomaut-terminal.service", "systemctl --user restart atomaut-terminal.service"]);
+  linux.calls.length = 0;
+  restartService("terminal", linux.deps);
+  assert.deepEqual(linux.calls, ["systemctl --user reset-failed atomaut-terminal.service", "systemctl --user restart atomaut-terminal.service"], "HEY-296: a restart alone forgets the failures too");
   const prints = [done("state = running\n"), absent];
   const mac = withTerminal("darwin", {}, { "launchctl print": () => prints.shift() ?? absent });
   moved(mac);
@@ -369,7 +386,7 @@ test("auto-update on systemd is a timer that fires every ten minutes; start writ
   assert.equal(unit.id, "atomaut-auto-update.timer");
   assert.match(unit.text, /^OnCalendar=\*:0\/10$/m);
   assert.match(unit.text, /^RandomizedDelaySec=60$/m);
-  assert.deepEqual(calls, ["systemctl --user daemon-reload", "systemctl --user enable atomaut-auto-update.timer", "systemctl --user restart atomaut-auto-update.timer"]);
+  assert.deepEqual(calls, ["systemctl --user daemon-reload", "systemctl --user enable atomaut-auto-update.timer", "systemctl --user reset-failed atomaut-auto-update.timer", "systemctl --user restart atomaut-auto-update.timer"]);
 });
 
 test("auto-update on systemd: the timer names its oneshot service, which runs the update command with the host file", async () => {
@@ -463,7 +480,7 @@ test("the watchdog on systemd is a timer that fires every minute, on the minute,
   const unit = await startService("watchdog", serviceDeps);
   assert.equal(unit.id, "atomaut-watchdog.timer");
   for (const line of [/^OnCalendar=minutely$/m, /^Persistent=false$/m, /^Unit=atomaut-watchdog.service$/m]) assert.match(unit.text, line);
-  assert.deepEqual(calls, ["systemctl --user daemon-reload", "systemctl --user enable atomaut-watchdog.timer", "systemctl --user restart atomaut-watchdog.timer"]);
+  assert.deepEqual(calls, ["systemctl --user daemon-reload", "systemctl --user enable atomaut-watchdog.timer", "systemctl --user reset-failed atomaut-watchdog.timer", "systemctl --user restart atomaut-watchdog.timer"]);
   const service = files.get(join(home, ".config", "systemd", "user", "atomaut-watchdog.service")) ?? "";
   const wanted = [/^Type=oneshot$/m, /^TimeoutStartSec=90$/m, /^ExecStart="\/opt\/node\/bin\/node" "\/opt\/agent-org\/src\/bin\.ts" "ticket:watchdog"$/m, /^Environment="ATOMAUT_HOST=/m];
   for (const line of wanted) assert.match(service, line);
@@ -484,7 +501,7 @@ test("a version without the watchdog's command refuses the service by name, and 
   const { deps: serviceDeps, files, calls, home } = deps("linux");
   registerService("watchdog", serviceDeps);
   assert.ok(files.has(join(home, ".config", "systemd", "user", "atomaut-watchdog.timer")) && files.has(join(home, ".config", "systemd", "user", "atomaut-watchdog.service")));
-  assert.deepEqual(calls, ["systemctl --user daemon-reload", "systemctl --user enable atomaut-watchdog.timer", "systemctl --user restart atomaut-watchdog.timer"]);
+  assert.deepEqual(calls, ["systemctl --user daemon-reload", "systemctl --user enable atomaut-watchdog.timer", "systemctl --user reset-failed atomaut-watchdog.timer", "systemctl --user restart atomaut-watchdog.timer"]);
 });
 
 test("activeForMs is how long the instance's unit has been active against the machine's uptime, and null for a unit that is not running", () => {

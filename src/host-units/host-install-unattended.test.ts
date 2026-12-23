@@ -85,7 +85,7 @@ test("A11-354: a changed timer is restarted, an installed timer is never enabled
 
   staged.upkeep();
   assert.equal(readFileSync(join(staged.installedDir, TIMER), "utf8"), staged.release(TIMER));
-  assert.deepEqual(staged.calls, [["daemon-reload"], ["try-restart", TIMER]], "the timer that ran the old schedule runs the new one; `disabled` is somebody's decision and `enable` is not run");
+  assert.deepEqual(staged.calls, [["daemon-reload"], ["reset-failed", TIMER], ["try-restart", TIMER]],"the timer that ran the old schedule runs the new one; `disabled` is somebody's decision and `enable` is not run");
 
   staged.calls.length = 0;
   staged.said.length = 0;

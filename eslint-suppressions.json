@@ -13106,10 +13106,10 @@
   },
   "src/plugins/host-exposure.ts": {
     "clean-code-book/ai-no-inline-comments": {
-      "count": 8
+      "count": 6
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 5
+      "count": 1
     }
   },
   "src/plugins/host-place.ts": {

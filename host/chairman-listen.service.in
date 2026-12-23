@@ -10,6 +10,9 @@
 Description=a11ign: hear what the chairman says to the bot, and hand it to the inbound core (chairman messaging, #2899)
 After=network-online.target
 Wants=network-online.target
+# 20 starts in an hour, then it stays failed (HEY-296): the store's `stays-failed` alert names it, and `reset-failed` lets it start again.
+StartLimitIntervalSec=3600
+StartLimitBurst=20
 
 [Service]
 Type=simple

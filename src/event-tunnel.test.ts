@@ -11,7 +11,7 @@
 //   5. THE LIVE HOST: when `ATOMAUT_HOST` names the real declaration (the row's Acceptance does), that declaration is flagged and its unit renders.
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { Fetch } from "./event-tunnel.ts";
@@ -24,10 +24,12 @@ const { PROJECT_ROOT } = await import("./packaging/host-units-project.ts");
 const { HOST_OPTIONAL_UNITS, SHIPPED_DIR, TOOL_ENTRIES, shippedUnitText, shippedUnits } = await import("./host-units/shipped-unit-texts-and-declarations.ts");
 const { LONG_RUNNING_TEMPLATES } = await import("./host-config.ts");
 const { hostUnitsInstall, unclassifiedEntries } = await import("./host-units.ts");
-const { HostConfigRefusal, parseHostConfig, renderTemplate, templateValues } = await import("./host-config.ts");
+const { HostConfigRefusal, parseHostConfig, readHostConfig, renderTemplate, templateValues } = await import("./host-config.ts");
 const { tmpDir } = await import("./lib/tmp-fixture.ts");
 const { EventTunnelFailure, READY_POLL_MS, READY_WAIT_MS, SUBSCRIBED_EVENTS, changeFunnel, changeTunnel, declaredTunnel, deliveryLine, ensureSecretFile, main, pathIsServed, recentDeliveries, registerWebhook } = await import("./event-tunnel.ts");
 const { createFakeExposure } = await import("./plugins/fakes/exposure.ts");
+const { TicketSettingsRefusal } = await import("./ticket-mode/settings-refusal.ts");
+const { PluginActivationRefusal } = await import("./plugins/code-host-slot.ts");
 
 const TEMPLATE = "event-tunnel.service.in";
 const UNIT = "a11ign-event-tunnel.service";
@@ -48,8 +50,10 @@ const refusalField = (events: unknown) => {
   try { hostWith(events); } catch (error) { return error instanceof HostConfigRefusal ? error.field : `not a refusal: ${error}`; }
   return "not refused";
 };
-const listed = (events?: unknown) => shippedUnits(SHIPPED_DIR, { projectUnitsDir: null, prefix: UNITS.prefix, declaredKeys: new Set(), host: hostWith(events) });
-const unitText = (name: string, events?: unknown) => shippedUnitText(name, { host: hostWith(events), units: UNITS, projectUnitsDir: null }) ?? "";
+/** The fixture host files name no exposure, which is `local` and ships no tunnel (HEY-296): these hosts reach the internet. */
+const exposureProvider = () => "tailscale";
+const listed = (events?: unknown) => shippedUnits(SHIPPED_DIR, { projectUnitsDir: null, prefix: UNITS.prefix, declaredKeys: new Set(), host: hostWith(events), exposureProvider });
+const unitText = (name: string, events?: unknown) => shippedUnitText(name, { host: hostWith(events), units: UNITS, projectUnitsDir: null, exposureProvider }) ?? "";
 
 test("#5197: `events.tunnel` and `events.publicUrl` read back whole, and a host that names neither reads exactly as it did", () => {
   assert.deepEqual(hostWith(FUNNEL).events, { source: "poll", receiver: RECEIVER, tunnel: "tailscale-funnel", publicUrl: PUBLIC_URL }, "POSITIVE CONTROL: the funnel declaration reads back as written");
@@ -214,7 +218,7 @@ function withHome(body: (home: { install: (events?: unknown) => string[], instal
   const calls: string[][] = [];
   const out: string[] = [];
   const systemctl = (args: string[]) => { calls.push(args); return ""; };
-  const install = (events?: unknown) => hostUnitsInstall({ shippedDir, installedDir, host: hostWith(events), units: UNITS, projectUnitsDir: null, declaredKeys: new Set(), systemctl: systemctl as never,
+  const install = (events?: unknown) => hostUnitsInstall({ shippedDir, installedDir, host: hostWith(events), units: UNITS, projectUnitsDir: null, declaredKeys: new Set(), exposureProvider, systemctl: systemctl as never,
     git: (() => "") as never, out: (line: string) => { out.push(line); } } as never) as unknown as string[];
   body({ install, installedDir, calls, out });
 }
@@ -225,6 +229,7 @@ test("#5197: `host:install` writes and enables both services for the funnel, and
     assert.deepEqual(install(FUNNEL), [RECEIVER_UNIT, UNIT], "POSITIVE CONTROL: the funnel host installs the receiver and the tunnel");
     assert.equal(readFileSync(join(installedDir, UNIT), "utf8"), unitText(UNIT, FUNNEL), "written as the template renders it");
     assert.deepEqual(calls.filter((call) => call[0] === "enable").map((call) => call.join(" ")).sort(), [`enable --now ${RECEIVER_UNIT}`, `enable --now ${UNIT}`], "the SERVICES are enabled: no timer starts either");
+    assert.deepEqual(calls.filter((call) => call.includes(UNIT)).map((call) => call[0]).filter((verb) => !verb.startsWith("is-")), ["reset-failed", "enable"], "a unit that reached its restart limit is forgotten before it is started (HEY-296)");
     // THE REVERT: the one word, and the same install removes both, the tunnel stopped (so its ExecStop runs) before its file goes.
     const [callsBefore, outBefore] = [calls.length, out.length];
     install({ ...FUNNEL, tunnel: "none" });
@@ -245,8 +250,33 @@ test("#5197: the command refuses an unknown subcommand with usage, and a host th
   assert.match(refused.join("\n"), /event-tunnel: /);
   assert.deepEqual(asked, [], "and nothing was sent to GitHub");
   const exposure = createFakeExposure("agents.example.ts.net");
-  assert.equal(await main(["up"], { out: () => undefined, exposure: async () => exposure }), 1, "`up` on a host that declares no funnel refuses, and asks the exposure nothing");
+  assert.equal(await main(["up"], { out: () => undefined, exposure: async () => exposure }), 2, "`up` on a host that declares no funnel refuses, and asks the exposure nothing");
   assert.deepEqual(exposure.calls, []);
+});
+
+/** `up` run on a host file that holds `events`, with the exposure `exposure` answers, and no wait. */
+async function upOn(events: unknown, exposure: ReturnType<typeof createFakeExposure> | (() => never)): Promise<number> {
+  const hostFile = join(tmpDir("tunnel-up-"), "host.json");
+  const host = { ...withoutKeys(fixtureHostJson(), "events"), ...(events === undefined ? {} : { events }) };
+  writeFileSync(hostFile, typeof events === "string" ? events : JSON.stringify(host));
+  return main(["up"], { out: () => undefined, sleep: async () => {}, readHost: () => readHostConfig(hostFile), exposure: async () => (typeof exposure === "function" ? exposure() : exposure) });
+}
+
+test("HEY-296: `up` exits 2, which the unit does not retry, for each setting no retry can mend", async () => {
+  assert.match(unitText(UNIT, FUNNEL), /^RestartPreventExitStatus=2$/m, "systemd does not restart the unit on it");
+  assert.equal(await upOn(FUNNEL, createFakeExposure()), 2, "an exposure that serves on loopback only");
+  assert.equal(await upOn(undefined, createFakeExposure(NAME)), 2, "no `events` field");
+  assert.equal(await upOn({ source: "poll", tunnel: "sideways" }, createFakeExposure(NAME)), 2, "a wrong `events` field");
+  assert.equal(await upOn("{ not json", createFakeExposure(NAME)), 2, "a host file that does not parse");
+  assert.equal(await upOn(FUNNEL, () => { throw new TicketSettingsRefusal("tickets.serve", "must be tailscale"); }), 2, "a host file the exposure's reader refuses");
+});
+
+test("HEY-296: `up` exits 1, which the unit retries, for an exposure that is not ready and for any other failure", async () => {
+  const notReady = { ...createFakeExposure(NAME), readiness: () => "Tailscale is Stopped, not Running" };
+  assert.equal(await upOn(FUNNEL, notReady), 1);
+  assert.equal(await upOn(FUNNEL, () => { throw new Error("the daemon did not answer"); }), 1);
+  assert.equal(await upOn(FUNNEL, () => { throw new PluginActivationRefusal("the exposure plugin did not load this time"); }), 1, "a load failure a restart may mend");
+  assert.equal(await upOn(FUNNEL, () => { throw new PluginActivationRefusal("plugin: wrong contract", { final: true }); }), 2, "a load failure no restart can mend");
 });
 
 const MOUNT = { publicUrl: PUBLIC_URL, port: 8787 };

@@ -72,7 +72,7 @@ test("HEY-110: a service whose process runs other code than current is try-resta
   const staged = rig();
   const restarted = staged.pass({ mainPid: { [RECEIVER]: 4242 }, cwdOf: () => OLD_CHECKOUT });
   assert.deepEqual(restarted, [RECEIVER]);
-  assert.deepEqual(staged.changes, [["try-restart", RECEIVER]], "one restart, of that unit, and nothing else changed");
+  assert.deepEqual(staged.changes, [["reset-failed", RECEIVER], ["try-restart", RECEIVER]], "one restart, of that unit, after its failures are forgotten (HEY-296), and nothing else changed");
   assert.deepEqual(staged.said, [`restarted ${RECEIVER}: it ran ${OLD_CHECKOUT}, not ${staged.version}\n`]);
 });
 
@@ -107,7 +107,7 @@ test("HEY-110: a failure on one unit is said as COULD NOT CHECK and the next uni
   const restarted = staged.pass({ mainPid: { [OTEL]: 4243 }, cwdOf: () => OLD_CHECKOUT });
   assert.deepEqual(staged.warned, [`COULD NOT CHECK ${RECEIVER}: the user manager cannot be reached\n`]);
   assert.deepEqual(restarted, [OTEL], "the second was checked, and restarted");
-  assert.deepEqual(staged.changes, [["try-restart", OTEL]]);
+  assert.deepEqual(staged.changes, [["reset-failed", OTEL], ["try-restart", OTEL]]);
 });
 
 test("HEY-110: a process whose directory was removed (`(deleted)`) runs code that is gone from the disk, and is restarted", () => {
