@@ -33,18 +33,28 @@ type HeaderProps = Readonly<{
 export function TicketsHeader({ count, allOpen, foldable, onFold, writer, onNewTicket, pausedFor = null, lastKnown = false }: HeaderProps) {
   return (
     <div className="page-header tickets-header">
-      <div className="page-header-title">
-        <h1 className="page-heading">Tickets</h1>
-        {count === null ? <SkeletonBlock shape="count" /> : <span className="page-count">{count}</span>}
-        {lastKnown ? <span className="pill-tag pill-tag-warn">Last known</span> : null}
-      </div>
+      <HeaderTitle count={count} lastKnown={lastKnown} />
       <button type="button" className="ghost" disabled={!foldable} onClick={onFold}><span>{allOpen ? "Collapse" : "Expand"}<span className="header-long"> all</span></span></button>
-      {writer ? (
-        <button type="button" className="primary primary-small" disabled={onNewTicket === undefined} onClick={onNewTicket} {...(pausedFor === null ? {} : { title: `Paused until ${pausedFor} is reachable` })}>
-          <PlusIcon />
-          New ticket
-        </button>
-      ) : null}
+      {writer ? <NewTicketButton onNewTicket={onNewTicket} pausedFor={pausedFor} /> : null}
     </div>
+  );
+}
+
+function HeaderTitle({ count, lastKnown }: Readonly<{ count: string | null; lastKnown: boolean }>) {
+  return (
+    <div className="page-header-title">
+      <h1 className="page-heading">Tickets</h1>
+      {count === null ? <SkeletonBlock shape="count" /> : <span className="page-count">{count}</span>}
+      {lastKnown ? <span className="pill-tag pill-tag-warn">Last known</span> : null}
+    </div>
+  );
+}
+
+function NewTicketButton({ onNewTicket, pausedFor }: Readonly<{ onNewTicket?: () => void; pausedFor: string | null }>) {
+  return (
+    <button type="button" className="primary primary-small" disabled={onNewTicket === undefined} onClick={onNewTicket} {...(pausedFor === null ? {} : { title: `Paused until ${pausedFor} is reachable` })}>
+      <PlusIcon />
+      New ticket
+    </button>
   );
 }

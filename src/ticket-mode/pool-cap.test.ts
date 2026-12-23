@@ -133,17 +133,19 @@ test("A11-343, A11-490: a planner round that decides nothing gets one fresh plan
 });
 
 test("A11-343: a wait on a ticket the tracker canceled, or marked a duplicate (A11-497), ends too, so a run is never held for ever", async () => {
-  for (const [statusType, said] of [["canceled", /^NBF-2 was canceled/], ["duplicate", /^NBF-2 was marked a duplicate/]] as const) {
-    const { entry, tracker, plannerEnds, pool, reachCap } = await cappedRun();
-    await reachCap();
-    await plannerEnds({ decision: "waiting", ticket: WAITED, reason: "needs its fix" });
-    tracker.seed(fakeTicket(WAITED, { statusType }));
-    await pool.refreshTracker();
-    assert.equal(entry().waitingOnTicket, undefined, statusType);
-    assert.match(entry().feedback ?? "", said);
-    await settled();
-  }
+  for (const [statusType, said] of [["canceled", /^NBF-2 was canceled/], ["duplicate", /^NBF-2 was marked a duplicate/]] as const) await assertWaitEndsWhenTicketIs(statusType, said);
 });
+
+async function assertWaitEndsWhenTicketIs(statusType: "canceled" | "duplicate", said: RegExp): Promise<void> {
+  const { entry, tracker, plannerEnds, pool, reachCap } = await cappedRun();
+  await reachCap();
+  await plannerEnds({ decision: "waiting", ticket: WAITED, reason: "needs its fix" });
+  tracker.seed(fakeTicket(WAITED, { statusType }));
+  await pool.refreshTracker();
+  assert.equal(entry().waitingOnTicket, undefined, statusType);
+  assert.match(entry().feedback ?? "", said);
+  await settled();
+}
 
 const CAPTURE_JOB = "https://github.com/a11ign/nbl-ui-netbox/actions/runs/7/job/1";
 const DECISION_OF_THE_TICKET = "Make the pages draw their last data at once.\n\n## Decisions\n\n- `capture` is the pre-existing Auth0 failure of A11-61, unrelated to this change: this pull request does not fix it, and A11-341 unblocks it.\n";

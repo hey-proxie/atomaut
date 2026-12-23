@@ -7,20 +7,30 @@ export const ROW_WIDTHS: readonly string[] = ["60%", "72%", "45%", "80%", "55%",
 export function TicketsSkeleton() {
   return (
     <Skeleton label="Loading tickets" className="skeleton-panel">
-      <div className="skeleton-panel-head">
-        <SkeletonBlock shape="box" />
-        <SkeletonBlock shape="section-label" />
-      </div>
-      {ROW_WIDTHS.map((width) => (
-        <div className="skeleton-panel-row" key={width}>
-          <SkeletonBlock shape="box" />
-          <SkeletonBlock shape="dot" />
-          <SkeletonBlock shape="key" />
-          <SkeletonBlock shape="text" width={width} />
-          <span className="skeleton-spacer" />
-          <SkeletonBlock shape="pill" />
-        </div>
-      ))}
+      <SkeletonHead />
+      {ROW_WIDTHS.map((width) => <SkeletonRow key={width} width={width} />)}
     </Skeleton>
+  );
+}
+
+function SkeletonHead() {
+  return (
+    <div className="skeleton-panel-head">
+      <SkeletonBlock shape="box" />
+      <SkeletonBlock shape="section-label" />
+    </div>
+  );
+}
+
+function SkeletonRow({ width }: Readonly<{ width: string }>) {
+  return (
+    <div className="skeleton-panel-row">
+      <SkeletonBlock shape="box" />
+      <SkeletonBlock shape="dot" />
+      <SkeletonBlock shape="key" />
+      <SkeletonBlock shape="text" width={width} />
+      <span className="skeleton-spacer" />
+      <SkeletonBlock shape="pill" />
+    </div>
   );
 }

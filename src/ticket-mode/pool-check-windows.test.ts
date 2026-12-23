@@ -155,12 +155,20 @@ test("A11-361: six checks that need two missing capabilities file two tickets, n
 
 /** Run `body` with a runner that has `chairman-mac` registered, and take it away again. */
 async function withMacRunner(body: () => Promise<void>): Promise<void> {
-  CHECK_RUNNERS.push({ name: "mac-runner", has: ["chairman-mac"] });
+  const takeAway = addMacRunner();
   try {
     await body();
   } finally {
-    CHECK_RUNNERS.length = 0;
+    takeAway();
   }
+}
+
+/** Registers the runner with `chairman-mac`, and returns the function that takes every runner away. */
+function addMacRunner(): () => void {
+  CHECK_RUNNERS.push({ name: "mac-runner", has: ["chairman-mac"] });
+  return () => {
+    CHECK_RUNNERS.length = 0;
+  };
 }
 
 test("A11-361: a parked check whose capability a runner now has is routed to it and given to a verifier run, and files no ticket", async () => {

@@ -30,13 +30,19 @@ const ROSTER: string[] = [];
  * @param argv the arguments the failing command is run with, which Node echoes first in its error message
  */
 function failedCommand(stderr: string, argv: string[] = ["--session", "org", "agent", "start"]) {
+  const failure = execExpectingFailure(stderr, argv);
+  if (failure === undefined) throw new Error("the child was meant to fail");
+  return failure;
+}
+
+function execExpectingFailure(stderr: string, argv: string[]) {
   try {
     execFileSync(process.execPath, ["-e", "process.stderr.write(process.env.REASON); process.exit(3)", "--", ...argv],
       { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, REASON: stderr } });
+    return undefined;
   } catch (err) {
     return err as Error & { stderr: string };
   }
-  throw new Error("the child was meant to fail");
 }
 
 /** A herdr that opens a workspace and then refuses `agent start` with `failure`, recording every call. */

@@ -140,14 +140,16 @@ test("A11-305: the round is started once: the run is briefed with the new text, 
 });
 
 test("A11-305: a change that adds no Decisions line starts no round: other text, a decision taken out, an unchanged ticket", async () => {
-  for (const description of [BEFORE, `${BEFORE}\n## Notes\n\nmore prose\n`, "Rework the merge flow.\n\n## Done-when\n\n- it merges\n"]) {
-    const { pool, entry, asked } = finishedRun({ description });
-    await pool.refreshTracker();
-    assert.equal(entry().phase, "finished", description);
-    assert.deepEqual(asked.at(-1), ["NBF-1"], "the tracker was asked");
-    assert.equal(entry().decisionsPending, undefined);
-  }
+  for (const description of [BEFORE, `${BEFORE}\n## Notes\n\nmore prose\n`, "Rework the merge flow.\n\n## Done-when\n\n- it merges\n"]) await assertAsksTrackerForNoChange(description);
 });
+
+async function assertAsksTrackerForNoChange(description: string): Promise<void> {
+  const { pool, entry, asked } = finishedRun({ description });
+  await pool.refreshTracker();
+  assert.equal(entry().phase, "finished", description);
+  assert.deepEqual(asked.at(-1), ["NBF-1"], "the tracker was asked");
+  assert.equal(entry().decisionsPending, undefined);
+}
 
 test("A11-305: the tracker is asked only about runs it can tell a change for: one with a pull request open and a record of the text it was briefed with", async () => {
   const unrecorded = finishedRun({ over: { briefedAgainst: undefined } });
@@ -163,19 +165,21 @@ test("A11-305: the tracker is asked only about runs it can tell a change for: on
 });
 
 test("A11-305: a run the board cannot start a round for is marked instead, and the mark goes when the Decisions read as the run was briefed with", async () => {
-  for (const [name, over] of [["a parked run", { workspace: "w1", pane: "w1:p1" }], ["drafts a person approves", { outcome: { kind: "draft-pr", prs: [{ repo: "nbl-ui-netbox", url: "https://github.com/a11ign/nbl-ui-netbox/pull/1" }] } as Outcome }]] as const) {
-    const { pool, entry, text } = finishedRun({ over });
-    await pool.refreshTracker();
-    assert.equal(entry().phase, "finished", name);
-    assert.equal(entry().decisionsPending?.added.at(-1), NEW_LINE, name);
-    const written = JSON.stringify(entry());
-    await pool.refreshTracker();
-    assert.equal(JSON.stringify(entry()), written, `${name}: a later read finds the same state and rewrites nothing`);
-    text.description = BEFORE;
-    await pool.refreshTracker();
-    assert.equal(entry().decisionsPending, undefined, `${name}: the mark goes with the change`);
-  }
+  for (const [name, over] of [["a parked run", { workspace: "w1", pane: "w1:p1" }], ["drafts a person approves", { outcome: { kind: "draft-pr", prs: [{ repo: "nbl-ui-netbox", url: "https://github.com/a11ign/nbl-ui-netbox/pull/1" }] } as Outcome }]] as const) await assertMarksUntilDecisionsRead(name, over);
 });
+
+async function assertMarksUntilDecisionsRead(name: string, over: Partial<Entry>): Promise<void> {
+  const { pool, entry, text } = finishedRun({ over });
+  await pool.refreshTracker();
+  assert.equal(entry().phase, "finished", name);
+  assert.equal(entry().decisionsPending?.added.at(-1), NEW_LINE, name);
+  const written = JSON.stringify(entry());
+  await pool.refreshTracker();
+  assert.equal(JSON.stringify(entry()), written, `${name}: a later read finds the same state and rewrites nothing`);
+  text.description = BEFORE;
+  await pool.refreshTracker();
+  assert.equal(entry().decisionsPending, undefined, `${name}: the mark goes with the change`);
+}
 
 test("A11-305: Respond on a run whose Decisions changed leads its brief with the change, whatever else the round answers", async () => {
   const run = finishedRun();

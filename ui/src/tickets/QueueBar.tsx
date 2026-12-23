@@ -39,25 +39,37 @@ type BarProps = Readonly<{
  * @param props.onQueue called when Queue is pressed
  */
 export function QueueBar({ config, count, options, batch, busy, paused, suggestion, onClear, onQueue }: BarProps) {
-  const [open, setOpen] = useState(false);
-  const anchor = useRef<HTMLDivElement>(null);
-  const cog = useRef<HTMLButtonElement>(null);
-  const close = useCallback(() => setOpen(false), []);
   return (
     <div role="region" aria-label="Queue selected tickets" className="queue-bar">
       <span className="queue-bar-count">{count} selected</span>
       <button type="button" className="ghost ghost-quiet" onClick={onClear}>Clear</button>
       <SuggestionLine {...suggestion} />
       {options.custom ? <span className="pill-tag pill-tag-warn">Custom · {options.customLabel}</span> : null}
-      <div className="run-options-anchor" ref={anchor}>
-        <button ref={cog} type="button" className="ghost" aria-label="Run options" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}>
-          <OptionsIcon />
-          Options
-        </button>
-        {open ? <RunOptions config={config} options={options} batch={batch} close={close} anchor={anchor} cog={cog} /> : null}
-      </div>
+      <RunOptionsButton config={config} options={options} batch={batch} />
       <button type="button" className="primary" disabled={busy || paused} onClick={onQueue}>{queueLabel(count)}</button>
     </div>
+  );
+}
+
+function RunOptionsButton({ config, options, batch }: Pick<PopoverProps, "config" | "options" | "batch">) {
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLDivElement>(null);
+  const cog = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  return (
+    <div className="run-options-anchor" ref={anchor}>
+      <OptionsButton open={open} cog={cog} onToggle={() => setOpen(!open)} />
+      {open ? <RunOptions config={config} options={options} batch={batch} close={close} anchor={anchor} cog={cog} /> : null}
+    </div>
+  );
+}
+
+function OptionsButton({ open, cog, onToggle }: Readonly<{ open: boolean; cog: RefObject<HTMLButtonElement | null>; onToggle: () => void }>) {
+  return (
+    <button ref={cog} type="button" className="ghost" aria-label="Run options" aria-expanded={open} aria-haspopup="dialog" onClick={onToggle}>
+      <OptionsIcon />
+      Options
+    </button>
   );
 }
 
@@ -95,25 +107,44 @@ function suggestionText({ suggestion, refusal }: SuggestionState): string | null
  */
 function RunOptions({ config, options, batch, close, anchor, cog }: PopoverProps) {
   useDismiss(close, anchor, cog);
-  const { choice } = config;
-  const change = (part: "model" | "effort", value: string) => batch.setOverride(batchOverride(choice, { ...batchChoice(choice, batch.override), [part]: value }));
   const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => dialog.current?.focus(), []);
   return (
     <div ref={dialog} tabIndex={-1} role="dialog" aria-label="Run options" className="popover run-options">
       <div className="popover-title">Run options <span className="popover-title-note">· this batch only</span></div>
-      {options.planOffered ? (
-        <label className="popover-check">
-          <input type="checkbox" checked={batch.planFirst} onChange={(event) => batch.setPlanFirst(event.target.checked)} />
-          Plan first <span className="popover-muted">({choice.planModel} · {choice.planEffort})</span>
-        </label>
-      ) : null}
+      <BatchFields config={config} options={options} batch={batch} />
+      <RunOptionsFoot batch={batch} />
+    </div>
+  );
+}
+
+function BatchFields({ config, options, batch }: Pick<PopoverProps, "config" | "options" | "batch">) {
+  const { choice } = config;
+  const change = (part: "model" | "effort", value: string) => batch.setOverride(batchOverride(choice, { ...batchChoice(choice, batch.override), [part]: value }));
+  return (
+    <>
+      {options.planOffered ? <PlanFirstCheck config={config} batch={batch} /> : null}
       <ChoiceSelect label="Model" value={options.batch.model} choices={config.models} onChange={(value) => change("model", value)} />
       <ChoiceSelect label="Effort" value={options.batch.effort} choices={config.efforts} onChange={(value) => change("effort", value)} />
-      <div className="popover-foot">
-        <a className="popover-link" href={settingsSectionHref("models")}>Change defaults</a>
-        <button type="button" className="ghost ghost-small" onClick={() => { batch.setOverride({}); batch.setPlanFirst(true); }}>Reset</button>
-      </div>
+    </>
+  );
+}
+
+function PlanFirstCheck({ config, batch }: Pick<PopoverProps, "config" | "batch">) {
+  const { choice } = config;
+  return (
+    <label className="popover-check">
+      <input type="checkbox" checked={batch.planFirst} onChange={(event) => batch.setPlanFirst(event.target.checked)} />
+      Plan first <span className="popover-muted">({choice.planModel} · {choice.planEffort})</span>
+    </label>
+  );
+}
+
+function RunOptionsFoot({ batch }: Pick<PopoverProps, "batch">) {
+  return (
+    <div className="popover-foot">
+      <a className="popover-link" href={settingsSectionHref("models")}>Change defaults</a>
+      <button type="button" className="ghost ghost-small" onClick={() => { batch.setOverride({}); batch.setPlanFirst(true); }}>Reset</button>
     </div>
   );
 }

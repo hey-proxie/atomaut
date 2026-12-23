@@ -19,11 +19,15 @@ function reversing(total: number) {
     inFlight -= 1;
     return `answer ${item}`;
   };
+  const releaseOpened = (): number => {
+    const open = gates.splice(0);
+    for (const release of open.reverse()) release();
+    return open.length;
+  };
   const finishAll = async (): Promise<void> => {
     for (let finished = 0; finished < total; ) {
       await new Promise<void>((resolve) => { setImmediate(resolve); });
-      const open = gates.splice(0);
-      for (const release of open.reverse()) { release(); finished += 1; }
+      finished += releaseOpened();
     }
   };
   return { read, finishAll, mostInFlight: () => mostInFlight };

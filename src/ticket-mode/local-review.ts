@@ -54,20 +54,42 @@ export async function runLocalReview(deps: LocalReviewDeps): Promise<LocalReview
   const tree = (await git(["rev-parse", "--show-toplevel"])).trim();
   const head = (await git(["rev-parse", "HEAD"])).trim();
   const record = { head, base, at: new Date(deps.now()).toISOString() };
+  const written = await diffFileOf(deps, { tree, base, record });
+  if ("refused" in written) return written.refused;
+  const reply = await askReviewer(deps, { cwd: tree, prompt: localReviewPrompt({ skill: deps.skill, brief: join(ticketDir, BRIEF_FILE), diff: written.diffFile, base, head }) });
+  if ("problem" in reply) return noVerdict(ticketDir, { tree, record, problem: reply.problem });
+  return recordReply(deps, { tree, dir: written.dir, record, reply: reply.text });
+}
+
+/**
+ * The review's diff, written beside the run's outcome file, or why nothing is reviewed: uncommitted changes, a base that could not be fetched, or an empty diff.
+ *
+ * @param deps the git and the run's folder
+ * @param given the tree, its base and the record of the review
+ * @param given.tree the worktree that was reviewed
+ * @param given.base the branch the diff is read against
+ * @param given.record the head, base and time of the review
+ * @param given.record.head the commit that was reviewed
+ * @param given.record.base the branch the diff was read against
+ * @param given.record.at when the review was made
+ */
+async function diffFileOf(deps: LocalReviewDeps, { tree, base, record }: { tree: string; base: string; record: { head: string; base: string; at: string } }): Promise<{ refused: LocalReviewResult } | { dir: string; diffFile: string }> {
+  const { git, ticketDir } = deps;
   const uncommitted = await uncommittedWhy(git);
-  if (uncommitted !== null) return nothingReviewed(uncommitted);
+  if (uncommitted !== null) return { refused: nothingReviewed(uncommitted) };
   const unfetched = await fetchBase(git, base);
-  if (unfetched !== null) return noVerdict(ticketDir, { tree, record, problem: unfetched });
+  if (unfetched !== null) return { refused: noVerdict(ticketDir, { tree, record, problem: unfetched }) };
   const diff = await git(["diff", `${base}...HEAD`]);
-  if (diff.trim() === "") return nothingReviewed(`nothing to review: ${base}...HEAD is empty`);
+  if (diff.trim() === "") return { refused: nothingReviewed(`nothing to review: ${base}...HEAD is empty`) };
+  return writeDiff(ticketDir, record.head, diff);
+}
+
+function writeDiff(ticketDir: string, head: string, diff: string): { dir: string; diffFile: string } {
   const dir = join(ticketDir, LOCAL_REVIEW_DIR);
   mkdirSync(dir, { recursive: true });
   const diffFile = join(dir, `${head}.diff`);
   writeFileSync(diffFile, diff);
-  const prompt = localReviewPrompt({ skill: deps.skill, brief: join(ticketDir, BRIEF_FILE), diff: diffFile, base, head });
-  const reply = await askReviewer(deps, { cwd: tree, prompt });
-  if ("problem" in reply) return noVerdict(ticketDir, { tree, record, problem: reply.problem });
-  return recordReply(deps, { tree, dir, record, reply: reply.text });
+  return { dir, diffFile };
 }
 
 /**
@@ -142,6 +164,10 @@ const nothingReviewed = (why: string): LocalReviewResult => ({ code: 2, out: `ti
  */
 export async function localBaseOf(git: LocalReviewDeps["git"], named: string | null): Promise<string> {
   if (named !== null) return baseFrom(named, null);
+  return baseFromOriginHead(git);
+}
+
+async function baseFromOriginHead(git: LocalReviewDeps["git"]): Promise<string> {
   try {
     return baseFrom(null, await git(ORIGIN_HEAD_ARGS));
   } catch {

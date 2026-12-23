@@ -59,18 +59,30 @@ function refusedProbe(mode: string, code: string, message: string) {
  */
 function probe(mode: string, body: string, driver: string = DRIVER) {
   const dir = mkdtempSync(join(tmpdir(), "herdr-stderr-"));
+  return runProbeInDirectory({ dir, mode, body, driver });
+}
+
+function runProbeInDirectory({ dir, mode, body, driver }: { dir: string; mode: string; body: string; driver: string }) {
   try {
-    writeFileSync(join(dir, "herdr"), `#!/bin/sh\nprintf '%s\\n' '${body}' >&2\nexit 1\n`);
-    chmodSync(join(dir, "herdr"), 0o755);
-    writeFileSync(join(dir, "driver.mts"), driver);
-    const child = spawnSync(process.execPath, [join(dir, "driver.mts"), mode], {
-      encoding: "utf8",
-      env: { ...process.env, PATH: `${dir}:${process.env.PATH ?? ""}` },
-    });
-    return { status: child.status, stdout: child.stdout, stderr: child.stderr };
+    writeProbeScripts(dir, body, driver);
+    return runProbeChild(dir, mode);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function writeProbeScripts(dir: string, body: string, driver: string) {
+  writeFileSync(join(dir, "herdr"), `#!/bin/sh\nprintf '%s\\n' '${body}' >&2\nexit 1\n`);
+  chmodSync(join(dir, "herdr"), 0o755);
+  writeFileSync(join(dir, "driver.mts"), driver);
+}
+
+function runProbeChild(dir: string, mode: string) {
+  const child = spawnSync(process.execPath, [join(dir, "driver.mts"), mode], {
+    encoding: "utf8",
+    env: { ...process.env, PATH: `${dir}:${process.env.PATH ?? ""}` },
+  });
+  return { status: child.status, stdout: child.stdout, stderr: child.stderr };
 }
 
 for (const code of ["agent_not_found", "pane_not_found"]) {

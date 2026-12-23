@@ -20,9 +20,17 @@ export const elsewhereText = (count: number): string => `${count} open ${count =
 export function SearchResults({ search, listed, context }: Readonly<{ search: WorkspaceSearch; listed: readonly TicketView[]; context: SectionsContext }>) {
   if (search.searching) return <div role="status" className="filter-note">Searching the tracker…</div>;
   if (search.refusal !== null) return <div role="alert" className="section-empty">The tracker could not be searched: {search.refusal}</div>;
-  const keys = new Set(listed.map(({ key }) => key));
-  const outside = search.results.filter(({ key }) => !keys.has(key));
+  const outside = unlistedOf(search.results, listed);
   if (outside.length === 0) return null;
+  return <ElsewhereSection outside={outside} context={context} />;
+}
+
+function unlistedOf(results: readonly TicketView[], listed: readonly TicketView[]): TicketView[] {
+  const keys = new Set(listed.map(({ key }) => key));
+  return results.filter(({ key }) => !keys.has(key));
+}
+
+function ElsewhereSection({ outside, context }: Readonly<{ outside: readonly TicketView[]; context: SectionsContext }>) {
   const sections = sectionsOf(outside, outside, []);
   const always = { ...context, open: new Set(sections.map(({ status }) => status)), toggleSection: () => undefined, row: { ...context.row, showsOwner: true } };
   return (

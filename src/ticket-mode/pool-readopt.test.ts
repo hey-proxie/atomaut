@@ -211,14 +211,19 @@ test("a run already crashed with a live pane is re-adopted on the next watch pas
 
 test("a crashed run whose pane is idle or done is left crashed: that worker may have finished", async () => {
   for (const seen of ["idle", "done", "unknown", "blocked"]) {
-    const made = poolFixture();
-    await made.pool.tick();
-    made.store.set(finish(made.store.get(), "NBF-1", RESTART_CRASH, 50));
-    made.status.set(NAME, seen);
-    await made.pool.tick();
+    const made = await crashedRunWithPane(seen);
     assert.deepEqual([made.entry("NBF-1").phase, made.entry("NBF-1").outcome?.kind], ["finished", "crashed"], `a pane ${seen}`);
   }
 });
+
+async function crashedRunWithPane(seen: string): Promise<ReturnType<typeof poolFixture>> {
+  const made = poolFixture();
+  await made.pool.tick();
+  made.store.set(finish(made.store.get(), "NBF-1", RESTART_CRASH, 50));
+  made.status.set(NAME, seen);
+  await made.pool.tick();
+  return made;
+}
 
 test("a crashed batch whose run is working is re-adopted for every ticket", async () => {
   const made = poolFixture({ keys: ["NBF-1", "NBF-2"] });

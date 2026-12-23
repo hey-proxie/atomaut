@@ -70,20 +70,24 @@ function fakeHost(existing: string[], install?: string) {
   const events: string[] = [];
   const exec = (command: string, args: string[]) => {
     events.push(`${command} ${args.join(" ")}`);
-    if (command === "git") {
-      if (args[0] === "worktree") fs.add(args[3]);
-      if (args[0] === "symbolic-ref") return { status: 1, output: "" };
-      return { status: 0, output: "" };
-    }
-    if (args[1] === "claim") {
-      fs.add(ROW_DIR);
-      const suffix = install === undefined ? "" : ` / ${install}`;
-      return { status: 0, output: `STARTED -- #${ROW} is now in-progress / session:${ROLE} / worktree ${ROW_DIR}${suffix}\n` };
-    }
+    if (command === "git") return gitAnswer(fs, args);
+    if (args[1] === "claim") return claimedAnswer(fs, install);
     fs.delete(ROW_DIR);
     return { status: 0, output: `DECLINED -- #${ROW} is unclaimed again\n` };
   };
   return { exec, events, exists: (path: string) => fs.has(path) };
+}
+
+function gitAnswer(fs: Set<string>, args: string[]) {
+  if (args[0] === "worktree") fs.add(args[3]);
+  if (args[0] === "symbolic-ref") return { status: 1, output: "" };
+  return { status: 0, output: "" };
+}
+
+function claimedAnswer(fs: Set<string>, install: string | undefined) {
+  fs.add(ROW_DIR);
+  const suffix = install === undefined ? "" : ` / ${install}`;
+  return { status: 0, output: `STARTED -- #${ROW} is now in-progress / session:${ROLE} / worktree ${ROW_DIR}${suffix}\n` };
 }
 
 /**
