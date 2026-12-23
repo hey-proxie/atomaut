@@ -24,50 +24,80 @@ export async function settleRequests(ctx: SweepContext): Promise<void> {
  * @param entry the request's state
  */
 async function settleRun(ctx: SweepContext, key: string, entry: Requested): Promise<void> {
-  const { deps, state, commit } = ctx;
-  const run = writerOf(deps.store.get(), entry.writerRun);
-  if (run === undefined && entry.refusal !== undefined) {
-    state.tickets[key] = failedEntry(ctx, entry, { attempts: entry.attempts, reason: "the run is not on the board" });
-    commit();
-    deps.log(`dependency updates: the writer run ${entry.writerRun} for ${key} is not on the board, so it is asked again with the refusal later`);
-  } else if (run === undefined) {
-    delete state.tickets[key];
-    commit();
-    deps.log(`dependency updates: the writer run ${entry.writerRun} for ${key} is not on the board, so the next sweep asks again`);
-  } else if (run.phase === "finished") {
-    recordEnd(ctx, key, entry, run);
-    commit();
-    const filed = state.tickets[key];
-    if (filed?.state === "filed" && filed.queue) await queueFiled(ctx, key, filed);
-  }
+  const run = writerOf(ctx.deps.store.get(), entry.writerRun);
+  if (run === undefined && entry.refusal !== undefined) failRunNotOnBoard(ctx, key, entry);
+  else if (run === undefined) dropRequestOfMissingRun(ctx, key, entry);
+  else if (run.phase === "finished") await settleFinishedRun(ctx, { key, entry, run });
 }
+
+function failRunNotOnBoard(ctx: SweepContext, key: string, entry: Requested): void {
+  const { deps, state, commit } = ctx;
+  state.tickets[key] = failedEntry(ctx, entry, { attempts: entry.attempts, reason: "the run is not on the board" });
+  commit();
+  deps.log(`dependency updates: the writer run ${entry.writerRun} for ${key} is not on the board, so it is asked again with the refusal later`);
+}
+
+function dropRequestOfMissingRun(ctx: SweepContext, key: string, entry: Requested): void {
+  const { deps, state, commit } = ctx;
+  delete state.tickets[key];
+  commit();
+  deps.log(`dependency updates: the writer run ${entry.writerRun} for ${key} is not on the board, so the next sweep asks again`);
+}
+
+async function settleFinishedRun(ctx: SweepContext, ended: RequestEnd): Promise<void> {
+  const { state, commit } = ctx;
+  recordEnd(ctx, ended);
+  commit();
+  const filed = state.tickets[ended.key];
+  if (filed?.state === "filed" && filed.queue) await queueFiled(ctx, ended.key, filed);
+}
+
+type RequestEnd = Readonly<{ key: string; entry: Requested; run: WriterRun }>;
 
 /**
  * Record how a finished run ended: with no ticket it is failed; with any it is filed, and queued only for exactly one ticket and no failure. Several tickets, or one and a failure, record the refusal, to be asked again with it.
  * A run a person stopped is left unqueued, since asking again would undo the stop.
  * @param ctx the sweep's context
- * @param key the ticket key the request is for
- * @param entry the request's state
- * @param run the writer's run that ended
+ * @param ended the ticket key the request is for, the request's state and the writer's run that ended
  */
-function recordEnd(ctx: SweepContext, key: string, entry: Requested, run: WriterRun): void {
-  const { deps, state } = ctx;
-  if (run.tickets.length === 0) {
-    const reason = run.failure ?? "the run made no ticket";
-    state.tickets[key] = failedEntry(ctx, entry, { attempts: entry.attempts + 1, reason });
-    deps.log(`dependency updates: the writer run ${entry.writerRun} for ${key} made no ticket (${reason})`);
+function recordEnd(ctx: SweepContext, ended: RequestEnd): void {
+  if (ended.run.tickets.length === 0) {
+    failNoTicket(ctx, ended);
     return;
   }
+  recordMadeTickets(ctx, ended);
+}
+
+function failNoTicket(ctx: SweepContext, ended: RequestEnd): void {
+  const { key, entry, run } = ended;
+  const { deps, state } = ctx;
+  const reason = run.failure ?? "the run made no ticket";
+  state.tickets[key] = failedEntry(ctx, entry, { attempts: entry.attempts + 1, reason });
+  deps.log(`dependency updates: the writer run ${entry.writerRun} for ${key} made no ticket (${reason})`);
+}
+
+function recordMadeTickets(ctx: SweepContext, ended: RequestEnd): void {
+  const { key, entry, run } = ended;
+  const { state } = ctx;
   const ticket = run.tickets[0]!.key;
   if (run.tickets.length === 1 && run.failure === undefined) {
     state.tickets[key] = { state: "filed", ticket, queue: true, queued: false, ...(entry.reasked === true ? { reasked: true } : {}) };
-    return;
+  } else if (run.failure?.startsWith(STOPPED_ON_THE_BOARD) === true) {
+    recordStoppedRun(ctx, ended, ticket);
+  } else {
+    refuseRun(ctx, ended, ticket);
   }
-  if (run.failure?.startsWith(STOPPED_ON_THE_BOARD) === true) {
-    state.tickets[key] = { state: "filed", ticket, queue: false, queued: false, ...(entry.reasked === true ? { reasked: true } : {}) };
-    deps.log(`dependency updates: the writer run ${entry.writerRun} for ${key} was ${run.failure}, so ${ticket} is left unqueued as the person left it`);
-    return;
-  }
+}
+
+function recordStoppedRun(ctx: SweepContext, ended: RequestEnd, ticket: string): void {
+  const { key, entry, run } = ended;
+  const { state } = ctx;
+  state.tickets[key] = { state: "filed", ticket, queue: false, queued: false, ...(entry.reasked === true ? { reasked: true } : {}) };
+  ctx.deps.log(`dependency updates: the writer run ${entry.writerRun} for ${key} was ${run.failure}, so ${ticket} is left unqueued as the person left it`);
+}
+
+function refuseRun(ctx: SweepContext, ended: RequestEnd, ticket: string): void {
+  const { key, entry, run } = ended;
   const refusal = run.tickets.length > 1
     ? `the writer run made ${run.tickets.length} tickets (${run.tickets.map((made) => made.key).join(", ")}) for one request; the board queues a request's ticket only when the run makes exactly one`
     : `the writer run made ${ticket} and ended with a failure: ${firstLine(run.failure)}`;
@@ -101,28 +131,49 @@ function refuse(ctx: SweepContext, refused: Readonly<{ key: string; ticket: stri
  * @param entry the filed ticket
  */
 async function queueFiled(ctx: SweepContext, key: string, entry: Filed): Promise<void> {
-  const { deps, state, commit } = ctx;
-  const { ticket } = entry;
-  let read: Ticket | null;
+  const { commit } = ctx;
+  const read = await readFiledTicket(ctx, entry.ticket);
+  if (read === undefined) return;
+  if (read === null) {
+    sayOnce(ctx, `dependency updates: ${entry.ticket} is not in the tracker yet, so the next sweep queues it`);
+    return;
+  }
+  queueFiledTicket(ctx, { key, entry, read });
+  commit();
+}
+
+async function readFiledTicket(ctx: SweepContext, ticket: string): Promise<Ticket | null | undefined> {
   try {
-    read = await deps.source.read(ticket);
+    return await ctx.deps.source.read(ticket);
   } catch (err) {
     sayOnce(ctx, `dependency updates: ${ticket} could not be read from the tracker (${firstLine(err)}), so the next sweep queues it`);
-    return;
+    return undefined;
   }
-  if (read === null) {
-    sayOnce(ctx, `dependency updates: ${ticket} is not in the tracker yet, so the next sweep queues it`);
-    return;
-  }
+}
+
+function queueFiledTicket(ctx: SweepContext, filing: Readonly<{ key: string; entry: Filed; read: Ticket }>): void {
+  const { key, entry, read } = filing;
+  const { deps } = ctx;
   try {
     deps.queueTickets([read], deps.runChoice(), { plan: false });
-    state.tickets[key] = { ...entry, queued: true };
-    deps.log(`dependency updates: queued ${ticket} for ${key}`);
+    recordQueued(ctx, key, entry);
   } catch (err) {
-    if (deps.store.get().entries.some((queued) => queued.ticket.key === ticket)) {
-      state.tickets[key] = { ...entry, queued: true };
-      deps.log(`dependency updates: queued ${ticket} for ${key}, though the add said ${firstLine(err)}`);
-    } else refuse(ctx, { key, ticket, refusal: `the queue refused ${ticket}: ${firstLine(err)}`, reasked: entry.reasked === true });
+    recordAddError(ctx, filing, err);
   }
-  commit();
+}
+
+function recordAddError(ctx: SweepContext, filing: Readonly<{ key: string; entry: Filed }>, err: unknown): void {
+  const { key, entry } = filing;
+  const { deps, state } = ctx;
+  const { ticket } = entry;
+  if (deps.store.get().entries.some((queuedEntry) => queuedEntry.ticket.key === ticket)) {
+    state.tickets[key] = { ...entry, queued: true };
+    deps.log(`dependency updates: queued ${ticket} for ${key}, though the add said ${firstLine(err)}`);
+  } else refuse(ctx, { key, ticket, refusal: `the queue refused ${ticket}: ${firstLine(err)}`, reasked: entry.reasked === true });
+}
+
+function recordQueued(ctx: SweepContext, key: string, entry: Filed): void {
+  const { state } = ctx;
+  state.tickets[key] = { ...entry, queued: true };
+  ctx.deps.log(`dependency updates: queued ${entry.ticket} for ${key}`);
 }

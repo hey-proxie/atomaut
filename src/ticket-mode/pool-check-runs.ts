@@ -30,14 +30,16 @@ const BOARD_ASKS = "board";
 export function checkRunBrief(ctx: PoolContext, run: WriterRun, dir: string): string {
   const file = loadChecks(afterMergeChecksPath(ctx.settings.stateDir));
   const ids = run.checks ?? [];
-  if (run.mode === "verify") {
-    const check = file.checks[ids[0]];
-    if (check === undefined || check.state !== "open") throw new Error(`the After-merge check ${ids[0]} is no longer open`);
-    return verifierBriefSections(check, dir);
-  }
+  if (run.mode === "verify") return verifyRunBrief(file, ids[0], dir);
   const waiting = ids.flatMap((id) => (file.checks[id] !== undefined && isUnmigrated(file.checks[id]) ? [file.checks[id]] : []));
   if (waiting.length === 0) throw new Error("none of this pass's After-merge checks waits for the migration any more");
   return migrationBriefSections(waiting, dir, ctx.now());
+}
+
+function verifyRunBrief(file: ChecksFile, id: string, dir: string): string {
+  const check = file.checks[id];
+  if (check === undefined || check.state !== "open") throw new Error(`the After-merge check ${id} is no longer open`);
+  return verifierBriefSections(check, dir);
 }
 
 /**
@@ -48,27 +50,32 @@ export function checkRunBrief(ctx: PoolContext, run: WriterRun, dir: string): st
  * @param text the final output of its agent, the outcome it wrote
  */
 export async function finishCheckRun(ctx: PoolContext, run: WriterRun, text: string): Promise<void> {
-  const { finishing, now, settings } = ctx;
-  finishing.add(run.id);
+  const finishing = markFinishing(ctx, run);
   try {
-    const outcome = parseWriterOutcome(text, run.mode);
-    if (typeof outcome === "string") return endWriter(ctx, run, outcome);
-    if (outcome.kind === "needs-human") return endWriter(ctx, run, `it could not decide: ${outcome.reason}`);
-    if (!writerAgentRunning(ctx, run.id)) return;
-    if (outcome.kind === "verified") {
-      closeVerifiedCheck(ctx, run, outcome.verdict);
-    } else if (outcome.kind === "migrated") {
-      changeChecks(afterMergeChecksPath(settings.stateDir), (file) => applyMigration(file, answered(run, outcome.entries), now()));
-    } else {
-      return endWriter(ctx, run, `it wrote ${outcome.kind}, which a check run cannot end on`);
-    }
-    closeCheckRun(ctx, run);
-    update(ctx, (queue) => writerEnded(queue, run.id, { tickets: [] }, now()));
+    recordCheckOutcome(ctx, run, text);
   } catch (err) {
     endWriter(ctx, run, messageOf(err).split("\n")[0]);
   } finally {
     finishing.delete(run.id);
   }
+}
+
+function markFinishing(ctx: PoolContext, run: WriterRun): Set<string> {
+  ctx.finishing.add(run.id);
+  return ctx.finishing;
+}
+
+function recordCheckOutcome(ctx: PoolContext, run: WriterRun, text: string): void {
+  const { now, settings } = ctx;
+  const outcome = parseWriterOutcome(text, run.mode);
+  if (typeof outcome === "string") return endWriter(ctx, run, outcome);
+  if (outcome.kind === "needs-human") return endWriter(ctx, run, `it could not decide: ${outcome.reason}`);
+  if (!writerAgentRunning(ctx, run.id)) return;
+  if (outcome.kind === "verified") closeVerifiedCheck(ctx, run, outcome.verdict);
+  else if (outcome.kind === "migrated") changeChecks(afterMergeChecksPath(settings.stateDir), (file) => applyMigration(file, answered(run, outcome.entries), now()));
+  else return endWriter(ctx, run, `it wrote ${outcome.kind}, which a check run cannot end on`);
+  closeCheckRun(ctx, run);
+  update(ctx, (queue) => writerEnded(queue, run.id, { tickets: [] }, now()));
 }
 
 function closeVerifiedCheck(ctx: PoolContext, run: WriterRun, verdict: VerifyOutcome): void {
@@ -320,7 +327,7 @@ function settleEndedVerifiers(ctx: PoolContext, path: string): void {
   for (const check of ended) {
     const tries = (check.verifier?.tries ?? 0) - (boardEnded(ctx, check) ? 1 : 0);
     if (tries < MAX_RUN_TRIES) changeChecks(path, (file) => withVerifier(file, check.id, { run: null, tries }));
-    else changeChecks(path, (file) => closeResult({ ...file, checks: { ...file.checks, [check.id]: { ...file.checks[check.id], verifier: { run: check.verifier?.run ?? null, tries } } } }, check, endedWith(ctx, check), ctx.now()));
+    else changeChecks(path, (file) => closeResult({ file: { ...file, checks: { ...file.checks, [check.id]: { ...file.checks[check.id], verifier: { run: check.verifier?.run ?? null, tries } } } }, check, why: endedWith(ctx, check), now: ctx.now() }));
   }
 }
 
@@ -358,12 +365,14 @@ function dismissOldCheckRuns(ctx: PoolContext): void {
 
 /**
  * The file with `check` closed failed by the board, with `why` as its evidence. PURE.
- * @param file the checks file
- * @param check the check to close
- * @param why how its verifier run ended
- * @param now the current time, in milliseconds
+ * @param args the fields below
+ * @param args.file the checks file
+ * @param args.check the check to close
+ * @param args.why how its verifier run ended
+ * @param args.now the current time, in milliseconds
  */
-function closeResult(file: ChecksFile, check: CheckRecord, why: string, now: number): ChecksFile {
+function closeResult(args: { file: ChecksFile; check: CheckRecord; why: string; now: number }): ChecksFile {
+  const { file, check, why, now } = args;
   const closed = closeCheck(file, check.id, { result: "failed", evidence: `the verifier run ended without a result after ${check.verifier?.tries ?? 0} tries: ${why}`.slice(0, 300), by: "board" }, now);
   return closed.ok ? closed.file : file;
 }
@@ -382,28 +391,45 @@ const unfinishedTicketRequests = (ctx: PoolContext): number => (ctx.store.get().
  */
 export function fileFollowUps(ctx: PoolContext, said: Set<string>): void {
   const path = afterMergeChecksPath(ctx.settings.stateDir);
-  const { settings, now } = ctx;
   const failed = Object.values(loadChecks(path).checks).filter((check) => check.state === "failed" && check.followUp === undefined && (check.closedBy === "board" || check.closedBy === "agent"));
   for (const check of failed) {
     if (unfinishedTicketRequests(ctx) >= MAX_WRITER_RUNS - PLACES_KEPT_FOR_PEOPLE) return;
-    if (settings.writer === null && !said.has(check.id)) log(`${check.key}: its After-merge check ${check.id} failed, and this machine names no tickets.writer to file its follow-up`);
-    if (settings.writer === null) {
-      said.add(check.id);
-      continue;
-    }
-    const id = freshId(ctx, "f");
-    try {
-      update(ctx, (queue) => queueWriter(queue, { id, request: followUpText(check), mode: "quick", placement: "auto", form: {}, model: settings.writer!.model, effort: settings.writer!.effort, agent: BOARD_ASKS }, now()));
-    } catch (err) {
-      sayOnce(said, `${check.id}:queue`, `${check.key}: the follow-up of ${check.id} could not be queued, and is tried again at the next refresh: ${messageOf(err)}`);
-      said.add(`${check.id}:queue`);
-      continue;
-    }
-    changeChecks(path, (file) => {
-      const decided = decideFollowUp(file, check.id, id);
-      return decided.ok ? decided.file : file;
-    });
+    fileFollowUp(ctx, said, check);
   }
+}
+
+function fileFollowUp(ctx: PoolContext, said: Set<string>, check: CheckRecord): void {
+  if (ctx.settings.writer === null) return sayAndMark(said, check.id, `${check.key}: its After-merge check ${check.id} failed, and this machine names no tickets.writer to file its follow-up`);
+  const id = freshId(ctx, "f");
+  const failure = queueBoardRequest(ctx, id, () => followUpText(check));
+  if (failure !== null) return sayAndMark(said, `${check.id}:queue`, `${check.key}: the follow-up of ${check.id} could not be queued, and is tried again at the next refresh: ${failure}`);
+  changeChecks(afterMergeChecksPath(ctx.settings.stateDir), (file) => withFollowUp(file, check.id, id));
+}
+
+/**
+ * Queue a quick ticket-writer request the board files for itself: why it could not be queued, or null when it was.
+ * @param ctx the pool's context
+ * @param id the id of the run to queue
+ * @param requestOf the request the run is queued with, built once the board is updated
+ */
+function queueBoardRequest(ctx: PoolContext, id: string, requestOf: () => string): string | null {
+  const { settings, now } = ctx;
+  try {
+    update(ctx, (queue) => queueWriter(queue, { id, request: requestOf(), mode: "quick", placement: "auto", form: {}, model: settings.writer!.model, effort: settings.writer!.effort, agent: BOARD_ASKS }, now()));
+    return null;
+  } catch (err) {
+    return messageOf(err);
+  }
+}
+
+function withFollowUp(file: ChecksFile, id: string, writer: string): ChecksFile {
+  const decided = decideFollowUp(file, id, writer);
+  return decided.ok ? decided.file : file;
+}
+
+function sayAndMark(said: Set<string>, key: string, message: string): void {
+  sayOnce(said, key, message);
+  said.add(key);
 }
 
 function sayOnce(said: Set<string>, key: string, message: string): void {
@@ -418,22 +444,16 @@ function sayOnce(said: Set<string>, key: string, message: string): void {
  */
 export function fileCapabilityRequests(ctx: PoolContext, said: Set<string>): void {
   const path = afterMergeChecksPath(ctx.settings.stateDir);
-  const { settings, now } = ctx;
   for (const [capability, checks] of missingCapabilities(loadChecks(path))) {
     if (unfinishedTicketRequests(ctx) >= MAX_WRITER_RUNS - PLACES_KEPT_FOR_PEOPLE) return;
-    if (settings.writer === null && !said.has(capability)) log(`${checks.map(({ id }) => id).join(", ")}: cannot run on this host for want of ${capability}, and this machine names no tickets.writer to file the ticket for it`);
-    if (settings.writer === null) {
-      said.add(capability);
-      continue;
-    }
-    const id = freshId(ctx, "f");
-    try {
-      update(ctx, (queue) => queueWriter(queue, { id, request: capabilityRequest(capability, checks), mode: "quick", placement: "auto", form: {}, model: settings.writer!.model, effort: settings.writer!.effort, agent: BOARD_ASKS }, now()));
-    } catch (err) {
-      sayOnce(said, `${capability}:queue`, `the ticket for the missing ${capability} could not be queued, and is tried again at the next refresh: ${messageOf(err)}`);
-      said.add(`${capability}:queue`);
-      continue;
-    }
-    changeChecks(path, (file) => recordCapabilityRequest(file, capability, id));
+    fileCapabilityRequest(ctx, said, { capability, checks });
   }
+}
+
+function fileCapabilityRequest(ctx: PoolContext, said: Set<string>, { capability, checks }: { capability: string; checks: CheckRecord[] }): void {
+  if (ctx.settings.writer === null) return sayAndMark(said, capability, `${checks.map(({ id }) => id).join(", ")}: cannot run on this host for want of ${capability}, and this machine names no tickets.writer to file the ticket for it`);
+  const id = freshId(ctx, "f");
+  const failure = queueBoardRequest(ctx, id, () => capabilityRequest(capability, checks));
+  if (failure !== null) return sayAndMark(said, `${capability}:queue`, `the ticket for the missing ${capability} could not be queued, and is tried again at the next refresh: ${failure}`);
+  changeChecks(afterMergeChecksPath(ctx.settings.stateDir), (file) => recordCapabilityRequest(file, capability, id));
 }

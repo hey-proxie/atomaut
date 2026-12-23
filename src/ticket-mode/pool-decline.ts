@@ -56,19 +56,37 @@ const mayDecline = (entry: Entry): boolean => entry.talk !== true && (entry.decl
  * @param prompt the safety prompt read from the pane
  */
 export async function declineSafetyPrompt(ctx: PoolContext, entry: Entry, place: RunPlace, prompt: PanePrompt): Promise<boolean> {
-  const { herdrCall, now, settings } = ctx;
   if (prompt.kind !== "safety" || !mayDecline(entry)) return false;
-  try {
-    await herdrCall(["--session", settings.herdrSession, "agent", "send-keys", await agentTargetAsync(ctx, place), "esc"], HERDR_CALL_MS);
-  } catch (err) {
-    log(`${entry.batch ?? entry.ticket.key}: its safety prompt on \`${prompt.command}\` could not be declined (${herdrRefusal(err)})`);
+  const refusal = await sendEsc(ctx, place);
+  if (refusal !== null) {
+    log(`${entry.batch ?? entry.ticket.key}: its safety prompt on \`${prompt.command}\` could not be declined (${refusal})`);
     return false;
   }
+  recordDecline(ctx, entry, prompt);
+  await tellDeclined(ctx, entry, place);
+  return true;
+}
+
+/**
+ * Press Esc on the run's agent: why herdr refused it, or null when it was sent.
+ * @param ctx the pool
+ * @param place where the run's files are
+ */
+async function sendEsc(ctx: PoolContext, place: RunPlace): Promise<string | null> {
+  const { herdrCall, settings } = ctx;
+  try {
+    await herdrCall(["--session", settings.herdrSession, "agent", "send-keys", await agentTargetAsync(ctx, place), "esc"], HERDR_CALL_MS);
+    return null;
+  } catch (err) {
+    return herdrRefusal(err);
+  }
+}
+
+function recordDecline(ctx: PoolContext, entry: Entry, prompt: Extract<PanePrompt, { kind: "safety" }>): void {
+  const { now } = ctx;
   const { command, warning, agent } = prompt;
   updateEach(ctx, runMembers(ctx, entry), (queue, key) => declinedPrompt(queue, key, { command, warning, ...(agent === undefined ? {} : { agent }) }, now()));
   log(`${entry.batch ?? entry.ticket.key}: declined a Claude Code safety prompt${agent === undefined ? "" : ` from the ${agent} subagent`} on \`${command}\`${warning === "" ? "" : ` ("${warning}")`}`);
-  await tellDeclined(ctx, entry, place);
-  return true;
 }
 
 /**
@@ -94,17 +112,23 @@ const refusedAsBlocked = (err: unknown): boolean => ["stdout", "stderr", "messag
  * @param place where the run's files are
  */
 export async function tellDeclined(ctx: PoolContext, entry: Entry, place: RunPlace): Promise<boolean> {
-  const { herdrCall, settings } = ctx;
   const current = ctx.store.get().entries.find((e) => e.ticket.key === entry.ticket.key) ?? entry;
   if (!untoldDecline(ctx, current) || current.declined === undefined) return false;
+  const sent = await sendDeclineMessage({ ctx, entry, place, declined: current.declined });
+  if (!sent) return false;
+  updateEach(ctx, runMembers(ctx, current), toldDeclined);
+  return true;
+}
+
+async function sendDeclineMessage({ ctx, entry, place, declined }: { ctx: PoolContext; entry: Entry; place: RunPlace; declined: NonNullable<Entry["declined"]> }): Promise<boolean> {
+  const { herdrCall, settings } = ctx;
   try {
-    await herdrCall(["--session", settings.herdrSession, "agent", "prompt", await agentTargetAsync(ctx, place), declineMessage(current.declined)], HERDR_CALL_MS);
+    await herdrCall(["--session", settings.herdrSession, "agent", "prompt", await agentTargetAsync(ctx, place), declineMessage(declined)], HERDR_CALL_MS);
+    return true;
   } catch (err) {
     if (!refusedAsBlocked(err)) log(`${entry.batch ?? entry.ticket.key}: its agent could not be told its safety prompt was declined (${herdrRefusal(err)})`);
     return false;
   }
-  updateEach(ctx, runMembers(ctx, current), toldDeclined);
-  return true;
 }
 
 /**
