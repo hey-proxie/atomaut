@@ -97,6 +97,17 @@ test("(3) the targets print beside the numbers, from the one table: next under 3
   assert.equal(lines.filter((line) => line.includes("(target under")).length, 2, "only the two the chairman set");
 });
 
+function assertChannelsUnknown(name: string, promotions: unknown): void {
+  const reading = measure(promotions);
+  assert.equal(reading.promotionLeadTime, null, name);
+  assert.equal(reading.qualified, null, name);
+  const state = metricState(reading, DORA_METRICS.find((metric) => metric.id === "qualifiedSharePercent") as Any);
+  assert.equal(state.state, "unknown", name);
+  const numbers = doraNumbers({ date: "2026-10-06", now: NOW, repositories: [reading] });
+  assert.equal(numbers["dora:acme/widgets:qualifiedSharePercent"], null, name);
+  assert.equal(numbers["dora:acme/widgets:promotionLeadTimeMedianMinutes"], null, name);
+}
+
 test("(4) a record that cannot be read is `unknown`, never 0 and never the readable versions alone", () => {
   const cases: Record<string, unknown> = {
     "a version with no Release": { ...WORLD, notes: { "1.0.0": WORLD.notes["1.0.0"], "1.1.0": WORLD.notes["1.1.0"] } },
@@ -106,14 +117,7 @@ test("(4) a record that cannot be read is `unknown`, never 0 and never the reada
     "a promotions reader that throws": new Error("gh: HTTP 502"),
   };
   for (const [name, promotions] of Object.entries(cases)) {
-    const reading = measure(promotions);
-    assert.equal(reading.promotionLeadTime, null, name);
-    assert.equal(reading.qualified, null, name);
-    const state = metricState(reading, DORA_METRICS.find((metric) => metric.id === "qualifiedSharePercent") as Any);
-    assert.equal(state.state, "unknown", name);
-    const numbers = doraNumbers({ date: "2026-10-06", now: NOW, repositories: [reading] });
-    assert.equal(numbers["dora:acme/widgets:qualifiedSharePercent"], null, name);
-    assert.equal(numbers["dora:acme/widgets:promotionLeadTimeMedianMinutes"], null, name);
+    assertChannelsUnknown(name, promotions);
   }
   assert.match(measure(cases["a version with no Release"]).reasons.qualified, /the promotion record of 1\.2\.0 cannot be read \(it has no GitHub Release/);
 });

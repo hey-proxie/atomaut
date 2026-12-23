@@ -75,6 +75,13 @@ const prOf = (changed: string[] = ["src/unrelated.ts"]) => ({
   statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS" }],
 });
 
+function assertStaysTheOwners(state: ReturnType<typeof emptyCanaryState>): void {
+  const kept = tick({}, state);
+  assert.deepEqual([...kept.arming.ejections.keys()], [NUMBER]);
+  assert.deepEqual(armCalls(kept.gh), []);
+  assert.deepEqual(kept.port.comments, []);
+}
+
 /**
  * Runs the gate's arming read over one pull request in the world. With only the infra flag on, a non-network ejection is left silently as today, so a test that needs the decider to speak turns both flags on.
  * @param world what the test sets up: the run log, the changed files, the queue's entries, the groups, or an arm refusal
@@ -139,12 +146,7 @@ test("a registry 5xx in the install step is infrastructure too, and a registry 4
 });
 
 test("CONTROL: the same ejection with the flag off, or with only the older flag on, stays the owner's", () => {
-  for (const state of [OFF, EJECTED_ONLY_ON]) {
-    const kept = tick({}, state);
-    assert.deepEqual([...kept.arming.ejections.keys()], [NUMBER]);
-    assert.deepEqual(armCalls(kept.gh), []);
-    assert.deepEqual(kept.port.comments, []);
-  }
+  for (const state of [OFF, EJECTED_ONLY_ON]) assertStaysTheOwners(state);
 });
 
 test("the same log on a head the gate already re-queued once is NOT re-queued, and the detector names it with the error line", () => {

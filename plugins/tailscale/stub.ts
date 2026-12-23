@@ -48,12 +48,16 @@ export function createTailscale(state: TailscaleState): (file: string, args: rea
 export function runTailscale(state: TailscaleState, args: readonly string[]): ExecResult {
   state.calls.push([...args]);
   const [command, ...rest] = args;
-  if (command === "status") {
-    return ok(JSON.stringify({ BackendState: state.backend, Self: state.name === null ? {} : { DNSName: `${state.name}.`, TailscaleIPs: [state.ip] } }));
-  }
+  if (command === "status") return ok(statusJson(state));
   if (command === "version") return ok("1.80.0\n");
   if (command !== "serve" && command !== "funnel") return { status: 1, stdout: "", stderr: `tailscale: unknown command ${command}` };
   if (rest[0] === "status") return ok(Object.keys(state.web).length === 0 ? "" : JSON.stringify({ TCP: {}, Web: state.web, AllowFunnel: state.funnel }));
+  return changeServe(state, command, rest);
+}
+
+const statusJson = ({ backend, name, ip }: TailscaleState): string => JSON.stringify({ BackendState: backend, Self: name === null ? {} : { DNSName: `${name}.`, TailscaleIPs: [ip] } });
+
+function changeServe(state: TailscaleState, command: "serve" | "funnel", rest: readonly string[]): ExecResult {
   if (state.backend !== "Running" || state.name === null) return { status: 1, stdout: "", stderr: "Tailscale is stopped." };
   if (!state.operator) return denied;
   const port = flagOf(rest, "https");

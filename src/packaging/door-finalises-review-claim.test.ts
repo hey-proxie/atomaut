@@ -32,18 +32,7 @@ interface Run { status: number | null; calls: string[]; stderr: string }
  */
 const claimWrites = (calls: string[]): string[] => calls.filter((call) => call.includes("--method POST") && call.includes("context=agent-org/review"));
 
-function runDoor({ verdict, instance, failClaim = false }: { verdict: "convinced" | "not-convinced"; instance?: string; failClaim?: boolean }): Run {
-  const dir = mkdtempSync(join(tmpdir(), "door-claim-"));
-  try {
-    writeFileSync(join(dir, "verdict.md"), `**Review of #7 at \`${HEAD.slice(0, 8)}\`, by reviewer-7: ${verdict} (CI run 41)**\n\nbody\n`);
-    writeFileSync(join(dir, "pr.json"), JSON.stringify({ head: { sha: HEAD }, base: { ref: "main" } }));
-    writeFileSync(join(dir, "user.json"), JSON.stringify({ login: "a11ign-bot" }));
-    writeFileSync(join(dir, "reviews.json"), "[]");
-    writeFileSync(join(dir, "checks.json"), JSON.stringify({ check_runs: [{ name: "lint", conclusion: "success" }] }));
-    if (failClaim) writeFileSync(join(dir, "fail-claim"), "");
-    writeFileSync(join(dir, "gh"), `#!/usr/bin/env bash
-D="${dir}"
-a="$*"; printf '%s\\n' "\${a//$'\\n'/ }" >> "$D/log"
+const GH_STUB_BODY = `a="$*"; printf '%s\\n' "\${a//$'\\n'/ }" >> "$D/log"
 jq_arg=""; prev=""
 for x in "$@"; do [[ "$prev" == --jq ]] && jq_arg="$x"; prev="$x"; done
 case "$a" in
@@ -54,17 +43,43 @@ case "$a" in
   *"/pulls/7/reviews?"*) jq -r "$jq_arg" "$D/reviews.json" ;;
   *"/pulls/7 "*) jq -r "$jq_arg" "$D/pr.json" ;;
 esac
-`, { mode: 0o755 });
-    const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${dir}:${process.env.PATH}`, A11Y_REVIEWER_SESSION: "reviewer-7", GH_REPO: REPO };
-    delete env.ATOMAUT_INSTANCE;
-    if (instance !== undefined) env.ATOMAUT_INSTANCE = instance;
-    const run = spawnSync("bash", [DOOR, "7", verdict, join(dir, "verdict.md")], { env, encoding: "utf8" });
-    const log = join(dir, "log");
-    return { status: run.status, calls: existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : [], stderr: run.stderr };
+`;
+
+interface Scenario { verdict: "convinced" | "not-convinced"; instance?: string; failClaim: boolean }
+
+function runDoor({ verdict, instance, failClaim = false }: Omit<Scenario, "failClaim"> & { failClaim?: boolean }): Run {
+  const dir = mkdtempSync(join(tmpdir(), "door-claim-"));
+  try {
+    return postThroughDoor(dir, { verdict, instance, failClaim });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+function postThroughDoor(dir: string, scenario: Scenario): Run {
+  writeGhAnswers(dir, scenario);
+  writeFileSync(join(dir, "gh"), `#!/usr/bin/env bash\nD="${dir}"\n${GH_STUB_BODY}`, { mode: 0o755 });
+  const run = spawnSync("bash", [DOOR, "7", scenario.verdict, join(dir, "verdict.md")], { env: doorEnv(dir, scenario.instance), encoding: "utf8" });
+  return { status: run.status, calls: loggedCalls(join(dir, "log")), stderr: run.stderr };
+}
+
+function writeGhAnswers(dir: string, { verdict, failClaim }: Scenario): void {
+  writeFileSync(join(dir, "verdict.md"), `**Review of #7 at \`${HEAD.slice(0, 8)}\`, by reviewer-7: ${verdict} (CI run 41)**\n\nbody\n`);
+  writeFileSync(join(dir, "pr.json"), JSON.stringify({ head: { sha: HEAD }, base: { ref: "main" } }));
+  writeFileSync(join(dir, "user.json"), JSON.stringify({ login: "a11ign-bot" }));
+  writeFileSync(join(dir, "reviews.json"), "[]");
+  writeFileSync(join(dir, "checks.json"), JSON.stringify({ check_runs: [{ name: "lint", conclusion: "success" }] }));
+  if (failClaim) writeFileSync(join(dir, "fail-claim"), "");
+}
+
+function doorEnv(dir: string, instance: string | undefined): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${dir}:${process.env.PATH}`, A11Y_REVIEWER_SESSION: "reviewer-7", GH_REPO: REPO };
+  delete env.ATOMAUT_INSTANCE;
+  if (instance !== undefined) env.ATOMAUT_INSTANCE = instance;
+  return env;
+}
+
+const loggedCalls = (log: string): string[] => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : []);
 
 test("A11-149: a posted approval sets the head's claim to `convinced by` the instance that posted it, at the head", { skip: NEEDS_JQ }, () => {
   const run = runDoor({ verdict: "convinced", instance: "work" });

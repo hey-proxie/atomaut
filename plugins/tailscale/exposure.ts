@@ -27,76 +27,117 @@ const userOf = (env: PluginDeps["env"]): string => env.USER ?? env.LOGNAME ?? "<
  */
 export function createExposure(settings: PluginSettings, deps: Pick<PluginDeps, "exec" | "env">): Exposure {
   const ports = tailnetPortsOf(settings.tailnetPorts);
-  const user = userOf(deps.env);
-  const run: TailscaleRun = (args) => deps.exec("tailscale", args, { timeoutMs: TAILSCALE_MS });
+  const cli: Cli = { user: userOf(deps.env), run: (args) => deps.exec("tailscale", args, { timeoutMs: TAILSCALE_MS }) };
+  const names = nameReader(cli);
+  const stateOf = stateReader(cli, names);
+  return {
+    ...namesAndAddresses(names),
+    ...changesBy(cli, stateOf),
+    ...readsBy({ cli, names, stateOf, ports }),
+  };
+}
+
+/** How `tailscale` is run, and whose it is. */
+type Cli = Readonly<{ run: TailscaleRun; user: string }>;
+
+/** This machine's tailnet name, or why it cannot be had. */
+type SelfName = { name: string } | { why: string };
+
+/** `ask` runs `tailscale status` again; `kept` answers from the name an earlier ask found. */
+type Names = Readonly<{ ask: () => SelfName; kept: () => SelfName }>;
+
+/** What a port, or one path of it, carries. */
+type StateOf = (port: number, local: number, path: string | undefined) => PortState;
+
+function nameReader(cli: Cli): Names {
   let known: string | null = null;
+  const ask = (): SelfName => {
+    const answer = askName(cli);
+    if ("name" in answer) known = answer.name;
+    return answer;
+  };
+  return { ask, kept: () => (known === null ? ask() : { name: known }) };
+}
 
-  const selfName = (): { name: string } | { why: string } => (known === null ? askName() : { name: known });
+function askName({ run, user }: Cli): SelfName {
+  const status = run(statusArgv());
+  if (status.status === null) return { why: TAILSCALE_MISSING };
+  const self = status.status === 0 ? parseStatus(status.stdout) : null;
+  if (self === null) return { why: refused(status, statusArgv(), user) };
+  if (!self.running) return { why: notRunning(self) };
+  if (self.name === null) return { why: noName };
+  return { name: self.name };
+}
 
-  function askName(): { name: string } | { why: string } {
-    const status = run(statusArgv());
-    if (status.status === null) return { why: TAILSCALE_MISSING };
-    const self = status.status === 0 ? parseStatus(status.stdout) : null;
-    if (self === null) return { why: refused(status, statusArgv(), user) };
-    if (!self.running) return { why: notRunning(self) };
-    if (self.name === null) return { why: noName };
-    known = self.name;
-    return { name: self.name };
-  }
-
-  const nameOnce = cachedTailnetName(async () => {
-    const self = selfName();
-    return "name" in self ? self.name : null;
-  });
-
-  function stateOf(port: number, local: number, path: string | undefined): PortState {
-    const self = selfName();
+function stateReader(cli: Cli, names: Names): StateOf {
+  return (port, local, path) => {
+    const self = names.kept();
     if ("why" in self) throw new Error(self.why);
-    const read = serveConfig();
+    const read = serveConfig(cli);
     if ("why" in read) throw new Error(read.why);
     return path === undefined ? portState(read.config, self.name, port, local) : pathState(read.config, self.name, port, local, path);
-  }
+  };
+}
 
-  function serveConfig(): { config: ServeStatus } | { why: string } {
-    const result = run(serveStatusArgv());
-    const config = result.status === 0 ? parseServeStatus(result.stdout) : null;
-    return config === null ? { why: refused(result, serveStatusArgv(), user) } : { config };
-  }
+function serveConfig({ run, user }: Cli): { config: ServeStatus } | { why: string } {
+  const result = run(serveStatusArgv());
+  const config = result.status === 0 ? parseServeStatus(result.stdout) : null;
+  return config === null ? { why: refused(result, serveStatusArgv(), user) } : { config };
+}
 
+function namesAndAddresses(names: Names): Pick<Exposure, "machineName" | "hosts" | "origins" | "terminal"> {
+  const nameOnce = cachedTailnetName(async () => {
+    const self = names.kept();
+    return "name" in self ? self.name : null;
+  });
   return {
     machineName: nameOnce,
     hosts: (address: Address) => tailnetHosts(address),
     origins: (address: Address) => tailnetOrigins(address),
     terminal: (address: Address) => tailnetTerminal(address),
-    serve(port: number, local: number, options: ServeOptions = {}): ServeResult {
-      const args = serveArgv(port, local, options);
-      return resultOf(run(args), args, user);
-    },
-    unserve(port: number, options: ServeOptions = {}): ServeResult {
-      const why = notTheCallersBecause(port, options, stateOf);
-      if (why !== null) return { status: 1, stdout: "", stderr: why, refusal: why };
-      const args = removeArgv(port, options);
-      return resultOf(run(args), args, user);
-    },
+  };
+}
+
+function changesBy(cli: Cli, stateOf: StateOf): Pick<Exposure, "serve" | "unserve"> {
+  return { serve: serverBy(cli), unserve: unserverBy(cli, stateOf) };
+}
+
+function serverBy({ run, user }: Cli): Exposure["serve"] {
+  return (port: number, local: number, options: ServeOptions = {}): ServeResult => {
+    const args = serveArgv(port, local, options);
+    return resultOf(run(args), args, user);
+  };
+}
+
+function unserverBy({ run, user }: Cli, stateOf: StateOf): Exposure["unserve"] {
+  return (port: number, options: ServeOptions = {}): ServeResult => {
+    const why = notTheCallersBecause(port, options, stateOf);
+    if (why !== null) return { status: 1, stdout: "", stderr: why, refusal: why };
+    const args = removeArgv(port, options);
+    return resultOf(run(args), args, user);
+  };
+}
+
+function readsBy({ cli, names, stateOf, ports }: Readonly<{ cli: Cli; names: Names; stateOf: StateOf; ports: ServedPorts }>): Pick<Exposure, "portState" | "ports" | "readiness" | "claim" | "served"> {
+  return {
     portState: (port, local, options) => stateOf(port, local, options?.path),
     ports: () => ports,
-    readiness() {
-      const self = askName();
-      return "why" in self ? self.why : null;
-    },
-    claim(port, local, service) {
-      try {
-        return takenBecause(port, service, stateOf(port, local, undefined));
-      } catch (error) {
-        return error instanceof Error ? error.message : String(error);
-      }
-    },
-    served() {
-      const read = serveConfig();
-      if ("why" in read) throw new Error(read.why);
-      return Object.keys(read.config.web);
-    },
+    readiness: () => whyUnnamed(names.ask()),
+    claim: (port, local, service) => claimRefusal(port, service, () => stateOf(port, local, undefined)),
+    served: () => servedKeys(serveConfig(cli)),
   };
+}
+
+const whyUnnamed = (self: SelfName): string | null => ("why" in self ? self.why : null);
+
+function claimRefusal(port: number, service: string, read: () => PortState): string | null {
+  const state = stateOrReason(read);
+  return typeof state === "string" ? state : takenBecause(port, service, state);
+}
+
+function servedKeys(read: ReturnType<typeof serveConfig>): string[] {
+  if ("why" in read) throw new Error(read.why);
+  return Object.keys(read.config.web);
 }
 
 /**

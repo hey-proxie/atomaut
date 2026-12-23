@@ -76,48 +76,68 @@ function revision(): Revision {
  * @param settings the host file's settings
  */
 async function realDeps(settings: TicketSettings): Promise<RunEvalDeps> {
-  const tracker = (await activatePlugins(settings.providers, defaultCatalog(), realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick }), undefined, ["tracker"])).tracker();
+  const tracker = await activeTracker(settings);
   return {
-    readTicket: async (key, dir) => {
-      const ticket = await tracker.read(key);
-      if (ticket === null) throw new Error(`the tracker has no ticket ${key}`);
-      const parent = ticket.parent === null ? null : await tracker.read(ticket.parent);
-      const parentDir = join(dir, "parent");
-      if (parent !== null) mkdirSync(parentDir, { recursive: true });
-      return { ticket, attachments: await tracker.download(ticket, dir), parent: parent === null ? null : { ticket: parent, attachments: await tracker.download(parent, parentDir) } };
-    },
-    readMergedDiff: (repo, number) => {
-      const pull = rows().pullForReviewEvalOf({ repo, number, run: gh() });
-      return rows().compareDiffOf({ repo, base: pull.baseRefOid, head: pull.headRefOid, run: gh() });
-    },
-    sourceOf: (repo, sha) => {
-      const checkout = settings.clones[repo.replace(/^[^/]+\//, "")];
-      return checkout !== undefined && existsSync(checkout) && holds(checkout, sha) ? checkout : `https://github.com/${repo}.git`;
-    },
-    git,
-    work: async ({ cwd, args, env }) => {
-      const running = runAsync("claude", [...args], { cwd, env, timeout: 2 * HOUR, maxBuffer: BIG_BUFFER });
-      running.child.stdin?.end();
-      return (await running).stdout;
-    },
-    test: async ({ cwd, command, env }) => {
-      try {
-        await runAsync("sh", ["-c", command], { cwd, env, timeout: HOUR, maxBuffer: BIG_BUFFER });
-        return true;
-      } catch (error) {
-        if ((error as { killed?: boolean }).killed === true) throw new Error("the tests ran past an hour");
-        return false;
-      }
-    },
+    readTicket: ticketReader(tracker), readMergedDiff, sourceOf: sourceFinder(settings), git,
+    work: runClaude, test: runTests,
     review: codexReview,
     reviewer: reviewerProgram(hostFilePath(process.env)),
-    host: {
-      ...(settings.brief === null ? {} : { notes: readFileSync(settings.brief, "utf8") }),
-      plugins: settings.plugins, drafts: settings.drafts, prReview: settings.prReview, localReview: settings.localReview === true, keywords: tracker.keywords ?? DEFAULT_KEYWORDS, binDir: settings.binDir,
-      lessons: hostLessons({ on: settings.lessons === true, stateDir: settings.stateDir, log: (line) => process.stderr.write(`run-eval: ${line}\n`) }),
-    },
+    host: hostOf(settings, tracker),
     env: process.env,
     now: Date.now,
+  };
+}
+
+async function activeTracker(settings: TicketSettings) {
+  return (await activatePlugins(settings.providers, defaultCatalog(), realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick }), undefined, ["tracker"])).tracker();
+}
+
+type ActiveTracker = Awaited<ReturnType<typeof activeTracker>>;
+
+function ticketReader(tracker: ActiveTracker): RunEvalDeps["readTicket"] {
+  return async (key, dir) => {
+    const ticket = await tracker.read(key);
+    if (ticket === null) throw new Error(`the tracker has no ticket ${key}`);
+    const parent = ticket.parent === null ? null : await tracker.read(ticket.parent);
+    const parentDir = join(dir, "parent");
+    if (parent !== null) mkdirSync(parentDir, { recursive: true });
+    return { ticket, attachments: await tracker.download(ticket, dir), parent: parent === null ? null : { ticket: parent, attachments: await tracker.download(parent, parentDir) } };
+  };
+}
+
+const readMergedDiff: RunEvalDeps["readMergedDiff"] = (repo, number) => {
+  const pull = rows().pullForReviewEvalOf({ repo, number, run: gh() });
+  return rows().compareDiffOf({ repo, base: pull.baseRefOid, head: pull.headRefOid, run: gh() });
+};
+
+function sourceFinder(settings: TicketSettings): RunEvalDeps["sourceOf"] {
+  return (repo, sha) => {
+    const checkout = settings.clones[repo.replace(/^[^/]+\//, "")];
+    return checkout !== undefined && existsSync(checkout) && holds(checkout, sha) ? checkout : `https://github.com/${repo}.git`;
+  };
+}
+
+const runClaude: RunEvalDeps["work"] = async ({ cwd, args, env }) => {
+  const running = runAsync("claude", [...args], { cwd, env, timeout: 2 * HOUR, maxBuffer: BIG_BUFFER });
+  running.child.stdin?.end();
+  return (await running).stdout;
+};
+
+const runTests: RunEvalDeps["test"] = async ({ cwd, command, env }) => {
+  try {
+    await runAsync("sh", ["-c", command], { cwd, env, timeout: HOUR, maxBuffer: BIG_BUFFER });
+    return true;
+  } catch (error) {
+    if ((error as { killed?: boolean }).killed === true) throw new Error("the tests ran past an hour");
+    return false;
+  }
+};
+
+function hostOf(settings: TicketSettings, tracker: ActiveTracker): RunEvalDeps["host"] {
+  return {
+    ...(settings.brief === null ? {} : { notes: readFileSync(settings.brief, "utf8") }),
+    plugins: settings.plugins, drafts: settings.drafts, prReview: settings.prReview, localReview: settings.localReview === true, keywords: tracker.keywords ?? DEFAULT_KEYWORDS, binDir: settings.binDir,
+    lessons: hostLessons({ on: settings.lessons === true, stateDir: settings.stateDir, log: (line) => process.stderr.write(`run-eval: ${line}\n`) }),
   };
 }
 

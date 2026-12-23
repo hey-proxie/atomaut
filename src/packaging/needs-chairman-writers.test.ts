@@ -47,10 +47,14 @@ function writersInTree(): Map<string, string[]> {
   const found = new Map<string, string[]>();
   for (const file of SCANNED.flatMap((dir) => sourcesUnder(join(ROOT, dir)))) {
     if (CONTRACT.some((prefix) => file.startsWith(prefix))) continue;
-    const lines = chairmanLabelWriters(readFileSync(join(ROOT, file), "utf8"));
-    if (lines.length > 0) found.set(file, lines);
+    recordWriters(found, file);
   }
   return found;
+}
+
+function recordWriters(found: Map<string, string[]>, file: string) {
+  const lines = chairmanLabelWriters(readFileSync(join(ROOT, file), "utf8"));
+  if (lines.length > 0) found.set(file, lines);
 }
 
 /** The lines of `text` that write the label, call the brief, or tell a seat to add the label (for an instruction, the label named on its line or up to `WINDOW` code lines above it). */

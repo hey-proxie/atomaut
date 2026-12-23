@@ -13,12 +13,7 @@ export type RestDocuments = Record<string, unknown>;
  * @param seed fills the rest of the fake code host's world
  */
 export function githubOverWorld(documents: RestDocuments = {}, seed: (world: FakeRowsWorld) => void = () => undefined) {
-  const host = createFakeCodeHost();
-  host.rowsWorld.repo = "example/project";
-  const seeded = host.rowsWorld.reports.messaging.rest;
-  const hold = (more: RestDocuments): void => { for (const [path, document] of Object.entries(more)) seeded.set(path, document); };
-  hold(documents);
-  seed(host.rowsWorld);
+  const { host, hold } = seededFakeHost(documents, seed);
   const watched = watchedRows(host);
   const reader = createGhReader();
   substituteCodeHost(watched.host);
@@ -28,4 +23,14 @@ export function githubOverWorld(documents: RestDocuments = {}, seed: (world: Fak
     api: (path: string): Promise<any> => { substituteCodeHost(watched.host); return reader.api(path); },
     get calls(): string[] { return watched.calls.filter(({ op }) => op === "restGetAsync").map(({ request }) => request.path as string); },
   };
+}
+
+function seededFakeHost(documents: RestDocuments, seed: (world: FakeRowsWorld) => void) {
+  const host = createFakeCodeHost();
+  host.rowsWorld.repo = "example/project";
+  const seeded = host.rowsWorld.reports.messaging.rest;
+  const hold = (more: RestDocuments): void => { for (const [path, document] of Object.entries(more)) seeded.set(path, document); };
+  hold(documents);
+  seed(host.rowsWorld);
+  return { host, hold };
 }

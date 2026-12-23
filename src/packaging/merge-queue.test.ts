@@ -139,6 +139,13 @@ test("#1482 CONTROL: a PR refused BEFORE the merge exits NOT_MERGEABLE, and noth
   assert.equal(world.pulls.get(77)!.merged, false);
 });
 
+function assertUnreadableQueueMergesNothing(failure: Error) {
+  const { world, code, err } = queueRefusing("openPullsForQueue", failure);
+  assert.equal(code, EXIT.CANNOT_TELL, failure.message);
+  assert.match(err, new RegExp(`could not ask GitHub for the queue: ${failure.message.slice(0, 16).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+  assert.equal(mergeCall(world.calls), -1);
+}
+
 /**
  * The queue run with `operation` refused by the code host with `failure`.
  * @param operation the code host operation that is refused
@@ -186,12 +193,7 @@ function queueWorld({ prs = [PR77], compare }: Seed = {}) {
 }
 
 test("#1482 CONTROL: a queue that cannot be read exits CANNOT_TELL, and nothing is merged -- whether gh refused or its answer could not be parsed at all (A11-160: never an uncaught throw that exits as NOT_MERGEABLE)", () => {
-  for (const failure of [new Error("HTTP 502 on pr list"), new SyntaxError("Unexpected token '<', \"<html>\" is not valid JSON")]) {
-    const { world, code, err } = queueRefusing("openPullsForQueue", failure);
-    assert.equal(code, EXIT.CANNOT_TELL, failure.message);
-    assert.match(err, new RegExp(`could not ask GitHub for the queue: ${failure.message.slice(0, 16).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
-    assert.equal(mergeCall(world.calls), -1);
-  }
+  for (const failure of [new Error("HTTP 502 on pr list"), new SyntaxError("Unexpected token '<', \"<html>\" is not valid JSON")]) assertUnreadableQueueMergesNothing(failure);
 });
 
 test("#1482 CONTROL: every call succeeds -- exit 0, the record written, the absorbed branch deleted", () => {
@@ -277,4 +279,3 @@ test("#1482: the header documents every exit code, the merged-then-failed code i
   const header = readFileSync(new URL("../merge-queue.ts", import.meta.url), "utf8").split("*/")[0];
   for (const code of Object.values(EXIT)) assert.match(header, new RegExp(`\\*\\s+${code}\\s{2}\\S`), `the header documents ${code}`);
 });
-

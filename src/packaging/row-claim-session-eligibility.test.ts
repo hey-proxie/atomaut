@@ -44,8 +44,9 @@ afterEach(() => forgetActivation());
  */
 type Scene = {
   session?: string; claimedBody?: string; held?: number[]; blockers?: { number: number; state: "OPEN" | "CLOSED" }[];
-  pulls?: { number: number; closes?: number[]; files?: string[]; merged?: boolean; headRefOid?: string; reviewDecision?: string | null; reviews?: object[] }[];
+  pulls?: ScenePull[];
 };
+type ScenePull = { number: number; closes?: number[]; files?: string[]; merged?: boolean; headRefOid?: string; reviewDecision?: string | null; reviews?: object[] };
 
 /** The lookups B4 makes, and the review-health read of B2: none of them is asked once B2's other clause (a row in build) or the row's own blockedBy edge has decided. */
 const PULL_LOOKUPS = ["openPullsWithFilesOf", "openPullReviewsOf"];
@@ -240,14 +241,16 @@ function scene({ session = "worker-judge", claimedBody = "", held = [], blockers
   pulls: pulls.map(({ number, closes, files }) => ({ number, closes, files })),
   setup: (world) => {
     for (const blocker of blockers) world.rows.set(blocker.number, fakeRow(world, blocker.number, { state: blocker.state, closedAt: blocker.state === "CLOSED" ? "2026-10-04T00:00:00Z" : null }));
-    for (const { number, merged, headRefOid, reviewDecision, reviews } of pulls) {
-      const pull = world.pulls.get(number)!;
-      Object.assign(pull, { merged: merged === true, mergedAt: merged === true ? "2026-10-04T01:00:00Z" : null, ...(headRefOid === undefined ? {} : { headRefOid }), ...(reviewDecision === undefined ? {} : { reviewDecision }) });
-      if (reviews !== undefined) world.rules.reviews.set(number, { reviews });
-    }
+    for (const pull of pulls) applyPullState(world, pull);
   } });
   const reason = (deps: { adoptedBranch?: string } = {}) => sessionEligibilityReason(455, session, { ghRun: noGh as never, ...deps });
   return { ...claimed, reason, asked: (...names: string[]) => claimed.ops().filter((op) => names.includes(op)) };
+}
+
+function applyPullState(world: World, { number, merged, headRefOid, reviewDecision, reviews }: ScenePull): void {
+  const pull = world.pulls.get(number)!;
+  Object.assign(pull, { merged: merged === true, mergedAt: merged === true ? "2026-10-04T01:00:00Z" : null, ...(headRefOid === undefined ? {} : { headRefOid }), ...(reviewDecision === undefined ? {} : { reviewDecision }) });
+  if (reviews !== undefined) world.rules.reviews.set(number, { reviews });
 }
 
 /**

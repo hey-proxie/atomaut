@@ -45,13 +45,17 @@ test("0. CONTROL FOR THE MATCHER: another rule's refusal, and no refusal, are no
   assert.equal(bare(bareRstestRunReason(row(KEYED, `npx rstest run ${FILE}`), "row-file")), true, "and the rule's own message is what it matches");
 });
 
+function assertRefusedWithTheCorrectedCommand(spelling: string, region: string, command: string): void {
+  const reason = String(fileRefusalReason(row(region, command)));
+  assert.ok(bare(reason), `${spelling}: ${reason}`);
+  assert.ok(reason.includes(`--config scripts/rstest/rstest.config.ts`), `${spelling}: names the missing flag: ${reason}`);
+  assert.ok(reason.includes(`rstest run ${CONFIG} ${FILE}`), `${spelling}: carries the corrected command: ${reason}`);
+  assert.ok(reason.includes(`\`${command}\``), `${spelling}: quotes the command it refused: ${reason}`);
+}
+
 test("1. THE FAILING CASE: the bare form against an agent-org path is refused in each of the three spellings, with the corrected command", () => {
   for (const [spelling, [region, command]] of Object.entries(ATOMAUT_COMMANDS)) {
-    const reason = String(fileRefusalReason(row(region, command)));
-    assert.ok(bare(reason), `${spelling}: ${reason}`);
-    assert.ok(reason.includes(`--config scripts/rstest/rstest.config.ts`), `${spelling}: names the missing flag: ${reason}`);
-    assert.ok(reason.includes(`rstest run ${CONFIG} ${FILE}`), `${spelling}: carries the corrected command: ${reason}`);
-    assert.ok(reason.includes(`\`${command}\``), `${spelling}: quotes the command it refused: ${reason}`);
+    assertRefusedWithTheCorrectedCommand(spelling, region, command);
   }
   assert.match(String(promoteRefusalReason(row(KEYED, `npx rstest run ${FILE}`), 775)), /REFUSING[\s\S]*--config scripts\/rstest\/rstest\.config\.ts/,
     "a backlog row that carries it is refused its promotion, as it is for the whole suite");

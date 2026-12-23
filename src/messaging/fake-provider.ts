@@ -7,6 +7,14 @@ const DEFAULT_MAX_TEXT = 4096;
 export const FULL_CAPABILITIES = Object.freeze({ silent: true, buttons: true, replies: true, conversation: true, maxText: DEFAULT_MAX_TEXT, destinations: 1, edit: true, pin: true });
 
 type Record_ = Record<string, any>;
+type Declared = MessagingCapabilities & { maxText: number; destinations: number };
+type Outgoing = { text: string; silent?: boolean; actions?: unknown[]; replyTo?: string; audience?: string };
+type Books = {
+  intents: Intent[]; events: InboundEvent[]; sent: Record_[]; inbox: Record_[]; failures: unknown[];
+  edits: { messageRef: string; from: string; to: string }[]; pinned: string[]; deleted: Record_[];
+};
+type Wiring = { declared: Declared; speech: ReturnType<typeof createSpeech>; sendMs: number; books: Books };
+type Profile<D extends Declared> = { id: string; declared: D; identity: FakeOptions["identity"]; interruptible: boolean; speech: ReturnType<typeof createSpeech> };
 
 /**
  * What the contract's 1.2 adds is opt-in, so `createFakeProvider()` is the fake every core test already sends through: `capabilities.spoken` makes `send`
@@ -28,81 +36,104 @@ export type FakeOptions = { id?: string; capabilities?: MessagingCapabilities; i
 export function createFakeProvider({ id = "fake", capabilities = {}, interruptible = false, sendMs = 0, identity }: FakeOptions = {}) {
   const declared = { ...FULL_CAPABILITIES, ...capabilities };
   const speech = createSpeech(sendMs / declared.maxText);
-  const intents: Intent[] = [];
-  const events: InboundEvent[] = [];
-  const sent: Record_[] = [];
-  const inbox: Record_[] = [];
-  const failures: unknown[] = [];
-  const edits: { messageRef: string; from: string; to: string }[] = [];
-  const pinned: string[] = [];
-  const deleted: Record_[] = [];
+  const books = emptyBooks();
+  return {
+    ...profileOf({ id, declared, identity, interruptible, speech }),
+    ...controlsOf(books),
+    ...channelOf({ declared, speech, sendMs, books }),
+  };
+}
 
-  function sentRecord(messageRef: string): Record_ {
-    const record = sent.find((entry) => entry.messageRef === messageRef);
-    if (record === undefined) throw new RangeError(`fake provider: no message ${JSON.stringify(messageRef)} was sent`);
-    return record;
-  }
+function emptyBooks(): Books {
+  return { intents: [], events: [], sent: [], inbox: [], failures: [], edits: [], pinned: [], deleted: [] };
+}
 
+function profileOf<D extends Declared>({ id, declared, identity, interruptible, speech }: Profile<D>) {
   return {
     id,
     capabilities: declared,
     ...(identity === undefined ? {} : { identity }),
     interrupts: 0,
     ...(interruptible ? { async interrupt(this: { interrupts: number }) { this.interrupts += 1; speech.cutAll(); } } : {}),
-    receiveIntent(kind: Intent["kind"]) {
-      intents.push({ kind });
-    },
-    receiveEvent(event: InboundEvent) {
-      events.push(event);
-    },
+  };
+}
+
+function controlsOf({ intents, events, sent, edits, pinned, deleted, failures, inbox }: Books) {
+  return {
+    receiveIntent(kind: Intent["kind"]) { intents.push({ kind }); },
+    receiveEvent(event: InboundEvent) { events.push(event); },
     sent,
     edits,
     pinned,
     deleted,
-    failNext(error: unknown) {
-      failures.push(error);
-    },
-    receive(update: Record_) {
-      inbox.push(update);
-    },
-    async send(message: { text: string; silent?: boolean; actions?: unknown[]; replyTo?: string; audience?: string }) {
-      if (failures.length > 0) throw failures.shift();
-      if (typeof message?.text !== "string" || message.text === "") throw new RangeError("fake provider: text is empty");
-      channelRulesOk(message, declared);
-      spokenLimitsOk(message, declared);
-      const audience = message.audience ?? AUDIENCE.ask;
-      const silent = declared.silent && message.silent === true;
-      const messageRef = `fake-${sent.length + 1}`;
-      const destination = declared.destinations >= AUDIENCES.length ? audience : AUDIENCE.ask;
-      sent.push({ messageRef, text: message.text, silent, actions: message.actions, replyTo: message.replyTo, audience, destination });
-      const interrupted = sendMs > 0 && await speech.say(message.text.length);
-      return { messageRef, silent, audience, ...(interrupted ? { interrupted } : {}) };
-    },
-    async edit({ messageRef, text }: { messageRef: string; text: string; audience?: string }) {
-      if (failures.length > 0) throw failures.shift();
-      const record = sentRecord(messageRef);
-      if (typeof text !== "string" || text === "") throw new RangeError("fake provider: text is empty");
-      if (text.length > declared.maxText) throw new RangeError(`fake provider: ${text.length} characters exceeds maxText ${declared.maxText}`);
-      if (record.text === text) return { messageRef, unchanged: true };
-      edits.push({ messageRef, from: record.text, to: text });
-      record.text = text;
-      return { messageRef, unchanged: false };
-    },
-    async pin({ messageRef }: { messageRef: string; audience?: string }) {
-      if (failures.length > 0) throw failures.shift();
-      sentRecord(messageRef);
-      if (!pinned.includes(messageRef)) pinned.push(messageRef);
-      return { messageRef };
-    },
-    async poll(cursor: number | undefined, signal?: AbortSignal) {
-      const after = typeof cursor === "number" ? cursor : 0;
-      const updates = signal?.aborted ? [] : inbox.filter((update) => idOf(update) > after);
-      return { updates, cursor: updates.reduce((highest, update) => Math.max(highest, idOf(update)), after) };
-    },
+    failNext(error: unknown) { failures.push(error); },
+    receive(update: Record_) { inbox.push(update); },
+  };
+}
+
+function channelOf(wiring: Wiring) {
+  const { inbox, deleted, intents, events } = wiring.books;
+  return {
+    send(message: Outgoing) { return sendOver(wiring, message); },
+    edit(change: { messageRef: string; text: string; audience?: string }) { return editOver(wiring, change); },
+    pin(target: { messageRef: string; audience?: string }) { return pinOver(wiring.books, target); },
+    poll(cursor: number | undefined, signal?: AbortSignal) { return pollOver(inbox, { cursor, signal }); },
     listen(options: ListenOptions): Promise<void> {
       return listenOver({ provider: this, deleted, intents, events }, options);
     },
   };
+}
+
+async function sendOver({ declared, speech, sendMs, books: { failures, sent } }: Wiring, message: Outgoing) {
+  refuseSend(message, { failures, declared });
+  const audience = message.audience ?? AUDIENCE.ask;
+  const silent = declared.silent && message.silent === true;
+  const messageRef = `fake-${sent.length + 1}`;
+  const destination = declared.destinations >= AUDIENCES.length ? audience : AUDIENCE.ask;
+  sent.push({ messageRef, text: message.text, silent, actions: message.actions, replyTo: message.replyTo, audience, destination });
+  const interrupted = sendMs > 0 && await speech.say(message.text.length);
+  return { messageRef, silent, audience, ...(interrupted ? { interrupted } : {}) };
+}
+
+function refuseSend(message: Outgoing, { failures, declared }: { failures: unknown[]; declared: Declared }): void {
+  throwQueuedFailure(failures);
+  if (typeof message?.text !== "string" || message.text === "") throw new RangeError("fake provider: text is empty");
+  channelRulesOk(message, declared);
+  spokenLimitsOk(message, declared);
+}
+
+function throwQueuedFailure(failures: unknown[]): void {
+  if (failures.length > 0) throw failures.shift();
+}
+
+async function editOver({ declared, books }: Wiring, { messageRef, text }: { messageRef: string; text: string }) {
+  throwQueuedFailure(books.failures);
+  const record = sentRecord(books.sent, messageRef);
+  if (typeof text !== "string" || text === "") throw new RangeError("fake provider: text is empty");
+  if (text.length > declared.maxText) throw new RangeError(`fake provider: ${text.length} characters exceeds maxText ${declared.maxText}`);
+  if (record.text === text) return { messageRef, unchanged: true };
+  books.edits.push({ messageRef, from: record.text, to: text });
+  record.text = text;
+  return { messageRef, unchanged: false };
+}
+
+async function pinOver({ failures, sent, pinned }: Books, { messageRef }: { messageRef: string }) {
+  throwQueuedFailure(failures);
+  sentRecord(sent, messageRef);
+  if (!pinned.includes(messageRef)) pinned.push(messageRef);
+  return { messageRef };
+}
+
+function sentRecord(sent: Record_[], messageRef: string): Record_ {
+  const record = sent.find((entry) => entry.messageRef === messageRef);
+  if (record === undefined) throw new RangeError(`fake provider: no message ${JSON.stringify(messageRef)} was sent`);
+  return record;
+}
+
+async function pollOver(inbox: Record_[], { cursor, signal }: { cursor: number | undefined; signal: AbortSignal | undefined }) {
+  const after = typeof cursor === "number" ? cursor : 0;
+  const updates = signal?.aborted ? [] : inbox.filter((update) => idOf(update) > after);
+  return { updates, cursor: updates.reduce((highest, update) => Math.max(highest, idOf(update)), after) };
 }
 
 /**

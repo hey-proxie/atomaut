@@ -50,25 +50,6 @@ function runnerCopy(root: string) {
   return copy;
 }
 
-/**
- * Import the four readers with `shadowDir` as the variable (or unset), and a host that declares `stateDir` only when `hostStateDir` is given.
- * The runner hands the candidate its copy through this variable, because `decide` has no state-directory parameter. A host is always written, since the tool finds its project through it and a standalone tool has no other way.
- * @param root the directory `host.json` is written in
- * @param shadowDir the value of the variable, or undefined to leave it unset
- * @param hostStateDir the `stateDir` the host declares, when the case declares one
- */
-function readFour(root: string, shadowDir: string | undefined, hostStateDir?: string) {
-  const env: Record<string, string | undefined> = { ...process.env, HOME: FIXTURE_HOME, ATOMAUT_HOST: undefined, [SHADOW_STATE_DIR_ENV]: shadowDir };
-  const file = join(root, "host.json");
-  writeFileSync(file, JSON.stringify({
-    schema: 1, home: "/srv/acme", binDir: "/srv/acme/bin", primary: "widgets", ...(hostStateDir === undefined ? {} : { stateDir: hostStateDir }),
-    projects: [{ id: "widgets", checkout: PRIMARY_CHECKOUT }],
-    gh: { workers: "/srv/acme/workers", leads: "/srv/acme/leads", leadsHeader: ["acme leads"], leadsWorkspaces: [{ id: "w1", role: "lead" }] },
-  }));
-  env.ATOMAUT_HOST = file;
-  return spawnSync(process.execPath, ["--input-type=module", "-e", READER], { env: env as NodeJS.ProcessEnv, encoding: "utf8" });
-}
-
 test("the runner and the gate agree on the variable's name and the marker's", () => {
   assert.equal(STATE_DIR_ENV, SHADOW_STATE_DIR_ENV);
   assert.equal(COPY_MARKER, SHADOW_COPY_MARKER);
@@ -101,6 +82,32 @@ test("unset, and no host stateDir: the default directory, and the copy is not am
   });
 });
 
+function assertImportRefused(root: string, value: string, { what, message }: { what: string; message: RegExp }): void {
+  const run = readFour(root, value);
+  assert.notEqual(run.status, 0, `${what}: importing must fail`);
+  assert.match(run.stderr, message, `${what}: the refusal names what was wrong`);
+  assert.equal(run.stdout, "", `${what}: and no path was answered`);
+}
+
+/**
+ * Import the four readers with `shadowDir` as the variable (or unset), and a host that declares `stateDir` only when `hostStateDir` is given.
+ * The runner hands the candidate its copy through this variable, because `decide` has no state-directory parameter. A host is always written, since the tool finds its project through it and a standalone tool has no other way.
+ * @param root the directory `host.json` is written in
+ * @param shadowDir the value of the variable, or undefined to leave it unset
+ * @param hostStateDir the `stateDir` the host declares, when the case declares one
+ */
+function readFour(root: string, shadowDir: string | undefined, hostStateDir?: string) {
+  const env: Record<string, string | undefined> = { ...process.env, HOME: FIXTURE_HOME, ATOMAUT_HOST: undefined, [SHADOW_STATE_DIR_ENV]: shadowDir };
+  const file = join(root, "host.json");
+  writeFileSync(file, JSON.stringify({
+    schema: 1, home: "/srv/acme", binDir: "/srv/acme/bin", primary: "widgets", ...(hostStateDir === undefined ? {} : { stateDir: hostStateDir }),
+    projects: [{ id: "widgets", checkout: PRIMARY_CHECKOUT }],
+    gh: { workers: "/srv/acme/workers", leads: "/srv/acme/leads", leadsHeader: ["acme leads"], leadsWorkspaces: [{ id: "w1", role: "lead" }] },
+  }));
+  env.ATOMAUT_HOST = file;
+  return spawnSync(process.execPath, ["--input-type=module", "-e", READER], { env: env as NodeJS.ProcessEnv, encoding: "utf8" });
+}
+
 test("set and unusable REFUSES naming the path, and prints no path: not a directory the runner made, relative, or empty", () => {
   withRoot((root) => {
     const notMade = join(root, "someone-elses-directory");
@@ -113,10 +120,7 @@ test("set and unusable REFUSES naming the path, and prints no path: not a direct
     ];
     assert.equal(cases.length, 4, "POSITIVE CONTROL: four unusable spellings are tried, so an empty failure list is not a loop over nothing");
     for (const [what, value, message] of cases) {
-      const run = readFour(root, value);
-      assert.notEqual(run.status, 0, `${what}: importing must fail`);
-      assert.match(run.stderr, message, `${what}: the refusal names what was wrong`);
-      assert.equal(run.stdout, "", `${what}: and no path was answered`);
+      assertImportRefused(root, value, { what, message });
     }
     assert.equal(readFour(root, runnerCopy(root)).status, 0, "POSITIVE CONTROL: the same loop's refusal is about the value, since a runner-made copy imports cleanly");
   });

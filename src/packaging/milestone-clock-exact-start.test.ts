@@ -36,6 +36,12 @@ const threeRows = (idle: number): Row[] => [row(101, ["parked", "lane:any"], idl
 const decideArgs = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
 
 type Moves = { at: number | null } | null | "throws";
+function assertNoExtraRead(what: string, args: Parameters<typeof tick>[0]) {
+  const { asked, clock } = tick({ ...args });
+  assert.equal(asked.length, 0, `${what}: no extra call`);
+  assert.deepEqual(clock, [], what);
+}
+
 /**
  * One org-health tick as `main` runs it; `asked` records every call to the exact-start read.
  *
@@ -86,20 +92,19 @@ test("a clear milestone makes ZERO extra calls: a merge 30 minutes ago, rows new
   const unmarked = threeRows(121).map((r) => ({ ...r, milestone: { ...PRIMARY, description: "Out of release." } }));
   for (const [what, args] of [["recent merge", { rows: threeRows(121), lastMerge: 30 }], ["rows 119 minutes old", { rows: threeRows(119), lastMerge: 600 }],
     ["a claimed row", { rows: claimed, lastMerge: 600 }], ["no primary milestone", { rows: unmarked, lastMerge: 600 }], ["merge read refused", { rows: threeRows(121), lastMerge: null }],
-    ["open rows unread", { rows: null, lastMerge: 600 }]] as const) {
-    const { asked, clock } = tick({ ...args });
-    assert.equal(asked.length, 0, `${what}: no extra call`);
-    assert.deepEqual(clock, [], what);
-  }
+    ["open rows unread", { rows: null, lastMerge: 600 }]] as const) assertNoExtraRead(what, args);
 });
 
+
 test("an unreadable extra read (null, or a throw) is UNKNOWN: no order, said on the log, never clear", () => {
-  for (const moves of [null, "throws"] as const) {
-    const { clock, said } = tick({ rows: threeRows(121), lastMerge: 180, moves });
-    assert.deepEqual(clock, [], `${moves}: no order`);
-    assert.ok(said.some((line) => line.includes(`${SUBJECT} UNKNOWN`) && line.includes("not read as clear")), `${moves}: says so`);
-  }
+  for (const moves of [null, "throws"] as const) assertUnknownRead(moves);
 });
+
+function assertUnknownRead(moves: null | "throws") {
+  const { clock, said } = tick({ rows: threeRows(121), lastMerge: 180, moves });
+  assert.deepEqual(clock, [], `${moves}: no order`);
+  assert.ok(said.some((line) => line.includes(`${SUBJECT} UNKNOWN`) && line.includes("not read as clear")), `${moves}: says so`);
+}
 
 test("the other orders' `ALSO TRIPPED` line stops naming the clock when the exact start clears it, and keeps it when it still trips", () => {
   const stillTripped = tick({ rows: threeRows(121), lastMerge: 600, moves: { at: null } });

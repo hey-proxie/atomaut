@@ -55,12 +55,16 @@ function reportWith(accountLimitLog: string | null | undefined, text: string = j
  */
 function journal(ticks: number = TICKS): string {
   const out: string[] = [];
-  for (let tickIndex = 0; tickIndex < ticks; tickIndex += 1) {
-    const at = SINCE + tickIndex * TICK_GAP;
-    out.push(`${stamp(at)} host a11ign-work-tick[1]: Starting a11ign-work-tick.service`);
-    out.push(`${stamp(at + MINUTE)} host a11ign-work-tick[1]: UNDELIVERED engineers/ready-row-unclaimed/${2000 + tickIndex}`);
-  }
+  for (let tickIndex = 0; tickIndex < ticks; tickIndex += 1) out.push(...tickLines(tickIndex));
   return out.join("\n") + "\n";
+}
+
+function tickLines(tickIndex: number): string[] {
+  const at = SINCE + tickIndex * TICK_GAP;
+  return [
+    `${stamp(at)} host a11ign-work-tick[1]: Starting a11ign-work-tick.service`,
+    `${stamp(at + MINUTE)} host a11ign-work-tick[1]: UNDELIVERED engineers/ready-row-unclaimed/${2000 + tickIndex}`,
+  ];
 }
 
 test("a log with an enter and a leave clips to the window and keeps the leave's end", () => {

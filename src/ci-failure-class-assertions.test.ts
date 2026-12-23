@@ -19,6 +19,14 @@ const OFF = { assertionsOnly: false };
 /** No provider declared: the class is the rule's, and nothing is asked or printed. */
 const NO_PROVIDER = { host: {}, switches: {}, diagnostic: () => {} };
 
+async function assertOwnerGetsAssertion(attempt: number) {
+  const failure = readCiFailure(PR, redCheck(RED_TEST_LOG, attempt), NOW, ON)!;
+  assert.equal(failure.rerunAlready, attempt > 1);
+  assert.ok(failure.errorLines.some((line) => line.includes("AssertionError [ERR_ASSERTION]: expected 'quiet', got 'backlog'")), "the assertion is what the owner is sent");
+  const decision = await classifyCiFailure(failure, NO_PROVIDER);
+  assert.deepEqual([decision.failureClass, decision.route], ["own-defect", "owner"], `attempt ${attempt}`);
+}
+
 /**
  * The fake code host in place with one red check, #77 of o/r at `SHA`, whose job log is `log` and whose workflow run is on `attempt`. What `readCiFailure` reads of GitHub is this. The runner it is handed is the one
  * the live tool hands the code host: the fake acts on its world and never calls it.
@@ -56,13 +64,7 @@ test("a passing test's rate-limit text beside a failing assertion is the test's 
 });
 
 test("a same-head re-fail that fails the same way reaches the owner with the assertion, on its first run and its second", async () => {
-  for (const attempt of [1, 2]) {
-    const failure = readCiFailure(PR, redCheck(RED_TEST_LOG, attempt), NOW, ON)!;
-    assert.equal(failure.rerunAlready, attempt > 1);
-    assert.ok(failure.errorLines.some((line) => line.includes("AssertionError [ERR_ASSERTION]: expected 'quiet', got 'backlog'")), "the assertion is what the owner is sent");
-    const decision = await classifyCiFailure(failure, NO_PROVIDER);
-    assert.deepEqual([decision.failureClass, decision.route], ["own-defect", "owner"], `attempt ${attempt}`);
-  }
+  for (const attempt of [1, 2]) await assertOwnerGetsAssertion(attempt);
   assert.equal(routeFor("own-defect", { rerunAlready: true }), "owner");
 });
 

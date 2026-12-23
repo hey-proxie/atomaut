@@ -30,12 +30,14 @@ function longNames(): Record<string, string> {
 }
 
 test("A11-241: every kind of herdr agent name, from long inputs, is within 32 characters and matches herdr's pattern", () => {
-  for (const [kind, full] of Object.entries(longNames())) {
-    const name = herdrAgentName(full);
-    assert.match(name, HERDR_AGENT_NAME, `${kind}: ${name}`);
-    assert.ok(name.length <= 32, `${kind}: ${name} is ${name.length} characters`);
-  }
+  for (const [kind, full] of Object.entries(longNames())) assertHerdrAccepts(kind, full);
 });
+
+function assertHerdrAccepts(kind: string, full: string) {
+  const name = herdrAgentName(full);
+  assert.match(name, HERDR_AGENT_NAME, `${kind}: ${name}`);
+  assert.ok(name.length <= 32, `${kind}: ${name} is ${name.length} characters`);
+}
 
 test("A11-241: a name herdr already accepts comes back unchanged, so no running agent changes name", () => {
   for (const name of ["reviewer-announcement-emulator-9", "t-nbf-1270", "worker-3", "reviewer-7", "ceo", "orchestrator", "a", "a".repeat(32), "a_b-c9"]) {

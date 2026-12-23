@@ -88,16 +88,6 @@ test("bridge: DEGRADED only when every refusal is project-unreadable -- one othe
   assert.deepEqual(unsettledVerdict([]), { degraded: false, other: [] }, "no refusals is neither degraded nor failed");
 });
 
-/**
- * A `moveStatus` that counts every call and records what it was asked for.
- *
- * @param answer the result every call to `moveStatus` returns
- */
-function countingMove(answer: { moved: true } | { moved: false, notOnBoard: boolean, reason: string } = { moved: true }) {
-  const calls: Array<[number, string]> = [];
-  return { calls, moveStatus: (n: number, s: string) => { calls.push([n, s]); return answer; } };
-}
-
 test("#1360 ACCEPTANCE: a row whose held Status is already Done issues NO move, and is settled", () => {
   const move = countingMove();
   const said: string[] = [];
@@ -108,12 +98,26 @@ test("#1360 ACCEPTANCE: a row whose held Status is already Done issues NO move, 
   assert.match(said.join("\n"), /#1298 Status is already Done -- no move/, "the skip is said, never silent");
 });
 
+function assertLiveRowIsMovedToDone(live: string): void {
+  const move = countingMove();
+  const outcome = settleClosedStatus(7, { moveStatus: move.moveStatus, currentStatus: () => live, log: () => {} });
+  assert.deepEqual(move.calls, [[7, "Done"]], `a closed row at ${live} must still be moved`);
+  assert.deepEqual(outcome, { settled: true, refused: [] });
+}
+
+/**
+ * A `moveStatus` that counts every call and records what it was asked for.
+ *
+ * @param answer the result every call to `moveStatus` returns
+ */
+function countingMove(answer: { moved: true } | { moved: false, notOnBoard: boolean, reason: string } = { moved: true }) {
+  const calls: Array<[number, string]> = [];
+  return { calls, moveStatus: (n: number, s: string) => { calls.push([n, s]); return answer; } };
+}
+
 test("#1360 CONTROL: a row at a live Status is still moved, once, to Done", () => {
   for (const live of ["In progress", "Ready", "Backlog", "Blocked", "Fleet-gated"]) {
-    const move = countingMove();
-    const outcome = settleClosedStatus(7, { moveStatus: move.moveStatus, currentStatus: () => live, log: () => {} });
-    assert.deepEqual(move.calls, [[7, "Done"]], `a closed row at ${live} must still be moved`);
-    assert.deepEqual(outcome, { settled: true, refused: [] });
+    assertLiveRowIsMovedToDone(live);
   }
 });
 
@@ -133,11 +137,15 @@ test("#1360 an UNKNOWN Status -- no held snapshot, or a row it does not carry --
   assert.equal(noLookup.calls.length, 1, "a caller that passes no lookup behaves exactly as before this row");
 });
 
+function assertNearMissIsStillMoved(near: string): void {
+  const move = countingMove();
+  settleClosedStatus(11, { moveStatus: move.moveStatus, currentStatus: () => near, log: () => {} });
+  assert.equal(move.calls.length, 1, `${JSON.stringify(near)} is not the resting state this function names`);
+}
+
 test("#1360 only the exact resting state skips: a Status merely CONTAINING 'Done' is still moved", () => {
   for (const near of ["done", "Done ", "Not Done", ""]) {
-    const move = countingMove();
-    settleClosedStatus(11, { moveStatus: move.moveStatus, currentStatus: () => near, log: () => {} });
-    assert.equal(move.calls.length, 1, `${JSON.stringify(near)} is not the resting state this function names`);
+    assertNearMissIsStillMoved(near);
   }
 });
 

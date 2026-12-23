@@ -134,14 +134,23 @@ function* noteOfOpenPull(url: string, pull: PullAddress, { stacked, defaults, lo
   const current = yield* readPull(url);
   if (current.state !== "OPEN") return undefined;
   if (!stacked.has(current.base)) return undefined;
-  const defaultBranch = defaults.get(repo) ?? (yield* defaultBranchOf(repo));
-  defaults.set(repo, defaultBranch);
-  const heads = current.base === defaultBranch ? [] : yield* headPulls(repo, current.base);
-  const branchHead = branchDecides({ base: current.base, defaultBranch, heads }) ? yield* branchHeadOf(repo, current.base) : undefined;
-  const onDefault = ancestryDecides({ heads, branchHead }) && branchHead !== undefined ? yield* onDefaultBranch(repo, defaultBranch, branchHead) : false;
-  const kind = baseKindOf({ base: current.base, defaultBranch, heads, branchHead, headOnDefault: () => onDefault });
+  const defaultBranch = yield* rememberedDefaultBranch(repo, defaults);
+  const kind = yield* kindOfBase(repo, current.base, defaultBranch);
   if (kind === "current" || kind === "kept" || kind === "ahead") return undefined;
   return yield* moveOff({ url, base: current.base, defaultBranch, ...(kind === "gone" ? GONE : MERGED) }, log);
+}
+
+function* rememberedDefaultBranch(repo: string, defaults: RetargetSweep["defaults"]): Step<string> {
+  const branch = defaults.get(repo) ?? (yield* defaultBranchOf(repo));
+  defaults.set(repo, branch);
+  return branch;
+}
+
+function* kindOfBase(repo: string, base: string, defaultBranch: string): Step<BaseKind> {
+  const heads = base === defaultBranch ? [] : yield* headPulls(repo, base);
+  const branchHead = branchDecides({ base, defaultBranch, heads }) ? yield* branchHeadOf(repo, base) : undefined;
+  const onDefault = ancestryDecides({ heads, branchHead }) && branchHead !== undefined ? yield* onDefaultBranch(repo, defaultBranch, branchHead) : false;
+  return baseKindOf({ base, defaultBranch, heads, branchHead, headOnDefault: () => onDefault });
 }
 
 /**

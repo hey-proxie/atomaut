@@ -17,6 +17,15 @@ const closedRow = (row: Fixture) => ({ number: row.number, haiku: row.haiku, clo
 const fixtureRows = ({ haiku }: { haiku: boolean }, count: number, tweak: (i: number) => Partial<Fixture> = () => ({})): Fixture[] =>
   Array.from({ length: count }, (_, i) => ({ number: (haiku ? 1000 : 2000) + i, haiku, closedAt: T0 + (i + 1) * HOUR, ...tweak(i) }));
 
+function assertVerdictsIgnoreEffort(name: string, input: Fixture[], tripped: readonly string[]) {
+  const withEffort = reading(input);
+  const without = reading(input, { withEffort: false });
+  assert.deepEqual(withEffort.verdicts, without.verdicts, `${name}: the verdicts must not move with the effort`);
+  assert.deepEqual(withEffort.verdicts.filter((v) => v.tripped === true).map((v) => v.id), tripped, name);
+  assert.ok(without.measured.every((m) => m.effort === "unknown"), "positive control: with the effort taken off the rows really are unknown");
+  assert.ok(withEffort.measured.some((m) => m.effort === "low") && withEffort.measured.some((m) => m.effort === "high"));
+}
+
 function reading(all: Fixture[], options = { withEffort: true }, now = T0 + 100 * HOUR) {
   const events = repriceEvents(all.flatMap((row) => eventsOf(row, options)) as unknown as TraceEvent[]);
   const closed = all.map(closedRow);
@@ -79,14 +88,7 @@ test("a row whose turns disagree prints mixed; a row whose turns name none print
 test("the stop rule's verdicts on the same input are identical with the effort on the turns and with it taken off", () => {
   const baseline = [...fixtureRows({ haiku: true }, MIN_RATE_ROWS, (i) => ({ efforts: i % 2 === 0 ? ["low"] : ["high"] })), ...fixtureRows({ haiku: false }, MIN_RATE_ROWS)];
   const reworked = [...fixtureRows({ haiku: true }, MIN_RATE_ROWS, (i) => ({ rejections: i < 4 ? 1 : 0, efforts: i < 4 ? ["low"] : ["high"] })), ...fixtureRows({ haiku: false }, MIN_RATE_ROWS)];
-  for (const [name, input, tripped] of [["baseline", baseline, []], ["reworked", reworked, ["a"]]] as const) {
-    const withEffort = reading(input);
-    const without = reading(input, { withEffort: false });
-    assert.deepEqual(withEffort.verdicts, without.verdicts, `${name}: the verdicts must not move with the effort`);
-    assert.deepEqual(withEffort.verdicts.filter((v) => v.tripped === true).map((v) => v.id), tripped, name);
-    assert.ok(without.measured.every((m) => m.effort === "unknown"), "positive control: with the effort taken off the rows really are unknown");
-    assert.ok(withEffort.measured.some((m) => m.effort === "low") && withEffort.measured.some((m) => m.effort === "high"));
-  }
+  for (const [name, input, tripped] of [["baseline", baseline, []], ["reworked", reworked, ["a"]]] as const) assertVerdictsIgnoreEffort(name, input, tripped);
 });
 
 const wake = (timestamp: string) => JSON.stringify({ type: "user", timestamp, message: { role: "user", content: "\n\n<pasted_content id=\"1\">\nYou are `worker-9001` -- row 9001 has been claimed for you.\n</pasted_content>" } });

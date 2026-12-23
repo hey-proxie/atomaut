@@ -19,15 +19,23 @@ export function telegramChecks(settings: PluginSettings, deps: Pick<PluginDeps, 
   if (!isPath(tokenFile) || !isPath(chairmanFile)) {
     return [failed("telegram settings", "the messaging key names no tokenFile or no chairmanFile", "set messaging.tokenFile and messaging.chairmanFile in project.json: `atomaut plugin config telegram tokenFile=<path> chairmanFile=<path>`")];
   }
-  const token = secretFileProblem(tokenFile);
-  const rows = [token === null ? ok("telegram token file", `${tokenFile} is readable by no one else (mode 0600, owned by the running user)`)
-    : failed("telegram token file", token, `put the bot's token alone in ${tokenFile} with mode 600 (chmod 600 ${tokenFile})`)];
-  if (deps.mode(chairmanFile) === null) {
-    rows.push(ok("telegram chat", `NOT YET PAIRED: ${chairmanFile} is absent, and the pairing command writes it: run \`atomaut messaging:pair\``));
-    return rows;
-  }
+  return [
+    tokenRow(tokenFile, secretFileProblem(tokenFile)),
+    deps.mode(chairmanFile) === null ? unpairedRow(chairmanFile) : pairedRow(chairmanFile, secretFileProblem),
+  ];
+}
+
+function tokenRow(tokenFile: string, problem: string | null): PluginCheck {
+  return problem === null ? ok("telegram token file", `${tokenFile} is readable by no one else (mode 0600, owned by the running user)`)
+    : failed("telegram token file", problem, `put the bot's token alone in ${tokenFile} with mode 600 (chmod 600 ${tokenFile})`);
+}
+
+function unpairedRow(chairmanFile: string): PluginCheck {
+  return ok("telegram chat", `NOT YET PAIRED: ${chairmanFile} is absent, and the pairing command writes it: run \`atomaut messaging:pair\``);
+}
+
+function pairedRow(chairmanFile: string, secretFileProblem: PluginDeps["messaging"]["secretFileProblem"]): PluginCheck {
   const chairman = secretFileProblem(chairmanFile);
-  rows.push(chairman === null ? ok("telegram chat", `paired: ${chairmanFile} is readable by no one else`)
-    : failed("telegram chat", chairman, `chmod 600 ${chairmanFile}, or pair again with \`atomaut messaging:pair\``));
-  return rows;
+  return chairman === null ? ok("telegram chat", `paired: ${chairmanFile} is readable by no one else`)
+    : failed("telegram chat", chairman, `chmod 600 ${chairmanFile}, or pair again with \`atomaut messaging:pair\``);
 }

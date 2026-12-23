@@ -163,9 +163,16 @@ export function idleClaimantReading(facts: { session: string | null; waitKinds?:
   const red = facts.built === true && redOwnPrs(facts.prs).length > 0;
   const excused = declaredExcusedReading({ regime, red, declared: facts.declared });
   if (excused !== null) return excused;
-  const prKinds = (facts.prs ?? []).flatMap((pr) => prWaitKinds(pr, agents)).filter((kind) => !(regime || red) || !INFERRED_PR_KINDS.includes(kind));
+  return waitingReading({ facts, agents, ignoreInferred: regime || red }) ?? idleClockReading({ facts, ctx, regime });
+}
+
+function waitingReading({ facts, agents, ignoreInferred }: { facts: { waitKinds?: string[]; prs?: IdlePr[] }; agents: Agent[]; ignoreInferred: boolean; }): IdleReading | null {
+  const prKinds = (facts.prs ?? []).flatMap((pr) => prWaitKinds(pr, agents)).filter((kind) => !ignoreInferred || !INFERRED_PR_KINDS.includes(kind));
   const fields = [...(facts.waitKinds ?? []), ...prKinds];
-  if (fields.length > 0) return { kind: "waiting", fields: [...new Set(fields)] };
+  return fields.length > 0 ? { kind: "waiting", fields: [...new Set(fields)] } : null;
+}
+
+function idleClockReading({ facts, ctx, regime }: { facts: Parameters<typeof idleLimitMs>[0] & { declared?: DeclarationReading }; ctx: { now: number; idleSince?: number | null }; regime: boolean; }): IdleReading {
   const since = ctx.idleSince ?? ctx.now;
   const idleMs = ctx.now - since;
   const limit = idleLimitMs(facts);
@@ -326,11 +333,7 @@ export function stoppedNudgePrompt({ row, branch, idleMinutes, releaseMinutes, c
  * @param given.declared the holder's declared state, if it declared one
  */
 export function declareNudgePrompt({ row, branch, idleMinutes, releaseMinutes, canRelease, declared }: { row: number; branch: string | null; idleMinutes: number; releaseMinutes: number; canRelease: boolean; declared?: DeclarationReading; }): string {
-  const said = declared?.kind === "stale"
-    ? `YOU DECLARED \`${declared.state}\` BEFORE YOUR LAST TURN BEGAN, so it describes an earlier turn and the gate does not read it.`
-    : declared?.kind === "lapsed"
-      ? `YOU DECLARED \`${declared.state}\` AND IT IS NO LONGER TRUE: ${declared.why}.`
-      : "YOU DECLARED NOTHING.";
+  const said = declarationOpening(declared);
   return `#${row} IS YOURS AND YOUR SESSION HAS BEEN IDLE FOR ${idleMinutes} MINUTES. EVERY TURN ENDS WITH A DECLARED STATE, AND ${said}\n`
     + `IF YOU STOPPED MID-TASK, CONTINUE NOW: re-read the row, \`${branch ?? "your branch"}\` and what you last ran, and do the next step. A background task you `
     + "started may be LOST (a restarted session loses them and no completion notice will ever come): look, and re-run what is gone.\n"
@@ -340,6 +343,14 @@ export function declareNudgePrompt({ row, branch, idleMinutes, releaseMinutes, c
     + (canRelease
       ? `${releaseMinutes} MINUTES AFTER THIS REACHES YOU with nothing moved and nothing declared, the claim is RELEASED; worktree and unpushed work are KEPT.`
       : "You hold an open pull request, so nothing is released unless the claim changes hands or you go quiet again.");
+}
+
+function declarationOpening(declared: DeclarationReading | undefined): string {
+  return declared?.kind === "stale"
+    ? `YOU DECLARED \`${declared.state}\` BEFORE YOUR LAST TURN BEGAN, so it describes an earlier turn and the gate does not read it.`
+    : declared?.kind === "lapsed"
+      ? `YOU DECLARED \`${declared.state}\` AND IT IS NO LONGER TRUE: ${declared.why}.`
+      : "YOU DECLARED NOTHING.";
 }
 
 /**

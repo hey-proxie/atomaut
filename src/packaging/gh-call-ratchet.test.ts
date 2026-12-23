@@ -41,13 +41,17 @@ function judge(before: Record<string, string>, after: Record<string, string>): {
   const old = tree(before);
   const next = tree(after);
   try {
-    const baseline = baselineOf(buildInventory(old.root));
-    const inventory = buildInventory(next.root);
-    return { baseline, inventory, found: offenders(inventory, baseline) };
+    return judgeRoots(old.root, next.root);
   } finally {
     old.done();
     next.done();
   }
+}
+
+function judgeRoots(before: string, after: string): { baseline: Baseline; found: string[]; inventory: Inventory } {
+  const baseline = baselineOf(buildInventory(before));
+  const inventory = buildInventory(after);
+  return { baseline, inventory, found: offenders(inventory, baseline) };
 }
 
 /**
@@ -71,16 +75,19 @@ function tree(files: Record<string, string>): { root: string; done: () => void }
 function offenders(inventory: Inventory, baseline: Baseline): string[] {
   const found: string[] = [];
   for (const [file, entry] of Object.entries(inventory.files)) {
-    if (isExempt(file)) continue;
-    const have = allowanceOf(entry);
-    const allowed = Object.hasOwn(baseline.files, file) ? baseline.files[file]! : undefined;
-    if (allowed === undefined) {
-      found.push(`${file}: a new file that calls the tracker's CLI (spawns ${have.spawns}, calls ${have.calls}) and has no entry in ${BASELINE_PATH}`);
-    } else if (have.spawns > allowed.spawns || have.calls > allowed.calls) {
-      found.push(`${file}: spawns ${have.spawns} (baseline ${allowed.spawns}), calls ${have.calls} (baseline ${allowed.calls})`);
-    }
+    const offence = offenceOf(file, entry, baseline);
+    if (offence !== undefined) found.push(offence);
   }
   return found;
+}
+
+function offenceOf(file: string, entry: Inventory["files"][string], baseline: Baseline): string | undefined {
+  if (isExempt(file)) return undefined;
+  const have = allowanceOf(entry);
+  const allowed = Object.hasOwn(baseline.files, file) ? baseline.files[file]! : undefined;
+  if (allowed === undefined) return `${file}: a new file that calls the tracker's CLI (spawns ${have.spawns}, calls ${have.calls}) and has no entry in ${BASELINE_PATH}`;
+  if (have.spawns <= allowed.spawns && have.calls <= allowed.calls) return undefined;
+  return `${file}: spawns ${have.spawns} (baseline ${allowed.spawns}), calls ${have.calls} (baseline ${allowed.calls})`;
 }
 
 /**

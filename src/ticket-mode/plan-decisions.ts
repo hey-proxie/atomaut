@@ -9,6 +9,8 @@ const BEHAVIOUR_BLOCK = /^\s*\*\*Behaviour:\*\*\s*settled by the planner\s*$/;
 /** The level that ends a block at the next heading of any level. */
 const ANY_HEADING_LEVEL = 6;
 
+type Lines = ReturnType<typeof linesOf>;
+
 /**
  * The decisions a plan records, as the plan words them, or null when it records none: every `## Key decisions` and `## Decisions made without a person` section, heading included and running to the next heading of its own level or a
  * higher one, and every `**Behaviour:** settled by the planner` block, running to the next heading. Each comes once, in the order the plan has them, apart by a blank line. PURE.
@@ -16,22 +18,36 @@ const ANY_HEADING_LEVEL = 6;
  * @param plan the plan's text, as written
  */
 export function planDecisionsOf(plan: string): string | null {
-  const lines = linesOf(plan);
+  const once = [...new Set(decisionBlocksOf(linesOf(plan)))];
+  return once.length === 0 ? null : once.join("\n\n");
+}
+
+/**
+ * The decision blocks of the plan's lines, each as the plan words it, in order and not yet de-duplicated. PURE.
+ * @param lines the plan's lines
+ */
+function decisionBlocksOf(lines: Lines): string[] {
   const quoted: string[] = [];
   let at = 0;
   while (at < lines.length) {
-    const { text, fenced } = lines[at];
-    const level = fenced ? null : decisionLevel(text);
-    if (level === null) {
-      at += 1;
-      continue;
-    }
-    const end = sectionEnd(lines, at, level);
-    quoted.push(lines.slice(at, end).map((line) => line.text).join("\n").trim());
-    at = end;
+    const block = decisionBlockAt(lines, at);
+    if (block === null) at += 1;
+    else { quoted.push(block.text); at = block.end; }
   }
-  const once = [...new Set(quoted)];
-  return once.length === 0 ? null : once.join("\n\n");
+  return quoted;
+}
+
+/**
+ * The decision block that opens at line `at`, as the plan words it, with the line it ends before, or null when no decision block opens there. PURE.
+ * @param lines the plan's lines
+ * @param at the index of the line that may open a block
+ */
+function decisionBlockAt(lines: Lines, at: number): Readonly<{ text: string; end: number }> | null {
+  const { text, fenced } = lines[at];
+  const level = fenced ? null : decisionLevel(text);
+  if (level === null) return null;
+  const end = sectionEnd(lines, at, level);
+  return { text: lines.slice(at, end).map((line) => line.text).join("\n").trim(), end };
 }
 
 /**

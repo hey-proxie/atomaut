@@ -45,6 +45,14 @@ const DECLARATION = {
   },
 };
 
+function writeSeededHostFile(): string {
+  const dir = scratch();
+  const checkout = checkoutWithDeclaration();
+  const hostFile = join(dir, "host.json");
+  writeFileSync(hostFile, JSON.stringify({ schema: 1, primary: "p", projects: [{ id: "p", checkout }] }));
+  return hostFile;
+}
+
 /** A checkout holding a declaration: `resolveHomeCheckout` asks of `beside` only that the file is there, and the seeded import reads it. */
 function checkoutWithDeclaration(): string {
   const checkout = scratch();
@@ -63,13 +71,7 @@ function scratch(): string {
 }
 
 const HOST_ENV = "ATOMAUT_HOST";
-if (process.env[HOST_ENV] === undefined) {
-  const dir = scratch();
-  const checkout = checkoutWithDeclaration();
-  const hostFile = join(dir, "host.json");
-  writeFileSync(hostFile, JSON.stringify({ schema: 1, primary: "p", projects: [{ id: "p", checkout }] }));
-  process.env[HOST_ENV] = hostFile;
-}
+if (process.env[HOST_ENV] === undefined) process.env[HOST_ENV] = writeSeededHostFile();
 const { ProjectDeclarationRefusal, resolveHomeCheckout } = await import("../project-config.ts");
 const { hostUnitDrift, hostUnitsInstall, hostVariableAsRun, unitsWithoutHostEnv } = await import("../host-units.ts");
 const { parseHostConfig } = await import("../host-config.ts");
@@ -158,6 +160,12 @@ test("the unit is read AS IT RUNS: an empty value, or a later bare `Environment=
   assert.equal(unitsWithoutHostEnv(hostDir({ installed: unitWithHostEnv, dropIns: { "reset.conf": "[Service]\nEnvironment=\n" } })).length, 1);
 });
 
+function assertUnitInstalls(dir: ReturnType<typeof hostDir>) {
+  const { effects, run } = install(dir);
+  assert.deepEqual(run(), [UNIT]);
+  assert.ok(effects.includes(`write ${join(dir.installedDir, UNIT)}`), effects.join("\n"));
+}
+
 /**
  * `hostUnitsInstall` with every effect recorded, so "REFUSES, writing nothing" is a count and not a claim.
  * @param dir the host directory that `hostDir` built
@@ -194,11 +202,7 @@ test("host:install REFUSES a unit that would start without the variable, and wri
 
 test("POSITIVE CONTROLS: the same unit with the variable in the unit file, or in a drop-in only, is installed", () => {
   for (const dir of [hostDir({ shipped: unitWithHostEnv }),
-    hostDir({ shipped: unitWithoutHostEnv, dropIns: { "agent-org-host.conf": `[Service]\nEnvironment=${HOST_ENV}=/h/host.json\n` } })]) {
-    const { effects, run } = install(dir);
-    assert.deepEqual(run(), [UNIT]);
-    assert.ok(effects.includes(`write ${join(dir.installedDir, UNIT)}`), effects.join("\n"));
-  }
+    hostDir({ shipped: unitWithoutHostEnv, dropIns: { "agent-org-host.conf": `[Service]\nEnvironment=${HOST_ENV}=/h/host.json\n` } })]) assertUnitInstalls(dir);
 });
 
 test("the leak scan's patterns import in a tree that holds no project and no project-config: `gate` scans BEFORE any project exists", () => {

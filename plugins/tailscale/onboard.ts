@@ -68,16 +68,29 @@ export function release(settings: PluginSettings, deps: PluginDeps): StepResult 
   const exposure = createExposure(settings, deps);
   const ports = exposure.ports();
   if (ports === null) return { ok: true, detail: "" };
-  const local = localPortsOf(settings);
+  const held = heldEntries(exposure, ports, localPortsOf(settings));
+  return Array.isArray(held) ? removeEntries(exposure, held) : held;
+}
+
+function heldEntries(exposure: ReturnType<typeof createExposure>, ports: Readonly<Record<Held["service"], number>>, local: Readonly<Record<Held["service"], number>>): Held[] | StepResult {
   const held: Held[] = [];
   for (const service of ["ui", "terminal"] as const) {
-    const port = ports[service];
-    try {
-      held.push(...(exposure.portState(port, local[service]).kind === "ours" ? [{ service, port, local: local[service] }] : []));
-    } catch (error) {
-      return { ok: false, detail: `cannot take the ${service} entry on tailnet port ${port} off: ${error instanceof Error ? error.message : String(error)}` };
-    }
+    const refusal = noteIfOurs(exposure, { service, port: ports[service], local: local[service] }, held);
+    if (refusal !== null) return refusal;
   }
+  return held;
+}
+
+function noteIfOurs(exposure: ReturnType<typeof createExposure>, entry: Held, held: Held[]): StepResult | null {
+  try {
+    held.push(...(exposure.portState(entry.port, entry.local).kind === "ours" ? [entry] : []));
+    return null;
+  } catch (error) {
+    return { ok: false, detail: `cannot take the ${entry.service} entry on tailnet port ${entry.port} off: ${error instanceof Error ? error.message : String(error)}` };
+  }
+}
+
+function removeEntries(exposure: ReturnType<typeof createExposure>, held: readonly Held[]): StepResult {
   for (const [index, entry] of held.entries()) {
     const result = exposure.unserve(entry.port, { local: entry.local });
     if (result.status !== 0) return refusedRemoval(exposure, { entry, why: result.refusal ?? result.stderr }, held.slice(0, index));

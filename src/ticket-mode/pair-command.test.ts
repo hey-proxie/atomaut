@@ -258,8 +258,7 @@ test("A11-433: runOnThisTerminal runs the plugin without holding the event loop,
   let ticks = 0;
   const timer = setInterval(() => { ticks += 1; }, 10);
   try {
-    const status = await runOnThisTerminal(nodeProgram("setTimeout(() => process.exit(3), 300)"));
-    assert.equal(status, 3, "the plugin's own exit status");
+    assert.equal(await runOnThisTerminal(nodeProgram("setTimeout(() => process.exit(3), 300)")), 3, "the plugin's own exit status");
     assert.ok(ticks >= 5, `the loop turned while the plugin ran (${ticks} ticks of 10 ms in 300 ms)`);
   } finally {
     clearInterval(timer);

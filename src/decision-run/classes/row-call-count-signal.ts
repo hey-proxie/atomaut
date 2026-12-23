@@ -131,9 +131,13 @@ function actionsFor(answer: unknown, order: DecisionOrder): readonly DecisionAct
   const reason = reasonOf(record);
   if (item === null || reason === "") return [];
   if (chosen === ONE_UNIT) return oneUnitPost(item, order, reason);
+  return handBackActions(item, order, `${chosen}: ${reason}`);
+}
+
+function handBackActions(item: ItemRef, order: DecisionOrder, text: string): readonly DecisionAction[] {
   const owed: TicketFlag = `answer-owed:${typeof order.session === "string" && order.session !== "" ? order.session : "product-manager"}`;
   return [
-    { type: "post", item, kind: "decision", text: `${chosen}: ${reason}` },
+    { type: "post", item, kind: "decision", text },
     { type: "change", item, change: { addFlags: [owed] } },
   ];
 }

@@ -31,15 +31,17 @@ export async function main(argv: string[], { fetch: fetchImpl, home, cwd = proce
   fetch?: typeof fetch; home?: string; cwd?: string; env?: Record<string, string | undefined>; out?: (line: string) => void; err?: (line: string) => void; importModule?: (url: string) => Promise<unknown>;
 } = {}): Promise<number> {
   const flags = readFlags(argv);
-  if ("refusal" in flags) {
-    err(`messaging:pair: ${flags.refusal}\n${USAGE}`);
-    return EXIT.refused;
-  }
+  if ("refusal" in flags) return refuseFlags(err, flags.refusal);
   if (flags.help) {
     out(USAGE);
     return EXIT.paired;
   }
   return pairOrReport(siteFor(flags.root, { cwd, env, home }), { fetch: fetchImpl, home, out, err, importModule });
+}
+
+function refuseFlags(err: (line: string) => void, refusal: string): number {
+  err(`messaging:pair: ${refusal}\n${USAGE}`);
+  return EXIT.refused;
 }
 
 type PairDeps = NonNullable<Parameters<typeof main>[1]> & { out: (line: string) => void; err: (line: string) => void; };

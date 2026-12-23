@@ -4,7 +4,7 @@
  * Nothing here switches the class on: `seatModeOf("answer-owed")` stays `seat`.
  */
 import { homeProjectDeclaration } from "../../project-config.ts";
-import type { ItemRef } from "../../ticket-port/port.ts";
+import type { ItemRef, TicketItem } from "../../ticket-port/port.ts";
 import type { BriefQuestion } from "../brief.ts";
 import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.ts";
 
@@ -73,18 +73,25 @@ export function buildQuestion(order: DecisionOrder, port: Parameters<DecisionCla
   const item = ref === null ? null : port.readItem(ref);
   const flag = flagOf(order);
   const flagHeld = item !== null && flag !== null && item.flags.includes(flag);
-  const scanned = [item?.title ?? "", ...(item?.events.slice(-3).map((e) => e.detail ?? "") ?? [])].join("\n");
-  const ruling = RULING_PATTERN.test(scanned);
+  const ruling = asksForRuling(item);
   read.set(order.causeKey, { ref, flagHeld, ruling });
   const forced = !flagHeld || ruling;
-  const text = [
+  return { text: questionText(order, { flag, flagHeld, forced }), default: ESCALATE, allowed: forced ? [ESCALATE] : [...ALLOWED] };
+}
+
+function asksForRuling(item: TicketItem | null): boolean {
+  const scanned = [item?.title ?? "", ...(item?.events.slice(-3).map((e) => e.detail ?? "") ?? [])].join("\n");
+  return RULING_PATTERN.test(scanned);
+}
+
+function questionText(order: DecisionOrder, { flag, flagHeld, forced }: { flag: string | null; flagHeld: boolean; forced: boolean }): string {
+  return [
     `A worker asked a question on this row and \`${flag ?? "answer-owed:<session>"}\` is on it. The order said: ${order.prompt ?? "(no text)"}`,
     "Answer it from the row if you can (`answered`, with the answer in `text`), pass it to another session (`relabel`, naming `session` from " +
       `${RELABEL_SESSIONS.join(", ")}), or return it to the standing seat (\`escalate\`).`,
     "A question that asks for a ruling, a rule change, an admin write or a chairman decision is `escalate`, always.",
     ...(forced ? ["This item must be `escalate`: " + (flagHeld ? "its text asks for a ruling or an admin step." : "the order's flag is no longer on it, so there is nothing to decide.")] : []),
   ].join("\n");
-  return { text, default: ESCALATE, allowed: forced ? [ESCALATE] : [...ALLOWED] };
 }
 
 export function itemOf(order: Pick<DecisionOrder, "causeKey">): ItemRef | null {
@@ -111,20 +118,27 @@ export function actionsFor(answer: unknown, order: DecisionOrder): readonly Deci
   if (typeof answer !== "object" || answer === null) return [];
   const { answer: chosen, text, session } = answer as { answer?: unknown; text?: unknown; session?: unknown };
   if (typeof chosen !== "string") return [];
+  const owed = owedRow(order);
+  if (owed === null) return [];
+  if (typeof text !== "string" || text.trim() === "") return [];
+  if (chosen === ANSWERED) return answeredActions({ ...owed, text });
+  if (chosen !== RELABEL) return [];
+  return relabelActions({ session, ...owed, text });
+}
+
+function owedRow(order: DecisionOrder): { item: ItemRef; flag: `answer-owed:${string}` } | null {
   const seen = read.get(order.causeKey);
   const flag = flagOf(order);
   const nothingOwed = seen === undefined || seen.ref === null || !seen.flagHeld || seen.ruling || flag === null;
-  if (nothingOwed) return [];
-  if (typeof text !== "string" || text.trim() === "") return [];
-  const item = seen.ref;
-  if (chosen === ANSWERED) {
-    return [
-      { type: "post", item, kind: "answer", text },
-      { type: "change", item, change: { removeFlags: [flag] } },
-    ];
-  }
-  if (chosen !== RELABEL) return [];
-  return relabelActions({ session, flag, item, text });
+  if (nothingOwed) return null;
+  return { item: seen.ref, flag };
+}
+
+function answeredActions({ item, flag, text }: { item: ItemRef; flag: `answer-owed:${string}`; text: string }): readonly DecisionAction[] {
+  return [
+    { type: "post", item, kind: "answer", text },
+    { type: "change", item, change: { removeFlags: [flag] } },
+  ];
 }
 
 /** What `ask`'s relabel answer writes: the relabel post and the flag moved to the session's own. A session outside `RELABEL_SESSIONS`, or the flag the answer would move to the session's own, is no action. */

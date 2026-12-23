@@ -17,24 +17,29 @@ const NOT_BY_RESTART = "restart_board alone does not put it in force";
 
 const bytesOf = (text: string): number => Buffer.byteLength(text, "utf8");
 
+const CONFIG_DESCRIPTION = "Read the host's settings by dotted path, as the Settings page shows them: secrets and key paths are masked, and each key says what puts a change in force. With set, ticket and confirm: true, "
+  + "set one key of host.json: the old and new value are recorded in the ticket's Decisions first, the old file is kept as host.json.bak, the file keeps its mode, and a value the config's readers "
+  + "refuse writes nothing. Without confirm: true, a set is a preview. A key read only when the board starts names restart_board.";
+
 /** The config tool, over `deps`. */
 export function configTools(deps: ConfigDeps): Tool[] {
   return [
     actionTool({ name: "config", title: "Read or set a host setting", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
-      inputSchema: objectSchema({
-        path: { type: "string", description: "a dotted path of the settings, such as tickets.providers.tracker or tickets.providers.tracker.ticketLabel; every setting when left out of a read" },
-        set: { description: "the value to set the key at path to: any JSON value. Leave it out to read" },
-        ticket: { ...KEY_SCHEMA, description: "with set: the ticket whose Decisions record the change, before it is written" },
-        reason: { type: "string", description: "with set: why, in the person's words (at most 4000 characters)" },
-        who: { type: "string", description: "with set: the name the Decisions entry is headed with; the tracker's name for the key's person when left out" },
-        confirm: { type: "boolean", description: "with set: true writes the key; without it the change is only previewed" },
-        detail: DETAIL_SCHEMA,
-      }),
-      description: "Read the host's settings by dotted path, as the Settings page shows them: secrets and key paths are masked, and each key says what puts a change in force. With set, ticket and confirm: true, "
-        + "set one key of host.json: the old and new value are recorded in the ticket's Decisions first, the old file is kept as host.json.bak, the file keeps its mode, and a value the config's readers "
-        + "refuse writes nothing. Without confirm: true, a set is a preview. A key read only when the board starts names restart_board." },
+      inputSchema: configSchema(), description: CONFIG_DESCRIPTION },
     (args) => (args.set === undefined ? readKeys(deps, args) : setKey(deps, args))),
   ];
+}
+
+function configSchema() {
+  return objectSchema({
+    path: { type: "string", description: "a dotted path of the settings, such as tickets.providers.tracker or tickets.providers.tracker.ticketLabel; every setting when left out of a read" },
+    set: { description: "the value to set the key at path to: any JSON value. Leave it out to read" },
+    ticket: { ...KEY_SCHEMA, description: "with set: the ticket whose Decisions record the change, before it is written" },
+    reason: { type: "string", description: "with set: why, in the person's words (at most 4000 characters)" },
+    who: { type: "string", description: "with set: the name the Decisions entry is headed with; the tracker's name for the key's person when left out" },
+    confirm: { type: "boolean", description: "with set: true writes the key; without it the change is only previewed" },
+    detail: DETAIL_SCHEMA,
+  });
 }
 
 /**

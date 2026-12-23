@@ -27,6 +27,20 @@ const plugin = (name: string, ms: number) => ({ plugin: defaultCatalog().plugins
   module: { doctorChecks: () => (ms === Number.POSITIVE_INFINITY ? new Promise(() => undefined) : new Promise((done) => { setTimeout(done, ms, []).unref(); })) } as unknown as PluginModule });
 
 /**
+ * One page's timed reads: every read answered 200, every run was timed, and the p95 and the first load are under the budget.
+ * @param page the page's name
+ * @param times how long each run took, in milliseconds, in the order the runs happened
+ * @param failed the reads that did not answer 200
+ */
+function assertPageDraws(page: string, times: readonly number[], failed: ReadonlySet<string>): void {
+  assert.deepEqual([...failed], [], `${page} reads that did not answer 200`);
+  assert.equal(times.length, RUNS);
+  const p95 = percentile([...times].sort((a, b) => a - b), 95);
+  assert.ok(p95 < BUDGET_MS, `${page}: p95 ${Math.round(p95)} ms, first load ${Math.round(times[0])} ms, over ${BUDGET_MS} ms`);
+  assert.ok(times[0] < BUDGET_MS, `${page}: the first load, which opens the tunnel, took ${Math.round(times[0])} ms`);
+}
+
+/**
  * An SSH connection whose tunnel takes `OPENING_MS` to open the first time it is reached, and whose far end is `target`.
  * @param target where the tunnel's far end leads
  */
@@ -52,13 +66,7 @@ const timedReads: ReadOf = async (path) => {
 
 test("A11-270: every page draws within 1 s at p95 on a first load over SSH, the plugins answer within 300 ms, and every read answers", async () => {
   const timing = await timePages(timedReads, RUNS, { ...PAGES, Run: runPage(key) });
-  for (const [page, { times, failed }] of Object.entries(timing.pages)) {
-    assert.deepEqual([...failed], [], `${page} reads that did not answer 200`);
-    assert.equal(times.length, RUNS);
-    const p95 = percentile([...times].sort((a, b) => a - b), 95);
-    assert.ok(p95 < BUDGET_MS, `${page}: p95 ${Math.round(p95)} ms, first load ${Math.round(times[0])} ms, over ${BUDGET_MS} ms`);
-    assert.ok(times[0] < BUDGET_MS, `${page}: the first load, which opens the tunnel, took ${Math.round(times[0])} ms`);
-  }
+  for (const [page, { times, failed }] of Object.entries(timing.pages)) assertPageDraws(page, times, failed);
   assert.ok(pluginsReads.length >= RUNS, "the plugins were read on every run of the pages that read them");
   const slowest = Math.max(...pluginsReads);
   assert.ok(slowest < PLUGINS_MS + OPENING_MS, `the slowest plugins read took ${Math.round(slowest)} ms with checks that take 5 s and never end (the first includes the tunnel's ${OPENING_MS} ms)`);

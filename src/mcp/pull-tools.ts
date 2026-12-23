@@ -40,23 +40,35 @@ const RECORD_LISTS: readonly TrimmableList[] = [
  */
 export function pullTools(deps: PullToolDeps): Tool[] {
   return [
-    actionTool({ name: "pr", title: "Pull request", annotations: READS_HOST, inputSchema: objectSchema({ pull: PULL_SCHEMA, detail: DETAIL_SCHEMA }, ["pull"]),
-      description: "Read one pull request through the board's code host, as the workers' GitHub identity: its body, reviews, inline comments (and whether each thread is resolved), changed files, checks, merge state, "
-        + "and the newest open pull requests of its repository that change the same files. Concise by default; detail: true answers the whole record as JSON." }, (args) => readPull(deps, args)),
-    actionTool({ name: "review", title: "Review a pull request", annotations: DESTROYS_ON_HOST,
-      inputSchema: objectSchema({ pull: PULL_SCHEMA, restart: { type: "boolean", description: "true retires the reviewer this pull request has, and starts another: for one that started and never posted its review, or for a head whose verdict is needs a decision, or changes requested with Decisions added since, which is then reviewed again" }, confirm: CONFIRM_SCHEMA }, ["pull", "confirm"]),
-      description: "Start the board's reviewer on a pull request's current head, as the board's own sweep does; the verdict posts as a review on the pull request. Nothing is started for a head that has a review, a reviewer already, "
-        + "or checks that have not settled green: the answer says which. restart: true retires a reviewer that is stuck (on a dialog, say) and starts another; a reviewer that is working is not retired, unless the board found it stalled (retrying a provider error, or with no new output for 10 minutes; needs_attention's reviewer-stalled). "
-        + "restart: true on a head whose verdict is needs a decision starts a re-review that reads the ticket's Decisions; so does restart: true on a changes-requested head when the ticket's Decisions changed after the reviewer was last briefed (or the board cannot tell). An approved head is left alone, and so is a changes-requested one with unchanged Decisions, unless its reviewer said it could give no verdict (review blocked). A call that times out goes on at the board: call again without restart to see. Needs confirm: true." },
-    (args) => startReview(deps, args)),
-    actionTool({ name: "close_pr", title: "Close a pull request", annotations: DESTROYS_ON_HOST,
-      inputSchema: objectSchema({ pull: PULL_SCHEMA, key: { ...KEY_SCHEMA, description: "the ticket whose Decisions hold the decision to close, and receive the carry-over" },
-        successor: { ...PULL_SCHEMA, description: "the pull request the work continues in, named in the closing comment; " + PULL_SCHEMA.description },
-        who: { type: "string", description: "the name the carry-over entry is headed with; the tracker's name for the key's person when left out" }, confirm: CONFIRM_SCHEMA }, ["pull", "key", "confirm"]),
-      description: "Close a pull request unmerged, salvaging it first, as the workers' GitHub identity. Refused unless the ticket's Decisions already hold a line that names the pull request and says to close it (record one with "
-        + "add_decision). Lists the commits and files only its branch has, appends that carry-over to the ticket's Decisions, then closes it with a comment naming where the work went. The branch is left in place. Needs confirm: true." },
-    (args) => closePull(deps, args)),
+    pullReadTool(deps),
+    reviewTool(deps),
+    closePullTool(deps),
   ];
+}
+
+function pullReadTool(deps: PullToolDeps): Tool {
+  return actionTool({ name: "pr", title: "Pull request", annotations: READS_HOST, inputSchema: objectSchema({ pull: PULL_SCHEMA, detail: DETAIL_SCHEMA }, ["pull"]),
+    description: "Read one pull request through the board's code host, as the workers' GitHub identity: its body, reviews, inline comments (and whether each thread is resolved), changed files, checks, merge state, "
+      + "and the newest open pull requests of its repository that change the same files. Concise by default; detail: true answers the whole record as JSON." }, (args) => readPull(deps, args));
+}
+
+function reviewTool(deps: PullToolDeps): Tool {
+  return actionTool({ name: "review", title: "Review a pull request", annotations: DESTROYS_ON_HOST,
+    inputSchema: objectSchema({ pull: PULL_SCHEMA, restart: { type: "boolean", description: "true retires the reviewer this pull request has, and starts another: for one that started and never posted its review, or for a head whose verdict is needs a decision, or changes requested with Decisions added since, which is then reviewed again" }, confirm: CONFIRM_SCHEMA }, ["pull", "confirm"]),
+    description: "Start the board's reviewer on a pull request's current head, as the board's own sweep does; the verdict posts as a review on the pull request. Nothing is started for a head that has a review, a reviewer already, "
+      + "or checks that have not settled green: the answer says which. restart: true retires a reviewer that is stuck (on a dialog, say) and starts another; a reviewer that is working is not retired, unless the board found it stalled (retrying a provider error, or with no new output for 10 minutes; needs_attention's reviewer-stalled). "
+      + "restart: true on a head whose verdict is needs a decision starts a re-review that reads the ticket's Decisions; so does restart: true on a changes-requested head when the ticket's Decisions changed after the reviewer was last briefed (or the board cannot tell). An approved head is left alone, and so is a changes-requested one with unchanged Decisions, unless its reviewer said it could give no verdict (review blocked). A call that times out goes on at the board: call again without restart to see. Needs confirm: true." },
+  (args) => startReview(deps, args));
+}
+
+function closePullTool(deps: PullToolDeps): Tool {
+  return actionTool({ name: "close_pr", title: "Close a pull request", annotations: DESTROYS_ON_HOST,
+    inputSchema: objectSchema({ pull: PULL_SCHEMA, key: { ...KEY_SCHEMA, description: "the ticket whose Decisions hold the decision to close, and receive the carry-over" },
+      successor: { ...PULL_SCHEMA, description: "the pull request the work continues in, named in the closing comment; " + PULL_SCHEMA.description },
+      who: { type: "string", description: "the name the carry-over entry is headed with; the tracker's name for the key's person when left out" }, confirm: CONFIRM_SCHEMA }, ["pull", "key", "confirm"]),
+    description: "Close a pull request unmerged, salvaging it first, as the workers' GitHub identity. Refused unless the ticket's Decisions already hold a line that names the pull request and says to close it (record one with "
+      + "add_decision). Lists the commits and files only its branch has, appends that carry-over to the ticket's Decisions, then closes it with a comment naming where the work went. The branch is left in place. Needs confirm: true." },
+  (args) => closePull(deps, args));
 }
 
 /**
@@ -117,20 +129,41 @@ export function conciseRecord(record: BoardPullRecord): string {
 
 /** The concise answer's lines after its head, for `record`. PURE. */
 function recordLines(record: BoardPullRecord): string[] {
-  const { merge } = record;
-  const unresolved = record.inlineComments.filter(({ resolved }) => !resolved).length;
-  const body = record.body.split("\n").map((line) => line.trimEnd()).filter((line) => line.trim() !== "").map((line) => oneLine(line));
   return [
-    `merge: ${merge.mergeable}, ${merge.mergeState ?? "no merge state"}, review ${merge.reviewDecision ?? "not required"}, ${merge.armed ? "armed" : "not armed"}, ${merge.queued ? "queued" : "not queued"}`,
+    ...standingLines(record),
+    inlineCommentsLine(record.inlineComments),
+    `${record.files.length} files changed${record.filesComplete ? "" : " (the host listed part of them)"}`,
+    ...overlapLines(record),
+    ...(record.overlapComplete ? [] : ["overlaps: the repository's open list was read in part, so one may be missing"]),
+    ...bodyLines(record.body),
+  ];
+}
+
+function standingLines(record: BoardPullRecord): string[] {
+  return [
+    mergeLine(record.merge),
     checksLine(record.checks),
     ...(record.reviewGate === undefined ? [] : [`review gate: ${record.reviewGate}`]),
     reviewsLine(record.reviews),
-    `${record.inlineComments.length} inline comments (${unresolved} unresolved)`,
-    `${record.files.length} files changed${record.filesComplete ? "" : " (the host listed part of them)"}`,
-    ...record.overlapping.map(({ number, title, sharedFiles }) => `overlaps ${record.repository}#${number} "${oneLine(title, 80)}" on ${sharedFiles[0]}${sharedFiles.length > 1 ? `, +${sharedFiles.length - 1}` : ""}`),
-    ...(record.overlapComplete ? [] : ["overlaps: the repository's open list was read in part, so one may be missing"]),
-    ...(body.length === 0 ? ["body: empty"] : ["body:", ...body]),
   ];
+}
+
+function mergeLine(merge: BoardPullRecord["merge"]): string {
+  return `merge: ${merge.mergeable}, ${merge.mergeState ?? "no merge state"}, review ${merge.reviewDecision ?? "not required"}, ${merge.armed ? "armed" : "not armed"}, ${merge.queued ? "queued" : "not queued"}`;
+}
+
+function inlineCommentsLine(comments: BoardPullRecord["inlineComments"]): string {
+  const unresolved = comments.filter(({ resolved }) => !resolved).length;
+  return `${comments.length} inline comments (${unresolved} unresolved)`;
+}
+
+function overlapLines(record: BoardPullRecord): string[] {
+  return record.overlapping.map(({ number, title, sharedFiles }) => `overlaps ${record.repository}#${number} "${oneLine(title, 80)}" on ${sharedFiles[0]}${sharedFiles.length > 1 ? `, +${sharedFiles.length - 1}` : ""}`);
+}
+
+function bodyLines(text: string): string[] {
+  const body = text.split("\n").map((line) => line.trimEnd()).filter((line) => line.trim() !== "").map((line) => oneLine(line));
+  return body.length === 0 ? ["body: empty"] : ["body:", ...body];
 }
 
 /**

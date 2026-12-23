@@ -152,9 +152,8 @@ test("A11-272: a run parked on a pull request does not hold a ticket that pull r
 
 test("A11-272: a run parked on a fleet job or a CI run still holds a ticket it does not wait on, as before", () => {
   for (const waits of [[{ kind: "fleetJob", id: "fj-1" }], [{ kind: "ciRun", repository: "a11ign/lab", runId: 9 }]]) {
-    const holder = parked("A-1", waits);
     const waiting = needsMiddleware("E-1");
-    assert.equal(overlapWait(waiting, [holder, waiting])?.key, "A-1");
+    assert.equal(overlapWait(waiting, [parked("A-1", waits), waiting])?.key, "A-1");
   }
 });
 

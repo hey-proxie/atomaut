@@ -96,15 +96,24 @@ ${quote(description.replace(/\r\n/g, "\n"))}
 export function parseStamp(plan: string): PlanStamp | null {
   const section = stampLines(plan);
   if (section === null) return null;
-  const field = (label: string): string | undefined => section.find((line) => line.startsWith(`- ${label}`))?.slice(`- ${label}`.length).trim();
-  const hash = field(HASH);
-  const updated = field(UPDATED);
+  const hash = fieldOf(section, HASH);
+  const updated = fieldOf(section, UPDATED);
   if (hash === undefined || !/^[0-9a-f]{64}$/.test(hash)) return null;
   const quoted = section.filter((line) => line.startsWith(">"));
   const description = unquote(quoted);
   if (descriptionHash(description) !== hash) return null;
-  const files = [...(field(FILES) ?? "").matchAll(/`([^`]+)`/g)].map((match) => match[1]);
+  const files = [...(fieldOf(section, FILES) ?? "").matchAll(/`([^`]+)`/g)].map((match) => match[1]);
   return { updatedAt: updated === undefined || updated === NO_UPDATED ? null : updated, hash, files, description };
+}
+
+/**
+ * The value of the stamp's `- <label>` line, trimmed, or undefined when no line has that label. PURE.
+ *
+ * @param section the lines of the stamp's section
+ * @param label the label the line starts with, after its dash
+ */
+function fieldOf(section: readonly string[], label: string): string | undefined {
+  return section.find((line) => line.startsWith(`- ${label}`))?.slice(`- ${label}`.length).trim();
 }
 
 /**

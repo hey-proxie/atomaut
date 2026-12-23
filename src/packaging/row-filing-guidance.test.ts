@@ -189,6 +189,14 @@ test("#2037: a reading against live origin names its ref, and says whether the r
     + "Acceptance rules above are held to, each of which carries its own check");
 });
 
+function assertMutationGoesRed(text: string, { name, pattern, replacement }: { name: string; pattern: RegExp; replacement: string }): void {
+  const mutated = text.replace(pattern, replacement);
+  assert.notEqual(mutated, text, `the ${name} mutation must LAND, or it proves nothing`);
+  assert.doesNotMatch(mutated, pattern,
+    `${name}: the assertions above must fail on this page, because what is under test is what the page `
+    + "TELLS A FILER TO DO, never which nouns it happens to contain");
+}
+
 test("#2037 MUTATION: removing OR inverting either rule must go red", { skip: SKIP_FIXTURE }, () => {
   const text = flat();
 
@@ -201,10 +209,6 @@ test("#2037 MUTATION: removing OR inverting either rule must go red", { skip: SK
   ] as const;
 
   for (const [name, pattern, replacement] of mutations) {
-    const mutated = text.replace(pattern, replacement);
-    assert.notEqual(mutated, text, `the ${name} mutation must LAND, or it proves nothing`);
-    assert.doesNotMatch(mutated, pattern,
-      `${name}: the assertions above must fail on this page, because what is under test is what the page `
-      + "TELLS A FILER TO DO, never which nouns it happens to contain");
+    assertMutationGoesRed(text, { name, pattern, replacement });
   }
 });

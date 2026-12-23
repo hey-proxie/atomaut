@@ -205,10 +205,7 @@ const ALWAYS: Record<string, (provider: any) => Promise<void> | void> = {
   "capabilities-shape"(provider) {
     const caps = provider.capabilities;
     expect({ condition: caps !== null && typeof caps === "object" }, "capabilities must be an object");
-    for (const name of BOOLEAN_CAPABILITIES) expect({ condition: typeof caps[name] === "boolean" }, `capabilities.${name} must be a boolean`);
-    for (const name of OPTIONAL_BOOLEAN_CAPABILITIES) {
-      expect({ condition: caps[name] === undefined || typeof caps[name] === "boolean" }, `capabilities.${name}, when declared, must be a boolean`);
-    }
+    expectBooleanFlags(caps);
     expect({ condition: Number.isInteger(caps.maxText) && caps.maxText > 0 }, "capabilities.maxText must be a positive integer");
     expect({ condition: caps.ratePerSecond === undefined || (Number.isFinite(caps.ratePerSecond) && caps.ratePerSecond > 0) },
       "capabilities.ratePerSecond, when declared, must be a positive number");
@@ -253,6 +250,13 @@ const ALWAYS: Record<string, (provider: any) => Promise<void> | void> = {
     expect({ condition: await rejects(() => provider.send({ text: "" })) }, "an empty text was accepted");
   },
 };
+
+function expectBooleanFlags(caps: Record<string, unknown>) {
+  for (const name of BOOLEAN_CAPABILITIES) expect({ condition: typeof caps[name] === "boolean" }, `capabilities.${name} must be a boolean`);
+  for (const name of OPTIONAL_BOOLEAN_CAPABILITIES) {
+    expect({ condition: caps[name] === undefined || typeof caps[name] === "boolean" }, `capabilities.${name}, when declared, must be a boolean`);
+  }
+}
 
 const CONDITIONAL: Record<string, { applies: (provider: any) => boolean; reason: string; run: (provider: any) => Promise<void>; }> = {
   "reply-to-is-accepted": {
@@ -380,16 +384,24 @@ export async function runProviderConformance(provider: any): Promise<{ passed: s
   const skipped: { check: string; reason: string; }[] = [];
   const shapeOk = await attempt("provider-object", () => expect({ condition: provider !== null && typeof provider === "object" && typeof provider.send === "function" }, "a provider is an object with a send function"), failures);
   if (!shapeOk) throw new ConformanceError(failures, passed, skipped);
+  await runUnconditionalChecks(provider, { failures, passed });
+  await runConditionalChecks(provider, { failures, passed, skipped });
+  if (failures.length > 0) throw new ConformanceError(failures, passed, skipped);
+  return { passed, skipped };
+}
+
+async function runUnconditionalChecks(provider: unknown, { failures, passed }: { failures: { check: string; message: string; }[]; passed: string[]; }) {
   for (const [check, run] of Object.entries(ALWAYS)) {
     if (await attempt(check, () => run(provider), failures)) passed.push(check);
   }
+}
+
+async function runConditionalChecks(provider: unknown, { failures, passed, skipped }: { failures: { check: string; message: string; }[]; passed: string[]; skipped: { check: string; reason: string; }[]; }) {
   for (const [check, { applies, reason, run }] of Object.entries(CONDITIONAL)) {
     if (!(await attempt(`${check}:applicability`, () => applies(provider), failures))) continue;
     if (!applies(provider)) skipped.push({ check, reason });
     else if (await attempt(check, () => run(provider), failures)) passed.push(check);
   }
-  if (failures.length > 0) throw new ConformanceError(failures, passed, skipped);
-  return { passed, skipped };
 }
 
 /**

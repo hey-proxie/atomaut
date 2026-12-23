@@ -106,6 +106,25 @@ test("#3458 two workspaces under ONE label are BOTH closed, by id (#3482 reverse
   assert.match(warns.join("\n"), /held 2 workspaces \(wA, wB\); 2 closed/);
 });
 
+type Tick = { dir: string; ledger: string; said: string[] };
+
+function assertTickEntrySweepsTheRestoredReviewer(dir: string, savedPath: string | undefined): void {
+  const tick = runTickOverRestoredReviewer(dir, savedPath);
+  assertOnlyRestoredReviewerClosed(tick);
+  assertEndingRecorded(tick);
+  assertNoPullRequestAskedWithoutRestored(tick);
+}
+
+function runTickOverRestoredReviewer(dir: string, savedPath: string | undefined): Tick {
+  const ledger = join(dir, "wake-ledger");
+  const live = { ceo: "working", orchestrator: "working", "reviewer-36": "unknown", "reviewer-2": "idle" };
+  stubs(dir, live);
+  process.env.PATH = `${dir}:${savedPath}`;
+  const said: string[] = [];
+  tearDownReviewers(Object.entries(live).map(([label, status]) => ({ label, status })), ledger, (line) => said.push(line));
+  return { dir, ledger, said };
+}
+
 /**
  * A directory of stubs for `herdr` (a fixed listing, its calls logged), `gh` (every pull request is closed) and `git` (every call logged and succeeding).
  * @param dir the directory the stub programs are written into
@@ -119,27 +138,31 @@ function stubs(dir: string, listing: Live) {
   for (const name of ["herdr", "gh", "git"]) chmodSync(join(dir, name), STUB_MODE);
 }
 
+function assertOnlyRestoredReviewerClosed({ dir, said }: Tick): void {
+  assert.deepEqual(said.filter((line) => line.startsWith("ENDED")), ["ENDED reviewer-36: its pull request is no longer open\n"], said.join(""));
+  assert.match(readFileSync(join(dir, "herdr-calls"), "utf8"), /workspace close w2/, "the restored workspace was closed, by its own id");
+  assert.doesNotMatch(readFileSync(join(dir, "herdr-calls"), "utf8"), /workspace close w3/, "and `reviewer-2` was not");
+  assert.match(readFileSync(join(dir, "gh-calls"), "utf8"), new RegExp(`repos/${REPO}/pulls/36`), "the state was asked of the project's own repository");
+}
+
+function assertEndingRecorded({ ledger }: Tick): void {
+  const paths = reviewerPathsFrom(ledger);
+  const [line] = readFileSync(paths.endings, "utf8").trim().split("\n").map((text) => JSON.parse(text));
+  assert.deepEqual([line.session, line.pr, line.state, line.workspace], ["reviewer-36", 36, "closed", "closed"]);
+  assert.ok(existsSync(paths.registry), "the registry is written back (still empty)");
+}
+
+function assertNoPullRequestAskedWithoutRestored({ dir, ledger, said }: Tick): void {
+  rmSync(join(dir, "herdr-calls")); rmSync(join(dir, "gh-calls"));
+  tearDownReviewers([{ label: "ceo", status: "working" }, { label: "reviewer-2", status: "idle" }], ledger, (line) => said.push(line));
+  assert.equal(existsSync(join(dir, "gh-calls")), false, "no pull request was asked about");
+}
+
 test("#3458 THE TICK'S ENTRY reaches the sweep with an EMPTY registry -- the incident's shape, and the early return that used to hide it", () => {
   const dir = mkdtempSync(join(tmpdir(), "restored-reviewer-3458-"));
   const savedPath = process.env.PATH;
   try {
-    const ledger = join(dir, "wake-ledger");
-    const paths = reviewerPathsFrom(ledger);
-    const live = { ceo: "working", orchestrator: "working", "reviewer-36": "unknown", "reviewer-2": "idle" };
-    stubs(dir, live);
-    process.env.PATH = `${dir}:${savedPath}`;
-    const said: string[] = [];
-    tearDownReviewers(Object.entries(live).map(([label, status]) => ({ label, status })), ledger, (line) => said.push(line));
-    assert.deepEqual(said.filter((line) => line.startsWith("ENDED")), ["ENDED reviewer-36: its pull request is no longer open\n"], said.join(""));
-    assert.match(readFileSync(join(dir, "herdr-calls"), "utf8"), /workspace close w2/, "the restored workspace was closed, by its own id");
-    assert.doesNotMatch(readFileSync(join(dir, "herdr-calls"), "utf8"), /workspace close w3/, "and `reviewer-2` was not");
-    assert.match(readFileSync(join(dir, "gh-calls"), "utf8"), new RegExp(`repos/${REPO}/pulls/36`), "the state was asked of the project's own repository");
-    const [line] = readFileSync(paths.endings, "utf8").trim().split("\n").map((text) => JSON.parse(text));
-    assert.deepEqual([line.session, line.pr, line.state, line.workspace], ["reviewer-36", 36, "closed", "closed"]);
-    assert.ok(existsSync(paths.registry), "the registry is written back (still empty)");
-    rmSync(join(dir, "herdr-calls")); rmSync(join(dir, "gh-calls"));
-    tearDownReviewers([{ label: "ceo", status: "working" }, { label: "reviewer-2", status: "idle" }], ledger, (line) => said.push(line));
-    assert.equal(existsSync(join(dir, "gh-calls")), false, "no pull request was asked about");
+    assertTickEntrySweepsTheRestoredReviewer(dir, savedPath);
   } finally {
     process.env.PATH = savedPath;
     rmSync(dir, { recursive: true, force: true });
@@ -173,6 +196,32 @@ test("#3458 the reading: unread is UNKNOWN, a short wait is clear, a wait strict
   assert.equal(tripped.discriminator, `${SIGNALS.PANE_AT_PROMPT}@${RESTORED}:w16N:p1`);
 });
 
+test("#3458 the read: a working pane is not read at all, a failed read skips that pane only, and a failed LISTING is null rather than []", () => {
+  const live = herdr([
+    { id: "w1", label: "ceo", status: "working", screen: CODEX_PICKER },
+    { id: "w2", label: RESTORED, status: "unknown", screen: CODEX_PICKER },
+    { id: "w3", label: "reviewer-agent-org-149", status: "idle", screen: HEALTHY_IDLE },
+    { id: "w4", label: "worker-1", status: "idle", screen: new Error("pane gone") },
+    { id: "w5", label: "worker-2", status: "idle", screen: CLAUDE_TRUST },
+  ]);
+  assert.deepEqual(readPromptPanes(live.run), [
+    { session: RESTORED, pane: "w2:p1", prompt: "Codex's working-directory picker" },
+    { session: "worker-2", pane: "w5:p1", prompt: "a trust prompt" },
+  ]);
+  assert.deepEqual(live.reads, ["w2:p1", "w3:p1", "w4:p1", "w5:p1"], "the working pane `ceo` was never read");
+  assert.equal(readPromptPanes(() => { throw new Error("herdr did not answer"); }), null);
+  assert.deepEqual(readPromptPanes(herdr([]).run), [], "an answered, empty org is [] and not null");
+});
+
+type Stall = { dir: string; ledger: string; log: string[]; stuck: ReturnType<typeof herdr> };
+
+function assertThePanePromptOrderOverTime(dir: string): void {
+  const stall: Stall = { dir, ledger: join(dir, "wake-ledger"), log: [], stuck: herdr([{ id: "w2", label: RESTORED, status: "unknown", screen: CODEX_PICKER }]) };
+  assertFirstSightingOnlyStartsTheClock(stall);
+  assertCeoIsToldOnceOverTheBound(stall);
+  assertAnsweredAndUnreadPanes(stall);
+}
+
 /**
  * herdr's answers: each workspace has one pane, and a read of that pane returns its screen or throws the error it holds.
  * @param workspaces the workspaces herdr lists, each with its id, label, agent status and screen
@@ -193,45 +242,35 @@ function herdr(workspaces: { id: string; label: string; status: string; screen: 
   return { run, reads };
 }
 
-test("#3458 the read: a working pane is not read at all, a failed read skips that pane only, and a failed LISTING is null rather than []", () => {
-  const live = herdr([
-    { id: "w1", label: "ceo", status: "working", screen: CODEX_PICKER },
-    { id: "w2", label: RESTORED, status: "unknown", screen: CODEX_PICKER },
-    { id: "w3", label: "reviewer-agent-org-149", status: "idle", screen: HEALTHY_IDLE },
-    { id: "w4", label: "worker-1", status: "idle", screen: new Error("pane gone") },
-    { id: "w5", label: "worker-2", status: "idle", screen: CLAUDE_TRUST },
-  ]);
-  assert.deepEqual(readPromptPanes(live.run), [
-    { session: RESTORED, pane: "w2:p1", prompt: "Codex's working-directory picker" },
-    { session: "worker-2", pane: "w5:p1", prompt: "a trust prompt" },
-  ]);
-  assert.deepEqual(live.reads, ["w2:p1", "w3:p1", "w4:p1", "w5:p1"], "the working pane `ceo` was never read");
-  assert.equal(readPromptPanes(() => { throw new Error("herdr did not answer"); }), null);
-  assert.deepEqual(readPromptPanes(herdr([]).run), [], "an answered, empty org is [] and not null");
-});
+function assertFirstSightingOnlyStartsTheClock({ dir, ledger, log, stuck }: Stall): void {
+  assert.deepEqual(panePromptOrdersNow({ ledgerPath: ledger, now: T0, run: stuck.run, log: (line) => log.push(line) }), [], "first seen NOW: no age yet");
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, "pane-prompts"), "utf8")), { [`${RESTORED}/w2:p1`]: T0 });
+  assert.deepEqual(panePromptOrdersNow({ ledgerPath: ledger, now: T0 + 15 * MINUTE, run: stuck.run }), [], "at the bound: still not over it");
+}
+
+function assertCeoIsToldOnceOverTheBound({ ledger, stuck }: Stall): void {
+  const orders = panePromptOrdersNow({ ledgerPath: ledger, now: T0 + 16 * MINUTE, run: stuck.run });
+  assert.equal(orders.length, 1);
+  assert.deepEqual([orders[0].session, orders[0].cause, orders[0].subject], ["ceo", "org-health", SIGNALS.PANE_AT_PROMPT]);
+  assert.match(orders[0].prompt, /reviewer-agent-org-36 \(pane w2:p1, Codex's working-directory picker, 16 min\)/);
+  assert.match(orders[0].prompt, /pane send-keys/, "the remedy names the act");
+  const sameAgain = panePromptOrdersNow({ ledgerPath: ledger, now: T0 + 18 * MINUTE, run: stuck.run });
+  assert.equal(sameAgain[0].causeKey, orders[0].causeKey, "one stuck pane is one cause however many ticks it lasts");
+}
+
+function assertAnsweredAndUnreadPanes({ dir, ledger, log }: Stall): void {
+  const answered = herdr([{ id: "w2", label: RESTORED, status: "idle", screen: HEALTHY_IDLE }]);
+  assert.deepEqual(panePromptOrdersNow({ ledgerPath: ledger, now: T0 + 20 * MINUTE, run: answered.run }), []);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, "pane-prompts"), "utf8")), {}, "the record is rewritten from what THIS tick saw");
+  const refused = panePromptOrdersNow({ ledgerPath: ledger, now: T0 + 22 * MINUTE, run: () => { throw new Error("no"); }, log: (line) => log.push(line) });
+  assert.deepEqual(refused, []);
+  assert.match(log.join(""), /pane-stopped-at-a-prompt UNKNOWN -- herdr's panes could not be read; it is not read as clear/);
+}
 
 test("#3458 THE ORDER: the first sighting starts the clock and raises nothing; sixteen minutes later `ceo` is told once; a pane that answered drops out of the record", () => {
   const dir = mkdtempSync(join(tmpdir(), "pane-prompt-3458-"));
   try {
-    const ledger = join(dir, "wake-ledger");
-    const log: string[] = [];
-    const stuck = herdr([{ id: "w2", label: RESTORED, status: "unknown", screen: CODEX_PICKER }]);
-    assert.deepEqual(panePromptOrdersNow({ ledgerPath: ledger, now: T0, run: stuck.run, log: (line) => log.push(line) }), [], "first seen NOW: no age yet");
-    assert.deepEqual(JSON.parse(readFileSync(join(dir, "pane-prompts"), "utf8")), { [`${RESTORED}/w2:p1`]: T0 });
-    assert.deepEqual(panePromptOrdersNow({ ledgerPath: ledger, now: T0 + 15 * MINUTE, run: stuck.run }), [], "at the bound: still not over it");
-    const orders = panePromptOrdersNow({ ledgerPath: ledger, now: T0 + 16 * MINUTE, run: stuck.run });
-    assert.equal(orders.length, 1);
-    assert.deepEqual([orders[0].session, orders[0].cause, orders[0].subject], ["ceo", "org-health", SIGNALS.PANE_AT_PROMPT]);
-    assert.match(orders[0].prompt, /reviewer-agent-org-36 \(pane w2:p1, Codex's working-directory picker, 16 min\)/);
-    assert.match(orders[0].prompt, /pane send-keys/, "the remedy names the act");
-    const sameAgain = panePromptOrdersNow({ ledgerPath: ledger, now: T0 + 18 * MINUTE, run: stuck.run });
-    assert.equal(sameAgain[0].causeKey, orders[0].causeKey, "one stuck pane is one cause however many ticks it lasts");
-    const answered = herdr([{ id: "w2", label: RESTORED, status: "idle", screen: HEALTHY_IDLE }]);
-    assert.deepEqual(panePromptOrdersNow({ ledgerPath: ledger, now: T0 + 20 * MINUTE, run: answered.run }), []);
-    assert.deepEqual(JSON.parse(readFileSync(join(dir, "pane-prompts"), "utf8")), {}, "the record is rewritten from what THIS tick saw");
-    const refused = panePromptOrdersNow({ ledgerPath: ledger, now: T0 + 22 * MINUTE, run: () => { throw new Error("no"); }, log: (line) => log.push(line) });
-    assert.deepEqual(refused, []);
-    assert.match(log.join(""), /pane-stopped-at-a-prompt UNKNOWN -- herdr's panes could not be read; it is not read as clear/);
+    assertThePanePromptOrderOverTime(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

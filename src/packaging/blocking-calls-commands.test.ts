@@ -30,6 +30,12 @@ function sourcesUnder(dir: string): string[] {
 const PROGRAMS = new Set(Object.values(COMMANDS).map((program) => join("src", program)));
 const SOURCES = ["src", "plugins"].flatMap(sourcesUnder);
 
+function assertIsCliEntryPoint(file: string, reason: string) {
+  assert.ok(PROGRAMS.has(file), `${file} is no program of src/commands.ts, so it is no command a person runs`);
+  assert.ok(reason.trim().length > 0, `${file} says why it may block`);
+  assert.deepEqual(importersOf(file), [], `${file} is imported, so its synchronous calls can run in the importer's process`);
+}
+
 /** The source files of `src/` and `plugins/` that import `file`, statically or by `import(...)`. */
 function importersOf(file: string): string[] {
   const name = file.split("/").pop()!.replaceAll(".", "\\.");
@@ -41,9 +47,7 @@ test("ACCEPTANCE: a named command is a CLI entry point: a program of src/command
   const commands = commandsNamed();
   assert.ok(Object.keys(commands).length > 0, "the exemption has a command to exempt, so the checks below are not vacuous");
   for (const [file, reason] of Object.entries(commands)) {
-    assert.ok(PROGRAMS.has(file), `${file} is no program of src/commands.ts, so it is no command a person runs`);
-    assert.ok(reason.trim().length > 0, `${file} says why it may block`);
-    assert.deepEqual(importersOf(file), [], `${file} is imported, so its synchronous calls can run in the importer's process`);
+    assertIsCliEntryPoint(file, reason);
   }
 });
 

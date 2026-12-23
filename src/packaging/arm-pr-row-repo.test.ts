@@ -37,13 +37,18 @@ function fakeHost(holders: Record<number, { repo: string; labels: string[] }>) {
 /** `console.error` captured for the duration of `body`, restored even when it throws. */
 function captureErrors<T>(body: () => T): { value: T; errors: string[] } {
   const errors: string[] = [];
-  const original = console.error;
-  console.error = (line: string) => { errors.push(String(line)); };
+  const original = replaceConsoleError((line: string) => { errors.push(String(line)); });
   try {
     return { value: body(), errors };
   } finally {
     console.error = original;
   }
+}
+
+function replaceConsoleError(replacement: typeof console.error) {
+  const original = console.error;
+  console.error = replacement;
+  return original;
 }
 
 test("#4426: an agent-org PR closing a11ign/a11ign#4386 reads the labels in a11ign/a11ign and copies session:worker-4386", () => {

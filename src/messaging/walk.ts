@@ -86,38 +86,53 @@ export function createWalk({ ledger, readers, now }: {
         ledger: { append: (entry: Record<string, unknown>) => Record<string, any>; read: () => Record<string, any>[]; };
         readers: Readers; now: () => number;
     }) {
-
-  function advanced({ request, total, step, text, words }: { request: string; total: number; step: number; text: string; words: string; }): WalkReply {
-    return {
-      reason: "advanced", text: `${words}\n\n${stepLine({ position: step, total, text })}`, buttons: STEP_BUTTONS, recordSent: shownWhenSent({ request, step, text }),
-    };
-  }
-
-  function shownWhenSent({ request, step, text }: { request: string; step: number; text: string; }): (messageRef: string) => void {
-    return (messageRef) => record(request, "shown", { step, messageRef, text });
-  }
-
-  function record(request: string, event: string, fields: Record<string, unknown>) {
-    ledger.append({ direction: WALK_DIRECTION, walk: walkKey(request), request, event, ...fields });
-  }
-
   return {
-    async done({ request, ref, walk, finish }: { request: string; ref: string; walk: Walk; finish: () => Promise<string | null>; }): Promise<WalkReply> {
-      const progress = walkProgress(ledger.read(), request);
-      const step = stepOf(ledger.read(), request, ref) ?? progress.position;
-      const total = walk.steps.length;
-      if (step < progress.position) return staleStep({ request, ref, walk, progress, total, shownWhenSent });
-      const verdict = await judge(walk.steps[step - 1], { readers, now });
-      const fields = { step, messageRef: ref, checked: verdict.checked, verified: verdict.verified };
-      if (!verdict.advance) {
-        record(request, "unseen", fields);
-        return { reason: "not-seen", text: verdict.words, buttons: RETRY_BUTTONS, recordSent: shownWhenSent({ request, step, text: walk.steps[step - 1].text }), clearKeyboard: ref };
-      }
-      if (step === total) return finishWalk({ request, ref, walk, verdict, finish, confirm: () => record(request, "confirmed", fields) });
-      record(request, "confirmed", fields);
-      return { ...advanced({ request, total, step: step + 1, text: walk.steps[step].text, words: verdict.words }), clearKeyboard: ref };
-    },
+    done: (press: Press): Promise<WalkReply> => handleDone({ ledger, readers, now }, press),
   };
+}
+
+type Ledger = Parameters<typeof createWalk>[0]["ledger"];
+type Press = { request: string; ref: string; walk: Walk; finish: () => Promise<string | null>; };
+type StepFields = { step: number; messageRef: string; checked: string | null; verified: boolean; };
+
+async function handleDone({ ledger, readers, now }: Parameters<typeof createWalk>[0], press: Press): Promise<WalkReply> {
+  const { request, ref, walk } = press;
+  const progress = walkProgress(ledger.read(), request);
+  const step = stepOf(ledger.read(), request, ref) ?? progress.position;
+  const total = walk.steps.length;
+  if (step < progress.position) return staleStep({ request, ref, walk, progress, total, shownWhenSent: (shown) => shownWhenSent(ledger, shown) });
+  const verdict = await judge(walk.steps[step - 1], { readers, now });
+  return actOnVerdict(ledger, press, { step, verdict });
+}
+
+function actOnVerdict(ledger: Ledger, { request, ref, walk, finish }: Press, { step, verdict }: { step: number; verdict: Verdict; }): WalkReply | Promise<WalkReply> {
+  const fields = { step, messageRef: ref, checked: verdict.checked, verified: verdict.verified };
+  if (!verdict.advance) return notSeen(ledger, { request, walk, verdict, fields });
+  const confirm = () => recordLine(ledger, request, { event: "confirmed", ...fields });
+  const total = walk.steps.length;
+  if (step === total) return finishWalk({ request, ref, walk, verdict, finish, confirm });
+  confirm();
+  return { ...advanced({ ledger, request, total, step: step + 1, text: walk.steps[step].text, words: verdict.words }), clearKeyboard: ref };
+}
+
+function notSeen(ledger: Ledger, { request, walk, verdict, fields }: { request: string; walk: Walk; verdict: Verdict; fields: StepFields; }): WalkReply {
+  const { step, messageRef } = fields;
+  recordLine(ledger, request, { event: "unseen", ...fields });
+  return { reason: "not-seen", text: verdict.words, buttons: RETRY_BUTTONS, recordSent: shownWhenSent(ledger, { request, step, text: walk.steps[step - 1].text }), clearKeyboard: messageRef };
+}
+
+function advanced({ ledger, request, total, step, text, words }: { ledger: Ledger; request: string; total: number; step: number; text: string; words: string; }): WalkReply {
+  return {
+    reason: "advanced", text: `${words}\n\n${stepLine({ position: step, total, text })}`, buttons: STEP_BUTTONS, recordSent: shownWhenSent(ledger, { request, step, text }),
+  };
+}
+
+function shownWhenSent(ledger: Ledger, { request, step, text }: { request: string; step: number; text: string; }): (messageRef: string) => void {
+  return (messageRef) => recordLine(ledger, request, { event: "shown", step, messageRef, text });
+}
+
+function recordLine(ledger: Ledger, request: string, fields: { event: string; } & Record<string, unknown>) {
+  ledger.append({ direction: WALK_DIRECTION, walk: walkKey(request), request, ...fields });
 }
 
 /**

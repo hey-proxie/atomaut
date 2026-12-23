@@ -114,17 +114,21 @@ test("a quiet PR whose holder has been idle only 60 minutes is not an incident",
   assert.deepEqual(incidents([claim({ prs: [quietPr()], idleSince: ago(60) })]), []);
 });
 
+function assertOneLinePerIdleRun(dir: string) {
+  const logPath = join(dir, "failure-ledger");
+  const record = (idleSince: number, now: number) => recordFailures({ logPath, events: incidentEvents(idleClaimIncidents({ claims: [claim({ idleSince })], agents: LISTING, now })), now });
+  assert.equal(record(ago(120), NOW).appended, 1);
+  assert.equal(record(ago(120), NOW + 2 * MIN).appended, 0, "the same run seen on the next tick is one standing event");
+  assert.equal(record(ago(30), NOW + 100 * MIN).appended, 1, "a later idle run on the same row is another episode");
+  const entries = parseFailureLedger(readFileSync(logPath, "utf8"));
+  assert.deepEqual(entries.map((e) => e.classKey), [ROW_NOT_FINISHABLE, ROW_NOT_FINISHABLE]);
+  assert.equal(repeatsIn(entries, { windowMs: 24 * 60 * MIN }).length, 1, "two episodes are a repeat of the class");
+}
+
 test("events are keyed row-not-finishable with the ref; a second idle run on the same row is a second line, a standing one is not", () => {
   const dir = mkdtempSync(join(tmpdir(), "idle-claim-incident-"));
   try {
-    const logPath = join(dir, "failure-ledger");
-    const record = (idleSince: number, now: number) => recordFailures({ logPath, events: incidentEvents(idleClaimIncidents({ claims: [claim({ idleSince })], agents: LISTING, now })), now });
-    assert.equal(record(ago(120), NOW).appended, 1);
-    assert.equal(record(ago(120), NOW + 2 * MIN).appended, 0, "the same run seen on the next tick is one standing event");
-    assert.equal(record(ago(30), NOW + 100 * MIN).appended, 1, "a later idle run on the same row is another episode");
-    const entries = parseFailureLedger(readFileSync(logPath, "utf8"));
-    assert.deepEqual(entries.map((e) => e.classKey), [ROW_NOT_FINISHABLE, ROW_NOT_FINISHABLE]);
-    assert.equal(repeatsIn(entries, { windowMs: 24 * 60 * MIN }).length, 1, "two episodes are a repeat of the class");
+    assertOneLinePerIdleRun(dir);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -191,15 +195,19 @@ test("the report prints the count and the first three refs, and unknown when the
   assert.match(renderReport(buildReport(emptyReads, NOW)), /nothing pending on it: unknown /);
 });
 
+function assertOneRecordPerEpisode(dir: string) {
+  const inputs = { ...emptyReads, idleClaims: incidents([claim()]) };
+  const tick = (now: number) => retrospectiveTick({ now, stateDir: dir, log: () => {}, read: () => inputs, readLedger: () => "", readUntiered: () => null, record: () => "recorded" });
+  assert.equal(tick(NOW).length, 1);
+  tick(NOW + 5 * MIN);
+  const entries = parseFailureLedger(readFileSync(join(dir, FAILURE_LEDGER_FILE), "utf8"));
+  assert.deepEqual(entries.map((e) => [e.classKey, e.ref]), [[ROW_NOT_FINISHABLE, "#4001@2026-10-09T19:59:00Z"]]);
+}
+
 test("the daily tick records the incidents once per episode in the failure ledger", () => {
   const dir = mkdtempSync(join(tmpdir(), "idle-claim-tick-"));
   try {
-    const inputs = { ...emptyReads, idleClaims: incidents([claim()]) };
-    const tick = (now: number) => retrospectiveTick({ now, stateDir: dir, log: () => {}, read: () => inputs, readLedger: () => "", readUntiered: () => null, record: () => "recorded" });
-    assert.equal(tick(NOW).length, 1);
-    tick(NOW + 5 * MIN);
-    const entries = parseFailureLedger(readFileSync(join(dir, FAILURE_LEDGER_FILE), "utf8"));
-    assert.deepEqual(entries.map((e) => [e.classKey, e.ref]), [[ROW_NOT_FINISHABLE, "#4001@2026-10-09T19:59:00Z"]]);
+    assertOneRecordPerEpisode(dir);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

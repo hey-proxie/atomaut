@@ -180,17 +180,21 @@ test("the typecheck is whole-program: changing one file fails a file that did no
   assert.equal(typecheck(root).status, 0);
 });
 
+function assertEntryOnlyWhenStartedOn(): void {
+  const directory = tmpDir("check-changed-entry-");
+  const spaced = join(directory, "a b#c.ts");
+  writeFileSync(spaced, "");
+  process.argv[1] = spaced;
+  assert.equal(isEntryScript(pathToFileURL(spaced).href), true);
+  assert.equal(isEntryScript(`file://${spaced}`), false, "the unencoded form is what the old guard compared, and it never matched");
+  process.argv[1] = join(directory, "missing.ts");
+  assert.equal(isEntryScript(pathToFileURL(spaced).href), false);
+}
+
 test("a script is the entry only when node was started on it, through any path that needs URL encoding, and never for -e or a missing file", () => {
   const started = process.argv[1];
   try {
-    const directory = tmpDir("check-changed-entry-");
-    const spaced = join(directory, "a b#c.ts");
-    writeFileSync(spaced, "");
-    process.argv[1] = spaced;
-    assert.equal(isEntryScript(pathToFileURL(spaced).href), true);
-    assert.equal(isEntryScript(`file://${spaced}`), false, "the unencoded form is what the old guard compared, and it never matched");
-    process.argv[1] = join(directory, "missing.ts");
-    assert.equal(isEntryScript(pathToFileURL(spaced).href), false);
+    assertEntryOnlyWhenStartedOn();
   } finally {
     process.argv[1] = started;
   }

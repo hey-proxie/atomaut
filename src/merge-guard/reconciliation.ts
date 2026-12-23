@@ -89,6 +89,20 @@ export function realOutcomeFor(state: string): "ACCEPTED" | "REFUSED" | null {
   return null;
 }
 
+type ReconcileInput = {
+  prNumber: number; recordedVerdict: { code: number; reasonKinds: string[]; at: string; } | null;
+  realOutcome: "ACCEPTED" | "REFUSED" | null; resolvedAt: string | null;
+};
+
+type ReconciliationRecord = {
+  prNumber: number; at: string; guardVerdict: "READY" | "REFUSED"; guardReasonKinds: string[];
+  realOutcome: "ACCEPTED" | "REFUSED"; agreement: "AGREED" | "DISAGREED";
+};
+
+type Unreconciled = { code: number; reason: string; record: null; };
+
+type Reconciliation = Unreconciled | { code: number; reason: null; record: ReconciliationRecord; };
+
 /**
  * THE COMPARISON, PURE. Records AGREEMENT as explicitly as DISAGREEMENT -- an absent line here is
  * indistinguishable from "never compared", which is the trap this row exists to close.
@@ -107,39 +121,32 @@ export function realOutcomeFor(state: string): "ACCEPTED" | "REFUSED" | null {
  * @param input.realOutcome how the PR really ended, or null while it is open
  * @param input.resolvedAt when the PR resolved, or null
  */
-export function reconcile({ prNumber, recordedVerdict, realOutcome, resolvedAt }: {
-        prNumber: number; recordedVerdict: { code: number; reasonKinds: string[]; at: string; } | null;
-        realOutcome: "ACCEPTED" | "REFUSED" | null; resolvedAt: string | null;
-    }): { code: number; reason: string; record: null; } | {
-    code: number; reason: null; record: {
-        prNumber: number; at: string; guardVerdict: "READY" | "REFUSED"; guardReasonKinds: string[];
-        realOutcome: "ACCEPTED" | "REFUSED"; agreement: "AGREED" | "DISAGREED";
-    };
-} {
-  if (recordedVerdict === null) {
-    return { code: EXIT.CANNOT_ASK, record: null,
-      reason: `no recorded guard verdict for #${prNumber} — nothing to reconcile against.` };
-  }
+export function reconcile({ prNumber, recordedVerdict, realOutcome, resolvedAt }: ReconcileInput): Reconciliation {
+  if (recordedVerdict === null) return cannotReconcile(`no recorded guard verdict for #${prNumber} — nothing to reconcile against.`);
   if (realOutcome === null) {
-    return { code: EXIT.CANNOT_ASK, record: null,
-      reason: `#${prNumber} has no outcome yet — reconciliation is forward-only and never invents one ` +
-        "for a PR that is still OPEN." };
+    return cannotReconcile(`#${prNumber} has no outcome yet — reconciliation is forward-only and never invents one ` +
+      "for a PR that is still OPEN.");
   }
-  if (resolvedAt !== null && recordedVerdict.at > resolvedAt) {
-    return { code: EXIT.CANNOT_ASK, record: null,
-      reason: `the recorded verdict for #${prNumber} (${recordedVerdict.at}) was made AFTER it resolved ` +
-        `(${resolvedAt}) — that is a stale post-mortem question, not a live pre-decision check, and ` +
-        "comparing it would read as a disagreement for a reason that has nothing to do with the merge." };
-  }
+  if (resolvedAt !== null && recordedVerdict.at > resolvedAt) return cannotReconcile(staleVerdictReason(prNumber, recordedVerdict.at, resolvedAt));
+  return { code: EXIT.READY, reason: null, record: reconciliationRecord(prNumber, recordedVerdict, realOutcome) };
+}
+
+function cannotReconcile(reason: string): Unreconciled {
+  return { code: EXIT.CANNOT_ASK, record: null, reason };
+}
+
+function staleVerdictReason(prNumber: number, verdictAt: string, resolvedAt: string): string {
+  return `the recorded verdict for #${prNumber} (${verdictAt}) was made AFTER it resolved ` +
+    `(${resolvedAt}) — that is a stale post-mortem question, not a live pre-decision check, and ` +
+    "comparing it would read as a disagreement for a reason that has nothing to do with the merge.";
+}
+
+function reconciliationRecord(prNumber: number, recordedVerdict: NonNullable<ReconcileInput["recordedVerdict"]>, realOutcome: "ACCEPTED" | "REFUSED"): ReconciliationRecord {
   const guardVerdict = recordedVerdict.code === EXIT.READY ? "READY" : "REFUSED";
   const platformAccepted = realOutcome === "ACCEPTED";
   const agreement = (guardVerdict === "READY") === platformAccepted ? "AGREED" : "DISAGREED";
   return {
-    code: EXIT.READY,
-    reason: null,
-    record: {
-      prNumber, at: new Date().toISOString(), guardVerdict,
-      guardReasonKinds: recordedVerdict.reasonKinds, realOutcome, agreement,
-    },
+    prNumber, at: new Date().toISOString(), guardVerdict,
+    guardReasonKinds: recordedVerdict.reasonKinds, realOutcome, agreement,
   };
 }

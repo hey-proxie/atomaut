@@ -53,46 +53,70 @@ export function closedRowPageOf({ owner, name, after, projectNumber, run }: { ow
  */
 export function closedRowsPageFromRead(raw: string, projectNumber: number): ClosedRowPage {
   const parsed = parsedPageOf(raw);
+  refuseErroredPage(parsed);
+  const connection = issueConnectionOf(parsed);
+  const numbers = connection.nodes.map((entry: unknown, index: number) => numberIfOnProject(entry, index, projectNumber))
+    .filter((n): n is number => n !== null);
+  return {
+    numbers,
+    hasNextPage: connection.hasNextPage === true,
+    endCursor: typeof connection.endCursor === "string" ? connection.endCursor : null,
+  };
+}
+
+function refuseErroredPage(parsed: unknown): void {
   const errors = (parsed as { errors?: unknown })?.errors;
   if (errors) {
     throw new Error(`settle-closed-rows: the closed-row page came back with errors -- refusing to guess. `
       + `Got: ${JSON.stringify(errors).slice(0, 300)}`);
   }
+}
+
+function issueConnectionOf(parsed: unknown) {
   const issues = (parsed as { data?: { repository?: { issues?: unknown } } })?.data?.repository?.issues;
   const nodes = (issues as { nodes?: unknown, pageInfo?: { hasNextPage?: unknown, endCursor?: unknown } });
   if (!nodes || !Array.isArray(nodes.nodes) || typeof nodes.pageInfo?.hasNextPage !== "boolean") {
     throw new Error(`settle-closed-rows: the closed-row page was not the expected shape -- refusing to `
       + `guess. Got: ${JSON.stringify(parsed).slice(0, 300)}`);
   }
-  const numbers = nodes.nodes.map((entry: unknown, index: number) => {
-    const node = (entry as { number?: unknown, projectItems?: { totalCount?: unknown, nodes?: unknown } });
-    if (typeof node?.number !== "number") {
-      throw new Error(`settle-closed-rows: closed-row page entry ${index} has no number -- refusing to guess. `
-        + `Got: ${JSON.stringify(entry).slice(0, 300)}`);
-    }
-    const items = node.projectItems;
-    if (!items || !Array.isArray(items.nodes) || typeof items.totalCount !== "number") {
-      throw new Error(`settle-closed-rows: #${node.number}'s Project membership came back in an `
-        + `unexpected shape -- refusing to default it to an empty, complete list. Got: `
-        + `${JSON.stringify(items ?? null).slice(0, 300)}`);
-    }
-    const itemNodes = items.nodes;
-    const onThisProject = itemNodes.some(
-      (item: { project?: { number?: unknown; }; }) => item?.project?.number === projectNumber);
-    const complete = itemNodes.length >= items.totalCount;
-    if (!onThisProject && !complete) {
-      throw new Error(`settle-closed-rows: #${node.number}'s Project membership could not be read `
-        + `completely -- it carries more project items than this page fetched and none of the fetched `
-        + `ones name Project ${projectNumber}, so this read cannot tell whether it is on this board. `
-        + `Refusing to guess.`);
-    }
-    return onThisProject ? node.number : null;
-  }).filter((n): n is number => n !== null);
-  return {
-    numbers,
-    hasNextPage: nodes.pageInfo.hasNextPage === true,
-    endCursor: typeof nodes.pageInfo.endCursor === "string" ? nodes.pageInfo.endCursor : null,
-  };
+  return { nodes: nodes.nodes, hasNextPage: nodes.pageInfo.hasNextPage, endCursor: nodes.pageInfo.endCursor };
+}
+
+function numberIfOnProject(entry: unknown, index: number, projectNumber: number): number | null {
+  const node = numberedNodeOf(entry, index);
+  const items = projectItemsOf(node.number, node.projectItems);
+  const onThisProject = items.nodes.some(
+    (item: { project?: { number?: unknown; }; }) => item?.project?.number === projectNumber);
+  if (!onThisProject) refuseIncompleteMembership(node.number, items, projectNumber);
+  return onThisProject ? node.number : null;
+}
+
+function refuseIncompleteMembership(number: number, items: { nodes: unknown[]; totalCount: number }, projectNumber: number): void {
+  const complete = items.nodes.length >= items.totalCount;
+  if (!complete) {
+    throw new Error(`settle-closed-rows: #${number}'s Project membership could not be read `
+      + `completely -- it carries more project items than this page fetched and none of the fetched `
+      + `ones name Project ${projectNumber}, so this read cannot tell whether it is on this board. `
+      + `Refusing to guess.`);
+  }
+}
+
+function numberedNodeOf(entry: unknown, index: number) {
+  const node = (entry as { number?: unknown, projectItems?: { totalCount?: unknown, nodes?: unknown } });
+  if (typeof node?.number !== "number") {
+    throw new Error(`settle-closed-rows: closed-row page entry ${index} has no number -- refusing to guess. `
+      + `Got: ${JSON.stringify(entry).slice(0, 300)}`);
+  }
+  return { number: node.number, projectItems: node.projectItems };
+}
+
+function projectItemsOf(number: number, items: { totalCount?: unknown, nodes?: unknown } | undefined) {
+  if (!items || !Array.isArray(items.nodes) || typeof items.totalCount !== "number") {
+    throw new Error(`settle-closed-rows: #${number}'s Project membership came back in an `
+      + `unexpected shape -- refusing to default it to an empty, complete list. Got: `
+      + `${JSON.stringify(items ?? null).slice(0, 300)}`);
+  }
+  return { nodes: items.nodes, totalCount: items.totalCount };
 }
 
 /** `raw` as JSON; THROWS, refusing to guess whether the board read is complete, when it is not JSON. */

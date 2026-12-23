@@ -47,12 +47,22 @@ test("#3487 (2)(3) CONTROLS: a push since, no queue history, another reason and 
 
 test("#3487 (4): a refused read is `cannot-ask` -- not clear, and not ejected -- for a throw and for an answer with no history", () => {
   for (const scenario of [{ ...EJECTED_3460, refuse: new Error("HTTP 502") }, { ...EJECTED_3460, unread: true }]) {
-    world3460(scenario);
-    const verdict = ejectionVerdict({ number: 3460, repo: REPO });
-    assert.equal(verdict.kind, "cannot-ask");
-    assert.match("why" in verdict ? verdict.why : "", /#3460/);
+    assertCannotAsk(scenario);
   }
 });
+
+function assertCannotAsk(scenario: Case) {
+  world3460(scenario);
+  const verdict = ejectionVerdict({ number: 3460, repo: REPO });
+  assert.equal(verdict.kind, "cannot-ask");
+  assert.match("why" in verdict ? verdict.why : "", /#3460/);
+}
+
+function assertDoesNotArmAndCannotAsk(scenario: Case) {
+  const out = driveArm(scenario);
+  assert.equal(out.merged, false, out.said);
+  assert.equal(out.code, EXIT.CANNOT_ASK);
+}
 
 function driveArm(scenario: Case) {
   const { pull } = world3460(scenario);
@@ -94,9 +104,7 @@ test("#3487 (2)(3) arm-pr CONTROLS: every changed fixture ARMS, so the refusal a
 
 test("#3487 (4) arm-pr: a refused read does not arm and exits CANNOT_ASK, the code an unreadable label list already gets", () => {
   for (const scenario of [{ ...EJECTED_3460, refuse: new Error("HTTP 502") }, { ...EJECTED_3460, unread: true }]) {
-    const out = driveArm(scenario);
-    assert.equal(out.merged, false, out.said);
-    assert.equal(out.code, EXIT.CANNOT_ASK);
+    assertDoesNotArmAndCannotAsk(scenario);
   }
 });
 

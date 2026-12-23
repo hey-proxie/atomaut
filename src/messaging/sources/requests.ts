@@ -104,32 +104,46 @@ export function parseRequestKey(key: string): { repo: string; number: number; } 
  */
 export function requestEvent({ repo, row, now, position = 1 }: { repo: string; row: RequestRow; now: number; position?: number; }): { event: Record<string, unknown> | null; options: ChairmanOption[]; walk: Walk | null; act: string | null; problem: string | null; } {
   const brief = latestBrief(row.comments);
-  if (brief === null) return { event: null, options: [], walk: null, act: null, problem: refusalReason(null, []) };
+  if (brief === null) return noEvent(refusalReason(null, []));
+  const read = readBrief(brief);
+  if ("refusal" in read) return noEvent(read.refusal);
+  const { options, problem, walk, lines } = read;
+  const act = walk === null ? parseChairmanAct(brief.body) : null;
+  return {
+    event: eventOfBrief({ repo, row, now, position }, { lines, act, options, walk }),
+    options, walk, act, problem: problem === null ? null : `chairman-options: ${problem}`,
+  };
+}
+
+function noEvent(problem: string) {
+  return { event: null, options: [], walk: null, act: null, problem };
+}
+
+function readBrief(brief: RowComment): { refusal: string; } | { options: ChairmanOption[]; problem: string | null; walk: Walk | null; lines: string[]; } {
   const { options, problem } = parseChairmanOptions(brief.body);
   const { walk, problem: stepsProblem } = readWalk(brief.body);
   const offersOptions = options.length > 0 || problem !== null;
   const { lines, missing } = readBriefLines(brief.body, offersOptions ? requiredOptionLabels() : requiredPlainLabels());
-  if (missing.length > 0) return { event: null, options: [], walk: null, act: null, problem: refusalReason(brief, missing) };
+  if (missing.length > 0) return { refusal: refusalReason(brief, missing) };
+  const refusal = procedureRefusal(brief.body, { walk, options, stepsProblem });
+  return refusal === null ? { options, problem, walk, lines } : { refusal };
+}
+
+function procedureRefusal(body: string, { walk, options, stepsProblem }: { walk: Walk | null; options: ChairmanOption[]; stepsProblem: string | null; }): string | null {
   const refused = stepsProblem ?? (walk !== null && options.length > 0 ? "steps: a brief is a procedure or a choice, not both" : null);
-  if (refused !== null) return { event: null, options: [], walk: null, act: null, problem: `alert not sent: ${refused}` };
-  const handAct = handActProblem(brief.body, walk);
-  if (handAct !== null) return { event: null, options: [], walk: null, act: null, problem: handAct };
-  const act = walk === null ? parseChairmanAct(brief.body) : null;
+  if (refused !== null) return `alert not sent: ${refused}`;
+  return handActProblem(body, walk);
+}
+
+function eventOfBrief({ repo, row, now, position }: { repo: string; row: RequestRow; now: number; position: number; }, { lines, act, options, walk }: { lines: string[]; act: string | null; options: ChairmanOption[]; walk: Walk | null; }): Record<string, unknown> {
+  const actLines = act === null ? [] : [`${ACT_LABEL}: ${act}`];
   return {
-    event: {
-      key: requestKey(repo, row.number),
-      kind: "request",
-      severity: "warning",
-      firstSeenAt: now,
-      text: [...lines, ...(act === null ? [] : [`${ACT_LABEL}: ${act}`]), ...walkLine(walk, position)].join("\n"),
-      links: [row.url],
-      resolved: false,
-      state: requestState(act === null ? lines : [...lines, `${ACT_LABEL}: ${act}`], options, walk),
-    },
-    options,
-    walk,
-    act,
-    problem: problem === null ? null : `chairman-options: ${problem}`,
+    key: requestKey(repo, row.number),
+    kind: "request", severity: "warning", firstSeenAt: now,
+    text: [...lines, ...actLines, ...walkLine(walk, position)].join("\n"),
+    links: [row.url],
+    resolved: false,
+    state: requestState([...lines, ...actLines], options, walk),
   };
 }
 
@@ -319,6 +333,10 @@ export function parseChairmanOptions(body: string): { options: ChairmanOption[];
   if (blocks.length > 1) return { options: [], problem: `${blocks.length} chairman-options blocks in one comment; there must be one` };
   const entries = blocks[0][1].split(";").map((entry) => entry.trim()).filter((entry) => entry !== "");
   if (entries.length === 0) return { options: [], problem: "the chairman-options block is empty" };
+  return optionsFrom(entries);
+}
+
+function optionsFrom(entries: string[]): { options: ChairmanOption[]; problem: string | null; } {
   const options: ChairmanOption[] = [];
   for (const entry of entries) {
     const problem = addOption(options, entry);

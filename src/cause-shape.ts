@@ -49,14 +49,18 @@ export function declareCause(cause: string, group: string, profile: CauseProfile
   if (!cause || typeof cause !== "string") {
     throw new CauseDeclarationRefusal(String(cause), "the cause name is missing or not a non-empty string");
   }
-  if (!KNOWN_GROUPS.has(group)) {
-    throw new CauseDeclarationRefusal(cause, `group ${JSON.stringify(group)} is missing or not one of `
-      + `${[...KNOWN_GROUPS].join(", ")}`);
-  }
+  refuseUnknownGroup(cause, group);
   if (!profile || typeof profile !== "object") {
     throw new CauseDeclarationRefusal(cause, "profile is missing");
   }
   return Object.freeze({ cause, group, profile: Object.freeze({ ...profile }) });
+}
+
+function refuseUnknownGroup(cause: string, group: string): void {
+  if (!KNOWN_GROUPS.has(group)) {
+    throw new CauseDeclarationRefusal(cause, `group ${JSON.stringify(group)} is missing or not one of `
+      + `${[...KNOWN_GROUPS].join(", ")}`);
+  }
 }
 
 /**

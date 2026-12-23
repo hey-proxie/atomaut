@@ -215,15 +215,19 @@ function inProjectWithTestScript<T>(body: () => T): T {
   const project = mkdtempSync(join(tmpdir(), "whole-suite-project-"));
   const before = process.cwd();
   try {
-    writeFileSync(join(project, "package.json"), JSON.stringify({ scripts: { test: 'tsx --test "src/**/*.test.ts"' } }));
-    mkdirSync(join(project, "src"));
-    writeFileSync(join(project, "src", "needs-token.test.ts"), "// requires: token\nexport {};\n");
-    process.chdir(project);
+    enterProjectWithTokenTest(project);
     return body();
   } finally {
     process.chdir(before);
     rmSync(project, { recursive: true, force: true });
   }
+}
+
+function enterProjectWithTokenTest(project: string): void {
+  writeFileSync(join(project, "package.json"), JSON.stringify({ scripts: { test: 'tsx --test "src/**/*.test.ts"' } }));
+  mkdirSync(join(project, "src"));
+  writeFileSync(join(project, "src", "needs-token.test.ts"), "// requires: token\nexport {};\n");
+  process.chdir(project);
 }
 
 /**
