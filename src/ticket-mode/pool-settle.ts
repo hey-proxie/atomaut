@@ -72,6 +72,7 @@ import type { PullFeedback } from "../plugins/contracts/code-host.ts";
 import type { PullState } from "./source.ts";
 import { reviewAtHead, settleStep } from "./pr-state-machine.ts";
 import { attemptAsync } from "../lib/attempt.ts";
+import { errorLine } from "./error-line.ts";
 
 export { reviewAtHead } from "./pr-state-machine.ts";
 
@@ -491,7 +492,7 @@ function resultWriteFailed(ctx: PoolContext, entry: Entry, { err, reasonFor, han
   logged("retrying");
   writeRetries.set(name, { failures, firstAt, nextAt: at + writeWait(failures) });
   updateEach(ctx, runMembers(ctx, entry), (queue, member) => noteWorking(queue, member, WRITE_RETRY_NOTE, at, at));
-  log(`${entry.ticket.key}'s result could not be recorded in the tracker (${messageOf(err)}): trying again in ${writeWait(failures) / MS_PER_SECOND} seconds, failure ${failures}`);
+  log(errorLine(`${entry.ticket.key}'s result could not be recorded in the tracker (${messageOf(err)}): trying again in ${writeWait(failures) / MS_PER_SECOND} seconds, failure ${failures}`, { code: "tracker-write-failed", ticket: entry.ticket.key }));
 }
 
 /**

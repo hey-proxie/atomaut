@@ -1,6 +1,6 @@
 # Monitoring: what failed, how often, on which host
 
-A ready-made, self-hosted stack that reads each host's journal and shows the failed units, the repeated errors and each host's load, memory and disk on one dashboard. Nothing leaves your machines. It is optional: atomaut works the same without it ([why it is outside the board](../adr/0027-failures-are-counted-outside-the-board.md)).
+A ready-made, self-hosted stack that reads each host's journal and shows the failed units, the repeated errors and each host's load, memory and disk on one dashboard. Its alerts can be items of the board, and agents read the same list with `atomaut errors`. Nothing leaves your machines. It is optional: atomaut works the same without it ([why it is outside the board](../adr/0027-failures-are-counted-outside-the-board.md)).
 
 | Part | Runs on | Does | Memory limit |
 | --- | --- | --- | --- |
@@ -66,13 +66,34 @@ Grafana checks four rules every minute (**Alerting → Alert rules**, folder `Mo
 | Far above its usual rate | 50 in the last hour, and over 10 times the hourly mean of the 7 days before the last 24 hours | the rate falls, or about a day after it rose |
 | Should have happened | a unit of [`should-have-run.yaml`](../../host/monitoring/should-have-run.yaml) has no success within its time | a success |
 
-"New" and "far above" stay silent for a host until the store holds more than 8 days of its lines, and "should have happened" for a unit until it holds a line of it older than the unit's time, so a new install raises nothing false. A unit that has run on a host and is then disabled or moved stays listed as "should have happened" until its lines are 30 days old. A service that is not a one-shot logs `Started` and never `Finished`, so its alert ends after an hour without a failure. An alert ends a few minutes after its rule stops holding. No notification is sent: the alerts are read in Grafana.
+"New" and "far above" stay silent for a host until the store holds more than 8 days of its lines, and "should have happened" for a unit until it holds a line of it older than the unit's time, so a new install raises nothing false. A unit that has run on a host and is then disabled or moved stays listed as "should have happened" until its lines are 30 days old. A service that is not a one-shot logs `Started` and never `Finished`, so its alert ends after an hour without a failure. An alert ends a few minutes after its rule stops holding. No notification is sent: the alerts are read in Grafana, and by the board (below). A line of the board that ends `error=<code>` is counted under that code, whatever its words: the codes are one list in [`error-line.ts`](../../src/ticket-mode/error-line.ts), and such a line also names its `ticket=` and `run=` when it has them.
 
 To change a threshold or the list, edit the files of [`host/monitoring/`](../../host/monitoring/) and run the store's install again. The rules are proven by a replay of one bad day in a throwaway store, on a host with Docker (about 4 minutes):
 
 ```bash
 ATOMAUT_HOST_TESTS=1 node --import ./src/test-host-setup.ts --test src/monitoring/replay.host.test.ts
 ```
+
+## On the board
+
+The board reads the stack only when its host file says where it is, and each part is optional:
+
+```json
+"tickets": {
+  "monitoring": {
+    "grafana": "http://127.0.0.1:3300",
+    "tokenFile": "/home/<you>/.local/share/atomaut-monitoring/viewer_token",
+    "logs": "http://127.0.0.1:9428",
+    "metrics": "http://127.0.0.1:8428"
+  }
+}
+```
+
+The store's install makes the token (a Grafana service account `atomaut-board` with the Viewer role, in a mode-600 file it never prints) and says the line to set. Restart the board after you set it.
+
+- `grafana` and `tokenFile`: at each tracker refresh, each failing host, unit and kind is one `failure-repeats` item of `needs_attention`, for the managing agent, gone when its alerts end. **Set these on one board only, the store host's**, or each alert is an item on every board. A Grafana that cannot be read keeps the last items for an hour, then is one item that says so. To make a token by hand, add a Viewer service account under **Administration → Service accounts** and put its token in the file.
+- `logs`: `atomaut errors [--since=1h] [--host=] [--unit=] [--json]`, and the `errors` tool of `atomaut mcp`, list the failed units and repeated errors. Agents run the command; they need no port of the store and no password. It answers on the board that has `logs`: a shipper's tunnel only writes.
+- `metrics`: the calls the board's own thread made to the tracker, GitHub and herdr in the last hour (not the page's reads, which `/api/health` adds), and how many failed, as `atomaut_calls_last_hour` and `atomaut_call_failures_last_hour`. On a shipper, `http://127.0.0.1:8428` is the tunnel's write-only door.
 
 ## Secrets
 

@@ -17,6 +17,7 @@ import { SETTLED, type Entry } from "./queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "./pool-context.ts";
 import type { PullState } from "./source.ts";
 import { attemptAsync } from "../lib/attempt.ts";
+import { errorLine } from "./error-line.ts";
 
 /** The most closed pull requests one refresh reads and posts: each is a read of the code host and a comment, so a long backlog is worked through over several refreshes. */
 const MAX_PER_REFRESH = 10;
@@ -82,7 +83,7 @@ async function post(ctx: PoolContext, held: Held, record: ClosedWorkRecord): Pro
     const comment = () => ctx.source.comment!(held.key, commentOf(record));
     if ((await postOnTicket(boardGuard(ctx.settings.stateDir, ctx.now), held.key, comment)) === GONE) return;
   } catch (err) {
-    log(`${held.key}: the work of closed pull request #${record.number} could not be posted as a comment, and is posted again at the next refresh: ${messageOf(err)}`);
+    log(errorLine(`${held.key}: the work of closed pull request #${record.number} could not be posted as a comment, and is posted again at the next refresh: ${messageOf(err)}`, { code: "tracker-comment-failed", ticket: held.key }));
     return;
   }
   writeRecord(ctx, held, { ...record, posted: true });

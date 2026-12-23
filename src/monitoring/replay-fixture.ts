@@ -115,7 +115,7 @@ function recovered(now: number): Line[] {
 export function drill(now: number): Line[] {
   const history = 9 * DAY_MS;
   const heartbeat = spread({ now, count: 9 * 24, span: history }).map((at) => logged(at, { host: "drill", unit: "drill-heartbeat.service" }, "alive"));
-  return [...heartbeat, ...newAndRepeating(now), ...stillNew(now), ...spiking(now, history), ...steady(now, history), ...stoppedSucceeding(now)];
+  return [...heartbeat, ...newAndRepeating(now), ...stillNew(now), ...spiking(now, history), ...steady(now, history), ...coded(now), ...stoppedSucceeding(now)];
 }
 
 /** Six in the last half hour before `now` and none earlier: new, repeating, and too few for "keeps failing". */
@@ -136,6 +136,11 @@ function spiking(now: number, history: number): Line[] {
 /** Sixty an hour over the whole `history` before `now`: frequent, neither new nor above its usual rate. */
 function steady(now: number, history: number): Line[] {
   return drillErrors("the steady call", { now, count: 9 * 24 * 60, span: history });
+}
+
+/** Eight an hour for the 3 hours before `now`, each with words of its own and one error code: one kind, not twenty-four. */
+function coded(now: number): Line[] {
+  return spread({ now, count: 24, span: 3 * HOUR_MS }).map((at, index) => logged(at, { host: "drill", unit: "drill-instance.service" }, `ticket:serve: HEY-${index} could not be moved: ${madeUpId(index)} failed error=tracker-write-failed ticket=HEY-${index}`));
 }
 
 /** A unit that should have run: its last success is 5 hours before `now`. */
