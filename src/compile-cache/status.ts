@@ -61,11 +61,26 @@ function endRest(path: string): void {
 export async function readCompileCache(env: Env, home: string): Promise<CompileCacheRead> {
   const clearingAllowed = await access(clearingAllowedPath(env, home)).then(() => true, () => false);
   try {
-    return { clearingAllowed, kind: "status", status: parseStatus(await readFile(statusPath(env, home), "utf8")) };
+    return { clearingAllowed, kind: "status", status: parseServed(await readFile(statusPath(env, home), "utf8")) };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return { clearingAllowed, kind: "absent" };
     return { clearingAllowed, kind: "unreadable", why: (error as Error).message };
   }
+}
+
+/** The status `text` holds, for a reader that says its figures. THROWS for one with a field that is there and is not what a run writes: the board says why, and never breaks on it. PURE. */
+function parseServed(text: string): CompileCacheStatus {
+  const status = parseStatus(text);
+  if (status.endedAt !== undefined && Number.isNaN(Date.parse(status.endedAt))) throw new Error("its endedAt is not a date");
+  const broken = (["removed", "left", "waiting"] as const).find((name) => status[name] !== undefined && !isFigure(status[name]));
+  if (broken !== undefined) throw new Error(`its ${broken} figure is not a count of entries and bytes`);
+  return status;
+}
+
+/** Whether `value` holds a count of entries and of bytes. PURE. */
+function isFigure(value: unknown): boolean {
+  const figure = value as Partial<Figure> | null;
+  return Number.isFinite(figure?.entries) && Number.isFinite(figure?.bytes);
 }
 
 /** The status `text` holds. THROWS for text that is none. PURE. */
