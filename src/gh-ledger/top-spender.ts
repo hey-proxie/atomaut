@@ -3,13 +3,12 @@
  * WHO SPENT AN ACCOUNT'S LAST HOUR, as the sentence `api-pool-low` appends.
  */
 
+import { PERCENT } from "./pool-alarms.ts";
 import { readFileSync } from "node:fs";
-import { type LedgerEntry, parseLedger } from "./parse-ledger.ts";
+import { type LedgerEntry, parseLedger, HOUR_MS } from "./parse-ledger.ts";
 import { settle, points } from "./settle-points.ts";
 import { topCallers } from "./top-callers.ts";
 
-const PERCENT = 100;
-const HOUR_MS = 3_600_000;
 
 const APP_LOGIN = /^(.+)\[bot\]$/;
 

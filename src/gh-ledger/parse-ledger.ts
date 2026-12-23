@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * TURN LEDGER TEXT INTO ENTRIES (#3466). `plugins/github/wrapper/gh` WRITES the ledger (one TAB-separated line per call, shell, so a call pays no node start-up and the wrapper has
- * no dependency on where this checkout lives); this folder only READS it, and this file is the one place that knows the shape of a line.
+ * no dependency on where this checkout lives); this folder reads it, `pool-alarms.ts` appends its incident lines to it, and this file is where a line is read back.
  */
 
 /**
@@ -17,6 +17,10 @@ export type LedgerEntry = {time: string, account: string, resource: string, cost
 
 const FIELDS = 8;
 const NO_SESSION = "-";
+
+/** A ledger field with nothing to say. */
+export const NONE = "-";
+export const HOUR_MS = 3_600_000;
 
 /** (agent-org#1618) `plugins/github/wrapper/gh` widens the command of an `api graphql` call with the name of the read (`api graphql repository.issue.closedByPullRequestsReferences`); a line from before it says `api graphql` and no more. */
 const GRAPHQL_QUERY = /^api graphql (\S+)$/;

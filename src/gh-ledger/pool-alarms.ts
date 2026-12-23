@@ -3,14 +3,12 @@
  * THE ALARMS (#4898, #1517): a pool past 70% of its hour, or a session that spends a burst, leaves a ledger incident naming the callers that spent it.
  */
 
-import { type LedgerEntry, parseLedger } from "./parse-ledger.ts";
+import { type LedgerEntry, parseLedger, HOUR_MS, NONE } from "./parse-ledger.ts";
 import { existsSync, readFileSync, appendFileSync } from "node:fs";
 import { callerScript } from "./top-callers.ts";
 import { settle } from "./settle-points.ts";
 
-const HOUR_MS = 3_600_000;
-const PERCENT = 100;
-const NONE = "-";
+export const PERCENT = 100;
 
 /** A user's primary pool, GraphQL and REST each, per hour. A GitHub App's is larger (a floor of 5,000 that scales with the installation), so for an `app:<role>` this under-states the limit and the alarm fires EARLY, never late. */
 export const POOL_POINTS = 5000;

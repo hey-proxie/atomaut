@@ -90,7 +90,7 @@ export const BROWSERS_READY: ChromiumReport = {
 };
 
 /** The host, its services and its network, as a working install reads them. */
-const machineReadings = (): Pick<DoctorDeps, "env" | "home" | "nodeVersion" | "which" | "readFile" | "exec" | "mode" | "serviceState" | "answers" | "pnpmVersion" | "healthy" | "unitProblem" | "probe" | "fetch" | "hostPlace" | "platform" | "arch" | "herdrPlace" | "updateStatus" | "updatesOff" | "drain"> => ({
+const machineReadings = () => ({
   env: { ATOMAUT_HOST: "/home/me/.atomaut/host.json", HOME: "/home/me", CODEX_HOME }, home: "/home/me",
   nodeVersion: () => "v24.7.0", which: (name) => `/home/me/.local/bin/${name}`,
   readFile: () => HOST, exec: execOf(), mode: () => 0o600, serviceState: () => "running", answers: async (port) => port === 4800 || port === 4801,
@@ -99,17 +99,17 @@ const machineReadings = (): Pick<DoctorDeps, "env" | "home" | "nodeVersion" | "w
   probe: async ({ port }) => (port === 4800 || port === 4801 ? 200 : null), fetch: linearLabels(),
   hostPlace: async () => ({ kind: "unreadable", reason: "this test reads no host place" }),
   platform: "linux", arch: "x64", herdrPlace: () => UNIT_PLACE, updateStatus: () => ({ kind: "absent" }), updatesOff: () => false, drain: () => ({ kind: "none" }),
-});
+}) satisfies Partial<DoctorDeps>;
 
 /** herdr, the board, the plugins and the releases, as a working install reads them. */
-const installReadings = (): Pick<DoctorDeps, "herdrIntegrations" | "herdrVersion" | "herdrPlugins" | "exists" | "herdrStatus" | "uiBuild" | "runs" | "longWaits" | "boardFigures" | "reliabilityWatches" | "watchdog" | "instanceVersion" | "pluginCopies" | "releaseTags" | "plugins" | "reviewing" | "declaredRepositories" | "reviewerRefusals" | "flakes" | "chromium" | "agentOrgPlugins" | "now" | "shellCommand"> => ({
+const installReadings = () => ({
   herdrIntegrations: integrationsSaying(INTEGRATIONS), herdrVersion: () => "herdr 0.9.3", herdrPlugins: () => null, exists: () => true, herdrStatus: () => ({ kind: "absent" }),
   uiBuild: () => ({ found: "/home/me/.atomaut/tool/versions/v0.280.0/ui-build", declared: true, looked: "/home/me/.atomaut/tool/versions/v0.280.0/ui-build", version: "v0.280.0" }),
   runs: () => [], longWaits: () => [], boardFigures: async () => null, reliabilityWatches: () => null, watchdog: () => null, instanceVersion: () => "v0.280.0", pluginCopies: () => [], releaseTags: () => [],
   plugins: () => ({ states: { readable: true, plugins: [] }, unreachable: [], rows: [], contracts: [] }), reviewing: gateLoads(),
   declaredRepositories: async () => [], reviewerRefusals: () => [], flakes: () => ({ limit: 3, days: 7, tests: [] }), chromium: () => BROWSERS_READY, agentOrgPlugins: fakeAgentOrgPlugins(), now: () => NOW,
   shellCommand: () => ({ kind: "file", said: SHIM, launcher: SHIM, copyRoot: "/home/me/.atomaut/tool/current", defined: { file: SHIM, line: null }, comparison: { kind: "installed" }, noInstall: false }),
-});
+}) satisfies Partial<DoctorDeps>;
 
 export function deps(over: Partial<DoctorDeps> = {}): DoctorDeps {
   return withoutCallsCount({ ...machineReadings(), ...installReadings(), ...over });
@@ -196,12 +196,9 @@ export function assertRow(checks: Record<string, Check>, name: string, expected:
   }
 }
 
-// ---- A11-163: one section per plugin
-
 /** The report's lines. */
 export const linesOf = (checks: Check[]): string[] => report(checks).split("\n");
 
-// A11-184: herdr's side of the install -- its claude and codex integrations fail when not current, an opencode integration herdr does not list WARNS with the herdr upgrade as its fix, and herdr and its plugins warn when behind.
 export const web = (ref: string | null) => JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root: "/h/p/devswha.herdr-web-ui-1", source: { kind: "github", owner: "devswha", repo: "herdr-web-ui", ...(ref === null ? {} : { requested_ref: ref }), resolved_commit: "35bf28fa1234567890" } }]);
 
 export const newestSeen = (newest: string, failed?: { command: string; tag: string; output: string; at: string }): HerdrStatusFile => ({
@@ -215,21 +212,21 @@ export const OLD_ALIAS = { kind: "alias", said: "node ~/old/agent-org/src/bin.ts
 const DONE = { status: 0, stdout: "", stderr: "" };
 
 /** The seams that run a program or fetch something, each recorded in `calls`. */
-const commandSeams = (calls: string[]): Pick<RepairSeams, "agentOrg" | "run" | "installHerdr" | "fetchUiBuild" | "cloneRepository" | "reinstallHerdrPlugin"> => ({
+const commandSeams = (calls: string[]) => ({
   agentOrg: async (args) => { calls.push(`atomaut ${args.join(" ")}`); return DONE; },
   run: async (file, args, cwd) => { calls.push(`${file} ${args.join(" ")}${cwd === undefined ? "" : ` in ${cwd}`}`); return DONE; },
   installHerdr: async () => { calls.push("install herdr"); return { path: "/home/me/.local/bin/herdr", version: "0.9.3" }; },
   fetchUiBuild: () => { calls.push("fetch ui build"); return { line: "fetched", failed: false }; },
   cloneRepository: async (repo) => { calls.push(`clone ${repo}`); return repo.split("/")[1]; },
   reinstallHerdrPlugin: async (repo, tag) => { calls.push(`reinstall herdr plugin ${repo}${tag === undefined ? "" : ` at ${tag}`}`); return `reinstalled ${repo}`; },
-});
+}) satisfies Partial<RepairSeams>;
 
 /** The seams that change a file, each recorded in `calls`; a host edit is applied to `host`. */
-const fileSeams = (calls: string[], host: string): Pick<RepairSeams, "moveAside" | "editHostFile" | "editProjectFile"> => ({
+const fileSeams = (calls: string[], host: string) => ({
   moveAside: (path) => { calls.push(`move aside ${path}`); return `${path}.aside`; },
   editHostFile: (edits) => { const made = edits(JSON.parse(host) as Record<string, unknown>); calls.push(`edit host ${JSON.stringify(made)}`); return made.length === 0 ? null : "/home/me/host.json.before"; },
   editProjectFile: async () => { calls.push("edit project"); return "/repo/.agent-org/project.json.bak"; },
-});
+}) satisfies Partial<RepairSeams>;
 
 /** Seams that record what each repair would run, as one line each, and answer that it worked. */
 export function recordingSeams(host = HOST): { calls: string[]; seams: RepairSeams } {

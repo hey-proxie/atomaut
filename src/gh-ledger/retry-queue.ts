@@ -4,6 +4,7 @@
  * after the reset. The wrapper writes the files and this file reads, retries and clears them. The code host's probe and runner are asked only when a refusal is diagnosed or a queue is retried.
  */
 
+import { HOUR_MS, NONE } from "./parse-ledger.ts";
 import { writeFileSync, readdirSync, existsSync, readFileSync, renameSync, rmSync, mkdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { rows } from "../plugins/rows.ts";
@@ -11,8 +12,6 @@ import { poolFromHeaders } from "../api-pool.ts";
 import { graphqlPoolProbe } from "../ticket-port/graphql-pool-probe.ts";
 import { corePoolProbe } from "../ticket-port/core-pool-probe.ts";
 
-const HOUR_MS = 3_600_000;
-const NONE = "-";
 
 // --- #4898: A RATE LIMIT NEVER STOPS A SESSION -- THE REFUSED-CALL QUEUE
 //

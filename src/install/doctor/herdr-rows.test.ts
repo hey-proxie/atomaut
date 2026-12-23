@@ -14,6 +14,8 @@ import { releaseLink } from "../terminal-release-fixture.ts";
 const MOVE = "run `atomaut start herdr --move` at a quiet moment: it stops the server that runs outside the unit and starts the unit (every pane restarts once)";
 const scopeOf = async (over: Partial<DoctorDeps>) => byName(await diagnose(deps(over)))["herdr scope"];
 
+// A11-184: herdr's side of the install -- its claude and codex integrations fail when not current, an opencode integration herdr does not list WARNS with the herdr upgrade as its fix, and herdr and its plugins warn when behind.
+
 test("A11-169: herdr scope passes for a server in atomaut-herdr.service, and fails inside the instance's cgroup and in the old transient scope, each with the --move command", async () => {
   const unit = await scopeOf({});
   assert.equal(unit.ok, true);
