@@ -46,8 +46,17 @@ const IMPORTS_DECIDER = /import\s*\{[^}]*\b(?:isBrokenRed|brokenChecks)\b[^}]*\}
  */
 function redOffence(file: string, source: string): string | null {
   const code = blankComments(source);
-  if (!READS_RED.test(code) || IMPORTS_DECIDER.test(code) || file in EXEMPT) return null;
+  if (!READS_RED.test(code) || IMPORTS_DECIDER.test(code) || Object.keys(EXEMPT).some((exempt) => isPartOf(file, exempt))) return null;
   return `${file} reads red state and neither imports isBrokenRed from red-pr.ts nor is exempt with a reason`;
+}
+
+/**
+ * Whether a file is the named module, or one of the files in the folder that module is split into: an exemption is of the module, however many files it is in.
+ * @param file the file's path in the tree
+ * @param module the module's path, as `EXEMPT` names it
+ */
+function isPartOf(file: string, module: string): boolean {
+  return file === module || file.startsWith(`${module.replace(/\.ts$/, "")}/`);
 }
 
 /**
@@ -66,7 +75,7 @@ test("#2956 ONE DECIDER: every atomaut module that reads red PR state imports `i
     assert.ok(readers.some((file) => file === control || file.startsWith(`${stem}/`)), `POSITIVE CONTROL: ${control} must be in the scanned population (${readers.join(", ")})`);
   }
   assert.deepEqual(modules.flatMap((m) => redOffence(m.file, m.source) ?? []), []);
-  assert.deepEqual(Object.keys(EXEMPT).filter((f) => !readers.includes(f)), [], "a stale exemption: that module no longer reads red state, so remove the entry");
+  assert.deepEqual(Object.keys(EXEMPT).filter((exempt) => !readers.some((file) => isPartOf(file, exempt))), [], "a stale exemption: that module no longer reads red state, so remove the entry");
   assert.ok(Object.values(EXEMPT).every((why) => why.length > 20), "every exemption names its reason");
   assert.ok(Object.keys(EXEMPT).length <= EXEMPT_CEILING, `the exemption list may shrink, never grow: ${EXEMPT_CEILING}`);
 });
