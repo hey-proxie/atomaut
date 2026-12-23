@@ -10,16 +10,12 @@ import { JOBS_ENV, main, MEMORY_ENV, RUN_ENV, SHARE_ENV } from "./budget-command
 import type { CommandDeps } from "./budget-host.ts";
 import { NOT_ANSWERING } from "./budget-share.ts";
 import { connectJobserver } from "./client.ts";
+import { command, GB, type Host, type Run } from "./budget-command.test.support.ts";
+import { HOLD_RETRY_MS } from "./share-hold.ts";
 import { FLOOR, hostSample } from "../host-pressure/samples.test.support.ts";
-import { closedAfter, madeUpDesk, socketPath, UNIT_A, until } from "./desk.test.support.ts";
-import { serveJobserver } from "./socket.ts";
+import { closedAfter, socketPath, UNIT_A, until } from "./desk.test.support.ts";
 
-const GB = 1024 ** 3;
-
-type Run = Readonly<{ argv: readonly string[]; env: NodeJS.ProcessEnv; held: number }>;
-
-/** What differs from a board that answers, a `systemd-run` that works and a command that succeeds. `cgroup` is this process's own, and `systemctl` the user manager. */
-type Host = Readonly<{ served?: boolean; scopes?: boolean; env?: NodeJS.ProcessEnv; exit?: number; cgroup?: string; systemctl?: CommandDeps["systemctl"] }>;
+const LOCAL = new RegExp(`^budget: ${NOT_ANSWERING} \\(.+\\)$`);
 
 /** A command that asks its share on a host that calmed, under an elastic lease of 3 jobs, its cap at `cap` and each raise of it ending as `onRaise` does; answers what was said, in the order it was said. */
 async function grownShare(cap: number, onRaise: () => void = () => {}): Promise<string[]> {
@@ -51,44 +47,6 @@ async function onBusyHost() {
   made.world.state = { state: "busy", why: "load", quiet: 0 };
   made.desk.acquire({ pid: 2, name: "other", jobs: 6 }, () => {});
   return made;
-}
-
-/** The command's dependencies over a made-up desk on a real socket, on the host `over` describes. */
-async function command(over: Host = {}) {
-  const path = socketPath();
-  const made = madeUpDesk();
-  if (over.served !== false) await serveOn(path, made);
-  const said = { out: [] as string[], err: [] as string[], ran: [] as Run[] };
-  return { ...made, ...said, deps: depsOf(over, { ...said, path, held: () => made.desk.leases().length }) };
-}
-
-/** Serve the desk of `made` on `path` until the test ends. */
-async function serveOn(path: string, made: ReturnType<typeof madeUpDesk>): Promise<void> {
-  const server = await serveJobserver(path, made.desk);
-  closedAfter(() => server.close());
-}
-
-/** What the command writes to and reads from, in one test. */
-type Seen = Readonly<{ out: string[]; err: string[]; ran: Run[]; path: string; held: () => number }>;
-
-/** The dependencies of the command on a host with `env`, whether it makes `scopes`, the `exit` its command ends with, its own `cgroup` and the user manager's `systemctl`, writing to `seen`. */
-function depsOf({ env = {}, scopes = true, exit = 0, cgroup, systemctl = async () => "" }: Host, seen: Seen): CommandDeps {
-  return {
-    env: { [RUN_UNIT_ENV]: UNIT_A, ...env },
-    out: (line) => seen.out.push(line),
-    err: (line) => seen.err.push(line),
-    connect: () => connectJobserver(seen.path),
-    local: async () => ({ jobs: 4, memoryBytes: 3 * GB, state: "calm", reason: "this machine" }),
-    canScope: async () => scopes,
-    cgroup: () => cgroup ?? null,
-    systemctl,
-    run: async (argv, runEnv) => {
-      seen.ran.push({ argv, env: runEnv, held: seen.held() });
-      return exit;
-    },
-    pid: 1,
-    now: () => 77,
-  };
 }
 
 test("HEY-143: budget prints jobs, memory and state, then why", async () => {
@@ -133,7 +91,7 @@ test("HEY-143: with no board, acquire grants a local lease and release is nothin
   const { deps, out, err } = await command({ served: false });
   assert.equal(await main(["acquire", "--name=suite"], deps), 0);
   assert.deepEqual(out, ["local"]);
-  assert.equal(err[0], `budget: ${NOT_ANSWERING}`);
+  assert.match(err[0]!, LOCAL);
   assert.equal(await main(["release", "local"], deps), 0);
   assert.equal(await main(["release", "abc"], deps), 0);
 });
@@ -149,7 +107,8 @@ test("HEY-143: a board that takes the connection and does not answer is left, th
     silent.close();
   });
   assert.equal(await main(["acquire", "--name=suite"], { ...deps, connect: () => connectJobserver(path, 50) }), 0);
-  assert.deepEqual([out, err[0]], [["local"], `budget: ${NOT_ANSWERING}`]);
+  assert.deepEqual(out, ["local"]);
+  assert.match(err[0]!, LOCAL);
   await until(() => open.size === 0);
 });
 
@@ -194,7 +153,7 @@ test("HEY-143: with no board, run still runs the command, with at least one job 
   const { deps, ran, err } = await command({ served: false });
   assert.equal(await main(["run", "--name=suite", "--", "make"], deps), 0);
   assert.deepEqual([ran[0]!.env[JOBS_ENV], ran[0]!.env[MEMORY_ENV]], ["3", String(3 * GB)]);
-  assert.equal(err[0], `budget: ${NOT_ANSWERING}`);
+  assert.match(err[0]!, LOCAL);
   await main(["run", "--name=suite", "--", "make"], { ...deps, local: async () => ({ jobs: 0, memoryBytes: 0, state: "pressure", reason: "" }) });
   assert.deepEqual([ran[1]!.env[JOBS_ENV], ran[1]!.env[MEMORY_ENV]], ["1", String(GB)]);
 });
@@ -225,7 +184,7 @@ test("HEY-246: a board that does not answer cuts the declared jobs to its local 
   const local = { ...deps, local: async () => ({ jobs: 16, memoryBytes: 8 * GB, state: "calm" as const, reason: "this machine" }) };
   assert.equal(await main(["run", "--name=replay", "--jobs=12", "--memory=24G", "--", "make"], local), 0);
   assert.deepEqual([ran[0]!.env[JOBS_ENV], ran[0]!.env[MEMORY_ENV]], ["4", String(8 * GB)]);
-  assert.equal(err[0], `budget: ${NOT_ANSWERING}`);
+  assert.match(err[0]!, LOCAL);
   assert.match(err[1]!, /^budget: 4 jobs, 8\.0 GB for replay \(12 asked; memory fits 4 at 2\.0 GB each/);
 });
 
@@ -249,7 +208,7 @@ test("HEY-249: with no board on a short host, run waits and goes on when the hos
   const local = [SHORT, SHORT, { jobs: 4, memoryBytes: 3 * GB, state: "calm", reason: "this machine" } as const];
   const pauses: number[] = [];
   const code = await main(["run", "--name=suite", "--", "true"], { ...deps, local: async () => local.shift()!, pause: async (ms) => void pauses.push(ms) });
-  assert.deepEqual([code, pauses, ran.length], [0, [5000, 5000], 1]);
+  assert.deepEqual([code, pauses.filter((ms) => ms !== HOLD_RETRY_MS), ran.length], [0, [...Array<number>(10).fill(1000), 5000, 5000], 1]);
   assert.equal(err.filter((line) => line.includes("waiting")).length, 1, "said once");
 });
 

@@ -6,7 +6,7 @@
  *
  * A RESERVATION IS GIVEN ONLY WHEN LEASES THAT END CAN SATISFY IT. A lease whose holder is itself waiting for another may never end, since that other may be what it waits on, so a run that holds a lease while it asks again does not stop the host.
  */
-import { type Asker, type Look, reserveOf } from "./budget.ts";
+import { type Asker, type Look, ownToken, reserveOf } from "./budget.ts";
 import { unleasedServices } from "../host-pressure/services.ts";
 import { holderOf, tokensLeft } from "./ledger.ts";
 
@@ -32,15 +32,14 @@ export function leastOf({ jobs, minJobs, single, elastic }: LeastOf, waitedMs: n
 /** Whether an ask is for one job: one whose `jobs` is one, or one `single` process. PURE. */
 export const isOneJob = ({ jobs, single }: LeastOf): boolean => single === true || jobs === 1;
 
-/** The cores a lease of `asker` could take on `look` if every lease had ended but its own run's and those of the holders among `waiting`: at least one for a caller that holds nothing. None is worked out for a host that cannot be read. PURE. */
+/** The cores a lease of `asker` could take on `look` if every lease had ended but its own run's and those of the holders among `waiting`: at least {@link ownToken}, counted on the leases that would be left. None is worked out for a host that cannot be read. PURE. */
 export function capacityOf(asker: Asker, look: Look, waiting: readonly Asker[]): number {
   const { sample, ledger, runs } = look;
   if ("unavailable" in sample) return 0;
   const staying = new Set([asker, ...waiting].map(holderOf));
   const stay = ledger.filter((lease) => staying.has(holderOf(lease)));
   const host = { cores: sample.cores, services: unleasedServices(ledger, sample.services) };
-  const holdsNothing = !ledger.some((lease) => holderOf(lease) === holderOf(asker));
-  return Math.max(tokensLeft(stay, host, runs) - reserveOf(sample).tokens, holdsNothing ? 1 : 0);
+  return Math.max(tokensLeft(stay, host, runs) - reserveOf(sample).tokens, ownToken(asker, stay, { sample }));
 }
 
 /** How many leases of one job may be held past a reservation whose ask needs `least` of the `capacity` cores: never one the ask needs. PURE. */

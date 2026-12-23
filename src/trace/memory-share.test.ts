@@ -24,7 +24,7 @@ async function world({ served = true, env = {}, localBytes = 20 * GB }: Readonly
   }
   const deps: TraceShareDeps = {
     env, pid: 3, now: () => NOW, totalBytes: 32 * GB, file: join(tmpDir("trace-memory-"), "trace-memory.json"),
-    seams: { connect: () => connectJobserver(path), local: async () => ({ jobs: 4, memoryBytes: localBytes, state: "calm", reason: "local" }), err: () => {} },
+    seams: { connect: () => connectJobserver(path), local: async () => ({ jobs: 4, memoryBytes: localBytes, state: "calm", reason: "local" }), err: () => {}, pause: async () => {} },
   };
   return { ...made, deps };
 }
@@ -69,9 +69,24 @@ test("HEY-249: a job that does not fit is put off with the board's reason", asyn
 });
 
 test("HEY-249: with a silent board a job goes ahead when the local estimate holds it, and is put off when it does not", async () => {
-  assert.ok("close" in await leaseTrace("trace-ingest", (await world({ served: false })).deps));
+  const share = await leaseTrace("trace-ingest", (await world({ served: false })).deps);
+  assert.ok("close" in share);
+  share.close();
   const tight = await leaseTrace("trace-ingest", (await world({ served: false, localBytes: 2 * GB })).deps);
   assert.deepEqual(tight, { putOff: "board not answering, and the local estimate has 2.0 GB of the 6.0 GB needed" });
+});
+
+test("HEY-339: a job put off on a silent board's estimate leaves no share that a board would later take on", async () => {
+  const { deps, desk } = await world({ served: false, localBytes: 2 * GB });
+  const path = socketPath();
+  let isUp = false;
+  const connect = () => connectJobserver(isUp ? path : `${path}-none`);
+  assert.ok("putOff" in await leaseTrace("trace-ingest", { ...deps, seams: { ...deps.seams, connect } }));
+  const server = await serveJobserver(path, desk);
+  closedAfter(() => server.close());
+  isUp = true;
+  await new Promise((done) => setTimeout(done, 50));
+  assert.equal(desk.leases().length, 0);
 });
 
 test("HEY-249: inside a budget run the trace takes no lease of its own", async () => {
@@ -83,5 +98,7 @@ test("HEY-249: inside a budget run the trace takes no lease of its own", async (
 test("HEY-249: with a silent board a host that cannot be read holds no trace back", async () => {
   const { deps } = await world({ served: false });
   const local = async () => ({ jobs: 4, memoryBytes: GB, state: null, reason: "local" });
-  assert.ok("close" in await leaseTrace("trace-ingest", { ...deps, seams: { ...deps.seams, local } }));
+  const share = await leaseTrace("trace-ingest", { ...deps, seams: { ...deps.seams, local } });
+  assert.ok("close" in share);
+  share.close();
 });

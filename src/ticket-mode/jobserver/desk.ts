@@ -8,6 +8,9 @@
  *
  * A LEASE TAKEN AS ELASTIC (HEY-291) is resized when its holder asks for its share (`elastic.ts`), and a restarted board, which holds no lease, takes it back on at that ask.
  *
+ * A SHARE WHOSE HOLDER LOST ITS CONNECTION, or never had one, IS PUT ON THE LEDGER BY `hold` with no admission check (HEY-339, ADR 0030): the command already runs. The leases may then add up to more than the cores, and
+ * nothing more is leased until enough of them end.
+ *
  * A LEASE ENDS when it is released, when the connection that holds it closes, or when its holder is gone at a sweep. A DETACHED lease (`budget acquire`, whose process ends at once) is held by its run, and ends
  * with the run's last scope; a person's shell has no run, so one of theirs ends after {@link DETACHED_IDLE_MS} with no heartbeat.
  */
@@ -15,7 +18,7 @@ import { commandKey, expectedPeak, expectedPerJob, type Peaks } from "../host-pr
 import { type Asker, type Budget, budgetFor, BYTES_PER_GB, gigabytes, type Look, memoryRoom, neverFits, shortOfMemory, tokensFor, type Wanted, waitReason } from "./budget.ts";
 import { CALM_BEFORE_GROWTH_MS, type ElasticLease, isElastic, owedJobs, shareNow, smallLeases, type SmallLease } from "./elastic.ts";
 import { shortReason } from "./floor.ts";
-import { holderBytes, type Lease, type Ledger, loansReturned, serviceBytes } from "./ledger.ts";
+import { type Elastic, holderBytes, holderOf, type Lease, type Ledger, loansReturned, serviceBytes } from "./ledger.ts";
 import { capacityOf, isOneJob, leastOf, MEMORY_KEPT_MS, PASSED_OVER_MS, roomPast } from "./reservation.ts";
 import { keptWords, type WaitingAsk } from "./waiting.ts";
 
@@ -24,6 +27,11 @@ export type Ask = Readonly<{ pid: number; name: string; jobs?: number; minJobs?:
 
 /** What the holder of an elastic lease asks (HEY-291): what it was given when it started, which a restarted board makes its lease from; the items still `running`; and the most it can use from now on (`jobs`). */
 export type ShareAsk = Readonly<{ pid: number; name: string; scope?: string; at: number; startedJobs: number; most?: number; perJobBytes: number; running: number; jobs?: number }>;
+
+/** What the holder of a share that no connection holds tells the board (HEY-339): what it really has, since when (`at`), and, for one that started on a local estimate, why (`estimated`). */
+export type HoldAsk = Readonly<{ pid: number; name: string; scope?: string; jobs: number; memoryBytes: number; at: number; asked?: number; single?: boolean; elastic?: Elastic; baselineBytes?: number; estimated?: string }>;
+
+export type HoldAnswer = Readonly<{ ok: true; lease: Lease }> | Readonly<{ ok: false; reason: string }>;
 
 export type ShareAnswer = Readonly<{ ok: true; jobs: number; memoryBytes: number; reason: string }> | Readonly<{ ok: false; reason: string }>;
 
@@ -45,6 +53,7 @@ export type DeskSeams = Readonly<{
   isAlive: (pid: number) => boolean;
   now: () => number;
   newId: () => string;
+  log: (line: string) => void;
 }>;
 
 /** How long a detached lease of a person's shell stands with no heartbeat. */
@@ -115,7 +124,7 @@ export class Desk {
     this.serve();
     const unit = this.#seams.unitOf(ask.pid);
     const since = this.#seams.now();
-    const waiter: Waiter = { ask, reply, asker: { unit, pid: ask.pid }, since, service: unit === null ? this.#seams.serviceOf(ask.pid) : null, patience: { from: since, shortMs: 0 } };
+    const waiter: Waiter = { ask, reply, asker: { unit, pid: ask.pid, ...(ask.single === true ? { single: true as const } : {}) }, since, service: unit === null ? this.#seams.serviceOf(ask.pid) : null, patience: { from: since, shortMs: 0 } };
     this.#answer(waiter);
     return { withdraw: () => { this.#waiters = this.#waiters.filter((each) => each !== waiter); } };
   }
@@ -152,6 +161,27 @@ export class Desk {
     this.#put(resized);
     this.serve();
     return { ok: true, jobs, memoryBytes: resized.memoryBytes, reason };
+  }
+
+  /** Put what `ask` says its process has on the ledger, or answer the lease that process already has: an elastic one that `share` took back on. */
+  hold(ask: HoldAsk): HoldAnswer {
+    if (!this.#seams.isAlive(ask.pid)) return { ok: false, reason: `no process ${ask.pid}` };
+    const found = this.#ledger.find((lease) => lease.pid === ask.pid && lease.detached !== true);
+    if (found !== undefined) return { ok: true, lease: found };
+    const lease = this.#heldLease(ask);
+    this.#add(lease);
+    const since = ask.estimated === undefined ? "held before the board restarted" : `started on a local estimate: ${ask.estimated}`;
+    this.#seams.log(`jobserver: took on ${lease.name} (${holderOf(lease)}): ${lease.jobs} jobs, ${gigabytes(lease.memoryBytes)} since ${new Date(lease.at).toISOString()}, ${since}`);
+    return { ok: true, lease };
+  }
+
+  /** The lease for what `ask` says its process has. */
+  #heldLease(ask: HoldAsk): Lease {
+    const { pid, name, scope, jobs, memoryBytes, at, asked, single, elastic, baselineBytes } = ask;
+    const asker = { pid, unit: this.#seams.unitOf(pid) };
+    const has = { pid, name, ...(scope === undefined ? {} : { scope }), ...(asked === undefined ? {} : { jobs: asked }), ...(single === true ? { single } : {}) };
+    const made = this.#leaseOf({ asker, ask: has }, { jobs, memoryBytes });
+    return { ...made, at, ...(baselineBytes === undefined ? {} : { baselineBytes }), ...(elastic === undefined ? {} : { elastic }) };
   }
 
   /** The leases that hold far less than the host could give. */
