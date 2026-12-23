@@ -29,12 +29,12 @@ export const MEDIAN = 0.5;
 export const P90 = 0.9;
 
 /**
- * The report's own file is the tool's location, not the project's, and the list is a pathspec relative to ROOT.
- * Derived from import.meta.url rather than spelled, so it follows the file when the file moves. Installed beside
- * the project the file is outside ROOT, so the list omits it: git refuses a pathspec outside the repository.
+ * The report's own file and the folder of its sections are the tool's location, not the project's, and the list is a pathspec relative to ROOT.
+ * Derived from import.meta.url rather than spelled, so it follows the files when they move. Installed beside
+ * the project they are outside ROOT, so the list omits them: git refuses a pathspec outside the repository.
  */
-const REPORT_SOURCE = path.relative(ROOT, fileURLToPath(new URL("./board-report.ts", import.meta.url)));
-export const READ_SET = ["docs/board/reported", ...(REPORT_SOURCE.startsWith("..") ? [] : [REPORT_SOURCE])];
+const REPORT_SOURCES = ["./board-report.ts", "./board-report"].map((source) => path.relative(ROOT, fileURLToPath(new URL(source, import.meta.url))));
+export const READ_SET = ["docs/board/reported", ...REPORT_SOURCES.filter((source) => !source.startsWith(".."))];
 
 /** A row that is not work: a container, or a process row. Left out of the count, and the document prints the exclusion.
  *
