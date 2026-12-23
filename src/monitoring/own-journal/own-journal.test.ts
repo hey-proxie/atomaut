@@ -101,6 +101,16 @@ function readerOver(script: string, readMs?: number) {
   return { directory, journal: journalReader({ host: "agents", platform: "linux", readMs, env: { ...process.env, PATH: `${directory}:${process.env.PATH}` } }) };
 }
 
+/**
+ * Whether the process whose id the file at `path` holds ends within 5 s. A killed process keeps its id until its parent has read its exit, which a busy machine does a moment after the read is refused.
+ * @param path the file that holds the process's id
+ */
+async function ended(path: string): Promise<boolean> {
+  const until = Date.now() + 5_000;
+  while (runs(path) && Date.now() < until) await new Promise((done) => setTimeout(done, 20));
+  return !runs(path);
+}
+
 /** Whether the process whose id the file at `path` holds still runs. */
 function runs(path: string): boolean {
   try {
@@ -142,7 +152,7 @@ test("a read past its limit is killed with its journalctl, and only two run at o
   assert.ok(existsSync(pids), "journalctl had started");
   for (const [index, pid] of readFileSync(pids, "utf8").trim().split("\n").entries()) {
     writeFileSync(`${pids}.${index}`, pid);
-    assert.equal(runs(`${pids}.${index}`), false, pid);
+    assert.ok(await ended(`${pids}.${index}`), `${pid} still runs 5 s after its read was given up`);
   }
   await assert.rejects(journal.read({ sinceMs: SINCE }), { status: 502 }, "a finished read frees its place");
 });
