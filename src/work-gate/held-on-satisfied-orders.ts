@@ -30,8 +30,12 @@ export function registryDistTags(pkg: string): Record<string, string> | null {
   const url = `https://registry.npmjs.org/-/package/${pkg.replace("/", "%2f")}/dist-tags`;
   const result = spawnSync("curl", ["-sSf", "--max-time", String(REGISTRY_TIMEOUT_SECONDS), "-H", "Accept: application/json", url], { encoding: "utf8" });
   if (result.status !== 0) return null;
+  return parseDistTags(result.stdout);
+}
+
+function parseDistTags(stdout: string): Record<string, string> | null {
   try {
-    const tags = JSON.parse(result.stdout);
+    const tags = JSON.parse(stdout);
     return tags !== null && typeof tags === "object" && !Array.isArray(tags) ? tags : null;
   } catch {
     return null;

@@ -7,14 +7,22 @@ import { poolFixture } from "./pool-fixture.ts";
 /** What the process wrote to stderr while `run` ran. */
 async function stderrDuring(run: () => Promise<void>): Promise<string> {
   const said: string[] = [];
-  const write = process.stderr.write.bind(process.stderr);
-  process.stderr.write = ((line: string) => { said.push(String(line)); return true; }) as typeof process.stderr.write;
+  await runThenRestore(run, captureStderr(said));
+  return said.join("");
+}
+
+async function runThenRestore(run: () => Promise<void>, restore: () => void): Promise<void> {
   try {
     await run();
   } finally {
-    process.stderr.write = write;
+    restore();
   }
-  return said.join("");
+}
+
+function captureStderr(said: string[]): () => void {
+  const write = process.stderr.write.bind(process.stderr);
+  process.stderr.write = ((line: string) => { said.push(String(line)); return true; }) as typeof process.stderr.write;
+  return () => { process.stderr.write = write; };
 }
 
 /**

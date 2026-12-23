@@ -20,6 +20,15 @@ const PULL_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/;
  */
 export type PullNow = Readonly<{ head: string; body: string }>;
 
+async function printPullNow(url: string): Promise<void> {
+  const settings = hostSettingsOf(process.env);
+  const active = await activatePlugins(settings.providers, defaultCatalog(), realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), undefined, ["codeHost"]);
+  const read = PULL_URL.test(url) ? await active.codeHost().readPullFeedback(url, "", []) : null;
+  const { code, out } = pullNowOf(url, read);
+  (code === 0 ? process.stdout : process.stderr).write(`${out}\n`);
+  process.exit(code);
+}
+
 /**
  * The answer for `url`, given the code host's read of it: the pull request's head and description, or why it has none. PURE.
  * @param url the pull request's address, as the user typed it
@@ -33,10 +42,5 @@ export function pullNowOf(url: string, feedback: Readonly<{ head: string | null;
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
   const url = process.argv[2] ?? "";
-  const settings = hostSettingsOf(process.env);
-  const active = await activatePlugins(settings.providers, defaultCatalog(), realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), undefined, ["codeHost"]);
-  const read = PULL_URL.test(url) ? await active.codeHost().readPullFeedback(url, "", []) : null;
-  const { code, out } = pullNowOf(url, read);
-  (code === 0 ? process.stdout : process.stderr).write(`${out}\n`);
-  process.exit(code);
+  await printPullNow(url);
 }

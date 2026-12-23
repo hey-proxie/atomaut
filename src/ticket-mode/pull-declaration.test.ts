@@ -81,14 +81,22 @@ function finishedOn({ store, tracker }: World, { urls = [PR], partial, state = "
 /** Run `act` with the board's log captured, and return the lines it wrote. */
 async function captureStderr(act: () => Promise<void>): Promise<string[]> {
   const written: string[] = [];
-  const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  await runThenRestore(act, redirectStderr(written));
+  return written;
+}
+
+async function runThenRestore(act: () => Promise<void>, restore: () => void): Promise<void> {
   try {
     await act();
   } finally {
-    process.stderr.write = write;
+    restore();
   }
-  return written;
+}
+
+function redirectStderr(written: string[]): () => void {
+  const write = process.stderr.write;
+  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  return () => { process.stderr.write = write; };
 }
 
 const run = ({ store }: World): Entry => store.get().entries[0];

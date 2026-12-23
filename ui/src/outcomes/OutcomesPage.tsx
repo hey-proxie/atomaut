@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { OutcomesView } from "../api/types.ts";
-import { usePoll } from "../api/use-poll.ts";
+import { usePoll, type Poll } from "../api/use-poll.ts";
 import { EmptyState } from "../lifecycle/EmptyState.tsx";
 import { Lifecycle } from "../lifecycle/Lifecycle.tsx";
 import { ListSkeleton, SkeletonBlock } from "../lifecycle/Skeleton.tsx";
@@ -23,15 +23,21 @@ export function OutcomesPage() {
   return (
     <>
       <Header view={outcomes.data} loading={outcomes.state === "loading"} />
-      <Lifecycle
-        view={outcomes}
-        skeleton={<ListSkeleton label="Loading outcomes" rows={4} />}
-        empty={<EmptyState title="No finished runs in this window" text="A run's outcome record is written each time one of its rounds ends. Choose another week, or come back once a run has finished." />}
-        connection={connection?.name ?? ""}
-      >
-        {(view) => <Loaded view={view} />}
-      </Lifecycle>
+      <OutcomesLifecycle outcomes={outcomes} connection={connection?.name ?? ""} />
     </>
+  );
+}
+
+function OutcomesLifecycle({ outcomes, connection }: Readonly<{ outcomes: Poll<OutcomesView>; connection: string }>) {
+  return (
+    <Lifecycle
+      view={outcomes}
+      skeleton={<ListSkeleton label="Loading outcomes" rows={4} />}
+      empty={<EmptyState title="No finished runs in this window" text="A run's outcome record is written each time one of its rounds ends. Choose another week, or come back once a run has finished." />}
+      connection={connection}
+    >
+      {(view) => <Loaded view={view} />}
+    </Lifecycle>
   );
 }
 
@@ -62,17 +68,27 @@ function Header({ view, loading }: Readonly<{ view: OutcomesView | null; loading
   const after = view === null ? null : weekAfter(view.window, Date.now());
   return (
     <div className="page-header outcomes-header">
-      <div className="page-header-title">
-        <h1 className="page-heading">Outcomes</h1>
-        {view !== null ? <span className="page-count">{countText(view)}</span> : loading ? <SkeletonBlock shape="count" /> : null}
-      </div>
-      {view === null ? null : (
-        <nav aria-label="Window" className="outcomes-window">
-          <a className="outcomes-step" href={`${outcomesHref}${windowQuery(weekBefore(view.window))}`}>Previous week</a>
-          <span className="outcomes-window-text">{windowText(view.window)}</span>
-          {after === null ? null : <a className="outcomes-step" href={`${outcomesHref}${windowQuery(after)}`}>Next week</a>}
-        </nav>
-      )}
+      <OutcomesTitle view={view} loading={loading} />
+      {view === null ? null : <WindowNav view={view} after={after} />}
     </div>
+  );
+}
+
+function OutcomesTitle({ view, loading }: Readonly<{ view: OutcomesView | null; loading: boolean }>) {
+  return (
+    <div className="page-header-title">
+      <h1 className="page-heading">Outcomes</h1>
+      {view !== null ? <span className="page-count">{countText(view)}</span> : loading ? <SkeletonBlock shape="count" /> : null}
+    </div>
+  );
+}
+
+function WindowNav({ view, after }: Readonly<{ view: OutcomesView; after: ReturnType<typeof weekAfter> }>) {
+  return (
+    <nav aria-label="Window" className="outcomes-window">
+      <a className="outcomes-step" href={`${outcomesHref}${windowQuery(weekBefore(view.window))}`}>Previous week</a>
+      <span className="outcomes-window-text">{windowText(view.window)}</span>
+      {after === null ? null : <a className="outcomes-step" href={`${outcomesHref}${windowQuery(after)}`}>Next week</a>}
+    </nav>
   );
 }

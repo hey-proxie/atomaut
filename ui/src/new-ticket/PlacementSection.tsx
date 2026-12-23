@@ -39,11 +39,23 @@ function ManualFields({ form, options, onChange }: Readonly<{ form: NewTicketFor
       <ChoiceSelect label="Repository" value={form.repo} options={plain(options.repos)} onChange={(repo) => onChange({ repo })} />
       <ChoiceSelect label="Goal" value={form.goal} options={plain(options.goals)} onChange={(goal) => onChange({ goal })} />
       <ChoiceSelect label="Priority" value={form.priority} options={options.priorities} onChange={(priority) => onChange({ priority })} />
-      <label className="nt-parent">
-        <span>Parent ticket <span className="nt-optional">(optional, makes this a sub-issue)</span></span>
-        <input type="text" value={form.parent} placeholder="A11-24" onChange={(event) => onChange({ parent: event.target.value })} />
-      </label>
+      <ParentField value={form.parent} onChange={(parent) => onChange({ parent })} />
     </div>
+  );
+}
+
+/**
+ * The optional parent ticket, which makes the ticket a sub-issue.
+ * @param props the field's props
+ * @param props.value the parent ticket typed, or empty
+ * @param props.onChange takes the parent ticket as typed
+ */
+function ParentField({ value, onChange }: Readonly<{ value: string; onChange: (parent: string) => void }>) {
+  return (
+    <label className="nt-parent">
+      <span>Parent ticket <span className="nt-optional">(optional, makes this a sub-issue)</span></span>
+      <input type="text" value={value} placeholder="A11-24" onChange={(event) => onChange(event.target.value)} />
+    </label>
   );
 }
 

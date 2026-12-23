@@ -23,16 +23,25 @@ export function recordDueInstants({ path, repo, rows }: { path: string; repo: st
  * @param rows the open rows to scan for dated waits
  */
 export function dueEntriesOf(rows: any[]): DueEntry[] {
-  return rows.flatMap((row): DueEntry[] => {
-    const number = Number(row?.number);
-    if (!Number.isInteger(number)) return [];
-    const entries: DueEntry[] = [];
-    const notBefore = Date.parse(notBeforeDate(row.body) ?? "");
-    if (Number.isFinite(notBefore)) entries.push({ number, dueAtMs: notBefore, kind: "not-before" });
-    const fleetHold = Date.parse(fleetHoldUntil(row.body) ?? "");
-    if (Number.isFinite(fleetHold)) entries.push({ number, dueAtMs: fleetHold, kind: "fleet-hold-until" });
-    const createdAt = Date.parse(row.createdAt);
-    if (labelsOf(row).includes(BACKLOG_LABEL) && Number.isFinite(createdAt)) entries.push({ number, dueAtMs: createdAt + AGED_BACKLOG_MS + 1, kind: "aged-backlog" });
-    return entries;
-  });
+  return rows.flatMap((row): DueEntry[] => dueEntriesOfRow(row));
+}
+
+type OpenRow = Parameters<typeof dueEntriesOf>[0][number];
+
+function dueEntriesOfRow(row: OpenRow): DueEntry[] {
+  const number = Number(row?.number);
+  if (!Number.isInteger(number)) return [];
+  const entries: DueEntry[] = [];
+  const notBefore = Date.parse(notBeforeDate(row.body) ?? "");
+  if (Number.isFinite(notBefore)) entries.push({ number, dueAtMs: notBefore, kind: "not-before" });
+  const fleetHold = Date.parse(fleetHoldUntil(row.body) ?? "");
+  if (Number.isFinite(fleetHold)) entries.push({ number, dueAtMs: fleetHold, kind: "fleet-hold-until" });
+  entries.push(...agedBacklogEntryOf(row, number));
+  return entries;
+}
+
+function agedBacklogEntryOf(row: OpenRow, number: number): DueEntry[] {
+  const createdAt = Date.parse(row.createdAt);
+  const isAgedBacklog = labelsOf(row).includes(BACKLOG_LABEL) && Number.isFinite(createdAt);
+  return isAgedBacklog ? [{ number, dueAtMs: createdAt + AGED_BACKLOG_MS + 1, kind: "aged-backlog" }] : [];
 }

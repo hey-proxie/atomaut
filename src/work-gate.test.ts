@@ -189,12 +189,12 @@ const host = () => {
   };
   const calls = () => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : []);
   const resources = () => (existsSync(ledger) ? readFileSync(ledger, "utf8").split("\n").filter(Boolean).map((line) => line.split("\t")[2]) : []);
+  const agedEntry = (path: string) => {
+    const [first, ...rest] = readFileSync(path, "utf8").split("\n");
+    writeFileSync(path, [`${Math.floor(Date.now() / 1000) - 600} ${first.split(" ")[1] ?? ""}`, ...rest].join("\n"));
+  };
   const age = () => {
-    for (const name of existsSync(join(rc, "e")) ? readdirSync(join(rc, "e")) : []) {
-      const path = join(rc, "e", name);
-      const [first, ...rest] = readFileSync(path, "utf8").split("\n");
-      writeFileSync(path, [`${Math.floor(Date.now() / 1000) - 600} ${first.split(" ")[1] ?? ""}`, ...rest].join("\n"));
-    }
+    for (const name of existsSync(join(rc, "e")) ? readdirSync(join(rc, "e")) : []) agedEntry(join(rc, "e", name));
   };
   const setVersion = (v: number) => writeFileSync(version, String(v));
   return { root, rc, call, calls, resources, age, setVersion };
@@ -250,6 +250,13 @@ test("(2c) `--jq`, `-q` and a named GET are plain reads and revalidate; the form
   assert.deepEqual(fakeGh.resources().slice(-2), ["etag", "etag"]);
 });
 
+function callTwiceAged(fakeGh: ReturnType<typeof host>, args: string[]): void {
+  fakeGh.age();
+  fakeGh.call({}, ...args);
+  fakeGh.age();
+  fakeGh.call({}, ...args);
+}
+
 test("(2d) a call whose printed bytes the wrapper could not cut a header block off is left exactly as it was: no `-i`, no condition, and a write is never conditional", () => {
   const fakeGh = host();
   const cases: string[][] = [
@@ -262,7 +269,7 @@ test("(2d) a call whose printed bytes the wrapper could not cut a header block o
     ["api", PATH, "-i"],
     ["api", "rate_limit"],
   ];
-  for (const args of cases) { fakeGh.age(); fakeGh.call({}, ...args); fakeGh.age(); fakeGh.call({}, ...args); }
+  for (const args of cases) callTwiceAged(fakeGh, args);
   const withCondition = fakeGh.calls().filter((c) => c.includes("If-None-Match"));
   assert.deepEqual(withCondition, [], "none of these asks conditionally");
   assert.ok(fakeGh.calls().every((c) => c.split(" ").filter((a) => a === "-i").length <= 1 && !/^api -i .*(--paginate|--method PATCH|graphql)/.test(c)), `no \`-i\` was added to them: ${fakeGh.calls().join(" | ")}`);
