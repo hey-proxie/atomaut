@@ -16,14 +16,20 @@ export function UnreachableFrame({ name, refusal, explanation, actions, children
     <>
       <div role="alert" className="alert-banner alert-banner-top">
         <AlertIcon />
-        <div className="alert-banner-text alert-banner-stack">
-          <strong className="alert-banner-heading">Can't reach {name} over SSH.</strong>
-          <span>{refusal}</span>
-          {explanation === undefined ? null : <span className="alert-banner-explanation">{explanation}</span>}
-        </div>
+        <UnreachableText name={name} refusal={refusal} explanation={explanation} />
         {actions === undefined ? null : <div className="alert-banner-actions">{actions}</div>}
       </div>
       {children}
     </>
+  );
+}
+
+function UnreachableText({ name, refusal, explanation }: Readonly<{ name: string; refusal: string; explanation?: ReactNode }>) {
+  return (
+    <div className="alert-banner-text alert-banner-stack">
+      <strong className="alert-banner-heading">Can't reach {name} over SSH.</strong>
+      <span>{refusal}</span>
+      {explanation === undefined ? null : <span className="alert-banner-explanation">{explanation}</span>}
+    </div>
   );
 }

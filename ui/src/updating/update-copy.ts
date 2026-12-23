@@ -22,18 +22,21 @@ const STEP_TEXT = ["Restarting the board", "Reconnecting this page"] as const;
 export function screenOf(view: Exclude<UpdateView, Readonly<{ kind: "none" }>>): Screen {
   const to = shortVersion(view.to);
   const back = view.kind === "back";
-  const [restarting, reconnecting] = STEP_TEXT;
-  const steps: readonly Step[] = [
-    { text: `New version ${to} is ready`, state: "done" },
-    { text: restarting, state: back ? "done" : "now" },
-    { text: reconnecting, state: back ? "done" : "next" },
-  ];
   const slow = view.kind === "updating" && view.slow;
   return {
     title: back ? `Updated to ${to}` : slow ? "Still updating" : "Updating Atomaut",
     sub: view.kind === "back" ? "The board is back on the new version." : `Moving this instance from ${shortVersion(view.from)} to ${to}. This page reconnects by itself.`,
-    steps, runsNote: runsNoteOf(view, to), working: !back, slowNote: slow, backLink: back,
+    steps: stepsOf(to, back ? "done" : "now", back ? "done" : "next"), runsNote: runsNoteOf(view, to), working: !back, slowNote: slow, backLink: back,
   };
+}
+
+function stepsOf(to: string, restartState: StepState, reconnectState: StepState): readonly Step[] {
+  const [restarting, reconnecting] = STEP_TEXT;
+  return [
+    { text: `New version ${to} is ready`, state: "done" },
+    { text: restarting, state: restartState },
+    { text: reconnecting, state: reconnectState },
+  ];
 }
 
 /**

@@ -18,37 +18,72 @@ import { useHealth } from "./use-health.ts";
  */
 export function PoolBar({ queue, pool, disabled }: Readonly<{ queue: QueueView; pool: Pool; disabled: boolean }>) {
   const words = poolWords(pool.paused === true ? "paused" : "started");
-  const { slots, text } = poolOf(queue);
-  const health = useHealth();
-  const flakes = useFlakes();
-  const ciWeeks = useCiWeeks();
   return (
     <div className="pool-bar">
-      <div className="pool-title">
-        <span className="pool-dot" />
-        <span className="pool-title-text">{words.title}</span>
+      <PoolTitle words={words} />
+      <PoolSlots queue={queue} />
+      <PoolControls words={words} pool={pool} disabled={disabled} />
+    </div>
+  );
+}
+
+function PoolTitle({ words }: Readonly<{ words: ReturnType<typeof poolWords> }>) {
+  return (
+    <div className="pool-title">
+      <span className="pool-dot" />
+      <span className="pool-title-text">{words.title}</span>
+    </div>
+  );
+}
+
+function PoolSlots({ queue }: Readonly<{ queue: QueueView }>) {
+  const { slots, text } = poolOf(queue);
+  const reads = usePoolReads();
+  return (
+    <div className="pool-slots">
+      <PoolSlotRow slots={slots} text={text} />
+      {queue.idleFill === undefined ? null : <span className="pool-note pool-idle-fill">{idleFillText(queue.idleFill)}</span>}
+      <PoolNotes queue={queue} reads={reads} />
+    </div>
+  );
+}
+
+function PoolSlotRow({ slots, text }: Readonly<{ slots: ReturnType<typeof poolOf>["slots"]; text: string }>) {
+  return (
+    <>
+      <div role="img" aria-label={text} className="slots">
+        {slots.map((slot, index) => (
+          <span key={index} className={`slot slot-${slot}`} />
+        ))}
       </div>
-      <div className="pool-slots">
-        <div role="img" aria-label={text} className="slots">
-          {slots.map((slot, index) => (
-            <span key={index} className={`slot slot-${slot}`} />
-          ))}
-        </div>
-        <span className="pool-busy">{text}</span>
-        {queue.idleFill === undefined ? null : <span className="pool-note pool-idle-fill">{idleFillText(queue.idleFill)}</span>}
-        <HealthNumber health={health} />
-        <OrgChecks org={queue.afterMergeOrg} unreadable={queue.afterMergeUnreadable} />
-        <FlakyTests flakes={flakes} />
-        <CiWeeksNote weeks={ciWeeks} />
-      </div>
+      <span className="pool-busy">{text}</span>
+    </>
+  );
+}
+
+function PoolNotes({ queue, reads }: Readonly<{ queue: QueueView; reads: ReturnType<typeof usePoolReads> }>) {
+  return (
+    <>
+      <HealthNumber health={reads.health} />
+      <OrgChecks org={queue.afterMergeOrg} unreadable={queue.afterMergeUnreadable} />
+      <FlakyTests flakes={reads.flakes} />
+      <CiWeeksNote weeks={reads.ciWeeks} />
+    </>
+  );
+}
+
+function usePoolReads() {
+  return { health: useHealth(), flakes: useFlakes(), ciWeeks: useCiWeeks() };
+}
+
+function PoolControls({ words, pool, disabled }: Readonly<{ words: ReturnType<typeof poolWords>; pool: Pool; disabled: boolean }>) {
+  return (
+    <>
       <span className="pool-note">{words.note}</span>
       <div className="pool-spacer" />
       <a className="pool-link" href={settingsSectionHref("workers")}>Change limit</a>
-      <button type="button" className="ghost ghost-medium" disabled={disabled || pool.pauseState.kind === "saving"} onClick={pool.togglePause}>
-        <PauseIcon />
-        {words.button}
-      </button>
-    </div>
+      <button type="button" className="ghost ghost-medium" disabled={disabled || pool.pauseState.kind === "saving"} onClick={pool.togglePause}><PauseIcon />{words.button}</button>
+    </>
   );
 }
 

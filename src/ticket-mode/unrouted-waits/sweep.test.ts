@@ -37,6 +37,23 @@ const unposted = (key: string, why = "verdict not posted: the reviewer ended wit
   ({ ticket: { key }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: PULL }] }, verdictNotPosted: why }) as unknown as Entry;
 
 /**
+ * A closed kind's next ticket, for the shape of the closed one named `shape`, files only the new case and tells the new ticket nothing of the old one.
+ * @param shape the name of the shape the closed ticket has
+ * @param pulls the pull requests linked to the closed ticket, with their states
+ * @param ready sets the board up before the ticket is filed
+ */
+async function assertNewTicketNotTold(shape: string, pulls: Record<string, PullState>, ready: (b: ReturnType<typeof board>) => void): Promise<void> {
+  const harness = await recurring(pulls, ready);
+  nextGenerationNamesOnlyA11_20(harness);
+  assert.deepEqual(harness.version.asked, [], `${shape}: the board's version is not asked`);
+  assert.equal(harness.tracker.comments.length, 0, `${shape}: a closed ticket is not commented on`);
+  harness.finish(1, "A11-701");
+  await harness.tick();
+  await harness.tick();
+  assert.equal(harness.tracker.comments.length, 0, `${shape}: the new ticket is not told of the case the closed one already named`);
+}
+
+/**
  * The kind was asked for once more, as its second generation, naming the case `A11-20` the closed ticket was never told of and not `A11-10`, which it was.
  * @param harness the board whose requests are checked
  */
@@ -195,14 +212,7 @@ test("A11-487: the kind is filed again, as the next ticket naming only the new c
     ["a tracker that cannot say which pull requests a ticket links", {}, (each) => each.forgetPullStates()],
   ];
   for (const [shape, pulls, ready] of shapes) {
-    const harness = await recurring(pulls, ready);
-    nextGenerationNamesOnlyA11_20(harness);
-    assert.deepEqual(harness.version.asked, [], `${shape}: the board's version is not asked`);
-    assert.equal(harness.tracker.comments.length, 0, `${shape}: a closed ticket is not commented on`);
-    harness.finish(1, "A11-701");
-    await harness.tick();
-    await harness.tick();
-    assert.equal(harness.tracker.comments.length, 0, `${shape}: the new ticket is not told of the case the closed one already named`);
+    await assertNewTicketNotTold(shape, pulls, ready);
   }
 });
 
@@ -238,12 +248,21 @@ test("A11-461: a case that ended and came back while its kind's ticket is open i
   await harness.filed();
   const comments: number[] = [];
   for (const keys of [["A11-20"], [], ["A11-20"]]) {
-    harness.store.set({ ...harness.store.get(), entries: keys.map((key) => unposted(key)) });
-    await harness.fire();
+    await setCasesAndFire(harness, keys);
     comments.push(harness.tracker.comments.length);
   }
   assert.deepEqual(comments, [1, 1, 2], "told once; nothing while it is gone; told again when the same case returns");
 });
+
+/**
+ * Sets the cases the store holds to `keys`, then runs one fire of the board.
+ * @param harness the board to fire
+ * @param keys the keys of the cases that are firing
+ */
+async function setCasesAndFire(harness: ReturnType<typeof board>, keys: readonly string[]): Promise<void> {
+  harness.store.set({ ...harness.store.get(), entries: keys.map((key) => unposted(key)) });
+  await harness.fire();
+}
 
 /** A board whose kind's ticket `A11-700` closed with `pulls` linked, and a case it was never told of, `A11-20`, firing; `ready` sets the board up first. */
 async function recurring(pulls: Record<string, PullState>, ready: (b: ReturnType<typeof board>) => void = () => {}) {

@@ -78,13 +78,15 @@ test("flag ON refuses what it cannot launch: codex, a missing cap, a cap that is
 test("the flag is OFF by default: no profile carries it, and no cause turns it on", () => {
   const causes = Object.keys(PROFILES);
   assert.ok(causes.length > 0, "positive control: there are causes to look at");
-  for (const cause of causes) {
-    assert.ok(!("headless" in (PROFILES as Record<string, object>)[cause]), `${cause} carries a headless setting`);
-    const got = profileFor(cause);
-    if ("refusal" in got) throw new Error(got.refusal);
-    if (got.kind === "claude") assert.ok(!agentArgs(got).includes("-p"), `${cause} launches headless`);
-  }
+  for (const cause of causes) assertFlagOffFor(cause);
 });
+
+function assertFlagOffFor(cause: string) {
+  assert.ok(!("headless" in (PROFILES as Record<string, object>)[cause]), `${cause} carries a headless setting`);
+  const got = profileFor(cause);
+  if ("refusal" in got) throw new Error(got.refusal);
+  if (got.kind === "claude") assert.ok(!agentArgs(got).includes("-p"), `${cause} launches headless`);
+}
 
 /** `worker-profile.ts` spells `headless:` itself on purpose; every other module that does is a caller turning the form on. */
 const SELF = new Set(["worker-profile.ts"]);

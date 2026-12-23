@@ -75,37 +75,52 @@ const SPINNING: ReadonlySet<RunStatus> = new Set(["working", "planning", "review
  * @param props.status the status it draws
  */
 export function StatusIcon({ status }: Readonly<{ status: RunStatus }>) {
-  const tone = STATUS_TONE[status];
-  const common = { className: `status-icon ${tone}`, width: STATUS_SIZE, height: STATUS_SIZE, role: "img", "aria-label": labelOf(status) } as const;
-  if (SPINNING.has(status)) {
-    return (
-      <svg {...common} className={`status-icon spin ${tone}`} viewBox="0 0 18 18" fill="none">
-        <Spinner track={status === "planning" ? "spinner-track-planning" : "spinner-track-warn"} />
-      </svg>
-    );
-  }
-  if (status === "ready-to-merge") {
-    return (
-      <svg {...common} viewBox="0 0 18 18" fill="none">
-        <circle cx="5" cy="4" r="1.8" stroke="currentColor" strokeWidth="1.5" />
-        <circle cx="5" cy="14" r="1.8" stroke="currentColor" strokeWidth="1.5" />
-        <circle cx="13" cy="14" r="1.8" stroke="currentColor" strokeWidth="1.5" />
-        <path d="M5 5.8v6.4M13 12.2V9.5a2.5 2.5 0 0 0-2.5-2.5H8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  if (status === "completed" || status === "published") {
-    return (
-      <svg {...common} viewBox="0 0 18 18" fill="none">
-        <circle cx="9" cy="9" r="8" fill="currentColor" />
-        <path d="M5.6 9.2l2.4 2.4 4.4-4.8" stroke="var(--color-page)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    );
-  }
+  if (SPINNING.has(status)) return <SpinningIcon status={status} />;
+  if (status === "ready-to-merge" || status === "completed" || status === "published") return <EighteenIcon status={status} />;
   return (
-    <svg {...common} viewBox="0 0 16 16" fill="none">
+    <svg {...statusProps(status)} viewBox="0 0 16 16" fill="none">
       {OWN_SHAPES[status]}
     </svg>
+  );
+}
+
+function statusProps(status: RunStatus) {
+  return { className: `status-icon ${STATUS_TONE[status]}`, width: STATUS_SIZE, height: STATUS_SIZE, role: "img", "aria-label": labelOf(status) } as const;
+}
+
+function SpinningIcon({ status }: Readonly<{ status: RunStatus }>) {
+  return (
+    <svg {...statusProps(status)} className={`status-icon spin ${STATUS_TONE[status]}`} viewBox="0 0 18 18" fill="none">
+      <Spinner track={status === "planning" ? "spinner-track-planning" : "spinner-track-warn"} />
+    </svg>
+  );
+}
+
+function EighteenIcon({ status }: Readonly<{ status: RunStatus }>) {
+  return (
+    <svg {...statusProps(status)} viewBox="0 0 18 18" fill="none">
+      {status === "ready-to-merge" ? <BranchShape /> : <CheckedShape />}
+    </svg>
+  );
+}
+
+function BranchShape() {
+  return (
+    <>
+      <circle cx="5" cy="4" r="1.8" stroke="currentColor" strokeWidth="1.5" />
+      <circle cx="5" cy="14" r="1.8" stroke="currentColor" strokeWidth="1.5" />
+      <circle cx="13" cy="14" r="1.8" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M5 5.8v6.4M13 12.2V9.5a2.5 2.5 0 0 0-2.5-2.5H8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </>
+  );
+}
+
+function CheckedShape() {
+  return (
+    <>
+      <circle cx="9" cy="9" r="8" fill="currentColor" />
+      <path d="M5.6 9.2l2.4 2.4 4.4-4.8" stroke="var(--color-page)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </>
   );
 }
 

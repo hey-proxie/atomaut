@@ -15,20 +15,24 @@ const KEEPS_TRYING = "Atomaut keeps trying: after 2 seconds, then less often, up
 export function TicketsUnreachable({ children }: Readonly<{ children: ReactNode }>) {
   const { unreachable, reconnected, connection, connections, checkNow, switchConnection } = useShell();
   const name = connection?.name ?? "";
-  const local = connections.find(({ kind }) => kind === "local");
-  if (unreachable !== null) {
-    const actions = (
-      <>
-        <button type="button" className="alert-button" onClick={checkNow}>Check now</button>
-        {local === undefined ? null : <button type="button" className="alert-button alert-button-secondary" onClick={() => switchConnection(local.name)}>Switch to this machine</button>}
-      </>
-    );
-    return <UnreachableFrame name={name} refusal={unreachable} explanation={KEEPS_TRYING} actions={actions}>{children}</UnreachableFrame>;
-  }
+  if (unreachable !== null) return unreachableView({ name, refusal: unreachable, connections, checkNow, switchConnection, children });
   return (
     <>
       {reconnected ? <div role="status" className="reconnected-banner">{name} is reached over SSH again. Showing live tickets.</div> : null}
       {children}
     </>
   );
+}
+
+type Shell = ReturnType<typeof useShell>;
+
+function unreachableView({ name, refusal, connections, checkNow, switchConnection, children }: Readonly<{ name: string; refusal: NonNullable<Shell["unreachable"]>; connections: Shell["connections"]; checkNow: Shell["checkNow"]; switchConnection: Shell["switchConnection"]; children: ReactNode }>) {
+  const local = connections.find(({ kind }) => kind === "local");
+  const actions = (
+    <>
+      <button type="button" className="alert-button" onClick={checkNow}>Check now</button>
+      {local === undefined ? null : <button type="button" className="alert-button alert-button-secondary" onClick={() => switchConnection(local.name)}>Switch to this machine</button>}
+    </>
+  );
+  return <UnreachableFrame name={name} refusal={refusal} explanation={KEEPS_TRYING} actions={actions}>{children}</UnreachableFrame>;
 }

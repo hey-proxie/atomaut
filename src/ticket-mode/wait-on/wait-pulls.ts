@@ -32,8 +32,19 @@ export function troubleOf(url: string, read: PullFeedback, { reviewIsTheWait = f
     ...(read.conflicting ? ["conflicts with its base"] : []),
   ];
   if (parts.length === 0) return null;
-  const kinds = [changes ? "changes" : "", failing.length > 0 ? `checks:${[...failing].sort().join(",")}` : "", read.conflicting ? "conflict" : ""].filter((kind) => kind !== "");
-  return { sig: `${read.head ?? ""}|${kinds.join("|")}`, changes, line: `${pullLabel(url)} ${parts.join(" and ")}` };
+  return { sig: `${read.head ?? ""}|${kindsOf({ changes, failing, conflicting: read.conflicting })}`, changes, line: `${pullLabel(url)} ${parts.join(" and ")}` };
+}
+
+/**
+ * The kinds of trouble a pull request has, as the signature names them.
+ * @param trouble the switches of the trouble
+ * @param trouble.changes whether a review asks for changes
+ * @param trouble.failing the failing required checks, by name
+ * @param trouble.conflicting whether the pull request conflicts with its base
+ */
+function kindsOf({ changes, failing, conflicting }: Readonly<{ changes: boolean; failing: readonly string[]; conflicting: boolean }>): string {
+  const kinds = [changes ? "changes" : "", failing.length > 0 ? `checks:${[...failing].sort().join(",")}` : "", conflicting ? "conflict" : ""].filter((kind) => kind !== "");
+  return kinds.join("|");
 }
 
 /**

@@ -70,6 +70,25 @@ test("A11-217: the tool folder's reads: the lock's process, the .partial folders
 });
 
 /**
+ * Points the board's home at `dir`, and returns the home it had before, for `restoreHome`.
+ * @param dir the folder to use as the home
+ */
+function useHome(dir: string): string | undefined {
+  const kept = process.env.ATOMAUT_HOME;
+  process.env.ATOMAUT_HOME = dir;
+  return kept;
+}
+
+/**
+ * Puts back the home that `useHome` replaced.
+ * @param kept the home before `useHome`, undefined when there was none
+ */
+function restoreHome(kept: string | undefined): void {
+  if (kept === undefined) delete process.env.ATOMAUT_HOME;
+  else process.env.ATOMAUT_HOME = kept;
+}
+
+/**
  * A board over a throwaway state folder, told the version it runs and, through `next`, where an update is moving it.
  * @param next where an update is moving the instance: the version it names, none, or a read that throws
  */
@@ -99,14 +118,12 @@ test("A11-217: a tool folder that cannot be read leaves /api/queue answering, wi
 });
 
 test("A11-217: with no seam, the board reads the tool folder of its own home, and a home with no tool folder (a checkout install) names no target", async () => {
-  const kept = process.env.ATOMAUT_HOME;
-  process.env.ATOMAUT_HOME = tmpDir("ticket-next-home-");
+  const kept = useHome(tmpDir("ticket-next-home-"));
+  const { api } = boardWith(undefined);
   try {
-    const { api } = boardWith(undefined);
     const [, queue] = await api("GET", "/api/queue", {}) as [number, any];
     assert.equal(queue.update.next, null);
   } finally {
-    if (kept === undefined) delete process.env.ATOMAUT_HOME;
-    else process.env.ATOMAUT_HOME = kept;
+    restoreHome(kept);
   }
 });

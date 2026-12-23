@@ -14,24 +14,38 @@ export function ErrorState({ refusal, title, onRetry, onDismiss }: Readonly<{ re
   return (
     <div role="alert" className="alert-banner">
       <AlertIcon />
-      {title === undefined ? (
-        <div className="alert-banner-text">{refusal}</div>
-      ) : (
-        <div className="alert-banner-text alert-banner-stack">
-          <strong className="alert-banner-heading">{title}</strong>
-          <span>{refusal}</span>
-        </div>
-      )}
-      <div className="alert-banner-actions">
-        <button type="button" className="alert-button" onClick={onRetry}>
-          Retry
-        </button>
-        {onDismiss === undefined ? null : (
-          <button type="button" className="alert-button alert-button-quiet" onClick={onDismiss}>
-            Dismiss
-          </button>
-        )}
-      </div>
+      <AlertText refusal={refusal} title={title} />
+      <AlertActions onRetry={onRetry} onDismiss={onDismiss} />
     </div>
+  );
+}
+
+function AlertText({ refusal, title }: Readonly<{ refusal: string; title?: string }>) {
+  return title === undefined ? (
+    <div className="alert-banner-text">{refusal}</div>
+  ) : (
+    <div className="alert-banner-text alert-banner-stack">
+      <strong className="alert-banner-heading">{title}</strong>
+      <span>{refusal}</span>
+    </div>
+  );
+}
+
+function AlertActions({ onRetry, onDismiss }: Readonly<{ onRetry: () => void; onDismiss?: () => void }>) {
+  return (
+    <div className="alert-banner-actions">
+      <button type="button" className="alert-button" onClick={onRetry}>
+        Retry
+      </button>
+      {onDismiss === undefined ? null : <DismissButton onDismiss={onDismiss} />}
+    </div>
+  );
+}
+
+function DismissButton({ onDismiss }: Readonly<{ onDismiss: () => void }>) {
+  return (
+    <button type="button" className="alert-button alert-button-quiet" onClick={onDismiss}>
+      Dismiss
+    </button>
   );
 }

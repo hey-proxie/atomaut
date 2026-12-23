@@ -17,9 +17,7 @@ export function UnknownBanner({ instance, onRetry }: Readonly<{ instance: string
       <div className="alert-banner-text">
         <strong className="alert-banner-heading">Plugin health is unknown.</strong> Can't reach {instance}, so no check has run. Settings shown are the last the instance sent.
       </div>
-      <div className="alert-banner-actions">
-        <button type="button" className="alert-button" onClick={onRetry}>Retry</button>
-      </div>
+      <div className="alert-banner-actions"><button type="button" className="alert-button" onClick={onRetry}>Retry</button></div>
     </div>
   );
 }
@@ -48,35 +46,45 @@ export function HostNote({ note }: Readonly<{ note: string }>) {
 export function NoticeBanner({ notice, busy, onReadAgain }: Readonly<{ notice: Notice | null; busy: boolean; onReadAgain: () => void }>) {
   if (notice === null) return null;
   switch (notice.kind) {
-    case "applied":
-      return (
-        <div role="status" className="notice notice-success">
-          <strong className="banner-heading banner-heading-success"><CodeWords text={sentenceOf(notice.said).replace(/\.?$/, ".")} /></strong>{" "}
-          {notice.inForce.map((words) => sentenceOf(words)).join(" ")}
-          {notice.backup === null ? null : <> The previous {fileWords(notice.file)} is kept as <code>{notice.backup}</code>.</>}
-          {notice.checks === undefined ? null : <SecretCheckWords checks={notice.checks} />}
-        </div>
-      );
-    case "refused":
-      return (
-        <div role="alert" className="notice notice-danger">
-          <strong className="banner-heading banner-heading-danger">Nothing was changed.</strong> <CodeWords text={notice.sentence} />
-        </div>
-      );
-    case "conflict":
-      return (
-        <div role="alert" className="notice notice-warn">
-          <div className="notice-text">
-            <strong className="banner-heading banner-heading-warn">Nothing was changed.</strong> The file changed since you looked: read it again.
-          </div>
-          <button type="button" className="banner-button banner-button-warn" disabled={busy} onClick={onReadAgain}>Read the plugins again</button>
-        </div>
-      );
-    case "failed":
-      return (
-        <div role="alert" className="notice notice-danger"><CodeWords text={notice.sentence} /></div>
-      );
+    case "applied": return <AppliedNotice notice={notice} />;
+    case "refused": return <RefusedNotice notice={notice} />;
+    case "conflict": return <ConflictNotice busy={busy} onReadAgain={onReadAgain} />;
+    case "failed": return <FailedNotice notice={notice} />;
   }
+}
+
+function AppliedNotice({ notice }: Readonly<{ notice: Extract<Notice, { kind: "applied" }> }>) {
+  return (
+    <div role="status" className="notice notice-success">
+      <strong className="banner-heading banner-heading-success"><CodeWords text={sentenceOf(notice.said).replace(/\.?$/, ".")} /></strong>{" "}
+      {notice.inForce.map((words) => sentenceOf(words)).join(" ")}
+      {notice.backup === null ? null : <> The previous {fileWords(notice.file)} is kept as <code>{notice.backup}</code>.</>}
+      {notice.checks === undefined ? null : <SecretCheckWords checks={notice.checks} />}
+    </div>
+  );
+}
+
+function RefusedNotice({ notice }: Readonly<{ notice: Extract<Notice, { kind: "refused" }> }>) {
+  return (
+    <div role="alert" className="notice notice-danger">
+      <strong className="banner-heading banner-heading-danger">Nothing was changed.</strong> <CodeWords text={notice.sentence} />
+    </div>
+  );
+}
+
+function ConflictNotice({ busy, onReadAgain }: Readonly<{ busy: boolean; onReadAgain: () => void }>) {
+  return (
+    <div role="alert" className="notice notice-warn">
+      <div className="notice-text">
+        <strong className="banner-heading banner-heading-warn">Nothing was changed.</strong> The file changed since you looked: read it again.
+      </div>
+      <button type="button" className="banner-button banner-button-warn" disabled={busy} onClick={onReadAgain}>Read the plugins again</button>
+    </div>
+  );
+}
+
+function FailedNotice({ notice }: Readonly<{ notice: Extract<Notice, { kind: "failed" }> }>) {
+  return <div role="alert" className="notice notice-danger"><CodeWords text={notice.sentence} /></div>;
 }
 
 /**

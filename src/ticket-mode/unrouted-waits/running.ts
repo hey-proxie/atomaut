@@ -50,7 +50,17 @@ export async function fixRunning(url: string, { toolRoot = TOOL_ROOT, git = real
   const origin = remote.status === 0 ? REPO_OF_REMOTE.exec(remote.stdout.trim())?.groups : undefined;
   if (origin === undefined) return { unknown: `${version.repo} names no repository it is a copy of` };
   if (repoName(origin.owner!, origin.repo!) !== pull.repo) return "elsewhere";
-  const merges = await git(version.repo, ["log", "--format=%H", `--grep=^Merge pull request #${pull.number} from `, version.rev, "--"]);
+  return mergedInVersion(version, pull.number, git);
+}
+
+/**
+ * Whether a commit of the version's history is the merge of the pull request numbered `pullNumber`.
+ * @param version the repository, revision and name of the version
+ * @param pullNumber the number of the pull request
+ * @param git the git the answer is asked of
+ */
+async function mergedInVersion(version: Readonly<{ repo: string; rev: string; name: string }>, pullNumber: number, git: Git): Promise<FixRunning> {
+  const merges = await git(version.repo, ["log", "--format=%H", `--grep=^Merge pull request #${pullNumber} from `, version.rev, "--"]);
   if (merges.status !== 0) return { unknown: `git cannot read the history of ${version.name} in ${version.repo}` };
   return merges.stdout.trim() === "" ? "not-running" : "running";
 }

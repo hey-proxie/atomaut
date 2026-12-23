@@ -1,5 +1,5 @@
 import { ticketsHref } from "../shell/routes.ts";
-import { screenOf, type Step } from "./update-copy.ts";
+import { screenOf, type Screen, type Step } from "./update-copy.ts";
 import type { UpdateView } from "./update-model.ts";
 
 /**
@@ -12,30 +12,50 @@ export function UpdatingScreen({ view }: Readonly<{ view: Exclude<UpdateView, Re
   const screen = screenOf(view);
   return (
     <div role="status" aria-live="polite" className="updating-card">
-      <div className="updating-head">
-        {screen.working ? <Spinner /> : <Tick />}
-        <div className="updating-titles">
-          <h1 className="updating-title">{screen.title}</h1>
-          <span className="updating-sub">{screen.sub}</span>
-        </div>
-      </div>
-      <ol className="updating-steps">
-        {screen.steps.map((step) => (
-          <StepRow key={step.text} step={step} />
-        ))}
-      </ol>
+      <UpdatingHead screen={screen} />
+      <StepList steps={screen.steps} />
       <div className="updating-runs">{screen.runsNote}</div>
-      {screen.slowNote ? (
-        <div className="updating-slow">
-          <strong className="updating-slow-heading">Taking longer than usual.</strong> This page keeps trying every few seconds. If it does not come back, run <code className="updating-code">atomaut doctor</code> on the host.
-        </div>
-      ) : null}
-      {screen.backLink ? (
-        <a className="updating-back-link" href={ticketsHref}>
-          Back to Tickets
-        </a>
-      ) : null}
+      {screen.slowNote ? <SlowNote /> : null}
+      {screen.backLink ? <BackLink /> : null}
     </div>
+  );
+}
+
+function UpdatingHead({ screen }: Readonly<{ screen: Screen }>) {
+  return (
+    <div className="updating-head">
+      {screen.working ? <Spinner /> : <Tick />}
+      <div className="updating-titles">
+        <h1 className="updating-title">{screen.title}</h1>
+        <span className="updating-sub">{screen.sub}</span>
+      </div>
+    </div>
+  );
+}
+
+function StepList({ steps }: Readonly<{ steps: readonly Step[] }>) {
+  return (
+    <ol className="updating-steps">
+      {steps.map((step) => (
+        <StepRow key={step.text} step={step} />
+      ))}
+    </ol>
+  );
+}
+
+function SlowNote() {
+  return (
+    <div className="updating-slow">
+      <strong className="updating-slow-heading">Taking longer than usual.</strong> This page keeps trying every few seconds. If it does not come back, run <code className="updating-code">atomaut doctor</code> on the host.
+    </div>
+  );
+}
+
+function BackLink() {
+  return (
+    <a className="updating-back-link" href={ticketsHref}>
+      Back to Tickets
+    </a>
   );
 }
 

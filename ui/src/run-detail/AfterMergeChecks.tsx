@@ -14,17 +14,21 @@ export function AfterMergeChecks({ rows, unreadable }: Readonly<{ rows: readonly
     <section aria-labelledby="h-checks" className="detail-section">
       <h2 id="h-checks" className="detail-heading">After-merge checks <span className="detail-heading-note">· the org verifies its own work</span></h2>
       <div className="pulls">
-        {rows.map(({ id, line, runner, state, tone, detail }) => (
-          <div key={id} className="pull-row check-row">
-            <span className="pull-label mono">{id}</span>
-            <span className="pull-detail">
-              {line}
-              <span className="check-meta">{`Runs it: ${runner}${detail === "" ? "" : ` · ${detail}`}`}</span>
-            </span>
-            <span className={`pull-state pull-${tone}`}>{state}</span>
-          </div>
-        ))}
+        {rows.map((row) => <CheckLine key={row.id} {...row} />)}
       </div>
     </section>
+  );
+}
+
+function CheckLine({ id, line, runner, state, tone, detail }: CheckRow) {
+  return (
+    <div className="pull-row check-row">
+      <span className="pull-label mono">{id}</span>
+      <span className="pull-detail">
+        {line}
+        <span className="check-meta">{`Runs it: ${runner}${detail === "" ? "" : ` · ${detail}`}`}</span>
+      </span>
+      <span className={`pull-state pull-${tone}`}>{state}</span>
+    </div>
   );
 }

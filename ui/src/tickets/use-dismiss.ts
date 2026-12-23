@@ -9,14 +9,8 @@ import { useEffect, type RefObject } from "react";
  */
 export function useDismiss(close: () => void, container: RefObject<HTMLElement | null>, opener: RefObject<HTMLElement | null>): void {
   useEffect(() => {
-    const outside = (event: PointerEvent) => {
-      if (!container.current?.contains(event.target as Node)) close();
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      close();
-      opener.current?.focus();
-    };
+    const outside = closeOnOutsidePress(close, container);
+    const escape = closeOnEscape(close, opener);
     document.addEventListener("pointerdown", outside);
     document.addEventListener("keydown", escape);
     return () => {
@@ -24,4 +18,18 @@ export function useDismiss(close: () => void, container: RefObject<HTMLElement |
       document.removeEventListener("keydown", escape);
     };
   }, [close, container, opener]);
+}
+
+function closeOnOutsidePress(close: () => void, container: RefObject<HTMLElement | null>): (event: PointerEvent) => void {
+  return (event) => {
+    if (!container.current?.contains(event.target as Node)) close();
+  };
+}
+
+function closeOnEscape(close: () => void, opener: RefObject<HTMLElement | null>): (event: KeyboardEvent) => void {
+  return (event) => {
+    if (event.key !== "Escape") return;
+    close();
+    opener.current?.focus();
+  };
 }
