@@ -92,7 +92,8 @@ import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, claimsRetryAsk, folderClaimMiss
 import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
 import { checkGate } from "./check-gate.ts";
 import { ciWaitRefusal } from "./ci-wait.ts";
-import { COMMIT_SUBCOMMANDS, commandsRun, gitSubcommands } from "./git-commands.ts";
+import { COMMIT_SUBCOMMANDS, gitSubcommands } from "./git-commands.ts";
+import { mayRun, readCommand, type Held } from "./unread-commands.ts";
 import { zshSyntaxRefusal } from "./zsh-syntax.ts";
 import type { DenyRule } from "./settings.ts";
 import { ASKED_FILE, CONNECTORS_FILE, DENY_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, OUTCOME_FILE, PROTECTED_FILE, PR_REVIEW_FILE, PR_REVIEW_LOG_FILE, OPENED_FILE, PUBLISH_FILE, READY_FILE, REVIEW_FILE,
@@ -281,8 +282,11 @@ const HOST_INSTALL_REFUSAL: Refusal = { pattern: /(?:\b(?:pnpm|atomaut)\s+(?:run
  */
 export const publisherSkills = (catalog = defaultCatalog()): readonly string[] => catalog.plugins.flatMap(({ concern, tooling }) => (concern === "publisher" ? tooling.skills : []));
 
-/** The calls `commandsRun` lists that open a pull request or push. */
+/** The calls that open a pull request or push: as `commandsRun` lists them, and as a command the reader cannot follow names them (`git`'s options may stand before `push`). */
 const HELD_CALLS: ReadonlySet<string> = new Set(["git push", "gh pr create", "pr:open create"]);
+const PUSH_OR_OPEN: Held = { call: (call) => HELD_CALLS.has(call), text: /\bgit(?:\s+-[Cc]\s+\S+|\s+-[\w-]+(?:=\S+)?)*\s+push\b|\bgh\s+pr\s+create\b|\bpr:open\s+create\b/ };
+/** What the draft rule holds: a pull request opened by `gh`. */
+const GH_OPEN: Held = { call: (call) => call === "gh pr create", text: /\bgh\s+pr\s+create\b/ };
 
 const firstLine = (err: unknown): string => String((err as Error)?.message ?? err).split("\n")[0];
 
@@ -896,9 +900,9 @@ function checkVerdict(input: Record<string, unknown>, cwd: unknown): HookResult 
   return refusal === null ? { code: 0, say: notes } : refuse(refusal);
 }
 
-/** Whether a Bash command runs a call that opens a pull request or pushes, not one that only mentions it: the commands the gate holds until the review has run. PURE. */
+/** Whether a Bash command runs, or may run, a call that opens a pull request or pushes, not one that only mentions it: the commands the gate holds until the review has run. PURE. */
 export function heldCommand(command: string): boolean {
-  return commandsRun(command).some((call) => HELD_CALLS.has(call));
+  return mayRun(command, readCommand(command), PUSH_OR_OPEN);
 }
 
 /**
@@ -1144,16 +1148,16 @@ function bashVerdict(input: Record<string, unknown>, options: ToolVerdictOptions
   return hit ? refuse(`refused, because ${hit.why}: ${command.split("\n")[0].slice(0, 120)}`) : ALLOW;
 }
 
-/** Whether a refusal holds `command`: its pattern is matched against each call the command runs when it says it reads calls, and against the whole text otherwise. */
+/** Whether a refusal holds `command`: its pattern is matched against each call the command runs when it says it reads calls (and the whole text when the reader is not sure of them), and against the whole text otherwise. */
 function refuses(command: string): (refusal: Refusal) => boolean {
-  const calls = commandsRun(command);
-  return ({ pattern, readsCalls }) => (readsCalls ? calls.some((call) => pattern.test(call)) : pattern.test(command));
+  const reading = readCommand(command);
+  return ({ pattern, readsCalls }) => (readsCalls ? mayRun(command, reading, { call: (call) => pattern.test(call), text: pattern }) : pattern.test(command));
 }
 
 /** The refusal the Bash `command` earns before the refusal list, or null when it earns none: a `gh pr create` that is no draft, a `--base` off the default branch `options` names, and a command no one can attend to. */
 function bashEarlyRefusal(command: string, options: ToolVerdictOptions): HookResult | null {
   const { ready = false } = options;
-  if (commandsRun(command).includes("gh pr create") && !/--draft\b/.test(command) && !ready) return refuse("open the pull request as a draft: `gh pr create --draft`");
+  if (!ready && !/--draft\b/.test(command) && mayRun(command, readCommand(command), GH_OPEN)) return refuse("open the pull request as a draft: `gh pr create --draft`");
   const stacked = /(?:--base|-B)/.test(command) ? commandBaseRefusal(command, options.defaultBranch?.() ?? "main") : null;
   if (stacked !== null) return refuse(stacked);
   const unattendable = ciWaitRefusal(command) ?? zshSyntaxRefusal(command);

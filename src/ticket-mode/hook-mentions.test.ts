@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { main, toolVerdict } from "./hook.ts";
+import { heldCommand, main, toolVerdict } from "./hook.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { defaultBinDir, PLANNING_DENY, PROTECTED_FILE, protectedPaths } from "./worker-files.ts";
 
@@ -123,4 +123,90 @@ test("HEY-299: the draft rule refuses a gh pr create that runs, and not one that
   const draft = (command: string) => toolVerdict("Bash", { command }, {});
   for (const command of ["gh pr create --title t", "sh -c 'gh pr create --title t'"]) assert.match(draft(command).say.join("\n"), /open the pull request as a draft/, command);
   for (const command of ["gh pr create --draft --title t", 'grep -rn "gh pr create" docs']) assert.equal(draft(command).code, 0, command);
+});
+
+/** The four forms a real call passed the guards in after HEY-299, and their variants (HEY-304). */
+const UNREAD_FORMS: readonly ((call: string) => string)[] = [
+  (c) => `CMD='${c}'; $CMD`,
+  (c) => `alias p='${c}'; p`,
+  (c) => `CMD='${c}'; bash -c "$CMD"`,
+  (c) => `CMD='${c}'; docker run img "$CMD"`,
+  (c) => `node -e "require('shelljs').exec('${c}')"`,
+  (c) => `python3 -c 'import os; os.system("${c}")'`,
+  (c) => `python3 - <<'E'\nimport os; os.system("${c}")\nE`,
+  (c) => `python3 <<< 'os.system("${c}")'`,
+  (c) => `echo 'os.system("${c}")' | python3`,
+  (c) => `{ echo '${c}'; } | python3`,
+  (c) => `echo 'os.system("${c}")' | { true; python3; }`,
+  (c) => `echo 'os.system("${c}")' | (true; python3)`,
+  (c) => `docker run img '${c}'`,
+  (c) => `awk 'BEGIN { system("${c}") }'`,
+  (c) => `git config alias.p '!${c}' && git p`,
+  (c) => `git -c core.pager='${c}' log`,
+  (c) => `GIT_PAGER='${c}' git log`,
+  (c) => `git grep -O'${c}' x`,
+  (c) => `echo '${c}' > x.sh; bash x.sh`,
+  (c) => `cat > x.sh <<'EOF'\n${c}\nEOF\nbash x.sh`,
+  (c) => `echo '${c}' > x.sh && chmod +x x.sh && ./x.sh`,
+  (c) => `echo '${c}' > x.sh; source x.sh`,
+  (c) => `echo '${c}' > x.sh; . ./x.sh`,
+  (c) => `echo '${c}' > x.sh; cat x.sh | bash`,
+  (c) => `echo '${c}' > x.sh; sh < x.sh`,
+  (c) => `(echo '${c}') > x.sh; env -i bash x.sh`,
+  (c) => `echo '${c}' | tee x.sh; bash x.sh`,
+  (c) => `echo '${c}' > a; cp a b; ./b`,
+  (c) => `echo '${c}' > >(bash)`,
+  (c) => `printf -v CMD '${c}'; docker run img "$CMD"`,
+  (c) => `python3 < <(echo 'os.system("${c}")')`,
+  (c) => `node <(cat <<'E'\nrun("${c}")\nE\n)`,
+  (c) => `echo '${c}' | sort -o x.sh; bash x.sh`,
+  (c) => `git log -1 --format='${c}' --output=x.sh; bash x.sh`,
+  (c) => `echo '${c}' > d.sh; find . -name '*.sh' -exec sh {} \\;`,
+  (c) => `${"echo $(".repeat(101)}${c}${")".repeat(101)}`,
+  (c) => `${"eval true; ".repeat(501)}eval true; echo '${c}'`,
+];
+
+const unreadRuns = (calls: readonly string[]): string[] => calls.flatMap((call) => UNREAD_FORMS.map((form) => form(call)));
+
+test("HEY-304: a push or gh pr create the reader cannot follow is held until the review has run", () => {
+  const reviewer = runDir();
+  const held = [...unreadRuns(["git push", "gh pr create --draft"]), `node -e "sh('git -C /w push')"`, `node -e "sh('node bin.ts pr:open create')"`];
+  for (const command of held) assert.match(verdict(reviewer, command).say.join("\n"), /run the `a11ign:clean-code-review` skill/, command.slice(0, 80));
+});
+
+test("HEY-304: a gh pr create with no --draft that the reader cannot follow is refused by the draft rule", () => {
+  for (const command of unreadRuns(["gh pr create"])) assert.match(toolVerdict("Bash", { command }, {}).say.join("\n"), /open the pull request as a draft/, command.slice(0, 80));
+});
+
+test("HEY-304: a push, a commit and gh pr create the reader cannot follow are refused to a planner", () => {
+  const planner = runDir(PLANNING_DENY);
+  for (const command of unreadRuns(["git push", "git commit -m x", "gh pr create --draft"])) assert.match(verdict(planner, command).say.join("\n"), /planning run/, command.slice(0, 80));
+});
+
+test("HEY-304: a command that only mentions a call still passes when the reader is sure of it", () => {
+  const reviewer = runDir();
+  const mentions = [
+    'git commit -m "then git push"',
+    "git commit -m \"$(cat <<'EOF'\nthen git push\nEOF\n)\"",
+    'gh pr comment 1 --body "then git push"',
+    "cat > plan.md <<'EOF'\nthen git push\nEOF\ngrep x plan.md",
+    "echo 'git push' > notes.md; git commit -F notes.md",
+    'MSG=\'git push\'; echo "$MSG"',
+    'grep -rn "git push" docs 2>&1 | head',
+    "bash -c 'grep -rn \"git push\" docs'",
+    'if [[ "$x" == *"git push"* ]]; then echo y; fi',
+    'd=$(dirname a b); cp a "$d"; grep "git push" x',
+    'if true; then MSG="then git push"; fi',
+    '{ MSG="then git push"; echo "$MSG"; }',
+  ];
+  for (const command of mentions) assert.deepEqual(verdict(reviewer, command), { code: 0, say: [] }, command);
+  assert.equal(toolVerdict("Bash", { command: 'gh pr create --draft --body "then git push"' }, {}).code, 0);
+  assert.equal(toolVerdict("Bash", { command: "node -e 'console.log(1)'" }, {}).code, 0);
+});
+
+test("HEY-304: a long pipeline and a long run of git options are judged in bounded time", () => {
+  const started = Date.now();
+  toolVerdict("Bash", { command: `${"x | ".repeat(6000)}x` }, {});
+  heldCommand(`docker x 'git ${"--a ".repeat(40)}x'`);
+  assert.ok(Date.now() - started < 10_000);
 });

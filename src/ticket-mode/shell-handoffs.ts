@@ -9,7 +9,7 @@ import type { ShellCommand, ShellScript } from "./shell-syntax.ts";
 export type Given = Readonly<{ text: string; remote: boolean }>;
 
 /** A shell that runs its next argument, and the option that hands it one (`-c`, `-lc`, `-ce`). */
-const SHELL = /^(?:(?:\S*\/)?(?:ba|z|da|k|fi)?sh|\$\{?SHELL\}?)$/;
+export const SHELL = /^(?:(?:\S*\/)?(?:ba|z|da|k|fi)?sh|\$\{?SHELL\}?)$/;
 const SCRIPT_OPTION = /^-\w*c\w*$/;
 export const GIT = /^(?:\S*\/)?git$/;
 /** The words a command may open with before the one it runs. */
@@ -72,11 +72,16 @@ function operands(args: readonly string[], takesValue?: RegExp): readonly string
 }
 
 /** The places in `words` where a program may be run: each opener, assignment and wrapper with its options, up to and including the program they lead to. */
-function runPositions(words: readonly string[]): number[] {
+export function runPositions(words: readonly string[]): number[] {
+  const end = programAt(words);
+  return [...words.keys()].slice(0, end < 0 ? words.length : end + 1);
+}
+
+/** Where the program `words` run stands, after its openers, assignments and wrappers with their options, or -1 when none does. */
+export function programAt(words: readonly string[]): number {
   const wrapper = words.findIndex((word) => WRAPPERS.has(baseName(word)));
   const isWrapped = (at: number): boolean => wrapper >= 0 && wrapper < at;
-  const end = words.findIndex((word, at) => !leadsOn(word) && !(isWrapped(at) && isWrapperArgument(word, words[at - 1])));
-  return [...words.keys()].slice(0, end < 0 ? words.length : end + 1);
+  return words.findIndex((word, at) => !leadsOn(word) && !(isWrapped(at) && isWrapperArgument(word, words[at - 1])));
 }
 
 /** Whether `word` is one a command may hold before the program it runs. */
@@ -86,7 +91,7 @@ const leadsOn = (word: string): boolean => WRAPPERS.has(baseName(word)) || OPENE
 const isWrapperArgument = (word: string, previous: string): boolean =>
   word.startsWith("-") || previous.startsWith("-") || baseName(previous) === "flock" || /^[\d.]+[smhd]?$/.test(word);
 
-const baseName = (word: string): string => word.slice(word.lastIndexOf("/") + 1);
+export const baseName = (word: string): string => word.slice(word.lastIndexOf("/") + 1);
 
 /** The first of `words` run as one of the programs `named` matches, or -1. */
 const runsAt = (words: readonly string[], named: RegExp): number => runPositions(words).find((at) => named.test(baseName(words[at]))) ?? -1;

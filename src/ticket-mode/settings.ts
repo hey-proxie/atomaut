@@ -44,7 +44,7 @@ export { HOST_FILE_ENV, hostFilePath };
 
 /**
  * A command this machine's workers may not run: a regular expression matched against the whole Bash command, and the reason the worker is told. A rule with `readsCalls`, which only the built-in
- * rules set, is matched instead against each call the command runs (`commandsRun`), so a command that only mentions one passes (HEY-299).
+ * rules set, is matched instead against each call the command runs (`commandsRun`), so a command that only mentions one passes (HEY-299). Where the reader cannot follow all the command runs, the pattern is matched against the whole command too (HEY-304).
  */
 export type DenyRule = Readonly<{ pattern: string; reason: string; readsCalls?: true }>;
 
