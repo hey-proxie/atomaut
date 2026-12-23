@@ -154,12 +154,12 @@ test("A11-149: a reviewer that cannot start gives its claim up, so another insta
   assert.equal(pullReviewText(poolB.pullReads.get(PR_URL)!), "reviewing");
 });
 
-/** One pool on its own GitHub, whose statuses the first `hide` reads after each write do not show, with the waits its port asks for; the gate is loaded first. */
-async function laggingPoolOf({ hide }: { hide: number }) {
+/** One pool on its own GitHub, whose statuses the first `hideForReads` reads after each write do not show, with the waits its port asks for; the gate is loaded first. */
+async function laggingPoolOf({ hideForReads }: { hideForReads: number }) {
   await loadReviewerGate();
   const clock = { now: Date.UTC(2026, 11, 23, 9) };
   const github = githubOf(clock);
-  github.state.hideForReads = hide;
+  github.state.hideForReads = hideForReads;
   const spawns: string[] = [];
   const waited: number[] = [];
   const pool = poolOf({ instance: "pool-a", github, status: new Map(), spawns, clock, waited, root: tmpDir("review-claim-lagging-") });
@@ -167,7 +167,7 @@ async function laggingPoolOf({ hide }: { hide: number }) {
 }
 
 test("HEY-337: a claim the first read back does not show and a later one does starts one reviewer, and releases nothing", async () => {
-  const { github, spawns, waited, pool } = await laggingPoolOf({ hide: 1 });
+  const { github, spawns, waited, pool } = await laggingPoolOf({ hideForReads: 1 });
   await reviewNewHeads(pool);
   assert.deepEqual(spawns, ["reviewer-7"]);
   assert.equal(github.state.writes.length, 1, "the claim alone is written");
@@ -176,7 +176,7 @@ test("HEY-337: a claim the first read back does not show and a later one does st
 });
 
 test("HEY-337: another board's claim on the read back starts none, at once, although this board's own is not showing", async () => {
-  const { clock, github, spawns, waited, pool } = await laggingPoolOf({ hide: 1 });
+  const { clock, github, spawns, waited, pool } = await laggingPoolOf({ hideForReads: 1 });
   const write = github.host.writeReviewClaim;
   github.host.writeReviewClaim = async (claim) => {
     github.statuses.push({ id: 0, sha: HEAD, context: "agent-org/review", created_at: new Date(clock.now).toISOString(), description: claimDescriptionOf({ instance: RIVAL, now: clock.now }) });
@@ -189,7 +189,7 @@ test("HEY-337: another board's claim on the read back starts none, at once, alth
 });
 
 test("HEY-337: a claim that never shows starts none, is released and logged, and the next sweep starts one once a claim shows", async () => {
-  const { github, spawns, waited, pool } = await laggingPoolOf({ hide: Infinity });
+  const { github, spawns, waited, pool } = await laggingPoolOf({ hideForReads: Infinity });
   const lines = await logged(() => reviewNewHeads(pool));
   assert.deepEqual(spawns, []);
   assert.deepEqual(waited, [500, 1_000, 2_000, 2_000]);
