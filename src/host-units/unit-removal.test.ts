@@ -1,0 +1,116 @@
+/**
+ * no-token: declaredGhAccount -- `hostUnitsUpkeep` asks no GitHub account: the host file, the installed directory and `systemctl` are all handed in
+ *
+ * Every directory is a temp one this file builds, and `systemctl` is a function that remembers what it was told.
+ *
+ * HEY-296: A HOST GETS ONLY THE UNITS ITS MODE USES, AND THE INSTALL REMOVES THE REST. On ai-server, which serves tickets only, the org's units were installed and failed at every run, and the
+ * update's install never removed one.
+ */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// requires: history
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
+import { hostUnitsUpkeep } from "../host-units.ts";
+import { parseHostConfig } from "../host-config.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
+
+const PREFIX = "a11ign-";
+const UNITS = { prefix: PREFIX, boardReportWorkflow: "board-report.yml", own: [] as string[] };
+const unit = (name: string) => `${PREFIX}${name}`;
+const TICKET_UNITS = ["chairman-listen.service", "crash-recover.service", "kernel-reboot.service", "kernel-reboot.timer", "tmp-prune.service", "tmp-prune.timer", "worktree-prune.service", "worktree-prune.timer"].map(unit);
+
+const hostWith = (extra: Record<string, unknown>) => parseHostConfig(JSON.stringify({ ...JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")), ...extra }), "unit-removal test host.json");
+
+/** A host whose installed directory holds every unit an org host gets, and a `systemctl` that remembers what it was told and refuses to disable `failing`. */
+function installedOrgHost({ failing = "" } = {}) {
+  const installedDir = join(tmpDir("unit-removal-"), "systemd/user");
+  mkdirSync(installedDir, { recursive: true });
+  const calls: string[] = [];
+  const said: string[] = [];
+  let refused = failing;
+  const systemctl = (args: string[]) => {
+    calls.push(args.join(" "));
+    if (refused !== "" && args[0] === "disable" && args.includes(refused)) throw new Error("the manager said no");
+    return "";
+  };
+  const deps = (mode: "org" | "tickets") => ({ installedDir, systemctl, out: (line: string) => { said.push(line); }, host: hostWith({ mode }), units: UNITS, projectUnitsDir: null, declaredKeys: new Set(["messaging"]), git: () => "" });
+  hostUnitsUpkeep(deps("org"));
+  calls.length = 0;
+  said.length = 0;
+  const names = () => readdirSync(installedDir).filter((name) => !name.includes(".bak-")).sort();
+  const keptOf = (name: string) => readdirSync(installedDir).filter((file) => file.startsWith(`${name}.bak-`)).map((file) => readFileSync(join(installedDir, file), "utf8"));
+  return { installedDir, calls, said, names, keptOf, deps, allow: () => { refused = ""; }, upkeep: () => hostUnitsUpkeep(deps("tickets")) };
+}
+
+test("HEY-296: on a tickets host one update leaves only the units the mode uses, and a second changes nothing", () => {
+  const host = installedOrgHost();
+  const before = host.names();
+  assert.ok(before.includes(unit("work-tick.timer")) && before.includes(unit("trace-publish-serve.service")), "POSITIVE CONTROL: the org's units are installed");
+
+  host.upkeep();
+
+  assert.deepEqual(host.names(), TICKET_UNITS);
+  assert.ok(host.calls.includes(`disable --now ${unit("work-tick.timer")}`), "a timer is disabled and stopped");
+  assert.ok(host.calls.includes(`disable --now ${unit("otel-receiver.service")}`), "and a long-running service");
+  assert.ok(host.calls.includes(`stop ${unit("work-tick.service")}`), "a oneshot is stopped");
+  assert.ok(host.calls.includes(`reset-failed ${unit("trace-ingest.service")}`));
+  assert.equal(host.calls.filter((call) => call === "daemon-reload").length, 1);
+  assert.ok(host.calls.indexOf(`disable --now ${unit("work-tick.timer")}`) < host.calls.indexOf(`stop ${unit("work-tick.service")}`), "the timer goes before its service");
+  assert.ok(host.said.some((line) => line.startsWith(`REMOVED ${unit("work-tick.timer")}: this host's mode is \`tickets\``)));
+
+  host.calls.length = 0;
+  host.said.length = 0;
+  host.upkeep();
+  assert.deepEqual([host.calls, host.said, host.names()], [[], [], TICKET_UNITS]);
+});
+
+test("HEY-296: on an org host nothing is removed", () => {
+  const host = installedOrgHost();
+  const before = host.names();
+  hostUnitsUpkeep(host.deps("org"));
+  assert.deepEqual([host.names(), host.calls], [before, []]);
+});
+
+test("HEY-296: a masked unit, a name the tool does not ship and a drop-in folder are left, and a text edited by hand is kept", () => {
+  const host = installedOrgHost();
+  const masked = join(host.installedDir, unit("chairman-watch.timer"));
+  rmSync(masked);
+  symlinkSync("/dev/null", masked);
+  writeFileSync(join(host.installedDir, unit("work-tick.service")), "[Service]\n# edited by hand\n");
+  writeFileSync(join(host.installedDir, unit("fleet-nightly.timer")), "[Timer]\n");
+  mkdirSync(join(host.installedDir, `${unit("work-tick.service")}.d`));
+
+  host.upkeep();
+
+  assert.ok(lstatSync(masked).isSymbolicLink(), "the masked unit is still masked");
+  assert.ok(existsSync(join(host.installedDir, unit("fleet-nightly.timer"))), "a name the tool does not ship stays");
+  assert.ok(existsSync(join(host.installedDir, `${unit("work-tick.service")}.d`)), "the drop-in folder stays");
+  assert.ok(!host.names().includes(unit("work-tick.service")), "the unit edited by hand was removed");
+  assert.deepEqual(host.keptOf(unit("work-tick.service")), ["[Service]\n# edited by hand\n"]);
+});
+
+test("HEY-296: a unit that cannot be stopped keeps its file and is said, the others still go, and the next update tries again", () => {
+  const host = installedOrgHost({ failing: unit("work-tick.timer") });
+
+  assert.throws(host.upkeep, new RegExp(`COULD NOT REMOVE ${unit("work-tick.timer")}: the manager said no`));
+  assert.ok(host.names().includes(unit("work-tick.timer")), "the file is still there");
+  assert.ok(!host.names().includes(unit("trace-ingest.timer")), "the next one was removed");
+
+  host.allow();
+  host.upkeep();
+  assert.deepEqual(host.names(), TICKET_UNITS);
+});
+
+test("HEY-296: a project's own unit is left, even under a name the tool also ships", () => {
+  const host = installedOrgHost();
+  const projectUnitsDir = tmpDir("unit-removal-project-");
+  writeFileSync(join(projectUnitsDir, unit("work-tick.timer")), "[Timer]\n");
+
+  hostUnitsUpkeep({ ...host.deps("tickets"), projectUnitsDir, units: { ...UNITS, own: [unit("work-tick.timer")] } });
+
+  assert.ok(host.names().includes(unit("work-tick.timer")), "the project's unit stays");
+  assert.ok(!host.names().includes(unit("trace-ingest.timer")), "POSITIVE CONTROL: the tool's own are removed");
+});

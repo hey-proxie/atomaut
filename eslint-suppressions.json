@@ -2549,7 +2549,7 @@
       "count": 7
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 9
+      "count": 7
     }
   },
   "scripts/lint.ts": {
@@ -5505,10 +5505,10 @@
   },
   "src/host-units/shipped-unit-texts-and-declarations.ts": {
     "clean-code-book/ai-no-inline-comments": {
-      "count": 76
+      "count": 75
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 42
+      "count": 38
     },
     "max-lines": {
       "count": 1

@@ -255,7 +255,7 @@ test("A11-132: every editable entry says when a change is in force, every entry 
   const dangerous = editable.flatMap((entry) => (entry.edit.editable && entry.edit.dangerous !== undefined ? [`${entry.file} ${entry.key}`] : []));
   assert.deepEqual(dangerous.sort(), [
     "host.json binDir", "host.json clones.<name>", "host.json events.receiver.port", "host.json events.receiver.secretPath", "host.json home",
-    "host.json primary", "host.json projects", "host.json stateDir", "host.json tickets.connectors", "host.json tickets.deny", "host.json tickets.drafts",
+    "host.json mode", "host.json primary", "host.json projects", "host.json stateDir", "host.json tickets.connectors", "host.json tickets.deny", "host.json tickets.drafts",
     "host.json tickets.plugins", "host.json tickets.preflight", "host.json tickets.providers.codeHost.identity.<role>.keyPath",
     "host.json tickets.providers.codeHost.identity.<role>.mode", "host.json tickets.providers.exposure.port", "host.json tickets.providers.exposure.tailnetPorts",
     "host.json tickets.providers.exposure.uiPort", "host.json tickets.providers.publish.connectors", "host.json tickets.providers.publish.run",
