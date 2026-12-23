@@ -42,12 +42,13 @@ export async function placementOf(reads: PlacementReads, findings: readonly Plac
 }
 
 /**
- * Where one finding stands: from the second generation on, about its parent's subject, it is parked.
+ * Where one finding stands: from the second generation on, about its parent's subject, it is parked. One that keeps today's way does not wait for the tracker: its line is then its run alone.
  * @param reads the ledger's lines and the tracker
  * @param finding what a run found
  */
 async function placeOne(reads: PlacementReads, finding: Placed): Promise<Placement> {
-  const line = await lineOf(reads, finding.runKey);
+  const walked = lineOf(reads, finding.runKey);
+  const line = await (finding.exempt ? walked.catch(() => [finding.runKey]) : walked);
   const parent = finding.exempt || line.length < 2 ? null : await reads.read(finding.runKey);
   return { line, parked: parent !== null && isSameSubject(finding, parent), exempt: finding.exempt };
 }

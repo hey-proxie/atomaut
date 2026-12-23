@@ -8,6 +8,7 @@ import { loadMarks, saveMarks, withReleased } from "../marks.ts";
 import { loadHeld } from "../held.ts";
 import { findingKeys, parkedKeys } from "./chains.ts";
 import { isExempt } from "./exempt.ts";
+import { placementOf } from "./placement.ts";
 import { foundByLine } from "./line.ts";
 import { chainBoard, IN_HEAD, WRONG_NAME, NO_MORE_DECISION } from "./chain.test.support.ts";
 
@@ -41,4 +42,11 @@ test("HEY-324: a finding filed before its line was recorded is still told as one
   const ticket = (key: string, title: string, description = foundByLine("HEY-257")) => ({ ticket: { key, title, description } });
   const entries = [ticket("OLD-1", "A comment is misread"), ticket("OLD-2", "The log leaks the API key"), ticket("OWN-1", "Somebody's own ticket", "Text.")];
   assert.deepEqual([...findingKeys(stateDir, entries)], ["OLD-1"]);
+});
+
+test("HEY-324: a security finding is filed though its finder's ticket cannot be read, and another waits", async () => {
+  const reads = { descent: {}, read: async () => { throw new Error("Linear answered 503"); } };
+  const finding = { title: "The log leaks the API key", description: "", runKey: "A-2", exempt: true, released: false };
+  assert.deepEqual(await placementOf(reads, [finding]), { line: ["A-2"], parked: false, exempt: true });
+  await assert.rejects(placementOf(reads, [{ ...finding, exempt: false }]));
 });
