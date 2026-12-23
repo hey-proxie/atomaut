@@ -1,4 +1,6 @@
 // no-token: gh -- the board is a real `createBoard` over a fake tracker and code host with a stand-in pool; the request thread is a stand-in that records what it is told; nothing is spawned
+import { requestHealthView } from "./health-route.ts";
+import type { EventSourceRow } from "./change-hints/event-source.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
@@ -145,6 +147,13 @@ test(`the request thread is started again ${RESTARTS} times within ${RESTART_WIN
   assert.equal(mayRestart(), true, "the deaths of a minute ago no longer count");
 });
 
+test("HEY-287: the board thread's snapshot carries each repository's source of GitHub changes, and /api/health serves it", () => {
+  const rows: readonly EventSourceRow[] = [{ repository: "nbl-ui-netbox", source: "poll", reason: "this machine has no event receiver" }];
+  const { started } = startedThread(undefined, () => rows);
+  const [{ snapshot }] = started;
+  assert.deepEqual(requestHealthView(snapshot.loop, { snapshot, receivedAt: 7 }, 7, 0).eventSources, rows);
+});
+
 /** A stand-in request thread: what it was told, and a way to say something to the board thread or to end. */
 class StandIn extends EventEmitter {
   readonly #told: ToRequests[] = [];
@@ -165,8 +174,8 @@ class StandIn extends EventEmitter {
 /** The queues `thread` was told, oldest first: a snapshot whose queue did not change carries none. */
 const queuesTold = (thread: StandIn): readonly Queue[] => thread.told().flatMap((message) => (message.kind === "snapshot" && message.snapshot.queue !== undefined ? [message.snapshot.queue] : []));
 
-/** The board thread over `boardOver()`'s board with stand-in threads, its interval driven by the test, and with `budgetWaits` when given. */
-function startedThread(budgetWaits?: () => readonly WaitingAsk[]) {
+/** The board thread over `boardOver()`'s board with stand-in threads, its interval driven by the test, and with `budgetWaits` and `eventSources` when given. */
+function startedThread(budgetWaits?: () => readonly WaitingAsk[], eventSources?: () => readonly EventSourceRow[]) {
   const { board: made, data } = boardOver();
   const exposure = { asked: 0 };
   const board = { ...made, terminalAddress: async () => { exposure.asked += 1; return "https://agents.example/w/{name}"; } };
@@ -174,7 +183,7 @@ function startedThread(budgetWaits?: () => readonly WaitingAsk[]) {
   const started: RequestThreadData[] = [];
   const ticks: (() => void)[] = [];
   const said = { listening: [] as number[], err: [] as string[], exits: [] as number[] };
-  const thread = startBoardThread({ board, health: () => HEALTH, data, terminal: null, ...(budgetWaits === undefined ? {} : { budgetWaits }),
+  const thread = startBoardThread({ board, health: () => HEALTH, data, terminal: null, ...(budgetWaits === undefined ? {} : { budgetWaits }), ...(eventSources === undefined ? {} : { eventSources }),
     start: (workerData) => { started.push(workerData); const standIn = new StandIn(); threads.push(standIn); return standIn as unknown as RequestThread; },
     every: (run, ms) => { assert.equal(ms, SNAPSHOT_MS); ticks.push(run); }, now: () => 7,
     listening: (port) => said.listening.push(port), err: (line) => said.err.push(line), exit: (code) => said.exits.push(code) });

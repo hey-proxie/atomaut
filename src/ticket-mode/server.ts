@@ -130,6 +130,8 @@ import { answerKeyed, holdsRun, plansOf, readChoice, type ReadBoard, readinessAn
 import { queueView, type QueueView } from "./queue-view.ts";
 import { startBoardThread } from "./board-thread.ts";
 import { startChangeHints } from "./change-hints/start.ts";
+import { sourceBook, type SourceBook } from "./change-hints/source-book.ts";
+import { declaredRepositories } from "./change-hints/declared.ts";
 import { startExitCode } from "./start-exit.ts";
 import { openQueueFiles } from "./queue-store/files.ts";
 import { historySweep } from "./queue-store/history.ts";
@@ -342,7 +344,8 @@ async function serve(): Promise<void> {
   await board.pool.reconcile();
   // The HTTP server runs on the request thread (A11-282), so the pool's synchronous calls below hold no request. This thread stays the queue's one writer.
   health.counting(() => codeHost.readCallCounts?.() ?? null);
-  thread = startBoardThread({ board, health: health.view, terminal: settings.terminal, budgetWaits: () => jobserver.waiting(),
+  const sources = sourceBookOf(settings);
+  thread = startBoardThread({ board, health: health.view, terminal: settings.terminal, budgetWaits: () => jobserver.waiting(), eventSources: sources.rows,
     data: { role: REQUEST_THREAD, settings, key, claimant: claimantOf(settings), paths, toolVersion: toolVersionOf(), agentOrgVersion: agentOrgVersionDefault() },
     start: (workerData) => new Worker(new URL("./request-thread.ts", import.meta.url), { workerData }),
     listening: (port) => {
@@ -358,7 +361,19 @@ async function serve(): Promise<void> {
     ciLedger: ciLedgerSweep({ path: ciDaysPath(settings.stateDir), queue: board.store.get, now: boardDeps.now ?? Date.now }),
     history: historySweep({ store: board.store, ledgerPath: ciDaysPath(settings.stateDir), now: boardDeps.now ?? Date.now }),
     cloneInstall: cloneInstallSweep({ clones: () => settings.clones }) });
-  startHintsBesideTimers(board.pool, settings.stateDir);
+  startHintsBesideTimers(board.pool, settings.stateDir, sources);
+}
+
+/**
+ * What keeps each repository's source of change hints for the board of `settings` (HEY-287).
+ *
+ * @param settings the board's settings
+ * @param settings.clones the host's clones
+ * @param settings.eventSources what `tickets.eventSources` names
+ * @param settings.stateDir the board's state directory
+ */
+function sourceBookOf({ clones, eventSources, stateDir }: TicketSettings): SourceBook {
+  return sourceBook({ clones, settings: eventSources, stateDir, origins: (cloned) => warmOrigins(cloned), declared: declaredRepositories, log: (line) => void process.stderr.write(`ticket:serve: ${line}\n`) });
 }
 
 /**
@@ -366,10 +381,11 @@ async function serve(): Promise<void> {
  *
  * @param pool the board's pool
  * @param stateDir the board's state directory
+ * @param book where each repository's source is kept
  */
-function startHintsBesideTimers(pool: ReturnType<typeof createBoard>["pool"], stateDir: string): void {
+function startHintsBesideTimers(pool: ReturnType<typeof createBoard>["pool"], stateDir: string, book: SourceBook): void {
   const reads = pool.hintedReads?.();
-  if (reads !== undefined) void startChangeHints({ env: process.env, stateDir, reads, log: (line) => void process.stderr.write(`ticket:serve: ${line}\n`) });
+  if (reads !== undefined) void startChangeHints({ env: process.env, stateDir, reads, book, log: (line) => void process.stderr.write(`ticket:serve: ${line}\n`) });
 }
 
 /**

@@ -54,6 +54,7 @@ test("the `tickets` block and `stateDir` override the defaults", () => {
     toolRepository: null,
     connectors: [],
     neverHold: [],
+    eventSources: {},
     publish: null,
     drafts: true,
     designTools: false,

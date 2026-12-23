@@ -92,6 +92,17 @@ test("HEY-274: board_status says what the board wrote in the last minute and its
   assert.deepEqual(await lines(), []);
 });
 
+test("HEY-287: board_status says how many repositories have each source of GitHub changes, and nothing for a board that sends none", async () => {
+  const lines = async (eventSources?: unknown): Promise<string[]> => {
+    const health = { ...(ROUTES["GET /api/health"] as object), ...(eventSources === undefined ? {} : { eventSources }) };
+    return (await call("board_status", {}, { ...ROUTES, "GET /api/health": health })).text.split("\n").filter((line) => line.startsWith("GitHub changes"));
+  };
+  const rows = [{ repository: "atomaut", source: "webhook", reason: "" }, { repository: "plugin", source: "poll", reason: "", failing: true }];
+  assert.deepEqual(await lines(rows), ["GitHub changes: 1 by webhook, 1 by polling; forced to webhook but polled meanwhile: plugin"]);
+  assert.deepEqual(await lines(null), []);
+  assert.deepEqual(await lines(), []);
+});
+
 /** board_status's four host lines (A11-478) for `host`. */
 async function hostLinesOf(host: HostRead): Promise<string[]> {
   const { text } = await call("board_status", {}, { ...ROUTES, "GET /api/host": host });
