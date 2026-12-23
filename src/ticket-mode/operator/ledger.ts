@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-/** The ledger's file name, the board's to write: a run that names it is refused by the ticket hook. */
+/** The ledger's file name, the board's to write: a run that writes it is refused by the ticket hook. */
 export const OPERATOR_LEDGER_FILE = "operator-runs.json";
 
 /** How many days of runs are kept. */
