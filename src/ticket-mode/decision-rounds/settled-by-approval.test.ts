@@ -201,7 +201,7 @@ test("HEY-325: a round stays while a person's feedback on the pull request is un
   const run = await approvedRun();
   Object.assign(run.pull, { feedback: { feedbackAt: clock.ms, authors: ["a-person"] } });
   await watch(run);
-  assert.equal(logOf(run.fixture.store.get(), KEY).some((event) => event.kind === "round-dropped"), false);
+  assertRoundStays(run);
 });
 
 for (const broken of ["tracker", "host"] as const) {

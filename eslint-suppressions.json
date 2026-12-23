@@ -20059,7 +20059,7 @@
   },
   "src/ticket-mode/pool-reviewers.ts": {
     "clean-code-book/ai-no-inline-comments": {
-      "count": 54
+      "count": 53
     },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 11

@@ -850,10 +850,9 @@ function recordedStartOf(ctx: PoolContext, { url, head, kind, adopted }: Readonl
   kind.recorded.add(key);
   // The decisions a start was briefed with are known only when a run holds the pull request: with none, the brief carries no ticket, and a later change cannot be told from the first sight of them.
   const decisions = heldBy(ctx, url) === undefined ? {} : { decisions: kind.brief.decisions ?? "", plan: kind.brief.planDecisions ?? "" };
-  // The lines of the ticket's Decisions that summoned this re-review, kept so that a re-review that stays not convinced after them can be shown to the planner (A11-290).
-  const decided = (kind.brief.rereview?.decisions ?? []).filter(({ kind: change }) => change === "added").map(({ text }) => text).join("\n");
   const stoodIn = kind.standsIn === true ? earlierLook : undefined;
-  looks.set(key, briefedLook(stoodIn === undefined ? { at: ctx.now(), body: kind.body, ...decisions, ...(decided === "" ? {} : { decided }), ...(kind.brief.rereview === undefined ? {} : { rereview: kind.brief.rereview }) } : standInLook(stoodIn, ctx.now()), adopted ? undefined : decisions.decisions));
+  const look = stoodIn === undefined ? freshLook(ctx.now(), kind, decisions) : standInLook(stoodIn, ctx.now());
+  looks.set(key, briefedLook(look, adopted ? undefined : decisions.decisions));
   return { recordedBefore, earlierLook };
 }
 
@@ -895,6 +894,13 @@ function refusedStartOf(ctx: PoolContext, { url, head, kind, started, recordedBe
   rememberReviewers(ctx);
   if (!refusedHeads.has(dropped)) { refusedHeads.add(dropped); log(errorLine(started.refusal, { code: "reviewer-start-failed", ticket: heldBy(ctx, url)?.ticket.key })); }
   return { refusal: started.refusal, tookOver: null, ...withUnclaimed(started.unclaimed) };
+}
+
+/** The look of a start of `kind` at `at` that stands in for none, with the `decisions` known of its brief. It keeps the lines of the ticket's Decisions that summoned a re-review, so that one that stays not convinced after them can be shown to the planner (A11-290). PURE. */
+function freshLook(at: number, kind: StartKind, decisions: Pick<Look, "decisions" | "plan">): Look {
+  const { rereview } = kind.brief;
+  const decided = (rereview?.decisions ?? []).filter(({ kind: change }) => change === "added").map(({ text }) => text).join("\n");
+  return { at, body: kind.body, ...decisions, ...(decided === "" ? {} : { decided }), ...(rereview === undefined ? {} : { rereview }) };
 }
 
 /** `look` with the Decisions its reviewer was started with, `briefed`, where this start knows them (HEY-325). PURE. */
