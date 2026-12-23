@@ -6,6 +6,8 @@ import { agentOrgCommand } from "../acceptance-commands/suite-and-checkout-comma
 import { COMMANDS, FIXED_ARGS } from "../commands.ts";
 import { HOME_CHECKOUT, HOME_SETTINGS, PROJECT_DECLARATION_PATH, ProjectDeclarationRefusal } from "../project-config.ts";
 import { roleBriefPath } from "../project-roles.ts";
+import { hostModeOf, type HostModeReading } from "./host-mode.ts";
+import { UNIT_MODES } from "./unit-asks.ts";
 import { agentOrgHome } from "../install/paths.ts";
 import { installedToolLink, toolDir } from "../install/tool-versions.ts";
 import { HostConfigRefusal, LONG_RUNNING_TEMPLATES, TEMPLATE_SUFFIX, homeHostConfig, hostConfigPath, primarySettingsOf, settingsOf, leadsWorkspacesText, readBeforeTick, readUnitsDeclaration, renderTemplate, renderedName, templateValues } from "../host-config.ts";
@@ -268,9 +270,10 @@ const OTHER_TOOL_FORMS: Readonly<Record<string, ReadonlyArray<readonly [RegExp, 
  * @param deps.units the units
  * @param deps.declaredKeys the declaredKeys
  * @param deps.host the host
+ * @param deps.env where the host's mode is read from
  */
-export function shippedUnitNames({ shippedDir = SHIPPED_DIR, readDir = readdirSync, projectUnitsDir, units, declaredKeys, host }: ShippedDeps = {}) {
-  return shippedUnits(shippedDir, { read: readDir, projectUnitsDir, prefix: units?.prefix, declaredKeys, host });
+export function shippedUnitNames({ shippedDir = SHIPPED_DIR, readDir = readdirSync, projectUnitsDir, units, declaredKeys, host, env }: ShippedDeps = {}) {
+  return shippedUnits(shippedDir, { read: readDir, projectUnitsDir, prefix: units?.prefix, declaredKeys, host, env });
 }
 
 /**
@@ -278,35 +281,48 @@ export function shippedUnitNames({ shippedDir = SHIPPED_DIR, readDir = readdirSy
  * they install as) and, when there is one, the project's.
  * An `OPTIONAL_UNITS` template is listed only when `declaredKeys` holds its key: the real project's, read on first need, for the real directory,
  * and none for a fixture's, so a test directory is never switched on by a11ign's own declaration.
- * @param [dir] @param {{ read?: typeof readdirSync, projectUnitsDir?: string | null, prefix?: string, declaredKeys?: ReadonlySet<string> }} [deps]
+ * `dir` holds the templates; `read`, `projectUnitsDir`, `prefix`, `declaredKeys`, `host` and `env` stand in for this machine's own.
  * @returns
  */
-export function shippedUnits(dir: string = SHIPPED_DIR, { read = readdirSync, projectUnitsDir, prefix, declaredKeys, host }: { read?: typeof readdirSync; projectUnitsDir?: string | null; prefix?: string; declaredKeys?: ReadonlySet<string>; host?: HostConfig; } = {}): string[] {
+export function shippedUnits(dir: string = SHIPPED_DIR, { read = readdirSync, projectUnitsDir, prefix, declaredKeys, host, env }: { read?: typeof readdirSync; projectUnitsDir?: string | null; prefix?: string; declaredKeys?: ReadonlySet<string>; host?: HostConfig; env?: NodeJS.ProcessEnv; } = {}): string[] {
   const projectDir = projectUnitsDir !== undefined ? projectUnitsDir : dir === SHIPPED_DIR ? PROJECT_UNITS_DIR : null;
-  let keys: ReadonlySet<string> | undefined = declaredKeys;
-  // THE HOST'S EVENTS, read on first need: the real host's for the real directory (or the `host` handed in), and none -- `poll` -- for a fixture's, as for `declaredKeys`.
-  let hostRead = false;
-  let events: Readonly<EventsDeclaration> | undefined;
-  const hostAsks = (name: string) => {
-    if (!hostRead) {
-      events = (host ?? (dir === SHIPPED_DIR ? homeHostConfig() : undefined))?.events;
-      hostRead = true;
-    }
-    return HOST_OPTIONAL_UNITS[name](events);
-  };
-  const asked = (name: string) => {
-    if (Object.hasOwn(HOST_OPTIONAL_UNITS, name) && !hostAsks(name)) return false;
-    if (!Object.hasOwn(OPTIONAL_UNITS, name)) return true;
-    keys ??= dir === SHIPPED_DIR ? declaredProjectKeys() : new Set();
-    return keys.has(OPTIONAL_UNITS[name]);
-  };
-  const own = namesIn(dir, read).filter(asked).flatMap((name) => {
+  const whyNot = templateRefusals(dir, { declaredKeys, host, env });
+  const own = namesIn(dir, read).filter((name) => whyNot(name) === null).flatMap((name) => {
     if (!name.endsWith(TEMPLATE_SUFFIX)) return isUnit(name) ? [name] : [];
     const rendered = renderedName(name, prefix ?? readUnitsDeclaration().prefix);
     return isUnit(rendered) ? [rendered] : [];
   });
   const theirs = projectDir === null ? [] : namesIn(projectDir, read).filter(isUnit);
   return [...new Set([...own, ...theirs])].sort();
+}
+
+/**
+ * Why this host is not shipped the unit template `name`, or `null` when it is. Three rules, and a template must pass every one that names it: the host's `events` (`HOST_OPTIONAL_UNITS`),
+ * the project's declared keys (`OPTIONAL_UNITS`) and the host's mode (`UNIT_MODES`). Each fact is read on first need: the real host's and project's for the real directory (or the `host` and
+ * `declaredKeys` handed in), and none for a fixture's, so a test directory is never switched by this machine's own declarations. A fixture with no host has no mode, and no mode refuses nothing.
+ * `dir` is the directory the templates are read from; `declaredKeys` and `host` stand in for the two declarations, and `env` is where the host's mode is read from.
+ */
+export function templateRefusals(dir: string, { declaredKeys, host, env }: Pick<ShippedDeps, "declaredKeys" | "host" | "env"> = {}): (name: string) => string | null {
+  let keys: ReadonlySet<string> | undefined = declaredKeys;
+  let hostRead: { host: HostConfig | undefined } | undefined;
+  let modeRead: HostModeReading | undefined;
+  const hostOf = () => (hostRead ??= { host: host ?? (dir === SHIPPED_DIR ? homeHostConfig() : undefined) }).host;
+  const eventsRefusal = (name: string) => {
+    if (!Object.hasOwn(HOST_OPTIONAL_UNITS, name) || HOST_OPTIONAL_UNITS[name](hostOf()?.events)) return null;
+    return "host.json's `events` does not ask for it";
+  };
+  const keyRefusal = (name: string) => {
+    if (!Object.hasOwn(OPTIONAL_UNITS, name)) return null;
+    keys ??= dir === SHIPPED_DIR ? declaredProjectKeys() : new Set();
+    return keys.has(OPTIONAL_UNITS[name]) ? null : `the project's declaration has no \`${OPTIONAL_UNITS[name]}\` key`;
+  };
+  const modeRefusal = (name: string) => {
+    const declared = Object.hasOwn(UNIT_MODES, name) ? hostOf() : undefined;
+    if (declared === undefined) return null;
+    modeRead ??= hostModeOf(declared, { env });
+    return UNIT_MODES[name].includes(modeRead.mode) ? null : `this host's mode is \`${modeRead.mode}\`, which does not use it: ${modeRead.why}`;
+  };
+  return (name) => eventsRefusal(name) ?? keyRefusal(name) ?? modeRefusal(name);
 }
 
 /** @param dir @param {typeof readdirSync} read @returns {string[]} */

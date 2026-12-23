@@ -10,6 +10,11 @@ a worker can choose from:
   "tickets": { "max": 3 } }
 ```
 
+**`mode`** is what a machine that also declares a project serves: `"org"` or `"tickets"`. A `tickets` machine gets only the units ticket mode uses
+(the listener, the event receiver and its tunnel, the two prunes, the kernel reboot and the after-crash repair), and each update removes the tool's other
+units from it, keeping a copy of each beside where it was. Without the key a machine is `tickets` only when it has a `tickets` block, no wake ledger and no
+herdr `org` session; anything else, a doubt included, is `org`. **A new org machine that has never woken a seat has neither sign: set `"mode": "org"`.**
+
 | key | |
 | --- | --- |
 | [`tickets.providers`](../../src/ticket-mode/config-schema.ts) | |

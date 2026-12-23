@@ -57,7 +57,10 @@ export const primarySettingsOf = (host: Readonly<HostConfig>): string | undefine
  * `triage` is the one key that `parseHostConfig` ALWAYS sets (a hand-built `HostConfig` in a test may leave it out, hence the `?`), `{ provider: "none" }` when the declaration has none, because "no triage" is a value the
  * wake path reads and not a question it asks of the shape (a later row routes on it; this one routes nothing).
  */
-export type HostConfig = { schema: number, home: string, binDir: string, primary: string, projects: HostProject[], gh: GhDirectories, tool?: string, toolVersion?: string, stateDir?: string, clones?: Readonly<Record<string, string>>, triage?: Readonly<TriageDeclaration>, events?: Readonly<EventsDeclaration>, github?: Readonly<GithubDeclaration> };
+export type HostConfig = { schema: number, home: string, binDir: string, primary: string, projects: HostProject[], gh: GhDirectories, tool?: string, toolVersion?: string, stateDir?: string, clones?: Readonly<Record<string, string>>, mode?: HostMode, servesTickets?: true, triage?: Readonly<TriageDeclaration>, events?: Readonly<EventsDeclaration>, github?: Readonly<GithubDeclaration> };
+/** What a host serves (HEY-296): an org of standing sessions, or tickets only. `host-units/host-mode.ts` reads it where `mode` is absent. */
+export type HostMode = "org" | "tickets";
+export const HOST_MODES: readonly HostMode[] = Object.freeze(["org", "tickets"]);
 export type TriageDeclaration = { provider: "none" } | { provider: "jev", keyPath: string, minConfidence: number };
 export type EventsReceiver = { port: number, secretPath: string, tunnel: "cloudflare" | "tailscale" };
 /** How GitHub reaches the receiver (a11ign/a11ign#5197): `tailscale-funnel` serves its loopback port at `publicUrl`; `none` (the default, and an absent key) exposes nothing. */
@@ -402,10 +405,21 @@ export function parseHostConfig(text: string, source: string = HOST_DECLARATION_
     ...(tool === undefined ? {} : { tool, toolVersion }),
     ...(stateDir === undefined ? {} : { stateDir }),
     ...(clones === undefined ? {} : { clones }),
+    ...readMode(host, source),
+    ...(isObject(host.tickets) ? { servesTickets: true as const } : {}),
     triage: readTriage(host, source),
     events: readEvents(host, source),
     github: readGithub(host, source),
   });
+}
+
+/** The `mode` that `host`, the file read from `source`, declares, or no key at all, so a host that declares none parses as it did. */
+function readMode(host: Record<string, unknown>, source: string): { mode?: HostMode } {
+  if (host.mode === undefined) return {};
+  if (!HOST_MODES.includes(host.mode as HostMode)) {
+    throw new HostConfigRefusal("mode", `${JSON.stringify(host.mode)} is not one of ${HOST_MODES.map((mode) => `"${mode}"`).join(", ")}`, source);
+  }
+  return { mode: host.mode as HostMode };
 }
 
 /**

@@ -1,7 +1,3 @@
 # The units that must succeed within a time, on each host that has run them (HEY-289, rule 4). `unit` is the name after the project's prefix: `auto-update` is `<project>-auto-update.service`.
 # `within` is hours (`h`) or days (`d`). Units that run every few minutes and fail loudly are the "keeps failing" rule's, not this list's.
 - { unit: auto-update, within: 2h }
-- { unit: board-report, within: 26h }
-- { unit: manager-spend-post, within: 26h }
-- { unit: confidence-post, within: 26h }
-- { unit: trace-weekly, within: 8d }

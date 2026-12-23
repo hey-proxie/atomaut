@@ -32,6 +32,7 @@
 // read it, as `tickets.max` once the queue file holds its own `max`).
 import { FLEET_COMMAND_ROWS } from "./config-schema-fleet.ts";
 import { IDLE_FILL_ROWS } from "./config-schema-idle-fill.ts";
+import { INSTALLED_UNIT_ROWS } from "./config-schema-installed-units.ts";
 import { MESSAGING_ROWS } from "./config-schema-messaging.ts";
 import { OPERATOR_ROWS } from "./config-schema-operator.ts";
 import { TRACKER_ROWS } from "./config-schema-tracker.ts";
@@ -122,10 +123,7 @@ export const SCHEMA: readonly SchemaEntry[] = [
   { key: "projects[].checkout", file: HOST, group: "Machine", type: "absolute path", absent: "unset", default: null,
     explanation: "The checkout the project is kept in on this machine.", breaks: "A relative path is refused, and the project's commands run in the wrong folder.", edit: { editable: false, why: "a list is changed as a whole: edit projects" } },
   { key: "projects[].settings", file: HOST, group: "Machine", type: "absolute path", absent: "default", default: "the project's checkout", explanation: "The folder the project's settings are kept in on this machine, apart from the repository its checkout holds: its `.agent-org/` (project.json, roles, memories, switches). By convention ~/.agent-org/projects/<id>. Paths in the settings that start with `.agent-org/` are read here, and every other relative path, which names a file of the repository, in the checkout.", breaks: "A relative path is refused by name. A folder with no `.agent-org/project.json` stops every command of the project, naming the file.", edit: { editable: false, why: "a list is changed as a whole: edit projects" } },
-  { key: "tool", file: HOST, group: "Machine", type: "absolute path", absent: "unset", default: null,
-    explanation: "The checkout of the tool, when the tool is installed beside the projects it serves.", breaks: "A path with a space or a systemd specifier is refused, and one inside a project's checkout is refused, since update-tool would detach that checkout.", edit: { editable: true, input: "text", applies: "unit", unit: "the units this machine installs for its host file" } },
-  { key: "toolVersion", file: HOST, group: "Machine", type: "\"latest\" or a release tag such as \"v0.7.8\"", absent: "default", default: "latest",
-    explanation: "Which release the tool's checkout follows: the newest, or one release pinned as a rollback.", breaks: "Refused without `tool`. A branch or a bare version is refused by name.", edit: { editable: true, input: "text", applies: "unit", unit: "the units this machine installs for its host file" } },
+  ...INSTALLED_UNIT_ROWS,
   { key: "stateDir", file: HOST, group: "Machine", type: "absolute path", absent: "default", default: "~/.local/state/atomaut for ticket mode; ~/.cache/atomaut for the older readers",
     explanation: "Where the tool keeps its state files: the queue, each ticket's brief, attachments and outcome, the choice, and the machine's own records.", breaks: "A relative path is refused. Moving it moves where every reader looks, so the queue and its records are not found where they were.", edit: { editable: true, input: "text", applies: "unit", unit: "the units this machine installs for its host file", dangerous: "Where the queue and the machine's records are kept: moving it leaves them where no reader looks." } },
   { key: "clones", file: HOST, group: "Machine", type: "map of repository name to absolute path", absent: "unset", default: null,
