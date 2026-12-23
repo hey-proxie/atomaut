@@ -1,9 +1,9 @@
-# HEY-325, step 2 of 3: the card and the `review` tool say that a re-review is running
+# HEY-325, step 1 of 3: a Decisions round the reviewer has settled ends without a worker
 
-A finished run awaiting review says "the reviewer is looking again at `<head>`" for a pull request under re-review, and a review ask that would start nothing meanwhile answers that a re-review is under way.
+A queued round that exists only for a change of the Decisions ends `reviewed` when the reviewer started with the present Decisions has approved every open pull request's head. The card and the Timeline say why, and the merge hold is lifted.
 
 Acceptance:
 
 ```bash
-node --import ./src/test-host-setup.ts --test src/ticket-mode/board-view/rereviewing.test.ts src/ticket-mode/pull-review-rereview.test.ts src/ticket-mode/pull-review-route.test.ts
+node --import ./src/test-host-setup.ts --test src/ticket-mode/decision-rounds/settled-by-approval.test.ts src/ticket-mode/dropped-rounds/detect.test.ts src/ticket-mode/board-view/settled-decisions.test.ts
 ```
