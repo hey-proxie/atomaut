@@ -6,14 +6,14 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { testFileArgumentsResolve } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { extractAcceptanceSection } from "../acceptance-commands/suite-and-checkout-commands.ts";
-import { hasFullHistoryDeclaration, jobCapabilities, deriveClosureRequirements, closureRequirementMessage } from "../acceptance-commands/command-classes-and-declarations.ts";
+import { testFileArgumentsResolve } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { hasFullHistoryDeclaration, jobCapabilities, deriveClosureRequirements, closureRequirementMessage } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { startFixtureProject, REAL_FILE } from "./acceptance-commands-fixture.ts";
 
 const THIS_FILE = fileURLToPath(import.meta.url);
 
-const TOOL_SRC = resolve(THIS_FILE, "..", "..");
+const TOOL_SRC = resolve(THIS_FILE, "..", "..", "..");
 
 const fixtureProject = startFixtureProject();
 after(fixtureProject.restore);

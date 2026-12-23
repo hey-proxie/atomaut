@@ -4,9 +4,9 @@
 
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { classifyCommand, acceptanceReport } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { extractAcceptanceSection, handRunAcceptanceReason } from "../acceptance-commands/suite-and-checkout-commands.ts";
-import { jobCapabilities, handRunDeclaration, handRunEvidence } from "../acceptance-commands/command-classes-and-declarations.ts";
+import { classifyCommand, acceptanceReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { extractAcceptanceSection, handRunAcceptanceReason } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { jobCapabilities, handRunDeclaration, handRunEvidence } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { startFixtureProject, SKIP_FIXTURE, REAL_FILE, WITH_TOKEN, NO_CAPABILITIES } from "./acceptance-commands-fixture.ts";
 
 const fixtureProject = startFixtureProject();

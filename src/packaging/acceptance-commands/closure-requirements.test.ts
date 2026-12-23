@@ -9,14 +9,14 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { classifyCommand, acceptanceReport, unmetCommandClosureRequirements } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { unmetCommandRequirements, singleNodeInvocation } from "../acceptance-commands/suite-and-checkout-commands.ts";
-import { testFileRequirements, deriveClosureRequirements, closureRequirementMessage, unmetClosureRequirements } from "../acceptance-commands/command-classes-and-declarations.ts";
+import { classifyCommand, acceptanceReport, unmetCommandClosureRequirements } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { unmetCommandRequirements, singleNodeInvocation } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { testFileRequirements, deriveClosureRequirements, closureRequirementMessage, unmetClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { startFixtureProject, spell, BOARD_STYLE_FIXTURE, WITH_TOKEN, spawnLineOf, syntheticBoardDocument } from "./acceptance-commands-fixture.ts";
 
 const THIS_FILE = fileURLToPath(import.meta.url);
 
-const TOOL_SRC = resolve(THIS_FILE, "..", "..");
+const TOOL_SRC = resolve(THIS_FILE, "..", "..", "..");
 
 const NO_TOKEN = { history: true, token: false, fleet: true, corpus: true };
 
@@ -317,7 +317,7 @@ test("#3103 deriveClosureRequirements: a reader reached ONLY through `atomaut/sr
 function assertUninstalledToolImportTerminates(dir: string): void {
   mkdirSync(join(dir, "sub"));
   writeFileSync(join(dir, "sub", "x.test.mjs"), `import { q } from "${"atomaut" + "/src/nobody-installed.mjs"}";\nexport const x = q;\n`);
-  const script = `import { deriveClosureRequirements } from ${JSON.stringify(new URL("../acceptance-commands/command-classes-and-declarations.ts", import.meta.url).href)};`
+  const script = `import { deriveClosureRequirements } from ${JSON.stringify(new URL("../../acceptance-commands/command-classes-and-declarations.ts", import.meta.url).href)};`
     + ` console.log(JSON.stringify(deriveClosureRequirements("sub/x.test.mjs")));`;
   const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], { cwd: dir, timeout: 30_000, encoding: "utf8" });
   assert.deepEqual(JSON.parse(out), []);

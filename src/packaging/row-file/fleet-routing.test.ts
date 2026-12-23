@@ -6,14 +6,14 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { testEach } from "../lib/test-each.ts";
-import { regionRefusalReason } from "../row-file/issue-body-and-region-checks.ts";
-import { NOT_A_COMMIT } from "../region-paths.ts";
-import { startability, subjectAndRegionFacts } from "../row-reachability.ts";
-import { declarationDisagreement, fleetOrLabAcceptance, untrimmedFleetMention } from "../acceptance-commands/command-classes-and-declarations.ts";
-import { directoryRegionWarning, slashlessDirectoryWarning, unrecognisedRegionWarning } from "../row-file/issue-body-and-region-checks.ts";
-import { withAcceptanceLane } from "../row-file/roadmap-and-milestone-checks.ts";
-import { forgetActivation } from "../plugins/active.ts";
+import { testEach } from "../../lib/test-each.ts";
+import { regionRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
+import { NOT_A_COMMIT } from "../../region-paths.ts";
+import { startability, subjectAndRegionFacts } from "../../row-reachability.ts";
+import { declarationDisagreement, fleetOrLabAcceptance, untrimmedFleetMention } from "../../acceptance-commands/command-classes-and-declarations.ts";
+import { directoryRegionWarning, slashlessDirectoryWarning, unrecognisedRegionWarning } from "../../row-file/issue-body-and-region-checks.ts";
+import { withAcceptanceLane } from "../../row-file/roadmap-and-milestone-checks.ts";
+import { forgetActivation } from "../../plugins/active.ts";
 import { COMPLETE_BODY, SKIP_NO_PACKAGES, SKIP_NO_RESOURCES, fileCapturingStderr, testInProject } from "./row-file-fixture.ts";
 
 afterEach(() => forgetActivation());

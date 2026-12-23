@@ -8,12 +8,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { deriveClosureRequirements, closureRequirementMessage, SPAWNS_GH } from "../acceptance-commands/command-classes-and-declarations.ts";
+import { deriveClosureRequirements, closureRequirementMessage, SPAWNS_GH } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { startFixtureProject, spell, BOARD_STYLE_FIXTURE, BOARD_DOCUMENT, spawnLineOf, syntheticBoardDocument, tempFixture, writeSyntheticMixedModule, reader } from "./acceptance-commands-fixture.ts";
 
 const THIS_FILE = fileURLToPath(import.meta.url);
 
-const TOOL_SRC = resolve(THIS_FILE, "..", "..");
+const TOOL_SRC = resolve(THIS_FILE, "..", "..", "..");
 
 const fixtureProject = startFixtureProject();
 after(fixtureProject.restore);

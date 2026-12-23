@@ -7,9 +7,9 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { classifyCommand, acceptanceReport } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { runsTheWholeSuite, suiteTestFiles, suiteScriptsFor } from "../acceptance-commands/suite-and-checkout-commands.ts";
-import { SUITE_SCRIPTS } from "../acceptance-commands/command-classes-and-declarations.ts";
+import { classifyCommand, acceptanceReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { runsTheWholeSuite, suiteTestFiles, suiteScriptsFor } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { SUITE_SCRIPTS } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { startFixtureProject, REAL_FILE, HISTORY_FIXTURE, BOARD_STYLE_FIXTURE, FIXTURE_SCRIPTS } from "./acceptance-commands-fixture.ts";
 
 /** These populations are what the fixture's test scripts resolve to: `test` runs `test:ts`, and `test:org` with `test:ts` is `test:all`. */

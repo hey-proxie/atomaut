@@ -14,7 +14,7 @@ import { appendFiledBy, bodyFromArgv, fileRefusalReason, sessionFromArgv, withFi
 import { boardingFor, issueNumberFromUrl, laneLabelsFor, unverifiedFilingFields } from "../row-file/title-kind-and-label-refusals.ts";
 import { filedByLine } from "../row-claim.ts";
 import { forgetActivation } from "../plugins/active.ts";
-import { COMPLETE_BODY, DOCS_LANE, PIPELINE_LANE, SKIP_NO_PACKAGES } from "./row-file-fixture.ts";
+import { COMPLETE_BODY, DOCS_LANE, PIPELINE_LANE, SKIP_NO_PACKAGES } from "./row-file/row-file-fixture.ts";
 
 afterEach(() => forgetActivation());
 

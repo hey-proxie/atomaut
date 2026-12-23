@@ -7,8 +7,8 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { classifyCommand, unmetCommandClosureRequirements } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { unmetCommandRequirements } from "../acceptance-commands/suite-and-checkout-commands.ts";
+import { classifyCommand, unmetCommandClosureRequirements } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { unmetCommandRequirements } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import { startFixtureProject, REAL_FILE, writeSyntheticMixedModule, NO_CAPABILITIES } from "./acceptance-commands-fixture.ts";
 
 const fixtureProject = startFixtureProject();

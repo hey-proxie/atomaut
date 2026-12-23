@@ -6,9 +6,9 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { extractAcceptanceSection } from "../acceptance-commands/suite-and-checkout-commands.ts";
-import { directoryRegionWarning, acceptanceShapeRefusal, fileRefusalReason, openCheckTranscriptRefusal } from "../row-file/issue-body-and-region-checks.ts";
-import { forgetActivation } from "../plugins/active.ts";
+import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { directoryRegionWarning, acceptanceShapeRefusal, fileRefusalReason, openCheckTranscriptRefusal } from "../../row-file/issue-body-and-region-checks.ts";
+import { forgetActivation } from "../../plugins/active.ts";
 import { COMPLETE_BODY, SKIP_NO_PACKAGES } from "./row-file-fixture.ts";
 
 afterEach(() => forgetActivation());

@@ -6,10 +6,10 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFiledBy } from "../row-file/issue-body-and-region-checks.ts";
-import { createIssue } from "../row-file/roadmap-and-milestone-checks.ts";
-import { labelRefusal, labelValuesFromArgv, withoutLabels } from "../row-file/title-kind-and-label-refusals.ts";
-import { forgetActivation } from "../plugins/active.ts";
+import { appendFiledBy } from "../../row-file/issue-body-and-region-checks.ts";
+import { createIssue } from "../../row-file/roadmap-and-milestone-checks.ts";
+import { labelRefusal, labelValuesFromArgv, withoutLabels } from "../../row-file/title-kind-and-label-refusals.ts";
+import { forgetActivation } from "../../plugins/active.ts";
 import { COMPLETE_BODY, FILED_URL, FILER, READ_BACK_OUT_OF_RELEASE, RELEASE, SKIP_NO_PACKAGES, capturingWrites, fileWatching, filed, happyDeps, lanesIn } from "./row-file-fixture.ts";
 
 afterEach(() => forgetActivation());

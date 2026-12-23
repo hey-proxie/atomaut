@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { deriveClosureRequirements, closureRequirementMessage, createClosureMemo } from "../acceptance-commands/command-classes-and-declarations.ts";
+import { deriveClosureRequirements, closureRequirementMessage, createClosureMemo } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { startFixtureProject, spell, tempFixture, CORPUS_FN } from "./acceptance-commands-fixture.ts";
 
 const fixtureProject = startFixtureProject();

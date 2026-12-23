@@ -5,9 +5,9 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { classifyCommand, acceptanceReport, testFileArgumentsResolve } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { extractAcceptanceSection, endsInsideQuote, endsInOperator } from "../acceptance-commands/suite-and-checkout-commands.ts";
-import { testEach } from "../lib/test-each.ts";
+import { classifyCommand, acceptanceReport, testFileArgumentsResolve } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { extractAcceptanceSection, endsInsideQuote, endsInOperator } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { testEach } from "../../lib/test-each.ts";
 import { startFixtureProject, REAL_FILE } from "./acceptance-commands-fixture.ts";
 
 /**

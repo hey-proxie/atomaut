@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { acceptanceReport } from "../acceptance-commands/acceptance-report-and-closure.ts";
+import { acceptanceReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { startFixtureProject } from "./acceptance-commands-fixture.ts";
 
 const fixtureProject = startFixtureProject();

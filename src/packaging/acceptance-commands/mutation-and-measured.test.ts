@@ -8,13 +8,13 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { testFilesAmong, mutationRecordReport, changedFilesOfThisPullRequest, measuredSectionReport } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { withGitSandbox, sandboxGitEnv } from "../lib/git-sandbox.ts";
+import { testFilesAmong, mutationRecordReport, changedFilesOfThisPullRequest, measuredSectionReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { withGitSandbox, sandboxGitEnv } from "../../lib/git-sandbox.ts";
 import { startFixtureProject, FENCE } from "./acceptance-commands-fixture.ts";
 
 const THIS_FILE = fileURLToPath(import.meta.url);
 
-const TOOL_SRC = resolve(THIS_FILE, "..", "..");
+const TOOL_SRC = resolve(THIS_FILE, "..", "..", "..");
 
 const fixtureProject = startFixtureProject();
 after(fixtureProject.restore);
@@ -134,7 +134,7 @@ test("#2305: `main()` is WIRED -- a missing record is PRINTED and exits 0 (a11ig
     const job = (body: string) => {
       writeFileSync(join(dir, acceptanceFile), body);
       return spawnSync("node",
-        [new URL("../acceptance-commands.ts", import.meta.url).pathname],
+        [new URL("../../acceptance-commands.ts", import.meta.url).pathname],
         { cwd: dir, encoding: "utf8", env: sandboxGitEnv({ PR_BODY: body }) });
     };
     const base = "Acceptance: none \u2014 the test is the check\n\nCloses: none \u2014 test\n";

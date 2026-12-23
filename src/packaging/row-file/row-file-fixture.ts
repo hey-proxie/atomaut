@@ -3,19 +3,19 @@
  */
 import { test } from "node:test";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE } from "../project-vocabulary.ts";
-import { trackedTopLevelDirs } from "../region-paths.ts";
+import { OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE } from "../../project-vocabulary.ts";
+import { trackedTopLevelDirs } from "../../region-paths.ts";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { appendFiledBy } from "../row-file/issue-body-and-region-checks.ts";
-import { createIssue } from "../row-file/roadmap-and-milestone-checks.ts";
-import { REPO } from "../project-identity.ts";
-import { substituteCodeHost } from "../plugins/active.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { fakeRow as worldRow } from "../plugins/fakes/code-host-rows.ts";
-import { connectionOf, readsRowsByLabel } from "./rows-by-label-fixtures.ts";
-import { withGitSandbox } from "../lib/git-sandbox.ts";
-import { RESOURCES } from "../project-vocabulary.ts";
+import { appendFiledBy } from "../../row-file/issue-body-and-region-checks.ts";
+import { createIssue } from "../../row-file/roadmap-and-milestone-checks.ts";
+import { REPO } from "../../project-identity.ts";
+import { substituteCodeHost } from "../../plugins/active.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { fakeRow as worldRow } from "../../plugins/fakes/code-host-rows.ts";
+import { connectionOf, readsRowsByLabel } from "../rows-by-label-fixtures.ts";
+import { withGitSandbox } from "../../lib/git-sandbox.ts";
+import { RESOURCES } from "../../project-vocabulary.ts";
 
 /** Skipped only where the project checkout has no tracked packages/ tree. */
 export const SKIP_NO_PACKAGES = trackedTopLevelDirs().includes("packages") ? false
@@ -24,7 +24,7 @@ export const SKIP_NO_PACKAGES = trackedTopLevelDirs().includes("packages") ? fal
 /** Skipped only where the project declares no vocabulary.resources. */
 export const SKIP_NO_RESOURCES = RESOURCES.length === 0 ? "the project declares no vocabulary.resources, so there is no fleet/lab routing to read: this reader is agent-org's own resources list and belongs to row 5 of this series" : false;
 
-export const CLI = fileURLToPath(new URL("../row-file.ts", import.meta.url));
+export const CLI = fileURLToPath(new URL("../../row-file.ts", import.meta.url));
 
 /**
  * row-file refuses outside a linked worktree, and CI runs these tests in a plain clone, so the real CLI is launched with the printed override.

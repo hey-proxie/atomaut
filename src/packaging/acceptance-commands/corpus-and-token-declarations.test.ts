@@ -7,9 +7,9 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { classifyCommand, acceptanceReport } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { jobCapabilities, deriveClosureRequirements, closureRequirementMessage, type ClosureHit } from "../acceptance-commands/command-classes-and-declarations.ts";
-import { testEach } from "../lib/test-each.ts";
+import { classifyCommand, acceptanceReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { jobCapabilities, deriveClosureRequirements, closureRequirementMessage, type ClosureHit } from "../../acceptance-commands/command-classes-and-declarations.ts";
+import { testEach } from "../../lib/test-each.ts";
 import { startFixtureProject, spell, writeSyntheticMixedModule } from "./acceptance-commands-fixture.ts";
 
 const fixtureProject = startFixtureProject();

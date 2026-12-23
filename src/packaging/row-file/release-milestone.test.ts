@@ -7,14 +7,14 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { regionRefusalReason } from "../row-file/issue-body-and-region-checks.ts";
-import { declaresRelease, outOfReleaseArgv, labelsOutOfRelease } from "../row-file/title-kind-and-label-refusals.ts";
-import { OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE, OUT_OF_RELEASE_MILESTONE } from "../project-vocabulary.ts";
-import { declaredRegionFiles } from "../region-paths.ts";
-import { appendFiledBy, fileRefusalReason, unrecognisedRegionWarning } from "../row-file/issue-body-and-region-checks.ts";
-import { labelValuesFromArgv, milestoneRefusal } from "../row-file/title-kind-and-label-refusals.ts";
-import { forgetActivation } from "../plugins/active.ts";
-import { moduleSource } from "../lib/source-text-reads.ts";
+import { regionRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
+import { declaresRelease, outOfReleaseArgv, labelsOutOfRelease } from "../../row-file/title-kind-and-label-refusals.ts";
+import { OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE, OUT_OF_RELEASE_MILESTONE } from "../../project-vocabulary.ts";
+import { declaredRegionFiles } from "../../region-paths.ts";
+import { appendFiledBy, fileRefusalReason, unrecognisedRegionWarning } from "../../row-file/issue-body-and-region-checks.ts";
+import { labelValuesFromArgv, milestoneRefusal } from "../../row-file/title-kind-and-label-refusals.ts";
+import { forgetActivation } from "../../plugins/active.ts";
+import { moduleSource } from "../../lib/source-text-reads.ts";
 import { COMPLETE_BODY, FILER, READ_BACK_OUT_OF_RELEASE, RELEASE, SKIP_NO_PACKAGES, afterRun, fileWatching, fileWith } from "./row-file-fixture.ts";
 
 afterEach(() => forgetActivation());
@@ -109,7 +109,7 @@ test("#1117: a Region that names files is untouched", () => {
 test("#1117: the declaration's vocabulary is #989's, so the clock and the filer name ONE category", () => {
   const source = moduleSource("row-file.ts");
   const claimSide = readFileSync(
-    new URL("./row-claim-own-pr-health-rule.test.ts", import.meta.url), "utf8");
+    new URL("../row-claim-own-pr-health-rule.test.ts", import.meta.url), "utf8");
   const PHRASE = "its deliverable is not a commit";
   assert.ok(source.includes(PHRASE), `row-file.ts must use #989's own words: ${PHRASE}`);
   assert.ok(claimSide.includes(PHRASE),

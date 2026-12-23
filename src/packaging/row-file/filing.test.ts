@@ -7,10 +7,10 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { testEach } from "../lib/test-each.ts";
-import { appendFiledBy } from "../row-file/issue-body-and-region-checks.ts";
-import { createIssue } from "../row-file/roadmap-and-milestone-checks.ts";
-import { forgetActivation } from "../plugins/active.ts";
+import { testEach } from "../../lib/test-each.ts";
+import { appendFiledBy } from "../../row-file/issue-body-and-region-checks.ts";
+import { createIssue } from "../../row-file/roadmap-and-milestone-checks.ts";
+import { forgetActivation } from "../../plugins/active.ts";
 import { CLI, CLI_ENV, COMPLETE_BODY, DOCS_LANE, FILED_URL, PIPELINE_LANE, RELEASE, SKIP_NO_PACKAGES, afterRun, capturingWrites, filed, filingReportingStderr, happyDeps } from "./row-file-fixture.ts";
 
 afterEach(() => forgetActivation());

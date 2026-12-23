@@ -167,7 +167,7 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("ticket-mode/idle-queue/idle-time.ts", ['"started"'], "the kind of a run's `started` event in its log, not a board label"),
   ...nonVocabulary("ticket-mode/queue/queue-transitions.ts", ['"started"'], "logs a run's `started` event, not a board label"),
   ...nonVocabulary("ticket-mode/board-view/run-timeline.ts", ['"started"'], "rebuilds a run's `started` event, not a board label"),
-  ...nonVocabulary("packaging/row-file-fixture.ts", ['"backlog"', '"lane:', '"ready"', 'Road to version one'], "the labels and milestone of the rows the row-file tests file, moved out of a test file"),
+  ...nonVocabulary("packaging/row-file/row-file-fixture.ts", ['"backlog"', '"lane:', '"ready"', 'Road to version one'], "the labels and milestone of the rows the row-file tests file, moved out of a test file"),
   ...nonVocabulary("ticket-mode/server/board-fixture.ts", ['"started"'], "a test ticket's state type for work begun, not a board label"),
   ...nonVocabulary("work-gate/claim-stalled/claim-stalled-fixture.ts", ['"in-progress"', '"session:', '"started"', '"was-ready"', '`answer:', '`ready`'], "the labels of the rows the stalled-claim tests feed the gate, moved out of a test file"),
   ...nonVocabulary("ticket-mode/queue-view-fixture.ts", ['"started"'], "a test queue's ticket state type for work begun and its `started` log event, not a board label"),
