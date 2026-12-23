@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type Ref } from "react";
+import { useCallback, useEffect, useRef, useState, type Ref, type RefObject } from "react";
 import { CloseIcon } from "../new-ticket/icons.tsx";
 import { ticketHrefOf } from "../new-ticket/new-ticket-model.ts";
 import { ALL_FINISHED } from "../new-ticket/use-writer-runs.ts";
 import { BellIcon } from "../shell/icons.tsx";
-import { useShell } from "../shell/ShellProvider.tsx";
+import { useShell, type ShellValue } from "../shell/ShellProvider.tsx";
 import {
   agoOf, bellLabelOf, clearLabelOf, countsOf, emptyOf, FILTERS, filtered, notificationsOf, type FiledTicket, type Notification, type NotificationFilter, type Queueing,
   type QueueReading,
@@ -39,35 +39,44 @@ export function NotificationCentre() {
   const panel = useRef<HTMLDivElement>(null);
   const openPanel = useCallback(() => setOpen(true), []);
   const fresh = useArrivals(writers.runs, openPanel);
+  useEscapeClose({ open, setOpen, bell, panel });
   const items = notificationsOf(writers.runs, fresh, queueReadingOf(queue.data, config));
   const paused = unreachable !== null || writers.cached;
+  return <CentreView open={open} setOpen={setOpen} bell={bell} panel={panel} items={items} paused={paused} writers={writers} />;
+}
 
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: KeyboardEvent) => {
-      const inside = event.target instanceof Node && (panel.current?.contains(event.target) === true || bell.current === event.target);
-      const ignoresEscape = !isEscape(event) || (!inside && keepsEscape(event.target));
-      if (ignoresEscape) return;
-      setOpen(false);
-      if (inside) bell.current?.focus();
-    };
-    document.addEventListener("keydown", close);
-    return () => document.removeEventListener("keydown", close);
-  }, [open]);
-
-  const close = () => {
-    setOpen(false);
-    bell.current?.focus();
-  };
+function CentreView({ open, setOpen, bell, panel, items, paused, writers }: Readonly<{ open: boolean; setOpen: (open: boolean) => void; bell: RefObject<HTMLButtonElement | null>; panel: RefObject<HTMLDivElement | null>; items: readonly Notification[]; paused: boolean; writers: ShellValue["writers"] }>) {
   return (
     <>
       <button ref={bell} type="button" className="bell" aria-label={bellLabelOf(items.length)} aria-haspopup="dialog" aria-expanded={open} title="Notifications" onClick={() => setOpen(!open)}>
         <BellIcon />
         {items.length === 0 ? null : <span className="bell-badge" aria-hidden="true">{items.length}</span>}
       </button>
-      {open ? <Panel ref={panel} items={items} busy={paused} acting={writers.acting} refusal={writers.refusal} onClear={writers.dismiss} onClearAll={writers.dismissFinished} onHideRefusal={writers.dismissRefusal} onClose={close} /> : null}
+      {open ? <Panel ref={panel} items={items} busy={paused} acting={writers.acting} refusal={writers.refusal} onClear={writers.dismiss} onClearAll={writers.dismissFinished} onHideRefusal={writers.dismissRefusal} onClose={() => closeAndFocus({ setOpen, bell })} /> : null}
     </>
   );
+}
+
+function closeAndFocus({ setOpen, bell }: Readonly<{ setOpen: (open: boolean) => void; bell: RefObject<HTMLButtonElement | null> }>) {
+  setOpen(false);
+  bell.current?.focus();
+}
+
+function useEscapeClose({ open, setOpen, bell, panel }: Readonly<{ open: boolean; setOpen: (open: boolean) => void; bell: RefObject<HTMLButtonElement | null>; panel: RefObject<HTMLDivElement | null> }>) {
+  useEffect(() => {
+    if (!open) return;
+    const onKeydown = (event: KeyboardEvent) => closeOnEscape({ event, setOpen, bell, panel });
+    document.addEventListener("keydown", onKeydown);
+    return () => document.removeEventListener("keydown", onKeydown);
+  }, [open, setOpen, bell, panel]);
+}
+
+function closeOnEscape({ event, setOpen, bell, panel }: Readonly<{ event: KeyboardEvent; setOpen: (open: boolean) => void; bell: RefObject<HTMLButtonElement | null>; panel: RefObject<HTMLDivElement | null> }>) {
+  const inside = event.target instanceof Node && (panel.current?.contains(event.target) === true || bell.current === event.target);
+  const ignoresEscape = !isEscape(event) || (!inside && keepsEscape(event.target));
+  if (ignoresEscape) return;
+  setOpen(false);
+  if (inside) bell.current?.focus();
 }
 
 /**
@@ -96,42 +105,75 @@ function queueReadingOf(queue: QueueView | null, config: ConfigView | null): Que
 function Panel({ ref, items, busy, acting, refusal, onClear, onClearAll, onHideRefusal, onClose }: PanelProps) {
   const [filter, setFilter] = useState<NotificationFilter>("all");
   const now = useNow();
+  return (
+    <div ref={ref} role="dialog" aria-label="Notifications" className="notifications">
+      <PanelHead items={items} busy={busy} acting={acting} onClearAll={onClearAll} onClose={onClose} />
+      <PanelFilters items={items} filter={filter} setFilter={setFilter} />
+      <PanelRefusal refusal={refusal} onHideRefusal={onHideRefusal} />
+      <PanelList items={items} filter={filter} now={now} busy={busy} acting={acting} onClear={onClear} />
+    </div>
+  );
+}
+
+function PanelHead({ items, busy, acting, onClearAll, onClose }: Readonly<{ items: readonly Notification[]; busy: boolean; acting: ReadonlySet<string>; onClearAll: () => void; onClose: () => void }>) {
+  return (
+    <div className="notifications-head">
+      <span className="notifications-title">Notifications</span>
+      <div className="notification-spacer" />
+      <button type="button" className="notifications-clear-all" disabled={items.length === 0 || busy || acting.has(ALL_FINISHED)} onClick={onClearAll}>Clear all</button>
+      <button type="button" className="notifications-close" aria-label="Close notifications" onClick={onClose}><CloseIcon /></button>
+    </div>
+  );
+}
+
+function PanelFilters({ items, filter, setFilter }: Readonly<{ items: readonly Notification[]; filter: NotificationFilter; setFilter: (filter: NotificationFilter) => void }>) {
+  return (
+    <div className="notifications-filters">
+      <FilterTabs items={items} filter={filter} setFilter={setFilter} />
+    </div>
+  );
+}
+
+function FilterTabs({ items, filter, setFilter }: Readonly<{ items: readonly Notification[]; filter: NotificationFilter; setFilter: (filter: NotificationFilter) => void }>) {
   const counts = countsOf(items);
+  return (
+    <div role="group" aria-label="Filter notifications" className="notifications-tabs">
+      {FILTERS.map(({ id, label }) => (
+        <button key={id} type="button" className="notifications-tab" aria-pressed={filter === id} onClick={() => setFilter(id)}>
+          {label} <span className="notifications-tab-count">{counts[id]}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function PanelRefusal({ refusal, onHideRefusal }: Readonly<{ refusal: string | null; onHideRefusal: () => void }>) {
+  if (refusal === null) return null;
+  return (
+    <div role="alert" className="notifications-refusal">
+      <span>{refusal}</span>
+      <button type="button" className="notifications-refusal-hide" onClick={onHideRefusal}>Hide message</button>
+    </div>
+  );
+}
+
+function PanelList({ items, filter, now, busy, acting, onClear }: Readonly<{ items: readonly Notification[]; filter: NotificationFilter; now: number; busy: boolean; acting: ReadonlySet<string>; onClear: (id: string) => void }>) {
   const shown = filtered(items, filter);
   const empty = emptyOf(filter, items.length);
   return (
-    <div ref={ref} role="dialog" aria-label="Notifications" className="notifications">
-      <div className="notifications-head">
-        <span className="notifications-title">Notifications</span>
-        <div className="notification-spacer" />
-        <button type="button" className="notifications-clear-all" disabled={items.length === 0 || busy || acting.has(ALL_FINISHED)} onClick={onClearAll}>Clear all</button>
-        <button type="button" className="notifications-close" aria-label="Close notifications" onClick={onClose}><CloseIcon /></button>
-      </div>
-      <div className="notifications-filters">
-        <div role="group" aria-label="Filter notifications" className="notifications-tabs">
-          {FILTERS.map(({ id, label }) => (
-            <button key={id} type="button" className="notifications-tab" aria-pressed={filter === id} onClick={() => setFilter(id)}>
-              {label} <span className="notifications-tab-count">{counts[id]}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-      {refusal === null ? null : (
-        <div role="alert" className="notifications-refusal">
-          <span>{refusal}</span>
-          <button type="button" className="notifications-refusal-hide" onClick={onHideRefusal}>Hide message</button>
-        </div>
-      )}
-      <ul className="notifications-list">
-        {shown.map((item) => <NotificationItem key={item.id} item={item} now={now} busy={busy || acting.has(item.id) || acting.has(ALL_FINISHED)} onClear={onClear} />)}
-        {shown.length > 0 ? null : (
-          <li className="notifications-empty">
-            <div className="notifications-empty-title">{empty.title}</div>
-            <div className="notifications-empty-note">{empty.note}</div>
-          </li>
-        )}
-      </ul>
-    </div>
+    <ul className="notifications-list">
+      {shown.map((item) => <NotificationItem key={item.id} item={item} now={now} busy={busy || acting.has(item.id) || acting.has(ALL_FINISHED)} onClear={onClear} />)}
+      {shown.length > 0 ? null : <EmptyNotice title={empty.title} note={empty.note} />}
+    </ul>
+  );
+}
+
+function EmptyNotice({ title, note }: Readonly<{ title: string; note: string }>) {
+  return (
+    <li className="notifications-empty">
+      <div className="notifications-empty-title">{title}</div>
+      <div className="notifications-empty-note">{note}</div>
+    </li>
   );
 }
 
@@ -153,30 +195,47 @@ function useNow(): number {
  * @param props.onClear clears the notification by id
  */
 function NotificationItem({ item, now, busy, onClear }: ItemProps) {
-  const failed = item.outcome === "failed";
   return (
     <li className={`notification${item.fresh ? " notification-new" : ""}`}>
-      <div className="notification-head">
-        <span className={`notification-dot notification-dot-${item.outcome}`} aria-hidden="true" />
-        <strong className={`notification-label notification-label-${item.outcome}`}>{failed ? "Failed" : "Done"}</strong>
-        {item.fresh ? <span className="notification-chip">New</span> : null}
-        <span className="notification-by">{item.headline}</span>
-        <div className="notification-spacer" />
-        <span className="notification-when">{agoOf(item.at, now)}</span>
-        <button type="button" className="notification-clear" aria-label={clearLabelOf(item, now)} title="Clear" disabled={busy} onClick={() => onClear(item.id)}>
-          <CloseIcon />
-        </button>
-      </div>
+      <NotificationHead item={item} now={now} busy={busy} onClear={onClear} />
       <div className="notification-text">{item.text}</div>
       {item.failure === null ? null : <div className="notification-failure">{item.failure}</div>}
-      {item.tickets.length === 0 ? null : (
-        <div className="notification-made">
-          <div className="notification-made-title">Filed by this request</div>
-          {item.tickets.map((ticket) => <FiledRow key={ticket.key} ticket={ticket} queued={item.queuedKeys.has(ticket.key)} />)}
-        </div>
-      )}
+      <FiledTickets item={item} />
       {item.queueing === null ? null : <QueueingNote queueing={item.queueing} busy={busy} />}
     </li>
+  );
+}
+
+function NotificationHead({ item, now, busy, onClear }: ItemProps) {
+  return (
+    <div className="notification-head">
+      <NotificationStatus item={item} />
+      <div className="notification-spacer" />
+      <span className="notification-when">{agoOf(item.at, now)}</span>
+      <button type="button" className="notification-clear" aria-label={clearLabelOf(item, now)} title="Clear" disabled={busy} onClick={() => onClear(item.id)}><CloseIcon /></button>
+    </div>
+  );
+}
+
+function NotificationStatus({ item }: Readonly<{ item: Notification }>) {
+  const failed = item.outcome === "failed";
+  return (
+    <>
+      <span className={`notification-dot notification-dot-${item.outcome}`} aria-hidden="true" />
+      <strong className={`notification-label notification-label-${item.outcome}`}>{failed ? "Failed" : "Done"}</strong>
+      {item.fresh ? <span className="notification-chip">New</span> : null}
+      <span className="notification-by">{item.headline}</span>
+    </>
+  );
+}
+
+function FiledTickets({ item }: Readonly<{ item: Notification }>) {
+  if (item.tickets.length === 0) return null;
+  return (
+    <div className="notification-made">
+      <div className="notification-made-title">Filed by this request</div>
+      {item.tickets.map((ticket) => <FiledRow key={ticket.key} ticket={ticket} queued={item.queuedKeys.has(ticket.key)} />)}
+    </div>
   );
 }
 
@@ -192,20 +251,21 @@ function QueueingNote({ queueing, busy }: Readonly<{ queueing: Queueing; busy: b
   const [sending, setSending] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   if (queueing.queued) return <div className="notification-queued">{queueing.text}</div>;
-  const queueThem = async () => {
-    setSending(true);
-    setRefusal(null);
-    const answer = await client.enqueue(queueing.keys, queueing.choice);
-    setSending(false);
-    if (!answer.ok) return setRefusal(answer.refusal);
-    queue.refresh();
-  };
   return (
     <div className="notification-not-queued">
       <span className="notification-not-queued-text">{queueing.reason}{refusal === null ? null : <span role="alert"> Not queued: {refusal}</span>}</span>
-      <button type="button" className="notification-queue-them" disabled={busy || sending} aria-busy={sending} onClick={() => void queueThem()}>Queue them</button>
+      <button type="button" className="notification-queue-them" disabled={busy || sending} aria-busy={sending} onClick={() => void sendQueue({ client, queue, queueing, setSending, setRefusal })}>Queue them</button>
     </div>
   );
+}
+
+async function sendQueue({ client, queue, queueing, setSending, setRefusal }: Readonly<{ client: ShellValue["client"]; queue: ShellValue["queue"]; queueing: Extract<Queueing, { queued: false }>; setSending: (sending: boolean) => void; setRefusal: (refusal: string | null) => void }>): Promise<void> {
+  setSending(true);
+  setRefusal(null);
+  const answer = await client.enqueue(queueing.keys, queueing.choice);
+  setSending(false);
+  if (!answer.ok) return setRefusal(answer.refusal);
+  queue.refresh();
 }
 
 /**

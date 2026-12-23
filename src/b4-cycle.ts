@@ -16,12 +16,16 @@ export type Deadlock = { shelved: number; pr: string; path: number[] };
 export function deadlocksOf(shelvings: Shelving[], blockersOf: (row: number) => number[]): Deadlock[] {
   const found: Deadlock[] = [];
   for (const { shelved, pr, closes } of shelvings) {
-    if (closes.includes(shelved)) continue;
-    const paths = [...closes].sort((a, b) => a - b).map((closed) => waitPath(closed, shelved, blockersOf));
-    const path = paths.find((candidate) => candidate !== null);
+    const path = deadlockPath({ shelved, closes, blockersOf });
     if (path) found.push({ shelved, pr, path });
   }
   return found;
+}
+
+function deadlockPath({ shelved, closes, blockersOf }: { shelved: number; closes: number[]; blockersOf: (row: number) => number[] }): number[] | null {
+  if (closes.includes(shelved)) return null;
+  const paths = [...closes].sort((a, b) => a - b).map((closed) => waitPath(closed, shelved, blockersOf));
+  return paths.find((candidate) => candidate !== null) ?? null;
 }
 
 /**
@@ -42,11 +46,17 @@ function waitPath(from: number, to: number, blockersOf: (row: number) => number[
 
 function noteBlockers({ row, to, via, queue, blockersOf }: { row: number; to: number; via: Map<number, number | null>; queue: number[]; blockersOf: (row: number) => number[] }): number[] | null {
   for (const blocker of blockersOf(row)) {
-    if (via.has(blocker)) continue;
-    via.set(blocker, row);
-    if (blocker === to) return chainTo(to, via);
-    queue.push(blocker);
+    const found = noteBlocker({ row, blocker, to, via, queue });
+    if (found !== null) return found;
   }
+  return null;
+}
+
+function noteBlocker({ row, blocker, to, via, queue }: { row: number; blocker: number; to: number; via: Map<number, number | null>; queue: number[] }): number[] | null {
+  if (via.has(blocker)) return null;
+  via.set(blocker, row);
+  if (blocker === to) return chainTo(to, via);
+  queue.push(blocker);
   return null;
 }
 
@@ -108,22 +118,35 @@ export function advanceDeadlocks(previous: Record<string, DeadlockEpisode>, seen
   const episodes: Record<string, DeadlockEpisode> = {};
   const moves: DeadlockMove[] = [];
   for (const deadlock of seen) {
-    const key = deadlockKey(deadlock);
-    if (Object.hasOwn(episodes, key)) continue;
-    const prior = Object.hasOwn(previous, key) ? previous[key] : undefined;
-    const { shelved, pr, repo, holder } = deadlock;
-    const identity = { shelved, pr, ...(repo === undefined ? {} : { repo }) };
-    if (prior === undefined) {
-      episodes[key] = { ...identity, since: now, woke: holder, escalated: holder === null };
-      moves.push(holder === null ? { kind: "escalate", deadlock, woke: null, since: now } : { kind: "wake-holder", deadlock, holder, since: now });
-    } else if (prior.escalated) {
-      episodes[key] = prior;
-    } else {
-      episodes[key] = { ...prior, escalated: true };
-      moves.push({ kind: "escalate", deadlock, woke: prior.woke, since: prior.since });
-    }
+    const step = advanceEpisode({ deadlock, previous, episodes, now });
+    if (step !== null) { episodes[step.key] = step.episode; moves.push(...step.moves); }
   }
   const broken = Object.entries(previous).filter(([key]) => !Object.hasOwn(episodes, key))
     .map(([key, { shelved, pr, since, escalated }]) => ({ key, shelved, pr, since, minutes: Math.max(0, Math.round((now - since) / MS_PER_MINUTE)), escalated }));
   return { episodes, moves, broken };
+}
+
+/** What one cycle read this tick does to the episodes: the episode it leaves under its key, and the moves it asks for. */
+type EpisodeStep = { key: string; episode: DeadlockEpisode; moves: DeadlockMove[] };
+
+function advanceEpisode({ deadlock, previous, episodes, now }: {
+  deadlock: Sighting; previous: Record<string, DeadlockEpisode>; episodes: Record<string, DeadlockEpisode>; now: number;
+}): EpisodeStep | null {
+  const key = deadlockKey(deadlock);
+  if (Object.hasOwn(episodes, key)) return null;
+  const prior = Object.hasOwn(previous, key) ? previous[key] : undefined;
+  if (prior === undefined) return openEpisode({ key, deadlock, now });
+  if (prior.escalated) return { key, episode: prior, moves: [] };
+  return escalateEpisode({ key, deadlock, prior });
+}
+
+function openEpisode({ key, deadlock, now }: { key: string; deadlock: Sighting; now: number }): EpisodeStep {
+  const { shelved, pr, repo, holder } = deadlock;
+  const identity = { shelved, pr, ...(repo === undefined ? {} : { repo }) };
+  const move: DeadlockMove = holder === null ? { kind: "escalate", deadlock, woke: null, since: now } : { kind: "wake-holder", deadlock, holder, since: now };
+  return { key, episode: { ...identity, since: now, woke: holder, escalated: holder === null }, moves: [move] };
+}
+
+function escalateEpisode({ key, deadlock, prior }: { key: string; deadlock: Sighting; prior: DeadlockEpisode }): EpisodeStep {
+  return { key, episode: { ...prior, escalated: true }, moves: [{ kind: "escalate", deadlock, woke: prior.woke, since: prior.since }] };
 }

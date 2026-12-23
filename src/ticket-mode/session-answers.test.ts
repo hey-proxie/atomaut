@@ -22,6 +22,14 @@ const ASK = "On the person's Mac run `atomaut update` and quote its last line; a
 const AT = 5_000;
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/a11ign/issue/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 0 }) as Ticket;
 
+async function assertEndedWaitRefused(ended: Partial<WorkingNote>) {
+  const { answer, answers } = board(queueWith(["A11-1"], waiting(ended)));
+  const [status, body] = await answer("A11-1", { ask: ASK, result: "ok" });
+  assert.equal(status, 409, JSON.stringify(ended));
+  assert.match((body as { error: string }).error, /wait on that ask has ended/);
+  assert.deepEqual(answers().answers, []);
+}
+
 /** A queue holding the runs `keys` name, each with `note` as its working note. */
 function queueWith(keys: readonly string[], note: WorkingNote | undefined): Queue {
   const queued = enqueue(emptyQueue(3), keys.map(ticket), { model: "sonnet", effort: "high" }, 0, null);
@@ -75,11 +83,7 @@ test("A11-275: an unknown run is a 404, and a run that is not waiting on exactly
 
 test("A11-275: a wait that has ended is not answered: the worker was woken, and declares it again", async () => {
   for (const ended of [{ woke: { at: 6_000, why: "late" as const } }, { woke: { at: 6_000, why: "finished" as const } }, { stalled: true }]) {
-    const { answer, answers } = board(queueWith(["A11-1"], waiting(ended)));
-    const [status, body] = await answer("A11-1", { ask: ASK, result: "ok" });
-    assert.equal(status, 409, JSON.stringify(ended));
-    assert.match((body as { error: string }).error, /wait on that ask has ended/);
-    assert.deepEqual(answers().answers, []);
+    await assertEndedWaitRefused(ended);
   }
 });
 
@@ -150,17 +154,21 @@ async function freePort(): Promise<number> {
   return port;
 }
 
+async function assertOnlyTheBoardKeyAnswers(base: string) {
+  const post = (headers: Record<string, string>) => fetch(`${base}/api/session-asks/A11-1/answer`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ ask: ASK, result: "ok" }) });
+  assert.equal((await post({})).status, 401, "no key");
+  assert.equal((await post({ "x-ticket-token": "b".repeat(48) })).status, 401, "another key");
+  assert.equal((await post({ "x-ticket-token": KEY })).status, 200, "the board's key");
+}
+
 test("A11-275: the answer route answers only to the board's key", async () => {
   const port = await freePort();
   const { handle } = board(queueWith(["A11-1"], waiting()), port);
   const server = createServer((request, response) => { void handle(request, response); });
-  await new Promise<void>((done) => server.listen(port, "127.0.0.1", done));
   const base = `http://127.0.0.1:${port}`;
-  const post = (headers: Record<string, string>) => fetch(`${base}/api/session-asks/A11-1/answer`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ ask: ASK, result: "ok" }) });
   try {
-    assert.equal((await post({})).status, 401, "no key");
-    assert.equal((await post({ "x-ticket-token": "b".repeat(48) })).status, 401, "another key");
-    assert.equal((await post({ "x-ticket-token": KEY })).status, 200, "the board's key");
+    await new Promise<void>((done) => server.listen(port, "127.0.0.1", done));
+    await assertOnlyTheBoardKeyAnswers(base);
   } finally {
     await new Promise<void>((done) => server.close(() => done()));
   }

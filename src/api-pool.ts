@@ -33,13 +33,16 @@ export function poolFromResponse(raw: string | null, now: number = Date.now()): 
   if (!raw) return null;
   const remaining = numericHeader(raw, "X-Ratelimit-Remaining");
   const limit = numericHeader(raw, "X-Ratelimit-Limit");
-  const reset = numericHeader(raw, "X-Ratelimit-Reset");
   if (remaining === null || limit === null) return null;
   return {
-    remaining,
-    limit,
-    used: limit - remaining,
+    remaining, limit, used: limit - remaining,
     resource: header(raw, "X-Ratelimit-Resource"),
+    ...resetFields(numericHeader(raw, "X-Ratelimit-Reset"), now),
+  };
+}
+
+function resetFields(reset: number | null, now: number) {
+  return {
     resetAt: reset === null ? null : new Date(reset * 1000).toISOString(),
     resetInMinutes: reset === null ? null : Math.max(0, Math.round((reset * 1000 - now) / MS_PER_MINUTE)),
   };
@@ -118,10 +121,7 @@ export function poolFromRateLimitField(data: any): { account: string | null; res
  * @param options.probe the arguments of the probe the code host names
  */
 export function poolDiagnosis({ run, probe }: { run: (args: string[]) => string; probe: readonly string[]; }): { login: string | null; userId: string | null; pool: Pool | null; calls: number; } {
-  if (typeof run !== "function") {
-    throw new Error("poolDiagnosis: no run given -- it is required, because a defaulted one is a live gh "
-      + "call (#1405: apiBudget's default reached them on every run of queue-table.test.ts).");
-  }
+  refuseMissingRun(run);
   const raw = rawResponse(probe, run);
   return {
     login: loginFromResponse(raw),
@@ -129,6 +129,13 @@ export function poolDiagnosis({ run, probe }: { run: (args: string[]) => string;
     pool: poolFromResponse(raw),
     calls: 1,
   };
+}
+
+function refuseMissingRun(run: unknown) {
+  if (typeof run !== "function") {
+    throw new Error("poolDiagnosis: no run given -- it is required, because a defaulted one is a live gh "
+      + "call (#1405: apiBudget's default reached them on every run of queue-table.test.ts).");
+  }
 }
 
 /**
@@ -167,13 +174,20 @@ function responseBody(raw: string | null): string | null {
 export function loginFromResponse(raw: string | null): string | null {
   const body = responseBody(raw);
   if (body === null) return null;
+  return loginFromBody(body);
+}
+
+function loginFromBody(body: string): string | null {
   try {
-    const parsed = JSON.parse(body);
-    const login = parsed?.data?.viewer?.login ?? parsed?.login;
-    return typeof login === "string" && login ? login : null;
+    return loginNamedBy(JSON.parse(body));
   } catch {
     return null;
   }
+}
+
+function loginNamedBy(parsed: { data?: { viewer?: { login?: unknown } }; login?: unknown } | null): string | null {
+  const login = parsed?.data?.viewer?.login ?? parsed?.login;
+  return typeof login === "string" && login ? login : null;
 }
 
 /**

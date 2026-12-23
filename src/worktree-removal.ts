@@ -32,11 +32,15 @@ export const defaultGh: Gh = (args) => {
   try {
     return rows().runnerWith({ echo: false })(args);
   } catch (cause) {
-    const failed = cause as { status?: number | null; stderr?: string };
-    if (failed.status === undefined) throw cause;
-    throw new Error(`gh ${args.slice(0, 3).join(" ")} exited ${failed.status}: ${(failed.stderr ?? "").trim()}`);
+    throw ghFailureOf(args, cause);
   }
 };
+
+function ghFailureOf(args: string[], cause: unknown): unknown {
+  const failed = cause as { status?: number | null; stderr?: string };
+  if (failed.status === undefined) return cause;
+  return new Error(`gh ${args.slice(0, 3).join(" ")} exited ${failed.status}: ${(failed.stderr ?? "").trim()}`);
+}
 
 /**
  * #2782 DONE-WHEN 3: is this tree's row still CLAIMED? Refuses when any row it could belong to is open and carries a
@@ -62,18 +66,26 @@ export function claimRefusal(tree: { path: string; branch?: string | null; }, { 
   const home = treeRepo(tree, trackers);
   if ("undetermined" in home) return { refused: true, reason: `${home.undetermined} -- refusing to remove a tree on an unanswered question (#1216)` };
   for (const row of candidates) {
-    let held: string[];
-    try {
-      held = sessionsHolding(row, home.repo, gh);
-    } catch (cause) {
-      return { refused: true, reason: `${tree.path} names row #${row} and its claim could not be read (${(cause as Error).message}) -- refusing to remove a tree on an unanswered question (#2782)` };
-    }
-    const others = held.filter((session) => session !== except);
-    if (others.length > 0) {
-      return { refused: true, reason: `${tree.path} belongs to row #${row}, which still carries ${others.map((s) => `${SESSION_PREFIX}${s}`).join(", ")} -- the row's claim, not the tree's owner file, says somebody is working here (#2782). Refusing to remove it` };
-    }
+    const refusal = rowRefusal({ tree, row, repo: home.repo, gh, except });
+    if (refusal !== null) return refusal;
   }
   return { refused: false };
+}
+
+function rowRefusal({ tree, row, repo, gh, except }: Readonly<{ tree: { path: string; }; row: number; repo: string; gh: Gh; except?: string }>): { refused: true; reason: string; } | null {
+  const read = readHolders({ row, repo, gh });
+  if ("unreadable" in read) return { refused: true, reason: `${tree.path} names row #${row} and its claim could not be read (${read.unreadable}) -- refusing to remove a tree on an unanswered question (#2782)` };
+  const others = read.held.filter((session) => session !== except);
+  if (others.length === 0) return null;
+  return { refused: true, reason: `${tree.path} belongs to row #${row}, which still carries ${others.map((s) => `${SESSION_PREFIX}${s}`).join(", ")} -- the row's claim, not the tree's owner file, says somebody is working here (#2782). Refusing to remove it` };
+}
+
+function readHolders({ row, repo, gh }: Readonly<{ row: number; repo: string; gh: Gh }>): { held: string[]; } | { unreadable: string; } {
+  try {
+    return { held: sessionsHolding(row, repo, gh) };
+  } catch (cause) {
+    return { unreadable: (cause as Error).message };
+  }
 }
 
 /**
@@ -167,16 +179,19 @@ function rowCloseReason({ row, repo, run }: { row: number; repo: string; run: Gh
  */
 export function nestedWorktrees(dir: string, depth: number = NESTED_DEPTH): string[] {
   if (depth < 0) return [];
-  let entries: import("node:fs").Dirent[];
-  try {
-    entries = readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return [];
-  }
+  const entries = entriesOf(dir);
   const here = entries.some((e) => e.name === ".git" && e.isFile()) ? [dir] : [];
   const below = entries.filter((e) => e.isDirectory() && e.name !== "node_modules" && e.name !== ".git")
     .flatMap((e) => nestedWorktrees(join(dir, e.name), depth - 1));
   return [...here, ...below];
+}
+
+function entriesOf(dir: string): import("node:fs").Dirent[] {
+  try {
+    return readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -186,11 +201,15 @@ export function nestedWorktrees(dir: string, depth: number = NESTED_DEPTH): stri
  */
 export function worktreeBranch(worktree: string): string | null {
   try {
-    const pointer = /^gitdir: (.+)$/m.exec(readFileSync(join(worktree, ".git"), "utf8"));
-    if (pointer === null) return null;
-    const head = readFileSync(join(resolve(worktree, pointer[1].trim()), "HEAD"), "utf8");
-    return /^ref: refs\/heads\/(.+)$/m.exec(head)?.[1] ?? null;
+    return branchNamedByHead(worktree);
   } catch {
     return null;
   }
+}
+
+function branchNamedByHead(worktree: string): string | null {
+  const pointer = /^gitdir: (.+)$/m.exec(readFileSync(join(worktree, ".git"), "utf8"));
+  if (pointer === null) return null;
+  const head = readFileSync(join(resolve(worktree, pointer[1].trim()), "HEAD"), "utf8");
+  return /^ref: refs\/heads\/(.+)$/m.exec(head)?.[1] ?? null;
 }

@@ -47,12 +47,25 @@ function ProposedEdit({ proposal }: Readonly<{ proposal: Proposal }>) {
     <details className="disclosure">
       <summary className="disclosure-summary"><span className="disclosure-title">{proposal.summary}</span></summary>
       <div className="disclosure-body">
-        <div className="disclosure-label">Now</div>
-        <pre className="disclosure-text">{proposal.now}</pre>
-        <div className="disclosure-label">Proposed</div>
-        <pre className="disclosure-text">{proposal.proposed}</pre>
+        <EditText label="Now" text={proposal.now} />
+        <EditText label="Proposed" text={proposal.proposed} />
       </div>
     </details>
+  );
+}
+
+/**
+ * One side of a proposed edit: its label, then its text, whole.
+ * @param props the component's inputs
+ * @param props.label the side's name, as the disclosure shows it
+ * @param props.text the ticket text of that side
+ */
+function EditText({ label, text }: Readonly<{ label: string; text: string }>) {
+  return (
+    <>
+      <div className="disclosure-label">{label}</div>
+      <pre className="disclosure-text">{text}</pre>
+    </>
   );
 }
 
@@ -65,16 +78,25 @@ function Learns({ links }: Readonly<{ links: Disclosures["learns"] }>) {
   return (
     <p className="disclosure-line">
       learns from{" "}
-      {links.map(({ text, url }, index) => {
-        const href = safeHref(url);
-        return (
-          <span key={url}>
-            {index === 0 ? "" : ", "}
-            {href === "" ? text : <a className="link" href={href} target="_blank" rel="noreferrer">{text}</a>}
-          </span>
-        );
-      })}
+      {links.map((link, index) => <LearnsLink key={link.url} link={link} index={index} />)}
     </p>
+  );
+}
+
+/**
+ * One pull request of the learns line, linked when its address is safe.
+ * @param props the component's inputs
+ * @param props.link the pull request, with its text and its address
+ * @param props.index the link's place in the line; the first has no separator before it
+ */
+function LearnsLink({ link, index }: Readonly<{ link: Disclosures["learns"][number]; index: number }>) {
+  const { text, url } = link;
+  const href = safeHref(url);
+  return (
+    <span>
+      {index === 0 ? "" : ", "}
+      {href === "" ? text : <a className="link" href={href} target="_blank" rel="noreferrer">{text}</a>}
+    </span>
   );
 }
 
@@ -85,17 +107,22 @@ function Learns({ links }: Readonly<{ links: Disclosures["learns"] }>) {
 function Changed({ change }: Readonly<{ change: TicketChange }>) {
   return (
     <details className="disclosure">
-      <summary className="disclosure-summary">
-        <span className="disclosure-title">{change.heading}</span>
-        <span className="disclosure-note">{change.summary}</span>
-      </summary>
+      <summary className="disclosure-summary"><span className="disclosure-title">{change.heading}</span><span className="disclosure-note">{change.summary}</span></summary>
       <pre className="disclosure-body disclosure-diff" tabIndex={0}>
-        {change.lines.map(({ kind, text }, index) => {
-          const shown = text === "" ? " " : text;
-          if (kind === "removed") return <del key={index}>{shown}</del>;
-          return kind === "added" ? <ins key={index}>{shown}</ins> : <span key={index} className="diff-same">{shown}</span>;
-        })}
+        {change.lines.map((line, index) => <DiffLine key={index} line={line} />)}
       </pre>
     </details>
   );
+}
+
+/**
+ * One line of the diff: removed lines struck, added lines inserted, the rest plain.
+ * @param props the component's inputs
+ * @param props.line the diff line, its kind and its text
+ */
+function DiffLine({ line }: Readonly<{ line: TicketChange["lines"][number] }>) {
+  const { kind, text } = line;
+  const shown = text === "" ? " " : text;
+  if (kind === "removed") return <del>{shown}</del>;
+  return kind === "added" ? <ins>{shown}</ins> : <span className="diff-same">{shown}</span>;
 }
