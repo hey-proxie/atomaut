@@ -63,6 +63,8 @@ export type InstanceAnswers = Readonly<{
   suggestion?: (keys: readonly string[]) => SuggestionView | Failure;
   /** What `/api/filings` answers (HEY-160), or the failure it answers with; absent, the route is not there, as on an instance from before it. */
   filings?: FilingsView | Failure;
+  /** What `/api/health` answers; absent, the route is not there. */
+  health?: unknown;
 }>;
 
 /**
@@ -149,7 +151,17 @@ export function answerFor(stand: Stand, path: string, request: Readonly<{ method
   const answers = answersOf(stand, name);
   const posted = route === undefined ? null : postAnswer(answers, route, request);
   if (posted !== null) return posted;
-  return mainReadAnswer(answers, route, path) ?? plainReadAnswer(answers, route) ?? scopeReadAnswer(answers, route, path) ?? lateReadAnswer(answers, route, path) ?? runRouteAnswer(answers, route);
+  return mainReadAnswer(answers, route, path) ?? plainReadAnswer(answers, route) ?? scopeReadAnswer(answers, route, path) ?? lateReadAnswer(answers, route, path) ?? healthAnswer(answers, route) ?? runRouteAnswer(answers, route);
+}
+
+/**
+ * The answer to the health read, when the instance has the route.
+ * @param answers the instance's answers
+ * @param route the route the path holds, when it has one
+ * @returns the answer, or null
+ */
+function healthAnswer(answers: InstanceAnswers, route: string | undefined): { status: number; body: string } | null {
+  return route === "/api/health" && answers.health !== undefined ? json(answers.health) : null;
 }
 
 /**

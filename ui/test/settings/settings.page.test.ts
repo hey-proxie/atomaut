@@ -176,6 +176,13 @@ async function assertFitsThenCaptureBoard(page: Page, board: Board, screen: (typ
   writeFileSync(join(CAPTURES, captureName(`settings-${board.file}`, screen)), await page.screenshot({ fullPage: true }));
 }
 
+/** What `/api/health` says of the repositories' sources of GitHub changes (HEY-287). */
+const EVENT_SOURCES = [
+  { repository: "atomaut", source: "webhook", reason: "a delivery from this repository in the last 7 days" },
+  { repository: "plugin", source: "poll", reason: "no delivery from this repository in 7 days" },
+  { repository: "toolchain", source: "poll", reason: "set to webhook in tickets.eventSources, but the event receiver is down; polled meanwhile", failing: true },
+];
+
 /**
  * An instance sized as the boards draw it (37 tickets, three runs running), on a connection, that offers models, a planner and a writer.
  * @param connection the connection the instance is on
@@ -184,7 +191,7 @@ async function assertFitsThenCaptureBoard(page: Page, board: Board, screen: (typ
  */
 function standOn(connection: ViewConnection, { hold = false }: { hold?: boolean } = {}): Stand {
   const sized = boardSizedStand(connection);
-  const instance = { ...sized.instances?.[connection.name], config: { ...modelsConfig(), viewer: { id: "u-me", name: "Me" }, pickDefault: "you" } as never };
+  const instance = { ...sized.instances?.[connection.name], config: { ...modelsConfig(), viewer: { id: "u-me", name: "Me" }, pickDefault: "you" } as never, health: { eventSources: EVENT_SOURCES } };
   return { connections: [connection], instances: { [connection.name]: instance }, ...(hold ? { holdInstance: true } : {}) };
 }
 

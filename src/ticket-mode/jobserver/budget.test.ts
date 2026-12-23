@@ -84,7 +84,7 @@ test("HEY-143: a request waits for pressure, then CPU, then memory", () => {
 });
 
 test("HEY-143: a caller that holds no lease may always take one job", () => {
-  const full = look({ ledger: [lease("agent-org-run-HEY_2", 16)] });
+  const full = look({ ledger: [lease("agent-org-run-HEY_2", 13)] });
   assert.equal(waitReason(ME, { jobs: 1, memoryBytes: 0 }, full), null);
   assert.equal(waitReason({ unit: "agent-org-run-HEY_2", pid: 2 }, { jobs: 1, memoryBytes: 0 }, full), "waits for CPU: asks for 1 jobs, 0 free");
 });

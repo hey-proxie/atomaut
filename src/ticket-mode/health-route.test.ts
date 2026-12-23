@@ -65,7 +65,7 @@ test("an interval override is a whole number of ms above 0 in ATOMAUT_<name>, an
 test("the request thread's health is both loops, how old the board thread's snapshot is, the board thread's spawns, and the request thread's own count", () => {
   const requests = { ...READING, p99Ms: 4 };
   const latest = { snapshot: { loop: READING, blocking: SITES.slice(0, 2), githubCalls: GH_CALLS }, receivedAt: 1_000 };
-  assert.deepEqual(requestHealthView(requests, latest, 3_500, 0), { loop: { requests, board: READING }, boardSnapshotAgeMs: 2_500, blocking: SITES.slice(0, 2), requestThreadSyncCalls: 0, figures: null, watchdog: null, load: null, githubCalls: GH_CALLS });
+  assert.deepEqual(requestHealthView(requests, latest, 3_500, 0), { loop: { requests, board: READING }, boardSnapshotAgeMs: 2_500, blocking: SITES.slice(0, 2), requestThreadSyncCalls: 0, figures: null, watchdog: null, load: null, eventSources: null, githubCalls: GH_CALLS });
   assert.equal(requestHealthView(requests, latest, 900, 0).boardSnapshotAgeMs, 0, "a clock that steps back never reads a negative age");
 });
 

@@ -15,9 +15,10 @@ import { floorOf } from "./floor.ts";
  * A lease. `unit` is the caller's run, null for a person's shell. `scope` is the scope its command runs in, when it has one of its own. `baselineBytes` is what the holder used when the lease was given, so only what
  * it takes after counts as its reservation in use. `service` is the service outside the runs that holds it, when one does. `detached` outlives the process that asked for it.
  * `asked` is the `--jobs` it named, `single` that it is one process's total of memory, `elastic` that its holder asks again for its share, and `mostJobs` the most such a lease has held.
+ * `recalled` says an elastic lease was put back by `hold` with what it started with, which its holder's next `share` corrects (HEY-339).
  * `coreCut` says the free cores and not memory cut its jobs, and `passed` that it was given past the cores kept for an ask that waits (HEY-306).
  */
-export type Lease = Readonly<{ id: string; unit: string | null; name: string; jobs: number; memoryBytes: number; pid: number; at: number; scope?: string; service?: string; baselineBytes: number; detached?: true; asked?: number; single?: true; elastic?: Elastic; mostJobs?: number; coreCut?: true; passed?: true }>;
+export type Lease = Readonly<{ id: string; unit: string | null; name: string; jobs: number; memoryBytes: number; pid: number; at: number; scope?: string; service?: string; baselineBytes: number; detached?: true; asked?: number; single?: true; elastic?: Elastic; mostJobs?: number; coreCut?: true; passed?: true; recalled?: true }>;
 
 /** What a lease whose holder asks again for its share (HEY-291, `elastic.ts`) started with, what each of its jobs takes, and the most it can use from now on. */
 export type Elastic = Readonly<{ startedJobs: number; perJobBytes: number; most?: number }>;

@@ -11,7 +11,7 @@
  *
  * A HOST UNDER ITS MEMORY FLOOR STARTS NOTHING (HEY-249, `jobserver/floor.ts`), the idle board's one included.
  *
- * AN IDLE BOARD ON A HOST ABOVE ITS FLOOR STARTS ONE, as a caller that holds nothing may always take one job: with no live run, claim of another start or reviewer still reviewing there is nothing to wait for, so an expected peak past what
+ * AN IDLE BOARD ON A HOST ABOVE ITS FLOOR STARTS ONE, as a caller that holds nothing may take one job on a full host: with no live run, claim of another start or reviewer still reviewing there is nothing to wait for, so an expected peak past what
  * is free would wait for ever. With a lease held it does so only on a calm host with memory free beyond the leases and the reserve for short work (HEY-290). A reviewer is never the one: it waits until it fits.
  */
 import type { WaitOn } from "../board-view/view-types-and-filters.ts";

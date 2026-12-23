@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { LINT_TARGETS } from "../scripts/lint-cache.ts";
 
-interface Step { name?: string; uses?: string; run?: string; with?: Record<string, unknown>; env?: Record<string, string> }
+interface Step { name?: string; if?: string; uses?: string; run?: string; with?: Record<string, unknown>; env?: Record<string, string> }
 interface Job { if?: string; needs?: string[] | string; env?: Record<string, string>; steps?: Step[] }
 interface Workflow { on: Record<string, unknown>; jobs: Record<string, Job> }
 interface Pins { scripts?: Record<string, string>; devDependencies?: Record<string, string> }
@@ -44,7 +44,11 @@ const PNPM_RELEASE = /pnpm-version: (\S+)/.exec(read(".github/workflows/release.
 const lintJobOf = (ci: Workflow): Job => ci.jobs.lint ?? {};
 const runsOf = (job: Job): string[] => (job.steps ?? []).map((step) => step.run ?? "");
 
-/** The `lint` job exists, runs on every event `ci.yml` triggers on (no `if:`), installs from the frozen lockfile with no lifecycle scripts, and runs `npm run lint`. */
+/**
+ * The `lint` job exists, runs on every event `ci.yml` triggers on (no `if:`), installs from the frozen lockfile with no lifecycle scripts, and runs `npm run lint`.
+ * A count in the ignore list that is too high fails only the pull request that changes its file: two pull requests that each lower one count make it too high together, and the merge queue must not stop on that.
+ * @param ci the parsed workflow
+ */
 function lintJobProblems(ci: Workflow): string[] {
   if (!ci.jobs.lint) return ["ci.yml has no `lint` job"];
   const job = lintJobOf(ci);
@@ -54,7 +58,11 @@ function lintJobProblems(ci: Workflow): string[] {
   if (!runs.some((run) => /^pnpm install --frozen-lockfile\b/m.test(run) && /--ignore-scripts\b/.test(run))) {
     problems.push("the lint job does not install with `pnpm install --frozen-lockfile --ignore-scripts`, so the ESLint tree is not the reviewed one");
   }
-  if (!runs.some((run) => /^npm run lint$/m.test(run))) problems.push("the lint job does not run `npm run lint`");
+  if (!runs.some((run) => /^npm run lint -- --pass-on-unpruned-suppressions$/m.test(run))) problems.push("the lint job does not run `npm run lint -- --pass-on-unpruned-suppressions`");
+  const changed = (job.steps ?? []).find((step) => /git diff [^\n]*HEAD\^1 HEAD[\s\S]*npx eslint(?![^\n]*unpruned)/.test(step.run ?? ""));
+  if (changed?.if !== "github.event_name == 'pull_request'") problems.push("no step holds a pull request, and only a pull request, to the ignore list's counts of the files it changes");
+  const depth = (job.steps ?? []).find((step) => step.uses?.startsWith("actions/checkout@"))?.with?.["fetch-depth"];
+  if (depth !== 2) problems.push(`the lint job checks out at depth ${depth}, so the step that compares with the base (HEAD^1) has no base`);
   if (job.env?.PNPM_VERSION !== PNPM_RELEASE) problems.push(`the lint job's pnpm is not the ${PNPM_RELEASE} that release.yml pins`);
   return problems;
 }
@@ -144,8 +152,22 @@ test("the lint job check sees each thing it checks, broken on a copy", () => {
   const noScripts = editedRun("lint", " --ignore-scripts", "");
   assert.match(lintJobProblems(noScripts).join("\n"), /frozen-lockfile --ignore-scripts/);
 
-  const noRun = editedRun("lint", /^npm run lint$/m, "echo skipped");
+  const noRun = editedRun("lint", /^npm run lint -- .*$/m, "echo skipped");
   assert.match(lintJobProblems(noRun).join("\n"), /npm run lint/);
+
+  const strictEverywhere = editedRun("lint", " -- --pass-on-unpruned-suppressions", "");
+  assert.match(lintJobProblems(strictEverywhere).join("\n"), /--pass-on-unpruned-suppressions/);
+
+  const nobodyPrunes = editedRun("lint", "npx eslint", "npx eslint --pass-on-unpruned-suppressions");
+  assert.match(lintJobProblems(nobodyPrunes).join("\n"), /ignore list's counts/);
+
+  const inTheQueueToo = clone(ci);
+  for (const step of inTheQueueToo.jobs.lint.steps ?? []) delete step.if;
+  assert.match(lintJobProblems(inTheQueueToo).join("\n"), /only a pull request/);
+
+  const shallow = clone(ci);
+  for (const step of shallow.jobs.lint.steps ?? []) delete step.with?.["fetch-depth"];
+  assert.match(lintJobProblems(shallow).join("\n"), /has no base/);
 
   const otherPnpm = clone(ci);
   otherPnpm.jobs.lint.env = { PNPM_VERSION: "10.0.0" };
