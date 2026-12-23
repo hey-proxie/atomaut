@@ -49,6 +49,17 @@ const lostSentence = (boxes: string[]): string =>
 const hasPermissionAnnotation = (run: Record<string, any>): boolean =>
   Array.isArray(run.annotations) && run.annotations.some((note) => PERMISSION_ANNOTATION.test(String(note?.message ?? "")));
 
+type IncidentOptions = {
+        now: () => number; config?: Partial<typeof DEFAULT_INCIDENT_CONFIG>; log?: (line: string) => void;
+        readers: {
+            readTrunkRuns?: Function; readGateUnit?: Function; readFleetState?: Function; readCiRuns?: Function; readFleetDrift?: Function;
+            readFixRow?: FixRowReader;
+            readEpisodeStart?: (key: string) => Promise<number | null> | number | null;
+        };
+    };
+
+type IncidentContext = Readonly<{ readers: IncidentOptions["readers"]; now: () => number; log: (line: string) => void; config: typeof DEFAULT_INCIDENT_CONFIG }>;
+
 /**
  * The five incident kinds, each independently able to fail to ask. The 30-minute hold-down is the core's, so this file supplies only `firstSeenAt`: the
  * moment the condition began, taken from what the read holds and never "now", because a source that stamped the time it looked would restart the hold-down on every tick.
@@ -66,23 +77,37 @@ const hasPermissionAnnotation = (run: Record<string, any>): boolean =>
  * @param options.readers.readFixRow optional; returns the fix row for an event key, which the message's meaning is read from
  * @param options.readers.readEpisodeStart optional; returns when the chairman was first told about the open episode for a key, or null
  */
-export async function observeIncidents({ now, config: overrides = {}, log = console.error, readers }: {
-        now: () => number; config?: Partial<typeof DEFAULT_INCIDENT_CONFIG>; log?: (line: string) => void;
-        readers: {
-            readTrunkRuns?: Function; readGateUnit?: Function; readFleetState?: Function; readCiRuns?: Function; readFleetDrift?: Function;
-            readFixRow?: FixRowReader;
-            readEpisodeStart?: (key: string) => Promise<number | null> | number | null;
-        };
-    }): Promise<Observation> {
-  const config = { ...DEFAULT_INCIDENT_CONFIG, ...overrides };
+export async function observeIncidents(options: IncidentOptions): Promise<Observation> {
+  const { now, config: overrides = {}, log = console.error, readers } = options;
+  const context = { readers, now, log, config: { ...DEFAULT_INCIDENT_CONFIG, ...overrides } };
   const parts = await Promise.all([
-    observe("incident:trunk-red", async () => withMeaning(trunkRedEvents(await requireReader(readers, "readTrunkRuns")(), now()), readers, log, now()), log),
-    observe("incident:gate-crash", async () => withMeaning(gateCrashEvents(await requireReader(readers, "readGateUnit")(), now(), config), readers, log, now()), log),
-    observe("incident:fleet-down", async () => withMeaning(fleetDownEvents(await requireReader(readers, "readFleetState")(), now(), config), readers, log, now()), log),
-    observe("incident:ci-permission", async () => withMeaning(ciPermissionEvents(await requireReader(readers, "readCiRuns")(), now()), readers, log, now()), log),
-    observe("incident:fleet-drift", async () => withMeaning(fleetDriftEvents(await requireReader(readers, "readFleetDrift")(), now(), config), readers, log, now()), log),
+    observeTrunkRed(context),
+    observeGateCrash(context),
+    observeFleetDown(context),
+    observeCiPermission(context),
+    observeFleetDrift(context),
   ]);
   return { events: parts.flatMap((part) => part.events), cannotAsk: parts.flatMap((part) => part.cannotAsk), notApplicable: parts.flatMap((part) => part.notApplicable ?? []) };
+}
+
+function observeTrunkRed({ readers, now, log }: IncidentContext): Promise<Observation> {
+  return observe("incident:trunk-red", async () => withMeaning(trunkRedEvents(await requireReader(readers, "readTrunkRuns")(), now()), readers, log, now()), log);
+}
+
+function observeGateCrash({ readers, now, log, config }: IncidentContext): Promise<Observation> {
+  return observe("incident:gate-crash", async () => withMeaning(gateCrashEvents(await requireReader(readers, "readGateUnit")(), now(), config), readers, log, now()), log);
+}
+
+function observeFleetDown({ readers, now, log, config }: IncidentContext): Promise<Observation> {
+  return observe("incident:fleet-down", async () => withMeaning(fleetDownEvents(await requireReader(readers, "readFleetState")(), now(), config), readers, log, now()), log);
+}
+
+function observeCiPermission({ readers, now, log }: IncidentContext): Promise<Observation> {
+  return observe("incident:ci-permission", async () => withMeaning(ciPermissionEvents(await requireReader(readers, "readCiRuns")(), now()), readers, log, now()), log);
+}
+
+function observeFleetDrift({ readers, now, log, config }: IncidentContext): Promise<Observation> {
+  return observe("incident:fleet-drift", async () => withMeaning(fleetDriftEvents(await requireReader(readers, "readFleetDrift")(), now(), config), readers, log, now()), log);
 }
 
 /**
@@ -93,11 +118,7 @@ export async function observeIncidents({ now, config: overrides = {}, log = cons
  */
 export function ciPermissionEvents(runs: Record<string, any>[], now: number): Record<string, unknown>[] {
   const completed = newestFirst(runs).filter((run) => run.status === "completed");
-  const byWorkflow: Map<string, Record<string, any>[]> = new Map();
-  for (const run of completed) byWorkflow.set(String(run.name), [...(byWorkflow.get(String(run.name)) ?? []), run]);
-  const broken = [...byWorkflow.entries()]
-    .map(([name, workflowRuns]) => ({ name, streak: currentStreak(workflowRuns, hasPermissionAnnotation) }))
-    .filter(({ streak }) => streak.length > 0);
+  const broken = brokenWorkflowsOf(completed);
   const base = { key: "incident:ci-permission", kind: "incident", severity: "warning" };
   if (broken.length === 0) {
     return completed.length === 0 ? [] : [{ ...base, firstSeenAt: now, text: "CI permission failures have stopped.", links: [], resolved: true }];
@@ -105,6 +126,14 @@ export function ciPermissionEvents(runs: Record<string, any>[], now: number): Re
   const since = Math.min(...broken.map(({ streak }) => concludedAt(streak[streak.length - 1])));
   return [{ ...base, firstSeenAt: since, resolved: false, links: broken.map(({ streak }) => streak[0].html_url).filter(Boolean).slice(0, MAX_NAMED),
     text: `CI is refused a permission (\`Resource not accessible\`) in ${broken.map(({ name }) => name).join(", ")}, since ${span(now - since)} ago.` }];
+}
+
+function brokenWorkflowsOf(completed: Record<string, any>[]) {
+  const byWorkflow: Map<string, Record<string, any>[]> = new Map();
+  for (const run of completed) byWorkflow.set(String(run.name), [...(byWorkflow.get(String(run.name)) ?? []), run]);
+  return [...byWorkflow.entries()]
+    .map(([name, workflowRuns]) => ({ name, streak: currentStreak(workflowRuns, hasPermissionAnnotation) }))
+    .filter(({ streak }) => streak.length > 0);
 }
 
 /**
@@ -150,16 +179,15 @@ function newestFirst(runs: Record<string, any>[]): Record<string, any>[] {
  */
 export function fleetDriftEvents(reading: FleetDriftReading, now: number, config: typeof DEFAULT_INCIDENT_CONFIG): Record<string, unknown>[] {
   if (reading === null || typeof reading !== "object" || !Array.isArray(reading.differences)) throw new TypeError("the fleet drift reading needs a list of differences");
-  assertFresh("mirror", reading.readAt, now, config);
-  assertFresh("record", reading.checkedAt, now, config);
+  assertFresh({ label: "mirror", at: reading.readAt, now, config });
+  assertFresh({ label: "record", at: reading.checkedAt, now, config });
   const base = { key: "incident:fleet-drift", kind: "incident", severity: "warning", links: [] };
   const byBox = fieldsByBox(reading.differences);
-  const lost = reading.carryLost;
-  if (byBox.size === 0 && !reading.unreadable && lost.length === 0) {
+  if (byBox.size === 0 && !reading.unreadable && reading.carryLost.length === 0) {
     return reading.reachable === 0 ? [] : [{ ...base, firstSeenAt: now, text: clearSentence(reading), resolved: true }];
   }
   if (reading.firstSeenAt === null) throw new TypeError("the fleet drift record lists a failure and no time it began");
-  return [{ ...base, firstSeenAt: instant(reading.firstSeenAt, "firstSeenAt"), resolved: false, text: driftSentence(byBox, [reading.unreadable ? MANIFEST_UNREADABLE : "", lost.length > 0 ? lostSentence(lost) : ""]) }];
+  return [{ ...base, firstSeenAt: instant(reading.firstSeenAt, "firstSeenAt"), resolved: false, text: driftSentence(byBox, [reading.unreadable ? MANIFEST_UNREADABLE : "", reading.carryLost.length > 0 ? lostSentence(reading.carryLost) : ""]) }];
 }
 
 /**
@@ -172,7 +200,7 @@ function fieldsByBox(differences: FleetDriftDifference[]): Map<string, string[]>
   return byBox;
 }
 
-function assertFresh(label: string, at: number | string, now: number, config: typeof DEFAULT_INCIDENT_CONFIG): void {
+function assertFresh({ label, at, now, config }: Readonly<{ label: string; at: number | string; now: number; config: typeof DEFAULT_INCIDENT_CONFIG }>): void {
   const age = now - instant(at, label);
   if (age > config.fleetDriftMaxAgeMs) throw new RangeError(`the fleet drift ${label} is ${span(age)} old`);
   if (-age > CLOCK_SKEW_MS) throw new RangeError(`the fleet drift ${label} is dated ${span(-age)} in the future`);
@@ -246,16 +274,21 @@ function readFleetSince(reading: unknown, now: number, config: typeof DEFAULT_IN
  */
 export function gateCrashEvents(unit: GateUnitReading, now: number, config: typeof DEFAULT_INCIDENT_CONFIG): Record<string, unknown>[] {
   if (unit === null || typeof unit !== "object" || typeof unit.failed !== "boolean") throw new TypeError("the unit reading needs a boolean `failed`");
-  const lastRecordAt = instant(unit.lastRecordAt, "lastRecordAt");
-  const lastRunAt = instant(unit.lastRunAt, "lastRunAt");
-  const staleAfter = config.gateStaleTicks * config.tickIntervalMs;
-  const reasons = [];
-  if (unit.failed) reasons.push({ at: instant(unit.failedAt, "failedAt"), why: "the work-tick unit has failed" });
-  if (now - lastRecordAt > staleAfter) reasons.push(silentTicksReason({ lastRecordAt, lastRunAt, now, staleAfter }));
+  const reasons = crashReasonsOf(unit, now, config);
   const base = { key: "incident:gate-crash", kind: "incident", severity: "critical", links: [] };
   if (reasons.length === 0) return [{ ...base, firstSeenAt: now, text: "The gate is ticking again.", resolved: true }];
   return [{ ...base, firstSeenAt: Math.min(...reasons.map((reason) => reason.at)), resolved: false,
     text: `The gate is down: ${reasons.map((reason) => reason.why).join(" and ")}.` }];
+}
+
+function crashReasonsOf(unit: GateUnitReading, now: number, config: typeof DEFAULT_INCIDENT_CONFIG): { at: number; why: string; }[] {
+  const lastRecordAt = instant(unit.lastRecordAt, "lastRecordAt");
+  const lastRunAt = instant(unit.lastRunAt, "lastRunAt");
+  const staleAfter = config.gateStaleTicks * config.tickIntervalMs;
+  const reasons: { at: number; why: string; }[] = [];
+  if (unit.failed) reasons.push({ at: instant(unit.failedAt, "failedAt"), why: "the work-tick unit has failed" });
+  if (now - lastRecordAt > staleAfter) reasons.push(silentTicksReason({ lastRecordAt, lastRunAt, now, staleAfter }));
+  return reasons;
 }
 
 function silentTicksReason({ lastRecordAt, lastRunAt, now, staleAfter }: { lastRecordAt: number; lastRunAt: number; now: number; staleAfter: number; }): { at: number; why: string; } {
@@ -282,7 +315,6 @@ export function trunkRedEvents(runs: Record<string, any>[], now: number): Record
   }
   const streak = currentStreak(verdicts, (run) => run.conclusion === "failure");
   const since = concludedAt(streak[streak.length - 1]);
-  const newest = streak[0];
-  return [{ ...base, firstSeenAt: since, resolved: false, links: [newest.html_url].filter(Boolean),
-    text: `main is red: trunk.yml failed at ${String(newest.head_sha ?? "an unknown commit").slice(0, SHA_LENGTH)}, red for ${span(now - since)}.` }];
+  return [{ ...base, firstSeenAt: since, resolved: false, links: [streak[0].html_url].filter(Boolean),
+    text: `main is red: trunk.yml failed at ${String(streak[0].head_sha ?? "an unknown commit").slice(0, SHA_LENGTH)}, red for ${span(now - since)}.` }];
 }

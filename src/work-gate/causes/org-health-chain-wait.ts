@@ -51,18 +51,26 @@ const refOf = (raw: any): string => `${repoOf(raw)}#${Number(raw?.number)}`;
  */
 export function chainWaitOrders({ prs, rows, stateDir, state, now, log }: { prs: readonly any[]; rows: readonly any[]; stateDir: string; state: CanaryState; now: number; log: (line: string) => void }): BlockingOrder[] {
   if (!machineryFlagOn(state, CHAIN_WAIT_FLAG)) return [];
+  return recordChainWaits({ prs, rows, stateDir, now, log });
+}
+
+function recordChainWaits({ prs, rows, stateDir, now, log }: Omit<Parameters<typeof chainWaitOrders>[0], "state">): BlockingOrder[] {
   const path = `${stateDir}/${CHAIN_WAIT_FILE}`;
   try {
-    const recorded = readJsonObject(path);
-    const continuous = typeof recorded.at === "number" && now >= recorded.at && now - recorded.at <= MAX_TICK_GAP_MS;
-    const { episodes, moves, broken } = advanceChainWaits(continuous ? recorded.episodes ?? {} : {}, chainWaitsOf({ prs, rows }), now);
-    writeJsonObject(path, { at: now, episodes });
-    for (const { key, minutes } of broken) log(`chain-wait: ${key} is no longer standing after ${minutes} minutes.\n`);
-    return moves.map((move) => chainWaitOrder(move, now));
+    return advanceRecordedChainWaits({ path, prs, rows, now, log });
   } catch (error) {
     log(`chain-wait: no order this tick, the record was not kept (${String((error as Error).message).split("\n")[0]}).\n`);
     return [];
   }
+}
+
+function advanceRecordedChainWaits({ path, prs, rows, now, log }: Omit<Parameters<typeof chainWaitOrders>[0], "state" | "stateDir"> & { path: string }): BlockingOrder[] {
+  const recorded = readJsonObject(path);
+  const continuous = typeof recorded.at === "number" && now >= recorded.at && now - recorded.at <= MAX_TICK_GAP_MS;
+  const { episodes, moves, broken } = advanceChainWaits(continuous ? recorded.episodes ?? {} : {}, chainWaitsOf({ prs, rows }), now);
+  writeJsonObject(path, { at: now, episodes });
+  for (const { key, minutes } of broken) log(`chain-wait: ${key} is no longer standing after ${minutes} minutes.\n`);
+  return moves.map((move) => chainWaitOrder(move, now));
 }
 
 /**
@@ -130,14 +138,24 @@ export function advanceChainWaits(previous: Record<string, ChainEpisode>, seen: 
   const episodes: Record<string, ChainEpisode> = {};
   const moves: ChainMove[] = [];
   for (const wait of seen) {
-    if (Object.hasOwn(episodes, wait.key)) continue;
-    const prior = Object.hasOwn(previous, wait.key) ? previous[wait.key] : { since: now, woke: null, escalated: false };
-    const move = nextChainMove(prior, wait, now);
-    episodes[wait.key] = move === null ? prior : move.episode;
-    if (move !== null) moves.push(move.move);
+    const step = stepChainWait({ previous, episodes, wait, now });
+    if (step !== null) {
+      episodes[wait.key] = step.episode;
+      moves.push(...step.moves);
+    }
   }
-  const broken = Object.entries(previous).filter(([key]) => !Object.hasOwn(episodes, key)).map(([key, { since }]) => ({ key, minutes: Math.max(0, Math.round((now - since) / 60000)) }));
-  return { episodes, moves, broken };
+  return { episodes, moves, broken: brokenChainsOf({ previous, episodes, now }) };
+}
+
+function stepChainWait({ previous, episodes, wait, now }: { previous: Record<string, ChainEpisode>; episodes: Record<string, ChainEpisode>; wait: ChainWait; now: number }): { episode: ChainEpisode; moves: ChainMove[] } | null {
+  if (Object.hasOwn(episodes, wait.key)) return null;
+  const prior = Object.hasOwn(previous, wait.key) ? previous[wait.key] : { since: now, woke: null, escalated: false };
+  const move = nextChainMove(prior, wait, now);
+  return { episode: move === null ? prior : move.episode, moves: move === null ? [] : [move.move] };
+}
+
+function brokenChainsOf({ previous, episodes, now }: { previous: Record<string, ChainEpisode>; episodes: Record<string, ChainEpisode>; now: number }): { key: string; minutes: number }[] {
+  return Object.entries(previous).filter(([key]) => !Object.hasOwn(episodes, key)).map(([key, { since }]) => ({ key, minutes: Math.max(0, Math.round((now - since) / 60000)) }));
 }
 
 /**
@@ -164,11 +182,7 @@ function nextChainMove(prior: ChainEpisode, wait: ChainWait, now: number): { epi
  * @param input.rows the rows handed over
  */
 export function chainWaitsOf({ prs, rows }: { prs: readonly any[]; rows: readonly any[] }): ChainWait[] {
-  const blocked = new Map<string, { raw: any; reason: string }>();
-  for (const raw of prs) {
-    const reason = blockedReasonOf(raw);
-    if (reason !== null) blocked.set(refOf(raw), { raw, reason });
-  }
+  const blocked = blockedItemsOf(prs);
   const found = new Map<string, ChainWait>();
   const holders = [...prs.map((raw) => ({ raw, kind: "pr" as const })), ...rows.map((raw) => ({ raw, kind: "row" as const }))];
   for (const { raw, kind } of holders) {
@@ -177,6 +191,15 @@ export function chainWaitsOf({ prs, rows }: { prs: readonly any[]; rows: readonl
     }
   }
   return [...found.values()];
+}
+
+function blockedItemsOf(prs: Parameters<typeof chainWaitsOf>[0]["prs"]) {
+  const blocked = new Map<string, { raw: (typeof prs)[number]; reason: string }>();
+  for (const raw of prs) {
+    const reason = blockedReasonOf(raw);
+    if (reason !== null) blocked.set(refOf(raw), { raw, reason });
+  }
+  return blocked;
 }
 
 function noteChainWait({ raw, kind, wait, blocked, found }: { raw: any; kind: "pr" | "row"; wait: Wait; blocked: Map<string, { raw: any; reason: string }>; found: Map<string, ChainWait>; }): void {

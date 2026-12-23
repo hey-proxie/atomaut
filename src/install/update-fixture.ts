@@ -24,6 +24,40 @@ const OFFLINE: UiSource = { releases: () => null, exec: () => { throw new Error(
 export const NOW = Date.parse("2026-10-21T10:00:00.000Z");
 export const HOUR = 3600e3;
 
+interface FixtureState {
+  ui: UiSource;
+  failBuild: boolean;
+  pauses: number[];
+  startingAfter: ((pauses: number) => number | null) | undefined;
+  live: number;
+  restartsItself: string[];
+  starting: number | null;
+  inUse: readonly string[] | null;
+  now: number;
+  root: string;
+}
+
+interface FixtureScene {
+  remote: ReturnType<typeof releaseRemote>;
+  stub: ReturnType<typeof stubServices>;
+  git: ReturnType<typeof mirrorGit>;
+  home: string;
+  tool: string;
+  checkout: string;
+  env: NodeJS.ProcessEnv;
+  state: FixtureState;
+  drainFile: string;
+  hostPath: string;
+  binDir: string;
+  restarted: ServiceName[];
+  said: string[];
+  errors: string[];
+  statuses: UpdateStatus[];
+  installs: string[];
+}
+
+const uiSource = (state: FixtureState): { ui: UiSource } => ({ ui: state.ui });
+
 /**
  * Everything `update` is given, real where it touches files and git, with the machine-wide parts stubbed.
  * @param options the settings a test sets, all optional
@@ -33,53 +67,98 @@ export const HOUR = 3600e3;
  * @param options.platform the platform whose service units are written
  */
 export function updateFixture(options: { states?: Partial<Record<ServiceName, ServiceState>>; live?: number | null; inUse?: readonly string[] | null; platform?: "linux" | "darwin" } = {}) {
+  const scene = fixtureScene(options);
+  return { ...scene.remote, ...scene.stub, ...fixtureViews(scene) };
+}
+
+function fixtureScene(options: NonNullable<Parameters<typeof updateFixture>[0]>): FixtureScene {
   const remote = releaseRemote();
   const home = join(remote.root, "home");
   const tool = join(home, ".atomaut", "tool");
   mkdirSync(join(home, ".atomaut"), { recursive: true });
   const stub = stubServices(home, options.states, options.platform);
-  const restarted: ServiceName[] = [];
-  const said: string[] = [];
-  const errors: string[] = [];
-  const statuses: UpdateStatus[] = [];
-  const installs: string[] = [];
   const git = mirrorGit(tool);
-  const env = { ATOMAUT_HOME: join(home, ".atomaut"), HOME: home } as NodeJS.ProcessEnv;
   const checkout = join(remote.root, "atomaut");
-  const state = { ui: OFFLINE, failBuild: false, pauses: [] as number[], startingAfter: undefined as ((pauses: number) => number | null) | undefined, live: options.live ?? 0, restartsItself: [] as string[], starting: 0 as number | null, inUse: options.inUse === undefined ? [] as readonly string[] | null : options.inUse, now: NOW, root: checkout };
-  const drainFile = drainPath(env, home);
-  const hostPath = join(home, ".atomaut", "host.json");
-  const binDir = join(home, ".local", "bin");
-  const uiSource = (): { ui: UiSource } => ({ ui: state.ui });
-  const fetchUiFrom = (releases: string, exec: UiSource["exec"] = execFileSync) => { state.ui = { releases: () => releases, exec }; };
-  const deps = (over: Partial<UpdateDeps> = {}): UpdateDeps => ({
-    root: state.root, git,
-    fetch: (channel) => {
-      if (!existsSync(join(tool, "repo.git", "HEAD"))) seedMirror(tool, remote.work);
-      fetchMirror(git, channel);
-    },
-    build: (name, ref) => {
-      if (state.failBuild) return { state: "failed", folder: join(tool, "versions", name), reason: "pnpm could not reach the registry" };
-      return buildVersion({ tool, name, ref, ...uiSource(), exec: (_file, _args, run) => { installs.push(name); mkdirSync(join((run as { cwd: string }).cwd, "node_modules"), { recursive: true }); } });
-    },
-    completeUi: (name) => completeUiBuild({ tool, name, ...uiSource() }),
-    released: (tag) => uiBuildReleased({ tool, tag, ui: state.ui }),
-    swap: (name) => swapCurrent(tool, name),
-    current: () => currentVersionName(tool),
+  const env = { ATOMAUT_HOME: join(home, ".atomaut"), HOME: home } as NodeJS.ProcessEnv;
+  const state = fixtureState(options, checkout);
+  return { remote, stub, git, home, tool, checkout, env, state, drainFile: drainPath(env, home), hostPath: join(home, ".atomaut", "host.json"), binDir: join(home, ".local", "bin"), restarted: [], said: [], errors: [], statuses: [], installs: [] };
+}
+
+function fixtureState(options: NonNullable<Parameters<typeof updateFixture>[0]>, root: string): FixtureState {
+  return { ui: OFFLINE, failBuild: false, pauses: [], startingAfter: undefined, live: options.live ?? 0, restartsItself: [], starting: 0, inUse: options.inUse === undefined ? [] : options.inUse, now: NOW, root };
+}
+
+function fixtureViews(scene: FixtureScene) {
+  return {
+    home: scene.home, tool: scene.tool, checkout: scene.checkout, env: scene.env, state: scene.state,
+    restarted: scene.restarted, said: scene.said, errors: scene.errors, statuses: scene.statuses, installs: scene.installs,
+    drainFile: scene.drainFile, hostPath: scene.hostPath, binDir: scene.binDir,
+    ...fixtureMethods(scene),
+    mainName: () => mainVersionName(scene.git), versionOf: toolVersionAt, versionNameOf,
+  };
+}
+
+function fixtureMethods(scene: FixtureScene) {
+  const { state } = scene;
+  return {
+    deps: (over: Partial<UpdateDeps> = {}): UpdateDeps => fixtureDeps(scene, over),
+    runFromVersion: (name: string) => { state.root = join(scene.tool, "versions", name); },
+    fetchUiFrom: (releases: string, exec: UiSource["exec"] = execFileSync) => { state.ui = { releases: () => releases, exec }; },
+  };
+}
+
+function fixtureDeps(scene: FixtureScene, over: Partial<UpdateDeps>): UpdateDeps {
+  return { ...repoDeps(scene), ...ownDeps(scene), ...storeDeps(scene), ...reportDeps(scene), ...over };
+}
+
+function repoDeps(scene: FixtureScene): Pick<UpdateDeps, "root" | "git" | "fetch" | "build" | "completeUi" | "released" | "swap" | "current" | "pinned"> {
+  return {
+    root: scene.state.root, git: scene.git,
+    fetch: (channel) => fetchChannel(scene, channel),
+    build: (name, ref) => (scene.state.failBuild ? { state: "failed", folder: join(scene.tool, "versions", name), reason: "pnpm could not reach the registry" } : buildVersion({ tool: scene.tool, name, ref, ...uiSource(scene.state), exec: (_file, _args, run) => { scene.installs.push(name); mkdirSync(join((run as { cwd: string }).cwd, "node_modules"), { recursive: true }); } })),
+    completeUi: (name) => completeUiBuild({ tool: scene.tool, name, ...uiSource(scene.state) }),
+    released: (tag) => uiBuildReleased({ tool: scene.tool, tag, ui: scene.state.ui }),
+    swap: (name) => swapCurrent(scene.tool, name),
+    current: () => currentVersionName(scene.tool),
     pinned: () => undefined,
-    state: (name) => stub.states[name] ?? "not-registered",
-    restart: (name) => { restarted.push(name); },
-    liveRuns: () => state.live,
-    startingRuns: () => state.starting,
-    restartsItself: (name) => state.restartsItself.includes(name),
-    pause: (ms) => { state.pauses.push(ms); if (state.startingAfter !== undefined) state.starting = state.startingAfter(state.pauses.length); },
-    inUse: () => state.inUse,
-    prune: (inUse) => pruneVersions({ tool, inUse, self: state.root }),
-    migrate: () => migrateInstall({ oldRoot: checkout, tool, home, env, services: stub.services, hostPath, binDir }),
-    drain: { read: (): Drain => readDrain(drainFile), write: (record) => writeDrain(drainFile, record), clear: () => clearDrain(drainFile) },
+  };
+}
+
+function fetchChannel(scene: FixtureScene, channel: Parameters<UpdateDeps["fetch"]>[0]): void {
+  if (!existsSync(join(scene.tool, "repo.git", "HEAD"))) seedMirror(scene.tool, scene.remote.work);
+  fetchMirror(scene.git, channel);
+}
+
+function ownDeps(scene: FixtureScene): Pick<UpdateDeps, "state" | "restart" | "liveRuns" | "startingRuns" | "restartsItself" | "pause" | "inUse" | "prune" | "migrate"> {
+  return {
+    state: (name) => scene.stub.states[name] ?? "not-registered",
+    restart: (name) => { scene.restarted.push(name); },
+    liveRuns: () => scene.state.live, startingRuns: () => scene.state.starting,
+    restartsItself: (name) => scene.state.restartsItself.includes(name),
+    pause: (ms) => notePause(scene.state, ms),
+    inUse: () => scene.state.inUse,
+    prune: (inUse) => pruneVersions({ tool: scene.tool, inUse, self: scene.state.root }),
+    migrate: () => migrateInstall({ oldRoot: scene.checkout, tool: scene.tool, home: scene.home, env: scene.env, services: scene.stub.services, hostPath: scene.hostPath, binDir: scene.binDir }),
+  };
+}
+
+function notePause(state: FixtureState, ms: number): void {
+  state.pauses.push(ms);
+  if (state.startingAfter !== undefined) Object.assign(state, { starting: state.startingAfter(state.pauses.length) });
+}
+
+function storeDeps(scene: FixtureScene): Pick<UpdateDeps, "drain" | "maxDeferHours" | "now" | "status" | "repair"> {
+  return {
+    drain: { read: (): Drain => readDrain(scene.drainFile), write: (record) => writeDrain(scene.drainFile, record), clear: () => clearDrain(scene.drainFile) },
     maxDeferHours: 2,
-    now: () => state.now,
-    status: { write: (status) => { statuses.push(status); } },
+    now: () => scene.state.now,
+    status: { write: (status) => { scene.statuses.push(status); } },
+    repair: { diagnose: () => Promise.resolve([]), runsLive: () => false },
+  };
+}
+
+function reportDeps(scene: FixtureScene): Pick<UpdateDeps, "upkeep" | "conventions" | "herdr" | "hostInstall" | "hostCheckHistory" | "runsSlice" | "watchdog" | "out"> {
+  return {
     upkeep: () => [],
     conventions: () => ({ said: [], failed: [] }),
     herdr: () => ({ said: [], failed: [], newFailures: 0 }),
@@ -87,12 +166,8 @@ export function updateFixture(options: { states?: Partial<Record<ServiceName, Se
     hostCheckHistory: () => ({ said: [], failed: [] }),
     runsSlice: () => ({ said: [], failed: [] }),
     watchdog: () => ({ said: [], failed: [] }),
-    repair: { diagnose: () => Promise.resolve([]), runsLive: () => false },
-    out: { log: (line: string) => { said.push(line); }, error: (line: string) => { errors.push(line); } },
-    ...over,
-  });
-  const runFromVersion = (name: string) => { state.root = join(tool, "versions", name); };
-  return { ...remote, ...stub, home, tool, checkout, deps, restarted, said, errors, statuses, installs, state, drainFile, hostPath, binDir, env, runFromVersion, fetchUiFrom, mainName: () => mainVersionName(git), versionOf: toolVersionAt, versionNameOf };
+    out: { log: (line: string) => { scene.said.push(line); }, error: (line: string) => { scene.errors.push(line); } },
+  };
 }
 
 /**
@@ -114,33 +189,49 @@ export function stubServices(home: string, states: Partial<Record<ServiceName, S
 
 /** A remote repository that cuts releases: each `release` commits `src/bin.ts`, a `package.json` that declares a dependency, and the changelog, and tags it. */
 export function releaseRemote() {
+  const { root, work, git } = newRemote();
+  let changelog = "# atomaut\n";
+  const release = (version: string, summary = "a fix", { shipsUiBuild = false, files = {} }: { shipsUiBuild?: boolean; files?: Readonly<Record<string, string>> } = {}) => {
+    writeRelease({ work, version, files, shipsUiBuild });
+    changelog = nextChangelog({ work, previous: changelog, version, summary });
+    commitAll(git, `v${version}`);
+    git(["tag", `v${version}`]);
+  };
+  const onMain = (label: string) => { writeFileSync(join(work, "src", "main.txt"), `${label}\n`); commitAll(git, label); };
+  return { root, work, release, onMain };
+}
+
+function newRemote() {
   const root = tmpDir("update-");
   const work = join(root, "remote");
   mkdirSync(work);
   const git = gitIn(work);
   git(["init", "--quiet", "--initial-branch=main"]);
   git(["config", "gc.auto", "0"]);
-  let changelog = "# atomaut\n";
-  const commit = (message: string) => {
-    git(["add", "-A"]);
-    git(["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "--quiet", "-m", message]);
-  };
-  const release = (version: string, summary = "a fix", { shipsUiBuild = false, files = {} }: { shipsUiBuild?: boolean; files?: Readonly<Record<string, string>> } = {}) => {
-    mkdirSync(join(work, "src"), { recursive: true });
-    for (const [path, text] of Object.entries(files)) {
-      mkdirSync(dirname(join(work, path)), { recursive: true });
-      writeFileSync(join(work, path), text);
-    }
-    writeFileSync(join(work, "src", "bin.ts"), `// atomaut ${version}\n`);
-    writeFileSync(join(work, "package.json"), `${JSON.stringify({ name: "atomaut", version, dependencies: { "left-pad": "1.0.0" }, ...(shipsUiBuild ? { atomaut: { shipsUiBuild: true } } : {}) })}\n`);
-    changelog = changelog.replace("# atomaut\n", `# atomaut\n\n## ${version}\n\n### Minor Changes\n\n- 1a2b3c4: ${summary}\n`);
-    writeFileSync(join(work, "CHANGELOG.md"), changelog);
-    commit(`v${version}`);
-    git(["tag", `v${version}`]);
-  };
-  const onMain = (label: string) => {
-    writeFileSync(join(work, "src", "main.txt"), `${label}\n`);
-    commit(label);
-  };
-  return { root, work, release, onMain };
+  return { root, work, git };
+}
+
+function writeRelease({ work, version, files, shipsUiBuild }: { work: string; version: string; files: Readonly<Record<string, string>>; shipsUiBuild: boolean }) {
+  mkdirSync(join(work, "src"), { recursive: true });
+  writeFiles(work, files);
+  writeFileSync(join(work, "src", "bin.ts"), `// atomaut ${version}\n`);
+  writeFileSync(join(work, "package.json"), `${JSON.stringify({ name: "atomaut", version, dependencies: { "left-pad": "1.0.0" }, ...(shipsUiBuild ? { atomaut: { shipsUiBuild: true } } : {}) })}\n`);
+}
+
+function writeFiles(work: string, files: Readonly<Record<string, string>>) {
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(work, path)), { recursive: true });
+    writeFileSync(join(work, path), text);
+  }
+}
+
+function nextChangelog({ work, previous, version, summary }: { work: string; previous: string; version: string; summary: string }): string {
+  const text = previous.replace("# atomaut\n", `# atomaut\n\n## ${version}\n\n### Minor Changes\n\n- 1a2b3c4: ${summary}\n`);
+  writeFileSync(join(work, "CHANGELOG.md"), text);
+  return text;
+}
+
+function commitAll(git: ReturnType<typeof gitIn>, message: string) {
+  git(["add", "-A"]);
+  git(["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "--quiet", "-m", message]);
 }

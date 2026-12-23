@@ -22,23 +22,37 @@ export const HOLD_HOLDERS_FILE = "hold-holders.json";
  */
 export function holdHolderOrdersNow({ prs, now = Date.now(), stateDir = REVIEWER_STATE_DIR, agents = readAgents, log = (line: string) => process.stderr.write(line) }:
   { prs: any[] | null; now?: number; stateDir?: string; agents?: typeof readAgents; log?: (line: string) => void; }): any[] {
-  if (prs === null) return [];
   try {
-    const path = `${stateDir}/${HOLD_HOLDERS_FILE}`;
-    const before = readJsonObject(path);
-    const held = prs.some((pr) => holdersOf(labelsOf(pr)).length > 0);
-    if (!held && Object.keys(before).length > 0) writeJsonObject(path, {});
-    if (!held) return [];
-    const declarations = readDeclarations(`${stateDir}/${WORKER_STATE_DIR}`);
-    if (declarations === null) {
-      log("hold-holders: the worker-state directory could not be read -- no hold is judged idle this tick.\n");
-      return [];
-    }
-    const { orders, memory } = holderOrdersOf({ prs, agents: agents(), declarations: declarations.byClaimant, memory: before, now });
-    if (JSON.stringify(memory) !== JSON.stringify(before)) writeJsonObject(path, memory);
-    return orders;
+    return holdHolderOrdersOfTick({ prs, now, stateDir, agents, log });
   } catch (err) {
     log(`hold-holders: could not run (${String((err as Error)?.message ?? err).split("\n")[0].slice(0, 160)}) -- no order this tick.\n`);
     return [];
   }
+}
+
+type Orders = ReturnType<typeof holdHolderOrdersNow>;
+
+type HoldHolderTick = Required<Parameters<typeof holdHolderOrdersNow>[0]>;
+
+function holdHolderOrdersOfTick({ prs, now, stateDir, agents, log }: HoldHolderTick): Orders {
+  if (prs === null) return [];
+  const path = `${stateDir}/${HOLD_HOLDERS_FILE}`;
+  const before = readJsonObject(path);
+  const held = prs.some((pr) => holdersOf(labelsOf(pr)).length > 0);
+  if (!held && Object.keys(before).length > 0) writeJsonObject(path, {});
+  if (!held) return [];
+  return heldHolderOrders({ prs, now, stateDir, agents, log, path, before });
+}
+
+type HeldHolders = Omit<HoldHolderTick, "prs"> & { prs: NonNullable<HoldHolderTick["prs"]>; path: string; before: ReturnType<typeof readJsonObject> };
+
+function heldHolderOrders({ prs, now, stateDir, agents, log, path, before }: HeldHolders): Orders {
+  const declarations = readDeclarations(`${stateDir}/${WORKER_STATE_DIR}`);
+  if (declarations === null) {
+    log("hold-holders: the worker-state directory could not be read -- no hold is judged idle this tick.\n");
+    return [];
+  }
+  const { orders, memory } = holderOrdersOf({ prs, agents: agents(), declarations: declarations.byClaimant, memory: before, now });
+  if (JSON.stringify(memory) !== JSON.stringify(before)) writeJsonObject(path, memory);
+  return orders;
 }

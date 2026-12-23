@@ -20,10 +20,11 @@ type SheetRow = Sheet["rows"][number];
 export type Reading = { position: number; label: Label; asked: Label | null; confidence: number | null; outcome: "kept" | "under" | "failed" | "no-cause"; reason: string };
 /** What the run cost, as the API reported it. `unreported` counts replies that carried no `usage`, so a total over fewer replies is not read as a total over all of them. */
 export type Usage = { requests: number; inputTokens: number; outputTokens: number; unreported: number };
+type ReportedTokens = { input: number; output: number; } | undefined;
 
 const isLabel = (value: unknown): value is Label => typeof value === "string" && (LABELS as readonly string[]).includes(value);
 const hasCause = (row: SheetRow): boolean => typeof row.cause === "string" && row.cause !== "" && row.cause !== NO_CAUSE;
-const wakeWith = (row: SheetRow, outcome: Reading["outcome"], reason: string, rest: Partial<Reading> = {}): Reading => ({ position: row.position, label: "wake", asked: null, confidence: null, outcome, reason, ...rest });
+const wakeWith = ({ row, outcome, reason, rest = {} }: { row: SheetRow; outcome: Reading["outcome"]; reason: string; rest?: Partial<Reading>; }): Reading => ({ position: row.position, label: "wake", asked: null, confidence: null, outcome, reason, ...rest });
 
 /**
  * The confidence a label needs: the flag, else the host's own declaration (`minConfidence` of its `triage` block, which the host reader defaults to 0.9).
@@ -97,15 +98,23 @@ export function parseThreshold(text: string): number {
 export function renderRun({ sheet, readings, usage, threshold }: { sheet: Sheet; readings: Reading[]; usage: Usage; threshold: number; }): string {
   const asked = readings.filter((r) => r.outcome !== "no-cause").length;
   const failed = readings.filter((r) => r.outcome === "failed").length;
+  return [
+    `threshold ${threshold}: ${readings.length} rows, ${asked} asked (a row with no cause is not), ${failed} of them not read (written wake)`,
+    routedLine(sheet, readings),
+    usageLine(usage),
+    "", renderScore(scoreTriage(sheet.rows, readings)),
+  ].join("\n");
+}
+
+function routedLine(sheet: Sheet, readings: Reading[]) {
   const routedAway = readings.filter((r) => r.label !== "wake").length;
   const readable = sheet.rows.filter((row) => !row.excluded).length;
   const routedReadable = readings.filter((r, index) => r.label !== "wake" && !sheet.rows[index].excluded).length;
-  return [
-    `threshold ${threshold}: ${readings.length} rows, ${asked} asked (a row with no cause is not), ${failed} of them not read (written wake)`,
-    `routed away from the managers: ${routedAway} of ${readings.length}, ${routedReadable} of the ${readable} readable rows`,
-    `requests ${usage.requests}, input tokens ${usage.inputTokens}, output tokens ${usage.outputTokens}${usage.unreported > 0 ? ` (${usage.unreported} repl${usage.unreported === 1 ? "y" : "ies"} reported no usage: a floor)` : ""}`,
-    "", renderScore(scoreTriage(sheet.rows, readings)),
-  ].join("\n");
+  return `routed away from the managers: ${routedAway} of ${readings.length}, ${routedReadable} of the ${readable} readable rows`;
+}
+
+function usageLine(usage: Usage) {
+  return `requests ${usage.requests}, input tokens ${usage.inputTokens}, output tokens ${usage.outputTokens}${usage.unreported > 0 ? ` (${usage.unreported} repl${usage.unreported === 1 ? "y" : "ies"} reported no usage: a floor)` : ""}`;
 }
 
 /**
@@ -121,17 +130,18 @@ export async function scoreSheet({ sheet, deps, threshold, concurrency = MAX_IN_
   const { fetch: countedFetch, usage } = counting(deps.fetch ?? fetch);
   const counted = { ...deps, fetch: countedFetch, state: deps.state ?? freshState() };
   const questions = { [QUESTION_NAME]: questionFor(sheet.definitions) };
-  const read = async (row: SheetRow): Promise<Reading> => {
-    if (!hasCause(row)) return wakeWith(row, "no-cause", "the row has no cause, and a row that cannot be read is never routed");
-    const state = { session: row.session, cause: row.cause, causeKey: row.causeKey, cost: row.cost };
-    const reply = await askProvider({ state, questions }, counted);
-    if ("failed" in reply) return wakeWith(row, "failed", `the provider did not answer: ${reply.failed}`);
-    const answer = readLabel(reply.answers[QUESTION_NAME]);
-    if (answer === undefined) return wakeWith(row, "failed", "the API's answer was not a label with a confidence");
-    if (answer.confidence < threshold) return wakeWith(row, "under", `${answer.asked} at ${answer.confidence}, under the threshold ${threshold}`, answer);
-    return { position: row.position, label: answer.asked, asked: answer.asked, confidence: answer.confidence, outcome: "kept", reason: `${answer.asked} at ${answer.confidence}` };
-  };
-  return { readings: await pooled(sheet.rows, concurrency, read), usage };
+  return { readings: await pooled(sheet.rows, concurrency, (row) => readRow({ row, counted, questions, threshold })), usage };
+}
+
+async function readRow({ row, counted, questions, threshold }: { row: SheetRow; counted: TriageDeps; questions: Readonly<Record<string, ProviderQuestion>>; threshold: number; }): Promise<Reading> {
+  if (!hasCause(row)) return wakeWith({ row, outcome: "no-cause", reason: "the row has no cause, and a row that cannot be read is never routed" });
+  const state = { session: row.session, cause: row.cause, causeKey: row.causeKey, cost: row.cost };
+  const reply = await askProvider({ state, questions }, counted);
+  if ("failed" in reply) return wakeWith({ row, outcome: "failed", reason: `the provider did not answer: ${reply.failed}` });
+  const answer = readLabel(reply.answers[QUESTION_NAME]);
+  if (answer === undefined) return wakeWith({ row, outcome: "failed", reason: "the API's answer was not a label with a confidence" });
+  if (answer.confidence < threshold) return wakeWith({ row, outcome: "under", reason: `${answer.asked} at ${answer.confidence}, under the threshold ${threshold}`, rest: answer });
+  return { position: row.position, label: answer.asked, asked: answer.asked, confidence: answer.confidence, outcome: "kept", reason: `${answer.asked} at ${answer.confidence}` };
 }
 
 /**
@@ -160,23 +170,33 @@ function readLabel(raw: unknown): { asked: Label; confidence: number } | undefin
  */
 function counting(fetchFn: typeof fetch): { fetch: typeof fetch; usage: Usage; } {
   const usage: Usage = { requests: 0, inputTokens: 0, outputTokens: 0, unreported: 0 };
-  const tokens = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined);
-  const counted = (async (url: string, init: RequestInit) => {
+  const tally = (tokens: ReportedTokens) => {
+    if (tokens === undefined) usage.unreported += 1;
+    else { usage.inputTokens += tokens.input; usage.outputTokens += tokens.output; }
+  };
+  return { fetch: (async (url: string, init: RequestInit) => {
     usage.requests += 1;
     const response = await fetchFn(url, init);
-    return {
-      ok: response.ok, status: response.status,
-      json: async () => {
-        const body = await response.json();
-        const reported = (body as { usage?: { input_tokens?: unknown; output_tokens?: unknown } } | null)?.usage;
-        const [input, output] = [tokens(reported?.input_tokens), tokens(reported?.output_tokens)];
-        if (input === undefined || output === undefined) usage.unreported += 1;
-        else { usage.inputTokens += input; usage.outputTokens += output; }
-        return body;
-      },
-    } as Response;
-  }) as typeof fetch;
-  return { fetch: counted, usage };
+    return { ok: response.ok, status: response.status, json: countedJson(response, tally) } as Response;
+  }) as typeof fetch, usage };
+}
+
+function countedJson(response: Response, tally: (tokens: ReportedTokens) => void) {
+  return async () => {
+    const body = await response.json();
+    tally(reportedTokens(body));
+    return body;
+  };
+}
+
+function reportedTokens(body: unknown): ReportedTokens {
+  const reported = (body as { usage?: { input_tokens?: unknown; output_tokens?: unknown } } | null)?.usage;
+  const [input, output] = [tokenCountOf(reported?.input_tokens), tokenCountOf(reported?.output_tokens)];
+  return input === undefined || output === undefined ? undefined : { input, output };
+}
+
+function tokenCountOf(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
 /**

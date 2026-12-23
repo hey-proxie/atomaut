@@ -115,21 +115,28 @@ export function createReply({ send, ledger, readers, now = Date.now, maxText = D
         ledger: { append: (entry: Record<string, unknown>) => Record<string, any>; };
         readers: Readers; now?: () => number; maxText?: number; spoken?: boolean;
     }) {
+  const plan = { send, ledger, readers, now, maxText, spoken };
   return {
-    async send(text: string, { replyTo }: { replyTo?: string; } = {}): Promise<{ outcome: "sent"; messageRef: string; text: string; values: Record<string, string>; } |
-      { outcome: "refused"; problems: Problem[]; sendable?: string; corrected?: string; } | { outcome: "failed"; error: string; }> {
-      const prepared = await prepareReply(text, { readers, now, maxText, spoken });
-      if (prepared.outcome === "refused") return prepared;
-      const line = { direction: "reply", replyTo: replyTo ?? null, asOf: new Date(prepared.at).toISOString(), values: prepared.values, text: prepared.text, ...(spoken ? { spoken } : {}) };
-      const delivery = await deliver(send, { text: prepared.text, replyTo });
-      if ("error" in delivery) {
-        ledger.append({ ...line, status: "failed", providerMessageId: null, error: delivery.error });
-        return { outcome: "failed", error: delivery.error };
-      }
-      ledger.append({ ...line, status: "replied", providerMessageId: delivery.messageRef, error: null, ...(delivery.interrupted ? { interrupted: true } : {}) });
-      return { outcome: "sent", messageRef: delivery.messageRef, text: prepared.text, values: prepared.values };
-    },
+    send: (text: string, { replyTo }: { replyTo?: string; } = {}): Promise<SendOutcome> => sendReply(plan, text, { replyTo }),
   };
+}
+
+type SendOutcome = { outcome: "sent"; messageRef: string; text: string; values: Record<string, string>; } |
+  { outcome: "refused"; problems: Problem[]; sendable?: string; corrected?: string; } | { outcome: "failed"; error: string; };
+
+type ReplyPlan = { send: Parameters<typeof createReply>[0]["send"]; ledger: Parameters<typeof createReply>[0]["ledger"]; readers: Readers; now: () => number; maxText: number; spoken: boolean; };
+
+async function sendReply(plan: ReplyPlan, text: string, { replyTo }: { replyTo?: string; }): Promise<SendOutcome> {
+  const prepared = await prepareReply(text, { readers: plan.readers, now: plan.now, maxText: plan.maxText, spoken: plan.spoken });
+  if (prepared.outcome === "refused") return prepared;
+  const line = { direction: "reply", replyTo: replyTo ?? null, asOf: new Date(prepared.at).toISOString(), values: prepared.values, text: prepared.text, ...(plan.spoken ? { spoken: plan.spoken } : {}) };
+  const delivery = await deliver(plan.send, { text: prepared.text, replyTo });
+  if ("error" in delivery) {
+    plan.ledger.append({ ...line, status: "failed", providerMessageId: null, error: delivery.error });
+    return { outcome: "failed", error: delivery.error };
+  }
+  plan.ledger.append({ ...line, status: "replied", providerMessageId: delivery.messageRef, error: null, ...(delivery.interrupted ? { interrupted: true } : {}) });
+  return { outcome: "sent", messageRef: delivery.messageRef, text: prepared.text, values: prepared.values };
 }
 
 /**
@@ -170,7 +177,10 @@ export async function prepareReply(text: string, { readers, now, maxText = DEFAU
 
   const { values, failures, at } = await readPlaceholders([...stated.placeholders, ...opined.placeholders], { readers, now });
   if (failures.length > 0) return { outcome: "refused", problems: failures, sendable: couldNotCheck(failures.map((failure) => failure.placeholder)) };
+  return checkedReply({ stated, opined, values, at, spoken, maxText });
+}
 
+function checkedReply({ stated, opined, values, at, spoken, maxText }: { stated: ReturnType<typeof parsePlaceholders>; opined: ReturnType<typeof parsePlaceholders>; values: Map<string, string>; at: number; spoken: boolean; maxText: number; }): Prepared {
   const body = `${renderSegments(stated.segments, values)}${renderSegments(opined.segments, values)}`.trimEnd();
   const sent = spoken ? spokenForm(body) : `${body}\n\nas of ${clockOf(at)}`;
   const unsendable = unsendableReason(sent, { maxText, spoken });

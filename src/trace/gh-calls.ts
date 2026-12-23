@@ -38,24 +38,37 @@ export type GhCallsReport = { read: number; unchanged: number; absent: string[];
 export function ingestGhCalls({ ledgers, store, state, now, rekey = true }: { ledgers: string[]; store: ReturnType<typeof openStore>; state: IngestState; now: number; rekey?: boolean; }): { report: GhCallsReport; state: IngestState; } {
   const files = { ...state.files };
   const report: GhCallsReport = { read: 0, unchanged: 0, absent: [], failed: [], calls: 0, skippedLines: 0, heldBack: 0, bytes: 0, reread: [], added: 0, rekeyed: 0 };
-  const batch: Map<string, TraceEvent> = new Map(rekey
-    ? store.events.filter((event) => event.kind === "gh_call" && event.keyedBy === null && (event.sessionId || event.unkeyed !== "script")).map((event) => [event.id, event])
-    : []);
-  for (const file of ledgers) {
-    if (!existsSync(file)) {
-      report.absent.push(file);
-      continue;
-    }
-    try {
-      const next = ingestLedger({ file, entry: state.files[file], now }, { batch, report });
-      files[file] = next ?? files[file];
-    } catch (cause) {
-      report.failed.push(`${file}: ${(cause as Error).message}`);
-    }
-  }
+  const batch: Map<string, TraceEvent> = rekey ? unkeyedBatchOf(store) : new Map();
+  const run: IngestRun = { state, now, batch, report, files };
+  for (const file of ledgers) ingestOne(file, run);
   const fresh = rekey ? [...batch.values()] : [...batch.values()].filter((call) => !store.at.has(call.id));
   const { added, superseded } = appendToStore(store, keyed(fresh, store.events));
   return { report: { ...report, added, rekeyed: superseded }, state: { ...state, files } };
+}
+
+/** What one read of the ledgers needs: the saved state, the time, and the batch, report and files it adds to. */
+type IngestRun = { state: IngestState; now: number; batch: Map<string, TraceEvent>; report: GhCallsReport; files: IngestState["files"]; };
+
+function unkeyedBatchOf(store: ReturnType<typeof openStore>): Map<string, TraceEvent> {
+  const batch: Map<string, TraceEvent> = new Map(store.events.filter((event) => event.kind === "gh_call" && event.keyedBy === null && (event.sessionId || event.unkeyed !== "script")).map((event) => [event.id, event]));
+  return batch;
+}
+
+function ingestOne(file: string, run: IngestRun): void {
+  if (!existsSync(file)) {
+    run.report.absent.push(file);
+    return;
+  }
+  ingestFile(file, run);
+}
+
+function ingestFile(file: string, run: IngestRun): void {
+  try {
+    const next = ingestLedger({ file, entry: run.state.files[file], now: run.now }, { batch: run.batch, report: run.report });
+    Object.assign(run.files, { [file]: next ?? run.files[file] });
+  } catch (cause) {
+    run.report.failed.push(`${file}: ${(cause as Error).message}`);
+  }
 }
 
 function ingestLedger(asked: Parameters<typeof readLedger>[0], { batch, report }: { batch: Map<string, TraceEvent>; report: GhCallsReport; }): FileState | null {
@@ -86,16 +99,23 @@ function readLedger({ file, entry, now }: { file: string; entry: FileState | und
   const plan = planRead({ entry, stat: { size: bytes.length, mtimeMs: stat.mtimeMs }, now, headMatches: () => !entry || fingerprint(bytes.subarray(0, entry.headBytes)) === entry.headHash });
   if (plan.action === "skip") return null;
   const start = plan.action === "resume" && entry ? entry.offset : 0;
-  const lines = bytes.subarray(start, bytes.lastIndexOf(NEWLINE) + 1).toString("utf8").split("\n").slice(0, -1);
-  const { settled, heldBack, settleAt } = holdBackUnsettled(lines, now);
+  const { settled, heldBack, settleAt } = holdBackUnsettled(wholeLinesFrom(bytes, start), now);
   const text = settled.map((line) => `${line}\n`).join("");
   const consumed = Buffer.byteLength(text);
+  const next = stateAfterRead({ bytes, stat, entry, now, start, consumed, settleAt });
+  return { text, next, heldBack, reread: plan.reason, bytes: consumed };
+}
+
+function wholeLinesFrom(bytes: Buffer, start: number): string[] {
+  return bytes.subarray(start, bytes.lastIndexOf(NEWLINE) + 1).toString("utf8").split("\n").slice(0, -1);
+}
+
+function stateAfterRead({ bytes, stat, entry, now, start, consumed, settleAt }: { bytes: Buffer; stat: { mtimeMs: number }; entry: FileState | undefined; now: number; start: number; consumed: number; settleAt: number | null; }): FileState {
   const head = start === 0 ? bytes.subarray(0, Math.min(HEAD_BYTES, consumed)) : null;
-  const next: FileState = {
+  return {
     offset: start + consumed, size: bytes.length, mtimeMs: stat.mtimeMs, firstReadAt: entry?.firstReadAt ?? now, settleAt, carry: NO_CARRY,
     headBytes: head ? head.length : (entry?.headBytes ?? 0), headHash: head ? fingerprint(head) : (entry?.headHash ?? fingerprint(Buffer.alloc(0))),
   };
-  return { text, next, heldBack, reread: plan.reason, bytes: consumed };
 }
 
 /**
@@ -225,14 +245,18 @@ export function ghCallLines({ events, held }: { events: TraceEvent[]; held?: Tra
   const rowCalls = events.filter((event) => event.kind === "gh_call");
   const out = [`GH CALLS keyed to this row (by the session id on the line; a LOWER BOUND, because a call with no id, from a unit or from before the wrapper wrote one, is keyed to no row): ${rowCalls.length === 0 ? "none" : summaryText(summarize(rowCalls))}`];
   if (!held) return out;
-  const everyCall = held.filter((event) => event.kind === "gh_call");
+  out.push(...unkeyedLines(held.filter((event) => event.kind === "gh_call")),
+    "GH CALLS HELD, per account (the earliest call the store holds; a ledger keeps 2 MiB, the newest half past it, so a call older than that is GONE):", ...heldFromLines(held));
+  return out;
+}
+
+function unkeyedLines(everyCall: TraceEvent[]): string[] {
   const unkeyed = everyCall.filter((call) => call.keyedBy === null);
   const why = (reason: string) => unkeyed.filter((call) => call.unkeyed === reason).length;
-  out.push(`GH CALLS KEYED TO NO ROW, listed apart (${everyCall.length - unkeyed.length} of the store's ${everyCall.length} are keyed): ${unkeyed.length === 0 ? "none" : summaryText(summarize(unkeyed))}`,
-    `  because: ${why("script")} carry no session id (a unit or script, or written before the wrapper named its session); ${why("no-turn")} name a session the store holds no later turn of yet`);
-  if (unkeyed.length > 0) out.push("  the callers spending most of them, by account and script:", ...topCallers(unkeyed));
-  out.push("GH CALLS HELD, per account (the earliest call the store holds; a ledger keeps 2 MiB, the newest half past it, so a call older than that is GONE):", ...heldFromLines(held));
-  return out;
+  const lines = [`GH CALLS KEYED TO NO ROW, listed apart (${everyCall.length - unkeyed.length} of the store's ${everyCall.length} are keyed): ${unkeyed.length === 0 ? "none" : summaryText(summarize(unkeyed))}`,
+    `  because: ${why("script")} carry no session id (a unit or script, or written before the wrapper named its session); ${why("no-turn")} name a session the store holds no later turn of yet`];
+  if (unkeyed.length > 0) lines.push("  the callers spending most of them, by account and script:", ...topCallers(unkeyed));
+  return lines;
 }
 
 /** `unkeyed` is the calls of no row, ranked by points then calls: who burns the pool, by account and script */

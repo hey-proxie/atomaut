@@ -36,14 +36,23 @@ export function renderByQuery(rows: ReturnType<typeof topQueries>, where: { acco
  * @param where.until the end of the window, in epoch ms
  */
 export function topQueries(entries: LedgerEntry[], { account, resource = "graphql", limit = DEFAULT_TOP, since = -Infinity, until = Infinity }: { account?: string; resource?: string; limit?: number; since?: number; until?: number; } = {}) {
-  const byQuery: Map<string, { query: string; calls: number; points: number; measured: number; failed: number; }> = new Map();
+  const byQuery: Map<string, QueryRow> = new Map();
   for (const entry of settle(entries)) {
-    const at = Date.parse(entry.time);
-    if (at < since || at > until) continue;
-    if (account !== undefined && entry.account !== account) continue;
-    if (entry.resource.replace(/\?$/, "") !== resource || !entry.command.startsWith("api graphql")) continue;
-    const query = entry.query ?? UNNAMED_QUERY;
-    byQuery.set(query, withCall(byQuery.get(query) ?? { query, calls: 0, points: 0, measured: 0, failed: 0 }, entry));
+    if (isAskedRead(entry, { account, resource, since, until })) countByQuery(byQuery, entry);
   }
   return [...byQuery.values()].sort((a, b) => b.points - a.points || b.calls - a.calls || a.query.localeCompare(b.query)).slice(0, limit);
+}
+
+type QueryRow = { query: string; calls: number; points: number; measured: number; failed: number; };
+
+function isAskedRead(entry: LedgerEntry, { account, resource, since, until }: { account?: string; resource: string; since: number; until: number; }): boolean {
+  const at = Date.parse(entry.time);
+  if (at < since || at > until) return false;
+  if (account !== undefined && entry.account !== account) return false;
+  return entry.resource.replace(/\?$/, "") === resource && entry.command.startsWith("api graphql");
+}
+
+function countByQuery(byQuery: Map<string, QueryRow>, entry: LedgerEntry): void {
+  const query = entry.query ?? UNNAMED_QUERY;
+  byQuery.set(query, withCall(byQuery.get(query) ?? { query, calls: 0, points: 0, measured: 0, failed: 0 }, entry));
 }

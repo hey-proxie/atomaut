@@ -62,25 +62,35 @@ export function fleetBatchOrders(rows: any[], clock: { today?: string; nowMs?: n
 }[] {
   const batch = fleetBatchRows(rows, clock);
   if (batch.length === 0) return [];
+  return [fleetBatchOrderOf(batch)];
+}
+
+type FleetRow = Parameters<typeof partitionFleetBatch>[0][number];
+
+function fleetBatchOrderOf(batch: FleetRow[]) {
   const numbers = batch.map((r) => subjectMention(r)).join(", ");
   const key = batch.map((r) => subjectRef(r.repoKey, r.number)).join(".");
-  return [{
+  return {
     session: "orchestrator",
     cause: "fleet-batch-due",
     subject: "fleet-batch",
     discriminator: key,
-    prompt: `${batch.length} row(s) carry \`fleet-gated\` and are open: ${numbers}.\n`
-      + "Run the by-row batch per #914's own bar: each row gets a comment naming the capture, the "
-      + "reading, and whether it is now workable without the fleet -- or is named not covered and why.\n"
-      + "THIS ARRIVES WHEN THE SET CHANGES, NOT ON A CLOCK. It replaced a 01:00 timer that cost 5 "
-      + "seconds to run and made the fleet wait up to twenty-three hours for a question worth asking the "
-      + "moment a row became gated. So a row that entered this set a minute ago is as real as one that "
-      + "has been in it all week -- do not wait for tonight.\n"
-      + "A ROW THAT CANNOT MOVE YET IS AN ANSWER: say so on it with a machine-readable condition "
-      + "(`Fleet-hold-until:`, `--add-blocked-by`, or `Not-before:`) and it leaves this set until the "
-      + "condition clears. A row you merely skip stays in the set and this order returns unchanged.",
+    prompt: fleetBatchPromptOf(batch.length, numbers),
     causeKey: `orchestrator/fleet-batch-due/${key}`,
-  }];
+  };
+}
+
+function fleetBatchPromptOf(count: number, numbers: string): string {
+  return `${count} row(s) carry \`fleet-gated\` and are open: ${numbers}.\n`
+    + "Run the by-row batch per #914's own bar: each row gets a comment naming the capture, the "
+    + "reading, and whether it is now workable without the fleet -- or is named not covered and why.\n"
+    + "THIS ARRIVES WHEN THE SET CHANGES, NOT ON A CLOCK. It replaced a 01:00 timer that cost 5 "
+    + "seconds to run and made the fleet wait up to twenty-three hours for a question worth asking the "
+    + "moment a row became gated. So a row that entered this set a minute ago is as real as one that "
+    + "has been in it all week -- do not wait for tonight.\n"
+    + "A ROW THAT CANNOT MOVE YET IS AN ANSWER: say so on it with a machine-readable condition "
+    + "(`Fleet-hold-until:`, `--add-blocked-by`, or `Not-before:`) and it leaves this set until the "
+    + "condition clears. A row you merely skip stays in the set and this order returns unchanged.";
 }
 
 /**
@@ -143,19 +153,24 @@ export function partitionFleetBatch(rows: any[], clock: { today?: string; nowMs?
   const { today = todayIso(), nowMs = Date.now() } = clock;
   const batch = [];
   const waiting = [];
-  const gated = (rows ?? [])
-    .filter(FLEET_GATED_SELECTOR.matches)
-    .sort((a, b) => Number(a.number) - Number(b.number));
-  for (const row of gated) {
-    const held = labelsOf(row).includes(CHAIRMAN_LABEL)
-      ? `waiting on the chairman (${CHAIRMAN_LABEL})`
-      : fleetHeldPhrase(row, today, nowMs);
-    if (held) {
-      waiting.push({ number: Number(row.number),
-        reason: `${held} -- declared on the row, and it clears itself` });
-    } else batch.push(row);
+  for (const row of fleetGatedRows(rows)) {
+    const held = heldReasonOf(row, today, nowMs);
+    if (held) waiting.push(waitingEntryOf(row, held));
+    else batch.push(row);
   }
   return { batch, waiting };
+}
+
+function fleetGatedRows(rows: FleetRow[]) {
+  return (rows ?? []).filter(FLEET_GATED_SELECTOR.matches).sort((a, b) => Number(a.number) - Number(b.number));
+}
+
+function heldReasonOf(row: FleetRow, today: string, nowMs: number): string | null {
+  return labelsOf(row).includes(CHAIRMAN_LABEL) ? `waiting on the chairman (${CHAIRMAN_LABEL})` : fleetHeldPhrase(row, today, nowMs);
+}
+
+function waitingEntryOf(row: FleetRow, held: string): { number: number; reason: string; } {
+  return { number: Number(row.number), reason: `${held} -- declared on the row, and it clears itself` };
 }
 
 function fleetHeldPhrase(row: any, today: string, nowMs: number): string | null {

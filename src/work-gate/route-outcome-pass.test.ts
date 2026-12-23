@@ -22,6 +22,25 @@ const REPO = "a11ign/a11ign";
 const NOW = 9_000;
 const closedWith = (number: number, pr: number | null = number + 100_000, closedAt = 5_000): ClosedRow => ({ number, haiku: false, closedAt, pr: pr === null ? null : { repo: REPO, number: pr } });
 
+async function assertFaultWritesNothing(name: string, breakRead: (r: Rig) => void, said: RegExp) {
+  const pass = await rig({ routed: [7], closed: [closedWith(7, 107)], store: pullEvents(107, { merged: true }) });
+  breakRead(pass);
+  const before = pass.text();
+  assert.deepEqual(pass.run().written, [], name);
+  assert.equal(pass.text(), before, `${name}: the log is byte-identical`);
+  assert.match(pass.said.join("\n"), said, name);
+  const control = await rig({ routed: [7], closed: [closedWith(7, 107)], store: pullEvents(107, { merged: true }) });
+  assert.deepEqual(control.run().written, [{ row: 7, outcome: "merged-first-pass" }], `${name}: the control rig, unbroken`);
+}
+
+async function assertNothingWrittenWhen(name: string, options: { listed?: boolean; on?: boolean }) {
+  const pass = await rig({ routed: [41], closed: [closedWith(41, 141)], store: pullEvents(141, { merged: true }), ...options });
+  const before = pass.text();
+  assert.deepEqual(pass.run().written, [], name);
+  assert.equal(pass.text(), before, name);
+  assert.deepEqual([pass.asked(), pass.said], [[0, 0], []], `${name}: no read of any kind, and quiet`);
+}
+
 /**
  * What the store holds of a pull request, as `github-events.ts` writes it: ids carry the repository and the number, `source` is `github`.
  *
@@ -150,16 +169,7 @@ test("a failed read writes nothing and says so, and the row is still owed on the
     ["the trace store could not be read", (r) => { r.answerStore(null); }, /the trace store could not be read, so the 1 closed row\(s\) owed an outcome got none this tick/],
     ["the closing pull request's repository could not be read", (r) => { r.answerClosed([{ ...closedWith(7, null), unresolved: true }]); }, /row 7 has no outcome written this tick: its closing pull request names no repository/],
   ];
-  for (const [name, break_, said] of faults) {
-    const pass = await rig({ routed: [7], closed: [closedWith(7, 107)], store: pullEvents(107, { merged: true }) });
-    break_(pass);
-    const before = pass.text();
-    assert.deepEqual(pass.run().written, [], name);
-    assert.equal(pass.text(), before, `${name}: the log is byte-identical`);
-    assert.match(pass.said.join("\n"), said, name);
-    const control = await rig({ routed: [7], closed: [closedWith(7, 107)], store: pullEvents(107, { merged: true }) });
-    assert.deepEqual(control.run().written, [{ row: 7, outcome: "merged-first-pass" }], `${name}: the control rig, unbroken`);
-  }
+  for (const [name, breakRead, said] of faults) await assertFaultWritesNothing(name, breakRead, said);
 });
 
 test("one row's unreadable pull request does not hold the row beside it, and the held row is written when it recovers", async () => {
@@ -189,13 +199,7 @@ test("a second close-out of a row another close-out already wrote is a no-op, ev
 });
 
 test("an unlisted herdr or a host with the use off asks nothing and writes nothing (control: listed and on writes)", async () => {
-  for (const [name, options] of [["herdr not listed", { listed: false }], ["the use off", { on: false }]] as const) {
-    const pass = await rig({ routed: [41], closed: [closedWith(41, 141)], store: pullEvents(141, { merged: true }), ...options });
-    const before = pass.text();
-    assert.deepEqual(pass.run().written, [], name);
-    assert.equal(pass.text(), before, name);
-    assert.deepEqual([pass.asked(), pass.said], [[0, 0], []], `${name}: no read of any kind, and quiet`);
-  }
+  for (const [name, options] of [["herdr not listed", { listed: false }], ["the use off", { on: false }]] as const) await assertNothingWrittenWhen(name, options);
   const control = await rig({ routed: [41], closed: [closedWith(41, 141)], store: pullEvents(141, { merged: true }) });
   assert.equal(control.run().written.length, 1);
 });

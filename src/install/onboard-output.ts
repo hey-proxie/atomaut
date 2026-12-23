@@ -71,37 +71,60 @@ const indented = (text: string): string[] => text.split("\n").map((line) => `${I
 /**
  * The output of one onboard run, over `sink`. The marks are ✓ and ✗ in every terminal; colour is only for a terminal that wants it, and `NO_COLOR` turns it off, as in install.sh.
  * @param sink the console-like object each line is written to
- * @param options the run's settings
- * @param options.verbose whether the internal lines are shown
- * @param options.color whether the lines are painted in colour
+ * @param options the run's settings: whether the internal lines are shown, and whether the lines are painted in colour
  */
-export function onboardOutput(sink: Pick<Console, "log">, { verbose, color }: OutputOptions): OnboardOutput {
-  const paint = (style: string, text: string): string => (color ? `${style}${text}${RESET}` : text);
+export function onboardOutput(sink: Sink, options: OutputOptions): OnboardOutput {
+  const lines = outputLines(sink, options);
   let failed = 0;
   return {
-    verbose,
-    done(label, ...details) {
-      sink.log(`  ${paint(GREEN, "✓")} ${label}`);
-      if (verbose) for (const detail of details.filter((each) => each !== "")) indented(detail).forEach((line) => sink.log(line));
-    },
+    ...lines,
     failed(label, fix) {
       failed += 1;
-      sink.log(`  ${paint(RED, "✗")} ${label}`);
-      if (fix !== "") for (const line of indented(fix)) sink.log(line);
+      lines.failed(label, fix);
     },
-    warning(label, fix) {
-      sink.log(`  ${paint(YELLOW, "!")} ${label}`);
-      if (fix !== "") for (const line of indented(fix)) sink.log(line);
+    failures: () => failed,
+  };
+}
+
+type Sink = Pick<Console, "log">;
+type Paint = (style: string, text: string) => string;
+type MarkedLines = Pick<OnboardOutput, "done" | "failed" | "warning" | "failedAbove">;
+type Painted = Readonly<{ sink: Sink; paint: Paint; verbose: boolean }>;
+type PlainLines = Pick<OnboardOutput, "note" | "detail" | "succeeded" | "incomplete">;
+
+function outputLines(sink: Sink, { verbose, color }: OutputOptions): Omit<OnboardOutput, "failures"> {
+  const paint: Paint = (style, text) => (color ? `${style}${text}${RESET}` : text);
+  return { verbose, ...markedLines({ sink, paint, verbose }), ...plainLines({ sink, paint, verbose }) };
+}
+
+function markedLines({ sink, paint, verbose }: Painted): MarkedLines {
+  const failed = markedWithFix(sink, paint(RED, "✗"));
+  return {
+    done(label, ...details) {
+      sink.log(`  ${paint(GREEN, "✓")} ${label}`);
+      if (verbose) logDetails(sink, details);
     },
-    failedAbove(label) {
-      sink.log(`  ${paint(RED, "✗")} ${label}`);
-      for (const line of indented(FIX_ABOVE)) sink.log(line);
-    },
+    failed,
+    warning: markedWithFix(sink, paint(YELLOW, "!")),
+    failedAbove: (label) => failed(label, FIX_ABOVE),
+  };
+}
+
+const markedWithFix = (sink: Sink, mark: string) => (label: string, fix: string): void => {
+  sink.log(`  ${mark} ${label}`);
+  if (fix !== "") for (const line of indented(fix)) sink.log(line);
+};
+
+function logDetails(sink: Sink, details: readonly string[]): void {
+  for (const detail of details.filter((each) => each !== "")) indented(detail).forEach((line) => sink.log(line));
+}
+
+function plainLines({ sink, paint, verbose }: Painted): PlainLines {
+  return {
     note: (text) => sink.log(text),
     detail(text) {
       if (verbose) sink.log(text);
     },
-    failures: () => failed,
     succeeded: (text) => sink.log(paint(`${BOLD}${GREEN}`, text)),
     incomplete: (text) => sink.log(paint(`${BOLD}${RED}`, text)),
   };

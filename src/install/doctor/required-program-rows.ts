@@ -59,14 +59,18 @@ export function chromiumChecks(deps: DoctorDeps): Check[] {
   const report = deps.chromium();
   if (report.unchecked !== null) return [withRepair(failed("chromium", `cannot be checked: ${report.unchecked}`, "run `atomaut update`, which installs this checkout's dependencies"), updateRepair(deps))];
   const { repairs } = deps;
-  return report.builds.map((build) => {
-    const label = BUILD_LABELS[build.build];
-    if (buildStarts(build)) return ok(label, build.binary ?? "");
-    if (build.binary === null) {
-      return withRepair(failed(label, "no browser is installed", `run \`node ${PLAYWRIGHT_CLI} install chromium\``),
-        repairs === undefined ? undefined : programRepair(repairs, { file: "node", args: [PLAYWRIGHT_CLI, "install", "chromium"] }));
-    }
-    const asRoot = `run \`sudo node ${PLAYWRIGHT_CLI} install-deps chromium\``;
-    return withRepair(failed(label, `lacks ${build.missing.join(", ")}`, asRoot), { item: "access", says: `${asRoot} as root` });
-  });
+  return report.builds.map((build) => chromiumBuildCheck(build, repairs));
+}
+
+function chromiumBuildCheck(build: ReturnType<DoctorDeps["chromium"]>["builds"][number], repairs: DoctorDeps["repairs"]): Check {
+  const label = BUILD_LABELS[build.build];
+  if (buildStarts(build)) return ok(label, build.binary ?? "");
+  if (build.binary === null) return noBrowserCheck(label, repairs);
+  const asRoot = `run \`sudo node ${PLAYWRIGHT_CLI} install-deps chromium\``;
+  return withRepair(failed(label, `lacks ${build.missing.join(", ")}`, asRoot), { item: "access", says: `${asRoot} as root` });
+}
+
+function noBrowserCheck(label: string, repairs: DoctorDeps["repairs"]): Check {
+  return withRepair(failed(label, "no browser is installed", `run \`node ${PLAYWRIGHT_CLI} install chromium\``),
+    repairs === undefined ? undefined : programRepair(repairs, { file: "node", args: [PLAYWRIGHT_CLI, "install", "chromium"] }));
 }

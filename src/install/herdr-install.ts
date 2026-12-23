@@ -94,16 +94,18 @@ const DOWNLOAD_TIMEOUT_MS = 120_000;
 export function realHerdrInstallDeps({ home, env, platform, arch }: Pick<HerdrInstallDeps, "home" | "env" | "platform" | "arch">): HerdrInstallDeps {
   return {
     home, env, platform, arch,
-    download: async (url) => {
-      const response = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
-      if (!response.ok) throw new Error(`answered ${response.status}`);
-      return Buffer.from(await response.arrayBuffer());
-    },
+    download: downloadBody,
     writeExecutable: (path, data) => writeAtomic(path, data, 0o755),
     place: (from, to) => renameSync(from, to),
     remove: (path) => rmSync(path, { force: true }),
     versionOf: (path) => { const result = runProgram(path, ["--version"]); return result.status === 0 ? result.stdout : null; },
   };
+}
+
+async function downloadBody(url: string): Promise<Buffer> {
+  const response = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
+  if (!response.ok) throw new Error(`answered ${response.status}`);
+  return Buffer.from(await response.arrayBuffer());
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -117,19 +119,20 @@ const stringAt = (from: unknown, key: string): string | null => (isObject(from) 
  */
 export async function installHerdr(deps: HerdrInstallDeps): Promise<{ path: string; version: string }> {
   const asset = herdrAsset(deps.platform, deps.arch);
-  const reaching = async (url: string): Promise<Buffer> => {
-    try {
-      return await deps.download(url);
-    } catch (err) {
-      throw new HerdrInstallRefusal(`${url} could not be read: ${(err as Error).message.split("\n")[0]}`);
-    }
-  };
-  const { url, sha256 } = pinnedEntry((await reaching(HERDR_MANIFEST_URL)).toString("utf8"), asset);
-  const binary = await reaching(url);
+  const { url, sha256 } = pinnedEntry((await reaching(HERDR_MANIFEST_URL, deps)).toString("utf8"), asset);
+  const binary = await reaching(url, deps);
   if (createHash("sha256").update(binary).digest("hex") !== sha256.toLowerCase()) throw new HerdrInstallRefusal(`the download from ${url} does not match its published checksum`);
   const path = join(herdrInstallDir(deps.env, deps.home), "herdr");
   placeVerified(binary, path, deps);
   return { path, version: TOOL_HERDR_VERSION };
+}
+
+async function reaching(url: string, deps: HerdrInstallDeps): Promise<Buffer> {
+  try {
+    return await deps.download(url);
+  } catch (err) {
+    throw new HerdrInstallRefusal(`${url} could not be read: ${(err as Error).message.split("\n")[0]}`);
+  }
 }
 
 /**

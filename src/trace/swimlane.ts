@@ -1,4 +1,5 @@
 import { duration, waterfall } from "./waterfall.ts";
+import type { Wait } from "./waterfall.ts";
 import type { TraceEvent } from "./store.ts";
 
 type Repeat = { kind: string; at: number; phase: string; summary: string; evidence: string[] };
@@ -108,7 +109,7 @@ export function swimlane({ events, now, title }: { events: TraceEvent[]; now: nu
 <body><h1>Swimlane: ${esc(title)}</h1>
 <p class="sub">${empty ? "No record in the store names this row: nothing to draw (widen --since)." : `${stamp(axis.start)} to ${wf.open ? "OPEN" : stamp(axis.end)} UTC, ${duration(axis.end - axis.start)} wall-clock; ${turns.length} turns, ${model.waits.length} waits, ${model.arrows.length} orders joined to the turn they woke, ${wf.repeats.length} repeats. Read ${stamp(now)}Z.`}</p>
 ${legendOf(dearest)}
-<div class="scroll">${svgOf(layout, axis, model.arrows, dearest)}</div>
+<div class="scroll">${svgOf({ layout, axis, arrows: model.arrows, dearest })}</div>
 <h2>Waits</h2><table><thead><tr><th>lane</th><th>from-to</th><th>for</th><th>source</th><th>what was waited on</th></tr></thead><tbody>${model.waits.sort(byTime).map(waitRow).join("") || '<tr><td colspan="5">none recorded</td></tr>'}</tbody></table>
 <h2>Repeats</h2>${wf.repeats.length > 0 ? `<ul>${wf.repeats.map(repeatRow).join("")}</ul>` : "<p>none</p>"}
 <h2>Every bar</h2><table><thead><tr><th>lane</th><th>kind</th><th>at</th><th>for</th><th>cost</th><th>cause</th><th>model</th><th>what</th></tr></thead><tbody>${model.bars.sort(byTime).map(barRow).join("")}</tbody></table>
@@ -141,17 +142,21 @@ function layoutOf(model: { bars: Bar[]; waits: WaitSegment[]; }, axis: { start: 
   const lanes = lanesOf([...model.bars, ...model.waits].map((item) => item.lane));
   let top = LAYOUT.top;
   const placed = lanes.map((name) => {
-    const packed = pack(model.bars.filter((bar) => bar.lane === name).sort(byTime).map((bar) => ({ bar, x0: xOf(bar.from), x1: Math.max(xOf(bar.to), xOf(bar.from) + LAYOUT.minBarWidth) })));
-    const rows = Math.max(1, ...packed.map((item) => item.row + 1));
-    const barHeight = rows > LAYOUT.compactAbove ? LAYOUT.compactRowHeight : LAYOUT.rowHeight;
-    const bars = packed.map((item) => ({ ...item, h: barHeight, y: top + LAYOUT.lanePad / 2 + item.row * (barHeight + LAYOUT.rowGap) }));
-    const waits = model.waits.filter((wait) => wait.lane === name).sort(byTime).map((wait) => ({ wait, x0: xOf(wait.from), x1: Math.max(xOf(wait.to), xOf(wait.from) + LAYOUT.minBarWidth) }));
-    const height = rows * (barHeight + LAYOUT.rowGap) + LAYOUT.lanePad + (barHeight < LAYOUT.rowHeight ? LAYOUT.rowHeight - barHeight : 0);
-    const lane = { name, top, height, bars, waits };
-    top += height;
+    const lane = placeLane({ name, top, model, xOf });
+    top += lane.height;
     return lane;
   });
   return { x: xOf, lanes: placed, height: top + LAYOUT.top / 2, ticks: tickStep(span), span };
+}
+
+function placeLane({ name, top, model, xOf }: { name: string; top: number; model: { bars: Bar[]; waits: WaitSegment[]; }; xOf: (ms: number) => number; }) {
+  const packed = pack(model.bars.filter((bar) => bar.lane === name).sort(byTime).map((bar) => ({ bar, x0: xOf(bar.from), x1: Math.max(xOf(bar.to), xOf(bar.from) + LAYOUT.minBarWidth) })));
+  const rows = Math.max(1, ...packed.map((item) => item.row + 1));
+  const barHeight = rows > LAYOUT.compactAbove ? LAYOUT.compactRowHeight : LAYOUT.rowHeight;
+  const bars = packed.map((item) => ({ ...item, h: barHeight, y: top + LAYOUT.lanePad / 2 + item.row * (barHeight + LAYOUT.rowGap) }));
+  const waits = model.waits.filter((wait) => wait.lane === name).sort(byTime).map((wait) => ({ wait, x0: xOf(wait.from), x1: Math.max(xOf(wait.to), xOf(wait.from) + LAYOUT.minBarWidth) }));
+  const height = rows * (barHeight + LAYOUT.rowGap) + LAYOUT.lanePad + (barHeight < LAYOUT.rowHeight ? LAYOUT.rowHeight - barHeight : 0);
+  return { name, top, height, bars, waits };
 }
 
 /**
@@ -185,7 +190,7 @@ export function lanesOf(used: string[]) {
   return [GATE, ...STANDING, ...numbered("worker"), ...numbered("reviewer"), CI_LANE, QUEUE_LANE];
 }
 
-function svgOf(layout: ReturnType<typeof layoutOf>, axis: { start: number; }, arrows: Arrow[], dearest: number) {
+function svgOf({ layout, axis, arrows, dearest }: { layout: ReturnType<typeof layoutOf>; axis: { start: number; }; arrows: Arrow[]; dearest: number; }) {
   const width = LAYOUT.labelWidth + LAYOUT.plotWidth + LAYOUT.right;
   const lanes = layout.lanes.map((lane, index) => `<g class="lane" data-lane="${esc(lane.name)}"><rect class="${index % 2 === 0 ? "band" : "band alt"}" x="0" y="${lane.top}" width="${width}" height="${lane.height}"/>`
     + `<text class="lanename" x="8" y="${lane.top + LAYOUT.rowHeight / 2 + 8}">${esc(lane.name)}</text>`
@@ -255,12 +260,16 @@ function collect(events: TraceEvent[], wf: ReturnType<typeof waterfall>, now: nu
   const orders = wakes.map((wake) => orderBar(wake, wf.repeats));
   const drawn = sorted.filter((event) => event.kind === "turn").map(turnBar);
   const turns = drawn.filter((bar) => bar !== null) as Bar[];
-  const unlaned: Map<string, number> = new Map();
-  for (const turn of sorted.filter((event) => event.kind === "turn" && laneOf(event.session) === null)) unlaned.set(turn.session, (unlaned.get(turn.session) ?? 0) + 1);
   const pulls = [...new Set(sorted.flatMap((event) => (event.source === "github" && typeof event.pr === "number" ? [event.pr] : [])))];
   const bars = [...orders, ...turns, ...ciBars(sorted, now, wf.repeats), ...queueBars(sorted, now, wf.repeats), ...reviewBars(sorted, wf.repeats), ...compactionBars(sorted, wf.repeats)];
   const waits = [...recordedWaits(sorted, now), ...approvedDraftWaits(sorted, wf), ...reviewWaits(wf, pulls)];
-  return { bars, waits, arrows: arrowsOf(orders, turns, wakes), unlaned };
+  return { bars, waits, arrows: arrowsOf(orders, turns, wakes), unlaned: unlanedTurnsOf(sorted) };
+}
+
+function unlanedTurnsOf(events: TraceEvent[]): Map<string, number> {
+  const unlaned: Map<string, number> = new Map();
+  for (const turn of events.filter((event) => event.kind === "turn" && laneOf(event.session) === null)) unlaned.set(turn.session, (unlaned.get(turn.session) ?? 0) + 1);
+  return unlaned;
 }
 
 /**
@@ -402,15 +411,17 @@ function pairLabelEvent(event: TraceEvent, on: Map<string, TraceEvent>, close: (
 function approvedDraftWaits(events: TraceEvent[], wf: ReturnType<typeof waterfall>): WaitSegment[] {
   const waits = wf.phases.flatMap((phase) => phase.waits).filter((wait) => wait.source === "approved-draft");
   const pulls = [...new Set(events.flatMap((event) => (event.source === "github" && typeof event.pr === "number" ? [event.pr] : [])))];
-  return pulls.flatMap((pr) => {
-    const approval = events.find((event) => event.kind === "reviewed" && event.pr === pr && event.state === APPROVED);
-    const ready = events.find((event) => event.kind === "ready_for_review" && event.pr === pr);
-    if (!approval || !ready || approval.at >= ready.at) return [];
-    const named = waits.find((wait) => wait.label.startsWith(`approved draft #${pr} `));
-    const sessions = events.filter((event) => event.kind === "wake" && event.pr === pr && event.at >= approval.at && event.at <= ready.at).map((event) => event.session);
-    const lane = sessions.map(laneOf).find((one) => one !== null) ?? GATE;
-    return [{ lane, from: approval.at, to: ready.at, source: "approved-draft", inferred: true, evidence: named?.evidence ?? [], text: named?.label ?? `approved draft #${pr} not yet marked ready` }];
-  });
+  return pulls.flatMap((pr) => approvedDraftWait(pr, events, waits));
+}
+
+function approvedDraftWait(pr: number, events: TraceEvent[], waits: Wait[]): WaitSegment[] {
+  const approval = events.find((event) => event.kind === "reviewed" && event.pr === pr && event.state === APPROVED);
+  const ready = events.find((event) => event.kind === "ready_for_review" && event.pr === pr);
+  if (!approval || !ready || approval.at >= ready.at) return [];
+  const named = waits.find((wait) => wait.label.startsWith(`approved draft #${pr} `));
+  const sessions = events.filter((event) => event.kind === "wake" && event.pr === pr && event.at >= approval.at && event.at <= ready.at).map((event) => event.session);
+  const lane = sessions.map(laneOf).find((one) => one !== null) ?? GATE;
+  return [{ lane, from: approval.at, to: ready.at, source: "approved-draft", inferred: true, evidence: named?.evidence ?? [], text: named?.label ?? `approved draft #${pr} not yet marked ready` }];
 }
 
 /**

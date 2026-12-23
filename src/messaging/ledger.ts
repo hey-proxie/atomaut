@@ -91,14 +91,16 @@ export function createLedger({ path, now }: { path: string; now: () => number; }
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   return {
     path,
-    append(entry) {
-      const line: Record<string, any> = { ...entry, ts: new Date(now()).toISOString() };
-      if (typeof line.error === "string") line.error = redact(line.error);
-      appendFileSync(path, `${JSON.stringify(line)}\n`, { mode: 0o600 });
-      return line;
-    },
+    append: (entry) => appendLine({ path, now }, entry),
     read: () => readLedgerLines(path),
   };
+}
+
+function appendLine({ path, now }: { path: string; now: () => number; }, entry: Record<string, unknown>): Record<string, any> {
+  const line: Record<string, any> = { ...entry, ts: new Date(now()).toISOString() };
+  if (typeof line.error === "string") line.error = redact(line.error);
+  appendFileSync(path, `${JSON.stringify(line)}\n`, { mode: 0o600 });
+  return line;
 }
 
 export function readLedgerLines(path: string): Record<string, any>[] {
@@ -160,17 +162,21 @@ export function applyLine(state: Map<string, KeyRecord>, line: Record<string, an
   if (line.direction === "in" || typeof line.key !== "string") return;
   const at = Date.parse(line.ts);
   if (line.kind === ASKS_LIST_KIND) return;
-  if (line.kind === "digest") {
-    if (line.status === STATUS.sent) clearPending(state, line.covers ?? []);
-    return;
-  }
-  const record = recordFor(state, line.key);
+  if (line.kind === "digest") return applyDigestLine(state, line);
+  applyStatus(recordFor(state, line.key), line, at);
+}
+
+function applyDigestLine(state: Map<string, KeyRecord>, line: Record<string, any>): void {
+  if (line.status === STATUS.sent) clearPending(state, line.covers ?? []);
+}
+
+function applyStatus(record: KeyRecord, line: Record<string, any>, at: number): void {
   if (line.status === STATUS.sent || line.status === STATUS.digested) {
     applyNotification(record, line, at);
   } else if (line.status === STATUS.failed || line.status === STATUS.deferred) {
     noteUnsent(record, line, at);
   } else if (line.status === STATUS.givenUp) {
-    record.givenUp = true;
+    Object.assign(record, { givenUp: true });
   } else if (line.status === STATUS.withdrawn) {
     Object.assign(record, { open: false, clearedAt: at, pending: null });
   }

@@ -32,19 +32,27 @@ export function writerCheck(settings: TicketSettings | null, plugins: PluginProb
   const writing = writingOf(settings);
   if (typeof writing === "string") return failed("ticket writer", `yes, but ${writing}`, "name a tracker plugin that declares writer tooling in tickets.providers.tracker");
   const reads = settings.connectors.some((pattern) => writing.readTools.some((tool) => new RegExp(pattern).test(tool)));
-  if (!reads) {
-    return withRepair(failed("ticket writer", `yes, but no tickets.connectors entry lets it read a ${writing.label} ticket, so it cannot check a new ticket for duplicates`,
-      `run \`atomaut onboard\`, which names the ${writing.label} reads in tickets.connectors`), connectorsRepair(writing.readTools, deps));
-  }
+  if (!reads) return unreadTrackerCheck(writing, deps);
+  return writerSkillCheck(settings, plugins);
+}
+
+function unreadTrackerCheck(writing: Exclude<ReturnType<typeof writingOf>, string>, deps: DoctorDeps): Check {
+  return withRepair(failed("ticket writer", `yes, but no tickets.connectors entry lets it read a ${writing.label} ticket, so it cannot check a new ticket for duplicates`,
+    `run \`atomaut onboard\`, which names the ${writing.label} reads in tickets.connectors`), connectorsRepair(writing.readTools, deps));
+}
+
+function writerSkillCheck(settings: TicketSettings, plugins: PluginProblems | null): Check {
   const grill = settings.terminal === null ? "Grill is off until tickets.terminal is named" : "Grill is on";
   const writers = namedWriters(settings, plugins);
   if (writers.length === 0) return ok("ticket writer", `yes: New ticket is shown, and ${grill}; its skill is not checked against a plugin's contract`);
   const unprovided = writers.find(({ contract, ref }) => !providesSkill(contract, ref));
-  if (unprovided !== undefined) {
-    const why = notProvidedWhy(unprovided.entry, unprovided.ref);
-    return failed("ticket writer", why, fixOf(why));
-  }
+  if (unprovided !== undefined) return unprovidedSkillCheck(unprovided);
   return ok("ticket writer", `yes: New ticket is shown, and ${grill}; its skill is provided by ${writers[0].entry}`);
+}
+
+function unprovidedSkillCheck({ entry, ref }: ReturnType<typeof namedWriters>[number]): Check {
+  const why = notProvidedWhy(entry, ref);
+  return failed("ticket writer", why, fixOf(why));
 }
 
 /**
@@ -70,21 +78,29 @@ function connectorsRepair(readTools: readonly string[], deps: DoctorDeps): Repai
  * @param patterns the connector patterns to add
  */
 export function connectorEdits(host: Readonly<Record<string, unknown>>, patterns: readonly string[]): Edit[] {
-  const tickets = isRecord(host.tickets) ? host.tickets : {};
-  const tracker = namedBlock(host, "tracker");
-  const inBlock = ["tickets", "providers", "tracker", "connectors"];
-  const lists: [string[], readonly unknown[]][] = [
-    ...(Array.isArray(tracker?.connectors) ? [[inBlock, tracker.connectors] as [string[], readonly unknown[]]] : []),
-    ...(Array.isArray(tickets.connectors) ? [[["tickets", "connectors"], tickets.connectors] as [string[], readonly unknown[]]] : []),
-  ];
-  if (lists.length === 0) {
-    if (tracker === null) throw new Error("the host file has no tracker block that names its provider to add the connectors to: run `atomaut onboard`, which writes it");
-    lists.push([inBlock, []]);
-  }
-  return lists.flatMap(([path, list]) => {
+  return connectorListsOf(host).flatMap(([path, list]) => {
     const missing = patterns.filter((pattern) => !list.includes(pattern));
     return missing.length === 0 ? [] : [{ path, value: [...list, ...missing] }];
   });
+}
+
+type ConnectorList = [string[], readonly unknown[]];
+
+function connectorListsOf(host: Readonly<Record<string, unknown>>): ConnectorList[] {
+  const tracker = namedBlock(host, "tracker");
+  const inBlock = ["tickets", "providers", "tracker", "connectors"];
+  const present = presentConnectorLists(host, tracker, inBlock);
+  if (present.length > 0) return present;
+  if (tracker === null) throw new Error("the host file has no tracker block that names its provider to add the connectors to: run `atomaut onboard`, which writes it");
+  return [[inBlock, []]];
+}
+
+function presentConnectorLists(host: Readonly<Record<string, unknown>>, tracker: ReturnType<typeof namedBlock>, inBlock: string[]): ConnectorList[] {
+  const tickets = isRecord(host.tickets) ? host.tickets : {};
+  return [
+    ...(Array.isArray(tracker?.connectors) ? [[inBlock, tracker.connectors] as ConnectorList] : []),
+    ...(Array.isArray(tickets.connectors) ? [[["tickets", "connectors"], tickets.connectors] as ConnectorList] : []),
+  ];
 }
 
 /**

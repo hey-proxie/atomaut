@@ -77,18 +77,6 @@ function rawTickAt(minutes: number, scene: ReturnType<typeof fixture>, memory: S
     read: () => memory.read(), write: (_path: string, state: object) => memory.write(state),
     ...(scene.record === undefined ? {} : { record: scene.record }) } as never) as unknown as Order[];
 }
-/**
- * The minutes, one per tick a minute apart from 0 to `until`, at which this fixture nudges.
- * @param scene the fixture the ticks run over
- * @param until the last minute ticked
- */
-function nudgedAt(scene: ReturnType<typeof fixture>, until = 60): number[] {
-  const memory = new StallMemory();
-  const at: number[] = [];
-  for (let m = 0; m <= until; m++) if (tickAt(m, scene, memory).length > 0) at.push(m);
-  return at;
-}
-
 test("the figure is the row's: measured, at most 10 minutes, below the 30-minute idle clock, which stays beside the 120-minute no-progress clock", () => {
   assert.equal(STOPPED_MINUTES, 10);
   assert.ok(STOPPED_MINUTES <= 10 && STOPPED_MINUTES < IDLE_CLAIMANT_MINUTES);
@@ -137,17 +125,56 @@ function declaredIn(declaration: Omit<Declaration, "session" | "at">, { minutesB
   return dir;
 }
 
+function runThenRemove<T>(dir: string, body: () => T): T {
+  try { return body(); } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+function assertOpenPrNeverNudged(pr: ReturnType<typeof prOf>, waiting: string): void {
+  const declaredNothing = fixture({ prs: [pr] });
+  assert.deepEqual(nudgedAt(fixture({ prs: [pr], stateDir: waiting }), 60), [], "declared, still pending: the wait the worker named");
+  assert.deepEqual(nudgedAt(declaredNothing, 60), [], "agent-org#805: the same pending PR with nothing declared is not nudged either -- the row's invariant is the open pull request");
+  assert.deepEqual(nudgedAt(fixture({ prs: [prOf(4001)], stateDir: waiting }), 60), [], "agent-org#805: the declaration outliving its condition does not change that an open pull request is never nudged");
+}
+
+function assertCanaryTwinsWithDirs(flag: string, named: ReturnType<typeof rowOf>[]): void {
+  const dirs: string[] = [];
+  const canary = (over?: Parameters<typeof canaryIn>[1]) => { const dir = canaryIn(flag, over); dirs.push(dir); return dir; };
+  try {
+    assertCanaryTwins(named, canary);
+  } finally {
+    for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function assertCanaryTwins(named: ReturnType<typeof rowOf>[], canary: (over?: Parameters<typeof canaryIn>[1]) => string): void {
+  const watched = fixture({ rows: named, stateDir: canary() });
+  const memory = new StallMemory();
+  const orders: Order[] = [];
+  for (let m = 0; m < 50; m++) orders.push(...rawTickAt(m, watched, memory));
+  assert.deepEqual(orders, [], "the canary is inside its hour: the holder waits on it, so no nudge and no release, at any tick of the hour");
+  assert.deepEqual(nudgedAt(fixture({ rows: named, stateDir: canary({ verdict: "passed" }) }), 60)[0], STOPPED_MINUTES, "the control: the hour is decided (`passed`), so the holder is nudged at M");
+  assert.deepEqual(nudgedAt(fixture({ rows: named, stateDir: canary({ onAt: T0 - 61 * MIN }) }), 60)[0], STOPPED_MINUTES, "the hour is over: the window is one hour from `onAt`");
+  assert.deepEqual(nudgedAt(fixture({ rows: named, stateDir: canary({ on: false }) }), 60)[0], STOPPED_MINUTES, "the flag is OFF, so the canary watches nothing");
+  assert.deepEqual(nudgedAt(fixture({ rows: [rowOf(4001, "worker-9", { body: "Nothing about the canary." })], stateDir: canary() }), 60)[0], STOPPED_MINUTES, "the row names no flag");
+  assert.deepEqual(nudgedAt(fixture({ rows: named, stateDir: canary({ raw: "not json" }) }), 60)[0], STOPPED_MINUTES, "a canary file that cannot be read never excuses a quiet holder");
+}
+
+/**
+ * The minutes, one per tick a minute apart from 0 to `until`, at which this fixture nudges.
+ * @param scene the fixture the ticks run over
+ * @param until the last minute ticked
+ */
+function nudgedAt(scene: ReturnType<typeof fixture>, until = 60): number[] {
+  const memory = new StallMemory();
+  const at: number[] = [];
+  for (let m = 0; m <= until; m++) if (tickAt(m, scene, memory).length > 0) at.push(m);
+  return at;
+}
+
 test("NEGATIVE CONTROL (#460, withdrawn for an open PR by agent-org#805): an open PR of the holder's is never nudged, pending or declared; its no-PR twin is nudged at M", () => {
   const pr = prOf(4001, { pending: true });
   const waiting = declaredIn({ state: "waiting-ci", pr: { number: pr.number } });
-  const declaredNothing = fixture({ prs: [pr] });
-  try {
-    assert.deepEqual(nudgedAt(fixture({ prs: [pr], stateDir: waiting }), 60), [], "declared, still pending: the wait the worker named");
-    assert.deepEqual(nudgedAt(declaredNothing, 60), [], "agent-org#805: the same pending PR with nothing declared is not nudged either -- the row's invariant is the open pull request");
-    assert.deepEqual(nudgedAt(fixture({ prs: [prOf(4001)], stateDir: waiting }), 60), [], "agent-org#805: the declaration outliving its condition does not change that an open pull request is never nudged");
-  } finally {
-    rmSync(waiting, { recursive: true, force: true });
-  }
+  runThenRemove(waiting, () => assertOpenPrNeverNudged(pr, waiting));
   assert.deepEqual(nudgedAt(fixture(), 60).slice(0, 1), [STOPPED_MINUTES], "and the no-PR twin of all of them is nudged at M");
 });
 
@@ -170,22 +197,7 @@ function canaryIn(flag: string, { on = true, onAt = T0 - 10 * MIN, verdict = "wa
 test("CANARY HOUR (agent-org#1389): a claimed holder idle while the canary is still watching the flag its row names is WAITING and not nudged; its twins -- the hour decided, the hour over, the flag off, the row silent, an unreadable file -- are nudged at M", () => {
   const FLAG = FLAG_REGISTRY[0];
   const named = [rowOf(4001, "worker-9", { body: `Flips \`${FLAG}\` on for the canary.` })];
-  const dirs: string[] = [];
-  const canary = (over?: Parameters<typeof canaryIn>[1]) => { const dir = canaryIn(FLAG, over); dirs.push(dir); return dir; };
-  try {
-    const watched = fixture({ rows: named, stateDir: canary() });
-    const memory = new StallMemory();
-    const orders: Order[] = [];
-    for (let m = 0; m < 50; m++) orders.push(...rawTickAt(m, watched, memory));
-    assert.deepEqual(orders, [], "the canary is inside its hour: the holder waits on it, so no nudge and no release, at any tick of the hour");
-    assert.deepEqual(nudgedAt(fixture({ rows: named, stateDir: canary({ verdict: "passed" }) }), 60)[0], STOPPED_MINUTES, "the control: the hour is decided (`passed`), so the holder is nudged at M");
-    assert.deepEqual(nudgedAt(fixture({ rows: named, stateDir: canary({ onAt: T0 - 61 * MIN }) }), 60)[0], STOPPED_MINUTES, "the hour is over: the window is one hour from `onAt`");
-    assert.deepEqual(nudgedAt(fixture({ rows: named, stateDir: canary({ on: false }) }), 60)[0], STOPPED_MINUTES, "the flag is OFF, so the canary watches nothing");
-    assert.deepEqual(nudgedAt(fixture({ rows: [rowOf(4001, "worker-9", { body: "Nothing about the canary." })], stateDir: canary() }), 60)[0], STOPPED_MINUTES, "the row names no flag");
-    assert.deepEqual(nudgedAt(fixture({ rows: named, stateDir: canary({ raw: "not json" }) }), 60)[0], STOPPED_MINUTES, "a canary file that cannot be read never excuses a quiet holder");
-  } finally {
-    for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
-  }
+  assertCanaryTwinsWithDirs(FLAG, named);
 });
 
 test("`canary-hour` is a field the idle reading names: a holder whose wait kind is the canary's reads waiting with that field", () => {
@@ -193,9 +205,14 @@ test("`canary-hour` is a field the idle reading names: a holder whose wait kind 
     { kind: "waiting", fields: ["canary-hour"] });
 });
 
+function unreadableStateDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), "idle-claimant-stopped-unreadable-"));
+  writeFileSync(`${dir}/${WORKER_STATE_DIR}`, "a file where the directory should be");
+  return dir;
+}
+
 test("REGIME OFF: a state directory that cannot be READ (not merely empty) leaves the 45-minute rules in force, because absence is not proof", () => {
-  const unreadable = mkdtempSync(join(tmpdir(), "idle-claimant-stopped-unreadable-"));
-  writeFileSync(`${unreadable}/${WORKER_STATE_DIR}`, "a file where the directory should be");
+  const unreadable = unreadableStateDir();
   try {
     assert.deepEqual(nudgedAt(fixture({ prs: [prOf(4001, { pending: true })], stateDir: unreadable }), 60), [], "could not ask: a pending check is a wait, as before");
     assert.deepEqual(nudgedAt(fixture({ prs: [prOf(4001)], stateDir: unreadable }), 60), [], "and an open PR is never nudged (agent-org#805), whichever rules apply");

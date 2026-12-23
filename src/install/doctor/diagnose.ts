@@ -32,19 +32,42 @@ import { eventTunnelRows } from "../doctor-event-tunnel.ts";
  * @param deps what the doctor reads from the machine
  */
 export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
+  const services = await readServices(deps);
+  const providers = await readProviders(services, deps);
+  return [
+    ...await hostRows(services, deps),
+    ...await cloneRows(services, deps),
+    ...await sessionRows(services, providers, deps),
+    ...boardRows(services, deps),
+    ...uiRows(services, providers, deps),
+    ...upkeepRows(services, deps),
+  ];
+}
+
+type Services = Awaited<ReturnType<typeof readServices>>;
+type Providers = Awaited<ReturnType<typeof readProviders>>;
+
+async function readServices(deps: DoctorDeps) {
   const { check: host, settings, noProject } = hostCheck(deps);
-  const launcher = deps.which("atomaut");
-  const herdr = deps.which("herdr");
+  const [launcher, herdr] = [deps.which("atomaut"), deps.which("herdr")];
   const instanceState = deps.serviceState("instance");
   const instance = await serviceChecks("instance", settings?.port ?? 4747, instanceState, deps);
   const boardFigures = await boardFiguresWhenRunning(instanceState, settings, deps);
   const herdrPlace = herdrPlaceOf(settings, instanceState, deps);
   const ui = await serviceChecks("ui", settings?.uiPort ?? 4748, deps.serviceState("ui"), deps);
+  return { host, settings, noProject, launcher, herdr, instance, boardFigures, herdrPlace, ui };
+}
+
+async function readProviders({ settings, noProject }: Services, deps: DoctorDeps) {
   const plugins = pluginsOf(settings, deps);
   const place = await placeReading({ noProject, deps });
   const terminal = await terminalChecks(settings, deps);
   const health = await pluginHealthOf(settings, deps, place);
   const sections = sectionsOf({ settings, health, terminal, deps });
+  return { plugins, terminal, sections };
+}
+
+async function hostRows({ host, settings, launcher }: Services, deps: DoctorDeps): Promise<Check[]> {
   return [
     nodeCheck(deps),
     pnpmCheck(deps),
@@ -53,9 +76,19 @@ export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
     host,
     ...await uncommittedSettingsChecks(hostText(deps), deps.git ?? realGit),
     ...aliasChecks(settings, deps),
+  ];
+}
+
+async function cloneRows({ settings, noProject }: Services, deps: DoctorDeps): Promise<Check[]> {
+  return [
     ...(noProject ? [] : await repositoryCloneChecks(settings, deps)),
     ...organisationCloneCheck(settings, deps),
     ...(noProject ? [] : await cloneKeyChecks(settings, deps)),
+  ];
+}
+
+async function sessionRows({ settings, noProject, herdr }: Services, { plugins }: Providers, deps: DoctorDeps): Promise<Check[]> {
+  return [
     herdrRow(herdr, deps),
     ...(herdr === null ? [] : herdrUpkeepChecks(deps)),
     ...claudeRows(deps),
@@ -63,6 +96,11 @@ export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
     ...pluginChecks(settings, plugins),
     ...await preflightChecks(settings, deps),
     ...await eventTunnelRows({ read: deps.eventTunnel, noProject }),
+  ];
+}
+
+function boardRows({ settings, instance, boardFigures, herdrPlace }: Services, deps: DoctorDeps): Check[] {
+  return [
     ...instance,
     ...boardHealthChecks(settings, boardFigures, deps),
     ...loopChecks(settings, deps),
@@ -70,15 +108,26 @@ export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
     ...drawChecks(settings, deps),
     ...reliabilityChecks(settings, boardFigures, deps),
     ...herdrScopeChecks(settings, herdrPlace, deps),
-    ...ui,
-    uiBuildCheck(deps),
-    ...terminal,
-    ...sections,
+  ];
+}
+
+function uiRows({ ui }: Services, { terminal, sections }: Providers, deps: DoctorDeps): Check[] {
+  return [...ui, uiBuildCheck(deps), ...terminal, ...sections];
+}
+
+function upkeepRows(services: Services, deps: DoctorDeps): Check[] {
+  return [
     ok("pairing", PAIRING_STEPS),
     autoUpdateCheck(deps),
     watchdogCheck(deps),
-    updateLagCheck(settings?.updateMaxDeferHours ?? 2, deps),
+    updateLagCheck(services.settings?.updateMaxDeferHours ?? 2, deps),
     ...drainChecks(deps),
+    ...queueRows(services, deps),
+  ];
+}
+
+function queueRows({ settings }: Services, deps: DoctorDeps): Check[] {
+  return [
     ...longWaitChecks(deps),
     ...waitDayRowsOf(deps),
     ...spanRowsOf(deps),

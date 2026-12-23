@@ -71,40 +71,49 @@ const firstOrderMinute = (r: ReturnType<typeof runWindow>) => r.orders.length ==
  * One holder over the whole window, through the REAL tick and the REAL recorder. `facts` may be a function of the minute, for a condition that becomes true
  * while the holder is quiet. Returns each order with its minute, every reading the tick made with its minute, and the ledger's entries.
  *
- * @param body the row's body, which may declare a wait
- * @param facts the facts about the referenced rows, or a function of the minute that gives them
- * @param dir the directory the failure ledger is written in
- * @param io the git and file reads the tick makes
+ * @param options the row's body and the facts, the directory and the reads the tick makes
+ * @param options.body the row's body, which may declare a wait
+ * @param options.facts the facts about the referenced rows, or a function of the minute that gives them
+ * @param options.dir the directory the failure ledger is written in
+ * @param options.io the git and file reads the tick makes
  */
-function runWindow(body: string, facts: Facts | ((minute: number) => Facts), dir: string, io: typeof noGit | typeof withWork = noGit) {
+function runWindow({ body, facts, dir, io = noGit }: { body: string; facts: Facts | ((minute: number) => Facts); dir: string; io?: typeof noGit | typeof withWork; }) {
   const memory: Record<string, unknown> = {};
+  const store = {
+    read: () => JSON.parse(JSON.stringify(memory)),
+    write: (_path: string, state: object) => { for (const k of Object.keys(memory)) delete memory[k]; Object.assign(memory, state); },
+  };
   const comments = [claimComment()];
-  const logPath = join(dir, FAILURE_LEDGER_FILE);
   const orders: { minute: number; order: Order; }[] = [];
   const readings: { minute: number; kind: string; waiting?: string; }[] = [];
   for (let minute = 0; minute <= HORIZON; minute++) {
-    const seen: { reading: { kind: string; waiting?: string; }; }[] = [];
-    const found = claimStallTick({
-      rows: [{ number: ROW, title: `row ${ROW}`, body, blockedBy: { nodes: [] }, labels: ["in-progress", `session:${SESSION}`].map((name) => ({ name })) }],
-      claimedComments: [{ number: ROW, comments }],
-      openPrs: [], mergedPrs: null, io, repo: "/repo", now: T0 + minute * MIN, restartAt: null,
-      agents: [...STANDING, { label: SESSION, status: "idle" }], stateDir: dir, ledger: () => "", log: () => undefined,
-      read: () => JSON.parse(JSON.stringify(memory)),
-      write: (_path: string, state: object) => { for (const k of Object.keys(memory)) delete memory[k]; Object.assign(memory, state); },
-      waitFacts: typeof facts === "function" ? facts(minute) : facts,
-      record: (tick: Parameters<typeof recordStalledNudges>[0]) => {
-        seen.push(...(tick.readings as unknown as typeof seen));
-        return recordStalledNudges({ ...tick, logPath, report: () => undefined });
-      },
-    } as never) as unknown as Order[];
-    for (const order of found) orders.push({ minute, order });
-    for (const { reading } of seen) readings.push({ minute, kind: reading.kind, waiting: reading.waiting });
+    tickMinute({ minute, body, facts, dir, io, store, comments, orders, readings });
   }
   return { orders, readings, entries: entriesIn(dir) };
 }
 
+function tickMinute({ minute, body, facts, dir, io, store, comments, orders, readings }: { minute: number; body: string; facts: Facts | ((minute: number) => Facts); dir: string; io: typeof noGit | typeof withWork; store: { read: () => unknown; write: (path: string, state: object) => void; }; comments: Comment[]; orders: { minute: number; order: Order; }[]; readings: { minute: number; kind: string; waiting?: string; }[]; }): void {
+  const logPath = join(dir, FAILURE_LEDGER_FILE);
+  const seen: { reading: { kind: string; waiting?: string; }; }[] = [];
+  const found = claimStallTick({
+    rows: [{ number: ROW, title: `row ${ROW}`, body, blockedBy: { nodes: [] }, labels: ["in-progress", `session:${SESSION}`].map((name) => ({ name })) }],
+    claimedComments: [{ number: ROW, comments }],
+    openPrs: [], mergedPrs: null, io, repo: "/repo", now: T0 + minute * MIN, restartAt: null,
+    agents: [...STANDING, { label: SESSION, status: "idle" }], stateDir: dir, ledger: () => "", log: () => undefined,
+    read: store.read,
+    write: store.write,
+    waitFacts: typeof facts === "function" ? facts(minute) : facts,
+    record: (tick: Parameters<typeof recordStalledNudges>[0]) => {
+      seen.push(...(tick.readings as unknown as typeof seen));
+      return recordStalledNudges({ ...tick, logPath, report: () => undefined });
+    },
+  } as never) as unknown as Order[];
+  for (const order of found) orders.push({ minute, order });
+  for (const { reading } of seen) readings.push({ minute, kind: reading.kind, waiting: reading.waiting });
+}
+
 test("#1183 an UNMET Waiting-for excuses the holder: read `waiting` naming the condition, no order, and no ledger line", () => withDir((dir) => {
-  const windowRun = runWindow(`Ready.\n\n${WAITING}\n`, factsOf("open"), dir);
+  const windowRun = runWindow({ body: `Ready.\n\n${WAITING}\n`, facts: factsOf("open"), dir });
   assert.deepEqual(windowRun.orders, [], "no nudge and no release while the condition stands");
   assert.ok(windowRun.readings.length > 0, "the holder WAS read (not vacuous): the tick evaluated it every minute");
   assert.ok(windowRun.readings.every((x) => x.kind === "waiting" && x.waiting === `Waiting-for: merged #${PARENT}`),
@@ -113,27 +122,27 @@ test("#1183 an UNMET Waiting-for excuses the holder: read `waiting` naming the c
 }));
 
 test("#1183 a holder with work and an UNMET Waiting-for is read `waiting`, never released", () => withDir((dir) => {
-  const windowRun = runWindow(WAITING, factsOf("open"), dir, withWork);
+  const windowRun = runWindow({ body: WAITING, facts: factsOf("open"), dir, io: withWork });
   assert.ok(windowRun.readings.length > 0, "read every minute");
   assert.ok(windowRun.readings.every((x) => x.kind === "waiting"), "the work it holds keeps it `waiting`, as it does for every declared wait");
   assert.deepEqual(windowRun.orders.filter((o) => o.order.release !== undefined), [], "and nothing is released");
 }));
 
 test("#1183 CONTROL: the same holder with NO Waiting-for line is nudged at the figure, and ledgered once it is released unanswered", () => withDir((dir) => {
-  const windowRun = runWindow("Ready.\n", factsOf("open"), dir);
+  const windowRun = runWindow({ body: "Ready.\n", facts: factsOf("open"), dir });
   assert.equal(firstOrderMinute(windowRun), NUDGE_AT, "nudged at the figure: the stall clock, untouched by the wait");
   assert.equal(windowRun.entries.length, 1, "and the one unanswered nudge is one ledger line");
 }));
 
 test("#1183 the condition MET: the same row with the Waiting-for line is nudged at the SAME minute as the control, and ledgered the same", () => withDir((dir) => {
-  const control = runWindow("Ready.\n", factsOf("open"), join(dir, "control"));
-  const windowRun = runWindow(WAITING, factsOf("merged"), dir);
+  const control = runWindow({ body: "Ready.\n", facts: factsOf("open"), dir: join(dir, "control") });
+  const windowRun = runWindow({ body: WAITING, facts: factsOf("merged"), dir });
   assert.equal(firstOrderMinute(windowRun), firstOrderMinute(control), "nudged at the control's minute: a met condition lifts the excuse the same tick");
   assert.equal(windowRun.entries.length, 1, "and the unanswered nudge is ledgered as the control's is");
 }));
 
 test("#1183 a condition that becomes TRUE while the holder is quiet lifts the excuse the same tick it flips", () => withDir((dir) => {
-  const windowRun = runWindow(WAITING, (minute) => factsOf(minute < FLIP ? "open" : "merged"), dir);
+  const windowRun = runWindow({ body: WAITING, facts: (minute) => factsOf(minute < FLIP ? "open" : "merged"), dir });
   assert.equal(firstOrderMinute(windowRun), FLIP + NUDGE_AT, "nudged the grace after the flip, which is when the holder is first read idle");
   assert.ok(FLIP > NUDGE_AT, "the flip is after the figure, so the excuse is what held the nudge back");
   assert.ok(windowRun.readings.filter((x) => x.minute < FLIP).every((x) => x.kind === "waiting"), "read `waiting` for every minute before the flip");
@@ -148,7 +157,7 @@ test("#1183 an UNKNOWN condition (manual, an unread reference, an unreadable lin
   ];
   for (const [body, facts] of cases) {
     withDir((dir) => {
-      const windowRun = runWindow(body, facts, dir);
+      const windowRun = runWindow({ body, facts, dir });
       assert.equal(firstOrderMinute(windowRun), NUDGE_AT, `\`${body}\` with ${facts === null ? "no facts" : "the facts it cannot read"} is NOT an excuse`);
       assert.ok(windowRun.readings.every((x) => x.kind !== "waiting"), `\`${body}\` is never read as \`waiting\``);
     });

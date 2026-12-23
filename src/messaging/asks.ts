@@ -89,6 +89,11 @@ type Decision = { key: string; action: string };
 /** The state and ports the effects of `createAsks` close over, handed to the effects that need them. */
 type AsksEffects = {
   provider: Provider; state: AsksState; kept: boolean; maxText: number; append: (fields: Record<string, unknown>) => Line;
+  now: () => number; noteDelivered: () => void;
+};
+type AsksDeps = {
+  provider: Provider; history: Line[]; now: () => number; append: (fields: Record<string, unknown>) => Line;
+  noteDelivered: () => void; audienceOf: AudienceOf;
 };
 
 /**
@@ -104,84 +109,86 @@ type AsksEffects = {
  * @param options.noteDelivered tells the hourly cap about a sent message
  * @param options.audienceOf says which audience a key's kind addresses
  */
-export function createAsks({ provider, history, now, append, noteDelivered, audienceOf }: {
-        provider: Provider; history: Line[]; now: () => number; append: (fields: Record<string, unknown>) => Line;
-        noteDelivered: () => void; audienceOf: AudienceOf;
-    }) {
-  const state = foldAsks(history, audienceOf);
-  const maxText = provider.capabilities.maxText;
-  const kept = provider.capabilities.edit === true && provider.capabilities.pin === true && provider.capabilities.spoken !== true;
-  const effects: AsksEffects = { provider, state, kept, maxText, append };
-
-  async function syncList(): Promise<Decision[]> {
-    if (!kept) return [];
-    const open = openAsks(state);
-    if (state.list.messageRef === null && open.length === 0) return [];
-    const decisions: Decision[] = [];
-    const fingerprint = listFingerprint(open);
-    if (fingerprint !== state.list.fingerprint) decisions.push(await rewriteList({ open, fingerprint }));
-    const { messageRef, pinnedRef } = state.list;
-    if (messageRef !== null && pinnedRef !== messageRef) decisions.push(await pinList(messageRef));
-    return decisions;
-  }
-
-  async function pinList(messageRef: string): Promise<Decision> {
-    const base = { key: LIST_KEY, kind: ASKS_LIST_KIND, audience: AUDIENCE.ask, providerMessageId: messageRef };
-    try {
-      await provider.pin?.({ messageRef, audience: AUDIENCE.ask });
-      return recordList({ ...base, status: STATUS.pinned }, "list-pinned");
-    } catch (error) {
-      return recordList({ ...base, status: STATUS.failed, error: describeError(error) }, "list-pin-failed");
-    }
-  }
-
-  async function rewriteList({ open, fingerprint }: { open: Ask[]; fingerprint: string; }): Promise<Decision> {
-    const text = renderList({ open, nowMs: now(), maxText });
-    const messageRef = state.list.messageRef;
-    if (messageRef === null) return sendList({ text, fingerprint });
-    return editList(messageRef, { text, fingerprint });
-  }
-
-  async function editList(messageRef: string, { text, fingerprint }: { text: string; fingerprint: string; }): Promise<Decision> {
-    const base = { key: LIST_KEY, kind: ASKS_LIST_KIND, audience: AUDIENCE.ask, text, fingerprint, providerMessageId: messageRef };
-    try {
-      await provider.edit?.({ messageRef, text, audience: AUDIENCE.ask });
-      return recordList({ ...base, status: STATUS.edited }, "list-edited");
-    } catch (error) {
-      append({ ...base, status: STATUS.failed, error: describeError(error) });
-      return sendList({ text, fingerprint });
-    }
-  }
-
-  async function sendList({ text, fingerprint }: { text: string; fingerprint: string; }): Promise<Decision> {
-    const base = { key: LIST_KEY, kind: ASKS_LIST_KIND, audience: AUDIENCE.ask, text, fingerprint };
-    try {
-      const messageRef = await sendSilently(text);
-      return recordList({ ...base, status: STATUS.sent, providerMessageId: messageRef }, "list-sent");
-    } catch (error) {
-      return recordList({ ...base, status: STATUS.failed, error: describeError(error) }, "list-failed");
-    }
-  }
-
-  async function sendSilently(text: string): Promise<string> {
-    const result = await provider.send({ text, silent: true, audience: AUDIENCE.ask });
-    if (typeof result?.messageRef !== "string" || result.messageRef === "") throw new Error("provider returned no messageRef");
-    noteDelivered();
-    return result.messageRef;
-  }
-
-  function recordList(line: Record<string, unknown>, action: string): Decision {
-    append(line);
-    return { key: LIST_KEY, action };
-  }
-
+export function createAsks(options: AsksDeps) {
+  const effects = asksEffects(options);
+  const { kept, state } = effects;
   return {
     kept,
     state,
-    apply: (line: Line) => applyAskLine(state, line, audienceOf),
+    apply: (line: Line) => applyAskLine(state, line, options.audienceOf),
     tickResolved: (call: { key: string; outcome: string; }) => tickResolved(effects, call),
-    syncList,
+    syncList: () => syncList(effects),
   };
+}
+
+function asksEffects({ provider, history, now, append, noteDelivered, audienceOf }: AsksDeps): AsksEffects {
+  const state = foldAsks(history, audienceOf);
+  const maxText = provider.capabilities.maxText;
+  const kept = provider.capabilities.edit === true && provider.capabilities.pin === true && provider.capabilities.spoken !== true;
+  return { provider, state, kept, maxText, append, now, noteDelivered };
+}
+
+async function syncList(effects: AsksEffects): Promise<Decision[]> {
+  if (!effects.kept) return [];
+  const open = openAsks(effects.state);
+  if (effects.state.list.messageRef === null && open.length === 0) return [];
+  const decisions: Decision[] = [];
+  const fingerprint = listFingerprint(open);
+  if (fingerprint !== effects.state.list.fingerprint) decisions.push(await rewriteList(effects, { open, fingerprint }));
+  const { messageRef, pinnedRef } = effects.state.list;
+  if (messageRef !== null && pinnedRef !== messageRef) decisions.push(await pinList(effects, messageRef));
+  return decisions;
+}
+
+async function pinList(effects: AsksEffects, messageRef: string): Promise<Decision> {
+  const base = { key: LIST_KEY, kind: ASKS_LIST_KIND, audience: AUDIENCE.ask, providerMessageId: messageRef };
+  try {
+    await effects.provider.pin?.({ messageRef, audience: AUDIENCE.ask });
+    return recordList(effects, { ...base, status: STATUS.pinned }, "list-pinned");
+  } catch (error) {
+    return recordList(effects, { ...base, status: STATUS.failed, error: describeError(error) }, "list-pin-failed");
+  }
+}
+
+async function rewriteList(effects: AsksEffects, { open, fingerprint }: { open: Ask[]; fingerprint: string; }): Promise<Decision> {
+  const { now, maxText, state } = effects;
+  const text = renderList({ open, nowMs: now(), maxText });
+  const messageRef = state.list.messageRef;
+  if (messageRef === null) return sendList(effects, { text, fingerprint });
+  return editList(effects, { messageRef, text, fingerprint });
+}
+
+async function editList(effects: AsksEffects, { messageRef, text, fingerprint }: { messageRef: string; text: string; fingerprint: string; }): Promise<Decision> {
+  const base = { key: LIST_KEY, kind: ASKS_LIST_KIND, audience: AUDIENCE.ask, text, fingerprint, providerMessageId: messageRef };
+  try {
+    await effects.provider.edit?.({ messageRef, text, audience: AUDIENCE.ask });
+    return recordList(effects, { ...base, status: STATUS.edited }, "list-edited");
+  } catch (error) {
+    effects.append({ ...base, status: STATUS.failed, error: describeError(error) });
+    return sendList(effects, { text, fingerprint });
+  }
+}
+
+async function sendList(effects: AsksEffects, { text, fingerprint }: { text: string; fingerprint: string; }): Promise<Decision> {
+  const base = { key: LIST_KEY, kind: ASKS_LIST_KIND, audience: AUDIENCE.ask, text, fingerprint };
+  try {
+    const messageRef = await sendSilently(effects, text);
+    return recordList(effects, { ...base, status: STATUS.sent, providerMessageId: messageRef }, "list-sent");
+  } catch (error) {
+    return recordList(effects, { ...base, status: STATUS.failed, error: describeError(error) }, "list-failed");
+  }
+}
+
+async function sendSilently({ provider, noteDelivered }: AsksEffects, text: string): Promise<string> {
+  const result = await provider.send({ text, silent: true, audience: AUDIENCE.ask });
+  if (typeof result?.messageRef !== "string" || result.messageRef === "") throw new Error("provider returned no messageRef");
+  noteDelivered();
+  return result.messageRef;
+}
+
+function recordList({ append }: AsksEffects, line: Record<string, unknown>, action: string): Decision {
+  append(line);
+  return { key: LIST_KEY, action };
 }
 
 /**

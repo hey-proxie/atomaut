@@ -46,15 +46,24 @@ export function renderReport(entries: LedgerEntry[], where: { account?: string; 
  * @param where.limit the number
  */
 export function topCallers(entries: LedgerEntry[], { account, resource, limit = DEFAULT_TOP }: { account?: string; resource?: string; limit?: number; } = {}) {
-  const byKey: Map<string, { caller: string; command: string; calls: number; points: number; measured: number; failed: number; }> = new Map();
+  const byKey: Map<string, CallerRow> = new Map();
   for (const entry of entries) {
-    if (account !== undefined && entry.account !== account) continue;
-    if (resource !== undefined && entry.resource.replace(/\?$/, "") !== resource) continue;
-    const caller = callerScript(entry.caller);
-    const key = `${caller}\t${entry.command}`;
-    byKey.set(key, withCall(byKey.get(key) ?? { caller, command: entry.command, calls: 0, points: 0, measured: 0, failed: 0 }, entry));
+    if (isAskedFor(entry, { account, resource })) countByCaller(byKey, entry);
   }
   return [...byKey.values()].sort((a, b) => b.points - a.points || b.calls - a.calls).slice(0, limit);
+}
+
+type CallerRow = { caller: string; command: string; calls: number; points: number; measured: number; failed: number; };
+
+function isAskedFor(entry: LedgerEntry, { account, resource }: { account?: string; resource?: string; }): boolean {
+  if (account !== undefined && entry.account !== account) return false;
+  return resource === undefined || entry.resource.replace(/\?$/, "") === resource;
+}
+
+function countByCaller(byKey: Map<string, CallerRow>, entry: LedgerEntry): void {
+  const caller = callerScript(entry.caller);
+  const key = `${caller}\t${entry.command}`;
+  byKey.set(key, withCall(byKey.get(key) ?? { caller, command: entry.command, calls: 0, points: 0, measured: 0, failed: 0 }, entry));
 }
 
 /**

@@ -24,6 +24,13 @@ test("A11-464: the person's interactive session claims a checkout of a declared 
   assert.deepEqual(stamped, [["/t", INTERACTIVE_SESSION]]);
 });
 
+function assertRefusedWithoutStamp(why: string, over: Partial<ClaimDeps>) {
+  const { result, stamped } = claim(over);
+  assert.equal(result.ok, false, why);
+  assert.match(result.message, /REFUSED[\s\S]*Nothing was stamped/, why);
+  assert.deepEqual(stamped, [], why);
+}
+
 test("A11-464: a ticket run, an undeclared repository and another session's tree are refused and stamp nothing", () => {
   for (const [why, over] of [
     ["ticket run", { env: { ATOMAUT_TICKET: "A11-1" } }],
@@ -31,10 +38,7 @@ test("A11-464: a ticket run, an undeclared repository and another session's tree
     ["named session", { env: { A11Y_SESSION: "worker-3" } }],
     ["other owner", { owner: () => "worker-3" }],
   ] as const) {
-    const { result, stamped } = claim(over);
-    assert.equal(result.ok, false, why);
-    assert.match(result.message, /REFUSED[\s\S]*Nothing was stamped/, why);
-    assert.deepEqual(stamped, [], why);
+    assertRefusedWithoutStamp(why, over);
   }
   assert.equal(claim({ owner: () => INTERACTIVE_SESSION }).result.ok, true, "claiming again is harmless");
 });

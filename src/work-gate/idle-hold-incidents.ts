@@ -46,6 +46,10 @@ const labelNames = (pr: Raw): string[] => (pr.labels ?? []).map((label) => Strin
 export function idleHoldIncidents({ prs, facts, now, repo, log = (line) => process.stderr.write(line) }:
   { prs: Raw[] | null; facts: WaitFacts | null; now: number; repo: string; log?: (line: string) => void; }): HeldIncident[] {
   if (prs === null || facts === null) return [];
+  return incidentsOfTick({ prs, facts, now, repo, log });
+}
+
+function incidentsOfTick({ prs, facts, now, repo, log }: { prs: Raw[]; facts: WaitFacts; now: number; repo: string; log: (line: string) => void; }): HeldIncident[] {
   try {
     const openItems = new Set(prs.map((pr) => `${repoOf(pr, repo)}#${Number(pr.number)}`));
     return prs.flatMap((pr) => incidentOf(pr, { prs, facts, now, repo, openItems }, log));
@@ -55,28 +59,41 @@ export function idleHoldIncidents({ prs, facts, now, repo, log = (line) => proce
   }
 }
 
-function incidentOf(pr: Raw, { prs, facts, now, repo, openItems }: { prs: Raw[]; facts: WaitFacts; now: number; repo: string; openItems: Set<string>; }, log: (line: string) => void): HeldIncident[] {
+type TickContext = { prs: Raw[]; facts: WaitFacts; now: number; repo: string; openItems: Set<string>; };
+
+function incidentOf(pr: Raw, ctx: TickContext, log: (line: string) => void): HeldIncident[] {
   const labels = labelNames(pr);
   const holders = holdersOf(labels).map((label) => label.slice(label.indexOf(":") + 1));
   if (holders.length === 0) return [];
+  return incidentOrSilence(pr, { labels, holders, ctx }, log);
+}
+
+function incidentOrSilence(pr: Raw, { labels, holders, ctx }: { labels: string[]; holders: string[]; ctx: TickContext; }, log: (line: string) => void): HeldIncident[] {
   try {
-    const { reason, waits, since } = holdReasonOf(pr as Parameters<typeof holdReasonOf>[0]);
-    const [wait] = waits;
-    const isUnusableHold = reason !== "until" || waits.length !== 1 || !isItemWait(wait) || wait.state !== "closed";
-    if (isUnusableHold) return [];
-    const targetRepo = wait.repo ?? repo;
-    if (openItems.has(`${targetRepo}#${wait.number}`)) return [];
-    if (!Object.hasOwn(facts.items, wait.key)) return [];
-    const openPullRequests = prs
-      .filter((other) => declaredClosedRows(String(other.body ?? ""), { prRepo: repoOf(other, repo), trackerRepo: targetRepo }).includes(wait.number))
-      .map((other) => ({ number: Number(other.number), repo: repoOf(other, repo) }));
-    const incident = idleHoldIncident({ pr: { number: Number(pr.number), repo: repoOf(pr, repo) }, labels, since },
-      { wait: { ...wait, repo: targetRepo, key: `${targetRepo}#${wait.number}` }, fact: facts.items[wait.key] }, { now, openPullRequests });
-    return incident === null ? [] : [{ ...incident, holders, repoKey: pr.repoKey === undefined || pr.repoKey === "" ? undefined : pr.repoKey }];
+    return readHoldIncident(pr, { labels, holders, ctx });
   } catch (err) {
     log(`idle-hold: could not read ${subjectMention({ repoKey: pr.repoKey, number: pr.number })} (${String((err as Error)?.message ?? err).split("\n")[0].slice(0, 160)}) -- it is not read as clear.\n`);
     return [];
   }
+}
+
+function readHoldIncident(pr: Raw, { labels, holders, ctx }: { labels: string[]; holders: string[]; ctx: TickContext; }): HeldIncident[] {
+  const { reason, waits, since } = holdReasonOf(pr as Parameters<typeof holdReasonOf>[0]);
+  const [wait] = waits;
+  const isUnusableHold = reason !== "until" || waits.length !== 1 || !isItemWait(wait) || wait.state !== "closed";
+  if (isUnusableHold) return [];
+  const targetRepo = wait.repo ?? ctx.repo;
+  if (ctx.openItems.has(`${targetRepo}#${wait.number}`) || !Object.hasOwn(ctx.facts.items, wait.key)) return [];
+  const incident = idleHoldIncident({ pr: { number: Number(pr.number), repo: repoOf(pr, ctx.repo) }, labels, since },
+    { wait: { ...wait, repo: targetRepo, key: `${targetRepo}#${wait.number}` }, fact: ctx.facts.items[wait.key] },
+    { now: ctx.now, openPullRequests: closingPullRequestsOf(ctx.prs, { number: wait.number, targetRepo, repo: ctx.repo }) });
+  return incident === null ? [] : [{ ...incident, holders, repoKey: pr.repoKey === undefined || pr.repoKey === "" ? undefined : pr.repoKey }];
+}
+
+function closingPullRequestsOf(prs: Raw[], { number, targetRepo, repo }: { number: number; targetRepo: string; repo: string; }) {
+  return prs
+    .filter((other) => declaredClosedRows(String(other.body ?? ""), { prRepo: repoOf(other, repo), trackerRepo: targetRepo }).includes(number))
+    .map((other) => ({ number: Number(other.number), repo: repoOf(other, repo) }));
 }
 
 /**
@@ -96,12 +113,16 @@ export function idleHoldOrders(incidents: HeldIncident[], { limit }: { limit: nu
   return [...incidents].sort((a, b) => b.minutes - a.minutes || a.key.localeCompare(b.key)).flatMap((incident) => {
     if (seen.has(incident.key)) return [];
     seen.add(incident.key);
-    const mention = subjectMention({ repoKey: incident.repoKey, number: incident.pr.number });
-    return [{ session: REPORTED_TO, cause: "org-health", subject: `${IDLE_HOLD_CLASS}-${subjectRef(incident.repoKey, incident.pr.number)}`, discriminator: incident.key,
-      prompt: `ORG HEALTH: A HOLD ON A ROW NOBODY IS WORKING (class \`${IDLE_HOLD_CLASS}\`, chairman). ${mention} has been held by ${incident.holders.map((h) => `\`${h}\``).join(", ")} for ${incident.minutes} `
-        + `minutes on \`${incident.target}\`: ${incident.reason}. WAYS OUT, in the order to try them: have the row claimed (an unclaimed \`ready\` row is \`product-manager\`'s to offer); merge ${mention} `
-        + `first and let the row rebase when it lands (a row that lands after has nothing to wait for); or re-take the hold with \`--until=manual\`, which is counted and expires after ${MANUAL_WAIT_HOURS} hours. `
-        + "THE GATE DOES NOT LIFT THIS HOLD: lifting is the holder's, and it stands until one of the three happens. This order stops when the target is claimed, a pull request closes it, or the hold ends.",
-      causeKey: `${REPORTED_TO}/org-health/hold-on-idle-row@${incident.key}` }];
+    return [holdOrderFor(incident)];
   }).slice(0, limit);
+}
+
+function holdOrderFor(incident: HeldIncident) {
+  const mention = subjectMention({ repoKey: incident.repoKey, number: incident.pr.number });
+  return { session: REPORTED_TO, cause: "org-health", subject: `${IDLE_HOLD_CLASS}-${subjectRef(incident.repoKey, incident.pr.number)}`, discriminator: incident.key,
+    prompt: `ORG HEALTH: A HOLD ON A ROW NOBODY IS WORKING (class \`${IDLE_HOLD_CLASS}\`, chairman). ${mention} has been held by ${incident.holders.map((h) => `\`${h}\``).join(", ")} for ${incident.minutes} `
+      + `minutes on \`${incident.target}\`: ${incident.reason}. WAYS OUT, in the order to try them: have the row claimed (an unclaimed \`ready\` row is \`product-manager\`'s to offer); merge ${mention} `
+      + `first and let the row rebase when it lands (a row that lands after has nothing to wait for); or re-take the hold with \`--until=manual\`, which is counted and expires after ${MANUAL_WAIT_HOURS} hours. `
+      + "THE GATE DOES NOT LIFT THIS HOLD: lifting is the holder's, and it stands until one of the three happens. This order stops when the target is claimed, a pull request closes it, or the hold ends.",
+    causeKey: `${REPORTED_TO}/org-health/hold-on-idle-row@${incident.key}` };
 }

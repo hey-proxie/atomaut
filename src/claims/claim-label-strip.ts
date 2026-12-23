@@ -28,15 +28,32 @@ import { rows } from "../plugins/rows.ts";
 export function stripClaimLabelsVia(rowNumber: number, labels: string[], repo: string, { gh, say, logPrefix = "CLOSE-ROWS" }: { gh: (args: string[]) => unknown; say: (line: string) => void; logPrefix?: string; }): "nothing" | "stripped" | "failed" {
   const toStrip = labelsToStrip(labels);
   if (toStrip.length === 0) return "nothing";
+  return stripRowLabels({ rowNumber, repo, toStrip, gh, say, logPrefix });
+}
+
+type StripRow = {
+  rowNumber: number;
+  repo: string;
+  toStrip: string[];
+  gh: (args: string[]) => unknown;
+  say: (line: string) => void;
+  logPrefix: string;
+};
+
+function stripRowLabels(row: StripRow): "stripped" | "failed" {
   try {
-    rows().removeLabelsFromRow({ repo, number: rowNumber, labels: toStrip, run: (args) => String(gh(args)) });
-    say(`${logPrefix}: #${rowNumber} stripped ${toStrip.join(", ")}.`);
-    return "stripped";
+    rows().removeLabelsFromRow({ repo: row.repo, number: row.rowNumber, labels: row.toStrip, run: (args) => String(row.gh(args)) });
+    return reportStripped(row);
   } catch (cause) {
-    say(`${logPrefix}: #${rowNumber} closed but COULD NOT STRIP ${toStrip.join(", ")} -- `
+    row.say(`${row.logPrefix}: #${row.rowNumber} closed but COULD NOT STRIP ${row.toStrip.join(", ")} -- `
       + `${cause instanceof Error ? cause.message : cause}`);
     return "failed";
   }
+}
+
+function reportStripped(row: StripRow): "stripped" {
+  row.say(`${row.logPrefix}: #${row.rowNumber} stripped ${row.toStrip.join(", ")}.`);
+  return "stripped";
 }
 
 /**

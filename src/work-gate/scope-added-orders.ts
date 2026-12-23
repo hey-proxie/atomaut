@@ -67,10 +67,14 @@ export function scopeAddedOrders(readings: ScopeAddedReading[], { limit }: { lim
     const discriminator = `${number}:${live}`;
     if (seen.has(discriminator)) return [];
     seen.add(discriminator);
-    return [{ session: REPORTED_TO, cause: "org-health", subject: `${CLASS}-${number}`, discriminator,
-      prompt: `SCOPE ADDED UNDER A HOLDER. #${number}${holder === null ? "" : `, held by \`${holder}\`,`} has a Region or Acceptance that no longer reads as it did when it was claimed `
-        + `(\`Claimed-scope: ${claimed}\`, now \`${live}\`). An amendment to a claimed row is a NEW row: FILE the added scope as its own row (a new number, \`blocked-by\` #${number} `
-        + `if it needs that row's files) and RETURN #${number}'s Region and Acceptance to what was claimed -- its edit history holds the text.`,
-      causeKey: `${REPORTED_TO}/org-health/scope-added-mid-row@${discriminator}` }];
+    return [scopeAddedOrder({ number, holder, claimed, live, discriminator })];
   }).slice(0, limit);
+}
+
+function scopeAddedOrder({ number, holder, claimed, live, discriminator }: { number: number; holder: string | null; claimed: string; live: string; discriminator: string; }) {
+  return { session: REPORTED_TO, cause: "org-health", subject: `${CLASS}-${number}`, discriminator,
+    prompt: `SCOPE ADDED UNDER A HOLDER. #${number}${holder === null ? "" : `, held by \`${holder}\`,`} has a Region or Acceptance that no longer reads as it did when it was claimed `
+      + `(\`Claimed-scope: ${claimed}\`, now \`${live}\`). An amendment to a claimed row is a NEW row: FILE the added scope as its own row (a new number, \`blocked-by\` #${number} `
+      + `if it needs that row's files) and RETURN #${number}'s Region and Acceptance to what was claimed -- its edit history holds the text.`,
+    causeKey: `${REPORTED_TO}/org-health/scope-added-mid-row@${discriminator}` };
 }

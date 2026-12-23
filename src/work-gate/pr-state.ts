@@ -157,13 +157,23 @@ export function reviewStateOf(pr: any): { code: string; why: string; } {
       why: "the payload carries no `reviewDecision` field at all -- this read never asked GitHub, so it is "
         + "not a statement about the pull request" };
   }
-  const decision = pr.reviewDecision;
+  return decisionStateOf(pr.reviewDecision);
+}
+
+function decisionStateOf(decision: unknown): { code: string; why: string; } {
   if (decision === null || decision === "") {
     return { code: REVIEW_STATE.NO_DECISION,
       why: "`reviewDecision` is empty: the base branch computes no decision, so no approval is required and "
         + "none has been recorded -- the #1968 state, which is not an approval" };
   }
   if (decision === "APPROVED") return { code: REVIEW_STATE.APPROVED, why: "`reviewDecision` is APPROVED" };
+  const blocking = blockingStateOf(decision);
+  return blocking ?? { code: REVIEW_STATE.UNRECOGNISED,
+    why: `\`reviewDecision\` is ${JSON.stringify(decision)}, which this gate has never seen: an unrecognised `
+      + "state, and an unrecognised state must not read as a mergeable one" };
+}
+
+function blockingStateOf(decision: unknown): { code: string; why: string; } | null {
   if (decision === "REVIEW_REQUIRED") {
     return { code: REVIEW_STATE.AWAITING_REVIEW,
       why: "`reviewDecision` is REVIEW_REQUIRED: GitHub is holding it for an approval nobody has posted" };
@@ -173,9 +183,7 @@ export function reviewStateOf(pr: any): { code: string; why: string; } {
       why: "`reviewDecision` is CHANGES_REQUESTED: a reviewer refused it, and GitHub will hold it until a "
         + "NEWER review says otherwise -- pushing past a refusal does not clear one" };
   }
-  return { code: REVIEW_STATE.UNRECOGNISED,
-    why: `\`reviewDecision\` is ${JSON.stringify(decision)}, which this gate has never seen: an unrecognised `
-      + "state, and an unrecognised state must not read as a mergeable one" };
+  return null;
 }
 
 /** The five states `reviewStateOf` distinguishes. Two of them block, and two of the rest are not passes. */

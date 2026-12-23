@@ -5,7 +5,7 @@
  */
 import { mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ItemRef, StateChange, TicketPort } from "../ticket-port/port.ts";
+import type { ItemEvent, ItemRef, StateChange, TicketPort } from "../ticket-port/port.ts";
 
 /** How long a lease holds an item before another run may take it, in milliseconds. */
 export const LEASE_MS = 10 * 60 * 1000;
@@ -189,17 +189,27 @@ export function applyDecision(port: TicketPort, input: ApplyInput): ApplyResult 
   const item = port.readItem(input.ref);
   if (item === null) return { outcome: "unreadable" };
 
-  const since = Date.parse(input.sinceAt);
-  for (const event of item.events) {
-    const at = Date.parse(event.at);
-    if (Number.isNaN(since) || Number.isNaN(at) || at > since) return { outcome: "stale", newestAt: event.at };
-  }
+  const newerAt = firstNewerEventAt(item.events, input.sinceAt);
+  if (newerAt !== null) return { outcome: "stale", newestAt: newerAt };
 
   if (!input.allowed.includes(input.decision.answer)) return { outcome: "refused", answer: input.decision.answer, allowed: input.allowed };
 
   const commentId = port.postDecision(input.ref, { role: input.role, runId: input.runId, kind: input.decision.kind, text: input.decision.text });
-  const { state, addFlags, removeFlags } = input.actions;
-  const empty = state === undefined && !(addFlags?.length) && !(removeFlags?.length);
-  const changed = empty ? false : port.changeState(input.ref, input.actions);
+  const changed = changeStateIfDeclared(port, input.ref, input.actions);
   return { outcome: "applied", commentId, changed, actions: input.actions };
+}
+
+function firstNewerEventAt(events: readonly ItemEvent[], sinceAt: string): string | null {
+  const since = Date.parse(sinceAt);
+  for (const event of events) {
+    const at = Date.parse(event.at);
+    if (Number.isNaN(since) || Number.isNaN(at) || at > since) return event.at;
+  }
+  return null;
+}
+
+function changeStateIfDeclared(port: TicketPort, ref: ItemRef, actions: StateChange): boolean {
+  const { state, addFlags, removeFlags } = actions;
+  const empty = state === undefined && !(addFlags?.length) && !(removeFlags?.length);
+  return empty ? false : port.changeState(ref, actions);
 }

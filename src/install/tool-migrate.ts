@@ -47,21 +47,31 @@ const ALL_BUT_THE_UPDATER = SERVICE_NAMES.filter((name) => name !== UPDATER);
 export function migrateInstall({ warn = console.error, ...given }: Install & { warn?: Warn }): string[] {
   finishMove(toolHomeFolder(given.home), warn);
   const install = { ...given, hostPath: hostFileBeforeHomeMove(given.hostPath, given.home) };
-  const { oldRoot, tool, home, env, binDir } = install;
+  const { oldRoot, home, binDir } = install;
   const lines = moveFolders(install, warn);
-  const envAfter = envAfterHomeMove(install.services.env, home);
-  const entryAfter = currentLink(pathAfterHomeMove(tool, home));
-  const hostPathAfter = pathAfterHomeMove(install.hostPath, home);
-  const services = { ...install.services, toolRoot: entryAfter, env: envAfter };
-  const renaming = { ...services, env: { ...envAfter, XPC_SERVICE_NAME: env.XPC_SERVICE_NAME } };
-  lines.push(...migrateRenamedUnits(renaming, { names: ALL_BUT_THE_UPDATER, warn }));
-  lines.push(...rewriteStaleUnits({ entry: entryAfter, env, services, warn }));
-  replaceOldTerminal(services, warn);
-  lines.push(...migrateRenamedUnits(renaming, { names: [UPDATER], warn }));
-  lines.push(...removeOldLauncher({ binDir, toolHomes: [dirname(tool), ...Object.values(toolHomePaths(home))], toolRootsInUse: () => versionsHeld(envAfter) }, warn));
-  if (versionNameOf(oldRoot) !== null || isOrgHost(hostPathAfter)) return lines;
-  lines.push(...leaveCheckout({ oldRoot, entry: entryAfter, binDir, hostPath: hostPathAfter }));
-  rmSync(join(agentOrgHome(envAfter, home), "plugins-deferred.json"), { force: true });
+  const after = afterHomeMove(install);
+  lines.push(...renameUnits({ install, after, warn }));
+  if (versionNameOf(oldRoot) !== null || isOrgHost(after.hostPath)) return lines;
+  lines.push(...leaveCheckout({ oldRoot, entry: after.entry, binDir, hostPath: after.hostPath }));
+  rmSync(join(agentOrgHome(after.env, home), "plugins-deferred.json"), { force: true });
+  return lines;
+}
+
+function afterHomeMove({ tool, home, hostPath, services, env }: Install) {
+  const envAfter = envAfterHomeMove(services.env, home);
+  const entry = currentLink(pathAfterHomeMove(tool, home));
+  const moved = { ...services, toolRoot: entry, env: envAfter };
+  return { env: envAfter, entry, hostPath: pathAfterHomeMove(hostPath, home), services: moved, renaming: { ...moved, env: { ...envAfter, XPC_SERVICE_NAME: env.XPC_SERVICE_NAME } } };
+}
+
+function renameUnits({ install, after, warn }: { install: Install; after: ReturnType<typeof afterHomeMove>; warn: Warn }): string[] {
+  const { tool, home, binDir, env } = install;
+  const lines: string[] = [];
+  lines.push(...migrateRenamedUnits(after.renaming, { names: ALL_BUT_THE_UPDATER, warn }));
+  lines.push(...rewriteStaleUnits({ entry: after.entry, env, services: after.services, warn }));
+  replaceOldTerminal(after.services, warn);
+  lines.push(...migrateRenamedUnits(after.renaming, { names: [UPDATER], warn }));
+  lines.push(...removeOldLauncher({ binDir, toolHomes: [dirname(tool), ...Object.values(toolHomePaths(home))], toolRootsInUse: () => versionsHeld(after.env) }, warn));
   return lines;
 }
 
@@ -72,7 +82,7 @@ export function migrateInstall({ warn = console.error, ...given }: Install & { w
 function leaveCheckout({ oldRoot, entry, binDir, hostPath }: Readonly<{ oldRoot: string; entry: string; binDir: string; hostPath: string }>): string[] {
   const lines: string[] = [];
   const launcher = join(binDir, "atomaut");
-  if (rewriteFile(launcher, oldRoot, entry, (path) => (existsSync(path) ? statSync(path).mode & 0o777 : 0o755))) lines.push(`pointed ${launcher} at ${entry}`);
+  if (rewriteFile({ path: launcher, oldRoot, entry, modeOf: (path) => (existsSync(path) ? statSync(path).mode & 0o777 : 0o755) })) lines.push(`pointed ${launcher} at ${entry}`);
   if (rewriteHostTool(hostPath, oldRoot, entry)) lines.push(`set the host file's tool to ${entry} (${hostPath})`);
   return lines;
 }
@@ -273,12 +283,13 @@ function unitOrNull(name: (typeof SERVICE_NAMES)[number], services: ServiceDeps)
 
 /**
  * Replace `oldRoot` with `entry` in the file at `path`, keeping its mode. False when there is no such file or it does not name `oldRoot`.
- * @param path the file to rewrite
- * @param oldRoot the checkout path the file names
- * @param entry the path to name instead
- * @param modeOf the mode the file is written with, given its path
+ * @param input the file and the names to rewrite
+ * @param input.path the file to rewrite
+ * @param input.oldRoot the checkout path the file names
+ * @param input.entry the path to name instead
+ * @param input.modeOf the mode the file is written with, given its path
  */
-function rewriteFile(path: string, oldRoot: string, entry: string, modeOf: (path: string) => number): boolean {
+function rewriteFile({ path, oldRoot, entry, modeOf }: Readonly<{ path: string; oldRoot: string; entry: string; modeOf: (path: string) => number }>): boolean {
   if (!existsSync(path)) return false;
   const text = readFileSync(path, "utf8");
   const next = pointAt(text, oldRoot, entry);

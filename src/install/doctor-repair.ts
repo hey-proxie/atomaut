@@ -230,32 +230,58 @@ const REPAIR_TIMEOUT_MS = 600_000;
  * @param target.arch the processor architecture
  */
 export function realRepairSeams({ env, home, platform, arch }: Readonly<{ env: Env; home: string; platform: NodeJS.Platform; arch: string }>): RepairSeams {
+  const machine = { env, home, platform, arch };
+  return { ...programSeams(machine), ...hostFileSeams(env, home), ...cloneSeams(env, home), ...pluginSeams(machine) };
+}
+
+type Machine = Readonly<{ env: Env; home: string; platform: NodeJS.Platform; arch: string }>;
+
+function programSeams({ env, home, platform, arch }: Machine): Pick<RepairSeams, "agentOrg" | "run" | "installHerdr" | "fetchUiBuild"> {
   const bin = join(TOOL_ROOT, "src", "bin.ts");
   return {
     agentOrg: (args) => (underTests(env) ? Promise.resolve(refusedUnderTests) : realExecAsync(process.execPath, [bin, ...args], { timeoutMs: REPAIR_TIMEOUT_MS })),
     run: (file, args, cwd) => (underTests(env) ? Promise.resolve(refusedUnderTests) : realExecAsync(file, args, { timeoutMs: REPAIR_TIMEOUT_MS, ...(cwd === undefined ? {} : { cwd }) })),
     installHerdr: () => (underTests(env) ? Promise.reject(new Error(UNDER_TESTS)) : installHerdr(realHerdrInstallDeps({ home, env, platform, arch }))),
-    moveAside: (path) => {
-      if (underTests(env)) throw new Error(UNDER_TESTS);
-      const aside = `${path}.unreadable-${stampOf(new Date())}`;
-      renameSync(path, aside);
-      return aside;
-    },
+    fetchUiBuild: () => (underTests(env) ? { line: UNDER_TESTS, failed: true } : fetchMissingUiBuild(TOOL_ROOT)),
+  };
+}
+
+function hostFileSeams(env: Env, home: string): Pick<RepairSeams, "moveAside" | "editHostFile" | "editProjectFile"> {
+  return {
+    moveAside: (path) => moveFileAside(env, path),
     editHostFile: (edits) => {
       if (underTests(env)) throw new Error(UNDER_TESTS);
       return editHostFile(hostFilePath(env, home, readOrNull), edits, new Date());
     },
-    editProjectFile: async (edits) => {
-      if (underTests(env)) throw new Error(UNDER_TESTS);
-      const { editProjectDeclaration } = await import("../ticket-mode/settings-edit.ts");
-      return editProjectDeclaration({ hostPath: hostFilePath(env, home, readOrNull) }, edits);
-    },
-    fetchUiBuild: () => (underTests(env) ? { line: UNDER_TESTS, failed: true } : fetchMissingUiBuild(TOOL_ROOT)),
+    editProjectFile: (edits) => editProjectFileOf({ env, home }, edits),
+  };
+}
+
+function moveFileAside(env: Env, path: string): string {
+  if (underTests(env)) throw new Error(UNDER_TESTS);
+  const aside = `${path}.unreadable-${stampOf(new Date())}`;
+  renameSync(path, aside);
+  return aside;
+}
+
+async function editProjectFileOf({ env, home }: Readonly<{ env: Env; home: string }>, edits: Parameters<RepairSeams["editProjectFile"]>[0]): Promise<string | null> {
+  if (underTests(env)) throw new Error(UNDER_TESTS);
+  const { editProjectDeclaration } = await import("../ticket-mode/settings-edit.ts");
+  return editProjectDeclaration({ hostPath: hostFilePath(env, home, readOrNull) }, edits);
+}
+
+function cloneSeams(env: Env, home: string): Pick<RepairSeams, "cloneRepository"> {
+  return {
     cloneRepository: (fullName, clones) => {
       if (underTests(env)) return Promise.reject(new Error(UNDER_TESTS));
       const name = fullName.slice(fullName.indexOf("/") + 1);
       return ensureCloned({ name, fullName }, { clones, recordClone: () => {}, hostFile: hostFilePath(env, home, readOrNull), codeHost: loadedCodeHost(env), git: defaultGit });
     },
+  };
+}
+
+function pluginSeams({ env, home, platform, arch }: Machine): Pick<RepairSeams, "reinstallHerdrPlugin"> {
+  return {
     reinstallHerdrPlugin: async (repo, tag) => {
       if (underTests(env)) throw new Error(UNDER_TESTS);
       const bun = await ensureBun(realBunDeps({ home, env, platform, arch }));

@@ -1,7 +1,7 @@
 // @ts-check
 import { dirname } from "node:path";
 import { hostHerdrPlace, type HerdrPlace } from "./herdr-place.ts";
-import { defaultServiceDeps, herdrSessionOfHost, ServiceRefusal, startService, unitFor, type Started, type ServiceDeps } from "./service.ts";
+import { defaultServiceDeps, herdrSessionOfHost, ServiceRefusal, startService, unitFor, type Started, type ServiceDeps, type Unit } from "./service.ts";
 import { readLiveRuns } from "./instance-queue.ts";
 import { MS_PER_SECOND, TimeLimitError, withinTime } from "./time-limit.ts";
 
@@ -25,6 +25,8 @@ const DEFAULT_LIMIT_MS = 60_000;
 const MOVE_STEPS = 4;
 const STEP = { register: 1, stop: 2, start: 3, answer: 4 } as const;
 
+type Report = (stepNumber: number, text: string) => void;
+
 const running = (live: number | null): string => (live === null ? "the queue cannot be read, so how many runs are live is not known" : `${live} ${live === 1 ? "run is" : "runs are"} live`);
 
 /**
@@ -42,6 +44,12 @@ export async function startHerdr({ move }: { move: boolean }, deps: MoveDeps, sa
   const limitMs = deps.limitMs ?? DEFAULT_LIMIT_MS;
   const place = deps.placeOf(session);
   const outside = place.kind === "instance" || place.kind === "elsewhere";
+  refuseUnmoved({ move, session, place, outside, deps });
+  if (!move) return bounded(limitMs, "starting the herdr unit", startUnit(deps));
+  return moveHerdr({ session, place, outside }, deps, say);
+}
+
+function refuseUnmoved({ move, session, place, outside, deps }: { move: boolean; session: string; place: HerdrPlace; outside: boolean; deps: MoveDeps }): void {
   if (place.kind === "unknown" && !move) {
     throw new ServiceRefusal(`where the herdr server for session ${session} runs cannot be read (${place.why}), so it is not started. Run \`atomaut start herdr --move\` to stop whatever runs and start the unit`);
   }
@@ -49,8 +57,6 @@ export async function startHerdr({ move }: { move: boolean }, deps: MoveDeps, sa
     throw new ServiceRefusal(`the herdr server for session ${session} runs outside atomaut-herdr.service (${whereOf(place)}), and moving it ends every pane and agent in it: ${running(deps.liveRuns())}. `
       + "Run `atomaut start herdr --move` at a quiet moment");
   }
-  if (!move) return bounded(limitMs, "starting the herdr unit", startUnit(deps));
-  return moveHerdr({ session, place, outside }, deps, say);
 }
 
 const startUnit = (deps: MoveDeps): Promise<Started> => (deps.start ?? ((services) => startService("herdr", services)))(deps.services);
@@ -70,36 +76,43 @@ function whereOf(place: HerdrPlace): string {
  * @param say receives each step's line as it finishes
  */
 async function moveHerdr({ session, place, outside }: { session: string; place: HerdrPlace; outside: boolean }, deps: MoveDeps, say: (line: string) => void): Promise<Started> {
-  const limitMs = deps.limitMs ?? DEFAULT_LIMIT_MS;
   const unit = unitFor("herdr", deps.services);
   const logHint = unit.log ?? `\`journalctl --user -u ${unit.id}\``;
   const report = (n: number, text: string): void => say(`step ${n} of ${MOVE_STEPS}: ${text}`);
-  await step(STEP.register, "registering the unit", `Make ${dirname(unit.path)} writable, then run \`atomaut start herdr --move\` again`, () => {
-    const registered = deps.services.exists(unit.path);
-    if (!registered) deps.services.write(unit.path, unit.text);
-    report(STEP.register, `registered the herdr unit (${unit.manager} ${unit.id}, ${registered ? `already registered at ${unit.path}` : unit.path})`);
-  });
+  await step({ stepNumber: STEP.register, doing: "registering the unit", fix: `Make ${dirname(unit.path)} writable, then run \`atomaut start herdr --move\` again`, body: () => registerUnit({ services: deps.services, unit, report }) });
   const stopByHand = `Run \`herdr --session ${session} server stop\` by hand, then \`atomaut start herdr --move\` again`;
-  await step(STEP.stop, "stopping the outside server", stopByHand, async () => {
-    if (!(outside || place.kind === "unknown")) {
-      report(STEP.stop, "no herdr server ran outside the unit, so none was stopped");
-      return;
-    }
-    const stopped = deps.services.run("herdr", ["--session", session, "server", "stop"]);
-    if (stopped.status !== 0) throw new ServiceRefusal(`herdr would not stop its server for session ${session}: ${(stopped.stderr || stopped.stdout).trim() || `exit ${stopped.status}`}. Nothing was started`);
-    await goneOrRefuse(session, deps);
-    report(STEP.stop, `stopped the herdr server that ran outside the unit (${whereOf(place)}); herdr restores its workspaces when the unit's server is up`);
-  });
-  const started = await step(STEP.start, "starting the unit", `Run \`atomaut status herdr\` and read ${logHint}`, async () => {
-    const result = await bounded(limitMs, "starting the herdr unit", startUnit(deps));
-    report(STEP.start, `started the herdr unit (${result.manager} ${result.id}), logging to ${logHint}`);
-    return result;
-  });
-  await step(STEP.answer, "waiting for the server in the unit", `Read ${logHint}, then run \`atomaut start herdr\``, async () => {
-    report(STEP.answer, `the herdr server for session ${session} answers in the unit (${await answeringInUnit(session, deps)})`);
-  });
+  await step({ stepNumber: STEP.stop, doing: "stopping the outside server", fix: stopByHand, body: () => stopOutsideServer({ session, place, outside, deps, report }) });
+  const started = await step({ stepNumber: STEP.start, doing: "starting the unit", fix: `Run \`atomaut status herdr\` and read ${logHint}`, body: () => startInUnit({ deps, logHint, report }) });
+  await step({ stepNumber: STEP.answer, doing: "waiting for the server in the unit", fix: `Read ${logHint}, then run \`atomaut start herdr\``, body: () => answerInUnit({ session, deps, report }) });
   say(`moved herdr into its service: the server for session ${session} runs in ${started.id}, and herdr restores its workspaces in it`);
   return started;
+}
+
+function registerUnit({ services, unit, report }: { services: ServiceDeps; unit: Unit; report: Report }): void {
+  const registered = services.exists(unit.path);
+  if (!registered) services.write(unit.path, unit.text);
+  report(STEP.register, `registered the herdr unit (${unit.manager} ${unit.id}, ${registered ? `already registered at ${unit.path}` : unit.path})`);
+}
+
+async function stopOutsideServer({ session, place, outside, deps, report }: { session: string; place: HerdrPlace; outside: boolean; deps: MoveDeps; report: Report }): Promise<void> {
+  if (!(outside || place.kind === "unknown")) {
+    report(STEP.stop, "no herdr server ran outside the unit, so none was stopped");
+    return;
+  }
+  const stopped = deps.services.run("herdr", ["--session", session, "server", "stop"]);
+  if (stopped.status !== 0) throw new ServiceRefusal(`herdr would not stop its server for session ${session}: ${(stopped.stderr || stopped.stdout).trim() || `exit ${stopped.status}`}. Nothing was started`);
+  await goneOrRefuse(session, deps);
+  report(STEP.stop, `stopped the herdr server that ran outside the unit (${whereOf(place)}); herdr restores its workspaces when the unit's server is up`);
+}
+
+async function startInUnit({ deps, logHint, report }: { deps: MoveDeps; logHint: string; report: Report }): Promise<Started> {
+  const result = await bounded(deps.limitMs ?? DEFAULT_LIMIT_MS, "starting the herdr unit", startUnit(deps));
+  report(STEP.start, `started the herdr unit (${result.manager} ${result.id}), logging to ${logHint}`);
+  return result;
+}
+
+async function answerInUnit({ session, deps, report }: { session: string; deps: MoveDeps; report: Report }): Promise<void> {
+  report(STEP.answer, `the herdr server for session ${session} answers in the unit (${await answeringInUnit(session, deps)})`);
 }
 
 /**
@@ -118,12 +131,13 @@ async function bounded<T>(ms: number, what: string, promise: Promise<T>): Promis
 
 /**
  * Run one step of the move. A failure is refused as `step <n> of 4 (<doing>) failed: <why>. <fix>`: the person is told which step ended it, and what to do.
- * @param stepNumber which of the move's four steps this is
- * @param doing what the step is doing, in words, for the refusal
- * @param fix what the person does next when the step fails
- * @param body the step's work; a throw becomes the refusal
+ * @param options the step and its work
+ * @param options.stepNumber which of the move's four steps this is
+ * @param options.doing what the step is doing, in words, for the refusal
+ * @param options.fix what the person does next when the step fails
+ * @param options.body the step's work; a throw becomes the refusal
  */
-async function step<T>(stepNumber: number, doing: string, fix: string, body: () => T | Promise<T>): Promise<T> {
+async function step<T>({ stepNumber, doing, fix, body }: { stepNumber: number; doing: string; fix: string; body: () => T | Promise<T> }): Promise<T> {
   try {
     return await body();
   } catch (err) {

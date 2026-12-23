@@ -131,19 +131,25 @@ function exitCodeFor(error: Error): number {
  */
 export function createRecorder({ ledger, github }: { ledger: Ledger; github: GithubWriter; }) {
   return {
-    async record({ row, ref, text }: { row: RowRef; ref: string; text: string; }): Promise<Outcome> {
-      const checked = checkMessage(ledger.read(), { ref, text });
-      if (!checked.ok) return { outcome: "refused", say: checked.why };
-      const job = { direction: RECORD_DIRECTION, request: requestKey(row.repo, row.number), ref };
-      const done = stepsDone(ledger.read(), job);
-      if (done.size > 0) return alreadyDone({ row, verb: "Recorded" });
-      const read = await readRowOrRefuse(github, row);
-      if ("refusal" in read) return { outcome: "refused", say: read.refusal };
-      const body = recordComment({ ref, at: checked.at, words: checked.words as string });
-      const step = await carryOut({ ledger, job, steps: [["comment", () => github.comment(row, body)]], done });
-      return finished({ row, step, verb: "Recorded" });
+    record(message: ChairmanMessage): Promise<Outcome> {
+      return recordOnRow({ ledger, github }, message);
     },
   };
+}
+
+type ChairmanMessage = { row: RowRef; ref: string; text: string; };
+
+async function recordOnRow({ ledger, github }: { ledger: Ledger; github: GithubWriter; }, { row, ref, text }: ChairmanMessage): Promise<Outcome> {
+  const checked = checkMessage(ledger.read(), { ref, text });
+  if (!checked.ok) return { outcome: "refused", say: checked.why };
+  const job = { direction: RECORD_DIRECTION, request: requestKey(row.repo, row.number), ref };
+  const done = stepsDone(ledger.read(), job);
+  if (done.size > 0) return alreadyDone({ row, verb: "Recorded" });
+  const read = await readRowOrRefuse(github, row);
+  if ("refusal" in read) return { outcome: "refused", say: read.refusal };
+  const body = recordComment({ ref, at: checked.at, words: checked.words as string });
+  const step = await carryOut({ ledger, job, steps: [["comment", () => github.comment(row, body)]], done });
+  return finished({ row, step, verb: "Recorded" });
 }
 
 /**
@@ -204,17 +210,20 @@ export function stepsDone(lines: Record<string, any>[], { direction, request, re
  * @param options.done the steps already recorded
  */
 export async function carryOut({ ledger, job, steps, done }: { ledger: Ledger; job: Job; steps: [string, () => Promise<void>][]; done: Set<string>; }): Promise<string | null> {
-  const { direction, request, ref, extra = {} } = job;
   for (const [step, write] of steps.filter(([name]) => !done.has(name))) {
     try {
       await write();
     } catch (error) {
-      ledger.append({ direction, request, messageRef: ref, step: FAILED_STEP, failedStep: step, ...extra, error: describeError(error) });
+      ledger.append({ ...stepEntry(job, { step: FAILED_STEP, failedStep: step }), error: describeError(error) });
       return step;
     }
-    ledger.append({ direction, request, messageRef: ref, step, ...extra });
+    ledger.append(stepEntry(job, { step }));
   }
   return null;
+}
+
+function stepEntry({ direction, request, ref, extra = {} }: Job, fields: { step: string; failedStep?: string; }) {
+  return { direction, request, messageRef: ref, ...fields, ...extra };
 }
 
 /**

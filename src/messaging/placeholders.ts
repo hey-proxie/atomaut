@@ -161,11 +161,7 @@ export const PLACEHOLDER_NAMES = Object.freeze(
 export function parsePlaceholders(text: string): Parsed {
   const written = /\{\{([^{}]*)\}\}/g;
   const parsed: Omit<Parsed, "masked"> = { segments: [], placeholders: [], problems: [] };
-  let cursor = 0;
-  for (const found of text.matchAll(written)) {
-    addPlaceholder(parsed, text.slice(cursor, found.index), found);
-    cursor = found.index + found[0].length;
-  }
+  const cursor = addPlaceholdersIn(parsed, text, written);
   parsed.segments.push(text.slice(cursor));
   const masked = text.replace(written, () => MASK);
   if (/\{\{|\}\}/.test(masked)) parsed.problems.push({ placeholder: null, reason: "a '{{' or '}}' that does not open or close a placeholder" });
@@ -173,6 +169,15 @@ export function parsePlaceholders(text: string): Parsed {
 }
 
 type Parsed = { segments: (string | Placeholder)[]; masked: string; placeholders: Placeholder[]; problems: { placeholder: string | null; reason: string; }[]; };
+
+function addPlaceholdersIn(parsed: Omit<Parsed, "masked">, text: string, written: RegExp): number {
+  let cursor = 0;
+  for (const found of text.matchAll(written)) {
+    addPlaceholder(parsed, text.slice(cursor, found.index), found);
+    cursor = found.index + found[0].length;
+  }
+  return cursor;
+}
 
 /** Adds to `parsed` the words `between` and then the placeholder `found`, or the problem with it. */
 function addPlaceholder(parsed: Omit<Parsed, "masked">, between: string, found: RegExpExecArray): void {
@@ -238,11 +243,15 @@ export async function readPlaceholders(placeholders: Placeholder[], { readers, n
   const at = now();
   const values: Map<string, string> = new Map(placeholders.filter((placeholder) => placeholder.fixed !== undefined).map((placeholder) => [placeholder.raw, String(placeholder.fixed)]));
   const failures: { placeholder: string; reason: string; }[] = [];
+  noteReads(reads, settled, { values, failures, at });
+  return { values, failures, at };
+}
+
+function noteReads(reads: Placeholder[], settled: Map<string, Awaited<ReturnType<typeof readThing>>>, { values, failures, at }: { values: Map<string, string>; failures: { placeholder: string; reason: string; }[]; at: number; }): void {
   for (const placeholder of reads) {
     const outcome = settled.get(`${placeholder.kind}:${placeholder.id ?? ""}`) as any;
     notePlaceholderValue({ placeholder, outcome, values, failures, at });
   }
-  return { values, failures, at };
 }
 
 function notePlaceholderValue({ placeholder, outcome, values, failures, at }: { placeholder: Placeholder; outcome: any; values: Map<string, string>; failures: { placeholder: string; reason: string; }[]; at: number; }): void {
@@ -296,56 +305,95 @@ export function createGhReaders({ gh, systemctl, repo, fleet, gateRecordPath, no
         gh: AsyncRowsRun; systemctl: (argv: string[]) => Promise<string>; repo: string | undefined;
         fleet?: { statePath: string; capturesPath: string; }; gateRecordPath?: string; now?: () => number;
     }): Readers {
-  const github = { api: async (path: string) => rows().restGetAsync({ path, run: gh }) };
-  const tracker = (): string => {
-    if (repo === undefined) throw new TypeError("this host has no project, so the rows and pull requests of a tracker cannot be read from it");
-    return repo;
+  const ctx: GhContext = {
+    github: githubApiOf(gh), repo, gh, systemctl, fleet, gateRecordPath, now,
   };
+  return { ...githubReaders(ctx), ...hostReaders(ctx) };
+}
+
+type GhContext = {
+  github: ReturnType<typeof githubApiOf>;
+  repo: string | undefined;
+  gh: AsyncRowsRun;
+  systemctl: (argv: string[]) => Promise<string>;
+  fleet: { statePath: string; capturesPath: string; } | undefined;
+  gateRecordPath: string | undefined;
+  now: () => number;
+};
+
+function githubReaders(ctx: GhContext): Omit<Readers, "unit" | "fleet" | "gate"> {
   return {
-    async issue(number) {
-      const issue = await github.api(`repos/${tracker()}/issues/${number}`);
-      if (issue.pull_request !== undefined) throw new TypeError(`${number} is a pull request: ask for {{pr:${number}.state}}`);
-      return { number: issue.number, state: issue.state, labels: issue.labels.map((label: any) => String(label?.name ?? label)) };
-    },
-    async pr(number) {
-      const [pull, decision] = await Promise.all([github.api(`repos/${tracker()}/pulls/${number}`), rows().pullReviewDecisionAsync({ repo: tracker(), number, run: gh })]);
-      return { number: pull.number, state: pull.merged_at ? "merged" : pull.state, review: decision || "none" };
-    },
-    async run(id) {
-      const run = await github.api(`repos/${tracker()}/actions/runs/${id}`);
-      return { status: run.status, conclusion: run.conclusion ?? null };
-    },
-    async ready() {
-      return { count: (await readWaitingRows({ github, repo: tracker() })).length };
-    },
-    async open() {
-      return { count: await countOpenRows(github, tracker()) };
-    },
-    async lastMerge() {
-      return { at: await readLastMerge({ github, repo: tracker() }) };
-    },
-    async unit(name) {
-      const properties = parseProperties(await systemctl(["--user", "show", name, "-p", "ActiveState,LoadState"]));
-      if (properties.LoadState === undefined || properties.LoadState === "not-found") throw new RangeError(`systemd has no unit named ${name}`);
-      return { state: fieldValue(properties.ActiveState, "ActiveState") };
-    },
-    async comment(id) {
-      const comment = await github.api(`repos/${tracker()}/issues/comments/${id}`);
-      return { body: comment.body, url: comment.html_url };
-    },
-    async fleet() {
-      if (fleet === undefined) throw new TypeError("this host named no fleet-watch state files, so the fleet cannot be read");
-      return readFleetRoster({ ...fleet, now: now() });
-    },
-    async gate() {
-      if (gateRecordPath === undefined) throw new TypeError("this host named no work-tick completion record, so the gate cannot be read");
-      return readLastTick({ recordPath: gateRecordPath });
-    },
-    async release(name) {
-      const release = await github.api(`repos/${name}/releases/latest`);
-      return { tag: release.tag_name };
-    },
+    issue: (number) => readIssue(ctx, number), pr: (number) => readPr(ctx, number), run: (id) => readRun(ctx, id),
+    ready: () => readReady(ctx), open: () => readOpen(ctx), lastMerge: () => lastMergeOf(ctx),
+    comment: (id) => readComment(ctx, id), release: (name) => readRelease(ctx, name),
   };
+}
+
+function hostReaders(ctx: GhContext): Pick<Readers, "unit" | "fleet" | "gate"> {
+  return { unit: (name) => readUnit(ctx, name), fleet: () => readFleet(ctx), gate: () => readGate(ctx) };
+}
+
+function githubApiOf(gh: AsyncRowsRun) {
+  return { api: async (path: string) => rows().restGetAsync({ path, run: gh }) };
+}
+
+async function readIssue(ctx: GhContext, number: number) {
+  const issue = await ctx.github.api(`repos/${trackerOf(ctx.repo)}/issues/${number}`);
+  if (issue.pull_request !== undefined) throw new TypeError(`${number} is a pull request: ask for {{pr:${number}.state}}`);
+  return { number: issue.number, state: issue.state, labels: issue.labels.map((label: any) => String(label?.name ?? label)) };
+}
+
+async function readPr(ctx: GhContext, number: number) {
+  const [pull, decision] = await Promise.all([ctx.github.api(`repos/${trackerOf(ctx.repo)}/pulls/${number}`), rows().pullReviewDecisionAsync({ repo: trackerOf(ctx.repo), number, run: ctx.gh })]);
+  return { number: pull.number, state: pull.merged_at ? "merged" : pull.state, review: decision || "none" };
+}
+
+async function readRun(ctx: GhContext, id: number) {
+  const run = await ctx.github.api(`repos/${trackerOf(ctx.repo)}/actions/runs/${id}`);
+  return { status: run.status, conclusion: run.conclusion ?? null };
+}
+
+async function readReady(ctx: GhContext) {
+  return { count: (await readWaitingRows({ github: ctx.github, repo: trackerOf(ctx.repo) })).length };
+}
+
+async function readOpen(ctx: GhContext) {
+  return { count: await countOpenRows(ctx.github, trackerOf(ctx.repo)) };
+}
+
+async function lastMergeOf(ctx: GhContext) {
+  return { at: await readLastMerge({ github: ctx.github, repo: trackerOf(ctx.repo) }) };
+}
+
+async function readComment(ctx: GhContext, id: number) {
+  const comment = await ctx.github.api(`repos/${trackerOf(ctx.repo)}/issues/comments/${id}`);
+  return { body: comment.body, url: comment.html_url };
+}
+
+async function readRelease(ctx: GhContext, name: string) {
+  const release = await ctx.github.api(`repos/${name}/releases/latest`);
+  return { tag: release.tag_name };
+}
+
+async function readUnit(ctx: GhContext, name: string) {
+  const properties = parseProperties(await ctx.systemctl(["--user", "show", name, "-p", "ActiveState,LoadState"]));
+  if (properties.LoadState === undefined || properties.LoadState === "not-found") throw new RangeError(`systemd has no unit named ${name}`);
+  return { state: fieldValue(properties.ActiveState, "ActiveState") };
+}
+
+async function readFleet(ctx: GhContext) {
+  if (ctx.fleet === undefined) throw new TypeError("this host named no fleet-watch state files, so the fleet cannot be read");
+  return readFleetRoster({ ...ctx.fleet, now: ctx.now() });
+}
+
+async function readGate(ctx: GhContext) {
+  if (ctx.gateRecordPath === undefined) throw new TypeError("this host named no work-tick completion record, so the gate cannot be read");
+  return readLastTick({ recordPath: ctx.gateRecordPath });
+}
+
+function trackerOf(repo: string | undefined): string {
+  if (repo === undefined) throw new TypeError("this host has no project, so the rows and pull requests of a tracker cannot be read from it");
+  return repo;
 }
 
 /** `text` is `systemctl show` output, `Key=value` per line. */

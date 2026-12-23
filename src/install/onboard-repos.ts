@@ -1,6 +1,7 @@
 import { basename, isAbsolute, join, resolve } from "node:path";
 import type { CodeHostRepositories, HostRepository, RepositoryOwner } from "../plugins/contracts/code-host.ts";
 import type { OnboardOutput } from "./onboard-output.ts";
+import { surroundingsOf, type Checkout, type Surroundings } from "./onboard-surroundings.ts";
 import type { Choice, Prompts } from "./prompts.ts";
 
 export type PickerDeps = Readonly<{
@@ -24,28 +25,12 @@ export type PickedRepository = Readonly<{ name: string; path: string; fullName: 
 /** One line of the summary: what the host file will hold under `name`, or why a repository is left out of it. */
 type Row = Readonly<{ name: string; path: string; fullName: string | null; ok: boolean; how: string; picked: boolean }>;
 
-/** A main checkout the scan found and the repository its remote names. */
-type Checkout = Readonly<{ repository: HostRepository; path: string }>;
-
 type Held = Readonly<Record<string, string>>;
 
-const SKIPPED_FOLDERS: ReadonlySet<string> = new Set(["node_modules"]);
 const KEPT = "kept: already in the host file";
 
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
-
-/** The picker's reads of the disk and the code host, and the `~` it writes paths with. */
-type Surroundings = Readonly<{
-  /** `path` with the home folder as `~`. */
-  shown(path: string): string;
-  /** `path` with a leading `~` made the home folder. */
-  expanded(path: string): string;
-  /** The repository the main checkout at `path` is of, or null when it is not one, or its remotes name none on this host. */
-  repositoryOf(path: string): HostRepository | null;
-  /** The main checkouts in the folder and one level below it, and whether the folder could be read (when it could not, that is said and only the folder itself was looked at). */
-  checkouts(): Readonly<{ found: Checkout[]; folderRead: boolean }>;
-}>;
 
 /**
  * The host file's clones with their paths made absolute.
@@ -92,13 +77,17 @@ export async function pickRepositories(clones: Held, deps: PickerDeps): Promise<
   const held = heldOf(clones, surroundings);
   const scanned = surroundings.checkouts();
   const found = onePerRepository(scanned.found, held);
-  let fromFolder: Row[] = [];
-  if (found.length > 0) fromFolder = foundRows(await pickFound(found, held, { deps, surroundings }), held);
-  else if (scanned.folderRead) deps.out.note(`No repositories from GitHub in ${surroundings.shown(deps.cwd)}`);
+  const fromFolder = await pickFromFolder({ found, folderRead: scanned.folderRead, held, deps, surroundings });
   const rows = await withHostRows({ shown: found, picked: fromFolder, held, deps, surroundings });
   if (rows === null) return null;
   deps.out.note(`\n${summaryOf([...rows, ...keptRows(rows, held, surroundings)], surroundings)}\n`);
   return rows.filter(({ ok, picked, fullName }) => ok && picked && fullName !== null).map(({ name, path, fullName }) => ({ name, path, fullName: fullName! })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+async function pickFromFolder({ found, folderRead, held, deps, surroundings }: Readonly<{ found: readonly Checkout[]; folderRead: boolean; held: Held; deps: PickerDeps; surroundings: Surroundings }>): Promise<Row[]> {
+  if (found.length > 0) return foundRows(await pickFound(found, held, { deps, surroundings }), held);
+  if (folderRead) deps.out.note(`No repositories from GitHub in ${surroundings.shown(deps.cwd)}`);
+  return [];
 }
 
 /** What step 2 starts from: the checkouts step 1 showed, and the rows it picked. */
@@ -224,82 +213,6 @@ function onePerRepository(found: readonly Checkout[], held: Held): Checkout[] {
 }
 
 /**
- * The scan reads each main checkout's `.git/config` and asks the code host which repository its remote is, so it starts no process and needs no sign-in. A linked worktree shares its main checkout's remote, so it is skipped. An unreadable folder is said once, so it is not taken for an empty one.
- * @param deps the picker's dependencies, which read the disk and the code host
- */
-function surroundingsOf(deps: PickerDeps): Surroundings {
-  const { cwd, home } = deps;
-  const repositoryAt = new Map<string, HostRepository | null>();
-  const read = (path: string): HostRepository | null => {
-    if (!deps.isDirectory(join(path, ".git"))) return null;
-    const config = gitConfigOf(path, deps);
-    if (config === null) return null;
-    return remoteUrls(config).map((url) => deps.repositories.repositoryOfRemote(url)).find((repository) => repository !== null) ?? null;
-  };
-  const repositoryOf = (path: string): HostRepository | null => {
-    if (!repositoryAt.has(path)) repositoryAt.set(path, read(path));
-    return repositoryAt.get(path) ?? null;
-  };
-  const foldersBelow = (): string[] | null => {
-    try {
-      return deps.listDir(cwd).filter((name) => !name.startsWith(".") && !SKIPPED_FOLDERS.has(name)).sort().map((name) => join(cwd, name));
-    } catch (error) {
-      deps.out.note(`could not read ${cwd} (${(error as Error).message}), so the checkouts in it were not looked for`);
-      return null;
-    }
-  };
-  return {
-    shown: (path) => (path === home ? "~" : path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path),
-    expanded: (path) => (path === "~" || path.startsWith("~/") ? join(home, path.slice(1)) : path),
-    repositoryOf,
-    checkouts() {
-      const below = foldersBelow();
-      const found = [cwd, ...(below ?? [])].flatMap((path) => {
-        const repository = repositoryOf(path);
-        return repository === null ? [] : [{ repository, path }];
-      });
-      return { found, folderRead: below !== null };
-    },
-  };
-}
-
-/** The text of the `.git/config` of the checkout at `path`, read through `deps`, or null when it cannot be read, which is said. */
-function gitConfigOf(path: string, deps: PickerDeps): string | null {
-  try {
-    return deps.readFile(join(path, ".git", "config"));
-  } catch (error) {
-    deps.out.note(`could not read ${join(path, ".git", "config")} (${(error as Error).message}), so ${path} is left out`);
-    return null;
-  }
-}
-
-/**
- * The repositories the code host's remote URLs in a `.git/config` name, `origin` first and the rest in file order.
- * @param config the text of a `.git/config`
- */
-function remoteUrls(config: string): string[] {
-  const remotes: { name: string; urls: string[] }[] = [];
-  let current: { name: string; urls: string[] } | null = null;
-  for (const line of config.split("\n")) {
-    const section = /^\s*\[remote "([^"]+)"\]\s*$/.exec(line);
-    if (section !== null) {
-      current = { name: section[1], urls: [] };
-      remotes.push(current);
-    } else if (/^\s*\[/.test(line)) {
-      current = null;
-    } else {
-      noteRemoteUrl({ line, current });
-    }
-  }
-  return [...remotes.filter(({ name }) => name === "origin"), ...remotes.filter(({ name }) => name !== "origin")].flatMap(({ urls }) => urls);
-}
-
-function noteRemoteUrl({ line, current }: { line: string; current: { name: string; urls: string[]; } | null; }): void {
-  const url = /^\s*url\s*=\s*(\S.*?)\s*$/.exec(line);
-  if (current !== null && url !== null) current.urls.push(url[1]);
-}
-
-/**
  * Step 2 as a whole: the rows it adds (none when the code host cannot list and step 1 found something to go on with), or null when it cannot list and nothing was found, so the caller asks for paths.
  * @param context step 2's start: the checkouts step 1 showed, the rows it picked, the held clones, and the dependencies and surroundings
  */
@@ -322,7 +235,15 @@ async function addFromHost(context: HostStep): Promise<Row[] | null> {
  */
 async function rowsOfListed(listed: readonly HostRepository[], context: Readonly<{ held: Held; deps: PickerDeps; surroundings: Surroundings }>): Promise<Row[]> {
   const { held, deps, surroundings } = context;
-  const heldRepos = heldRepositories(held, surroundings);
+  const { rows, wanted } = splitHeldRepositories(listed, held, heldRepositories(held, surroundings));
+  if (wanted.length === 0) return rows;
+  const folder = await askCloneFolder({ deps, surroundings });
+  const places = wanted.map((repository) => ({ repository, ...placeFor(repository, folder, { surroundings, deps }) }));
+  rows.push(...places.flatMap(({ existing }) => (existing === null ? [] : [existing])));
+  return [...rows, ...await cloneOffered(places.filter(({ existing }) => existing === null), { folder, deps, surroundings })];
+}
+
+function splitHeldRepositories(listed: readonly HostRepository[], held: Held, heldRepos: ReturnType<typeof heldRepositories>): { rows: Row[]; wanted: HostRepository[] } {
   const rows: Row[] = [];
   const wanted: HostRepository[] = [];
   for (const repository of listed) {
@@ -330,11 +251,7 @@ async function rowsOfListed(listed: readonly HostRepository[], context: Readonly
     if (key === undefined) wanted.push(repository);
     else rows.push({ name: key, path: held[key], fullName: repository.fullName, ok: true, how: KEPT, picked: true });
   }
-  if (wanted.length === 0) return rows;
-  const folder = await askCloneFolder({ deps, surroundings });
-  const places = wanted.map((repository) => ({ repository, ...placeFor(repository, folder, { surroundings, deps }) }));
-  rows.push(...places.flatMap(({ existing }) => (existing === null ? [] : [existing])));
-  return [...rows, ...await cloneOffered(places.filter(({ existing }) => existing === null), { folder, deps, surroundings })];
+  return { rows, wanted };
 }
 
 /**
@@ -423,29 +340,47 @@ function isEmptyDirectory(path: string, deps: PickerDeps): boolean {
  * @returns the repositories ticked, or null when the code host could not list them
  */
 async function pickListed(context: HostStep): Promise<HostRepository[] | null> {
-  const { shown, picked, held, deps, surroundings } = context;
+  const { picked, held, deps, surroundings } = context;
   const heldRepos = heldRepositories(held, surroundings);
   const interesting = [...picked.flatMap(({ fullName }) => (fullName === null ? [] : [ownerOf(fullName)])), ...heldRepos.flatMap(({ repository }) => (repository === null ? [] : [ownerOf(repository.fullName)]))];
-  const owners = await pickOwners(interesting, deps);
-  const listed = owners === null ? null : repositoriesOf(owners, deps);
-  if (listed === null) return null;
-  const options = listed.filter((repository) => !shown.some((checkout) => same(checkout.repository.fullName, repository.fullName)));
+  const options = await optionsToAdd(interesting, context);
+  if (options === null) return null;
   if (options.length === 0) {
     deps.out.note("There are no other repositories to add.");
     return [];
   }
-  const hintOf = (repository: HostRepository): string => {
-    const key = heldKeyOf(repository, heldRepos);
-    return key === undefined ? "not cloned" : `in the host file ${surroundings.shown(held[key])}`;
-  };
-  const choices: Choice<string>[] = options.map((repository) => ({ value: repository.fullName, label: repository.fullName, hint: hintOf(repository) }));
+  return chooseAddable(options, { picked, held, heldRepos, deps, surroundings });
+}
+
+async function optionsToAdd(interesting: readonly string[], { shown, deps }: HostStep): Promise<HostRepository[] | null> {
+  const listed = await listedRepositories(interesting, deps);
+  if (listed === null) return null;
+  return listed.filter((repository) => !shown.some((checkout) => same(checkout.repository.fullName, repository.fullName)));
+}
+
+async function listedRepositories(interesting: readonly string[], deps: PickerDeps): Promise<HostRepository[] | null> {
+  const owners = await pickOwners(interesting, deps);
+  return owners === null ? null : repositoriesOf(owners, deps);
+}
+
+async function chooseAddable(options: readonly HostRepository[], context: Readonly<{ picked: HostStep["picked"]; held: Held; heldRepos: ReturnType<typeof heldRepositories>; deps: PickerDeps; surroundings: Surroundings }>): Promise<HostRepository[]> {
+  const { picked, held, heldRepos, deps, surroundings } = context;
+  const choices: Choice<string>[] = options.map((repository) => ({ value: repository.fullName, label: repository.fullName, hint: addableHint({ repository, held, heldRepos, surroundings }) }));
   const ticked = options.filter((repository) => heldKeyOf(repository, heldRepos) !== undefined).map(({ fullName }) => fullName);
-  const clashOf = (chosen: readonly string[]) => {
+  const chosen = await pickWithoutClash({ message: "Repositories to add (type to filter)", choices, ticked, filter: true, required: false }, addableClashOf(options, picked, heldRepos), deps);
+  return options.filter(({ fullName }) => chosen.includes(fullName));
+}
+
+function addableHint({ repository, held, heldRepos, surroundings }: Readonly<{ repository: HostRepository; held: Held; heldRepos: ReturnType<typeof heldRepositories>; surroundings: Surroundings }>): string {
+  const key = heldKeyOf(repository, heldRepos);
+  return key === undefined ? "not cloned" : `in the host file ${surroundings.shown(held[key])}`;
+}
+
+function addableClashOf(options: readonly HostRepository[], picked: HostStep["picked"], heldRepos: ReturnType<typeof heldRepositories>): (chosen: readonly string[]) => string | null {
+  return (chosen) => {
     const repositories = options.filter(({ fullName }) => chosen.includes(fullName));
     return sharedName([...picked.flatMap(({ fullName, name }) => (fullName === null ? [] : [{ name, fullName }])), ...repositories]) ?? heldClash(repositories, heldRepos);
   };
-  const chosen = await pickWithoutClash({ message: "Repositories to add (type to filter)", choices, ticked, filter: true, required: false }, clashOf, deps);
-  return options.filter(({ fullName }) => chosen.includes(fullName));
 }
 
 /**

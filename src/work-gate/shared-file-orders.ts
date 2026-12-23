@@ -77,16 +77,17 @@ function groupByRepo(compared: Compared[]) {
  */
 function ordersWithin(group: Compared[], { recheck }: { recheck: boolean }) {
   const ascending = [...group].sort((a, b) => rankOf(a, { recheck }) - rankOf(b, { recheck }) || Number(a.pr.number) - Number(b.pr.number));
-  return ascending.flatMap((later, index) => {
-    const earlier = ascending.slice(0, index);
-    const overlaps = earlier.map((ahead) => overlapOf(ahead, later)).filter((o) => o !== null);
-    const unsequenced = (overlaps as Overlap[]).filter((o) => !sequencedBehind(later.pr, o.ahead.pr));
-    const released = recheck ? earlier.filter((ahead) => overlapOf(ahead, later) === null && sequencedBehind(later.pr, ahead.pr)) : [];
-    return [
-      ...(unsequenced.length === 0 ? [] : [orderFor(later.pr, unsequenced, { recheck })]),
-      ...(released.length === 0 ? [] : [releaseOrderFor(later.pr, released)]),
-    ];
-  });
+  return ascending.flatMap((later, index) => sequenceOrdersFor(later, ascending.slice(0, index), { recheck }));
+}
+
+function sequenceOrdersFor(later: Compared, earlier: Compared[], { recheck }: { recheck: boolean }) {
+  const overlaps = earlier.map((ahead) => overlapOf(ahead, later)).filter((o) => o !== null);
+  const unsequenced = (overlaps as Overlap[]).filter((o) => !sequencedBehind(later.pr, o.ahead.pr));
+  const released = recheck ? earlier.filter((ahead) => overlapOf(ahead, later) === null && sequencedBehind(later.pr, ahead.pr)) : [];
+  return [
+    ...(unsequenced.length === 0 ? [] : [orderFor(later.pr, unsequenced, { recheck })]),
+    ...(released.length === 0 ? [] : [releaseOrderFor(later.pr, released)]),
+  ];
 }
 
 /**
@@ -135,27 +136,19 @@ function sequencedBehind(pr: any, ahead: any) {
  */
 function orderFor(pr: any, overlaps: Overlap[], { recheck }: { recheck: boolean }) {
   const { session: labelled, source } = ownerOfPr(pr);
-  const unowned = source === "ceo";
-  const byBot = source === "dependency-bot";
-  const byChairman = source === "chairman-author";
-  const ownerGone = source === "owner-gone";
-  const session = unowned ? NO_OWNER_SESSION : labelled;
+  const owner = ownerFlagsOf(source);
+  const session = owner.unowned ? NO_OWNER_SESSION : labelled;
   const ref = `pr-${subjectRef(pr.repoKey, pr.number)}`;
   const digest = createHash("sha1").update(overlaps.map(keyPart).join(";")).digest("hex").slice(0, HASH_LENGTH);
   const dirty = recheck && pr.mergeStateStatus === "DIRTY";
   const what = whatItSays(pr, overlaps, { recheck, dirty });
-  const holder = unowned ? "<its-owner>" : session;
-  const then = dirty ? rebaseNow(pr, overlaps) : remedy(pr, overlaps, holder);
-  const prompt = `${what}${ownerSentence(pr, { unowned, byBot, byChairman, ownerGone })} ${then}`;
-  return {
-    session,
-    ...fallbackOf(session, what, then),
-    cause: "pr-merge-conflict",
-    subject: ref,
-    discriminator: `shares-${digest}`,
-    prompt,
-    causeKey: `${session}/pr-merge-conflict/${ref}/shares/${digest}`,
-  };
+  const then = dirty ? rebaseNow(pr, overlaps) : remedy(pr, overlaps, owner.unowned ? "<its-owner>" : session);
+  return { session, ...fallbackOf(session, what, then), cause: "pr-merge-conflict", subject: ref, discriminator: `shares-${digest}`,
+    prompt: `${what}${ownerSentence(pr, owner)} ${then}`, causeKey: `${session}/pr-merge-conflict/${ref}/shares/${digest}` };
+}
+
+function ownerFlagsOf(source: string) {
+  return { unowned: source === "ceo", byBot: source === "dependency-bot", byChairman: source === "chairman-author", ownerGone: source === "owner-gone" };
 }
 
 /**
@@ -171,17 +164,9 @@ function releaseOrderFor(pr: any, aheads: Compared[]) {
   const digest = createHash("sha1").update(aheads.map(({ pr: ahead }) => `released:${ahead.number}`).join(";")).digest("hex").slice(0, HASH_LENGTH);
   const named = aheads.map(({ pr: ahead }) => subjectMention(ahead)).join(", ");
   const what = `${subjectMention(pr)} is held behind ${named} (\`Waiting-for: merged\`), but it no longer shares an open file with ${aheads.length === 1 ? "it" : "them"}, so the hold is not a sequence any more. `;
-  const key = pr.repoKey ? ` --repo-key=${pr.repoKey}` : "";
-  const then = `Release the hold: \`pnpm run pr:release ${pr.number}${key} --session=${session}\`, and write on the pull request that the files it shared are no longer shared, which a release by another session needs.`;
-  return {
-    session,
-    ...fallbackOf(session, what, then),
-    cause: "pr-merge-conflict",
-    subject: ref,
-    discriminator: `released-${digest}`,
-    prompt: `${what}${then}`,
-    causeKey: `${session}/pr-merge-conflict/${ref}/released/${digest}`,
-  };
+  const then = `Release the hold: \`pnpm run pr:release ${pr.number}${pr.repoKey ? ` --repo-key=${pr.repoKey}` : ""} --session=${session}\`, and write on the pull request that the files it shared are no longer shared, which a release by another session needs.`;
+  return { session, ...fallbackOf(session, what, then), cause: "pr-merge-conflict", subject: ref, discriminator: `released-${digest}`,
+    prompt: `${what}${then}`, causeKey: `${session}/pr-merge-conflict/${ref}/released/${digest}` };
 }
 
 /**

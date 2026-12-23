@@ -95,13 +95,18 @@ export async function sendSelftest({ home = homedir(), now = Date.now, queue, qu
   const port = queue ?? (await realQueue());
   const where = queuePath ?? port.defaultQueuePath?.();
   const handled = createInbound({ ledger, chairman: SYNTHETIC_CHAIRMAN }).handle(syntheticUpdate({ updateId, text: selftestText(updateId), at: now() }));
-  let thrown: string | null = null;
-  if (handled.action === "forward") {
-    const converse = createConverse({ chairman: SYNTHETIC_CHAIRMAN, queuePath: where, ledger, send: recorder.send, now, agents, queue: port });
-    await converse.forward(handled.accepted).catch((error) => { thrown = describeError(error); });
-  }
+  const thrown = handled.action === "forward"
+    ? await forwardKeepingThrow({ chairman: SYNTHETIC_CHAIRMAN, queuePath: where, ledger, send: recorder.send, now, agents, queue: port }, handled.accepted)
+    : null;
   const line = ledger.read().findLast((candidate) => candidate.origin === "converse" && candidate.updateId === updateId) ?? null;
   return { updateId, handled: { action: handled.action, reason: "reason" in handled ? handled.reason : null }, thrown, line, recorded: recorder.sent, queue: port, queuePath: where, ledgerPath: ledger.path };
+}
+
+async function forwardKeepingThrow(wiring: Parameters<typeof createConverse>[0], accepted: Parameters<ReturnType<typeof createConverse>["forward"]>[0]): Promise<string | null> {
+  const converse = createConverse(wiring);
+  let thrown: string | null = null;
+  await converse.forward(accepted).catch((error) => { thrown = describeError(error); });
+  return thrown;
 }
 
 /**
@@ -251,19 +256,29 @@ export async function tickSelftest({ home = homedir(), now = Date.now, current =
   const state = readState(paths.state);
   const at = now();
   if (state.pending !== null) return settlePending({ paths, state, at, queue, queuePath });
-  const files = filesChangedBetween(state.lastPassed, current, changedFiles);
-  const due = selftestDue({ lastPassed: state.lastPassed, current, changedFiles: files, pending: false, lastAttemptAt: state.lastAttemptAt, now: at });
-  if (!due.run || current === null) {
-    if (due.settled) writeState(paths.state, { ...state, decidedFor: current });
-    return { lines: [`messaging selftest: not run, ${due.reason}`], report: null };
-  }
+  const due = dueSinceLastPass({ state, current, changedFiles, at });
+  if (!due.run || current === null) return skipRun({ path: paths.state, state, current, due });
   const reading = await sendSelftest({ home, now, queue, queuePath, agents, recorder });
+  return settleSent({ paths, state, current, at, reading, reason: due.reason });
+}
+
+function dueSinceLastPass({ state, current, changedFiles, at }: { state: ReturnType<typeof readState>; current: string | null; changedFiles: ((lastPassed: string, current: string) => string[] | null) | undefined; at: number; }) {
+  const files = filesChangedBetween(state.lastPassed, current, changedFiles);
+  return selftestDue({ lastPassed: state.lastPassed, current, changedFiles: files, pending: false, lastAttemptAt: state.lastAttemptAt, now: at });
+}
+
+function skipRun({ path, state, current, due }: { path: string; state: Record<string, any>; current: string | null; due: ReturnType<typeof selftestDue>; }): { lines: string[]; report: string | null; } {
+  if (due.settled) writeState(path, { ...state, decidedFor: current });
+  return { lines: [`messaging selftest: not run, ${due.reason}`], report: null };
+}
+
+function settleSent({ paths, state, current, at, reading, reason }: { paths: { ledger: string; state: string; }; state: Record<string, any>; current: string; at: number; reading: Awaited<ReturnType<typeof sendSelftest>>; reason: string; }): { lines: string[]; report: string | null; } {
   const verdict = judge(reading, null);
   if (verdict.result === "pending") {
     writeState(paths.state, { ...state, lastAttemptAt: at, pending: { version: current, handoff: reading.line?.handoff, taker: reading.line?.taker, queuedAt: at, updateId: reading.updateId, degraded: verdict.degraded } });
-    return { lines: [`messaging selftest: sent for ${current} (${due.reason}); waiting for ${reading.line?.taker} to take ${reading.line?.handoff}`], report: null };
+    return { lines: [`messaging selftest: sent for ${current} (${reason}); waiting for ${reading.line?.taker} to take ${reading.line?.handoff}`], report: null };
   }
-  return finish({ paths, state, current, verdict, at, updateId: reading.updateId, lead: due.reason });
+  return finish({ paths, state, current, verdict, at, updateId: reading.updateId, lead: reason });
 }
 
 /**

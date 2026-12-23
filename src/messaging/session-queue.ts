@@ -94,54 +94,64 @@ function reportError(error: unknown, err: (line: string) => void): number {
  * @param options.ledger.read returns every line of the delivery ledger
  */
 export function createSessionQueue({ path, ledger, now, newId = () => `q-${randomBytes(ID_BYTES).toString("hex")}` }: { path: string; ledger: { append: (entry: Record<string, unknown>) => Record<string, any>; read: () => Record<string, any>[]; }; now: () => number; newId?: () => string; }) {
-  function find(id: string): { ask: Ask; taken: boolean; done: Record<string, any> | null; } | null {
-    const ask = readAsks(path).find((candidate) => candidate.id === id);
-    return ask === undefined ? null : { ask, ...(outcomes(ledger.read()).get(id) ?? { taken: false, done: null }) };
-  }
-
+  const desk = { path, ledger, now, newId };
   return {
-    add({ ref, words, ...fields }: { ref: string; words: string | null; what: string; why: string; resultWanted: string; }): { outcome: "done" | "refused"; say: string; } {
-      const mode = modeProblem(path);
-      if (mode !== null) return { outcome: "refused", say: mode };
-      const refusal = refusalOf({ lines: ledger.read(), asks: readAsks(path), fields, ref, words });
-      if (refusal !== null) return { outcome: "refused", say: refusal };
-      const ask = { id: newId(), askedAt: new Date(now()).toISOString(), approvedByMessage: ref, what: fields.what, why: fields.why, resultWanted: fields.resultWanted };
-      mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-      appendFileSync(path, `${JSON.stringify(ask)}\n`, { mode: FILE_MODE });
-      chmodSync(path, FILE_MODE);
-      return { outcome: "done", say: `queued ${ask.id} for the chairman's session. Nothing here acts on it; his session reads it.` };
-    },
-
-    list(): string[] {
-      ledger.append({ direction: QUEUE_DIRECTION, op: "read", via: "list" });
-      const seen = outcomes(ledger.read());
-      const open = readAsks(path).filter((ask) => (seen.get(ask.id)?.done ?? null) === null);
-      return open.length === 0 ? ["nothing is open"] : open.map((ask) => `${ask.id}\t${seen.get(ask.id)?.taken ? "taken" : "open"}\t${ask.askedAt}\tapproved by message ${ask.approvedByMessage}\twhat: ${ask.what}\twhy: ${ask.why}\tresult wanted: ${ask.resultWanted}`);
-    },
-
-    take(id: string): { outcome: "done" | "refused"; say: string; } {
-      ledger.append({ direction: QUEUE_DIRECTION, op: "read", via: "take" });
-      const found = find(id);
-      if (found === null) return { outcome: "refused", say: `no ask ${id} is in the queue` };
-      if (found.done !== null) return { outcome: "refused", say: `${id} is already done` };
-      if (found.taken) return { outcome: "done", say: `${id} was already taken. Nothing was written.` };
-      ledger.append({ direction: QUEUE_DIRECTION, op: "take", id });
-      return { outcome: "done", say: `took ${id}.` };
-    },
-
-    done({ id, result, handFix }: { id: string; result: string; handFix: boolean; }): { outcome: "done" | "refused"; say: string; } {
-      const found = find(id);
-      if (found === null) return { outcome: "refused", say: `no ask ${id} is in the queue` };
-      if (found.done !== null) return { outcome: "refused", say: `${id} is already done` };
-      if (result.trim() === "" || result.includes("\n")) return { outcome: "refused", say: "--result is one line saying what happened" };
-      const secret = secretProblem(result);
-      if (secret !== null) return { outcome: "refused", say: `--result: ${secret}` };
-      ledger.append({ direction: QUEUE_DIRECTION, op: "done", id, result, handFix });
-      return { outcome: "done", say: `${id} done${handFix ? " (a hand-fix, counted in the measure)" : ""}. The liaison tells the chairman.` };
-    },
-
+    add: (entry: NewAsk): Reply => addAsk(desk, entry),
+    list: (): string[] => listOpen(desk),
+    take: (id: string): Reply => takeAsk(desk, id),
+    done: (closing: Closing): Reply => closeAsk(desk, closing),
     status: (): string => statusLine({ asks: readAsks(path), lines: ledger.read() }),
   };
+}
+
+type Desk = { path: string; ledger: { append: (entry: Record<string, unknown>) => Record<string, any>; read: () => Record<string, any>[]; }; now: () => number; newId: () => string; };
+type Reply = { outcome: "done" | "refused"; say: string; };
+type NewAsk = { ref: string; words: string | null; what: string; why: string; resultWanted: string; };
+type Closing = { id: string; result: string; handFix: boolean; };
+
+function addAsk({ path, ledger, now, newId }: Desk, { ref, words, ...fields }: NewAsk): Reply {
+  const mode = modeProblem(path);
+  if (mode !== null) return { outcome: "refused", say: mode };
+  const refusal = refusalOf({ lines: ledger.read(), asks: readAsks(path), fields, ref, words });
+  if (refusal !== null) return { outcome: "refused", say: refusal };
+  const ask = { id: newId(), askedAt: new Date(now()).toISOString(), approvedByMessage: ref, what: fields.what, why: fields.why, resultWanted: fields.resultWanted };
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  appendFileSync(path, `${JSON.stringify(ask)}\n`, { mode: FILE_MODE });
+  chmodSync(path, FILE_MODE);
+  return { outcome: "done", say: `queued ${ask.id} for the chairman's session. Nothing here acts on it; his session reads it.` };
+}
+
+function listOpen({ path, ledger }: Desk): string[] {
+  ledger.append({ direction: QUEUE_DIRECTION, op: "read", via: "list" });
+  const seen = outcomes(ledger.read());
+  const open = readAsks(path).filter((ask) => (seen.get(ask.id)?.done ?? null) === null);
+  return open.length === 0 ? ["nothing is open"] : open.map((ask) => `${ask.id}\t${seen.get(ask.id)?.taken ? "taken" : "open"}\t${ask.askedAt}\tapproved by message ${ask.approvedByMessage}\twhat: ${ask.what}\twhy: ${ask.why}\tresult wanted: ${ask.resultWanted}`);
+}
+
+function takeAsk(desk: Desk, id: string): Reply {
+  desk.ledger.append({ direction: QUEUE_DIRECTION, op: "read", via: "take" });
+  const found = findAsk(desk, id);
+  if (found === null) return { outcome: "refused", say: `no ask ${id} is in the queue` };
+  if (found.done !== null) return { outcome: "refused", say: `${id} is already done` };
+  if (found.taken) return { outcome: "done", say: `${id} was already taken. Nothing was written.` };
+  desk.ledger.append({ direction: QUEUE_DIRECTION, op: "take", id });
+  return { outcome: "done", say: `took ${id}.` };
+}
+
+function findAsk({ path, ledger }: Desk, id: string): { ask: Ask; taken: boolean; done: Record<string, any> | null; } | null {
+  const ask = readAsks(path).find((candidate) => candidate.id === id);
+  return ask === undefined ? null : { ask, ...(outcomes(ledger.read()).get(id) ?? { taken: false, done: null }) };
+}
+
+function closeAsk(desk: Desk, { id, result, handFix }: Closing): Reply {
+  const found = findAsk(desk, id);
+  if (found === null) return { outcome: "refused", say: `no ask ${id} is in the queue` };
+  if (found.done !== null) return { outcome: "refused", say: `${id} is already done` };
+  if (result.trim() === "" || result.includes("\n")) return { outcome: "refused", say: "--result is one line saying what happened" };
+  const secret = secretProblem(result);
+  if (secret !== null) return { outcome: "refused", say: `--result: ${secret}` };
+  desk.ledger.append({ direction: QUEUE_DIRECTION, op: "done", id, result, handFix });
+  return { outcome: "done", say: `${id} done${handFix ? " (a hand-fix, counted in the measure)" : ""}. The liaison tells the chairman.` };
 }
 
 /**

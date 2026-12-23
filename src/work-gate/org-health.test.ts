@@ -34,13 +34,7 @@ function world(rows: Record<number, Fixture>, { refuse = [] as number[], listsCl
   const log: string[] = [];
   const host = createFakeCodeHost();
   const code = host.rowsWorld;
-  for (const [rowKey, fixtureRow] of Object.entries(rows)) {
-    const number = Number(rowKey);
-    const newest = fixtureRow.comments.map((c) => c.createdAt).sort().at(-1);
-    code.rows.set(number, fakeRow(code, number, { state: fixtureRow.state === "closed" ? "CLOSED" : "OPEN", createdAt: newest, updatedAt: newest, closedAt: fixtureRow.state === "closed" ? newest : null,
-      comments: fixtureRow.comments.map((c, id) => ({ id: id + 1, body: c.body, createdAt: c.createdAt, author: c.login ?? "a11ign-ai-leads" })) }));
-    if (fixtureRow.labelEvents) code.gate.events.set(number, fixtureRow.labelEvents.map((e) => ({ event: "labeled" as const, label: e.label, actor: e.actor, at: e.createdAt })));
-  }
+  for (const [rowKey, fixtureRow] of Object.entries(rows)) seedFixtureRow(code, Number(rowKey), fixtureRow);
   const readState = host.rows!.rowStateAndNewestComment;
   host.rows!.rowStateAndNewestComment = (request) => (refuse.includes(request.number) ? null : readState(request));
   const listed = host.rows!.issuesSinceOf;
@@ -52,6 +46,15 @@ function world(rows: Record<number, Fixture>, { refuse = [] as number[], listsCl
   const agents = () => [{ label: "orchestrator", status: "idle" }];
   const read = () => boardTruthNow({ openRowsRead: [], waitFacts: { items: {} }, now: NOW } as any, { repo: code.repo, run, agents, post, log: (line: string) => log.push(line) } as any);
   return { posts, log, read };
+}
+
+type CodeWorld = ReturnType<typeof createFakeCodeHost>["rowsWorld"];
+
+function seedFixtureRow(code: CodeWorld, number: number, fixtureRow: Fixture): void {
+  const newest = fixtureRow.comments.map((c) => c.createdAt).sort().at(-1);
+  code.rows.set(number, fakeRow(code, number, { state: fixtureRow.state === "closed" ? "CLOSED" : "OPEN", createdAt: newest, updatedAt: newest, closedAt: fixtureRow.state === "closed" ? newest : null,
+    comments: fixtureRow.comments.map((c, id) => ({ id: id + 1, body: c.body, createdAt: c.createdAt, author: c.login ?? "a11ign-ai-leads" })) }));
+  if (fixtureRow.labelEvents) code.gate.events.set(number, fixtureRow.labelEvents.map((e) => ({ event: "labeled" as const, label: e.label, actor: e.actor, at: e.createdAt })));
 }
 
 const handoffEnding = (ending: string, minutesAgo: number) => ({

@@ -30,7 +30,11 @@ export function runMessagingCheck({ root, hostPath, home, uid, exists }: { root:
   if (!config.enabled) {
     return { exitCode: 0, lines: [`messaging: OFF (${messagingOffPlace(site)}); nothing is constructed and no unit is installed`] };
   }
-  const files = judgeFiles(config, { uid, exists });
+  return judgeEnabled(config, { uid, exists });
+}
+
+function judgeEnabled(config: import("./config.ts").MessagingOn, ports: { uid?: number; exists?: (path: string) => boolean; }): Verdict {
+  const files = judgeFiles(config, ports);
   const milestones = judgeMilestones(config.milestones);
   const failed = files.failed || milestones.failed;
   const lines = [...files.lines, ...milestones.lines];

@@ -77,13 +77,15 @@ export function createAsker({ ledger, parseWaits, run, cwd, env }: { ledger: Led
       const checked = checkMessage(ledger.read(), { ref, text: null, unverified: "accept" });
       if (!checked.ok) return { outcome: "refused", say: checked.why };
       if (text.trim() === "") return { outcome: "refused", say: "no question was given on stdin; nothing was sent" };
-      if (!namesWhatClearsIt(text, parseWaits)) {
-        return { outcome: "refused", say: `the question names nothing that clears it, so nothing was sent: add a \`Waiting-for:\` line the gate reads (e.g. \`Waiting-for: unlabelled <the answer label> #${row.number}\`, the label coming off the row being the answer)` };
-      }
+      if (!namesWhatClearsIt(text, parseWaits)) return namesNothingThatClears(row);
       const args = ["run", "prompt:session", "--", RECIPIENT, DECISION_FLAG];
       return outcomeOf(run({ args, input: orderText({ ref, row, text, from: checked.from }), cwd, env }));
     },
   };
+}
+
+function namesNothingThatClears(row: RowRef): Outcome {
+  return { outcome: "refused", say: `the question names nothing that clears it, so nothing was sent: add a \`Waiting-for:\` line the gate reads (e.g. \`Waiting-for: unlabelled <the answer label> #${row.number}\`, the label coming off the row being the answer)` };
 }
 
 /**

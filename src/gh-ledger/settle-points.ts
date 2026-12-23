@@ -40,19 +40,25 @@ export function points(entry: LedgerEntry) {
  */
 export function settle(entries: LedgerEntry[]): LedgerEntry[] {
   const out = entries.map((e) => ({ ...e }));
+  for (const indices of unsettledByAccount(out).values()) shareAccount(out, indices);
+  return out;
+}
+
+function unsettledByAccount(out: LedgerEntry[]): Map<string, number[]> {
   const byAccount: Map<string, number[]> = new Map();
   out.forEach((entry, index) => {
     if (entry.settled !== undefined || !entry.resource.startsWith("graphql")) return;
     byAccount.set(entry.account, [...(byAccount.get(entry.account) ?? []), index]);
   });
-  for (const indices of byAccount.values()) {
-    indices.sort((a, b) => Date.parse(out[a].time) - Date.parse(out[b].time) || a - b);
-    const before: Map<number, number> = new Map();
-    const pending: Map<number, number[]> = new Map();
-    const claimed = new Set<number>();
-    for (const index of indices) shareOne({ out, index, before, pending, claimed });
-  }
-  return out;
+  return byAccount;
+}
+
+function shareAccount(out: LedgerEntry[], indices: number[]): void {
+  indices.sort((a, b) => Date.parse(out[a].time) - Date.parse(out[b].time) || a - b);
+  const before: Map<number, number> = new Map();
+  const pending: Map<number, number[]> = new Map();
+  const claimed = new Set<number>();
+  for (const index of indices) shareOne({ out, index, before, pending, claimed });
 }
 
 type SharePr = Readonly<{ out: LedgerEntry[]; index: number; before: Map<number, number>; pending: Map<number, number[]>; claimed: Set<number>; }>;
