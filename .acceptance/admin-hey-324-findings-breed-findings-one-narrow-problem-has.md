@@ -2,7 +2,11 @@ A filed finding keeps its line of descent. From the second generation on, a find
 
 Acceptance:
 ```bash
-for f in replay line subject declined exempt; do node --import ./src/test-host-setup.ts --test "src/ticket-mode/board-filing/descent/$f.test.ts" || exit 1; done
+node --import ./src/test-host-setup.ts --test src/ticket-mode/board-filing/descent/replay.test.ts
+node --import ./src/test-host-setup.ts --test src/ticket-mode/board-filing/descent/line.test.ts
+node --import ./src/test-host-setup.ts --test src/ticket-mode/board-filing/descent/subject.test.ts
+node --import ./src/test-host-setup.ts --test src/ticket-mode/board-filing/descent/declined.test.ts
+node --import ./src/test-host-setup.ts --test src/ticket-mode/board-filing/descent/exempt.test.ts
 node --import ./src/test-host-setup.ts --test src/ticket-mode/self-queued/after-priority.test.ts
 ```
 
