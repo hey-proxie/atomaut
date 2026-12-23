@@ -84,6 +84,7 @@ test("HEY-296: a masked unit, a name the tool does not ship and a drop-in folder
   assert.ok(lstatSync(masked).isSymbolicLink(), "the masked unit is still masked");
   assert.ok(existsSync(join(host.installedDir, unit("fleet-nightly.timer"))), "a name the tool does not ship stays");
   assert.ok(existsSync(join(host.installedDir, `${unit("work-tick.service")}.d`)), "the drop-in folder stays");
+  assert.ok(!host.names().includes(unit("work-tick.service")), "the unit edited by hand was removed");
   assert.deepEqual(host.keptOf(unit("work-tick.service")), ["[Service]\n# edited by hand\n"]);
 });
 
