@@ -31,6 +31,9 @@ export type Counting = Readonly<{ of: (process: RunProcess) => number; reapedInt
 /** What one process has added up to in a hold: the process, the total, the reading at the previous look (so a look adds only what is new), and whether it is the pane's shell or the agent, which are never stopped. */
 export type Tally = { readonly process: RunProcess; total: number; last: number; guarded: boolean };
 
+/** A process that ended: as it was last seen, and its last reading. */
+type Ended = Readonly<{ process: RunProcess; last: number }>;
+
 /** The run named for a hold: its unit, what its processes added up to, its share of all runs', and its heaviest command (null when the share is under half, or none runs that may be stopped). */
 export type Cause = Readonly<{ unit: string; figure: number; share: number; command: Tally | null }>;
 
@@ -43,7 +46,7 @@ export class Hold {
   #quiet = 0;
   #baselined = false;
   readonly #counting: Counting;
-  #alive: ReadonlySet<string> = new Set();
+  #previous: ReadonlyMap<string, RunProcess> = new Map();
 
   /**
    * A hold begun at `since` on `resource`.
@@ -90,17 +93,17 @@ export class Hold {
     this.#quiet = 0;
     this.#starts = starts;
     const guarded = guardedOf(processes);
-    const alive = new Set(processes.map(keyOf));
+    const alive = new Map(processes.map((process) => [keyOf(process), process]));
     const reaped = this.#reapedBy(processes, alive);
     for (const process of processes) this.#take(process, guarded, reaped.get(keyOf(process)) ?? 0);
-    this.#alive = alive;
+    this.#previous = alive;
     this.#baselined = true;
   }
 
-  /** What each of `processes` has had added to its figure by children that ended since the last look, by its key: their last readings. `alive` are the keys of `processes`. */
-  #reapedBy(processes: readonly RunProcess[], alive: ReadonlySet<string>): Map<string, number> {
+  /** What each of `processes` has had added to its figure by children that ended since the last look, by its key: their last readings. `alive` are the same processes by key. */
+  #reapedBy(processes: readonly RunProcess[], alive: ReadonlyMap<string, RunProcess>): Map<string, number> {
     if (!this.#counting.reapedIntoParent) return new Map();
-    const ended = [...this.#alive].filter((key) => !alive.has(key)).map((key) => this.#tallies.get(key)!);
+    const ended = [...this.#previous].filter(([key]) => !alive.has(key)).map(([key, process]) => ({ process, last: this.#tallies.get(key)!.last }));
     return passedUp(ended, processes);
   }
 
@@ -160,23 +163,23 @@ export const keyOf = ({ pid, started }: Readonly<{ pid: number; started: number 
 /**
  * What passed to each living process from the `ended` ones, by its key: the last reading of each ended process goes to its nearest ancestor among `processes`, and to none when it has none there. PURE.
  *
- * @param ended the tallies of the processes that ended
+ * @param ended the processes that ended, as they were last seen, each with its last reading
  * @param processes the processes that live
  */
-function passedUp(ended: readonly Tally[], processes: readonly RunProcess[]): Map<string, number> {
+function passedUp(ended: readonly Ended[], processes: readonly RunProcess[]): Map<string, number> {
   const living = new Map(processes.map((process) => [process.pid, keyOf(process)]));
-  const endedByPid = new Map(ended.map((tally) => [tally.process.pid, tally]));
+  const endedByPid = new Map(ended.map((each) => [each.process.pid, each]));
   const passed = new Map<string, number>();
-  for (const tally of ended) {
-    const heir = living.get(livingAncestor(tally, endedByPid));
-    if (heir !== undefined) passed.set(heir, (passed.get(heir) ?? 0) + tally.last);
+  for (const each of ended) {
+    const heir = living.get(livingAncestor(each, endedByPid));
+    if (heir !== undefined) passed.set(heir, (passed.get(heir) ?? 0) + each.last);
   }
   return passed;
 }
 
-/** The pid of the first ancestor of the process of `tally` that is not itself among `ended`. PURE. */
-function livingAncestor(tally: Tally, ended: ReadonlyMap<number, Tally>): number {
-  let { ppid } = tally.process;
+/** The pid of the first ancestor of the process of `gone` that is not itself among `ended`. PURE. */
+function livingAncestor(gone: Ended, ended: ReadonlyMap<number, Ended>): number {
+  let { ppid } = gone.process;
   while (ended.has(ppid)) ppid = ended.get(ppid)!.process.ppid;
   return ppid;
 }

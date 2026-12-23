@@ -71,7 +71,7 @@ test("HEY-326: the run that reads most is told at 20 s and not before, with its 
   assert.deepEqual(host.told, [], "15 s after the baseline");
   await host.look(grow);
   assert.deepEqual(host.told, [{ unit: FIRST, text: "The board sees your command `find /home/agent/repos -name '*.ts'` (pid 13) stalling the host's disk: read 0.4 GB in 20 s, 91% of the disk's traffic, and other runs wait on the disk. If this is a search, stop it and search inside your own worktree, or with `git grep` / `git ls-files` in one repository. If it is work your ticket needs, carry on. The board stopped nothing." }]);
-  assert.deepEqual(host.logged, ["host pressure: told HEY-1 that its command `find /home/agent/repos -name '*.ts'` (pid 13) stalls the disk: read 0.4 GB in 20 s, 91% of the disk's traffic"]);
+  assert.deepEqual(host.logged, ["host pressure: read notice for HEY-1: its command `find /home/agent/repos -name '*.ts'` (pid 13) stalls the disk: read 0.4 GB in 20 s, 91% of the disk's traffic"]);
   await host.looks(40, grow);
   assert.equal(host.told.length, 1);
 });
@@ -155,10 +155,24 @@ test("HEY-326: reads of commands that ended within the stretch are counted once,
   assert.match(host.told[0]!.text, /^The board sees your run's processes stalling the host's disk: read 0\.1 GB in 20 s, 87% /);
 });
 
-test("HEY-326: a command of several lines is told on one", async () => {
+test("HEY-326: a command that read little is not named for what the run's other processes read", async () => {
   const host = rig();
-  host.put({ ...host.table.get(13)!, command: "bash -c 'grep -r x\n  /home'" });
+  await host.looks(5, () => { host.readBy(11, 100 * MB); host.readBy(13, 4_096); });
+  assert.match(host.told[0]!.text, /^The board sees your run's processes stalling/);
+});
+
+test("HEY-326: a command is named as it reads now, not as it was first seen before it ran another program", async () => {
+  const host = rig();
+  await host.look();
+  host.put({ ...host.table.get(13)!, command: "rg foresay" });
+  await host.looks(4, () => host.readBy(13, 100 * MB));
+  assert.match(host.told[0]!.text, /your command `rg foresay` /);
+});
+
+test("HEY-326: a command of several lines is told on one, with no control character", async () => {
+  const host = rig();
+  host.put({ ...host.table.get(13)!, command: "bash -c 'grep -r x\n\u001b /home'" });
   await host.looks(5, () => host.readBy(13, 100 * MB));
   assert.ok(host.told[0]!.text.includes("`bash -c 'grep -r x /home'`"));
-  assert.ok(!host.told[0]!.text.includes("\n"));
+  assert.doesNotMatch(host.told[0]!.text, /\p{Cc}/u);
 });

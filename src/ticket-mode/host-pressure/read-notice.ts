@@ -12,7 +12,7 @@
  * AN AGENT THAT WAITS ON A FOREGROUND COMMAND may read the message only when that command ends.
  */
 import { gigabytes } from "../jobserver/budget.ts";
-import { clip, Hold, keyOf, nameOf, type Tally } from "./hold.ts";
+import { type Cause, clip, Hold, keyOf, nameOf } from "./hold.ts";
 import type { DiskBytes } from "./host-disk.ts";
 import type { RunProcess } from "./run-processes.ts";
 import type { HostSample, Sample } from "./sample.ts";
@@ -42,8 +42,8 @@ export type NoticeOptions = Readonly<{ noticeAfterMs: number; ioFullAtLeast: num
 /** What one stretch keeps: the tallies of what was read since its baseline, what the disks had moved then (null when unread), and the runs told in it. */
 type Stretch = { hold: Hold; disk: number | null; quiet: number; readonly told: Set<string> };
 
-/** A run found to stall the disk: its unit, what it read, its command (null when none that may be stopped runs), the disks' traffic and the time. */
-type Finding = Readonly<{ unit: string; read: number; command: Tally | null; diskMoved: number; elapsedMs: number }>;
+/** A run found to stall the disk: its unit, what it read, the command that read it (null when no one command that runs and may be stopped did), the disks' traffic and the time. */
+type Finding = Readonly<{ unit: string; read: number; command: RunProcess | null; diskMoved: number; elapsedMs: number }>;
 
 export class ReadNotice {
   readonly #seams: NoticeSeams;
@@ -108,7 +108,7 @@ export class ReadNotice {
   async #look(stretch: Stretch, processes: readonly RunProcess[], now: number): Promise<void> {
     const found = await this.#find(stretch, processes, now);
     if (found === null || stretch.told.has(found.unit)) return;
-    const command = found.command === null ? null : keyOf(found.command.process);
+    const command = found.command === null ? null : keyOf(found.command);
     if (command !== null && this.#toldCommands.has(command)) return;
     stretch.told.add(found.unit);
     if (command !== null) this.#toldCommands.add(command);
@@ -126,21 +126,33 @@ export class ReadNotice {
     const diskMoved = moved - stretch.disk;
     const elapsedMs = now - since;
     if (cause === null || frozen.has(cause.unit) || !stalls(cause.figure, diskMoved, elapsedMs)) return null;
-    return { unit: cause.unit, read: cause.figure, command: cause.command, diskMoved, elapsedMs };
+    return { unit: cause.unit, read: cause.figure, command: theReader(cause, processes), diskMoved, elapsedMs };
   }
 
   #tell(found: Finding): void {
     this.#seams.tell(found.unit, messageOf(found));
-    const what = found.command === null ? "processes" : `command \`${shown(found.command)}\` (pid ${found.command.process.pid})`;
-    this.#seams.log(`host pressure: told ${nameOf(found.unit)} that its ${what} stalls the disk: ${figuresOf(found)}`);
+    const what = found.command === null ? "processes" : `command \`${shown(found.command)}\` (pid ${found.command.pid})`;
+    this.#seams.log(`host pressure: read notice for ${nameOf(found.unit)}: its ${what} stalls the disk: ${figuresOf(found)}`);
   }
 }
 
 /** Whether a run that read `read` bytes while the disks moved `diskMoved`, in `elapsedMs`, is what stalls the disk. PURE. */
 const stalls = (read: number, diskMoved: number, elapsedMs: number): boolean => read >= diskMoved * DISK_SHARE && read >= (READ_FLOOR_BYTES_PER_SECOND * elapsedMs) / 1_000;
 
-/** The command of `tally` on one line, cut. PURE. */
-const shown = (tally: Tally): string => clip(tally.process.command.replace(/\s+/g, " "));
+/**
+ * The command that did the reading of `cause`, as `processes` show it now, or null. PURE.
+ *
+ * @param cause the run named: its heaviest `command` is named only when it read at least half of the run's `figure`, so a small one is never blamed for what an ended command or the agent read
+ * @param processes the processes that run now
+ */
+function theReader(cause: Cause, processes: readonly RunProcess[]): RunProcess | null {
+  const { command, figure } = cause;
+  if (command === null || command.total < figure * DISK_SHARE) return null;
+  return processes.find((process) => keyOf(process) === keyOf(command.process)) ?? null;
+}
+
+/** The command of `process` on one line with no control character, cut. PURE. */
+const shown = (process: RunProcess): string => clip(process.command.replace(/[\s\p{Cc}]+/gu, " "));
 
 /** What `found` read, in how long, and its share of the disk's traffic. PURE. */
 const figuresOf = (found: Finding): string => `read ${gigabytes(found.read)} in ${Math.round(found.elapsedMs / 1_000)} s, ${Math.min(100, Math.round((found.read / found.diskMoved) * 100))}% of the disk's traffic`;
@@ -148,6 +160,6 @@ const figuresOf = (found: Finding): string => `read ${gigabytes(found.read)} in 
 /** The one line typed into the pane of the run of `found`. PURE. */
 function messageOf(found: Finding): string {
   const { command } = found;
-  const what = command === null ? "your run's processes" : `your command \`${shown(command)}\` (pid ${command.process.pid})`;
+  const what = command === null ? "your run's processes" : `your command \`${shown(command)}\` (pid ${command.pid})`;
   return `The board sees ${what} stalling the host's disk: ${figuresOf(found)}, and other runs wait on the disk. If this is a search, stop it and search inside your own worktree, or with \`git grep\` / \`git ls-files\` in one repository. If it is work your ticket needs, carry on. The board stopped nothing.`;
 }
