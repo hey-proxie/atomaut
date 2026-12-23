@@ -81,7 +81,7 @@ without draining.
 
 **A restart leaves the workers alone.** The workers run in ticket mode's herdr server, which runs in a systemd service of its own, `atomaut-herdr.service`
 (launchd: `io.github.atomaut.herdr`), not in the instance's. The instance and the terminal `Want=` it and start after it, and nothing restarts it with them, so
-restarting or updating the instance never stops a worker. The instance that starts up adopts the runs herdr lists and carries on watching them: it sends their panes
+restarting or updating the instance never stops a worker. The instance that starts up adopts the runs herdr lists and carries on watching them, in a pass every 30 s and in a quick look as soon as herdr's socket says a run's status changed or its pane ended (the quick look never ends a run for what is missing, HEY-281): it sends their panes
 no key, no prompt and no second start, and a reviewer it started for a head is not started again. Herdr, not the queue file, says whether a run survived: every run the file holds as
 `starting` or `running` is looked up by its herdr name, so a run caught in its first minute, before its workspace was recorded, is adopted too, and its card says `re-adopted after a
 restart`. A run herdr does not list, or lists with its pane gone, ends `crashed: lost in a restart` and is queued again once if the board has no pull request on record for it, unless it was still `starting` (its agent never opened): that run has nothing to lose, so it is queued again as it was, with its round, and not ended (A11-294). `atomaut update` holds the restart of the instance until no run is `starting`, for at most two minutes. A run already marked

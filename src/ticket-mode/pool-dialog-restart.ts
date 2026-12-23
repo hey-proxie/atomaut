@@ -36,13 +36,16 @@ const seenBy = new WeakMap<PoolContext, Seen>();
  * Restart the agent of the running `entry` in a fresh pane, once per ticket, when its pane shows `prompt`, a dialog the board cannot classify, on this pass and the one before. The dialog's text is logged once per run
  * and dialog first, whether or not the agent is replaced. `ctx` is the pool's. True when the agent was replaced, or when this is the first pass that saw the dialog and the next one would replace it: the caller then
  * does not observe the run, so no person is asked meanwhile. False otherwise, and the caller observes it as it did: Needs you, with the dialog's first line.
+ *
+ * A `quick` look (HEY-281) counts no sighting and replaces no agent: it answers only whether a pass still may, so the two sightings are two passes.
  */
-export function restartOnDialog(ctx: PoolContext, entry: Entry, prompt: PanePrompt | null): boolean {
+export function restartOnDialog(ctx: PoolContext, entry: Entry, prompt: PanePrompt | null, quick = false): boolean {
   if (prompt?.kind !== "unrecognised") {
-    dialogGone(ctx, entry);
+    if (!quick) dialogGone(ctx, entry);
     return false;
   }
   logDialog(ctx, entry, prompt);
+  if (quick) return mayRestart(ctx, entry);
   if (!seenAgain(ctx, entry)) return mayRestart(ctx, entry);
   return freshAgentOnce(ctx, entry, { site: SITE, why: `its pane stopped on a dialog the board cannot classify ("${prompt.firstLine}")` });
 }

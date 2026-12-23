@@ -54,8 +54,9 @@ export const update = (ctx: PoolContext, change: (queue: Queue) => Queue): void 
 
 /** Forget a run's bookkeeping: its missed listings, the start dialogs answered on it, whether the pool started it (A11-78), the plan attach it was trying again (A11-216), the result write it was trying again (A11-304), and the environment its pane lost (A11-279). Called where its workspace is closed and its record ends. */
 export const forgetRun = (ctx: PoolContext, name: string): void => {
-  const { answered, attachRetries, envLost, misses, reseating, startedHere, writeRetries } = ctx;
+  const { answered, attachRetries, envLost, lookDeclined, misses, reseating, startedHere, writeRetries } = ctx;
   misses.delete(name);
+  lookDeclined.delete(name);
   answered.delete(name);
   startedHere.delete(name);
   attachRetries.delete(name);
@@ -89,12 +90,29 @@ export const runMembers = (ctx: PoolContext, entry: Entry): Entry[] => {
     : store.get().entries.filter((e) => e.batch === entry.batch && e.phase === entry.phase && e.workspace === entry.workspace);
 };
 
-/** Count one more listing in a row that the run named `name` was missing from. True once that reaches {@link MISSES_TO_GONE}. */
-export function missedAgain(ctx: PoolContext, name: string): boolean {
+/** The listings in a row a run was missing from, and when a quick look took the first of them, when one did. */
+export type Miss = Readonly<{ count: number; lookedAt?: number }>;
+
+/** How long after a quick look acted on a run what it saw is not taken as a second sighting (HEY-281): an event brings the look in the middle of a change. */
+export const AFTER_LOOK_MS = 10_000;
+
+/** Whether a quick look at `lookedAt` was less than {@link AFTER_LOOK_MS} before `now`. PURE. */
+export const justLooked = (lookedAt: number | undefined, now: number): boolean => lookedAt !== undefined && now - lookedAt < AFTER_LOOK_MS;
+
+/**
+ * Count one more listing in a row that the run named `name` was missing from. True once that reaches {@link MISSES_TO_GONE}, so a pass ends the run. A `quick` look notes the first miss alone and never answers true (HEY-281),
+ * and a pass right after the quick look that noted it does not either: a later one does.
+ */
+export function missedAgain(ctx: PoolContext, name: string, quick = false): boolean {
   const { misses } = ctx;
-  const count = (misses.get(name) ?? 0) + 1;
-  misses.set(name, count);
-  return count >= MISSES_TO_GONE;
+  const held = misses.get(name);
+  if (quick) {
+    if (held === undefined) misses.set(name, { count: 1, lookedAt: ctx.now() });
+    return false;
+  }
+  const count = (held?.count ?? 0) + 1;
+  misses.set(name, { ...held, count });
+  return count >= MISSES_TO_GONE && !justLooked(held?.lookedAt, ctx.now());
 }
 
 /** Whether the run `entry` was taken from is still the run on the queue: not stopped, retried or started again since. */

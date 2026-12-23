@@ -108,7 +108,7 @@ function startBoardRun(ctx: PoolContext, turn: ShortRunTurn, starters: Starters)
 export async function startWaitingRuns(ctx: PoolContext, at: number, starters: Starters): Promise<void> {
   const leftover: Leftover = { ctx, at, starters, opening: [], notDue: [] };
   shortRunTurns(ctx.store.get(), at).filter(isBoardRunFree).forEach((turn) => offerLeftover(leftover, turn));
-  await Promise.all(leftover.opening);
+  await ctx.looks.beside(Promise.all(leftover.opening));
 }
 
 /** The offering of what the ticket runs left: what it is asked with, the runs it is opening, and the not-due run it has started. */

@@ -110,7 +110,7 @@ import { readPaneTail } from "./pool-pane-read.ts";
 import { type PaneInput, typeIntoPane } from "./pool-pane-input.ts";
 import { close } from "./pool-settle.ts";
 import { reviewByHand } from "./pool-review-by-hand.ts";
-import { tick, watchFeedback } from "./pool-watch.ts";
+import { tick, watchFeedback, quickWatch } from "./pool-watch.ts";
 import { watchKeptPulls } from "./pool-base-merge.ts";
 import { keepRunsCapped, reconcile } from "./pool-readopt.ts";
 import { rebaseStacked, refreshTracker, retargetStacked } from "./pool-tracker.ts";
@@ -142,6 +142,7 @@ export function createPool(store: QueueStore, deps: PoolDeps) {
   const ctx = newPoolContext(store, deps);
   // Deferred one turn: the work that asks has its own bookkeeping to finish first.
   ctx.wake.run = () => queueMicrotask(() => wakePass(ctx));
+  ctx.looks.fit({ pass: ctx.tickState, look: () => quickWatch(ctx), runPass: () => wakePass(ctx), log });
   return {
     tick: () => tick(ctx),
     stop: (key: string) => stop(ctx, key),
@@ -163,7 +164,7 @@ export function createPool(store: QueueStore, deps: PoolDeps) {
     holdStart: (key: string) => holdStart(ctx, key),
     reconcile: () => reconcile(ctx),
     keepRunsCapped: () => keepRunsCapped(ctx),
-    ensureSession: () => ensureSession(ctx),
+    ensureSession: () => ensureSessionAndListen(ctx),
     refreshTracker: () => refreshTracker(ctx),
     watchFeedback: () => restackThenWatch(ctx),
     /** Settles once the sweep of the pull requests no finished run's watch reads (A11-286) that `watchFeedback` last started has been looked at and the conflict round it found is queued and started. Never rejects. */
@@ -203,9 +204,18 @@ export function createPool(store: QueueStore, deps: PoolDeps) {
     /** The runs and `fill()` passes as `/api/health` serves them (A11-363): the latest start, the startable entries, the free slots, and when a pass last completed. */
     figures: () => poolFigures(ctx),
     /** The instance is stopping (A11-363): no run starts from now on, so the runs still starting are the last. */
-    endStarts: () => noteStopping(ctx),
+    endStarts: () => {
+      ctx.looks.stop();
+      noteStopping(ctx);
+    },
     settleCloses: (limitMs: number) => closesSettledWithin(ctx, limitMs),
   };
+}
+
+/** The session's server answers ({@link ensureSession}), and from then its events are heard (HEY-281). `ctx` is the pool. */
+async function ensureSessionAndListen(ctx: PoolContext): Promise<void> {
+  await ensureSession(ctx);
+  if (ctx.events !== undefined) ctx.looks.listen(ctx.events, () => ctx.wake.run());
 }
 
 /**
