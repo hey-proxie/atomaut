@@ -1,6 +1,6 @@
 /**
  * no-token: none -- pure: the queue and its runs are given here, and nothing is read
- * module: a plan step that repeats (HEY-140): `pass <N> of step <S> (repeats)`. A merged pass queues nothing, moves the plan nowhere and, while the run is live, asks no person
+ * module: a plan step that repeats (HEY-140): `pass <N> of step <S> (repeats)`. A merged pass moves the plan nowhere and, while the run is live, asks no person: the board queues the next pass (HEY-301)
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -49,7 +49,7 @@ test("HEY-140: a run on a repeating step is on that step, with a record of the s
   assert.equal(currentStepOf({ partial: passWords(4), stepPaths: { "1": ["a:src/"] } }), 3);
 });
 
-/** Asserts that the merged pass `pass` of step 3 queues nothing, reads Waiting, on its card too, with its line. */
+/** Asserts that the merged pass `pass` of step 3 queues no numbered step, reads Waiting, on its card too, with its line. */
 function assertPassAsksNobody(pass: number): void {
   const entry = mergedRun(passWords(pass));
   const queue = queueOf(entry);
@@ -57,10 +57,10 @@ function assertPassAsksNobody(pass: number): void {
   assert.equal(remainingStepRun(entry), null, "the repeating step is not skipped over to the one after it");
   assert.equal(workStatus(entry), "waiting");
   assert.equal(runStatus(entry, [entry]), "waiting", "the status a `needs-you` card is made from");
-  assert.equal(reasonOf(entry).line, `step 3 repeats: pass ${pass} merged; nothing queued, and the plan stays on step 3`);
+  assert.equal(reasonOf(entry).line, `step 3 repeats: pass ${pass} merged; the board queues the next pass`);
 }
 
-test("HEY-140: successive merged passes queue nothing, by the board or by a person's queue, and ask no person", () => {
+test("HEY-140: successive merged passes queue no numbered step, by the board or by a person's queue, and ask no person", () => {
   for (const pass of [1, 2]) assertPassAsksNobody(pass);
 });
 
@@ -97,7 +97,7 @@ test("HEY-140: a run between passes that was once marked as waiting on a ticket 
   const waitingOnTicket = { key: "HEY-2", reason: "its check is red", since: 0 };
   const entry = mergedRun(passWords(2), { waitingOnTicket });
   assert.deepEqual(ticketWaits(queueOf(entry)), []);
-  assert.equal(reasonOf(entry).line, "step 3 repeats: pass 2 merged; nothing queued, and the plan stays on step 3");
+  assert.equal(reasonOf(entry).line, "step 3 repeats: pass 2 merged; the board queues the next pass");
   assert.deepEqual(ticketWaits(queueOf(mergedRun(passWords(2), { waitingOnTicket, pullStates: { [URL]: "open" } }))).map(({ on }) => on), ["HEY-2"], "the control: with its pull request open, it waits");
 });
 

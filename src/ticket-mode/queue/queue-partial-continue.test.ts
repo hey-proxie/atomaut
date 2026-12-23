@@ -36,12 +36,12 @@ test("HEY-225: a merged partial run with no countable step continues with what r
   assert.deepEqual(continuationOf(merged({ ...NO_STEP, partial: "step 3 of 3: the docs" })), { remains: "step 3 of 3: the docs", prs: [PR] }, "the last step named");
 });
 
-test("HEY-225: Queue refuses a Closes merge, a canceled ticket, a duplicate, a repeating pass and a parked run, each with its sentence", () => {
+test("HEY-225: Queue refuses a Closes merge, a canceled ticket, a duplicate and a parked run, each with its sentence, and continues a repeating pass as its next one (HEY-301)", () => {
   const refused = (over: Record<string, unknown>) => (continuationOf(merged(over)) as { refused: string }).refused;
   assert.equal(refused({ declared: { kind: "closes", urls: [PR] } }), "A11-761's merged pull requests declared Closes, so they were reviewed as the whole ticket: file what remains as its own ticket");
   assert.equal(refused({ trackerState: "canceled" }), "A11-761's ticket is canceled in the tracker: reopen it first, then queue it");
   assert.equal(refused({ trackerState: "duplicate" }), "A11-761's ticket is closed as a duplicate in the tracker: reopen it first, then queue it");
-  assert.equal(refused({ partial: "pass 2 of step 3 (repeats)" }), "A11-761's merged pull requests were a pass of a repeating step: the plan stays on its step, and the next pass is the worker's to start");
+  assert.deepEqual(continuationOf(merged({ partial: "pass 2 of step 3 (repeats)" })), { remains: "pass 3 of step 3 (repeats)", prs: [PR] });
   assert.equal(refused({ workspace: "w1", pane: "w1:p1" }), "A11-761 still holds its workspace: close it first, then queue it");
 });
 

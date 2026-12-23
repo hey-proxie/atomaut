@@ -32,10 +32,10 @@ export const declarationsDue = (queue: Queue): Entry[] => queue.entries.filter((
 
 /**
  * Every pull request the run has (A11-394), each once: its own ({@link pullsOf}: the outcome's or the round's, and the hook's record of what it opened), then every other the tracker links that is merged or open, less the ones of
- * the plan steps merged before this run. The outcome can leave one out (A11-370's listed one of its two), the tracker's link is the one record that holds it. One that closed unmerged is no work of the run. PURE.
+ * the plan steps merged before this run and of the earlier runs it continues (the earlier passes of a repeating step, HEY-301). The outcome can leave one out (A11-370's listed one of its two), the tracker's link is the one record that holds it. One that closed unmerged is no work of the run. PURE.
  */
 export function runPullUrls(entry: Entry): string[] {
-  const earlier = new Set((entry.steps ?? []).flatMap(({ prs }) => prs));
+  const earlier = new Set([...(entry.steps ?? []).flatMap(({ prs }) => prs), ...(entry.continues?.prs ?? [])]);
   const own = pullsOf(entry).map(({ url }) => url);
   const linked = Object.entries(entry.pullStates ?? {}).filter(([url, state]) => (state === "merged" || state === "open") && !earlier.has(url)).map(([url]) => url);
   return [...new Set([...own, ...linked])];

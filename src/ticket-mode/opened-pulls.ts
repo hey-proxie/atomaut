@@ -54,11 +54,11 @@ async function readOpened(ctx: PoolContext, entry: Entry): Promise<readonly Open
   }));
 }
 
-/** The host's list and the entry's own record, each pull request once, by address. The pull requests of the plan steps already merged are left out: the brief lists the steps itself. */
+/** The host's list and the entry's own record, each pull request once, by address. The pull requests of the plan steps already merged, and of the earlier runs this one continues (HEY-301), are left out: the brief lists them itself. */
 function candidatesOf(entry: Entry, listed: readonly NamingPull[]): Candidate[] {
-  const steps = new Set((entry.steps ?? []).flatMap(({ prs }) => prs));
-  const fromHost = listed.filter(({ url }) => !steps.has(url)).map(({ url, repo, state, body }): Candidate => ({ url, repo, state, body }));
-  const seen = new Set([...steps, ...fromHost.map(({ url }) => url)]);
+  const earlier = new Set([...(entry.steps ?? []).flatMap(({ prs }) => prs), ...(entry.continues?.prs ?? [])]);
+  const fromHost = listed.filter(({ url }) => !earlier.has(url)).map(({ url, repo, state, body }): Candidate => ({ url, repo, state, body }));
+  const seen = new Set([...earlier, ...fromHost.map(({ url }) => url)]);
   const recorded = pullsOf(entry).filter(({ url }) => !seen.has(url)).map(({ url, repo }): Candidate => {
     const state = entry.pullStates?.[url];
     return { url, repo, state: state === "merged" || state === "closed" ? state : "open", body: null };
