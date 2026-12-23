@@ -11,6 +11,7 @@
 // A RUN ALREADY MARKED CRASHED WHOSE PANE IS WORKING IS TAKEN BACK on the next watch pass (`readoptCrashed`). Only `working` counts: an idle or done pane beside a crashed run may be a worker that has finished.
 
 import { readAgentsAsync, rootPaneOf, type ListedAgent } from "../herdr-agents.ts";
+import { publishBoardFigures } from "./board-figures/publish.ts";
 import { closeWorkspaceLater } from "./pool-close.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { filedOf, recordPublishFailure, retryPublishOnce, retryWriterOnce } from "./pool-board-runs.ts";
@@ -77,8 +78,14 @@ const panesIn = (listed: ReadonlyMap<string, ListedAgent>) => (name: string): Li
  * The runs' scopes and OOM scores, checked again while the instance of `ctx` runs (HEY-141): a herdr that restarted gave its restored panes new shells outside every scope, and the panes that are no run's have
  * herdr's own score. Each run herdr lists with a pane is put in its scope when it is not, a reviewer too, whose peaks are learnt from its scope (HEY-143), and every pane is raised to a run's score, and the scopes a finished run left are ended (`end-left-scopes.ts`, HEY-244). The tickets' own
  * processes are looked after first (HEY-261), since that needs no answer of herdr's.
+ * The board's figures (HEY-338) are sent on this minute too, with or without run scopes, and beside the caps, so a slow store delays none.
  */
 export async function keepRunsCapped(ctx: PoolContext): Promise<void> {
+  await Promise.all([publishBoardFigures(ctx), capRuns(ctx)]);
+}
+
+/** The caps and clean-ups of {@link keepRunsCapped} on `ctx`, which a board with no run scopes has none of. */
+async function capRuns(ctx: PoolContext): Promise<void> {
   if (ctx.deps.runScopes === undefined) return;
   await keepTicketProcesses(ctx);
   const listed = await listedByName(ctx);

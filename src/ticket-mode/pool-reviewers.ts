@@ -54,7 +54,7 @@ import { refreshTicketText } from "./pool-held-text.ts";
 import { escalationList } from "./escalation.ts";
 import { decisionAskedOf, heldBy, recordRefusedRereview, refusedNotConvincedSince } from "./pool-standoff.ts";
 import { fileWrittenSince, type UnpostedRereview, unpostedRereviewOf } from "./pool-rereview-unposted.ts";
-import { reviewVerdict as verdictOfText } from "../review-verdict.ts";
+import { reviewVerdict as verdictOfText } from "../review/review-verdict.ts";
 import { isRereviewComment, asksNothingOfReviewer } from "./standoff-words.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
 import type { Reply, Review } from "../plugins/contracts/code-host.ts";

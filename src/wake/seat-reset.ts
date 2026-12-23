@@ -1,13 +1,13 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { readReviewerRegistry } from "../work-gate/causes/org-health-reviewer-auth.ts";
-import { reviewerInstance, subjectMention } from "../review-attribution.ts";
+import { reviewerInstance, subjectMention } from "../review/review-attribution.ts";
 import { rows } from "../plugins/rows.ts";
 import { listingIsComplete, firstLine } from "../herdr-agents.ts";
-import { seatRunKeys } from "../seat-retire-reset.ts";
+import { seatRunKeys } from "../seat/seat-retire-reset.ts";
 import { reviewerPathsFrom } from "./reviewer-tokens-and-checkouts.ts";
 import { WAKEABLE, defaultGh } from "./exit-and-limits.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
-import { defaultRun, removeReviewCheckout } from "../reviewer-gate-sync.ts";
+import { defaultRun, removeReviewCheckout } from "../reviewer/reviewer-gate-sync.ts";
 import { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
 import { hasNoAgent, REVIEWER_DEAD_AFTER_TICKS } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 import { closeReviewer } from "../ticket-mode/reviewer-gate/reviewer-workspaces.ts";

@@ -5,7 +5,7 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { CLAIM_RECORD_MARKER } from "../claims/claim-labels.ts";
 import { decidedBy } from "../decided-by.ts";
 import { SESSION_PREFIX } from "../project-vocabulary.ts";
-import { subjectMention } from "../review-attribution.ts";
+import { subjectMention } from "../review/review-attribution.ts";
 import { listingIsComplete } from "../herdr-agents.ts";
 import { idleClaimantReading, idleLimitMs, redOwnPrs, MAX_UNANSWERED_NUDGES, type IdleReading } from "../claims/idle-claimant.ts";
 import type { DeclarationReading } from "../worker-state.ts";

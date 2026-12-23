@@ -22,7 +22,7 @@ import {
 } from "./spawn-memory-floor.ts";
 import { DEFAULT_MEMORY_MAX } from "@hey-proxie/toolchain/lib/test-memory-cap";
 import { deliver } from "./wake/fyi-queue.ts";
-import { INSIDE } from "./review-trust.ts";
+import { INSIDE } from "./review/review-trust.ts";
 import { startedPanes, STUB_STARTED_PANE } from "./packaging/started-pane.ts";
 import { hostFileWithoutStateDir } from "./lib/undeclared-host-fixture.ts";
 

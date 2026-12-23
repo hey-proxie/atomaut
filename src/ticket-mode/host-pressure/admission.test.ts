@@ -29,7 +29,7 @@ test("HEY-143: a start that fits claims its kind's expected peak, or its role's 
 
 test("HEY-143: a start past the free memory waits, saying what it needs, where the figure is from and what is free", () => {
   const short = view({ peaks: HEAVY, sample: hostSample({ availableBytes: 4.1 * GB + FLOOR }) });
-  assert.deepEqual(admit(WORKER, short, BUSY), { wait: "waits for memory: needs about 6.0 GB (learnt from the last 5 worker runs), 2.1 GB free; 2 cores and 2.0 GB kept for short work", brief: "needs 6.0 GB" });
+  assert.deepEqual(admit(WORKER, short, BUSY), { wait: "waits for memory: needs about 6.0 GB (learnt from the last 5 worker runs), 2.1 GB free; 2 cores and 2.0 GB kept for short work", brief: "needs 6.0 GB", on: "memory" });
   assert.equal(waitOf(admit(WORKER, view({ sample: hostSample({ availableBytes: GB + FLOOR }) }), BUSY)), "waits for memory: needs about 4.0 GB (assumed: no worker run of its kind has been measured), 0.0 GB free; 2 cores and 2.0 GB kept for short work");
 });
 
@@ -44,7 +44,7 @@ test("HEY-143: what the leases reserve and what earlier starts claim is not free
 test("HEY-143: a start waits for a CPU token when every core is held", () => {
   const host = view({ sample: hostSample({ cores: 2 }) });
   assert.ok("start" in admit(WORKER, host, { runs: 1, claims: [] }));
-  assert.deepEqual(admit(WORKER, host, { runs: 2, claims: [] }), { wait: "waits for CPU: needs 1 core (assumed: no worker run of its kind has been measured), 0 free; 0 cores and 2.0 GB kept for short work", brief: "needs 1 core" });
+  assert.deepEqual(admit(WORKER, host, { runs: 2, claims: [] }), { wait: "waits for CPU: needs 1 core (assumed: no worker run of its kind has been measured), 0 free; 0 cores and 2.0 GB kept for short work", brief: "needs 1 core", on: "load" });
 });
 
 test("HEY-143: nothing starts on a host under pressure, and a host that cannot be read holds nothing back", () => {
@@ -160,7 +160,7 @@ test("HEY-156: a worker does not take the reserve, but a planning run may", () =
 
 test("HEY-249: under the floor a worker, a reviewer and the idle board's one start all wait, with the figures", () => {
   const short = view({ sample: hostSample({ availableBytes: 3 * GB }) });
-  const wait = { wait: "waits for memory: the host has 3.0 GB available and keeps 4.0 GB free", brief: "host short of memory" };
+  const wait = { wait: "waits for memory: the host has 3.0 GB available and keeps 4.0 GB free", brief: "host short of memory", on: "memory" };
   assert.deepEqual(admit(WORKER, short, BUSY), wait);
   assert.deepEqual(admit({ role: "reviewer", keys: ["run:reviewer:a/"] }, short, BUSY), wait);
   assert.deepEqual(admit(WORKER, short, { runs: 0, claims: [] }), wait);
@@ -178,4 +178,11 @@ test("HEY-284: a writer, check, publish or deciding run may use the reserve, and
   const onlyReserve = view({ sample: hostSample({ availableBytes: 2 * GB + FLOOR }) });
   for (const role of ["writer", "verifier", "publish", "decide"]) assert.deepEqual(admit({ role, keys: [] }, onlyReserve, BUSY), { start: true, claim: { memoryBytes: 1.5 * GB, tokens: 1 } }, role);
   for (const role of ["worker", "round"]) assert.match(waitOf(admit({ role, keys: [] }, onlyReserve, BUSY)), /^waits for memory: .*, 0\.0 GB free/, role);
+});
+
+test("HEY-338: a wait records what of the host it is short of, and a pressed host its first pressed resource", () => {
+  const onOf = (answer: ReturnType<typeof admit>) => ("wait" in answer ? answer.on : "started");
+  const pressedOn = (...resources: ("cpu" | "memory" | "io")[]) => onOf(admit(WORKER, view({ state: { state: "pressure", why: "w", quiet: 0, pressedOn: resources } }), BUSY));
+  assert.deepEqual([pressedOn("io", "cpu"), pressedOn("io", "memory"), pressedOn("io"), pressedOn()], ["load", "memory", "disk", undefined]);
+  assert.equal(onOf(admit(WORKER, view({ sample: hostSample({ availableBytes: 3 * GB }) }), BUSY)), "memory");
 });

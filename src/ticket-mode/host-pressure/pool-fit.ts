@@ -15,10 +15,11 @@ import { runOf } from "../queue/queue-transitions.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { waitKey } from "../wait-on/wait-types.ts";
 import { admit, type Candidate, type Claim } from "./admission.ts";
+import type { WaitOn } from "../board-view/view-types-and-filters.ts";
 import { roleOf, ticketRunKeys } from "./run-keys.ts";
 
 /** Why a start waits: in full, and in a few words. */
-export type Wait = Readonly<{ wait: string; brief: string }>;
+export type Wait = Readonly<{ wait: string; brief: string; on?: WaitOn }>;
 
 /**
  * What the pool keeps of admission between passes: the claims of the starts no sample shows yet, each with what it is `for`, the waits of what is no queue entry (a reviewer, the publish and new-ticket runs) by what each
@@ -59,13 +60,16 @@ export function waitFor(ctx: PoolContext, label: string, candidate: Candidate): 
   return null;
 }
 
+/** Whether any reviewer of the pool `ctx` is still reviewing, by {@link reviewersUnderWay}. PURE. */
+const isAnyReviewing = (ctx: PoolContext): boolean => reviewersUnderWay(ctx) > 0;
+
 /**
- * Whether any reviewer is still reviewing (HEY-290), by the `pullReads` of the pool and the heads it has `reviewerRereviewed`: one live for its head, which has no verdict yet or has a re-review under way. One whose verdict is posted has finished, though its
+ * How many reviewers are still reviewing (HEY-290), by the `pullReads` of the pool and the heads it has `reviewerRereviewed`: each live for its head, which has no verdict yet or has a re-review under way. One whose verdict is posted has finished, though its
  * pane still stands. A block dismissed while its re-review runs leaves the read with no re-review, so `reviewerRereviewed` is asked too. PURE.
  */
-function isAnyReviewing({ pullReads, reviewerRereviewed }: PoolContext): boolean {
+export function reviewersUnderWay({ pullReads, reviewerRereviewed }: PoolContext): number {
   const dismissedUnderRereview = (url: string, { head, verdict }: PullRead): boolean => verdict === "dismissed" && reviewerRereviewed.has(`${url}@${head}`);
-  return [...pullReads].some(([url, read]) => read.reviewing && (read.verdict === null || read.rereview === true || dismissedUnderRereview(url, read)));
+  return [...pullReads].filter(([url, read]) => read.reviewing && (read.verdict === null || read.rereview === true || dismissedUnderRereview(url, read))).length;
 }
 
 /** The admission of one pass over the queue of `ctx`: `fits` says whether the run of an entry starts, and keeps in `waiting` why the others do not, by their key. */
@@ -89,7 +93,7 @@ function candidateOf({ settings }: PoolContext, entry: Entry): Candidate {
 export function recordFitWaits(ctx: PoolContext, waiting: ReadonlyMap<string, Wait>): void {
   const { entries } = ctx.store.get();
   const reasonOf = waitingRuns(entries, waiting);
-  const changed = entries.filter((entry) => entry.fitWait?.wait !== reasonOf(entry)?.wait);
+  const changed = entries.filter((entry) => entry.fitWait?.wait !== reasonOf(entry)?.wait || entry.fitWait?.on !== reasonOf(entry)?.on);
   if (changed.length === 0) return;
   updateEach(ctx, changed, (queue, key) => withFitWait(queue, key, reasonOf(changed.find((entry) => entry.ticket.key === key)!)));
 }

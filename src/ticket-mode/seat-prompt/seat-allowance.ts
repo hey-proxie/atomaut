@@ -13,8 +13,8 @@ import { lastSaidIn, spentIn } from "../../account-limit-message.ts";
 import { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, type AccountLimit, pauseRecorded, UNREADABLE_RECORD } from "../../account-limit-record.ts";
 import { tickAccountLimit } from "../../account-limit.ts";
 import { firstLine, herdrAgentName, ORG_SESSION, type SessionOption } from "../../herdr-agents.ts";
-import { reviewerInstance } from "../../review-attribution.ts";
-import { defaultRun } from "../../reviewer-gate-sync.ts";
+import { reviewerInstance } from "../../review/review-attribution.ts";
+import { defaultRun } from "../../reviewer/reviewer-gate-sync.ts";
 import { type CanaryState, machineryFlagOn } from "./canary-state.ts";
 import { readReenqueueState, REVIEWER_STATE_DIR } from "./reenqueue-state.ts";
 

@@ -7,7 +7,7 @@ import { CEO_ONE_SHOT_SPAWN_CAUSES, isCeoOneShotOrder } from "../ceo-one-shot.ts
 import { SPARE_FAMILIES, familyMember } from "../arm-pr.ts";
 import { herdrReason, openPane, closedNote } from "../herdr-agents.ts";
 import { PULL_REQUEST_SPAWN_CAUSES, SPAWN_CAUSES, pullRequestOfOrder, rowMention, spareForOtherRow, type RowRef } from "./exit-and-limits.ts";
-import { defaultRun } from "../reviewer-gate-sync.ts";
+import { defaultRun } from "../reviewer/reviewer-gate-sync.ts";
 import { spawnInvocation } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 export { spawnInvocation, REVIEWER_CAUSES, type ReviewerEntry } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 export { reviewerEnvironment, reviewerTokenDir, REVIEWER_TOKEN_REFRESH_SECONDS, APP_TOKEN_SCRIPT, APP_TOKEN_MINT_TIMEOUT_MS, type ReviewerApp, reviewerAppOf, reviewedRepositoryOf, REVIEW_CHECKOUT_ROOT, reviewCheckoutPath } from "../ticket-mode/reviewer-gate/reviewer-environment.ts";

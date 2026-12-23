@@ -15,6 +15,14 @@
       "includeVars": true,
       "keepTime": false,
       "icon": "clock-nine"
+    },
+    {
+      "type": "link",
+      "title": "What holds us back",
+      "url": "/d/what-holds-us-back",
+      "includeVars": true,
+      "keepTime": true,
+      "icon": "dashboard"
     }
   ],
   "templating": {

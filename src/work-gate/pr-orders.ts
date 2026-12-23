@@ -17,13 +17,13 @@
 // `work-gate.ts` re-exports every name this file exports that it exported before, so a caller of the gate
 // is unchanged. Imports below are relative and leaf-shaped, the property the gate's own header states.
 import { newestPerName } from "../newest-check-run.ts";
-import { reviewerSeat, subjectMention, subjectRef } from "../review-attribution.ts";
+import { reviewerSeat, subjectMention, subjectRef } from "../review/review-attribution.ts";
 import { armabilityOf } from "../pr-hold-state.ts";
 import { sharedFileOrders } from "./shared-file-orders.ts";
 import { REPO } from "../project-identity.ts";
 import { approvedSince, UNQUEUED_MINUTES } from "../approved-unqueued.ts";
-import { equivalentHeads } from "../review-verdict.ts";
-import { INSIDE, OUTSIDE, declaredIdentities, outsidePrompt, reviewTrustOf, type DeclaredIdentities, type ReviewTrust } from "../review-trust.ts";
+import { equivalentHeads } from "../review/review-verdict.ts";
+import { INSIDE, OUTSIDE, declaredIdentities, outsidePrompt, reviewTrustOf, type DeclaredIdentities, type ReviewTrust } from "../review/review-trust.ts";
 import { SESSION_PREFIX, BLOCKED_LABEL, BACKLOG_LABEL, OUT_OF_RELEASE_LABEL } from "../project-vocabulary.ts";
 import { PROJECT_NUMBER, PROJECT_OWNER } from "../board-snapshot-scope.ts";
 import { createRow } from "../ticket-port/approved-unqueued-reads.ts";
@@ -33,7 +33,7 @@ import { boardFiledRow } from "../ticket-port/board-filed-row.ts";
 import { labelsOf, HOUR_MS } from "./vocabulary.ts";
 import { conflictStateOf, CONFLICT_STATE, reviewStateOf, REVIEW_STATE } from "./pr-state.ts";
 import { reviewableHead, reviewWait, awaitingEvidence, AWAITING_EVIDENCE_LABEL, AWAITING_EVIDENCE_QUIET_HOURS, AWAITING_EVIDENCE_QUIET_MS } from "./causes/pr-reviews.ts";
-import { verdictAmong } from "../review-verdict.ts";
+import { verdictAmong } from "../review/review-verdict.ts";
 import { CAUSE_OF_STALL, DEAD_OWNER_FALLBACK, DEPENDENCY_BOT_WORKER_CAUSES, DEPENDENCY_BOT_WORKER_SESSION, MS_PER_MINUTE, REVIEW_CAUSES, STALL_REASON, UNOWNED_PR_SESSION, approvedAtHead, failingChecksOrder, failingRunStartedAt, hungCheckOf, isChairmanAuthoredPr, ownerOfPr, ownershipOf, reviewGateOf, settledVerdictOrder, stallReasonOf } from "./pr-orders/pr-gate-readings.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 import { attempt } from "../lib/attempt.ts";

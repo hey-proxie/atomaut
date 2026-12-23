@@ -15,7 +15,7 @@
 import { isAbsolute, join } from "node:path";
 import type { Env } from "./paths.ts";
 import { resolveProviders } from "../ticket-mode/providers.ts";
-import { DEFAULT_HERDR_SESSION, HERDR_SESSION_NAME } from "../seat-session.ts";
+import { DEFAULT_HERDR_SESSION, HERDR_SESSION_NAME } from "../seat/seat-session.ts";
 import { pluginEntries } from "./herdr-plugins.ts";
 
 /** The plugin, as `herdr plugin install` takes it: its GitHub repository. `plugins.json` is read by that source, never by the manifest id, which a release can rename (A11-287). */
