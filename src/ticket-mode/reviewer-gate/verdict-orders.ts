@@ -29,7 +29,6 @@ export const REVIEW_PULL_FIELDS = "headRefOid,reviews,author,isCrossRepository,i
 /** The name a rollup entry goes by: a check run's `name`, a commit status's `context`. */
 const checkNameOf = (check: any): string => String(check?.name ?? check?.context ?? "");
 
-
 /** The rollup of a pull request narrowed to the newest run per name, which is the only narrowing a question about its checks may ask of (`checksSettledGreen`), after the cancelled duplicates are set aside ({@link withoutSupersededRuns}). */
 const newestChecksOf = (pr: any): any[] => newestPerName(withoutSupersededRuns(Array.isArray(pr?.statusCheckRollup) ? pr.statusCheckRollup : []));
 
