@@ -35,8 +35,8 @@ export class JournalTally {
     const message = messageOf(entry.MESSAGE);
     if (this.secrets.some(([, secret]) => secret.test(message))) return;
     const shaped = shapeOf(entry, message);
-    if (this.ask.unit !== undefined && shaped.unit !== this.ask.unit) return;
     const host = typeof entry._HOSTNAME === "string" ? entry._HOSTNAME : this.host;
+    if (!this.isAsked(shaped.unit, host)) return;
     const line = { ...shaped, host, message, atMs: Number(entry.__REALTIME_TIMESTAMP) / 1000 };
     if (line.event === "failed" || line.event === "restart") this.countUnit(line);
     if (line.level === "error") this.countError(line);
@@ -46,6 +46,11 @@ export class JournalTally {
     const failedUnits = [...this.units.values()].sort((one, two) => two.failed - one.failed || two.restarts - one.restarts).slice(0, FAILED_UNITS_SHOWN);
     const errors = [...this.errors.values()].sort((one, two) => two.total - one.total).slice(0, ERRORS_SHOWN);
     return { since: this.ask.sinceMs, ownHost: this.host, failedUnits, errors };
+  }
+
+  /** Whether a line of `unit` on `host` is one the ask names, as the store's filter has it. */
+  private isAsked(unit: string, host: string): boolean {
+    return (this.ask.unit === undefined || unit === this.ask.unit) && (this.ask.host === undefined || host === this.ask.host);
   }
 
   private countUnit({ host, unit, event, atMs }: Line): void {

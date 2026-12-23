@@ -33,7 +33,7 @@ export function journalReader({ host = hostname(), platform = process.platform, 
   const inTurn = atMostAtOnce(AT_ONCE);
   async function read(ask: ErrorsAsk): Promise<ErrorsRead> {
     if (platform !== "linux") throw new JournalRefusal(404, noJournal(env));
-    const args = [host, String(ask.sinceMs), ...(ask.unit === undefined ? [] : [ask.unit])];
+    const args = [host, JSON.stringify(ask)];
     return inTurn(() => childRead(args, { readMs, env }));
   }
   return { host, read };
@@ -60,25 +60,33 @@ type Limits = Readonly<{ readMs: number; env: NodeJS.ProcessEnv }>;
 /** What `child.ts` prints for `args`, run with `env`. It and its `journalctl` are one process group, killed together at `readMs`. */
 async function childRead(args: readonly string[], { readMs, env }: Limits): Promise<ErrorsRead> {
   const child = spawn(process.execPath, [CHILD, ...args], { env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
-  const limit = AbortSignal.timeout(readMs);
-  limit.addEventListener("abort", () => killGroup(child.pid));
-  const { code, out, said } = await endOf(child);
-  if (limit.aborted) throw new JournalRefusal(502, `this host's journal was not read in ${readMs / 1000} s: ask for a shorter time (--since)`);
+  let late = false;
+  const limit = setTimeout(() => {
+    late = true;
+    killGroup(child.pid);
+  }, readMs);
+  const { code, out, said } = await endOf(child).finally(() => clearTimeout(limit));
+  if (late) throw new JournalRefusal(502, `this host's journal was not read in ${readMs / 1000} s: ask for a shorter time (--since)`);
   if (code !== 0) throw new Error(said.trim().split("\n")[0] || `the reader ended with ${code}`);
   return JSON.parse(out) as ErrorsRead;
 }
 
-const killGroup = (leader: number | undefined): void => {
-  if (leader !== undefined) process.kill(-leader, "SIGKILL");
-};
+/** Kills the process group of `leader`. A group that has just ended is left as it is: a throw from a timer would end the board. */
+function killGroup(leader: number | undefined): void {
+  try {
+    if (leader !== undefined) process.kill(-leader, "SIGKILL");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+  }
+}
 
 type Ended = Readonly<{ code: number | null; out: string; said: string }>;
 
 /** The exit code of `child`, once it has ended, with all it wrote. */
-function endOf(child: ChildProcessByStdio<null, Readable, Readable>): Promise<Ended> {
+export function endOf(child: ChildProcessByStdio<null, Readable, Readable>): Promise<Ended> {
   const out: string[] = [];
   const said: string[] = [];
-  child.stdout.setEncoding("utf8").on("data", (chunk: string) => out.push(chunk));
-  child.stderr.setEncoding("utf8").on("data", (chunk: string) => said.push(chunk));
+  child.stdout?.setEncoding("utf8").on("data", (chunk: string) => out.push(chunk));
+  child.stderr?.setEncoding("utf8").on("data", (chunk: string) => said.push(chunk));
   return new Promise((resolve, reject) => child.once("error", reject).once("close", (code) => resolve({ code, out: out.join(""), said: said.join("") })));
 }

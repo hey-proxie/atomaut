@@ -5,10 +5,9 @@
  */
 import { spawn } from "node:child_process";
 import { realpathSync } from "node:fs";
-import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { secretPatterns, UNIT_FIELDS, unitOf, type SecretPattern } from "./journal.ts";
+import { linesOf, secretPatterns, UNIT_FIELDS, unitOf, type SecretPattern } from "./journal.ts";
 
 /** The count of one scan. */
 export class SecretScan {
@@ -59,7 +58,7 @@ export async function scanJournal(since: string): Promise<SecretScan> {
   const fields = ["MESSAGE", ...UNIT_FIELDS].join(",");
   const journal = spawn("journalctl", [`--since=${since}`, "--output=json", `--output-fields=${fields}`, "--all"], { stdio: ["ignore", "pipe", "inherit"] });
   const ended = new Promise<number | null>((resolve, reject) => journal.once("error", reject).once("close", resolve));
-  for await (const line of createInterface({ input: journal.stdout })) scan.add(line);
+  for await (const line of linesOf(journal.stdout)) scan.add(line);
   const code = await ended;
   if (code !== 0) throw new Error(`journalctl ended with ${code}: the journal was not scanned`);
   return scan;

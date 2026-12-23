@@ -3,6 +3,7 @@
 /** HEY-321: a board with no monitoring store counts its own host's journal by the rules the store's lines are made with. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
@@ -10,7 +11,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { MONITORING_DIR } from "../journal.ts";
 import { EVENT_CASES, NOT_ERRORS, STILL_ERRORS } from "../line-cases.test.support.ts";
 import { lineWith, MADE_UP_SECRETS, MORE_SECRET_LINES } from "../secrets.test.support.ts";
-import { journalReader } from "./reader.ts";
+import { endOf, journalReader } from "./reader.ts";
 import { EVENT_IDS, kindOf, SHAPE_RULES, shapeOf } from "./rules.ts";
 import { JournalTally } from "./tally.ts";
 
@@ -143,4 +144,36 @@ test("a read past its limit is killed with its journalctl, and only two run at o
     assert.equal(runs(`${pids}.${index}`), false, pid);
   }
   await assert.rejects(journal.read({ sinceMs: SINCE }), { status: 502 }, "a finished read frees its place");
+});
+
+test("a finished read leaves nothing that acts at its time limit", async () => {
+  const { journal } = readerOver(`echo '${printed}'`, 1_000);
+  const read = await journal.read({ sinceMs: SINCE });
+  await new Promise((done) => setTimeout(done, 1_200));
+  assert.equal(read.failedUnits.length, 1, "and the process is still here");
+});
+
+test("a message with a line or paragraph separator is one line", async () => {
+  const { journal } = readerOver(`printf '%s\\n' '${record({ UNIT: "a.service", PRIORITY: "3", MESSAGE: "made\u2028up\u2029here" })}'`);
+  assert.equal((await journal.read({ sinceMs: SINCE })).errors[0]?.total, 1);
+});
+
+test("a host with no journalctl on PATH is told which program could not be run", async () => {
+  const journal = journalReader({ host: "agents", platform: "linux", env: { PATH: tmpDir("own-journal-empty-") } });
+  await assert.rejects(journal.read({ sinceMs: SINCE }), { message: "spawn journalctl ENOENT" });
+});
+
+test("the host's own name, when asked for, leaves out lines another name wrote", async () => {
+  const lines = ["agents", "old-name"].map((host) => record({ _HOSTNAME: host, UNIT: "a.service", MESSAGE_ID: FAILED, MESSAGE: "it failed" }));
+  const { journal } = readerOver(lines.map((line) => `echo '${line}'`).join("\n"));
+  const named = await journal.read({ sinceMs: SINCE, host: "agents" });
+  assert.deepEqual([named.failedUnits.map((row) => row.host), named.errors.map((row) => row.host)], [["agents"], ["agents"]]);
+  assert.equal((await journal.read({ sinceMs: SINCE })).failedUnits.length, 2);
+});
+
+test("a child that could not be started at all, with no streams, is refused with its error", async () => {
+  const child = new EventEmitter();
+  const ended = endOf(child as Parameters<typeof endOf>[0]);
+  child.emit("error", new Error("spawn EMFILE"));
+  await assert.rejects(ended, { message: "spawn EMFILE" });
 });
