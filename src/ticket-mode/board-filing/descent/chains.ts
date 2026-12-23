@@ -4,6 +4,8 @@
  * board never queues it by itself later.
  */
 import { type Descent, type FilingLedger, loadLedger } from "../ledger.ts";
+import { isExempt } from "./exempt.ts";
+import { parentIn } from "./line.ts";
 
 /** How often at most the tracker is asked whether a parked ticket has ended. */
 export const ENDED_CHECK_MS = 60 * 60 * 1000;
@@ -60,8 +62,18 @@ export async function retired(reads: RetireReads): Promise<FilingLedger> {
  */
 export const parkedKeys = (stateDir: string): ReadonlySet<string> => new Set(Object.entries(loadLedger(stateDir).descent ?? {}).filter(([, { parked }]) => parked).map(([key]) => key));
 
+/** A queued run as far as telling a finding reads it. */
+type Queued = Readonly<{ ticket: Readonly<{ key: string; title: string; description: string }> }>;
+
 /**
- * The tickets that, queued by the board, start after every ticket with a priority: every filed finding that does not keep today's way. THROWS when the ledger cannot be read.
+ * The tickets that, queued by the board, start after every ticket with a priority: every filed finding that does not keep today's way. A finding filed before its line was recorded is told by its description. THROWS when the ledger
+ * cannot be read.
  * @param stateDir the board's state directory
+ * @param entries the queued runs
  */
-export const findingKeys = (stateDir: string): ReadonlySet<string> => new Set(Object.entries(loadLedger(stateDir).descent ?? {}).filter(([, { exempt }]) => exempt !== true).map(([key]) => key));
+export function findingKeys(stateDir: string, entries: readonly Queued[]): ReadonlySet<string> {
+  const descent = loadLedger(stateDir).descent ?? {};
+  const recorded = Object.entries(descent).filter(([, { exempt }]) => exempt !== true).map(([key]) => key);
+  const unrecorded = entries.filter(({ ticket }) => !(ticket.key in descent) && parentIn(ticket.description) !== null && !isExempt({ ...ticket, escalation: null }));
+  return new Set([...recorded, ...unrecorded.map(({ ticket }) => ticket.key)]);
+}

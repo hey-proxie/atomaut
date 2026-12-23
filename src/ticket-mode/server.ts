@@ -547,7 +547,7 @@ export function createBoard(deps: BoardDeps) {
     const queue = store.get();
     const queued = again ? queueOnChoice(queue, { tickets, choice, now: now(), planFirst: first, keepExisting }) : { queue: enqueue(queue, tickets, choice, now(), first), choices: [] };
     const added = tickets.filter((ticket) => find(queue, ticket.key) === undefined).map(({ key }) => key);
-    store.set(origin === undefined ? queued.queue : markQueuedBy(queued.queue, added, { ...origin, findings: findingKeys(settings.stateDir) }));
+    store.set(origin === undefined ? queued.queue : markQueuedBy(queued.queue, added, { ...origin, findings: findingKeys(settings.stateDir, queued.queue.entries) }));
     wake();
     return queued.choices;
   }

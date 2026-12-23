@@ -166,7 +166,7 @@ async function askQueue(ctx: PoolContext, key: string): Promise<string | null> {
  * @param key the ticket's key
  */
 function markQueued(ctx: PoolContext, memory: Memory, key: string): void {
-  ctx.store.set(markQueuedBy(ctx.store.get(), [key], { ...UNBLOCKED_ORIGIN, findings: findingKeys(ctx.settings.stateDir) }));
+  ctx.store.set(markQueuedBy(ctx.store.get(), [key], { ...UNBLOCKED_ORIGIN, findings: findingKeys(ctx.settings.stateDir, ctx.store.get().entries) }));
   memory.refused.delete(key);
   remember(memory, { seen: queued(memory.seen, key) });
   log(`${key}: queued by=${UNBLOCKED_ORIGIN.by} reason=${UNBLOCKED_ORIGIN.reason}: its blockers ${blockerKeys(memory, key)} are all done`);
