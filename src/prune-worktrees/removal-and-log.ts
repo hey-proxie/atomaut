@@ -176,7 +176,7 @@ type PinnedEdits = { salvaged: string[] | undefined; edits: string | null; };
 
 function pinBeforeRemoval(path: string, recovery: Recovery, { run, now, repoRoot }: { run: typeof defaultRun; now: number; repoRoot: string; }): { reason: string; } | PinnedEdits {
   if (!recovery.salvage) return { salvaged: undefined, edits: null };
-  const made = salvageTracked(path, repoRoot, recovery, { run, now });
+  const made = salvageTracked(path, repoRoot, { recovery, run, now });
   if ("reason" in made) return { reason: made.reason };
   return { salvaged: made.refs, edits: made.edits };
 }

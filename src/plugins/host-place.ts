@@ -19,7 +19,7 @@ export function wrapperInputsOf(host: Readonly<HostConfig>): WrapperInputs {
  */
 export function hostPlaceOf(host: Readonly<HostConfig>): HostPlace {
   const primary = host.projects.find((project) => project.id === host.primary);
-  if (primary === undefined) throw new HostConfigRefusal("primary", `\`${host.primary}\` is not one of \`projects\``, "host.json");
+  if (primary === undefined) throw new HostConfigRefusal("primary", `\`${host.primary}\` is not one of \`projects\``, { source: "host.json" });
   return { binDir: host.binDir, tool: host.tool, checkout: primary.checkout, stateEntry: (name) => stateEntryPath(name, { host, home: host.home, env: {} }) };
 }
 

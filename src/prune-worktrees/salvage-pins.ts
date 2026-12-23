@@ -29,15 +29,15 @@ const SALVAGE_IDENTITY = ["-c", "user.name=prune-worktrees", "-c", "user.email=p
  *
  * @param worktreePath the tree whose work is pinned
  * @param repoRoot the repository the refs are written in
- * @param recovery what the recovery read found
- * @param deps the git runner and the clock
+ * @param deps the recovery read, the git runner and the clock
+ * @param deps.recovery what the recovery read found
  * @param deps.run the git runner
  * @param deps.now the time the refs are named with, in milliseconds
  *
  * @returns the refs and the commit holding the edits (the one the tree is
  *   then held to, see `discardPinnedEdits`), or why none could be trusted -- the tree then stands, DIRTY
  */
-export function salvageTracked(worktreePath: string, repoRoot: string, recovery: Recovery, { run, now }: { run: typeof defaultRun; now: number; }): { refs: string[]; edits: string; } | { reason: string; } {
+export function salvageTracked(worktreePath: string, repoRoot: string, { recovery, run, now }: { recovery: Recovery; run: typeof defaultRun; now: number; }): { refs: string[]; edits: string; } | { reason: string; } {
   const epoch = Math.floor(now / 1000);
   const name = salvageTreeKey(worktreePath);
   const mine = new RegExp(`^${SALVAGE_REF_PREFIX}${name.replace(/[.]/g, "\\.")}-(head-)?\\d+$`);

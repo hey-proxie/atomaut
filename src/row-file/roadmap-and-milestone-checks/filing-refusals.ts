@@ -29,13 +29,13 @@ export const usesMilestones = (tracker: Tracker, { tracker: trackers }: { tracke
  * milestones of its own. A milestone list that cannot be read files the row with a warning: the clock (`milestoneClockFact`) does not count an org row either way.
  * @param argv the filing's arguments, from which the milestone is read
  * @param body the row's body, read for its `## Region` section
- * @param tracker the tracker the row is filed into
- * @param declaration the adopter declaration, which judges the row's kind
- * @param deps @returns {string | null}
- * @param deps.primaryMilestones the reader of the tracker's primary milestone titles
- * @param deps.run the `gh` call, the real one unless a test hands it another
+ * @param options @returns {string | null}
+ * @param options.tracker the tracker the row is filed into
+ * @param options.declaration the adopter declaration, which judges the row's kind
+ * @param options.primaryMilestones the reader of the tracker's primary milestone titles
+ * @param options.run the `gh` call, the real one unless a test hands it another
  */
-export function primaryMilestoneRefusal(argv: string[], body: string, tracker: Tracker, declaration: AdopterDeclaration, { primaryMilestones, run }: { primaryMilestones: typeof primaryMilestoneTitles; run: typeof defaultRun; }): string | null {
+export function primaryMilestoneRefusal(argv: string[], body: string, { tracker, declaration, primaryMilestones, run }: { tracker: Tracker; declaration: AdopterDeclaration; primaryMilestones: typeof primaryMilestoneTitles; run: typeof defaultRun; }): string | null {
   const milestone = milestoneFromArgv(argv);
   if (milestone === null || !usesMilestones(tracker, declaration) || !adopterFacingDeclared(declaration)) return null;
   const primaries = primaryMilestones({ run, repo: tracker.repo });
@@ -51,7 +51,7 @@ function warnUnreadMilestones(repo: string, milestone: string): null {
   return null;
 }
 
-function orgRowInPrimaryRefusal(milestone: string, because: string): string {
+function orgRowInPrimaryRefusal(milestone: string, because: string | null): string {
   return `row-file: REFUSING to file an org row into the primary milestone "${milestone}" -- nothing was sent to GitHub.\n`
     + `  The milestone holds adopter-facing rows only (#4378), and this row is not one: ${because}.\n`
     + `  Either: --milestone "${OUT_OF_RELEASE_MILESTONE}" --label ${OUT_OF_RELEASE} -- the row is org work and is outside the release\n`

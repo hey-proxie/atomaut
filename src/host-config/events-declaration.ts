@@ -32,7 +32,7 @@ export function readEvents(host: Record<string, unknown>, source: string): Reado
   const events = requiredObject(host.events, "events", source);
   const kind = Object.hasOwn(events, "source") ? requiredString({ from: events, name: "source", at: "events.", source }) : "poll";
   if (kind !== "poll" && kind !== "webhook") {
-    throw new HostConfigRefusal("events.source", `it must be "poll" or "webhook", not ${JSON.stringify(kind)}`, source);
+    throw new HostConfigRefusal("events.source", `it must be "poll" or "webhook", not ${JSON.stringify(kind)}`, { source });
   }
   if (kind === "poll") return readPollEvents(events, source);
   return readWebhookEvents(events, source);
@@ -48,7 +48,7 @@ function readPollEvents(events: Record<string, unknown>, source: string): Readon
   const reconcileMinutes = readReconcileMinutes(events, source);
   const tunnelFacts = readTunnelFacts(events, source);
   const funnel = tunnelFacts.tunnel === "tailscale-funnel";
-  if (Object.hasOwn(events, "receiver") && !Object.hasOwn(events, "tunnel")) throw new HostConfigRefusal("events.receiver", "it names a receiver, and `source` is `poll` with no `tunnel`, so it would be ignored", source);
+  if (Object.hasOwn(events, "receiver") && !Object.hasOwn(events, "tunnel")) throw new HostConfigRefusal("events.receiver", "it names a receiver, and `source` is `poll` with no `tunnel`, so it would be ignored", { source });
   const receiver = funnel || Object.hasOwn(events, "receiver") ? readDeclaredReceiver(events, source, "a `tailscale-funnel` tunnel needs the receiver it exposes") : undefined;
   if (reconcileMinutes === undefined && receiver === undefined && Object.keys(tunnelFacts).length === 0) return POLL;
   return Object.freeze({ source: "poll", ...(reconcileMinutes === undefined ? {} : { reconcileMinutes }), ...(receiver === undefined ? {} : { receiver }), ...tunnelFacts });
@@ -73,7 +73,7 @@ function readWebhookEvents(events: Record<string, unknown>, source: string): Rea
  * @returns the receiver
  */
 function readDeclaredReceiver(events: Record<string, unknown>, source: string, why: string): Readonly<EventsReceiver> {
-  if (!Object.hasOwn(events, "receiver")) throw new HostConfigRefusal("events.receiver", `it is missing; ${why}`, source);
+  if (!Object.hasOwn(events, "receiver")) throw new HostConfigRefusal("events.receiver", `it is missing; ${why}`, { source });
   return readReceiver(requiredObject(events.receiver, "events.receiver", source), source);
 }
 
@@ -99,7 +99,7 @@ function readReceiverPort(receiver: Record<string, unknown>, source: string): nu
   const isInvalidPort = typeof port !== "number" || !Number.isInteger(port) || port < 1024 || port > 65535;
   if (isInvalidPort) {
     const why = Object.hasOwn(receiver, "port") ? `it must be an integer from 1024 to 65535, not ${JSON.stringify(port)}` : "it is missing";
-    throw new HostConfigRefusal("events.receiver.port", why, source);
+    throw new HostConfigRefusal("events.receiver.port", why, { source });
   }
   return port;
 }
@@ -112,7 +112,7 @@ function readReceiverPort(receiver: Record<string, unknown>, source: string): nu
 function readReceiverTunnel(receiver: Record<string, unknown>, source: string): "cloudflare" | "tailscale" {
   const tunnel = requiredString({ from: receiver, name: "tunnel", at: "events.receiver.", source });
   if (tunnel !== "cloudflare" && tunnel !== "tailscale") {
-    throw new HostConfigRefusal("events.receiver.tunnel", `it must be "cloudflare" or "tailscale", not ${JSON.stringify(tunnel)}`, source);
+    throw new HostConfigRefusal("events.receiver.tunnel", `it must be "cloudflare" or "tailscale", not ${JSON.stringify(tunnel)}`, { source });
   }
   return tunnel;
 }
@@ -132,7 +132,7 @@ function readTunnelFacts(events: Record<string, unknown>, source: string): Event
   if (tunnel !== undefined) facts.tunnel = tunnel;
   if (Object.hasOwn(events, "publicUrl")) facts.publicUrl = readPublicUrl(events.publicUrl, source);
   if (facts.tunnel !== "tailscale-funnel") return facts;
-  if (facts.publicUrl === undefined) throw new HostConfigRefusal("events.publicUrl", "it is missing; a `tailscale-funnel` tunnel serves the receiver at a path, and nothing else names it", source);
+  if (facts.publicUrl === undefined) throw new HostConfigRefusal("events.publicUrl", "it is missing; a `tailscale-funnel` tunnel serves the receiver at a path, and nothing else names it", { source });
   refuseFunnelWithOtherTunnel(events, source);
   return facts;
 }
@@ -146,7 +146,7 @@ function readTunnelName(events: Record<string, unknown>, source: string): Events
   if (!Object.hasOwn(events, "tunnel")) return undefined;
   const tunnel = events.tunnel;
   if (!EVENTS_TUNNELS.includes(tunnel as EventsTunnel)) {
-    throw new HostConfigRefusal("events.tunnel", `it must be "tailscale-funnel" or "none", not ${JSON.stringify(tunnel)}`, source);
+    throw new HostConfigRefusal("events.tunnel", `it must be "tailscale-funnel" or "none", not ${JSON.stringify(tunnel)}`, { source });
   }
   return tunnel as EventsTunnel;
 }
@@ -159,7 +159,7 @@ function readTunnelName(events: Record<string, unknown>, source: string): Events
 function refuseFunnelWithOtherTunnel(events: Record<string, unknown>, source: string): void {
   const receiver = Object.hasOwn(events, "receiver") ? requiredObject(events.receiver, "events.receiver", source) : undefined;
   if (receiver !== undefined && receiver.tunnel !== "tailscale") {
-    throw new HostConfigRefusal("events.receiver.tunnel", `it must be "tailscale" when \`events.tunnel\` is "tailscale-funnel", not ${JSON.stringify(receiver.tunnel)}`, source);
+    throw new HostConfigRefusal("events.receiver.tunnel", `it must be "tailscale" when \`events.tunnel\` is "tailscale-funnel", not ${JSON.stringify(receiver.tunnel)}`, { source });
   }
 }
 
@@ -169,7 +169,7 @@ function refuseFunnelWithOtherTunnel(events: Record<string, unknown>, source: st
  * @returns the release the checkout follows
  */
 function readPublicUrl(value: unknown, source: string): string {
-  const refuse = (why: string) => new HostConfigRefusal("events.publicUrl", `${why}, not ${JSON.stringify(value)}`, source);
+  const refuse = (why: string) => new HostConfigRefusal("events.publicUrl", `${why}, not ${JSON.stringify(value)}`, { source });
   if (typeof value !== "string") throw refuse("it must be a string `https://<host>/<path>`");
   const url = parsePublicUrl(value, refuse);
   if (isNonPublicUrl(url, value)) {
@@ -209,7 +209,7 @@ function readReconcileMinutes(events: Record<string, unknown>, source: string): 
   if (!Object.hasOwn(events, "reconcileMinutes")) return undefined;
   const value = events.reconcileMinutes;
   if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
-    throw new HostConfigRefusal("events.reconcileMinutes", `it must be a positive whole number of minutes, not ${JSON.stringify(value)}`, source);
+    throw new HostConfigRefusal("events.reconcileMinutes", `it must be a positive whole number of minutes, not ${JSON.stringify(value)}`, { source });
   }
   return value;
 }

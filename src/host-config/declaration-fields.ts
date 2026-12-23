@@ -11,15 +11,15 @@ export class HostConfigRefusal extends Error {
   /**
    * @param field the field the refusal names
    * @param why what is wrong with it
-   * @param source the file the value came from
-   * @param options the refusal's options
-   * @param options.cause the error this refusal wraps, if any
+   * @param detail where the refusal comes from, and the error it wraps
+   * @param detail.source the file the value came from
+   * @param detail.cause the error this refusal wraps, if any
    */
-  constructor(field: string, why: string, source: string, options?: { cause?: unknown; }) {
-    super(`${source}: \`${field}\` ${why}`, options);
+  constructor(field: string, why: string, detail: { source: string; cause?: unknown; }) {
+    super(`${detail.source}: \`${field}\` ${why}`, detail);
     this.name = "HostConfigRefusal";
     this.field = field;
-    this.source = source;
+    this.source = detail.source;
   }
 }
 
@@ -46,7 +46,7 @@ export function readDeclarationText(path: string, read: (path: string, encoding:
   try {
     return read(path, "utf8");
   } catch (cause) {
-    throw new HostConfigRefusal("(file)", "the declaration cannot be read", path, { cause });
+    throw new HostConfigRefusal("(file)", "the declaration cannot be read", { source: path, cause });
   }
 }
 
@@ -59,7 +59,7 @@ export function parseDeclarationJson(text: string, source: string): unknown {
   try {
     return JSON.parse(text);
   } catch (cause) {
-    throw new HostConfigRefusal("(file)", "it is not valid JSON", source, { cause });
+    throw new HostConfigRefusal("(file)", "it is not valid JSON", { source, cause });
   }
 }
 
@@ -75,7 +75,7 @@ export function requiredList({ from, name, at, source }: { from: Record<string, 
   const value = from[name];
   if (!Array.isArray(value)) {
     const why = Object.hasOwn(from, name) ? `it must be a list, not ${describe(value)}` : "it is missing";
-    throw new HostConfigRefusal(`${at}${name}`, why, source);
+    throw new HostConfigRefusal(`${at}${name}`, why, { source });
   }
   return value;
 }
@@ -105,7 +105,7 @@ export function requiredPath({ from, name, at, source }: { from: Record<string, 
   const value = requiredString({ from, name, at, source });
   const badPath = !isAbsolute(value) || (value.length > 1 && value.endsWith("/"));
   if (badPath) {
-    throw new HostConfigRefusal(`${at}${name}`, `it must be an absolute path with no trailing slash, not ${JSON.stringify(value)}`, source);
+    throw new HostConfigRefusal(`${at}${name}`, `it must be an absolute path with no trailing slash, not ${JSON.stringify(value)}`, { source });
   }
   return value;
 }
@@ -121,7 +121,7 @@ export function requiredString({ from, name, at, source }: { from: Record<string
   const value = from[name];
   if (typeof value !== "string") {
     const why = Object.hasOwn(from, name) ? `it must be a string, not ${describe(value)}` : "it is missing";
-    throw new HostConfigRefusal(`${at}${name}`, why, source);
+    throw new HostConfigRefusal(`${at}${name}`, why, { source });
   }
   return value;
 }
@@ -133,6 +133,6 @@ export function requiredString({ from, name, at, source }: { from: Record<string
  * @returns the object
  */
 export function requiredObject(entry: unknown, at: string, source: string): Record<string, unknown> {
-  if (!isObject(entry)) throw new HostConfigRefusal(at, `it must be an object, not ${describe(entry)}`, source);
+  if (!isObject(entry)) throw new HostConfigRefusal(at, `it must be an object, not ${describe(entry)}`, { source });
   return entry;
 }

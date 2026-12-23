@@ -44,7 +44,7 @@ export function renderReport(report: ReturnType<typeof buildReport>): string {
  */
 function trendLines({ numbers, previous, dora, pause }: ReturnType<typeof buildReport>): string[] {
   const against = previous.status === "read" ? `the previous reading, ${previous.date}` : previous.status === "none" ? "the previous reading (none yet)" : `the previous reading (${UNKNOWN}: ${READINGS_FILE} could not be read)`;
-  const lines = compareReadings(numbers, previous, doraDeclarations(dora), pause).map((comparison) => {
+  const lines = compareReadings(numbers, previous, { declarations: doraDeclarations(dora), pause }).map((comparison) => {
     if (comparison.verdict === "undefined") return `- ${comparison.label}: undefined (nothing to measure today; not 0)`;
     if (comparison.verdict === "undeclared") return `- ${comparison.label}: NO DIRECTION DECLARED -- a defect in org-retro.ts's NUMBERS table, not a reading (now ${shown(comparison.current)})`;
     const was = comparison.previous === null || previous.status !== "read" ? "" : `, previous ${shown(comparison.previous)} on ${previous.date}${comparison.delta === null ? "" : `, delta ${comparison.delta > 0 ? "+" : ""}${grouped(comparison.delta)}`}`;
@@ -61,10 +61,11 @@ function trendLines({ numbers, previous, dora, pause }: ReturnType<typeof buildR
  * @param numbers the report's own numbers
  * @param previous the previous reading each number is held against
  * `pause` (from `pauseOf`) turns a `worse` into `paused` when the pause covers more than half of either window; `null` (unknown) leaves every verdict as it was.
- * @param [declarations]
- * @param [pause]
+ * @param options the declarations and the pause, both optional
+ * @param options.declarations
+ * @param options.pause
  */
-export function compareReadings(numbers: Record<string, number | null>, previous: ReturnType<typeof previousReading>, declarations: readonly { id: string; label: string; better: "lower" | "higher"; undefinedToday?: boolean; }[] = [], pause: PauseReading | null = null) {
+export function compareReadings(numbers: Record<string, number | null>, previous: ReturnType<typeof previousReading>, { declarations = [], pause = null }: { declarations?: readonly { id: string; label: string; better: "lower" | "higher"; undefinedToday?: boolean; }[]; pause?: PauseReading | null; } = {}) {
   return Object.entries(numbers).map(([id, current]) => {
     const declared = NUMBERS.find((n) => n.id === id) ?? declarations.find((n) => n.id === id);
     const before = previous.status === "read" ? (previous.numbers[id] ?? null) : null;

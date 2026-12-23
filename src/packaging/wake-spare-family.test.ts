@@ -41,7 +41,7 @@ const noSettle = () => {};
 const NO_TRANSCRIPTS = join(tmpdir(), "a11y-3549-no-transcripts");
 const deliver: typeof settlingDeliver = (...args) => {
   const [orders, agents, roster, deps] = args;
-  return settlingDeliver(orders, agents, roster, { ...deps, sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
+  return settlingDeliver(orders, { agents, roster }, { ...deps, sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
 };
 
 const agents = (spec: Record<string, string>) =>
@@ -237,9 +237,9 @@ test("#2403 ACCEPTANCE (2), reader 4 -- runnerReason compares the label to the a
 
 test("#2403: pr-open labels a PR opened from a family member's tree, and not one from a non-member's", () => {
   const args = ["--head", "agent/x-2403"];
-  assert.deepEqual(labelAfterCreate("create", args, "worker-9"),
+  assert.deepEqual(labelAfterCreate("create", args, { owner: "worker-9" }),
     [["fake-label", "session:worker-9", "", "--head", "agent/x-2403"]], "the label step the code host builds for `session:<name>` (its real argument list is plugins/github/rows/pullwork-rows.test.ts)");
-  assert.deepEqual(labelAfterCreate("create", args, "worker-3"), []);
+  assert.deepEqual(labelAfterCreate("create", args, { owner: "worker-3" }), []);
 });
 
 test("#2403: `row-claim` creates `session:worker-<n>` before adding it, so the first use of an address never fails", () => {
@@ -376,6 +376,6 @@ function overThresholdHome(): string {
 
 test("#3549 THE WRAPPER DOES NOT READ THE HOST'S TRANSCRIPTS: an over-threshold transcript under $HOME is not acted on, and IS through the default", () => {
   assert.equal(compactsFromHostTranscript((run) => deliver([ROW_ORDER], agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-2403": "idle" }), REAL_ROSTER, { run })), false, "the wrapper's empty root: nothing to compact");
-  assert.equal(compactsFromHostTranscript((run) => settlingDeliver([ROW_ORDER], agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-2403": "idle" }), REAL_ROSTER, { run, sleep: noSettle })), true,
+  assert.equal(compactsFromHostTranscript((run) => settlingDeliver([ROW_ORDER], { agents: agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-2403": "idle" }), roster: REAL_ROSTER }, { run, sleep: noSettle })), true,
     "POSITIVE CONTROL: the default root WOULD have read it, so the line above is the wrapper's doing and not an unreadable fixture");
 });

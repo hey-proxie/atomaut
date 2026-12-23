@@ -212,7 +212,7 @@ function refusalAfterLanes(argv: string[], ctx: ReturnType<typeof mergeIssueDeps
 function releaseRefusalOf(argv: string[], ctx: ReturnType<typeof mergeIssueDeps>, { body, tracker }: FilingFacts): string | null {
   const { run, milestones, primaryMilestones, declaration } = ctx;
   return declaresRelease(argv)
-    ? primaryMilestoneRefusal(argv, body, tracker, declaration, { primaryMilestones, run })
+    ? primaryMilestoneRefusal(argv, body, { tracker, declaration, primaryMilestones, run })
     : undeclaredReleaseRefusal(tracker, declaration, { run, milestones });
 }
 

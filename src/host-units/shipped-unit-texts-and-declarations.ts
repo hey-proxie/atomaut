@@ -327,7 +327,7 @@ export function readProjectRepo(settings: string, read: typeof readFileSync): st
   const repo = Array.isArray(parsed?.code) ? parsed.code[0]?.repo : undefined;
   if (repo === undefined) return null;
   if (typeof repo !== "string" || !REPO_SLUG.test(repo)) {
-    throw new HostConfigRefusal("code[0].repo", `it is written into a unit line, so it must be owner/name, not ${JSON.stringify(repo)}`, path);
+    throw new HostConfigRefusal("code[0].repo", `it is written into a unit line, so it must be owner/name, not ${JSON.stringify(repo)}`, { source: path });
   }
   return repo;
 }
@@ -373,7 +373,7 @@ function beforeTicksOf(host: HostConfig, read: typeof readFileSync): BeforeTick[
     const command = readBeforeTick(settings, (read as (path: string, encoding: "utf8") => string));
     if (command === null) return [];
     if (namesToolCommand(command) && id !== host.primary) {
-      throw new HostConfigRefusal("beforeTick", `\`${command}\` runs the tool, which serves the host's primary project (\`${host.primary}\`) and not \`${id}\``, join(settings, PROJECT_DECLARATION_PATH));
+      throw new HostConfigRefusal("beforeTick", `\`${command}\` runs the tool, which serves the host's primary project (\`${host.primary}\`) and not \`${id}\``, { source: join(settings, PROJECT_DECLARATION_PATH) });
     }
     return [{ checkout, command }];
   });

@@ -40,7 +40,7 @@ export function parseUnitsDeclaration(text: string, source: string = PROJECT_DEC
 function readUnitsPrefix(units: Record<string, unknown>, source: string): string {
   const prefix = requiredString({ from: units, name: "prefix", at: "units.", source });
   if (!/^[A-Za-z0-9._-]+$/.test(prefix)) {
-    throw new HostConfigRefusal("units.prefix", `it must be a non-empty unit-name prefix, not ${JSON.stringify(prefix)}`, source);
+    throw new HostConfigRefusal("units.prefix", `it must be a non-empty unit-name prefix, not ${JSON.stringify(prefix)}`, { source });
   }
   return prefix;
 }
@@ -52,7 +52,7 @@ function readUnitsPrefix(units: Record<string, unknown>, source: string): string
  */
 function readBoardReportWorkflow(units: Record<string, unknown>, source: string): string {
   const boardReportWorkflow = requiredString({ from: units, name: "boardReportWorkflow", at: "units.", source });
-  if (boardReportWorkflow === "") throw new HostConfigRefusal("units.boardReportWorkflow", "it is empty", source);
+  if (boardReportWorkflow === "") throw new HostConfigRefusal("units.boardReportWorkflow", "it is empty", { source });
   return boardReportWorkflow;
 }
 
@@ -64,7 +64,7 @@ function readBoardReportWorkflow(units: Record<string, unknown>, source: string)
 function readOwnUnits(units: Record<string, unknown>, source: string): string[] {
   return requiredList({ from: units, name: "own", at: "units.", source }).map((name, index) => {
     if (typeof name !== "string" || !/\.(service|timer)$/.test(name)) {
-      throw new HostConfigRefusal(`units.own[${index}]`, `it must be the file name of a .service or .timer, not ${JSON.stringify(name)}`, source);
+      throw new HostConfigRefusal(`units.own[${index}]`, `it must be the file name of a .service or .timer, not ${JSON.stringify(name)}`, { source });
     }
     return name;
   });
@@ -99,7 +99,7 @@ export function parseBeforeTick(text: string, source: string = PROJECT_DECLARATI
   if (!Object.hasOwn(declaration, "beforeTick")) return null;
   const command = requiredString({ from: declaration, name: "beforeTick", at: "", source });
   if (command.trim() !== command || command === "" || NOT_A_COMMAND.test(command)) {
-    throw new HostConfigRefusal("beforeTick", `it must be one command with no shell syntax and no systemd specifier, not ${JSON.stringify(command)}`, source);
+    throw new HostConfigRefusal("beforeTick", `it must be one command with no shell syntax and no systemd specifier, not ${JSON.stringify(command)}`, { source });
   }
   return command;
 }

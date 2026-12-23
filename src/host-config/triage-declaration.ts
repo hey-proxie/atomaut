@@ -27,7 +27,7 @@ export function readTriage(host: Record<string, unknown>, source: string): Reado
   const keyPath = optionalPath({ from: triage, name: "keyPath", at: "triage.", source });
   const minConfidence = readMinConfidence(triage, source);
   if (provider === "none") return NONE;
-  if (keyPath === undefined) throw new HostConfigRefusal("triage.keyPath", "it is missing; a `jev` provider needs the file its key is in", source);
+  if (keyPath === undefined) throw new HostConfigRefusal("triage.keyPath", "it is missing; a `jev` provider needs the file its key is in", { source });
   return Object.freeze({ provider: "jev", keyPath, minConfidence });
 }
 
@@ -39,10 +39,10 @@ export function readTriage(host: Record<string, unknown>, source: string): Reado
 function readTriageProvider(triage: Record<string, unknown>, source: string): string {
   const provider = requiredString({ from: triage, name: "provider", at: "triage.", source });
   if (provider === "haiku") {
-    throw new HostConfigRefusal("triage.provider", "`haiku` is not built; the Haiku triage is row B's, if #4187 says it earns one", source);
+    throw new HostConfigRefusal("triage.provider", "`haiku` is not built; the Haiku triage is row B's, if #4187 says it earns one", { source });
   }
   if (!TRIAGE_PROVIDERS.includes(provider)) {
-    throw new HostConfigRefusal("triage.provider", `it must be one of ${TRIAGE_PROVIDERS.join(", ")}, not ${JSON.stringify(provider)}`, source);
+    throw new HostConfigRefusal("triage.provider", `it must be one of ${TRIAGE_PROVIDERS.join(", ")}, not ${JSON.stringify(provider)}`, { source });
   }
   return provider;
 }
@@ -57,7 +57,7 @@ function readMinConfidence(triage: Record<string, unknown>, source: string): num
   const value = triage.minConfidence;
   const confidenceRefused = typeof value !== "number" || !(value >= 0 && value <= 1);
   if (confidenceRefused) {
-    throw new HostConfigRefusal("triage.minConfidence", `it must be a number from 0 to 1, not ${JSON.stringify(value)}`, source);
+    throw new HostConfigRefusal("triage.minConfidence", `it must be a number from 0 to 1, not ${JSON.stringify(value)}`, { source });
   }
   return value;
 }

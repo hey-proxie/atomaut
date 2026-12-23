@@ -13,7 +13,7 @@ export type HostProject = { id: string, checkout: string, settings?: string };
  */
 export function readProjects(host: Record<string, unknown>, source: string): HostProject[] {
   const list = requiredList({ from: host, name: "projects", at: "", source });
-  if (list.length === 0) throw new HostConfigRefusal("projects", "it is empty; a host serves at least one project", source);
+  if (list.length === 0) throw new HostConfigRefusal("projects", "it is empty; a host serves at least one project", { source });
   const seen = new Set();
   return list.map((entry, index) => readProject({ entry, index, seen, source }));
 }
@@ -30,7 +30,7 @@ function readProject({ entry, index, seen, source }: { entry: unknown; index: nu
   const at = `projects[${index}].`;
   const project = requiredObject(entry, `projects[${index}]`, source);
   const id = requiredString({ from: project, name: "id", at, source });
-  if (id === "" || seen.has(id)) throw new HostConfigRefusal(`${at}id`, id === "" ? "it is empty" : `\`${id}\` is declared twice`, source);
+  if (id === "" || seen.has(id)) throw new HostConfigRefusal(`${at}id`, id === "" ? "it is empty" : `\`${id}\` is declared twice`, { source });
   seen.add(id);
   const checkout = requiredPath({ from: project, name: "checkout", at, source });
   const settings = optionalPath({ from: project, name: "settings", at, source });

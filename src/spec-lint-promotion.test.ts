@@ -66,7 +66,7 @@ const on = (over: SpecLintAtPromotion = {}): SpecLintAtPromotion => ({ enabled: 
  * @param text the row's body, with its claim template and its spec block
  * @param specLint the lint's switch and its file seams
  */
-const reasonOf = (text: string, specLint: SpecLintAtPromotion) => promoteRefusalReason(text, ROW, { code: [] }, specLint);
+const reasonOf = (text: string, specLint: SpecLintAtPromotion) => promoteRefusalReason(text, ROW, { absentDeps: { code: [] }, specLint });
 
 /** Everything stderr said while `fn` ran. */
 async function withStderr<T>(fn: () => Promise<T> | T): Promise<{ result: T; stderr: string }> {

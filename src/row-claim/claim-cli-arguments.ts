@@ -36,8 +36,9 @@ export function claimFlags(rest: string[]): { branch?: string; worktree?: string
 /**
  * The one-line summary of a successful dispatch or claim. The branch is spelled `branch <name>`, not `branch:<name>`, because no label is written any more; the old tip of a leftover branch is named so a reader can find what the name held.
  * @param mode whether the row was dispatched or claimed
- * @param issueNumber the row
- * @param mySession the session that took the row
+ * @param taken the row that was taken, and who took it
+ * @param taken.issueNumber the row
+ * @param taken.mySession the session that took the row
  * @param record the summary's fields
  * @param record.branch the branch the claim records
  * @param record.worktree the worktree the claim records
@@ -46,7 +47,7 @@ export function claimFlags(rest: string[]): { branch?: string; worktree?: string
  * @param record.install what installing the new tree's lockfile came to, said after the worktree so the first failing command is not a mystery
  * @param record.key the tracker key, when the row is in a tracker that is not the first
  */
-export function claimLineFor(mode: "dispatch" | "claim", issueNumber: number, mySession: string, { branch, worktree, adopt, replacedTip, install, key = "" }: { branch?: string; worktree?: string; adopt?: string; replacedTip?: string; install?: string; key?: string; }): string {
+export function claimLineFor(mode: "dispatch" | "claim", { issueNumber, mySession }: Readonly<{ issueNumber: number; mySession: string }>, { branch, worktree, adopt, replacedTip, install, key = "" }: { branch?: string; worktree?: string; adopt?: string; replacedTip?: string; install?: string; key?: string; }): string {
   const label = mode === "dispatch" ? "DISPATCHED" : "STARTED";
   const startedSuffix = mode === "claim" ? ` / ${STARTED_LABEL}` : "";
   const branchSuffix = mode === "claim" && branch ? ` / branch ${branch}` : "";

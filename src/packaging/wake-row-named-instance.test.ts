@@ -52,7 +52,7 @@ const STANDING_BUSY = agents(Object.fromEntries(STANDING.map((r) => [r, "working
 test("#2469 ACCEPTANCE (1): spawning for two different rows names two instances worker-<row>, and the names differ", () => {
   const names = [2469, 2470].map((row) => {
     const herdr = recordingHerdr();
-    const got = deliver([orderFor(row)], STANDING_BUSY, REAL_ROSTER, { run: herdr.run });
+    const got = deliver([orderFor(row)], { agents: STANDING_BUSY, roster: REAL_ROSTER }, { run: herdr.run });
     assert.deepEqual(got.refused, [], `row #${row} was not refused`);
     assert.equal(herdr.said("workspace create").length, 1, `row #${row} started one workspace`);
     const label = /--label (\S+) /.exec(herdr.said("workspace create")[0])?.[1];
@@ -87,7 +87,7 @@ test("#2469 (1): an order that names no row gets a refusal that says so, and sta
   const got = spawnableRole(unrowed, STANDING_BUSY, REAL_ROSTER);
   assert.match((got as { refusal: string }).refusal, /names no row a spare could be named for/);
   const herdr = recordingHerdr();
-  deliver([unrowed], STANDING_BUSY, REAL_ROSTER, { run: herdr.run });
+  deliver([unrowed], { agents: STANDING_BUSY, roster: REAL_ROSTER }, { run: herdr.run });
   assert.deepEqual(herdr.said("workspace create"), []);
 });
 
@@ -98,7 +98,7 @@ test("#2469 ACCEPTANCE (5b): every reader of a family name gives the same answer
   assert.deepEqual(unknownSessionLabels([`session:${big}`]), [], "unknownSessionLabels does not report it");
   assert.ok(String(laneReason(["ready", `lane:${big}`], "worker-5")).includes(`${big}'s lane`), "laneReason reserves the row for it");
   assert.equal(runnerReason(["ready", `runner:${big}`], big), null, "runnerReason compares strings and reads no roster");
-  assert.deepEqual(labelAfterCreate("create", ["--head", "agent/x-2407"], big),
+  assert.deepEqual(labelAfterCreate("create", ["--head", "agent/x-2407"], { owner: big }),
     [["fake-label", `session:${big}`, "", "--head", "agent/x-2407"]], "pr-open labels a PR from its tree (the label step the code host builds for `session:<name>`; its real argument list is plugins/github/rows/pullwork-rows.test.ts)");
   assert.equal(isSpareRole(big), true, "isSpareRole: the router's pool and row-claim's second-row refusal");
   assert.deepEqual(withSpareInstances([], agents({ "worker-9": "idle", [big]: "idle", "worker-10": "idle" })),
@@ -119,7 +119,7 @@ test("#2469 ACCEPTANCE (2): an instance running as worker-4 is not renamed, and 
   assert.deepEqual(withSpareInstances(REAL_ROSTER, running), [...REAL_ROSTER, "worker-4"]);
   const named = { ...orderFor(2469), session: "worker-4", causeKey: "worker-4/review-answer/2469" };
   const herdr = recordingHerdr();
-  const got = deliver([named], running, REAL_ROSTER, { run: herdr.run });
+  const got = deliver([named], { agents: running, roster: REAL_ROSTER }, { run: herdr.run });
   assert.deepEqual(got.sent, ["worker-4 <- worker-4/review-answer/2469 (no clear)"]);
   assert.deepEqual(got.refused, []);
   assert.deepEqual(herdr.said("workspace create"), [], "delivered to the running instance, not to a new one");
@@ -127,7 +127,7 @@ test("#2469 ACCEPTANCE (2): an instance running as worker-4 is not renamed, and 
   assert.deepEqual(spareInstances(running), ["worker-4"]);
   const busy = agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-4": "working" });
   const control = recordingHerdr();
-  assert.deepEqual(deliver([orderFor(2469)], busy, REAL_ROSTER, { run: control.run }).sent,
+  assert.deepEqual(deliver([orderFor(2469)], { agents: busy, roster: REAL_ROSTER }, { run: control.run }).sent,
     ["worker-2469 <- engineers/ready-row-unclaimed/2469 (STARTED sonnet/high)"]);
 });
 
@@ -209,7 +209,7 @@ function assertTakenAddressRefuses(status: string) {
 
 function assertTakenAddressStartsNothing(taken: { label: string; status: string }[], status: string) {
   const herdr = recordingHerdr();
-  const sent = deliver([orderFor(2469)], taken, REAL_ROSTER, { run: herdr.run });
+  const sent = deliver([orderFor(2469)], { agents: taken, roster: REAL_ROSTER }, { run: herdr.run });
   assert.deepEqual(herdr.said("workspace create"), [], `no second workspace under one label (${status})`);
   assert.deepEqual(sent.sent, []);
   assert.match(sent.refused[0], /already holds a process/);
@@ -237,7 +237,7 @@ test("#2469 (4b): a drained address is not spawned into either, and an IDLE hold
   assert.match(String(got.refusal), /is drained/);
   const idle = agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-2469": "idle" });
   const herdr = recordingHerdr();
-  const sent = deliver([orderFor(2469)], idle, REAL_ROSTER, { run: herdr.run });
+  const sent = deliver([orderFor(2469)], { agents: idle, roster: REAL_ROSTER }, { run: herdr.run });
   assert.deepEqual(sent.sent, ["worker-2469 <- engineers/ready-row-unclaimed/2469 (no clear)"]);
   assert.deepEqual(herdr.said("workspace create"), []);
 });

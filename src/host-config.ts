@@ -100,7 +100,7 @@ export function templateValues(host: HostConfig, units: UnitsDeclaration): Recor
  */
 function primaryProjectOf(host: HostConfig): HostProject {
   const primary = host.projects.find((project) => project.id === host.primary);
-  if (primary === undefined) throw new HostConfigRefusal("primary", `\`${host.primary}\` is not one of \`projects\``, HOST_DECLARATION_PATH);
+  if (primary === undefined) throw new HostConfigRefusal("primary", `\`${host.primary}\` is not one of \`projects\``, { source: HOST_DECLARATION_PATH });
   return primary;
 }
 
@@ -120,7 +120,7 @@ function eventReceiverValues(host: HostConfig): Record<string, string> {
   const queue = stateEntryPath(EVENT_QUEUE_ENTRY, { host, home: host.home, env: {} });
   for (const [field, path] of [["events.receiver.secretPath", secretPath], ["events.queue", queue]] as const) {
     if (!UNIT_SAFE_PATH.test(path)) {
-      throw new HostConfigRefusal(field, `it is written into the receiver's unit line, so it may not hold a space or a systemd specifier, not ${JSON.stringify(path)}`, HOST_DECLARATION_PATH);
+      throw new HostConfigRefusal(field, `it is written into the receiver's unit line, so it may not hold a space or a systemd specifier, not ${JSON.stringify(path)}`, { source: HOST_DECLARATION_PATH });
     }
   }
   return { eventsPort: String(port), eventsSecretFile: secretPath, eventsQueue: queue };
@@ -200,7 +200,7 @@ export function parseHostConfig(text: string, source: string = HOST_DECLARATION_
  */
 function refuseUnknownSchema(host: Record<string, unknown>, source: string): void {
   if (host.schema !== SUPPORTED_SCHEMA) {
-    throw new HostConfigRefusal("schema", `${JSON.stringify(host.schema)} is not a schema this reader knows (${SUPPORTED_SCHEMA})`, source);
+    throw new HostConfigRefusal("schema", `${JSON.stringify(host.schema)} is not a schema this reader knows (${SUPPORTED_SCHEMA})`, { source });
   }
 }
 
@@ -213,7 +213,7 @@ function refuseUnknownSchema(host: Record<string, unknown>, source: string): voi
 function readPrimary(host: Record<string, unknown>, projects: HostProject[], source: string): string {
   const primary = requiredString({ from: host, name: "primary", at: "", source });
   if (!projects.some((project) => project.id === primary)) {
-    throw new HostConfigRefusal("primary", `\`${primary}\` is not one of \`projects\``, source);
+    throw new HostConfigRefusal("primary", `\`${primary}\` is not one of \`projects\``, { source });
   }
   return primary;
 }
@@ -311,7 +311,7 @@ export function hostConfigPath({ env = process.env, root = HOME_CHECKOUT }: { en
  * @param name a file name in the state directory, as `wake.ts` and `work-gate.ts` spell it
  */
 export function stateFilePath(host: Pick<HostConfig, "stateDir">, name: string) {
-  if (host.stateDir === undefined) throw new HostConfigRefusal("stateDir", "it is missing; the host declares no state directory", HOST_DECLARATION_PATH);
+  if (host.stateDir === undefined) throw new HostConfigRefusal("stateDir", "it is missing; the host declares no state directory", { source: HOST_DECLARATION_PATH });
   return join(host.stateDir, name);
 }
 
@@ -325,9 +325,9 @@ export function stateFilePath(host: Pick<HostConfig, "stateDir">, name: string) 
 function shadowStateDir(env: Record<string, string | undefined>) {
   const dir = env[SHADOW_STATE_DIR_ENV];
   if (dir === undefined) return undefined;
-  if (!isAbsolute(dir)) throw new HostConfigRefusal(SHADOW_STATE_DIR_ENV, `it must be an absolute path, not ${JSON.stringify(dir)}`, "the environment");
+  if (!isAbsolute(dir)) throw new HostConfigRefusal(SHADOW_STATE_DIR_ENV, `it must be an absolute path, not ${JSON.stringify(dir)}`, { source: "the environment" });
   if (!existsSync(join(dir, SHADOW_COPY_MARKER))) {
-    throw new HostConfigRefusal(SHADOW_STATE_DIR_ENV, `${dir} has no ${SHADOW_COPY_MARKER}, so the shadow-window runner did not make it; only a copy it made may stand in for the state directory`, "the environment");
+    throw new HostConfigRefusal(SHADOW_STATE_DIR_ENV, `${dir} has no ${SHADOW_COPY_MARKER}, so the shadow-window runner did not make it; only a copy it made may stand in for the state directory`, { source: "the environment" });
   }
   return dir;
 }
@@ -347,7 +347,7 @@ const PLACEHOLDER = /@@([A-Za-z0-9]+)@@/g;
  */
 export function renderTemplate(text: string, values: Record<string, string>, source: string = "template") {
   return text.replace(PLACEHOLDER, (_whole, name) => {
-    if (!Object.hasOwn(values, name)) throw new HostConfigRefusal(`@@${name}@@`, "is a placeholder no value fills", source);
+    if (!Object.hasOwn(values, name)) throw new HostConfigRefusal(`@@${name}@@`, "is a placeholder no value fills", { source });
     return values[name];
   });
 }

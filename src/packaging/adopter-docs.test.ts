@@ -85,12 +85,12 @@ test("the same Region under an adopterFacing: false repository stays org, and de
 test("primaryMilestoneRefusal refuses the docs-only Region without the key and returns null with it", () => {
   const body = "## Region\n\n```\na11ign:README.md\na11ign:docs/try-it.md\n```\n";
   const deps = { primaryMilestones: () => [PRIMARY], run: () => "" } as Any;
-  const refused = primaryMilestoneRefusal(["--milestone", PRIMARY], body, TRACKERS[0] as Any, WITHOUT, deps);
+  const refused = primaryMilestoneRefusal(["--milestone", PRIMARY], body, { tracker: TRACKERS[0] as Any, declaration: WITHOUT, ...deps });
   assert.match(String(refused), /REFUSING to file an org row into the primary milestone/);
   assert.match(String(refused), /`a11ign:README\.md` lies under no releasable path of an adopter-facing repository/);
-  assert.equal(primaryMilestoneRefusal(["--milestone", PRIMARY], body, TRACKERS[0] as Any, WITH, deps), null);
+  assert.equal(primaryMilestoneRefusal(["--milestone", PRIMARY], body, { tracker: TRACKERS[0] as Any, declaration: WITH, ...deps }), null);
   const code = "## Region\n\n```\na11ign:src/notes.md\n```\n";
-  assert.notEqual(primaryMilestoneRefusal(["--milestone", PRIMARY], code, TRACKERS[0] as Any, WITH, deps), null, "a file the list does not name is still refused with the key declared");
+  assert.notEqual(primaryMilestoneRefusal(["--milestone", PRIMARY], code, { tracker: TRACKERS[0] as Any, declaration: WITH, ...deps }), null, "a file the list does not name is still refused with the key declared");
 });
 
 const MILESTONE = { number: 8, title: PRIMARY, description: "Primary: yes" };
@@ -138,7 +138,7 @@ test("the 60% product share is NOT widened: productRegionsOf is deepEqual with a
 test("no module but the milestone rule reads adopterDocs (a marker that notices the one reader, then finds the others empty)", () => {
   const src = join(import.meta.dirname, "..");
   const reads = (file: string) => readFileSync(join(src, file), "utf8").includes("adopterDocs");
-  assert.equal(reads("work-gate/org-health.ts"), true, "positive control: the marker recognises the one reader");
+  assert.equal(reads("work-gate/org-health/milestone-clock-rows.ts"), true, "positive control: the marker recognises the one reader");
   for (const file of ["dora.ts", "release-behind-main.ts", "work-gate.ts"]) assert.equal(reads(file), false, `${file} never reads adopterDocs`);
 });
 

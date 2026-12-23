@@ -120,7 +120,7 @@ test("positive control: the verdict for idle minutes reads paused, not worse, an
   const pauseText = `${enter(SINCE - 60 * MINUTE)}\n${leave(SINCE + 17 * 60 * MINUTE)}\n`;
   const report = reportWith(pauseText);
   const previous = { status: "read", date: "2026-10-14", numbers: { idleMinutes: 4 } } as never;
-  const idle = compareReadings({ idleMinutes: report.idle?.idleMinutes ?? null }, previous, [], report.pause).find((r) => r.id === "idleMinutes");
+  const idle = compareReadings({ idleMinutes: report.idle?.idleMinutes ?? null }, previous, { declarations: [], pause: report.pause }).find((r) => r.id === "idleMinutes");
   assert.equal(idle?.verdict, "paused");
   const text = renderReport(report);
   assert.match(text, /^ORG RETROSPECTIVE .*\n\nClaude work paused 17h00m of 24h \(2026-10-14T08:10Z to 2026-10-15T01:10Z\)/);
@@ -145,7 +145,7 @@ testEach("cases 2 and 3: the idle minutes are whole and the verdict is worse", [
   assert.equal(report.idle?.idleMinutes, 40);
   assert.equal(report.idle?.pausedIdleMinutes, 0);
   const previous = { status: "read", date: "2026-10-14", numbers: { idleMinutes: 4 } } as never;
-  const idle = compareReadings({ idleMinutes: 40 }, previous, [], report.pause).find((r) => r.id === "idleMinutes");
+  const idle = compareReadings({ idleMinutes: 40 }, previous, { declarations: [], pause: report.pause }).find((r) => r.id === "idleMinutes");
   assert.equal(idle?.verdict, "worse");
   assert.match(renderReport(report), scenario.rendered);
 });

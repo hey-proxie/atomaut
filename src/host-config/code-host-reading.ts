@@ -35,7 +35,7 @@ export function readGh(host: Record<string, unknown>, source: string): GhDirecto
  */
 function readLeadsHeader(gh: Record<string, unknown>, at: string, source: string): string[] {
   return requiredList({ from: gh, name: "leadsHeader", at: `${at}.`, source }).map((line, index) => {
-    if (typeof line !== "string") throw new HostConfigRefusal(`${at}.leadsHeader[${index}]`, `it must be a string, not ${describe(line)}`, source);
+    if (typeof line !== "string") throw new HostConfigRefusal(`${at}.leadsHeader[${index}]`, `it must be a string, not ${describe(line)}`, { source });
     return line;
   });
 }
@@ -62,7 +62,7 @@ function readLeadsWorkspace({ entry, index, at, source }: { entry: unknown; inde
   const entryAt = `${at}.leadsWorkspaces[${index}].`;
   const workspace = requiredObject(entry, `${at}.leadsWorkspaces[${index}]`, source);
   const id = requiredString({ from: workspace, name: "id", at: entryAt, source });
-  if (!/^\S+$/.test(id)) throw new HostConfigRefusal(`${entryAt}id`, `it must be one word, not ${JSON.stringify(id)}`, source);
+  if (!/^\S+$/.test(id)) throw new HostConfigRefusal(`${entryAt}id`, `it must be one word, not ${JSON.stringify(id)}`, { source });
   return { id, role: requiredString({ from: workspace, name: "role", at: entryAt, source }) };
 }
 
@@ -80,7 +80,7 @@ export function codeHostSetting(host: Record<string, unknown>, name: "gh" | "ide
   try {
     return resolveProviders({ gh: host.gh, github: host.github, tickets: { providers } }).blocks.codeHost.settings[name] ?? { value: undefined, at: name };
   } catch (cause) {
-    if (cause instanceof TicketSettingsRefusal) throw new HostConfigRefusal(cause.field, cause.reason, source);
+    if (cause instanceof TicketSettingsRefusal) throw new HostConfigRefusal(cause.field, cause.reason, { source });
     throw cause;
   }
 }

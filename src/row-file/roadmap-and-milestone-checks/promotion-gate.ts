@@ -101,7 +101,7 @@ export function claimableBodyRefusal(issueNumber: number, run: typeof defaultRun
     return `row-file: REFUSING to promote -- #${issueNumber}'s body could not be read, so the `
       + `claimability check below could not be asked. ${(body.error as Error).message}`;
   }
-  return promoteRefusalReason(body.value, issueNumber, {}, { record: recordSpecLintRefusals, ...specLint });
+  return promoteRefusalReason(body.value, issueNumber, { absentDeps: {}, specLint: { record: recordSpecLintRefusals, ...specLint } });
 }
 
 /**
@@ -133,12 +133,13 @@ export function recordSpecLintRefusals(issueNumber: number, findings: readonly {
  * A promote act that skipped these would publish an unclaimable Ready row, which is worse than the unpromoted one it came from: the gate offers it, a session claims it, and `row-claim` refuses after the round trip.
  * @param body the row's existing body, or `null`
  * @param issueNumber the row's issue number
- * @param absentDeps the seams of the Region directory check
- * @param specLint the spec lint's settings at promotion
+ * @param options the seams of the Region directory check, and the spec lint's settings at promotion
+ * @param options.absentDeps the seams of the Region directory check
+ * @param options.specLint the spec lint's settings at promotion
  * @returns the refusal, or `null` when the body is claimable
  */
 export function promoteRefusalReason(body: string | null, issueNumber: number,
-  absentDeps: Parameters<typeof absentRegionTopDirReason>[1] = {}, specLint: SpecLintAtPromotion = {}): string | null {
+  { absentDeps = {}, specLint = {} }: { absentDeps?: Parameters<typeof absentRegionTopDirReason>[1]; specLint?: SpecLintAtPromotion; } = {}): string | null {
   const fields = templateFieldsReason(body ?? "", issueNumber);
   if (fields) return `row-file: REFUSING to promote -- ${fields}`;
   const filing = fileRefusalReason(body);

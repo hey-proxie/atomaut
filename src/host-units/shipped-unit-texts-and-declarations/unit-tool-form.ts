@@ -154,7 +154,7 @@ function addedDeclarations(body: string, { checkout, repo }: { checkout: string;
 function replaceOnce(text: string, anchor: RegExp, line: string) {
   const found = text.match(new RegExp(anchor.source, "gm")) ?? [];
   if (found.length !== 1) {
-    throw new HostConfigRefusal(anchor.source, `matches ${found.length} lines of the unit it renders, not one; decision 3's tool form cannot be placed`, "the unit template");
+    throw new HostConfigRefusal(anchor.source, `matches ${found.length} lines of the unit it renders, not one; decision 3's tool form cannot be placed`, { source: "the unit template" });
   }
   return text.replace(anchor, () => line);
 }
@@ -177,7 +177,7 @@ const WORK_TICK_INSTALLED_NOTE = "# TOOL FORM (HEY-110): the tool runs from the 
 export function withoutWorkTickUpdate(installed: string): string {
   const found = installed.split(WORK_TICK_UPDATE_STEP).length - 1;
   if (found !== 1) {
-    throw new HostConfigRefusal("work-tick update step", `matches ${found} places of the unit it renders, not one; the installed release's form of the work tick cannot be placed`, "the unit template");
+    throw new HostConfigRefusal("work-tick update step", `matches ${found} places of the unit it renders, not one; the installed release's form of the work tick cannot be placed`, { source: "the unit template" });
   }
   return installed.replace(WORK_TICK_UPDATE_STEP, () => WORK_TICK_INSTALLED_NOTE);
 }
@@ -224,7 +224,7 @@ function beforeTickCommand(tool: string, command: string) {
   if (!namesToolCommand(command)) return command;
   const [, name = "", ...args] = commandWords(command);
   if (!Object.hasOwn(COMMANDS, name)) {
-    throw new HostConfigRefusal("beforeTick", `\`${command}\` names \`${name}\`, which is not one of the tool's commands`, "the project's declaration");
+    throw new HostConfigRefusal("beforeTick", `\`${command}\` names \`${name}\`, which is not one of the tool's commands`, { source: "the project's declaration" });
   }
   return ["%h/.local/bin/node", `${tool}/src/${(COMMANDS as Record<string, string>)[name]}`, ...FIXED_ARGS[name] ?? [], ...args].join(" ");
 }

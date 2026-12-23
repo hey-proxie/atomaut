@@ -208,8 +208,8 @@ test("a failed move on a keyed tracker's board is reported as the half-applied c
 });
 
 test("the printed line names a keyed row `<key>#<n>` as `check` does, and the first tracker's line is the line it always was", () => {
-  assert.equal(claimLineFor("claim", ROW, SESSION, { key: "agent-org" }), `STARTED -- agent-org#575 is now in-progress / session:${SESSION} / started`);
-  assert.equal(claimLineFor("claim", ROW, "worker-575", {}), "STARTED -- #575 is now in-progress / session:worker-575 / started");
+  assert.equal(claimLineFor("claim", { issueNumber: ROW, mySession: SESSION }, { key: "agent-org" }), `STARTED -- agent-org#575 is now in-progress / session:${SESSION} / started`);
+  assert.equal(claimLineFor("claim", { issueNumber: ROW, mySession: "worker-575" }, {}), "STARTED -- #575 is now in-progress / session:worker-575 / started");
 });
 
 test("THE WIRING: `--tracker=` reaches the write through `claimOrDispatch` and `runDecline`, and only a non-empty key adds a tracker to a call", () => {

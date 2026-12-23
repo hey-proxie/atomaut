@@ -121,7 +121,7 @@ test("POSITIVE CONTROL: a claim that makes a worktree of a repository with a loc
     assert.deepEqual(order, ["claim", "install", "probe"], "the install is after the claim, so a failure of it can never take the row back");
     assert.match(git(fx.checkout, "worktree", "list", "--porcelain"), new RegExp(`worktree ${fx.tree}\\n`), "the tree it ran in is the worktree the claim made");
     assert.equal((result as { install?: string }).install, "installed");
-    const line = claimLineFor("claim", ROW, SESSION, { branch: BRANCH, worktree: fx.tree, install: (result as { install?: string }).install });
+    const line = claimLineFor("claim", { issueNumber: ROW, mySession: SESSION }, { branch: BRANCH, worktree: fx.tree, install: (result as { install?: string }).install });
     assert.match(line, / \/ worktree .* \/ installed$/, "and the claim's own line says so");
   });
 });
@@ -133,8 +133,8 @@ test("a repository with no lockfile is claimed exactly as before: no install, no
     assert.equal(result.claimed, true);
     assert.deepEqual(calls, []);
     assert.equal("install" in result, false);
-    assert.equal(claimLineFor("claim", ROW, SESSION, { branch: BRANCH, worktree: fx.tree }), claimLineFor("claim", ROW, SESSION, { branch: BRANCH, worktree: fx.tree, install: undefined }));
-    assert.doesNotMatch(claimLineFor("claim", ROW, SESSION, { branch: BRANCH, worktree: fx.tree }), / \/ install(ed| failed)/);
+    assert.equal(claimLineFor("claim", { issueNumber: ROW, mySession: SESSION }, { branch: BRANCH, worktree: fx.tree }), claimLineFor("claim", { issueNumber: ROW, mySession: SESSION }, { branch: BRANCH, worktree: fx.tree, install: undefined }));
+    assert.doesNotMatch(claimLineFor("claim", { issueNumber: ROW, mySession: SESSION }, { branch: BRANCH, worktree: fx.tree }), / \/ install(ed| failed)/);
   });
 });
 
@@ -157,7 +157,7 @@ test("a FAILING install leaves the claim made and says so, with the first error 
     assert.equal(result.claimed, true, "the row is still the worker's");
     const install = (result as { install?: string }).install;
     assert.equal(install, "install failed: ERR_PNPM_OUTDATED_LOCKFILE  Cannot install with \"frozen-lockfile\"", "the first ERROR line, not the warning before it");
-    const line = claimLineFor("claim", ROW, SESSION, { branch: BRANCH, worktree: fx.tree, install });
+    const line = claimLineFor("claim", { issueNumber: ROW, mySession: SESSION }, { branch: BRANCH, worktree: fx.tree, install });
     assert.match(line, /^STARTED -- #871 is now in-progress \/ session:worker-agent-org-871 \/ started .* \/ install failed: ERR_PNPM_OUTDATED_LOCKFILE .*$/);
     assert.equal(line.split("\n").length, 1, "one line");
   });
@@ -168,7 +168,7 @@ test("an install that leaves no `rstest` binary is `not ready:` and names it; a 
     const result = claimIn(fx, { exec: recorder([], [], { bin: false }) });
     assert.equal(result.claimed, true, "the row is still the worker's");
     assert.equal((result as { install?: string }).install, "not ready: node_modules/.bin/rstest is missing");
-    assert.match(claimLineFor("claim", ROW, SESSION, { branch: BRANCH, worktree: fx.tree, install: "not ready: node_modules/.bin/rstest is missing" }), / \/ not ready: node_modules\/\.bin\/rstest is missing$/);
+    assert.match(claimLineFor("claim", { issueNumber: ROW, mySession: SESSION }, { branch: BRANCH, worktree: fx.tree, install: "not ready: node_modules/.bin/rstest is missing" }), / \/ not ready: node_modules\/\.bin\/rstest is missing$/);
   });
   withRepository({}, (broken) => {
     const base = recorder([], []);
@@ -211,6 +211,6 @@ test("a claim that is REFUSED installs nothing, and an ADOPTED tree (somebody's 
 
 test("the CLI hands the claim's `install` to `claimLineFor`, so the word reaches the worker", () => {
   const source = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "row-claim/claim-cli-commands.ts"), "utf8");
-  const call = source.match(/claimLineFor\(mode, issueNumber, mySession, \{[\s\S]*?\}\);/)?.[0] ?? "";
+  const call = source.match(/claimLineFor\(mode, \{ issueNumber, mySession \}, \{[\s\S]*?\}\);/)?.[0] ?? "";
   assert.ok(/install: \(result as \{ install\?: string \}\)\.install/.test(call), `claimLineFor's call in the CLI hands it the result's install: ${call.slice(0, 300)}`);
 });

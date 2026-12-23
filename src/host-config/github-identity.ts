@@ -47,7 +47,7 @@ export function readGithub(host: Record<string, unknown>, source: string): Reado
 
 function readGithubRoleKey({ key, identity, at, source }: { key: string; identity: Record<string, unknown>; at: string; source: string; }): Readonly<RoleIdentity> {
   if (!(GITHUB_ROLES as readonly string[]).includes(key)) {
-    throw new HostConfigRefusal(`${at}.${key}`, `it is not a role; the roles are ${GITHUB_ROLES.join(", ")}`, source);
+    throw new HostConfigRefusal(`${at}.${key}`, `it is not a role; the roles are ${GITHUB_ROLES.join(", ")}`, { source });
   }
   return readRoleIdentity(requiredObject(identity[key], `${at}.${key}`, source), `${at}.${key}.`, source);
 }
@@ -65,7 +65,7 @@ function readRoleIdentity(role: Record<string, unknown>, at: string, source: str
     return USER_ACCOUNTS;
   }
   if (mode !== "github-apps") {
-    throw new HostConfigRefusal(`${at}mode`, `it must be "user-accounts" or "github-apps", not ${JSON.stringify(mode)}`, source);
+    throw new HostConfigRefusal(`${at}mode`, `it must be "user-accounts" or "github-apps", not ${JSON.stringify(mode)}`, { source });
   }
   return readAppRole({ role, mode, at, source });
 }
@@ -88,13 +88,13 @@ function readAppRole({ role, mode, at, source }: { role: Record<string, unknown>
 }
 
 function noteIgnoredAppField({ name, role, at, source }: { name: string; role: Record<string, unknown>; at: string; source: string; }): void {
-  if (Object.hasOwn(role, name)) throw new HostConfigRefusal(`${at}${name}`, "it names an app, and `mode` is `user-accounts`, so it would be ignored", source);
+  if (Object.hasOwn(role, name)) throw new HostConfigRefusal(`${at}${name}`, "it names an app, and `mode` is `user-accounts`, so it would be ignored", { source });
 }
 
 function appSlug(from: Record<string, unknown>, at: string, source: string): string {
   const value = from.slug;
   if (typeof value !== "string" || !APP_SLUG.test(value)) {
-    throw new HostConfigRefusal(`${at}slug`, `it must be the app's slug as it appears in https://github.com/apps/<slug>, without \`[bot]\`, not ${JSON.stringify(value)}`, source);
+    throw new HostConfigRefusal(`${at}slug`, `it must be the app's slug as it appears in https://github.com/apps/<slug>, without \`[bot]\`, not ${JSON.stringify(value)}`, { source });
   }
   return value;
 }
@@ -112,7 +112,7 @@ function githubId({ from, name, at, source }: { from: Record<string, unknown>; n
   const text = typeof value === "number" && Number.isInteger(value) && value > 0 ? String(value) : value;
   if (typeof text !== "string" || !GITHUB_ID.test(text)) {
     const why = Object.hasOwn(from, name) ? `it must be the id GitHub issued (digits, or an \`Iv1.\` client id), not ${JSON.stringify(value)}` : "it is missing";
-    throw new HostConfigRefusal(`${at}${name}`, why, source);
+    throw new HostConfigRefusal(`${at}${name}`, why, { source });
   }
   return text;
 }

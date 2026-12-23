@@ -93,7 +93,7 @@ function reportClaim(claim: AcceptedClaim, result: ClaimOutcome) {
 function claimedOutcome(claim: AcceptedClaim, result: Extract<ClaimOutcome, { claimed: true; }>): void {
   const { ask: { mode, issueNumber, mySession }, flags: { branch, worktree, adopt }, key } = claim;
   if (mode === "claim") recordHeldRow(mySession, issueNumber);
-  const claimLine = claimLineFor(mode, issueNumber, mySession, { branch, worktree, adopt, replacedTip: (result as { replacedTip?: string }).replacedTip, install: (result as { install?: string }).install, ...(key === "" ? {} : { key }) });
+  const claimLine = claimLineFor(mode, { issueNumber, mySession }, { branch, worktree, adopt, replacedTip: (result as { replacedTip?: string }).replacedTip, install: (result as { install?: string }).install, ...(key === "" ? {} : { key }) });
   printClaimLine(claimLine, result);
 }
 

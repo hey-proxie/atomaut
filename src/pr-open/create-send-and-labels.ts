@@ -288,7 +288,7 @@ function attachOrWhy(entry: { dir: string; id: string; }, steps: string[][], att
  */
 function labelStepsAfterCreate(mode: string, rest: string[], { owner, labelExists, branch }: { owner: string | null; labelExists?: (name: string, repo?: string) => boolean; branch: string | null; }): string[][] {
   const steps: string[][] = [];
-  for (const args of labelAfterCreate(mode, rest, owner, branch)) {
+  for (const args of labelAfterCreate(mode, rest, { owner, branch })) {
     steps.push(...labelStepsOf(args, rest, { owner, labelExists }));
   }
   return steps;
@@ -331,10 +331,11 @@ function labelStepsOf(args: string[], rest: string[], { owner, labelExists }: { 
  *
  * @param mode the string
  * @param rest the args handed to `gh pr <mode>`
- * @param owner the worktree's stamped session, or null when nobody stamped it
- * @param branch the tree's own branch, which the create was made from
+ * @param options the worktree's stamped session, and the tree's own branch
+ * @param options.owner the worktree's stamped session, or null when nobody stamped it
+ * @param options.branch the tree's own branch, which the create was made from
  */
-export function labelAfterCreate(mode: string, rest: string[], owner: string | null, branch: string | null = null): string[][] {
+export function labelAfterCreate(mode: string, rest: string[], { owner, branch = null }: { owner: string | null; branch?: string | null; }): string[][] {
   if (mode !== "create" || owner === null) return [];
   if (!isOwnerSession(owner)) return [];
   return rows().labelArgsAfterCreate({ rest, branch, label: `${SESSION_PREFIX}${owner}` });
@@ -395,7 +396,7 @@ function labelCreatedPr(mode: string, rest: string[], { run, err, owner, labelEx
         run: (args: string[]) => void; err: (line: string) => void; owner: string | null;
         labelExists?: (name: string, repo?: string) => boolean; branch: string | null;
     }) {
-  for (const args of labelAfterCreate(mode, rest, owner, branch)) {
+  for (const args of labelAfterCreate(mode, rest, { owner, branch })) {
     labelOrWarn(args, { run, err, owner, labelExists, rest });
   }
 }

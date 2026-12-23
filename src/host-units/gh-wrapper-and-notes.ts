@@ -158,7 +158,7 @@ export function writeGhWrapper({ target, mode, text, host, allowNoApps = false, 
     mkdir?: typeof mkdirSync; write?: typeof writeFileSync; chmod?: typeof chmodSync; rename?: typeof renameSync; read?: typeof readFileSync;
   }): void {
   const refusal = wrapper.refusal({ inputs: wrapperInputsOf(host), target, text, installed: textOf(target, read), allowNoApps, ...(under === undefined ? {} : { under }), ...(realBin === undefined ? {} : { realBin }) });
-  if (refusal !== null) throw new HostConfigRefusal("gh", `${refusal}, so ${target} is not written`, target);
+  if (refusal !== null) throw new HostConfigRefusal("gh", `${refusal}, so ${target} is not written`, { source: target });
   writeOwnedFile({ target, mode, text, mkdir, write, chmod, rename });
 }
 

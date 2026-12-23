@@ -67,7 +67,7 @@ export function countsAsProof(reading: IdentityProofReading, { canary, identity 
 export function identityProofs(file: string, read: typeof readFileSync = readFileSync): Partial<Record<GithubRole, IdentityProofReading[]>> {
   const text = textOf(file, read);
   if (text === null) return {};
-  const refusal = new HostConfigRefusal("identity-canary-proofs", "the proof file is present and does not parse as a map of role to readings, so it is refused rather than overwritten", file);
+  const refusal = new HostConfigRefusal("identity-canary-proofs", "the proof file is present and does not parse as a map of role to readings, so it is refused rather than overwritten", { source: file });
   const parsed = parsedOrRefused(text, refusal);
   const shaped = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
     && Object.values(parsed).every((readings) => Array.isArray(readings) && readings.every(isIdentityProofReading));
@@ -114,7 +114,7 @@ export function recordIdentityProof(role: GithubRole, reading: IdentityProofRead
   const proofs = identityProofs(file, read);
   const held = proofs[role] ?? [];
   if (held.some((on) => on.pr === reading.pr && on.at === reading.at && on.who === reading.who)) {
-    throw new HostConfigRefusal(`github.identity.${role}`, `the reading for PR ${reading.pr} at ${reading.at} is already on record, and a proof is written once`, file);
+    throw new HostConfigRefusal(`github.identity.${role}`, `the reading for PR ${reading.pr} at ${reading.at} is already on record, and a proof is written once`, { source: file });
   }
   const text = `${JSON.stringify({ ...proofs, [role]: [...held, reading] }, null, 2)}\n`;
   writeOwnedFile({ target: file, mode: 0o644, text, mkdir, write, chmod, rename });
