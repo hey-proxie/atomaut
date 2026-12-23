@@ -12,8 +12,8 @@ import { writeFileSync } from "node:fs";
 import type { PickScope } from "../../src/ticket-mode/settings.ts";
 import type { AutomaticCompletionUndo, Blocker, Keywords, PullState, ScopePage, Ticket, TicketComments, TicketSource, TicketText, SearchOptions } from "../../src/plugins/contracts/tracker.ts";
 import { type Client, PAGE_SIZE, callGitHub, fetchAllPages } from "./client.ts";
-import { type IssueJson, type Repository, CLAIM_PREFIX, attachmentBody, attachmentIn, fetchComments, fetchEachIssue, fetchIssue, fetchLinkedPulls, fetchOpenChildren, fetchTicketsOf, ownRepoPath, repoPath, ticketOf } from "./issues.ts";
-import { branchOf, isOpenType, keyOf, numberOf, stateNamed } from "./mapping.ts";
+import { type IssueJson, type Repository, CLAIM_PREFIX, attachmentBody, attachmentIn, fetchComments, fetchEachIssue, fetchIssue, fetchLinkedPulls, fetchOpenChildren, fetchTicketsOf, labelNames, ownRepoPath, repoPath, ticketOf } from "./issues.ts";
+import { branchOf, isOpenType, keyOf, numberOf, priorityOf, stateNamed } from "./mapping.ts";
 import { BEFORE_PLANNING, BEFORE_WORK, currentState, fetchIssueOrThrow, moveIssueFrom, restoreIssueState, writeState } from "./moves.ts";
 
 /**
@@ -141,7 +141,7 @@ function ticketOperations(scope: Scope): Pick<TicketSource, "read" | "download" 
       });
     },
     stateTypes: (keys) => scope.fetchByKey(keys, (issue) => currentState(issue).type),
-    texts: (keys) => scope.fetchByKey(keys, (issue): TicketText => ({ description: issue.body ?? "", updatedAt: issue.updated_at })),
+    texts: (keys) => scope.fetchByKey(keys, (issue): TicketText => ({ description: issue.body ?? "", updatedAt: issue.updated_at, priority: priorityOf(labelNames(issue)) })),
     pullStates: (keys) => scope.fetchByKey(keys, async (issue): Promise<Readonly<Record<string, PullState>>> => (await fetchLinkedPulls(scope.at.client, issue)).pulls),
     blockers: (keys) => scope.fetchByKey(keys, async (issue) => Promise.all((await scope.fetchBlockedBy(issue.number)).map((blocker) => fetchBlocker(scope, blocker)))),
     async projectSummaries(keys) {

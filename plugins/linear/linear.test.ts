@@ -247,14 +247,14 @@ test("the Linear source reads updatedAt with a ticket and texts in one request",
   assert.equal(ticket?.updatedAt, "2026-10-21T09:30:00.000Z");
   assert.ok(queried(read.requests).query.includes("description updatedAt"), "updatedAt is asked for in the ticket's own read");
   const { fetch, requests } = linear([{ data: {
-    k0: { nodes: [{ description: "Plan this.", updatedAt: "2026-10-21T09:30:00.000Z" }] },
+    k0: { nodes: [{ description: "Plan this.", updatedAt: "2026-10-21T09:30:00.000Z", priority: 1 }] },
     k1: { nodes: [] },
-    k2: { nodes: [{ description: null, updatedAt: "2026-10-21T10:00:00.000Z" }] },
+    k2: { nodes: [{ description: null, updatedAt: "2026-10-21T10:00:00.000Z", priority: 0 }] },
   } }]);
   const texts = await linearSource({ key: "k", fetch }).texts!(["NBF-1", "NBF-9999", "VE-2"]);
-  assert.deepEqual([...texts], [["NBF-1", { description: "Plan this.", updatedAt: "2026-10-21T09:30:00.000Z" }], ["VE-2", { description: "", updatedAt: "2026-10-21T10:00:00.000Z" }]]);
+  assert.deepEqual([...texts], [["NBF-1", { description: "Plan this.", updatedAt: "2026-10-21T09:30:00.000Z", priority: 1 }], ["VE-2", { description: "", updatedAt: "2026-10-21T10:00:00.000Z", priority: 0 }]]);
   assert.equal(requests.length, 1, "one request for every key");
-  assert.match(JSON.parse(String(requests[0].init.body)).query, /description updatedAt/);
+  assert.match(JSON.parse(String(requests[0].init.body)).query, /description updatedAt priority/);
 });
 
 test("detachPlan() deletes the uploads titled as asked, leaves every other attachment, and repeats without error", async () => {

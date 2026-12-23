@@ -1,0 +1,150 @@
+/** module: a run follows the priority its ticket has in the tracker now (HEY-312) -- on a pool over the fake tracker, through the board's refresh. no-token: gh -- the code host, herdr, the tracker and the clock are all injected fakes; nothing is spawned */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { herdrName } from "../pool-herdr.ts";
+import { poolFixture, type FixtureOptions } from "../pool-fixture.ts";
+import { PLANNER, settled } from "../pool-standoff-fixture.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { TicketSource, TicketText } from "../../plugins/contracts/tracker.ts";
+import { ticketDir } from "../ticket-paths.ts";
+import { ticketReadOf } from "../ticket-read.ts";
+import { startPlaces } from "./start-place.ts";
+import { withTicketPriorities } from "./ticket-priority.ts";
+
+const [URGENT, HIGH, LOW, NONE] = [1, 2, 4, 0];
+const PULL = { repo: "atomaut", url: "https://github.com/hey-proxie/atomaut/pull/1" };
+
+/** A test's pool: the fixture's `options`, and `wrap`, which changes the tracker the pool is given. */
+type Setup = Readonly<{ options?: FixtureOptions; wrap?: (tracker: TicketSource) => TicketSource }>;
+
+/** The lines about a priority that `act` wrote to the board's log. */
+async function priorityLines(act: () => Promise<void>): Promise<string[]> {
+  const written: string[] = [];
+  const { write } = process.stderr;
+  try {
+    process.stderr.write = ((line: string) => written.push(line) > 0) as typeof process.stderr.write;
+    await act();
+    return written.filter((line) => line.includes("priority changed"));
+  } finally {
+    process.stderr.write = write;
+  }
+}
+
+test("HEY-312: a ticket raised to urgent while it waits takes the next free slot", async () => {
+  const made = onOneSlot(["NBF-1", "NBF-2", "NBF-3"]);
+  await made.tick();
+  assert.deepEqual(made.running(), ["NBF-1"]);
+  made.tracker.setPriority("NBF-3", URGENT);
+  const said = await priorityLines(async () => {
+    await made.pool.refreshTracker();
+    await made.pool.refreshTracker();
+  });
+  assert.deepEqual(said, ["ticket:serve: NBF-3: its ticket's priority changed in the tracker from no priority to urgent\n"]);
+  made.free("NBF-1");
+  await made.tick();
+  assert.deepEqual(made.running(), ["NBF-3"]);
+});
+
+test("HEY-312: a ticket lowered while it waits gives up its place", async () => {
+  const made = onOneSlot(["NBF-1", "NBF-2", "NBF-3"]);
+  await made.tick();
+  made.tracker.setPriority("NBF-2", URGENT);
+  made.tracker.setPriority("NBF-3", HIGH);
+  await made.pool.refreshTracker();
+  made.tracker.setPriority("NBF-2", LOW);
+  await made.pool.refreshTracker();
+  made.free("NBF-1");
+  await made.tick();
+  assert.deepEqual(made.running(), ["NBF-3"]);
+});
+
+test("HEY-312: a queued feedback round follows its ticket's priority, and nothing else of the ticket", async () => {
+  const made = onOneSlot(["NBF-1", "NBF-2"]);
+  await made.tick();
+  made.change("NBF-2", { review: [PULL], feedback: "rename it", briefedAgainst: ticketReadOf({ description: "" }, 0) });
+  made.tracker.setPriority("NBF-2", URGENT);
+  await made.tracker.updateTicketText!("NBF-2", { description: "Another text." });
+  const { queuedAt } = made.entry("NBF-2");
+  await made.pool.refreshTracker();
+  const round = made.entry("NBF-2");
+  assert.equal(round.ticket.priority, URGENT);
+  assert.deepEqual([round.ticket.description, round.ticketChange, round.decisions, round.queuedAt], ["", undefined, undefined, queuedAt]);
+  assert.match(startPlaces(made.store.get(), 100).get("NBF-2")?.reason ?? "", /^urgent, a feedback round/);
+});
+
+test("HEY-312: a run raised during its planning keeps its planner's slot", async () => {
+  const made = onOneSlot(["NBF-1", "NBF-2"], { options: { planFirst: ["NBF-1"], tickets: PLANNER } });
+  await made.tick();
+  assert.deepEqual(made.running(), ["NBF-1"]);
+  made.tracker.setPriority("NBF-1", URGENT);
+  made.tracker.setPriority("NBF-2", HIGH);
+  await made.pool.refreshTracker();
+  const dir = ticketDir(made.settings, "NBF-1");
+  writeFileSync(join(dir, "plan", "NBF-1-0001-plan-fit.md"), "# Fit\n");
+  writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "planned" }));
+  made.status.set(herdrName("NBF-1"), "idle");
+  await made.tick();
+  await made.tick();
+  assert.deepEqual([made.running(), made.entry("NBF-1").planned], [["NBF-1"], true]);
+});
+
+/** A refresh on a tracker whose `texts` is `texts` leaves a queued run's ticket as it was. */
+async function assertKeepsTicket(texts: NonNullable<TicketSource["texts"]>): Promise<void> {
+  const made = onOneSlot(["NBF-1", "NBF-2"], { wrap: (tracker) => ({ ...tracker, texts }) });
+  await made.tick();
+  const before = made.entry("NBF-2").ticket;
+  await made.pool.refreshTracker();
+  assert.equal(made.entry("NBF-2").ticket, before);
+}
+
+/** A pool of `keys` on one slot over a fake tracker that holds them, set up as `setup` says. */
+function onOneSlot(keys: readonly string[], setup: Setup = {}) {
+  const { options = {}, wrap = (given: TicketSource) => given } = setup;
+  const tracker = createFakeTracker(keys.map((key) => fakeTicket(key, { team: "NBF", description: "" })));
+  const made = poolFixture({ keys, max: 1, source: wrap(tracker), ...options });
+  const change = (key: string, over: Partial<Entry>) => {
+    const queue = made.store.get();
+    made.store.set({ ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === key ? { ...entry, ...over } : entry)) });
+  };
+  const tick = async () => {
+    await made.pool.tick();
+    await settled();
+  };
+  const running = () => made.store.get().entries.filter(({ phase }) => phase === "running").map(({ ticket }) => ticket.key);
+  const free = (key: string) => change(key, { phase: "finished", finishedAt: 100 });
+  return { ...made, tracker, change, tick, running, free };
+}
+
+test("HEY-312: a tracker that gives no priority, has no such ticket or fails the read changes nothing", async () => {
+  await assertKeepsTicket(async () => new Map([["NBF-2", { description: "", updatedAt: "2026-12-23T00:00:00.000Z" }]]));
+  await assertKeepsTicket(async () => new Map());
+  await assertKeepsTicket(async () => {
+    throw new Error("the tracker is down");
+  });
+});
+
+test("HEY-312: a finished run is not asked about for its priority", async () => {
+  const asked: string[][] = [];
+  const made = onOneSlot(["NBF-1", "NBF-2"], {
+    wrap: (tracker) => ({ ...tracker, texts: (keys) => {
+      asked.push([...keys]);
+      return tracker.texts!(keys);
+    } }),
+  });
+  made.free("NBF-1");
+  await made.pool.refreshTracker();
+  assert.deepEqual(asked, [["NBF-2"]]);
+});
+
+/** What a tracker read of NBF-1 gives, with `over` added. */
+const readOf = (over: Partial<TicketText> = {}): ReadonlyMap<string, TicketText> => new Map([["NBF-1", { description: "", updatedAt: "", ...over }]]);
+
+test("HEY-312: the queue is the same object when no priority changed", () => {
+  const queue = onOneSlot(["NBF-1"]).store.get();
+  const unchanged = [readOf(), readOf({ priority: NONE }), new Map<string, TicketText>()].map((texts) => withTicketPriorities(queue, texts));
+  assert.deepEqual(unchanged.map((result) => [result.queue === queue, result.changes]), [[true, []], [true, []], [true, []]]);
+  assert.deepEqual(withTicketPriorities(queue, readOf({ priority: HIGH })).changes, [{ key: "NBF-1", from: NONE, to: HIGH }]);
+});

@@ -1,0 +1,30 @@
+// @ts-check
+/**
+ * module: the board's side of following a ticket's priority (HEY-312): the read of the runs' tickets, and the write and the log of a change
+ */
+import type { TicketSource, TicketText } from "../../plugins/contracts/tracker.ts";
+import type { PoolContext } from "../pool-context.ts";
+import { log, update } from "../pool-state.ts";
+import { levelName, priorityRank } from "./order.ts";
+import { withTicketPriorities } from "./ticket-priority.ts";
+
+/**
+ * Ask `read`, the tracker's `texts`, about the `watched` tickets and those of every run of `ctx` that is not finished, move each run to the priority it gives, and return what it gave. It moves them before the caller follows any description,
+ * so a re-plan that fails there cannot lose a priority. Nothing is asked when there is no ticket to ask about.
+ */
+export async function textsFollowingPriorities(ctx: PoolContext, read: NonNullable<TicketSource["texts"]>, watched: readonly string[]): Promise<ReadonlyMap<string, TicketText>> {
+  const unfinished = ctx.store.get().entries.filter(({ phase }) => phase !== "finished").map(({ ticket }) => ticket.key);
+  const keys = [...new Set([...watched, ...unfinished])];
+  if (keys.length === 0) return new Map();
+  const texts = await read(keys);
+  followPriorities(ctx, texts);
+  return texts;
+}
+
+/** Move each run on the queue of `ctx` to the priority `texts` gives its ticket, and say each change. The queue is written only when one changed. */
+function followPriorities(ctx: PoolContext, texts: ReadonlyMap<string, TicketText>): void {
+  const { queue, changes } = withTicketPriorities(ctx.store.get(), texts);
+  if (changes.length === 0) return;
+  update(ctx, () => queue);
+  for (const { key, from, to } of changes) log(`${key}: its ticket's priority changed in the tracker from ${levelName(priorityRank(from))} to ${levelName(priorityRank(to))}`);
+}

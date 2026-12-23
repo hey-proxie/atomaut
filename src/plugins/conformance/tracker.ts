@@ -163,9 +163,11 @@ const CONDITIONAL: Readonly<Record<string, Conditional<Subject>>> = {
   }),
   "texts answers each key's description and updatedAt, as read gives the description, and leaves out a key with no ticket": optional("texts", async ({ source, probe }) => {
     const texts = await expectMap(source.texts!([probe.known, probe.missing]), "texts()");
-    const text = texts.get(probe.known) as { description?: unknown; updatedAt?: unknown } | undefined;
+    const text = texts.get(probe.known) as { description?: unknown; updatedAt?: unknown; priority?: unknown } | undefined;
     expect(isObject(text) && isString(text.description) && isString(text.updatedAt) && !Number.isNaN(Date.parse(text.updatedAt)), `texts() must give ${probe.known} as { description, updatedAt }, the time an ISO time`);
-    expect(text.description === (await source.read(probe.known))?.description, `texts() must give the description read(${probe.known}) gives`);
+    const held = await source.read(probe.known);
+    expect(text.description === held?.description, `texts() must give the description read(${probe.known}) gives`);
+    expect(text.priority === undefined || text.priority === held?.priority, `texts() must give the priority read(${probe.known}) gives, or none`);
     expect(!texts.has(probe.missing), `texts() must leave out ${probe.missing}, which the tracker has none of`);
   }),
   "readComments answers each comment's author, ISO time and body, and is refused for a key the tracker has none of": optional("readComments", async ({ source, probe }) => {

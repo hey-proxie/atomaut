@@ -40,6 +40,12 @@ test("read gives an issue's state, priority, labels, milestone, parent and open 
   assert.deepEqual((await source.assigned()).map(({ key }) => key), ["GH-1", "GH-2"], "the token holder's open issues, without the closed one or the pull request");
 });
 
+test("HEY-312: texts gives each issue's priority from its labels, as read does", async () => {
+  const { source } = sourceOver([fakeIssue(1, { labels: ["priority: urgent"] }), fakeIssue(2)]);
+  const texts = await source.texts!(["GH-1", "GH-2"]);
+  assert.deepEqual([...texts].map(([key, { priority }]) => [key, priority]), [["GH-1", 1], ["GH-2", 0]]);
+});
+
 test("a state move writes the state label, a move back takes it off, and a name outside the workflow keeps the state with a note", async () => {
   const { source, github } = sourceOver([fakeIssue(1)]);
   const started = await source.moveToWorkingState!("GH-1", "In Progress");

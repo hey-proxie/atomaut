@@ -57,7 +57,7 @@ export function leadersOf(entries: readonly Entry[], reading: OrderReading): Rea
   return new Map([...runs].map(([run, members]) => [run, leaderAmong(members)]));
 }
 
-/** Compare two runs by where they stand at `now`: the level, runs filed urgent before those that moved up to it, the kind, then the longest wait. PURE. */
+/** Compare two runs by where they stand at `now`: the level, runs whose ticket is urgent before those that moved up to it, the kind, then the longest wait. PURE. */
 const byStanding = (now: number | undefined) => (first: Entry, second: Entry): number =>
   levelGroup(first, now) - levelGroup(second, now) || KIND_RANK[startKindOf(first)] - KIND_RANK[startKindOf(second)] || waitingSince(first) - waitingSince(second);
 
@@ -67,11 +67,11 @@ const byStanding = (now: number | undefined) => (first: Entry, second: Entry): n
  */
 export const waitingSince = (entry: Entry): number => (entry.cycleRound?.before ?? entry).queuedAt ?? NOT_RECORDED;
 
-/** The level of the queued run `entry` at `now`, with the runs filed urgent in a group of their own, 0, ahead of those that moved up to urgent. PURE. */
-const levelGroup = (entry: Entry, now: number | undefined): number => (isFiledUrgent(entry) ? 0 : levelOf(entry, now));
+/** The level of the queued run `entry` at `now`, with the runs whose ticket is urgent in a group of their own, 0, ahead of those that moved up to urgent. PURE. */
+const levelGroup = (entry: Entry, now: number | undefined): number => (isTicketUrgent(entry) ? 0 : levelOf(entry, now));
 
-/** Whether the ticket of the queued run `entry` was urgent when it was queued, and not only moved up to urgent by waiting. PURE. */
-export const isFiledUrgent = (entry: Entry): boolean => priorityRank(entry.ticket.priority) === URGENT;
+/** Whether the ticket of the queued run `entry` is urgent, and the run has not only moved up to urgent by waiting. PURE. */
+export const isTicketUrgent = (entry: Entry): boolean => priorityRank(entry.ticket.priority) === URGENT;
 
 /** The level the queued run `entry` counts at, as a {@link priorityRank}: its ticket's priority, one higher for each full day from its queueing to `now`, up to urgent. Without a clock no run moves up. PURE. */
 export function levelOf(entry: Entry, now?: number): number {
@@ -83,6 +83,11 @@ export function levelOf(entry: Entry, now?: number): number {
 /** The rank of the tracker's `priority` number: urgent (1), high, medium, low, then none (5), which the tracker writes 0. PURE. */
 export const priorityRank = (priority: number): number => (priority >= URGENT && priority < NONE ? priority : NONE);
 
+const LEVEL_NAMES = ["urgent", "high", "medium", "low", "no priority"] as const;
+
+/** What the level `rank`, a {@link priorityRank}, is called. PURE. */
+export const levelName = (rank: number): string => LEVEL_NAMES[rank - 1];
+
 /** What the queued run `entry` is for. PURE. */
 export function startKindOf(entry: Entry): StartKind {
   if (entry.decisions === true && entry.review !== undefined) return "decisions";
@@ -90,7 +95,7 @@ export function startKindOf(entry: Entry): StartKind {
   if (entry.talk === true) return "talk";
   if (entry.review !== undefined) return "round";
   if ((entry.steps ?? []).length > 0 || entry.continues !== undefined) return "step";
-  return isFiledUrgent(entry) && entry.planned === true && entry.plan === undefined ? "planned" : "first";
+  return isTicketUrgent(entry) && entry.planned === true && entry.plan === undefined ? "planned" : "first";
 }
 
 /**
