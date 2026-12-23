@@ -17,19 +17,39 @@ The images are used unmodified, pinned by digest. Grafana also downloads the Vic
 
 Each host needs `node` 24, an installed atomaut that has these files, and a user who can read the whole journal (the `adm` or `systemd-journal` group) and keeps user services running after logout (`loginctl enable-linger`). The store also needs Docker with Compose.
 
-The store opens the tunnel without a prompt, so before you install, `ssh -o BatchMode=yes agents true` must work from the store (a key without a passphrase that the shipper accepts, and a `Host agents` entry in `~/.ssh/config` if the name does not resolve). Ports 9428 and 8428 must be free on the shipper, and 9429 and 8429 on the store. The installer checks the journal access and the SSH login before it writes anything, and fails if a service does not stay up.
+Ports 9428 and 8428 must be free on the shipper, and 9429 and 8429 on the store. The installer checks the journal access and the tunnel's login before it installs anything, and fails if a service does not stay up.
 
-First on the store (here `ai-server`):
+Three steps join a shipper to the store. Here the store is `ai-server` and the shipper `agents`, at the address your router gave it.
 
-```bash
-node ~/.atomaut/tool/current/src/monitoring/install.ts --role=store --tunnel-to=agents
-```
+1. On the store:
 
-Then on each shipper (here `agents`):
+   ```bash
+   node ~/.atomaut/tool/current/src/monitoring/install.ts --role=store --tunnel-to=<user>@<address>
+   ```
 
-```bash
-node ~/.atomaut/tool/current/src/monitoring/install.ts --role=shipper
-```
+   It makes the tunnel's key, `~/.ssh/monitoring-tunnel_ed25519`, if there is none. With no host key of the shipper to pin, or no way in yet, it prints step 2's command with the public key in it and stops.
+
+2. On the shipper, run the printed command:
+
+   ```bash
+   node ~/.atomaut/tool/current/src/monitoring/install.ts --role=shipper --tunnel-key="ssh-ed25519 AAAA..."
+   ```
+
+   It prints one line for `~/.ssh/authorized_keys`, which you paste there, in place of any line that holds the same key (sshd takes the first). The line lets the key open the two ports and run one script, `release-tunnel.sh`. It also prints step 3's command, with the shipper's own host key.
+
+3. On the store, run that command:
+
+   ```bash
+   node ~/.atomaut/tool/current/src/monitoring/install.ts --role=store --tunnel-to=<user>@<address> --host-key="ssh-ed25519 AAAA..."
+   ```
+
+A store that already has a `Host` entry and a pinned key in `known_hosts` for the shipper needs no `--host-key`, and `--tunnel-to=agents` works as it did. The installer never edits `~/.ssh/config` or `authorized_keys`, and it never pins a key it has only scanned.
+
+## When the shipper's address changes
+
+Nobody has to do anything. The tunnel has SSH settings and a pinned host key of its own in `~/.local/share/atomaut-monitoring`, so it needs no `~/.ssh/config` entry once installed. Each time it starts it asks the last address that worked, then the one it was installed with, for that host key, and if neither has it, every address of the store's own /24 network (the interface of the default route; about 2 seconds). A shipper outside that network is not found. The old connection can go silent and still hold the two ports on the shipper, so the tunnel's next login ends it first (`release-tunnel.sh`). Lines and numbers arrive again within 5 minutes; in the test it took about 3.
+
+A shipper whose key line still says `command="/bin/true"` gets a tunnel too, but its old connection is not ended: the tunnel then stays down until the shipper's sshd gives that connection up.
 
 Wait about a minute after an install before you look for numbers: the first load, memory and disk figures show that late.
 
@@ -57,7 +77,7 @@ The home page is **Hosts and failures**: the last 24 hours, with a host picker a
 
 ## Alerts
 
-Grafana checks five rules every minute (**Alerting → Alert rules**, folder `Monitoring`). A failure is identified by its host, its unit and its kind: `unit-failed` for a unit systemd marked failed, or, for an error line of the board's instance or watchdog, the line's text with numbers and ids collapsed. A success is a unit's `Finished` line.
+Grafana checks six rules every minute (**Alerting → Alert rules**, folder `Monitoring`). A failure is identified by its host, its unit and its kind: `unit-failed` for a unit systemd marked failed, or, for an error line of the board's instance or watchdog, the line's text with numbers and ids collapsed. A success is a unit's `Finished` line.
 
 | Rule | Fires when | Ends when |
 | --- | --- | --- |
@@ -65,6 +85,7 @@ Grafana checks five rules every minute (**Alerting → Alert rules**, folder `Mo
 | New, and repeats | 5 in the last hour, and none in the 7 days before the last 24 hours | an hour without 5, or a day after it first appeared |
 | Far above its usual rate | 50 in the last hour, and over 10 times the hourly mean of the 7 days before the last 24 hours | the rate falls, or about a day after it rose |
 | Stays failed | a unit's last event is a failure, nothing has started it for 15 minutes, and it either failed twice or more since its last success or its program refused to run (exit status 2), over the last 3 days | a start or a success, or 3 days without a line |
+| A host sends no numbers | a host's last load figure is over 10 minutes old: its tunnel, its Vector or the host is down | a new figure, or 7 days after the last one (a host taken away for good) |
 | Should have happened | a unit of [`should-have-run.yaml`](../../host/monitoring/should-have-run.yaml) has no success within its time | a success |
 
 "New" and "far above" stay silent for a host until the store holds more than 8 days of its lines, and "should have happened" for a unit until it holds a line of it older than the unit's time, so a new install raises nothing false. A unit that has run on a host and is then disabled or moved stays listed as "should have happened" until its lines are 30 days old. A service that is not a one-shot logs `Started` and never `Finished`, so its alert ends after an hour without a failure. An alert ends a few minutes after its rule stops holding. No notification is sent: the alerts are read in Grafana, and by the board (below). A line of the board that ends `error=<code>` is counted under that code, whatever its words: the codes are one list in [`error-line.ts`](../../src/ticket-mode/error-line.ts), and such a line also names its `ticket=` and `run=` when it has them.
@@ -72,7 +93,7 @@ Grafana checks five rules every minute (**Alerting → Alert rules**, folder `Mo
 To change a threshold or the list, edit the files of [`host/monitoring/`](../../host/monitoring/) and run the store's install again. The rules are proven by a replay of one bad day in a throwaway store, on a host with Docker (about 4 minutes), and "stays failed" by a test of its own (about 3):
 
 ```bash
-ATOMAUT_HOST_TESTS=1 node --import ./src/test-host-setup.ts --test src/monitoring/replay.host.test.ts src/monitoring/stays-failed.host.test.ts
+ATOMAUT_HOST_TESTS=1 node --import ./src/test-host-setup.ts --test src/monitoring/replay.host.test.ts src/monitoring/stays-failed.host.test.ts src/monitoring/silence-rule.test.ts
 ```
 
 ## On the board
@@ -130,4 +151,4 @@ node ~/.atomaut/tool/current/src/monitoring/install.ts --role=store --uninstall
 node ~/.atomaut/tool/current/src/monitoring/install.ts --role=shipper --uninstall
 ```
 
-The stored lines and numbers (the `atomaut-monitoring_*` Docker volumes), the password and Vector's checkpoints stay.
+The stored lines and numbers (the `atomaut-monitoring_*` Docker volumes), the password, Vector's checkpoints and the tunnel's key stay. Remove the key's line from the shipper's `authorized_keys` by hand.
