@@ -121,86 +121,138 @@ const messageOf = (error: unknown): string => (error instanceof Error ? error.me
  * @param options the host file's path, the ticket settings, the seam a test replaces, and `warm`, whether the checks start when this is made
  */
 export function pluginsApi(options: Readonly<{ hostPath: string; settings: TicketSettings; seam?: PluginsSeam; warm?: boolean }>) {
+  const page = setupOf(options);
+  if (options.warm === true) void startChecks(page);
+  return {
+    read: (readOptions?: Readonly<{ check?: boolean }>) => readPage(page, readOptions),
+    act: (body: Json) => actOn(page, body),
+    check: (scrub?: (text: string) => string) => startChecks(page, scrub),
+    secret: (body: Json) => saveSecret(page, body),
+  };
+}
+
+function setupOf(options: Readonly<{ hostPath: string; settings: TicketSettings; seam?: PluginsSeam; warm?: boolean }>) {
   const { hostPath, settings, seam = {} } = options;
   const catalog = seam.catalog ?? defaultCatalog();
-  const scope: CheckScope = { stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones, dependencyEpic: settings.dependencyEpic ?? null };
+  const scope = scopeOf(settings);
   const deps = seam.deps ?? pageDeps(scope);
   const load = seam.load ?? ((providers, cat, pluginDeps) => loadEnabled(providers, cat, pluginDeps));
   const limitMs = seam.limitMs ?? CHECK_MS;
-  const inChild = (plugin: string | null) => foundInChild({ ...scope, hostPath, plugin }, limitMs + KILL_GRACE_MS);
-  const messaging = seam.messaging ?? { state: () => messagingStateOfFile(hostPath, seam.projectPath), checks: async () => (await inChild(null)).checks };
-  const outOfProcess: OutOfProcess | null = seam.load === undefined ? { checkOf: async (plugin) => (await inChild(plugin)).checks, messagingOf: () => inChild(null) } : null;
-  const now = seam.now ?? Date.now;
+  const reach = reachOf({ hostPath, scope, seam, limitMs });
+  const state = checkStateOf();
+  return { hostPath, settings, seam, catalog, deps, load, limitMs, messaging: reach.messaging, outOfProcess: reach.outOfProcess, now: seam.now ?? Date.now, state };
+}
+
+/**
+ * What one page's checks hold, read and changed through the functions it returns: the last checks held, the run in progress, and how many fresh checks were asked for.
+ */
+function checkStateOf() {
   let held: Held | null = null;
   let running: Promise<void> | null = null;
   let asks = 0;
+  return {
+    held: () => held, hold: (next: Held) => { held = next; },
+    running: () => running, setRunning: (next: Promise<void> | null) => { running = next; },
+    asks: () => asks, ask: () => { asks += 1; },
+  };
+}
 
-  const sourcesOf = (text: string | null): HealthSources => ({ catalog, providers: providersOfText(text, catalog), blocks: PROVIDER_BLOCKS, deps, load: (providers, cat, pluginDeps) => load(providers, cat, pluginDeps),
-    messaging, version: seam.version ?? toolVersionOf(), limitMs });
+function scopeOf(settings: TicketSettings): CheckScope {
+  return { stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones, dependencyEpic: settings.dependencyEpic ?? null };
+}
 
-  const stale = (text: string | null): boolean => held === null || held.text !== text || held.asks !== asks || now() - held.at >= FRESH_MS;
+function reachOf(options: Readonly<{ hostPath: string; scope: CheckScope; seam: PluginsSeam; limitMs: number }>) {
+  const { hostPath, scope, seam, limitMs } = options;
+  const inChild = (plugin: string | null) => foundInChild({ ...scope, hostPath, plugin }, limitMs + KILL_GRACE_MS);
+  const messaging = seam.messaging ?? { state: () => messagingStateOfFile(hostPath, seam.projectPath), checks: async () => (await inChild(null)).checks };
+  const outOfProcess: OutOfProcess | null = seam.load === undefined ? { checkOf: async (plugin) => (await inChild(plugin)).checks, messagingOf: () => inChild(null) } : null;
+  return { messaging, outOfProcess };
+}
 
-  async function read(options: Readonly<{ check?: boolean }> = {}): Promise<PluginsAnswer> {
-    if (options.check === true) askAgain();
-    const text = readText(hostPath);
-    const bases = await basesOf({ hostPath, projectPath: seam.projectPath });
-    const sources = sourcesOf(text);
-    const loaded = await loadPlugins(sources);
-    if (stale(text)) void check();
-    const last = held;
-    const health = healthOf(sources, loaded, last?.checked ?? UNCHECKED);
-    const current = settingsOfText(text, settings, catalog);
-    const claude = claudePluginsOf(pluginProblems({ wanted: current.plugins, folder: ticketFolder(current, "<ticket>"), host: hostFactsOf(current) }, seam.claude));
-    return { ...health, claude, attention: attentionOf(health, claude), note: hostNote(text, catalog), bases, checkedAt: last === null ? null : new Date(last.at).toISOString(), checking: running !== null };
+type Page = ReturnType<typeof setupOf>;
+
+async function readPage(page: Page, options: Readonly<{ check?: boolean }> = {}): Promise<PluginsAnswer> {
+  if (options.check === true) askAgain(page);
+  const text = readText(page.hostPath);
+  const bases = await basesOf({ hostPath: page.hostPath, projectPath: page.seam.projectPath });
+  const sources = sourcesOf(page, text);
+  const loaded = await loadPlugins(sources);
+  if (isStale(page, text)) void startChecks(page);
+  const last = page.state.held();
+  const health = healthOf(sources, loaded, last?.checked ?? UNCHECKED);
+  const claude = claudeOf(page, text);
+  return { ...health, claude, attention: attentionOf(health, claude), note: hostNote(text, page.catalog), bases, checkedAt: last === null ? null : new Date(last.at).toISOString(), checking: page.state.running() !== null };
+}
+
+function claudeOf(page: Page, text: string | null): ClaudePlugins {
+  const current = settingsOfText(text, page.settings, page.catalog);
+  return claudePluginsOf(pluginProblems({ wanted: current.plugins, folder: ticketFolder(current, "<ticket>"), host: hostFactsOf(current) }, page.seam.claude));
+}
+
+function sourcesOf(page: Page, text: string | null): HealthSources {
+  return { catalog: page.catalog, providers: providersOfText(text, page.catalog), blocks: PROVIDER_BLOCKS, deps: page.deps, load: (providers, cat, pluginDeps) => page.load(providers, cat, pluginDeps),
+    messaging: page.messaging, version: page.seam.version ?? toolVersionOf(), limitMs: page.limitMs };
+}
+
+function isStale(page: Page, text: string | null): boolean {
+  const held = page.state.held();
+  return held === null || held.text !== text || held.asks !== page.state.asks() || page.now() - held.at >= FRESH_MS;
+}
+
+function startChecks(page: Page, scrub?: (text: string) => string): Promise<void> {
+  const current = page.state.running();
+  if (current !== null) return current;
+  const started = runChecks(page, scrub).finally(() => page.state.setRunning(null));
+  page.state.setRunning(started);
+  return started;
+}
+
+async function runChecks(page: Page, scrub: (text: string) => string = (text) => text): Promise<void> {
+  const text = readText(page.hostPath);
+  const started = page.state.asks();
+  try {
+    const checked = scrubbedChecked(await checksOn(page, text), scrub);
+    holdChecks(page, { checked, at: page.now(), text, asks: started });
+  } catch {
+    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // Loading failed: every read fails on it too, with its reason.
   }
+}
 
-  function check(scrub?: (text: string) => string): Promise<void> {
-    running ??= runChecks(scrub).finally(() => { running = null; });
-    return running;
-  }
+function scrubbedChecked(found: Checked, scrub: (text: string) => string): Checked {
+  return { ...found, checks: Object.fromEntries(Object.entries(found.checks).map(([name, rows]) => [name, rows.map((row) => scrubbedRow(row, scrub))])) };
+}
 
-  async function runChecks(scrub: (text: string) => string = (text) => text): Promise<void> {
-    const text = readText(hostPath);
-    const started = asks;
-    try {
-      const found = await checksOn(text);
-      const checked = { ...found, checks: Object.fromEntries(Object.entries(found.checks).map(([name, rows]) => [name, rows.map((row) => scrubbedRow(row, scrub))])) };
-      held = { checked, at: now(), text, asks: started };
-      sayRowChanges(settings.stateDir, checked.checks, seam.log ?? boardLog);
-    } catch {
-      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-      // Loading failed: every read fails on it too, with its reason.
-    }
-  }
+function holdChecks(page: Page, held: Held): void {
+  page.state.hold(held);
+  sayRowChanges(page.settings.stateDir, held.checked.checks, page.seam.log ?? boardLog);
+}
 
-  async function checksOn(text: string | null): Promise<Checked> {
-    const sources = sourcesOf(text);
-    return outOfProcess === null ? checkPlugins(sources, await loadPlugins(sources)) : checkEnabled(sources, outOfProcess);
-  }
+async function checksOn(page: Page, text: string | null): Promise<Checked> {
+  const sources = sourcesOf(page, text);
+  return page.outOfProcess === null ? checkPlugins(sources, await loadPlugins(sources)) : checkEnabled(sources, page.outOfProcess);
+}
 
-  function askAgain(): void {
-    asks += 1;
-    void Promise.resolve(running).then(() => (stale(readText(hostPath)) ? check() : undefined));
-  }
+function askAgain(page: Page): void {
+  page.state.ask();
+  void Promise.resolve(page.state.running()).then(() => (isStale(page, readText(page.hostPath)) ? startChecks(page) : undefined));
+}
 
-  async function act(body: Json): Promise<ActionDone> {
-    const cliDeps: PluginCliDeps = { hostPath, catalog, log: () => undefined, error: () => undefined, projectPath: seam.projectPath, outgoing: seam.outgoing };
-    const done = await runAction(actionRequestOf(body), cliDeps);
-    askAgain();
-    return done;
-  }
+async function actOn(page: Page, body: Json): Promise<ActionDone> {
+  const cliDeps: PluginCliDeps = { hostPath: page.hostPath, catalog: page.catalog, log: () => undefined, error: () => undefined, projectPath: page.seam.projectPath, outgoing: page.seam.outgoing };
+  const done = await runAction(actionRequestOf(body), cliDeps);
+  askAgain(page);
+  return done;
+}
 
-  async function secret(body: Json): Promise<SecretDone> {
-    const request = secretRequestOf(body);
-    const stored = await storeScrubbed(request, secretDepsOf(hostPath, catalog, seam));
-    await running;
-    await check(withoutValue(request.value));
-    const rows = held?.checked.checks[request.name];
-    return { ...stored, checks: rows === undefined ? null : [...rows], checkedAt: held === null ? null : new Date(held.at).toISOString() };
-  }
-
-  if (options.warm === true) void check();
-  return { read, act, check, secret };
+async function saveSecret(page: Page, body: Json): Promise<SecretDone> {
+  const request = secretRequestOf(body);
+  const stored = await storeScrubbed(request, secretDepsOf(page.hostPath, page.catalog, page.seam));
+  await page.state.running();
+  await startChecks(page, withoutValue(request.value));
+  const held = page.state.held();
+  const rows = held?.checked.checks[request.name];
+  return { ...stored, checks: rows === undefined ? null : [...rows], checkedAt: held === null ? null : new Date(held.at).toISOString() };
 }
 
 /**
@@ -260,6 +312,10 @@ async function basesOf(options: Readonly<{ hostPath: string; projectPath?: strin
  */
 function hostNote(text: string | null, catalog: Catalog): string | null {
   if (text === null) return "the host file cannot be read, so the plugins are shown as their defaults";
+  return refusalOf(text, catalog);
+}
+
+function refusalOf(text: string, catalog: Catalog): string | null {
   try {
     resolveProviders(JSON.parse(text), catalog);
     return null;

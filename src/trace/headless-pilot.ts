@@ -73,16 +73,25 @@ type Deps = { gh?: (args: string[]) => string; git?: (args: string[]) => string;
 async function main() {
   const argv = normalizeArgv(process.argv.slice(2));
   refuseUnknownFlags(FLAGS, { entry: import.meta.url, argv, command: "node src/trace/headless-pilot.ts" });
-  const options = {
+  const got = await runPilot(pilotOptionsOf(argv), pilotDepsOf(argv));
+  if ("refused" in got) exitRefused(got.refused);
+}
+
+function pilotOptionsOf(argv: string[]) {
+  return {
     row: numberFlag(argv, "row") ?? Number.NaN, namedOn: numberFlag(argv, "named-on") ?? Number.NaN, dryRun: argv.includes("--dry-run"),
     caps: { maxTurns: numberFlag(argv, "max-turns"), maxBudgetUsd: numberFlag(argv, "max-budget-usd") },
   };
+}
+
+function pilotDepsOf(argv: string[]) {
   const deps = { scratch: flagValue(argv, "scratch"), checkout: flagValue(argv, "checkout"), recordDir: flagValue(argv, "record-dir") };
-  const got = await runPilot(options, Object.fromEntries(Object.entries(deps).filter(([, v]) => v !== undefined)));
-  if ("refused" in got) {
-    process.stderr.write(`headless-pilot: REFUSED (${got.refused.refusal}): ${got.refused.why}\n`);
-    process.exit(2);
-  }
+  return Object.fromEntries(Object.entries(deps).filter(([, v]) => v !== undefined));
+}
+
+function exitRefused(refused: Refusal): void {
+  process.stderr.write(`headless-pilot: REFUSED (${refused.refusal}): ${refused.why}\n`);
+  process.exit(2);
 }
 
 function numberFlag(argv: string[], name: string): number | undefined {
@@ -124,6 +133,10 @@ export async function runPilot(options: { row: number; namedOn: number; caps: Pa
   const namedBody = readIssue(env.gh, namedOn).body;
   const late = rowRefusal({ row, namedOn, namedBody, issue });
   if (late) return { refused: late };
+  return worktreeRun({ issue, caps, dryRun, row, namedOn }, env);
+}
+
+function worktreeRun({ issue, caps, dryRun, row, namedOn }: { issue: Issue; caps: Partial<Caps>; dryRun: boolean; row: number; namedOn: number; }, env: ReturnType<typeof resolved>): { refused: Refusal; } | { dryRun: true; args: string[]; order: string; } | { record: object; path: string; } {
   const worktree = worktreePathFor(env.scratch, row);
   if (existsSync(worktree)) return { refused: refuse("worktree-exists", `${worktree} already exists: a leftover to look at, not one to delete unseen`) };
   const branch = `pilot/headless-${row}`;
@@ -133,8 +146,12 @@ export async function runPilot(options: { row: number; namedOn: number; caps: Pa
     printDryRun(args, order, env.out);
     return { dryRun: true, args, order };
   }
-  const done = work({ issue, caps: caps as Caps, args, order, worktree, branch, row, namedOn }, env);
-  env.out(`row #${row}: success=${done.record.success} (record ${done.path}; the CLI's own total_cost_usd is printed beside the trace store's and not used)`);
+  return workAndReport({ issue, caps: caps as Caps, args, order, worktree, branch, row, namedOn }, env);
+}
+
+function workAndReport(run: PilotRun, env: ReturnType<typeof resolved>) {
+  const done = work(run, env);
+  env.out(`row #${run.row}: success=${done.record.success} (record ${done.path}; the CLI's own total_cost_usd is printed beside the trace store's and not used)`);
   return done;
 }
 
@@ -163,9 +180,17 @@ export function earlyRefusal({ row, caps, namedOn }: { row: number; caps: Partia
  * @param options.issue the row's issue, as the platform reads it
  */
 export function rowRefusal({ row, namedOn, namedBody, issue }: { row: number; namedOn: number; namedBody: string; issue: Issue; }): Refusal | null {
+  return namedRefusal({ row, namedOn, namedBody }) ?? issueRefusal({ row, issue });
+}
+
+function namedRefusal({ row, namedOn, namedBody }: { row: number; namedOn: number; namedBody: string; }): Refusal | null {
   const named = pilotRowsOf(namedBody);
   if (named === null) return refuse("not-named", `#${namedOn} carries no single \`Pilot-rows:\` line, so no row is named for the pilot`);
   if (!named.includes(row)) return refuse("not-named", `row #${row} is not in #${namedOn}'s \`Pilot-rows:\` line (${named.join(", ")}): only a row product-manager has named is run`);
+  return null;
+}
+
+function issueRefusal({ row, issue }: { row: number; issue: Issue; }): Refusal | null {
   if (issue.state !== "OPEN") return refuse("not-open", `row #${row} is ${issue.state}, not OPEN`);
   const claimed = issue.labels.map((label) => label.name).find((name) => name.startsWith(SESSION_PREFIX));
   if (claimed) return refuse("claimed", `row #${row} already carries \`${claimed}\`: it is being worked`);
@@ -245,11 +270,8 @@ function resolved(deps: Deps) {
   return {
     gh: deps.gh ?? ((args) => rows().runnerWith({})(args)),
     git: deps.git ?? ((args) => execFileSync("git", args, { cwd: checkout, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })),
-    claudeBin: deps.claudeBin ?? "claude",
-    scratch: deps.scratch ?? join(tmpdir(), "headless-pilot"),
-    checkout,
-    recordDir: deps.recordDir ?? stateEntryPath("headless-pilot"),
-    configDir: deps.configDir ?? process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"),
+    claudeBin: deps.claudeBin ?? "claude", scratch: deps.scratch ?? join(tmpdir(), "headless-pilot"), checkout,
+    recordDir: deps.recordDir ?? stateEntryPath("headless-pilot"), configDir: deps.configDir ?? process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"),
     out: deps.out ?? ((line) => process.stdout.write(`${line}\n`)),
   };
 }

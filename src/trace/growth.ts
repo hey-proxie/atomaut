@@ -124,18 +124,22 @@ export function requestsOf(text: string, session: string): Request[] {
   const { records } = readRecords(text);
   const states: { main: ThreadState | null; side: ThreadState | null; } = { main: null, side: null };
   return messagesOf(records).map((message) => {
-    const state = states[message.thread];
-    const reset = state === null ? NOT_DERIVABLE.FIRST : breakBetween(records, { from: state.prior.last, to: message.first, side: message.thread === "side" });
-    if (state === null || reset !== null) {
-      states[message.thread] = { prior: message, writer: START_OF_WINDOW, writerCalls: [], writerCommands: [], priorShrank: false };
-      return requestOf(session, message, { reason: reset });
-    }
-    const { growth, reason } = growthOf(state, message);
-    states[message.thread] = { prior: message, ...writerOf(records, { prior: state.prior, message }), priorShrank: reason === NOT_DERIVABLE.SHRANK };
-    return requestOf(session, message, { growth, reason, tool: growth === null ? null : state.writer, calls: growth === null ? [] : state.writerCalls,
-      commands: growth === null ? [] : state.writerCommands,
-    });
+    const { request, next } = stepOf({ records, session, state: states[message.thread], message });
+    states[message.thread] = next;
+    return request;
   });
+}
+
+function stepOf({ records, session, state, message }: { records: Rec[]; session: string; state: ThreadState | null; message: Message; }): { request: Request; next: ThreadState; } {
+  const reset = state === null ? NOT_DERIVABLE.FIRST : breakBetween(records, { from: state.prior.last, to: message.first, side: message.thread === "side" });
+  if (state === null || reset !== null) {
+    return { request: requestOf(session, message, { reason: reset }), next: { prior: message, writer: START_OF_WINDOW, writerCalls: [], writerCommands: [], priorShrank: false } };
+  }
+  const { growth, reason } = growthOf(state, message);
+  return {
+    request: requestOf(session, message, { growth, reason, tool: growth === null ? null : state.writer, calls: growth === null ? [] : state.writerCalls, commands: growth === null ? [] : state.writerCommands }),
+    next: { prior: message, ...writerOf(records, { prior: state.prior, message }), priorShrank: reason === NOT_DERIVABLE.SHRANK },
+  };
 }
 
 /**
@@ -255,15 +259,21 @@ export function summarise(requests: Request[]) {
   const tokens = read.reduce((sum, request) => sum + (request.growth ?? 0), 0);
   const bash = read.filter((request) => request.tool === "Bash");
   const bashTokens = bash.reduce((sum, request) => sum + (request.growth ?? 0), 0);
-  const rank = (totals: Map<string, { requests: number; tokens: number; }>, whole: number = tokens) => [...totals]
-    .map(([name, total]) => ({ name, ...total, share: whole === 0 ? 0 : total.tokens / whole })).sort((a, b) => b.tokens - a.tokens || a.name.localeCompare(b.name));
+  return {
+    requests: main.length, read: read.length, tokens, coverage: main.length === 0 ? 0 : read.length / main.length, notDerivable: reasonCountsOf(main),
+    sidechainRequests: requests.length - main.length, byTool: rankBy(totalsBy(read, (request) => request.tool ?? ""), tokens),
+    bashTokens, bashRequests: bash.length, byCommand: rankBy(totalsBy(bash, commandOf), bashTokens), bySession: rankBy(totalsBy(read, (request) => request.session), tokens),
+  };
+}
+
+function reasonCountsOf(main: Request[]): Record<string, number> {
   const notDerivable: Record<string, number> = {};
   for (const request of main) if (request.reason !== null) notDerivable[request.reason] = (notDerivable[request.reason] ?? 0) + 1;
-  return {
-    requests: main.length, read: read.length, tokens, coverage: main.length === 0 ? 0 : read.length / main.length, notDerivable,
-    sidechainRequests: requests.length - main.length, byTool: rank(totalsBy(read, (request) => request.tool ?? "")),
-    bashTokens, bashRequests: bash.length, byCommand: rank(totalsBy(bash, commandOf), bashTokens), bySession: rank(totalsBy(read, (request) => request.session)),
-  };
+  return notDerivable;
+}
+
+function rankBy(totals: Map<string, { requests: number; tokens: number; }>, whole: number) {
+  return [...totals].map(([name, total]) => ({ name, ...total, share: whole === 0 ? 0 : total.tokens / whole })).sort((a, b) => b.tokens - a.tokens || a.name.localeCompare(b.name));
 }
 
 function totalsBy(requests: Request[], key: (request: Request) => string): Map<string, { requests: number; tokens: number; }> {
@@ -380,23 +390,29 @@ function tableOf(rows: ReturnType<typeof summarise>["byTool"], label: string, sh
  * @param summary what `summarise` returned
  */
 function byCommandSection(summary: ReturnType<typeof summarise>): string[] {
-  const { byCommand, bashTokens, bashRequests } = summary;
-  const rest = byCommand.slice(TOP_COMMANDS);
-  const folded = rest.length === 0 ? [] : [{
-    name: `${OTHER_COMMANDS}: ${thousands(rest.length)}`, requests: rest.reduce((sum, row) => sum + row.requests, 0), tokens: rest.reduce((sum, row) => sum + row.tokens, 0),
-    share: rest.reduce((sum, row) => sum + row.share, 0),
-  }];
-  const rows = [...byCommand.slice(0, TOP_COMMANDS), ...folded];
-  const tokens = rows.reduce((sum, row) => sum + row.tokens, 0);
-  const requests = rows.reduce((sum, row) => sum + row.requests, 0);
-  const bashRow = summary.byTool.find((row) => row.name === "Bash");
-  const agrees = tokens === bashTokens && requests === bashRequests && tokens === (bashRow?.tokens ?? 0) && requests === (bashRow?.requests ?? 0);
+  const { byCommand } = summary;
+  const rows = [...byCommand.slice(0, TOP_COMMANDS), ...foldedRowsOf(byCommand.slice(TOP_COMMANDS))];
   return [
     "## Bash by command", "",
     "The `Bash` row above, split by the command's first word (`gh`, `git`, `pnpm` by their first subcommand, `node` by what it runs); a piped or chained line is its first command.", "",
     ...tableOf(rows, "command", "share of Bash"), "",
-    `Sum check: the rows above total ${thousands(requests)} requests and ${thousands(tokens)} tokens; the Bash row of the table by tool is ${thousands(bashRow?.requests ?? 0)} and ${thousands(bashRow?.tokens ?? 0)}: ${agrees ? "EQUAL" : "NOT EQUAL"}.`, "",
+    sumCheckOf(rows, summary), "",
   ];
+}
+
+function foldedRowsOf(rest: ReturnType<typeof summarise>["byCommand"]) {
+  return rest.length === 0 ? [] : [{
+    name: `${OTHER_COMMANDS}: ${thousands(rest.length)}`, requests: rest.reduce((sum, row) => sum + row.requests, 0), tokens: rest.reduce((sum, row) => sum + row.tokens, 0),
+    share: rest.reduce((sum, row) => sum + row.share, 0),
+  }];
+}
+
+function sumCheckOf(rows: ReturnType<typeof summarise>["byCommand"], summary: ReturnType<typeof summarise>): string {
+  const tokens = rows.reduce((sum, row) => sum + row.tokens, 0);
+  const requests = rows.reduce((sum, row) => sum + row.requests, 0);
+  const bashRow = summary.byTool.find((row) => row.name === "Bash");
+  const agrees = tokens === summary.bashTokens && requests === summary.bashRequests && tokens === (bashRow?.tokens ?? 0) && requests === (bashRow?.requests ?? 0);
+  return `Sum check: the rows above total ${thousands(requests)} requests and ${thousands(tokens)} tokens; the Bash row of the table by tool is ${thousands(bashRow?.requests ?? 0)} and ${thousands(bashRow?.tokens ?? 0)}: ${agrees ? "EQUAL" : "NOT EQUAL"}.`;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

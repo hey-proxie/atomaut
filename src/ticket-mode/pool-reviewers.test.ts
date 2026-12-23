@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { PoolContext } from "./pool-context.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
+import type { ReviewBrief } from "../plugins/contracts/reviewer.ts";
 import type { ReviewState } from "./reviewer-port.ts";
 import { briefOf, reviewNewHeads } from "./pool-reviewers.ts";
 import { escalationList } from "./escalation.ts";
@@ -13,16 +14,41 @@ import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { ticketDir } from "./ticket-paths.ts";
 
+/** Run `act` with stderr captured, and return the lines it wrote. */
+async function captureStderr(act: () => Promise<void>): Promise<string[]> {
+  const written: string[] = [];
+  await runThenRestore(act, redirectStderr(written));
+  return written;
+}
+
+async function runThenRestore(act: () => Promise<void>, restore: () => void): Promise<void> {
+  try {
+    await act();
+  } finally {
+    restore();
+  }
+}
+
+function redirectStderr(written: string[]): () => void {
+  const write = process.stderr.write.bind(process.stderr);
+  process.stderr.write = ((line: string) => { written.push(line); return true; }) as typeof process.stderr.write;
+  return () => { process.stderr.write = write; };
+}
+
+async function briefWithStderrRedirected(ctx: PoolContext, written: string[]): Promise<ReviewBrief> {
+  const restore = redirectStderr(written);
+  try {
+    return await briefOf(ctx, HELD_PR, state);
+  } finally {
+    restore();
+  }
+}
+
 test("A11-161: where the gate does not load, a sweep with reviews required and the reviewer off says once that the pull requests cannot be listed, lists none, and keeps showing the runs' own", async () => {
   const ctx = { reviewer: undefined, reviewerState: "off-required", codeHost: createFakeCodeHost(), offPulls: new Set<string>(), refusedHeads: new Set<string>(), settings: { clones: {} } } as unknown as PoolContext;
-  const said: string[] = [];
-  const write = process.stderr.write.bind(process.stderr);
-  process.stderr.write = ((line: string) => { said.push(line); return true; }) as typeof process.stderr.write;
-  try {
+  const said = await captureStderr(async () => {
     for (let sweep = 0; sweep < 3; sweep += 1) await reviewNewHeads(ctx);
-  } finally {
-    process.stderr.write = write;
-  }
+  });
   assert.equal(said.filter((line) => /cannot be listed for the board/.test(line)).length, 1, "said once, across three sweeps");
   assert.deepEqual([...ctx.offPulls], [], "nothing was listed");
 });
@@ -104,14 +130,7 @@ test("A11-257: a plan the board cannot read is not a plan with no decisions: the
   const ctx = holdingWithPlan(DESCRIPTION, {});
   mkdirSync(join(ticketDir((ctx as unknown as { settings: never }).settings, "A11-203"), "paths", "A11-203-0001-plan-x.md"));
   const written: string[] = [];
-  const write = process.stderr.write.bind(process.stderr);
-  process.stderr.write = ((line: string) => { written.push(line); return true; }) as typeof process.stderr.write;
-  let brief: Awaited<ReturnType<typeof briefOf>>;
-  try {
-    brief = await briefOf(ctx, HELD_PR, state);
-  } finally {
-    process.stderr.write = write;
-  }
+  const brief = await briefWithStderrRedirected(ctx, written);
   assert.match(brief.planDecisions ?? "", /^The board could not read this ticket's plan \(its plan file A11-203-0001-plan-x\.md could not be read/);
   assert.match(brief.planDecisions ?? "", /write a "Note \(not a finding\)" about it and approve on that point/);
   assert.equal(brief.escalation, escalationList(), "the list still goes with it");

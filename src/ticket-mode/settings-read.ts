@@ -78,6 +78,10 @@ function hostFile(hostPath: string): { text: string; host: Json } | { refusal: s
  */
 function objectOf(text: string | null): Json | null {
   if (text === null) return null;
+  return parseObjectOrNull(text);
+}
+
+function parseObjectOrNull(text: string): Json | null {
   try {
     const parsed: unknown = JSON.parse(text);
     return isObject(parsed) ? parsed : null;
@@ -105,14 +109,18 @@ function readOrNull(path: string): string | null {
  * @param host the host file's parsed object
  */
 async function projectSection(options: SettingsReadOptions, host: Json): Promise<Readonly<{ section: Section; notes: readonly string[] }>> {
-  let path: string | null;
+  const resolved = await projectPathOrRefusal(options, host);
+  if ("refusal" in resolved) return { section: { file: "project.json", raw: null, refusal: resolved.refusal }, notes: [] };
+  if (resolved.path === null) return { section: { file: "project.json", raw: null, refusal: null }, notes: [NO_PROJECT] };
+  return { section: await declarationOf(resolved.path), notes: [] };
+}
+
+async function projectPathOrRefusal(options: SettingsReadOptions, host: Json): Promise<{ path: string | null } | { refusal: string }> {
   try {
-    path = await projectPathOf(options, host);
+    return { path: await projectPathOf(options, host) };
   } catch (error) {
-    return { section: { file: "project.json", raw: null, refusal: refusalOf(error) }, notes: [] };
+    return { refusal: refusalOf(error) };
   }
-  if (path === null) return { section: { file: "project.json", raw: null, refusal: null }, notes: [NO_PROJECT] };
-  return { section: await declarationOf(path), notes: [] };
 }
 
 /**
@@ -154,21 +162,24 @@ async function hostSection(text: string, hostPath: string, host: Json): Promise<
  * @param sections what was read from each file
  */
 function viewOver(options: SettingsReadOptions, sections: Sections): View {
-  const pluginRecord = options.pluginRecord === undefined ? {} : { record: options.pluginRecord };
-  const plugins = pluginProblems({ wanted: options.settings.plugins, folder: ticketFolder(options.settings, "<ticket>"), host: hostFactsOf(options.settings) }, { ...options.problems, ...pluginRecord });
+  const plugins = pluginsOf(options);
   return settingsView({
     entries: defaultSchema(),
-    host: sections.host,
-    tickets: sections.tickets,
-    project: sections.project,
-    notes: sections.notes,
+    host: sections.host, tickets: sections.tickets, project: sections.project, notes: sections.notes,
     choice: { saved: savedChoice(options.choicePath), host: sections.hostWriter },
-    queue: { max: options.queueMax, source: maxSource(options.queuePath, sections.hostRaw ?? {}) },
-    plugins: plugins.states,
-    contract: plugins.rows,
-    exists: existsSync,
+    queue: queueOf(options, sections),
+    plugins: plugins.states, contract: plugins.rows, exists: existsSync,
     otherPlugins: keysOfOtherPlugins("tracker", options.settings.providers.blocks.tracker.provider),
   });
+}
+
+function pluginsOf(options: SettingsReadOptions): ReturnType<typeof pluginProblems> {
+  const pluginRecord = options.pluginRecord === undefined ? {} : { record: options.pluginRecord };
+  return pluginProblems({ wanted: options.settings.plugins, folder: ticketFolder(options.settings, "<ticket>"), host: hostFactsOf(options.settings) }, { ...options.problems, ...pluginRecord });
+}
+
+function queueOf(options: SettingsReadOptions, sections: Sections): { max: number; source: "queue.json" | "host.json" | "built-in default" } {
+  return { max: options.queueMax, source: maxSource(options.queuePath, sections.hostRaw ?? {}) };
 }
 
 /**

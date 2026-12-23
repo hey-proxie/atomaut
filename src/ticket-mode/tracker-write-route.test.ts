@@ -146,14 +146,19 @@ test("set_state moves nothing when the decision cannot be written", async () => 
 test("set_state waits on another Decisions write of the ticket, and a ticket the tracker has none of is a 404", async () => {
   const { post, tracker } = overTracker();
   assert.ok(holdDecisions("A11-1"));
-  try {
-    assert.equal((await post("/api/tracker/A11-1/state", { state: "Done", reason: "shipped", confirm: true }))[0], 409);
-  } finally {
-    releaseDecisions("A11-1");
-  }
+  const [status] = await postStateReleasingHold(post, "A11-1");
+  assert.equal(status, 409);
   assert.equal(tracker.ticketOf("A11-1")?.status, "Todo");
   assert.equal((await post("/api/tracker/A11-404/state", { state: "Done", reason: "shipped", confirm: true }))[0], 404);
 });
+
+async function postStateReleasingHold(post: ReturnType<typeof overTracker>["post"], key: string) {
+  try {
+    return await post(`/api/tracker/${key}/state`, { state: "Done", reason: "shipped", confirm: true });
+  } finally {
+    releaseDecisions(key);
+  }
+}
 
 test("set_state to a state the team lacks says the decision was recorded and the move refused, with the team's states", async () => {
   const { post, tracker } = overTracker();

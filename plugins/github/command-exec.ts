@@ -17,26 +17,55 @@ type Child = ChildProcessByStdio<null, Readable, Readable>;
  * @param options the extra environment and the optional `timeoutMs`
  */
 export function commandExecAsync(file: string, args: readonly string[], options: ExecOptions = {}): Promise<ExecResult> {
-  return new Promise((done) => {
-    const child = spawn(file, [...args], { env: { ...process.env, ...options.env }, stdio: ["ignore", "pipe", "pipe"] });
-    const stop = (code: string) => {
-      clearTimeout(timer);
-      child.kill("SIGTERM");
-      child.stdout.destroy();
-      child.stderr.destroy();
-      done({ status: null, stdout: "", stderr: `spawn ${file} ${code}` });
-    };
-    const timer = options.timeoutMs === undefined ? undefined : setTimeout(() => stop("ETIMEDOUT"), options.timeoutMs);
-    const printed = collectOutput(child, () => stop("ENOBUFS"));
-    child.once("error", (error) => {
-      clearTimeout(timer);
-      done({ status: null, stdout: "", stderr: error.message });
-    });
-    child.once("close", (status) => {
-      clearTimeout(timer);
-      done({ status, ...printed() });
-    });
+  return new Promise((done) => startCommand({ file, args, options, done }));
+}
+
+interface CommandRun {
+  file: string;
+  args: readonly string[];
+  options: ExecOptions;
+  done: (result: ExecResult) => void;
+}
+
+interface CutRun {
+  child: Child;
+  file: string;
+  done: (result: ExecResult) => void;
+  code: string;
+  timer: ReturnType<typeof setTimeout> | undefined;
+}
+
+interface ExitWatch {
+  child: Child;
+  timer: ReturnType<typeof setTimeout> | undefined;
+  done: (result: ExecResult) => void;
+  printed: () => { stdout: string; stderr: string };
+}
+
+function startCommand({ file, args, options, done }: CommandRun): void {
+  const child = spawn(file, [...args], { env: { ...process.env, ...options.env }, stdio: ["ignore", "pipe", "pipe"] });
+  const timer = options.timeoutMs === undefined ? undefined : setTimeout(() => cutCommand({ child, file, done, code: "ETIMEDOUT", timer }), options.timeoutMs);
+  const printed = collectOutput(child, () => cutCommand({ child, file, done, code: "ENOBUFS", timer }));
+  finishOnExit({ child, timer, done, printed });
+}
+
+function finishOnExit({ child, timer, done, printed }: ExitWatch): void {
+  child.once("error", (error) => {
+    clearTimeout(timer);
+    done({ status: null, stdout: "", stderr: error.message });
   });
+  child.once("close", (status) => {
+    clearTimeout(timer);
+    done({ status, ...printed() });
+  });
+}
+
+function cutCommand({ child, file, done, code, timer }: CutRun): void {
+  clearTimeout(timer);
+  child.kill("SIGTERM");
+  child.stdout.destroy();
+  child.stderr.destroy();
+  done({ status: null, stdout: "", stderr: `spawn ${file} ${code}` });
 }
 
 /**
@@ -46,16 +75,23 @@ export function commandExecAsync(file: string, args: readonly string[], options:
  */
 function collectOutput(child: Child, overflowed: () => void): () => { stdout: string; stderr: string } {
   let bytes = 0;
-  const keep = (stream: Readable) => {
-    const chunks: Buffer[] = [];
-    stream.on("data", (chunk: Buffer) => {
-      bytes += chunk.length;
-      if (bytes > MAX_OUTPUT_BYTES) overflowed();
-      else chunks.push(chunk);
-    });
-    return () => Buffer.concat(chunks).toString("utf8");
-  };
-  const stdout = keep(child.stdout);
-  const stderr = keep(child.stderr);
+  const addBytes = (size: number) => (bytes += size);
+  const stdout = keepStream({ stream: child.stdout, addBytes, overflowed });
+  const stderr = keepStream({ stream: child.stderr, addBytes, overflowed });
   return () => ({ stdout: stdout(), stderr: stderr() });
+}
+
+interface KeepRun {
+  stream: Readable;
+  addBytes: (size: number) => number;
+  overflowed: () => void;
+}
+
+function keepStream({ stream, addBytes, overflowed }: KeepRun): () => string {
+  const chunks: Buffer[] = [];
+  stream.on("data", (chunk: Buffer) => {
+    if (addBytes(chunk.length) > MAX_OUTPUT_BYTES) overflowed();
+    else chunks.push(chunk);
+  });
+  return () => Buffer.concat(chunks).toString("utf8");
 }

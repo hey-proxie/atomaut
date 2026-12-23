@@ -17,23 +17,32 @@ export type Line = Readonly<{ text: string; fenced: boolean }>;
  */
 export function decisionsOf(description: string | null | undefined): string | null {
   if (!description) return null;
-  const lines = linesOf(description);
+  const once = [...new Set(quotedDecisions(linesOf(description)))];
+  return once.length === 0 ? null : once.join("\n\n");
+}
+
+function quotedDecisions(lines: readonly Line[]): string[] {
   const quoted: string[] = [];
   let at = 0;
   while (at < lines.length) {
-    const { text, fenced } = lines[at];
-    const heading = fenced ? null : DECISION_HEADING.exec(text);
-    if (heading !== null) {
-      const end = sectionEnd(lines, at, heading[1].length);
-      quoted.push(lines.slice(at, end).map((line) => line.text).join("\n").trim());
-      at = end;
-      continue;
-    }
-    if (!fenced && CHAIRMAN_DECISION.test(text)) quoted.push(text.trim());
-    at += 1;
+    at = readDecisionAt(lines, at, quoted);
   }
-  const once = [...new Set(quoted)];
-  return once.length === 0 ? null : once.join("\n\n");
+  return quoted;
+}
+
+function readDecisionAt(lines: readonly Line[], at: number, quoted: string[]): number {
+  const { text, fenced } = lines[at];
+  const heading = fenced ? null : DECISION_HEADING.exec(text);
+  if (heading !== null) {
+    quoted.push(sectionText(lines, at, heading[1].length));
+    return sectionEnd(lines, at, heading[1].length);
+  }
+  if (!fenced && CHAIRMAN_DECISION.test(text)) quoted.push(text.trim());
+  return at + 1;
+}
+
+function sectionText(lines: readonly Line[], from: number, level: number): string {
+  return lines.slice(from, sectionEnd(lines, from, level)).map((line) => line.text).join("\n").trim();
 }
 
 /**

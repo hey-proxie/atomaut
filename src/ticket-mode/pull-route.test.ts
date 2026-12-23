@@ -88,13 +88,17 @@ test("A11-477: a carry-over the tracker will not write, or a ticket whose Decisi
   assert.deepEqual(refusing.host.closes.closed, []);
   const busy = board();
   assert.ok(holdDecisions("A11-1"));
+  await assertCloseRefusedWhileDecisionsHeld(busy.close);
+  assert.deepEqual(busy.host.closes.closed, []);
+});
+
+async function assertCloseRefusedWhileDecisionsHeld(close: (body: Record<string, unknown>) => Promise<[number, unknown]>): Promise<void> {
   try {
-    assert.equal((await busy.close(CLOSE))[0], 409);
+    assert.equal((await close(CLOSE))[0], 409);
   } finally {
     releaseDecisions("A11-1");
   }
-  assert.deepEqual(busy.host.closes.closed, []);
-});
+}
 
 test("A11-477: a close the host refuses is a 502 that says the carry-over was recorded, and under which heading", async () => {
   const { host, held, close } = board();

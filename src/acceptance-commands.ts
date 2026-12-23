@@ -114,24 +114,61 @@ export function orgSideAcceptanceVerdict(pr: OrgSidePullRequest | null | undefin
   const number = Number(pr?.number);
   if (head === null || !Number.isInteger(number)) return { kind: "not-run", head, lines: [], why: "not run: the pull request's head or number was not read" };
   if (typeof pr?.body !== "string") return { kind: "not-run", head, lines: [], why: "not run: the pull request's body was not read" };
-  let cwd: string;
+  return checkedOutVerdict({ checkout, number, head, body: pr.body, author: String(pr.author?.login), prepare, report, release, rowLabels });
+}
+
+interface ReportRun {
+  body: string;
+  author: string;
+  head: string;
+  cwd: string;
+  prepare: (cwd: string) => void;
+  report: (input: BodyReportInput, cwd: string) => { ok: boolean; lines: string[]; };
+  release: (cwd: string) => void;
+  rowLabels: BodyReportInput["rowLabels"];
+}
+
+interface CheckoutRun extends Omit<ReportRun, "cwd"> {
+  checkout: (head: string, number: number) => string;
+  number: number;
+}
+
+function checkedOutVerdict({ checkout, number, head, ...rest }: CheckoutRun): OrgSideVerdict {
+  const dir = checkoutDir(checkout, head, number);
+  if ("failure" in dir) return { kind: "not-run", head, lines: [], why: `not run: no checkout at ${head.slice(0, 8)} (${dir.failure})` };
+  return reportInCheckout({ ...rest, head, cwd: dir.cwd });
+}
+
+function checkoutDir(checkout: CheckoutRun["checkout"], head: string, number: number): { cwd: string; } | { failure: string; } {
   try {
-    cwd = checkout(head, number);
+    return { cwd: checkout(head, number) };
   } catch (error) {
-    return { kind: "not-run", head, lines: [], why: `not run: no checkout at ${head.slice(0, 8)} (${firstLine(error)})` };
+    return { failure: firstLine(error) };
   }
-  let result: { ok: boolean; lines: string[]; };
+}
+
+function reportInCheckout(run: ReportRun): OrgSideVerdict {
   try {
-    try {
-      prepare(cwd);
-    } catch (error) {
-      return { kind: "not-run", head, lines: [], why: `not run: the checkout at ${head.slice(0, 8)} could not be prepared (${firstLine(error)})` };
-    }
-    result = report(thisPullRequestInput(pr.body, cwd, String(pr.author?.login), { run: (command) => runAcceptanceCommand(command, { cwd }), ...rowLabelsPart(rowLabels) }), cwd);
+    return reportOrNotRun(run);
   } finally {
-    release(cwd);
+    run.release(run.cwd);
   }
+}
+
+function reportOrNotRun({ body, author, head, cwd, prepare, report, rowLabels }: ReportRun): OrgSideVerdict {
+  const failure = preparationFailure(prepare, cwd);
+  if (failure !== null) return { kind: "not-run", head, lines: [], why: `not run: the checkout at ${head.slice(0, 8)} could not be prepared (${failure})` };
+  const result = report(thisPullRequestInput(body, cwd, author, { run: (command) => runAcceptanceCommand(command, { cwd }), ...rowLabelsPart(rowLabels) }), cwd);
   return runVerdict(result, head);
+}
+
+function preparationFailure(prepare: ReportRun["prepare"], cwd: string): string | null {
+  try {
+    prepare(cwd);
+    return null;
+  } catch (error) {
+    return firstLine(error);
+  }
 }
 
 /**
@@ -227,15 +264,17 @@ const defaultOrgSideReport = (input: BodyReportInput) => runCiBodyReports(input)
 export function checkoutPullRequestMerge({ repoRoot, scratch, git = (args, cwd) => execFileSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv() }) }: {
   repoRoot: string; scratch: string; git?: (args: string[], cwd: string) => string;
 }): (head: string, number: number) => string {
-  return (head, number) => {
-    git(["fetch", "--quiet", "origin", `refs/pull/${number}/merge`], repoRoot);
-    const merged = git(["rev-parse", "FETCH_HEAD"], repoRoot).trim();
-    const parents = git(["rev-list", "--parents", "-n", "1", merged], repoRoot).trim().split(/\s+/).slice(1);
-    if (parents[1] !== head) throw new Error(`the merge ref's head is ${String(parents[1]).slice(0, 8)}, not ${head.slice(0, 8)}`);
-    const dir = join(scratch, `pr-${number}-${head.slice(0, 12)}`);
-    git(["worktree", "add", "--detach", "--force", dir, merged], repoRoot);
-    return dir;
-  };
+  return (head, number) => checkoutMergeOf({ repoRoot, scratch, git, head, number });
+}
+
+function checkoutMergeOf({ repoRoot, scratch, git, head, number }: { repoRoot: string; scratch: string; git: (args: string[], cwd: string) => string; head: string; number: number; }): string {
+  git(["fetch", "--quiet", "origin", `refs/pull/${number}/merge`], repoRoot);
+  const merged = git(["rev-parse", "FETCH_HEAD"], repoRoot).trim();
+  const parents = git(["rev-list", "--parents", "-n", "1", merged], repoRoot).trim().split(/\s+/).slice(1);
+  if (parents[1] !== head) throw new Error(`the merge ref's head is ${String(parents[1]).slice(0, 8)}, not ${head.slice(0, 8)}`);
+  const dir = join(scratch, `pr-${number}-${head.slice(0, 12)}`);
+  git(["worktree", "add", "--detach", "--force", dir, merged], repoRoot);
+  return dir;
 }
 
 /**
