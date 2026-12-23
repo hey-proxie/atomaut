@@ -36,8 +36,8 @@ type PortOptions = Seams & Readonly<{ session: string; run: (args: string[]) => 
  * @param number the pull request's number, as the file names it
  * @param head the commit the verdict must be at
  */
-const verdictFileIn = (tree: string, number: number, head: string): string | null => verdictFileOver(tree, number, head,
-  reviewingHelpers({ session: "tickets", run: () => "", runAsync: async () => "", codeHost: () => createFakeCodeHost(), clones: {}, instance: "work", heads: new Map() }).board().verdict);
+const verdictFileIn = (tree: string, number: number, head: string): string | null => verdictFileOver(tree, { number, head, verdict:
+  reviewingHelpers({ session: "tickets", run: () => "", runAsync: async () => "", codeHost: () => createFakeCodeHost(), clones: {}, instance: "work", heads: new Map() }).board().verdict });
 
 const review = (login: string, state: string, commit: string, ms: number) => ({ author: { login }, state, commit: { oid: commit }, submittedAt: at(ms) });
 
