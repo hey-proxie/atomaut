@@ -18,6 +18,9 @@ type Ask = Readonly<{ on: boolean; what: string }>;
 const HOLD: Ask = { on: true, what: "held from the merge queue" };
 const RELEASE: Ask = { on: false, what: "released" };
 
+/** What {@link recordedPersonOf} answers when no person's hold is on record. */
+const NOBODY = JSON.stringify(null);
+
 const SWEEPING = new WeakMap<object, Promise<void>>();
 
 /** Place and lift what the queue of `ctx` and its people ask, or null when there is nothing to do, so a quiet pass takes no turn of the event loop. */
@@ -41,7 +44,7 @@ async function apply(ctx: PoolContext, { place, lift, forget, claim }: HoldChang
 
 /** Place the hold on `url` for the ticket `key` through `ctx`, and record whether the host took it. */
 async function placed(ctx: PoolContext, { url, key }: { url: string; key: string }): Promise<void> {
-  if (await isLetGo(ctx, url)) return lifted(ctx, url);
+  if (await mayHaveLetGo(ctx, url)) return lifted(ctx, url);
   const why = await refusalOfAsk(ctx, url, HOLD);
   const refusal = why === null ? {} : { refused: true as const, why };
   amendHolds(ctx.settings.stateDir, (holds) => ({ ...holds, [url]: { ...(holds[url] === undefined ? {} : withoutKeys(holds[url], "refused", "why")), key, since: ctx.now(), ...refusal } }));
@@ -51,7 +54,7 @@ async function placed(ctx: PoolContext, { url, key }: { url: string; key: string
 /**
  * Whether the hold on `url` was a person's alone and the person, asked through `ctx`, no longer holds it, or cannot be asked: holding it again would take out of the queue what they have just put in.
  */
-async function isLetGo(ctx: PoolContext, url: string): Promise<boolean> {
+async function mayHaveLetGo(ctx: PoolContext, url: string): Promise<boolean> {
   if (recordedHolds(ctx.settings.stateDir)?.[url]?.forPerson !== true) return false;
   ctx.codeHost.refreshPull?.(url);
   const read = await readPersonHold(ctx, url);
@@ -85,8 +88,8 @@ async function released(ctx: PoolContext, url: string, before: string): Promise<
   if ((await refusalOfAsk(ctx, url, RELEASE)) !== null) return;
   log(`${key}: the hold on ${url} is lifted`);
   const since = recordedPersonOf(ctx, url);
-  if (since === "null" || since === before) amendHolds(ctx.settings.stateDir, (holds) => without(holds, url));
-  else amendHolds(ctx.settings.stateDir, (holds) => ({ ...holds, [url]: { ...holds[url], refused: true, forPerson: true } }));
+  const isHeldAnew = since !== NOBODY && since !== before;
+  amendHolds(ctx.settings.stateDir, (holds) => (isHeldAnew ? { ...holds, [url]: { ...holds[url], refused: true, forPerson: true } } : without(holds, url)));
 }
 
 /** Why the code host of `ctx` did not do the `ask` for the pull request at `url`, or null once it has. A refusal is said on the log. */
