@@ -47,8 +47,22 @@ export function freshLedger() {
 }
 
 /**
+ * A send's outcome, as `reply.send` returns it.
+ */
+type Outcome = Awaited<ReturnType<ReturnType<typeof createReply>["send"]>>;
+
+/**
+ * A send's refusal, for a test that reads its `problems` or `corrected`. Throws, naming the outcome it had, when the send did not refuse.
+ * @param outcome what `reply.send` returned
+ */
+export function refusalOf(outcome: Outcome) {
+  if (outcome.outcome !== "refused") throw new Error(`the send was not refused: its outcome was ${outcome.outcome}`);
+  return outcome;
+}
+
+/**
  * Fixture readers that count their calls. `overrides` replace a reader whole, so a case can make one throw or return nothing.
- * They are deliberately partial: fleet, gate and release exist only where a case passes them in `overrides`.
+ * The fixture supplies no `open`, `fleet`, `gate` or `release`: a case that reads one passes it in `overrides`, and any other read of it fails by name.
  * @param overrides the readers that replace the fixture's own
  */
 export function fixtureReaders(overrides: Partial<import("./placeholders.ts").Readers> = {}) {
@@ -61,7 +75,28 @@ export function fixtureReaders(overrides: Partial<import("./placeholders.ts").Re
   return { readers, calls };
 }
 
+/**
+ * @param name the reader the fixture does not supply
+ * @returns a reader that fails, naming the reader
+ */
+const unsupplied = (name: string) => async () => { throw new Error(`the fixture supplies no ${name} reader`); };
+
 function fixtureReaderTable(counted: (name: string, read: Function) => (...args: any[]) => Promise<any>, overrides: Partial<import("./placeholders.ts").Readers>) {
+  return ({
+    ...suppliedReaders(counted),
+    open: unsupplied("open"),
+    fleet: unsupplied("fleet"),
+    gate: unsupplied("gate"),
+    release: unsupplied("release"),
+    ...Object.fromEntries(Object.entries(overrides).map(([name, read]) => [name, counted(name, (read))])),
+  });
+}
+
+/**
+ * @param counted wraps a reader so that its calls are counted
+ * @returns the readers the fixture supplies
+ */
+function suppliedReaders(counted: (name: string, read: Function) => (...args: any[]) => Promise<any>) {
   return ({
     issue: counted("issue", async (number: number) => ({ number, state: "open", labels: ["ready", "lane:any", "in-progress"] })),
     pr: counted("pr", async (number: number) => ({ number, state: "merged", review: "APPROVED" })),
@@ -70,6 +105,5 @@ function fixtureReaderTable(counted: (name: string, read: Function) => (...args:
     lastMerge: counted("lastMerge", async () => ({ at: NOW - (3 * HOUR + 12 * MINUTE) })),
     unit: counted("unit", async () => ({ state: "active" })),
     comment: counted("comment", async () => ({ body: "Ruled: hold.\nUntil Monday.", url: `https://github.com/${REPO}/issues/2910#issuecomment-5` })),
-    ...Object.fromEntries(Object.entries(overrides).map(([name, read]) => [name, counted(name, (read))])),
   });
 }

@@ -51,6 +51,12 @@ const isTestSupport = (rel: string): boolean => /(?:-(?:fixture|fake|fixtures)|\
 /** The paths under `src` that `text`, the source of the file `rel`, imports, statically or not. */
 const importsOf = (rel: string, text: string): string[] => [...text.matchAll(/(?:from|import)\s*\(?\s*"(\.[^"]+)"/g)].map(([, path]) => join(dirname(rel), path));
 
+/** Every tracked file under `src`, excluding the test files, the fixtures, and the test support files no product file reaches. */
+const sourceFiles = (): string[] => {
+  const files = trackedFiles().filter((rel) => !rel.endsWith(".test.ts") && !rel.endsWith(".test.mjs") && !rel.startsWith(`${FIXTURES}/`));
+  return reachedFrom(files.filter((rel) => !isTestSupport(rel)), new Set(files.filter(isTestSupport)));
+};
+
 /** `product` and every one of `support` it imports, directly or through another: what the tool can load of them. */
 function reachedFrom(product: string[], support: ReadonlySet<string>): string[] {
   const reached = new Set(product);
@@ -59,12 +65,6 @@ function reachedFrom(product: string[], support: ReadonlySet<string>): string[] 
   }
   return [...reached];
 }
-
-/** Every tracked file under `src`, excluding the test files, the fixtures, and the test support files no product file reaches. */
-const sourceFiles = (): string[] => {
-  const files = trackedFiles().filter((rel) => !rel.endsWith(".test.ts") && !rel.endsWith(".test.mjs") && !rel.startsWith(`${FIXTURES}/`));
-  return reachedFrom(files.filter((rel) => !isTestSupport(rel)), new Set(files.filter(isTestSupport)));
-};
 
 /** The lines of `text` that name the project, as `line: text`. */
 const namingLines = (text: string): string[] => text.split("\n")

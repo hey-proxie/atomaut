@@ -25,13 +25,16 @@ export const answerGivenOrdersOrNone = (orders: ReturnType<typeof answerGivenOrd
  * `MAX_ROW_ORDERS_PER_TICK`, in the order the rows came. herdr is asked ONCE, before the read, because the rehearsal runs the read twice.
  *
  *
- * @param openRows the tracker's open rows, as this tick read them
- * @param run the `gh` seam the row timelines are read through
- * @param nowMs the gate's clock, for the touched window (`ANSWER_GIVEN_WINDOW_MS`)
- * @param agents herdr's live sessions, or `null` when herdr will not say
- *  @param [batch] the default is `runBatch` for `gh` itself and none for a `run` handed in
+ * @param given the tick's inputs, by name
+ * @param given.openRows the tracker's open rows, as this tick read them
+ * @param given.run the `gh` seam the row timelines are read through
+ * @param given.nowMs the gate's clock, for the touched window (`ANSWER_GIVEN_WINDOW_MS`)
+ * @param given.agents herdr's live sessions, or `null` when herdr will not say
+ * @param given.batch the default is `runBatch` for `gh` itself and none for a `run` handed in
  */
-export function answerGivenOrders(openRows: any[], run: (args: string[]) => string = defaultRun, nowMs: number = Date.now(), agents: () => string[] | null = liveWorkspaceLabels, batch: typeof runBatch | undefined = run === defaultRun ? runBatch : undefined) {
+export function answerGivenOrders({ openRows, run = defaultRun, nowMs = Date.now(), agents = liveWorkspaceLabels, batch = run === defaultRun ? runBatch : undefined }: {
+  openRows: any[]; run?: (args: string[]) => string; nowMs?: number; agents?: () => string[] | null; batch?: typeof runBatch | undefined;
+}) {
   const touched = (openRows ?? []).filter((row) => sessionOf(row) !== null
     && nowMs - Date.parse(String(row.updatedAt)) <= ANSWER_GIVEN_WINDOW_MS);
   if (touched.length === 0) return [];

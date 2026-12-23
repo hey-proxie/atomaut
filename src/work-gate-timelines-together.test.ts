@@ -66,7 +66,7 @@ const subjects = (orders: Order[]) => orders.map((order) => order.subject);
 
 test("POSITIVE CONTROL: the one-at-a-time read of three answered rows orders all three, so the assertions below compare something", () => {
   const seen: Call[] = [];
-  const orders = answerGivenOrders(rows(3), sequentialRun(seen) as never, NOW, liveAll(3)) as Order[];
+  const orders = answerGivenOrders({ openRows: rows(3), run: sequentialRun(seen) as never, nowMs: NOW, agents: liveAll(3) }) as Order[];
   assert.deepEqual(subjects(orders), [3600, 3601, 3602].map((n) => `row-${n}`));
   assert.equal(seen.length, 3, "one timeline read per row");
   assert.ok(orders.every((order) => order.cause === "answer-given"));
@@ -74,30 +74,30 @@ test("POSITIVE CONTROL: the one-at-a-time read of three answered rows orders all
 
 test("CONTROL: a run handed in is not batched -- its calls arrive one at a time, as before", () => {
   const seen: Call[] = [];
-  answerGivenOrders(rows(3), sequentialRun(seen) as never, NOW, liveAll(3));
+  answerGivenOrders({ openRows: rows(3), run: sequentialRun(seen) as never, nowMs: NOW, agents: liveAll(3) });
   assert.deepEqual(seen.map(({ args }) => rowOf(args)), [3600, 3601, 3602], "each row once, in the order the rows came, and no rehearsal pass");
 });
 
 test("the timelines of the touched rows arrive in ONE batch, and the orders are what the one-at-a-time read returned", () => {
   const batches: Call[][] = [];
   const seen: Call[] = [];
-  const together = answerGivenOrders(rows(3), sequentialRun(seen) as never, NOW, liveAll(3), fakeBatch(batches));
+  const together = answerGivenOrders({ openRows: rows(3), run: sequentialRun(seen) as never, nowMs: NOW, agents: liveAll(3), batch: fakeBatch(batches) });
   assert.equal(batches.length, 1, "one batch, not one per row");
   assert.deepEqual(batches[0].map(({ args }) => rowOf(args)), [3600, 3601, 3602]);
   assert.deepEqual(seen, [], "nothing left over to read one at a time: the real pass takes every answer from the batch");
-  assert.deepEqual(together, answerGivenOrders(rows(3), sequentialRun([]) as never, NOW, liveAll(3)), "the same orders, in the same order");
+  assert.deepEqual(together, answerGivenOrders({ openRows: rows(3), run: sequentialRun([]) as never, nowMs: NOW, agents: liveAll(3) }), "the same orders, in the same order");
 });
 
 test("a refusal on one row's timeline is that row's silence, beside the other rows' orders", () => {
   const batches: Call[][] = [];
-  const orders = answerGivenOrders(rows(3), sequentialRun([]) as never, NOW, liveAll(3), fakeBatch(batches, [3601])) as Order[];
+  const orders = answerGivenOrders({ openRows: rows(3), run: sequentialRun([]) as never, nowMs: NOW, agents: liveAll(3), batch: fakeBatch(batches, [3601]) }) as Order[];
   assert.deepEqual(subjects(orders), ["row-3600", "row-3602"], "3601 is refused and has no order; 3600 and 3602 keep theirs");
-  assert.deepEqual(orders, answerGivenOrders(rows(3), sequentialRun([], [3601]) as never, NOW, liveAll(3)), "the one-at-a-time read says the same");
+  assert.deepEqual(orders, answerGivenOrders({ openRows: rows(3), run: sequentialRun([], [3601]) as never, nowMs: NOW, agents: liveAll(3) }), "the one-at-a-time read says the same");
 });
 
 test("a row whose timeline holds no answer orders nobody, in the same batch as the rows that do", () => {
   const batches: Call[][] = [];
-  const orders = answerGivenOrders(rows(3), sequentialRun([]) as never, NOW, liveAll(3), fakeBatch(batches, [], [3600, 3602])) as Order[];
+  const orders = answerGivenOrders({ openRows: rows(3), run: sequentialRun([]) as never, nowMs: NOW, agents: liveAll(3), batch: fakeBatch(batches, [], [3600, 3602]) }) as Order[];
   assert.deepEqual(subjects(orders), ["row-3601"]);
   assert.equal(batches[0].length, 3, "its timeline was still asked for: only the read, never the verdict, moved");
 });
@@ -105,9 +105,9 @@ test("a row whose timeline holds no answer orders nobody, in the same batch as t
 test("THE CAP CHOICE: every touched live row is read, and the orders are still the first MAX_ROW_ORDERS_PER_TICK", () => {
   const count = MAX_ROW_ORDERS_PER_TICK + 3;
   const batches: Call[][] = [];
-  const together = answerGivenOrders(rows(count), sequentialRun([]) as never, NOW, liveAll(count), fakeBatch(batches)) as Order[];
+  const together = answerGivenOrders({ openRows: rows(count), run: sequentialRun([]) as never, nowMs: NOW, agents: liveAll(count), batch: fakeBatch(batches) }) as Order[];
   const seen: Call[] = [];
-  const oneByOne = answerGivenOrders(rows(count), sequentialRun(seen) as never, NOW, liveAll(count)) as Order[];
+  const oneByOne = answerGivenOrders({ openRows: rows(count), run: sequentialRun(seen) as never, nowMs: NOW, agents: liveAll(count) }) as Order[];
   assert.equal(together.length, MAX_ROW_ORDERS_PER_TICK);
   assert.deepEqual(together, oneByOne, "the cap cuts the same orders");
   assert.equal(seen.length, MAX_ROW_ORDERS_PER_TICK, "today's loop stops early: it read only 8 of the 11");
@@ -119,7 +119,7 @@ test("a claimant herdr says is not live, and a row outside the window, are never
   let asked = 0;
   const agents = () => { asked += 1; return [claimantOf(3600), claimantOf(3601), claimantOf(3603)]; };
   const stale = claimedRow(3603, new Date(NOW - ANSWER_GIVEN_WINDOW_MS - 60_000).toISOString());
-  const orders = answerGivenOrders([claimedRow(3600), claimedRow(3601), claimedRow(3602), stale], sequentialRun([]) as never, NOW, agents, fakeBatch(batches)) as Order[];
+  const orders = answerGivenOrders({ openRows: [claimedRow(3600), claimedRow(3601), claimedRow(3602), stale], run: sequentialRun([]) as never, nowMs: NOW, agents: agents, batch: fakeBatch(batches) }) as Order[];
   assert.deepEqual(subjects(orders), ["row-3600", "row-3601"], "3602 is not live and 3603 was not touched");
   assert.deepEqual(batches.flat().map(({ args }) => rowOf(args)), [3600, 3601]);
   assert.equal(asked, 1, "the rehearsal pass does not ask herdr a second time");
@@ -128,7 +128,7 @@ test("a claimant herdr says is not live, and a row outside the window, are never
 test("one live row is read on its own, with no batch: a batch of one saves nothing and costs a spawn", () => {
   const batches: Call[][] = [];
   const seen: Call[] = [];
-  const orders = answerGivenOrders(rows(1), sequentialRun(seen) as never, NOW, liveAll(1), fakeBatch(batches)) as Order[];
+  const orders = answerGivenOrders({ openRows: rows(1), run: sequentialRun(seen) as never, nowMs: NOW, agents: liveAll(1), batch: fakeBatch(batches) }) as Order[];
   assert.equal(orders.length, 1);
   assert.deepEqual(batches, []);
   assert.equal(seen.length, 1);

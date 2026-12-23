@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 
-import { harness, replyOver, STAMP } from "./reply-fixture.ts";
+import { harness, refusalOf, replyOver, STAMP } from "./reply-fixture.ts";
 import { forgetActivation } from "../plugins/active.ts";
 
 afterEach(() => forgetActivation());
@@ -27,7 +27,7 @@ describe("#3565: a refusal reads the row itself and names the fix with its value
 
   test("(d) the refusal for a bare '#3542' names '#{{issue:3542.number}}' and what the row reads, and not a template with N", async () => {
     const { reply } = harness(closedRow);
-    const refused = (await reply.send("Looking at #3542."));
+    const refused = refusalOf(await reply.send("Looking at #3542."));
     assert.equal(refused.problems.length, 1);
     assert.match(refused.problems[0].reason, /write #\{\{issue:3542\.number\}\}; it is a row and reads "closed" now/);
     assert.doesNotMatch(refused.problems[0].reason, /:N\./);
@@ -74,7 +74,7 @@ describe("#3565: a refusal reads the row itself and names the fix with its value
 
   test("two rows in one text: each '#N' is named with its value, no state is guessed for either, and no corrected text is offered while a state word stands", async () => {
     const { reply } = harness(closedRow);
-    const refused = (await reply.send("#3542 and #2881 are closed"));
+    const refused = refusalOf(await reply.send("#3542 and #2881 are closed"));
     assert.equal(refused.corrected, undefined);
     assert.match(refused.problems[0].reason, /#\{\{issue:3542\.number\}\}/);
     assert.match(refused.problems[1].reason, /#\{\{issue:2881\.number\}\}/);

@@ -22,24 +22,6 @@ const HOST_DRIFT_REMEDY_RULES = "THIS IS A DETECTOR, NOT AN INSTALLER. The tick 
   + "host only when somebody reinstalls -- and until then every property this repository can read "
   + "about that unit is a property of a file that is not the one running.";
 
-function hostDriftPrompt(findings: DriftFinding[]): string {
-  return `The agent host has drifted from the tree: ${findings.length} finding(s).\n`
-    + `${findings.map((f) => `  ${f.unit}: ${f.problem}\n    ${f.detail}`).join("\n")}\n`
-    + HOST_DRIFT_REMEDY_RULES;
-}
-
-function hostDriftOrder(findings: DriftFinding[]) {
-  const key = findings.filter((f) => f.problem !== "UNIT FAILED").map((f) => `${f.unit}:${f.problem}`).sort().join(".");
-  return {
-    session: HOST_DRIFT_SESSION,
-    cause: "host-units-stale",
-    subject: "host-units",
-    discriminator: key,
-    prompt: hostDriftPrompt(findings),
-    causeKey: `${HOST_DRIFT_SESSION}/host-units-stale/${key}`,
-  };
-}
-
 /**
  * THE HOST WENT STALE ON A MERGE AND NOTHING IN THIS ORG FOUND OUT -- #2174.
  *
@@ -120,4 +102,22 @@ export function hostDriftOrders(drift: DriftFinding[] | null | undefined): {
   if (findings.length === 0) return [];
   if (findings.every((f) => f.manualFix)) return [];
   return [hostDriftOrder(findings)];
+}
+
+function hostDriftOrder(findings: DriftFinding[]) {
+  const key = findings.filter((f) => f.problem !== "UNIT FAILED").map((f) => `${f.unit}:${f.problem}`).sort().join(".");
+  return {
+    session: HOST_DRIFT_SESSION,
+    cause: "host-units-stale",
+    subject: "host-units",
+    discriminator: key,
+    prompt: hostDriftPrompt(findings),
+    causeKey: `${HOST_DRIFT_SESSION}/host-units-stale/${key}`,
+  };
+}
+
+function hostDriftPrompt(findings: DriftFinding[]): string {
+  return `The agent host has drifted from the tree: ${findings.length} finding(s).\n`
+    + `${findings.map((f) => `  ${f.unit}: ${f.problem}\n    ${f.detail}`).join("\n")}\n`
+    + HOST_DRIFT_REMEDY_RULES;
 }

@@ -15,16 +15,6 @@ import { type Scope, scopesOf } from "./vocabulary.ts";
  */
 let tickPool: Pacing | undefined;
 
-/** The primary's own scope: the declaration's key `""`, which `scopesOf` gives first. `undefined` if the declaration names none, and the primary is then always read. */
-export function homeScopeOf(): Scope | undefined {
-  return scopesOf([homeProjectDeclaration()]).find((scope) => scope.key === "");
-}
-
-export function tickPacing(): Pacing {
-  tickPool ??= pacingOn() ? pacingNow(defaultRun) : unpacedNow();
-  return tickPool;
-}
-
 /**
  * (#3566, slice 6) THE TRACKER LANES AND THE OTHER REPOSITORIES' LISTS, ONE WAVE. `readTrackerLanes` and `readOtherScopes` each made their first reads
  * together, but one after the other: a gate run with its spawns traced showed the tracker's three calls as one batch (1.7 s) and the other repositories'
@@ -51,4 +41,14 @@ export function readOtherScopes(run: (args: string[], repo?: string) => string =
   const scopes = scopesOf([homeProjectDeclaration()]).filter((scope) => scope.key !== "");
   const wanted = otherScopesForTick(run, scopes, tickPacing());
   return readWithFirstWaveTogether((aimed) => wanted.map((scope) => ({ scope, read: readLanes(scope, aimed) })), run, batch);
+}
+
+export function tickPacing(): Pacing {
+  tickPool ??= pacingOn() ? pacingNow(defaultRun) : unpacedNow();
+  return tickPool;
+}
+
+/** The primary's own scope: the declaration's key `""`, which `scopesOf` gives first. `undefined` if the declaration names none, and the primary is then always read. */
+export function homeScopeOf(): Scope | undefined {
+  return scopesOf([homeProjectDeclaration()]).find((scope) => scope.key === "");
 }
