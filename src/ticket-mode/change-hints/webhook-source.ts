@@ -100,8 +100,8 @@ function remember(seen: Set<string>, id: string): void {
 }
 
 /**
- * Says when the receiver's heartbeat goes old, and when it comes back.
- * @param deps the queue, whose heartbeat is beside it, the clock and the log
+ * Tells the book whether the receiver is up, and says when its heartbeat goes old, and when it comes back.
+ * @param deps the queue, whose heartbeat is beside it, the clock, the log and the book
  * @param memory whether the receiver was last seen down
  */
 async function noteHeartbeat(deps: WebhookSourceDeps, memory: Memory): Promise<void> {

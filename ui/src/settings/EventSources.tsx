@@ -1,8 +1,8 @@
-import type { EventSource, EventSourceRow } from "../../../src/ticket-mode/change-hints/event-source.ts";
+import type { SourceName, EventSourceRow } from "../../../src/ticket-mode/change-hints/event-source.ts";
 import { usePoll, type PollView } from "../api/use-poll.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 
-const SOURCE_WORDS: Readonly<Record<EventSource, string>> = { webhook: "Webhook", poll: "Polling" };
+const SOURCE_WORDS: Readonly<Record<SourceName, string>> = { webhook: "Webhook", poll: "Polling" };
 
 type Read = Readonly<{ eventSources?: readonly EventSourceRow[] | null }>;
 

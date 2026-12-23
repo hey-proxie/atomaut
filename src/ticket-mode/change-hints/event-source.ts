@@ -9,13 +9,13 @@ export const EVENT_SOURCE_SETTINGS = ["auto", "webhook", "poll"] as const;
 export type EventSourceSetting = (typeof EVENT_SOURCE_SETTINGS)[number];
 
 /** The source a repository has. `poll` is the board's own timers, which run beside every source. */
-export type EventSource = "webhook" | "poll";
+export type SourceName = "webhook" | "poll";
 
 /** What this host's event receiver is: heard from lately, gone quiet, not declared, or declared in a way that could not be read. */
 export type ReceiverState = "up" | "down" | "none" | "unreadable";
 
 /** One repository of `clones` as it is shown. `failing` marks a forced source that is not working, so the repository is polled meanwhile. */
-export type EventSourceRow = Readonly<{ repository: string; source: EventSource; reason: string; failing?: true }>;
+export type EventSourceRow = Readonly<{ repository: string; source: SourceName; reason: string; failing?: true }>;
 
 /** How long after a repository's last delivery the automatic choice still says `webhook`, in ms. */
 export const DELIVERY_FRESH_MS = 7 * 24 * 60 * 60 * 1000;

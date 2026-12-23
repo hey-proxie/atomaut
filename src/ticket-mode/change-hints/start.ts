@@ -45,7 +45,7 @@ export async function changeHintSourceOf(deps: SourceDeps): Promise<ChangeHintSo
   const read = await attemptAsync(() => queuePathOf(env, home));
   if (!read.ok) log(`change hints: the host file's events could not be read, so the board learns of GitHub changes by its timers: ${messageOf(read.error)}`);
   if (!read.ok || read.value === null) return pollSource(book, read.ok ? "none" : "unreadable");
-  return webhookSource({ queuePath: read.value, cursorPath: join(stateDir, CURSOR_ENTRY), now, log, every: everyMs, ...(book === undefined ? {} : { book }) });
+  return webhookSource({ queuePath: read.value, cursorPath: join(stateDir, CURSOR_ENTRY), now, log, every: everyMs, book });
 }
 
 /**

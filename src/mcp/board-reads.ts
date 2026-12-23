@@ -43,7 +43,7 @@ export type QueueRead = Readonly<{
 /** What `GET /api/queue/<key>` answers: the run in full and its log, oldest event first. */
 export type EntryRead = Readonly<{ entry: ViewEntry & Readonly<{ ticket: Readonly<{ title?: string }> }>; runLog: readonly RunEvent[] }>;
 
-/** What `GET /api/health` answers that the tools read: the rolling figures, the watchdog's record and the board's own load (HEY-274) and each repository's source of GitHub changes (HEY-287), each null when the board has none yet. */
+/** What `GET /api/health` answers that the tools read: the rolling figures, the watchdog's record, the board's own load (HEY-274) and each repository's source of GitHub changes (HEY-287), each null when the board has none yet. */
 export type HealthRead = Readonly<{ figures?: HealthFigures | null; watchdog?: WatchdogView | null; load?: BoardLoadView | null; eventSources?: readonly EventSourceRow[] | null }>;
 
 /** How many repositories have each source of GitHub changes (HEY-287); no line when `health` does not say. PURE. */

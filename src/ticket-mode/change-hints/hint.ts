@@ -3,6 +3,7 @@
  * What a change hint is, what gives hints, and which hint a stored delivery is (HEY-287). PURE.
  */
 import type { QueueLine } from "../../event-receiver.ts";
+import type { SourceName } from "./event-source.ts";
 
 /**
  * "Read this now": a pull request that closed (`closed`) or was opened again (`reopened`), one that changed (`pull`), a number that is an issue or a pull request (`issue`), or a finished check of a commit (`check`). A hint never says what the state is: the read does.
@@ -10,7 +11,7 @@ import type { QueueLine } from "../../event-receiver.ts";
 export type ChangeHint = Readonly<{ kind: "closed" | "reopened" | "pull" | "issue" | "check"; repo: string; number: number | null; sha: string | null }>;
 
 /** Where hints come from. `start` reports them as they arrive and returns what stops the source. `poll` is the board's own timers, which report none. */
-export type ChangeHintSource = Readonly<{ name: "webhook" | "poll"; start(report: (hints: readonly ChangeHint[]) => void): () => void }>;
+export type ChangeHintSource = Readonly<{ name: SourceName; start(report: (hints: readonly ChangeHint[]) => void): () => void }>;
 
 /** The source of a host that no delivery reaches: nothing is started, and the timers are all there is. */
 export const POLL_SOURCE: ChangeHintSource = Object.freeze({ name: "poll", start: () => () => undefined });
