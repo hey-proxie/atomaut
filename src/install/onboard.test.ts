@@ -16,7 +16,9 @@ import { onboard, onboardServices, OnboardRefusal, startServices, type OnboardDe
 import { createTailscale, freshState } from "../../plugins/tailscale/stub.ts";
 import { ServiceRefusal, TailnetRefusal, type RunResult } from "./service.ts";
 import type { ProgramRunner, Program } from "./gh-account.ts";
-import { type Check, diagnose, type DoctorDeps } from "./doctor.ts";
+import type { Check } from "./doctor/check-row.ts";
+import { diagnose } from "./doctor/diagnose.ts";
+import type { DoctorDeps } from "./doctor/doctor-deps.ts";
 import { shimTextFor } from "./launcher.ts";
 import { judgeShellCommand, readShellCommand, realShellDeps, shellContext, type ShellReading } from "./shell-command.ts";
 import type { CopyComparison } from "./tool-copy.ts";

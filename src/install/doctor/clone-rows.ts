@@ -1,0 +1,167 @@
+// @ts-check
+/**
+ * CHECK AND REPAIR THE REPOSITORY CLONES.
+ */
+
+import type { TicketSettings } from "../../ticket-mode/settings.ts";
+import type { DoctorDeps } from "./doctor-deps.ts";
+import { type Check, withRepair, warned, ok, failed } from "./check-row.ts";
+import { messageOf, type RepairSeams } from "../doctor-repair.ts";
+import { repositoryOfClone, type DeclaredRepository, cloneOfDeclared } from "../../declared-clone.ts";
+import { reviewerSeat, reviewerInstance } from "../../review-attribution.ts";
+import { isAbsolute } from "node:path";
+import type { Repair } from "../../plugins/manifest.ts";
+
+/**
+ * The repair of a declared repository with no clone (A11-500): cloned beside the others and recorded in `clones`, as the board clones one a plan names. A clone the code host refuses is the account's to grant, so that
+ * failure says it is left for a person (`access`); any other failure (a timeout, a folder taken) is said as it is.
+ */
+/** What git says when the code host refuses the account a clone: not found (a private repository it cannot see), denied, or an authentication failure. */
+const REFUSED_BY_HOST = /not found|denied|permission|authentication|could not read username|\b40[13]\b/i;
+
+/**
+ * One row listing every live repository of the organisation this machine has no clone of (A11-355). It is a warning, not a failure: the board clones each one itself, on its own sweep and the moment a plan or a worker names it, so the
+ * row says what is still to come and does not stop an install. A list the code host would not give is said too, and a row that finds none missing is green.
+ */
+export function organisationCloneCheck(settings: TicketSettings | null, deps: DoctorDeps): Check[] {
+  const list = deps.unclonedRepositories?.bind(deps);
+  if (settings === null || list === undefined) return [];
+  const name = "organisation clones";
+  const reading = listingOf(() => list(settings.clones));
+  if ("unreadable" in reading) {
+    // The listing runs as the code host's account: a refusal is its login's to mend (A11-500).
+    return [withRepair(warned(name, `the organisation's repositories could not be listed (${reading.unreadable}), so doctor cannot say which have no clone`, "run `gh auth status`, and check the code host plugin in the host file"),
+      { item: "access", says: "run `gh auth status`, and mend the code host account's login" })];
+  }
+  if (reading.uncloned.length === 0) return [ok(name, "every live repository of the organisation has a clone")];
+  return [warned(name, `${reading.uncloned.length} live ${reading.uncloned.length === 1 ? "repository" : "repositories"} of the organisation ${reading.uncloned.length === 1 ? "has" : "have"} no clone: ${reading.uncloned.join(", ")}`,
+    "the board clones each one on its next sweep (every few minutes), and the moment a plan or a worker names it")];
+}
+
+type CloneListing = ReturnType<NonNullable<DoctorDeps["unclonedRepositories"]>>;
+
+/** What `list` answers, or an unreadable listing that says why it threw. */
+function listingOf(list: () => CloneListing): CloneListing {
+  try {
+    return list();
+  } catch (err) {
+    return { unreadable: messageOf(err) };
+  }
+}
+
+/**
+ * One FAIL row for each `clones` entry whose key is no repository (A11-360): not a declared repository's key or name, and its git remote names none. Such an alias is read as a repository name by whatever lists the clone's
+ * pull requests, and a name that is no repository is a listing that always fails. A host whose declaration cannot be read is told by {@link repositoryCloneChecks}, so it has none here.
+ */
+export async function cloneKeyChecks(settings: TicketSettings | null, deps: DoctorDeps): Promise<Check[]> {
+  if (settings === null || deps.cloneRemotes === undefined) return [];
+  const code = await deps.declaredRepositories().catch(() => null);
+  if (code === null) return [];
+  const cloneRemote = await deps.cloneRemotes(settings.clones);
+  return Object.entries(settings.clones).filter(([key, path]) => repositoryOfClone(key, path, { code, remote: cloneRemote }) === undefined).map(([key, path]) =>
+    failed(`clone ${key}`, `\`${key}\` in \`clones\` is no repository: it is no declared key or name, and the origin of ${path} names none`, `remove \`${key}\` from \`clones\` in the host file, or list the clone under its repository's name`));
+}
+
+/**
+ * One row for each repository the project declares (A11-292): a reviewer of its pull requests must find its clone. The reviewer's seat is named for the repository's KEY (`reviewer-<key>-<n>`) and
+ * the clone is found from what that label reads back as, so a key the label cannot carry (`.github`, a key ending in `-<digits>`) is a repository whose pull requests are never reviewed, and a
+ * declared repository with no clone under its key or its name is the same. The primary is reviewed from the tick's own checkout and needs no clone, so it has no row. A machine with no project
+ * (a ticket-only host, `diagnose` asks nothing of it) declares no repository, so it has none; a declaration that cannot be read is one row that says so.
+ */
+export async function repositoryCloneChecks(settings: TicketSettings | null, deps: DoctorDeps): Promise<Check[]> {
+  if (settings === null) return [];
+  const read = await declaredOrWhy(deps);
+  if ("why" in read) return [failed("repository clones", `the project's repositories cannot be read (${read.why})`, "fix project.json, or set ATOMAUT_HOST to the host file of the project")];
+  const { code } = read;
+  const rows: Check[] = [];
+  for (const declared of code.filter(({ key }) => key !== "")) rows.push(await cloneCheckOf(declared, code, settings.clones, deps));
+  return rows;
+}
+
+async function declaredOrWhy(deps: DoctorDeps): Promise<{ code: readonly DeclaredRepository[] } | { why: string }> {
+  try {
+    return { code: await deps.declaredRepositories() };
+  } catch (err) {
+    return { why: messageOf(err) };
+  }
+}
+
+/** The row for one declared repository: its key must read back from the reviewer's label, and a clone must be listed under the key or the repository's name. */
+async function cloneCheckOf({ key, repo }: DeclaredRepository, code: readonly DeclaredRepository[], clones: TicketSettings["clones"], deps: Pick<DoctorDeps, "repairs" | "currentRepositoryName">): Promise<Check> {
+  const name = `clone of ${repo}`;
+  const label = reviewerSeat({ repoKey: key, number: 1 });
+  const read = reviewerInstance(label)?.key;
+  if (read !== key) {
+    return failed(name, `its key \`${key}\` does not survive a reviewer's label: \`${label}\` reads back as ${read === undefined ? "no reviewer" : `the key \`${read}\``}, so no pull request of ${repo} is reviewed`,
+      `give ${repo} a key of lower-case letters, digits and hyphens that does not end in \`-<digits>\`, in \`code\` of project.json`);
+  }
+  const found = cloneOfDeclared(clones, key, code);
+  if ("tried" in found) return missingCloneCheck({ repo, tried: found.tried }, clones, deps);
+  if (!isAbsolute(found.clone)) return failed(name, `${found.clone} is not an absolute path`, "name the clone by its absolute path in `clones` of the host file");
+  return ok(name, `${found.clone}, found from the reviewer label \`${label}\``);
+}
+
+/**
+ * The row for a declared repository with no clone. A repository the code host now knows by another name has been moved (a transfer or a rename), and cloning it from the old name brings back the hold the transfer check
+ * put on it (HEY-247), so the row says where it went and its repair clones nothing. A host that did not answer is not "has not moved": nothing is cloned on this pass, and the next asks again.
+ * @param missing the declared repository and the keys its clone was looked for under
+ * @param clones the host file's clones
+ * @param deps the repair seams, and the code host's answer about a repository's current name
+ * @returns the row
+ */
+async function missingCloneCheck(missing: Readonly<{ repo: string; tried: readonly string[] }>, clones: TicketSettings["clones"], deps: Pick<DoctorDeps, "repairs" | "currentRepositoryName">): Promise<Check> {
+  const { repo } = missing;
+  const { repairs } = deps;
+  const plain = withRepair(missingCloneRow(missing), repairs === undefined ? undefined : cloneRepair(repo, clones, repairs));
+  const answer = await deps.currentRepositoryName?.(repo).catch(() => null);
+  const why = answer === undefined ? null : notClonedBecause(repo, answer);
+  if (why === null) return plain;
+  const fix = answer === null ? plain.fix : `remove or rename ${repo} in \`code\` of project.json (it is ${answer} now)`;
+  return withRepair({ ...plain, detail: `${plain.detail}; ${why}`, fix }, repairs === undefined ? undefined : refusedClone(repo, why));
+}
+
+/**
+ * The failing row for a declared repository that no clone of the host file answers to.
+ * @param missing the declared repository and the keys its clone was looked for under
+ * @returns the row, with no repair
+ */
+function missingCloneRow(missing: Readonly<{ repo: string; tried: readonly string[] }>): Check {
+  const { repo, tried } = missing;
+  return failed(`clone of ${repo}`, `host.json \`clones\` has no clone for ${repo} under ${tried.map((key) => `\`${key}\``).join(" or ")}, so a reviewer of it has no checkout`,
+    `add \`"${tried[tried.length - 1]}": "<absolute path of the clone>"\` to \`clones\` in the host file`);
+}
+
+/**
+ * Why `repo` is not cloned when the code host names it `answer`, or `null` when it is to be: the same name in other letters is the transfer check's own comparison.
+ * @param repo the declared repository
+ * @param answer what the code host calls it now, or `null` when it did not answer
+ * @returns the reason, or `null`
+ */
+function notClonedBecause(repo: string, answer: string | null): string | null {
+  if (answer === null) return `the code host did not answer about ${repo} (it may be unreachable, or closed to this account), so it is not cloned on this pass and the next pass asks again`;
+  return answer.toLowerCase() === repo.toLowerCase() ? null : `${repo} is now ${answer}, so it is not cloned from its old name (the transfer check would hold it again)`;
+}
+
+/**
+ * A repair that runs nothing and answers `ok: false` with `why`, so that the update's log says `could not repair clone of <repo>: <reason>` and a row with no repair is not silent there.
+ * @param repo the declared repository
+ * @param why the reason it is not cloned
+ * @returns the repair
+ */
+function refusedClone(repo: string, why: string): Repair {
+  return { says: `report that ${repo} was not cloned, and clone nothing`, run: async () => ({ ok: false, line: `${repo} was not cloned: ${why}` }) };
+}
+
+function cloneRepair(repo: string, clones: TicketSettings["clones"], repairs: RepairSeams): Repair {
+  return {
+    says: `clone ${repo} beside the other clones and add it to \`clones\` in the host file`,
+    run: async () => {
+      try {
+        return { ok: true, line: `cloned ${repo}, held under \`${await repairs.cloneRepository(repo, clones)}\`` };
+      } catch (err) {
+        const why = String((err as Error)?.message ?? err).split("\n")[0];
+        return { ok: false, line: `${REFUSED_BY_HOST.test(why) ? "left for a person (access): " : ""}the clone of ${repo} failed: ${why}` };
+      }
+    },
+  };
+}

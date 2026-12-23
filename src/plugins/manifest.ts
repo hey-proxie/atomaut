@@ -71,7 +71,7 @@ export type DeclaredProject = Readonly<{
 
 /**
  * One doctor row a plugin reports: its name, whether it passed, what it found and, when it failed, the one thing to do, and the repair that does it (A11-500). A row that passes and `warning`s is worth a
- * person's attention and does not fail the install (HEY-8). The same shape as `Check` in `install/doctor.ts`, which a
+ * person's attention and does not fail the install (HEY-8). The same shape as `Check` in `install/doctor/check-row.ts`, which a
  * plugin may not import.
  */
 export type PluginCheck = Readonly<{ name: string; ok: boolean; detail: string; fix: string | null; warning?: true; repair?: Repair }>;

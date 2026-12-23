@@ -215,7 +215,7 @@ const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/packaging/keyed-tree-pnpm-store.test.ts": "the command is node_modules/.bin/tool in a scratch tree the test writes itself, a shim script and never git",
   "src/work-tick-health.ts": "the node argument is process.execPath from work-tick's wakeCommand, its only production caller; tests pass a placeholder",
   "src/work-tick.ts": "the spawn commands are systemctl and process.execPath (wakeCommand.node)",
-  "src/gh-ledger.test.ts": "argv[0] is process.execPath: the argv array is built from process.execPath on the line before the spawn",
+  "src/gh-ledger/hourly-callers.test.ts": "argv[0] is process.execPath: the argv array is built from process.execPath on the line before the spawn",
   "src/private-tmp.test.ts": "RSTEST is the node_modules/.bin/rstest that findRstest locates, never git",
   "src/decision-run/brief.test.ts": "the match is spawn-shaped text inside a fixture string of the source check, not a call",
   "src/lib/walk-scope.ts": "the match is the word spawn inside a string literal describing ChildProcess, not a call",

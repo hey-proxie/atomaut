@@ -558,13 +558,14 @@ export function versionsInUse(queue: Queue | null, { state, now, alive }: Readon
 }
 
 /**
- * The production wiring of the update's repairs (A11-500): the doctor's own rows and repairs, read as `atomaut doctor` reads them. `doctor.ts` is loaded only when the repairs run, so the move is not slowed by
+ * The production wiring of the update's repairs (A11-500): the doctor's own rows and repairs, read as `atomaut doctor` reads them. The doctor's modules are loaded only when the repairs run, so the move is not slowed by
  * its imports. A queue that cannot be read is taken as live, as `doctor --fix` takes it, so a restart waits.
  */
 function doctorRepairWiring(): UpdateDeps["repair"] {
   return {
     diagnose: async () => {
-      const { defaultDoctorDeps, diagnose } = await import("./doctor.ts");
+      const { defaultDoctorDeps } = await import("./doctor/machine-deps.ts");
+      const { diagnose } = await import("./doctor/diagnose.ts");
       return diagnose(defaultDoctorDeps());
     },
     runsLive: () => (readLiveRuns() ?? 1) > 0,

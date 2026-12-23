@@ -18,7 +18,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { WrapperInputs } from "../../src/plugins/contracts/code-host.ts";
-import { parseLine } from "../../src/gh-ledger.ts";
+import { parseLine } from "../../src/gh-ledger/parse-ledger.ts";
 import { tmpDir, tmpDirForFile } from "../../src/lib/tmp-fixture.ts";
 import {
   AppTokenFailure, REFRESH_MARGIN_SECONDS, appJwt, appToken, formatTokenFile, installationGrant, mintInstallationToken, parseTokenFile, permissionsMain, tokenPath,

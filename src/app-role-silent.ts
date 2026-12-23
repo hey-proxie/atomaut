@@ -6,11 +6,11 @@
 // (`rerenderGhWrapper`, host-units.ts); this is the detector for the case where it STILL does not take effect: a mint that fails (the fallback is the shared account, by design), a key
 // that cannot be read, an app nobody installed. The wrapper writes the account a call acted as, and `app:<role>` when it acted as the app, so "declared and silent" is a reading of its ledger.
 //
-// PURE, AND A LEAF (`gh-ledger.ts`'s line parser and the failure ledger's event type): ledger text, the declared roles and the clock in, roles out. THE CALLER READS THE FILES AND WRITES THE EVENT.
+// PURE, AND A LEAF (`gh-ledger/parse-ledger.ts`'s line parser and the failure ledger's event type): ledger text, the declared roles and the clock in, roles out. THE CALLER READS THE FILES AND WRITES THE EVENT.
 //
 // THE QUESTION IS "CALLS IN THE WINDOW, AND NONE OF THEM AS THE APP". A role that made no call in the window is NOT an incident (nothing to be silent about), and neither is a ledger nobody could read:
 // both are an empty list here, which is `silent: []` and not "every role is fine" -- the caller says an unreadable ledger on its own channel.
-import { parseLine, type LedgerEntry } from "./gh-ledger.ts";
+import { parseLine, type LedgerEntry } from "./gh-ledger/parse-ledger.ts";
 import type { GithubRole } from "./host-config.ts";
 import type { FailureEvent } from "./failure-ledger.ts";
 

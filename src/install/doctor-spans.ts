@@ -12,7 +12,7 @@ import { waitedWords } from "../ticket-mode/board-view/long-waits.ts";
 import { SPAN_CHECKS, type SpanCheck } from "../ticket-mode/span-record/checks.ts";
 import { parseSpanRecord, spanRecordPath } from "../ticket-mode/span-record/file.ts";
 import { verdict, WINDOW_DAYS, type SpanRecord, type Verdict } from "../ticket-mode/span-record/record.ts";
-import type { Check } from "./doctor.ts";
+import type { Check } from "./doctor/check-row.ts";
 import { hostSettings } from "./instance-queue.ts";
 
 const FIX_FAIL = "file a ticket naming the ticket, the day and what held it";

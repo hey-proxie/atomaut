@@ -12,8 +12,8 @@
 // most `AUTHOR_FALLBACK_MINUTES` old. `org-health.ts` reads the count; the caller reads the ledger files and passes the lines in. It moves into the plugin with org-health's readers
 // (A11-160, step 8), which are its only users.
 //
-// A LEAF: it reads `gh-ledger.ts`'s line parser and nothing else (no `org-health.ts`, which imports it through the registry).
-import { parseLine } from "./gh-ledger.ts";
+// A LEAF: it reads `gh-ledger/parse-ledger.ts`'s line parser and nothing else (no `org-health.ts`, which imports it through the registry).
+import { parseLine } from "./gh-ledger/parse-ledger.ts";
 import type { GithubRole } from "./host-config.ts";
 
 /** The switch. A `_FLAG` constant, so `flag-switch-ledger.ts` finds it and `machinery:flag` names it. The plugin's script holds the same name (`plugins/github/wrapper.test.ts` holds the two to one). */

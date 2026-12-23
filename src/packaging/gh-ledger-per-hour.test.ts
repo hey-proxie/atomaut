@@ -14,7 +14,10 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseLedger, parseRollup, perHour, renderPerHour, rollupPathOf, settle, spenderPhrase, topSpender } from "../gh-ledger.ts";
+import { parseLedger } from "../gh-ledger/parse-ledger.ts";
+import { parseRollup, perHour, renderPerHour, rollupPathOf } from "../gh-ledger/hourly-callers.ts";
+import { settle } from "../gh-ledger/settle-points.ts";
+import { spenderPhrase, topSpender } from "../gh-ledger/top-spender.ts";
 import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
 
 // THE PROJECT THIS FILE RUNS AGAINST IS A RECORDED ONE (`org-health-auto-off-refusal.test.ts` says why): `org-health.ts` resolves the checkout it serves when it is imported, and with no

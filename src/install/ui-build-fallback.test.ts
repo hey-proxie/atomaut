@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFil
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { pruneVersions } from "./tool-install.ts";
-import { fixUiBuild } from "./doctor.ts";
+import { fixUiBuild } from "./doctor/ui-build-row.ts";
 import { healBuildOf } from "../ticket-mode/ui-server.ts";
 import { publishUiAsset, startReleaseServer } from "./fixtures/release-server.ts";
 import type { UiSource } from "./ui-asset.ts";
