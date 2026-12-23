@@ -16,17 +16,16 @@
  * WHAT A LIVE RUN RECREATED IS NOT A SECOND STATE TREE EITHER. A move of before HEY-280 left no link, so live runs recreated files under the old
  * ticket directory's `tickets/worktrees`. An old one that holds nothing else, and no git worktree, is set aside in the new one.
  *
- * ONE LEFTOVER IS NOT A SECOND STATE TREE. The lab's `run-job.yml` spells `~/.cache/a11ign/lab-jobs` itself, so it recreates the old cache
- * directory after the move, and the gate reads its records there (HEY-213, `labJobRecordDirs()`). An old directory that holds nothing but
- * what such an outside writer puts there, or nothing at all, is left alone without a word (HEY-254). Any other entry still warns. The
- * exception can go once the playbook asks the tool where to write.
+ * ONE LEFTOVER IS NOT A SECOND STATE TREE. Older versions of the lab's `run-job.yml` spelled `~/.cache/a11ign/lab-jobs` themselves and so
+ * recreated the old cache directory after the move. Nothing deletes the records they left there, so an old directory that holds nothing but
+ * those, or nothing at all, is left alone without a word (HEY-254). Any other entry still warns.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { attempt } from "../lib/attempt.ts";
 import { moveFolder, type MovableFolder, type Warn } from "./folder-move.ts";
 
-/** The entries the lab's playbook is known to write under the old cache directory after the move. */
+/** The entries older versions of the lab's playbook have left under the old cache directory after the move. */
 const WRITTEN_BY_THE_PLAYBOOK: readonly string[] = ["lab-jobs"];
 
 /**

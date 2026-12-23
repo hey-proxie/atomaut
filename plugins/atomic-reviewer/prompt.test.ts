@@ -17,6 +17,7 @@ test("A11-156: a first review and a reprompt are sent the gate's prompt, then th
   assert.ok(words.endsWith(POST_MERGE_RULE));
   assert.match(POST_MERGE_RULE, /"After merge" part is not a merge condition/);
   assert.match(POST_MERGE_RULE, /names how that line will be run and by whom/);
+  assert.equal(POST_MERGE_RULE, "A Done-when line under the ticket's \"After merge\" part is not a merge condition: do not block the pull request on it. Check instead that the pull request names how that line will be run and by whom. A pull request that names neither has a defect, and that line names it.", "HEY-343: the reviewer's rule stays as it is, word for word");
 });
 
 /** A11-266's Done-when as it was: a Before-merge line that only a published release can meet. */

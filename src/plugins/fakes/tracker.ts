@@ -56,8 +56,8 @@ export function createFakeTracker(seed: readonly Ticket[] = []) {
   const fake = fakeStoresOf(seed);
   const { held, comments, calls, claimed, relations, filing, plan, created, hold } = fake;
   const source: TicketSource = { ...readsOf(held, calls, comments), ...projectReadsOf(held), ...labelledReadOf(held, calls), ...writesOf(held, comments, claimed), ...filingOf({ held, filing, relations, hold, created }), ...upkeepOf(held, plan, relations), setup: setupOf({ held, filing, created, hold }), keywords: DEFAULT_KEYWORDS };
-  return Object.assign(source, upkeepControlsOf(held, plan), priorityControlOf(held), ticketControlsOf(held, hold), attachmentControlsOf(held),
-    completionAndClaimControlsOf(held), recordControlsOf(fake));
+  const controls = { ...ticketControlsOf(held, hold), ...attachmentControlsOf(held), ...completionAndClaimControlsOf(held), ...recordControlsOf(fake) };
+  return Object.assign(source, upkeepControlsOf(held, plan), priorityControlOf(held), controls);
 }
 
 function fakeStoresOf(seed: readonly Ticket[]): FakeStores {
