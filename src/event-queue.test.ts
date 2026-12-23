@@ -157,10 +157,10 @@ test("HEY-287: after the receiver renames a full queue, the unread lines of the 
 
 test("HEY-287: a cursor from before the queue was ever renamed still reads the renamed file's unread lines", () => {
   const paths = scratch();
-  append(paths.queuePath, line({ deliveryId: "d-1" }));
+  append(paths.queuePath, line({ deliveryId: "d-1" }), line({ deliveryId: "d-2" }));
   ackThrough({ cursorPath: paths.cursorPath, through: readNewEvents(paths).through });
-  append(paths.queuePath, line({ deliveryId: "d-2" }));
-  renameSync(paths.queuePath, `${paths.queuePath}.1`);
   append(paths.queuePath, line({ deliveryId: "d-3" }));
-  assert.deepEqual(ids(readNewEvents(paths).events), ["d-2", "d-3"]);
+  renameSync(paths.queuePath, `${paths.queuePath}.1`);
+  append(paths.queuePath, line({ deliveryId: "d-4" }));
+  assert.deepEqual(ids(readNewEvents(paths).events), ["d-3", "d-4"]);
 });
