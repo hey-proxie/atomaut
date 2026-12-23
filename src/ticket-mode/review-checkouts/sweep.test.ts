@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { INSIDE } from "../../review-trust.ts";
+import { INSIDE } from "../../review/review-trust.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { healthOf, queueOf } from "../../mcp/board-cases.test.support.ts";
 import type { PullRead } from "../board-view/pull-review-state.ts";

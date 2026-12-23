@@ -10,7 +10,7 @@ import { openPane } from "./herdr-agents.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { createFakePublisher } from "./plugins/fakes/publisher.ts";
 import { reviewingHelpers } from "./plugins/reviewing-helpers.ts";
-import { INSIDE, OUTSIDE } from "./review-trust.ts";
+import { INSIDE, OUTSIDE } from "./review/review-trust.ts";
 import { privateTmpEnv, runTmpDir } from "./session-tmp.ts";
 import { tmpDir } from "./lib/tmp-fixture.ts";
 import { poolFixture } from "./ticket-mode/pool-fixture.ts";

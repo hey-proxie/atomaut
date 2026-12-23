@@ -43,7 +43,7 @@ import { shelvedCircles } from "../org-health/board-truth-and-access-readings.ts
 import { declaredClosedRows } from "../row-claim/file-overlap-rule.ts";
 import { holdersOf, holdExcused } from "../pr-hold-state.ts";
 import { withoutHold } from "../red-pr.ts";
-import { subjectRef, subjectMention } from "../review-attribution.ts";
+import { subjectRef, subjectMention } from "../review/review-attribution.ts";
 import { readRulings, unreadableLine, rulingTick } from "../ruling-record.ts";
 import { homeProjectDeclaration, toolRepoIn } from "../project-config.ts";
 import { readReleaseFacts, registryDistTags, remoteTagExists, splitHeldOnSatisfied, heldOnSatisfiedOrders, umbrellaEdges, umbrellaEdgeOrders } from "./held-on-satisfied-orders.ts";

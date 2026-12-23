@@ -35,7 +35,7 @@ import { PR_OWNER_ROUTING_FLAG, ROW_REVIEW_SKILL_FLAG, SAME_HEAD_REFAIL_FLAG } f
 import { SESSION_PR_OUTSIDE_FLAG } from "./work-gate/outside-session-pr.ts"; // agent-org#1667
 import { ACCOUNT_LIMIT_FLAG } from "./account-limit.ts";
 import { REFUSE_AUTHOR_FALLBACK_FLAG } from "./gh-author-fallback.ts";
-import { VERDICT_DELIVERY_FLAG } from "./review-trust.ts";
+import { VERDICT_DELIVERY_FLAG } from "./review/review-trust.ts";
 
 const REFUSED = 2;
 

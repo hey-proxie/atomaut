@@ -80,7 +80,7 @@ import { pathToFileURL } from "node:url";
 import { armabilityOf, HOLD_PREFIX } from "./pr-hold-state.ts";
 import { authorshipVerdict } from "./lane-ownership.ts";
 // A LEAF (no imports), so this job's `actions/checkout`-only bootstrap still resolves it.
-import { PARITY } from "./review-attribution.ts";
+import { PARITY } from "./review/review-attribution.ts";
 import { SESSION_PREFIX, BLOCKED_LABEL } from "./project-vocabulary.ts";
 // #2046: ONE PLACE DECIDES WHETHER A PR IS ARMED, the way `pr-hold-state.ts` above owns whether it is
 // held. The rule was written here and `arm-pr.ts`'s refusal path did not call it, which is the third

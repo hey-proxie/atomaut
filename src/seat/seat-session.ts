@@ -12,7 +12,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { hasTicketOnlyShape } from "./ticket-mode/ticket-only-shape.ts";
+import { hasTicketOnlyShape } from "../ticket-mode/ticket-only-shape.ts";
 
 /** The herdr session a project host's seats run in: `herdr-agents.ts`'s `ORG_SESSION`, pinned equal by a test. */
 export const ORG_SESSION = "org";

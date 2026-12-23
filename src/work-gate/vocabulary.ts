@@ -6,7 +6,7 @@ import { BLOCKED_LABEL, LANE_PREFIX, SESSION_PREFIX } from "../project-vocabular
 import type { CodeHostPort, TicketPort } from "../ticket-port/port.ts";
 import { readRowsByLabel, type LabelledRead } from "../ticket-port/rows-by-label.ts";
 import type { Scope, ScopeRepository } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
-export { CHAIRMAN_LOGINS } from "../review-trust.ts";
+export { CHAIRMAN_LOGINS } from "../review/review-trust.ts";
 export { REVIEWER_REGISTRY_FILE } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 export { type ScopeRepository, type Scope, scopesOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
 export { LAUNCH_PLACEHOLDER } from "../ticket-mode/seat-prompt/launch-placeholder.ts";
