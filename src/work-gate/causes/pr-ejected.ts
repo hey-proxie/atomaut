@@ -34,18 +34,28 @@ export type EjectionFacts = { removedAt: string | null; runId: number | null; fa
  */
 export function readEjections(unarmed: number[] | null, run: (args: string[]) => string = defaultRun): { unarmed: number[]; ejections: Map<number, EjectionFacts>; evidence: Map<number, EjectionEvidence>; } | null {
   if (unarmed === null) return null;
-  const ejections = new Map();
+  const ejections = new Map<number, EjectionFacts>();
   const evidence = new Map<number, EjectionEvidence>();
-  const stillUnarmed = [];
-  for (const number of unarmed) {
-    const ejection = readEjection(number, run);
-    if (ejection === null) continue;
-    if (!ejection.ejected) { stillUnarmed.push(number); continue; }
-    const { runs, log, ...facts } = readEjectionRun(number, ejection.removedAt, run);
-    ejections.set(number, facts);
-    evidence.set(number, { failedEntries: ejection.failedEntries, log, runs });
-  }
+  const stillUnarmed: number[] = [];
+  for (const number of unarmed) classifyCandidate({ number, run, stillUnarmed, ejections, evidence });
   return { unarmed: stillUnarmed, ejections, evidence };
+}
+
+type CandidateSorting = {
+  number: number; run: (args: string[]) => string; stillUnarmed: number[];
+  ejections: Map<number, EjectionFacts>; evidence: Map<number, EjectionEvidence>;
+};
+
+function classifyCandidate({ number, run, stillUnarmed, ejections, evidence }: CandidateSorting): void {
+  const ejection = readEjection(number, run);
+  if (ejection === null) return;
+  if (!ejection.ejected) {
+    stillUnarmed.push(number);
+    return;
+  }
+  const { runs, log, ...facts } = readEjectionRun(number, ejection.removedAt, run);
+  ejections.set(number, facts);
+  evidence.set(number, { failedEntries: ejection.failedEntries, log, runs });
 }
 
 /**
@@ -55,12 +65,16 @@ export function readEjections(unarmed: number[] | null, run: (args: string[]) =>
  */
 function readEjection(number: number, run: (args: string[]) => string) {
   try {
-    const timeline = JSON.parse(run(ejectionQueryArgs({ number, repo: repoNow() })));
-    const ejection = queueEjectionOf(timeline);
-    return ejection === null ? null : { ...ejection, failedEntries: failedEntriesSincePush(timeline) };
+    return ejectionOf(number, run);
   } catch {
     return null;
   }
+}
+
+function ejectionOf(number: number, run: (args: string[]) => string) {
+  const timeline = JSON.parse(run(ejectionQueryArgs({ number, repo: repoNow() })));
+  const ejection = queueEjectionOf(timeline);
+  return ejection === null ? null : { ...ejection, failedEntries: failedEntriesSincePush(timeline) };
 }
 
 /**
@@ -75,23 +89,49 @@ function readEjection(number: number, run: (args: string[]) => string) {
  * @param run the runner for the queue's reads
  */
 function readEjectionRun(number: number, removedAt: string | null, run: (args: string[]) => string) {
-  const found = { removedAt, runId: (null as number | null), failingTests: (null as string[] | null), runs: (null as MergeGroupRun[] | null), log: (null as string | null) };
+  const runs = readRunsOrNull(run);
+  const failed = runs === null ? null : failedRunOrNull(number, removedAt, runs);
+  const log = failed === null ? null : failedLogOrNull(failed.id, run);
+  return { removedAt, runId: failed === null ? null : Number(failed.id), failingTests: log === null ? null : subtestsOrNull(log), runs, log };
+}
+
+function readRunsOrNull(run: (args: string[]) => string): (MergeGroupRun & { id: number; })[] | null {
   try {
-    const runs = rows().mergeGroupRunsOf({ repo: repoNow(), withConclusion: true, run }) as (MergeGroupRun & { id: number; })[];
-    found.runs = runs;
-    const failed = runs
-      .filter((r) => String(r.head_branch).includes(`/pr-${number}-`) && r.conclusion === "failure"
-        && (removedAt === null || String(r.created_at) <= removedAt))
-      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
-    if (!failed) return found;
-    found.runId = Number(failed.id);
-    found.log = rows().failedLogOfRun(repoNow(), failed.id, run);
-    found.failingTests = failingSubtestsOf(found.log);
+    return rows().mergeGroupRunsOf({ repo: repoNow(), withConclusion: true, run }) as (MergeGroupRun & { id: number; })[];
   } catch {
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-    // the facts read so far stand; the order says the rest could not be read
+    return null;
   }
-  return found;
+}
+
+function failedRunOrNull(number: number, removedAt: string | null, runs: readonly (MergeGroupRun & { id: number; })[]): (MergeGroupRun & { id: number; }) | null {
+  try {
+    return newestFailedRunOf(runs, number, removedAt) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function newestFailedRunOf(runs: readonly (MergeGroupRun & { id: number; })[], number: number, removedAt: string | null): (MergeGroupRun & { id: number; }) | undefined {
+  return runs
+    .filter((r) => String(r.head_branch).includes(`/pr-${number}-`) && r.conclusion === "failure"
+      && (removedAt === null || String(r.created_at) <= removedAt))
+    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+}
+
+function failedLogOrNull(id: number, run: (args: string[]) => string): string | null {
+  try {
+    return rows().failedLogOfRun(repoNow(), id, run);
+  } catch {
+    return null;
+  }
+}
+
+function subtestsOrNull(log: string): string[] | null {
+  try {
+    return failingSubtestsOf(log);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -200,6 +240,14 @@ type RequeueDecision = { requeue: true; why: string; network?: string; flag: str
 /** Which of the two re-queues are on. The first answers "main was red and is green"; the second "the install lost its connection". */
 type Allowed = { ejected: boolean; infra: boolean };
 
+type RequeueDecisionInput = { number: number; facts: EjectionFacts; ctx: RequeueContext; allowed: Allowed };
+
+type RequeueStep = { number: number; facts: EjectionFacts; decision: RequeueDecision; ctx: RequeueContext; outcome: RequeueOutcome };
+
+type RequeueRecord = { number: number; ctx: RequeueContext; why: string; flag: string };
+
+type NetworkNote = { number: number; facts: EjectionFacts; decision: { network?: string; why: string; }; outcome: RequeueOutcome; ctx: RequeueContext };
+
 /**
  * RE-QUEUE THE EJECTIONS THAT WERE NOT THE PULL REQUEST'S OWN, and hand back the rest for today's order. `remaining` is `ejections` less the re-queued ones; `stranded` is the not-own ones still out of
  * the queue `UNQUEUED_MINUTES` after the ejection, which the caller counts into `approved-unqueued`. With BOTH flags OFF nothing is read or written and `ejections` comes back whole.
@@ -214,15 +262,32 @@ export function requeueEjected(ejections: Map<number, EjectionFacts>, ctx: Reque
   const outcome: RequeueOutcome = { remaining, requeued: [], stranded: [], networkNotRequeued: [] };
   const allowed = { ejected: machineryFlagOn(ctx.state, REENQUEUE_EJECTED_FLAG), infra: machineryFlagOn(ctx.state, REENQUEUE_INFRA_FLAG) };
   for (const [number, facts] of ejections) {
-    const decision = decideRequeue(number, facts, ctx, allowed);
-    if (!allowed.ejected && !(allowed.infra && decision.network !== undefined)) { noteNetwork(number, facts, decision, outcome, ctx); continue; }
-    const failed = decision.requeue ? armEjected(number, ctx, decision) : decision.why;
-    if (failed === null) { remaining.delete(number); outcome.requeued.push(number); ctx.log(`pr-ejected-requeued: re-armed #${number} -- ${decision.why}.\n`); continue; }
-    ctx.log(`pr-ejected-requeued: #${number} stays the owner's -- ${failed}.\n`);
-    noteNetwork(number, facts, { ...decision, why: failed }, outcome, ctx);
-    if (decision.requeue || decision.outside) noteStranded(number, facts, { ctx, outcome, why: failed });
+    const decision = decideRequeue({ number, facts, ctx, allowed });
+    if (isActedOn(decision, allowed)) settleRequeue({ number, facts, decision, ctx, outcome });
+    else noteNetwork({ number, facts, decision, outcome, ctx });
   }
   return outcome;
+}
+
+function isActedOn(decision: RequeueDecision, allowed: Allowed): boolean {
+  return allowed.ejected || (allowed.infra && decision.network !== undefined);
+}
+
+function settleRequeue({ number, facts, decision, ctx, outcome }: RequeueStep): void {
+  const failed = decision.requeue ? armEjected(number, ctx, decision) : decision.why;
+  if (failed === null) {
+    markRequeued({ number, why: decision.why, ctx, outcome });
+    return;
+  }
+  ctx.log(`pr-ejected-requeued: #${number} stays the owner's -- ${failed}.\n`);
+  noteNetwork({ number, facts, decision: { ...decision, why: failed }, outcome, ctx });
+  if (decision.requeue || decision.outside) noteStranded(number, facts, { ctx, outcome, why: failed });
+}
+
+function markRequeued({ number, why, ctx, outcome }: { number: number; why: string; ctx: RequeueContext; outcome: RequeueOutcome }): void {
+  outcome.remaining.delete(number);
+  outcome.requeued.push(number);
+  ctx.log(`pr-ejected-requeued: re-armed #${number} -- ${why}.\n`);
 }
 
 /**
@@ -239,41 +304,62 @@ function armEjected(number: number, ctx: RequeueContext, { why, flag }: { why: s
   const pr = ctx.prs.find((candidate) => Number(candidate?.number) === number);
   const blocker = blockerVerdict({ repo: ctx.scope, prBody: pr?.body ?? null, run: (args) => ctx.run(args) });
   if (blocker.kind !== "clear") return blocker.why;
+  const failure = armPullRequest(number, ctx);
+  if (failure !== null) return failure;
+  recordRequeue({ number, ctx, why, flag });
+  return null;
+}
+
+function armPullRequest(number: number, ctx: RequeueContext): string | null {
   try {
     rows().armPullAuto({ repo: ctx.scope, number, run: ctx.run });
-    if (armedAlready({ number: String(number), repo: ctx.scope, run: (args) => ctx.run(args), error: () => {} }) === null) return "the merge was requested and the pull request does not read as armed";
+    return notArmedReason(number, ctx);
   } catch (error) {
     return String((error as Error).message ?? error).split("\n")[0].slice(0, 200);
   }
+}
+
+function notArmedReason(number: number, ctx: RequeueContext): string | null {
+  if (armedAlready({ number: String(number), repo: ctx.scope, run: (args) => ctx.run(args), error: () => {} }) === null) return "the merge was requested and the pull request does not read as armed";
+  return null;
+}
+
+function recordRequeue({ number, ctx, why, flag }: RequeueRecord): void {
   const posted = attempt(() => ctx.portFor(ctx.scope).postDecision({ tracker: TRACKER, scope: ctx.scope, id: number }, { role: "work-gate", runId: `tick-${ctx.now}`, kind: "pr-ejected-requeued", text:
       `**work-gate, pr-ejected-requeued:** the merge queue ejected this pull request for \`failed_checks\`, and the failure was not its own: ${why}. The gate armed it again (${flag === REENQUEUE_INFRA_FLAG ? "agent-org#1647" : "a11ign#5125"}, flag \`${flag}\`). `
       + "It is re-queued once per head: a second ejection on this head is the owner's." }));
   if (!posted.ok) ctx.log(`pr-ejected-requeued: #${number} is armed; the record could not be posted (${String((posted.error as Error).message ?? posted.error).split("\n")[0].slice(0, 120)}).\n`);
-  return null;
 }
 
 /**
  * The gate's answer for one ejection: re-queue it, or keep today's order. An install failure waits for no green merge group, because a dropped connection broke nothing on main; the bound already caps a wrong reading at one queue run.
  * It is classified before the bound, so a spent bound is still counted by the detector.
- * @param number the pull request's number
- * @param facts what the queue recorded about the ejection
- * @param ctx the tick's context
- * @param allowed which of the two re-queues are on
+ * @param options what the gate knows of the ejection
+ * @param options.number the pull request's number
+ * @param options.facts what the queue recorded about the ejection
+ * @param options.ctx the tick's context
+ * @param options.allowed which of the two re-queues are on
  */
-function decideRequeue(number: number, facts: EjectionFacts, ctx: RequeueContext, allowed: Allowed): RequeueDecision {
+function decideRequeue({ number, facts, ctx, allowed }: RequeueDecisionInput): RequeueDecision {
   const evidence = ctx.evidence.get(number);
-  const keep = (why: string, { outside = false, network }: { outside?: boolean; network?: string; } = {}): RequeueDecision => ({ requeue: false, why, outside, ...(network === undefined ? {} : { network }) });
-  if (evidence === undefined || evidence.log === null) return keep("the failed merge group run's log could not be read, so the failure cannot be placed");
+  if (evidence === undefined || evidence.log === null) return keepOrder("the failed merge group run's log could not be read, so the failure cannot be placed");
   const pr = ctx.prs.find((candidate) => Number(candidate?.number) === number);
   const owned = ownershipOfFailure({ failures: jobFailuresOf(evidence.log), changed: changedFilesOf(pr) });
   const network = owned.kind === "infrastructure" ? owned.line : undefined;
-  if (evidence.failedEntries > REQUEUES_PER_HEAD) return keep(`it has failed the queue ${evidence.failedEntries} times on this head, and the gate re-queues once`, { network });
-  if (owned.kind === "infrastructure") return allowed.infra ? { requeue: true, why: owned.why, network, flag: REENQUEUE_INFRA_FLAG } : keep(`${owned.why}; ${REENQUEUE_INFRA_FLAG} is off`, { network });
-  if (!allowed.ejected) return keep(owned.why);
-  if (owned.kind !== "outside") return keep(owned.why);
-  if (evidence.runs === null) return keep(`${owned.why}; the merge group runs could not be listed`, { outside: true });
+  if (evidence.failedEntries > REQUEUES_PER_HEAD) return keepOrder(`it has failed the queue ${evidence.failedEntries} times on this head, and the gate re-queues once`, { network });
+  if (owned.kind === "infrastructure") return allowed.infra ? { requeue: true, why: owned.why, network, flag: REENQUEUE_INFRA_FLAG } : keepOrder(`${owned.why}; ${REENQUEUE_INFRA_FLAG} is off`, { network });
+  if (!allowed.ejected || owned.kind !== "outside") return keepOrder(owned.why);
+  return greenOutsideRequeue({ facts, evidence, owned });
+}
+
+function greenOutsideRequeue({ facts, evidence, owned }: { facts: EjectionFacts; evidence: EjectionEvidence; owned: Ownership }): RequeueDecision {
+  if (evidence.runs === null) return keepOrder(`${owned.why}; the merge group runs could not be listed`, { outside: true });
   const green = mergeGroupGreenSince(evidence.runs, facts.removedAt ?? "");
-  return green.green ? { requeue: true, why: `${owned.why}; ${green.why}`, flag: REENQUEUE_EJECTED_FLAG } : keep(`${owned.why}; ${green.why}`, { outside: true });
+  return green.green ? { requeue: true, why: `${owned.why}; ${green.why}`, flag: REENQUEUE_EJECTED_FLAG } : keepOrder(`${owned.why}; ${green.why}`, { outside: true });
+}
+
+function keepOrder(why: string, { outside = false, network }: { outside?: boolean; network?: string; } = {}): RequeueDecision {
+  return { requeue: false, why, outside, ...(network === undefined ? {} : { network }) };
 }
 
 /**
@@ -301,11 +387,7 @@ export function mergeGroupGreenSince(runs: readonly MergeGroupRun[], since: stri
  */
 export function jobFailuresOf(log: string): JobFailure[] {
   const byJob = new Map<string, { step: string; line: string }[]>();
-  for (const raw of log.split("\n")) {
-    const [job, step, ...rest] = raw.split("\t");
-    if (rest.length === 0 || job.trim() === "" || ROLL_UP_JOB.test(job.trim())) continue;
-    byJob.set(job.trim(), [...(byJob.get(job.trim()) ?? []), { step, line: rest.join("\t").replace(LOG_TIMESTAMP, "") }]);
-  }
+  for (const raw of log.split("\n")) addJobLine(byJob, raw);
   return [...byJob.entries()].map(([job, entries]) => {
     const lines = entries.map((entry) => entry.line);
     const at = lines.findIndex((line) => FAILING_LINE.test(line));
@@ -314,13 +396,24 @@ export function jobFailuresOf(log: string): JobFailure[] {
   });
 }
 
+function addJobLine(byJob: Map<string, { step: string; line: string }[]>, raw: string): void {
+  const [job, step, ...rest] = raw.split("\t");
+  if (rest.length === 0 || job.trim() === "" || ROLL_UP_JOB.test(job.trim())) return;
+  byJob.set(job.trim(), [...(byJob.get(job.trim()) ?? []), { step, line: rest.join("\t").replace(LOG_TIMESTAMP, "") }]);
+}
+
 function fileNamedIn(lines: readonly string[]): string | null {
   for (const line of lines) {
-    const found = NAMED_SOURCE_FILE.exec(line)?.[1];
-    if (found === undefined || found.includes("node_modules/")) continue;
-    return found.replace(/^.*?\/work\/[^/]+\/[^/]+\//, "").replace(/^\.\//, "");
+    const file = sourceFileOn(line);
+    if (file !== undefined) return file;
   }
   return null;
+}
+
+function sourceFileOn(line: string): string | undefined {
+  const found = NAMED_SOURCE_FILE.exec(line)?.[1];
+  if (found === undefined || found.includes("node_modules/")) return undefined;
+  return found.replace(/^.*?\/work\/[^/]+\/[^/]+\//, "").replace(/^\.\//, "");
 }
 
 /**
@@ -356,15 +449,14 @@ function changedFilesOf(pr: any): string[] | null {
 
 /**
  * The detector. An ejection that stays the owner's while its failure is a network error is recorded, once per tick, with the install line.
- * @param number the pull request's number
- * @param facts what the queue recorded about the ejection
- * @param decision the gate's answer for the ejection
- * @param decision.network the install line, when the failure was a network error in an install step
- * @param decision.why why the ejection is kept or re-queued, in words
- * @param outcome the outcome being built
- * @param ctx the tick's context
+ * @param options what the gate knows of the ejection
+ * @param options.number the pull request's number
+ * @param options.facts what the queue recorded about the ejection
+ * @param options.decision the gate's answer for the ejection, with the install line when the failure was a network error in an install step
+ * @param options.outcome the outcome being built
+ * @param options.ctx the tick's context
  */
-function noteNetwork(number: number, facts: EjectionFacts, decision: { network?: string; why: string; }, outcome: RequeueOutcome, ctx: RequeueContext): void {
+function noteNetwork({ number, facts, decision, outcome, ctx }: NetworkNote): void {
   if (decision.network === undefined) return;
   const at = Date.parse(facts.removedAt ?? "");
   outcome.networkNotRequeued.push({ number, at: Number.isFinite(at) ? at : null, line: decision.network, why: decision.why });
