@@ -1,9 +1,9 @@
-# HEY-325, step 2 of 3: the card and the `review` tool say that a re-review is running
+# HEY-325, step 3 of 3: a round for an approved pull request goes ahead of new tickets of its priority
 
-A finished run awaiting review says "the reviewer is looking again at `<head>`" for a pull request under re-review, and a review ask that would start nothing meanwhile answers that a re-review is under way.
+A queued review round whose open pull requests the pool last read approved starts before every new ticket of its own priority that can start, and `board_status` says it is a round for an approved pull request.
 
 Acceptance:
 
 ```bash
-node --import ./src/test-host-setup.ts --test src/ticket-mode/board-view/rereviewing.test.ts src/ticket-mode/pull-review-rereview.test.ts src/ticket-mode/pull-review-route.test.ts
+node --import ./src/test-host-setup.ts --test src/ticket-mode/decision-rounds/approved-rounds.test.ts src/ticket-mode/start-order/order.test.ts
 ```
