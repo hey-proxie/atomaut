@@ -1,5 +1,5 @@
 // @ts-check
-import { execFile, spawnSync } from "node:child_process";
+import { execFile, spawnSync, type ExecFileOptionsWithStringEncoding } from "node:child_process";
 import { statSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
@@ -115,18 +115,24 @@ function execAsyncOnce(file: string, args: readonly string[], options: ExecOptio
   const refused = refuseUnderTests(file, env);
   if (refused !== null) return Promise.resolve(notStarted(refused));
   return new Promise((done) => {
-    const child = execFile(file, [...args], { encoding: "utf8", timeout: options.timeoutMs ?? DEFAULT_EXEC_MS, env, maxBuffer: options.maxBuffer ?? EXEC_MAX_BUFFER, ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
-      ...(options.killSignal === undefined ? {} : { killSignal: options.killSignal }), ...(options.signal === undefined ? {} : { signal: options.signal }) }, (error, stdout, stderr) => {
-      if (error === null) return done({ status: 0, stdout, stderr, signal: null });
-      const failure = error as NodeJS.ErrnoException & { killed?: boolean; signal?: NodeJS.Signals | null };
-      if (typeof failure.code === "number") return done({ status: failure.code, stdout, stderr, signal: failure.signal ?? null });
-      const code = failure.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" ? "ENOBUFS" : failure.killed === true ? "ETIMEDOUT" : undefined;
-      if (code === undefined && failure.signal !== undefined && failure.signal !== null) return done({ status: null, stdout, stderr, signal: failure.signal });
-      const spawnError = code === undefined ? failure.message : `spawn ${file} ${code}`;
-      done({ status: null, stdout, stderr: spawnError, spawnError, signal: failure.signal ?? null });
-    });
+    const child = execFile(file, [...args], execAsyncOptionsOf(options, env), (error, stdout, stderr) => done(execAsyncAnswer({ file, error, stdout, stderr })));
     if (options.input !== undefined) child.stdin?.end(options.input);
   });
+}
+
+function execAsyncOptionsOf(options: ExecOptions, env: NodeJS.ProcessEnv): ExecFileOptionsWithStringEncoding {
+  return { encoding: "utf8", timeout: options.timeoutMs ?? DEFAULT_EXEC_MS, env, maxBuffer: options.maxBuffer ?? EXEC_MAX_BUFFER, ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+    ...(options.killSignal === undefined ? {} : { killSignal: options.killSignal }), ...(options.signal === undefined ? {} : { signal: options.signal }) };
+}
+
+function execAsyncAnswer({ file, error, stdout, stderr }: { file: string; error: Error | null; stdout: string; stderr: string }): ExecResult {
+  if (error === null) return { status: 0, stdout, stderr, signal: null };
+  const failure = error as NodeJS.ErrnoException & { killed?: boolean; signal?: NodeJS.Signals | null };
+  if (typeof failure.code === "number") return { status: failure.code, stdout, stderr, signal: failure.signal ?? null };
+  const code = failure.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" ? "ENOBUFS" : failure.killed === true ? "ETIMEDOUT" : undefined;
+  if (code === undefined && failure.signal !== undefined && failure.signal !== null) return { status: null, stdout, stderr, signal: failure.signal };
+  const spawnError = code === undefined ? failure.message : `spawn ${file} ${code}`;
+  return { status: null, stdout, stderr: spawnError, spawnError, signal: failure.signal ?? null };
 }
 
 /**

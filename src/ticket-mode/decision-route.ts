@@ -16,6 +16,8 @@ export type DecisionDeps = Readonly<{ source: TicketSource; now: () => number; l
 const READ_BACK_PAUSE_MS = 1000;
 const pause = (): Promise<void> => new Promise((done) => setTimeout(done, READ_BACK_PAUSE_MS));
 
+type FreshTicket = Awaited<ReturnType<TicketSource["read"]>>;
+
 /** What the route answers: whether the entry was added (false when it is already the ticket's latest), and the heading it stands under. */
 export type DecisionWritten = Readonly<{ key: string; added: boolean; heading: string }>;
 
@@ -47,7 +49,10 @@ export async function decisionRoute(deps: DecisionDeps, key: string, body: Reado
  * @param given the decision's text, and who it is from when given
  */
 export async function recordDecision(deps: DecisionDeps, key: string, given: Readonly<{ text: string; who?: string }>): Promise<[number, unknown]> {
-  if (!holdDecisions(key)) return busyAnswer(key);
+  return holdDecisions(key) ? writeHeld(deps, key, given) : busyAnswer(key);
+}
+
+async function writeHeld(deps: DecisionDeps, key: string, given: Readonly<{ text: string; who?: string }>): Promise<[number, unknown]> {
   try {
     return await writeDecision(deps, key, given);
   } finally {
@@ -68,15 +73,24 @@ function busyAnswer(key: string): [number, unknown] {
  * @param given the decision's text, and who it is from when given
  */
 async function writeDecision(deps: DecisionDeps, key: string, given: Readonly<{ text: string; who?: string }>): Promise<[number, unknown]> {
-  const { source, now } = deps;
-  if (source.updateTicketText === undefined) return [400, { error: `this tracker cannot edit ${key}'s text, so the decision cannot be recorded` }];
-  let fresh: Awaited<ReturnType<TicketSource["read"]>>;
+  if (deps.source.updateTicketText === undefined) return [400, { error: `this tracker cannot edit ${key}'s text, so the decision cannot be recorded` }];
+  const read = await readTicket(deps.source, key);
+  if ("error" in read) return [503, { error: read.error }];
+  if (read.ticket === null) return [404, { error: `the tracker has no ticket ${key}` }];
+  return recordFresh({ deps, key, given, fresh: read.ticket });
+}
+
+/** `key` read fresh from `source`: its ticket, or the message of the read that threw. */
+async function readTicket(source: TicketSource, key: string): Promise<{ ticket: FreshTicket } | { error: string }> {
   try {
-    fresh = await source.read(key);
+    return { ticket: await source.read(key) };
   } catch (err) {
-    return [503, { error: `could not read ${key} from the tracker (${firstLine(err)}): nothing was recorded` }];
+    return { error: `could not read ${key} from the tracker (${firstLine(err)}): nothing was recorded` };
   }
-  if (fresh === null) return [404, { error: `the tracker has no ticket ${key}` }];
+}
+
+async function recordFresh({ deps, key, given, fresh }: Readonly<{ deps: DecisionDeps; key: string; given: Readonly<{ text: string; who?: string }>; fresh: NonNullable<FreshTicket> }>): Promise<[number, unknown]> {
+  const { source, now } = deps;
   const entered = entryFor(fresh.description, { text: given.text.trim(), who: await nameOf(source, given.who), date: dateOf(now()) });
   const refusal = entered.added ? await writeConfirmed(deps, key, { before: fresh.description, after: entered.description }) : tellOfHeld(deps, fresh);
   const written: DecisionWritten = { key, added: entered.added, heading: entered.heading };

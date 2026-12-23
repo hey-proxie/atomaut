@@ -15,8 +15,7 @@ import { parseHostConfig } from "./host-config.ts";
 import { freshState } from "./triage-provider.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import type { FakeRowsWorld } from "./plugins/fakes/code-host-rows.ts";
-import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
+import { fakeRow, type FakeRowsWorld } from "./plugins/fakes/code-host-rows.ts";
 
 afterEach(() => forgetActivation());
 
@@ -35,6 +34,14 @@ const failure = (over: Partial<CiFailure> = {}): CiFailure => ({
 
 type Reply = { status?: number; body?: unknown; throws?: boolean };
 const answer = (choice: string, confidence = 0.95) => ({ answers: { class: { type: "choice", choice, probabilities: {}, confidence } } });
+
+async function assertAbsentProviderTakesRule(triage: unknown) {
+  const { deps, net, lines } = rig({ triage });
+  const out = await classifyCiFailure(failure({ redOnMain: true }), deps);
+  assert.deepEqual([out.failureClass, out.route, out.via, out.fellBack], ["another-repository-changed", "cross-repo-incident", "none", true]);
+  assert.equal(net.calls.length, 0);
+  assert.deepEqual(lines, []);
+}
 
 function rig(opts: { triage?: unknown; on?: boolean; reply?: Reply; readKey?: (path: string) => string } = {}) {
   const net = fakeFetch(opts.reply ?? { body: answer("flaky") });
@@ -70,13 +77,7 @@ test("each class has its own route, and a flaky failure is rerun once and never 
 });
 
 test("provider absent: no triage block, or provider none, asks nobody and takes the rule", async () => {
-  for (const triage of [undefined, { provider: "none" }]) {
-    const { deps, net, lines } = rig({ triage });
-    const out = await classifyCiFailure(failure({ redOnMain: true }), deps);
-    assert.deepEqual([out.failureClass, out.route, out.via, out.fellBack], ["another-repository-changed", "cross-repo-incident", "none", true]);
-    assert.equal(net.calls.length, 0);
-    assert.deepEqual(lines, []);
-  }
+  for (const triage of [undefined, { provider: "none" }]) await assertAbsentProviderTakesRule(triage);
 });
 
 test("key missing: the rule, no request, and one diagnostic that does not name the path", async () => {
@@ -98,13 +99,15 @@ test("use switched off: the rule, no request; the same inputs switched on ask th
   assert.equal(on.net.calls.length, 1);
 });
 
+async function assertProviderClassWins(failureClass: CiFailureClass) {
+  const { deps, net } = rig({ reply: { body: answer(failureClass) } });
+  const out = await classifyCiFailure(failure({ staleMergeRef: true }), deps);
+  assert.deepEqual([out.failureClass, out.route, out.via, out.fellBack, out.confidence], [failureClass, routeFor(failureClass, { rerunAlready: false }), "jev", false, 0.95]);
+  assert.equal(net.calls.length, 1);
+}
+
 test("provider on: its class and route win, for each of the five classes (the fifth is offered only with its fact)", async () => {
-  for (const failureClass of CI_FAILURE_CLASSES) {
-    const { deps, net } = rig({ reply: { body: answer(failureClass) } });
-    const out = await classifyCiFailure(failure({ staleMergeRef: true }), deps);
-    assert.deepEqual([out.failureClass, out.route, out.via, out.fellBack, out.confidence], [failureClass, routeFor(failureClass, { rerunAlready: false }), "jev", false, 0.95]);
-    assert.equal(net.calls.length, 1);
-  }
+  for (const failureClass of CI_FAILURE_CLASSES) await assertProviderClassWins(failureClass);
 });
 
 test("provider on: the request carries the trimmed state and the four criteria (five with the stale-merge-ref fact), and never an agent-written body", async () => {
@@ -122,19 +125,18 @@ test("a flaky answer on a run already rerun routes to the owner and keeps the cl
   assert.deepEqual([out.failureClass, out.route], ["flaky", "owner"]);
 });
 
+async function assertFailedProviderTakesRule(name: string, reply: Reply) {
+  const { deps } = rig({ reply });
+  const out = await classifyCiFailure(failure({ redOnMain: true }), deps);
+  assert.deepEqual([out.failureClass, out.fellBack], ["another-repository-changed", true], name);
+}
+
 test("every way the provider can fail takes the rule: a refusal, a timeout, a thrown fetch, a malformed answer, a class that is none, a confidence under the floor", async () => {
   const cases: Record<string, Reply> = {
-    refusal: { status: 403, body: {} },
-    thrown: { throws: true },
-    malformed: { body: { answers: { class: "flaky" } } },
-    "not a class": { body: answer("a-fifth-class") },
-    "under the floor": { body: answer("flaky", 0.89) },
+    refusal: { status: 403, body: {} }, thrown: { throws: true }, malformed: { body: { answers: { class: "flaky" } } },
+    "not a class": { body: answer("a-fifth-class") }, "under the floor": { body: answer("flaky", 0.89) },
   };
-  for (const [name, reply] of Object.entries(cases)) {
-    const { deps } = rig({ reply });
-    const out = await classifyCiFailure(failure({ redOnMain: true }), deps);
-    assert.deepEqual([out.failureClass, out.fellBack], ["another-repository-changed", true], name);
-  }
+  for (const [name, reply] of Object.entries(cases)) await assertFailedProviderTakesRule(name, reply);
   const atFloor = await classifyCiFailure(failure({ redOnMain: true }), rig({ reply: { body: answer("flaky", 0.9) } }).deps);
   assert.deepEqual([atFloor.failureClass, atFloor.fellBack], ["flaky", false]);
 });

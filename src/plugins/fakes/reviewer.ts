@@ -3,97 +3,135 @@ import type { BlockedRead, ReviewBrief, Reviewer, ReviewerDialog, ReviewerPort, 
 
 const key = ({ pr, head }: ReviewerRef): string => `${pr}@${head}`;
 
+type FakeReviewer = {
+  refusal: string | null;
+  loaded: boolean;
+  live: Map<string, { label: string; turn: ReviewerSettled }>;
+  checkout: ReturnType<typeof fakeCheckout>;
+  started: ReviewerRef[];
+  briefs: (ReviewBrief | undefined)[];
+  closed: ReviewerRef[];
+  retired: string[];
+  reposted: { ref: ReviewerRef; file: string }[];
+  reprompted: ReviewerRef[];
+  stalls: ReturnType<typeof fakeProgress>;
+  panes: ReturnType<typeof fakePanes>;
+  markLoaded: () => void;
+  setRefusal: (reason: string | null) => void;
+};
+
 /**
  * A reviewer is a record of a head: it starts nothing, and a test sets what it wrote and how its turn stands.
  * @param refusalOfHost the reason the host refuses to start a reviewer, or null when it starts them
  */
 export function createFakeReviewer(refusalOfHost: string | null = null) {
-  let refusal = refusalOfHost;
-  let loaded = false;
-  const live = new Map<string, { label: string; turn: ReviewerSettled }>();
-  const checkout = fakeCheckout();
-  const started: ReviewerRef[] = [];
-  const briefs: (ReviewBrief | undefined)[] = [];
-  const closed: ReviewerRef[] = [];
-  const retired: string[] = [];
-  const reposted: { ref: ReviewerRef; file: string }[] = [];
-  const reprompted: ReviewerRef[] = [];
-  const stalls = fakeProgress((ref) => entryOf(ref) !== undefined);
-  const panes = fakePanes((ref) => entryOf(ref) !== undefined);
-  const entryOf = (ref: ReviewerRef) => live.get(key(ref));
-
-  const reviewer: Reviewer = {
-    async load() {
-      loaded = true;
-    },
-    refusal() {
-      if (!loaded) throw new Error("the reviewer is not loaded: load() runs before a pool with reviewers is made");
-      return refusal;
-    },
-    async start(ref, brief, how) {
-      if (refusal !== null) return { refusal };
-      started.push(ref);
-      stalls.startedHow.push(how);
-      briefs.push(brief);
-      live.set(key(ref), { label: `fake-reviewer-${started.length}`, turn: "working" });
-      return { label: entryOf(ref)!.label };
-    },
-    live: async (ref) => live.has(key(ref)),
-    async close(ref) {
-      const entry = entryOf(ref);
-      if (entry === undefined) return { state: "gone" };
-      if (entry.turn === "working") return { state: "busy" };
-      live.delete(key(ref));
-      closed.push(ref);
-      return { state: "closed" };
-    },
-    async retire(pr, how) {
-      stalls.retiredHow.push(how);
-      checkout.forget(pr, live);
-      retired.push(pr);
-      return { retired: true, report: null };
-    },
-    listedPulls: async () => [...new Set([...live.keys()].map((held) => held.slice(0, held.lastIndexOf("@"))))],
-    settled: async (ref) => entryOf(ref)?.turn ?? "gone",
-    verdictFileOf: (ref) => checkout.fileOf(ref),
-    blockedOf: (ref) => checkout.blockOf(ref),
-    async repostVerdict(ref, file) {
-      reposted.push({ ref, file });
-      return entryOf(ref) === undefined ? { refusal: `no reviewer for ${ref.pr}`, final: false } : { posted: true };
-    },
-    async reprompt(ref, brief) {
-      reprompted.push(ref);
-      briefs.push(brief);
-      return entryOf(ref) === undefined ? { refusal: `no reviewer for ${ref.pr}` } : { prompted: true };
-    },
-    unblock: panes.unblock,
-    progress: stalls.progress,
-    nudge: stalls.nudge,
+  const fake: FakeReviewer = {
+    refusal: refusalOfHost, loaded: false, live: new Map(), checkout: fakeCheckout(),
+    started: [], briefs: [], closed: [], retired: [],
+    reposted: [], reprompted: [], stalls: fakeProgress((ref) => fake.live.has(key(ref))), panes: fakePanes((ref) => fake.live.has(key(ref))),
+    markLoaded: () => { fake.loaded = true; }, setRefusal: (reason) => { fake.refusal = reason; },
   };
+  const reviewer: Reviewer = { ...lifecycleOf(fake), ...readsOf(fake), ...requestsOf(fake) };
+  return Object.assign(reviewer, { ...controlsOf(fake), ...recordsOf(fake), ...stallRecordsOf(fake) });
+}
 
-  const wrote = (ref: ReviewerRef, file: string | null): void => {
-    const entry = entryOf(ref);
-    if (entry === undefined) throw new RangeError(`fake reviewer: none is live for ${key(ref)}`);
-    entry.turn = "ended";
-    checkout.keep(ref, file);
+function lifecycleOf(fake: FakeReviewer): Pick<Reviewer, "load" | "refusal" | "start" | "live" | "close" | "retire"> {
+  return {
+    load: async () => { fake.markLoaded(); },
+    refusal: () => refusalOf(fake),
+    start: async (ref, brief, how) => startOf({ fake, ref, brief, how }),
+    live: async (ref) => fake.live.has(key(ref)),
+    close: async (ref) => closeOf(fake, ref),
+    retire: async (pr, how) => retireOf(fake, pr, how),
   };
+}
 
-  const wroteBlock = (ref: ReviewerRef, read: BlockedRead): void => {
-    wrote(ref, null);
-    checkout.keepBlock(ref, read);
+function readsOf(fake: FakeReviewer): Pick<Reviewer, "listedPulls" | "settled" | "verdictFileOf" | "blockedOf"> {
+  return {
+    listedPulls: async () => [...new Set([...fake.live.keys()].map((held) => held.slice(0, held.lastIndexOf("@"))))],
+    settled: async (ref) => fake.live.get(key(ref))?.turn ?? "gone",
+    verdictFileOf: (ref) => fake.checkout.fileOf(ref),
+    blockedOf: (ref) => fake.checkout.blockOf(ref),
   };
+}
 
-  return Object.assign(reviewer, {
-    refuseWith(reason: string | null) {
-      refusal = reason;
-    },
-    wrote,
-    wroteBlock,
-    showing: panes.showing,
-    progressing: stalls.progressing,
-    nudged: stalls.nudged, startedHow: stalls.startedHow, retiredHow: stalls.retiredHow,
-    started, briefs, closed, retired, reposted, reprompted, unblocked: panes.unblocked,
-  });
+function requestsOf(fake: FakeReviewer): Pick<Reviewer, "repostVerdict" | "reprompt" | "unblock" | "progress" | "nudge"> {
+  return {
+    repostVerdict: async (ref, file) => repostOf(fake, ref, file),
+    reprompt: async (ref, brief) => repromptOf(fake, ref, brief),
+    unblock: fake.panes.unblock,
+    progress: fake.stalls.progress,
+    nudge: fake.stalls.nudge,
+  };
+}
+
+function controlsOf(fake: FakeReviewer) {
+  return {
+    refuseWith: (reason: string | null): void => fake.setRefusal(reason),
+    wrote: (ref: ReviewerRef, file: string | null): void => wroteTurn(fake, ref, file),
+    wroteBlock: (ref: ReviewerRef, read: BlockedRead): void => { wroteTurn(fake, ref, null); fake.checkout.keepBlock(ref, read); },
+    showing: fake.panes.showing,
+    progressing: fake.stalls.progressing,
+  };
+}
+
+function recordsOf(fake: FakeReviewer) {
+  return {
+    started: fake.started, briefs: fake.briefs, closed: fake.closed,
+    retired: fake.retired, reposted: fake.reposted, reprompted: fake.reprompted,
+  };
+}
+
+function stallRecordsOf(fake: FakeReviewer) {
+  return { nudged: fake.stalls.nudged, startedHow: fake.stalls.startedHow, retiredHow: fake.stalls.retiredHow, unblocked: fake.panes.unblocked };
+}
+
+function refusalOf(fake: FakeReviewer): string | null {
+  if (!fake.loaded) throw new Error("the reviewer is not loaded: load() runs before a pool with reviewers is made");
+  return fake.refusal;
+}
+
+function startOf({ fake, ref, brief, how }: { fake: FakeReviewer; ref: ReviewerRef; brief: ReviewBrief | undefined; how: StartHow | undefined }): Awaited<ReturnType<Reviewer["start"]>> {
+  if (fake.refusal !== null) return { refusal: fake.refusal };
+  fake.started.push(ref);
+  fake.stalls.startedHow.push(how);
+  fake.briefs.push(brief);
+  fake.live.set(key(ref), { label: `fake-reviewer-${fake.started.length}`, turn: "working" });
+  return { label: fake.live.get(key(ref))!.label };
+}
+
+function closeOf(fake: FakeReviewer, ref: ReviewerRef): Awaited<ReturnType<Reviewer["close"]>> {
+  const entry = fake.live.get(key(ref));
+  if (entry === undefined) return { state: "gone" };
+  if (entry.turn === "working") return { state: "busy" };
+  fake.live.delete(key(ref));
+  fake.closed.push(ref);
+  return { state: "closed" };
+}
+
+function retireOf(fake: FakeReviewer, pr: string, how: RetireHow | undefined): Awaited<ReturnType<Reviewer["retire"]>> {
+  fake.stalls.retiredHow.push(how);
+  fake.checkout.forget(pr, fake.live);
+  fake.retired.push(pr);
+  return { retired: true, report: null };
+}
+
+function repostOf(fake: FakeReviewer, ref: ReviewerRef, file: string): Awaited<ReturnType<Reviewer["repostVerdict"]>> {
+  fake.reposted.push({ ref, file });
+  return fake.live.get(key(ref)) === undefined ? { refusal: `no reviewer for ${ref.pr}`, final: false } : { posted: true };
+}
+
+function repromptOf(fake: FakeReviewer, ref: ReviewerRef, brief: ReviewBrief | undefined): Awaited<ReturnType<Reviewer["reprompt"]>> {
+  fake.reprompted.push(ref);
+  fake.briefs.push(brief);
+  return fake.live.get(key(ref)) === undefined ? { refusal: `no reviewer for ${ref.pr}` } : { prompted: true };
+}
+
+function wroteTurn(fake: FakeReviewer, ref: ReviewerRef, file: string | null): void {
+  const entry = fake.live.get(key(ref));
+  if (entry === undefined) throw new RangeError(`fake reviewer: none is live for ${key(ref)}`);
+  entry.turn = "ended";
+  fake.checkout.keep(ref, file);
 }
 
 /** What each live reviewer (`isLive`) shows of its progress, by `url@head` (HEY-260; null, as before any is set, is none to judge), the continues sent, and how each start and retire was asked. */
@@ -150,11 +188,13 @@ function fakePanes(isLive: (ref: ReviewerRef) => boolean) {
       unblocked.push(ref);
       return isLive(ref) ? (dialogs.get(key(ref)) ?? null) : null;
     },
-    showing: (ref: ReviewerRef, dialog: ReviewerDialog | null): void => {
-      if (dialog === null) dialogs.delete(key(ref));
-      else dialogs.set(key(ref), dialog);
-    },
+    showing: (ref: ReviewerRef, dialog: ReviewerDialog | null): void => setDialog(dialogs, ref, dialog),
   };
+}
+
+function setDialog(dialogs: Map<string, ReviewerDialog>, ref: ReviewerRef, dialog: ReviewerDialog | null): void {
+  if (dialog === null) dialogs.delete(key(ref));
+  else dialogs.set(key(ref), dialog);
 }
 
 /**
