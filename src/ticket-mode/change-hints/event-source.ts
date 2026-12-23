@@ -14,6 +14,9 @@ export type SourceName = "webhook" | "gh-listen" | "poll";
 /** How `gh event listen` stands for one repository: its open pull requests, how many are listened to, and why the board has stopped trying for a while, or null. */
 export type Listening = Readonly<{ open: number; attached: number; failure: string | null }>;
 
+/** The most pull requests listened to at once: each is a process, and GitHub limits an account's subscriptions. */
+export const MAX_LISTENERS = 10;
+
 /** What this host's event receiver is: heard from lately, gone quiet, not declared, or declared in a way that could not be read. */
 export type ReceiverState = "up" | "down" | "none" | "unreadable";
 
@@ -76,7 +79,7 @@ function forcedListenRow({ repository, listening }: SourceFacts): EventSourceRow
   if (listening === undefined) return { repository, source: "poll", reason: `${set}, but the code host cannot listen; polled meanwhile`, failing: true };
   if (listening.attached > 0) return { repository, source: "gh-listen", reason: `${set}; ${listeningWords(listening)}` };
   if (listening.failure) return { repository, source: "poll", reason: `${set}, but gh event listen failed: ${listening.failure}; polled meanwhile`, failing: true };
-  return { repository, source: "poll", reason: `${set}; ${listening.open > 0 ? "not listening yet (at most 10 pull requests are listened to at once)" : "no open pull request to listen to"}` };
+  return { repository, source: "poll", reason: `${set}; ${listening.open > 0 ? `not listening yet (at most ${MAX_LISTENERS} pull requests are listened to at once)` : "no open pull request to listen to"}` };
 }
 
 /**

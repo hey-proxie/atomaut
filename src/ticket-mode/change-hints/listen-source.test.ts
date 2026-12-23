@@ -7,10 +7,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { PullListener } from "../../plugins/contracts/code-host.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import type { EventSourceSetting, ReceiverState } from "./event-source.ts";
+import { MAX_LISTENERS, type EventSourceSetting, type ReceiverState } from "./event-source.ts";
 import { hintedBoard, settled } from "./fixture.ts";
 import type { ChangeHint } from "./hint.ts";
-import { GIVE_UP_MS, listenSource, MAX_LISTENERS, STAYED_MS } from "./listen-source.ts";
+import { GIVE_UP_MS, listenSource, STAYED_MS } from "./listen-source.ts";
 import { sourceBook } from "./source-book.ts";
 import { startChangeHints } from "./start.ts";
 

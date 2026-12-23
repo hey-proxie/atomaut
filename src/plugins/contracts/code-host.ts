@@ -613,6 +613,7 @@ export interface CodeHost extends CodeHostPort {
   refreshPull?(url: string): void;
   /**
    * Listens to what happens to the pull request at `url` (contract 4.18, optional, HEY-287), telling `listener`, and returns what stops it. Events that happened before `attached`, or while the stream was detached, are not replayed.
+   * It tells nothing before it has returned.
    * It tells nothing once stopped, or once it has `failed`.
    */
   listenToPull?(url: string, listener: PullListener): () => void;

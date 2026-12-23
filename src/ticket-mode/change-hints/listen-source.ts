@@ -7,13 +7,11 @@
  */
 import type { PullListener } from "../../plugins/contracts/code-host.ts";
 import { parsePull, repositorySlugOf } from "../board-view/pull-url.ts";
-import type { Listening } from "./event-source.ts";
+import { MAX_LISTENERS, type Listening } from "./event-source.ts";
 import type { ChangeHint } from "./hint.ts";
 
 /** How often the listeners are matched to the open pull requests, in ms. */
 export const LISTEN_LOOK_MS = 5_000;
-/** The most pull requests listened to at once: each is a process, and GitHub limits an account's subscriptions. */
-export const MAX_LISTENERS = 10;
 /** How many failures in a row of one listener send it back to polling. */
 export const FAILURES_TO_GIVE_UP = 3;
 /** How long it stays there, in ms. */
