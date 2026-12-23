@@ -5,8 +5,9 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { CODE_KIND, readErrors } from "../ticket-mode/failure-alerts/errors.ts";
+import { CODE_KIND, errorsText, readErrors } from "../ticket-mode/failure-alerts/errors.ts";
 import { errorsRoute } from "../ticket-mode/errors-route.ts";
+import { journalReader, type OwnJournal } from "../monitoring/own-journal/reader.ts";
 import { BoardRefusal, type BoardClient } from "./board-client.ts";
 import { errorsAnswer, failureText } from "./errors-command.ts";
 import { errorTools } from "./errors-tool.ts";
@@ -36,11 +37,11 @@ async function store({ refusals = 0, refusal = NO_MEMORY } = {}) {
   return { queries, url: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
 }
 
-/** The board as the command reaches it: its route, over `monitoringLogs`. */
-const boardOver = (monitoringLogs: string | null): BoardClient => ({
+/** The board as the command reaches it: its route, over `monitoringLogs`, or over `journal` where that is null. */
+const boardOver = (monitoringLogs: string | null, journal?: OwnJournal): BoardClient => ({
   read: async (path) => {
     const url = new URL(path, "http://board");
-    const [status, body] = (await errorsRoute({ now: () => NOW, monitoringLogs }, { method: "GET", path: url.pathname, query: url.searchParams })) ?? [0, {}];
+    const [status, body] = (await errorsRoute({ now: () => NOW, monitoringLogs, journal }, { method: "GET", path: url.pathname, query: url.searchParams })) ?? [0, {}];
     if (status !== 200) throw new BoardRefusal(status, (body as { error: string }).error);
     return body;
   },
@@ -64,8 +65,65 @@ test("--json answers the record, and the tool answers the same list", async () =
   assert.match((await tool!.call({})).text, /atomaut-terminal\.service: failed 40/);
 });
 
-test("a board with no store says which board to ask, and a name that could add to the query is refused", async () => {
-  await assert.rejects(errorsAnswer([], boardOver(null), NOW), /store host's board/);
+/** A stand-in for the journal of the host `agents`, which keeps what it was asked, and whose read throws `fails` when given. */
+function journal({ fails }: { fails?: Error } = {}) {
+  const asked: unknown[] = [];
+  const own: OwnJournal = {
+    host: "agents",
+    read: async (ask) => {
+      asked.push(ask);
+      if (fails !== undefined) throw fails;
+      return { since: ask.sinceMs, ownHost: "agents",
+        failedUnits: [{ host: "agents", unit: "atomaut-terminal.service", failed: 4, restarts: 3, last: "2026-12-23T02:59:00.000Z" }],
+        errors: [{ host: "agents", unit: "atomaut-instance.service", kind: "error=run-crashed", total: 7, example: "HEY-1 crashed error=run-crashed" }] };
+    },
+  };
+  return { asked, own };
+}
+
+/** What stderr says when the command with `argv` is refused by `board`. */
+const refusedWith = (argv: readonly string[], board: BoardClient) =>
+  errorsAnswer(argv, board, NOW).then(() => assert.fail("answered"), (error: unknown) => failureText(error));
+
+test("a board with no store lists its own host's journal, and says so in the first line", async () => {
+  const { asked, own } = journal();
+  const text = await errorsAnswer(["--host=agents", "--since=24h"], boardOver(null, own), NOW - 2_000);
+  assert.match(text, /^Since 2026-12-22T02:59Z, from agents's own journal only\.\n/);
+  assert.match(text, /agents atomaut-terminal\.service: failed 4, restarted 3/);
+  assert.match(text, /7× agents atomaut-instance\.service: HEY-1 crashed/);
+  const [tool] = errorTools({ board: boardOver(null, own), now: () => NOW });
+  assert.match((await tool!.call({})).text, /from agents's own journal only[\s\S]*atomaut-terminal\.service: failed 4/);
+  assert.equal(asked.length, 2);
+});
+
+test("an empty list of one host's journal names the host, and one that was not all read says so", () => {
+  const empty = { since: NOW, failedUnits: [], errors: [], ownHost: "agents" };
+  assert.equal(errorsText(empty), "Since 2026-12-23T03:00Z, from agents's own journal only: no failed unit and no error line.");
+  assert.match(errorsText({ ...empty, partial: true }), /only \(the board's user cannot read all of it: other users' and system units are missing\): no failed/);
+  assert.equal(errorsText({ since: NOW, failedUnits: [], errors: [] }), "Since 2026-12-23T03:00Z: no failed unit and no error line.");
+});
+
+test("another host and a window over 24 hours are each refused in a line, and the journal is not read", async () => {
+  const { asked, own } = journal();
+  assert.equal(await refusedWith(["--host=ai-server"], boardOver(null, own)),
+    "atomaut errors: this board reads only agents's own journal: ask for ai-server on the store host's board (docs/guide/monitoring.md)\n");
+  await assert.rejects(errorsAnswer(["--since=25h"], boardOver(null, own), NOW), /at most 24 hours back.*store host's board/);
+  await assert.rejects(errorsAnswer(["--unit=x\" or *"], boardOver(null, own), NOW), /unit must be a unit's name/);
+  assert.equal(asked.length, 0);
+});
+
+test("a host with no journal is told where to look, in one line", async () => {
+  const mac = journalReader({ host: "mac", platform: "darwin", env: { HOME: "/Users/someone" } });
+  const said = await refusedWith([], boardOver(null, mac));
+  assert.match(said, /^atomaut errors: this host has no systemd journal: ask on the store host's board .*unit log files in .*logs\n$/);
+});
+
+test("a journal that cannot be read is an error, never an empty list", async () => {
+  const { own } = journal({ fails: new Error("journalctl ended with 1: Failed to open journal") });
+  assert.equal(await refusedWith([], boardOver(null, own)), "atomaut errors: this host's journal could not be read: journalctl ended with 1: Failed to open journal\n");
+});
+
+test("a name that could add to the store's query is refused", async () => {
   const logs = await store();
   await assert.rejects(errorsAnswer(["--unit=x\" or *"], boardOver(logs.url), NOW), /unit must be a unit's name/);
   assert.equal(logs.queries.length, 0);
