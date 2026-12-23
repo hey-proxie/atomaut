@@ -257,7 +257,7 @@ export type OriginReader = (path: string) => string | undefined;
 /**
  * Read the `origin` of every clone whose kept answer is older than {@link ORIGIN_KEPT_MS}, together and without holding the loop, and answer the reader of the kept answers (A11-282). The sweeps ask for every clone's
  * origin at once, and each of those was a `git` the board thread waited on: a clone read every five minutes, on a host under load, was a hold of 100 ms and more for each. A sweep warms the answers first and then reads them
- * from the cache. Never rejects: a clone it cannot read is kept as having none. THE READER IS THE ANSWER (A11-433): the lookups that need an origin take it as an argument, so none can read the cache before it is warmed.
+ * from the cache. Never rejects: a clone it cannot read is kept as having none, but a `git` that was cut off or did not start says nothing, and the answer before it stands. THE READER IS THE ANSWER (A11-433): the lookups that need an origin take it as an argument, so none can read the cache before it is warmed.
  */
 export async function warmOrigins(clones: Clones, now: () => number = Date.now): Promise<OriginReader> {
   const stale = [...new Set(Object.values(clones))].filter((path) => {
@@ -270,9 +270,15 @@ export async function warmOrigins(clones: Clones, now: () => number = Date.now):
     // A clone that is not on this machine has no origin to read, and asking `git` for it would only wait for the answer `git` gives: none.
     if (!existsSync(path)) return void origins.set(path, { at: now(), url: undefined });
     const answer = await realExecAsync("git", ["-C", path, "remote", "get-url", "origin"], { env: Object.fromEntries(Object.entries(env).filter((pair): pair is [string, string] => pair[1] !== undefined)), withoutEnv, timeoutMs: ORIGIN_TIMEOUT_MS });
-    origins.set(path, { at: now(), url: answer.status === 0 ? answer.stdout.trim() : undefined });
+    origins.set(path, { at: now(), url: originIn(answer, origins.get(path)?.url) });
   }));
   return keptOriginOf;
+}
+
+/** The origin URL a `git remote get-url` that ended with `status` and printed `stdout` says, or the one read `before` for a `git` that ended with no status. PURE. */
+function originIn({ status, stdout }: Readonly<{ status: number | null; stdout: string }>, before: string | undefined): string | undefined {
+  if (status === null) return before;
+  return status === 0 ? stdout.trim() : undefined;
 }
 
 /**

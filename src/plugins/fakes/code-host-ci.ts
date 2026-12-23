@@ -4,7 +4,7 @@
 // WHAT THE CROSS-REPO-RED VERDICT ASKS, modelled over the world a test seeds: the check runs of a head commit, the runs of a workflow on `main` for an event filter, the jobs and the failed log of a run,
 // and the state of a row. Each read is a map the test fills; an entry that is an `Error` is a read that throws it (a refused read of just that one thing), an absent run, log or check list answers
 // the empty one and an absent job list or row throws (GitHub's own "not found"). The shapes are the contract's (`CiJob`), not GitHub's JSON.
-import type { BranchCiRun, CodeHost, WorkflowRunBrief } from "../contracts/code-host.ts";
+import type { BranchCiRun, CodeHost, WorkflowRunBrief, WorkflowStanding } from "../contracts/code-host.ts";
 import type { CiJob, CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { FakeRowsWorld } from "./code-host-rows.ts";
 
@@ -101,6 +101,24 @@ export function workflowRunsOf(state: FakeWorkflowRuns, calls: string[]): Pick<C
       calls.push(`recentWorkflowRuns ${repository}`);
       state.asked.push({ repository, limit });
       return state.runs.get(repository)?.slice(0, limit) ?? null;
+    },
+  };
+}
+
+/**
+ * What the fake holds of how workflows stand on default branches (contract 4.16), and what a test sets: by repository (`owner/name`), then by workflow file, null for one that cannot be asked about. A workflow it was not given, of a repository it
+ * holds, is `none`; any other repository cannot be asked about, and is null.
+ */
+export type FakeWorkflowStandings = { standings: Map<string, Map<string, WorkflowStanding | null>> };
+
+/** The read of a workflow's standing over what a test seeded in `state`, each read recorded in `calls`; `holds` says whether the fake holds a repository it was seeded no standing for. */
+export function workflowStandingsOf(state: FakeWorkflowStandings, holds: (repository: string) => boolean, calls: string[]): Pick<CodeHost, "readWorkflowStanding"> {
+  return {
+    async readWorkflowStanding(repository, workflow) {
+      calls.push(`readWorkflowStanding ${repository} ${workflow}`);
+      const seeded = state.standings.get(repository)?.get(workflow);
+      if (seeded !== undefined) return seeded;
+      return state.standings.has(repository) || holds(repository) ? { kind: "none" } : null;
     },
   };
 }
