@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type Dispatch, type SetStateAction } from "react";
 import { terminalTab } from "../../../src/ticket-mode/board-view/run-terminal.ts";
 import { isParked, terminalLink } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import type { Client } from "../api/client.ts";
@@ -45,30 +45,51 @@ export const lookAtRun = (client: Client, template: string | null, key: string) 
 export function useRunActions({ client, connection, config, refresh }: ActionInputs): RunActions {
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [refusal, setRefusal] = useState<string | null>(null);
+  const press = (entry: RunEntry, verb: RunAction) => void pressRun({ entry, verb, client, connection, config, refresh, setBusy, setRefusal });
 
-  const wait = (key: string) => setBusy((before) => new Set(before).add(key));
-  const stopWaiting = (key: string) =>
-    setBusy((before) => {
-      const next = new Set(before);
-      next.delete(key);
-      return next;
-    });
+  return { busy, refusal, clearRefusal: () => setRefusal(null), press };
+}
 
-  const run = async (entry: RunEntry, verb: RunAction) => {
-    const key = entry.ticket.key;
-    const template = config?.terminal ?? null;
-    const tab = verb === "talk" && template !== null && connection !== null ? window.open("", terminalTab(entry)) : null;
-    wait(key);
-    const answer = await client.runAction(key, verb);
-    stopWaiting(key);
-    setRefusal(answer.ok ? null : answer.refusal);
-    if (answer.ok) refresh();
-    if (tab === null || !isBlank(tab)) return;
-    if (answer.ok) openTerminalWhenReady(tab, connection, lookAtRun(client, template, key));
-    else tab.close();
-  };
+type PressInputs = ActionInputs & {
+  entry: RunEntry;
+  verb: RunAction;
+  setBusy: Dispatch<SetStateAction<ReadonlySet<string>>>;
+  setRefusal: Dispatch<SetStateAction<string | null>>;
+};
 
-  return { busy, refusal, clearRefusal: () => setRefusal(null), press: (entry, verb) => void run(entry, verb) };
+type SettleInputs = {
+  tab: Window | null;
+  ok: boolean;
+  client: Client;
+  connection: ViewConnection | null;
+  template: string | null;
+  key: string;
+};
+
+const busyWith = (key: string) => (before: ReadonlySet<string>) => new Set(before).add(key);
+
+const busyWithout = (key: string) => (before: ReadonlySet<string>) => {
+  const next = new Set(before);
+  next.delete(key);
+  return next;
+};
+
+async function pressRun({ entry, verb, client, connection, config, refresh, setBusy, setRefusal }: PressInputs): Promise<void> {
+  const key = entry.ticket.key;
+  const template = config?.terminal ?? null;
+  const tab = verb === "talk" && template !== null && connection !== null ? window.open("", terminalTab(entry)) : null;
+  setBusy(busyWith(key));
+  const answer = await client.runAction(key, verb);
+  setBusy(busyWithout(key));
+  setRefusal(answer.ok ? null : answer.refusal);
+  if (answer.ok) refresh();
+  settleTab({ tab, ok: answer.ok, client, connection, template, key });
+}
+
+function settleTab({ tab, ok, client, connection, template, key }: SettleInputs): void {
+  if (tab === null || !isBlank(tab)) return;
+  if (ok) openTerminalWhenReady(tab, connection, lookAtRun(client, template, key));
+  else tab.close();
 }
 
 /**

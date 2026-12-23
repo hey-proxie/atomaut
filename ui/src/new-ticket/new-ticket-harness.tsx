@@ -31,18 +31,21 @@ export const pageOver = (runs: readonly Run[] = [], more: Parameters<typeof writ
  */
 export async function pageWith(stand: Stand, { wrap = (base) => base, writes = true }: Readonly<{ wrap?: (base: ReturnType<typeof standFetch>) => Fetch; writes?: boolean }> = {}) {
   const base = standFetch(stand);
-  const fetchWith = wrap(base);
-  const view = render(
+  const view = renderTicketsPage(wrap(base));
+  await waitFor(() => expect(screen.queryByRole("status", { name: "Loading tickets" })).toBeNull());
+  if (writes) await waitFor(() => expect(screen.getAllByRole("button", { name: "New ticket" }).every((button) => !(button as HTMLButtonElement).disabled)).toBe(true));
+  if (writes) await waitFor(() => expect(base.paths.some((path) => path.endsWith("/api/writer"))).toBe(true));
+  return { ...view, base };
+}
+
+function renderTicketsPage(fetchWith: Fetch) {
+  return render(
     <ShellProvider fetchWith={fetchWith}>
       <ShellFrame page="tickets">
         <TicketsPage />
       </ShellFrame>
     </ShellProvider>,
   );
-  await waitFor(() => expect(screen.queryByRole("status", { name: "Loading tickets" })).toBeNull());
-  if (writes) await waitFor(() => expect(screen.getAllByRole("button", { name: "New ticket" }).every((button) => !(button as HTMLButtonElement).disabled)).toBe(true));
-  if (writes) await waitFor(() => expect(base.paths.some((path) => path.endsWith("/api/writer"))).toBe(true));
-  return { ...view, base };
 }
 
 export const dialog = () => screen.getByRole("dialog", { name: "New ticket" });

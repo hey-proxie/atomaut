@@ -12,18 +12,22 @@ import { RunRow, type RowContext } from "./RunRow.tsx";
 export function RunsList({ page, context, onMore }: Readonly<{ page: Paged; context: RowContext; onMore: () => void }>) {
   return (
     <div className="runs-list">
-      {page.groups.map((group) => (
-        <Fragment key={group.id}>
-          <div className="runs-head">
-            <span className="runs-head-label">{group.label}</span>
-            <span className="runs-head-count">{group.count}</span>
-          </div>
-          {group.runs.map((entry) => <RunRow key={entry.ticket.key} entry={entry} context={context} />)}
-        </Fragment>
-      ))}
+      {page.groups.map((group) => <RunsGroup key={group.id} group={group} context={context} />)}
       {page.total === 0 ? <div className="runs-none">No runs in this status right now.</div> : null}
       <Footer page={page} onMore={onMore} />
     </div>
+  );
+}
+
+function RunsGroup({ group, context }: Readonly<{ group: Paged["groups"][number]; context: RowContext }>) {
+  return (
+    <Fragment>
+      <div className="runs-head">
+        <span className="runs-head-label">{group.label}</span>
+        <span className="runs-head-count">{group.count}</span>
+      </div>
+      {group.runs.map((entry) => <RunRow key={entry.ticket.key} entry={entry} context={context} />)}
+    </Fragment>
   );
 }
 

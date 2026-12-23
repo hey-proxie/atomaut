@@ -11,13 +11,17 @@ export function SettingsSkeleton({ label = "Loading settings" }: Readonly<{ labe
   return (
     <Skeleton label={label} className="skeleton-settings">
       <div className="sk sk-settings-title" />
-      {CARDS.map((card) => (
-        <div key={card} className="skeleton-settings-card">
-          <SkeletonBlock shape="count" />
-          <SkeletonBlock shape="text" width="55%" />
-          <div className="sk sk-settings-panel" />
-        </div>
-      ))}
+      {settingsCards()}
     </Skeleton>
   );
+}
+
+function settingsCards() {
+  return CARDS.map((card) => (
+    <div key={card} className="skeleton-settings-card">
+      <SkeletonBlock shape="count" />
+      <SkeletonBlock shape="text" width="55%" />
+      <div className="sk sk-settings-panel" />
+    </div>
+  ));
 }

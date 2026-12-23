@@ -2,7 +2,7 @@ import { Fragment } from "react";
 import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { Skeleton, SkeletonBlock } from "../lifecycle/Skeleton.tsx";
 import { useShell } from "../shell/ShellProvider.tsx";
-import { railOf, type RailItem } from "./runs-model.ts";
+import { railOf, type Rail, type RailItem } from "./runs-model.ts";
 
 export type RailProps = Readonly<{ filter: RunStatus | null; onChoose: (status: RunStatus | null) => void }>;
 
@@ -22,15 +22,19 @@ export function StatusRail({ filter, onChoose }: RailProps) {
   return (
     <nav aria-label="Run status" className="sidebar-section strip">
       <RailButton label="All runs" count={rail.all} pressed={filter === null} onPress={() => onChoose(null)} />
-      {rail.heads.map((head) => (
-        <Fragment key={head.label}>
-          <div className="rail-head">{head.label}</div>
-          {head.items.map((item: RailItem) => (
-            <RailButton key={item.status} label={item.label} count={item.count} pressed={filter === item.status} onPress={() => onChoose(item.status)} />
-          ))}
-        </Fragment>
-      ))}
+      {rail.heads.map((head) => <RailHead key={head.label} head={head} filter={filter} onChoose={onChoose} />)}
     </nav>
+  );
+}
+
+function RailHead({ head, filter, onChoose }: Readonly<{ head: Rail["heads"][number]; filter: RunStatus | null; onChoose: (status: RunStatus | null) => void }>) {
+  return (
+    <Fragment>
+      <div className="rail-head">{head.label}</div>
+      {head.items.map((item: RailItem) => (
+        <RailButton key={item.status} label={item.label} count={item.count} pressed={filter === item.status} onPress={() => onChoose(item.status)} />
+      ))}
+    </Fragment>
   );
 }
 

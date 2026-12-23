@@ -53,16 +53,19 @@ export type Need = Readonly<{ label: string; value: string; tone: Tone; text: st
 export function needsOf(plugin: ClaudePlugin, instance: string | null): Need[] {
   const needs = plugin.contract?.needs;
   if (needs === undefined) return [];
-  const unmet = (kind: ClaudePlugin["rows"][number]["kind"], mention: string): boolean => plugin.rows.some((row) => row.kind === kind && row.why.includes(mention));
-  const connectors = needs.connectors.map((pattern): Need => {
-    if (instance !== null) return { label: "Connector tool", value: pattern, tone: "unknown", text: "Not checked" };
-    return unmet("connector-need", pattern) ? { label: "Connector tool", value: pattern, tone: "warn", text: "Not allowed in tickets.connectors" } : { label: "Connector tool", value: pattern, tone: "ok", text: "Allowed in tickets.connectors" };
-  });
-  const commands = needs.commands.map((command): Need => {
-    if (instance !== null) return { label: "Command on the path", value: command, tone: "unknown", text: "Not checked" };
-    return unmet("command-need", `needs ${command} on the path`) ? { label: "Command on the path", value: command, tone: "warn", text: "Not found" } : { label: "Command on the path", value: command, tone: "ok", text: "Found" };
-  });
+  const connectors = needs.connectors.map((pattern): Need => connectorNeed(pattern, instance, plugin.rows));
+  const commands = needs.commands.map((command): Need => commandNeed(command, instance, plugin.rows));
   return [...connectors, ...commands];
+}
+
+function connectorNeed(pattern: string, instance: string | null, rows: ClaudePlugin["rows"]): Need {
+  if (instance !== null) return { label: "Connector tool", value: pattern, tone: "unknown", text: "Not checked" };
+  return rows.some((row) => row.kind === "connector-need" && row.why.includes(pattern)) ? { label: "Connector tool", value: pattern, tone: "warn", text: "Not allowed in tickets.connectors" } : { label: "Connector tool", value: pattern, tone: "ok", text: "Allowed in tickets.connectors" };
+}
+
+function commandNeed(command: string, instance: string | null, rows: ClaudePlugin["rows"]): Need {
+  if (instance !== null) return { label: "Command on the path", value: command, tone: "unknown", text: "Not checked" };
+  return rows.some((row) => row.kind === "command-need" && row.why.includes(`needs ${command} on the path`)) ? { label: "Command on the path", value: command, tone: "warn", text: "Not found" } : { label: "Command on the path", value: command, tone: "ok", text: "Found" };
 }
 
 /** The two jobs a Claude plugin's contract can provide a skill for on this page, each with the host key that names its skill. */

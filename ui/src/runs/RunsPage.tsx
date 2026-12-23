@@ -20,7 +20,6 @@ import { RunsNotices } from "./RunsNotices.tsx";
 import { RunsSkeleton } from "./RunsSkeleton.tsx";
 import { countText, filteredRuns, groupsOf, PAGE_SIZE, paged } from "./runs-model.ts";
 import { failedPublishSentence, showsPublish } from "./publish-model.ts";
-import type { RowContext } from "./RunRow.tsx";
 import { useFailure } from "./use-failure.ts";
 import { usePicked, usePublish } from "./use-publish.ts";
 import { useRunActions } from "./use-run-actions.ts";
@@ -75,6 +74,19 @@ function Header({ count, loading }: Readonly<{ count: string | null; loading: bo
  * @param props.filter the status the rail chose, or null for all runs
  */
 function Content({ filter }: Readonly<{ filter: RunStatus | null }>) {
+  const page = usePageState(filter);
+  return (
+    <>
+      <Header count={page.queue.data === null ? null : countText(page.queue.data.entries.length, runningCount(page.queue.data))} loading={page.queue.state === "loading"} />
+      <FailureBanner sentence={page.failure.sentence} title={page.failure.title} onRetry={page.failure.retry} onDismiss={page.failure.dismiss} />
+      <Lifecycle view={lifecycleOf(page.queue)} skeleton={<RunsSkeleton />} empty={page.queue.data === null ? null : <NoRuns queue={page.queue.data} pool={page.pool} disabled={page.disabled} reviewer={page.config?.reviewer} />} connection={page.connection?.name ?? ""}>
+        {(data) => <Ready data={data} page={page} />}
+      </Lifecycle>
+    </>
+  );
+}
+
+function usePageState(filter: RunStatus | null) {
   const { queue, client, config, connection, unreachable } = useShell();
   const pool = usePool(client, queue);
   const actions = useRunActions({ client, connection, config, refresh: queue.refresh });
@@ -84,33 +96,31 @@ function Content({ filter }: Readonly<{ filter: RunStatus | null }>) {
   const failedRun = publishes && queue.data !== null ? failedPublishSentence(queue.data) : null;
   const failure = useFailure({ queue, actions, publisher, failedRun, pool });
   const paging = useLimit(filter);
-  const disabled = unreachable !== null || queue.cached;
-  const count = queue.data === null ? null : countText(queue.data.entries.length, runningCount(queue.data));
-  const ticks = publishes ? { picked: picked.keys, toggle: picked.toggle } : null;
-  const context = (data: QueueView): RowContext => ({ queue: data, publisher: config?.publisher, now: Date.now(), busy: actions.busy, disabled, press: actions.press, ticks });
-  const post = () => {
-    const keys = picked.keys;
-    void publisher.publish(keys).then((accepted) => accepted && picked.remove(keys));
-  };
+  return { filter, queue, config, connection, pool, actions, publisher, publishes, picked, failure, paging, disabled: unreachable !== null || queue.cached };
+}
+
+type PageState = ReturnType<typeof usePageState>;
+
+function Ready({ data, page }: Readonly<{ data: QueueView; page: PageState }>) {
+  return data.entries.length === 0 ? <NoRuns queue={data} pool={page.pool} disabled={page.disabled} reviewer={page.config?.reviewer} /> : <Filled data={data} page={page} />;
+}
+
+function Filled({ data, page }: Readonly<{ data: QueueView; page: PageState }>) {
   return (
     <>
-      <Header count={count} loading={queue.state === "loading"} />
-      <FailureBanner sentence={failure.sentence} title={failure.title} onRetry={failure.retry} onDismiss={failure.dismiss} />
-      <Lifecycle view={lifecycleOf(queue)} skeleton={<RunsSkeleton />} empty={queue.data === null ? null : <NoRuns queue={queue.data} pool={pool} disabled={disabled} reviewer={config?.reviewer} />} connection={connection?.name ?? ""}>
-        {(data) =>
-          data.entries.length === 0 ? <NoRuns queue={data} pool={pool} disabled={disabled} reviewer={config?.reviewer} /> : (
-            <>
-              <HostAlerts alerts={data.hostAlerts} />
-              <RunsNotices queue={data} reviewer={config?.reviewer} now={Date.now()} />
-              <PoolBar queue={data} pool={pool} disabled={disabled} />
-              <RunsList page={paged(groupsOf(data, filteredRuns(data, filter)), paging.limit)} context={context(data)} onMore={paging.more} />
-              <Lists queue={data} disabled={disabled} />
-              {publishes && picked.keys.length > 0 ? <PublishBar count={picked.keys.length} busy={publisher.busy} disabled={disabled} onClear={picked.clear} onPublish={post} /> : null}
-            </>
-          )}
-      </Lifecycle>
+      <HostAlerts alerts={data.hostAlerts} />
+      <RunsNotices queue={data} reviewer={page.config?.reviewer} now={Date.now()} />
+      <PoolBar queue={data} pool={page.pool} disabled={page.disabled} />
+      <RunsList page={paged(groupsOf(data, filteredRuns(data, page.filter)), page.paging.limit)} context={{ queue: data, publisher: page.config?.publisher, now: Date.now(), busy: page.actions.busy, disabled: page.disabled, press: page.actions.press, ticks: page.publishes ? { picked: page.picked.keys, toggle: page.picked.toggle } : null }} onMore={page.paging.more} />
+      <Lists queue={data} disabled={page.disabled} />
+      {page.publishes && page.picked.keys.length > 0 ? <PublishBar count={page.picked.keys.length} busy={page.publisher.busy} disabled={page.disabled} onClear={page.picked.clear} onPublish={() => postPicked(page)} /> : null}
     </>
   );
+}
+
+function postPicked(page: PageState): void {
+  const keys = page.picked.keys;
+  void page.publisher.publish(keys).then((accepted) => accepted && page.picked.remove(keys));
 }
 
 /**

@@ -64,10 +64,7 @@ class TerminalWait {
       this.#tab.location.href = terminalOpenHref(this.#connection, link);
       return;
     }
-    if (over || Date.now() - this.#started > TERMINAL_WAIT_MS) {
-      this.#tab.close();
-      return;
-    }
-    setTimeout(() => void this.again(), LOOK_AGAIN_MS);
+    if (over || Date.now() - this.#started > TERMINAL_WAIT_MS) this.#tab.close();
+    else setTimeout(() => void this.again(), LOOK_AGAIN_MS);
   }
 }

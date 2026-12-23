@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { looksLikeRestart } from "../../../src/ticket-mode/board-view/reconnect.ts";
 import type { Answer } from "../api/answer.ts";
 import type { Client } from "../api/client.ts";
@@ -15,6 +15,8 @@ export type PluginsReadValue = PollView<PluginsAnswer> & Readonly<{ refresh: () 
 const PluginsReadContext = createContext<PluginsReadValue | null>(null);
 
 type Held = Readonly<{ client: Client; view: PollView<PluginsAnswer>; misses: number }>;
+
+type Attempt = Readonly<{ count: number; check: boolean }>;
 
 const LOADING: PollView<PluginsAnswer> = { state: "loading", data: null, refusal: null, cached: false };
 
@@ -61,27 +63,32 @@ export function usePluginsRead(): PluginsReadValue {
   const { client, connection } = useShell();
   const start = useMemo(() => startOf(client, connection), [client, connection]);
   const [held, setHeld] = useState<Held>(() => ({ client, view: start, misses: 0 }));
-  const [attempt, setAttempt] = useState({ count: 0, check: false });
+  const [attempt, setAttempt] = useState<Attempt>({ count: 0, check: false });
+  useAnswerRead({ client, connection, attempt, start, setHeld });
+  const waiting = held.client === client && held.view.state === "reconnecting";
+  const checking = held.client === client && !held.view.cached && isChecking(held.view);
+  useReadAgainTimer({ waiting, checking, held, setAttempt });
+  return { ...(held.client === client ? held.view : start), refresh: () => setAttempt(({ count }) => ({ count: count + 1, check: true })) };
+}
+
+function useAnswerRead({ client, connection, attempt, start, setHeld }: Readonly<{ client: Client; connection: ViewConnection | null; attempt: Attempt; start: PollView<PluginsAnswer>; setHeld: Dispatch<SetStateAction<Held>> }>): void {
   useEffect(() => {
     const reading = new AbortController();
     void (attempt.check ? client.pluginsCheckedAgain : client.plugins)(reading.signal).then((answer) => {
       if (reading.signal.aborted) return;
       if (answer.ok) writeCached(connection, client.plugins.path, answer.data);
-      setHeld((before) => {
-        const view = viewAfter(before.client === client ? before.view : start, answer, connection);
-        return { client, view, misses: view.state === "reconnecting" ? (before.client === client ? before.misses : 0) + 1 : 0 };
-      });
+      setHeld((before) => heldAfter(before, { answer, client, connection, start }));
     });
     return () => reading.abort();
-  }, [client, connection, attempt, start]);
-  const waiting = held.client === client && held.view.state === "reconnecting";
-  const checking = held.client === client && !held.view.cached && isChecking(held.view);
+  }, [client, connection, attempt, start, setHeld]);
+}
+
+function useReadAgainTimer({ waiting, checking, held, setAttempt }: Readonly<{ waiting: boolean; checking: boolean; held: Held; setAttempt: Dispatch<SetStateAction<Attempt>> }>): void {
   useEffect(() => {
     if (!waiting && !checking) return undefined;
     const timer = setTimeout(() => setAttempt(({ count }) => ({ count: count + 1, check: false })), waiting ? nextDelay(held.misses) : CHECKING_MS);
     return () => clearTimeout(timer);
-  }, [waiting, checking, held.misses, held.view]);
-  return { ...(held.client === client ? held.view : start), refresh: () => setAttempt(({ count }) => ({ count: count + 1, check: true })) };
+  }, [waiting, checking, held.misses, held.view, setAttempt]);
 }
 
 /**
@@ -92,6 +99,11 @@ export function usePluginsRead(): PluginsReadValue {
 function startOf(client: Client, connection: ViewConnection | null): PollView<PluginsAnswer> {
   const kept = readCached<PluginsAnswer>(connection, client.plugins.path);
   return kept === null ? LOADING : { state: "ready", data: kept.data, refusal: null, cached: true };
+}
+
+function heldAfter(before: Held, { answer, client, connection, start }: Readonly<{ answer: Answer<PluginsAnswer>; client: Client; connection: ViewConnection | null; start: PollView<PluginsAnswer> }>): Held {
+  const view = viewAfter(before.client === client ? before.view : start, answer, connection);
+  return { client, view, misses: view.state === "reconnecting" ? (before.client === client ? before.misses : 0) + 1 : 0 };
 }
 
 /**

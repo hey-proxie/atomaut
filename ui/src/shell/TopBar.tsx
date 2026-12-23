@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Mark, RunsIcon, SettingsIcon, TicketsIcon } from "./icons.tsx";
 import { isSettingsPage, runsHref, settingsHref, ticketsHref, type Page } from "./routes.ts";
 import { useShell } from "./ShellProvider.tsx";
@@ -10,27 +11,46 @@ import { useShell } from "./ShellProvider.tsx";
  * @param props.page the page shown, which marks its tab as current.
  */
 export function TopBarStart({ page }: Readonly<{ page: Page }>) {
-  const tabs = [
+  return (
+    <>
+      <TopBarBrand />
+      <TopBarTabs page={page} />
+    </>
+  );
+}
+
+function TopBarBrand() {
+  return (
+    <a className="topbar-brand" href={ticketsHref} aria-label="Atomaut, Tickets">
+      <Mark />
+      <span className="topbar-wordmark" aria-hidden="true">Atomaut</span>
+    </a>
+  );
+}
+
+function TopBarTabs({ page }: Readonly<{ page: Page }>) {
+  return (
+    <nav aria-label="Main" className="tabs">
+      {tabsOf(page).map(({ href, label, icon, current, badge }) => <TopBarTab key={label} href={href} label={label} icon={icon} current={current} badge={badge} />)}
+    </nav>
+  );
+}
+
+function tabsOf(page: Page) {
+  return [
     { href: ticketsHref, label: "Tickets", icon: <TicketsIcon />, current: page === "tickets", badge: null },
     { href: runsHref, label: "Runs", icon: <RunsIcon />, current: page === "runs" || page === "run", badge: <RunningBadge /> },
     { href: settingsHref, label: "Settings", icon: <SettingsIcon />, current: isSettingsPage(page), badge: null },
   ];
+}
+
+function TopBarTab({ href, label, icon, current, badge }: Readonly<{ href: string; label: string; icon: ReactNode; current: boolean; badge: ReactNode }>) {
   return (
-    <>
-      <a className="topbar-brand" href={ticketsHref} aria-label="Atomaut, Tickets">
-        <Mark />
-        <span className="topbar-wordmark" aria-hidden="true">Atomaut</span>
-      </a>
-      <nav aria-label="Main" className="tabs">
-        {tabs.map(({ href, label, icon, current, badge }) => (
-          <a key={label} className="tab" href={href} {...(current ? { "aria-current": "page" as const } : {})}>
-            {icon}
-            <span className="tab-label">{label}</span>
-            {badge}
-          </a>
-        ))}
-      </nav>
-    </>
+    <a className="tab" href={href} {...(current ? { "aria-current": "page" as const } : {})}>
+      {icon}
+      <span className="tab-label">{label}</span>
+      {badge}
+    </a>
   );
 }
 

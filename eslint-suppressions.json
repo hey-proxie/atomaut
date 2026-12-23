@@ -11312,19 +11312,6 @@
       "count": 1
     }
   },
-  "ui/dev/instance-proxy.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "ui/src/api/client.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "max-params": {
-      "count": 1
-    }
-  },
   "ui/src/api/poller.ts": {
     "max-lines-per-function": {
       "count": 1
@@ -11335,93 +11322,12 @@
       "count": 1
     }
   },
-  "ui/src/api/use-poll.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    },
-    "max-params": {
-      "count": 1
-    }
-  },
-  "ui/src/lessons/LessonsPage.tsx": {
-    "max-lines-per-function": {
-      "count": 3
-    }
-  },
-  "ui/src/lifecycle/ErrorState.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/lifecycle/Lifecycle.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/lifecycle/Skeleton.tsx": {
-    "max-lines-per-function": {
-      "count": 3
-    }
-  },
-  "ui/src/lifecycle/UnreachableFrame.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/lifecycle/use-modal-focus.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/new-ticket/AfterWritingSection.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/new-ticket/NewTicket.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/new-ticket/NewTicketDialog.tsx": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "ui/src/new-ticket/PlacementSection.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/new-ticket/RunCard.tsx": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "ui/src/new-ticket/new-ticket-harness.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/new-ticket/use-new-ticket-request.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
   "ui/src/new-ticket/use-writer-runs.ts": {
     "max-lines-per-function": {
       "count": 1
     }
   },
-  "ui/src/notifications/NotificationCentre.tsx": {
-    "max-lines-per-function": {
-      "count": 4
-    }
-  },
   "ui/src/notifications/notifications-harness.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    },
     "max-params": {
       "count": 2
     }
@@ -11431,140 +11337,24 @@
       "count": 1
     }
   },
-  "ui/src/outcomes/OutcomeRuns.tsx": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "ui/src/outcomes/OutcomeTable.tsx": {
-    "max-lines-per-function": {
-      "count": 3
-    }
-  },
-  "ui/src/outcomes/OutcomesPage.tsx": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "ui/src/outcomes/outcomes-model.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/plugins/ClaudeTab.tsx": {
-    "max-lines-per-function": {
-      "count": 6
-    }
-  },
-  "ui/src/plugins/ConcernCard.tsx": {
-    "max-lines-per-function": {
-      "count": 9
-    }
-  },
-  "ui/src/plugins/ConcernSettings.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/plugins/ConfirmDialog.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/plugins/CopyButton.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/plugins/PluginBanners.tsx": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "ui/src/plugins/PluginTabs.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "ui/src/plugins/PluginsPage.tsx": {
     "max-lines-per-function": {
       "count": 2
     }
   },
-  "ui/src/plugins/PluginsRead.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/plugins/PluginsSkeleton.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "ui/src/plugins/claude-model.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    },
     "max-params": {
       "count": 1
     }
   },
   "ui/src/plugins/use-changes.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    },
     "max-params": {
-      "count": 6
-    }
-  },
-  "ui/src/run-detail/AfterMergeChecks.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/run-detail/Callout.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/run-detail/Properties.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/run-detail/PullRequests.tsx": {
-    "max-lines-per-function": {
-      "count": 1
+      "count": 4
     }
   },
   "ui/src/run-detail/RunDetailPage.tsx": {
     "max-lines-per-function": {
       "count": 2
-    }
-  },
-  "ui/src/run-detail/RunDisclosures.tsx": {
-    "max-lines-per-function": {
-      "count": 3
-    }
-  },
-  "ui/src/run-detail/RunHeader.tsx": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "ui/src/run-detail/Steps.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/run-detail/Timeline.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/run-detail/icons.tsx": {
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "ui/src/run-detail/run-detail-model.ts": {
@@ -11581,77 +11371,7 @@
       "count": 1
     }
   },
-  "ui/src/run-detail/use-stale-terminal.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
   "ui/src/run-detail/use-talk.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "ui/src/runs/AfterMergeList.tsx": {
-    "max-lines-per-function": {
-      "count": 4
-    }
-  },
-  "ui/src/runs/PoolBar.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/runs/PullRequestsList.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/runs/RunRow.tsx": {
-    "max-lines-per-function": {
-      "count": 4
-    }
-  },
-  "ui/src/runs/RunsList.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/runs/RunsNotices.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/runs/RunsPage.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/runs/RunsSkeleton.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/runs/StatusRail.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/runs/icons.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/runs/use-failure.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/runs/use-publish.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/runs/use-run-actions.ts": {
     "max-lines-per-function": {
       "count": 2
     }
@@ -11661,124 +11381,9 @@
       "count": 5
     }
   },
-  "ui/src/search/TicketSearch.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/search/search-model.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/search/use-from-search.ts": {
-    "max-lines-per-function": {
-      "count": 3
-    }
-  },
-  "ui/src/settings/Banners.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/settings/ChoiceSection.tsx": {
-    "max-lines-per-function": {
-      "count": 3
-    }
-  },
-  "ui/src/settings/ConventionsNotes.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/settings/HostFileSection.tsx": {
-    "max-lines-per-function": {
-      "count": 3
-    }
-  },
-  "ui/src/settings/ReviewDialog.tsx": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "ui/src/settings/SettingRow.tsx": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "ui/src/settings/SettingsPage.tsx": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "ui/src/settings/SettingsSkeleton.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/settings/UnsavedBar.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/settings/WorkerPool.tsx": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "ui/src/settings/settings-model.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/settings/use-choices.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "ui/src/settings/use-host-file.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "ui/src/settings/use-pool.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/shell/ProjectsAndGoals.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/shell/ScopeChips.tsx": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "ui/src/shell/SettingsNav.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/shell/ShellFrame.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "ui/src/shell/ShellProvider.tsx": {
     "max-lines-per-function": {
       "count": 3
-    }
-  },
-  "ui/src/shell/Sidebar.tsx": {
-    "max-lines-per-function": {
-      "count": 4
-    }
-  },
-  "ui/src/shell/TopBar.tsx": {
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "ui/src/shell/icons.tsx": {
@@ -11796,123 +11401,13 @@
       "count": 2
     }
   },
-  "ui/src/shell/use-loop-health.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "ui/src/shell/use-reachability.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "ui/src/shell/use-scope-reads.ts": {
     "max-lines-per-function": {
       "count": 3
     }
   },
-  "ui/src/tickets/EmptyPanelView.tsx": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "ui/src/tickets/FilterBar.tsx": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "ui/src/tickets/QueueBar.tsx": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "ui/src/tickets/SearchResults.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/tickets/Sections.tsx": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "ui/src/tickets/TicketRow.tsx": {
-    "max-lines-per-function": {
-      "count": 4
-    }
-  },
-  "ui/src/tickets/TicketsHeader.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/tickets/TicketsPage.tsx": {
-    "max-lines-per-function": {
-      "count": 5
-    }
-  },
-  "ui/src/tickets/TicketsSkeleton.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/tickets/TicketsUnreachable.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/tickets/terminal.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "ui/src/tickets/tickets-model.ts": {
     "max-params": {
-      "count": 1
-    }
-  },
-  "ui/src/tickets/use-dismiss.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "ui/src/tickets/use-readiness.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "ui/src/tickets/use-suggestion.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/tickets/use-ticket-actions.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "ui/src/tickets/use-tickets-page.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/tickets/use-workspace-search.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "ui/src/updating/UpdatingScreen.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/updating/update-copy.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/src/updating/use-update.ts": {
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -11921,31 +11416,8 @@
       "count": 3
     }
   },
-  "ui/test/fixtures.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    },
-    "max-params": {
-      "count": 1
-    }
-  },
-  "ui/test/lessons/lessons-stand.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "ui/test/plugins/plugins-stand.ts": {
-    "max-lines-per-function": {
-      "count": 3
-    }
-  },
   "ui/test/plugins/plugins.page.test.ts": {
     "max-params": {
-      "count": 1
-    }
-  },
-  "ui/test/publish/publish-stand.ts": {
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -11962,31 +11434,18 @@
       "count": 1
     }
   },
-  "ui/test/responsive/responsive-stand.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "ui/test/responsive/screens.ts": {
     "max-params": {
       "count": 2
     }
   },
   "ui/test/runs/runs-stand.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    },
     "max-params": {
       "count": 1
     }
   },
   "ui/test/screenshots.ts": {
     "max-params": {
-      "count": 1
-    }
-  },
-  "ui/test/settings/settings-stand.ts": {
-    "max-lines-per-function": {
       "count": 1
     }
   }

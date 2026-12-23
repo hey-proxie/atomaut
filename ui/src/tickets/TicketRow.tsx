@@ -79,28 +79,48 @@ export function TicketTree({ node, depth, context }: Readonly<{ node: TicketNode
  * @param props.context what the row needs of the page
  */
 function ParentRow({ node, depth, context }: Readonly<{ node: TicketNode<TicketView>; depth: number; context: RowContext }>) {
-  const { ticket } = node;
-  const open = context.openParents.has(ticket.key);
+  return (
+    <div className="row row-parent" style={indent(depth)} data-key={node.ticket.key}>
+      <ParentFold node={node} context={context} />
+      <ParentCheck node={node} context={context} />
+      <ParentLine node={node} />
+      <RowTail ticket={node.ticket} depth={depth} context={context} />
+    </div>
+  );
+}
+
+function ParentFold({ node, context }: Readonly<{ node: TicketNode<TicketView>; context: RowContext }>) {
+  const open = context.openParents.has(node.ticket.key);
+  return (
+    <button type="button" className="fold-button" aria-label={`${open ? "Collapse" : "Expand"} ${node.ticket.key}`} aria-expanded={open} onClick={() => context.toggleParent(node.ticket.key)}>
+      <FoldChevron open={open} />
+    </button>
+  );
+}
+
+function ParentCheck({ node, context }: Readonly<{ node: TicketNode<TicketView>; context: RowContext }>) {
   const tick = parentTick(node, context.selected, context.queue?.entries ?? []);
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (box.current !== null) box.current.indeterminate = tick.indeterminate;
   }, [tick.indeterminate]);
   return (
-    <div className="row row-parent" style={indent(depth)} data-key={ticket.key}>
-      <button type="button" className="fold-button" aria-label={`${open ? "Collapse" : "Expand"} ${ticket.key}`} aria-expanded={open} onClick={() => context.toggleParent(ticket.key)}>
-        <FoldChevron open={open} />
-      </button>
-      <label className="row-check">
-        <input ref={box} type="checkbox" aria-label={`Select the tickets under ${ticket.key}`} checked={tick.checked} disabled={tick.keys.length === 0 || context.paused} onChange={(event) => (event.target.checked ? context.pick(tick.keys) : context.unpick(tick.keys))} />
-      </label>
+    <label className="row-check">
+      <input ref={box} type="checkbox" aria-label={`Select the tickets under ${node.ticket.key}`} checked={tick.checked} disabled={tick.keys.length === 0 || context.paused} onChange={(event) => (event.target.checked ? context.pick(tick.keys) : context.unpick(tick.keys))} />
+    </label>
+  );
+}
+
+function ParentLine({ node }: Readonly<{ node: TicketNode<TicketView> }>) {
+  const { ticket } = node;
+  return (
+    <>
       <span className="row-key">{ticket.key}</span>
       <Title ticket={ticket} />
       <LabelTags ticket={ticket} />
       <span className="row-note">{underIt(node)}</span>
       {node.context === true ? <span className="row-note">Not in this view</span> : null}
-      <RowTail ticket={ticket} depth={depth} context={context} />
-    </div>
+    </>
   );
 }
 
@@ -112,12 +132,20 @@ function ParentRow({ node, depth, context }: Readonly<{ node: TicketNode<TicketV
  * @param props.context what the row needs of the page
  */
 function RowTail({ ticket, depth, context }: Readonly<{ ticket: TicketView; depth: number; context: RowContext }>) {
-  const note = standingOf(ticket, context.queue);
   return (
     <>
       <ChildrenOf ticket={ticket} context={context} />
       <Decision ticket={ticket} context={context} />
       {ticket.needsDecision === undefined ? goalsOf(ticket).map((goal) => <span key={goal} className="pill-tag">{goal}</span>) : null}
+      <RowStatus ticket={ticket} depth={depth} context={context} />
+    </>
+  );
+}
+
+function RowStatus({ ticket, depth, context }: Readonly<{ ticket: TicketView; depth: number; context: RowContext }>) {
+  const note = standingOf(ticket, context.queue);
+  return (
+    <>
       {depth > 0 ? <span className="row-note">{ticket.status}</span> : null}
       {note === null ? null : <span className="row-note" {...(ticket.taken === undefined ? {} : { title: TAKEN_TITLE })}>{note}</span>}
       {context.showsOwner ? <span className="pill-tag">{ownerName(ticket)}</span> : null}
@@ -198,22 +226,37 @@ function Title({ ticket }: Readonly<{ ticket: TicketView }>) {
  */
 function LeafRow({ ticket, depth, context }: Readonly<{ ticket: TicketView; depth: number; context: RowContext }>) {
   const onQueue = context.queue?.entries.some((entry) => entry.ticket.key === ticket.key) === true;
+  const picked = context.selected.has(ticket.key);
+  return (
+    <div className={`row${onQueue ? " row-dim" : ""}${picked ? " row-picked" : ""}`} style={indent(depth)} data-key={ticket.key}>
+      <LeafCheck ticket={ticket} context={context} />
+      <LeafBody ticket={ticket} context={context} />
+      <Readiness ticket={ticket} context={context} />
+      <RowTail ticket={ticket} depth={depth} context={context} />
+    </div>
+  );
+}
+
+function LeafCheck({ ticket, context }: Readonly<{ ticket: TicketView; context: RowContext }>) {
   const free = selectable(ticket, context.queue?.entries ?? []);
   const picked = context.selected.has(ticket.key);
   const reason = isParentTicket(ticket) ? "A parent is not queued: queue its children" : undefined;
   return (
-    <div className={`row${onQueue ? " row-dim" : ""}${picked ? " row-picked" : ""}`} style={indent(depth)} data-key={ticket.key}>
-      <label className="row-check">
-        <input type="checkbox" aria-label={`Select ${ticket.key}`} checked={picked} disabled={!free || context.paused} {...(reason === undefined ? {} : { title: reason })} onChange={(event) => (event.target.checked ? context.pick([ticket.key]) : context.unpick([ticket.key]))} />
-      </label>
+    <label className="row-check">
+      <input type="checkbox" aria-label={`Select ${ticket.key}`} checked={picked} disabled={!free || context.paused} {...(reason === undefined ? {} : { title: reason })} onChange={(event) => (event.target.checked ? context.pick([ticket.key]) : context.unpick([ticket.key]))} />
+    </label>
+  );
+}
+
+function LeafBody({ ticket, context }: Readonly<{ ticket: TicketView; context: RowContext }>) {
+  return (
+    <>
       <PriorityMark priority={ticket.priority} />
       <span className="row-key">{ticket.key}</span>
       {isParentTicket(ticket) ? null : <PlanMark ticket={ticket} context={context} />}
       <Title ticket={ticket} />
       <LabelTags ticket={ticket} />
-      <Readiness ticket={ticket} context={context} />
-      <RowTail ticket={ticket} depth={depth} context={context} />
-    </div>
+    </>
   );
 }
 
@@ -241,6 +284,11 @@ function Readiness({ ticket, context }: Readonly<{ ticket: TicketView; context: 
   if (view?.state !== "scored") return null;
   const title = readinessTitle(view);
   if (!view.low) return <span className="pill-tag readiness" title={title}>{readinessLabel(view)}</span>;
+  return <LowReadiness ticket={ticket} view={view} context={context} />;
+}
+
+function LowReadiness({ ticket, view, context }: Readonly<{ ticket: TicketView; view: Extract<ReadinessView, { state: "scored" }>; context: RowContext }>) {
+  const title = readinessTitle(view);
   return (
     <>
       <span className="pill-tag pill-tag-warn readiness" title={title}>{readinessLabel(view)}</span>

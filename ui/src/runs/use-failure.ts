@@ -24,8 +24,6 @@ export type Failure = Readonly<{ sentence: string | null; title: string | undefi
  */
 export function useFailure({ queue, actions, publisher, failedRun, pool }: Readonly<{ queue: LifecycleView<QueueView>; actions: RunActions; publisher: Publisher; failedRun: string | null; pool: Pool }>): Failure {
   const [cleared, setCleared] = useState<SaveState | null>(null);
-  const poolSentence = pool.pauseState.kind === "failed" && pool.pauseState !== cleared ? pool.pauseState.sentence : null;
-  const readSentence = queue.state === "error" ? queue.refusal : null;
   const failed = useDismissable(failedRun);
   const clear = () => {
     actions.clearRefusal();
@@ -33,15 +31,21 @@ export function useFailure({ queue, actions, publisher, failedRun, pool }: Reado
     failed.dismiss();
     setCleared(pool.pauseState);
   };
-  const publishSentence = publisher.refusal ?? failed.shown;
+  return failureOf({ queue, actions, publisher, failedShown: failed.shown, poolSentence: poolSentenceOf(pool, cleared), clear });
+}
+
+function poolSentenceOf(pool: Pool, cleared: SaveState | null): string | null {
+  return pool.pauseState.kind === "failed" && pool.pauseState !== cleared ? pool.pauseState.sentence : null;
+}
+
+function failureOf({ queue, actions, publisher, failedShown, poolSentence, clear }: Readonly<{ queue: LifecycleView<QueueView>; actions: RunActions; publisher: Publisher; failedShown: string | null; poolSentence: string | null; clear: () => void }>): Failure {
+  const readSentence = queue.state === "error" ? queue.refusal : null;
+  const publishSentence = publisher.refusal ?? failedShown;
   const rowSentence = actions.refusal;
   return {
     sentence: rowSentence ?? publishSentence ?? poolSentence ?? readSentence,
     title: rowSentence === null && publishSentence !== null ? NOT_PUBLISHED : undefined,
-    retry: () => {
-      clear();
-      queue.refresh();
-    },
+    retry: () => { clear(); queue.refresh(); },
     dismiss: clear,
   };
 }

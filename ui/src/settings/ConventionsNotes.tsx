@@ -18,23 +18,30 @@ export function ConventionsNotes({ view }: Readonly<{ view: SettingsView }>) {
   return (
     <details className="settings-conventions">
       <summary className="settings-conventions-summary">Conventions plugin</summary>
-      <div className="settings-conventions-body">
-        <p className="setting-meta">{PLUGINS_WORDS}</p>
-        <ul className="settings-conventions-list">
-          {plugins.map(({ plugin, installed, loads }) => <li key={plugin}>{plugin}: {installed}; {loads}</li>)}
-        </ul>
-        {contract.length === 0 ? null : (
-          <>
-            <p className="setting-meta">{CONTRACT_WORDS}</p>
-            <ul className="settings-conventions-list">
-              {contract.map(({ why }) => <li key={why}>Mismatch: {why}</li>)}
-            </ul>
-          </>
-        )}
-        <ul className="settings-conventions-list">
-          {words.map((line) => <li key={line}>{line}</li>)}
-        </ul>
-      </div>
+      {conventionsBody(view)}
     </details>
+  );
+}
+
+function conventionsBody({ plugins, contract, words }: Pick<SettingsView, "plugins" | "contract" | "words">) {
+  return (
+    <div className="settings-conventions-body">
+      <p className="setting-meta">{PLUGINS_WORDS}</p>
+      <ul className="settings-conventions-list">{plugins.map(({ plugin, installed, loads }) => <li key={plugin}>{plugin}: {installed}; {loads}</li>)}</ul>
+      {contractNotes(contract)}
+      <ul className="settings-conventions-list">{words.map((line) => <li key={line}>{line}</li>)}</ul>
+    </div>
+  );
+}
+
+function contractNotes(contract: SettingsView["contract"]) {
+  if (contract.length === 0) return null;
+  return (
+    <>
+      <p className="setting-meta">{CONTRACT_WORDS}</p>
+      <ul className="settings-conventions-list">
+        {contract.map(({ why }) => <li key={why}>Mismatch: {why}</li>)}
+      </ul>
+    </>
   );
 }

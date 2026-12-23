@@ -83,10 +83,12 @@ export function responsiveStand({ paused = false, link, suggestion }: Options = 
   const queue = queueWith(responsiveRuns(), { paused }) as QueueView;
   const instance: InstanceAnswers = { ...personal, queue, search: (text) => tickets.filter(({ key, title }) => `${key} ${title}`.toLowerCase().includes(text.toLowerCase())).slice(0, 8),
     ...(suggestion === undefined ? {} : { suggestion: () => ({ suggestion }) }) };
-  if (link !== undefined) {
-    const dropping = Object.defineProperty({ ...instance }, "queueFails", { enumerable: true, get: () => (link.down ? { status: 502, error: "cannot reach personal over SSH: no answer within 30 seconds" } : undefined) });
-    return { connections: [PERSONAL], instances: { personal: dropping } };
-  }
+  if (link !== undefined) return droppingStand(instance, link);
   const other: InstanceAnswers = { config: modelsConfig(), tickets: [], queue: queueWith([]), writer: { runs: [] } as never };
   return { connections: [HERE, PERSONAL], instances: { here: instance, personal: other } };
+}
+
+function droppingStand(instance: InstanceAnswers, link: Link): Stand {
+  const dropping = Object.defineProperty({ ...instance }, "queueFails", { enumerable: true, get: () => (link.down ? { status: 502, error: "cannot reach personal over SSH: no answer within 30 seconds" } : undefined) });
+  return { connections: [PERSONAL], instances: { personal: dropping } };
 }

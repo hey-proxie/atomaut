@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { ANYONE, type Person } from "../../../src/ticket-mode/assignee-filter.ts";
 import type { ShellValue } from "../shell/ShellProvider.tsx";
 import { browserStorage } from "../shell/storage.ts";
@@ -17,6 +17,9 @@ export type FromSearch = Readonly<{ key: string; sentence: string; back: () => v
 /** The banner, and why a ticket handed over from search could not be read (or null). */
 export type FromSearchState = Readonly<{ banner: FromSearch; unreadable: string | null }>;
 
+/** The page's values as the latest render saw them, read by the effects and the banner's Back through a ref. */
+type Latest = Readonly<{ shell: ShellValue; selection: Selection; batch: BatchState }>;
+
 /**
  * Where the ticket is, as the banner says it: "in agent-org", or "in no project".
  * @param handoff the ticket handed over from search
@@ -34,24 +37,38 @@ const whereOf = (handoff: Handoff): string => (handoff.project === null ? "in no
 export function useFromSearch(shell: ShellValue, selection: Selection, batch: BatchState): FromSearchState {
   const [pending, done, unreadable] = useHandoff();
   const [shown, setShown] = useState<Shown | null>(null);
-  const latest = useRef({ shell, selection, batch });
+  const latest = useRef<Latest>({ shell, selection, batch });
   latest.current = { shell, selection, batch };
-  const ready = shell.config !== null;
+  useMoveToHandoff({ latest, pending, ready: shell.config !== null, done, setShown });
+  useStayOnHandoff({ shown, setShown, project: shell.project, scope: shell.scope, selected: selection.selected });
+  if (shown === null) return { banner: null, unreadable };
+  const { handoff } = shown;
+  const back = () => backToView(latest.current, shown, setShown);
+  return { banner: { key: handoff.key, sentence: fromSearchSentence(handoff, shell.config?.viewer ?? null), back }, unreadable };
+}
+
+function useMoveToHandoff({ latest, pending, ready, done, setShown }: Readonly<{ latest: { current: Latest }; pending: Handoff | null; ready: boolean; done: () => void; setShown: Dispatch<SetStateAction<Shown | null>> }>): void {
   useEffect(() => {
     if (pending === null || !ready) return;
-    const { shell: now, selection: ticks, batch: options } = latest.current;
-    const target = now.config?.projects === true ? pending.project : null;
-    if (target !== null) now.chooseProject(target);
-    now.chooseScope(ANYONE);
-    const ticksBefore = [...ticks.selected];
-    ticks.clear();
-    options.reset();
-    ticks.pick([pending.key]);
-    setShown((before) => ({ handoff: pending, moved: target !== null, ticksBefore: before?.ticksBefore ?? ticksBefore }));
+    const move = moveToHandoff(latest.current, pending);
+    setShown((before) => ({ handoff: pending, moved: move.moved, ticksBefore: before?.ticksBefore ?? move.ticksBefore }));
     done();
   }, [pending, ready, done]);
-  const { project, scope } = shell;
-  const { selected } = selection;
+}
+
+function moveToHandoff(view: Latest, handoff: Handoff): Readonly<{ moved: boolean; ticksBefore: readonly string[] }> {
+  const { shell: now, selection: ticks, batch: options } = view;
+  const target = now.config?.projects === true ? handoff.project : null;
+  if (target !== null) now.chooseProject(target);
+  now.chooseScope(ANYONE);
+  const ticksBefore = [...ticks.selected];
+  ticks.clear();
+  options.reset();
+  ticks.pick([handoff.key]);
+  return { moved: target !== null, ticksBefore };
+}
+
+function useStayOnHandoff({ shown, setShown, project, scope, selected }: Readonly<{ shown: Shown | null; setShown: Dispatch<SetStateAction<Shown | null>>; project: ShellValue["project"]; scope: ShellValue["scope"]; selected: Selection["selected"] }>): void {
   useEffect(() => {
     if (shown === null) return;
     if (shown.project === undefined) {
@@ -61,17 +78,16 @@ export function useFromSearch(shell: ShellValue, selection: Selection, batch: Ba
     const same = project === shown.project && scope === ANYONE && selected.size === 1 && selected.has(shown.handoff.key);
     if (!same) setShown(null);
   }, [shown, project, scope, selected]);
-  if (shown === null) return { banner: null, unreadable };
+}
+
+function backToView(view: Latest, shown: Shown, setShown: Dispatch<SetStateAction<Shown | null>>): void {
+  const { shell: now, selection: ticks } = view;
   const { handoff } = shown;
-  const back = () => {
-    const { shell: now, selection: ticks } = latest.current;
-    if (shown.moved && handoff.fromProject !== null) now.chooseProject(handoff.fromProject);
-    now.chooseScope(handoff.fromScope);
-    ticks.clear();
-    ticks.pick(shown.ticksBefore);
-    setShown(null);
-  };
-  return { banner: { key: handoff.key, sentence: fromSearchSentence(handoff, shell.config?.viewer ?? null), back }, unreadable };
+  if (shown.moved && handoff.fromProject !== null) now.chooseProject(handoff.fromProject);
+  now.chooseScope(handoff.fromScope);
+  ticks.clear();
+  ticks.pick(shown.ticksBefore);
+  setShown(null);
 }
 
 /**
@@ -81,18 +97,20 @@ export function useFromSearch(shell: ShellValue, selection: Selection, batch: Ba
 function useHandoff(): [Handoff | null, () => void, string | null] {
   const [handoff, setHandoff] = useState<Handoff | null>(null);
   const [unreadable, setUnreadable] = useState<string | null>(null);
-  useEffect(() => {
-    const take = () => {
-      const taken = takeHandoff(browserStorage(), Date.now());
-      if (taken.kind === "handoff") setHandoff(taken.handoff);
-      if (taken.kind === "handoff" || taken.kind === "unreadable") setUnreadable(taken.kind === "unreadable" ? taken.reason : null);
-    };
-    take();
-    globalThis.addEventListener(HANDOFF_EVENT, take);
-    return () => globalThis.removeEventListener(HANDOFF_EVENT, take);
-  }, []);
+  useEffect(() => listenForHandoff(setHandoff, setUnreadable), []);
   const done = useCallback(() => setHandoff(null), []);
   return [handoff, done, unreadable];
+}
+
+function listenForHandoff(setHandoff: Dispatch<SetStateAction<Handoff | null>>, setUnreadable: Dispatch<SetStateAction<string | null>>): () => void {
+  const take = () => {
+    const taken = takeHandoff(browserStorage(), Date.now());
+    if (taken.kind === "handoff") setHandoff(taken.handoff);
+    if (taken.kind === "handoff" || taken.kind === "unreadable") setUnreadable(taken.kind === "unreadable" ? taken.reason : null);
+  };
+  take();
+  globalThis.addEventListener(HANDOFF_EVENT, take);
+  return () => globalThis.removeEventListener(HANDOFF_EVENT, take);
 }
 
 /**

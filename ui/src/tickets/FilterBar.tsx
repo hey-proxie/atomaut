@@ -54,12 +54,18 @@ export function FilterMenu({ menu, onChoose }: Readonly<{ menu: Menu; onChoose: 
   const close = useCallback(() => setOpen(false), []);
   return (
     <div className="menu-anchor" ref={anchor}>
-      <button ref={trigger} type="button" className="ghost ghost-dashed" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(!open)}>
-        {menu.name}
-        <MenuChevron />
-      </button>
+      <FilterTrigger name={menu.name} open={open} trigger={trigger} onToggle={() => setOpen(!open)} />
       {open ? <MenuPanel menu={menu} onChoose={onChoose} close={close} anchor={anchor} trigger={trigger} /> : null}
     </div>
+  );
+}
+
+function FilterTrigger({ name, open, trigger, onToggle }: Readonly<{ name: string; open: boolean; trigger: RefObject<HTMLButtonElement | null>; onToggle: () => void }>) {
+  return (
+    <button ref={trigger} type="button" className="ghost ghost-dashed" aria-expanded={open} aria-haspopup="true" onClick={onToggle}>
+      {name}
+      <MenuChevron />
+    </button>
   );
 }
 
@@ -78,13 +84,21 @@ function MenuPanel({ menu, onChoose, close, anchor, trigger }: PanelProps) {
   useDismiss(close, anchor, trigger);
   return (
     <div role="group" aria-label={menu.label} className="popover menu-panel">
-      {menu.items.map((item) => (
-        <label key={item.id} className="menu-item">
-          <input type={menu.multiple ? "checkbox" : "radio"} name={menu.id} checked={item.chosen} onChange={() => onChoose(item.id)} />
-          <span className="menu-item-text">{item.text}</span>
-          {item.count === undefined ? null : <span className="menu-item-count">{item.count}</span>}
-        </label>
-      ))}
+      <MenuItems menu={menu} onChoose={onChoose} />
     </div>
+  );
+}
+
+function MenuItems({ menu, onChoose }: Readonly<{ menu: Menu; onChoose: (itemId: string) => void }>) {
+  return <>{menu.items.map((item) => <MenuItemRow key={item.id} menu={menu} item={item} onChoose={onChoose} />)}</>;
+}
+
+function MenuItemRow({ menu, item, onChoose }: Readonly<{ menu: Menu; item: Menu["items"][number]; onChoose: (itemId: string) => void }>) {
+  return (
+    <label className="menu-item">
+      <input type={menu.multiple ? "checkbox" : "radio"} name={menu.id} checked={item.chosen} onChange={() => onChoose(item.id)} />
+      <span className="menu-item-text">{item.text}</span>
+      {item.count === undefined ? null : <span className="menu-item-count">{item.count}</span>}
+    </label>
   );
 }

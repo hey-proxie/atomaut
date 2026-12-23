@@ -22,33 +22,43 @@ export function OutcomeRuns({ view, choice, onClear }: Readonly<{ view: Outcomes
   const runs = chosenRuns(view, choice);
   return (
     <section className="outcomes-section" aria-labelledby="outcomes-runs">
-      <div className="outcomes-runs-head">
-        <h2 className="outcomes-section-title" id="outcomes-runs">{runsHeading(choice)}</h2>
-        <span className="page-count" role="status">{`${runs.length} of ${view.runs.length}`}</span>
-        {choice === null ? null : <button type="button" className="outcomes-link" onClick={onClear}>Show every run</button>}
-      </div>
-      <div className="outcomes-scroll">
-        <table className="outcomes-table outcomes-runs">
-          <thead>
-            <tr>
-              <th scope="col">Run</th>
-              <th scope="col">Ended</th>
-              <th scope="col">Model / effort</th>
-              <th scope="col">Repository</th>
-              <th scope="col" className="outcomes-number">Rounds</th>
-              <th scope="col">Pull requests</th>
-              <th scope="col" className="outcomes-number">Cost</th>
-              <th scope="col">First pass</th>
-              <th scope="col" className="outcomes-number">Needs you</th>
-              <th scope="col">Final</th>
-            </tr>
-          </thead>
-          <tbody>
-            {runs.map((run) => <RunLine key={run.run} run={run} pricedAt={view.pricedAt} />)}
-          </tbody>
-        </table>
-      </div>
+      <RunsHead count={`${runs.length} of ${view.runs.length}`} choice={choice} onClear={onClear} />
+      <RunsTable view={view} runs={runs} />
     </section>
+  );
+}
+
+function RunsHead({ count, choice, onClear }: Readonly<{ count: string; choice: Choice | null; onClear: () => void }>) {
+  return (
+    <div className="outcomes-runs-head">
+      <h2 className="outcomes-section-title" id="outcomes-runs">{runsHeading(choice)}</h2>
+      <span className="page-count" role="status">{count}</span>
+      {choice === null ? null : <button type="button" className="outcomes-link" onClick={onClear}>Show every run</button>}
+    </div>
+  );
+}
+
+function RunsTable({ view, runs }: Readonly<{ view: OutcomesView; runs: readonly OutcomeRunView[] }>) {
+  return (
+    <div className="outcomes-scroll">
+      <table className="outcomes-table outcomes-runs">
+        <RunsColumns />
+        <tbody>
+          {runs.map((run) => <RunLine key={run.run} run={run} pricedAt={view.pricedAt} />)}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function RunsColumns() {
+  return (
+    <thead>
+      <tr>
+        <th scope="col">Run</th><th scope="col">Ended</th><th scope="col">Model / effort</th><th scope="col">Repository</th><th scope="col" className="outcomes-number">Rounds</th>
+        <th scope="col">Pull requests</th><th scope="col" className="outcomes-number">Cost</th><th scope="col">First pass</th><th scope="col" className="outcomes-number">Needs you</th><th scope="col">Final</th>
+      </tr>
+    </thead>
   );
 }
 
@@ -61,20 +71,24 @@ export function OutcomeRuns({ view, choice, onClear }: Readonly<{ view: Outcomes
 function RunLine({ run, pricedAt }: Readonly<{ run: OutcomeRunView; pricedAt: string }>) {
   return (
     <tr>
-      <th scope="row">
-        <a className="outcomes-run" href={runHref(run.ticket)} title={run.run}>{run.ticket}</a>
-      </th>
+      <th scope="row"><a className="outcomes-run" href={runHref(run.ticket)} title={run.run}>{run.ticket}</a></th>
       <td>{endedText(run.at)}</td>
       <td>{`${run.model}/${run.effort}`}</td>
       <td>{run.repos.join(", ") || "—"}</td>
       <td className="outcomes-number">{run.rounds}</td>
-      <td>
-        {run.prs.length === 0 ? "—" : run.prs.map((url) => <a key={url} className="outcomes-pull" href={safeHref(url)} target="_blank" rel="noreferrer">{pullText(url)}</a>)}
-      </td>
+      <RunFigureCells run={run} pricedAt={pricedAt} />
+    </tr>
+  );
+}
+
+function RunFigureCells({ run, pricedAt }: Readonly<{ run: OutcomeRunView; pricedAt: string }>) {
+  return (
+    <>
+      <td>{run.prs.length === 0 ? "—" : run.prs.map((url) => <a key={url} className="outcomes-pull" href={safeHref(url)} target="_blank" rel="noreferrer">{pullText(url)}</a>)}</td>
       <td className="outcomes-number" title={dollarsFull(run.cost, pricedAt)}>{dollarsText(run.cost)}</td>
       <td>{firstPassText(run.firstPass)}</td>
       <td className="outcomes-number">{run.needsYou}</td>
       <td>{run.final}</td>
-    </tr>
+    </>
   );
 }

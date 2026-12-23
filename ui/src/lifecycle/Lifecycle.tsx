@@ -36,31 +36,37 @@ export type LifecycleProps<T> = Readonly<{
 export function Lifecycle<T>({ view, skeleton, empty, connection, onDismiss, children }: LifecycleProps<T>) {
   const lastGood = () => (view.data === null ? null : children(view.data));
   switch (view.state) {
-    case "loading":
-      return <>{skeleton}</>;
-    case "empty":
-      return <>{empty}</>;
-    case "ready":
-      return <>{lastGood()}</>;
-    case "error":
-      return (
-        <>
-          <ErrorState refusal={view.refusal ?? ""} onRetry={view.refresh} {...(onDismiss === undefined ? {} : { onDismiss })} />
-          {lastGood()}
-        </>
-      );
-    case "reconnecting":
-      return (
-        <>
-          <ReconnectingNote refusal={view.refusal} />
-          {view.data === null ? skeleton : lastGood()}
-        </>
-      );
-    case "unreachable":
-      return (
-        <UnreachableFrame name={connection} refusal={view.refusal ?? ""}>
-          {lastGood()}
-        </UnreachableFrame>
-      );
+    case "loading": return <>{skeleton}</>;
+    case "empty": return <>{empty}</>;
+    case "ready": return <>{lastGood()}</>;
+    case "error": return errorPage({ view, onDismiss, lastGood });
+    case "reconnecting": return reconnectingPage({ view, skeleton, lastGood });
+    case "unreachable": return unreachablePage({ view, connection, lastGood });
   }
+}
+
+function errorPage<T>({ view, onDismiss, lastGood }: { view: LifecycleView<T>; onDismiss?: () => void; lastGood: () => ReactNode }) {
+  return (
+    <>
+      <ErrorState refusal={view.refusal ?? ""} onRetry={view.refresh} {...(onDismiss === undefined ? {} : { onDismiss })} />
+      {lastGood()}
+    </>
+  );
+}
+
+function reconnectingPage<T>({ view, skeleton, lastGood }: { view: LifecycleView<T>; skeleton: ReactNode; lastGood: () => ReactNode }) {
+  return (
+    <>
+      <ReconnectingNote refusal={view.refusal} />
+      {view.data === null ? skeleton : lastGood()}
+    </>
+  );
+}
+
+function unreachablePage<T>({ view, connection, lastGood }: { view: LifecycleView<T>; connection: string; lastGood: () => ReactNode }) {
+  return (
+    <UnreachableFrame name={connection} refusal={view.refusal ?? ""}>
+      {lastGood()}
+    </UnreachableFrame>
+  );
 }

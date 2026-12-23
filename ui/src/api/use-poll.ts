@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { looksLikeRestart } from "../../../src/ticket-mode/board-view/reconnect.ts";
 import type { Answer } from "./answer.ts";
 import { startPolling, type Poller } from "./poller.ts";
@@ -46,6 +46,8 @@ export type Poll<T> = PollView<T> & Readonly<{ refresh: () => void; readAt: numb
 
 type Held<T> = Readonly<{ connectionKey: string; view: PollView<T>; readAt: number | null }>;
 
+type Latest<T> = { read: PollRead<T>; isEmpty: (data: T) => boolean; connection: ViewConnection | null; held: Held<T>; maxWaitMs: (() => number) | undefined; start: Held<T>; keep: boolean };
+
 const LOADING = { state: "loading", data: null, refusal: null, cached: false } as const;
 
 /** A read the poll is given: the client's reads name their path, which is where the tab keeps the answer; a read with none is not kept. */
@@ -84,51 +86,59 @@ export function usePoll<T>(read: PollRead<T>, { connection, isEmpty = isEmptyLis
   const start = useMemo(() => startOf(connection, enabled ? read.path : undefined, isEmpty), [connectionKey, read.path, enabled]);
   const [held, setHeld] = useState<Held<T>>(start);
   const poller = useRef<Poller<T> | undefined>(undefined);
-  const latest = useRef({ read, isEmpty, connection, held, maxWaitMs, start, keep });
-  useEffect(() => {
-    latest.current = { read, isEmpty, connection, held, maxWaitMs, start, keep };
-  });
+  const latest = useRef<Latest<T>>({ read, isEmpty, connection, held, maxWaitMs, start, keep });
+  useEffect(() => { latest.current = { read, isEmpty, connection, held, maxWaitMs, start, keep }; });
+  usePollRun<T>({ enabled, repeat, connectionKey, latest, setHeld, setPoller: (running) => { poller.current = running; } });
+  const shown = held.connectionKey === connectionKey ? held : start;
+  return { ...shown.view, readAt: shown.readAt, refresh: () => void poller.current?.refresh(), current: () => currentData({ latest, poller, connectionKey }) };
+}
 
+function usePollRun<T>({ enabled, repeat, connectionKey, latest, setHeld, setPoller }: Readonly<{ enabled: boolean; repeat: boolean; connectionKey: string; latest: { current: Latest<T> }; setHeld: Dispatch<SetStateAction<Held<T>>>; setPoller: (running: Poller<T> | undefined) => void }>): void {
   useEffect(() => {
     if (!enabled) return;
-    const running = startPolling<T>({
-      read: (signal) => latest.current.read(signal),
-      repeat,
-      maxWaitMs: () => latest.current.maxWaitMs?.() ?? Infinity,
-      onAnswer: (answer) => {
-        const { read: { path }, connection: answered, keep: kept } = latest.current;
-        if (answer.ok && kept && path !== undefined) writeCached(answered, path, answer.data);
-        setHeld((before) => {
-          const prior = before.connectionKey === connectionKey ? before : latest.current.start;
-          return { connectionKey, view: viewAfter(prior.view, answer, latest.current.isEmpty, latest.current.connection), readAt: answer.ok ? Date.now() : prior.readAt };
-        });
-      },
-    });
-    poller.current = running;
+    const running = startHeldPolling({ latest, setHeld, connectionKey, repeat });
+    setPoller(running);
     return () => {
       running.stop();
-      poller.current = undefined;
+      setPoller(undefined);
     };
   }, [connectionKey, repeat, enabled]);
+}
 
-  const shown = held.connectionKey === connectionKey ? held : start;
-  const current = async (): Promise<T | null> => {
-    const { view } = latest.current.held;
-    if (view.data !== null && isFresh(latest.current.held, connectionKey)) return view.data;
-    const answer = await poller.current?.refresh();
-    return answer?.ok ? answer.data : null;
-  };
-  return { ...shown.view, readAt: shown.readAt, refresh: () => void poller.current?.refresh(), current };
+function startHeldPolling<T>({ latest, setHeld, connectionKey, repeat }: Readonly<{ latest: { current: Latest<T> }; setHeld: Dispatch<SetStateAction<Held<T>>>; connectionKey: string; repeat: boolean }>): Poller<T> {
+  return startPolling<T>({
+    read: (signal) => latest.current.read(signal),
+    repeat,
+    maxWaitMs: () => latest.current.maxWaitMs?.() ?? Infinity,
+    onAnswer: (answer) => answerHeld({ latest, setHeld, connectionKey, answer }),
+  });
+}
+
+function answerHeld<T>({ latest, setHeld, connectionKey, answer }: Readonly<{ latest: { current: Latest<T> }; setHeld: Dispatch<SetStateAction<Held<T>>>; connectionKey: string; answer: Answer<T> }>): void {
+  const { read: { path }, connection: answered, keep: kept } = latest.current;
+  if (answer.ok && kept && path !== undefined) writeCached(answered, path, answer.data);
+  setHeld((before) => {
+    const prior = before.connectionKey === connectionKey ? before : latest.current.start;
+    return { connectionKey, view: viewAfter({ before: prior.view, answer, isEmpty: latest.current.isEmpty, connection: latest.current.connection }), readAt: answer.ok ? Date.now() : prior.readAt };
+  });
+}
+
+async function currentData<T>({ latest, poller, connectionKey }: Readonly<{ latest: { current: Latest<T> }; poller: { current: Poller<T> | undefined }; connectionKey: string }>): Promise<T | null> {
+  const { view } = latest.current.held;
+  if (view.data !== null && isFresh(latest.current.held, connectionKey)) return view.data;
+  const answer = await poller.current?.refresh();
+  return answer?.ok ? answer.data : null;
 }
 
 /**
  * The view an answer makes, given the one before it.
- * @param before the view before the answer
- * @param answer the server's answer to the read, good or failed
- * @param isEmpty whether a good answer is nothing here
- * @param connection the connection the answer was read from, or null
+ * @param options the view before the answer, the answer and the connection it was read from
+ * @param options.before the view before the answer
+ * @param options.answer the server's answer to the read, good or failed
+ * @param options.isEmpty whether a good answer is nothing here
+ * @param options.connection the connection the answer was read from, or null
  */
-function viewAfter<T>(before: PollView<T>, answer: Answer<T>, isEmpty: (data: T) => boolean, connection: ViewConnection | null): PollView<T> {
+function viewAfter<T>({ before, answer, isEmpty, connection }: Readonly<{ before: PollView<T>; answer: Answer<T>; isEmpty: (data: T) => boolean; connection: ViewConnection | null }>): PollView<T> {
   if (answer.ok) return { state: isEmpty(answer.data) ? "empty" : "ready", data: answer.data, refusal: null, cached: false };
   return { state: failureOf(connection, answer), data: dataAfterFailure(before, answer), refusal: answer.refusal, cached: before.cached };
 }

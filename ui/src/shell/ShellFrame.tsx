@@ -32,21 +32,32 @@ export function ShellFrame({ page, middle, children }: Readonly<{ page: Page; mi
   const { update, connection, client } = useShell();
   useUpdateReport({ page, update, connection, client });
   useDrawReport(page, client);
-  const updating = update.kind !== "none";
   return (
     <div className="shell">
-      <Sidebar page={page}>
-        <div className="sidebar-middle">{middle ?? <MiddleSection page={page} />}</div>
-      </Sidebar>
-      <main className={`shell-main shell-main-${layoutOf(page)}${updating ? " shell-main-updating" : ""}`}>
-        {update.kind === "none" ? null : <UpdatingScreen view={update} />}
-        {updating || !hasDrainBanner(page) ? null : <DrainBanner />}
-        {updating ? null : <ConnectionsRefusal />}
-        <div className="shell-page" hidden={updating}>
-          {children}
-        </div>
-      </main>
+      <ShellSidebar page={page} middle={middle} />
+      <ShellMain page={page}>{children}</ShellMain>
     </div>
+  );
+}
+
+function ShellSidebar({ page, middle }: Readonly<{ page: Page; middle?: ReactNode }>) {
+  return (
+    <Sidebar page={page}>
+      <div className="sidebar-middle">{middle ?? <MiddleSection page={page} />}</div>
+    </Sidebar>
+  );
+}
+
+function ShellMain({ page, children }: Readonly<{ page: Page; children: ReactNode }>) {
+  const { update } = useShell();
+  const updating = update.kind !== "none";
+  return (
+    <main className={`shell-main shell-main-${layoutOf(page)}${updating ? " shell-main-updating" : ""}`}>
+      {update.kind === "none" ? null : <UpdatingScreen view={update} />}
+      {updating || !hasDrainBanner(page) ? null : <DrainBanner />}
+      {updating ? null : <ConnectionsRefusal />}
+      <div className="shell-page" hidden={updating}>{children}</div>
+    </main>
   );
 }
 

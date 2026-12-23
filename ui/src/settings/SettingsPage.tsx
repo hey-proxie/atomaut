@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { connectionLabel } from "../../../src/ticket-mode/board-view.ts";
 import type { SettingsPage as Section } from "../../../src/ticket-mode/settings-view.ts";
-import type { EditFile, SettingsView } from "../api/types.ts";
+import type { EditFile, SettingsView, ViewConnection } from "../api/types.ts";
 import { usePoll } from "../api/use-poll.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { Notes, OutcomeBanner, ReadRefusals } from "./Banners.tsx";
@@ -17,6 +17,10 @@ import { SettingsSkeleton } from "./SettingsSkeleton.tsx";
 import { UnsavedBars } from "./UnsavedBar.tsx";
 import { useDrafts } from "./use-drafts.ts";
 import { useHostFile, type HostFile } from "./use-host-file.ts";
+
+type ReadResult = ReturnType<typeof usePoll<SettingsView>>;
+type DraftState = ReturnType<typeof useDrafts>;
+type EditableRows = ReturnType<typeof editableRows>;
 
 /**
  * The Settings page of one section of the split.
@@ -56,24 +60,46 @@ function Content({ section }: Readonly<{ section: Section }>) {
   const state = useDrafts(connection?.name ?? "");
   const rows = useMemo(() => (view === null ? [] : editableRows(view)), [view]);
   const flow = useHostFile({ client, read: read.refresh, rows, drafts: state.drafts, discard: state.discard });
-  const { staging, outcome } = flow;
   const busy = flow.busy || read.cached;
-  const editing: Editing = {
-    drafts: state.drafts, staged: staging.staged, problems: staging.problems, type: state.type,
-    remote: local || connection === null ? null : remoteNote(connectionLabel(connection)),
-  };
-  const bars = local ? filesStaged(staging.staged).map((file) => ({ file, count: stagedIn(staging.staged, file).length })) : [];
-  const discard = (file: EditFile) => state.discard(rows.filter((row) => row.file === file && state.drafts[idOf(row)] !== undefined).map(idOf));
+  return contentOf({ section, connection, local, read, view, state, rows, flow, busy });
+}
+
+function contentOf({ section, connection, local, read, view, state, rows, flow, busy }: Readonly<{ section: Section; connection: ViewConnection | null; local: boolean; read: ReadResult; view: SettingsView | null; state: DraftState; rows: EditableRows; flow: HostFile; busy: boolean }>) {
+  const editing = editingOf({ connection, local, staging: flow.staging, state });
+  const bars = local ? barsOf(flow.staging.staged) : [];
+  const discard = discardOf(state, rows);
   return (
     <>
-      <div className="settings">
-        <Header section={section} />
-        <ReadFailure read={read} name={connection?.name ?? ""} hasSettings={view !== null} />
-        {view === null ? (read.state === "loading" || read.state === "reconnecting" ? <SettingsSkeleton /> : null) : <Sections section={section} view={view} flow={flow} busy={busy} editing={editing} local={local} onRestore={() => outcome?.kind === "saved" && flow.restore(outcome.file)} />}
-      </div>
+      {settingsPage({ section, connection, read, view, flow, busy, editing, local })}
       <UnsavedBars files={bars} busy={busy} onDiscard={discard} onReview={flow.openReview} />
       {flow.review === null ? null : <ReviewDialog review={flow.review} busy={busy} onBack={flow.closeReview} onSave={flow.save} />}
     </>
+  );
+}
+
+function editingOf({ connection, local, staging, state }: Readonly<{ connection: ViewConnection | null; local: boolean; staging: HostFile["staging"]; state: DraftState }>): Editing {
+  return {
+    drafts: state.drafts, staged: staging.staged, problems: staging.problems, type: state.type,
+    remote: local || connection === null ? null : remoteNote(connectionLabel(connection)),
+  };
+}
+
+function barsOf(staged: Parameters<typeof filesStaged>[0]) {
+  return filesStaged(staged).map((file) => ({ file, count: stagedIn(staged, file).length }));
+}
+
+function discardOf(state: DraftState, rows: EditableRows) {
+  return (file: EditFile) => state.discard(rows.filter((row) => row.file === file && state.drafts[idOf(row)] !== undefined).map(idOf));
+}
+
+function settingsPage({ section, connection, read, view, flow, busy, editing, local }: Readonly<{ section: Section; connection: ViewConnection | null; read: ReadResult; view: SettingsView | null; flow: HostFile; busy: boolean; editing: Editing; local: boolean }>) {
+  const { outcome } = flow;
+  return (
+    <div className="settings">
+      <Header section={section} />
+      <ReadFailure read={read} name={connection?.name ?? ""} hasSettings={view !== null} />
+      {view === null ? (read.state === "loading" || read.state === "reconnecting" ? <SettingsSkeleton /> : null) : <Sections section={section} view={view} flow={flow} busy={busy} editing={editing} local={local} onRestore={() => outcome?.kind === "saved" && flow.restore(outcome.file)} />}
+    </div>
   );
 }
 
@@ -91,15 +117,22 @@ function Content({ section }: Readonly<{ section: Section }>) {
 function Sections({ section, view, flow, busy, editing, local, onRestore }: Readonly<{ section: Section; view: SettingsView; flow: HostFile; busy: boolean; editing: Editing; local: boolean; onRestore: () => void }>) {
   return (
     <>
-      <ReadRefusals refusals={view.refusals} />
-      <Notes notes={view.notes} />
-      <OutcomeBanner outcome={flow.outcome} actions={{ busy, onRestore, onReadAgain: flow.readAgain }} />
-      {section === "models" ? <Models /> : null}
-      {section === "workers" ? <Workers /> : null}
+      {bannersOf({ view, flow, busy, onRestore })}
+      {section === "models" ? <Models /> : null}{section === "workers" ? <Workers /> : null}
       <HostFileSection view={view} page={section} editing={editing} />
       {section === "machine" ? <EventSources /> : null}
       {section === "machine" ? <ConventionsNotes view={view} /> : null}
       {section === "machine" && local ? <RestoreBackups view={view} busy={busy} onRestore={flow.restore} /> : null}
+    </>
+  );
+}
+
+function bannersOf({ view, flow, busy, onRestore }: Readonly<{ view: SettingsView; flow: HostFile; busy: boolean; onRestore: () => void }>) {
+  return (
+    <>
+      <ReadRefusals refusals={view.refusals} />
+      <Notes notes={view.notes} />
+      <OutcomeBanner outcome={flow.outcome} actions={{ busy, onRestore, onReadAgain: flow.readAgain }} />
     </>
   );
 }

@@ -1,4 +1,4 @@
-import type { BrowserContext } from "playwright-core";
+import type { BrowserContext, Route } from "playwright-core";
 import { attentionOf, type ClaudePlugin, type ClaudePlugins } from "../../../src/plugins/attention.ts";
 import { pluginHealth } from "../../../src/plugins/health.ts";
 import type { PluginCheck } from "../../../src/plugins/manifest.ts";
@@ -155,18 +155,20 @@ export function pluginsFetch(stand: Stand, state: PluginsStand, settings: Settin
   const settled = settingsFetch(stand, settings);
   const paths: string[] = [];
   const requests: Request[] = [];
-  const serve = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    const path = String(input);
-    const request = { method: init?.method ?? "GET", body: typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : undefined };
-    paths.push(path);
-    requests.push({ ...request, path });
-    if (state.hold === true && request.method === "GET" && PLUGINS_READ.test(path)) return new Promise<Response>(() => undefined);
-    if (state.hold instanceof Promise && request.method === "GET" && PLUGINS_READ.test(path)) await state.hold;
-    const own = answerPlugins(state, path, request);
-    if (own !== null) return new Response(own.body, { status: own.status, headers: { "Content-Type": "application/json" } });
-    return /\/api\/settings(\/|\?|$)/.test(path) ? settled(input, init) : inner(input, init);
-  };
+  const serve = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => servePlugins({ input, init, state, inner, settled, paths, requests });
   return Object.assign(serve as Fetch, { paths, requests });
+}
+
+async function servePlugins({ input, init, state, inner, settled, paths, requests }: Readonly<{ input: RequestInfo | URL; init?: RequestInit; state: PluginsStand; inner: Fetch; settled: Fetch; paths: string[]; requests: Request[] }>): Promise<Response> {
+  const path = String(input);
+  const request = { method: init?.method ?? "GET", body: typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : undefined };
+  paths.push(path);
+  requests.push({ ...request, path });
+  if (state.hold === true && request.method === "GET" && PLUGINS_READ.test(path)) return new Promise<Response>(() => undefined);
+  if (state.hold instanceof Promise && request.method === "GET" && PLUGINS_READ.test(path)) await state.hold;
+  const own = answerPlugins(state, path, request);
+  if (own !== null) return new Response(own.body, { status: own.status, headers: { "Content-Type": "application/json" } });
+  return /\/api\/settings(\/|\?|$)/.test(path) ? settled(input, init) : inner(input, init);
 }
 
 /**
@@ -194,7 +196,12 @@ export function answerPlugins(state: PluginsStand, path: string, request: Readon
 export function answerAction(state: PluginsStand, body: ActionBody): PluginActionDone | Failure {
   const own = state.action?.(body);
   if (own !== undefined) return own;
-  const refusal = (error: string): Failure => ({ status: 400, error });
+  return refusalOf(state, body) ?? { said: `${PAST[body.action]} ${body.name}`, changed: true, inForce: [IN_FORCE], backup: "/home/agents/.agent-org/host.json.bak" };
+}
+
+const refusal = (error: string): Failure => ({ status: 400, error });
+
+function refusalOf(state: PluginsStand, body: ActionBody): Failure | null {
   const answer = state.answer();
   const concern = answer.concerns.find((entry) => entry.plugins.some(({ name }) => name === body.name));
   const plugin = concern?.plugins.find(({ name }) => name === body.name);
@@ -204,7 +211,7 @@ export function answerAction(state: PluginsStand, body: ActionBody): PluginActio
   const asks = body.action === "uninstall" || (body.action === "install" && plugin.controls.confirm.install !== undefined);
   if (asks && body.confirmed !== true) return refusal(`${body.action} ${body.name} needs the person's confirmation first: ask again with it`);
   if (body.base !== read(state).bases[concern.file]) return refusal(CONFLICT_SENTENCE);
-  return { said: `${PAST[body.action]} ${body.name}`, changed: true, inForce: [IN_FORCE], backup: "/home/agents/.agent-org/host.json.bak" };
+  return null;
 }
 
 /**
@@ -215,8 +222,7 @@ export function answerAction(state: PluginsStand, body: ActionBody): PluginActio
  */
 export async function routePlugins(context: BrowserContext, state: PluginsStand, asked: Request[] = []): Promise<Request[]> {
   await context.route(/\/api\/(plugins|queue$)/, async (route) => {
-    const url = new URL(route.request().url());
-    const request = { method: route.request().method(), body: route.request().postData() === null ? undefined : (route.request().postDataJSON() as unknown) };
+    const { url, request } = callOf(route);
     if (state.hold === true && request.method === "GET" && url.pathname.endsWith("/api/plugins")) return;
     if (state.hold instanceof Promise && request.method === "GET" && url.pathname.endsWith("/api/plugins")) await state.hold;
     const own = answerPlugins(state, `${url.pathname}${url.search}`, request);
@@ -225,4 +231,9 @@ export async function routePlugins(context: BrowserContext, state: PluginsStand,
     return route.fulfill({ status: own.status, contentType: "application/json", body: own.body });
   });
   return asked;
+}
+
+function callOf(route: Route) {
+  const url = new URL(route.request().url());
+  return { url, request: { method: route.request().method(), body: route.request().postData() === null ? undefined : (route.request().postDataJSON() as unknown) } };
 }

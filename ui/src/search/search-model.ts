@@ -86,6 +86,10 @@ export type Part = Readonly<{ text: string; hit: boolean }>;
 export function partsOf(text: string, query: string): Part[] {
   const wanted = query.trim().toLowerCase();
   if (wanted === "") return [{ text, hit: false }];
+  return partsAround(text, wanted);
+}
+
+function partsAround(text: string, wanted: string): Part[] {
   const parts: Part[] = [];
   const lower = text.toLowerCase();
   let from = 0;

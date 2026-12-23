@@ -114,17 +114,19 @@ function Spinner({ size, label }: Readonly<{ size: number; label: string }>) {
  */
 export function StepMarkIcon({ mark }: Readonly<{ mark: StepMark }>) {
   if (mark === "now") return <Spinner size={STEP_SIZE} label="Running now" />;
-  if (mark === "next") {
-    return (
-      <svg className="step-ring" width={STEP_SIZE} height={STEP_SIZE} viewBox="0 0 16 16" fill="none" role="img" aria-label="Not started">
-        <circle cx="8" cy="8" r="6" strokeWidth="1.5" />
-      </svg>
-    );
-  }
+  if (mark === "next") return notStartedMarkOf();
   return (
     <svg className="tone-success" width={STEP_SIZE} height={STEP_SIZE} viewBox="0 0 18 18" fill="none" role="img" aria-label="Done">
       <circle cx="9" cy="9" r="8" fill="currentColor" />
       <path d="M5.6 9.2l2.4 2.4 4.4-4.8" stroke="var(--color-page)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function notStartedMarkOf() {
+  return (
+    <svg className="step-ring" width={STEP_SIZE} height={STEP_SIZE} viewBox="0 0 16 16" fill="none" role="img" aria-label="Not started">
+      <circle cx="8" cy="8" r="6" strokeWidth="1.5" />
     </svg>
   );
 }

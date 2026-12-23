@@ -22,27 +22,40 @@ type HealthAnswer = Readonly<{ loop?: Readonly<{ requests?: LoopReading; board?:
  */
 export function useLoopHealth(connection: ViewConnection | null, fetch: Fetch): LoopHealth {
   const [health, setHealth] = useState<LoopHealth>({});
-  useEffect(() => {
-    setHealth({});
-    const reading = new AbortController();
-    let inFlight = false;
-    const read = async () => {
-      if (inFlight) return;
-      inFlight = true;
-      const call = { method: "GET", path: "/api/health", signal: reading.signal } as const;
-      const [instance, page] = await Promise.all([send<HealthAnswer>({ connection, fetch }, call), send<HealthAnswer>({ connection, fetch, atRoot: true }, call)]);
-      inFlight = false;
-      if (reading.signal.aborted) return;
-      setHealth({ ...(instance.ok ? shownOf(instance.data) : {}), ...(page.ok && page.data.loop?.page ? { page: page.data.loop.page } : {}) });
-    };
-    void read();
-    const timer = setInterval(() => void read(), LOOP_POLL_MS);
-    return () => {
-      reading.abort();
-      clearInterval(timer);
-    };
-  }, [connection, fetch]);
+  useEffect(() => pollLoopHealth(connection, fetch, setHealth), [connection, fetch]);
   return health;
+}
+
+function pollLoopHealth(connection: ViewConnection | null, fetch: Fetch, setHealth: (health: LoopHealth) => void): () => void {
+  setHealth({});
+  const reading = new AbortController();
+  const read = onePendingRead({ connection, fetch, reading, setHealth });
+  void read();
+  const timer = setInterval(() => void read(), LOOP_POLL_MS);
+  return () => {
+    reading.abort();
+    clearInterval(timer);
+  };
+}
+
+type ReadParts = Readonly<{ connection: ViewConnection | null; fetch: Fetch; reading: AbortController; setHealth: (health: LoopHealth) => void }>;
+
+function onePendingRead({ connection, fetch, reading, setHealth }: ReadParts): () => Promise<void> {
+  let inFlight = false;
+  return async () => {
+    if (inFlight) return;
+    inFlight = true;
+    const next = await fetchHealth(connection, fetch, reading.signal);
+    inFlight = false;
+    if (reading.signal.aborted) return;
+    setHealth(next);
+  };
+}
+
+async function fetchHealth(connection: ViewConnection | null, fetch: Fetch, signal: AbortSignal): Promise<LoopHealth> {
+  const call = { method: "GET", path: "/api/health", signal } as const;
+  const [instance, page] = await Promise.all([send<HealthAnswer>({ connection, fetch }, call), send<HealthAnswer>({ connection, fetch, atRoot: true }, call)]);
+  return { ...(instance.ok ? shownOf(instance.data) : {}), ...(page.ok && page.data.loop?.page ? { page: page.data.loop.page } : {}) };
 }
 
 /** What the instance's `answer` gives the line: each part it has, and none for one it has not worked out yet. PURE. */

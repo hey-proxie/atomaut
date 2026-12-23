@@ -24,28 +24,45 @@ const canReturnToDefault = (row: Row, edit: Edit | null): edit is Edit => edit !
  */
 export function SettingRow({ row, edit, staged, problem }: Readonly<{ row: Row; edit: Edit | null; staged: boolean; problem: string | undefined }>) {
   const classes = ["setting-row", staged ? "setting-row-staged" : "", row.nest === null ? "" : "setting-row-nested"].filter((name) => name !== "").join(" ");
-  const json = row.input === "json" && edit !== null;
   return (
     <div className={classes} data-key={row.key}>
-      <div className="setting-text">
-        <code className="setting-key">{row.key}</code>
-        <span className="setting-words">{row.explanation}</span>
-        {row.editable ? null : <span className="setting-meta">Read-only: {row.why}.</span>}
-        <span className="setting-meta">{metaOf(row)}</span>
-        {row.key.endsWith(".provider") && row.why !== null ? <span className="setting-meta">{PROVIDER_HINT}</span> : null}
-        <details className="setting-details">
-          <summary className="setting-meta setting-details-summary">Details</summary>
-          <span className="setting-meta">State: {row.state}. Source: {row.source}.</span>
-          <span className="setting-meta">If it is wrong: {row.breaks}</span>
-        </details>
-        {problem === undefined ? null : <span role="alert" className="setting-problem">{problem}</span>}
-      </div>
-      <div className={json ? "setting-control setting-control-wide" : "setting-control"}>
-        {edit === null ? <span className="setting-value">{row.alias ?? row.value}</span> : <RowInput row={row} edit={edit} />}
-        {canReturnToDefault(row, edit) ? (
-          <button type="button" className="ghost ghost-small setting-reset" aria-label={`Return ${row.key} to default`} onClick={(event) => returnToDefault(event.currentTarget, edit)}>Return to default</button>
-        ) : null}
-      </div>
+      {settingText({ row, problem })}
+      {settingControl({ row, edit })}
+    </div>
+  );
+}
+
+function settingText({ row, problem }: Readonly<{ row: Row; problem: string | undefined }>) {
+  return (
+    <div className="setting-text">
+      <code className="setting-key">{row.key}</code><span className="setting-words">{row.explanation}</span>
+      {row.editable ? null : <span className="setting-meta">Read-only: {row.why}.</span>}
+      <span className="setting-meta">{metaOf(row)}</span>
+      {row.key.endsWith(".provider") && row.why !== null ? <span className="setting-meta">{PROVIDER_HINT}</span> : null}
+      {settingDetails(row)}
+      {problem === undefined ? null : <span role="alert" className="setting-problem">{problem}</span>}
+    </div>
+  );
+}
+
+function settingDetails(row: Row) {
+  return (
+    <details className="setting-details">
+      <summary className="setting-meta setting-details-summary">Details</summary>
+      <span className="setting-meta">State: {row.state}. Source: {row.source}.</span>
+      <span className="setting-meta">If it is wrong: {row.breaks}</span>
+    </details>
+  );
+}
+
+function settingControl({ row, edit }: Readonly<{ row: Row; edit: Edit | null }>) {
+  const json = row.input === "json" && edit !== null;
+  return (
+    <div className={json ? "setting-control setting-control-wide" : "setting-control"}>
+      {edit === null ? <span className="setting-value">{row.alias ?? row.value}</span> : <RowInput row={row} edit={edit} />}
+      {canReturnToDefault(row, edit) ? (
+        <button type="button" className="ghost ghost-small setting-reset" aria-label={`Return ${row.key} to default`} onClick={(event) => returnToDefault(event.currentTarget, edit)}>Return to default</button>
+      ) : null}
     </div>
   );
 }
@@ -70,19 +87,21 @@ function returnToDefault(button: HTMLElement, edit: Edit): void {
 function RowInput({ row, edit }: Readonly<{ row: Row; edit: Edit }>) {
   const text = edit.draft ?? baselineOf(row);
   const name = { "aria-label": row.key } as const;
-  if (row.input === "boolean") {
-    const unknown = row.raw === null && row.default !== "true" && row.default !== "false";
-    return (
-      <label className="settings-switch">
-        <input type="checkbox" {...name} checked={text === "true"} disabled={edit.readOnly} onChange={(event) => edit.onType(String(event.target.checked))} />
-        <span>{text === "" ? "default" : unknown && edit.draft === undefined ? "not set" : text}</span>
-      </label>
-    );
-  }
+  if (row.input === "boolean") return switchInput({ row, edit, text, name });
   if (row.input === "json") {
     return <textarea {...name} className="settings-input settings-input-json" rows={3} value={text} readOnly={edit.readOnly} onChange={(event) => edit.onType(event.target.value)} />;
   }
   return <input {...name} className="settings-input" type={row.input === "number" ? "number" : "text"} value={text} readOnly={edit.readOnly} onChange={(event) => edit.onType(event.target.value)} />;
+}
+
+function switchInput({ row, edit, text, name }: Readonly<{ row: Row; edit: Edit; text: string; name: Readonly<{ "aria-label": string }> }>) {
+  const unknown = row.raw === null && row.default !== "true" && row.default !== "false";
+  return (
+    <label className="settings-switch">
+      <input type="checkbox" {...name} checked={text === "true"} disabled={edit.readOnly} onChange={(event) => edit.onType(String(event.target.checked))} />
+      <span>{text === "" ? "default" : unknown && edit.draft === undefined ? "not set" : text}</span>
+    </label>
+  );
 }
 
 /**

@@ -10,6 +10,8 @@ export type SuggestionState = Readonly<{ suggestion: Suggestion | null; refusal:
 
 const NONE: SuggestionState = { suggestion: null, refusal: null };
 
+type Answered = SuggestionState & Readonly<{ asked: string }>;
+
 /**
  * The suggestion for the tickets `keys` names, as the instance answers it. An instance from before the route (any status but 400) shows none: only the route's own refusal, an unreadable
  * outcome log, is shown, since that is an error and not "no suggestion". It only advises: nothing here changes the batch's model or effort, which the person still chooses.
@@ -18,7 +20,12 @@ const NONE: SuggestionState = { suggestion: null, refusal: null };
  */
 export function useSuggestion(client: Client, keys: readonly string[]): SuggestionState {
   const asked = [...keys].sort().join(",");
-  const [answered, setAnswered] = useState<SuggestionState & Readonly<{ asked: string }>>({ ...NONE, asked: "" });
+  const [answered, setAnswered] = useState<Answered>({ ...NONE, asked: "" });
+  useSuggestionAsk(client, asked, setAnswered);
+  return answered.asked === asked ? { suggestion: answered.suggestion, refusal: answered.refusal } : NONE;
+}
+
+function useSuggestionAsk(client: Client, asked: string, setAnswered: (answered: Answered) => void): void {
   useEffect(() => {
     if (asked === "") return undefined;
     const stop = new AbortController();
@@ -28,6 +35,5 @@ export function useSuggestion(client: Client, keys: readonly string[]): Suggesti
       else setAnswered({ asked, suggestion: null, refusal: answer.status === 400 ? answer.refusal : null });
     });
     return () => stop.abort();
-  }, [client, asked]);
-  return answered.asked === asked ? { suggestion: answered.suggestion, refusal: answered.refusal } : NONE;
+  }, [client, asked, setAnswered]);
 }
