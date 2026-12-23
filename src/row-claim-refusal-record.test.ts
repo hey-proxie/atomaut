@@ -14,11 +14,13 @@
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { sandboxGitEnv } from "./lib/git-env.ts";
+import { copyToolAndProject, importClosure } from "./packaging/copied-tool-fixture.ts";
 
 // THE STORM READER IS `org-health.ts`, WHICH RESOLVES THE CHECKOUT IT SERVES WHEN IT IS IMPORTED: the host file is set FIRST and the tools imported AFTER it, as
 // `claim-refusal-storm.test.ts` does.
@@ -37,7 +39,27 @@ const { CLAIM_REFUSED_KIND, parseFailureLedger } = await import("./failure-ledge
 
 const NOW = Date.UTC(2026, 9, 11, 9, 0);
 const MINUTE = 60_000;
-const ROW_CLAIM = fileURLToPath(new URL("./row-claim.ts", import.meta.url));
+
+/**
+ * A copy of the claim tool in a repository of its own, with no release tag. Run from this checkout, the stale-rule guard compares it with the newest release and refuses
+ * first, so an old commit tested again after a release would fail here.
+ */
+function toolInARepositoryOfItsOwn(): string {
+  const source = fileURLToPath(new URL("./row-claim.ts", import.meta.url));
+  const rules = readdirSync(new URL("./row-claim/", import.meta.url)).map((name) => fileURLToPath(new URL(`./row-claim/${name}`, import.meta.url)));
+  const root = join(SCRATCH, "checkout");
+  const { entry } = copyToolAndProject(source, importClosure(source, rules), root);
+  const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root, env: sandboxGitEnv(), stdio: "pipe" });
+  git("init", "--quiet");
+  git("config", "maintenance.auto", "false");
+  git("config", "gc.auto", "0");
+  git("add", "-A");
+  git("commit", "--quiet", "-m", "copy");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  return entry;
+}
+
+const ROW_CLAIM = toolInARepositoryOfItsOwn();
 const REFUSAL = "no tracker with key `nope` is declared in .agent-org/project.json (declared: the empty key); nothing is defaulted to another tracker's row of the same number";
 const PRINTED_PREFIX = "NOT CLAIMED: ";
 
