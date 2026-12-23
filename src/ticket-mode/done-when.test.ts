@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { afterMergeLines, doneWhenOf, ownerOf } from "./done-when.ts";
+import { afterMergeLines, contractOf, doneWhenOf, ownerOf } from "./done-when.ts";
 import { BOARD_LINES_2026_10_25 } from "./after-merge/board-lines-fixture.ts";
 
 const TICKET = [
@@ -105,4 +105,15 @@ test("HEY-25: a line that begins On with a release, a run or another event says 
 test("HEY-25: the place form is read before the trailing form, as the plan orders them", () => {
   assert.equal(ownerOf("On a second machine, the update arrives by itself. The release manager, after release."), "On a second machine");
   assert.equal(ownerOf("On the next release, the card shows it. The release manager, after release."), "The release manager", "an event is no place");
+});
+
+test("HEY-302: the contract is the Done-when, then the Acceptance, whichever the ticket has", () => {
+  const done = "## Done-when\n\n- a";
+  const accepted = "## Acceptance\n\n- b";
+  assert.equal(contractOf(`## Problem\n\np\n\n${done}`), done);
+  assert.equal(contractOf(`${accepted}\n\n## Decisions\n\n- d`), accepted);
+  assert.equal(contractOf(`${accepted}\n\n${done}`), `${done}\n\n${accepted}`);
+  assert.equal(contractOf("## Acceptance criteria\n\n- c"), "## Acceptance criteria\n\n- c");
+  assert.equal(contractOf("## Problem\n\np"), null);
+  assert.equal(contractOf(undefined), null);
 });

@@ -41,6 +41,11 @@ test("A11-213: a brief carries the decisions of the ticket whose run holds the p
   assert.match(brief.doneWhen ?? "", /^## Done-when/);
 });
 
+test("HEY-302: a ticket with only an Acceptance section sends its reviewer that section", async () => {
+  const brief = await briefOf(holding("## Problem\n\nA problem.\n\n## Acceptance\n\n- every form is still held"), HELD_PR, state);
+  assert.equal(brief.doneWhen, "## Acceptance\n\n- every form is still held");
+});
+
 test("A11-213: a ticket with no decision, and a pull request no run holds, give a brief with none", async () => {
   assert.deepEqual(await briefOf(holding("## Problem\n\nA problem."), HELD_PR, state), { doneWhen: null });
   assert.deepEqual(await briefOf(holding(DESCRIPTION), "https://github.com/o/r/pull/8", state), { doneWhen: null }, "one a person opened has no ticket to quote");

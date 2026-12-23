@@ -53,7 +53,7 @@ export type ReviewerReply = Readonly<{ author: string; url: string; text: string
 export type ReviewBodyLine = Readonly<{ kind: "removed" | "added"; text: string }>;
 
 /**
- * What the pool tells a reviewer beyond the pull request (A11-156). `doneWhen` is the ticket's Done-when section, both parts, or null when the pool holds no ticket for the pull request (one a person
+ * What the pool tells a reviewer beyond the pull request (A11-156). `doneWhen` is the ticket's Done-when section, both parts, and its Acceptance section (HEY-302), or null when the pool holds no ticket for the pull request (one a person
  * opened, or a run since removed): then the pull request body is the only copy of the contract the reviewer has. `rereview` is present when the head already has this reviewer's review that asked for
  * changes and something has answered it with no new commit (A11-235): a trusted account has replied to it, or the pull request description changed since the reviewer's last look (`body`, contract 1.5, the changed lines;
  * absent when it did not change). `replies` may then be empty. It is present too when a person asked by hand for a `needs a decision` head to be read again (HEY-100), and then nothing may have answered. The reviewer reads the answer and still reviews the whole diff, and its approval names the standing review.

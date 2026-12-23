@@ -21,6 +21,7 @@ import { HOST_CONFIG_ENV, hostConfigPath } from "../../src/host-config.ts";
 import { CI_COST_RULE } from "./ci-rule.ts";
 import { SEARCH_RULE } from "./search-rule.ts";
 import { BLOCKED_RULE, closingWords, DECISION_RULE, EQUAL_PATCH_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, INSTALL_LINE_RULE, NO_TICKET_LINE, POST_MERGE_RULE, RATCHET_RULE, reviewDiffRule, reviewDiffWords, unrequiredRedWords } from "./prompt.ts";
+import { DECLARED_GAP_RULE } from "./declared-gap-rule.ts";
 import { REVIEW_CAUSE, atomicReviewerPort as portOver, clonedSeatOf, portWhereGateLoads, type Seams, verdictFileIn as verdictFileOver } from "./port.ts";
 import { answeredReviewDiff } from "./review-diff.test.support.ts";
 
@@ -125,7 +126,7 @@ test("the reviewer is asked the gate's own verdict prompt for the pull request a
   const prompt = herd.calls.find((args) => args.includes("prompt"))!;
   const GATE_WORDS = "Ready (not a draft) #7 at `h1` has settled green checks and no verdict at that head. Review it per .agent-org/roles/reviewer.md and post the verdict as it says.";
   const DIFF_WORDS = reviewDiffWords({ base: "main", baseTip: "ba5e7140", mergeBase: "3e26eba5", head: "h1", files: ["src/a.ts"] });
-  assert.equal(prompt[prompt.length - 1], `${GATE_WORDS}\n\n${DIFF_WORDS}\n\n${NO_TICKET_LINE}\n\n${CI_COST_RULE}\n\n${EQUAL_PATCH_RULE}\n\n${SEARCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${POST_MERGE_RULE}`,
+  assert.equal(prompt[prompt.length - 1], `${GATE_WORDS}\n\n${DIFF_WORDS}\n\n${NO_TICKET_LINE}\n\n${CI_COST_RULE}\n\n${EQUAL_PATCH_RULE}\n\n${SEARCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${DECLARED_GAP_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${POST_MERGE_RULE}`,
     "the gate's own words, the pull request's own diff (A11-375), then (A11-156) what a start with no brief tells the reviewer");
 });
 

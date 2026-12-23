@@ -16,7 +16,7 @@
 //
 // NO `gh` CALL IS MADE IN THIS FILE. The reads and the reviewer are `EvalDeps`, supplied by `scripts/review-eval.ts`: a harness over closed pull requests is not the machinery's
 // ticket port (`gh-call-ratchet.test.ts`), and the tests hand in fixtures.
-import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,8 +24,14 @@ import { homeProjectDeclaration } from "./project-config.ts";
 
 export type Label = "convinced" | "not convinced";
 
-/** One pull request of a set: `repo` is `owner/name`, `label` is the blind read's verdict. */
-export type EvalPr = { repo: string; number: number; label: Label; };
+/**
+ * One pull request of a set: `repo` is `owner/name`, `label` is the blind read's verdict. `recorded` names a folder of {@link RECORDED_DIR} that holds its text and its ticket's as they stood when it was reviewed (HEY-302), so they
+ * are not read live: a body and a ticket both change, and a later ticket can state the answer.
+ */
+export type EvalPr = { repo: string; number: number; label: Label; recorded?: string; };
+
+/** Where the recorded pull requests are: `pull-request.md` and `ticket.md`, each opening `# <title>`, and `fixture.json` with the two commits. */
+export const RECORDED_DIR = fileURLToPath(new URL("../evals/review/", import.meta.url));
 
 /** `blind-2026-10-12` is the blind read of 24 merged PRs (a11ign#928), the eleven the row (agent-org#1268) names. */
 export const SETS: Readonly<Record<string, readonly EvalPr[]>> = Object.freeze({
@@ -41,6 +47,9 @@ export const SETS: Readonly<Record<string, readonly EvalPr[]>> = Object.freeze({
     { repo: "a11ign/agent-org", number: 1149, label: "convinced" },
     { repo: "a11ign/agent-org", number: 1078, label: "convinced" },
     { repo: homeProjectDeclaration().tracker[0].repo, number: 5289, label: "convinced" },
+  ] satisfies EvalPr[]),
+  "declared-gap-2026-12-22": Object.freeze([
+    { repo: "hey-proxie/atomaut", number: 2603, label: "not convinced", recorded: "declared-gap-2603" },
   ] satisfies EvalPr[]),
 });
 
@@ -202,15 +211,14 @@ export async function evaluateOne(pr: EvalPr, deps: EvalDeps, { workDir, model, 
     const dir = mkdtempSync(join(workDir, `${idOf(pr).replace(/[^A-Za-z0-9]/g, "-")}-`));
     const tree = join(dir, "head");
     mkdirSync(tree);
-    const pull = deps.readPullRequest(pr.repo, pr.number);
-    const closed = closedRowOf(pull.body, pr.repo);
-    if (closed === null) return unread("unread: the pull request's body names no row it closes");
-    const row = deps.readRow(closed.repo, closed.number);
+    const inputs = pr.recorded === undefined ? liveInputs(pr, deps) : recordedInputs(pr.recorded);
+    if (inputs === null) return unread("unread: the pull request's body names no row it closes");
+    const { pull, row } = inputs;
     const diff = deps.readDiff(pr.repo, pull.baseRefOid, pull.headRefOid);
     if (diff.trim() === "") return unread("unread: the diff is empty");
     deps.checkout(pr.repo, pull.headRefOid, tree);
-    installSkill(tree, skillSource);
-    const reply = await deps.review({ cwd: tree, prompt: reviewPrompt(writeInputs(dir, pull, row, diff)), model, effort });
+    const skill = join(installSkill(tree, skillSource), "SKILL.md");
+    const reply = await deps.review({ cwd: tree, prompt: reviewPrompt({ ...writeInputs(dir, pull, row, diff), skill }), model, effort });
     writeFileSync(join(dir, "review.md"), reply);
     const got = verdictOf(reply);
     if (got === null) return { pr, got, agreed: false, note: `no verdict in the reply (kept at ${join(dir, "review.md")})`, reply };
@@ -218,6 +226,26 @@ export async function evaluateOne(pr: EvalPr, deps: EvalDeps, { workDir, model, 
   } catch (error) {
     return unread(`unread: ${String((error as Error).message).split("\n")[0]}`);
   }
+}
+
+/** The pull request `pr` and the row it closes as `deps` reads them now, or null when its body names no row. */
+function liveInputs(pr: EvalPr, deps: EvalDeps): { pull: PullRequest; row: Row; } | null {
+  const pull = deps.readPullRequest(pr.repo, pr.number);
+  const closed = closedRowOf(pull.body, pr.repo);
+  return closed === null ? null : { pull, row: deps.readRow(closed.repo, closed.number) };
+}
+
+/** The pull request and its ticket as the folder `recorded` holds them. Throws when a file of it cannot be read. */
+export function recordedInputs(recorded: string): { pull: PullRequest; row: Row; } {
+  const read = (name: string) => readFileSync(join(RECORDED_DIR, recorded, name), "utf8");
+  const { baseRefOid, headRefOid } = JSON.parse(read("fixture.json")) as { baseRefOid: string; headRefOid: string; };
+  return { pull: { ...titledOf(read("pull-request.md")), baseRefOid, headRefOid }, row: titledOf(read("ticket.md")) };
+}
+
+/** The title and body of a recorded file's `text`: its `# <title>` line, then its body, as {@link writeInputs} writes them back. PURE. */
+function titledOf(text: string): Row {
+  const [first, ...rest] = text.split("\n");
+  return { title: first.replace(/^# /, ""), body: rest.join("\n").trim() };
 }
 
 /** Put the shipped skill under `<tree>/.agents/skills/row-review/`. Throws when a file of it cannot be copied, so an eval never runs without the skill it claims to prove. */
@@ -264,12 +292,13 @@ export function writeInputs(dir: string, pr: PullRequest, row: Row, diff: string
 }
 
 /**
- * The prompt a reviewer is given. It NAMES the skill (Codex runs one only when the prompt says so, and a `review-agent` skill of its own exists), points at the files, and says
- * nothing may be posted. It states no label.
+ * The prompt a reviewer is given. It NAMES the skill (Codex runs one only when the prompt says so, and a `review-agent` skill of its own exists) AND THE FILE: a host where `host:install` has run offers its own `row-review` beside the
+ * checkout's, and a run that reads that one measures the wrong text (HEY-302). It points at the other files and says nothing may be posted. It states no label.
  */
-export function reviewPrompt(inputs: { pullRequest: string; row: string; diff: string; }): string {
+export function reviewPrompt(inputs: { pullRequest: string; row: string; diff: string; skill: string; }): string {
   return [
     "Review a pull request with the `row-review` skill. This is an OFFLINE evaluation: post nothing, run no `gh` command and change nothing.",
+    `- The skill to follow: ${inputs.skill}. Read all of it first. The host may hold another skill of the same name: do not use that one.`,
     `- The pull request (title and body): ${inputs.pullRequest}`,
     `- The row it closes (its Done-when, Change, Region and Acceptance are the spec): ${inputs.row}`,
     `- The diff, merge base to head: ${inputs.diff}`,

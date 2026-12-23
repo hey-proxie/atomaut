@@ -44,7 +44,7 @@ import { herdrStartRefusalReason } from "../herdr-agents.ts";
 import { redactForLog } from "./pane-redact.ts";
 import { closedWorkLines, closedWorkOf } from "./closed-work-account.ts";
 import { ticketDir } from "./ticket-paths.ts";
-import { doneWhenOf } from "./done-when.ts";
+import { contractOf } from "./done-when.ts";
 import { partialLineOf, partialStepOf } from "./board-view/plan-steps.ts";
 import { closingWordOf, leavesTicketOpen, type Sibling } from "./closing-word.ts";
 import { decisionsOf, hasDecisionsSection, unsupportedClaims } from "./ticket-decisions.ts";
@@ -156,7 +156,7 @@ const firstReviewKind = async (ctx: PoolContext, url: string, state: ReviewState
   ({ recorded: ctx.reviewerStarted, droppedKey: (key) => key, says: "for", brief: await briefOf(ctx, url, state), adopts: true, body: bodyOf(state) });
 
 /**
- * What the pool tells a reviewer of the ticket behind `url` (A11-156): the Done-when of the run that holds the pull request, since the reviewer cannot read the tracker, and the ticket's explicit decisions (A11-213), which bind the reviewer ahead of its general rules. Null when no run holds
+ * What the pool tells a reviewer of the ticket behind `url` (A11-156): the Done-when and Acceptance (HEY-302) of the run that holds the pull request, since the reviewer cannot read the tracker, and the ticket's explicit decisions (A11-213), which bind the reviewer ahead of its general rules. Null when no run holds
  * it (one a person opened, or a run since removed) or its ticket has no such section: the reviewer is then told the pull request is the only copy of the contract it has.
  * A pull request whose body says `Partial: step N of M` also carries the step (A11-175), with the plan's section for it when the run that holds the pull request has a plan file with one, else null.
  * It carries the word it names its ticket with (`closing`, A11-274) when its run holds other pull requests, its body names a step, or its `Partial:` line leaves the ticket to do (HEY-140).
@@ -175,7 +175,7 @@ export async function briefOf(ctx: PoolContext, url: string, state: ReviewState)
   const closing = held === undefined ? null : await closingOf(ctx, url, held, bodyOf(state));
   const approvalOnlyRed = await onlyApprovalRed(ctx, state);
   return {
-    doneWhen: doneWhenOf(held?.ticket.description),
+    doneWhen: contractOf(held?.ticket.description),
     ...(approvalOnlyRed ? { approvalOnlyRed } : {}),
     ...(decisions === null ? {} : { decisions }),
     ...(planned === null ? {} : { planDecisions: planned, escalation: escalationList() }),
